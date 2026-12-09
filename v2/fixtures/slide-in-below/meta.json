@@ -1,0 +1,24 @@
+{
+  "name": "slide-in-below",
+  "description": "Slide into string 3 fret 7 from two frets below at 100 bpm.",
+  "features": [
+    "slide",
+    "slide-in-below",
+    "tempo-100"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 1056,
+      "why": "halfway through the slide-in travel (fret 5 to 7)"
+    },
+    {
+      "tick": 1440,
+      "why": "arrived at fret 7"
+    },
+    {
+      "tick": 3000,
+      "why": "next note"
+    }
+  ]
+}

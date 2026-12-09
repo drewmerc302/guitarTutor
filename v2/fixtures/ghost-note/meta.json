@@ -1,0 +1,22 @@
+{
+  "name": "ghost-note",
+  "description": "A ghost (parenthesised) note between two normal notes on string 3.",
+  "features": [
+    "ghost-note"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 480,
+      "why": "normal note"
+    },
+    {
+      "tick": 1200,
+      "why": "ghost note"
+    },
+    {
+      "tick": 2400,
+      "why": "normal note after"
+    }
+  ]
+}

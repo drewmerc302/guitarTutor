@@ -1,0 +1,6 @@
+\title "Eighth-note triplets"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+10.1.8{tu 3} 7.1.8{tu 3} 10.2.8{tu 3} 7.2.8{tu 3} 9.3.8{tu 3} 7.3.8{tu 3} 9.4.2

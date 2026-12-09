@@ -1,0 +1,23 @@
+{
+  "name": "slide-legato",
+  "description": "Legato slide 7 to 9 on string 3 from an eighth note (slide span = 25% of the origin).",
+  "features": [
+    "slide",
+    "slide-legato"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 180,
+      "why": "before the slide travel; marker at fret 7"
+    },
+    {
+      "tick": 420,
+      "why": "halfway through the slide span: slide t = 0.5, marker still at fret 7 (FR-8)"
+    },
+    {
+      "tick": 720,
+      "why": "destination active, via slide"
+    }
+  ]
+}

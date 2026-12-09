@@ -1,0 +1,24 @@
+{
+  "name": "let-ring",
+  "description": "Let-ring arpeggio over a B minor barre shape at fret 7, then a plain chord: each let-ring note sustains to the next note on its string or the end of the let-ring span.",
+  "features": [
+    "let-ring",
+    "string-exclusivity",
+    "chord"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 2000,
+      "why": "five let-ring notes sounding at once (strings 6, 4, 3, 2, 1)"
+    },
+    {
+      "tick": 3600,
+      "why": "end of the span: strings 6, 4, 3, 2, 1 all still ringing"
+    },
+    {
+      "tick": 4000,
+      "why": "plain whole-note chord after the span"
+    }
+  ]
+}

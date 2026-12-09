@@ -1,0 +1,22 @@
+{
+  "name": "tempo-change",
+  "description": "One bar at 60 bpm followed by one bar at 120 bpm.",
+  "features": [
+    "tempo-change"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 1920,
+      "why": "bar 0 at 60 bpm: 2.0 s"
+    },
+    {
+      "tick": 3840,
+      "why": "tempo change: 4.0 s"
+    },
+    {
+      "tick": 5760,
+      "why": "bar 1 at 120 bpm: 5.0 s"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "prebend-release",
+  "description": "Pre-bend a full step on string 3 fret 9, strike while bent, hold, then release to 0.",
+  "features": [
+    "bend",
+    "prebend",
+    "prebend-release",
+    "key-signature"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 480,
+      "why": "pre-bent and held at 2.0 from note-on (phase pre)"
+    },
+    {
+      "tick": 1440,
+      "why": "releasing, pitchOffset 1.0"
+    },
+    {
+      "tick": 2400,
+      "why": "released, next note"
+    }
+  ]
+}

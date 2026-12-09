@@ -1,0 +1,6 @@
+\title "Slide in from below"
+\tempo 100
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+r.4 7.3{sib}.2 5.3.4

@@ -184,8 +184,20 @@ function lintEvents(name: string, ex: Expected, endTick: number): void {
     if (e.vibrato !== undefined && (!isInt(e.vibrato.startTick) || e.vibrato.startTick < 0 || e.vibrato.startTick >= e.duration)) {
       fail(name, `${at} vibrato.startTick must lie inside the event`);
     }
-    if (e.slide !== undefined && (!isInt(e.slide.startTick) || e.slide.startTick < 0 || e.slide.startTick >= e.duration)) {
-      fail(name, `${at} slide.startTick must lie inside the event`);
+    if (e.slide !== undefined) {
+      const sl = e.slide;
+      if (!isInt(sl.startTick) || !isInt(sl.endTick) || sl.startTick < 0 || sl.endTick <= sl.startTick || sl.endTick > e.duration) {
+        fail(name, `${at} slide needs integer ticks with 0 <= startTick < endTick <= duration`);
+      }
+      if (!isInt(sl.fromFret) || !isInt(sl.toFret) || sl.fromFret < 0 || sl.toFret < 0 || sl.fromFret > inst.frets || sl.toFret > inst.frets) {
+        fail(name, `${at} slide fromFret and toFret must be frets on the neck`);
+      }
+      if ((sl.kind === "legato" || sl.kind === "shift" || sl.kind === "out") && (sl.fromFret !== e.fret || sl.endTick !== e.duration)) {
+        fail(name, `${at} ${sl.kind} slide must start from the event's fret and end at its duration`);
+      }
+      if (sl.kind === "in" && (sl.toFret !== e.fret || sl.startTick !== 0)) {
+        fail(name, `${at} slide in must arrive at the event's fret and start at tick 0`);
+      }
     }
     if (e.strum !== undefined && (e.strum.index < 0 || e.strum.index >= e.strum.of)) {
       fail(name, `${at} strum.index must be in 0..of-1`);

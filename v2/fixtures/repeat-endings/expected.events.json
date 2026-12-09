@@ -1,0 +1,417 @@
+{
+  "ppq": 960,
+  "instrument": {
+    "tuning": [
+      64,
+      59,
+      55,
+      50,
+      45,
+      40
+    ],
+    "capo": 0,
+    "frets": 24
+  },
+  "tempo": [
+    {
+      "tick": 0,
+      "bpm": 120,
+      "seconds": 0
+    }
+  ],
+  "bars": [
+    {
+      "index": 0,
+      "sourceBar": 0,
+      "startTick": 0,
+      "endTick": 3840,
+      "timeSig": [
+        4,
+        4
+      ]
+    },
+    {
+      "index": 1,
+      "sourceBar": 1,
+      "startTick": 3840,
+      "endTick": 7680,
+      "timeSig": [
+        4,
+        4
+      ]
+    },
+    {
+      "index": 2,
+      "sourceBar": 2,
+      "startTick": 7680,
+      "endTick": 11520,
+      "timeSig": [
+        4,
+        4
+      ]
+    },
+    {
+      "index": 3,
+      "sourceBar": 3,
+      "startTick": 11520,
+      "endTick": 15360,
+      "timeSig": [
+        4,
+        4
+      ]
+    },
+    {
+      "index": 4,
+      "sourceBar": 0,
+      "startTick": 15360,
+      "endTick": 19200,
+      "timeSig": [
+        4,
+        4
+      ]
+    },
+    {
+      "index": 5,
+      "sourceBar": 1,
+      "startTick": 19200,
+      "endTick": 23040,
+      "timeSig": [
+        4,
+        4
+      ]
+    },
+    {
+      "index": 6,
+      "sourceBar": 4,
+      "startTick": 23040,
+      "endTick": 26880,
+      "timeSig": [
+        4,
+        4
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "0/1",
+      "tick": 0,
+      "duration": 1920,
+      "string": 1,
+      "fret": 7,
+      "midi": 71,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "1920/2",
+      "tick": 1920,
+      "duration": 1920,
+      "string": 2,
+      "fret": 10,
+      "midi": 69,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 1
+      }
+    },
+    {
+      "id": "3840/3",
+      "tick": 3840,
+      "duration": 1920,
+      "string": 3,
+      "fret": 9,
+      "midi": 64,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 1,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "5760/3",
+      "tick": 5760,
+      "duration": 1920,
+      "string": 3,
+      "fret": 7,
+      "midi": 62,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 1,
+        "voice": 0,
+        "beat": 1
+      }
+    },
+    {
+      "id": "7680/2",
+      "tick": 7680,
+      "duration": 3840,
+      "string": 2,
+      "fret": 7,
+      "midi": 66,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 2,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "11520/2",
+      "tick": 11520,
+      "duration": 3840,
+      "string": 2,
+      "fret": 10,
+      "midi": 69,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 3,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "15360/1",
+      "tick": 15360,
+      "duration": 1920,
+      "string": 1,
+      "fret": 7,
+      "midi": 71,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 4,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "17280/2",
+      "tick": 17280,
+      "duration": 1920,
+      "string": 2,
+      "fret": 10,
+      "midi": 69,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 4,
+        "voice": 0,
+        "beat": 1
+      }
+    },
+    {
+      "id": "19200/3",
+      "tick": 19200,
+      "duration": 1920,
+      "string": 3,
+      "fret": 9,
+      "midi": 64,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 5,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "21120/3",
+      "tick": 21120,
+      "duration": 1920,
+      "string": 3,
+      "fret": 7,
+      "midi": 62,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 5,
+        "voice": 0,
+        "beat": 1
+      }
+    },
+    {
+      "id": "23040/1",
+      "tick": 23040,
+      "duration": 3840,
+      "string": 1,
+      "fret": 7,
+      "midi": 71,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 6,
+        "voice": 0,
+        "beat": 0
+      }
+    }
+  ],
+  "groups": [
+    {
+      "tick": 0,
+      "events": [
+        0
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 1920,
+      "events": [
+        1
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 3840,
+      "events": [
+        2
+      ],
+      "bar": 1
+    },
+    {
+      "tick": 5760,
+      "events": [
+        3
+      ],
+      "bar": 1
+    },
+    {
+      "tick": 7680,
+      "events": [
+        4
+      ],
+      "bar": 2
+    },
+    {
+      "tick": 11520,
+      "events": [
+        5
+      ],
+      "bar": 3
+    },
+    {
+      "tick": 15360,
+      "events": [
+        6
+      ],
+      "bar": 4
+    },
+    {
+      "tick": 17280,
+      "events": [
+        7
+      ],
+      "bar": 4
+    },
+    {
+      "tick": 19200,
+      "events": [
+        8
+      ],
+      "bar": 5
+    },
+    {
+      "tick": 21120,
+      "events": [
+        9
+      ],
+      "bar": 5
+    },
+    {
+      "tick": 23040,
+      "events": [
+        10
+      ],
+      "bar": 6
+    }
+  ]
+}

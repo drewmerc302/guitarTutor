@@ -1,0 +1,6 @@
+\title "Strummed chord"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+(7.6 9.5 9.4 7.3 7.2 7.1).2{bd} (7.6 9.5 9.4 7.3 7.2 7.1).2{bu}

@@ -1,0 +1,6 @@
+\title "Hammer-on and pull-off chain"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+5.2{h}.8 7.2{h}.8 8.2{h}.8 7.2{h}.8 5.2.4 r.4

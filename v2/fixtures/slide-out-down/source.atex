@@ -1,0 +1,6 @@
+\title "Slide out down"
+\tempo 100
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+7.3{sod}.4 r.4 9.3.2

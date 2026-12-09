@@ -1,0 +1,32 @@
+{
+  "name": "double-stop-bend",
+  "description": "Double-stop bend: strings 2 and 1 at fret 10 (A and D) bent a full step together with the same curve, in B minor.",
+  "features": [
+    "bend",
+    "double-stop",
+    "group",
+    "key-signature"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 1440,
+      "why": "both notes halfway up: same pitchOffset 1.0 (FR-15)"
+    },
+    {
+      "tick": 2400,
+      "why": "both held at 2.0; neither suppresses the other"
+    },
+    {
+      "tick": 3360,
+      "why": "after the double stop"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "seven-string",
+  "description": "Seven-string guitar (low B, MIDI 35): a riff on string 7 and B5 power chords.",
+  "features": [
+    "tuning",
+    "seven-string"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 240,
+      "why": "open string 7: midi 35"
+    },
+    {
+      "tick": 2640,
+      "why": "string 7 fret 5"
+    },
+    {
+      "tick": 4000,
+      "why": "B5 power chord on strings 7, 6, 5"
+    }
+  ]
+}

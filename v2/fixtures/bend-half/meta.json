@@ -1,0 +1,31 @@
+{
+  "name": "bend-half",
+  "description": "Half-step bend on string 3 fret 9 (E to F, the blue note) in B minor, rise then hold on a quarter note.",
+  "features": [
+    "bend",
+    "bend-half",
+    "key-signature"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 1200,
+      "why": "halfway through the rise: pitchOffset 0.5"
+    },
+    {
+      "tick": 1680,
+      "why": "held at 1.0 semitone, amount 1/2 (FR-17)"
+    },
+    {
+      "tick": 2400,
+      "why": "after the bend, next note on the same string"
+    }
+  ]
+}

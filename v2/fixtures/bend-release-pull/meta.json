@@ -1,0 +1,36 @@
+{
+  "name": "bend-release-pull",
+  "description": "Bend released into a pull-off: bar 1 releases fully to 0 before pulling off (normal hand-off); bar 2 pulls off while still 1 semitone up (FR-18).",
+  "features": [
+    "bend",
+    "bend-release",
+    "pull-off",
+    "key-signature"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 1600,
+      "why": "bar 1 releasing, pitchOffset 1.0"
+    },
+    {
+      "tick": 1920,
+      "why": "bar 1 hand-off: curve back at 0, pull-off destination active"
+    },
+    {
+      "tick": 4480,
+      "why": "bar 2 held at 2.0"
+    },
+    {
+      "tick": 5760,
+      "why": "bar 2 hand-off while the curve is still at 1.0: one active marker on string 2, at rest (FR-18)"
+    }
+  ]
+}

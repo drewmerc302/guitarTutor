@@ -1,0 +1,23 @@
+{
+  "name": "eighth-triplets",
+  "description": "Two groups of eighth-note triplets descending B minor pentatonic, then a half note.",
+  "features": [
+    "tuplet",
+    "triplet-8th"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 480,
+      "why": "second triplet of the first group"
+    },
+    {
+      "tick": 1100,
+      "why": "first triplet of the second group"
+    },
+    {
+      "tick": 2400,
+      "why": "half note after the triplets"
+    }
+  ]
+}

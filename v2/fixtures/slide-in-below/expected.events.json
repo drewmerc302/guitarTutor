@@ -1,0 +1,103 @@
+{
+  "ppq": 960,
+  "instrument": {
+    "tuning": [
+      64,
+      59,
+      55,
+      50,
+      45,
+      40
+    ],
+    "capo": 0,
+    "frets": 24
+  },
+  "tempo": [
+    {
+      "tick": 0,
+      "bpm": 100,
+      "seconds": 0
+    }
+  ],
+  "bars": [
+    {
+      "index": 0,
+      "sourceBar": 0,
+      "startTick": 0,
+      "endTick": 3840,
+      "timeSig": [
+        4,
+        4
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "960/3",
+      "tick": 960,
+      "duration": 1920,
+      "string": 3,
+      "fret": 7,
+      "midi": 62,
+      "via": "pick",
+      "slide": {
+        "fromFret": 5,
+        "toFret": 7,
+        "startTick": 0,
+        "endTick": 192,
+        "kind": "in"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 1
+      }
+    },
+    {
+      "id": "2880/3",
+      "tick": 2880,
+      "duration": 960,
+      "string": 3,
+      "fret": 5,
+      "midi": 60,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 2
+      }
+    }
+  ],
+  "groups": [
+    {
+      "tick": 960,
+      "events": [
+        0
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 2880,
+      "events": [
+        1
+      ],
+      "bar": 0
+    }
+  ]
+}

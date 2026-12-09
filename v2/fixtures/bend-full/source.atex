@@ -1,0 +1,8 @@
+\title "Bend full"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+\ks bminor
+10.2.4 7.2.4 9.3{be bend (0 0 30 4 60 4)}.2 |
+7.3.4 7.2.4 7.1.2

@@ -1,0 +1,24 @@
+{
+  "name": "strum-chord",
+  "description": "A six-string B minor barre chord (fret 7) strummed down, then up.",
+  "features": [
+    "strum",
+    "chord",
+    "group"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 480,
+      "why": "down-strummed chord: one group of six (TL-12)"
+    },
+    {
+      "tick": 2400,
+      "why": "up-strummed chord"
+    },
+    {
+      "tick": 3000,
+      "why": "late in the up-strummed chord"
+    }
+  ]
+}

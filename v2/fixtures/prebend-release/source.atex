@@ -1,0 +1,7 @@
+\title "Pre-bend and release"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+\ks bminor
+9.3{be prebendRelease (0 4 30 4 60 0)}.2 7.3.2

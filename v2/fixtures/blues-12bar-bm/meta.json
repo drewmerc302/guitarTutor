@@ -1,0 +1,56 @@
+{
+  "name": "blues-12bar-bm",
+  "description": "Original 12-bar minor blues solo in B (i-iv-v changes implied, no chord symbols): bars 1 to 4 in box 1 at fret 7, bars 5 to 8 in box 3 at fret 12, bars 9 to 12 back in box 1. Full and released bends, a legato slide, hammer-ons, pull-offs and vibrato. Reference piece for demos and the frameAt benchmark.",
+  "features": [
+    "blues",
+    "bend",
+    "bend-full",
+    "bend-release",
+    "slide-legato",
+    "hammer-on",
+    "pull-off",
+    "vibrato",
+    "position-change",
+    "key-signature",
+    "fingering",
+    "lens-track"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 480,
+      "why": "bar 1: halfway up the full bend at string 3 fret 9 (pitchOffset 1.0, sounding b5), string 4 fret 9 suppressed"
+    },
+    {
+      "tick": 1440,
+      "why": "bar 1: bend held at 2.0 (sounding 5)"
+    },
+    {
+      "tick": 10020,
+      "why": "bar 3: halfway through the legato slide 7 to 9 on string 3"
+    },
+    {
+      "tick": 15840,
+      "why": "bar 5: first segment change (box 3, C shape); box 1 markers dimmed; bend at string 3 fret 14 halfway up"
+    },
+    {
+      "tick": 23680,
+      "why": "bar 7: bend-release at its peak"
+    },
+    {
+      "tick": 30720,
+      "why": "bar 9: back to box 1 (E shape), box 3 dimmed; slight vibrato note starts"
+    },
+    {
+      "tick": 45000,
+      "why": "bar 12: final B with wide vibrato"
+    }
+  ]
+}

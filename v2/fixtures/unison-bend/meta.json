@@ -1,0 +1,32 @@
+{
+  "name": "unison-bend",
+  "description": "Unison bend: string 3 fret 9 (E) bent a full step to F# against string 2 fret 7 (F#) held unbent.",
+  "features": [
+    "bend",
+    "unison-bend",
+    "group",
+    "key-signature"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 480,
+      "why": "rising toward the held note's pitch: deflection hint capped at 0.5 (FR-16)"
+    },
+    {
+      "tick": 1440,
+      "why": "unison reached: bent note sounds F# (midi 66), same as string 2 fret 7"
+    },
+    {
+      "tick": 2400,
+      "why": "after the unison bend"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "vibrato",
+  "description": "Slight vibrato on a half note (onset at 150 ms) and wide vibrato on a quarter note (onset at 25% of the duration).",
+  "features": [
+    "vibrato",
+    "vibrato-slight",
+    "vibrato-wide"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 144,
+      "why": "before the slight vibrato's onset: phase 0 (FR-7)"
+    },
+    {
+      "tick": 960,
+      "why": "slight vibrato running"
+    },
+    {
+      "tick": 2400,
+      "why": "wide vibrato running"
+    }
+  ]
+}

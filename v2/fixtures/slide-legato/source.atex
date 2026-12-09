@@ -1,0 +1,6 @@
+\title "Legato slide"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+7.3{sl}.8 9.3.8 7.3.4 r.2

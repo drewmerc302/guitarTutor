@@ -1,0 +1,241 @@
+{
+  "ppq": 960,
+  "instrument": {
+    "tuning": [
+      64,
+      59,
+      55,
+      50,
+      45,
+      40
+    ],
+    "capo": 0,
+    "frets": 24
+  },
+  "tempo": [
+    {
+      "tick": 0,
+      "bpm": 120,
+      "seconds": 0
+    }
+  ],
+  "bars": [
+    {
+      "index": 0,
+      "sourceBar": 0,
+      "startTick": 0,
+      "endTick": 3840,
+      "timeSig": [
+        4,
+        4
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "0/1",
+      "tick": 0,
+      "duration": 320,
+      "string": 1,
+      "fret": 10,
+      "midi": 74,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "320/1",
+      "tick": 320,
+      "duration": 320,
+      "string": 1,
+      "fret": 7,
+      "midi": 71,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 1
+      }
+    },
+    {
+      "id": "640/2",
+      "tick": 640,
+      "duration": 320,
+      "string": 2,
+      "fret": 10,
+      "midi": 69,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 2
+      }
+    },
+    {
+      "id": "960/2",
+      "tick": 960,
+      "duration": 320,
+      "string": 2,
+      "fret": 7,
+      "midi": 66,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 3
+      }
+    },
+    {
+      "id": "1280/3",
+      "tick": 1280,
+      "duration": 320,
+      "string": 3,
+      "fret": 9,
+      "midi": 64,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 4
+      }
+    },
+    {
+      "id": "1600/3",
+      "tick": 1600,
+      "duration": 320,
+      "string": 3,
+      "fret": 7,
+      "midi": 62,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 5
+      }
+    },
+    {
+      "id": "1920/4",
+      "tick": 1920,
+      "duration": 1920,
+      "string": 4,
+      "fret": 9,
+      "midi": 59,
+      "via": "pick",
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      },
+      "src": {
+        "bar": 0,
+        "voice": 0,
+        "beat": 6
+      }
+    }
+  ],
+  "groups": [
+    {
+      "tick": 0,
+      "events": [
+        0
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 320,
+      "events": [
+        1
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 640,
+      "events": [
+        2
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 960,
+      "events": [
+        3
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 1280,
+      "events": [
+        4
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 1600,
+      "events": [
+        5
+      ],
+      "bar": 0
+    },
+    {
+      "tick": 1920,
+      "events": [
+        6
+      ],
+      "bar": 0
+    }
+  ]
+}

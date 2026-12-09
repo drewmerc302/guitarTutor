@@ -1,0 +1,8 @@
+\title "Bend released into a pull-off"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+\ks bminor
+10.2{h be bendRelease (0 0 20 4 40 4 60 0)}.2 7.2.2 |
+10.2{h be bendRelease (0 0 20 4 40 4 60 2)}.2 7.2.2

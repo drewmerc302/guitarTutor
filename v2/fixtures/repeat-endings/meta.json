@@ -1,0 +1,24 @@
+{
+  "name": "repeat-endings",
+  "description": "A four-bar repeat with a two-bar first ending and a one-bar second ending: 5 source bars unroll to 7 bars.",
+  "features": [
+    "repeat",
+    "alternate-endings",
+    "unroll"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 9600,
+      "why": "first ending, unrolled bar 2 (source bar 2)"
+    },
+    {
+      "tick": 15360,
+      "why": "second pass: unrolled bar 4 plays source bar 0"
+    },
+    {
+      "tick": 24000,
+      "why": "second ending: unrolled bar 6 plays source bar 4"
+    }
+  ]
+}

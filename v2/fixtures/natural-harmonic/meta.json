@@ -1,0 +1,22 @@
+{
+  "name": "natural-harmonic",
+  "description": "Natural harmonics at fret 12 on strings 3, 2 and 1.",
+  "features": [
+    "natural-harmonic"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 480,
+      "why": "harmonic on string 3"
+    },
+    {
+      "tick": 1440,
+      "why": "harmonic on string 2"
+    },
+    {
+      "tick": 2400,
+      "why": "harmonic on string 1"
+    }
+  ]
+}

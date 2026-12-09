@@ -1,0 +1,24 @@
+{
+  "name": "slide-shift",
+  "description": "Shift slide 7 to 9 on string 3 at 100 bpm from a quarter note (slide span = 120 ms); the destination is re-picked.",
+  "features": [
+    "slide",
+    "slide-shift",
+    "tempo-100"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 384,
+      "why": "before the slide travel"
+    },
+    {
+      "tick": 864,
+      "why": "halfway through the slide span, slide t = 0.5"
+    },
+    {
+      "tick": 1440,
+      "why": "re-picked destination (via pick)"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+\title "Tap"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+14.1{h}.8{tt} 7.1{h}.8 10.1.8 14.1{h}.8{tt} 7.1{h}.8 10.1.8 14.1{h}.8{tt} 7.1.8
