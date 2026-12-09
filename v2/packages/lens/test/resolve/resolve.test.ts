@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import * as fc from "fast-check";
 import type { ContextMarker, Lens, LensFailure } from "@gt/contracts";
+import { makeInstrument, TUNINGS } from "@gt/fretboard";
 import { SCALES, pc, scalePcs } from "@gt/theory";
 import { fcParams } from "@gt/testkit";
 import { intersect, lensFromExerciseInput, resolveLens } from "../../src/resolve/index.js";
@@ -394,5 +395,53 @@ describe("resolveLens properties", () => {
       ),
       { ...fcParams, numRuns: 200 },
     );
+  });
+
+  const BAD_KEYS = ["constructor", "__proto__", "toString", "nonsense"];
+
+  test("a scale, key mode or chord quality that is not an own table key is unsupported-system, never a throw", () => {
+    for (const bad of BAD_KEYS) {
+      const asAny = bad as never;
+      expect(resolveLens(inst, lens(A_MINOR, { scale: asAny }))).toEqual({ ok: false, reason: "unsupported-system" });
+      expect(resolveLens(inst, lens({ ...A_MINOR, mode: asAny }))).toEqual({ ok: false, reason: "unsupported-system" });
+      expect(resolveLens(inst, chordLens(A_MINOR, "A", asAny))).toEqual({ ok: false, reason: "unsupported-system" });
+      const overlay = { ...lens(A_MINOR), scale: asAny };
+      expect(resolveLens(inst, lens(A_MINOR, { overlay }))).toEqual({ ok: false, reason: "unsupported-system" });
+    }
+  });
+
+  test("a non-finite octave, loFret or hiFret is unknown-position, never silent", () => {
+    for (const bad of [Number.NaN, Infinity, -Infinity]) {
+      const box = lens(A_MINOR, { scale: "minor-pentatonic", position: { system: "box", id: "box-1", octave: bad } });
+      expect(resolveLens(inst, box)).toEqual({ ok: false, reason: "unknown-position" });
+      const lo = lens(A_MINOR, { position: { system: "window", id: "w", loFret: bad } });
+      expect(resolveLens(inst, lo)).toEqual({ ok: false, reason: "unknown-position" });
+      const hi = lens(A_MINOR, { position: { system: "window", id: "w", hiFret: bad } });
+      expect(resolveLens(inst, hi)).toEqual({ ok: false, reason: "unknown-position" });
+    }
+  });
+
+  test("7-string: a box position resolves with markers on string 7 and roots on A", () => {
+    const seven = makeInstrument(TUNINGS["seven-string-standard"].tuning, 0, 24);
+    if (!seven.ok) throw new Error("7-string instrument failed");
+    const r = resolveLens(seven.value, aMinPentBox1);
+    if (!r.ok) throw new Error(`resolveLens failed: ${r.reason}`);
+    const low = r.value.filter((m) => m.string === 7);
+    expect(low.length).toBeGreaterThan(0);
+    expect(r.value.every((m) => m.string >= 1 && m.string <= 7)).toBe(true);
+    const roots = r.value.filter((m) => m.role === "root");
+    expect(roots.length).toBeGreaterThan(0);
+    for (const m of roots) expect(pcOf(seven.value, m)).toBe(pc(note("A")));
+    for (const m of r.value) expect(scalePcs(pc(note("A")), "minor-pentatonic")).toContain(pcOf(seven.value, m));
+  });
+
+  test("4-string bass: a scale with no position resolves only strings 1 to 4", () => {
+    const bass = makeInstrument(TUNINGS["bass-four-standard"].tuning, 0, 24);
+    if (!bass.ok) throw new Error("bass instrument failed");
+    const r = resolveLens(bass.value, lens(A_MINOR, { scale: "minor-pentatonic" }));
+    if (!r.ok) throw new Error(`resolveLens failed: ${r.reason}`);
+    expect(r.value.length).toBeGreaterThan(0);
+    expect(new Set(r.value.map((m) => m.string))).toEqual(new Set([1, 2, 3, 4]));
+    for (const m of r.value) expect(pcOf(bass.value, m)).not.toBeNaN();
   });
 });

@@ -177,4 +177,11 @@ describe("autoLens", () => {
     expect(Object.isFrozen(track[0])).toBe(true);
     expect(Object.isFrozen(l.position)).toBe(true);
   });
+
+  test("a key mode that is not an own scale key returns an empty track instead of throwing", () => {
+    const t = line([{ s: 1, f: 5 }], [hand(0, 1920, 5)]);
+    for (const mode of ["constructor", "__proto__", "toString"]) {
+      expect(autoLens(t, { ...key("A", "aeolian"), mode: mode as never })).toEqual([]);
+    }
+  });
 });

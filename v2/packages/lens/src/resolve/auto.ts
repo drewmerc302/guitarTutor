@@ -103,12 +103,16 @@ function pentatonicOf(key: Key): ScaleId {
  *   "role"`, `ghosts: false`, and are not pinned. Titles come from
  *   `lensTitle` for the timeline's instrument.
  *
+ * A key mode that is not an own key of the theory's scale table (for example
+ * `constructor`) yields an empty track instead of throwing.
+ *
  * The key is the caller's: from the file's key signature, else `detectKey`
  * over the timeline's pitch classes (02 section 5.3 item 4). Inputs are never
  * mutated; the result is deeply frozen.
  * @public
  */
 export function autoLens(timeline: Timeline, key: Key): LensTrack {
+  if (!Object.hasOwn(SCALES, key.mode)) return [];
   const hands: readonly Pick<HandPosition, "startTick">[] =
     timeline.hands.length === 0
       ? [{ startTick: 0 }]
