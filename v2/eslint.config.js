@@ -103,7 +103,8 @@ export default tseslint.config(
     rules: restricted({
       allowAlphatab: d === "importers",
       banNode: d !== "testkit",
-      banTonal: true,
+      // testkit is dev-only (never shipped) and hosts the Tonal oracles (05 section 5).
+      banTonal: d !== "testkit",
     }),
   })),
   ...apps.map((d) => ({
