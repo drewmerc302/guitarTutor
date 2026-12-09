@@ -70,13 +70,13 @@ describe("hand: positions and fingering", () => {
     // Anchor 5 (box 1). String 3 fret 7 is bent at anchor + 2; string 2 fret 8 is bent at
     // anchor + 3, where the ring-finger override also applies (02 section 5.3), while the
     // unbent string 1 fret 8 keeps the pinky.
-    const tl = line([n(4, 5), n(3, 7, { bend: true }), n(2, 5), n(2, 8, { bend: true }), n(1, 8), n(1, 5)]);
+    const tl = line([n(4, 5), n(3, 7, { bend: true }), n(2, 5), n(2, 8, { bend: true }), n(1, 5), n(1, 8)]);
     const hands = handPositions(tl);
     expect(hands.map((h) => h.anchorFret)).toEqual([5]);
     const out = inferFingers(tl, hands);
     expect(eventById(out, `${1 * STEP}/3`).finger).toBe(3);
     expect(eventById(out, `${3 * STEP}/2`).finger).toBe(3);
-    expect(eventById(out, `${4 * STEP}/1`).finger).toBe(4);
+    expect(eventById(out, `${5 * STEP}/1`).finger).toBe(4);
   });
 
   test("HP-6 a file-supplied fingering is never overwritten", () => {
