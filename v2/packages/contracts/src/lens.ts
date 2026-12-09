@@ -24,6 +24,12 @@ export interface LensPosition {
   /** Fret range for `window`. */
   loFret?: FretNumber;
   hiFret?: FretNumber;
+  /**
+   * Octave shift of a `caged`, `3nps` or `box` position, in octaves (12
+   * frets each): `1` draws the pattern 12 frets higher. Absent means 0.
+   * `autoLens` sets it when a span lies in a shifted copy of a pattern.
+   */
+  octave?: number;
 }
 
 /**
