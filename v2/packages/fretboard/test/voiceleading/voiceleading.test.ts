@@ -4,7 +4,7 @@ import { fcParams } from "@gt/testkit";
 import { parseChord } from "@gt/theory";
 import type { ChordSymbol, Instrument, VoiceLeadingOptions, Voicing } from "@gt/contracts";
 import { TUNINGS, makeInstrument } from "../../src/instrument/index.js";
-import { authoredOpenShapes, cagedForms } from "../../src/voicings/index.js";
+import { authoredOpenShapes, cagedForms, voicings } from "../../src/voicings/index.js";
 import { selectVoicings } from "../../src/voiceleading/index.js";
 import { fromShape, toShape } from "../voicings/shape.js";
 
@@ -75,6 +75,22 @@ describe("selectVoicings", () => {
     expect(r.value.moves[0]).toBe(0);
   });
 
+  test("NK-VL-1 on the finder's own output every pick sits at or below fret 3 and C is x32010", () => {
+    const cands = PROGRESSION.map((sym) => {
+      const found = voicings(STD, sym);
+      if (!found.ok) throw new Error(`voicings failed: ${found.reason}`);
+      return found.value;
+    });
+    const r = selectVoicings(PROGRESSION, cands);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    for (const v of r.value.voicings) {
+      const fretted = v.frets.filter((f): f is number => f !== null && f > 0);
+      expect(Math.max(0, ...fretted)).toBeLessThanOrEqual(3);
+    }
+    expect(toShape(r.value.voicings[0]?.frets ?? [])).toBe("x32010");
+  });
+
   test("NK-VL-2 locking chord 2 to a barre at fret 10 pulls chords 1 and 3 up the neck", () => {
     const cands = PROGRESSION.map(candidates);
     const g = cands[1] ?? [];
@@ -131,6 +147,60 @@ describe("selectVoicings", () => {
     }
   }
 
+  /** Independent reference cost, written from the spec formula; shares no code with src. */
+  function handRef(v: Voicing): number | null {
+    const fretted = v.frets.filter((f): f is number => f !== null && f > 0);
+    return fretted.length === 0 ? null : Math.min(...fretted);
+  }
+  function moveRef(a: Voicing, b: Voicing): number {
+    const ha = handRef(a);
+    const hb = handRef(b);
+    const dist = ha === null || hb === null ? 0 : Math.abs(ha - hb);
+    const note = (f: number | null | undefined): number | null => (f !== null && f !== undefined && f > 0 ? f : null);
+    let changed = 0;
+    let same = 0;
+    for (let i = 0; i < a.frets.length; i++) {
+      const x = note(a.frets[i]);
+      const y = note(b.frets[i]);
+      if (x !== y) changed++;
+      else if (x !== null) same++;
+    }
+    return 1.0 * dist + 0.5 * changed - 1.0 * same;
+  }
+  function baseRef(layer: Voicing[]): number[] {
+    const ds = layer.map((v) => v.difficulty);
+    const lo = Math.min(...ds);
+    const hi = Math.max(...ds);
+    return ds.map((d) => (hi === lo ? 0 : (2 * (d - lo)) / (hi - lo)));
+  }
+  /** Reference minimum over every path, and the reference cost of a given path. */
+  function refCosts(cands: Voicing[][], loop: boolean): { min: number; of: (picks: number[]) => number } {
+    const bases = cands.map(baseRef);
+    const at = (i: number, p: number): Voicing => (cands[i] as Voicing[])[p] as Voicing;
+    const of = (picks: number[]): number => {
+      let total = 0;
+      for (let i = 0; i < picks.length; i++) {
+        total += (bases[i] as number[])[picks[i] as number] as number;
+        if (i > 0) total += moveRef(at(i - 1, picks[i - 1] as number), at(i, picks[i] as number));
+      }
+      const last = picks.length - 1;
+      if (loop) total += moveRef(at(last, picks[last] as number), at(0, picks[0] as number));
+      return total;
+    };
+    let min = Infinity;
+    const picks = cands.map(() => 0);
+    for (;;) {
+      min = Math.min(min, of(picks));
+      let k = picks.length - 1;
+      while (k >= 0 && (picks[k] as number) + 1 >= (cands[k] as Voicing[]).length) {
+        picks[k] = 0;
+        k--;
+      }
+      if (k < 0) return { min, of };
+      picks[k] = (picks[k] as number) + 1;
+    }
+  }
+
   test("NK-VL-3 the result is optimal against brute force for 4 chords x 6 candidates (property)", () => {
     const chords = PROGRESSION;
     fc.assert(
@@ -141,12 +211,10 @@ describe("selectVoicings", () => {
         expect(JSON.stringify(cands)).toBe(snapshot);
         expect(r.ok).toBe(true);
         if (!r.ok) return;
-        const all = bruteForce(chords, cands, loop);
-        const best = Math.min(...all.map((p) => p.cost));
-        expect(r.value.cost).toBeCloseTo(best, 9);
-        // The reported cost is the cost of the reported path.
-        const own = all.find((p) => p.picks.join() === r.value.picks.join());
-        expect(own?.cost).toBeCloseTo(r.value.cost, 9);
+        const ref = refCosts(cands, loop);
+        expect(Math.abs(r.value.cost - ref.min)).toBeLessThan(1e-9);
+        // The picks achieve that minimum under the reference cost.
+        expect(Math.abs(ref.of(r.value.picks) - ref.min)).toBeLessThan(1e-9);
         expect(r.value.voicings.map((v) => v.frets)).toEqual(r.value.picks.map((p, i) => cands[i]?.[p]?.frets));
         // Deterministic.
         expect(selectVoicings(chords, cands, { loop })).toEqual(r);
@@ -155,6 +223,23 @@ describe("selectVoicings", () => {
       { ...fcParams, numRuns: 100 },
     );
   }, 30_000);
+
+  test("a non-finite difficulty counts as the layer's worst finite difficulty", () => {
+    const frets = [1, null, null, null];
+    const layer = [Number.NaN, 10, 0, Number.POSITIVE_INFINITY].map((d) => synthetic(frets, d));
+    const one = [chord("C")];
+    const free = selectVoicings(one, [layer]);
+    expect(free.ok && free.value.picks).toEqual([2]);
+    expect(free.ok && free.value.cost).toBe(0);
+    // NaN and Infinity cost 2, same as the finite worst (10).
+    for (const candidate of [0, 1, 3]) {
+      const pinned = selectVoicings(one, [layer], { locks: [{ chord: 0, candidate }] });
+      expect(pinned.ok && pinned.value.cost).toBe(2);
+    }
+    // No finite difficulty at all: base 0, never NaN.
+    const none = selectVoicings(one, [[layer[0] as Voicing, layer[3] as Voicing]]);
+    expect(none.ok && none.value.cost).toBe(0);
+  });
 
   test("NK-VL-4 a chord with no candidates returns a typed failure naming the chord", () => {
     const cands = PROGRESSION.map(candidates);
