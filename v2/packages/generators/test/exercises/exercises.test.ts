@@ -375,6 +375,7 @@ describe("exercises", () => {
       [6, 8],
       [5, 8],
       [2, 4],
+      [12, 8],
     ];
     const inputArb: fc.Arbitrary<ExerciseInput> = fc.record({
       lens: lensArb,
