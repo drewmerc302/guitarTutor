@@ -14,6 +14,7 @@ import {
   localDay,
   recordAttempt,
   streak,
+  isIsoDate,
 } from "../src/index.js";
 
 function logWith(...entries: [IsoDate, number][]): PracticeLog {
@@ -179,5 +180,51 @@ describe("properties", () => {
       ),
       fcParams,
     );
+  });
+});
+
+describe("WP-29 gate fixes", () => {
+  const keys = ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"];
+
+  it("prototype-named focus and item ids behave like any key", () => {
+    for (const k of keys) {
+      let log = addSession(emptyLog(), "2026-03-01", 10, k);
+      log = addSession(log, "2026-03-01", 5, k);
+      expect(Object.getOwnPropertyDescriptor(log.focusMinutes, k)?.value).toBe(15);
+      expect(Object.getOwnPropertyDescriptor(log.days["2026-03-01"]?.byFocus, k)?.value).toBe(15);
+      const a = { date: "2026-03-01" as IsoDate, bpm: 100, clean: true };
+      const s = recordAttempt(recordAttempt({}, k, a), k, a);
+      expect(Object.getOwnPropertyDescriptor(s, k)?.value.attempts).toBe(2);
+    }
+  });
+
+  it("invalid dates are rejected or skipped", () => {
+    for (const bad of ["abc", "2024-13-45", "2023-02-31", "2024-1-5", "2024-01-05T00", ""]) {
+      expect(isIsoDate(bad)).toBe(false);
+      const log = emptyLog();
+      expect(addSession(log, bad as IsoDate, 10, "x")).toBe(log);
+      expect(streak(log, bad as IsoDate)).toBe(0);
+      expect(heatmap(log, 2, bad as IsoDate)).toEqual([]);
+      const stats = {};
+      expect(recordAttempt(stats, "i", { date: bad as IsoDate, bpm: 90, clean: true })).toBe(stats);
+    }
+    expect(isIsoDate("2024-02-29")).toBe(true);
+    expect(isIsoDate("2023-02-29")).toBe(false);
+  });
+
+  it("NaN, infinite, zero and negative minutes are ignored", () => {
+    let log = addSession(emptyLog(), "2026-03-01", 10, "x");
+    for (const m of [Number.NaN, Infinity, -Infinity, -5, 0]) {
+      expect(addSession(log, "2026-03-02", m, "x")).toBe(log);
+    }
+    log = addSession(log, "2026-03-02", 5, "x");
+    expect(log.bestStreak).toBe(2);
+    expect(log.focusMinutes).toEqual({ x: 15 });
+  });
+
+  it("lapTrainer clamps bad configs and heatmap caps weeks", () => {
+    expect(lapTrainer({ start: 60, step: -5, every: 1, max: 100 }, 5)).toBe(60);
+    expect(lapTrainer({ start: 60, step: 5, every: 1, max: 50 }, 1)).toBe(50);
+    expect(heatmap(emptyLog(), Infinity, "2026-03-01")).toHaveLength(7000);
   });
 });

@@ -22,6 +22,19 @@ function pad(n: number, width: number): string {
   return String(n).padStart(width, "0");
 }
 
+function own<T>(rec: { [k: string]: T }, key: string): T | undefined {
+  return Object.hasOwn(rec, key) ? rec[key] : undefined;
+}
+
+/**
+ * True for a real, canonical (zero-padded) `YYYY-MM-DD` calendar date.
+ * @public
+ */
+export function isIsoDate(value: unknown): value is IsoDate {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  return dateFromDayNumber(dayNumber(value as IsoDate)) === value;
+}
+
 /**
  * Days since 1970-01-01 for a proleptic Gregorian civil date (integer math).
  * @public
@@ -82,7 +95,7 @@ export function emptyItemStats(): ItemStats {
 }
 
 function hasPractice(log: PracticeLog, n: number): boolean {
-  return (log.days[dateFromDayNumber(n)]?.minutes ?? 0) > 0;
+  return (own(log.days, dateFromDayNumber(n))?.minutes ?? 0) > 0;
 }
 
 /** Length of the run of practised days that contains day `n` (0 if `n` is empty). */
@@ -97,29 +110,34 @@ function runThrough(log: PracticeLog, n: number): number {
 
 /**
  * Add a practice session; returns a new log. `bestStreak` is raised when the
- * session extends a run longer than the previous best.
+ * session extends a run longer than the previous best. Invalid input (a
+ * `date` that is not a real canonical `YYYY-MM-DD`, or `minutes` that is not
+ * a finite number greater than 0) is ignored: the log is returned unchanged.
  * @public
  */
 export function addSession(log: PracticeLog, date: IsoDate, minutes: number, focus: string): PracticeLog {
-  const prev = log.days[date];
+  if (!isIsoDate(date) || !Number.isFinite(minutes) || minutes <= 0) return log;
+  const prev = own(log.days, date);
   const day = {
     minutes: (prev?.minutes ?? 0) + minutes,
-    byFocus: { ...(prev?.byFocus ?? {}), [focus]: (prev?.byFocus[focus] ?? 0) + minutes },
+    byFocus: { ...(prev?.byFocus ?? {}), [focus]: (own(prev?.byFocus ?? {}, focus) ?? 0) + minutes },
   };
   const next: PracticeLog = {
     ...log,
     days: { ...log.days, [date]: day },
-    focusMinutes: { ...log.focusMinutes, [focus]: (log.focusMinutes[focus] ?? 0) + minutes },
+    focusMinutes: { ...log.focusMinutes, [focus]: (own(log.focusMinutes, focus) ?? 0) + minutes },
   };
   return { ...next, bestStreak: Math.max(log.bestStreak, runThrough(next, dayNumber(date))) };
 }
 
 /**
  * Current streak of consecutive practised days. A streak ending yesterday
- * still counts today; a gap of one full day resets it to 0.
+ * still counts today; a gap of one full day resets it to 0. An invalid
+ * `today` gives 0.
  * @public
  */
 export function streak(log: PracticeLog, today: IsoDate): number {
+  if (!isIsoDate(today)) return 0;
   const t = dayNumber(today);
   const end = hasPractice(log, t) ? t : t - 1;
   let n = end;
@@ -136,16 +154,18 @@ function levelOf(minutes: number): HeatmapLevel {
 }
 
 /**
- * The last `weeks * 7` days ending at `today`, oldest first.
+ * The last `weeks * 7` days ending at `today`, oldest first. An invalid
+ * `today` gives an empty array; `weeks` is capped at 1000.
  * @public
  */
 export function heatmap(log: PracticeLog, weeks: number, today: IsoDate): HeatmapCell[] {
+  if (!isIsoDate(today)) return [];
   const t = dayNumber(today);
-  const count = Math.max(0, Math.floor(weeks)) * 7;
+  const count = Math.min(1000, Math.max(0, Math.floor(weeks))) * 7;
   const cells: HeatmapCell[] = [];
   for (let i = count - 1; i >= 0; i--) {
     const date = dateFromDayNumber(t - i);
-    const minutes = log.days[date]?.minutes ?? 0;
+    const minutes = own(log.days, date)?.minutes ?? 0;
     cells.push({ date, minutes, level: levelOf(minutes) });
   }
   return cells;
@@ -153,7 +173,8 @@ export function heatmap(log: PracticeLog, weeks: number, today: IsoDate): Heatma
 
 /**
  * Record one attempt (one lap) on an item; returns a new map. `bestBpm`
- * only rises on a clean attempt.
+ * only rises on a clean attempt. An attempt with an invalid `date` is
+ * ignored: the map is returned unchanged.
  * @public
  */
 export function recordAttempt(
@@ -161,7 +182,8 @@ export function recordAttempt(
   itemId: string,
   attempt: Attempt,
 ): ItemStatsMap {
-  const prev = stats[itemId] ?? emptyItemStats();
+  if (!isIsoDate(attempt.date)) return stats;
+  const prev = own(stats, itemId) ?? emptyItemStats();
   const bestBpm = attempt.clean ? Math.max(prev.bestBpm ?? attempt.bpm, attempt.bpm) : prev.bestBpm;
   const next: ItemStats = {
     ...prev,
@@ -176,12 +198,14 @@ export function recordAttempt(
 
 /**
  * Tempo for a 1-based lap: `step` is added every `every` laps from `start`,
- * capped at `max`.
+ * capped at `max`. A negative `step` counts as 0; the result never drops
+ * below `min(start, max)`.
  * @public
  */
 export function lapTrainer(cfg: LapTrainerConfig, lap: number): number {
   const raises = Math.floor(Math.max(0, lap - 1) / Math.max(1, cfg.every));
-  return Math.min(cfg.max, cfg.start + raises * cfg.step);
+  const tempo = Math.min(cfg.max, cfg.start + raises * Math.max(0, cfg.step));
+  return Math.max(Math.min(cfg.start, cfg.max), tempo);
 }
 
 /**
