@@ -102,14 +102,20 @@ export interface ImportReport {
  * Options for `importScore`. Size and time caps protect against hostile
  * files; the time cap needs a clock, which engine purity means is passed in.
  * The importer bounds hostile files with size caps per format, grammar-free
- * pre-scans and a guard that stops the third-party parser at the structural
- * caps, but these are measured bounds on known inputs, not a proof: the
- * parser runs synchronously, cannot be interrupted, and memory exhaustion
- * cannot be caught. Within the caps, worst measured inputs peak near 1.1 GB
- * and under 1 s (alphaTab 1.9.0, Node). Hosts that import untrusted files
- * must call `importScore` inside a worker with a heap limit of at least 2 GB
+ * pre-scans, value checks on the numbers the third-party parser trusts to
+ * size arrays and bound loops, and a guard that stops that parser at the
+ * structural caps. These are best-effort bounds measured on known inputs,
+ * not a proof: the parser runs synchronously, cannot be interrupted, and
+ * memory exhaustion cannot be caught. Within the default caps the worst
+ * inputs measured peaked near 1.1 GB and 0.7 s (alphaTab 1.9.0, Node 26, one
+ * machine); other inputs or machines may exceed this. Hosts that import
+ * untrusted files must call `importScore` inside a worker with a heap limit
  * (for example `--max-old-space-size=2048` or Worker `resourceLimits`) and
- * terminate it after a wall-clock limit (10 s is ample).
+ * terminate it after a wall-clock limit, both chosen with margin over those
+ * figures, and must treat a worker that dies or is terminated as a normal
+ * failed import (`too-complex` or `import-timeout`), not a crash. Raising
+ * `maxBytes` above its default raises the only size bound on zip (GP7 and
+ * later, `.mxl`) and GPX files.
  * @public
  */
 export interface ImportOptions {
