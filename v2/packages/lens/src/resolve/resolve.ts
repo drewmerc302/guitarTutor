@@ -14,7 +14,7 @@ import type {
   ScaleId,
 } from "@gt/contracts";
 import { positions } from "@gt/fretboard";
-import { chordPcs, pc, scalePcs, spell } from "@gt/theory";
+import { CHORDS, SCALES, chordPcs, pc, scalePcs, spell } from "@gt/theory";
 import { chordDegree, clone, deepFreeze, keyDegree, mod12, noteText } from "./shared.js";
 
 /** The cells of a position, and its CAGED shape when it has one. */
@@ -79,6 +79,20 @@ function regionOf(inst: Instrument, owner: LensBase, pos: LensPosition | undefin
   return { ok: true, value: region };
 }
 
+/** A failure when `l` names a scale, mode or chord quality the theory tables do not own, or a non-finite position number. */
+function failureOf(l: LensBase): LensFailure | undefined {
+  const known = (id: string, table: object): boolean => Object.hasOwn(table, id);
+  if (!known(l.key.mode, SCALES)) return "unsupported-system";
+  if (l.scale !== undefined && !known(l.scale, SCALES)) return "unsupported-system";
+  if (l.chord !== undefined && !known(l.chord.quality, CHORDS)) return "unsupported-system";
+  const pos = l.position;
+  if (pos === undefined) return undefined;
+  for (const n of [pos.octave, pos.loFret, pos.hiFret]) {
+    if (n !== undefined && !Number.isFinite(n)) return "unknown-position";
+  }
+  return undefined;
+}
+
 function sideOf(l: LensBase, region: Region): Side {
   const scale = isScaleLens(l) ? new Set<number>(scalePcs(pc(l.key.tonic), scaleOf(l))) : undefined;
   const chord = l.chord === undefined ? undefined : new Set<number>(chordPcs(l.chord));
@@ -126,11 +140,17 @@ function baseOf(l: Lens): LensBase {
  *
  * Failures: `unsupported-system` when the system cannot be built for the scale
  * (`box` of a seven-note scale, `3nps` of a pentatonic); `unknown-position` when
- * the id is missing or not one of the system's positions. Inputs are never
- * mutated; the result is deeply frozen.
+ * the id is missing or not one of the system's positions. A scale, key mode or
+ * chord quality that is not an own key of the theory tables (including
+ * `constructor` or `__proto__`), on the lens or its overlay, is
+ * `unsupported-system` (no system can be built for it); a non-finite
+ * `position.octave`, `loFret` or `hiFret` is `unknown-position`. Nothing
+ * throws for these. Inputs are never mutated; the result is deeply frozen.
  * @public
  */
 export function resolveLens(inst: Instrument, lens: Lens): Result<ContextMarker[], LensFailure> {
+  const bad = failureOf(lens) ?? (lens.overlay === undefined ? undefined : failureOf(lens.overlay));
+  if (bad !== undefined) return { ok: false, reason: bad };
   const a = regionOf(inst, lens, lens.position);
   if (!a.ok) return a;
   const sides = [sideOf(lens, a.value)];
