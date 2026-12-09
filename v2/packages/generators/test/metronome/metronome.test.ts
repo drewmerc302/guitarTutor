@@ -113,6 +113,41 @@ describe("metronome", () => {
     }
   });
 
+  it("clicks yields nothing for non-finite bars unless a timer bounds the run", () => {
+    const c = cfg({ bpm: 120 });
+    expect(collect(c, Number.NaN, 3)).toEqual([]);
+    expect(collect(c, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)).toEqual([]);
+    expect(collect(c, 1, Number.NaN)).toEqual([]);
+    expect(collect(c, 1, Number.POSITIVE_INFINITY)).toEqual([]);
+    const timed = cfg({ bpm: 120, timerSeconds: 1 });
+    expect(collect(timed, 1, Number.POSITIVE_INFINITY).map((x) => x.time)).toEqual([0, 0.5]);
+  });
+
+  it("clicks starts a large fromBar from the closed-form start time", () => {
+    const c = cfg({ bpm: 100, beatsPerBar: 3, trainer: { step: 7, everyBars: 3, target: 160 } });
+    let start = 0;
+    for (let b = 1; b < 40; b++) start += (3 * 60) / trainerTempo(c, b);
+    expect(collect(c, 40, 40)[0]?.time).toBeCloseTo(start, 9);
+    const far = collect(c, 1e12, 1e12);
+    expect(far.length).toBe(3);
+    expect(Number.isFinite(far[0]?.time)).toBe(true);
+  });
+
+  it("tempoFromTaps fails on non-finite taps or now", () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(tempoFromTaps([0, bad, 1000], 1100)).toEqual({ ok: false, reason: "not-enough-taps" });
+      expect(tempoFromTaps([0, 500, 1000], bad)).toEqual({ ok: false, reason: "not-enough-taps" });
+    }
+  });
+
+  it("tempoFromTaps sorts unsorted taps without mutating the input", () => {
+    const taps = [1500, 0, 1000, 500];
+    const r = tempoFromTaps(taps, 1600);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value).toBeCloseTo(120, 6);
+    expect(taps).toEqual([1500, 0, 1000, 500]);
+  });
+
   it("count-in bars are numbered 0 and below with negative times", () => {
     const c = cfg({ bpm: 120, beatsPerBar: 4, countInBars: 1 });
     const out = collect(c, 0, 1);

@@ -8,8 +8,10 @@ const RESET_MS = 3000;
 const MAX_TAPS = 8;
 
 /**
- * Tempo in bpm from tap times in milliseconds (ascending), judged at time
- * `now` (milliseconds, same clock). Taps under 120 ms after the previous
+ * Tempo in bpm from tap times in milliseconds, judged at time `now`
+ * (milliseconds, same clock). The taps are sorted ascending first (a copy;
+ * the input is not changed). Any non-finite tap time or `now` is a
+ * "not-enough-taps" failure. Taps under 120 ms after the previous
  * accepted tap are ignored; a gap over 3 s, or `now` more than 3 s after the
  * last tap, discards everything before it. At least two taps in the current
  * run are needed; the result is the mean interval of the last 8 taps,
@@ -19,8 +21,11 @@ export function tempoFromTaps(
   tapTimes: readonly number[],
   now: number,
 ): Result<number, TapTempoFailure> {
+  if (!Number.isFinite(now) || !tapTimes.every((t) => Number.isFinite(t))) {
+    return { ok: false, reason: "not-enough-taps" };
+  }
   let run: number[] = [];
-  for (const t of tapTimes) {
+  for (const t of [...tapTimes].sort((a, b) => a - b)) {
     const prev = run[run.length - 1];
     if (prev === undefined) {
       run = [t];
