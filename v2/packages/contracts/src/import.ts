@@ -26,6 +26,7 @@ export interface Confidence {
  * - `bend-on-open-string`: the curve is kept for audio, the marker does not move (warn).
  * - `percussion-track`: the track is percussion and cannot be played on the neck.
  * - `empty-track`: the track has no notes.
+ * - `chord-unparsed`: a beat's chord name did not parse; the raw text is kept as beat text (info).
  * @public
  */
 export type ImporterIssueCode =
@@ -34,7 +35,8 @@ export type ImporterIssueCode =
   | "notation-only-track"
   | "bend-on-open-string"
   | "percussion-track"
-  | "empty-track";
+  | "empty-track"
+  | "chord-unparsed";
 
 /**
  * Every code an import report can carry.
