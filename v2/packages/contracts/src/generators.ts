@@ -241,6 +241,11 @@ export type TripletHand = "alternate" | "reset";
  */
 export interface StrumPattern {
   meter: TimeSignature;
+  /**
+   * Slots per beat. In compound meters (numerator divisible by 3 and above 3,
+   * unit 8) a beat is a dotted quarter, so beats per bar = numerator / 3: 6/8
+   * with 3 slots per beat has six slots per bar (ST-8).
+   */
   slotsPerBeat: 2 | 3 | 4;
   /** Swing as a percentage 50 to 75 (50 is straight, 66.7 is triplet swing). */
   swing: number;
@@ -249,6 +254,21 @@ export interface StrumPattern {
   /** Accented slot indices, counted across all bars. */
   accents?: number[];
   tripletHand: TripletHand;
+}
+
+/**
+ * Options for `parsePattern`: what the text alone cannot say. The slot count
+ * checked by `wrong-slot-count` comes from `meter` and `slotsPerBeat`.
+ * @public
+ */
+export interface ParsePatternOptions {
+  meter: TimeSignature;
+  /** Slots per beat; in compound meters a beat is a dotted quarter (see `StrumPattern.slotsPerBeat`). */
+  slotsPerBeat: 2 | 3 | 4;
+  /** Swing percentage 50 to 75 (default 50, straight). */
+  swing?: number;
+  /** How triplet slots map onto the pendulum, see {@link TripletHand}. */
+  tripletHand?: TripletHand;
 }
 
 /**
@@ -343,8 +363,12 @@ export interface Groove {
   id: string;
   name: string;
   meter: TimeSignature;
+  /**
+   * Slots per beat. In compound meters (numerator divisible by 3 and above 3,
+   * unit 8) a beat is a dotted quarter: beats per bar = numerator / 3.
+   */
   slotsPerBeat: 2 | 3 | 4;
-  /** Swing percentage 50 to 75; ignored for 6/8. */
+  /** Swing percentage 50 to 75; ignored for 6/8 (BK-5). */
   swing: number;
   /** One step per slot of the bar. */
   kick: DrumStep[];

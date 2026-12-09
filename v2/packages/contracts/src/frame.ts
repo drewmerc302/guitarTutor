@@ -30,7 +30,10 @@ export type MarkerTier = "current" | "dimmed";
 export type OverlayMembership = "a" | "b" | "both";
 
 /**
- * A static marker of the lens's pattern (or a visiting note).
+ * A static marker of the lens's pattern (or a visiting note). It carries no
+ * per-tick state: whether it is suppressed right now is in
+ * {@link FretboardFrame.suppressed}, so the resolved objects can be shared
+ * across frames unchanged.
  * @public
  */
 export interface ContextMarker {
@@ -46,8 +49,6 @@ export interface ContextMarker {
     chordDegree?: DegreeLabel;
   };
   inOverlay?: OverlayMembership;
-  /** True while an active marker's travel (bend or slide path) covers this marker. */
-  suppressed: boolean;
   /** Finger from the position or arpeggio shape, for `labels: 'finger'` and `colorBy: 'finger'`. */
   finger?: Finger;
   /** CAGED shape the note belongs to, for `colorBy: 'shape'`. */
@@ -112,6 +113,11 @@ export interface ActiveMarker {
   /** Semitones right now from the bend curve; vibrato is reported separately. */
   pitchOffset: Semitones;
   bend?: ActiveBend;
+  /**
+   * Vibrato state. The cycle rate is an engine constant (02 section 5.2:
+   * 5.5 or 6.5 Hz), not a `FrameOptions` field; FR-7's "configured rate"
+   * means that constant.
+   */
   vibrato?: {
     /** 0 to 1 within the current cycle; 0 before the vibrato's start tick. */
     phase: number;
@@ -119,6 +125,18 @@ export interface ActiveMarker {
     depth: number;
   };
   slide?: { fromFret: FretNumber; toFret: FretNumber; t: number };
+  /**
+   * Origin of the link arc for `via` `hammer`, `pull` and `slide`: the
+   * previous event's position on this string, which is no longer active, so
+   * the renderer can draw the 120 ms arc from it (02 section 5.2). Absent for
+   * other `via` values.
+   */
+  linkFrom?: Fretted;
+  /**
+   * True for a trill or tremolo picked faster than 8 strikes a second: the
+   * marker stays lit with a "tr" badge instead of flickering (02 section 11).
+   */
+  trill?: boolean;
   labels: {
     degree: DegreeLabel;
     note: string;
@@ -155,6 +173,15 @@ export interface FretWindow {
 
 /**
  * Everything the neck must draw at one tick.
+ *
+ * Deviation from the 02 section 5.1 sketch (Gate C): the sketch keeps dimmed
+ * markers inside `context` and a `suppressed` flag on each `ContextMarker`.
+ * Both change during a segment, so either `context` would get a new array
+ * (breaking FR-10, stable identity within a segment) or shared marker objects
+ * would be mutated (breaking FR-9, purity). To satisfy FR-9 and FR-10
+ * together, the previous segment's markers live in `dimmed` and the
+ * suppressed positions live in `suppressed`; `context` holds only the
+ * current segment's resolved markers.
  * @public
  */
 export interface FretboardFrame {
@@ -163,8 +190,24 @@ export interface FretboardFrame {
   /** Index into the lens track; context changes only when this changes. */
   segment: number;
   title: string;
-  /** Static per segment; the same array identity until the segment changes. */
+  /**
+   * The current segment's resolved markers only, all with tier `current`.
+   * The same array identity (and the same marker objects) for every tick of
+   * the segment (FR-10).
+   */
   context: ContextMarker[];
+  /**
+   * The previous segment's markers with tier `dimmed`, for one bar after a
+   * segment change (03 section 6.2 step 1); empty otherwise. Viewmodels draw
+   * them below `context`.
+   */
+  dimmed: ContextMarker[];
+  /**
+   * Positions of context, dimmed or visiting markers covered right now by an
+   * active marker's travel (bend deflection or slide path, FR-4); empty when
+   * none. A marker whose position is listed here yields no label (VM-9).
+   */
+  suppressed: Fretted[];
   /** Out-of-pattern notes near their use. */
   visiting: ContextMarker[];
   /** Sounding now. */

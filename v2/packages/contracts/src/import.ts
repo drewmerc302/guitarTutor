@@ -49,8 +49,12 @@ export type ImportIssueCode = ImporterIssueCode | ValidationCode;
 export interface ImportIssue {
   severity: IssueSeverity;
   code: ImportIssueCode;
-  /** Source bar index, 0-based, when the issue is local to a bar. */
-  where?: { bar: number };
+  /**
+   * Where the issue lies: `track` is the track id when the issue belongs to
+   * one track (IM-7); `bar` is the source bar index, 0-based, when it is local
+   * to a bar. Absent for file-level issues.
+   */
+  where?: { track?: string; bar?: number };
   message: string;
 }
 
@@ -67,6 +71,12 @@ export interface ImportTrackSummary {
   capo: number;
   isPercussion: boolean;
   noteCount: number;
+  /**
+   * This track's fidelity: reduced only by issues on this track (notation-only,
+   * percussion, empty) or file-level issues, never by issues on other tracks.
+   * `compile` callers pass it as `CompileOptions.confidence`.
+   */
+  confidence: Confidence;
 }
 
 /**
@@ -81,6 +91,7 @@ export interface ImportReport {
    * otherwise the first non-percussion track; `null` when there is none.
    */
   defaultTrackId: string | null;
+  /** The confidence of the track named by `defaultTrackId`; all 0 when it is `null`. */
   confidence: Confidence;
   issues: ImportIssue[];
 }

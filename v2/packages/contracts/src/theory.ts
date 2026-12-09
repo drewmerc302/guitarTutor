@@ -349,19 +349,9 @@ export interface ChordSymbol {
 }
 
 /**
- * Result of `parseChord`: the chord plus what was written. The parser keeps
- * the quality it read and never folds an extended chord down to its triad.
- * @public
- */
-export interface ParsedChord extends ChordSymbol {
-  /** The input text, trimmed. */
-  input: string;
-  /** The quality token as written, which may be an alias (`ø`, `min`, `-`). Empty for a bare root. */
-  qualityToken: string;
-}
-
-/**
- * Failure codes of `parseChord`.
+ * Failure codes of `parseChord`, which returns
+ * `Result<ChordSymbol, ChordParseFailure>`. The parser keeps the quality it
+ * read and never folds an extended chord down to its triad.
  * @public
  */
 export type ChordParseFailure =
@@ -429,12 +419,20 @@ export type NameChordFailure = "too-few-tones" | "no-candidates";
 export type HarmonyLevel = "triad" | "seventh" | "ninth" | "eleventh" | "thirteenth";
 
 /**
- * One diatonic chord produced by `harmonise`.
+ * One diatonic chord produced by `harmonise`. Above `seventh` a stack of
+ * thirds can fall outside the 30 named qualities (iii at `ninth` in ionian,
+ * I at `eleventh`), so the stack itself is always given and the name only
+ * when one exists; `harmonise` stays total (02 section 3, rule 5).
  * @public
  */
 export interface HarmonisedChord {
   degree: ScaleDegreeNumber;
-  chord: ChordSymbol;
+  /** Root of the stack: the scale's note on `degree`, spelled by the key. */
+  root: NoteName;
+  /** Semitones above the root of the stacked tones, ascending, starting with 0. May exceed 11 above `seventh`. */
+  intervals: number[];
+  /** The named chord, or `null` when the stack matches no `ChordQualityId`. */
+  chord: ChordSymbol | null;
   numeral: RomanNumeral;
 }
 
@@ -446,7 +444,12 @@ export interface RomanNumeral {
   /** The full display text, for example `bVII`, `ii`, `vii°`, `III+`. */
   text: string;
   degree: ScaleDegreeNumber;
-  /** Accidental of the degree relative to the key's own scale; non-zero for borrowed chords. */
+  /**
+   * Accidental of the degree relative to the MAJOR scale on the key's tonic,
+   * in every mode (the Roman-numeral convention, same as `PresetDegree`):
+   * `romanNumeral(C major, Bb)` is bVII (TH-CH-6), and G in A minor is also
+   * bVII.
+   */
   accidental: -1 | 0 | 1;
   /** Upper case for chords with a major third, lower case for a minor third. */
   case: "upper" | "lower";
@@ -514,14 +517,25 @@ export interface ScaleForChordCandidate {
 }
 
 /**
- * A preset step in scale-degree terms: a degree of the key's scale plus an
- * optional accidental for borrowed chords (`bVII` is degree 7, accidental -1).
+ * A preset step: a degree plus an accidental relative to the MAJOR scale on
+ * the key's tonic (the Roman-numeral convention), in every mode. `bVII` is
+ * degree 7, accidental -1, so in A minor it is G (TH-HA-5: `i bVII bVI V` in
+ * A minor gives Am G F E).
  * @public
  */
 export interface PresetDegree {
   degree: ScaleDegreeNumber;
+  /** Relative to the major scale on the tonic; absent means 0. */
   accidental?: -1 | 0 | 1;
 }
+
+/**
+ * Failure codes of `resolvePreset`.
+ * - `non-diatonic-degree`: a `'diatonic'` quality on a root outside the key's scale.
+ * - `length-mismatch`: `qualities`, `minorQualities` or `bars` is not one per degree.
+ * @public
+ */
+export type ResolvePresetFailure = "non-diatonic-degree" | "length-mismatch";
 
 /**
  * A preset chord quality: a fixed quality, or `'diatonic'` to take the triad

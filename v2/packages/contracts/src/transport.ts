@@ -77,7 +77,9 @@ export interface TransportOptions {
 }
 
 /**
- * Where to seek.
+ * Where to seek. `bar` is an unrolled bar index, 0-based (the engine
+ * convention, see the package doc); `group` is an index into the timeline's
+ * event groups.
  * @public
  */
 export type SeekTarget =
@@ -88,6 +90,11 @@ export type SeekTarget =
 /**
  * A transport action. Every action carries the audio time at which it
  * happens so the reducer can re-anchor without reading a clock.
+ *
+ * Decision (Gate C): `setMode` and `setCountIn` extend 02 section 5.4's list
+ * so the clock mode and count-in can change without a fresh
+ * `initialTransport`, which would discard tick, loop and speed. Both keep the
+ * current position, loop and speed.
  * @public
  */
 export type TransportAction =
@@ -97,6 +104,8 @@ export type TransportAction =
   | { type: "step"; direction: "forward" | "back"; audioTime: Seconds }
   | { type: "setSpeed"; speed: number; audioTime: Seconds }
   | { type: "setLoop"; loop: LoopRange | null; audioTime: Seconds }
+  | { type: "setMode"; mode: ClockMode; audioTime: Seconds }
+  | { type: "setCountIn"; countIn: CountInBars; audioTime: Seconds }
   | { type: "tick"; audioTime: Seconds };
 
 /**
@@ -106,9 +115,14 @@ export type TransportAction =
 export interface TransportPosition {
   /** Unrolled tick; negative during a count-in. */
   tick: Tick;
-  /** Unrolled bar index, 0-based; negative during a count-in. */
+  /** Unrolled bar index, 0-based; `-countIn` to -1 during a count-in. */
   bar: number;
-  /** 1-based fractional beat within the bar; counts the count-in bar's beats while in it. */
+  /**
+   * 1-based fractional beat within the bar (1.0 is the downbeat). During a
+   * count-in it is negative instead (TR-4): the tick divided by the ticks per
+   * beat of bar 0, so a one-bar 4/4 count-in runs from -4 up toward 0 and a
+   * two-bar one from -8.
+   */
   beat: number;
   inCountIn: boolean;
 }

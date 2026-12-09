@@ -113,6 +113,13 @@ export interface TimeRange {
 export interface AudioSources {
   /** The guitar track. */
   timeline?: Timeline;
+  /**
+   * The click. When `timeline` is also present (Play), the timeline wins on
+   * timing: clicks follow its bar spans and tempo map, and `bpm`,
+   * `beatsPerBar` and `beatUnit` are ignored; the other fields (levels,
+   * subdivision, swing, silent bars) still apply. Without a timeline the
+   * metronome's own tempo and meter drive the click.
+   */
   metronome?: MetronomeConfig;
   backing?: BackingPlan;
   /** Tempo for `backing` (defaults to the timeline's). */
