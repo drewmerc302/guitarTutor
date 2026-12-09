@@ -4,6 +4,61 @@
 
 ```ts
 
+// Warning: (ae-forgotten-export) The symbol "Score" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "CompileOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Timeline" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "CompileFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function compile(score: Score, trackId: string, opts?: CompileOptions): Result<Timeline, CompileFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "HandPosition" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function handPositions(timeline: Timeline): HandPosition[];
+
+// @public
+export function inferFingers(timeline: Timeline, hands: readonly HandPosition[]): Timeline;
+
+// Warning: (ae-forgotten-export) The symbol "TransportOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "TransportState" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function initialTransport(timeline: Timeline, options?: TransportOptions): TransportState;
+
+// Warning: (ae-forgotten-export) The symbol "Tick" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function nextGroup(timeline: Pick<Timeline, "groups">, tick: Tick): number | undefined;
+
+// Warning: (ae-forgotten-export) The symbol "TransportPosition" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function positionAt(state: TransportState, audioTime: number): TransportPosition;
+
+// @public
+export function prevGroup(timeline: Pick<Timeline, "groups">, tick: Tick): number | undefined;
+
+// Warning: (ae-forgotten-export) The symbol "TempoMap" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Seconds" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function secondsToTicks(map: TempoMap, seconds: Seconds): Tick;
+
+// Warning: (ae-forgotten-export) The symbol "UnrollFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function tempoMap(score: Score): Result<TempoMap, UnrollFailure>;
+
+// @public
+export function ticksToSeconds(map: TempoMap, tick: Tick): Seconds;
+
+// Warning: (ae-forgotten-export) The symbol "TransportAction" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function transport(state: TransportState, action: TransportAction): TransportState;
+
 // (No @packageDocumentation comment for this package)
 
 ```

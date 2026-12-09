@@ -4,6 +4,41 @@
 
 ```ts
 
-// (No @packageDocumentation comment for this package)
+// Warning: (ae-forgotten-export) The symbol "ScoreEvent" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ScoreFromEventsMeta" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Score" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ScoreFromEventsFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function scoreFromEvents(events: readonly ScoreEvent[], meta: ScoreFromEventsMeta): Result<Score, ScoreFromEventsFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "SliceFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function sliceBars(score: Score, from: number, to: number): Result<Score, SliceFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "Track" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Instrument" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function trackInstrument(track: Track): Instrument;
+
+// Warning: (ae-forgotten-export) The symbol "TransposeOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "TransposeFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function transpose(score: Score, semitones: number, opts: TransposeOptions): Result<Score, TransposeFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "UnrollResult" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "UnrollFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function unroll(score: Score): Result<UnrollResult, UnrollFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "ValidationIssue" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function validate(score: Score): ValidationIssue[];
 
 ```

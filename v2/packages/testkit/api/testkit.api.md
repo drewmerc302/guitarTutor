@@ -4,6 +4,146 @@
 
 ```ts
 
+// Warning: (ae-forgotten-export) The symbol "FretboardFrame" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Instrument" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function asciiNeck(frame: FretboardFrame, instrument: Instrument, opts?: AsciiNeckOptions): string;
+
+// @public
+export type AsciiNeckOptions = Record<string, never>;
+
+// @public
+export interface ExpectedFingering {
+    // (undocumented)
+    events: {
+        id: FretEventId;
+        finger: Finger;
+    }[];
+}
+
+// @public
+export interface ExpectedLens {
+    // (undocumented)
+    segments: {
+        startTick: Tick;
+        endTick: Tick;
+        title: string;
+        lens: Lens;
+    }[];
+}
+
+// @public
+export interface ExpectedTimeline {
+    // Warning: (ae-forgotten-export) The symbol "BarSpan" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    bars: BarSpan[];
+    // Warning: (ae-forgotten-export) The symbol "FretEvent" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    events: FretEvent[];
+    // Warning: (ae-forgotten-export) The symbol "EventGroup" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    groups?: EventGroup[];
+    // (undocumented)
+    instrument: Instrument;
+    // (undocumented)
+    ppq: 960;
+    // Warning: (ae-forgotten-export) The symbol "TempoPoint" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    tempo: TempoPoint[];
+}
+
+// @public
+export function expectGolden(actual: string, file: string): void;
+
+// @public
+export const FC_SEED = 20261209;
+
+// @public
+export const fcParams: {
+    seed: number;
+    numRuns: number;
+};
+
+// @public
+export interface Fixture {
+    // (undocumented)
+    expected: ExpectedTimeline;
+    // (undocumented)
+    fingering?: ExpectedFingering;
+    // (undocumented)
+    lens?: ExpectedLens;
+    // (undocumented)
+    meta: FixtureMeta;
+    // (undocumented)
+    name: string;
+    source: string;
+}
+
+// @public
+export interface FixtureMeta {
+    // (undocumented)
+    description: string;
+    // (undocumented)
+    features: string[];
+    frames: {
+        tick: number;
+        why: string;
+    }[];
+    // Warning: (ae-forgotten-export) The symbol "Key" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    key?: Key;
+    // (undocumented)
+    name: string;
+    track: number;
+}
+
+// @public
+export function fixturesDir(dir?: string): string;
+
+// @public
+export function goldenPath(...parts: string[]): string;
+
+// @public
+export function listFixtures(dir?: string): string[];
+
+// @public
+export function loadFixture(name: string, dir?: string): Fixture;
+
+// @public
+export function loadRealFixture(fileName: string, dir?: string): Uint8Array | null;
+
+// @public
+export function oracleChordPcs(tonalSymbol: string): number[];
+
+// @public
+export function oracleIntervalName(semitones: number): string;
+
+// @public
+export function oracleScalePcs(tonic: string, tonalScaleName: string): number[];
+
+// @public
+export interface Rng {
+    int(lo: number, hi: number): number;
+    next(): number;
+    pick<T>(arr: readonly T[]): T;
+}
+
+// @public
+export function rng(seed: number): Rng;
+
+// Warnings were encountered during analysis:
+//
+// dist/fixtures.d.ts:28:9 - (ae-forgotten-export) The symbol "FretEventId" needs to be exported by the entry point index.d.ts
+// dist/fixtures.d.ts:29:9 - (ae-forgotten-export) The symbol "Finger" needs to be exported by the entry point index.d.ts
+// dist/fixtures.d.ts:35:9 - (ae-forgotten-export) The symbol "Tick" needs to be exported by the entry point index.d.ts
+// dist/fixtures.d.ts:38:9 - (ae-forgotten-export) The symbol "Lens" needs to be exported by the entry point index.d.ts
+
 // (No @packageDocumentation comment for this package)
 
 ```

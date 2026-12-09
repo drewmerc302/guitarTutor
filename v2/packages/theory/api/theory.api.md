@@ -4,6 +4,291 @@
 
 ```ts
 
+// @public (undocumented)
+function buildVoicingRegions(voicings: ChordVoicing[], root: number): VoicingRegion[];
+
+// Warning: (ae-forgotten-export) The symbol "ChordSymbol" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "CapoChartRow" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function capoChart(chords: readonly ChordSymbol[], maxFret?: number): CapoChartRow[];
+
+// Warning: (ae-forgotten-export) The symbol "ScaleId" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function characteristicTones(id: ScaleId): number[];
+
+// @public (undocumented)
+const CHORD_TYPES: Record<string, number[]>;
+
+// Warning: (ae-forgotten-export) The symbol "PitchClass" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function chordPcs(symbol: ChordSymbol): PitchClass[];
+
+// Warning: (ae-forgotten-export) The symbol "ChordQualityId" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ChordDef" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const CHORDS: Readonly<Record<ChordQualityId, ChordDef>>;
+
+// Warning: (ae-forgotten-export) The symbol "ChordToneRole" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function chordToneRole(symbol: ChordSymbol, pitchClass: PitchClass): ChordToneRole | null;
+
+// @public (undocumented)
+type ChordVoicing = ChordVoicingNote[];
+
+// @public (undocumented)
+interface ChordVoicingNote {
+    // (undocumented)
+    f: number;
+    // (undocumented)
+    s: number;
+}
+
+// @public (undocumented)
+const CIRCLE_OF_FIFTHS: number[];
+
+// Warning: (ae-forgotten-export) The symbol "DegreeLabel" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function degreeLabels(id: ScaleId): DegreeLabel[];
+
+// Warning: (ae-forgotten-export) The symbol "DetectKeyInput" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "KeyCandidate" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "DetectKeyFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function detectKey(input: DetectKeyInput): Result<KeyCandidate[], DetectKeyFailure>;
+
+// @public (undocumented)
+interface DiatonicChord {
+    // (undocumented)
+    numeral: string;
+    // (undocumented)
+    quality: 'Major' | 'Minor' | 'Dim';
+    // (undocumented)
+    root: number;
+}
+
+// @public
+function getChordVoicings(root: number, type: string, inversion?: InversionFilter): ChordVoicing[];
+
+// @public
+function getDiatonicChords(keyRoot: number): DiatonicChord[];
+
+// Warning: (ae-forgotten-export) The symbol "ScaleDef" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function getScale(id: string): Result<ScaleDef, ScaleLookupFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "NoteName" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "SevenNoteScaleId" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "HarmonyLevel" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "HarmonisedChord" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function harmonise(tonic: NoteName, scaleId: SevenNoteScaleId, level: HarmonyLevel): HarmonisedChord[];
+
+// @public (undocumented)
+const INTERVAL_NAMES: Record<number, string>;
+
+// @public
+function intervalFromRoot(root: number, noteVal: number): number;
+
+// @public (undocumented)
+type InversionFilter = 'all' | 'root' | '1st' | '2nd';
+
+declare namespace legacy {
+    export {
+        noteValue,
+        NOTE_NAMES,
+        NOTE_NAMES_FLAT,
+        STANDARD_TUNING,
+        TOTAL_FRETS,
+        STRING_NAMES,
+        intervalFromRoot,
+        INTERVAL_NAMES,
+        getChordVoicings,
+        buildVoicingRegions,
+        ChordVoicingNote,
+        ChordVoicing,
+        VoicingRegion,
+        CHORD_TYPES,
+        InversionFilter,
+        getDiatonicChords,
+        DiatonicChord,
+        CIRCLE_OF_FIFTHS
+    }
+}
+
+// Warning: (ae-forgotten-export) The symbol "ParentScaleId" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function modesOf(parentId: ParentScaleId): ScaleDef[];
+
+// Warning: (ae-forgotten-export) The symbol "NameChordOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NameChordResult" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NameChordFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function nameChord(pitchClasses: Iterable<PitchClass>, options?: NameChordOptions): Result<NameChordResult, NameChordFailure>;
+
+// @public (undocumented)
+const NOTE_NAMES: string[];
+
+// @public (undocumented)
+const NOTE_NAMES_FLAT: string[];
+
+// @public
+function noteValue(string: number, fret: number): number;
+
+// @public
+export const OPEN_SHAPES: readonly ChordSymbol[];
+
+// Warning: (ae-forgotten-export) The symbol "ScaleParent" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function parentOf(scaleId: ScaleId): ScaleParent | undefined;
+
+// Warning: (ae-forgotten-export) The symbol "ChordParseFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function parseChord(text: string): Result<ChordSymbol, ChordParseFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "NoteParseFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function parseNote(text: string): Result<NoteName, NoteParseFailure>;
+
+// @public
+export function pc(note: NoteName): PitchClass;
+
+// Warning: (ae-forgotten-export) The symbol "PentatonicWithin" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function pentatonicsWithin(scaleId: ScaleId): PentatonicWithin[];
+
+// @public
+export function preferFlats(tonic: PitchClass, scaleDef: ScaleDef): boolean;
+
+// Warning: (ae-forgotten-export) The symbol "ProgressionPreset" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const PROGRESSION_PRESETS: readonly ProgressionPreset[];
+
+// Warning: (ae-forgotten-export) The symbol "Key" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ResolvePresetFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function resolvePreset(preset: ProgressionPreset, key: Key): Result<ChordSymbol[], ResolvePresetFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "RomanNumeral" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function romanNumeral(key: Key, symbol: ChordSymbol): RomanNumeral;
+
+// @public
+export type ScaleLookupFailure = "unknown-scale";
+
+// @public
+export function scalePcs(tonic: PitchClass, id: ScaleId): PitchClass[];
+
+// @public
+export const SCALES: Readonly<{
+    ionian: ScaleDef;
+    dorian: ScaleDef;
+    phrygian: ScaleDef;
+    lydian: ScaleDef;
+    mixolydian: ScaleDef;
+    aeolian: ScaleDef;
+    locrian: ScaleDef;
+    "melodic-minor": ScaleDef;
+    "dorian-b2": ScaleDef;
+    "lydian-augmented": ScaleDef;
+    "lydian-dominant": ScaleDef;
+    "mixolydian-b6": ScaleDef;
+    "locrian-natural-2": ScaleDef;
+    altered: ScaleDef;
+    "harmonic-minor": ScaleDef;
+    "locrian-natural-6": ScaleDef;
+    "ionian-augmented": ScaleDef;
+    "dorian-sharp-4": ScaleDef;
+    "phrygian-dominant": ScaleDef;
+    "lydian-sharp-2": ScaleDef;
+    ultralocrian: ScaleDef;
+    "harmonic-major": ScaleDef;
+    "dorian-b5": ScaleDef;
+    "phrygian-b4": ScaleDef;
+    "lydian-b3": ScaleDef;
+    "mixolydian-b2": ScaleDef;
+    "lydian-augmented-sharp-2": ScaleDef;
+    "locrian-bb7": ScaleDef;
+    "major-pentatonic": ScaleDef;
+    "minor-pentatonic": ScaleDef;
+    "major-blues": ScaleDef;
+    "minor-blues": ScaleDef;
+    "whole-tone": ScaleDef;
+    "diminished-half-whole": ScaleDef;
+    "diminished-whole-half": ScaleDef;
+    augmented: ScaleDef;
+    "double-harmonic": ScaleDef;
+    "hungarian-minor": ScaleDef;
+    hirajoshi: ScaleDef;
+    "in-sen": ScaleDef;
+    "bebop-dominant": ScaleDef;
+}>;
+
+// Warning: (ae-forgotten-export) The symbol "ScaleForChordCandidate" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function scalesForChord(symbol: ChordSymbol, key: Key): ScaleForChordCandidate[];
+
+// @public
+export function spell(key: Key, pitchClass: PitchClass): NoteName;
+
+// @public
+export function spellChord(root: NoteName, chordDef: ChordDef): Result<NoteName[], SpellFailure>;
+
+// @public
+export type SpellFailure = "invalid-definition" | "unspellable";
+
+// @public
+export function spellScale(tonic: NoteName, scaleDef: ScaleDef): Result<NoteName[], SpellFailure>;
+
+// @public
+const STANDARD_TUNING: number[];
+
+// @public (undocumented)
+const STRING_NAMES: string[];
+
+// @public (undocumented)
+const TOTAL_FRETS = 24;
+
+// @public
+export function transposeNote(note: NoteName, semitones: number, key: Key): NoteName;
+
+// @public
+export function transposeProgression(chords: readonly ChordSymbol[], semitones: number, key: Key): ChordSymbol[];
+
+// @public (undocumented)
+interface VoicingRegion {
+    // (undocumented)
+    barreFret: number | null;
+    // (undocumented)
+    frets: Set<string>;
+    // (undocumented)
+    rootFret: {
+        string: number;
+        fret: number;
+    } | null;
+    // (undocumented)
+    voicing: ChordVoicing;
+}
+
 // (No @packageDocumentation comment for this package)
 
 ```

@@ -4,6 +4,54 @@
 
 ```ts
 
+// Warning: (ae-forgotten-export) The symbol "PracticeLog" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "IsoDate" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function addSession(log: PracticeLog, date: IsoDate, minutes: number, focus: string): PracticeLog;
+
+// @public
+export function dateFromDayNumber(n: number): IsoDate;
+
+// @public
+export function dayNumber(date: IsoDate): number;
+
+// Warning: (ae-forgotten-export) The symbol "ItemStats" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function emptyItemStats(): ItemStats;
+
+// @public
+export function emptyLog(): PracticeLog;
+
+// Warning: (ae-forgotten-export) The symbol "HeatmapCell" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function heatmap(log: PracticeLog, weeks: number, today: IsoDate): HeatmapCell[];
+
+// @public
+export function isIsoDate(value: unknown): value is IsoDate;
+
+// @public
+export function itemWeight(stats: Pick<ItemStats, "attempts" | "correct">): number;
+
+// Warning: (ae-forgotten-export) The symbol "LapTrainerConfig" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function lapTrainer(cfg: LapTrainerConfig, lap: number): number;
+
+// @public
+export function localDay(epochMs: number, utcOffsetMinutes: number): IsoDate;
+
+// Warning: (ae-forgotten-export) The symbol "ItemStatsMap" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Attempt" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function recordAttempt(stats: ItemStatsMap, itemId: string, attempt: Attempt): ItemStatsMap;
+
+// @public
+export function streak(log: PracticeLog, today: IsoDate): number;
+
 // (No @packageDocumentation comment for this package)
 
 ```
