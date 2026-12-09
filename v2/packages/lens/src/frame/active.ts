@@ -110,6 +110,15 @@ function flagsOf(f: EventFlags): EventFlags {
 }
 
 const fraction = (x: number): number => x - Math.floor(x);
+
+/** Derived fractions are rounded to 1e-6 (and -0 to 0) so frames do not depend on float order of operations. */
+export const quantise = (x: number): number => {
+  const q = Math.round(x * 1e6) / 1e6;
+  return q === 0 ? 0 : q;
+};
+
+/** Rounds half away from zero, so -0.5 and 0.5 mirror each other (`Math.round` rounds halves up). */
+export const roundAway = (x: number): number => (x < 0 ? -Math.round(-x) : Math.round(x)) + 0;
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 
 /**
@@ -119,7 +128,7 @@ const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.m
  * (same start, same curve) do not count.
  */
 function capOf(e: FretEvent, target: Semitones, active: readonly number[], ix: TimelineIndex): number | undefined {
-  const goal = e.midi + Math.round(target);
+  const goal = e.midi + roundAway(target);
   for (const j of active) {
     const o = ix.events[j] as FretEvent;
     if (o === e || Math.abs(o.string - e.string) !== 1 || movesWith(o, e)) continue;
@@ -142,14 +151,16 @@ export function activeMarker(
 ): ActiveMarker {
   const e = ix.events[i] as FretEvent;
   const local = t - e.tick;
-  const progress = e.duration > 0 ? clamp(local / e.duration, 0, 1) : 0;
+  const exact = e.duration > 0 ? clamp(local / e.duration, 0, 1) : 0;
+  // quantising must not round an active marker up to 1 (progress < 1 while it shows)
+  const progress = exact < 1 ? Math.min(quantise(exact), 1 - 1e-6) : 1;
   const raw = e.pitch === undefined ? 0 : curveAt(e.pitch, local);
-  const pitchOffset = raw === 0 ? 0 : raw;
+  const pitchOffset = quantise(raw);
 
   let bend: ActiveBend | undefined;
   const target = targetOf(e);
   if (e.pitch !== undefined && target !== 0) {
-    const shift = Math.round(target);
+    const shift = roundAway(target);
     const ghost = { string: e.string, fret: clamp(e.fret + shift, 0, frets), label: labels.degree(e.midi + shift) };
     bend = { phase: phaseAt(e.pitch, local), target, ghost, amount: amountOf(target) };
     const cap = capOf(e, target, active, ix);
@@ -159,14 +170,15 @@ export function activeMarker(
   let vibrato: ActiveMarker["vibrato"];
   if (e.vibrato !== undefined) {
     const start = e.tick + e.vibrato.startTick;
-    const phase = t < start ? 0 : fraction((ix.seconds(t) - ix.seconds(start)) * VIBRATO_RATE_HZ[e.vibrato.depth]);
+    const q = t < start ? 0 : quantise(fraction((ix.seconds(t) - ix.seconds(start)) * VIBRATO_RATE_HZ[e.vibrato.depth]));
+    const phase = q >= 1 ? 0 : q;
     vibrato = { phase, depth: VIBRATO_DEPTH[e.vibrato.depth] };
   }
 
   let slide: ActiveMarker["slide"];
   if (e.slide !== undefined) {
     const span = e.slide.endTick - e.slide.startTick;
-    const st = span > 0 ? clamp((local - e.slide.startTick) / span, 0, 1) : local >= e.slide.startTick ? 1 : 0;
+    const st = span > 0 ? quantise(clamp((local - e.slide.startTick) / span, 0, 1)) : local >= e.slide.startTick ? 1 : 0;
     slide = { fromFret: e.slide.fromFret, toFret: e.slide.toFret, t: st };
   }
 
@@ -192,7 +204,7 @@ export function activeMarker(
     labels: {
       degree: labels.degree(e.midi),
       note: labels.note(e.midi),
-      sounding: labels.degree(e.midi + Math.round(pitchOffset)),
+      sounding: labels.degree(e.midi + roundAway(pitchOffset)),
     },
     flags: flagsOf(e.flags),
   };

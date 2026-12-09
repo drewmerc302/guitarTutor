@@ -1,6 +1,6 @@
 {
   "tick": 320,
-  "seconds": 0.16666666666666666,
+  "seconds": 0.166667,
   "segment": 0,
   "title": "B minor pentatonic, box 1 (E shape)",
   "context": [
@@ -152,7 +152,7 @@
       "fret": 9,
       "finger": 3,
       "via": "pick",
-      "progress": 0.16666666666666666,
+      "progress": 0.166667,
       "pitchOffset": 1,
       "bend": {
         "phase": "rising",

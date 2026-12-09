@@ -1,6 +1,6 @@
 {
   "tick": 4000,
-  "seconds": 2.0833333333333335,
+  "seconds": 2.083333,
   "segment": 0,
   "title": "B aeolian, A shape",
   "context": [
@@ -246,7 +246,7 @@
       "fret": 2,
       "finger": 1,
       "via": "pick",
-      "progress": 0.08333333333333333,
+      "progress": 0.083333,
       "pitchOffset": 0,
       "labels": {
         "degree": "1",
@@ -268,7 +268,7 @@
       "fret": 2,
       "finger": 1,
       "via": "pick",
-      "progress": 0.08333333333333333,
+      "progress": 0.083333,
       "pitchOffset": 0,
       "labels": {
         "degree": "5",
@@ -290,7 +290,7 @@
       "fret": 0,
       "finger": 0,
       "via": "pick",
-      "progress": 0.08333333333333333,
+      "progress": 0.083333,
       "pitchOffset": 0,
       "labels": {
         "degree": "1",
