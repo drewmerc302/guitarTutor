@@ -22,15 +22,23 @@ export const PPQ = 960;
 /** Tempo used when a score carries none (bar 0 should always have one). */
 const DEFAULT_BPM = 120;
 
+/** Slowest and fastest tempo the map accepts; file tempos outside the range are clamped to it. */
+const MIN_BPM = 1;
+const MAX_BPM = 1000;
+
 /** How close a computed tick must be to a whole tick to be reported as that whole tick. */
 const TICK_SNAP = 1e-6;
 
-/** A bar's usable tempo changes: finite, positive bpm at a whole tick inside the bar, sorted by tick. */
+/**
+ * A bar's usable tempo changes, sorted by tick. A change with a non-finite tick, or a bpm that is
+ * not a finite positive number, is ignored; ticks round to whole ticks from 0; bpm is clamped to
+ * 1..1000 so a tiny or huge file tempo cannot overflow or collapse the seconds axis.
+ */
 function changesOf(mb: MasterBar | undefined): TempoChange[] {
   if (mb === undefined) return [];
   return mb.tempoChanges
     .filter((c) => Number.isFinite(c.tick) && Number.isFinite(c.bpm) && c.bpm > 0)
-    .map((c) => ({ tick: Math.max(0, Math.round(c.tick)), bpm: c.bpm }))
+    .map((c) => ({ tick: Math.max(0, Math.round(c.tick)), bpm: Math.min(MAX_BPM, Math.max(MIN_BPM, c.bpm)) }))
     .sort((a, b) => a.tick - b.tick);
 }
 
@@ -106,10 +114,12 @@ const FALLBACK: TempoPoint = { tick: 0, bpm: DEFAULT_BPM, seconds: 0 };
 
 /**
  * Seconds at an unrolled tick (speed 1). Piecewise linear and continuous; ticks before 0 (a
- * count-in) use the first tempo and ticks past the last point keep the last tempo.
+ * count-in) use the first tempo and ticks past the last point keep the last tempo. A non-finite
+ * tick never gives NaN: NaN gives 0 and an infinite tick is returned unchanged.
  * @public
  */
 export function ticksToSeconds(map: TempoMap, tick: Tick): Seconds {
+  if (!Number.isFinite(tick)) return Number.isNaN(tick) ? 0 : tick;
   const p = map.points[segmentIndex(map.points, tick, "tick")] ?? FALLBACK;
   return p.seconds + ((tick - p.tick) * 60) / (p.bpm * PPQ);
 }
@@ -117,10 +127,12 @@ export function ticksToSeconds(map: TempoMap, tick: Tick): Seconds {
 /**
  * Unrolled tick at a time in seconds, the inverse of {@link ticksToSeconds}. The result is
  * fractional between ticks; a result within a millionth of a tick of a whole tick is that whole
- * tick, so `secondsToTicks(map, ticksToSeconds(map, t)) === t` for every whole tick `t`.
+ * tick, so `secondsToTicks(map, ticksToSeconds(map, t)) === t` for every whole tick `t`. A
+ * non-finite time never gives NaN: NaN gives 0 and an infinite time is returned unchanged.
  * @public
  */
 export function secondsToTicks(map: TempoMap, seconds: Seconds): Tick {
+  if (!Number.isFinite(seconds)) return Number.isNaN(seconds) ? 0 : seconds;
   const p = map.points[segmentIndex(map.points, seconds, "seconds")] ?? FALLBACK;
   const tick = p.tick + ((seconds - p.seconds) * p.bpm * PPQ) / 60;
   const whole = Math.round(tick);

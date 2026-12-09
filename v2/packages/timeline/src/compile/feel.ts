@@ -7,15 +7,17 @@ import type { Feel, Tick } from "@gt/contracts";
 /**
  * Each feel swings pairs of notes inside a window (a quarter for eighth feels, an eighth for
  * sixteenth feels): the written midpoint of the window moves to `ratio` of the window.
- * Triplet: long-short 2:1. Dotted: 3:1. Scottish: short-long 1:2.
+ * Triplet: long-short 2:1, split at 2/3. Dotted: long-short 3:1, split at 3/4. Scottish (the
+ * reverse dotted "snap"): short-long 1:3, split at 1/4, so two written eighths in a quarter
+ * sound at 0 and 240 (two beats: 0, 240, 960, 1200).
  */
 const FEELS: Record<Feel, { window: Tick; ratio: number }> = {
   "triplet-8th": { window: 960, ratio: 2 / 3 },
   "triplet-16th": { window: 480, ratio: 2 / 3 },
   "dotted-8th": { window: 960, ratio: 3 / 4 },
   "dotted-16th": { window: 480, ratio: 3 / 4 },
-  "scottish-8th": { window: 960, ratio: 1 / 3 },
-  "scottish-16th": { window: 480, ratio: 1 / 3 },
+  "scottish-8th": { window: 960, ratio: 1 / 4 },
+  "scottish-16th": { window: 480, ratio: 1 / 4 },
 };
 
 /**

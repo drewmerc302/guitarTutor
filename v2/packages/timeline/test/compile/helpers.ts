@@ -1,12 +1,16 @@
 import type {
+  Beat,
   BendPoint,
+  Feel,
   FretEvent,
   Instrument,
+  MasterBar,
   Note,
   Score,
   ScoreEvent,
   ScoreFromEventsMeta,
   Timeline,
+  Track,
 } from "@gt/contracts";
 import { importScore } from "@gt/importers";
 import { scoreFromEvents } from "@gt/score";
@@ -112,12 +116,83 @@ const BENDS: BendPoint[][] = [
   ],
 ];
 
+/** A beat with no flags; `extra` overrides any field. */
+export function beat(tick: number, duration: number, notes: Note[], extra: Partial<Beat> = {}): Beat {
+  return { tick, duration, notes, rest: notes.length === 0, ...extra };
+}
+
+/**
+ * A hand-built one-track score: `bars[i]` is the voices of bar i, `master[i]` overrides master
+ * bar i (default 4/4, bar 0 at 120 bpm). The track id is "t".
+ */
+export function handScore(
+  bars: Beat[][][],
+  master: Partial<MasterBar>[] = [],
+  inst: Instrument = STANDARD,
+): Score {
+  return {
+    title: "hand",
+    tracks: [{ id: "t", name: "t", instrument: inst, bars: bars.map((voices) => ({ voices })), isPercussion: false }],
+    masterBars: bars.map((_, i) => ({
+      timeSig: [4, 4],
+      tempoChanges: i === 0 ? [{ tick: 0, bpm: 120 }] : [],
+      ...master[i],
+    })),
+    source: { kind: "generated", generator: "events" },
+  };
+}
+
+const FEEL_KINDS: Feel[] = ["triplet-8th", "triplet-16th", "dotted-8th", "dotted-16th", "scottish-8th", "scottish-16th"];
+
 /**
  * A random single-track score from a seed: non-overlapping beats of one to three notes with
  * random techniques (let ring, links, slides in and out, bends, vibrato, taps, strums, graces
- * before and on the beat), over one to four bars at a random tempo and time signature.
+ * before and on the beat), over one to four bars at a random tempo and time signature. On top of
+ * that: tied notes (true ties to the previous adjacent beat, and orphan ties), a second voice in
+ * some bars (which may collide with the first), tempo changes at bar starts and mid-bar, and
+ * random swing or triplet feel per bar.
  */
 export function randomScore(seed: number): Score {
+  const r = rng(seed ^ 0x5bd1e995);
+  const score = structuredClone(randomScoreBase(seed));
+  const track = score.tracks[0] as Track;
+  score.masterBars.forEach((mb, bi) => {
+    const len = (mb.timeSig[0] * 3840) / mb.timeSig[1];
+    if (r.next() < 0.4) mb.tempoChanges = [...mb.tempoChanges, { tick: 0, bpm: r.int(40, 240) }];
+    if (r.next() < 0.3) mb.tempoChanges = [...mb.tempoChanges, { tick: r.int(1, len - 1), bpm: r.int(40, 240) }];
+    if (r.next() < 0.4) mb.tripletFeel = r.pick(FEEL_KINDS);
+    const bar = track.bars[bi];
+    if (bar === undefined) return;
+    const voice = bar.voices[0] ?? [];
+    voice.forEach((b, i) => {
+      const prev = voice[i - 1];
+      if (b.grace !== undefined || prev === undefined || prev.grace !== undefined) return;
+      b.notes.forEach((n, ni) => {
+        const tied = prev.notes.find((p) => p.string === n.string);
+        if (tied !== undefined && prev.tick + prev.duration === b.tick && r.next() < 0.3) {
+          const next: Note = { ...n, fret: tied.fret, midi: tied.midi, tieFrom: { bar: bi, voice: 0, beat: i - 1, string: n.string } };
+          b.notes[ni] = next;
+        } else if (r.next() < 0.05) {
+          b.notes[ni] = { ...n, tieFrom: { bar: bi, voice: 0, beat: Math.max(0, i - 1), string: n.string } };
+        }
+      });
+    });
+    if (r.next() < 0.4) {
+      const second: Beat[] = [];
+      let t = 0;
+      while (t < len) {
+        const d = Math.min(r.pick([S16, E8, Q, 2 * Q]), len - t);
+        const notes = r.next() < 0.3 ? [] : [note(r.int(1, 6), r.int(0, 15), r.next() < 0.3 ? { letRing: true } : {})];
+        second.push(beat(t, d, notes));
+        t += d;
+      }
+      bar.voices = [voice, second];
+    }
+  });
+  return score;
+}
+
+function randomScoreBase(seed: number): Score {
   const r = rng(seed);
   const sig = r.pick([[4, 4], [3, 4], [6, 8]] as const);
   const len = (sig[0] * 3840) / sig[1];
