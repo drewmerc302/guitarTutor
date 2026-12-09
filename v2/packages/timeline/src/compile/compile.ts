@@ -7,6 +7,7 @@ import type {
   Beat,
   BendPoint,
   ChordSpan,
+  ChordSymbol,
   CompileFailure,
   CompileOptions,
   Confidence,
@@ -107,12 +108,15 @@ interface Ev {
   slide?: EventSlide;
 }
 
-/** Plain-data deep copy, so nothing in the output aliases (or freezes) the input score. */
+/**
+ * Plain-data deep copy, so nothing in the output aliases (or freezes) the input score. Own
+ * `__proto__` keys (possible in parsed JSON) are skipped so the copy's prototype never changes.
+ */
 function copy<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v: unknown) => copy(v)) as T;
   if (typeof value === "object" && value !== null) {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) if (v !== undefined) out[k] = copy(v);
+    for (const [k, v] of Object.entries(value)) if (v !== undefined && k !== "__proto__") out[k] = copy(v);
     return out as T;
   }
   return value;
@@ -397,7 +401,11 @@ function exclusive(events: readonly Ev[]): void {
   }
 }
 
-/** Step 4: hammer, pull, tap and slide links, and slides in and out. */
+/**
+ * Step 4: hammer, pull, tap and slide links, and slides in and out. A slide whose span rounds to
+ * no ticks (an event shorter than 2 ticks) is dropped rather than emitted with no length; a
+ * legato destination still gets `via: 'slide'`, since it is still not picked.
+ */
 function links(events: readonly Ev[], map: TempoMap, inst: Instrument): void {
   for (const e of events) {
     if (e.tap) e.via = "tap";
@@ -419,25 +427,27 @@ function links(events: readonly Ev[], map: TempoMap, inst: Instrument): void {
           if (!dest.tap) dest.via = e.link;
         } else {
           const s = span(e, "end");
-          e.slide = {
-            fromFret: e.fret,
-            toFret: dest.fret,
-            startTick: e.dur - s,
-            endTick: e.dur,
-            kind: e.link === "slideLegato" ? "legato" : "shift",
-          };
+          if (s > 0) {
+            e.slide = {
+              fromFret: e.fret,
+              toFret: dest.fret,
+              startTick: e.dur - s,
+              endTick: e.dur,
+              kind: e.link === "slideLegato" ? "legato" : "shift",
+            };
+          }
           if (e.link === "slideLegato" && !dest.tap) dest.via = "slide";
         }
       }
       if (e.slide === undefined && e.slideOut !== undefined) {
         const s = span(e, "end");
         const to = clampFret(e.slideOut === "down" ? e.fret - SLIDE_IN_OUT_FRETS : e.fret + SLIDE_IN_OUT_FRETS);
-        e.slide = { fromFret: e.fret, toFret: to, startTick: e.dur - s, endTick: e.dur, kind: "out" };
+        if (s > 0) e.slide = { fromFret: e.fret, toFret: to, startTick: e.dur - s, endTick: e.dur, kind: "out" };
       }
       if (e.slide === undefined && e.slideIn !== undefined) {
         const s = span(e, "start");
         const from = clampFret(e.slideIn === "below" ? e.fret - SLIDE_IN_OUT_FRETS : e.fret + SLIDE_IN_OUT_FRETS);
-        e.slide = { fromFret: from, toFret: e.fret, startTick: 0, endTick: s, kind: "in" };
+        if (s > 0) e.slide = { fromFret: from, toFret: e.fret, startTick: 0, endTick: s, kind: "in" };
       }
     });
   }
@@ -590,19 +600,20 @@ export function compile(score: Score, trackId: string, opts: CompileOptions = {}
   });
 
   const endTick = unrolled.value.endTick;
-  const marks: { tick: Tick; beat: Beat }[] = [];
+  // Chord spans (step 10): each symbol on a non-grace beat runs to the next symbol or the end;
+  // `placed` is in time order, so of several symbols at one tick the first written is kept.
+  const marks: { tick: Tick; chord: ChordSymbol }[] = [];
   for (const p of placed) {
     if (p.grace !== undefined || p.beat.chord === undefined) continue;
     if (marks[marks.length - 1]?.tick === p.start) continue;
-    marks.push({ tick: p.start, beat: p.beat });
+    marks.push({ tick: p.start, chord: p.beat.chord });
   }
-  const chords: ChordSpan[] = [];
-  marks.forEach((m, i) => {
-    const next = marks[i + 1]?.tick ?? endTick;
-    if (next > m.tick && m.beat.chord !== undefined) {
-      chords.push({ startTick: m.tick, endTick: next, chord: copy(m.beat.chord), source: "file" });
-    }
-  });
+  const chords: ChordSpan[] = marks.map((m, i) => ({
+    startTick: m.tick,
+    endTick: marks[i + 1]?.tick ?? endTick,
+    chord: copy(m.chord),
+    source: "file",
+  }));
 
   const confidence: Confidence = opts.confidence
     ? { sequence: opts.confidence.sequence, timing: opts.confidence.timing, articulation: opts.confidence.articulation }
