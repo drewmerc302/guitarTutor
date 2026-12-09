@@ -1,0 +1,7 @@
+\title "Bend and release"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+\ks bminor
+9.3{be bendRelease (0 0 20 4 40 4 60 0)}.2 7.3.2

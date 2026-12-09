@@ -1,0 +1,24 @@
+{
+  "name": "hammer-pull",
+  "description": "Hammer-on and pull-off chain on string 2: 5 h 7 h 8 p 7 p 5.",
+  "features": [
+    "hammer-on",
+    "pull-off",
+    "legato-chain"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 240,
+      "why": "picked first note"
+    },
+    {
+      "tick": 720,
+      "why": "first hammer-on (via hammer)"
+    },
+    {
+      "tick": 1680,
+      "why": "first pull-off (via pull)"
+    }
+  ]
+}

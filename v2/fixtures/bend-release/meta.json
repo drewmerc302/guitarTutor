@@ -1,0 +1,35 @@
+{
+  "name": "bend-release",
+  "description": "Full bend and release on string 3 fret 9: rise, hold, fall back to 0 by the end of a half note.",
+  "features": [
+    "bend",
+    "bend-release",
+    "key-signature"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 320,
+      "why": "rising, pitchOffset 1.0"
+    },
+    {
+      "tick": 960,
+      "why": "held at 2.0"
+    },
+    {
+      "tick": 1600,
+      "why": "falling, pitchOffset 1.0"
+    },
+    {
+      "tick": 2400,
+      "why": "released and on to the next note"
+    }
+  ]
+}

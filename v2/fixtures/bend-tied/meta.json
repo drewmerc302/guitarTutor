@@ -1,0 +1,32 @@
+{
+  "name": "bend-tied",
+  "description": "Full bend on a quarter note tied into a second quarter that holds the bend (continued bend): one event, curve held through the tie.",
+  "features": [
+    "bend",
+    "tie",
+    "continued-bend",
+    "key-signature"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 1440,
+      "why": "rising inside the tie origin, pitchOffset 1.0"
+    },
+    {
+      "tick": 2400,
+      "why": "inside the tied continuation: still one active event, held at 2.0"
+    },
+    {
+      "tick": 3360,
+      "why": "after the tie, next note on the same string"
+    }
+  ]
+}

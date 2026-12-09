@@ -1,0 +1,24 @@
+{
+  "name": "drop-d-capo2",
+  "description": "Drop D tuning with a capo at fret 2: a low-string riff and an open power chord, frets relative to the capo.",
+  "features": [
+    "tuning",
+    "drop-d",
+    "capo"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 240,
+      "why": "string 6 at the capo: fret 0 sounds midi 40"
+    },
+    {
+      "tick": 2160,
+      "why": "string 6 fret 5 above the capo (midi 45)"
+    },
+    {
+      "tick": 4800,
+      "why": "power chord at the capo"
+    }
+  ]
+}

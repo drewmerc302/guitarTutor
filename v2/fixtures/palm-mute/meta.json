@@ -1,0 +1,22 @@
+{
+  "name": "palm-mute",
+  "description": "Palm-muted eighth-note span on string 6, then unmuted notes in bar 2.",
+  "features": [
+    "palm-mute"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 240,
+      "why": "inside the palm-mute span"
+    },
+    {
+      "tick": 2160,
+      "why": "palm-muted note at fret 10"
+    },
+    {
+      "tick": 4320,
+      "why": "after the span: not muted"
+    }
+  ]
+}

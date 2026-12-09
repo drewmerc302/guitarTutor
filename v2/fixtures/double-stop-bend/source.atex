@@ -1,0 +1,7 @@
+\title "Double-stop bend"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+\ks bminor
+7.2.4 (10.2{be bend (0 0 30 4 60 4)} 10.1{be bend (0 0 30 4 60 4)}).2 7.1.4

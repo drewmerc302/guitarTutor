@@ -1,0 +1,22 @@
+{
+  "name": "grace-before",
+  "description": "A before-the-beat grace note (fret 7) into fret 9 on string 3; it steals 30 ticks from the previous note on the same string.",
+  "features": [
+    "grace-before"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 1440,
+      "why": "previous note, before the grace"
+    },
+    {
+      "tick": 1900,
+      "why": "grace note active"
+    },
+    {
+      "tick": 2400,
+      "why": "main note at its written position (TL-11)"
+    }
+  ]
+}

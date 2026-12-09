@@ -1,0 +1,7 @@
+\title "Bend tied"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+\ks bminor
+7.3.4 9.3{be bend (0 0 60 4)}.4 9.3{- be hold (0 4 60 4)}.4 7.3.4

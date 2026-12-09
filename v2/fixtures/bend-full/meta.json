@@ -1,0 +1,35 @@
+{
+  "name": "bend-full",
+  "description": "Full-step bend on string 3 fret 9 (E to F#) in B minor: linear rise over the first half of a half note, then hold.",
+  "features": [
+    "bend",
+    "bend-full",
+    "key-signature"
+  ],
+  "track": 0,
+  "key": {
+    "tonic": {
+      "letter": "B",
+      "accidental": 0
+    },
+    "mode": "aeolian"
+  },
+  "frames": [
+    {
+      "tick": 1440,
+      "why": "before the bend: string 4 fret 9 context marker not suppressed (FR-4)"
+    },
+    {
+      "tick": 2400,
+      "why": "halfway through the linear rise: pitchOffset 1.0, phase rising, ghost string 3 fret 11 labelled 5, sounding b5 (FR-2); string 4 fret 9 suppressed"
+    },
+    {
+      "tick": 3360,
+      "why": "during the hold: pitchOffset 2.0, phase held, sounding 5 (FR-3); string 4 fret 9 still suppressed"
+    },
+    {
+      "tick": 4320,
+      "why": "after the bend: string 4 fret 9 no longer suppressed"
+    }
+  ]
+}

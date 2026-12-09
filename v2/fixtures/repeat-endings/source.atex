@@ -1,0 +1,6 @@
+\title "Repeat with endings"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+\ro 7.1.2 10.2.2 | 9.3.2 7.3.2 | \ae 1 7.2.1 | \ae 1 \rc 2 10.2.1 | \ae 2 7.1.1

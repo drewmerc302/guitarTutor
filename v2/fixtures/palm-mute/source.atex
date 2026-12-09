@@ -1,0 +1,7 @@
+\title "Palm mute span"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+7.6{pm}.8 7.6{pm}.8 7.6{pm}.8 7.6{pm}.8 10.6{pm}.8 10.6{pm}.8 9.6{pm}.8 9.6{pm}.8 |
+7.6.2 9.5.2

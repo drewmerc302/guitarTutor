@@ -1,0 +1,6 @@
+\title "Natural harmonic"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+12.3{nh}.4 12.2{nh}.4 12.1{nh}.2

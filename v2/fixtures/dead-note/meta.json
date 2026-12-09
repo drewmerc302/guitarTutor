@@ -1,0 +1,22 @@
+{
+  "name": "dead-note",
+  "description": "Alternating fretted and dead (muted) notes on strings 5 and 4.",
+  "features": [
+    "dead-note"
+  ],
+  "track": 0,
+  "frames": [
+    {
+      "tick": 240,
+      "why": "fretted note"
+    },
+    {
+      "tick": 720,
+      "why": "dead note on string 5"
+    },
+    {
+      "tick": 1680,
+      "why": "dead note on string 4"
+    }
+  ]
+}

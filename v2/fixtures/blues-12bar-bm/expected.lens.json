@@ -1,0 +1,73 @@
+{
+  "segments": [
+    {
+      "startTick": 0,
+      "endTick": 15360,
+      "title": "B minor pentatonic, box 1 (E shape)",
+      "lens": {
+        "key": {
+          "tonic": {
+            "letter": "B",
+            "accidental": 0
+          },
+          "mode": "aeolian"
+        },
+        "scale": "minor-pentatonic",
+        "position": {
+          "system": "box",
+          "id": "box-1"
+        },
+        "degreesRelativeTo": "key",
+        "labels": "degree",
+        "colorBy": "role",
+        "ghosts": false
+      }
+    },
+    {
+      "startTick": 15360,
+      "endTick": 30720,
+      "title": "B minor pentatonic, box 3 (C shape)",
+      "lens": {
+        "key": {
+          "tonic": {
+            "letter": "B",
+            "accidental": 0
+          },
+          "mode": "aeolian"
+        },
+        "scale": "minor-pentatonic",
+        "position": {
+          "system": "box",
+          "id": "box-3"
+        },
+        "degreesRelativeTo": "key",
+        "labels": "degree",
+        "colorBy": "role",
+        "ghosts": false
+      }
+    },
+    {
+      "startTick": 30720,
+      "endTick": 46080,
+      "title": "B minor pentatonic, box 1 (E shape)",
+      "lens": {
+        "key": {
+          "tonic": {
+            "letter": "B",
+            "accidental": 0
+          },
+          "mode": "aeolian"
+        },
+        "scale": "minor-pentatonic",
+        "position": {
+          "system": "box",
+          "id": "box-1"
+        },
+        "degreesRelativeTo": "key",
+        "labels": "degree",
+        "colorBy": "role",
+        "ghosts": false
+      }
+    }
+  ]
+}

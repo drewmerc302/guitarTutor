@@ -1,0 +1,6 @@
+\title "Vibrato"
+\tempo 120
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+9.3{v}.2 7.1{vw}.4 r.4
