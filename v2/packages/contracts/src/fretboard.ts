@@ -170,6 +170,13 @@ export interface Position {
   hiFret: FretNumber;
   /** Every note of the position, ordered by string (highest number first) then fret. */
   notes: Fretted[];
+  /**
+   * CAGED shape letter of the open-chord form this position grows from, set
+   * by `positions()` for CAGED positions and pentatonic boxes, computed from
+   * the instrument and tonic (so a 7-string box is labelled correctly).
+   * Absent for 3NPS.
+   */
+  shape?: CagedShape;
 }
 
 /**
