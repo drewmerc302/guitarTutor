@@ -9,4 +9,4 @@ export { guitarEvents, velocityOf } from "./guitar.js";
 export type { PlanOptions } from "./guitar.js";
 export { clickEvents } from "./clicks.js";
 export { bassEvents, compingEvents, drumEvents } from "./backing.js";
-export { COMPING_SPREAD_SECONDS, DEAD_MAX_SECONDS, VIBRATO_DEPTH_SEMITONES, VIBRATO_RATE_HZ } from "./constants.js";
+export { CHUCK_MAX_SECONDS, COMPING_SPREAD_SECONDS, DEAD_MAX_SECONDS, VIBRATO_DEPTH_SEMITONES, VIBRATO_RATE_HZ } from "./constants.js";

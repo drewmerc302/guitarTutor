@@ -42,6 +42,9 @@ export const DRUM_SECONDS = 0.1;
 /** Playback seconds between the starts of successive notes of one comping strum at speed 1 (divided by speed like every musical time). */
 export const COMPING_SPREAD_SECONDS = 0.012;
 
+/** Longest a note of a `chuck` comping strike sounds, in playback seconds (a muted scratch has no musical length). */
+export const CHUCK_MAX_SECONDS = 0.06;
+
 /** Click velocity by audible level. */
 export const CLICK_VELOCITY = Object.freeze({ accent: 1, normal: 0.75, soft: 0.45 });
 
