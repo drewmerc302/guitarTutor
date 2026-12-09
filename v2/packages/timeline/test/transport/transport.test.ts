@@ -489,3 +489,65 @@ describe("transport: TR-8 purity", () => {
     expect(frozen).toEqual(fresh);
   });
 });
+
+describe("transport: WP-22 gate fixes", () => {
+  test("a non-finite audioTime leaves the state unchanged for every action", () => {
+    const tl = quarterTimeline(60);
+    const playing = transport(initialTransport(tl), { type: "play", audioTime: 0 });
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const actions: TransportAction[] = [
+        { type: "play", audioTime: bad },
+        { type: "pause", audioTime: bad },
+        { type: "seek", target: { kind: "bar", bar: 1 }, audioTime: bad },
+        { type: "step", direction: "forward", audioTime: bad },
+        { type: "setSpeed", speed: 0.5, audioTime: bad },
+        { type: "setLoop", loop: { a: BAR, b: 2 * BAR }, audioTime: bad },
+        { type: "setMode", mode: "step", audioTime: bad },
+        { type: "setCountIn", countIn: 1, audioTime: bad },
+        { type: "tick", audioTime: bad },
+      ];
+      for (const a of actions) {
+        expect(transport(playing, a)).toBe(playing);
+      }
+    }
+  });
+
+  test("positionAt with a non-finite audioTime is the position at the anchor", () => {
+    const tl = quarterTimeline(60);
+    const looped = run(
+      initialTransport(tl),
+      { type: "setLoop", loop: { a: BAR, b: 2 * BAR }, audioTime: 0 },
+      { type: "play", audioTime: 5 },
+    );
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(positionAt(looped, bad)).toEqual(positionAt(looped, 5));
+    }
+  });
+
+  test("play with the tick at or past B of a set loop starts from A", () => {
+    const tl = quarterTimeline(60);
+    const loop = { a: BAR, b: 2 * BAR };
+    const atB = run(
+      initialTransport(tl),
+      { type: "seek", target: { kind: "tick", tick: 3 * BAR }, audioTime: 0 },
+      { type: "setLoop", loop, audioTime: 0 },
+      { type: "play", audioTime: 1 },
+    );
+    expect(atB.tick).toBe(BAR);
+    expect(positionAt(atB, 1).tick).toBe(BAR);
+    const atEnd = run(
+      initialTransport(tl),
+      { type: "seek", target: { kind: "tick", tick: tl.endTick }, audioTime: 0 },
+      { type: "setLoop", loop, audioTime: 0 },
+      { type: "play", audioTime: 1 },
+    );
+    expect(atEnd.tick).toBe(BAR);
+    const beforeA = run(
+      initialTransport(tl),
+      { type: "setLoop", loop, audioTime: 0 },
+      { type: "seek", target: { kind: "tick", tick: 960 }, audioTime: 0 },
+      { type: "play", audioTime: 1 },
+    );
+    expect(beforeA.tick).toBe(960);
+  });
+});

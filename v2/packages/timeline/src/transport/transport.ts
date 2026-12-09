@@ -36,6 +36,14 @@
  * (6/8, 9/8, 12/8); the same rule over 16 gives 720 (compound) and 240 (simple). Any other unit
  * counts quarters (960). Count-in beats use bar 0's `beatTicks`.
  *
+ * Non-finite audio time. An action whose `audioTime` is NaN or infinite returns the input state
+ * unchanged (it can never be anchored on), and `positionAt` with such a time returns the position
+ * at the anchor, as if no time had elapsed.
+ *
+ * Play inside a loop. `play` while a loop is set and the tick is at or past the loop's B starts
+ * from A (also after the end of the piece). A tick before A is left alone: play runs up to B
+ * and wraps, as it does mid-loop.
+ *
  * Latency offset (02 section 5.4) is a host concern: the host passes `audioTime - offset` to
  * `positionAt`; the transport applies no offset.
  */
@@ -242,7 +250,7 @@ function tickAt(state: TransportState, audioTime: number): Tick {
  * @public
  */
 export function positionAt(state: TransportState, audioTime: number): TransportPosition {
-  const tick = tickAt(state, audioTime);
+  const tick = tickAt(state, Number.isFinite(audioTime) ? audioTime : state.anchor.audioTime);
   const { barStarts } = state.timing;
   if (tick < 0) {
     const length = bar0Length(state.timing);
@@ -308,7 +316,8 @@ function play(state: TransportState, audioTime: number): TransportState {
   if (state.mode === "step" || state.playing) return next(state);
   const { timing } = state;
   let tick = state.tick;
-  if (tick >= timing.endTick) tick = 0; // at the end: start over
+  if (state.loop !== undefined && tick >= state.loop.b) tick = state.loop.a; // at or past B: start from A
+  else if (tick >= timing.endTick) tick = 0; // at the end: start over
   if (tick === 0 && state.countIn > 0) tick = -state.countIn * bar0Length(timing);
   return next(state, {
     playing: true,
@@ -361,6 +370,7 @@ function setMode(state: TransportState, mode: ClockMode, audioTime: number): Tra
  */
 export function transport(state: TransportState, action: TransportAction): TransportState {
   const at = action.audioTime;
+  if (!Number.isFinite(at)) return state;
   switch (action.type) {
     case "play":
       return play(state, at);
