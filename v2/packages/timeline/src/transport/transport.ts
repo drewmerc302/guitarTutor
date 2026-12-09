@@ -30,8 +30,14 @@
  * boundaries (`a` down, `b` up); a loop that is empty or invalid after snapping is removed.
  * Seeks clamp into the piece.
  *
- * Beats are quarter notes (960 ticks), the unit of the tempo map; `TransportTiming` carries no
- * time signature denominator.
+ * Beats. A beat is the counted pulse of each unrolled bar's time signature, in `timing.beatTicks`:
+ * 960 ticks in simple x/4 and x/2, 480 in simple x/8, 1,440 (dotted quarter) in compound meters.
+ * A meter is compound when its numerator is divisible by 3 and greater than 3 over a unit of 8
+ * (6/8, 9/8, 12/8); the same rule over 16 gives 720 (compound) and 240 (simple). Any other unit
+ * counts quarters (960). Count-in beats use bar 0's `beatTicks`.
+ *
+ * Latency offset (02 section 5.4) is a host concern: the host passes `audioTime - offset` to
+ * `positionAt`; the transport applies no offset.
  */
 
 import type {
@@ -160,12 +166,23 @@ export function prevGroup(timeline: Pick<Timeline, "groups">, tick: Tick): numbe
   return i > 0 ? i - 1 : undefined;
 }
 
+/** Ticks per counted beat for a time signature (see the module notes). */
+function beatTicksOf(timeSig: readonly number[]): number {
+  const beats = timeSig[0] ?? 4;
+  const unit = timeSig[1] ?? 4;
+  const compound = beats > 3 && beats % 3 === 0;
+  if (unit === 8) return compound ? 3 * 480 : 480;
+  if (unit === 16) return compound ? 3 * 240 : 240;
+  return PPQ;
+}
+
 function freezeTiming(timeline: Timeline): TransportTiming {
   return Object.freeze({
     tempo: Object.freeze({
       points: Object.freeze(timeline.tempo.points.map((p) => Object.freeze({ tick: p.tick, bpm: p.bpm, seconds: p.seconds }))),
     }),
     barStarts: Object.freeze(timeline.bars.map((b) => b.startTick)),
+    beatTicks: Object.freeze(timeline.bars.map((b) => beatTicksOf(b.timeSig))),
     groupTicks: Object.freeze(timeline.groups.map((g) => g.tick)),
     endTick: timeline.endTick,
   }) as TransportTiming;
@@ -229,10 +246,16 @@ export function positionAt(state: TransportState, audioTime: number): TransportP
   const { barStarts } = state.timing;
   if (tick < 0) {
     const length = bar0Length(state.timing);
-    return { tick, bar: length > 0 ? Math.floor(tick / length) : -1, beat: tick / PPQ, inCountIn: true };
+    return {
+      tick,
+      bar: length > 0 ? Math.floor(tick / length) : -1,
+      beat: tick / (state.timing.beatTicks[0] ?? PPQ),
+      inCountIn: true,
+    };
   }
   const bar = Math.max(0, countUpTo(barStarts.length, arrayAt(barStarts), tick, false) - 1);
-  return { tick, bar, beat: 1 + (tick - (barStarts[bar] ?? 0)) / PPQ, inCountIn: false };
+  const beatTicks = state.timing.beatTicks[bar] ?? PPQ;
+  return { tick, bar, beat: 1 + (tick - (barStarts[bar] ?? 0)) / beatTicks, inCountIn: false };
 }
 
 /** Sorted bar starts, group ticks and the end: the points a loop may use. */
