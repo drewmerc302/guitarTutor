@@ -29,8 +29,10 @@ const cell = (content: string, width: number): string => {
  *   (`1` is `--1--`, `b3` is `--b3-`, `b13` is `-b13-`, `[4]>` is `-[4]>`).
  * - Content per cell, first match wins: active marker `[x]` (x is its fretted-origin
  *   degree; `>` appended while a bend is in progress, any phase but `pre`); bend ghost
- *   `(x)`; a suppressed context marker as a single space (`-- --`); context or
- *   visiting marker `x` (context beats visiting); otherwise empty.
+ *   `(x)`; a context marker whose position is in `frame.suppressed` as a single space
+ *   (`-- --`); context, visiting or dimmed marker `x` (priority: context, then visiting,
+ *   then dimmed; dimmed markers show their degree label); otherwise empty. A visiting
+ *   or dimmed marker in `frame.suppressed` is skipped.
  * - Trailing notes sit after three spaces on a string line, joined by `; `:
  *   `bend <offset> of <target>, <phase>` on the bending string, and
  *   `(<n> suppressed)` on each string that has suppressed markers in the camera.
@@ -52,14 +54,21 @@ export function asciiNeck(frame: FretboardFrame, instrument: Instrument, opts?: 
     contents.set(key(s, f), text);
   };
 
+  const isSuppressed = (m: { string: number; fret: number }): boolean =>
+    frame.suppressed.some((p) => p.string === m.string && p.fret === m.fret);
+
   // Lowest priority first so later writes win.
+  for (const m of frame.dimmed) {
+    if (isSuppressed(m) || !inCamera(m.fret)) continue;
+    set(m.string, m.fret, m.labels.degree);
+  }
   for (const m of frame.visiting) {
-    if (m.suppressed || !inCamera(m.fret)) continue;
+    if (isSuppressed(m) || !inCamera(m.fret)) continue;
     set(m.string, m.fret, m.labels.degree);
   }
   for (const m of frame.context) {
     if (!inCamera(m.fret)) continue;
-    if (m.suppressed) {
+    if (isSuppressed(m)) {
       suppressedMarkers.push({ string: m.string, fret: m.fret });
       set(m.string, m.fret, " ");
     } else {
