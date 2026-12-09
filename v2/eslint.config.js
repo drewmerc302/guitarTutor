@@ -38,7 +38,11 @@ const restricted = ({ allowAlphatab, banNode, banTonal }) => ({
         ...(banTonal ? [tonal] : []),
         ...(banNode ? nodeBuiltinPaths : []),
       ],
-      patterns: banNode ? nodePatterns : [],
+      patterns: [
+        ...(allowAlphatab ? [] : [{ group: ["@coderline/alphatab/*"], message: alphatab.message }]),
+        ...(banTonal ? [{ group: ["tonal/*", "@tonaljs/*"], message: tonal.message }] : []),
+        ...(banNode ? nodePatterns : []),
+      ],
     },
   ],
 });
