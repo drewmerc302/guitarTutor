@@ -119,7 +119,7 @@ describe("selectVoicings", () => {
       const opts: VoiceLeadingOptions = { loop, locks: picks.map((candidate, chord) => ({ chord, candidate })) };
       const r = selectVoicings(chords, cands, opts);
       if (!r.ok) throw new Error(`locked path failed: ${r.reason}`);
-      expect(r.value.picks).toEqual(picks);
+      if (r.value.picks.join() !== picks.join()) throw new Error("a lock was not honoured");
       out.push({ picks: [...picks], cost: r.value.cost, moves: r.value.moves });
       let k = picks.length - 1;
       while (k >= 0 && (picks[k] as number) + 1 >= (sizes[k] as number)) {
@@ -151,9 +151,10 @@ describe("selectVoicings", () => {
         // Deterministic.
         expect(selectVoicings(chords, cands, { loop })).toEqual(r);
       }),
-      { ...fcParams, numRuns: 200 },
+      // Each case brute-forces 1,296 paths, so fewer cases than the default.
+      { ...fcParams, numRuns: 100 },
     );
-  });
+  }, 30_000);
 
   test("NK-VL-4 a chord with no candidates returns a typed failure naming the chord", () => {
     const cands = PROGRESSION.map(candidates);
