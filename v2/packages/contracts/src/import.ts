@@ -101,6 +101,10 @@ export interface ImportReport {
 /**
  * Options for `importScore`. Size and time caps protect against hostile
  * files; the time cap needs a clock, which engine purity means is passed in.
+ * The caps bound the importer's own work, but the third-party parser runs
+ * synchronously and cannot be interrupted or memory-limited from inside the
+ * engine: hosts that import untrusted files must call `importScore` inside a
+ * worker with its own memory limit and terminate it on overrun.
  * @public
  */
 export interface ImportOptions {
@@ -131,6 +135,8 @@ export interface ImportedScore {
  * - `file-too-large`: over the size cap.
  * - `import-timeout`: over the time budget.
  * - `no-tracks`: parsed but contains no tracks.
+ * - `too-complex`: the file declares or expands to more decompressed bytes,
+ *   bars, tracks or notes than the importer's structural caps allow.
  * @public
  */
 export type ImportFailure =
@@ -139,7 +145,8 @@ export type ImportFailure =
   | "corrupt-file"
   | "file-too-large"
   | "import-timeout"
-  | "no-tracks";
+  | "no-tracks"
+  | "too-complex";
 
 /**
  * Failure codes of `detectFormat`.
