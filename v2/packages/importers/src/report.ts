@@ -3,7 +3,7 @@
  * (02 section 6, 03 section 4). Knows nothing about alphaTab.
  */
 
-import type { Confidence, ImportIssue, ImportReport, ImportTrackSummary, Score, ScoreFormat, Track } from "@gt/contracts";
+import type { Confidence, ImportIssue, ImportIssueCode, ImportReport, ImportTrackSummary, Score, ScoreFormat, Track } from "@gt/contracts";
 import { validate } from "@gt/score";
 import { MAX_ISSUES, nameForMessage } from "./limits.js";
 
@@ -18,13 +18,32 @@ export interface TrackFacts {
   droppedNotes: number;
   /** First source bar (0-based) with whammy bar points, when any. */
   whammyBar?: number;
-  /** Source bars (0-based) of bends marked on an open string, one entry per note. */
+  /**
+   * Source bars (0-based) of bends marked on an open string, one entry per note, at most
+   * {@link MAX_ISSUES} (see `pushCapped`).
+   */
   openStringBends: number[];
   /**
    * Beats whose chord name did not parse: source bar (0-based), the sanitised name, and
-   * whether it was kept as the beat's text (it is not when the beat already had text).
+   * whether it was kept as the beat's text (it is not when the beat already had text); at
+   * most {@link MAX_ISSUES}.
    */
   unparsedChords: { bar: number; name: string; kept: boolean }[];
+  /** Unparsed chords left out of `unparsedChords` once it was full. */
+  omittedChords: number;
+  /** Open-string bends left out of `openStringBends` once it was full. */
+  omittedBends: number;
+}
+
+/**
+ * Appends to a fact list while it holds fewer than {@link MAX_ISSUES} entries (no report can
+ * list more), so a hostile file cannot grow it with every note; returns false, appending
+ * nothing, once it is full. The caller counts what was left out.
+ */
+export function pushCapped<T>(list: T[], item: T): boolean {
+  if (list.length >= MAX_ISSUES) return false;
+  list.push(item);
+  return true;
 }
 
 /** What the adapter observed about the whole file. */
@@ -45,26 +64,32 @@ const NONE: Confidence = { sequence: 0, timing: 0, articulation: 0 };
 class IssueList {
   readonly items: ImportIssue[] = [];
   private omitted = 0;
-  private firstOmitted: ImportIssue | undefined;
+  private firstOmitted: ImportIssueCode | undefined;
 
   push(issue: ImportIssue): void {
     if (this.items.length < MAX_ISSUES) {
       this.items.push(issue);
       return;
     }
-    if (this.omitted === 0) this.firstOmitted = issue;
-    this.omitted++;
+    this.omit(1, issue.code);
+  }
+
+  /** Counts `count` issues with `code` that were never built (their facts were capped). */
+  omit(count: number, code: ImportIssueCode): void {
+    if (count <= 0) return;
+    if (this.omitted === 0) this.firstOmitted = code;
+    this.omitted += count;
   }
 
   finish(): ImportIssue[] {
     if (this.omitted === 0) return this.items;
     const moved = this.items.pop();
-    const first = moved ?? this.firstOmitted;
+    const first = moved?.code ?? this.firstOmitted;
     const count = this.omitted + (moved === undefined ? 0 : 1);
     if (first !== undefined) {
       this.items.push({
         severity: "info",
-        code: first.code,
+        code: first,
         message: `${count} more issues are not listed (the report lists at most ${MAX_ISSUES}); this entry reuses the code of the first one left out`,
       });
     }
@@ -100,7 +125,7 @@ export function buildReport(
   }
 
   const tracks: ImportTrackSummary[] = score.tracks.map((track, i) => {
-    const fact = facts[i] ?? { notationOnly: false, droppedNotes: 0, openStringBends: [], unparsedChords: [] };
+    const fact = facts[i] ?? { notationOnly: false, droppedNotes: 0, openStringBends: [], unparsedChords: [], omittedChords: 0, omittedBends: 0 };
     const noteCount = countNotes(track);
     const name = nameForMessage(track.name);
     let confidence: Confidence = { ...FULL };
@@ -147,6 +172,8 @@ export function buildReport(
         message: `bar ${chord.bar + 1}: chord name "${nameForMessage(chord.name)}" did not parse${chord.kept ? "; it is kept as beat text" : ""}`,
       });
     }
+    issues.omit(fact.omittedBends, "bend-on-open-string");
+    issues.omit(fact.omittedChords, "chord-unparsed");
     return {
       id: track.id,
       name: track.name,

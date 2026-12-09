@@ -37,13 +37,32 @@ import type {
 } from "@gt/contracts";
 import { parseChord } from "@gt/theory";
 import { decodeUtf8Text } from "./detect.js";
-import { MAX_NOTES, MAX_TEXT_CODE_POINTS, checkShape, positiveOr, prescanAlphaTex, prescanMusicXml, sanitiseText, tooComplex } from "./limits.js";
+import {
+  MAX_ALPHATEX_BYTES,
+  MAX_BARS,
+  MAX_BEATS,
+  MAX_GPIF_CHARS,
+  MAX_GP3TO5_BYTES,
+  MAX_MUSICXML_BYTES,
+  MAX_NOTES,
+  MAX_TEXT_CODE_POINTS,
+  MAX_TRACK_BARS,
+  MAX_TRACKS,
+  checkShape,
+  positiveOr,
+  prescanAlphaTex,
+  prescanGp3To5,
+  prescanMusicXml,
+  readGp3To5Header,
+  sanitiseText,
+  tooComplex,
+} from "./limits.js";
 import type { CapFailure } from "./limits.js";
 import { createSearchBudget, createStringAssigner, keyFromSignature, normaliseBend } from "./normalise.js";
 import type { PitchToPlace, SearchBudget } from "./normalise.js";
-import { buildReport } from "./report.js";
+import { buildReport, pushCapped } from "./report.js";
 import type { TrackFacts } from "./report.js";
-import { MAX_UNCOMPRESSED_BYTES, readZipDirectory } from "./zip.js";
+import { DECODE_BUFFER_BYTES, MAX_INFLATED_BYTES, MAX_ZIP_ENTRIES, inflateBound, readZipDirectory } from "./zip.js";
 
 type AtScore = alphaTab.model.Score;
 type AtMasterBar = alphaTab.model.MasterBar;
@@ -108,15 +127,26 @@ function withSilentLogging<T>(fn: () => T): T {
 }
 
 /**
- * alphaTab settings for untrusted input: logging off, and alphaTab's own decoding limit
- * (`importer.maxDecodingBufferSize`, which bounds each inflated zip entry by its real
- * output, a GPX container and each binary string) lowered from 128 MB to the 64 MB
- * decompression cap.
+ * The text encoding label the adapter gives alphaTab for zip formats and MusicXML. It is the
+ * same UTF-8 decoder as alphaTab's default `"utf-8"`, but a distinct label, so the guard can
+ * tell alphaTab's decoding of a document (this label) from its decoding of zip entry names
+ * and binary strings (always the literal `"utf-8"`).
  */
-function parserSettings(): alphaTab.Settings {
+const CONTENT_ENCODING = "utf8";
+
+/**
+ * alphaTab settings for untrusted input: logging off, alphaTab's own decoding limit
+ * (`importer.maxDecodingBufferSize`, which bounds each inflated zip entry by its real
+ * output, a GPX container and each binary string) lowered from 128 MB to
+ * {@link DECODE_BUFFER_BYTES} (20 MiB), and, for Guitar Pro 6 to 8 and MusicXML, the content
+ * encoding label (`CONTENT_ENCODING`). Guitar Pro 3 to 5 keep the default encoding, which
+ * selects their own string encoding.
+ */
+function parserSettings(format: ScoreFormat): alphaTab.Settings {
   const settings = new alphaTab.Settings();
   settings.core.logLevel = alphaTab.LogLevel.None;
-  settings.importer.maxDecodingBufferSize = MAX_UNCOMPRESSED_BYTES;
+  settings.importer.maxDecodingBufferSize = DECODE_BUFFER_BYTES;
+  if (format === "gp" || format === "gpx" || format === "musicxml") settings.importer.encoding = CONTENT_ENCODING;
   return settings;
 }
 
@@ -128,14 +158,31 @@ function hasMagic(bytes: Uint8Array, magic: readonly number[]): boolean {
 }
 
 /**
+ * The size cap of a detected format, checked by `importScore` before any parsing:
+ * alphaTex {@link MAX_ALPHATEX_BYTES} (64 KB), uncompressed MusicXML
+ * {@link MAX_MUSICXML_BYTES} (4 MB), Guitar Pro 3 to 5 {@link MAX_GP3TO5_BYTES} (2 MB).
+ * Zip containers (GP7 and later, `.mxl`) and GPX have no format cap beyond `maxBytes`
+ * (default 20 MB): what they decompress to is bounded by the zip caps and the decoding
+ * limit instead. `null` when the format has no cap of its own.
+ */
+export function formatSizeCap(bytes: Uint8Array, format: ScoreFormat): { cap: number; label: string } | null {
+  if (format === "alphatex") return { cap: MAX_ALPHATEX_BYTES, label: "alphaTex" };
+  if (format === "gp3" || format === "gp4" || format === "gp5") return { cap: MAX_GP3TO5_BYTES, label: "Guitar Pro 3 to 5" };
+  if (format === "musicxml" && !hasMagic(bytes, ZIP_MAGIC)) return { cap: MAX_MUSICXML_BYTES, label: "uncompressed MusicXML" };
+  return null;
+}
+
+/**
  * Caps checked on the raw bytes before alphaTab sees them (all bounded, linear at worst):
  * - a zip (GP7 and later, compressed MusicXML): its central directory, through
  *   `readZipDirectory` (a missing or damaged directory is `corrupt-file`, past the caps
  *   `too-complex`);
- * - a GPX `BCFZ` container: its declared decompressed size against the 64 MB cap;
- * - alphaTex and uncompressed MusicXML: the token pre-scans of bars and tracks.
- * Binary GP3 to GP5 have no cheap pre-scan; alphaTab's reader has its own loop limits, and
- * the model check after parsing applies ours.
+ * - a GPX `BCFZ` container: its declared decompressed size against the 20 MiB decoding limit;
+ * - Guitar Pro 3 to 5: the header's track and bar counts (`readGp3To5Header`; a header that
+ *   cannot be read to its counts is `corrupt-file`);
+ * - alphaTex: the grammar-free bound (`prescanAlphaTex`).
+ * MusicXML text (plain or inside an `.mxl`) is checked by the guard when alphaTab decodes it,
+ * before alphaTab builds its XML tree (`prescanMusicXml`).
  */
 function precheck(bytes: Uint8Array, format: ScoreFormat, text: string | null): ImportResult | null {
   if (hasMagic(bytes, ZIP_MAGIC)) {
@@ -146,22 +193,319 @@ function precheck(bytes: Uint8Array, format: ScoreFormat, text: string | null): 
   }
   if (format === "gpx" && hasMagic(bytes, BCFZ_MAGIC) && bytes.length >= 8) {
     const declared = ((bytes[4] ?? 0) | ((bytes[5] ?? 0) << 8) | ((bytes[6] ?? 0) << 16) | ((bytes[7] ?? 0) << 24)) >>> 0;
-    if (declared > MAX_UNCOMPRESSED_BYTES) {
-      return { ok: false, reason: "too-complex", message: `the GPX container declares more than ${MAX_UNCOMPRESSED_BYTES} bytes once decompressed` };
+    if (declared > DECODE_BUFFER_BYTES) {
+      return { ok: false, reason: "too-complex", message: `the GPX container declares more than ${DECODE_BUFFER_BYTES} bytes once decompressed` };
     }
     return null;
   }
-  const cap = format === "alphatex" && text !== null ? prescanAlphaTex(text) : format === "musicxml" ? prescanMusicXml(bytes) : null;
-  return cap === null ? null : { ok: false, ...cap };
+  if (format === "gp3" || format === "gp4" || format === "gp5") {
+    const header = readGp3To5Header(bytes);
+    if (header.kind === "truncated") return { ok: false, reason: "corrupt-file", message: `the ${format} header is truncated or damaged` };
+    const cap = prescanGp3To5(header);
+    return cap === null ? null : { ok: false, ...cap };
+  }
+  if (format === "alphatex" && text !== null) {
+    const cap = prescanAlphaTex(text);
+    return cap === null ? null : { ok: false, ...cap };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// The parse guard
+// ---------------------------------------------------------------------------
+
+/** What the guard counts while alphaTab parses. */
+type GuardCount = "masterBars" | "tracks" | "staves" | "bars" | "voices" | "beats" | "notes" | "zipEntries";
+
+/**
+ * Most of each object alphaTab may add while it parses before the guard stops it: the caps,
+ * plus a small allowance for objects alphaTab adds and then drops (its default track, a
+ * trailing empty bar). The exact caps are applied to the finished model (`modelCapFailure`).
+ * Voices are capped like beats: alphaTab gives every voice at least one beat.
+ */
+const GUARD_LIMITS: Readonly<Record<GuardCount, number>> = {
+  masterBars: MAX_BARS + 1,
+  tracks: MAX_TRACKS + 1,
+  staves: MAX_TRACKS + 1,
+  bars: MAX_TRACK_BARS + MAX_TRACKS,
+  voices: MAX_BEATS,
+  beats: MAX_BEATS,
+  notes: MAX_NOTES,
+  zipEntries: MAX_ZIP_ENTRIES,
+};
+
+const GUARD_WHAT: Readonly<Record<GuardCount, string>> = {
+  masterBars: "master bars",
+  tracks: "tracks",
+  staves: "staves",
+  bars: "bars across tracks",
+  voices: "voices across bars",
+  beats: "beats",
+  notes: "notes",
+  zipEntries: "zip entries",
+};
+
+/** State of one guarded parse. */
+interface Guard {
+  counts: Record<GuardCount, number>;
+  /** Why the guard stopped the parse; once set, every guarded call throws again. */
+  tripped: string | null;
+  /** Count and bound the zip entries alphaTab reads (zip formats only). */
+  zip: boolean;
+  /** The file, to read each local header alphaTab reaches. */
+  bytes: Uint8Array;
+  /** The buffer alphaTab reads from; its position tells where alphaTab's reader is. */
+  buffer: alphaTab.io.ByteBuffer;
+  /** Running upper bound of the bytes alphaTab has decompressed or buffered: zip entries (`inflateBound`), GPX files (`ByteBuffer.withCapacity`). */
+  inflated: number;
+  /** The entry alphaTab is reading: its method, local size and where its data starts. */
+  pending: { method: number; localSize: number; from: number } | null;
+  /** alphaTab has decoded a document, so later `"utf-8"` decodes are not entry names. */
+  contentSeen: boolean;
+  /** The check applied to each document alphaTab decodes (MusicXML, GPIF), if any. */
+  checkText: ((text: string) => CapFailure) | null;
+}
+
+/**
+ * Adds the bound of the zip entry alphaTab has just finished (its stream ended where the
+ * reader now is) to the running total; past {@link MAX_INFLATED_BYTES} the guard trips.
+ */
+function settleEntry(guard: Guard): void {
+  const entry = guard.pending;
+  if (entry === null) return;
+  guard.pending = null;
+  reserve(guard, inflateBound(entry.method, entry.localSize, guard.buffer.position - entry.from));
+}
+
+/**
+ * Adds `bytes` to the running total of what alphaTab has decompressed or buffered from the
+ * file (zip entries, GPX files); past {@link MAX_INFLATED_BYTES} the guard trips.
+ */
+function reserve(guard: Guard, bytes: number): void {
+  if (guard.tripped !== null) throw new GuardTripped(guard.tripped);
+  guard.inflated += Math.max(0, bytes);
+  if (guard.inflated > MAX_INFLATED_BYTES) {
+    trip(guard, `the file decompresses to more than ${MAX_INFLATED_BYTES} bytes (the decompression cap)`);
+  }
+}
+
+/**
+ * Notes the zip entry whose name alphaTab has just read: its local header ends at the
+ * reader's position, so the header starts `nameLength + 30` bytes before it.
+ */
+function startEntry(guard: Guard, nameLength: number): void {
+  const at = guard.buffer.position;
+  const header = at - nameLength - 30;
+  const b = guard.bytes;
+  const method = (b[header + 8] ?? 0) | ((b[header + 9] ?? 0) << 8);
+  const localSize = ((b[header + 22] ?? 0) | ((b[header + 23] ?? 0) << 8) | ((b[header + 24] ?? 0) << 16) | ((b[header + 25] ?? 0) << 24)) >>> 0;
+  guard.pending = { method, localSize, from: at };
+}
+
+/** Thrown inside alphaTab's parse when the guard trips. */
+class GuardTripped extends Error {}
+
+function trip(guard: Guard, message: string): never {
+  guard.tripped ??= message;
+  throw new GuardTripped(message);
+}
+
+function charge(guard: Guard, what: GuardCount): void {
+  if (guard.tripped !== null) throw new GuardTripped(guard.tripped);
+  const count = ++guard.counts[what];
+  const limit = GUARD_LIMITS[what];
+  if (count > limit) trip(guard, `alphaTab added more than ${limit} ${GUARD_WHAT[what]} while parsing (the cap)`);
+}
+
+/**
+ * Why the guard stops a file that places one bar or voice object twice. alphaTab's GPIF
+ * reader adds the object a file references by id, so a file that lists one bar under many
+ * master bars (or one voice in many bars) yields a model whose bars and voices are aliases:
+ * few objects, but alphaTab's own passes over the model then iterate the products (100 bar
+ * references of 100 beat references each took 19 s for 434 bytes). Real files give every
+ * bar and voice its own id.
+ */
+const REUSED = "the file places one bar or voice in more than one place";
+
+/** True when a model object alphaTab is about to add already has a parent (`key`). */
+function attached(child: unknown, key: "staff" | "bar"): boolean {
+  if (typeof child !== "object" || child === null) return false;
+  const parent = (child as Record<string, unknown>)[key];
+  return parent !== undefined && parent !== null;
+}
+
+/** Replaces `target[key]` with a wrapper that runs `before` (given the first argument) first; returns the undo. */
+function wrapMethod(target: object, key: string, before: (arg: unknown) => void): () => void {
+  const holder = target as Record<string, unknown>;
+  const original = holder[key];
+  if (typeof original !== "function") throw new TypeError(`alphaTab has no ${key} to guard`);
+  holder[key] = function guarded(this: unknown, ...args: unknown[]): unknown {
+    before(args[0]);
+    return (original as (...a: unknown[]) => unknown).apply(this, args);
+  };
+  return () => {
+    holder[key] = original;
+  };
+}
+
+/**
+ * Runs `fn` (an alphaTab parse) under the guard, a grammar-independent bound on what any
+ * input can make alphaTab build. For the duration of the call it wraps the methods through
+ * which alphaTab adds model objects (`Score.addMasterBar` and `addTrack`, `Track.addStaff`,
+ * `Staff.addBar`, `Bar.addVoice`, `Voice.addBeat` and `insertBeat`, `Beat.addNote`) with
+ * counters; `ByteBuffer.withCapacity`, through which alphaTab sizes each file it keeps from
+ * a GPX container, against the decompression cap; and `IOHelper.toString`, through which
+ * alphaTab decodes every zip entry name and every document, to count the zip entries it
+ * reads, bound what they inflate to (each is inflated after its name is decoded, so the
+ * total is at most the cap plus one entry) and apply `checkText` to each document before
+ * alphaTab builds its XML tree. A bar or voice that already has a parent is refused too
+ * (see `REUSED`).
+ * Past a limit (`GUARD_LIMITS`) or a failed check the guard throws, and keeps throwing
+ * on every wrapped call, so alphaTab stops within one object of the cap even where it
+ * catches errors itself; the caller then reads `guard.tripped`. The originals are restored
+ * in `finally`. alphaTab is synchronous and its classes are module-global, so this is safe
+ * for one import at a time on a thread (re-entrant calls nest and unwind in order).
+ *
+ * Known gap: MusicXML voices that alphaTab splices into existing bars do not pass through
+ * `Bar.addVoice`; `prescanMusicXml` bounds them before the parse.
+ */
+function withGuard<T>(guard: Guard, fn: () => T): T {
+  const { Score, Track, Staff, Bar, Voice, Beat } = alphaTab.model;
+  const undo: (() => void)[] = [];
+  try {
+    undo.push(wrapMethod(Score.prototype, "addMasterBar", () => charge(guard, "masterBars")));
+    undo.push(wrapMethod(Score.prototype, "addTrack", () => charge(guard, "tracks")));
+    undo.push(wrapMethod(Track.prototype, "addStaff", () => charge(guard, "staves")));
+    undo.push(
+      wrapMethod(Staff.prototype, "addBar", (bar) => {
+        charge(guard, "bars");
+        if (attached(bar, "staff")) trip(guard, REUSED);
+      }),
+    );
+    undo.push(
+      wrapMethod(Bar.prototype, "addVoice", (voice) => {
+        charge(guard, "voices");
+        if (attached(voice, "bar")) trip(guard, REUSED);
+      }),
+    );
+    undo.push(wrapMethod(Voice.prototype, "addBeat", () => charge(guard, "beats")));
+    undo.push(wrapMethod(Voice.prototype, "insertBeat", () => charge(guard, "beats")));
+    undo.push(wrapMethod(Beat.prototype, "addNote", () => charge(guard, "notes")));
+    // GPX: alphaTab sizes each file it keeps from the container with ByteBuffer.withCapacity,
+    // and one container may list many files over the same sectors.
+    undo.push(wrapMethod(alphaTab.io.ByteBuffer, "withCapacity", (capacity) => reserve(guard, typeof capacity === "number" ? capacity : 0)));
+    const io = alphaTab.io.IOHelper;
+    const decode = io.toString;
+    io.toString = (data: Uint8Array, encoding: string): string => {
+      if (guard.tripped !== null) throw new GuardTripped(guard.tripped);
+      const content = encoding === CONTENT_ENCODING;
+      if (guard.zip && !guard.contentSeen) {
+        // Before the first document, every other decode is a zip entry name: alphaTab is
+        // done with the previous entry and about to inflate this one.
+        settleEntry(guard);
+        if (!content) {
+          charge(guard, "zipEntries");
+          startEntry(guard, data.length);
+        }
+      }
+      const text = decode.call(io, data, encoding);
+      if (content) {
+        guard.contentSeen = true;
+        const failure = guard.checkText?.(text) ?? null;
+        if (failure !== null) trip(guard, failure.message);
+      }
+      return text;
+    };
+    undo.push(() => {
+      io.toString = decode;
+    });
+    return fn();
+  } finally {
+    for (let k = undo.length - 1; k >= 0; k--) undo[k]?.();
+  }
+}
+
+/** A GPIF document (Guitar Pro 6 to 8) longer than {@link MAX_GPIF_CHARS} is `too-complex`. */
+function checkGpif(text: string): CapFailure {
+  return text.length > MAX_GPIF_CHARS ? tooComplex(`the score.gpif text is ${text.length} characters, more than the ${MAX_GPIF_CHARS} cap`) : null;
+}
+
+function newGuard(format: ScoreFormat, bytes: Uint8Array, buffer: alphaTab.io.ByteBuffer): Guard {
+  return {
+    counts: { masterBars: 0, tracks: 0, staves: 0, bars: 0, voices: 0, beats: 0, notes: 0, zipEntries: 0 },
+    tripped: null,
+    zip: hasMagic(bytes, ZIP_MAGIC),
+    bytes,
+    buffer,
+    inflated: 0,
+    pending: null,
+    contentSeen: false,
+    checkText: format === "musicxml" ? prescanMusicXml : format === "gp" || format === "gpx" ? checkGpif : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------
+
+/** alphaTab's importer for each binary or XML format (exact dispatch, no fallthrough). */
+const IMPORTER_NAMES: Readonly<Record<Exclude<ScoreFormat, "alphatex" | "pdf">, string>> = {
+  gp3: "Guitar Pro 3-5",
+  gp4: "Guitar Pro 3-5",
+  gp5: "Guitar Pro 3-5",
+  gpx: "Guitar Pro 6",
+  gp: "Guitar Pro 7-8",
+  musicxml: "MusicXML",
+};
+
+/**
+ * Parses with exactly the importer of the detected format: alphaTex through
+ * `ScoreLoader.loadAlphaTex` (which runs only the alphaTex importer), every other format
+ * through the one importer of `Environment.buildImporters()` with that format's name, never
+ * `ScoreLoader.loadScoreFromBytes`, which tries every importer in turn on the same bytes.
+ */
+function parse(buffer: alphaTab.io.ByteBuffer, format: ScoreFormat, text: string | null): AtScore {
+  const settings = parserSettings(format);
+  if (format === "alphatex") {
+    if (text === null) throw new TypeError("alphaTex without text");
+    return alphaTab.importer.ScoreLoader.loadAlphaTex(text, settings);
+  }
+  if (format === "pdf") throw new TypeError("PDF has no importer");
+  const name = IMPORTER_NAMES[format];
+  const importer = alphaTab.Environment.buildImporters().find((i) => i.name === name);
+  if (importer === undefined) throw new TypeError(`alphaTab has no ${name} importer`);
+  importer.init(buffer, settings);
+  return importer.readScore();
+}
+
+/**
+ * True for alphaTab's overflow error (its decoding limit or its own loop limits), found by
+ * what the runtime has: `OverflowError` is in alphaTab's type declarations but not exported
+ * at runtime (`alphaTab.io` holds only `ByteBuffer` and `IOHelper`), so it is recognised as an
+ * `AlphaTabError` whose class is named `OverflowError` or whose message names the limit.
+ * alphaTab's GP7 importer wraps it (`cause`), so the cause chain is searched too.
+ */
+export function isOverflowError(e: unknown): boolean {
+  let current: unknown = e;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth++) {
+    if (current instanceof alphaTab.AlphaTabError) {
+      if (current.constructor.name === "OverflowError" || /maxDecodingBufferSize|internal safety threshold/u.test(current.message)) return true;
+    }
+    current = current.cause;
+  }
+  return false;
 }
 
 /**
  * Parses bytes of a detected format with alphaTab, then converts. The structural pre-checks
- * run first (see `precheck`). alphaTab's parsing is synchronous and cannot be interrupted,
- * so the time budget is checked around it: before parsing (by the caller), after parsing,
- * and then throughout conversion. An alphaTab overflow error (its own decoding limit) becomes
- * `too-complex`; any other exception from alphaTab (truncated or damaged data) becomes
- * `corrupt-file`. Failure messages are fixed text and never carry file content.
+ * run first (see `precheck`), then the parse runs under the guard (see `withGuard`).
+ * alphaTab's parsing is synchronous and cannot be interrupted, so the time budget is checked
+ * around it: before parsing (by the caller), after parsing, and then throughout conversion.
+ * A tripped guard or an alphaTab overflow error (its own decoding or loop limits) becomes
+ * `too-complex`; any other exception from alphaTab (truncated or damaged data, a file the
+ * format's importer refuses) becomes `corrupt-file`. Failure messages are fixed text and
+ * never carry file content.
  */
 export function importBytes(bytes: Uint8Array, format: ScoreFormat, opts: ImportOptions, startedAt?: number): ImportResult {
   const text = format === "alphatex" ? decodeUtf8Text(bytes) : null;
@@ -170,26 +514,26 @@ export function importBytes(bytes: Uint8Array, format: ScoreFormat, opts: Import
   }
   const early = precheck(bytes, format, text);
   if (early !== null) return early;
+  const buffer = alphaTab.io.ByteBuffer.fromBuffer(bytes);
+  const guard = newGuard(format, bytes, buffer);
   let model: AtScore;
   try {
-    model = withSilentLogging(() => {
-      const settings = parserSettings();
-      if (text !== null) return alphaTab.importer.ScoreLoader.loadAlphaTex(text, settings);
-      return alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
-    });
+    model = withSilentLogging(() => withGuard(guard, () => parse(buffer, format, text)));
   } catch (e) {
-    if (e instanceof alphaTab.io.OverflowError) {
-      return { ok: false, reason: "too-complex", message: `the ${format} file exceeds the parser's decoding limit` };
+    if (guard.tripped !== null) return { ok: false, reason: "too-complex", message: guard.tripped };
+    if (isOverflowError(e)) {
+      return { ok: false, reason: "too-complex", message: `the ${format} file exceeds one of the parser's own limits (decoding size or loop counts)` };
     }
     return { ok: false, reason: "corrupt-file", message: `the ${format} parser rejected the file as truncated or damaged` };
   }
+  if (guard.tripped !== null) return { ok: false, reason: "too-complex", message: guard.tripped };
   return importModel(model, format, opts, startedAt);
 }
 
 /**
  * Applies the structural caps to a parsed alphaTab model before any conversion: tracks
- * (staves), master bars and their product (`checkShape`), then the total note count
- * (`maxNotes`, default {@link MAX_NOTES}; stops counting at the first note over it).
+ * (staves), master bars and their product (`checkShape`), then the total beat and note
+ * counts (`maxNotes`, default {@link MAX_NOTES}; stops counting at the first one over).
  * Exported for the adapter tests; not part of the public API.
  */
 export function modelCapFailure(model: AtScore, maxNotes = MAX_NOTES): CapFailure {
@@ -198,10 +542,13 @@ export function modelCapFailure(model: AtScore, maxNotes = MAX_NOTES): CapFailur
   const shape = checkShape(staves, model.masterBars.length, "the file has");
   if (shape !== null) return shape;
   let notes = 0;
+  let beats = 0;
   for (const track of model.tracks) {
     for (const staff of track.staves) {
       for (const bar of staff.bars) {
         for (const voice of bar.voices) {
+          beats += voice.beats.length;
+          if (beats > MAX_BEATS) return tooComplex(`the file has more than ${MAX_BEATS} beats (the beat cap)`);
           for (const beat of voice.beats) {
             notes += beat.notes.length;
             if (notes > maxNotes) return tooComplex(`the file has more than ${maxNotes} notes (the note cap)`);
@@ -436,7 +783,7 @@ function convertStaff(
   const baseName = sanitiseText(staff.track.name, room) || sanitiseText(staff.track.shortName, room) || `Track ${ti + 1}`;
   const name = `${baseName}${suffix}`;
   const inst = instrumentOf(staff);
-  const facts: TrackFacts = { notationOnly: false, droppedNotes: 0, openStringBends: [], unparsedChords: [] };
+  const facts: TrackFacts = { notationOnly: false, droppedNotes: 0, openStringBends: [], unparsedChords: [], omittedChords: 0, omittedBends: 0 };
   const ctx: StaffContext = {
     inst,
     isPercussion: staff.isPercussion,
@@ -522,7 +869,7 @@ function convertBeat(atBeat: AtBeat, b: number, ctx: StaffContext): Beat {
     if (parsed.ok) beat.chord = parsed.value;
     else {
       fallbackText = chordName;
-      ctx.facts.unparsedChords.push({ bar: b, name: chordName, kept: !text });
+      if (!pushCapped(ctx.facts.unparsedChords, { bar: b, name: chordName, kept: !text })) ctx.facts.omittedChords++;
     }
   }
   if (text) beat.text = text;
@@ -609,7 +956,7 @@ function pitchedNote(n: AtNote, atBeat: AtBeat, pos: Fretted, b: number, ctx: St
     if (rescaled) ctx.state.rescaled = true;
     if (bend) {
       note.bend = bend;
-      if (pos.fret === 0) ctx.facts.openStringBends.push(b);
+      if (pos.fret === 0 && !pushCapped(ctx.facts.openStringBends, b)) ctx.facts.omittedBends++;
     }
   }
 

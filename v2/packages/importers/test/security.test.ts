@@ -8,12 +8,12 @@ import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import * as alphaTab from "@coderline/alphatab";
 import type { Fretted } from "@gt/contracts";
-import { importModel, modelCapFailure } from "../src/adapter.js";
+import { importModel, isOverflowError, modelCapFailure } from "../src/adapter.js";
 import { decodeUtf8Text } from "../src/detect.js";
 import { detectFormat, importScore } from "../src/index.js";
 import { MAX_ISSUES, prescanAlphaTex, prescanMusicXml, sanitiseText } from "../src/limits.js";
 import { createStringAssigner } from "../src/normalise.js";
-import { readZipDirectory } from "../src/zip.js";
+import { MAX_ZIP_ENTRIES, readZipDirectory } from "../src/zip.js";
 import { bytesOf, expectOk, firstTrack, fixtureBytes, fixtureGp7, importTex, trackNotes } from "./helpers.js";
 
 const MB = 1024 * 1024;
@@ -103,8 +103,8 @@ describe("H1 zip decompression caps", () => {
     expect(readZipDirectory(tiny).kind).toBe("ok");
   });
 
-  it("more than 10,000 entries, or a name over 1,024 bytes, is too-complex", () => {
-    const many = zip(Array.from({ length: 10_001 }, (_, i) => ({ name: `f${i}` })));
+  it("more than 1,000 entries, or a name over 1,024 bytes, is too-complex", () => {
+    const many = zip(Array.from({ length: 1_001 }, (_, i) => ({ name: `f${i}` })));
     expect(importScore(many, { filename: "a.gp" })).toMatchObject({ ok: false, reason: "too-complex" });
     const longName = zip([{ name: "a".repeat(1025) }, { name: "Content/score.gpif" }]);
     expect(importScore(longName, { filename: "a.gp" })).toMatchObject({ ok: false, reason: "too-complex" });
@@ -128,10 +128,10 @@ describe("H1 zip decompression caps", () => {
     expect(importScore(gp7).ok).toBe(true);
   });
 
-  it("a GPX container declaring more than 64 MB decompressed is too-complex", () => {
+  it("a GPX container declaring more than the 20 MiB decoding limit decompressed is too-complex", () => {
     const gpx = new Uint8Array(64);
     gpx.set(bytesOf("BCFZ"), 0);
-    new DataView(gpx.buffer).setUint32(4, 100 * MB, true);
+    new DataView(gpx.buffer).setUint32(4, 20 * MB + 1, true);
     expect(importScore(gpx, { filename: "a.gpx" })).toMatchObject({ ok: false, reason: "too-complex" });
   });
 });
@@ -144,18 +144,18 @@ const xmlScore = (parts: readonly string[]): string => {
 };
 
 describe("H2/H3 structural caps", () => {
-  it("3,000,000 empty alphaTex bars (the report's 6 MB case) are too-complex quickly", () => {
+  it("3,000,000 empty alphaTex bars (the report's 6 MB case) are file-too-large before any parsing", () => {
     const text = "\\title x\n.\n3.3.1 " + "| ".repeat(3_000_000);
     const { value, ms } = elapsed(() => importScore(bytesOf(text), { filename: "a.atex" }));
-    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(value).toMatchObject({ ok: false, reason: "file-too-large" });
     expect(ms).toBeLessThan(2000);
   });
 
-  it("200 alphaTex tracks with one of 100,000 bars (the report's track x bar case) are too-complex quickly", () => {
+  it("200 alphaTex tracks with one of 100,000 bars (the report's track x bar case) are file-too-large quickly", () => {
     let text = "\\title x\n";
     for (let i = 0; i < 200; i++) text += `\\track "T${i}"\n` + "r.1 | ".repeat(i === 0 ? 100_000 : 1) + "\n";
     const { value, ms } = elapsed(() => importScore(bytesOf(text), { filename: "a.atex" }));
-    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(value).toMatchObject({ ok: false, reason: "file-too-large" });
     expect(ms).toBeLessThan(2000);
   });
 
@@ -166,42 +166,39 @@ describe("H2/H3 structural caps", () => {
     expect(importScore(bytesOf(wide), { filename: "a.musicxml" })).toMatchObject({ ok: false, reason: "too-complex" });
   });
 
-  it("the alphaTex pre-scan counts bars per track, staff and voice, not across the file", () => {
+  it("the alphaTex pre-scan bounds track-bars by size times the \\track, \\staff and \\voice tags plus one", () => {
     const tracks = (n: number, bars: number): string =>
       Array.from({ length: n }, (_, i) => `\\track "T${i}"\n\\staff {tabs}\n${"r.1 | ".repeat(bars)}\n`).join("");
-    expect(prescanAlphaTex(tracks(2, 6_000))).toBeNull();
-    expect(prescanAlphaTex(`\\track "A"\n${"r.1 | ".repeat(6_000)}\\voice\n${"r.1 | ".repeat(6_000)}`)).toBeNull();
-    expect(prescanAlphaTex(tracks(1, 10_001))).toMatchObject({ reason: "too-complex" });
-    expect(prescanAlphaTex(tracks(64, 1))).toBeNull();
-    expect(prescanAlphaTex(tracks(65, 1))).toMatchObject({ reason: "too-complex" });
-    expect(prescanAlphaTex(tracks(30, 7_000))).toMatchObject({ reason: "too-complex" });
+    // 2 tracks x 2 staff tags: 5 x size, under 200,000 while the text is under 40,000 characters.
+    expect(prescanAlphaTex(tracks(2, 3_000))).toBeNull();
+    expect(prescanAlphaTex(tracks(2, 6_000))).toMatchObject({ reason: "too-complex" });
+    expect(prescanAlphaTex(`\\track "A"\n${"r.1 | ".repeat(5_000)}\\voice\n${"r.1 | ".repeat(5_000)}`)).toBeNull();
+    const bare = Array.from({ length: 64 }, (_, i) => `\\track "T${i}"\nr.1 |\n`).join("");
+    expect(prescanAlphaTex(bare)).toBeNull();
+    expect(prescanAlphaTex(tracks(64, 1))).toMatchObject({ reason: "too-complex" });
   });
 
-  it("alphaTex beat multipliers and one-bar beat floods are bounded before alphaTab expands them", () => {
+  it("alphaTex beat multipliers are bounded before alphaTab expands them", () => {
     for (const text of ["3.3.4*1000000 |", "(1.1 2.1 3.1).4*200000 |", "3.3*99999999999999999999 |"]) {
       const { value, ms } = elapsed(() => importScore(bytesOf(text), { filename: "a.atex" }));
       expect(value).toMatchObject({ ok: false, reason: "too-complex" });
       expect(ms).toBeLessThan(100);
     }
-    // The report's one bar of 1,000,000 beats (6 MB): rejected by the token bound, before parsing.
-    const flood = "\\title x\n.\n" + "3.3.4 ".repeat(1_000_000) + "|";
-    const { value, ms } = elapsed(() => importScore(bytesOf(flood), { filename: "a.atex" }));
-    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
-    expect(ms).toBeLessThan(2000);
-    expect(prescanAlphaTex("(1.1 2.1 3.1).4*100000 |")).toBeNull();
+    expect(prescanAlphaTex("(1.1 2.1 3.1).4*1000 |")).toBeNull();
+    expect(prescanAlphaTex("(1.1 2.1 3.1).4*1001 |")).toMatchObject({ reason: "too-complex" });
     expect(importTex("\\tuning (E4 B3 G3 D3 A2 E2)\n:4 3.3*4 |").score.tracks[0]?.bars[0]?.voices[0]).toHaveLength(4);
   });
 
   it("the MusicXML pre-scan ignores look-alike tags and handles timewise scores", () => {
     const lookalikes = `<score-partwise><part-list><score-part id="P0"/></part-list><part id="P0">${"<measure-style/><measure>".repeat(3)}</part></score-partwise>`;
-    expect(prescanMusicXml(bytesOf(lookalikes))).toBeNull();
+    expect(prescanMusicXml(lookalikes)).toBeNull();
     const timewise = `<score-timewise>${'<measure number="1"><part id="P0"/><part id="P1"/></measure>'.repeat(10_001)}</score-timewise>`;
-    expect(prescanMusicXml(bytesOf(timewise))).toMatchObject({ reason: "too-complex" });
+    expect(prescanMusicXml(timewise)).toMatchObject({ reason: "too-complex" });
     const timewiseOk = `<score-timewise>${'<measure number="1"><part id="P0"/><part id="P1"/></measure>'.repeat(100)}</score-timewise>`;
-    expect(prescanMusicXml(bytesOf(timewiseOk))).toBeNull();
+    expect(prescanMusicXml(timewiseOk)).toBeNull();
   });
 
-  it("a binary GP7 file with 65 tracks is too-complex after alphaTab parses (no text pre-scan)", () => {
+  it("a binary GP7 file with 65 tracks is too-complex (the guard stops alphaTab at the cap)", () => {
     const settings = new alphaTab.Settings();
     const tex = Array.from({ length: 65 }, (_, i) => `\\track "T${i}"\n3.3.1 |`).join("\n");
     const model = alphaTab.importer.ScoreLoader.loadAlphaTex(tex, settings);
@@ -396,5 +393,190 @@ describe("chord-unparsed", () => {
     expect(beats[0]?.text).toBe("Xyzzy#");
     expect(beats[1]?.chord).toBeDefined();
     expect(trackNotes(firstTrack(score))).toHaveLength(4);
+  });
+});
+
+/**
+ * A minimal Guitar Pro 3.00 file: `tracks` tracks of six strings, `bars` bars, each voice
+ * holding `beats` empty beats (flags 0, quarter, no strings). Pass `declared` to write other
+ * counts into the header than the body holds.
+ */
+function gp3(bars: number, tracks: number, beats: number, declared = { bars, tracks }): Uint8Array {
+  const out: number[] = [];
+  const u8 = (v: number): void => {
+    out.push(v & 255);
+  };
+  const i32 = (v: number): void => {
+    for (let k = 0; k < 4; k++) u8(v >> (8 * k));
+  };
+  const padded = (s: string, size: number): void => {
+    u8(s.length);
+    for (let k = 0; k < size; k++) u8(k < s.length ? s.charCodeAt(k) : 0);
+  };
+  padded("FICHIER GUITAR PRO v3.00", 30);
+  for (let k = 0; k < 8; k++) {
+    i32(1);
+    u8(0);
+  }
+  i32(0); // notice lines
+  u8(0); // triplet feel
+  i32(120); // tempo
+  i32(0); // key
+  for (let k = 0; k < 64 * 12; k++) u8(0); // MIDI channels
+  i32(declared.bars);
+  i32(declared.tracks);
+  for (let b = 0; b < bars; b++) u8(0);
+  for (let t = 0; t < tracks; t++) {
+    u8(0);
+    padded("t", 40);
+    i32(6);
+    for (let k = 0; k < 7; k++) i32(40 + k);
+    for (const v of [1, 1, 2, 24, 0]) i32(v);
+    for (let k = 0; k < 4; k++) u8(0);
+  }
+  for (let b = 0; b < bars; b++) {
+    for (let t = 0; t < tracks; t++) {
+      i32(beats);
+      for (let k = 0; k < beats * 3; k++) u8(0);
+    }
+  }
+  return new Uint8Array(out);
+}
+
+describe("WP-20 round 2 regressions", () => {
+  it("H1: alphaTex holding a MusicXML marker is detected and parsed as alphaTex, with its pre-scan", () => {
+    const text = "// <score-partwise\n\\title x\n.\n3.3.4 " + "| ".repeat(30_000);
+    expect(detectFormat(bytesOf(text))).toEqual({ ok: true, value: "alphatex" });
+    const { value, ms } = elapsed(() => importScore(bytesOf(text)));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(2000);
+    expect(importScore(bytesOf("// <score-partwise\n\\title x\n.\n3.3.4*100000000"))).toMatchObject({ ok: false, reason: "too-complex" });
+  });
+
+  it("H1: only the detected format's importer runs, and MusicXML is recognised by its root element", () => {
+    const text = "\u0018FICHIER GUITAR PRO v3.00\n\\title x\n.\n" + "3.3.4 | ".repeat(1_000);
+    expect(detectFormat(bytesOf(text))).toEqual({ ok: true, value: "gp3" });
+    expect(importScore(bytesOf(text))).toMatchObject({ ok: false, reason: "corrupt-file" });
+    expect(detectFormat(bytesOf("<?xml version='1.0'?><!-- c --><html><score-partwise/></html>"))).toMatchObject({ ok: false });
+    const prolog = "﻿<?xml version='1.0'?>\n<!-- a -->\n<!DOCTYPE score-partwise [<!ENTITY a 'b'>]>\n<score-timewise version='3.1'/>";
+    expect(detectFormat(bytesOf(prolog))).toEqual({ ok: true, value: "musicxml" });
+  });
+
+  it("H2: fused beats cost at least one byte each, so the 64 KB alphaTex cap bounds them", () => {
+    const flood = "\\title x\n.\n" + "(1.1)".repeat(1_500_000);
+    expect(importScore(bytesOf(flood), { filename: "a.atex" })).toMatchObject({ ok: false, reason: "file-too-large" });
+    const atCap = "\\title x\n.\n" + "(1.1)".repeat(13_000);
+    expect(atCap.length).toBeLessThanOrEqual(64 * 1024);
+    const { value, ms } = elapsed(() => importScore(bytesOf(atCap), { filename: "a.atex" }));
+    expect(value.ok).toBe(true);
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it("H3: a multiplier is charged across whitespace and comments, and any value above 1,000 is too-complex", () => {
+    for (const text of ["(1.1 2.2 3.3 4.4 5.5 6.6 ) *400000", "3.3.4*/*x*/100000", "3.3.4 * 0001001"]) {
+      expect(prescanAlphaTex(text)).toMatchObject({ reason: "too-complex" });
+    }
+    expect(prescanAlphaTex("(1.1 2.2 3.3 4.4 5.5 6.6 ) *1000 ")).toBeNull();
+    expect(prescanAlphaTex("(1.1 2.2 3.3 4.4 5.5 6.6 ) *1000 ".repeat(10))).toMatchObject({ reason: "too-complex" });
+  });
+
+  it("H4: bars opened by meta tags instead of pipes stop at the master-bar cap", () => {
+    const tags = "\\title x\n.\n" + "r \\ro ".repeat(10_500);
+    const { value, ms } = elapsed(() => importScore(bytesOf(tags), { filename: "a.atex" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(2000);
+    const fused = "\\title x\n.\n" + "(1.1)\\ro".repeat(200_000);
+    expect(importScore(bytesOf(fused), { filename: "a.atex" })).toMatchObject({ ok: false, reason: "file-too-large" });
+  });
+
+  it("H5: \\voice tags multiply the track-bar bound before alphaTab gives every bar every voice", () => {
+    const text = "\\title x\n.\n" + "\\voice ".repeat(4_000) + "3.3.4 | ".repeat(4_000);
+    const { value, ms } = elapsed(() => importScore(bytesOf(text), { filename: "a.atex" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(100);
+  });
+
+  it("H6: Guitar Pro 3 to 5 header counts are checked before alphaTab parses", () => {
+    expect(importScore(gp3(2, 1, 1), { filename: "a.gp3" }).ok).toBe(true);
+    const wide = gp3(1, 1, 0, { bars: 150, tracks: 100 });
+    const { value, ms } = elapsed(() => importScore(wide, { filename: "a.gp3" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(100);
+    expect(importScore(gp3(1, 1, 0, { bars: 10_001, tracks: 1 }), { filename: "a.gp3" })).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(importScore(gp3(1, 1, 0, { bars: 4_000, tracks: 64 }), { filename: "a.gp3" })).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(importScore(gp3(2, 1, 1).subarray(0, 120), { filename: "a.gp3" })).toMatchObject({ ok: false, reason: "corrupt-file" });
+    // The report's 100 tracks x 150 bars x 100 beats (4.6 MB) is over the 2 MB Guitar Pro 3 to 5 cap.
+    expect(importScore(gp3(150, 100, 100), { filename: "a.gp3" })).toMatchObject({ ok: false, reason: "file-too-large" });
+  });
+
+  it("M3: parts and measures inside comments, CDATA and processing instructions do not reset the counts", () => {
+    let parts = "";
+    for (let i = 0; i < 20_000; i++) parts += (i % 50 === 0 ? '<!-- <measure n="x"> -->' : "") + '<part id="P1"/>';
+    const timewise = `<?xml version="1.0"?><score-timewise><part-list><score-part id="P1"/></part-list><measure number="1">${parts}</measure></score-timewise>`;
+    const { value, ms } = elapsed(() => importScore(bytesOf(timewise), { filename: "a.musicxml" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(500);
+    let measures = "";
+    for (let i = 0; i < 10_001; i++) measures += (i % 200 === 0 ? "<!-- <part x> --><![CDATA[<part>]]><?pi <part>?>" : "") + "<measure/>";
+    const partwise = `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">${measures}</part></score-partwise>`;
+    expect(prescanMusicXml(partwise)).toMatchObject({ reason: "too-complex" });
+  });
+
+  it("M4: alphaTab's overflow error (not exported at runtime) becomes too-complex, also when wrapped", () => {
+    // 101 beats in one voice passes the header checks; alphaTab's own loop limit is 100.
+    const { value, ms } = elapsed(() => importScore(gp3(1, 1, 101), { filename: "a.gp3" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(100);
+    let overflow: unknown;
+    try {
+      const importer = alphaTab.Environment.buildImporters().find((i) => i.name === "Guitar Pro 3-5");
+      importer?.init(alphaTab.io.ByteBuffer.fromBuffer(gp3(1, 1, 101)), new alphaTab.Settings());
+      importer?.readScore();
+    } catch (e) {
+      overflow = e;
+    }
+    expect(isOverflowError(overflow)).toBe(true);
+    expect(isOverflowError(new Error("wrapped", { cause: overflow }))).toBe(true);
+    expect(isOverflowError(new alphaTab.AlphaTabError(alphaTab.AlphaTabErrorType.General, "other"))).toBe(false);
+    expect(isOverflowError(new Error("maxDecodingBufferSize"))).toBe(false);
+    // A zip entry whose headers both declare 100 bytes but which inflates past the 20 MiB
+    // decoding limit: alphaTab's overflow, wrapped by its GP7 importer.
+    const lying = zip([{ name: "Content/score.gpif", data: new Uint8Array(21 * MB), deflate: true, declared: { compressed: 1, uncompressed: 100 } }]);
+    const lyingResult = importScore(lying, { filename: "a.gp" });
+    expect(lyingResult).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(lyingResult.ok ? "" : lyingResult.message).toContain("parser's own limits");
+  });
+
+  it("M2: GPIF content inside a zip is bounded while alphaTab parses it (one bar referenced by 100 master bars)", () => {
+    const masterBars = "<MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar>".repeat(100);
+    const beats = Array.from({ length: 100 }, () => "0").join(" ");
+    const gpif =
+      `<GPIF><Score><Title>x</Title></Score><MasterTrack><Tracks>0</Tracks></MasterTrack><Tracks><Track id="0"><Name>t</Name></Track></Tracks>` +
+      `<MasterBars>${masterBars}</MasterBars><Bars><Bar id="0"><Voices>0</Voices></Bar></Bars><Voices><Voice id="0"><Beats>${beats}</Beats></Voice></Voices>` +
+      `<Beats><Beat id="0"><Rhythm ref="0"/></Beat></Beats><Rhythms><Rhythm id="0"><NoteValue>Quarter</NoteValue></Rhythm></Rhythms></GPIF>`;
+    const file = zip([{ name: "Content/score.gpif", data: bytesOf(gpif), deflate: true }]);
+    const { value, ms } = elapsed(() => importScore(file, { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(500);
+  });
+
+  it("L1: sanitiseText removes invisible format, separator, surrogate and noncharacter code points", () => {
+    const hidden = "a​b‌c‍d‎e‏f g h؜i﻿j\u{E0041}k\uD800l﷐m\u{10FFFF}n";
+    expect(sanitiseText(hidden)).toBe("abcdefghijklmn");
+  });
+
+  it("L2: the zip entry count comes from walking the central directory, never from the end record's count", () => {
+    const withCount = (bytes: Uint8Array, count: number): Uint8Array => {
+      const copy = bytes.slice();
+      const view = new DataView(copy.buffer);
+      view.setUint16(copy.length - 22 + 8, count, true);
+      view.setUint16(copy.length - 22 + 10, count, true);
+      return copy;
+    };
+    const twenty = zip(Array.from({ length: 20 }, (_, i) => ({ name: i === 0 ? "Content/score.gpif" : `f${i}` })));
+    expect(readZipDirectory(withCount(twenty, 1)).kind).toBe("corrupt");
+    expect(importScore(withCount(twenty, 1), { filename: "a.gp" })).toMatchObject({ ok: false, reason: "corrupt-file" });
+    const many = zip(Array.from({ length: MAX_ZIP_ENTRIES + 1 }, (_, i) => ({ name: `f${i}` })));
+    expect(readZipDirectory(withCount(many, 1)).kind).toBe("too-complex");
   });
 });
