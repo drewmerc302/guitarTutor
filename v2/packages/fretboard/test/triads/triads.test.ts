@@ -4,7 +4,7 @@ import { fcParams } from "@gt/testkit";
 import { chordPcs, parseChord } from "@gt/theory";
 import type { ChordSymbol, Instrument, NoteName, StringSet, TriadInversion, TriadQualityId, TriadVoicing } from "@gt/contracts";
 import { TUNINGS, noteAt } from "../../src/instrument/index.js";
-import { nearestTriad, triadPath, triadVoicings } from "../../src/triads/index.js";
+import { cagedShapeForTriad, nearestTriad, triadPath, triadVoicings } from "../../src/triads/index.js";
 
 const STD: Instrument = { tuning: [...TUNINGS.standard.tuning], capo: 0, frets: 24 };
 
@@ -115,5 +115,32 @@ describe("triads", () => {
       const b = fretsOf(res.value[i]!);
       for (let v = 0; v < 3; v++) expect(Math.abs(a[v]! - b[v]!)).toBeLessThanOrEqual(4);
     }
+  });
+
+  test("cagedShapeForTriad maps C major on strings 3-2-1: 5,5,3 -> A, 9,8,8 -> E, 0,1,0 -> C", () => {
+    const all = grips(STD, root("C"), "maj", [3, 2, 1], 15);
+    const shapeOf = (frets: number[]): unknown => {
+      const v = all.find((g) => fretsOf(g).join() === frets.join()) as TriadVoicing;
+      const res = cagedShapeForTriad(v, STD);
+      return res.ok ? res.value : res.reason;
+    };
+    expect(shapeOf([5, 5, 3])).toBe("A");
+    expect(shapeOf([9, 8, 8])).toBe("E");
+    expect(shapeOf([0, 1, 0])).toBe("C");
+  });
+
+  test("cagedShapeForTriad falls back to the nearest window centre when no window holds the whole grip", () => {
+    const base = grips(STD, root("C"), "maj", [3, 2, 1], 15)[0] as TriadVoicing;
+    // Frets 3..13 straddle every window: no single window holds both ends.
+    const wide: TriadVoicing = {
+      ...base,
+      notes: [
+        { ...base.notes[0], fret: 3 },
+        { ...base.notes[1], fret: 8 },
+        { ...base.notes[2], fret: 13 },
+      ] as TriadVoicing["notes"],
+    };
+    const res = cagedShapeForTriad(wide, STD);
+    expect(res.ok).toBe(true);
   });
 });

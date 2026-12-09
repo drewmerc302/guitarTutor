@@ -35,6 +35,12 @@ describe("arpeggios", () => {
     expect(notes[0]).toMatchObject({ string: 5, fret: 5, degree: "1" });
   });
 
+  test("D major C form starts at the lowest root: the F# and A below it on string 6 are dropped", () => {
+    const shape = shapes(STD, root("D"), "maj").find((s) => s.form === "C") as ArpeggioShape;
+    expect(shape.notes.some((n) => n.string === 6)).toBe(false);
+    expect(shape.notes[0]).toMatchObject({ string: 5, fret: 5, degree: "1" });
+  });
+
   test("NK-AR-2 every generated note is a chord tone of its quality at every root (property)", () => {
     const names = ROOT_NAMES.map(root);
     fc.assert(

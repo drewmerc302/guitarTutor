@@ -267,7 +267,11 @@ export function triadPath(
  * Grips carry no instrument, so the lookup runs on `inst` (default standard
  * six-string, no capo, 24 frets).
  *
- * Failure: `no-candidates` when no window contains the grip.
+ * When no single window contains both the grip's lowest and highest frets
+ * (a grip straddling two windows), the form whose window centre is nearest
+ * the grip's centre is returned instead (ties go to the lower window).
+ *
+ * Failure: `no-candidates` only when `positions` yields no windows.
  * @public
  */
 export function cagedShapeForTriad(
@@ -283,18 +287,25 @@ export function cagedShapeForTriad(
   const mid = (lo + hi) / 2;
   let best: CagedShape | undefined;
   let bestDist = Infinity;
+  let near: CagedShape | undefined;
+  let nearDist = Infinity;
   for (const p of res.value) {
     for (const shift of [0, 12]) {
       const wLo = p.loFret + shift;
       const wHi = p.hiFret + shift;
-      if (lo < wLo || hi > wHi) continue;
       const dist = Math.abs((wLo + wHi) / 2 - mid);
       const letter = p.id as CagedShape;
+      if (dist < nearDist) {
+        near = letter;
+        nearDist = dist;
+      }
+      if (lo < wLo || hi > wHi) continue;
       if (dist < bestDist) {
         best = letter;
         bestDist = dist;
       }
     }
   }
-  return best === undefined ? { ok: false, reason: "no-candidates" } : { ok: true, value: best };
+  const pick = best ?? near;
+  return pick === undefined ? { ok: false, reason: "no-candidates" } : { ok: true, value: pick };
 }

@@ -69,7 +69,9 @@ function isArpeggioQuality(q: string): q is ArpeggioQualityId {
  *
  * A window with no chord tone yields no shape, so a short neck can return
  * fewer than five shapes. Failure: `unsupported-quality` for a quality outside
- * the nine. Every returned object is frozen.
+ * the nine. The contract's `ArpeggioFailure` has only `unsupported-quality`, so
+ * a `positions()` failure (not about the quality) is also reported as that, the
+ * only typed failure available. Every returned object is frozen.
  * @public
  */
 export function arpeggioShapes(
