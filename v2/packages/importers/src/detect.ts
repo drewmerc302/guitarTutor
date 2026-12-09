@@ -1,0 +1,150 @@
+/**
+ * Format detection from magic bytes, with the filename as a hint (03 section 4).
+ */
+
+import type { DetectFormatFailure, Result, ScoreFormat } from "@gt/contracts";
+
+/** Extensions that mark alphaTex text. */
+const ALPHATEX_EXTENSIONS = new Set(["atex", "alphatex", "tex"]);
+
+/**
+ * Detects a score file's format from its bytes; `filename` is only a hint for containers
+ * whose contents cannot be told apart from the first bytes (a truncated `.gp` zip) and for
+ * alphaTex, which has no magic number.
+ *
+ * - `%PDF-` is `pdf` (recognised, not importable in v1).
+ * - `FICHIER GUITAR PRO v3`/`v4`/`v5` after a length byte is `gp3`/`gp4`/`gp5`.
+ * - `BCFZ` or `BCFS` is `gpx`.
+ * - A zip holding `Content/score.gpif` is `gp`; one holding `META-INF/container.xml` is
+ *   compressed `musicxml`; otherwise a `.gp` or `.mxl` name decides.
+ * - UTF-8 text containing a `score-partwise` or `score-timewise` root is `musicxml`.
+ * - UTF-8 text with an alphaTex extension, or starting like alphaTex (a `\` metadata tag, a
+ *   comment, a chord in parentheses, a rest or a `fret.string` note), is `alphatex`.
+ *
+ * Anything else fails with `unrecognised-format`.
+ * @public
+ */
+export function detectFormat(bytes: Uint8Array, filename?: string): Result<ScoreFormat, DetectFormatFailure> {
+  const ext = extensionOf(filename);
+  if (startsWith(bytes, 0, "%PDF-")) return ok("pdf");
+  const gp = guitarProVersion(bytes);
+  if (gp !== null) return ok(gp);
+  if (startsWith(bytes, 0, "BCFZ") || startsWith(bytes, 0, "BCFS")) return ok("gpx");
+  if (startsWith(bytes, 0, "PK\u0003\u0004")) {
+    if (contains(bytes, "Content/score.gpif")) return ok("gp");
+    if (contains(bytes, "META-INF/container.xml")) return ok("musicxml");
+    if (ext === "gp") return ok("gp");
+    if (ext === "mxl") return ok("musicxml");
+    return unrecognised();
+  }
+  const text = decodeUtf8Text(bytes);
+  if (text === null) return unrecognised();
+  if (text.includes("<score-partwise") || text.includes("<score-timewise")) return ok("musicxml");
+  if (text.trim().length > 0 && (ALPHATEX_EXTENSIONS.has(ext) || looksLikeAlphaTex(text))) return ok("alphatex");
+  return unrecognised();
+}
+
+function ok(format: ScoreFormat): Result<ScoreFormat, DetectFormatFailure> {
+  return { ok: true, value: format };
+}
+
+function unrecognised(): Result<ScoreFormat, DetectFormatFailure> {
+  return { ok: false, reason: "unrecognised-format", message: "the bytes are not a known score format" };
+}
+
+function extensionOf(filename: string | undefined): string {
+  if (filename === undefined) return "";
+  const dot = filename.lastIndexOf(".");
+  return dot < 0 ? "" : filename.slice(dot + 1).toLowerCase();
+}
+
+function startsWith(bytes: Uint8Array, at: number, ascii: string): boolean {
+  if (bytes.length < at + ascii.length) return false;
+  for (let i = 0; i < ascii.length; i++) {
+    if (bytes[at + i] !== ascii.charCodeAt(i)) return false;
+  }
+  return true;
+}
+
+function contains(bytes: Uint8Array, ascii: string): boolean {
+  const first = ascii.charCodeAt(0);
+  let i = bytes.indexOf(first);
+  while (i >= 0 && i + ascii.length <= bytes.length) {
+    if (startsWith(bytes, i, ascii)) return true;
+    i = bytes.indexOf(first, i + 1);
+  }
+  return false;
+}
+
+/** GP3 to GP5 open with a length byte and `FICHIER GUITAR PRO vN.NN`. */
+function guitarProVersion(bytes: Uint8Array): "gp3" | "gp4" | "gp5" | null {
+  const prefix = "FICHIER GUITAR PRO v";
+  if (!startsWith(bytes, 1, prefix)) return null;
+  const major = bytes[1 + prefix.length];
+  if (major === 0x33) return "gp3";
+  if (major === 0x34) return "gp4";
+  if (major === 0x35) return "gp5";
+  return null;
+}
+
+function looksLikeAlphaTex(text: string): boolean {
+  const t = text.trimStart();
+  return /^(?:\\[A-Za-z]|\/\/|\/\*|\(|r[\s.]|-?[0-9]+\.[0-9]+|x\.[0-9]+)/u.test(t);
+}
+
+/**
+ * Strict UTF-8 decode of bytes that should be text: returns `null` on any malformed
+ * sequence, an overlong form, a surrogate, or a control character other than tab, line feed
+ * and carriage return. A leading byte-order mark is dropped.
+ */
+export function decodeUtf8Text(bytes: Uint8Array): string | null {
+  const units: number[] = [];
+  const chunks: string[] = [];
+  const flush = (): void => {
+    if (units.length > 0) {
+      chunks.push(String.fromCharCode(...units));
+      units.length = 0;
+    }
+  };
+  let i = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  while (i < bytes.length) {
+    const b0 = bytes[i] as number;
+    let cp: number;
+    let len: number;
+    if (b0 < 0x80) {
+      cp = b0;
+      len = 1;
+    } else if (b0 >= 0xc2 && b0 <= 0xdf) {
+      cp = b0 & 0x1f;
+      len = 2;
+    } else if (b0 >= 0xe0 && b0 <= 0xef) {
+      cp = b0 & 0x0f;
+      len = 3;
+    } else if (b0 >= 0xf0 && b0 <= 0xf4) {
+      cp = b0 & 0x07;
+      len = 4;
+    } else {
+      return null;
+    }
+    if (i + len > bytes.length) return null;
+    for (let k = 1; k < len; k++) {
+      const b = bytes[i + k] as number;
+      if ((b & 0xc0) !== 0x80) return null;
+      cp = (cp << 6) | (b & 0x3f);
+    }
+    if (len === 3 && (cp < 0x800 || (cp >= 0xd800 && cp <= 0xdfff))) return null;
+    if (len === 4 && (cp < 0x10000 || cp > 0x10ffff)) return null;
+    if (cp < 0x20 && cp !== 0x09 && cp !== 0x0a && cp !== 0x0d) return null;
+    if (cp === 0x7f) return null;
+    if (cp >= 0x10000) {
+      const v = cp - 0x10000;
+      units.push(0xd800 | (v >> 10), 0xdc00 | (v & 0x3ff));
+    } else {
+      units.push(cp);
+    }
+    if (units.length >= 8192) flush();
+    i += len;
+  }
+  flush();
+  return chunks.join("");
+}
