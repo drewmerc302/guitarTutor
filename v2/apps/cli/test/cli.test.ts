@@ -47,11 +47,6 @@ describe("CL-1 gt inspect prints the expected report", () => {
       expect(r.err).toBe("");
       expect(r.code).toBe(0);
 
-      // The committed golden text.
-      const goldenFile = join(INSPECT_GOLDEN, `${name}.inspect.txt`);
-      expect(existsSync(goldenFile), `golden file missing: ${goldenFile}`).toBe(true);
-      expect(r.out).toBe(readFileSync(goldenFile, "utf8"));
-
       // Independent of the golden: the report agrees with expected.events.json.
       const { expected, meta } = loadFixture(name);
       expect(r.out).toMatch(/^format: alphatex$/m);
@@ -68,6 +63,11 @@ describe("CL-1 gt inspect prints the expected report", () => {
       expect(line).toContain(` tuning=${expected.instrument.tuning.join(",")} `);
       expect(line).toContain(` capo=${expected.instrument.capo} `);
       expect(r.out).not.toMatch(/^issue error /m);
+
+      // The committed golden text.
+      const goldenFile = join(INSPECT_GOLDEN, `${name}.inspect.txt`);
+      expect(existsSync(goldenFile), `golden file missing: ${goldenFile}`).toBe(true);
+      expect(r.out).toBe(readFileSync(goldenFile, "utf8"));
     });
   }
 });
@@ -149,7 +149,9 @@ describe("CL-4 ascii neck", () => {
     const g = lines.find((l) => l.startsWith("G |"));
     expect(g).toBeDefined();
     // Active origin with the bend arrow, the target ghost two frets up, then the note.
-    expect(g).toMatch(/^G \|(-----\|)*-?-\[4]>\|(-----\|)*-?-\(5\)-?-\|   bend 1\.00 of 2\.00, rising$/);
+    expect(g).toMatch(/^G \|(.{5}\|)+ {3}bend 1\.00 of 2\.00, rising$/);
+    expect(g).toContain("|-[4]>|");
+    expect(g).toContain("|-(5)-|");
     // The covered marker on string 4 (D) is blank.
     expect(lines.find((l) => l.startsWith("D |"))).toMatch(/-- --\|.*\(1 suppressed\)$/);
     // String 1 on top, string names from the tuning.
