@@ -45,7 +45,8 @@ describe("transpose", () => {
         expect(back.ok).toBe(true);
         if (!back.ok) return;
         expect(back.value).toEqual(randomScore(s));
-        if (n !== 0) expect(up.value).not.toEqual(original);
+        const hasNotes = firstTrack(original).bars.some((b) => b.voices.some((v) => v.some((bt) => bt.notes.length > 0)));
+        if (n !== 0 && hasNotes) expect(up.value).not.toEqual(original);
       }),
       fcParams,
     );
