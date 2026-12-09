@@ -225,6 +225,36 @@ describe("WP-29 gate fixes", () => {
   it("lapTrainer clamps bad configs and heatmap caps weeks", () => {
     expect(lapTrainer({ start: 60, step: -5, every: 1, max: 100 }, 5)).toBe(60);
     expect(lapTrainer({ start: 60, step: 5, every: 1, max: 50 }, 1)).toBe(50);
-    expect(heatmap(emptyLog(), Infinity, "2026-03-01")).toHaveLength(7000);
+    expect(heatmap(emptyLog(), Infinity, "2026-03-01")).toHaveLength(520 * 7);
+  });
+
+  it("lapTrainer falls back to defaults on NaN inputs", () => {
+    const nan = Number.NaN;
+    expect(lapTrainer({ start: nan, step: nan, every: nan, max: nan }, nan)).toBe(60);
+    expect(lapTrainer({ start: 80, step: 4, every: 2, max: 100 }, nan)).toBe(80);
+  });
+
+  it("recordAttempt keeps the latest lastPlayed and ignores non-finite bpm", () => {
+    let m = recordAttempt({}, "a", { bpm: 100, clean: true, date: "2026-03-05" });
+    m = recordAttempt(m, "a", { bpm: Number.NaN, clean: true, date: "2026-03-01" });
+    m = recordAttempt(m, "a", { bpm: Infinity, clean: true, date: "2026-03-02" });
+    expect(m["a"]?.lastPlayed).toBe("2026-03-05");
+    expect(m["a"]?.bestBpm).toBe(100);
+    expect(m["a"]?.attempts).toBe(3);
+  });
+
+  it("itemWeight clamps to 1..5 and defaults to 3 on non-finite input", () => {
+    expect(itemWeight({ attempts: 2, correct: 50 })).toBe(1);
+    expect(itemWeight({ attempts: -1.5, correct: -50 })).toBe(5);
+    expect(itemWeight({ attempts: Number.NaN, correct: 1 })).toBe(3);
+    expect(itemWeight({ attempts: 1, correct: Infinity })).toBe(3);
+  });
+
+  it("localDay never yields NaN and clamps years to 0000-9999", () => {
+    expect(localDay(Number.NaN, 0)).toBe("1970-01-01");
+    expect(localDay(Infinity, 0)).toBe("1970-01-01");
+    expect(localDay(0, Number.NaN)).toBe("1970-01-01");
+    expect(localDay(8.64e15, 0)).toBe("9999-12-31");
+    expect(localDay(-8.64e15, 0)).toBe("0000-01-01");
   });
 });

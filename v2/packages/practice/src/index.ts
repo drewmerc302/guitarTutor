@@ -17,6 +17,7 @@ import type {
 
 const MS_PER_MINUTE = 60_000;
 const MINUTES_PER_DAY = 1440;
+const MAX_WEEKS = 520;
 
 function pad(n: number, width: number): string {
   return String(n).padStart(width, "0");
@@ -68,14 +69,26 @@ export function dateFromDayNumber(n: number): IsoDate {
   return `${pad(y, 4)}-${pad(m, 2)}-${pad(d, 2)}` as IsoDate;
 }
 
+const MIN_DAY = dayNumber("0000-01-01" as IsoDate);
+const MAX_DAY = dayNumber("9999-12-31" as IsoDate);
+
 /**
  * The local calendar day of an instant. The caller supplies the UTC offset
  * of the user's zone in minutes (positive east of UTC).
+ *
+ * Hardening: a non-finite `epochMs` gives `"1970-01-01"` (the epoch day); a
+ * non-finite offset counts as 0; a result outside years 0000 to 9999 is
+ * clamped to `"0000-01-01"` or `"9999-12-31"`, so the output is always a
+ * canonical four-digit-year date.
  * @public
  */
 export function localDay(epochMs: number, utcOffsetMinutes: number): IsoDate {
-  const localMinutes = Math.floor(epochMs / MS_PER_MINUTE) + utcOffsetMinutes;
-  return dateFromDayNumber(Math.floor(localMinutes / MINUTES_PER_DAY));
+  if (!Number.isFinite(epochMs)) return "1970-01-01" as IsoDate;
+  const offset = Number.isFinite(utcOffsetMinutes) ? utcOffsetMinutes : 0;
+  const localMinutes = Math.floor(epochMs / MS_PER_MINUTE) + offset;
+  const day = Math.floor(localMinutes / MINUTES_PER_DAY);
+  if (!Number.isFinite(day)) return "1970-01-01" as IsoDate;
+  return dateFromDayNumber(Math.min(MAX_DAY, Math.max(MIN_DAY, day)));
 }
 
 /**
@@ -155,13 +168,18 @@ function levelOf(minutes: number): HeatmapLevel {
 
 /**
  * The last `weeks * 7` days ending at `today`, oldest first. An invalid
- * `today` gives an empty array; `weeks` is capped at 1000.
+ * `today` gives an empty array; `weeks` is floored and capped at 520 (ten
+ * years), so `Infinity` cannot loop forever; NaN or negative gives an empty
+ * array. Window alignment: the window is a plain run of days ending today,
+ * not aligned to calendar weeks, so the first column starts on whichever
+ * weekday `today - (weeks*7 - 1)` falls on; a calendar-grid renderer must pad
+ * the first column itself.
  * @public
  */
 export function heatmap(log: PracticeLog, weeks: number, today: IsoDate): HeatmapCell[] {
   if (!isIsoDate(today)) return [];
   const t = dayNumber(today);
-  const count = Math.min(1000, Math.max(0, Math.floor(weeks))) * 7;
+  const count = Math.min(MAX_WEEKS, Math.max(0, Math.floor(weeks))) * 7;
   const cells: HeatmapCell[] = [];
   for (let i = count - 1; i >= 0; i--) {
     const date = dateFromDayNumber(t - i);
@@ -173,8 +191,10 @@ export function heatmap(log: PracticeLog, weeks: number, today: IsoDate): Heatma
 
 /**
  * Record one attempt (one lap) on an item; returns a new map. `bestBpm`
- * only rises on a clean attempt. An attempt with an invalid `date` is
- * ignored: the map is returned unchanged.
+ * only rises on a clean attempt with a finite `bpm` (a non-finite `bpm` is
+ * ignored for `bestBpm`). `lastPlayed` is the later of the existing value and
+ * the attempt's date, so an out-of-order attempt never moves it backwards. An
+ * attempt with an invalid `date` is ignored: the map is returned unchanged.
  * @public
  */
 export function recordAttempt(
@@ -184,11 +204,13 @@ export function recordAttempt(
 ): ItemStatsMap {
   if (!isIsoDate(attempt.date)) return stats;
   const prev = own(stats, itemId) ?? emptyItemStats();
-  const bestBpm = attempt.clean ? Math.max(prev.bestBpm ?? attempt.bpm, attempt.bpm) : prev.bestBpm;
+  const bestBpm =
+    attempt.clean && Number.isFinite(attempt.bpm) ? Math.max(prev.bestBpm ?? attempt.bpm, attempt.bpm) : prev.bestBpm;
+  const lastPlayed = prev.lastPlayed !== null && prev.lastPlayed > attempt.date ? prev.lastPlayed : attempt.date;
   const next: ItemStats = {
     ...prev,
     bestBpm,
-    lastPlayed: attempt.date,
+    lastPlayed,
     laps: prev.laps + 1,
     attempts: prev.attempts + 1,
     correct: prev.correct + (attempt.clean ? 1 : 0),
@@ -199,20 +221,32 @@ export function recordAttempt(
 /**
  * Tempo for a 1-based lap: `step` is added every `every` laps from `start`,
  * capped at `max`. A negative `step` counts as 0; the result never drops
- * below `min(start, max)`.
+ * below `min(start, max)` (so `max < start` gives `max`). Non-finite config
+ * values fall back to defaults: `start` 60, `step` 0, `every` 1, `max` 300; a
+ * non-finite `lap` counts as 1.
  * @public
  */
 export function lapTrainer(cfg: LapTrainerConfig, lap: number): number {
-  const raises = Math.floor(Math.max(0, lap - 1) / Math.max(1, cfg.every));
-  const tempo = Math.min(cfg.max, cfg.start + raises * Math.max(0, cfg.step));
-  return Math.max(Math.min(cfg.start, cfg.max), tempo);
+  const start = Number.isFinite(cfg.start) ? cfg.start : 60;
+  const step = Number.isFinite(cfg.step) ? Math.max(0, cfg.step) : 0;
+  const every = Number.isFinite(cfg.every) ? Math.max(1, cfg.every) : 1;
+  const max = Number.isFinite(cfg.max) ? cfg.max : 300;
+  const laps = Number.isFinite(lap) ? lap : 1;
+  const raises = Math.floor(Math.max(0, laps - 1) / every);
+  const tempo = Math.min(max, start + raises * step);
+  return Math.max(Math.min(start, max), tempo);
 }
 
 /**
- * Quiz weight `1 + 4 * (1 - p)` with `p = (correct + 1) / (attempts + 2)`.
+ * Quiz weight `1 + 4 * (1 - p)` with `p = (correct + 1) / (attempts + 2)`,
+ * clamped to the spec's range 1 to 5 (bad data such as `correct > attempts`
+ * or negative counts cannot leave it). Non-finite inputs give the unseen-item
+ * weight 3.
  * @public
  */
 export function itemWeight(stats: Pick<ItemStats, "attempts" | "correct">): number {
+  if (!Number.isFinite(stats.attempts) || !Number.isFinite(stats.correct)) return 3;
   const p = (stats.correct + 1) / (stats.attempts + 2);
-  return 1 + 4 * (1 - p);
+  const w = 1 + 4 * (1 - p);
+  return Number.isFinite(w) ? Math.min(5, Math.max(1, w)) : 3;
 }
