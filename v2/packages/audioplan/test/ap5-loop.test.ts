@@ -23,12 +23,21 @@ describe("AP-5 loops", () => {
         fc.double({ min: 0.25, max: 1, noNaN: true }),
         fc.tuple(fc.nat(30), fc.nat(30)),
         fc.integer({ min: 1, max: 4 }),
-        (which, speed, [x, y], passes) => {
+        fc.option(fc.tuple(fc.double({ min: 0, max: 1, noNaN: true }), fc.double({ min: 0, max: 1, noNaN: true })), {
+          nil: undefined,
+        }),
+        (which, speed, [x, y], passes, anyTicks) => {
           const p = must(pieces[which]);
           const bars = p.timeline.bars;
           const i = x % bars.length;
           const j = i + (y % (bars.length - i));
-          const loop: LoopRange = { a: must(bars[i]).startTick, b: must(bars[j]).endTick };
+          let loop: LoopRange = { a: must(bars[i]).startTick, b: must(bars[j]).endTick };
+          if (anyTicks !== undefined) {
+            // Points need not lie on bar boundaries for the plan to hold: cut mid-note too.
+            const end = p.timeline.endTick;
+            const a = Math.floor(Math.min(...anyTicks) * end);
+            loop = { a, b: Math.max(a + 1, Math.ceil(Math.max(...anyTicks) * end)) };
+          }
           const sa = ticksToSeconds(p.timeline.tempo, loop.a) / speed;
           const sb = ticksToSeconds(p.timeline.tempo, loop.b) / speed;
           const len = sb - sa;
