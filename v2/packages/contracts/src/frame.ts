@@ -217,10 +217,20 @@ export interface FretboardFrame {
   bar: {
     /** Unrolled bar index, 0-based. */
     index: number;
-    /** 1-based fractional beat within the bar (1.0 is the downbeat). */
+    /**
+     * 1-based fractional beat within the bar (1.0 is the downbeat). During the
+     * count-in (negative ticks) index and beat count back from bar 0 and beat may
+     * be negative, matching the transport's count-in convention (TR-4).
+     */
     beat: number;
     chord?: ChordSymbol;
   };
+  /**
+   * The `follow` window that continuous playback from tick 0 would show at this
+   * tick (rate limits and bend holds applied along that path). A renderer that
+   * seeks, loops or uses another policy threads its own state through
+   * `viewportFor` instead.
+   */
   camera: FretWindow;
 }
 
