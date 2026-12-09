@@ -1,1 +1,1 @@
-export {};
+export * from './metronome/index.js';
