@@ -12,10 +12,16 @@ import type {
 import { scoreFromEvents } from "@gt/score";
 import { barTicks, hand, slotSpans, slotsPerBar } from "./pattern.js";
 
-/** Time between consecutive strings of a strum, in milliseconds (inside the 15 to 25 ms window). */
+/**
+ * Target time between consecutive strings of a strum, in milliseconds. The
+ * total spread is capped at half the slot, so for short slots (fast tempo or
+ * fine subdivisions) the per-string gap shrinks below the 15 to 25 ms window.
+ */
 const STRING_GAP_MS = 20;
 
 const TICKS_PER_QUARTER = 960;
+/** Most bars `strumScore` renders; larger `opts.bars` returns `invalid-pattern`. */
+const MAX_BARS = 1000;
 const CHARS = "DUdupxbs.";
 
 /**
@@ -40,7 +46,9 @@ function validPattern(p: StrumPattern): boolean {
  * low over the top few (see `upstrokeCount`), `b` plays only the lowest
  * sounded string, `x` plays dead notes. `strum.spread` is the whole strum in
  * ticks: 20 ms per string gap converted at `bpm` (about 29 ticks at 90 bpm),
- * capped at half the slot. Pattern bars repeat to fill `opts.bars`.
+ * capped at half the slot (so the per-string gap shrinks for short slots).
+ * Pattern bars repeat to fill `opts.bars`, capped at 1,000; more returns
+ * `invalid-pattern`.
  * @public
  */
 export function strumScore(
@@ -50,7 +58,7 @@ export function strumScore(
 ): Result<Score, StrumScoreFailure> {
   const { instrument, bpm } = opts;
   if (!validPattern(pattern)) return { ok: false, reason: "invalid-pattern" };
-  if (!Number.isFinite(bpm) || bpm <= 0 || !Number.isInteger(opts.bars) || opts.bars < 1) {
+  if (!Number.isFinite(bpm) || bpm <= 0 || !Number.isInteger(opts.bars) || opts.bars < 1 || opts.bars > MAX_BARS) {
     return { ok: false, reason: "invalid-pattern" };
   }
   // Sounded strings, lowest-pitched (highest string number) first.

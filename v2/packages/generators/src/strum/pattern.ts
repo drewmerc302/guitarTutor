@@ -65,12 +65,29 @@ function swingFraction(swing: number): number {
 /**
  * Parse pattern text. Bars are separated by `|` or whitespace; each bar must
  * have exactly one character per slot.
+ *
+ * Options are validated at runtime: `slotsPerBeat` must be 2, 3 or 4, the
+ * meter numerator a positive integer up to 32 and the denominator one of
+ * 1, 2, 4, 8, 16, 32. Anything else returns the typed failure
+ * `wrong-slot-count` (the closest existing parse failure code: the meter and
+ * slot grid do not give a supported slot count). A pattern returned by this
+ * function never makes `slotTicks` or `countLabels` throw.
  * @public
  */
 export function parsePattern(
   text: string,
   opts: ParsePatternOptions,
 ): Result<StrumPattern, StrumParseFailure> {
+  const [num, den] = opts.meter;
+  if (
+    ![2, 3, 4].includes(opts.slotsPerBeat) ||
+    !Number.isInteger(num) ||
+    num < 1 ||
+    num > 32 ||
+    ![1, 2, 4, 8, 16, 32].includes(den)
+  ) {
+    return { ok: false, reason: "wrong-slot-count", message: "unsupported meter or slotsPerBeat" };
+  }
   const bars = text.split(/[|\s]+/).filter((b) => b.length > 0);
   if (bars.length === 0) return { ok: false, reason: "empty-pattern" };
   for (const bar of bars) {

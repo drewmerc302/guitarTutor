@@ -212,3 +212,36 @@ describe("strum", () => {
     );
   });
 });
+
+describe("WP-27 gate fixes", () => {
+  it("caps bars at 1000", () => {
+    const p = mustParse("DUDUDUDU", [4, 4], 2);
+    const opts = { instrument: guitar(), bpm: 90 };
+    expect(strumScore(p, C_OPEN, { ...opts, bars: 1000 }).ok).toBe(true);
+    const r = strumScore(p, C_OPEN, { ...opts, bars: 1001 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toBe("invalid-pattern");
+  });
+
+  it("rejects unsupported meter and slotsPerBeat at runtime", () => {
+    const bad: [string, TimeSignature, number][] = [
+      ["DUDUD", [4, 4], 5],
+      ["DUDUDUDU", [4, 0] as unknown as TimeSignature, 2],
+      ["DUDUDUDU", [4, 3] as unknown as TimeSignature, 2],
+      ["DU", [0, 4], 2],
+      ["DU", [33, 4], 2],
+      ["DU", [2.5, 4], 2],
+    ];
+    for (const [text, meter, spb] of bad) {
+      const r = parsePattern(text, { meter, slotsPerBeat: spb as 2 });
+      expect(r.ok, `${meter} ${spb}`).toBe(false);
+      if (!r.ok) expect(r.reason).toBe("wrong-slot-count");
+    }
+  });
+
+  it("parsed patterns never make countLabels or slotTicks throw", () => {
+    const p = mustParse("DUDUDUDU", [4, 4], 2);
+    expect(() => countLabels(p)).not.toThrow();
+    expect(slotTicks(p).every(Number.isFinite)).toBe(true);
+  });
+});
