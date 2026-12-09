@@ -42,6 +42,12 @@ export interface TransportTiming {
   barStarts: Tick[];
   /** Start tick of each event group. */
   groupTicks: Tick[];
+  /**
+   * Ticks per counted beat of each unrolled bar: a quarter (960) in simple
+   * x/4 and x/2 meters, an eighth (480) in simple x/8, a dotted quarter (1440)
+   * in compound 6/8, 9/8 and 12/8. Drives `TransportPosition.beat`.
+   */
+  beatTicks: number[];
   endTick: Tick;
 }
 
