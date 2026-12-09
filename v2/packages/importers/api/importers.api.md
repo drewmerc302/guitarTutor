@@ -4,6 +4,17 @@
 
 ```ts
 
-// (No @packageDocumentation comment for this package)
+// Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ScoreFormat" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "DetectFormatFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function detectFormat(bytes: Uint8Array, filename?: string): Result<ScoreFormat, DetectFormatFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "ImportOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function importScore(bytes: Uint8Array, opts?: ImportOptions): ImportResult;
 
 ```
