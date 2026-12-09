@@ -91,4 +91,23 @@ describe("asciiNeck", () => {
     const g = asciiNeck(f, instrument).split("\n")[4] ?? "";
     expect(g).toContain("-[4]-");
   });
+
+  it("renders one row per string for a 7-string instrument", () => {
+    const out = asciiNeck(frame({}), { tuning: [64, 59, 55, 50, 45, 40, 35], capo: 0, frets: 24 });
+    expect(out.split("\n")).toHaveLength(2 + 7);
+  });
+
+  it("emits no bend note when the bend origin is outside the camera", () => {
+    const f = frame({ active: [{ ...bendMarker, fret: 3 }] });
+    expect(asciiNeck(f, instrument)).not.toContain("bend");
+  });
+
+  it("counts only suppressed markers drawn as the blank cell", () => {
+    const f = frame({
+      context: [ctx(4, 9, "1", true), ctx(4, 8, "5", true)],
+      active: [{ ...bendMarker, string: 4, fret: 9, bend: undefined }],
+    });
+    const row = asciiNeck(f, instrument).split("\n")[5] ?? "";
+    expect(row).toContain("(1 suppressed)");
+  });
 });

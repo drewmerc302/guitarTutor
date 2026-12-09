@@ -62,9 +62,9 @@ export interface Fixture {
  * `GT_FIXTURES_DIR`, then the directory resolved from this file's location.
  */
 export function fixturesDir(dir?: string): string {
-  if (dir !== undefined) return dir;
+  if (dir !== undefined) return resolve(dir);
   const env = process.env["GT_FIXTURES_DIR"];
-  if (env !== undefined && env !== "") return env;
+  if (env !== undefined && env !== "") return resolve(env);
   return resolve(fileURLToPath(new URL("../../../fixtures", import.meta.url)));
 }
 

@@ -45,7 +45,8 @@ export function asciiNeck(frame: FretboardFrame, instrument: Instrument, opts?: 
 
   const contents = new Map<string, string>();
   const key = (s: number, f: number): string => `${s}:${f}`;
-  const suppressed = new Map<number, number>();
+  const suppressedMarkers: { string: number; fret: number }[] = [];
+  const inCamera = (f: number): boolean => f >= loFret && f <= hiFret;
   const notes = new Map<number, string[]>();
   const set = (s: number, f: number, text: string): void => {
     contents.set(key(s, f), text);
@@ -53,13 +54,13 @@ export function asciiNeck(frame: FretboardFrame, instrument: Instrument, opts?: 
 
   // Lowest priority first so later writes win.
   for (const m of frame.visiting) {
-    if (m.suppressed) continue;
+    if (m.suppressed || !inCamera(m.fret)) continue;
     set(m.string, m.fret, m.labels.degree);
   }
   for (const m of frame.context) {
-    if (m.fret < loFret || m.fret > hiFret) continue;
+    if (!inCamera(m.fret)) continue;
     if (m.suppressed) {
-      suppressed.set(m.string, (suppressed.get(m.string) ?? 0) + 1);
+      suppressedMarkers.push({ string: m.string, fret: m.fret });
       set(m.string, m.fret, " ");
     } else {
       set(m.string, m.fret, m.labels.degree);
@@ -70,8 +71,10 @@ export function asciiNeck(frame: FretboardFrame, instrument: Instrument, opts?: 
   };
   const activeOrigins: ActiveMarker[] = [];
   for (const a of frame.active) {
-    if (a.bend) set(a.bend.ghost.string, a.bend.ghost.fret, `(${a.bend.ghost.label})`);
-    activeOrigins.push(a);
+    if (a.bend && inCamera(a.bend.ghost.fret)) {
+      set(a.bend.ghost.string, a.bend.ghost.fret, `(${a.bend.ghost.label})`);
+    }
+    if (inCamera(a.fret)) activeOrigins.push(a);
   }
   for (const a of activeOrigins) {
     const inProgress = a.bend !== undefined && a.bend.phase !== "pre";
@@ -79,6 +82,11 @@ export function asciiNeck(frame: FretboardFrame, instrument: Instrument, opts?: 
     if (a.bend) {
       addNote(a.string, `bend ${a.pitchOffset.toFixed(2)} of ${a.bend.target.toFixed(2)}, ${a.bend.phase}`);
     }
+  }
+  const suppressed = new Map<number, number>();
+  for (const m of suppressedMarkers) {
+    if (contents.get(key(m.string, m.fret)) !== " ") continue;
+    suppressed.set(m.string, (suppressed.get(m.string) ?? 0) + 1);
   }
   for (const [s, n] of [...suppressed.entries()].sort((x, y) => x[0] - y[0])) {
     addNote(s, `(${n} suppressed)`);
