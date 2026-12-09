@@ -203,6 +203,64 @@ describe("transpose", () => {
       expect(r).toMatchObject({ ok: false, reason: "no-string-assignment" });
     });
 
+    test("notes of different voices sounding together never end on one string", () => {
+      let checked = 0;
+      for (let s1 = 1; s1 <= 6; s1++) {
+        for (let s2 = 1; s2 <= 6; s2++) {
+          if (s1 === s2) continue;
+          for (const f1 of [0, 3, 5, 7]) {
+            for (const f2 of [0, 2, 5, 8]) {
+              for (const n of [-5, -2, 2, 5, 7]) {
+                const score = makeScore([[[beat(0, WHOLE, [note(std, s1, f1)])], [beat(0, WHOLE, [note(std, s2, f2)])]]]);
+                const r = transpose(score, n, { refret: "same-position" });
+                if (!r.ok) continue;
+                const a = beatAt(r.value, 0, 0, 0).notes[0];
+                const b = beatAt(r.value, 0, 1, 0).notes[0];
+                expect(a?.string).not.toBe(b?.string);
+                expect(validate(r.value)).toEqual([]);
+                checked++;
+              }
+            }
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(100);
+    });
+
+    test("voices that do not overlap in time may share a string", () => {
+      // Voice 0 sounds the first half, voice 1 the second half: no conflict is created.
+      const score = makeScore([
+        [[beat(0, 2 * Q, [note(std, 3, 5)]), beat(2 * Q, 2 * Q)], [beat(0, 2 * Q), beat(2 * Q, 2 * Q, [note(std, 3, 5)])]],
+      ]);
+      const up = ok(score, 12, "same-position");
+      expect(beatAt(up, 0, 0, 0).notes[0]?.string).toBe(beatAt(up, 0, 1, 1).notes[0]?.string);
+    });
+
+    test("a link ties a note only to the immediately following beat, not to a later note on its string", () => {
+      // The linked note's successor is a rest and the next note on string 3 comes two beats later.
+      // Previously those two were forced onto one string and no string held both; now the link is dangling.
+      const score = makeScore([
+        [
+          [
+            beat(0, Q, [note(std, 3, 6, { link: "pull" })]),
+            beat(Q, Q),
+            beat(2 * Q, Q, [note(std, 3, 7)]),
+            beat(3 * Q, Q),
+          ],
+        ],
+      ]);
+      expect(transpose(score, 3, { refret: "same-position" }).ok).toBe(true);
+    });
+
+    test("a link to the next beat on the same string still keeps both notes on one string across a bar line", () => {
+      const score = makeScore([
+        [[beat(0, WHOLE, [note(std, 3, 5, { link: "hammer" })])]],
+        [[beat(0, WHOLE, [note(std, 3, 6)])]],
+      ]);
+      const up = ok(score, 5, "same-position");
+      expect(firstNote(up, 0, 0).string).toBe(firstNote(up, 1, 0).string);
+    });
+
     test("a pitch that is not on the neck fails with no-string-assignment", () => {
       const score = makeScore([[[beat(0, WHOLE, [note(std, 1, 14)])]]]);
       expect(transpose(score, 12, { refret: "same-position" })).toMatchObject({

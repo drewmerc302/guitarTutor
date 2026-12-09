@@ -195,6 +195,19 @@ describe("scoreFromEvents", () => {
     });
   });
 
+  test("a note whose midi is not tuning + capo + fret fails with invalid-meta", () => {
+    expect(scoreFromEvents([ev(0, Q, note(std, 1, 0, { midi: 99 }))], meta())).toMatchObject({
+      ok: false,
+      reason: "invalid-meta",
+    });
+    const capo = instrument(2);
+    expect(scoreFromEvents([ev(0, Q, note(std, 1, 0, { midi: 64 }))], meta({ instrument: capo }))).toMatchObject({
+      ok: false,
+      reason: "invalid-meta",
+    });
+    expect(scoreFromEvents([ev(0, Q, note(capo, 1, 0))], meta({ instrument: capo })).ok).toBe(true);
+  });
+
   test("a fret off the neck, or a string the instrument lacks, fails with fret-out-of-range", () => {
     expect(scoreFromEvents([ev(0, Q, note(std, 1, 0, { fret: 25 }))], meta())).toMatchObject({
       ok: false,
