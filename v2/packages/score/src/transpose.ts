@@ -281,6 +281,30 @@ function samePositionTrack(track: Track, n: number): Failure | undefined {
       }
     }
   }
+  // Notes of different voices in one bar whose beats overlap in time sound together as well.
+  const byBar = new Map<number, NoteInfo[]>();
+  for (const info of infos) byBar.set(info.bar, [...(byBar.get(info.bar) ?? []), info]);
+  const spanOf = (info: NoteInfo): [number, number] => {
+    const bt = track.bars[info.bar]?.voices[info.voice]?.[info.beat] as Beat;
+    return [bt.tick, bt.tick + bt.duration];
+  };
+  for (const list of byBar.values()) {
+    for (let a = 0; a < list.length; a++) {
+      const ia = list[a] as NoteInfo;
+      const [s1, e1] = spanOf(ia);
+      for (let b = a + 1; b < list.length; b++) {
+        const ib = list[b] as NoteInfo;
+        if (ia.voice === ib.voice) continue;
+        const [s2, e2] = spanOf(ib);
+        if (!(s1 < e2 && s2 < e1)) continue;
+        const x = chainIndex.get(ia.chain) as number;
+        const y = chainIndex.get(ib.chain) as number;
+        if (x === y) return fail("no-string-assignment", `track ${track.id}: two notes sounding together are tied to share a string`);
+        conflicts[x]?.add(y);
+        conflicts[y]?.add(x);
+      }
+    }
+  }
 
   // Solve each connected group of conflicting chains for the cheapest assignment.
   const chosen: number[] = chainIds.map(() => 0);
@@ -328,15 +352,21 @@ function samePositionTrack(track: Track, n: number): Failure | undefined {
   return undefined;
 }
 
-/** The next beat in the same voice (this bar or later) with a note on this note's string. */
+/**
+ * The beat immediately after this note's in the same voice (the first beat of the next bar when
+ * this is the last of its bar), when it has a note on this note's string. A link whose successor
+ * is on another string, is a rest, or does not exist adds no constraint.
+ */
 function nextOnString(track: Track, info: NoteInfo): { bar: number; beat: number } | undefined {
-  for (let b = info.bar; b < track.bars.length; b++) {
-    const voice = track.bars[b]?.voices[info.voice];
-    if (voice === undefined) continue;
-    for (let i = b === info.bar ? info.beat + 1 : 0; i < voice.length; i++) {
-      if (voice[i]?.notes.some((x) => x.string === info.note.string) === true) return { bar: b, beat: i };
-    }
+  const voice = track.bars[info.bar]?.voices[info.voice];
+  let bar = info.bar;
+  let beat = info.beat + 1;
+  if (voice !== undefined && beat >= voice.length) {
+    bar += 1;
+    beat = 0;
   }
+  const target = track.bars[bar]?.voices[info.voice]?.[beat];
+  if (target?.notes.some((x) => x.string === info.note.string) === true) return { bar, beat };
   return undefined;
 }
 

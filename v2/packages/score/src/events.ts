@@ -46,7 +46,9 @@ interface Entry {
  *
  * Fails with `invalid-meta` (bad time signature, tempo, instrument or bar count, events that do
  * not fit in `meta.bars`, or a malformed tick or duration; the contract has no separate code for
- * a malformed event), `events-overlap` (two events, or two notes of one event on one string,
+ * a malformed event, or a note whose `midi` is not `tuning[string - 1] + capo + fret`: the contract
+ * says validation checks pitch rather than deriving it, so it is rejected here instead of
+ * producing a score `validate` flags with `pitch-mismatch`), `events-overlap` (two events, or two notes of one event on one string,
  * sounding together) and `fret-out-of-range` (a fret outside 0 to the instrument's frets, or a
  * string the instrument does not have).
  * @public
@@ -85,6 +87,10 @@ export function scoreFromEvents(
         return fail("fret-out-of-range", `event ${i}: string ${n.string} does not exist on this instrument`);
       }
       if (!intIn(n.fret, 0, fretLimit)) return fail("fret-out-of-range", `event ${i}: fret ${n.fret} is outside 0 to ${fretLimit}`);
+      const expected = (instrument.tuning[n.string - 1] as number) + instrument.capo + n.fret;
+      if (n.midi !== expected) {
+        return fail("invalid-meta", `event ${i}: string ${n.string} fret ${n.fret} sounds MIDI ${expected}, the note says ${n.midi}`);
+      }
       if (strings.has(n.string)) return fail("events-overlap", `event ${i}: two notes on string ${n.string} at once`);
       strings.add(n.string);
     }
