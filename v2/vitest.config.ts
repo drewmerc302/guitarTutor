@@ -31,10 +31,14 @@ export default defineConfig({
       ...dirs("packages").map((d) => project(`@gt/${d}`, `packages/${d}`)),
       ...dirs("apps").map((d) => project(`@gt/${d}`, `apps/${d}`)),
     ],
+    // With several projects, coverage paths resolve against one project root,
+    // so the other packages' sources count as external: allow them explicitly.
     coverage: {
       provider: "v8",
-      reporter: ["text"],
-      include: ["packages/*/src/**", "apps/*/src/**"],
+      reporter: ["text", "json-summary"],
+      reportsDirectory: `${root}coverage`,
+      allowExternal: true,
+      include: ["**/packages/*/src/**", "**/apps/*/src/**"],
     },
   },
 });
