@@ -41,10 +41,10 @@ import {
   MAX_ALPHATEX_BYTES,
   MAX_BARS,
   MAX_BEATS,
-  MAX_GPIF_CHARS,
   MAX_GP3TO5_BYTES,
   MAX_MUSICXML_BYTES,
   MAX_NOTES,
+  MAX_STRINGS,
   MAX_TEXT_CODE_POINTS,
   MAX_TRACK_BARS,
   MAX_TRACKS,
@@ -52,6 +52,7 @@ import {
   positiveOr,
   prescanAlphaTex,
   prescanGp3To5,
+  prescanGpif,
   prescanMusicXml,
   readGp3To5Header,
   sanitiseText,
@@ -94,9 +95,18 @@ const STANDARD_TUNING: readonly number[] = [64, 59, 55, 50, 45, 40];
 /** Default time budget in milliseconds (03 section 4 rule 5). */
 export const DEFAULT_TIME_BUDGET_MS = 5_000;
 
-/** Raised inside conversion when the clock says the time budget is spent. */
+/** Raised inside conversion when the clock says the time budget is spent, or the clock itself threw. */
 class BudgetExceeded {
   readonly budgetExceeded = true;
+  constructor(readonly clockThrew = false) {}
+}
+
+/**
+ * The failure for a host clock that threw: `import-timeout`, the failure a clock that gives no
+ * usable time already gets, with a message naming the clock, since no budget can be measured.
+ */
+export function clockFailure(budget: number): ImportResult {
+  return { ok: false, reason: "import-timeout", message: `the clock threw; the ${budget} ms budget counts as spent` };
 }
 
 const silentLogger: alphaTab.ILogger = {
@@ -152,6 +162,7 @@ function parserSettings(format: ScoreFormat): alphaTab.Settings {
 
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04] as const;
 const BCFZ_MAGIC = [0x42, 0x43, 0x46, 0x5a] as const;
+const BCFS_MAGIC = [0x42, 0x43, 0x46, 0x53] as const;
 
 function hasMagic(bytes: Uint8Array, magic: readonly number[]): boolean {
   return magic.every((b, i) => bytes[i] === b);
@@ -160,10 +171,12 @@ function hasMagic(bytes: Uint8Array, magic: readonly number[]): boolean {
 /**
  * The size cap of a detected format, checked by `importScore` before any parsing:
  * alphaTex {@link MAX_ALPHATEX_BYTES} (64 KB), uncompressed MusicXML
- * {@link MAX_MUSICXML_BYTES} (4 MB), Guitar Pro 3 to 5 {@link MAX_GP3TO5_BYTES} (2 MB).
+ * {@link MAX_MUSICXML_BYTES} (1 MB), Guitar Pro 3 to 5 {@link MAX_GP3TO5_BYTES} (2 MB).
  * Zip containers (GP7 and later, `.mxl`) and GPX have no format cap beyond `maxBytes`
- * (default 20 MB): what they decompress to is bounded by the zip caps and the decoding
- * limit instead. `null` when the format has no cap of its own.
+ * (default 20 MB): what they decompress to is bounded by the zip caps, the decoding limit and
+ * the GPX sector walk instead. `maxBytes` is therefore the only size bound on those formats,
+ * and a host that raises it above the default moves them outside the measured envelope.
+ * `null` when the format has no cap of its own.
  */
 export function formatSizeCap(bytes: Uint8Array, format: ScoreFormat): { cap: number; label: string } | null {
   if (format === "alphatex") return { cap: MAX_ALPHATEX_BYTES, label: "alphaTex" };
@@ -178,11 +191,13 @@ export function formatSizeCap(bytes: Uint8Array, format: ScoreFormat): { cap: nu
  *   `readZipDirectory` (a missing or damaged directory is `corrupt-file`, past the caps
  *   `too-complex`);
  * - a GPX `BCFZ` container: its declared decompressed size against the 20 MiB decoding limit;
+ * - a GPX container (`BCFS`, or `BCFZ` once decompressed): the sector walk alphaTab will do,
+ *   replayed with a step budget (`gpxWalkSteps`);
  * - Guitar Pro 3 to 5: the header's track and bar counts (`readGp3To5Header`; a header that
  *   cannot be read to its counts is `corrupt-file`);
  * - alphaTex: the grammar-free bound (`prescanAlphaTex`).
- * MusicXML text (plain or inside an `.mxl`) is checked by the guard when alphaTab decodes it,
- * before alphaTab builds its XML tree (`prescanMusicXml`).
+ * MusicXML and GPIF text (plain or inside a zip or GPX) is checked by the guard when alphaTab
+ * decodes it, before alphaTab builds its XML tree (`prescanMusicXml`, `prescanGpif`).
  */
 function precheck(bytes: Uint8Array, format: ScoreFormat, text: string | null): ImportResult | null {
   if (hasMagic(bytes, ZIP_MAGIC)) {
@@ -196,11 +211,13 @@ function precheck(bytes: Uint8Array, format: ScoreFormat, text: string | null): 
     if (declared > DECODE_BUFFER_BYTES) {
       return { ok: false, reason: "too-complex", message: `the GPX container declares more than ${DECODE_BUFFER_BYTES} bytes once decompressed` };
     }
-    return null;
+    return checkGpxWalk(decompressBcfz(bytes));
   }
+  if (format === "gpx" && hasMagic(bytes, BCFS_MAGIC)) return checkGpxWalk(bytes.subarray(4));
   if (format === "gp3" || format === "gp4" || format === "gp5") {
     const header = readGp3To5Header(bytes);
     if (header.kind === "truncated") return { ok: false, reason: "corrupt-file", message: `the ${format} header is truncated or damaged` };
+    if (header.kind === "too-complex") return { ok: false, reason: "too-complex", message: header.message };
     const cap = prescanGp3To5(header);
     return cap === null ? null : { ok: false, ...cap };
   }
@@ -209,6 +226,136 @@ function precheck(bytes: Uint8Array, format: ScoreFormat, text: string | null): 
     return cap === null ? null : { ok: false, ...cap };
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// GPX containers
+// ---------------------------------------------------------------------------
+
+/** GPX sector size (alphaTab's `GpxFileSystem`). */
+const GPX_SECTOR = 4096;
+
+/**
+ * Sector pointers alphaTab may read while walking a GPX container's file entries: one per
+ * 4 bytes of the container, plus 4,096. A real container lists each sector once (its pointer
+ * lists total about one int per 4 KB sector), so this is about 1,000 times what a real file
+ * needs; a hostile one whose pointer lists run on through later entries makes alphaTab's walk
+ * quadratic in the container size (20 MiB took 38 s), and is refused at this budget.
+ */
+function gpxWalkBudget(dataLength: number): number {
+  return Math.floor(dataLength / 4) + 4096;
+}
+
+/** End of a GPX bit stream (alphaTab's `EndOfReaderError`). */
+class EndOfBits {}
+
+/**
+ * A replay of alphaTab's GPX decompression (`GpxFileSystem.decompress` over its `BitReader`,
+ * alphaTab 1.9.0): a bit stream read most significant bit first from byte 4 on, a 4-byte
+ * little-endian decompressed size, then items until that size is reached or the bits run out
+ * (a 1 bit: a 4-bit word size and an offset and size of that many bits, read least significant
+ * bit first, copying earlier output; a 0 bit: a 2-bit count of literal bytes). It uses
+ * alphaTab's own `ByteBuffer` for the output, so copies from outside the written part behave
+ * exactly as in alphaTab. Returns the decompressed bytes after the first 4 (alphaTab skips the
+ * inner header), or `null` where alphaTab would throw before walking any sector. Linear: the
+ * declared size is at most the 20 MiB decoding limit (checked before).
+ */
+function decompressBcfz(bytes: Uint8Array): Uint8Array | null {
+  let at = 4;
+  let current = 0;
+  let bit = 8;
+  const readBit = (): number => {
+    if (bit >= 8) {
+      if (at >= bytes.length) throw new EndOfBits();
+      current = bytes[at++] as number;
+      bit = 0;
+    }
+    return (current >> (7 - bit++)) & 1;
+  };
+  const readBits = (count: number): number => {
+    let bits = 0;
+    for (let i = count - 1; i >= 0; i--) bits |= readBit() << i;
+    return bits;
+  };
+  const readBitsReversed = (count: number): number => {
+    let bits = 0;
+    for (let i = 0; i < count; i++) bits |= readBit() << i;
+    return bits;
+  };
+  let expected: number;
+  try {
+    const b0 = readBits(8);
+    const b1 = readBits(8);
+    const b2 = readBits(8);
+    const b3 = readBits(8);
+    expected = (b3 << 24) | (b2 << 16) | (b1 << 8) | b0;
+  } catch {
+    return null;
+  }
+  const out = alphaTab.io.ByteBuffer.withCapacity(0);
+  try {
+    while (out.length < expected) {
+      if (readBits(1) === 1) {
+        const wordSize = readBits(4);
+        const offset = readBitsReversed(wordSize);
+        const size = readBitsReversed(wordSize);
+        out.write(out.getBuffer(), out.length - offset, Math.min(offset, size));
+      } else {
+        const size = readBitsReversed(2);
+        for (let i = 0; i < size; i++) out.writeByte(readBits(8));
+      }
+    }
+  } catch (e) {
+    if (!(e instanceof EndOfBits)) return null;
+  }
+  if (out.length < 4) return null;
+  return out.getBuffer().subarray(4, out.length);
+}
+
+/** alphaTab's little-endian int32 read from a GPX container (bytes past the end read as 0). */
+function gpxInt(data: Uint8Array, at: number): number {
+  return ((data[at + 3] ?? 0) << 24) | ((data[at + 2] ?? 0) << 16) | ((data[at + 1] ?? 0) << 8) | (data[at] ?? 0);
+}
+
+/**
+ * Replays alphaTab's walk over a decompressed GPX container (`GpxFileSystem._readUncompressedBlock`,
+ * alphaTab 1.9.0) without copying any data: every 4,096-byte sector from the second on whose
+ * first int is 2 is a file entry, whose sector-pointer list (from byte 148 of the entry) is read
+ * up to a zero int, each pointer moving the walk past the sector it names. Counts the sectors
+ * visited and pointers read, stopping where alphaTab would throw or once `budget` is passed.
+ */
+export function gpxWalkSteps(data: Uint8Array, budget: number): number {
+  let steps = 0;
+  let offset = GPX_SECTOR;
+  while (offset + 3 < data.length) {
+    steps++;
+    if (gpxInt(data, offset) === 2) {
+      const pointers = offset + 148;
+      if (pointers + 4 > data.length) return steps;
+      const fileSize = gpxInt(data, offset + 140);
+      if (fileSize < 0 || fileSize > data.length) return steps;
+      for (let k = 0; ; k++) {
+        const at = pointers + 4 * k;
+        if (at + 4 > data.length) return steps;
+        if (++steps > budget) return steps;
+        const sector = gpxInt(data, at);
+        if (sector === 0) break;
+        if (sector < 0 || sector * GPX_SECTOR >= data.length) return steps;
+        offset = Math.max(offset, sector * GPX_SECTOR);
+      }
+    }
+    if (steps > budget) return steps;
+    offset += GPX_SECTOR;
+  }
+  return steps;
+}
+
+/** Refuses a GPX container whose sector walk passes its budget (see {@link gpxWalkBudget}); `null` data is left to alphaTab. */
+function checkGpxWalk(data: Uint8Array | null): ImportResult | null {
+  if (data === null) return null;
+  const budget = gpxWalkBudget(data.length);
+  if (gpxWalkSteps(data, budget) <= budget) return null;
+  return { ok: false, reason: "too-complex", message: `the GPX container's file entries walk more than ${budget} sector pointers (the sector-walk cap)` };
 }
 
 // ---------------------------------------------------------------------------
@@ -335,13 +482,13 @@ function attached(child: unknown, key: "staff" | "bar"): boolean {
   return parent !== undefined && parent !== null;
 }
 
-/** Replaces `target[key]` with a wrapper that runs `before` (given the first argument) first; returns the undo. */
-function wrapMethod(target: object, key: string, before: (arg: unknown) => void): () => void {
+/** Replaces `target[key]` with a wrapper that runs `before` (given the first argument and the receiver) first; returns the undo. */
+function wrapMethod(target: object, key: string, before: (arg: unknown, self: unknown) => void): () => void {
   const holder = target as Record<string, unknown>;
   const original = holder[key];
   if (typeof original !== "function") throw new TypeError(`alphaTab has no ${key} to guard`);
   holder[key] = function guarded(this: unknown, ...args: unknown[]): unknown {
-    before(args[0]);
+    before(args[0], this);
     return (original as (...a: unknown[]) => unknown).apply(this, args);
   };
   return () => {
@@ -360,7 +507,16 @@ function wrapMethod(target: object, key: string, before: (arg: unknown) => void)
  * reads, bound what they inflate to (each is inflated after its name is decoded, so the
  * total is at most the cap plus one entry) and apply `checkText` to each document before
  * alphaTab builds its XML tree. A bar or voice that already has a parent is refused too
- * (see `REUSED`).
+ * (see `REUSED`). Two more replacements bound numbers alphaTab trusts:
+ * - `ByteBuffer.fromBuffer` hands alphaTab an empty buffer. Inside a parse alphaTab 1.9.0
+ *   calls it only to read a Guitar Pro 6 to 8 file's `BinaryStylesheet`, `PartConfiguration`
+ *   and `LayoutConfiguration` entries, whose readers loop on counts taken from the entry with
+ *   no end-of-data check (a 4-byte `PartConfiguration` of `7F FF FF FF` allocated until the
+ *   heap died). With no data they read nothing, and the importer works without them: they
+ *   hold display settings only (stave notation and tab visibility, multi-bar rests, track
+ *   visibility, header and footer styles), none of which this adapter reads.
+ * - `Score.finish`, which runs alphaTab's note-finishing passes, first applies
+ *   `checkBeforeFinish`: a stave's string count and the cost of the passes' walks.
  * Past a limit (`GUARD_LIMITS`) or a failed check the guard throws, and keeps throwing
  * on every wrapped call, so alphaTab stops within one object of the cap even where it
  * catches errors itself; the caller then reads `guard.tripped`. The originals are restored
@@ -395,6 +551,19 @@ function withGuard<T>(guard: Guard, fn: () => T): T {
     // GPX: alphaTab sizes each file it keeps from the container with ByteBuffer.withCapacity,
     // and one container may list many files over the same sectors.
     undo.push(wrapMethod(alphaTab.io.ByteBuffer, "withCapacity", (capacity) => reserve(guard, typeof capacity === "number" ? capacity : 0)));
+    const buffers = alphaTab.io.ByteBuffer;
+    const fromBuffer = buffers.fromBuffer;
+    buffers.fromBuffer = (): alphaTab.io.ByteBuffer => fromBuffer.call(buffers, new Uint8Array(0));
+    undo.push(() => {
+      buffers.fromBuffer = fromBuffer;
+    });
+    undo.push(
+      wrapMethod(Score.prototype, "finish", (_settings, score) => {
+        if (guard.tripped !== null) throw new GuardTripped(guard.tripped);
+        const failure = checkBeforeFinish(score as AtScore);
+        if (failure !== null) trip(guard, failure);
+      }),
+    );
     const io = alphaTab.io.IOHelper;
     const decode = io.toString;
     io.toString = (data: Uint8Array, encoding: string): string => {
@@ -426,9 +595,119 @@ function withGuard<T>(guard: Guard, fn: () => T): T {
   }
 }
 
-/** A GPIF document (Guitar Pro 6 to 8) longer than {@link MAX_GPIF_CHARS} is `too-complex`. */
-function checkGpif(text: string): CapFailure {
-  return text.length > MAX_GPIF_CHARS ? tooComplex(`the score.gpif text is ${text.length} characters, more than the ${MAX_GPIF_CHARS} cap`) : null;
+/**
+ * Most steps alphaTab's note-finishing walks may take, as `finishWalkSteps` counts them: 20 M.
+ * alphaTab spends roughly 40 to 70 ns a step, so this caps the walks near 1.5 s; real files
+ * need a tiny fraction (a walk usually ends at the next beat).
+ */
+export const MAX_FINISH_WALK_STEPS = 20_000_000;
+
+/**
+ * Checks a parsed model just before alphaTab's `Score.finish`, the last step of every
+ * importer's parse: no stave with more than {@link MAX_STRINGS} strings, and alphaTab's
+ * note-finishing walks within {@link MAX_FINISH_WALK_STEPS} (see `finishWalkSteps`). `null`
+ * when it passes, otherwise why not. Linear in the model plus the walk budget.
+ */
+function checkBeforeFinish(score: AtScore): string | null {
+  for (const track of score.tracks) {
+    for (const staff of track.staves) {
+      if (staff.tuning.length > MAX_STRINGS) return `a stave has ${staff.tuning.length} strings, more than the ${MAX_STRINGS}-string cap`;
+    }
+  }
+  if (finishWalkSteps(score, MAX_FINISH_WALK_STEPS) > MAX_FINISH_WALK_STEPS) {
+    return `alphaTab's note-finishing passes would take more than ${MAX_FINISH_WALK_STEPS} steps (the walk cap)`;
+  }
+  return null;
+}
+
+/** Slack added to every counted walk for beats alphaTab itself adds in a bar it crosses. */
+const WALK_SLACK = 8;
+
+/**
+ * An upper bound of the steps alphaTab 1.9.0's note-finishing passes take, counted on the
+ * model before `Score.finish` and stopping once past `budget`. Each pass walks the beats of
+ * one voice (the same voice index from bar to bar) from a note's beat, a beat at a time:
+ * - a let-ring, palm-muted, or shift- or legato-sliding note without a target walks forward
+ *   to the first beat with a note on its string (`Note.nextNoteOnSameLine`);
+ * - a hammer-on or pull-off origin walks forward the same way, and on every beat it passes
+ *   also tries every string from its own down to 1 and up to the stave's string count
+ *   (`Note.findHammerPullDestination`), so a step costs about its string number plus the
+ *   string count;
+ * - a tie destination without an origin walks back to the first beat with a note on its
+ *   string (a note without a string: the first beat with a note at its index, or with the
+ *   same pitch, which this count never assumes) (`Note.findTieOrigin`).
+ * Every walk stops at three bars past its own (alphaTab's window). The count follows each
+ * walk to the first beat where alphaTab is certain to stop, assumes the full window when it
+ * cannot tell, and adds {@link WALK_SLACK} per walk; alphaTab's copied bend beats do not
+ * occur because the adapter never selects its song-book notation mode. A file can make
+ * these walks quadratic (one beat of 5,000 let-ring notes before 50,000 rests took 16 s for
+ * 3 KB), which this bound refuses; the walks of real files end within a few beats.
+ */
+export function finishWalkSteps(score: AtScore, budget: number): number {
+  let steps = 0;
+  for (const track of score.tracks) {
+    for (const staff of track.staves) {
+      const strings = staff.tuning.length;
+      // The beats of each voice index across the bars, with each beat's bar.
+      const voices: { beats: AtBeat[]; bars: number[] }[] = [];
+      staff.bars.forEach((bar, b) => {
+        bar.voices.forEach((voice, v) => {
+          const sequence = (voices[v] ??= { beats: [], bars: [] });
+          for (const beat of voice.beats) {
+            sequence.beats.push(beat);
+            sequence.bars.push(b);
+          }
+        });
+      });
+      for (const sequence of voices) {
+        if (sequence === undefined) continue;
+        const { beats, bars } = sequence;
+        let forwardEnd = 0;
+        let backStart = 0;
+        for (let i = 0; i < beats.length; i++) {
+          const b = bars[i] as number;
+          while (forwardEnd < beats.length && (bars[forwardEnd] as number) <= b + 3) forwardEnd++;
+          while ((bars[backStart] as number) < b - 3) backStart++;
+          const beat = beats[i] as AtBeat;
+          for (const note of beat.notes) {
+            const s = note.string;
+            const sliding = note.slideOutType === SlideOutType.Shift || note.slideOutType === SlideOutType.Legato;
+            if (note.isLetRing || note.isPalmMute || (sliding && note.slideTarget === null)) {
+              steps += WALK_SLACK + walkForward(beats, i, forwardEnd, s);
+            }
+            if (note.isHammerPullOrigin) {
+              const perStep = Number.isFinite(s) ? 1 + Math.max(0, s) + Math.max(0, strings - s + 1) : 1;
+              steps += WALK_SLACK + walkForward(beats, i, forwardEnd, s) * perStep;
+            }
+            if (note.isTieDestination && note.tieOrigin === null) {
+              steps += WALK_SLACK + walkBack(beats, i, backStart, note);
+            }
+            if (steps > budget) return steps;
+          }
+        }
+      }
+    }
+  }
+  return steps;
+}
+
+/** Beats a forward walk from `beats[i]` visits before `end`: up to the first with a note on `s`. */
+function walkForward(beats: readonly AtBeat[], i: number, end: number, s: number): number {
+  for (let j = i + 1; j < end; j++) {
+    if ((beats[j] as AtBeat).noteStringLookup.has(s)) return j - i;
+  }
+  return Math.max(0, end - i - 1);
+}
+
+/** Beats a backward walk from `beats[i]` visits down to `start`, stopping only where alphaTab surely stops. */
+function walkBack(beats: readonly AtBeat[], i: number, start: number, note: AtNote): number {
+  const stringed = !Number.isNaN(note.string) && !Number.isNaN(note.fret);
+  const byIndex = !stringed && Number.isNaN(note.octave) && Number.isNaN(note.tone);
+  for (let j = i - 1; j >= start; j--) {
+    const previous = beats[j] as AtBeat;
+    if (stringed ? previous.noteStringLookup.has(note.string) : byIndex && note.index < previous.notes.length) return i - j;
+  }
+  return Math.max(0, i - start);
 }
 
 function newGuard(format: ScoreFormat, bytes: Uint8Array, buffer: alphaTab.io.ByteBuffer): Guard {
@@ -441,7 +720,7 @@ function newGuard(format: ScoreFormat, bytes: Uint8Array, buffer: alphaTab.io.By
     inflated: 0,
     pending: null,
     contentSeen: false,
-    checkText: format === "musicxml" ? prescanMusicXml : format === "gp" || format === "gpx" ? checkGpif : null,
+    checkText: format === "musicxml" ? prescanMusicXml : format === "gp" || format === "gpx" ? prescanGpif : null,
   };
 }
 
@@ -564,24 +843,32 @@ export function modelCapFailure(model: AtScore, maxNotes = MAX_NOTES): CapFailur
  * Converts an alphaTab score model to a {@link Score} and its report. Exported for the
  * adapter tests, which build alphaTab models directly (IM-12); not part of the public API.
  * `timeBudgetMs` is validated as in `importScore`; a clock that returns a non-finite value
- * counts as a spent budget.
+ * counts as a spent budget, and a clock that throws gives {@link clockFailure}.
  */
 export function importModel(model: AtScore, format: ScoreFormat, opts: ImportOptions, startedAt?: number): ImportResult {
   const clock = opts.clock;
   const budget = positiveOr(opts.timeBudgetMs, DEFAULT_TIME_BUDGET_MS);
-  const start = startedAt ?? clock?.();
-  const checkBudget = (): void => {
-    if (clock === undefined) return;
-    const now = clock();
-    if (start === undefined || !Number.isFinite(start) || !Number.isFinite(now) || now - start > budget) throw new BudgetExceeded();
+  const read = (): number => {
+    try {
+      return (clock as () => number)();
+    } catch {
+      throw new BudgetExceeded(true);
+    }
   };
   try {
+    const start = startedAt ?? (clock === undefined ? undefined : read());
+    const checkBudget = (): void => {
+      if (clock === undefined) return;
+      const now = read();
+      if (start === undefined || !Number.isFinite(start) || !Number.isFinite(now) || now - start > budget) throw new BudgetExceeded();
+    };
     checkBudget();
     const cap = modelCapFailure(model);
     if (cap !== null) return { ok: false, ...cap };
     return convert(model, format, opts.filename, checkBudget);
   } catch (e) {
     if (e instanceof BudgetExceeded) {
+      if (e.clockThrew) return clockFailure(budget);
       return { ok: false, reason: "import-timeout", message: `the import ran past its ${budget} ms budget` };
     }
     return { ok: false, reason: "corrupt-file", message: `the ${format} file could not be converted` };
