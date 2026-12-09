@@ -1,6 +1,6 @@
 // src/engine/__tests__/fretboard.test.ts
 import { describe, expect, test } from 'vitest';
-import { getNotesOnFretboard, type FretboardNote } from '../../src/legacy/fretboard.js';
+import { getNotesOnFretboard } from '../../src/legacy/fretboard.js';
 
 describe('getNotesOnFretboard', () => {
   test('C major triad (root=0, intervals=[0,4,7]) returns notes on all 6 strings', () => {

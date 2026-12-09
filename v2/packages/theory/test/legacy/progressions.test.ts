@@ -1,6 +1,6 @@
 // src/engine/__tests__/progressions.test.ts
 import { describe, expect, test } from 'vitest';
-import { getDiatonicChords, CIRCLE_OF_FIFTHS, type DiatonicChord } from '../../src/legacy/progressions.js';
+import { getDiatonicChords, CIRCLE_OF_FIFTHS } from '../../src/legacy/progressions.js';
 
 describe('getDiatonicChords', () => {
   test('returns 7 chords for any key', () => {
@@ -28,8 +28,8 @@ describe('getDiatonicChords', () => {
     for (let root = 0; root < 12; root++) {
       const chords = getDiatonicChords(root);
       expect(chords).toHaveLength(7);
-      expect(chords[0].quality).toBe('Major');
-      expect(chords[0].root).toBe(root);
+      expect(chords[0]!.quality).toBe('Major');
+      expect(chords[0]!.root).toBe(root);
     }
   });
 });

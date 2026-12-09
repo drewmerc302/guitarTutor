@@ -1,10 +1,6 @@
 // src/engine/__tests__/triads.test.ts
 import { describe, expect, test } from 'vitest';
 import { TRIAD_TYPES, computeTriadPositions } from '../../src/legacy/triads.js';
-import type { FretboardNote } from '../../src/legacy/fretboard.js';
-import { legacy } from '@gt/theory';
-
-const { STANDARD_TUNING } = legacy;
 
 describe('TRIAD_TYPES', () => {
   test('Major triad is [0,4,7]', () => {
@@ -78,7 +74,7 @@ describe('computeTriadPositions', () => {
 
   test('works for all 12 roots and all qualities', () => {
     const groups = [[0,1,2],[1,2,3],[2,3,4],[3,4,5]];
-    for (const [name, intervals] of Object.entries({ 'Major': [0,4,7], 'Minor': [0,3,7], 'Dim': [0,3,6], 'Aug': [0,4,8] })) {
+    for (const [, intervals] of Object.entries({ 'Major': [0,4,7], 'Minor': [0,3,7], 'Dim': [0,3,6], 'Aug': [0,4,8] })) {
       for (let root = 0; root < 12; root++) {
         const notes = computeTriadPositions(root, intervals as number[], groups, 0);
         expect(notes.length).toBeGreaterThan(0);

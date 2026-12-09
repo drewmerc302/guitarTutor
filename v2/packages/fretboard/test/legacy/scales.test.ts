@@ -137,7 +137,7 @@ describe('computeScalePositions', () => {
         for (const root of ALL_ROOTS) {
           const positions = computeScalePositions(root, intervals);
           for (let i = 1; i < positions.length; i++) {
-            expect(positions[i].fretStart).toBeGreaterThanOrEqual(positions[i - 1].fretStart);
+            expect(positions[i]!.fretStart).toBeGreaterThanOrEqual(positions[i - 1]!.fretStart);
           }
         }
       }

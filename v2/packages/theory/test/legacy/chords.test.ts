@@ -5,7 +5,6 @@ import {
   getChordVoicings,
   buildVoicingRegions,
   type ChordVoicing,
-  type InversionFilter,
 } from '../../src/legacy/chords.js';
 import { STANDARD_TUNING, TOTAL_FRETS } from '../../src/legacy/notes.js';
 
@@ -14,7 +13,7 @@ function getPitchClasses(voicing: ChordVoicing): Set<number> {
   const pcs = new Set<number>();
   for (const v of voicing) {
     if (v.f >= 0) {
-      pcs.add((STANDARD_TUNING[v.s] + v.f) % 12);
+      pcs.add((STANDARD_TUNING[v.s]! + v.f) % 12);
     }
   }
   return pcs;
@@ -31,7 +30,7 @@ function getBassPitchClass(voicing: ChordVoicing): number | null {
   for (let s = 5; s >= 0; s--) {
     const note = voicing.find(v => v.s === s);
     if (note && note.f >= 0) {
-      return (STANDARD_TUNING[s] + note.f) % 12;
+      return (STANDARD_TUNING[s]! + note.f) % 12;
     }
   }
   return null;
@@ -95,7 +94,7 @@ describe('Property-based: all (root, type) combinations', () => {
       });
 
       test(`${label}: all required pitch classes present`, () => {
-        const intervals = CHORD_TYPES[type];
+        const intervals = CHORD_TYPES[type]!;
         const allPCs = intervals.map(i => (root + i) % 12);
         // For 4+ tone chords, the perfect 5th (interval index 2) is optional.
         // Only omit if it's a perfect 5th (7 semitones) — diminished/augmented 5ths
@@ -114,14 +113,14 @@ describe('Property-based: all (root, type) combinations', () => {
       });
 
       test(`${label}: open strings have valid pitch classes`, () => {
-        const intervals = CHORD_TYPES[type];
+        const intervals = CHORD_TYPES[type]!;
         const chordPCs = new Set(intervals.map(i => (root + i) % 12));
 
         const voicings = getChordVoicings(root, type);
         for (const v of voicings) {
           for (const note of v) {
             if (note.f === 0) {
-              const pc = STANDARD_TUNING[note.s] % 12;
+              const pc = STANDARD_TUNING[note.s]! % 12;
               expect(chordPCs.has(pc)).toBe(true);
             }
           }
@@ -315,17 +314,17 @@ function voicingToTab(voicing: ChordVoicing): string {
 describe('Voicing ranking: voicings[0] is the standard shape', () => {
   test('B major voicings[0] is x-2-4-4-4-2 (A-shape barre)', () => {
     const voicings = getChordVoicings(11, 'Major');
-    expect(voicingToTab(voicings[0])).toBe('x-2-4-4-4-2');
+    expect(voicingToTab(voicings[0]!)).toBe('x-2-4-4-4-2');
   });
 
   test('F major voicings[0] is 1-3-3-2-1-1 (E-shape barre)', () => {
     const voicings = getChordVoicings(5, 'Major');
-    expect(voicingToTab(voicings[0])).toBe('1-3-3-2-1-1');
+    expect(voicingToTab(voicings[0]!)).toBe('1-3-3-2-1-1');
   });
 
   test('C major voicings[0] is x-3-2-0-1-0 (open C)', () => {
     const voicings = getChordVoicings(0, 'Major');
-    expect(voicingToTab(voicings[0])).toBe('x-3-2-0-1-0');
+    expect(voicingToTab(voicings[0]!)).toBe('x-3-2-0-1-0');
   });
 });
 

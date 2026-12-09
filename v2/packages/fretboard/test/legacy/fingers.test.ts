@@ -17,23 +17,23 @@ describe('assignFingers', () => {
   test('standard 4-fret position assigns fingers 1-4', () => {
     const notes = [makeNote(0, 5), makeNote(1, 6), makeNote(2, 7), makeNote(3, 8)];
     assignFingers(notes);
-    expect(notes[0].finger).toBe(1);
-    expect(notes[1].finger).toBe(2);
-    expect(notes[2].finger).toBe(3);
-    expect(notes[3].finger).toBe(4);
+    expect(notes[0]!.finger).toBe(1);
+    expect(notes[1]!.finger).toBe(2);
+    expect(notes[2]!.finger).toBe(3);
+    expect(notes[3]!.finger).toBe(4);
   });
 
   test('mixed open and fretted notes', () => {
     const notes = [makeNote(0, 0), makeNote(1, 2), makeNote(2, 2), makeNote(3, 1)];
     assignFingers(notes);
-    expect(notes[0].finger).toBe(0); // open
-    expect(notes[3].finger).toBe(1); // fret 1 = index
+    expect(notes[0]!.finger).toBe(0); // open
+    expect(notes[3]!.finger).toBe(1); // fret 1 = index
   });
 
   test('single fretted note gets finger 1', () => {
     const notes = [makeNote(2, 5)];
     assignFingers(notes);
-    expect(notes[0].finger).toBe(1);
+    expect(notes[0]!.finger).toBe(1);
   });
 
   test('fingers never exceed 4', () => {
@@ -85,7 +85,7 @@ describe('assignSweepOrder', () => {
   test('single note gets sweep order 1', () => {
     const notes = [makeNote(3, 5)];
     assignSweepOrder(notes);
-    expect(notes[0].finger).toBe(1);
+    expect(notes[0]!.finger).toBe(1);
   });
 
   test('mutates notes in place', () => {
