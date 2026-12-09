@@ -355,7 +355,9 @@ export interface TransportVM {
   tempo: number;
   /**
    * The loop: `fromBar` and `toBar` are 1-based unrolled bars for display
-   * (the bars containing A and B); `fromTick` and `toTick` are the exact
+   * (the bar containing A, and the bar containing the last played tick B - 1,
+   * so a loop ending exactly on a bar line names the bar before it);
+   * `fromTick` and `toTick` are the exact
    * points, which may lie on group boundaries inside a bar (02 section 5.4).
    */
   loop: { fromBar: number; toBar: number; fromTick: Tick; toTick: Tick } | null;
