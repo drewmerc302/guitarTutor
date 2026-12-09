@@ -127,12 +127,16 @@ function isMinorish(def: ChordDef): boolean {
  * bass. Tokens are case-sensitive (`M` is major, `m` minor). `6/9` is read as
  * a quality before any slash is taken as a bass, so `C6/9` is C six-nine and
  * `C6/9/E` has bass E. The quality is kept exactly as parsed; an extended
- * chord is never folded down to its triad.
+ * chord is never folded down to its triad. Input is strict: whitespace
+ * anywhere in the text (surrounding or embedded) is rejected with
+ * `unrecognised-root`, and a slash bass must start with an upper-case letter
+ * (`C/e` fails with `unrecognised-bass`). Only blank input is `empty-input`.
  * @public
  */
 export function parseChord(text: string): Result<ChordSymbol, ChordParseFailure> {
-  const trimmed = text.trim();
-  if (trimmed.length === 0) return fail("empty-input");
+  if (text.trim().length === 0) return fail("empty-input");
+  if (/\s/u.test(text)) return fail("unrecognised-root", `"${text}" contains whitespace`);
+  const trimmed = text;
   const chars = Array.from(trimmed);
   let end = 1;
   while (end < chars.length && ACCIDENTAL_CHARS.has(chars[end] ?? "")) end++;
@@ -144,7 +148,7 @@ export function parseChord(text: string): Result<ChordSymbol, ChordParseFailure>
   const slash = rest.lastIndexOf("/");
   const quality = slash < 0 ? undefined : qualityOf(rest.slice(0, slash));
   if (quality === undefined) return fail("unrecognised-quality", `"${rest}" is not a chord quality`);
-  const bass = parseNote(rest.slice(slash + 1));
+  const bass = /^[A-G]/u.test(rest.slice(slash + 1)) ? parseNote(rest.slice(slash + 1)) : { ok: false as const };
   if (!bass.ok) return fail("unrecognised-bass", `"${rest.slice(slash + 1)}" is not a bass note`);
   return { ok: true, value: { root: root.value, quality, bass: bass.value } };
 }
@@ -246,8 +250,11 @@ function matchKind(set: ReadonlySet<number>, root: number, def: ChordDef): "exac
  * root-position match. Equal matches are ordered by how common the quality is,
  * then by root pitch class. Roots are spelled in `options.key` when given,
  * otherwise by the key signature with fewer accidentals; a slash bass takes
- * its chord-tone spelling. Fails with `too-few-tones` below two distinct
- * pitch classes and `no-candidates` when nothing matches.
+ * its chord-tone spelling. Input is normalised: integers are taken mod 12
+ * (so 12 and -12 are 0), and values that are not finite integers (NaN,
+ * Infinity, 0.5) are dropped, as is a `bass` option of that kind. Fails with
+ * `too-few-tones` below two distinct valid pitch classes and `no-candidates`
+ * when nothing matches.
  * @public
  */
 export function nameChord(
@@ -255,8 +262,8 @@ export function nameChord(
   options: NameChordOptions = {},
 ): Result<NameChordResult, NameChordFailure> {
   const set = new Set<number>();
-  for (const p of pitchClasses) set.add(mod12(Math.round(p)));
-  const bass = options.bass === undefined ? undefined : mod12(Math.round(options.bass));
+  for (const p of pitchClasses) if (Number.isInteger(p)) set.add(mod12(p));
+  const bass = options.bass !== undefined && Number.isInteger(options.bass) ? mod12(options.bass) : undefined;
   if (bass !== undefined) set.add(bass);
   if (set.size < 2) return fail("too-few-tones");
   const candidates: ChordNameCandidate[] = [];
@@ -335,19 +342,52 @@ function qualityForStack(intervals: readonly number[]): ChordQualityId | undefin
 }
 
 /**
+ * Name an extended stack (ninth and above): the quality with the most tones
+ * whose pitch classes are all in the stack and which contains the stack's
+ * root, its third (or sus tone: the stack's second tone) and its seventh.
+ * Ties go to the earlier `NAMING_PRIORITY` entry.
+ */
+function qualityForExtendedStack(intervals: readonly number[]): ChordQualityId | undefined {
+  const stack = pcSet(0, intervals);
+  const required = [0, intervals[1], intervals[3]].filter((x): x is number => x !== undefined).map(mod12);
+  let best: ChordQualityId | undefined;
+  let bestSize = 0;
+  for (const q of NAMING_PRIORITY) {
+    const tones = pcSet(0, CHORDS[q].intervals);
+    if (tones.size <= bestSize) continue;
+    if (![...tones].every((t) => stack.has(t))) continue;
+    if (!required.every((r) => tones.has(r))) continue;
+    best = q;
+    bestSize = tones.size;
+  }
+  return best;
+}
+
+/**
  * Stack thirds on each degree of a seven-note scale: 3 tones for `triad`, 4
- * for `seventh`, up to all 7 for `thirteenth`. Each stack is named with the
- * chord table (the quality whose pitch-class set on that root is exactly the
- * stack's) or left `null` when none matches; `intervals` always carries the
- * stack. Roots are spelled by the key (`tonic` in mode `scaleId`); numerals
- * come from `romanNumeral`, or from the stack's triad when it has no name.
+ * for `seventh`, up to all 7 for `thirteenth`. Roots are spelled by the key
+ * (`tonic` in mode `scaleId`); numerals come from `romanNumeral`, or from the
+ * stack's triad when the stack has no name. `intervals` always carries the
+ * full stack. Naming rule: at `triad` and `seventh` a stack is named by exact
+ * match (the quality whose pitch-class set on that root equals the stack's).
+ * At `ninth`, `eleventh` and `thirteenth` it is named by the LARGEST table
+ * quality whose pitch classes are a subset of the stack's and which contains
+ * the stack's root, third (or sus tone when there is no third) and seventh;
+ * ties go to the earlier `NAMING_PRIORITY` entry. `chord` is null only when no
+ * quality fits. So C ionian thirteenth names G as G13 but C as Cmaj9 (the
+ * table has no maj13). A `scaleId` that is not a seven-note scale, or a
+ * `level` that is not a harmony level, returns `[]` instead of throwing.
  * @public
  */
 export function harmonise(tonic: NoteName, scaleId: SevenNoteScaleId, level: HarmonyLevel): HarmonisedChord[] {
+  if (!Object.prototype.hasOwnProperty.call(SCALES, scaleId)) return [];
+  if (!Object.prototype.hasOwnProperty.call(LEVEL_SIZE, level)) return [];
   const scale = SCALES[scaleId].intervals;
+  if (scale.length !== 7) return [];
   const key: Key = { tonic: { ...tonic }, mode: scaleId };
   const base = pc(tonic);
   const size = LEVEL_SIZE[level];
+  const extended = size >= 5;
   return scale.map((rootSemis, i) => {
     const intervals: number[] = [];
     for (let k = 0; k < size; k++) {
@@ -355,7 +395,7 @@ export function harmonise(tonic: NoteName, scaleId: SevenNoteScaleId, level: Har
       intervals.push((scale[index % 7] ?? 0) + 12 * Math.floor(index / 7) - rootSemis);
     }
     const root = spell(key, toPc(base + rootSemis));
-    const quality = qualityForStack(intervals);
+    const quality = extended ? qualityForExtendedStack(intervals) : qualityForStack(intervals);
     const chord: ChordSymbol | null = quality === undefined ? null : { root: { ...root }, quality };
     return {
       degree: (i + 1) as ScaleDegreeNumber,

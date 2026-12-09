@@ -12,7 +12,12 @@ function chord(
   family: ChordFamily,
   optional?: number[],
 ): ChordDef {
-  return optional === undefined ? { id, symbol, intervals, family } : { id, symbol, intervals, family, optional };
+  const frozen = Object.freeze([...intervals]) as number[];
+  const def: ChordDef =
+    optional === undefined
+      ? { id, symbol, intervals: frozen, family }
+      : { id, symbol, intervals: frozen, family, optional: Object.freeze([...optional]) as number[] };
+  return Object.freeze(def);
 }
 
 /**
@@ -22,10 +27,12 @@ function chord(
  * the same reason, 7b13 leaves out the fifth (a semitone under the b13), and
  * 7alt is represented by the 7#5#9 set. `optional` lists what a voicing or
  * the no-fifth naming may drop, the perfect fifth first; triads, power and
- * suspended triads drop nothing.
+ * suspended triads drop nothing. The table is deeply frozen (the record, each
+ * definition and its `intervals` and `optional` arrays): mutation throws in
+ * strict mode and nothing in the package writes to it.
  * @public
  */
-export const CHORDS: Readonly<Record<ChordQualityId, ChordDef>> = {
+export const CHORDS: Readonly<Record<ChordQualityId, ChordDef>> = Object.freeze({
   maj: chord("maj", "", [0, 4, 7], "major"),
   m: chord("m", "m", [0, 3, 7], "minor"),
   dim: chord("dim", "dim", [0, 3, 6], "diminished"),
@@ -56,20 +63,20 @@ export const CHORDS: Readonly<Record<ChordQualityId, ChordDef>> = {
   "7#11": chord("7#11", "7#11", [0, 4, 7, 10, 18], "dominant", [7]),
   "7b13": chord("7b13", "7b13", [0, 4, 10, 20], "dominant"),
   "7alt": chord("7alt", "7alt", [0, 4, 8, 10, 15], "dominant"),
-};
+});
 
 /**
  * Tie-break order for `nameChord` when two names match equally well: the
  * more common quality first (Am7 before C6 for A C E G).
  */
-export const NAMING_PRIORITY: readonly ChordQualityId[] = [
+export const NAMING_PRIORITY: readonly ChordQualityId[] = Object.freeze([
   "maj", "m", "7", "m7", "maj7", "5", "sus4", "sus2", "dim", "aug",
   "m7b5", "dim7", "6", "m6", "add9", "madd9", "9", "m9", "maj9", "7sus4",
   "6/9", "11", "m11", "13", "mMaj7", "7b9", "7#9", "7#11", "7b13", "7alt",
-];
+]);
 
 /** Parse tokens that are not quality ids themselves (03 section 1.3). */
-export const QUALITY_ALIASES: Readonly<Record<string, ChordQualityId>> = {
+export const QUALITY_ALIASES: Readonly<Record<string, ChordQualityId>> = Object.freeze({
   "": "maj",
   M: "maj",
   min: "m",
@@ -77,4 +84,4 @@ export const QUALITY_ALIASES: Readonly<Record<string, ChordQualityId>> = {
   o: "dim",
   "+": "aug",
   "ø": "m7b5",
-};
+});

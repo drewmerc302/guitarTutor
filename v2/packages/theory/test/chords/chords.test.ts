@@ -159,17 +159,120 @@ describe("chords", () => {
     expect(h.map((x) => x.numeral.text)).toEqual(["Imaj7", "ii7", "iii7", "IVmaj7", "V7", "vi7", "viiø7"]);
   });
 
-  test("TH-CH-4 harmonise above seventh keeps the stack and names it only when a quality matches", () => {
-    const ninth = harmonise(n("C"), "ionian", "ninth");
-    expect(ninth.map((x) => x.chord?.quality ?? null)).toEqual(["maj9", "m9", null, "maj9", "9", "m9", null]);
-    expect(ninth[2]?.intervals).toEqual([0, 3, 7, 10, 13]);
-    expect(ninth[2]?.numeral.text.startsWith("iii")).toBe(true);
-    const eleventh = harmonise(n("C"), "ionian", "eleventh");
-    expect(eleventh[0]?.chord).toBeNull();
-    expect(eleventh[0]?.intervals).toEqual([0, 4, 7, 11, 14, 17]);
-    expect(eleventh[1]?.chord?.quality).toBe("m11");
+  test("TH-CH-4 harmonise above seventh keeps the full stack in intervals", () => {
+    expect(harmonise(n("C"), "ionian", "ninth")[2]?.intervals).toEqual([0, 3, 7, 10, 13]);
+    expect(harmonise(n("C"), "ionian", "eleventh")[0]?.intervals).toEqual([0, 4, 7, 11, 14, 17]);
+    expect(harmonise(n("C"), "ionian", "thirteenth")[4]?.intervals).toEqual([0, 4, 7, 10, 14, 17, 21]);
+  });
+
+  // J14: ninth and above name a stack by the largest quality that is a subset
+  // of the stack and holds its root, third and seventh (ties by NAMING_PRIORITY).
+  const names = (level: "ninth" | "eleventh" | "thirteenth"): (string | null)[] =>
+    harmonise(n("C"), "ionian", level).map((x) => (x.chord === null ? null : chordText(x.chord)));
+
+  test("J14 C ionian ninth names", () => {
+    expect(names("ninth")).toEqual([
+      "Cmaj9", // C E G B D: exactly maj9
+      "Dm9", // D F A C E: exactly m9
+      "Em7", // E G B D F: the F is a b9, no quality has a minor third with a b9, so the largest fit is m7
+      "Fmaj9", // F A C E G: exactly maj9
+      "G9", // G B D F A: exactly 9
+      "Am9", // A C E G B: exactly m9
+      "Bm7b5", // B D F A C: the C is a b9 that fits nothing, so the largest fit is m7b5 (as at the seventh level)
+    ]);
+  });
+
+  test("J14 C ionian eleventh names", () => {
+    expect(names("eleventh")).toEqual([
+      "Cmaj9", // C E G B D F: the table's 11 has no third and needs a b7; the largest fit is maj9
+      "Dm11", // D F A C E G: exactly m11
+      "Em7", // E G B D F A: the F (b9) blocks m9 and m11, so m7
+      "Fmaj9", // F A C E G B: the #11 (B) fits only 7#11, which needs a dominant seventh; the largest fit is maj9
+      "G9", // G B D F A C: 11 has no third so it is out; 13 needs the E; the largest fit with a third is 9
+      "Am11", // A C E G B D: exactly m11
+      "Bm7b5", // B D F A C E: nothing larger than m7b5 fits
+    ]);
+  });
+
+  test("J14 C ionian thirteenth names, consistent with the seventh level", () => {
+    expect(names("thirteenth")).toEqual([
+      "Cmaj9", // no maj13 in the table: the largest fit is maj9
+      "Dm11", // D F A C E G B: m11 (6 tones) fits; the B adds nothing nameable
+      "Em7", // E G B D F A C: m7 (the b9 blocks m9)
+      "Fmaj9", // F A C E G B D: maj9 (the #11 is not nameable with a major seventh)
+      "G13", // G B D F A C E: exactly 13
+      "Am11", // A C E G B D F: m11
+      "Bm7b5", // B D F A C E G: m7b5
+    ]);
+    const seventh = harmonise(n("C"), "ionian", "seventh");
     const thirteenth = harmonise(n("C"), "ionian", "thirteenth");
-    expect(thirteenth[4]?.intervals).toEqual([0, 4, 7, 10, 14, 17, 21]);
+    for (let i = 0; i < 7; i++) {
+      const s = seventh[i]?.chord;
+      const x = thirteenth[i]?.chord;
+      expect(x).not.toBeNull();
+      expect(x?.root).toEqual(s?.root);
+      const sd = CHORDS[s?.quality ?? "maj"].intervals;
+      const xd = CHORDS[x?.quality ?? "maj"].intervals;
+      expect(xd.includes(3)).toBe(sd.includes(3));
+      expect(xd.includes(4)).toBe(sd.includes(4));
+      expect(xd.some((v) => v === 10 || v === 11)).toBe(sd.some((v) => v === 10 || v === 11));
+    }
+  });
+
+  test("J14 other modes give seven entries with the full stack in intervals", () => {
+    for (const mode of ["dorian", "mixolydian", "lydian", "phrygian", "locrian", "harmonic-minor"] as const) {
+      for (const level of ["ninth", "eleventh", "thirteenth"] as const) {
+        const h = harmonise(n("C"), mode, level);
+        expect(h).toHaveLength(7);
+        for (const x of h) expect(x.intervals).toHaveLength(level === "ninth" ? 5 : level === "eleventh" ? 6 : 7);
+      }
+    }
+  });
+
+  test("harmonise with an invalid scale id or level returns [] and does not throw", () => {
+    for (const bad of ["pentatonic-major", "blues", "constructor", "__proto__", "bogus"]) {
+      expect(harmonise(n("C"), bad as never, "triad")).toEqual([]);
+    }
+    expect(harmonise(n("C"), "ionian", "bogus" as never)).toEqual([]);
+    expect(harmonise(n("C"), "ionian", "constructor" as never)).toEqual([]);
+  });
+
+  test("the chord table is deeply frozen: mutation throws and later calls are unaffected", () => {
+    expect(Object.isFrozen(CHORDS)).toBe(true);
+    expect(Object.isFrozen(CHORDS.maj)).toBe(true);
+    expect(Object.isFrozen(CHORDS["7"].intervals)).toBe(true);
+    expect(Object.isFrozen(CHORDS.maj7.optional)).toBe(true);
+    expect(() => (CHORDS["7"].intervals as number[]).push(9)).toThrow(TypeError);
+    expect(() => {
+      (CHORDS["7"].intervals as number[])[3] = 11;
+    }).toThrow(TypeError);
+    expect(() => {
+      (CHORDS as Record<string, unknown>).maj = undefined;
+    }).toThrow(TypeError);
+    expect(() => (CHORDS.maj7.optional as number[]).pop()).toThrow(TypeError);
+    expect(chordPcs(sym("C", "7"))).toEqual([0, 4, 7, 10]);
+    const r = nameChord([0, 4, 7, 10]);
+    expect(r.ok && r.value.best.chord).toEqual(sym("C", "7"));
+  });
+
+  test("nameChord drops non-finite and non-integer pitch classes and normalises integers mod 12", () => {
+    const pcs = (xs: number[]): PitchClass[] => xs as PitchClass[];
+    expect(nameChord(pcs([Number.NaN, 0, 4]))).toEqual(nameChord(pcs([0, 4])));
+    expect(nameChord(pcs([Number.NaN, 0]))).toMatchObject({ ok: false, reason: "too-few-tones" });
+    expect(nameChord(pcs([Number.POSITIVE_INFINITY, 0, 4, 7]))).toMatchObject({ ok: true });
+    expect(nameChord(pcs([0.4, 4.6, 7]))).toMatchObject({ ok: false, reason: "too-few-tones" });
+    const wrapped = nameChord(pcs([12, 16, -5]));
+    expect(wrapped.ok && wrapped.value.best.chord).toEqual(sym("C", "maj"));
+    const badBass = nameChord([0, 4, 7], { bass: Number.NaN as PitchClass });
+    expect(badBass.ok && badBass.value.best.chord).toEqual(sym("C", "maj"));
+  });
+
+  test("parseChord rejects whitespace anywhere and a lowercase bass", () => {
+    for (const text of [" C7", "C7 ", "C 7", "C7/ E", "C7 /E", "C\t7", "C7/E "]) {
+      expect(parseChord(text).ok).toBe(false);
+    }
+    expect(parseChord("C/e")).toMatchObject({ ok: false, reason: "unrecognised-bass" });
+    expect(parseChord("C7/Eb")).toMatchObject({ ok: true });
   });
 
   test("TH-CH-5 nameChord({C,E,G}, bass E) gives C/E; {C,E,Bb} gives C7 (no fifth)", () => {
