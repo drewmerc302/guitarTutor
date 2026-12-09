@@ -85,7 +85,7 @@ function emptyResult(format: string): FileResult {
 }
 
 /** Runs one file's bytes through the pipeline. `format` is the extension class. */
-export function soakFile(bytes: Uint8Array, format: string): FileResult {
+export function soakFile(bytes: Uint8Array, format: string, maxBytes?: number): FileResult {
   const result = emptyResult(format);
   const start = performance.now();
   const clock = (): number => performance.now();
@@ -96,7 +96,12 @@ export function soakFile(bytes: Uint8Array, format: string): FileResult {
     return result;
   };
   try {
-    const imported = importScore(bytes, { filename: `soak.${format}`, clock, timeBudgetMs: FILE_BUDGET_MS });
+    const imported = importScore(bytes, {
+      filename: `soak.${format}`,
+      clock,
+      timeBudgetMs: FILE_BUDGET_MS,
+      ...(maxBytes === undefined ? {} : { maxBytes }),
+    });
     if (!imported.ok) {
       result.failure = { stage: "import", cause: imported.reason };
       return result;
