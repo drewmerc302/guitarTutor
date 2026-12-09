@@ -9,7 +9,7 @@
     "test": "vitest run --passWithNoTests",
     "verify": "pnpm typecheck && pnpm lint && pnpm lint:fixtures && pnpm test",
     "lint:fixtures": "tsx fixtures/lint.ts",
-    "coverage": "vitest run --passWithNoTests --coverage",
+    "coverage": "vitest run --passWithNoTests --coverage --coverage.reporter=json-summary && tsx scripts/coverage-check.ts",
     "api": "pnpm -r --workspace-concurrency=1 --filter \"./packages/*\" --if-present api",
     "gt": "tsx apps/cli/src/main.ts",
     "bench": "tsx scripts/bench.ts",
