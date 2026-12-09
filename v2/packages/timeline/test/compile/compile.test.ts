@@ -3,7 +3,7 @@ import * as fc from "fast-check";
 import type { FretEvent, Score, TempoMap, Timeline } from "@gt/contracts";
 import { fcParams, listFixtures } from "@gt/testkit";
 import { compile, secondsToTicks, tempoMap, ticksToSeconds } from "../../src/compile/index.js";
-import { compileFixture, compileOk, fixtureScore, randomScore, sortedAndExclusive } from "./helpers.js";
+import { beat, compileFixture, compileOk, fixtureScore, handScore, randomScore, sortedAndExclusive } from "./helpers.js";
 
 function eventById(tl: Timeline, id: string): FretEvent {
   const e = tl.events.find((x) => x.id === id);
@@ -101,6 +101,20 @@ describe("compile: timeline compiler cases", () => {
     const replay = tl.events.filter((e) => e.src.bar === 4).map((e) => [e.tick - 4 * 3840, e.string, e.fret]);
     const first = tl.events.filter((e) => e.src.bar === 0).map((e) => [e.tick, e.string, e.fret]);
     expect(replay).toEqual(first);
+  });
+
+  test("a tempo change at or past its bar's end is neither played nor carried into the next bar", () => {
+    const bar = [[beat(0, 3840, [])]];
+    const score = handScore([bar, bar, bar], [
+      { tempoChanges: [{ tick: 0, bpm: 120 }, { tick: 3840, bpm: 60 }] },
+      {},
+      { tempoChanges: [{ tick: 0, bpm: 90 }, { tick: 5000, bpm: 30 }] },
+    ]);
+    const map = tempoMapOk(score);
+    expect(map.points.map((p) => [p.tick, p.bpm])).toEqual([
+      [0, 120],
+      [7680, 90],
+    ]);
   });
 
   test("TL-8 tempo change: ticksToSeconds is continuous and piecewise linear; a 120 bpm bar after a 60 bpm bar is half as long", () => {
