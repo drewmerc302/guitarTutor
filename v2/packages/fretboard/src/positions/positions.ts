@@ -161,6 +161,12 @@ function tonicPc(tonic: NoteName | PitchClass): number {
  * the tonic (the shape letter names that tonic chord's open form); also
  * returned for an id that is not in the catalogue.
  *
+ * CAGED, box and 3nps positions are returned in their lowest octave only: the
+ * shapes sit at the lowest frets where the pattern fits, and no shape is
+ * repeated twelve frets up. Octave-shifted copies are expressed by
+ * `LensPosition.octave` (contracts `lens.ts`) and resolved by lens's
+ * `resolveLens`, not by this function.
+ *
  * Notes past the instrument's last fret are dropped. Every returned object is
  * frozen.
  * @public
