@@ -1,0 +1,142 @@
+/**
+ * Import pipeline types (02 section 6, 03 section 4).
+ */
+
+import type { MidiNote } from "./theory";
+import type { IssueSeverity, Score, ScoreFormat, ValidationCode } from "./score";
+import type { Result } from "./result";
+
+/**
+ * Fidelity of an imported or compiled piece, each 0 to 1. Sequence (which
+ * string and fret, in what order, with what articulation marks) and timing
+ * (rhythm) are separate so a rhythm-less source is still usable in step mode.
+ * @public
+ */
+export interface Confidence {
+  sequence: number;
+  timing: number;
+  articulation: number;
+}
+
+/**
+ * Codes the importer itself reports, beyond the validation codes.
+ * - `bend-units-rescaled`: bend values above 12 quarter tones were divided by 25 (info, once per file).
+ * - `whammy-ignored`: whammy bar points are recorded and ignored in v1.
+ * - `notation-only-track`: a track had no tab staff; strings were assigned and `sequence` capped at 0.6 (warn).
+ * - `bend-on-open-string`: the curve is kept for audio, the marker does not move (warn).
+ * - `percussion-track`: the track is percussion and cannot be played on the neck.
+ * - `empty-track`: the track has no notes.
+ * @public
+ */
+export type ImporterIssueCode =
+  | "bend-units-rescaled"
+  | "whammy-ignored"
+  | "notation-only-track"
+  | "bend-on-open-string"
+  | "percussion-track"
+  | "empty-track";
+
+/**
+ * Every code an import report can carry.
+ * @public
+ */
+export type ImportIssueCode = ImporterIssueCode | ValidationCode;
+
+/**
+ * One issue in an import report.
+ * @public
+ */
+export interface ImportIssue {
+  severity: IssueSeverity;
+  code: ImportIssueCode;
+  /** Source bar index, 0-based, when the issue is local to a bar. */
+  where?: { bar: number };
+  message: string;
+}
+
+/**
+ * Summary of one track in an import report.
+ * @public
+ */
+export interface ImportTrackSummary {
+  id: string;
+  name: string;
+  strings: number;
+  /** MIDI numbers from string 1 to string N. */
+  tuning: MidiNote[];
+  capo: number;
+  isPercussion: boolean;
+  noteCount: number;
+}
+
+/**
+ * What an import found, shown to the user and printed by `gt inspect`.
+ * @public
+ */
+export interface ImportReport {
+  format: ScoreFormat;
+  tracks: ImportTrackSummary[];
+  /**
+   * Track proposed for play: the first non-percussion six-string track,
+   * otherwise the first non-percussion track; `null` when there is none.
+   */
+  defaultTrackId: string | null;
+  confidence: Confidence;
+  issues: ImportIssue[];
+}
+
+/**
+ * Options for `importScore`. Size and time caps protect against hostile
+ * files; the time cap needs a clock, which engine purity means is passed in.
+ * @public
+ */
+export interface ImportOptions {
+  /** Used as a format hint alongside the bytes. */
+  filename?: string;
+  /** Size cap in bytes (default 20 MB). */
+  maxBytes?: number;
+  /** Time budget in milliseconds (default 5,000); enforced only when `clock` is given. */
+  timeBudgetMs?: number;
+  /** Monotonic clock in milliseconds. */
+  clock?: () => number;
+}
+
+/**
+ * A successful import.
+ * @public
+ */
+export interface ImportedScore {
+  score: Score;
+  report: ImportReport;
+}
+
+/**
+ * Failure codes of `detectFormat` and `importScore`.
+ * - `unrecognised-format`: the bytes are not any known format (IM-6).
+ * - `unsupported-format`: recognised but not importable in v1 (PDF).
+ * - `corrupt-file`: the parser rejected truncated or damaged data (IM-13).
+ * - `file-too-large`: over the size cap.
+ * - `import-timeout`: over the time budget.
+ * - `no-tracks`: parsed but contains no tracks.
+ * @public
+ */
+export type ImportFailure =
+  | "unrecognised-format"
+  | "unsupported-format"
+  | "corrupt-file"
+  | "file-too-large"
+  | "import-timeout"
+  | "no-tracks";
+
+/**
+ * Failure codes of `detectFormat`.
+ * @public
+ */
+export type DetectFormatFailure = "unrecognised-format";
+
+/**
+ * Return type of `importScore`. Follows the `Result` convention: the failure
+ * code is in `reason` (03 section 4 writes it as `code`).
+ * @public
+ */
+export type ImportResult = Result<ImportedScore, ImportFailure>;

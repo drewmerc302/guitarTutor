@@ -1,0 +1,194 @@
+/**
+ * Persistence: URL state, profile document, library schema and migrations
+ * (02 section 9, 03 section 11).
+ */
+
+import type { CameraPolicy, Lookahead } from "./frame";
+import type {
+  AccentRule,
+  ExerciseDirection,
+  ExercisePattern,
+  ExerciseRhythm,
+  PickingStyle,
+} from "./generators";
+import type { ColorBy, LabelMode, Lens } from "./lens";
+import type { IsoDate, ItemStatsMap, PracticeLog } from "./practice";
+import type { ScoreFormat } from "./score";
+import type { Key, MidiNote } from "./theory";
+import type { CountInBars } from "./transport";
+import type { BendDepiction, Handedness, Orientation } from "./viewmodels";
+
+// ---------------------------------------------------------------------------
+// URL state
+// ---------------------------------------------------------------------------
+
+/**
+ * Version prefix of the URL codec; encoded text starts with `v1.`.
+ * @public
+ */
+export type UrlCodecVersion = "v1";
+
+/**
+ * Exercise settings carried in shareable state (the lens and instrument are
+ * carried separately).
+ * @public
+ */
+export interface ExerciseSettings {
+  pattern: ExercisePattern;
+  rhythm: ExerciseRhythm;
+  direction: ExerciseDirection;
+  accent: AccentRule;
+  picking: PickingStyle;
+  legato: boolean;
+}
+
+/**
+ * Shareable Explore and Practice state, round-tripped through the URL codec.
+ * Imported songs are not shareable by URL.
+ * @public
+ */
+export interface AppState {
+  screen: "explore" | "practice";
+  key: Key;
+  /** MIDI numbers from string 1 to string N. */
+  tuning: MidiNote[];
+  capo: number;
+  /** Includes the position filter. */
+  lens: Lens;
+  exercise?: ExerciseSettings;
+  /** Strum pattern text. */
+  strumPattern?: string;
+  /** Quarter notes per minute. */
+  bpm?: number;
+}
+
+/**
+ * Failure codes of `encodeState`: the codec refuses over about 2,000
+ * characters and the caller offers file export instead.
+ * @public
+ */
+export type EncodeStateFailure = "too-long";
+
+/**
+ * Warning codes of `decodeState`. Decoding never throws; on any problem it
+ * returns the defaults (or the defaults for the bad fields) with warnings.
+ * @public
+ */
+export type DecodeWarningCode = "unknown-version" | "malformed" | "too-long" | "invalid-field";
+
+/**
+ * One decode warning.
+ * @public
+ */
+export interface DecodeWarning {
+  code: DecodeWarningCode;
+  /** Field name, for `invalid-field`. */
+  field?: string;
+}
+
+/**
+ * Result of `decodeState`.
+ * @public
+ */
+export interface DecodeResult {
+  state: AppState;
+  warnings: DecodeWarning[];
+}
+
+// ---------------------------------------------------------------------------
+// Profile
+// ---------------------------------------------------------------------------
+
+/**
+ * The current profile schema version.
+ * @public
+ */
+export type ProfileSchemaVersion = 1;
+
+/**
+ * User settings.
+ * @public
+ */
+export interface Settings {
+  lookahead: Lookahead;
+  camera: CameraPolicy;
+  depiction: BendDepiction;
+  labels: LabelMode;
+  colorBy: ColorBy;
+  orientation: Orientation;
+  handedness: Handedness;
+  /** Visual clock offset against audio for Bluetooth outputs, -300 to 300. */
+  latencyMs: number;
+  countIn: CountInBars;
+  /** The user's own tuning; Play may adopt a track's instead. */
+  tuning: MidiNote[];
+  capo: number;
+}
+
+/**
+ * A lens the user saved.
+ * @public
+ */
+export interface SavedLens {
+  id: string;
+  name: string;
+  lens: Lens;
+}
+
+/**
+ * Profile document, schema version 1.
+ * @public
+ */
+export interface ProfileV1 {
+  schemaVersion: 1;
+  settings: Settings;
+  practice: PracticeLog;
+  items: ItemStatsMap;
+  savedLenses: SavedLens[];
+}
+
+/**
+ * The current profile document.
+ * @public
+ */
+export type Profile = ProfileV1;
+
+/**
+ * Every profile schema version that has existed; `migrate` accepts any of
+ * them and returns the current one. Grows by one member per version.
+ * @public
+ */
+export type AnyProfile = ProfileV1;
+
+/**
+ * Failure codes of `migrate`.
+ * @public
+ */
+export type MigrateFailure = "unknown-version" | "wrong-shape";
+
+/**
+ * Failure codes of `importProfile`; the current profile is left untouched.
+ * @public
+ */
+export type ImportProfileFailure = "too-large" | "invalid-json" | "wrong-shape" | "unknown-version";
+
+// ---------------------------------------------------------------------------
+// Library
+// ---------------------------------------------------------------------------
+
+/**
+ * One imported file in the local library (IndexedDB). File bytes and the
+ * compiled score are stored under `id` in their own stores.
+ * @beta
+ */
+export interface LibraryEntry {
+  id: string;
+  title: string;
+  artist?: string;
+  format: ScoreFormat;
+  /** File size in bytes. */
+  size: number;
+  addedOn: IsoDate;
+  /** Track chosen for play. */
+  trackId: string | null;
+}

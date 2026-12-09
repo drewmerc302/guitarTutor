@@ -4,6 +4,2632 @@
 
 ```ts
 
-// (No @packageDocumentation comment for this package)
+// @public
+export type Accent = 0 | 1 | 2;
+
+// @public
+export type AccentRule = "beat" | "group-start" | "string-change" | "backbeat" | "chord-tones" | "none";
+
+// @public
+export type Accidental = -2 | -1 | 0 | 1 | 2;
+
+// @public
+export interface ActiveBend {
+    // (undocumented)
+    amount: BendAmount;
+    deflectionCap?: number;
+    // (undocumented)
+    ghost: BendGhost;
+    // (undocumented)
+    phase: BendPhase;
+    target: Semitones;
+}
+
+// @public
+export interface ActiveMarker {
+    // (undocumented)
+    bend?: ActiveBend;
+    // (undocumented)
+    eventId: FretEventId;
+    // (undocumented)
+    finger?: Finger;
+    // (undocumented)
+    flags: EventFlags;
+    // (undocumented)
+    fret: FretNumber;
+    // (undocumented)
+    labels: {
+        degree: DegreeLabel;
+        note: string;
+        sounding: DegreeLabel;
+    };
+    pitchOffset: Semitones;
+    progress: number;
+    // (undocumented)
+    slide?: {
+        fromFret: FretNumber;
+        toFret: FretNumber;
+        t: number;
+    };
+    string: StringNumber;
+    // (undocumented)
+    via: EventVia;
+    // (undocumented)
+    vibrato?: {
+        phase: number;
+        depth: number;
+    };
+}
+
+// @public
+export type AnyProfile = ProfileV1;
+
+// @public
+export interface AppState {
+    bpm?: number;
+    // (undocumented)
+    capo: number;
+    // (undocumented)
+    exercise?: ExerciseSettings;
+    // (undocumented)
+    key: Key;
+    lens: Lens;
+    // (undocumented)
+    screen: "explore" | "practice";
+    strumPattern?: string;
+    tuning: MidiNote[];
+}
+
+// @public
+export type ArpeggioFailure = "unsupported-quality";
+
+// @public
+export interface ArpeggioNote extends Fretted {
+    degree: DegreeLabel;
+    // (undocumented)
+    finger: Finger;
+}
+
+// @public
+export type ArpeggioQualityId = Extract<ChordQualityId, "maj" | "m" | "maj7" | "m7" | "7" | "dim" | "aug" | "m7b5" | "dim7">;
+
+// @public
+export interface ArpeggioShape {
+    // (undocumented)
+    form: CagedShape;
+    notes: ArpeggioNote[];
+    // (undocumented)
+    quality: ArpeggioQualityId;
+    // (undocumented)
+    root: NoteName;
+}
+
+// @public
+export interface Attempt {
+    // (undocumented)
+    bpm: number;
+    // (undocumented)
+    clean: boolean;
+    date: IsoDate;
+}
+
+// @public
+export type AudioEvent = GuitarAudioEvent | BassAudioEvent | ClickAudioEvent | DrumAudioEvent;
+
+// @public
+export interface AudioEventBase {
+    // (undocumented)
+    duration: Seconds;
+    // (undocumented)
+    time: Seconds;
+    velocity: number;
+}
+
+// @public
+export interface AudioSources {
+    // (undocumented)
+    backing?: BackingPlan;
+    loop?: LoopRange;
+    // (undocumented)
+    metronome?: MetronomeConfig;
+    speed: number;
+    tempo?: TempoMap;
+    timeline?: Timeline;
+}
+
+// @public
+export type AudioVoice = "guitar" | "bass" | "click" | "drum";
+
+// @public
+export type BackingFailure = "empty-progression" | "voicing-count-mismatch" | "meter-mismatch";
+
+// @public
+export interface BackingOptions {
+    // (undocumented)
+    instrument: Instrument;
+    passes?: number;
+    seed: number;
+    strum: StrumPattern;
+    voicings: Voicing[];
+}
+
+// @public
+export interface BackingPlan {
+    bars: number;
+    // (undocumented)
+    bass: BassNote[];
+    // (undocumented)
+    comping: CompingStrum[];
+    // (undocumented)
+    drums: DrumHit[];
+    // (undocumented)
+    meter: TimeSignature;
+    // (undocumented)
+    ppq: Ppq;
+}
+
+// @public
+export interface Bar {
+    voices: Beat[][];
+}
+
+// @public
+export interface Barre {
+    // (undocumented)
+    finger: 1 | 2 | 3 | 4;
+    // (undocumented)
+    fret: FretNumber;
+    fromString: StringNumber;
+    toString: StringNumber;
+}
+
+// @public
+export interface BarSpan {
+    // (undocumented)
+    endTick: Tick;
+    index: number;
+    // (undocumented)
+    section?: string;
+    sourceBar: number;
+    // (undocumented)
+    startTick: Tick;
+    // (undocumented)
+    timeSig: TimeSignature;
+}
+
+// @public
+export interface BassAudioEvent extends AudioEventBase {
+    // (undocumented)
+    midi: MidiNote;
+    // (undocumented)
+    voice: "bass";
+}
+
+// @public
+export interface BassNote {
+    // (undocumented)
+    duration: Tick;
+    // (undocumented)
+    midi: MidiNote;
+    // (undocumented)
+    tick: Tick;
+    velocity: number;
+}
+
+// @public
+export interface Beat {
+    // (undocumented)
+    chord?: ChordSymbol;
+    // (undocumented)
+    duration: Tick;
+    // (undocumented)
+    grace?: "before" | "on";
+    // (undocumented)
+    notes: Note[];
+    // (undocumented)
+    pick?: "down" | "up";
+    // (undocumented)
+    rest: boolean;
+    // (undocumented)
+    strum?: BeatStrum;
+    // (undocumented)
+    text?: string;
+    tick: Tick;
+}
+
+// @public
+export interface BeatStrum {
+    // (undocumented)
+    dir: "down" | "up";
+    spread: Tick;
+}
+
+// @public
+export type BeatUnit = "half" | "quarter" | "eighth" | "sixteenth" | "dotted-half" | "dotted-quarter" | "dotted-eighth";
+
+// @public
+export interface Bend {
+    // (undocumented)
+    kind: BendKind;
+    // (undocumented)
+    points: BendPoint[];
+}
+
+// @public
+export type BendAmount = "1/4" | "1/2" | "full" | "1 1/2" | "2" | "other";
+
+// @public
+export type BendDepiction = "across" | "along";
+
+// @beta
+export interface BendGaugeVM {
+    // (undocumented)
+    amount: BendAmount;
+    // (undocumented)
+    current: Semitones;
+    // (undocumented)
+    eventId: FretEventId;
+    label: string;
+    // (undocumented)
+    phase: BendPhase;
+    // (undocumented)
+    target: Semitones;
+}
+
+// @public
+export interface BendGhost extends Fretted {
+    label: DegreeLabel;
+}
+
+// @public
+export type BendKind = "bend" | "release" | "bendRelease" | "hold" | "prebend" | "prebendBend" | "prebendRelease" | "custom";
+
+// @public
+export type BendPhase = "pre" | "rising" | "held" | "falling";
+
+// @public
+export interface BendPoint {
+    at: number;
+    semitones: Semitones;
+}
+
+// @public
+export type CagedShape = "C" | "A" | "G" | "E" | "D";
+
+// @public
+export type CagedShapeFailure = "no-candidates";
+
+// @public
+export type CameraPolicy = "follow" | "full";
+
+// @public
+export interface CapoChartRow {
+    allOpen: boolean;
+    capo: number;
+    openCount: number;
+    shapes: ChordSymbol[];
+}
+
+// @public
+export interface ChordCardVM {
+    // (undocumented)
+    diagram?: ChordDiagramVM;
+    // (undocumented)
+    name: string;
+}
+
+// @public
+export interface ChordDef {
+    // (undocumented)
+    family: ChordFamily;
+    // (undocumented)
+    id: ChordQualityId;
+    intervals: number[];
+    optional?: number[];
+    symbol: string;
+}
+
+// @public
+export interface ChordDiagramVM {
+    // (undocumented)
+    barres: {
+        row: number;
+        fromString: StringNumber;
+        toString: StringNumber;
+        finger?: Finger;
+    }[];
+    // (undocumented)
+    baseFret: FretNumber;
+    // (undocumented)
+    count: number;
+    // (undocumented)
+    dots: {
+        string: StringNumber;
+        row: number;
+        role: ToneRole;
+        isRoot: boolean;
+        finger?: Finger;
+    }[];
+    index: number;
+    // (undocumented)
+    muted: StringNumber[];
+    name: string;
+    // (undocumented)
+    open: StringNumber[];
+    rows: number;
+    // (undocumented)
+    strings: number;
+}
+
+// @public
+export type ChordFamily = "major" | "minor" | "dominant" | "diminished" | "augmented" | "suspended" | "power";
+
+// @public
+export type ChordMatchKind = "exact" | "no-fifth" | "inversion";
+
+// @public
+export interface ChordNameCandidate {
+    chord: ChordSymbol;
+    // (undocumented)
+    match: ChordMatchKind;
+    score: number;
+}
+
+// @public
+export type ChordParseFailure = "empty-input" | "unrecognised-root" | "unrecognised-quality" | "unrecognised-bass";
+
+// @public
+export type ChordQualityId = "maj" | "m" | "dim" | "aug" | "sus2" | "sus4" | "5" | "6" | "m6" | "6/9" | "7" | "maj7" | "m7" | "m7b5" | "dim7" | "mMaj7" | "9" | "maj9" | "m9" | "11" | "m11" | "13" | "add9" | "madd9" | "7sus4" | "7b9" | "7#9" | "7#11" | "7b13" | "7alt";
+
+// @public
+export type ChordScaleSource = {
+    kind: "mode";
+    scale: ScaleId;
+} | {
+    kind: "pentatonic";
+    scale: PentatonicFamilyScaleId;
+} | {
+    kind: "arpeggio";
+    quality: ChordQualityId;
+};
+
+// @public
+export interface ChordSpan {
+    // (undocumented)
+    chord: ChordSymbol;
+    // (undocumented)
+    endTick: Tick;
+    // (undocumented)
+    source: ChordSpanSource;
+    // (undocumented)
+    startTick: Tick;
+}
+
+// @public
+export type ChordSpanSource = "file" | "inferred";
+
+// @beta
+export interface ChordSuggestion {
+    // (undocumented)
+    chord: ChordSymbol;
+    // (undocumented)
+    numeral: RomanNumeral;
+    score: number;
+}
+
+// @public
+export interface ChordSymbol {
+    // (undocumented)
+    bass?: NoteName;
+    // (undocumented)
+    quality: ChordQualityId;
+    // (undocumented)
+    root: NoteName;
+}
+
+// @public
+export type ChordToneRole = "root" | "third" | "fifth" | "seventh" | "extension";
+
+// @public
+export interface Click {
+    audible: boolean;
+    bar: number;
+    beat: number;
+    // (undocumented)
+    level: ClickLevel;
+    sub: number;
+    time: Seconds;
+}
+
+// @public
+export interface ClickAudioEvent extends AudioEventBase {
+    // (undocumented)
+    level: ClickLevel;
+    // (undocumented)
+    voice: "click";
+}
+
+// @public
+export type ClickLevel = "accent" | "normal" | "soft" | "silent";
+
+// @public
+export type CliCommand = {
+    command: "inspect";
+    file: string;
+} | {
+    command: "frames";
+    file: string;
+    track: number;
+    fromBar: number;
+    toBar: number;
+    fps: number;
+    format: FramesFormat;
+} | {
+    command: "lens";
+    description: string;
+} | {
+    command: "golden";
+    update: boolean;
+    reason?: string;
+};
+
+// @public
+export type CliFailure = "bad-arguments" | "missing-reason" | "file-not-found" | "import-failed" | "unrecognised-lens";
+
+// @public
+export type ClockMode = "metric" | "step";
+
+// @public
+export type ColorBy = "role" | "finger" | "inversion" | "shape";
+
+// @public
+export type CompileFailure = "unknown-track" | "percussion-track" | UnrollFailure;
+
+// @public
+export interface CompileOptions {
+    applyFeel?: boolean;
+    confidence?: Confidence;
+}
+
+// @public
+export interface CompingStrum {
+    // (undocumented)
+    dir: StrumDirection;
+    // (undocumented)
+    duration: Tick;
+    midi: MidiNote[];
+    // (undocumented)
+    strike: StrumStrike;
+    // (undocumented)
+    tick: Tick;
+    velocity: number;
+}
+
+// @public
+export interface Confidence {
+    // (undocumented)
+    articulation: number;
+    // (undocumented)
+    sequence: number;
+    // (undocumented)
+    timing: number;
+}
+
+// @public
+export interface ContextMarker {
+    finger?: Finger;
+    // (undocumented)
+    fret: FretNumber;
+    // (undocumented)
+    inOverlay?: OverlayMembership;
+    inversion?: TriadInversion;
+    // (undocumented)
+    labels: {
+        degree: DegreeLabel;
+        note: string;
+        chordDegree?: DegreeLabel;
+    };
+    // (undocumented)
+    role: MarkerRole;
+    shape?: CagedShape;
+    // (undocumented)
+    string: StringNumber;
+    suppressed: boolean;
+    // (undocumented)
+    tier: MarkerTier;
+}
+
+// @beta
+export interface ContextVM {
+    // (undocumented)
+    capo: number;
+    instrumentSource: "user" | "track";
+    // (undocumented)
+    keyLabel: string;
+    // (undocumented)
+    tuningLabel: string;
+}
+
+// @public
+export type CountInBars = 0 | 1 | 2;
+
+// @public
+export interface DecodeResult {
+    // (undocumented)
+    state: AppState;
+    // (undocumented)
+    warnings: DecodeWarning[];
+}
+
+// @public
+export interface DecodeWarning {
+    // (undocumented)
+    code: DecodeWarningCode;
+    field?: string;
+}
+
+// @public
+export type DecodeWarningCode = "unknown-version" | "malformed" | "too-long" | "invalid-field";
+
+// @public
+export type DegreeLabel = `${"" | "b" | "bb" | "#" | "##"}${number}`;
+
+// @public
+export type DegreesRelativeTo = "key" | "chord";
+
+// @public
+export type DetectFormatFailure = "unrecognised-format";
+
+// @public
+export type DetectKeyFailure = "no-candidates";
+
+// @public
+export type DetectKeyInput = {
+    kind: "chords";
+    chords: ChordSymbol[];
+} | {
+    kind: "pitch-classes";
+    pitchClasses: PitchClass[];
+    weights?: number[];
+};
+
+// @public
+export interface DrumAudioEvent extends AudioEventBase {
+    // (undocumented)
+    piece: DrumPiece;
+    // (undocumented)
+    voice: "drum";
+}
+
+// @public
+export interface DrumHit {
+    // (undocumented)
+    piece: DrumPiece;
+    // (undocumented)
+    tick: Tick;
+    velocity: number;
+}
+
+// @public
+export type DrumPiece = "kick" | "snare" | "hat";
+
+// @public
+export type DrumStep = 0 | 1 | 2;
+
+// @public
+export type EncodeStateFailure = "too-long";
+
+// @public
+export interface EventFlags {
+    // (undocumented)
+    accent: Accent;
+    // (undocumented)
+    dead: boolean;
+    // (undocumented)
+    ghost: boolean;
+    // (undocumented)
+    harmonic?: Harmonic;
+    // (undocumented)
+    letRing: boolean;
+    // (undocumented)
+    palmMute: boolean;
+    // (undocumented)
+    staccato: boolean;
+}
+
+// @public
+export interface EventGroup {
+    bar: number;
+    events: number[];
+    // (undocumented)
+    tick: Tick;
+}
+
+// @public
+export interface EventSlide {
+    // (undocumented)
+    kind: SlideKind;
+    startTick: Tick;
+    // (undocumented)
+    toFret: FretNumber;
+}
+
+// @public
+export interface EventSource {
+    bar: number;
+    beat: number;
+    voice: number;
+}
+
+// @public
+export interface EventStrum {
+    // (undocumented)
+    dir: StrumDirection;
+    index: number;
+    of: number;
+}
+
+// @public
+export type EventVia = "pick" | "hammer" | "pull" | "slide" | "tap" | "tie";
+
+// @public
+export interface EventVibrato {
+    // (undocumented)
+    depth: VibratoDepth;
+    startTick: Tick;
+}
+
+// @public
+export type ExerciseDirection = "up" | "down" | "up-down";
+
+// @public
+export type ExerciseFailure = "empty-lens" | "unsupported-pattern";
+
+// @public
+export interface ExerciseInput {
+    // (undocumented)
+    accent: AccentRule;
+    bpm: number;
+    // (undocumented)
+    direction: ExerciseDirection;
+    // (undocumented)
+    instrument: Instrument;
+    legato: boolean;
+    // (undocumented)
+    lens: Lens;
+    // (undocumented)
+    pattern: ExercisePattern;
+    // (undocumented)
+    picking: PickingStyle;
+    // (undocumented)
+    rhythm: ExerciseRhythm;
+    timeSig?: TimeSignature;
+}
+
+// @public
+export type ExercisePattern = "straight" | "double-pick" | "groups-of-3" | "groups-of-4" | "groups-of-5" | "groups-of-6" | "thirds" | "fourths" | "diatonic-triads" | "string-skip" | "one-per-string" | "spider";
+
+// @public
+export type ExerciseRhythm = "eighths" | "triplets" | "sixteenths" | "quintuplets" | "sextuplets";
+
+// @public
+export interface ExerciseSettings {
+    // (undocumented)
+    accent: AccentRule;
+    // (undocumented)
+    direction: ExerciseDirection;
+    // (undocumented)
+    legato: boolean;
+    // (undocumented)
+    pattern: ExercisePattern;
+    // (undocumented)
+    picking: PickingStyle;
+    // (undocumented)
+    rhythm: ExerciseRhythm;
+}
+
+// @beta
+export interface ExerciseVM {
+    // (undocumented)
+    bars: number;
+    // (undocumented)
+    bpm: number;
+    // (undocumented)
+    direction: ExerciseDirection;
+    // (undocumented)
+    noteCount: number;
+    // (undocumented)
+    pattern: ExercisePattern;
+    // (undocumented)
+    rhythm: ExerciseRhythm;
+    // (undocumented)
+    title: string;
+}
+
+// @public
+export type ExoticScaleId = "double-harmonic" | "hungarian-minor" | "hirajoshi" | "in-sen" | "bebop-dominant";
+
+// @public
+export interface Fail<Code extends string> {
+    message?: string;
+    // (undocumented)
+    ok: false;
+    reason: Code;
+}
+
+// @public
+export type Feel = "triplet-8th" | "triplet-16th" | "dotted-8th" | "dotted-16th" | "scottish-8th" | "scottish-16th";
+
+// @public
+export type Finger = 0 | 1 | 2 | 3 | 4;
+
+// @public
+export type FingerSource = "file" | "inferred";
+
+// @public
+export interface FrameOptions {
+    // (undocumented)
+    lookahead: Lookahead;
+    loop?: LoopRange;
+}
+
+// @public
+export type FramesFormat = "ascii" | "json";
+
+// @public
+export interface FretboardFrame {
+    active: ActiveMarker[];
+    // (undocumented)
+    bar: {
+        index: number;
+        beat: number;
+        chord?: ChordSymbol;
+    };
+    // (undocumented)
+    camera: FretWindow;
+    context: ContextMarker[];
+    // (undocumented)
+    seconds: Seconds;
+    segment: number;
+    // (undocumented)
+    tick: Tick;
+    // (undocumented)
+    title: string;
+    upcoming: UpcomingMarker[];
+    visiting: ContextMarker[];
+}
+
+// @public
+export interface FretEvent {
+    duration: Tick;
+    // (undocumented)
+    finger?: Finger;
+    fingerConfidence?: number;
+    fingerSource?: FingerSource;
+    // (undocumented)
+    flags: EventFlags;
+    // (undocumented)
+    fret: FretNumber;
+    // (undocumented)
+    id: FretEventId;
+    // (undocumented)
+    midi: MidiNote;
+    pitch?: PitchCurve;
+    // (undocumented)
+    slide?: EventSlide;
+    // (undocumented)
+    src: EventSource;
+    // (undocumented)
+    string: StringNumber;
+    // (undocumented)
+    strum?: EventStrum;
+    tick: Tick;
+    // (undocumented)
+    via: EventVia;
+    // (undocumented)
+    vibrato?: EventVibrato;
+}
+
+// @public
+export type FretEventId = `${number}/${number}`;
+
+// @public
+export type FretNumber = number;
+
+// @public
+export interface Fretted {
+    // (undocumented)
+    fret: FretNumber;
+    // (undocumented)
+    string: StringNumber;
+}
+
+// @public
+export interface FretWindow {
+    // (undocumented)
+    hiFret: FretNumber;
+    // (undocumented)
+    loFret: FretNumber;
+}
+
+// @public
+export type GeneratorKind = "exercise" | "strum" | "backing" | "events";
+
+// @public
+export interface Groove {
+    // (undocumented)
+    hat: DrumStep[];
+    // (undocumented)
+    id: string;
+    kick: DrumStep[];
+    // (undocumented)
+    meter: TimeSignature;
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    slotsPerBeat: 2 | 3 | 4;
+    // (undocumented)
+    snare: DrumStep[];
+    swing: number;
+}
+
+// @public
+export interface GuitarAudioEvent extends AudioEventBase {
+    eventId: FretEventId;
+    // (undocumented)
+    harmonic: boolean;
+    // (undocumented)
+    midi: MidiNote;
+    mute?: "palm" | "dead";
+    pitchAutomation?: PitchAutomation;
+    // (undocumented)
+    string: StringNumber;
+    // (undocumented)
+    voice: "guitar";
+}
+
+// @public
+export type Handedness = "right" | "left";
+
+// @public
+export interface HandPosition {
+    anchorFret: FretNumber;
+    // (undocumented)
+    endTick: Tick;
+    span: number;
+    // (undocumented)
+    startTick: Tick;
+}
+
+// @public
+export interface HandResult {
+    // (undocumented)
+    slots: HandSlot[];
+    // (undocumented)
+    warnings: StrumWarning[];
+}
+
+// @public
+export interface HandSlot {
+    // (undocumented)
+    accent: boolean;
+    bar: number;
+    // (undocumented)
+    contact: boolean;
+    // (undocumented)
+    dir: StrumDirection;
+    index: number;
+    // (undocumented)
+    strike: StrumStrike;
+    // (undocumented)
+    symbol: StrumChar;
+}
+
+// @public
+export interface Harmonic {
+    // (undocumented)
+    kind: HarmonicKind;
+    value: number;
+}
+
+// @public
+export type HarmonicKind = "natural" | "artificial" | "pinch" | "tap";
+
+// @public
+export type HarmonicMajorModeId = "harmonic-major" | "dorian-b5" | "phrygian-b4" | "lydian-b3" | "mixolydian-b2" | "lydian-augmented-sharp-2" | "locrian-bb7";
+
+// @public
+export type HarmonicMinorModeId = "harmonic-minor" | "locrian-natural-6" | "ionian-augmented" | "dorian-sharp-4" | "phrygian-dominant" | "lydian-sharp-2" | "ultralocrian";
+
+// @public
+export interface HarmonisedChord {
+    // (undocumented)
+    chord: ChordSymbol;
+    // (undocumented)
+    degree: ScaleDegreeNumber;
+    // (undocumented)
+    numeral: RomanNumeral;
+}
+
+// @public
+export type HarmonyLevel = "triad" | "seventh" | "ninth" | "eleventh" | "thirteenth";
+
+// @public
+export interface HeatmapCell {
+    // (undocumented)
+    date: IsoDate;
+    // (undocumented)
+    level: HeatmapLevel;
+    // (undocumented)
+    minutes: number;
+}
+
+// @public
+export type HeatmapLevel = 0 | 1 | 2 | 3 | 4;
+
+// @public
+export interface ImportedScore {
+    // (undocumented)
+    report: ImportReport;
+    // (undocumented)
+    score: Score;
+}
+
+// @public
+export type ImporterIssueCode = "bend-units-rescaled" | "whammy-ignored" | "notation-only-track" | "bend-on-open-string" | "percussion-track" | "empty-track";
+
+// @public
+export type ImportFailure = "unrecognised-format" | "unsupported-format" | "corrupt-file" | "file-too-large" | "import-timeout" | "no-tracks";
+
+// @public
+export interface ImportIssue {
+    // (undocumented)
+    code: ImportIssueCode;
+    // (undocumented)
+    message: string;
+    // (undocumented)
+    severity: IssueSeverity;
+    where?: {
+        bar: number;
+    };
+}
+
+// @public
+export type ImportIssueCode = ImporterIssueCode | ValidationCode;
+
+// @public
+export interface ImportOptions {
+    clock?: () => number;
+    filename?: string;
+    maxBytes?: number;
+    timeBudgetMs?: number;
+}
+
+// @public
+export type ImportProfileFailure = "too-large" | "invalid-json" | "wrong-shape" | "unknown-version";
+
+// @public
+export interface ImportReport {
+    // (undocumented)
+    confidence: Confidence;
+    defaultTrackId: string | null;
+    // (undocumented)
+    format: ScoreFormat;
+    // (undocumented)
+    issues: ImportIssue[];
+    // (undocumented)
+    tracks: ImportTrackSummary[];
+}
+
+// @public
+export type ImportResult = Result<ImportedScore, ImportFailure>;
+
+// @public
+export interface ImportTrackSummary {
+    // (undocumented)
+    capo: number;
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    isPercussion: boolean;
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    noteCount: number;
+    // (undocumented)
+    strings: number;
+    tuning: MidiNote[];
+}
+
+// @beta
+export interface ImportVM {
+    // (undocumented)
+    failure: ImportFailure | null;
+    // (undocumented)
+    message: string | null;
+    // (undocumented)
+    report: ImportReport | null;
+    // (undocumented)
+    status: "idle" | "reading" | "done" | "failed";
+    // (undocumented)
+    tracks: {
+        id: string;
+        label: string;
+        isDefault: boolean;
+        selected: boolean;
+    }[];
+}
+
+// @public
+export interface Instrument {
+    capo: number;
+    frets: number;
+    // (undocumented)
+    tuning: MidiNote[];
+}
+
+// @public
+export type InstrumentFailure = "string-count-out-of-range" | "capo-out-of-range" | "fret-count-out-of-range" | "invalid-tuning";
+
+// @public
+export type IsoDate = `${number}-${number}-${number}`;
+
+// @public
+export type IssueSeverity = "info" | "warn" | "error";
+
+// @public
+export interface ItemStats {
+    // (undocumented)
+    attempts: number;
+    bestBpm: number | null;
+    correct: number;
+    laps: number;
+    // (undocumented)
+    lastPlayed: IsoDate | null;
+    loops: LoopRange[];
+}
+
+// @public
+export type ItemStatsMap = {
+    [itemId: string]: ItemStats;
+};
+
+// @public
+export interface Key {
+    // (undocumented)
+    mode: KeyMode;
+    // (undocumented)
+    tonic: NoteName;
+}
+
+// @public
+export interface KeyCandidate {
+    // (undocumented)
+    key: {
+        tonic: NoteName;
+        mode: MajorMinorMode;
+    };
+    score: number;
+}
+
+// @public
+export type KeyMode = SevenNoteScaleId;
+
+// @public
+export type LabelMode = "degree" | "note" | "finger" | "none";
+
+// @public
+export interface LapTrainerConfig {
+    // (undocumented)
+    every: number;
+    // (undocumented)
+    max: number;
+    // (undocumented)
+    start: number;
+    // (undocumented)
+    step: number;
+}
+
+// @public
+export interface Lens extends LensBase {
+    // (undocumented)
+    overlay?: LensBase;
+}
+
+// @public
+export interface LensBase {
+    // (undocumented)
+    chord?: ChordSymbol;
+    // (undocumented)
+    colorBy: ColorBy;
+    // (undocumented)
+    degreesRelativeTo: DegreesRelativeTo;
+    ghosts: boolean;
+    hiddenDegrees?: number[];
+    // (undocumented)
+    key: Key;
+    // (undocumented)
+    labels: LabelMode;
+    // (undocumented)
+    position?: LensPosition;
+    scale?: ScaleId;
+}
+
+// @beta
+export interface LensDetailVM {
+    // (undocumented)
+    characteristic: DegreeLabel[];
+    // (undocumented)
+    degrees: DegreeLabel[];
+    // (undocumented)
+    fitsChords: string[];
+    // (undocumented)
+    mood: string | null;
+    // (undocumented)
+    notes: string[];
+    // (undocumented)
+    title: string;
+}
+
+// @public
+export type LensFailure = "unknown-position" | "unsupported-system";
+
+// @beta
+export interface LensPickerVM {
+    // (undocumented)
+    chordName: string | null;
+    // (undocumented)
+    keyLabel: string;
+    // (undocumented)
+    positionLabel: string | null;
+    // (undocumented)
+    positions: {
+        id: string;
+        label: string;
+    }[];
+    // (undocumented)
+    scale: ScaleId | null;
+    // (undocumented)
+    scales: {
+        id: ScaleId;
+        name: string;
+    }[];
+}
+
+// @public
+export interface LensPosition {
+    // (undocumented)
+    hiFret?: FretNumber;
+    id?: string;
+    loFret?: FretNumber;
+    // (undocumented)
+    system: LensPositionSystem;
+}
+
+// @public
+export type LensPositionSystem = "caged" | "3nps" | "box" | "window";
+
+// @public
+export interface LensSegment {
+    // (undocumented)
+    endTick: Tick;
+    // (undocumented)
+    lens: Lens;
+    pinned: boolean;
+    // (undocumented)
+    startTick: Tick;
+    title: string;
+}
+
+// @public
+export type LensTrack = LensSegment[];
+
+// @public
+export type Letter = "A" | "B" | "C" | "D" | "E" | "F" | "G";
+
+// @beta
+export interface LibraryEntry {
+    // (undocumented)
+    addedOn: IsoDate;
+    // (undocumented)
+    artist?: string;
+    // (undocumented)
+    format: ScoreFormat;
+    // (undocumented)
+    id: string;
+    size: number;
+    // (undocumented)
+    title: string;
+    trackId: string | null;
+}
+
+// @beta
+export interface LibraryItemVM {
+    // (undocumented)
+    artist: string | null;
+    // (undocumented)
+    bestBpm: number | null;
+    // (undocumented)
+    format: ScoreFormat;
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    lastPlayed: IsoDate | null;
+    // (undocumented)
+    title: string;
+}
+
+// @beta
+export interface LibraryVM {
+    // (undocumented)
+    items: LibraryItemVM[];
+}
+
+// @public
+export type Lookahead = "off" | "next" | "bar";
+
+// @public
+export interface LoopRange {
+    // (undocumented)
+    a: Tick;
+    // (undocumented)
+    b: Tick;
+}
+
+// @public
+export type MajorMinorMode = "ionian" | "aeolian";
+
+// @public
+export type MajorModeId = "ionian" | "dorian" | "phrygian" | "lydian" | "mixolydian" | "aeolian" | "locrian";
+
+// @public
+export type MarkerColorKey = `role:${MarkerRole}` | `finger:${Finger}` | `inversion:${TriadInversion}` | `shape:${CagedShape}`;
+
+// @public
+export type MarkerKind = "context" | "visiting" | "active" | "upcoming" | "bend-ghost" | "bend-origin";
+
+// @public
+export type MarkerRole = "root" | "chordTone" | "scaleTone" | "outside";
+
+// @public
+export interface MarkerSettings {
+    // (undocumented)
+    colorBy: ColorBy;
+    // (undocumented)
+    depiction: BendDepiction;
+    // (undocumented)
+    labels: LabelMode;
+}
+
+// @public
+export type MarkerShape = "circle" | "ring" | "diamond" | "cross" | "bracket" | "dot";
+
+// @public
+export type MarkerTier = "current" | "dimmed";
+
+// @public
+export interface MarkerVM {
+    a11yLabel: string;
+    at: Point;
+    // (undocumented)
+    colorKey: MarkerColorKey;
+    displacement: {
+        along: number;
+        across: number;
+    };
+    // (undocumented)
+    eventId?: FretEventId;
+    // (undocumented)
+    fret: FretNumber;
+    key: string;
+    // (undocumented)
+    kind: MarkerKind;
+    label: string | null;
+    progress?: number;
+    rest: Point;
+    // (undocumented)
+    role: MarkerRole;
+    // (undocumented)
+    shape: MarkerShape;
+    // (undocumented)
+    string: StringNumber;
+    tier?: MarkerTier;
+    z: number;
+}
+
+// @public
+export interface MasterBar {
+    key?: Key;
+    // (undocumented)
+    repeat?: RepeatInfo;
+    section?: string;
+    tempoChanges: TempoChange[];
+    // (undocumented)
+    timeSig: TimeSignature;
+    tripletFeel?: Feel;
+}
+
+// @public
+export type MelodicMinorModeId = "melodic-minor" | "dorian-b2" | "lydian-augmented" | "lydian-dominant" | "mixolydian-b6" | "locrian-natural-2" | "altered";
+
+// @public
+export interface MetronomeConfig {
+    beatsPerBar: number;
+    // (undocumented)
+    beatUnit: BeatUnit;
+    bpm: number;
+    // (undocumented)
+    countInBars: number;
+    levels: ClickLevel[];
+    // (undocumented)
+    silentBars?: SilentBars;
+    // (undocumented)
+    subdivision: Subdivision;
+    swing: number;
+    timerSeconds?: number;
+    // (undocumented)
+    trainer?: SpeedTrainer;
+}
+
+// @public
+export type MetronomeInput = Partial<MetronomeConfig>;
+
+// @beta
+export interface MetronomeVM {
+    // (undocumented)
+    beatsPerBar: number;
+    // (undocumented)
+    bpm: number;
+    currentBeat: number | null;
+    // (undocumented)
+    levels: ClickLevel[];
+    silent: boolean;
+    // (undocumented)
+    subdivision: number;
+    // (undocumented)
+    trainer: {
+        target: number;
+        nextChangeBar: number;
+    } | null;
+}
+
+// @public
+export type MidiNote = number;
+
+// @public
+export type MigrateFailure = "unknown-version" | "wrong-shape";
+
+// @public
+export type ModeScaleId = MajorModeId | MelodicMinorModeId | HarmonicMinorModeId | HarmonicMajorModeId;
+
+// @public
+export type NameChordFailure = "too-few-tones" | "no-candidates";
+
+// @public
+export interface NameChordOptions {
+    bass?: PitchClass;
+    key?: Key;
+}
+
+// @public
+export interface NameChordResult {
+    // (undocumented)
+    alternatives: ChordNameCandidate[];
+    // (undocumented)
+    best: ChordNameCandidate;
+}
+
+// @public
+export interface NeckInput {
+    // (undocumented)
+    handedness: Handedness;
+    // (undocumented)
+    instrument: Instrument;
+    // (undocumented)
+    orientation: Orientation;
+    // (undocumented)
+    viewport: FretWindow;
+}
+
+// @public
+export type NeckLookupFailure = "string-out-of-range" | "fret-out-of-range";
+
+// @public
+export interface NeckNote extends Fretted {
+    // (undocumented)
+    midi: MidiNote;
+    // (undocumented)
+    pc: PitchClass;
+}
+
+// @public
+export interface NeckVM {
+    // (undocumented)
+    fretNumbers: {
+        fret: FretNumber;
+        label: string;
+        at: Point;
+    }[];
+    // (undocumented)
+    frets: FretWindow;
+    fretWires: {
+        fret: FretNumber;
+        line: Segment;
+    }[];
+    // (undocumented)
+    handedness: Handedness;
+    // (undocumented)
+    inlays: {
+        fret: FretNumber;
+        double: boolean;
+        at: Point[];
+    }[];
+    nut: {
+        kind: "nut" | "capo";
+        line: Segment;
+    } | null;
+    openColumn: Rect | null;
+    // (undocumented)
+    orientation: Orientation;
+    stringLines: {
+        string: StringNumber;
+        line: Segment;
+    }[];
+    // (undocumented)
+    strings: number;
+}
+
+// @public
+export interface Note {
+    // (undocumented)
+    accent: Accent;
+    // (undocumented)
+    bend?: Bend;
+    // (undocumented)
+    dead: boolean;
+    finger?: Finger;
+    // (undocumented)
+    fret: FretNumber;
+    // (undocumented)
+    ghost: boolean;
+    // (undocumented)
+    harmonic?: Harmonic;
+    // (undocumented)
+    letRing: boolean;
+    link?: "hammer" | "pull" | "slideLegato" | "slideShift";
+    midi: MidiNote;
+    // (undocumented)
+    palmMute: boolean;
+    // (undocumented)
+    slideIn?: "below" | "above";
+    // (undocumented)
+    slideOut?: "up" | "down";
+    // (undocumented)
+    staccato: boolean;
+    // (undocumented)
+    string: StringNumber;
+    // (undocumented)
+    tap: boolean;
+    tieFrom?: NoteRef;
+    // (undocumented)
+    vibrato?: VibratoDepth;
+}
+
+// @public
+export interface NoteName {
+    // (undocumented)
+    accidental: Accidental;
+    // (undocumented)
+    letter: Letter;
+}
+
+// @public
+export type NoteParseFailure = "empty-input" | "unrecognised-note";
+
+// @public
+export interface NoteRef {
+    bar: number;
+    beat: number;
+    // (undocumented)
+    string: StringNumber;
+    voice: number;
+}
+
+// @public
+export interface NowNextVM {
+    barsRemaining: number;
+    // (undocumented)
+    next: ChordCardVM | null;
+    // (undocumented)
+    now: ChordCardVM | null;
+}
+
+// @beta
+export interface NowPlayingVM {
+    // (undocumented)
+    artist: string | null;
+    bar: number;
+    // (undocumented)
+    barCount: number;
+    // (undocumented)
+    formGrid: {
+        columns: number;
+        cells: {
+            bar: number;
+            chordName: string;
+            current: boolean;
+        }[];
+    } | null;
+    // (undocumented)
+    seconds: Seconds;
+    // (undocumented)
+    section: string | null;
+    // (undocumented)
+    title: string;
+}
+
+// @public
+export interface Ok<T> {
+    // (undocumented)
+    ok: true;
+    // (undocumented)
+    value: T;
+}
+
+// @public
+export interface OmittedTone {
+    interval: number;
+    // (undocumented)
+    role: ChordToneRole;
+}
+
+// @public
+export type Orientation = "horizontal" | "vertical";
+
+// @public
+export interface Outline {
+    // (undocumented)
+    cells: Fretted[];
+    // (undocumented)
+    polygons: OutlinePolygon[];
+}
+
+// @public
+export interface OutlinePolygon {
+    // (undocumented)
+    vertices: OutlineVertex[];
+}
+
+// @public
+export interface OutlineVertex {
+    // (undocumented)
+    x: number;
+    // (undocumented)
+    y: number;
+}
+
+// @public
+export type OverlayMembership = "a" | "b" | "both";
+
+// @public
+export type ParentScaleId = "ionian" | "melodic-minor" | "harmonic-minor" | "harmonic-major";
+
+// @public
+export interface ParsedChord extends ChordSymbol {
+    input: string;
+    qualityToken: string;
+}
+
+// @public
+export type PentatonicFamilyScaleId = PentatonicScaleId | "major-blues" | "minor-blues";
+
+// @public
+export type PentatonicScaleId = "major-pentatonic" | "minor-pentatonic";
+
+// @public
+export interface PentatonicWithin {
+    degree: ScaleDegreeNumber;
+    offset: number;
+    // (undocumented)
+    scale: PentatonicScaleId;
+}
+
+// @public
+export type PickingStyle = "alternate" | "economy";
+
+// @public
+export interface PickSequenceOptions {
+    beatStarts?: number[];
+    // (undocumented)
+    picking: PickingStyle;
+    start?: PickStroke;
+}
+
+// @public
+export type PickStroke = "down" | "up";
+
+// @public
+export interface PitchAutomation {
+    points: {
+        time: Seconds;
+        semitones: Semitones;
+    }[];
+    // (undocumented)
+    vibrato?: {
+        depth: Semitones;
+        rate: number;
+        startTime: Seconds;
+    };
+}
+
+// @public
+export type PitchClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+
+// @public
+export interface PitchCurve {
+    // (undocumented)
+    points: {
+        tick: Tick;
+        semitones: Semitones;
+    }[];
+}
+
+// @public
+export interface Point {
+    // (undocumented)
+    x: number;
+    // (undocumented)
+    y: number;
+}
+
+// @public
+export interface Position {
+    // (undocumented)
+    hiFret: FretNumber;
+    id: string;
+    label: string;
+    // (undocumented)
+    loFret: FretNumber;
+    notes: Fretted[];
+    // (undocumented)
+    system: PositionSystem;
+}
+
+// @public
+export type PositionContainingFailure = "no-candidates";
+
+// @public
+export interface PositionContainingOptions {
+    preferId?: string;
+}
+
+// @public
+export interface PositionMatch {
+    covered: number;
+    index: number;
+    // (undocumented)
+    position: Position;
+}
+
+// @public
+export type PositionsFailure = "unsupported-scale";
+
+// @public
+export type PositionSystem = "caged" | "3nps" | "box";
+
+// @beta
+export interface PositionVM {
+    // (undocumented)
+    hiFret: FretNumber;
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    label: string;
+    // (undocumented)
+    loFret: FretNumber;
+    outline: Point[][];
+    // (undocumented)
+    system: PositionSystem;
+}
+
+// @public
+export type Ppq = 960;
+
+// @public
+export interface PracticeDay {
+    byFocus: {
+        [focus: string]: number;
+    };
+    // (undocumented)
+    minutes: number;
+}
+
+// @public
+export interface PracticeLog {
+    // (undocumented)
+    bestStreak: number;
+    // (undocumented)
+    days: {
+        [date: IsoDate]: PracticeDay;
+    };
+    focusMinutes: {
+        [focus: string]: number;
+    };
+    nextNote?: string;
+}
+
+// @beta
+export interface PracticeLogVM {
+    // (undocumented)
+    bestStreak: number;
+    // (undocumented)
+    focus: {
+        focus: string;
+        minutes: number;
+    }[];
+    // (undocumented)
+    heatmap: HeatmapCell[];
+    // (undocumented)
+    nextNote: string | null;
+    // (undocumented)
+    streak: number;
+    // (undocumented)
+    todayMinutes: number;
+}
+
+// @public
+export interface PresetDegree {
+    // (undocumented)
+    accidental?: -1 | 0 | 1;
+    // (undocumented)
+    degree: ScaleDegreeNumber;
+}
+
+// @public
+export type PresetQuality = ChordQualityId | "diatonic";
+
+// @public
+export type Profile = ProfileV1;
+
+// @public
+export type ProfileSchemaVersion = 1;
+
+// @public
+export interface ProfileV1 {
+    // (undocumented)
+    items: ItemStatsMap;
+    // (undocumented)
+    practice: PracticeLog;
+    // (undocumented)
+    savedLenses: SavedLens[];
+    // (undocumented)
+    schemaVersion: 1;
+    // (undocumented)
+    settings: Settings;
+}
+
+// @public
+export interface Progression {
+    // (undocumented)
+    chords: ProgressionChord[];
+    // (undocumented)
+    key?: Key;
+    // (undocumented)
+    meter: TimeSignature;
+}
+
+// @public
+export interface ProgressionChord {
+    beats: number;
+    // (undocumented)
+    chord: ChordSymbol;
+}
+
+// @public
+export interface ProgressionPreset {
+    bars?: number[];
+    // (undocumented)
+    degrees: PresetDegree[];
+    // (undocumented)
+    id: string;
+    minorQualities?: PresetQuality[];
+    // (undocumented)
+    name: string;
+    qualities?: PresetQuality[];
+}
+
+// @beta
+export interface ProgressionVM {
+    // (undocumented)
+    chords: {
+        name: string;
+        numeral: string;
+        beats: number;
+        current: boolean;
+    }[];
+    // (undocumented)
+    keyLabel: string;
+}
+
+// @public
+export interface Rect {
+    // (undocumented)
+    h: number;
+    // (undocumented)
+    w: number;
+    // (undocumented)
+    x: number;
+    // (undocumented)
+    y: number;
+}
+
+// @public
+export type Refret = "same-shape" | "same-position";
+
+// @public
+export interface RepeatInfo {
+    close?: number;
+    endings?: number[];
+    // (undocumented)
+    jump?: RepeatJump;
+    // (undocumented)
+    marker?: RepeatMarker;
+    open?: boolean;
+}
+
+// @public
+export type RepeatJump = "da-capo" | "da-capo-al-fine" | "da-capo-al-coda" | "da-capo-al-double-coda" | "dal-segno" | "dal-segno-al-fine" | "dal-segno-al-coda" | "dal-segno-al-double-coda" | "dal-segno-segno" | "dal-segno-segno-al-fine" | "dal-segno-segno-al-coda" | "dal-segno-segno-al-double-coda" | "to-coda" | "to-double-coda";
+
+// @public
+export type RepeatMarker = "segno" | "segno-segno" | "coda" | "double-coda" | "fine";
+
+// @public
+export type ResolvedLensTrack = ContextMarker[][];
+
+// @public
+export type Result<T, Code extends string> = Ok<T> | Fail<Code>;
+
+// @public
+export interface RibbonBar {
+    // (undocumented)
+    columns: RibbonColumn[];
+    index: number;
+    label: string;
+    // (undocumented)
+    sourceBar: number;
+    // (undocumented)
+    x0: number;
+    // (undocumented)
+    x1: number;
+}
+
+// @public
+export interface RibbonColumn {
+    // (undocumented)
+    frets: RibbonFret[];
+    // (undocumented)
+    tick: Tick;
+    x: number;
+}
+
+// @public
+export interface RibbonFret {
+    // (undocumented)
+    eventId: FretEventId;
+    // (undocumented)
+    string: StringNumber;
+    text: string;
+}
+
+// @public
+export interface RibbonGlyph {
+    // (undocumented)
+    kind: RibbonGlyphKind;
+    string?: StringNumber;
+    text?: string;
+    x: number;
+    // (undocumented)
+    x2?: number;
+}
+
+// @public
+export type RibbonGlyphKind = "bend" | "release" | "vibrato" | "slur" | "slide" | "palm-mute" | "let-ring" | "harmonic" | "dead" | "ghost" | "tap";
+
+// @public
+export interface RibbonWindow {
+    // (undocumented)
+    endTick: Tick;
+    // (undocumented)
+    startTick: Tick;
+    tick: Tick;
+}
+
+// @public
+export interface RomanNumeral {
+    accidental: -1 | 0 | 1;
+    case: "upper" | "lower";
+    // (undocumented)
+    degree: ScaleDegreeNumber;
+    mark: "" | "°" | "+";
+    text: string;
+}
+
+// @public
+export interface SavedLens {
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    lens: Lens;
+    // (undocumented)
+    name: string;
+}
+
+// @public
+export interface ScaleDef {
+    aliases: string[];
+    characteristic?: number[];
+    fitsChords?: ChordQualityId[];
+    // (undocumented)
+    id: ScaleId;
+    intervals: number[];
+    mood?: string;
+    name: string;
+    parent?: ScaleParent;
+}
+
+// @public
+export type ScaleDegreeNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+// @public
+export interface ScaleForChordCandidate {
+    containsChordTones: boolean;
+    parentKey: Key;
+    // (undocumented)
+    root: NoteName;
+    score: number;
+    // (undocumented)
+    source: ChordScaleSource;
+}
+
+// @public
+export type ScaleId = ModeScaleId | PentatonicFamilyScaleId | SymmetricScaleId | ExoticScaleId;
+
+// @public
+export interface ScaleParent {
+    degree: ScaleDegreeNumber;
+    // (undocumented)
+    scale: ParentScaleId;
+}
+
+// @public
+export interface Score {
+    // (undocumented)
+    artist?: string;
+    masterBars: MasterBar[];
+    // (undocumented)
+    source: SourceInfo;
+    // (undocumented)
+    title: string;
+    // (undocumented)
+    tracks: Track[];
+}
+
+// @public
+export interface ScoreEvent extends Omit<Beat, "tick" | "rest"> {
+    tick: Tick;
+}
+
+// @public
+export type ScoreFormat = "gp3" | "gp4" | "gp5" | "gpx" | "gp" | "musicxml" | "alphatex" | "pdf";
+
+// @public
+export type ScoreFromEventsFailure = "events-overlap" | "fret-out-of-range" | "invalid-meta";
+
+// @public
+export interface ScoreFromEventsMeta {
+    bars?: number;
+    bpm: number;
+    // (undocumented)
+    generator: GeneratorKind;
+    // (undocumented)
+    instrument: Instrument;
+    // (undocumented)
+    key?: Key;
+    // (undocumented)
+    timeSig: TimeSignature;
+    // (undocumented)
+    title: string;
+    // (undocumented)
+    trackName?: string;
+}
+
+// @public
+export interface ScoreLocation {
+    bar: number;
+    // (undocumented)
+    beat?: number;
+    // (undocumented)
+    string?: StringNumber;
+    // (undocumented)
+    track: string;
+    // (undocumented)
+    voice?: number;
+}
+
+// @public
+export type Seconds = number;
+
+// @public
+export type SeekTarget = {
+    kind: "tick";
+    tick: Tick;
+} | {
+    kind: "bar";
+    bar: number;
+} | {
+    kind: "group";
+    group: number;
+};
+
+// @public
+export interface Segment {
+    // (undocumented)
+    from: Point;
+    // (undocumented)
+    to: Point;
+}
+
+// @public
+export type Semitones = number;
+
+// @public
+export interface Settings {
+    // (undocumented)
+    camera: CameraPolicy;
+    // (undocumented)
+    capo: number;
+    // (undocumented)
+    colorBy: ColorBy;
+    // (undocumented)
+    countIn: CountInBars;
+    // (undocumented)
+    depiction: BendDepiction;
+    // (undocumented)
+    handedness: Handedness;
+    // (undocumented)
+    labels: LabelMode;
+    latencyMs: number;
+    // (undocumented)
+    lookahead: Lookahead;
+    // (undocumented)
+    orientation: Orientation;
+    tuning: MidiNote[];
+}
+
+// @public
+export type SevenNoteScaleId = ModeScaleId | "double-harmonic" | "hungarian-minor";
+
+// @public
+export interface SilentBars {
+    // (undocumented)
+    mute: number;
+    // (undocumented)
+    play: number;
+}
+
+// @public
+export type SliceFailure = "bar-out-of-range";
+
+// @public
+export type SlideKind = "legato" | "shift" | "in" | "out";
+
+// @public
+export type SlotMute = "none" | "chuck" | "palm";
+
+// @public
+export type SourceInfo = {
+    kind: "file";
+    format: ScoreFormat;
+    filename?: string;
+} | {
+    kind: "generated";
+    generator: GeneratorKind;
+};
+
+// @public
+export interface SpeedTrainer {
+    // (undocumented)
+    everyBars: number;
+    // (undocumented)
+    step: number;
+    // (undocumented)
+    target: number;
+}
+
+// @public
+export type StringNumber = number;
+
+// @public
+export type StringSet = [StringNumber, StringNumber, StringNumber];
+
+// @public
+export interface StringVM {
+    deflection?: Point;
+    // (undocumented)
+    line: Segment;
+    // (undocumented)
+    string: StringNumber;
+}
+
+// @public
+export type StrumChar = "D" | "U" | "d" | "u" | "x" | "p" | "b" | "s" | ".";
+
+// @public
+export type StrumDirection = "down" | "up";
+
+// @public
+export interface StrumGridVM {
+    current: number | null;
+    // (undocumented)
+    slots: StrumSlotVM[];
+    // (undocumented)
+    slotsPerBeat: 2 | 3 | 4;
+}
+
+// @public
+export type StrumParseFailure = "empty-pattern" | "unknown-symbol" | "wrong-slot-count";
+
+// @public
+export interface StrumPattern {
+    accents?: number[];
+    bars: string[];
+    // (undocumented)
+    meter: TimeSignature;
+    // (undocumented)
+    slotsPerBeat: 2 | 3 | 4;
+    swing: number;
+    // (undocumented)
+    tripletHand: TripletHand;
+}
+
+// @public
+export type StrumScoreFailure = "empty-voicing" | "invalid-pattern";
+
+// @public
+export interface StrumScoreOptions {
+    bars: number;
+    bpm: number;
+    // (undocumented)
+    chord?: ChordSymbol;
+    // (undocumented)
+    instrument: Instrument;
+}
+
+// @public
+export interface StrumSlotVM {
+    // (undocumented)
+    accent: boolean;
+    contact: boolean;
+    countLabel: string;
+    // (undocumented)
+    dir: StrumDirection;
+    // (undocumented)
+    index: number;
+    // (undocumented)
+    mute: SlotMute;
+    // (undocumented)
+    strike: StrumStrike;
+}
+
+// @public
+export type StrumStrike = "full" | "light" | "chuck" | "palm" | "bass" | "staccato" | "none";
+
+// @public
+export interface StrumWarning {
+    // (undocumented)
+    code: "direction-contradicts-pendulum";
+    // (undocumented)
+    message: string;
+    slot: number;
+}
+
+// @public
+export type Subdivision = 1 | 2 | 3 | 4 | 5 | 6 | 8;
+
+// @public
+export type SymmetricScaleId = "whole-tone" | "diminished-half-whole" | "diminished-whole-half" | "augmented";
+
+// @public
+export interface TabRibbonVM {
+    // (undocumented)
+    bars: RibbonBar[];
+    // (undocumented)
+    glyphs: RibbonGlyph[];
+    lines: number;
+    // (undocumented)
+    loop: {
+        x1: number;
+        x2: number;
+    } | null;
+    playheadX: number;
+}
+
+// @public
+export type TapTempoFailure = "not-enough-taps";
+
+// @public
+export interface TempoChange {
+    bpm: number;
+    tick: Tick;
+}
+
+// @public
+export interface TempoMap {
+    // (undocumented)
+    points: TempoPoint[];
+}
+
+// @public
+export interface TempoPoint {
+    bpm: number;
+    seconds: Seconds;
+    tick: Tick;
+}
+
+// @public
+export type Tick = number;
+
+// @public
+export interface Timeline {
+    // (undocumented)
+    bars: BarSpan[];
+    // (undocumented)
+    chords: ChordSpan[];
+    // (undocumented)
+    confidence: Confidence;
+    endTick: Tick;
+    events: FretEvent[];
+    // (undocumented)
+    groups: EventGroup[];
+    hands: HandPosition[];
+    // (undocumented)
+    instrument: Instrument;
+    key?: Key;
+    // (undocumented)
+    ppq: Ppq;
+    // (undocumented)
+    tempo: TempoMap;
+    trackId: string;
+}
+
+// @public
+export interface TimeRange {
+    // (undocumented)
+    t0: Seconds;
+    // (undocumented)
+    t1: Seconds;
+}
+
+// @public
+export type TimeSignature = [beats: number, unit: number];
+
+// @public
+export type ToneRole = ChordToneRole | "doubling";
+
+// @public
+export interface Track {
+    bars: Bar[];
+    id: string;
+    // (undocumented)
+    instrument: Instrument;
+    // (undocumented)
+    isPercussion: boolean;
+    // (undocumented)
+    name: string;
+}
+
+// @public
+export type TransportAction = {
+    type: "play";
+    audioTime: Seconds;
+} | {
+    type: "pause";
+    audioTime: Seconds;
+} | {
+    type: "seek";
+    target: SeekTarget;
+    audioTime: Seconds;
+} | {
+    type: "step";
+    direction: "forward" | "back";
+    audioTime: Seconds;
+} | {
+    type: "setSpeed";
+    speed: number;
+    audioTime: Seconds;
+} | {
+    type: "setLoop";
+    loop: LoopRange | null;
+    audioTime: Seconds;
+} | {
+    type: "tick";
+    audioTime: Seconds;
+};
+
+// @public
+export type TransportControl = "play" | "pause" | "step-forward" | "step-back" | "loop" | "speed" | "count-in" | "clock-metric" | "clock-step";
+
+// @public
+export interface TransportOptions {
+    // (undocumented)
+    countIn?: CountInBars;
+    mode?: ClockMode;
+    // (undocumented)
+    speed?: number;
+}
+
+// @public
+export interface TransportPosition {
+    bar: number;
+    beat: number;
+    // (undocumented)
+    inCountIn: boolean;
+    tick: Tick;
+}
+
+// @public
+export interface TransportState {
+    anchor: {
+        audioTime: Seconds;
+        tick: Tick;
+    };
+    // (undocumented)
+    countIn: CountInBars;
+    group: number;
+    // (undocumented)
+    loop?: LoopRange;
+    // (undocumented)
+    mode: ClockMode;
+    // (undocumented)
+    playing: boolean;
+    speed: number;
+    tick: Tick;
+    // (undocumented)
+    timing: TransportTiming;
+}
+
+// @public
+export interface TransportTiming {
+    barStarts: Tick[];
+    // (undocumented)
+    endTick: Tick;
+    groupTicks: Tick[];
+    // (undocumented)
+    tempo: TempoMap;
+}
+
+// @public
+export interface TransportVM {
+    bar: number;
+    // (undocumented)
+    barCount: number;
+    // (undocumented)
+    clockMode: ClockMode;
+    // (undocumented)
+    countIn: CountInBars;
+    // (undocumented)
+    enabled: Record<TransportControl, boolean>;
+    loop: {
+        fromBar: number;
+        toBar: number;
+    } | null;
+    // (undocumented)
+    playing: boolean;
+    // (undocumented)
+    speed: number;
+    tempo: number;
+}
+
+// @public
+export type TransposeFailure = "fret-out-of-range" | "no-string-assignment";
+
+// @public
+export interface TransposeOptions {
+    // (undocumented)
+    refret: Refret;
+}
+
+// @public
+export type TriadFailure = "no-candidates" | "unsupported-quality";
+
+// @public
+export type TriadInversion = 0 | 1 | 2;
+
+// @public
+export interface TriadNote extends Fretted {
+    // (undocumented)
+    midi: MidiNote;
+    // (undocumented)
+    role: ChordToneRole;
+}
+
+// @public
+export interface TriadPathOptions {
+    maxFret?: FretNumber;
+    start?: TriadVoicing;
+    stringSets?: StringSet[];
+}
+
+// @public
+export type TriadQualityId = Extract<ChordQualityId, "maj" | "m" | "dim" | "aug" | "sus2" | "sus4">;
+
+// @public
+export interface TriadVoicing {
+    // (undocumented)
+    inversion: TriadInversion;
+    notes: [TriadNote, TriadNote, TriadNote];
+    // (undocumented)
+    quality: TriadQualityId;
+    // (undocumented)
+    root: NoteName;
+    // (undocumented)
+    stringSet: StringSet;
+}
+
+// @public
+export type TripletHand = "alternate" | "reset";
+
+// @public
+export type TuningId = "standard" | "half-step-down" | "whole-step-down" | "drop-d" | "drop-c" | "dadgad" | "open-g" | "open-d" | "open-e" | "open-a" | "open-c" | "seven-string-standard" | "eight-string-standard" | "bass-four-standard" | "bass-five-standard";
+
+// @public
+export interface TuningPreset {
+    // (undocumented)
+    id: TuningId;
+    // (undocumented)
+    name: string;
+    tuning: MidiNote[];
+}
+
+// @public
+export interface UnrolledBar {
+    // (undocumented)
+    endTick: Tick;
+    index: number;
+    pass: number;
+    sourceBar: number;
+    startTick: Tick;
+}
+
+// @public
+export type UnrollFailure = "invalid-repeat-structure" | "unroll-too-long";
+
+// @public
+export interface UnrollResult {
+    // (undocumented)
+    bars: UnrolledBar[];
+    endTick: Tick;
+    sourceToUnrolled: number[][];
+}
+
+// @public
+export interface UpcomingMarker {
+    // (undocumented)
+    eventId: FretEventId;
+    // (undocumented)
+    finger?: Finger;
+    // (undocumented)
+    fret: FretNumber;
+    // (undocumented)
+    labels: {
+        degree: DegreeLabel;
+        note: string;
+    };
+    leadTicks: Tick;
+    next: boolean;
+    // (undocumented)
+    string: StringNumber;
+}
+
+// @public
+export type UrlCodecVersion = "v1";
+
+// @public
+export type ValidationCode = "pitch-mismatch" | "overlapping-notes" | "bar-underfilled" | "bar-overfilled" | "tie-mismatch" | "string-out-of-range" | "fret-out-of-range";
+
+// @public
+export interface ValidationIssue {
+    // (undocumented)
+    code: ValidationCode;
+    // (undocumented)
+    message: string;
+    // (undocumented)
+    severity: IssueSeverity;
+    // (undocumented)
+    where: ScoreLocation;
+}
+
+// @public
+export type VibratoDepth = "slight" | "wide";
+
+// @public
+export interface Viewport extends FretWindow {
+    // (undocumented)
+    sinceTick: Tick;
+}
+
+// @public
+export type VoiceLeadingFailure = "no-candidates" | "invalid-lock" | "length-mismatch";
+
+// @public
+export interface VoiceLeadingOptions {
+    // (undocumented)
+    locks?: VoicingLock[];
+    loop?: boolean;
+    // (undocumented)
+    overrides?: VoicingOverride[];
+}
+
+// @public
+export interface VoiceLeadingResult {
+    cost: number;
+    moves: number[];
+    picks: number[];
+    voicings: Voicing[];
+}
+
+// @public
+export interface Voicing {
+    // (undocumented)
+    barres: Barre[];
+    baseFret: FretNumber;
+    difficulty: number;
+    fingers: (Finger | null)[];
+    frets: (FretNumber | null)[];
+    omitted: number[];
+    // (undocumented)
+    source: VoicingSource;
+    toneRoles: (ToneRole | null)[];
+}
+
+// @public
+export interface VoicingDescription {
+    // (undocumented)
+    omitted: OmittedTone[];
+    roles: (ToneRole | null)[];
+}
+
+// @public
+export type VoicingFailure = "too-many-tones" | "no-candidates";
+
+// @public
+export interface VoicingLock {
+    candidate: number;
+    chord: number;
+}
+
+// @public
+export interface VoicingOptions {
+    budgetMs?: number;
+    clock?: () => number;
+    fretRange?: {
+        loFret: FretNumber;
+        hiFret: FretNumber;
+    };
+    maxCandidates?: number;
+    maxResults?: number;
+    sources?: VoicingSource[];
+}
+
+// @public
+export interface VoicingOverride {
+    // (undocumented)
+    chord: number;
+    // (undocumented)
+    voicing: Voicing;
+}
+
+// @public
+export type VoicingSource = "authored" | "caged" | "generated";
 
 ```
