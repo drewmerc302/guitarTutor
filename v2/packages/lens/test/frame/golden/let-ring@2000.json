@@ -1,6 +1,6 @@
 {
   "tick": 2000,
-  "seconds": 1.0416666666666667,
+  "seconds": 1.041667,
   "segment": 0,
   "title": "B minor pentatonic, box 1 (E shape)",
   "context": [
@@ -147,7 +147,7 @@
       "fret": 7,
       "finger": 1,
       "via": "pick",
-      "progress": 0.5208333333333334,
+      "progress": 0.520833,
       "pitchOffset": 0,
       "labels": {
         "degree": "1",
@@ -169,7 +169,7 @@
       "fret": 9,
       "finger": 3,
       "via": "pick",
-      "progress": 0.5277777777777778,
+      "progress": 0.527778,
       "pitchOffset": 0,
       "labels": {
         "degree": "1",
@@ -191,7 +191,7 @@
       "fret": 7,
       "finger": 1,
       "via": "pick",
-      "progress": 0.5416666666666666,
+      "progress": 0.541667,
       "pitchOffset": 0,
       "labels": {
         "degree": "b3",
@@ -213,7 +213,7 @@
       "fret": 7,
       "finger": 1,
       "via": "pick",
-      "progress": 0.5833333333333334,
+      "progress": 0.583333,
       "pitchOffset": 0,
       "labels": {
         "degree": "5",
@@ -235,7 +235,7 @@
       "fret": 7,
       "finger": 1,
       "via": "pick",
-      "progress": 0.041666666666666664,
+      "progress": 0.041667,
       "pitchOffset": 0,
       "labels": {
         "degree": "1",

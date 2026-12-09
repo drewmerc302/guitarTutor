@@ -272,68 +272,7 @@
     }
   ],
   "suppressed": [],
-  "visiting": [
-    {
-      "string": 4,
-      "fret": 14,
-      "role": "scaleTone",
-      "tier": "current",
-      "labels": {
-        "degree": "4",
-        "note": "E"
-      }
-    },
-    {
-      "string": 3,
-      "fret": 14,
-      "role": "scaleTone",
-      "tier": "current",
-      "labels": {
-        "degree": "b7",
-        "note": "A"
-      }
-    },
-    {
-      "string": 2,
-      "fret": 12,
-      "role": "root",
-      "tier": "current",
-      "labels": {
-        "degree": "1",
-        "note": "B"
-      }
-    },
-    {
-      "string": 2,
-      "fret": 15,
-      "role": "scaleTone",
-      "tier": "current",
-      "labels": {
-        "degree": "b3",
-        "note": "D"
-      }
-    },
-    {
-      "string": 1,
-      "fret": 12,
-      "role": "scaleTone",
-      "tier": "current",
-      "labels": {
-        "degree": "4",
-        "note": "E"
-      }
-    },
-    {
-      "string": 1,
-      "fret": 14,
-      "role": "scaleTone",
-      "tier": "current",
-      "labels": {
-        "degree": "5",
-        "note": "F#"
-      }
-    }
-  ],
+  "visiting": [],
   "active": [
     {
       "eventId": "30720/2",

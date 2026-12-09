@@ -277,38 +277,7 @@
       "fret": 14
     }
   ],
-  "visiting": [
-    {
-      "string": 5,
-      "fret": 9,
-      "role": "scaleTone",
-      "tier": "current",
-      "labels": {
-        "degree": "5",
-        "note": "F#"
-      }
-    },
-    {
-      "string": 4,
-      "fret": 7,
-      "role": "scaleTone",
-      "tier": "current",
-      "labels": {
-        "degree": "b7",
-        "note": "A"
-      }
-    },
-    {
-      "string": 4,
-      "fret": 9,
-      "role": "root",
-      "tier": "current",
-      "labels": {
-        "degree": "1",
-        "note": "B"
-      }
-    }
-  ],
+  "visiting": [],
   "active": [
     {
       "eventId": "15360/3",

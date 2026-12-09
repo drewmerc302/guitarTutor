@@ -12,7 +12,7 @@ import type {
   UpcomingMarker,
 } from "@gt/contracts";
 import { clone, deepFreeze } from "../resolve/shared.js";
-import { activeMarker, targetOf } from "./active.js";
+import { activeMarker, quantise, targetOf } from "./active.js";
 import { cameraAt } from "./camera.js";
 import { LAST_STRING_BENDING_DOWN, SUPPRESS_MIN_BEND } from "./constants.js";
 import { fallbackLabeller, type Labeller, labellerFor } from "./labels.js";
@@ -75,7 +75,7 @@ function activeAt(ix: TimelineIndex, tick: Tick): number[] {
 const byPosition = (a: Fretted, b: Fretted): number => b.string - a.string || a.fret - b.fret;
 
 /**
- * Notes outside the segment's pattern that sound within one bar either side
+ * Notes outside the segment's pattern and its dimmed markers that sound within one bar either side
  * of `tick` (02 section 5.2: from one bar before first use to one bar after
  * last use), one marker per position, dead notes excluded.
  */
@@ -83,7 +83,7 @@ function visitingAt(
   ix: TimelineIndex,
   tick: Tick,
   bar: number,
-  pattern: ReadonlySet<number>,
+  shown: (key: number) => boolean,
   labels: Labeller,
 ): ContextMarker[] {
   const lo = tick - bar;
@@ -94,7 +94,7 @@ function visitingAt(
     if (e.tick + ix.maxDuration < lo) break;
     if (e.tick + e.duration < lo || e.flags.dead) continue;
     const key = cell(e.string, e.fret);
-    if (pattern.has(key) || seen.has(key)) continue;
+    if (shown(key) || seen.has(key)) continue;
     seen.add(key);
     const chordDegree = labels.chordDegree(e.midi);
     out.push({
@@ -252,7 +252,8 @@ function barAt(timeline: Timeline, ix: TimelineIndex, tick: Tick): FretboardFram
  * - `camera`: the follow camera's window as playback from 0 sees it (see
  *   `viewportFor`); a renderer with another policy uses `viewportFor`.
  *
- * Pure and total for any finite tick; the frame and everything it holds are
+ * A non-finite `tick` (NaN, +Infinity, -Infinity) is treated as tick 0, so
+ * no field of the frame is ever NaN or infinite. Pure and total for any tick; the frame and everything it holds are
  * frozen (`context` is passed through as given: `resolveLens` output is
  * already frozen); inputs are never mutated. Timelines are treated as
  * immutable: per-timeline indexes are cached by identity.
@@ -262,9 +263,10 @@ export function frameAt(
   timeline: Timeline,
   lensTrack: LensTrack,
   resolved: ResolvedLensTrack,
-  tick: Tick,
+  rawTick: Tick,
   opts: FrameOptions,
 ): FretboardFrame {
+  const tick = Number.isFinite(rawTick) ? rawTick : 0;
   const ix = indexOf(timeline);
   const segment = segmentAt(lensTrack, tick);
   const seg = lensTrack[segment];
@@ -278,11 +280,12 @@ export function frameAt(
   }
 
   const pattern = keysOf(context);
-  const visiting = seg === undefined ? NO_MARKERS : visitingAt(ix, tick, barLengthAt(timeline, ix, tick), pattern, labels);
+  const dimmedKeys = dimmed.length > 0 && previous !== undefined ? keysOf(previous) : undefined;
+  const shown = (key: number): boolean => pattern.has(key) || dimmedKeys?.has(key) === true;
+  const visiting = seg === undefined ? NO_MARKERS : visitingAt(ix, tick, barLengthAt(timeline, ix, tick), shown, labels);
   const ids = activeAt(ix, tick);
   const frets = timeline.instrument.frets;
   const active: ActiveMarker[] = ids.map((i) => activeMarker(i, tick, ids, ix, frets, labels));
-  const dimmedKeys = dimmed.length > 0 && previous !== undefined ? keysOf(previous) : undefined;
   const visitingKeys = visiting.length > 0 ? keysOf(visiting) : undefined;
   const drawn = (key: number): boolean =>
     pattern.has(key) || dimmedKeys?.has(key) === true || visitingKeys?.has(key) === true;
@@ -290,7 +293,7 @@ export function frameAt(
 
   return Object.freeze({
     tick,
-    seconds: ix.seconds(tick),
+    seconds: quantise(ix.seconds(tick)),
     segment,
     title: seg?.title ?? "",
     context,

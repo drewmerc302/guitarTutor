@@ -1,6 +1,6 @@
 {
   "tick": 23680,
-  "seconds": 12.333333333333334,
+  "seconds": 12.333333,
   "segment": 1,
   "title": "B minor pentatonic, box 3 (C shape)",
   "context": [
@@ -152,7 +152,7 @@
       "fret": 14,
       "finger": 3,
       "via": "pick",
-      "progress": 0.3333333333333333,
+      "progress": 0.333333,
       "pitchOffset": 2,
       "bend": {
         "phase": "held",
