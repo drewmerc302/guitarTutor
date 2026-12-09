@@ -268,7 +268,10 @@ describe("transport: TR-5 step", () => {
     const played = transport(s, { type: "play", audioTime: 0 });
     expect(positionAt(played, 100).tick).toBe(0);
     const stepped = transport(played, { type: "step", direction: "forward", audioTime: 5 });
-    expect(positionAt(stepped, 100).tick).toBe(tl.groups[1]?.tick);
+    expect(stepped.tick).toBe(tl.groups[1]?.tick);
+    // J29: the arrived group's motion plays out, then holds just before the next group
+    expect(positionAt(stepped, 5).tick).toBe(tl.groups[1]?.tick);
+    expect(positionAt(stepped, 100).tick).toBe((tl.groups[2]?.tick as number) - 1);
   });
 
   test("TR-5 stepping while playing in metric mode re-anchors and keeps playing", () => {
@@ -549,5 +552,59 @@ describe("transport: WP-22 gate fixes", () => {
       { type: "play", audioTime: 1 },
     );
     expect(beforeA.tick).toBe(960);
+  });
+});
+
+describe("transport: WP-22 step-mode motion at nominal tempo (J29)", () => {
+  const tl = quarterTimeline(60);
+  const ticks = tl.groups.map((g) => g.tick);
+
+  test("a step plays the group's motion at nominal tempo, then holds just before the next group", () => {
+    const s = transport(initialTransport(tl, { mode: "step" }), { type: "step", direction: "forward", audioTime: 10 });
+    const g = s.tick;
+    expect(g).toBe(ticks[1]);
+    expect(ticks[2]).toBe(g + 960);
+    expect(positionAt(s, 10).tick).toBe(g);
+    expect(positionAt(s, 10.25).tick).toBe(g + 240);
+    expect(positionAt(s, 15).tick).toBe(g + 959);
+    expect(s.tick).toBe(g);
+    expect(s.playing).toBe(false);
+  });
+
+  test("a seek lands on a group and plays its motion the same way", () => {
+    const s = transport(initialTransport(tl, { mode: "step" }), {
+      type: "seek",
+      target: { kind: "group", group: 1 },
+      audioTime: 2,
+    });
+    expect(positionAt(s, 2.5).tick).toBe((ticks[1] as number) + 480);
+  });
+
+  test("the last group clamps at endTick - 1", () => {
+    const s = transport(initialTransport(tl, { mode: "step" }), {
+      type: "seek",
+      target: { kind: "group", group: ticks.length - 1 },
+      audioTime: 0,
+    });
+    expect(positionAt(s, 1000).tick).toBe(s.timing.endTick - 1);
+  });
+
+  test("the speed setting does not affect step-mode motion", () => {
+    const slow = run(
+      initialTransport(tl, { mode: "step" }),
+      { type: "setSpeed", speed: 0.25, audioTime: 0 },
+      { type: "step", direction: "forward", audioTime: 10 },
+    );
+    expect(positionAt(slow, 10.25).tick).toBe(slow.tick + 240);
+  });
+
+  test("stepping back after motion goes to the previous group, not the current one", () => {
+    const s = run(
+      initialTransport(tl, { mode: "step" }),
+      { type: "step", direction: "forward", audioTime: 0 },
+      { type: "step", direction: "forward", audioTime: 1 },
+      { type: "step", direction: "back", audioTime: 5 },
+    );
+    expect(s.tick).toBe(ticks[1]);
   });
 });
