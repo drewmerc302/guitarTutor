@@ -20,6 +20,8 @@ function shape(e: AudioEvent): string {
       return `click ${e.level}`;
     case "drum":
       return `drum ${e.piece}`;
+    case "comping":
+      return `comping ${e.strumIndex} ${e.midi}`;
   }
 }
 

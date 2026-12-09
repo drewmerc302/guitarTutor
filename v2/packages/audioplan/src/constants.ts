@@ -39,6 +39,9 @@ export const CLICK_SECONDS = 0.03;
 /** How long a drum hit is scheduled for, in playback seconds (a hit has no musical length). */
 export const DRUM_SECONDS = 0.1;
 
+/** Playback seconds between the starts of successive notes of one comping strum at speed 1 (divided by speed like every musical time). */
+export const COMPING_SPREAD_SECONDS = 0.012;
+
 /** Click velocity by audible level. */
 export const CLICK_VELOCITY = Object.freeze({ accent: 1, normal: 0.75, soft: 0.45 });
 
