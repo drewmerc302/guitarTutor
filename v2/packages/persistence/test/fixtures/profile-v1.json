@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "lookahead": "next",
+    "camera": "follow",
+    "depiction": "across",
+    "labels": "degree",
+    "colorBy": "role",
+    "orientation": "horizontal",
+    "handedness": "right",
+    "latencyMs": 40,
+    "countIn": 1,
+    "tuning": [64, 59, 55, 50, 45, 40],
+    "capo": 2
+  },
+  "practice": {
+    "days": {
+      "2026-12-07": { "minutes": 25, "byFocus": { "pentatonic-box-1": 15, "spider": 10 } },
+      "2026-12-08": { "minutes": 30, "byFocus": { "pentatonic-box-1": 30 } }
+    },
+    "focusMinutes": { "pentatonic-box-1": 45, "spider": 10 },
+    "nextNote": "Slow the spider down to 80 bpm.",
+    "bestStreak": 2
+  },
+  "items": {
+    "spider": {
+      "bestBpm": 90,
+      "lastPlayed": "2026-12-07",
+      "laps": 12,
+      "attempts": 8,
+      "correct": 5,
+      "loops": [{ "a": 0, "b": 1920 }]
+    },
+    "new-item": { "bestBpm": null, "lastPlayed": null, "laps": 0, "attempts": 0, "correct": 0, "loops": [] }
+  },
+  "savedLenses": [
+    {
+      "id": "lens-1",
+      "name": "B minor pentatonic, box 1",
+      "lens": {
+        "key": { "tonic": { "letter": "B", "accidental": 0 }, "mode": "aeolian" },
+        "scale": "minor-pentatonic",
+        "position": { "system": "box", "id": "box-1" },
+        "degreesRelativeTo": "key",
+        "labels": "degree",
+        "colorBy": "role",
+        "ghosts": true
+      }
+    }
+  ]
+}
