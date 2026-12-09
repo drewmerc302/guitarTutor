@@ -91,10 +91,27 @@ export interface DrumAudioEvent extends AudioEventBase {
 }
 
 /**
+ * One note of a backing comping strum (a `CompingStrum` expanded per pitch).
+ * Notes of one strum are staggered in strum order by the audio planner.
+ * @public
+ */
+export interface CompingAudioEvent extends AudioEventBase {
+  voice: "comping";
+  midi: MidiNote;
+  /** Position in strum order, 0 first. */
+  strumIndex: number;
+}
+
+/**
  * One scheduled sound.
  * @public
  */
-export type AudioEvent = GuitarAudioEvent | BassAudioEvent | ClickAudioEvent | DrumAudioEvent;
+export type AudioEvent =
+  | GuitarAudioEvent
+  | BassAudioEvent
+  | ClickAudioEvent
+  | DrumAudioEvent
+  | CompingAudioEvent;
 
 /**
  * A half-open time window `[t0, t1)` on the playback clock. Consecutive
