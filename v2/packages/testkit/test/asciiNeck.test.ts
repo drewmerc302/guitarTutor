@@ -1,10 +1,10 @@
-import type { ActiveMarker, ContextMarker, FretboardFrame, Instrument } from "@gt/contracts";
+import type { ActiveMarker, ContextMarker, DegreeLabel, FretboardFrame, Instrument } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
 import { asciiNeck } from "../src/index";
 
 const instrument: Instrument = { tuning: [64, 59, 55, 50, 45, 40], capo: 0, frets: 24 };
 
-const ctx = (string: number, fret: number, degree: string, suppressed = false): ContextMarker => ({
+const ctx = (string: number, fret: number, degree: DegreeLabel, suppressed = false): ContextMarker => ({
   string,
   fret,
   role: "scaleTone",
