@@ -4,6 +4,44 @@
 
 ```ts
 
+// Warning: (ae-forgotten-export) The symbol "ProfileSchemaVersion" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const CURRENT_SCHEMA_VERSION: ProfileSchemaVersion;
+
+// Warning: (ae-forgotten-export) The symbol "AppState" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "DecodeResult" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function decodeState(text: string, defaults: AppState): DecodeResult;
+
+// Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "EncodeStateFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function encodeState(state: AppState): Result<string, EncodeStateFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "Profile" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function exportProfile(doc: Profile): string;
+
+// Warning: (ae-forgotten-export) The symbol "ImportProfileFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function importProfile(json: string): Result<Profile, ImportProfileFailure>;
+
+// @public
+export const MAX_PROFILE_CHARS = 5000000;
+
+// @public
+export const MAX_URL_CHARS = 2000;
+
+// Warning: (ae-forgotten-export) The symbol "MigrateFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function migrate(doc: unknown): Result<Profile, MigrateFailure>;
+
 // (No @packageDocumentation comment for this package)
 
 ```

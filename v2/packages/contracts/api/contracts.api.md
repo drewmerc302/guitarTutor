@@ -115,7 +115,7 @@ export interface Attempt {
 }
 
 // @public
-export type AudioEvent = GuitarAudioEvent | BassAudioEvent | ClickAudioEvent | DrumAudioEvent;
+export type AudioEvent = GuitarAudioEvent | BassAudioEvent | ClickAudioEvent | DrumAudioEvent | CompingAudioEvent;
 
 // @public
 export interface AudioEventBase {
@@ -491,6 +491,15 @@ export interface CompileOptions {
 }
 
 // @public
+export interface CompingAudioEvent extends AudioEventBase {
+    // (undocumented)
+    midi: MidiNote;
+    strumIndex: number;
+    // (undocumented)
+    voice: "comping";
+}
+
+// @public
 export interface CompingStrum {
     // (undocumented)
     dir: StrumDirection;
@@ -615,7 +624,7 @@ export type DrumPiece = "kick" | "snare" | "hat";
 export type DrumStep = 0 | 1 | 2;
 
 // @public
-export type EncodeStateFailure = "too-long";
+export type EncodeStateFailure = "too-long" | "not-representable";
 
 // @public
 export interface EventFlags {
@@ -785,7 +794,6 @@ export interface FretboardFrame {
         beat: number;
         chord?: ChordSymbol;
     };
-    // (undocumented)
     camera: FretWindow;
     context: ContextMarker[];
     dimmed: ContextMarker[];
@@ -978,10 +986,10 @@ export interface ImportedScore {
 }
 
 // @public
-export type ImporterIssueCode = "bend-units-rescaled" | "whammy-ignored" | "notation-only-track" | "bend-on-open-string" | "percussion-track" | "empty-track";
+export type ImporterIssueCode = "bend-units-rescaled" | "whammy-ignored" | "notation-only-track" | "bend-on-open-string" | "percussion-track" | "empty-track" | "chord-unparsed";
 
 // @public
-export type ImportFailure = "unrecognised-format" | "unsupported-format" | "corrupt-file" | "file-too-large" | "import-timeout" | "no-tracks";
+export type ImportFailure = "unrecognised-format" | "unsupported-format" | "corrupt-file" | "file-too-large" | "import-timeout" | "no-tracks" | "too-complex";
 
 // @public
 export interface ImportIssue {
@@ -1205,6 +1213,7 @@ export interface LensPosition {
     hiFret?: FretNumber;
     id?: string;
     loFret?: FretNumber;
+    octave?: number;
     // (undocumented)
     system: LensPositionSystem;
 }
@@ -1704,6 +1713,7 @@ export interface Position {
     // (undocumented)
     loFret: FretNumber;
     notes: Fretted[];
+    shape?: CagedShape;
     // (undocumented)
     system: PositionSystem;
 }
@@ -2423,6 +2433,7 @@ export interface TransportState {
 // @public
 export interface TransportTiming {
     barStarts: Tick[];
+    beatTicks: number[];
     // (undocumented)
     endTick: Tick;
     groupTicks: Tick[];

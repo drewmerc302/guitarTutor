@@ -4,6 +4,56 @@
 
 ```ts
 
+// Warning: (tsdoc-code-span-missing-delimiter) The code span is missing its closing backtick
+// Warning: (tsdoc-code-span-missing-delimiter) The code span is missing its closing backtick
+// Warning: (ae-forgotten-export) The symbol "Timeline" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Key" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "LensTrack" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function autoLens(timeline: Timeline, key: Key): LensTrack;
+
+// Warning: (ae-forgotten-export) The symbol "ResolvedLensTrack" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Tick" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "FrameOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "FretboardFrame" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function frameAt(timeline: Timeline, lensTrack: LensTrack, resolved: ResolvedLensTrack, rawTick: Tick, opts: FrameOptions): FretboardFrame;
+
+// Warning: (ae-forgotten-export) The symbol "Lens" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function intersect(a: Lens, b: Lens): Lens;
+
+// Warning: (ae-forgotten-export) The symbol "ExerciseInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function lensFromExerciseInput(input: ExerciseInput): Lens;
+
+// Warning: (ae-forgotten-export) The symbol "Instrument" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function lensTitle(lens: Lens, inst?: Instrument): string;
+
+// Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ContextMarker" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "LensFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function resolveLens(inst: Instrument, lens: Lens): Result<ContextMarker[], LensFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "VibratoDepth" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const VIBRATO_RATE_HZ: Readonly<Record<VibratoDepth, number>>;
+
+// Warning: (ae-forgotten-export) The symbol "CameraPolicy" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Viewport" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function viewportFor(timeline: Timeline, tick: Tick, policy: CameraPolicy, prev?: Viewport): Viewport;
+
 // (No @packageDocumentation comment for this package)
 
 ```

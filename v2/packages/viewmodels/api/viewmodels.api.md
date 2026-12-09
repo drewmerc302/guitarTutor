@@ -4,6 +4,197 @@
 
 ```ts
 
-// (No @packageDocumentation comment for this package)
+// @public
+export const BEND_ACROSS_MAX = 1.5;
+
+// @public
+export const BEND_ACROSS_PER_SEMITONE = 0.5;
+
+// @public
+export const BEND_ALONG_PER_SEMITONE = 1;
+
+// @public
+export const BEND_FLIP_AFTER_STRING = 3;
+
+// Warning: (ae-forgotten-export) The symbol "Semitones" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function bendAmountText(semitones: Semitones): string;
+
+// Warning: (ae-forgotten-export) The symbol "ActiveMarker" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "BendGaugeVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function bendGaugeVM(active: ActiveMarker): BendGaugeVM | null;
+
+// Warning: (ae-forgotten-export) The symbol "ChordSymbol" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Voicing" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ChordDiagramVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function chordDiagramVM(chord: ChordSymbol, voicing: Voicing, index?: number, count?: number): ChordDiagramVM;
+
+// Warning: (ae-forgotten-export) The symbol "Key" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Instrument" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ContextVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function contextVM(key: Key, instrument: Instrument, instrumentSource: ContextVM["instrumentSource"]): ContextVM;
+
+// Warning: (ae-forgotten-export) The symbol "ExerciseInput" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Timeline" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ExerciseVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function exerciseVM(input: ExerciseInput, summary: Pick<Timeline, "events" | "bars">): ExerciseVM;
+
+// @public
+export interface ImportState {
+    // Warning: (ae-forgotten-export) The symbol "ImportFailure" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    failure: ImportFailure | null;
+    // Warning: (ae-forgotten-export) The symbol "ImportReport" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    report: ImportReport | null;
+    selectedTrackId: string | null;
+    // Warning: (ae-forgotten-export) The symbol "ImportVM" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    status: ImportVM["status"];
+}
+
+// @public
+export function importVM(state: ImportState): ImportVM;
+
+// Warning: (ae-forgotten-export) The symbol "Lens" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "LensDetailVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function lensDetailVM(lens: Lens): LensDetailVM;
+
+// Warning: (ae-forgotten-export) The symbol "LensPickerVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function lensPickerVM(lens: Lens, instrument: Instrument): LensPickerVM;
+
+// Warning: (ae-forgotten-export) The symbol "LibraryEntry" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ItemStatsMap" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "LibraryVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function libraryVM(entries: readonly LibraryEntry[], stats: ItemStatsMap): LibraryVM;
+
+// @public
+export interface MarkerContext {
+    // (undocumented)
+    chord?: ChordSymbol;
+    // Warning: (ae-forgotten-export) The symbol "DegreesRelativeTo" needs to be exported by the entry point index.d.ts
+    degreesRelativeTo?: DegreesRelativeTo;
+    // (undocumented)
+    instrument: Instrument;
+    // (undocumented)
+    key: Key;
+}
+
+// Warning: (ae-forgotten-export) The symbol "FretboardFrame" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NeckVM" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "MarkerSettings" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "MarkerVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function markerVMs(frame: FretboardFrame, neck: NeckVM, settings: MarkerSettings, ctx: MarkerContext): MarkerVM[];
+
+// @public
+export const METRIC_CLOCK_MIN_CONFIDENCE = 0.5;
+
+// Warning: (ae-forgotten-export) The symbol "MetronomeConfig" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Click" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "MetronomeVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function metronomeVM(config: MetronomeConfig, click: Click | null): MetronomeVM;
+
+// Warning: (ae-forgotten-export) The symbol "NeckInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function neckVM(input: NeckInput): NeckVM;
+
+// Warning: (ae-forgotten-export) The symbol "Tick" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NowNextVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function nowNextVM(timeline: Timeline, tick: Tick): NowNextVM;
+
+// Warning: (ae-forgotten-export) The symbol "Seconds" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NowPlayingVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function nowPlayingVM(meta: {
+    title: string;
+    artist: string | null;
+}, timeline: Timeline, tick: Tick, seconds: Seconds): NowPlayingVM;
+
+// @public
+export const OPEN_COLUMN_WIDTH = 0.05;
+
+// Warning: (ae-forgotten-export) The symbol "Position" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PositionVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function positionVM(position: Position, neck: NeckVM): PositionVM;
+
+// Warning: (ae-forgotten-export) The symbol "PracticeLog" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "IsoDate" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PracticeLogVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function practiceLogVM(log: PracticeLog, today: IsoDate, weeks?: number): PracticeLogVM;
+
+// Warning: (ae-forgotten-export) The symbol "ProgressionVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function progressionVM(key: Key, chords: readonly {
+    chord: ChordSymbol;
+    beats: number;
+}[], current: number | null): ProgressionVM;
+
+// @public
+export const PROPORTIONAL_FROM_FRETS = 12;
+
+// Warning: (ae-forgotten-export) The symbol "StringVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function stringVMs(frame: FretboardFrame, neck: NeckVM, settings: MarkerSettings): StringVM[];
+
+// Warning: (ae-forgotten-export) The symbol "StrumPattern" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "StrumGridVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function strumGridVM(pattern: StrumPattern, tick: Tick | null): StrumGridVM;
+
+// Warning: (ae-forgotten-export) The symbol "RibbonWindow" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "LoopRange" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "TabRibbonVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function tabRibbonVM(timeline: Timeline, window: RibbonWindow, loop?: LoopRange | null): TabRibbonVM;
+
+// Warning: (ae-forgotten-export) The symbol "TransportState" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "TransportPosition" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "TransportVM" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function transportVM(state: TransportState, position: TransportPosition, source: {
+    confidence: Confidence;
+}): TransportVM;
+
+// @public
+export const VIBRATO_DEPTH_SCALE = 1;
+
+// Warnings were encountered during analysis:
+//
+// dist/transport.d.ts:16:5 - (ae-forgotten-export) The symbol "Confidence" needs to be exported by the entry point index.d.ts
 
 ```

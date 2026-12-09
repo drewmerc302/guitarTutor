@@ -13,7 +13,11 @@
   "tsdocMetadata": { "enabled": false },
   "messages": {
     "extractorMessageReporting": {
+      "default": { "logLevel": "none", "addToApiReportFile": true },
       "ae-missing-release-tag": { "logLevel": "none" }
+    },
+    "tsdocMessageReporting": {
+      "default": { "logLevel": "none", "addToApiReportFile": true }
     }
   }
 }

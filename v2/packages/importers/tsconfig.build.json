@@ -2,9 +2,15 @@
   "extends": "./tsconfig.src.json",
   "compilerOptions": {
     "noEmit": false,
+    "composite": true,
     "declaration": true,
     "emitDeclarationOnly": true,
     "rootDir": "src",
     "outDir": "dist"
-  }
+  },
+  "references": [
+    { "path": "../contracts/tsconfig.build.json" },
+    { "path": "../score/tsconfig.build.json" },
+    { "path": "../theory/tsconfig.build.json" }
+  ]
 }

@@ -4,6 +4,127 @@
 
 ```ts
 
+// Warning: (ae-forgotten-export) The symbol "Progression" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Groove" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "BackingOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "BackingPlan" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "BackingFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function backing(progression: Progression, groove: Groove, opts: BackingOptions): Result<BackingPlan, BackingFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "MetronomeConfig" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Click" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function clicks(cfg: MetronomeConfig, fromBar: number, toBar: number): Generator<Click>;
+
+// Warning: (ae-forgotten-export) The symbol "StrumPattern" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function countLabels(pattern: StrumPattern): string[];
+
+// Warning: (tsdoc-code-span-missing-delimiter) The code span is missing its closing backtick
+// Warning: (tsdoc-code-span-missing-delimiter) The code span is missing its closing backtick
+// Warning: (ae-forgotten-export) The symbol "ExerciseInput" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Score" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ExerciseFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function exercise(input: ExerciseInput): Result<Score, ExerciseFailure>;
+
+// @public
+export const GROOVES: readonly Groove[];
+
+// Warning: (ae-forgotten-export) The symbol "HandResult" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function hand(pattern: StrumPattern): HandResult;
+
+// @public
+export const MAX_BACKING_BARS = 1000;
+
+// Warning: (ae-forgotten-export) The symbol "ParsePatternOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "StrumParseFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function parsePattern(text: string, opts: ParsePatternOptions): Result<StrumPattern, StrumParseFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "ExercisePattern" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function patternGroups(pattern: ExercisePattern, notes: readonly PatternNote[]): number[][];
+
+// @public
+export interface PatternNote {
+    // (undocumented)
+    midi: number;
+    // (undocumented)
+    string: number;
+}
+
+// @public
+export interface PickNote {
+    // (undocumented)
+    string: number;
+}
+
+// Warning: (ae-forgotten-export) The symbol "PickSequenceOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PickStroke" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function pickSequence(notes: readonly PickNote[], opts: PickSequenceOptions): PickStroke[];
+
+// Warning: (ae-forgotten-export) The symbol "MetronomeInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function resolveMetronome(input: MetronomeInput): MetronomeConfig;
+
+// @public
+export function slotTicks(pattern: StrumPattern): number[];
+
+// @public
+export const STRUM_PATTERNS: readonly StrumPreset[];
+
+// @public
+export interface StrumPreset {
+    // (undocumented)
+    id: string;
+    level: number;
+    // Warning: (ae-forgotten-export) The symbol "TimeSignature" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    meter: TimeSignature;
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    slotsPerBeat: 2 | 3 | 4;
+    // (undocumented)
+    swing: number;
+    text: string;
+    // Warning: (ae-forgotten-export) The symbol "TripletHand" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    tripletHand: TripletHand;
+    warns: boolean;
+}
+
+// Warning: (ae-forgotten-export) The symbol "Voicing" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "StrumScoreOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "StrumScoreFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function strumScore(pattern: StrumPattern, voicing: Voicing, opts: StrumScoreOptions): Result<Score, StrumScoreFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "TapTempoFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function tempoFromTaps(tapTimes: readonly number[], now: number): Result<number, TapTempoFailure>;
+
+// @public
+export function trainerTempo(cfg: MetronomeConfig, bar: number): number;
+
 // (No @packageDocumentation comment for this package)
 
 ```

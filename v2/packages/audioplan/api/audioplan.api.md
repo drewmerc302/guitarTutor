@@ -4,6 +4,71 @@
 
 ```ts
 
+// Warning: (ae-forgotten-export) The symbol "AudioSources" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "TimeRange" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "BassAudioEvent" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function bassEvents(sources: AudioSources, range: TimeRange): BassAudioEvent[];
+
+// @public
+export const CHUCK_MAX_SECONDS = 0.06;
+
+// Warning: (ae-forgotten-export) The symbol "ClickAudioEvent" needs to be exported by the entry point index.d.ts
+// Warning: (ae-unresolved-link) The @link reference could not be resolved: The package "@gt/audioplan" does not have an export "CLICK_SECONDS"
+//
+// @public
+export function clickEvents(sources: AudioSources, range: TimeRange): ClickAudioEvent[];
+
+// @public
+export const COMPING_SPREAD_SECONDS = 0.012;
+
+// Warning: (ae-forgotten-export) The symbol "CompingAudioEvent" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function compingEvents(sources: AudioSources, range: TimeRange): CompingAudioEvent[];
+
+// @public
+export const DEAD_MAX_SECONDS = 0.06;
+
+// Warning: (ae-forgotten-export) The symbol "DrumAudioEvent" needs to be exported by the entry point index.d.ts
+// Warning: (ae-unresolved-link) The @link reference could not be resolved: The package "@gt/audioplan" does not have an export "DRUM_SECONDS"
+//
+// @public
+export function drumEvents(sources: AudioSources, range: TimeRange): DrumAudioEvent[];
+
+// Warning: (ae-forgotten-export) The symbol "Timeline" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "GuitarAudioEvent" needs to be exported by the entry point index.d.ts
+// Warning: (ae-unresolved-link) The @link reference could not be resolved: The package "@gt/audioplan" does not have an export "planLooped"
+//
+// @public
+export function guitarEvents(timeline: Timeline, range: TimeRange, opts?: PlanOptions): GuitarAudioEvent[];
+
+// @public
+export interface PlanOptions {
+    // Warning: (ae-forgotten-export) The symbol "LoopRange" needs to be exported by the entry point index.d.ts
+    loop?: LoopRange;
+    speed?: number;
+}
+
+// Warning: (ae-forgotten-export) The symbol "AudioEvent" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function planWindow(sources: AudioSources, t0: number, t1: number): AudioEvent[];
+
+// Warning: (ae-forgotten-export) The symbol "EventFlags" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function velocityOf(flags: EventFlags): number;
+
+// Warning: (ae-forgotten-export) The symbol "VibratoDepth" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const VIBRATO_DEPTH_SEMITONES: Readonly<Record<VibratoDepth, number>>;
+
+// @public
+export const VIBRATO_RATE_HZ: Readonly<Record<VibratoDepth, number>>;
+
 // (No @packageDocumentation comment for this package)
 
 ```

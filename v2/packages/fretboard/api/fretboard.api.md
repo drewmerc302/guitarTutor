@@ -4,6 +4,207 @@
 
 ```ts
 
+// @public
+function applyModeRotation(intervals: number[], mode: number): number[];
+
+// @public
+const ARP_TYPES: Record<string, number[]>;
+
+// Warning: (ae-forgotten-export) The symbol "Instrument" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NoteName" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ArpeggioQualityId" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Result" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ArpeggioShape" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ArpeggioFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function arpeggioShapes(inst: Instrument, root: NoteName, quality: ArpeggioQualityId): Result<ArpeggioShape[], ArpeggioFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "Voicing" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "VoicingFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function assignFingers(voicing: Voicing): Result<Voicing, VoicingFailure>;
+
+// @public
+function assignFingers_2(notes: FretboardNote[]): void;
+
+// @public
+function assignSweepOrder(notes: FretboardNote[]): void;
+
+// Warning: (ae-forgotten-export) The symbol "ChordSymbol" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function authoredOpenShapes(symbol: ChordSymbol): Voicing[];
+
+// @public
+export function cagedForms(inst: Instrument, symbol: ChordSymbol): Voicing[];
+
+// Warning: (ae-forgotten-export) The symbol "Position" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "CagedShape" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function cagedLetterFor(position: Position): CagedShape | null;
+
+// Warning: (ae-forgotten-export) The symbol "TriadVoicing" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "CagedShapeFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function cagedShapeForTriad(voicing: TriadVoicing, inst?: Instrument): Result<CagedShape, CagedShapeFailure>;
+
+// @public
+function computeScalePositions(root: number, intervals: number[]): ScalePosition[];
+
+// @public
+function computeTriadPositions(root: number, intervals: number[], stringGroups: number[][], inversion: number): FretboardNote[];
+
+// Warning: (ae-forgotten-export) The symbol "VoicingDescription" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function describeVoicing(voicing: Voicing, symbol: ChordSymbol, inst?: Instrument): VoicingDescription;
+
+// @public (undocumented)
+interface FretboardNote {
+    // (undocumented)
+    finger: number | null;
+    // (undocumented)
+    fret: number;
+    // (undocumented)
+    interval: number;
+    // (undocumented)
+    intervalLabel: string;
+    // (undocumented)
+    isRoot: boolean;
+    // (undocumented)
+    note: number;
+    // (undocumented)
+    noteName: string;
+    // (undocumented)
+    string: number;
+}
+
+// Warning: (ae-forgotten-export) The symbol "StringNumber" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PitchClass" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "FretNumber" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NeckLookupFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function fretsFor(inst: Instrument, string: StringNumber, pcv: PitchClass): Result<FretNumber[], NeckLookupFailure>;
+
+// @public
+function getNotesOnFretboard(root: number, intervals: number[]): FretboardNote[];
+
+declare namespace legacy {
+    export {
+        getNotesOnFretboard,
+        FretboardNote,
+        assignSweepOrder,
+        assignFingers_2 as assignFingers,
+        applyModeRotation,
+        computeScalePositions,
+        SCALE_TYPES,
+        MODE_NAMES,
+        ScalePosition,
+        computeTriadPositions,
+        TRIAD_TYPES,
+        ARP_TYPES
+    }
+}
+
+// Warning: (ae-forgotten-export) The symbol "MidiNote" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "InstrumentFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function makeInstrument(tuning: readonly MidiNote[], capo: number, frets: number): Result<Instrument, InstrumentFailure>;
+
+// @public (undocumented)
+const MODE_NAMES: string[];
+
+// Warning: (ae-forgotten-export) The symbol "TriadQualityId" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "StringSet" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "GripOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "TriadFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function nearestTriad(prev: TriadVoicing, root: NoteName, quality: TriadQualityId, stringSets: readonly StringSet[], opts?: GripOptions): Result<TriadVoicing, TriadFailure>;
+
+// @public
+export function noteAt(inst: Instrument, string: StringNumber, fret: FretNumber): Result<MidiNote, NeckLookupFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "NoteMapOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NeckNote" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function noteMap(inst: Instrument, pcs: readonly PitchClass[], opts?: NoteMapOptions): Result<NeckNote[], NeckLookupFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "Outline" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function outline(position: Position): Outline;
+
+// Warning: (ae-forgotten-export) The symbol "Fretted" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PositionContainingOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PositionMatch" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PositionContainingFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function positionContaining(candidates: readonly Position[], notes: readonly Fretted[], opts?: PositionContainingOptions): Result<PositionMatch, PositionContainingFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "ScaleId" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PositionSystem" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PositionsFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function positions(inst: Instrument, tonic: NoteName | PitchClass, scaleId: ScaleId, system: PositionSystem): Result<Position[], PositionsFailure>;
+
+// @public (undocumented)
+const SCALE_TYPES: Record<string, number[]>;
+
+// @public (undocumented)
+interface ScalePosition {
+    // (undocumented)
+    fretEnd: number;
+    // (undocumented)
+    fretStart: number;
+    // (undocumented)
+    label: string;
+    // (undocumented)
+    notes: FretboardNote[];
+}
+
+// Warning: (ae-forgotten-export) The symbol "VoiceLeadingOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "VoiceLeadingOutcome" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function selectVoicings(chords: readonly ChordSymbol[], candidatesPerChord: readonly (readonly Voicing[])[], opts?: VoiceLeadingOptions): VoiceLeadingOutcome;
+
+// Warning: (ae-forgotten-export) The symbol "ArpeggioNote" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function sweepOrder(shape: ArpeggioShape): ArpeggioNote[];
+
+// @public (undocumented)
+const TRIAD_TYPES: Record<string, number[]>;
+
+// Warning: (ae-forgotten-export) The symbol "TriadPathOptions" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function triadPath(chords: readonly ChordSymbol[], opts?: TriadPathOptions): Result<TriadVoicing[], TriadFailure>;
+
+// @public
+export function triadVoicings(inst: Instrument, root: NoteName, quality: TriadQualityId, stringSet: StringSet, maxFret: FretNumber): Result<TriadVoicing[], TriadFailure>;
+
+// Warning: (ae-forgotten-export) The symbol "TuningId" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "TuningPreset" needs to be exported by the entry point index.d.ts
+//
+// @public
+export const TUNINGS: Readonly<Record<TuningId, TuningPreset>>;
+
+// Warning: (ae-forgotten-export) The symbol "VoicingOptions" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function voicings(inst: Instrument, symbol: ChordSymbol, opts?: VoicingOptions): Result<Voicing[], VoicingFailure>;
+
 // (No @packageDocumentation comment for this package)
 
 ```
