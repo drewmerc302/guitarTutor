@@ -61,7 +61,14 @@ function walk(
   return notes;
 }
 
-function freezePosition(system: PositionSystem, id: string, label: string, notes: Fretted[], inst: Instrument): Position {
+function freezePosition(
+  system: PositionSystem,
+  id: string,
+  label: string,
+  notes: Fretted[],
+  inst: Instrument,
+  shape?: CagedShape,
+): Position {
   const kept = notes
     .filter((x) => x.fret >= 0 && x.fret <= inst.frets)
     .sort((a, b) => b.string - a.string || a.fret - b.fret)
@@ -74,6 +81,7 @@ function freezePosition(system: PositionSystem, id: string, label: string, notes
     loFret: frets.length > 0 ? Math.min(...frets) : 0,
     hiFret: frets.length > 0 ? Math.max(...frets) : 0,
     notes: Object.freeze(kept) as Fretted[],
+    ...(shape === undefined ? {} : { shape }),
   });
 }
 
@@ -104,6 +112,21 @@ function cagedWindow(letter: CagedShape, pentatonic: "major-pentatonic" | "minor
   const lo = Math.min(...frets);
   const a = mod12(lo - t + 6) - 6;
   return [a, a + Math.max(...frets) - lo];
+}
+
+/**
+ * CAGED shape of pentatonic box k (1 to 5) on `inst`. The open chord forms
+ * live on the six strings E A D G B E, which are strings 6 to 1 of any
+ * instrument with six or more strings (a seventh or eighth string only adds
+ * lower strings), so the box is read on string `min(strings, 6)`: the form
+ * whose root sits at the start of the box on that string. Box k starts on
+ * degree k - 1 of the lowest string and takes two degrees per string, so on
+ * string 6 of a 7-string it starts on degree (k - 1 + 2) mod 5. With six
+ * strings or fewer this is box k's letter, as in `BOX_LETTERS`.
+ */
+function boxShape(inst: Instrument, k: number): CagedShape {
+  const below = inst.tuning.length - Math.min(inst.tuning.length, 6);
+  return BOX_LETTERS[(k - 1 + 2 * below) % 5] as CagedShape;
 }
 
 function tonicPc(tonic: NoteName | PitchClass): number {
@@ -158,7 +181,7 @@ export function positions(
     for (let k = 1; k <= size; k++) {
       const notes = walk(inst, intervals, t0, k - 1, system === "box" ? 2 : 3);
       const label = system === "box" ? `Box ${k}` : `3NPS ${k}`;
-      out.push(freezePosition(system, `${system}-${k}`, label, notes, inst));
+      out.push(freezePosition(system, `${system}-${k}`, label, notes, inst, system === "box" ? boxShape(inst, k) : undefined));
     }
   } else if (system === "caged") {
     const pentatonic = intervals.includes(4) ? "major-pentatonic" : intervals.includes(3) ? "minor-pentatonic" : null;
@@ -173,7 +196,7 @@ export function positions(
       for (let s = inst.tuning.length; s >= 1; s--) {
         for (let f: FretNumber = lo; f <= hi; f++) if (pcs.has(mod12(open(inst, s) + f))) notes.push({ string: s, fret: f });
       }
-      out.push(freezePosition("caged", letter, `${letter} shape`, notes, inst));
+      out.push(freezePosition("caged", letter, `${letter} shape`, notes, inst, letter));
     }
     out.sort((x, y) => x.loFret - y.loFret || x.hiFret - y.hiFret);
   } else {
@@ -183,14 +206,16 @@ export function positions(
 }
 
 /**
- * CAGED letter of a position: the id of a CAGED position, and for pentatonic
- * box k the letter E, D, C, A, G for k = 1 to 5 (box 1 = E shape, box 3 = C
+ * CAGED letter of a position: `position.shape` when set (`positions()` sets it
+ * for every CAGED position and pentatonic box); otherwise the id of a CAGED
+ * position, and for pentatonic box k the letter E, D, C, A, G for k = 1 to 5 (box 1 = E shape, box 3 = C
  * shape). The box mapping is defined on six-string standard tuning, where the
  * lowest string is the low E; on an instrument whose lowest string differs it
  * still names the box by number. `null` for 3NPS positions and unknown ids.
  * @public
  */
 export function cagedLetterFor(position: Position): CagedShape | null {
+  if (position.shape !== undefined) return position.shape;
   if (position.system === "caged") {
     return Object.prototype.hasOwnProperty.call(LETTER_PC, position.id) ? (position.id as CagedShape) : null;
   }

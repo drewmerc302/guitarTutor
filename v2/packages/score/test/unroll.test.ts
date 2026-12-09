@@ -15,6 +15,29 @@ function run(score: Score): number[] {
   return order(r.value.bars);
 }
 
+describe("unroll structure checks", () => {
+  test("nested repeats fail with invalid-repeat-structure", () => {
+    const r = unroll(withRepeats([{ open: true }, { open: true }, { close: 2 }, { close: 2 }]));
+    expect(r).toMatchObject({ ok: false, reason: "invalid-repeat-structure" });
+  });
+
+  test("two sequential repeats are not nested", () => {
+    expect(run(withRepeats([{ open: true }, { close: 2 }, { open: true }, { close: 2 }]))).toEqual([0, 1, 0, 1, 2, 3, 2, 3]);
+  });
+
+  test("an ending number above the repeat count fails", () => {
+    const r = unroll(withRepeats([{ open: true }, { endings: [1], close: 2 }, { endings: [3] }, undefined]));
+    expect(r).toMatchObject({ ok: false, reason: "invalid-repeat-structure" });
+  });
+
+  test("zero, negative or fractional time signatures fail instead of producing NaN ticks", () => {
+    for (const sig of [[4, 0], [0, 4], [-4, 4], [2.5, 4]] as [number, number][]) {
+      const score = emptyScore(1, [masterBar(sig)]);
+      expect(unroll(score)).toMatchObject({ ok: false, reason: "invalid-repeat-structure" });
+    }
+  });
+});
+
 describe("unroll", () => {
   // Layout, the one of fixtures/repeat-endings: 5 source bars.
   //   bar 0 repeat open | bar 1 | bar 2 ending 1 | bar 3 ending 1 + repeat close (2 plays) | bar 4 ending 2

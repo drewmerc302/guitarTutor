@@ -52,6 +52,22 @@ describe("transpose", () => {
     );
   });
 
+  test("same-position round trip (+n then -n, both succeeding) restores every pitch and rhythm (property)", () => {
+    const flat = (s: Score) =>
+      firstTrack(s).bars.map((bar) => bar.voices.map((v) => v.map((bt) => [bt.tick, bt.duration, bt.notes.map((n) => n.midi).sort((a, b) => a - b)])));
+    fc.assert(
+      fc.property(seed, semis, (s, n) => {
+        const original = randomScore(s);
+        const up = transpose(original, n, { refret: "same-position" });
+        if (!up.ok) return;
+        const back = transpose(up.value, -n, { refret: "same-position" });
+        if (!back.ok) return;
+        expect(flat(back.value)).toEqual(flat(original));
+      }),
+      fcParams,
+    );
+  });
+
   test("SC-5 the concrete case: +2 moves every fret and pitch by 2, -2 restores them", () => {
     const score = makeScore([[[beat(0, Q, [note(std, 3, 5), note(std, 2, 7)]), beat(Q, 3 * Q, [note(std, 6, 0)])]]]);
     const up = ok(score, 2, "same-shape");

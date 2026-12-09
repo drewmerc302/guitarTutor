@@ -8,10 +8,10 @@ import type {
   UnrollFailure,
   UnrollResult,
 } from "@gt/contracts";
-import { barTicks } from "./common.js";
+import { MAX_BARS, barTicks } from "./common.js";
 
 /** Sanity cap on the length of the unrolled piece, in bars. */
-const MAX_UNROLLED_BARS = 10_000;
+const MAX_UNROLLED_BARS = MAX_BARS;
 
 type AlMode = "fine" | "coda" | "double-coda";
 
@@ -62,7 +62,8 @@ function findMarker(bars: readonly MasterBar[], marker: RepeatMarker, from: numb
  * Conventions:
  * - A repeat starts at the bar with `open` (bar 0 when none), and `close: N` plays the section N
  *   times in all. A close with no open repeats from the bar after the previous finished repeat,
- *   or from bar 0. Nested repeats are not supported.
+ *   or from bar 0. Nested repeats are not supported: a second `open` before the first repeat has
+ *   closed fails with `invalid-repeat-structure`.
  * - A bar with `endings` plays only on those passes. The group of consecutive ending bars ends at
  *   the next bar without `endings`, which also starts a fresh repeat section.
  * - Jumps (`da-capo*`, `dal-segno*`) take effect after their bar has played, once per bar. Their
@@ -71,8 +72,9 @@ function findMarker(bars: readonly MasterBar[], marker: RepeatMarker, from: numb
  *   marker). Before a da capo or dal segno has been taken, `fine` and `to-coda` are ignored.
  * - After a jump repeats are not taken, and a bar with `endings` plays only when it belongs to
  *   the last ending of its group.
- * - A jump whose target marker is missing, or a malformed repeat count or ending, fails with
- *   `invalid-repeat-structure`. More than 10,000 unrolled bars fails with `unroll-too-long`.
+ * - A jump whose target marker is missing, a malformed repeat count or ending, an ending number
+ *   above the repeat count of its group, a nested repeat, or a time signature that is not two
+ *   positive whole numbers, fails with `invalid-repeat-structure`. More than 10,000 unrolled bars fails with `unroll-too-long`.
  *
  * `UnrolledBar.pass` is the pass through the current repeat (1 outside repeats and after a jump).
  * @public
@@ -81,9 +83,19 @@ export function unroll(score: Score): Result<UnrollResult, UnrollFailure> {
   const bars = score.masterBars;
   const n = bars.length;
 
+  let openAt = -1;
   for (let i = 0; i < n; i++) {
+    const sig = bars[i]?.timeSig;
+    if (sig === undefined || !(Number.isInteger(sig[0]) && sig[0] >= 1 && Number.isInteger(sig[1]) && sig[1] >= 1)) {
+      return fail("invalid-repeat-structure", `bar ${i + 1}: time signature ${sig?.join("/")} is not two positive whole numbers`);
+    }
     const r = bars[i]?.repeat;
     if (r === undefined) continue;
+    if (r.open === true) {
+      if (openAt >= 0) return fail("invalid-repeat-structure", `bar ${i + 1}: nested repeat (bar ${openAt + 1} is still open)`);
+      openAt = i;
+    }
+    if (r.close !== undefined) openAt = -1;
     if (r.close !== undefined && !(Number.isInteger(r.close) && r.close >= 1)) {
       return fail("invalid-repeat-structure", `bar ${i + 1}: repeat count ${r.close} is not a whole number from 1`);
     }
@@ -104,6 +116,11 @@ export function unroll(score: Score): Result<UnrollResult, UnrollFailure> {
     while (j < n && (bars[j]?.repeat?.endings?.length ?? 0) > 0) {
       for (const e of bars[j]?.repeat?.endings ?? []) max = Math.max(max, e);
       j++;
+    }
+    let close = 0;
+    for (let k = i; k < j; k++) close = Math.max(close, bars[k]?.repeat?.close ?? 0);
+    if (close > 0 && max > close) {
+      return fail("invalid-repeat-structure", `bar ${i + 1}: ending ${max} is above the repeat count ${close}`);
     }
     for (let k = i; k < j; k++) finalEnding[k] = max;
     i = j;
