@@ -5,13 +5,15 @@
  */
 
 import { deflateRawSync, inflateRawSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as fc from "fast-check";
 import * as alphaTab from "@coderline/alphatab";
 import type { Fretted } from "@gt/contracts";
+import { fcParams } from "@gt/testkit";
 import { importModel, isOverflowError, modelCapFailure } from "../src/adapter.js";
 import { decodeUtf8Text } from "../src/detect.js";
 import { detectFormat, importScore } from "../src/index.js";
-import { MAX_ISSUES, prescanAlphaTex, prescanMusicXml, sanitiseText } from "../src/limits.js";
+import { MAX_GPIF_TRACK_ARTICULATIONS, MAX_ISSUES, MAX_NOTES_PER_BEAT, prescanAlphaTex, prescanMusicXml, sanitiseText, scanMusicXml } from "../src/limits.js";
 import { createStringAssigner } from "../src/normalise.js";
 import { MAX_ZIP_ENTRIES, readZipDirectory } from "../src/zip.js";
 import { bytesOf, expectOk, firstTrack, fixtureBytes, fixtureGp7, importTex, trackNotes } from "./helpers.js";
@@ -795,7 +797,8 @@ describe("WP-20 round 3 regressions", () => {
       expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("walk cap") });
       expect(ms).toBeLessThan(1000);
     }
-    const crowded = elapsed(() => importScore(gp7(HAMMER_TEX, (g) => crowdBeat(g, 5_000, 50_000)), { filename: "a.gp" }));
+    // 64 hammer-on origins (the per-beat cap) walking 50,000 rests at 8 steps each: 25.6 M steps.
+    const crowded = elapsed(() => importScore(gp7(HAMMER_TEX, (g) => crowdBeat(g, 64, 50_000)), { filename: "a.gp" }));
     expect(crowded.value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("walk cap") });
     expect(crowded.ms).toBeLessThan(1000);
     expect(importScore(gp7(HAMMER_TEX), { filename: "a.gp" }).ok).toBe(true);
@@ -826,5 +829,261 @@ describe("WP-20 round 3 regressions", () => {
       return 0;
     };
     expect(importScore(bytesOf(text), { filename: "a.atex", clock: later })).toMatchObject({ ok: false, reason: "import-timeout", message: expect.stringContaining("clock threw") });
+  });
+});
+
+/**
+ * Review 4's F1 recipe: one part of `bars` measures whose last holds `voices` rests, voice k
+ * written as "1" and 12 slots split by processing instructions, slot i holding U+00A0 when bit
+ * i of k is set (distinct to alphaTab, which trims only four ASCII whitespace characters).
+ */
+function nbspVoices(voices: number, bars: number): string {
+  const id = (k: number): string => {
+    let s = "1";
+    for (let i = 0; i < 12; i++) s += `${(k >> i) & 1 ? "<?a?> <?a?>" : "<?a?>"}1`;
+    return s;
+  };
+  const parts = [
+    '<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>a</part-name></score-part></part-list>',
+    '<part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes></measure>',
+  ];
+  for (let b = 2; b < bars; b++) parts.push(`<measure number="${b}"/>`);
+  parts.push(`<measure number="${bars}">`);
+  for (let v = 0; v < voices; v++) parts.push(`<note><rest/><duration>0</duration><voice>${id(v)}</voice></note>`);
+  parts.push("</measure></part></score-partwise>");
+  return parts.join("");
+}
+
+/** The voice keys alphaTab's MusicXML importer settles on (each `<voice>`'s `innerText.trim()`, empty as "1"), read from its voice packing after a parse. */
+function alphaTabVoiceKeys(xml: string): Set<string> {
+  const importer = alphaTab.Environment.buildImporters().find((i) => i.name === "MusicXML");
+  if (importer === undefined) throw new Error("alphaTab has no MusicXML importer");
+  const level = alphaTab.Logger.logLevel;
+  alphaTab.Logger.logLevel = alphaTab.LogLevel.None;
+  try {
+    importer.init(alphaTab.io.ByteBuffer.fromBuffer(bytesOf(xml)), new alphaTab.Settings());
+    importer.readScore();
+  } finally {
+    alphaTab.Logger.logLevel = level;
+  }
+  const packing = (importer as unknown as { _staffVoicePacking: Map<unknown, { mapping: Map<string, number> }> })._staffVoicePacking;
+  const keys = new Set<string>();
+  for (const staff of packing.values()) for (const key of staff.mapping.keys()) keys.add(key);
+  return keys;
+}
+
+/** The pre-scan's voice keys of part P1, all of which must be text keys (`v` and the key). */
+function prescanVoiceKeys(xml: string): Set<string> {
+  const keys = [...(scanMusicXml(xml).partVoices.get("P1") ?? [])];
+  expect(keys.every((k) => k.startsWith("v"))).toBe(true);
+  return new Set(keys.map((k) => k.slice(1)));
+}
+
+/** Pieces of `<voice>` text: digits, ASCII and Unicode spaces, markup alphaTab skips, CDATA, references that resolve and that do not. */
+const VOICE_PIECES = [
+  "1",
+  "2",
+  "10",
+  "x",
+  " ",
+  "\t",
+  "\n",
+  "\r",
+  "\u000b",
+  "\u0085",
+  " ",
+  " ",
+  "　",
+  "﻿",
+  "​",
+  "<?a?>",
+  "<?pi  ?>",
+  "<!--c-->",
+  "<!--   -->",
+  "<![CDATA[]]>",
+  "<![CDATA[ ]]>",
+  "<![CDATA[ ]]>",
+  "<![CDATA[1]]>",
+  "<![CDATA[ 1 ]]>",
+  "&#160;",
+  "&#xA0;",
+  "&#xa0;",
+  "&#32;",
+  "&#x20;",
+  "&#9;",
+  "&#49;",
+  "&#x31;",
+  "&#00049;",
+  "&#0000000049;",
+  "&#X31;",
+  "&# 49;",
+  "&#;",
+  "&#x;",
+  "&#1114112;",
+  "&#xD800;",
+  "&#0;",
+  "&amp;",
+  "&lt;",
+  "&gt;",
+  "&quot;",
+  "&apos;",
+  "&nbsp;",
+  "& ",
+  "&",
+  "]]>",
+  ">",
+  "'",
+  '"',
+] as const;
+
+/** A GPIF document of one drum-kit track: a stave tuning of `strings` entries and one beat of `notes` notes on string 99,999,999. */
+function drumGpif(notes: number, strings: number): Uint8Array {
+  const ids = Array.from({ length: notes }, (_, k) => k);
+  const xml =
+    `<GPIF><Score><Title>x</Title></Score><MasterTrack><Tracks>0</Tracks></MasterTrack><Tracks><Track id="0"><Name>t</Name>` +
+    `<InstrumentSet><Type>drumKit</Type></InstrumentSet><Staves><Staff><Properties><Property name="Tuning"><Pitches>${Array<string>(strings).fill("0").join(" ")}</Pitches></Property></Properties></Staff></Staves></Track></Tracks>` +
+    `<MasterBars><MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar></MasterBars><Bars><Bar id="0"><Voices>0</Voices></Bar></Bars><Voices><Voice id="0"><Beats>0</Beats></Voice></Voices>` +
+    `<Beats><Beat id="0"><Rhythm ref="0"/><Notes>${ids.join(" ")}</Notes></Beat></Beats>` +
+    `<Notes>${ids.map((k) => `<Note id="${k}"><Properties><Property name="String"><String>99999999</String></Property></Properties></Note>`).join("")}</Notes>` +
+    `<Rhythms><Rhythm id="0"><NoteValue>Quarter</NoteValue></Rhythm></Rhythms></GPIF>`;
+  return zip([{ name: "Content/score.gpif", data: bytesOf(xml), deflate: true }]);
+}
+
+/** A GPIF document of one drum-kit track listing `articulations` articulations, and one beat of 8 notes naming the last. */
+function articulationGpif(articulations: number): Uint8Array {
+  const listed = Array.from({ length: articulations }, (_, a) => `<Articulation><InputMidiNumbers>${a}</InputMidiNumbers></Articulation>`).join("");
+  const ids = Array.from({ length: 8 }, (_, k) => k);
+  const xml =
+    `<GPIF><Score><Title>x</Title></Score><MasterTrack><Tracks>0</Tracks></MasterTrack><Tracks><Track id="0"><Name>t</Name>` +
+    `<InstrumentSet><Type>drumKit</Type><Elements><Element><Name>e</Name><Articulations>${listed}</Articulations></Element></Elements></InstrumentSet></Track></Tracks>` +
+    `<MasterBars><MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar></MasterBars><Bars><Bar id="0"><Voices>0</Voices></Bar></Bars><Voices><Voice id="0"><Beats>0</Beats></Voice></Voices>` +
+    `<Beats><Beat id="0"><Rhythm ref="0"/><Notes>${ids.join(" ")}</Notes></Beat></Beats>` +
+    `<Notes>${ids.map((k) => `<Note id="${k}"><InstrumentArticulation>${articulations - 1}</InstrumentArticulation></Note>`).join("")}</Notes>` +
+    `<Rhythms><Rhythm id="0"><NoteValue>Quarter</NoteValue></Rhythm></Rhythms></GPIF>`;
+  return zip([{ name: "Content/score.gpif", data: bytesOf(xml), deflate: true }]);
+}
+
+/** A `BCFS` GPX container holding one file entry, `score.gpif`, in whole 4,096-byte sectors from sector 2. */
+function gpxOf(gpif: Uint8Array): Uint8Array {
+  const sectors = Math.ceil(gpif.length / 4096);
+  const file = new Uint8Array(4 + 4096 * (2 + sectors));
+  file.set([0x42, 0x43, 0x46, 0x53]);
+  const view = new DataView(file.buffer);
+  const entry = 4 + 4096;
+  view.setInt32(entry, 2, true);
+  file.set(bytesOf("score.gpif"), entry + 4);
+  view.setInt32(entry + 140, gpif.length, true);
+  for (let s = 0; s < sectors; s++) view.setInt32(entry + 148 + 4 * s, 2 + s, true);
+  file.set(gpif, 4 + 4096 * 2);
+  return file;
+}
+
+describe("WP-20 round 4 regressions", () => {
+  it("F1: the MusicXML pre-scan keys voices exactly as alphaTab does (differential over spaces, markup alphaTab skips, CDATA, references)", () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.array(fc.constantFrom(...VOICE_PIECES), { maxLength: 8 }).map((pieces) => pieces.join("")),
+          { minLength: 1, maxLength: 6 },
+        ),
+        (texts) => {
+          const xml = mxOne(texts.map((t) => `<note><rest/><duration>1</duration><voice>${t}</voice></note><backup><duration>1</duration></backup>`).join(""));
+          expect(prescanVoiceKeys(xml)).toEqual(alphaTabVoiceKeys(xml));
+        },
+      ),
+      fcParams,
+    );
+  });
+
+  it("F1: voices distinct only by U+00A0 between processing instructions are distinct to the pre-scan (the review's recipe)", () => {
+    const { value, ms } = elapsed(() => importScore(bytesOf(nbspVoices(3_000, 5_000)), { filename: "a.musicxml" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("voice cap") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(bytesOf(nbspVoices(65, 100)), { filename: "a.musicxml" })).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("voice cap") });
+    expect(importScore(bytesOf(nbspVoices(64, 100)), { filename: "a.musicxml" }).ok).toBe(true);
+  });
+
+  it("L3: a voice written with a character reference is keyed as alphaTab decodes it, not counted as new", () => {
+    const notes = Array.from({ length: 100 }, (_, i) => `<note><rest/><duration>1</duration><voice>${i % 2 === 0 ? "&#49;" : "1"}</voice></note>`).join("");
+    expect(scanMusicXml(mxOne(notes)).voices).toBe(1);
+    expect(importScore(bytesOf(mxOne(notes)), { filename: "a.musicxml" }).ok).toBe(true);
+  });
+
+  it("M2: with the MusicXML pre-scan switched off, the guard alone stops alphaTab's voice splicing", async () => {
+    vi.resetModules();
+    vi.doMock("../src/limits.js", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), prescanMusicXml: () => null }));
+    try {
+      const unchecked = await import("../src/index.js");
+      // 65 distinct voices pass only because the pre-scan is off: one per note plus none.
+      expect(unchecked.importScore(bytesOf(nbspVoices(65, 10)), { filename: "a.musicxml" }).ok).toBe(true);
+      expect(unchecked.importScore(bytesOf(nbspVoices(200, 10)), { filename: "a.musicxml" })).toMatchObject({
+        ok: false,
+        reason: "too-complex",
+        message: expect.stringContaining("more than 65 voices"),
+      });
+      const recipe = elapsed(() => unchecked.importScore(bytesOf(nbspVoices(3_000, 5_000)), { filename: "a.musicxml" }));
+      expect(recipe.value).toMatchObject({ ok: false, reason: "too-complex" });
+      expect(recipe.ms).toBeLessThan(1000);
+    } finally {
+      vi.doUnmock("../src/limits.js");
+      vi.resetModules();
+    }
+  });
+
+  it("F2: a GPIF beat listing more than 64 notes is refused before alphaTab parses (50,000 in a Guitar Pro 6 file)", () => {
+    const gp6 = (g: string): string => g.replace(/<GPIF[^>]*>/, (open) => `${open}<GPVersion>6</GPVersion>`);
+    const { value, ms } = elapsed(() => importScore(gp7(HAMMER_TEX, (g) => crowdBeat(gp6(g), 50_000, 0)), { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("per-beat note cap") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(gp7(HAMMER_TEX, (g) => crowdBeat(gp6(g), MAX_NOTES_PER_BEAT + 1, 0)), { filename: "a.gp" })).toMatchObject({
+      ok: false,
+      reason: "too-complex",
+      message: expect.stringContaining("per-beat note cap"),
+    });
+    expect(importScore(gp7(HAMMER_TEX, (g) => crowdBeat(gp6(g), MAX_NOTES_PER_BEAT, 0)), { filename: "a.gp" }).ok).toBe(true);
+  });
+
+  it("the guard caps the notes alphaTab adds to one beat in every format (an alphaTex chord)", () => {
+    const chord = (n: number): Uint8Array => bytesOf(`\\title x\n.\n(${Array.from({ length: n }, (_, i) => `${i % 20}.${(i % 6) + 1}`).join(" ")}).4`);
+    expect(importScore(chord(MAX_NOTES_PER_BEAT + 1), { filename: "a.atex" })).toMatchObject({
+      ok: false,
+      reason: "too-complex",
+      message: expect.stringContaining("per-beat note cap"),
+    });
+    expect(importScore(chord(MAX_NOTES_PER_BEAT), { filename: "a.atex" }).ok).toBe(true);
+  });
+
+  it("F3: a GPIF tuning of more than 16 strings is refused before alphaTab parses (a 60,000-note percussion beat)", () => {
+    const { value, ms } = elapsed(() => importScore(drumGpif(60_000, 60_010), { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("16-string cap") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(drumGpif(8, 17), { filename: "a.gp" })).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("16-string cap") });
+    expect(importScore(drumGpif(8, 16), { filename: "a.gp" }).ok).toBe(true);
+  });
+
+  it("a GPIF track listing more than 256 percussion articulations is refused (alphaTab scans the list for every note)", () => {
+    const { value, ms } = elapsed(() => importScore(articulationGpif(40_000), { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("articulation cap") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(articulationGpif(MAX_GPIF_TRACK_ARTICULATIONS + 1), { filename: "a.gp" })).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(importScore(articulationGpif(MAX_GPIF_TRACK_ARTICULATIONS), { filename: "a.gp" }).ok).toBe(true);
+  });
+
+  it("L1: a BCFZ container is parsed from the replayed decompression and imports as alphaTab's own decompression does", () => {
+    const settings = new alphaTab.Settings();
+    const exported = unzip(new alphaTab.exporter.Gp7Exporter().export(alphaTab.importer.ScoreLoader.loadAlphaTex(HAMMER_TEX, settings), settings));
+    const gpif = exported.find((e) => e.name.endsWith("score.gpif"));
+    if (gpif === undefined) throw new Error("the export has no score.gpif");
+    const plain = gpxOf(gpif.data);
+    const compressed = bcfz(plain, plain.length, 4096);
+    const importer = alphaTab.Environment.buildImporters().find((i) => i.name === "Guitar Pro 6");
+    if (importer === undefined) throw new Error("alphaTab has no GPX importer");
+    importer.init(alphaTab.io.ByteBuffer.fromBuffer(compressed), new alphaTab.Settings());
+    const reference = importModel(importer.readScore(), "gpx", { filename: "a.gpx" });
+    expect(reference.ok).toBe(true);
+    expect(importScore(compressed, { filename: "a.gpx" })).toEqual(reference);
+    expect(importScore(plain, { filename: "a.gpx" })).toEqual(reference);
+    // Where the replay stops (output shorter than its 4-byte header), alphaTab would throw: refused without it.
+    expect(importScore(bcfz(new Uint8Array([1, 2]), 2, 1), { filename: "a.gpx" })).toMatchObject({ ok: false, reason: "corrupt-file" });
   });
 });
