@@ -3,17 +3,23 @@ import { parseNote, pc, transposeNote } from "../notes/index.js";
 import { toPc } from "./shared.js";
 
 /**
- * Move every chord by a whole number of semitones (rounded), keeping its
- * quality and slash bass. Roots and basses are spelled in `key`, the target
- * key (see `transposeNote`).
+ * Move every chord by a whole number of semitones, keeping its quality and
+ * slash bass. Roots and basses are spelled in `key`, the target key (see
+ * `transposeNote`).
+ *
+ * Fractional `semitones` round half away from zero (6.5 gives 7, -6.5 gives
+ * -7). Non-finite `semitones` (NaN, Infinity) transposes by 0: the chords come
+ * back unchanged in pitch (fresh objects, respelled in `key`). The contract
+ * has no failure type for this function, so nothing is rejected.
  * @public
  */
 export function transposeProgression(chords: readonly ChordSymbol[], semitones: number, key: Key): ChordSymbol[] {
+  const shift = Number.isFinite(semitones) ? Math.sign(semitones) * Math.round(Math.abs(semitones)) : 0;
   return chords.map((chord) => {
-    const root = transposeNote(chord.root, semitones, key);
+    const root = transposeNote(chord.root, shift, key);
     return chord.bass === undefined
       ? { root, quality: chord.quality }
-      : { root, quality: chord.quality, bass: transposeNote(chord.bass, semitones, key) };
+      : { root, quality: chord.quality, bass: transposeNote(chord.bass, shift, key) };
   });
 }
 

@@ -236,3 +236,53 @@ describe("capoChart", () => {
     }
   });
 });
+
+describe("WP-13 hardening sweep", () => {
+  const cMajor: Key = { tonic: n("C"), mode: "ionian" };
+
+  test("detectKey clamps huge weights so scores stay finite", () => {
+    const r = detectKey({ kind: "pitch-classes", pitchClasses: [0, 4, 7], weights: [1e308, 1e308, 1e308] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    for (const cand of r.value) expect(Number.isFinite(cand.score)).toBe(true);
+    expect(r.value[0]?.key.tonic).toEqual(n("C"));
+  });
+
+  test("detectKey skips chords with prototype-key qualities", () => {
+    const bad = { root: n("C"), quality: "toString" } as unknown as ChordSymbol;
+    expect(detectKey({ kind: "chords", chords: [bad] })).toMatchObject({ ok: false, reason: "no-candidates" });
+    const r = detectKey({ kind: "chords", chords: [bad, c("C"), c("G"), c("C")] });
+    expect(r.ok).toBe(true);
+  });
+
+  test("transposeProgression: non-finite is a no-op shift, fractions round half away from zero", () => {
+    const prog = [c("C"), c("G")];
+    for (const s of [Number.NaN, Infinity, -Infinity]) {
+      expect(transposeProgression(prog, s, cMajor).map((x) => pc(x.root))).toEqual([0, 7]);
+    }
+    expect(transposeProgression([c("C")], 6.5, cMajor).map((x) => pc(x.root))).toEqual([7]);
+    expect(transposeProgression([c("C")], -6.5, cMajor).map((x) => pc(x.root))).toEqual([5]);
+  });
+
+  test("scalesForChord never throws on unknown quality or key mode", () => {
+    for (const bad of ["toString", "__proto__", "constructor", "bogus"]) {
+      const sym = { root: n("C"), quality: bad } as unknown as ChordSymbol;
+      expect(scalesForChord(sym, cMajor)).toEqual([]);
+      const key = { tonic: n("C"), mode: bad } as unknown as Key;
+      expect(scalesForChord(c("C"), key)).toEqual([]);
+      expect(() => transposeProgression([c("C")], 2, key)).not.toThrow();
+    }
+  });
+
+  test("scalesForChord candidates own their source and parentKey objects", () => {
+    const first = scalesForChord(c("C"), cMajor);
+    const snapshot = JSON.stringify(first);
+    for (const cand of first) {
+      (cand.source as { kind: string }).kind = "mutated";
+      cand.parentKey.tonic.letter = "A";
+    }
+    expect(JSON.stringify(scalesForChord(c("C"), cMajor))).toBe(snapshot);
+    const parentKeys = new Set(first.map((x) => x.parentKey));
+    expect(parentKeys.size).toBe(first.length);
+  });
+});
