@@ -19,6 +19,27 @@ function barSeconds(cfg: MetronomeConfig, bar: number): number {
   return (cfg.beatsPerBar * 60) / trainerTempo(cfg, bar);
 }
 
+/**
+ * Seconds from the start of bar 1 to the start of bar `n + 1` (the total of
+ * bars 1 to `n`). The trainer tempo is constant within each `everyBars`
+ * segment and constant forever once the target is reached, so this walks
+ * segments (at most a few hundred) instead of bars.
+ */
+function secondsOfBars(cfg: MetronomeConfig, n: number): number {
+  const every = cfg.trainer?.everyBars ?? 1;
+  let total = 0;
+  let bar = 1;
+  let remaining = n;
+  while (remaining > 0) {
+    const plateau = trainerTempo(cfg, bar) === trainerTempo(cfg, bar + every);
+    const count = plateau ? remaining : Math.min(remaining, every - ((bar - 1) % every));
+    total += count * barSeconds(cfg, bar);
+    bar += count;
+    remaining -= count;
+  }
+  return total;
+}
+
 function isMutedBar(cfg: MetronomeConfig, bar: number): boolean {
   const s = cfg.silentBars;
   if (s === undefined || bar < 1) return false;
@@ -31,8 +52,17 @@ function isMutedBar(cfg: MetronomeConfig, bar: number): boolean {
  * stay continuous across speed-trainer tempo changes. Clicks of silent bars
  * and of `silent` level are emitted with `audible: false`. Clicks at or past
  * `timerSeconds` (measured from bar 1) are not emitted and end the iteration.
+ *
+ * `bpm` counts beats of `beatUnit`, so `beatUnit` only labels the pulse and
+ * does not change timing: a beat always lasts `60 / bpm` seconds.
+ *
+ * `fromBar` must be finite and `toBar` must be finite unless `timerSeconds`
+ * bounds the run; otherwise nothing is yielded (a non-finite `fromBar`, or an
+ * unbounded run, would never end).
  */
 export function* clicks(cfg: MetronomeConfig, fromBar: number, toBar: number): Generator<Click> {
+  if (!Number.isFinite(fromBar) || Number.isNaN(toBar)) return;
+  if (!Number.isFinite(toBar) && cfg.timerSeconds === undefined) return;
   const first = Math.max(Math.floor(fromBar), 1 - cfg.countInBars);
   const last = Math.floor(toBar);
   if (first > last) return;
@@ -42,7 +72,7 @@ export function* clicks(cfg: MetronomeConfig, fromBar: number, toBar: number): G
   if (first <= 0) {
     for (let b = first; b <= 0; b++) barStart -= barSeconds(cfg, b);
   } else {
-    for (let b = 1; b < first; b++) barStart += barSeconds(cfg, b);
+    barStart = secondsOfBars(cfg, first - 1);
   }
 
   const sub = cfg.subdivision;
