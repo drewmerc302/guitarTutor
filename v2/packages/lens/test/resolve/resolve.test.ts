@@ -34,6 +34,38 @@ describe("resolveLens", () => {
     expect(minorThird?.labels).toEqual({ degree: "b3", note: "C" });
   });
 
+  test("position.octave shifts the pattern by 12 frets per octave; octave 0 is unchanged", () => {
+    const base = resolved(aMinPentBox1);
+    const at = (octave: number | undefined) =>
+      resolved(
+        lens(A_MINOR, {
+          scale: "minor-pentatonic",
+          position: { system: "box", id: "box-1", ...(octave === undefined ? {} : { octave }) },
+        }),
+      );
+    expect(at(0)).toEqual(base);
+    expect(at(undefined)).toEqual(base);
+    const up = at(1);
+    expect(up.map((m) => [m.string, m.fret])).toEqual(base.map((m) => [m.string, m.fret + 12]));
+    expect(up.map((m) => m.labels)).toEqual(base.map((m) => m.labels));
+    expect(up.every((m) => m.shape === "E")).toBe(true);
+  });
+
+  test("markers an octave shift moves outside 0 to the last fret are dropped", () => {
+    const at = (octave: number) =>
+      resolved(
+        lens(A_MINOR, { scale: "minor-pentatonic", position: { system: "box", id: "box-1", octave } }),
+      );
+    // Box 1 spans frets 5 to 8: two octaves up is 29 to 32, past fret 24; one down is below the nut.
+    expect(at(2)).toEqual([]);
+    expect(at(-1)).toEqual([]);
+    const high = resolved(
+      lens(A_MINOR, { scale: "minor-pentatonic", position: { system: "box", id: "box-5", octave: 1 } }),
+    );
+    expect(high.length).toBeGreaterThan(0);
+    expect(high.every((m) => m.fret >= 0 && m.fret <= 24)).toBe(true);
+  });
+
   test("LE-1 order is deterministic: string 6 to string 1, then fret", () => {
     const markers = resolved(aMinPentBox1);
     const order = markers.map((m) => [m.string, m.fret]);

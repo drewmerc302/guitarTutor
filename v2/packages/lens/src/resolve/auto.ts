@@ -21,43 +21,56 @@ interface Choice {
   id: string;
   scale: ScaleId;
   covered: number;
+  /** Octave shift of the chosen copy (12 frets each); 0 for the unshifted pattern. */
+  octave: number;
 }
 
 /** A pattern may be played an octave up or down; each candidate is also tried at those shifts. */
-const OCTAVE_SHIFTS: readonly number[] = [0, 12, -12];
+const OCTAVE_SHIFTS: readonly number[] = [0, 1, -1];
+
+/** A candidate pattern with the octave shift it was built with. */
+interface Candidate {
+  position: Position;
+  octave: number;
+}
 
 /**
  * The positions of `system` for the key, each also shifted by an octave
  * (`id` unchanged), ordered by position then shift so a tie goes to the
  * lowest-numbered pattern, unshifted first.
  */
-function candidates(timeline: Timeline, key: Key, scale: ScaleId, system: PositionSystem): Position[] {
+function candidates(timeline: Timeline, key: Key, scale: ScaleId, system: PositionSystem): Candidate[] {
   const found = positions(timeline.instrument, key.tonic, scale, system);
   if (!found.ok) return [];
   const frets = timeline.instrument.frets;
-  const out: Position[] = [];
+  const out: Candidate[] = [];
   for (const p of found.value) {
-    for (const shift of OCTAVE_SHIFTS) {
+    for (const octave of OCTAVE_SHIFTS) {
       const notes = p.notes
-        .map((n): Fretted => ({ string: n.string, fret: n.fret + shift }))
+        .map((n): Fretted => ({ string: n.string, fret: n.fret + 12 * octave }))
         .filter((n) => n.fret >= 0 && n.fret <= frets);
-      if (shift === 0 || notes.length > 0) out.push({ ...p, notes });
+      if (octave === 0 || notes.length > 0) out.push({ position: { ...p, notes }, octave });
     }
   }
   return out;
 }
 
 function pick(
-  list: readonly Position[],
+  list: readonly Candidate[],
   notes: readonly Fretted[],
   system: PositionSystem,
   scale: ScaleId,
   inUse: Choice | undefined,
 ): Choice | undefined {
   const preferId = inUse?.system === system ? inUse.id : undefined;
-  const match = positionContaining(list, notes, preferId === undefined ? {} : { preferId });
+  const match = positionContaining(
+    list.map((c) => c.position),
+    notes,
+    preferId === undefined ? {} : { preferId },
+  );
   if (!match.ok) return undefined;
-  return { system, id: match.value.position.id, scale, covered: match.value.covered };
+  const octave = list[match.value.index]?.octave ?? 0;
+  return { system, id: match.value.position.id, scale, covered: match.value.covered, octave };
 }
 
 /** The pentatonic that sits in the key: minor when the mode has a minor third, else major. */
@@ -73,7 +86,8 @@ function pentatonicOf(key: Key): ScaleId {
  * - Candidates: the five boxes of the key's pentatonic (`minor-pentatonic`
  *   when the mode has a minor third, else `major-pentatonic`), each also tried
  *   an octave up and down (a lick at fret 17 maps to the box one octave up; the
- *   segment's `position.id` is still the box id). When no box holds every
+ *   segment's `position.id` is still the box id and `position.octave` is 1 or
+ *   -1; the field is omitted for an unshifted pattern). When no box holds every
  *   note of the span, the CAGED positions of the key's own mode are tried too
  *   and win only by covering strictly more.
  * - Ties go to the pattern already in use (the previous segment's), else to
@@ -120,7 +134,11 @@ export function autoLens(timeline: Timeline, key: Key): LensTrack {
     const lens: Lens = {
       key: clone(key),
       scale: choice.scale,
-      position: { system: choice.system, id: choice.id },
+      position: {
+        system: choice.system,
+        id: choice.id,
+        ...(choice.octave === 0 ? {} : { octave: choice.octave }),
+      },
       degreesRelativeTo: "key",
       labels: "degree",
       colorBy: "role",

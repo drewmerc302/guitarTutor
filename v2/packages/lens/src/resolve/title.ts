@@ -9,7 +9,10 @@ const STANDARD: Instrument = { tuning: [...TUNINGS.standard.tuning], capo: 0, fr
  * The position part of a title, or `undefined` when the lens has none or the
  * position does not exist for its scale (a title never claims a pattern that
  * `resolveLens` would refuse). A box carries its CAGED letter as the
- * instrument's `positions()` computes it, so a 7-string reads correctly.
+ * instrument's `positions()` computes it, so a 7-string reads correctly. The
+ * position's `octave` is deliberately not mentioned: the title names the
+ * pattern (its shape is the same one octave up), and neither the contract nor
+ * the spec asks for the shift to be spoken.
  */
 function positionText(l: LensBase, inst: Instrument): string | undefined {
   const pos = l.position;
