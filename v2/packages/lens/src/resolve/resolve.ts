@@ -67,7 +67,13 @@ function regionOf(inst: Instrument, owner: LensBase, pos: LensPosition | undefin
   if (!found.ok) return { ok: false, reason: "unsupported-system" };
   const p = found.value.find((x) => x.id === pos.id);
   if (p === undefined) return { ok: false, reason: "unknown-position" };
-  const cells = new Set(p.notes.map((n) => `${n.string}:${n.fret}`));
+  const shift = 12 * (pos.octave ?? 0);
+  const cells = new Set(
+    p.notes
+      .map((n) => ({ string: n.string, fret: n.fret + shift }))
+      .filter((n) => n.fret >= 0 && n.fret <= inst.frets)
+      .map((n) => `${n.string}:${n.fret}`),
+  );
   const region: Region = { contains: (s, f) => cells.has(`${s}:${f}`) };
   if (p.shape !== undefined) region.shape = p.shape;
   return { ok: true, value: region };
@@ -98,7 +104,10 @@ function baseOf(l: Lens): LensBase {
  * - Notes: every neck cell whose pitch class is in the lens's scale (`scale`,
  *   else the key's own mode, rooted on the key tonic) or chord, filtered to
  *   `position`: `box`, `caged` and `3nps` from `positions()`, `window` a fret
- *   range (a missing bound is the nut or the last fret). A chord lens without
+ *   range (a missing bound is the nut or the last fret). `position.octave`
+ *   shifts a `box`, `caged` or `3nps` pattern by 12 frets per octave (absent
+ *   or 0: unshifted); cells the shift moves outside 0 to the instrument's
+ *   frets are dropped, so a shifted pattern may be partial. A chord lens without
  *   a scale shows only chord tones; with a scale it shows the scale and marks
  *   the chord's tones. Hidden degrees (semitones above the key tonic, or the
  *   chord root when `degreesRelativeTo` is `chord`) are not drawn.

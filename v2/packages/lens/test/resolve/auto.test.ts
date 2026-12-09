@@ -112,6 +112,22 @@ describe("autoLens", () => {
     );
     const track = autoLens(tl, key("B", "aeolian"));
     expect(track.map((s) => s.lens.position?.id)).toEqual(["box-1"]);
+    expect(track[0]?.lens.position?.octave).toBe(1);
+  });
+
+  test("an octave-shifted choice sets position.octave; an unshifted one omits the field", () => {
+    // A minor pentatonic box 1 is frets 5 to 8; 17 to 20 is the same pattern one octave up.
+    const up = line(
+      [{ s: 6, f: 17 }, { s: 6, f: 20 }, { s: 5, f: 17 }, { s: 5, f: 19 }],
+      [hand(0, 1920, 17)],
+    );
+    const shifted = autoLens(up, key("A", "aeolian"))[0];
+    expect(shifted?.lens.position).toEqual({ system: "box", id: "box-1", octave: 1 });
+    expect(shifted?.title).toBe("A minor pentatonic, box 1 (E shape)");
+    const down = line([{ s: 6, f: 5 }, { s: 6, f: 8 }, { s: 5, f: 5 }, { s: 5, f: 7 }], [hand(0, 1920, 5)]);
+    const plain = autoLens(down, key("A", "aeolian"))[0];
+    expect(plain?.lens.position).toEqual({ system: "box", id: "box-1" });
+    expect(plain?.lens.position).not.toHaveProperty("octave");
   });
 
   test("ties go to the pattern already in use", () => {

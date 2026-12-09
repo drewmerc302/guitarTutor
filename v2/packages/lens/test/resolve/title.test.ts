@@ -43,6 +43,17 @@ describe("lensTitle", () => {
     expect(lensTitle(l, seven)).toMatch(/^A minor pentatonic, box 1 \([CAGED] shape\)$/);
   });
 
+  test("the octave shift is not part of the title", () => {
+    const k = key("A", "aeolian");
+    const at = (octave?: number) =>
+      lens(k, {
+        scale: "minor-pentatonic",
+        position: { system: "box", id: "box-1", ...(octave === undefined ? {} : { octave }) },
+      });
+    expect(lensTitle(at(1))).toBe(lensTitle(at()));
+    expect(lensTitle(at(1))).toBe("A minor pentatonic, box 1 (E shape)");
+  });
+
   test("chord lenses and overlays", () => {
     const k = key("A", "aeolian");
     expect(lensTitle(chordLens(k, "A", "m7"))).toBe("Am7 chord");
