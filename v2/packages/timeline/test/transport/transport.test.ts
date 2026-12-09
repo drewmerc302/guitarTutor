@@ -82,7 +82,7 @@ describe("transport: TR-3 loop", () => {
     const s = run(initialTransport(tl), { type: "setLoop", loop, audioTime: 0 }, { type: "play", audioTime: 0 });
     expect(positionAt(s, 3).tick).toBe(2880);
     expect(positionAt(s, 4).tick).toBe(BAR);
-    expect(positionAt(s, 7.5).tick).toBe(BAR + 3600);
+    expect(positionAt(s, 7.5).tick).toBe(7200);
     expect(positionAt(s, 8).tick).toBe(BAR); // reached B: wrapped
     expect(positionAt(s, 9).tick).toBe(BAR + 960);
     expect(positionAt(s, 12).tick).toBe(BAR); // one more loop length: wrapped again
