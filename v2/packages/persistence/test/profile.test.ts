@@ -111,6 +111,30 @@ describe("importProfile and exportProfile", () => {
     expect(({} as Record<string, unknown>).bestBpm).toBeUndefined();
   });
 
+  it("method-name keys are plain data on prototype-less maps and never shadow Object.prototype", () => {
+    const names = ["toString", "valueOf", "hasOwnProperty", "__defineGetter__", "isPrototypeOf"];
+    const doc = JSON.parse(JSON.stringify(v1)) as Profile;
+    const stats = Object.values(doc.items)[0];
+    const practice = doc.practice;
+    for (const n of names) {
+      Object.defineProperty(doc.items, n, { value: stats, enumerable: true });
+      Object.defineProperty(practice.focusMinutes, n, { value: 3, enumerable: true });
+    }
+    const r = importProfile(JSON.stringify(doc));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    for (const map of [r.value.items, r.value.practice.focusMinutes]) {
+      expect(Object.getPrototypeOf(map)).toBeNull();
+      for (const n of names) {
+        expect(Object.hasOwn(map, n)).toBe(true);
+      }
+    }
+    expect(r.value.items["toString"]).toEqual(stats);
+    expect(r.value.practice.focusMinutes["valueOf"]).toBe(3);
+    // Still serialisable and re-importable.
+    expect(importProfile(exportProfile(r.value)).ok).toBe(true);
+  });
+
   it("PE-6 failures never echo raw input", () => {
     const secret = "SECRET-<script>alert(1)</script>";
     const r = importProfile(JSON.stringify({ schemaVersion: 1, settings: secret }));

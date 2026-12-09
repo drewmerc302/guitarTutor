@@ -23,8 +23,13 @@ import type {
 /**
  * Closed vocabularies shared by the URL codec and the profile validator.
  * Order is part of the v1 URL format: the codec writes list indices, so new
- * members may only be appended and existing ones never reordered.
+ * members may only be appended and existing ones never reordered. Every table
+ * is a literal list, never built from another table, so growth in one cannot
+ * shift indices in another; test/codec.test.ts pins each table's contents.
  */
+
+/** Most base-36 characters an index may take in a URL; shared by encoder and decoder. */
+export const MAX_INDEX_CHARS = 2;
 
 export const LETTERS: readonly Letter[] = ["A", "B", "C", "D", "E", "F", "G"];
 export const ACCIDENTALS: readonly Accidental[] = [-2, -1, 0, 1, 2];
@@ -63,7 +68,36 @@ export const KEY_MODES: readonly KeyMode[] = [
 ];
 
 export const SCALES: readonly ScaleId[] = [
-  ...KEY_MODES,
+  "ionian",
+  "dorian",
+  "phrygian",
+  "lydian",
+  "mixolydian",
+  "aeolian",
+  "locrian",
+  "melodic-minor",
+  "dorian-b2",
+  "lydian-augmented",
+  "lydian-dominant",
+  "mixolydian-b6",
+  "locrian-natural-2",
+  "altered",
+  "harmonic-minor",
+  "locrian-natural-6",
+  "ionian-augmented",
+  "dorian-sharp-4",
+  "phrygian-dominant",
+  "lydian-sharp-2",
+  "ultralocrian",
+  "harmonic-major",
+  "dorian-b5",
+  "phrygian-b4",
+  "lydian-b3",
+  "mixolydian-b2",
+  "lydian-augmented-sharp-2",
+  "locrian-bb7",
+  "double-harmonic",
+  "hungarian-minor",
   "major-pentatonic",
   "minor-pentatonic",
   "major-blues",

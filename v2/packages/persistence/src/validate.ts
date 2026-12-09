@@ -74,9 +74,24 @@ export function isIsoDate(v: unknown): v is IsoDate {
   if (typeof v !== "string") return false;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (m === null) return false;
+  const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  if (year < 1) return false;
+  const d = new Date(Date.UTC(2000, month - 1, day));
+  d.setUTCFullYear(year);
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+/**
+ * An empty string-keyed map with no prototype. Parsed profile maps (items,
+ * focus minutes, days) use this so attacker-chosen keys such as `toString` or
+ * `hasOwnProperty` are plain data and never shadow `Object.prototype` members.
+ * Consumers must not call prototype methods on these maps; use `Object.keys`,
+ * `Object.hasOwn` or `in`.
+ */
+export function nullMap<V>(): { [key: string]: V } {
+  return Object.create(null) as { [key: string]: V };
 }
 
 export function parseNote(v: unknown): NoteName | undefined {
