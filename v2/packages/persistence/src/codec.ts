@@ -24,6 +24,7 @@ import {
   MAX_FRET,
   MAX_HIDDEN_DEGREES,
   MAX_ID_CHARS,
+  MAX_INDEX_CHARS,
   MAX_STRINGS,
   MAX_STRUM_CHARS,
   MIN_STRINGS,
@@ -180,7 +181,7 @@ export function encodeState(state: AppState): Result<string, EncodeStateFailure>
 // ---------------------------------------------------------------------------
 
 function fromIdx<T>(list: readonly T[], s: string): T | undefined {
-  if (!/^[0-9a-z]{1,2}$/.test(s)) return undefined;
+  if (!new RegExp(`^[0-9a-z]{1,${MAX_INDEX_CHARS}}$`).test(s)) return undefined;
   return list[parseInt(s, 36)];
 }
 
@@ -215,7 +216,7 @@ function decNote(s: string): NoteName | undefined {
 }
 
 function decKey(s: string): Key | undefined {
-  if (s.length !== 3) return undefined;
+  if (s.length < 3 || s.length > 2 + MAX_INDEX_CHARS) return undefined;
   const tonic = decNote(s.slice(0, 2));
   const mode = fromIdx(KEY_MODES, s.slice(2));
   if (tonic === undefined || mode === undefined) return undefined;
@@ -223,7 +224,7 @@ function decKey(s: string): Key | undefined {
 }
 
 function decChord(s: string): ChordSymbol | undefined {
-  const m = /^([A-G][wbnsx])([0-9a-z]{1,2})(?:-([A-G][wbnsx]))?$/.exec(s);
+  const m = new RegExp(`^([A-G][wbnsx])([0-9a-z]{1,${MAX_INDEX_CHARS}})(?:-([A-G][wbnsx]))?$`).exec(s);
   if (m === null) return undefined;
   const root = decNote(m[1] ?? "");
   const quality = fromIdx(QUALITIES, m[2] ?? "");
@@ -336,7 +337,7 @@ function decLens(s: string): Lens | undefined {
 }
 
 function decExercise(s: string): ExerciseSettings | undefined {
-  const m = /^([0-9a-z])(\d)(\d)(\d)(\d)([01])$/.exec(s);
+  const m = new RegExp(`^([0-9a-z]{1,${MAX_INDEX_CHARS}})(\\d)(\\d)(\\d)(\\d)([01])$`).exec(s);
   if (m === null) return undefined;
   const pattern = fromIdx(PATTERNS, m[1] ?? "");
   const rhythm = RHYTHMS[Number(m[2])];

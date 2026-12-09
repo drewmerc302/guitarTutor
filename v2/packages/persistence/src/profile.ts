@@ -35,6 +35,7 @@ import {
   isRecord,
   isSafeText,
   mapKeys,
+  nullMap,
   parseLens,
 } from "./validate";
 
@@ -119,7 +120,7 @@ function parseMinutesMap(v: unknown, maxKeys: number): { [focus: string]: number
   if (!isRecord(v)) return undefined;
   const keys = mapKeys(v, maxKeys, MAX_KEY_CHARS);
   if (keys === undefined) return undefined;
-  const out: { [focus: string]: number } = {};
+  const out = nullMap<number>();
   for (const k of keys) {
     const minutes = get(v, k);
     if (!isNum(minutes, 0, MAX_MINUTES)) return undefined;
@@ -142,7 +143,7 @@ function parsePractice(v: unknown): PracticeLog | undefined {
   if (!isRecord(rawDays)) return undefined;
   const dayKeys = mapKeys(rawDays, MAX_DAYS, 10);
   if (dayKeys === undefined) return undefined;
-  const days: { [date: IsoDate]: PracticeDay } = {};
+  const days = nullMap<PracticeDay>() as { [date: IsoDate]: PracticeDay };
   for (const k of dayKeys) {
     if (!isIsoDate(k)) return undefined;
     const day = parsePracticeDay(get(rawDays, k));
@@ -206,7 +207,7 @@ function parseItems(v: unknown): ItemStatsMap | undefined {
   if (!isRecord(v)) return undefined;
   const keys = mapKeys(v, MAX_ITEMS, MAX_KEY_CHARS);
   if (keys === undefined) return undefined;
-  const out: ItemStatsMap = {};
+  const out: ItemStatsMap = nullMap<ItemStats>();
   for (const k of keys) {
     const stats = parseItemStats(get(v, k));
     if (stats === undefined) return undefined;
