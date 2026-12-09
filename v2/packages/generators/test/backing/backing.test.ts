@@ -142,6 +142,18 @@ describe("backing", () => {
           expect(plan.ppq).toBe(960);
           const end = plan.bars * bt;
           expect(plan.drums.length).toBeGreaterThan(0);
+          // Per bar: every bar holds exactly the groove's hits, so none strays into another bar or past the end.
+          const perBarHits = [groove.kick, groove.snare, groove.hat].reduce(
+            (n, grid) => n + grid.filter((step) => step > 0).length,
+            0,
+          );
+          let inBars = 0;
+          for (let b = 0; b < plan.bars; b++) {
+            const inBar = plan.drums.filter((h) => h.tick >= b * bt && h.tick < (b + 1) * bt);
+            expect(inBar).toHaveLength(perBarHits);
+            inBars += inBar.length;
+          }
+          expect(inBars).toBe(plan.drums.length);
           for (const h of plan.drums) {
             expect(h.tick).toBeGreaterThanOrEqual(0);
             expect(h.tick).toBeLessThan(end);
@@ -208,48 +220,62 @@ describe("backing", () => {
     );
   });
 
-  it("BK-3 a chord lasting half a bar changes the comping and bass at the half bar", () => {
+  describe("BK-3 a chord lasting half a bar changes the comping and bass at the half bar", () => {
     const names = ["C", "G"] as const;
-    const groove = grooveById("rock");
-    const cands = names.map((n) => must(CANDIDATES[n]));
-    const sel = selectVoicings(names.map(chord), cands, { loop: true });
-    if (!sel.ok) throw new Error("selectVoicings");
-    const allDown = parsePattern("DDDDDDDD", { meter: [4, 4], slotsPerBeat: 2 });
-    if (!allDown.ok) throw new Error("pattern");
-    const plan = run(names, [2, 2], groove, { voicings: sel.value.voicings, strum: allDown.value });
     const half = 1920;
     const midiOf = (v: Voicing): number[] =>
       v.frets.flatMap((f, i) => (f === null ? [] : [must(guitar.tuning[i]) + f]));
-    const cSet = [...midiOf(must(sel.value.voicings[0]))].sort((a, b) => a - b);
-    const gSet = [...midiOf(must(sel.value.voicings[1]))].sort((a, b) => a - b);
-    expect(cSet).not.toEqual(gSet);
 
-    const before = plan.comping.filter((s) => s.tick < half);
-    const after = plan.comping.filter((s) => s.tick >= half);
-    expect(before.length).toBeGreaterThan(0);
-    expect(after.length).toBeGreaterThan(0);
-    expect(must(plan.comping[0]).tick).toBe(0);
-    expect(after.some((s) => s.tick === half)).toBe(true);
-    for (const s of before) {
-      expect(s.tick + s.duration).toBeLessThanOrEqual(half);
-      expect(s.midi.every((m) => cSet.includes(m))).toBe(true);
-    }
-    for (const s of after) expect(s.midi.every((m) => gSet.includes(m))).toBe(true);
-    // The first strum of each half plays that chord's pitches (down strum: low to high).
-    expect([...must(before[0]).midi].sort((a, b) => a - b)).toEqual(cSet);
-    expect([...must(after[0]).midi].sort((a, b) => a - b)).toEqual(gSet);
+    const cases: { label: string; groove: string; pattern: string }[] = [
+      { label: "rock, all-down strum", groove: "rock", pattern: "DDDDDDDD" },
+      { label: "half-time (no kick at the half bar), all-down strum", groove: "half-time", pattern: "DDDDDDDD" },
+      { label: "half-time, strum with no contact at the half bar", groove: "half-time", pattern: "D.D...D." },
+      { label: "rock, strum with no contact at the half bar", groove: "rock", pattern: "D..D..D." },
+      { label: "four-on-the-floor, strum with no contact at the half bar", groove: "four-on-the-floor", pattern: "D.D...D." },
+    ];
 
-    const bassBefore = plan.bass.filter((n) => n.tick < half);
-    const bassAfter = plan.bass.filter((n) => n.tick >= half);
-    expect(bassBefore.length).toBeGreaterThan(0);
-    expect(bassAfter.length).toBeGreaterThan(0);
-    expect(must(plan.bass[0]).tick).toBe(0);
-    for (const n of bassBefore) {
-      expect(n.midi % 12).toBe(0);
-      expect(n.tick + n.duration).toBeLessThanOrEqual(half);
+    for (const c of cases) {
+      it(c.label, () => {
+        const groove = grooveById(c.groove);
+        const cands = names.map((n) => must(CANDIDATES[n]));
+        const sel = selectVoicings(names.map(chord), cands, { loop: true });
+        if (!sel.ok) throw new Error("selectVoicings");
+        const parsed = parsePattern(c.pattern, { meter: [4, 4], slotsPerBeat: 2 });
+        if (!parsed.ok) throw new Error("pattern");
+        const plan = run(names, [2, 2], groove, { voicings: sel.value.voicings, strum: parsed.value });
+        const cSet = [...midiOf(must(sel.value.voicings[0]))].sort((x, y) => x - y);
+        const gSet = [...midiOf(must(sel.value.voicings[1]))].sort((x, y) => x - y);
+        expect(cSet).not.toEqual(gSet);
+
+        const before = plan.comping.filter((s) => s.tick < half);
+        const after = plan.comping.filter((s) => s.tick >= half);
+        expect(before.length).toBeGreaterThan(0);
+        expect(must(plan.comping[0]).tick).toBe(0);
+        for (const s of before) {
+          expect(s.tick + s.duration).toBeLessThanOrEqual(half);
+          expect(s.midi.every((m) => cSet.includes(m))).toBe(true);
+        }
+        for (const s of after) expect(s.midi.every((m) => gSet.includes(m))).toBe(true);
+        // One comping strum with the new voicing starts exactly at the half bar (no doubling).
+        const atHalf = plan.comping.filter((s) => s.tick === half);
+        expect(atHalf).toHaveLength(1);
+        expect([...must(atHalf[0]).midi].sort((x, y) => x - y)).toEqual(gSet);
+        expect(must(atHalf[0]).dir).toBe("down");
+
+        // One bass note with the new root starts exactly at the half bar (no doubling).
+        const bassBefore = plan.bass.filter((n) => n.tick < half);
+        expect(bassBefore.length).toBeGreaterThan(0);
+        expect(must(plan.bass[0]).tick).toBe(0);
+        for (const n of bassBefore) {
+          expect(n.midi % 12).toBe(0);
+          expect(n.tick + n.duration).toBeLessThanOrEqual(half);
+        }
+        for (const n of plan.bass.filter((x) => x.tick >= half && x.tick < 2 * half)) expect(n.midi % 12).toBe(7);
+        const bassAtHalf = plan.bass.filter((n) => n.tick === half);
+        expect(bassAtHalf).toHaveLength(1);
+        expect(must(bassAtHalf[0]).midi % 12).toBe(7);
+      });
     }
-    for (const n of bassAfter) expect(n.midi % 12).toBe(7);
-    expect(bassAfter.some((n) => n.tick === half)).toBe(true);
   });
 
   it("BK-4 same inputs and seed give the same plan (property over random progressions and every groove)", () => {

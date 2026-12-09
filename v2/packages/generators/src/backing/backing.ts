@@ -151,15 +151,19 @@ function patternFits(p: StrumPattern): boolean {
  *   groove is always straight (BK-5).
  * - Comping: `opts.strum` is rendered bar by bar (a multi-bar pattern cycles).
  *   Each contact slot becomes one strum of the voicing of the chord sounding
- *   at that tick, so a chord change mid-bar switches voicing at the first
- *   slot at or after the change (BK-3). Strings and direction follow the
+ *   at that tick. At every chord change (including the first chord of each
+ *   pass) whose tick has no contact slot, one extra `full` strum of the new
+ *   voicing is inserted at the change tick, with the direction the pendulum
+ *   gives for a slot there (down if the change falls between slots), lasting
+ *   to the next contact slot, the chord end or the bar end (BK-3). Strings and direction follow the
  *   strum rules (down plays low to high, up the top few strings high to low,
  *   `b` the lowest string only). A strum ends at its slot end, the chord end
  *   or the bar end, whichever comes first. A voicing that sounds no string
  *   plays nothing. A strum pattern's swing is ignored in 6/8 as well.
- * - Bass (v1): on each kick hit, the chord ROOT (never the slash bass note) in
- *   the octave from E1 (MIDI 28) up to Eb2 (MIDI 39); held until the next
- *   kick, the chord end or the bar end (BK-2).
+ * - Bass (v1): the chord ROOT (never the slash bass note) in the octave from
+ *   E1 (MIDI 28) up to Eb2 (MIDI 39), struck on each kick hit and at every
+ *   chord change even where the groove has no kick (a kick on a change is one
+ *   note); held until the next strike, the chord end or the bar end (BK-2, BK-3).
  * - Seed: accepted for the v1.x variation work; v1 output does not depend on
  *   it, so equal inputs always give equal plans (BK-4).
  *
@@ -267,6 +271,12 @@ export function backing(
     }
 
     const patternBar = b % strum.bars.length;
+    const contactTicks: number[] = [];
+    for (let j = 0; j < strumPerBar; j++) {
+      const cs = h.slots[patternBar * strumPerBar + j];
+      const cspan = strumSpans[j];
+      if (cs?.contact && cspan) contactTicks.push(barStart + cspan.offset);
+    }
     for (let j = 0; j < strumPerBar; j++) {
       const slot = h.slots[patternBar * strumPerBar + j];
       const span = strumSpans[j];
@@ -291,21 +301,57 @@ export function backing(
         velocity: slot.accent ? ACCENT_VELOCITY : STRIKE_VELOCITY[slot.strike],
       });
     }
-  }
 
+    // Chord change with no contact slot exactly at its tick: insert one strum there (J24).
+    for (const seg of segments) {
+      if (seg.start < barStart || seg.start >= barEnd) continue;
+      const tick = seg.start;
+      if (contactTicks.includes(tick)) continue;
+      const voicing = opts.voicings[seg.index];
+      if (!voicing) continue;
+      let sounded = soundedCache.get(seg.index);
+      if (!sounded) {
+        sounded = soundedPitches(voicing, opts.instrument);
+        soundedCache.set(seg.index, sounded);
+      }
+      if (sounded.length === 0) continue;
+      let dir: StrumDirection = "down";
+      for (let j = 0; j < strumPerBar; j++) {
+        if (barStart + (strumSpans[j]?.offset ?? -1) === tick) {
+          dir = h.slots[patternBar * strumPerBar + j]?.dir ?? "down";
+        }
+      }
+      const nextContact = contactTicks.find((t) => t > tick) ?? barEnd;
+      comping.push({
+        tick,
+        duration: Math.min(nextContact, seg.end, barEnd) - tick,
+        dir,
+        strike: "full",
+        midi: strumPitches("D", dir, sounded),
+        velocity: STRIKE_VELOCITY.full,
+      });
+    }
+  }
+  comping.sort((a, b) => a.tick - b.tick);
+
+  // Bass strikes: every kick, plus every chord change (J24). A kick on a change is one note.
+  const strikes = new Map<number, DrumStep>();
+  for (const seg of segments) strikes.set(seg.start, 1);
+  for (const kick of kicks) strikes.set(kick.tick, kick.step);
+  const strikeTicks = [...strikes.keys()].sort((a, b) => a - b);
   const bass: BassNote[] = [];
-  kicks.forEach((kick, i) => {
-    const seg = segmentAt(segments, kick.tick);
+  strikeTicks.forEach((tick, i) => {
+    const seg = segmentAt(segments, tick);
     const chord = seg ? chords[seg.index]?.chord : undefined;
     if (!seg || !chord) return;
-    const barEnd = (Math.floor(kick.tick / bt) + 1) * bt;
-    const next = kicks[i + 1]?.tick ?? barEnd;
+    const barEnd = (Math.floor(tick / bt) + 1) * bt;
+    const next = strikeTicks[i + 1] ?? barEnd;
     const [normal, accent] = BASS_VELOCITY;
     bass.push({
-      tick: kick.tick,
-      duration: Math.min(next, seg.end, barEnd) - kick.tick,
+      tick,
+      duration: Math.min(next, seg.end, barEnd) - tick,
       midi: bassMidi(chord),
-      velocity: kick.step === 2 ? accent : normal,
+      velocity: strikes.get(tick) === 2 ? accent : normal,
     });
   });
 
