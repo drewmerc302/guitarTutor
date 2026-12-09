@@ -106,10 +106,23 @@ export interface ImportReport {
  * size arrays and bound loops, and a guard that stops that parser at the
  * structural caps. These are best-effort bounds measured on known inputs,
  * not a proof: the parser runs synchronously, cannot be interrupted, and
- * memory exhaustion cannot be caught. Within the default caps the worst
- * inputs measured peaked near 1.1 GB and 0.7 s (alphaTab 1.9.0, Node 26, one
- * machine); other inputs or machines may exceed this. Hosts that import
- * untrusted files must call `importScore` inside a worker with a heap limit
+ * memory exhaustion cannot be caught. Shapes tried within the default caps
+ * (alphaTab 1.9.0, Node 26, one machine; process peak RSS and import time)
+ * include:
+ *
+ * | Shape tried | Peak RSS | Time |
+ * | --- | --- | --- |
+ * | GP7, 199,000 beats and 36,000 notes | 1.13 GB | 0.76 s |
+ * | GP7, understated 20 MiB zip entries and a 16 M-character GPIF | 0.87 GB | 0.70 s |
+ * | GP7 drum track, 256 articulations and 180,000 notes | 0.67 GB | 0.96 s |
+ * | GPX, 20 MiB of compressed data that writes nothing | 0.18 GB | 1.17 s |
+ * | MusicXML, one part of 64 staves and 3,100 bars | 0.76 GB | 0.31 s |
+ * | Guitar Pro 3 to 5, 64 tracks of 31 bars of 100 beats | 0.40 GB | 0.14 s |
+ * | alphaTex, 41 shapes filled to 64 KB | 0.21 GB at most | 0.07 s at most |
+ *
+ * `importScore` lists every shape tried. Other inputs or machines may exceed
+ * these figures. Hosts that import untrusted files must call `importScore`
+ * inside a worker with a heap limit
  * (for example `--max-old-space-size=2048` or Worker `resourceLimits`) and
  * terminate it after a wall-clock limit, both chosen with margin over those
  * figures, and must treat a worker that dies or is terminated as a normal
