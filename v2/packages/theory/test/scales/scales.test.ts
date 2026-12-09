@@ -237,3 +237,20 @@ describe("property", () => {
     );
   });
 });
+
+describe("catalogue immutability", () => {
+  test("mutating shared scale data throws and leaves later calls unchanged", () => {
+    const before = scalePcs(0, "ionian");
+    const def = getScale("ionian");
+    if (!def.ok) throw new Error("ionian missing");
+    expect(() => def.value.intervals.push(99)).toThrow();
+    expect(() => (def.value.intervals as number[]).sort()).toThrow();
+    expect(() => def.value.fitsChords?.pop()).toThrow();
+    expect(() => def.value.aliases.push("x")).toThrow();
+    expect(() => ((def.value as { name: string }).name = "x")).toThrow();
+    expect(() => ((SCALES as Record<string, unknown>).ionian = null)).toThrow();
+    for (const m of modesOf("ionian")) expect(() => m.intervals.push(1)).toThrow();
+    expect(scalePcs(0, "ionian")).toEqual(before);
+    expect(getScale("ionian").ok).toBe(true);
+  });
+});
