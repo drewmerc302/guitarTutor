@@ -41,6 +41,7 @@ describe("autoLens", () => {
     const fixture = loadFixture("blues-12bar-bm");
     const expected = fixture.lens?.segments ?? [];
     expect(expected).toHaveLength(3);
+    if (fixture.meta.key === undefined) throw new Error("fixture has no key");
     const track = autoLens(withHands, fixture.meta.key);
     expect(named(track)).toEqual(
       expected.map((s) => ({
@@ -57,8 +58,8 @@ describe("autoLens", () => {
 
   test("segments are contiguous from 0 to the timeline end, even when the first hand starts later", () => {
     const tl = line(
-      [null, null, { s: 3, f: 7 }, { s: 3, f: 9 }, { s: 3, f: 12 }, { s: 3, f: 14 }],
-      [hand(960, 1920, 7), hand(1920, 2880, 12)],
+      [null, null, { s: 3, f: 7 }, { s: 3, f: 9 }, { s: 3, f: 11 }, { s: 3, f: 14 }],
+      [hand(960, 1920, 7), hand(1920, 2880, 11)],
     );
     const track = autoLens(tl, key("B", "aeolian"));
     expect(track.map((s) => [s.startTick, s.endTick])).toEqual([
@@ -69,14 +70,14 @@ describe("autoLens", () => {
   });
 
   test("a span without fretted notes extends the previous segment; a leading one extends the next", () => {
-    const hands = [hand(0, 960, 7), hand(960, 1920, 7), hand(1920, 2880, 12)];
-    const mid = line([{ s: 3, f: 7 }, { s: 3, f: 9 }, null, null, { s: 3, f: 12 }, { s: 3, f: 14 }], hands);
+    const hands = [hand(0, 960, 7), hand(960, 1920, 7), hand(1920, 2880, 11)];
+    const mid = line([{ s: 3, f: 7 }, { s: 3, f: 9 }, null, null, { s: 3, f: 11 }, { s: 3, f: 14 }], hands);
     const t1 = autoLens(mid, key("B", "aeolian"));
     expect(t1.map((s) => [s.startTick, s.endTick, s.lens.position?.id])).toEqual([
       [0, 1920, "box-1"],
       [1920, mid.endTick, "box-3"],
     ]);
-    const lead = line([null, null, { s: 3, f: 12 }, { s: 3, f: 14 }], hands);
+    const lead = line([null, null, { s: 3, f: 11 }, { s: 3, f: 14 }], hands);
     const t2 = autoLens(lead, key("B", "aeolian"));
     expect(t2.map((s) => [s.startTick, s.endTick, s.lens.position?.id])).toEqual([
       [0, lead.endTick, "box-3"],
@@ -85,8 +86,8 @@ describe("autoLens", () => {
 
   test("hand positions given out of order are read in tick order", () => {
     const tl = line(
-      [{ s: 3, f: 7 }, { s: 3, f: 9 }, { s: 3, f: 12 }, { s: 3, f: 14 }],
-      [hand(960, 1920, 12), hand(0, 960, 7)],
+      [{ s: 3, f: 7 }, { s: 3, f: 9 }, { s: 3, f: 11 }, { s: 3, f: 14 }],
+      [hand(960, 1920, 11), hand(0, 960, 7)],
     );
     expect(autoLens(tl, key("B", "aeolian")).map((s) => s.lens.position?.id)).toEqual(["box-1", "box-3"]);
   });

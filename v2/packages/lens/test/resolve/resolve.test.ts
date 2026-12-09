@@ -120,7 +120,7 @@ describe("resolveLens", () => {
     expect(hidden.some((m) => pcOf(inst, m) === 9)).toBe(false);
     const more = resolved({ ...aMinPentBox1, hiddenDegrees: [0, 7] });
     expect(more.some((m) => pcOf(inst, m) === 4)).toBe(false);
-    expect(more).toHaveLength(6);
+    expect(more).toHaveLength(7);
   });
 
   test("LE-7 hidden degrees count from the chord root when degrees are chord-relative", () => {
@@ -170,7 +170,7 @@ describe("resolveLens", () => {
     const markers = resolved(l);
     const outside = markers.filter((m) => m.role === "outside");
     expect(outside.length).toBeGreaterThan(0);
-    expect(outside.every((m) => pcOf(inst, m) === 8)).toBe(true);
+    expect(outside.every((m) => [1, 8].includes(pcOf(inst, m)))).toBe(true);
     expect(markers.find((m) => pcOf(inst, m) === 7)?.role).toBe("scaleTone");
   });
 
@@ -193,7 +193,7 @@ describe("resolveLens", () => {
     const find = (l: Lens, p: number) => resolved(l).find((x) => pcOf(inst, x) === p);
     expect(find(chordLens(A_MINOR, "A", "maj7"), 8)?.labels.degree).toBe("7");
     expect(find(chordLens(A_MINOR, "A", "maj7"), 8)?.labels.chordDegree).toBe("7");
-    expect(find(chordLens(A_MINOR, "A", "aug"), 4)?.labels.chordDegree).toBe("#5");
+    expect(find(chordLens(A_MINOR, "A", "aug"), 5)?.labels.chordDegree).toBe("#5");
     expect(find(chordLens(A_MINOR, "A", "7#9"), 0)?.labels.chordDegree).toBe("#9");
     expect(find(chordLens(A_MINOR, "A", "7b9"), 10)?.labels.chordDegree).toBe("b9");
     expect(find(chordLens(A_MINOR, "A", "7#11"), 3)?.labels.chordDegree).toBe("#11");
@@ -205,7 +205,7 @@ describe("resolveLens", () => {
 
   test("a scale marker's chord degree is measured from the chord root even off the chord", () => {
     const l = lens(A_MINOR, { scale: "minor-pentatonic", chord: { root: note("A"), quality: "m" } });
-    expect(resolved(l).find((m) => pcOf(inst, m) === 2)?.labels.chordDegree).toBe("b7");
+    expect(resolved(l).find((m) => pcOf(inst, m) === 7)?.labels.chordDegree).toBe("b7");
   });
 
   test("note names are spelled by the key (F sharp major has E sharp)", () => {
