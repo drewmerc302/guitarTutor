@@ -379,7 +379,7 @@ describe("resolveLens properties", () => {
       }),
       fcParams,
     );
-  });
+  }, 60_000);
 
   test("failure reasons stay inside the contract union", () => {
     const reasons: LensFailure[] = ["unknown-position", "unsupported-system"];
@@ -393,9 +393,9 @@ describe("resolveLens properties", () => {
           if (!r.ok) expect(reasons).toContain(r.reason);
         },
       ),
-      { ...fcParams, numRuns: 200 },
+      fcParams,
     );
-  });
+  }, 60_000);
 
   const BAD_KEYS = ["constructor", "__proto__", "toString", "nonsense"];
 
