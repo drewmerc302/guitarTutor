@@ -286,3 +286,12 @@ describe("WP-13 hardening sweep", () => {
     expect(parentKeys.size).toBe(first.length);
   });
 });
+
+describe("resolvePreset unknown mode", () => {
+  test.each(["toString", "__proto__", "constructor", "nope"])("mode %s fails instead of throwing", (mode) => {
+    const key = { tonic: n("C"), mode } as unknown as Key;
+    for (const p of PROGRESSION_PRESETS) {
+      expect(resolvePreset(p, key)).toMatchObject({ ok: false, reason: "non-diatonic-degree" });
+    }
+  });
+});

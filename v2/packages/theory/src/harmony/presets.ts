@@ -96,10 +96,15 @@ function hasMinorThird(key: Key): boolean {
  * Failures: `length-mismatch` when `qualities`, `minorQualities` or `bars` is
  * present and not one per degree (checked whichever list is used);
  * `non-diatonic-degree` when a `'diatonic'` step's root is not in the key's
- * scale, or the scale's triad on it has no chord name.
+ * scale, or the scale's triad on it has no chord name. A key whose mode is
+ * not a known scale (own-key check, so `"toString"` and `"__proto__"` count as
+ * unknown) fails with `non-diatonic-degree`: no scale to resolve against.
  * @public
  */
 export function resolvePreset(preset: ProgressionPreset, key: Key): Result<ChordSymbol[], ResolvePresetFailure> {
+  if (!Object.hasOwn(SCALES, key.mode)) {
+    return { ok: false, reason: "non-diatonic-degree", message: `unknown key mode ${String(key.mode)}` };
+  }
   const count = preset.degrees.length;
   for (const list of [preset.qualities, preset.minorQualities, preset.bars]) {
     if (list !== undefined && list.length !== count) {
