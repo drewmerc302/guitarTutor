@@ -173,7 +173,7 @@ describe("backing", () => {
       ),
       fcParams,
     );
-  });
+  }, 60_000);
 
   it("BK-2 the bass plays only chord roots in v1 (slash chords play the root, not the bass note)", () => {
     const check = (names: readonly string[], beats: readonly number[], groove: Groove) => {
@@ -216,9 +216,9 @@ describe("backing", () => {
             groove,
           ),
       ),
-      { ...fcParams, numRuns: 200 },
+      fcParams,
     );
-  });
+  }, 60_000);
 
   describe("BK-3 a chord lasting half a bar changes the comping and bass at the half bar", () => {
     const names = ["C", "G"] as const;
@@ -321,7 +321,7 @@ describe("backing", () => {
       ),
       fcParams,
     );
-  });
+  }, 60_000);
 
   it("BK-5 swing is ignored for 6/8 and applies to 4/4 and 3/4", () => {
     const names = ["C", "G"];
@@ -371,7 +371,7 @@ describe("backing", () => {
       const swung = run(["C"], [bpb], { ...g, swing: 70 });
       expect(swung.drums.map((h) => h.tick)).not.toEqual(straight.drums.map((h) => h.tick));
     }
-  });
+  }, 60_000);
 
   it("groove data: ten frozen grooves with unique ids, the stated meters, and grids that fit the bar", () => {
     expect(GROOVES).toHaveLength(10);

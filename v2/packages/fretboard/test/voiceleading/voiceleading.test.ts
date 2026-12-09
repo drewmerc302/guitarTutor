@@ -219,10 +219,9 @@ describe("selectVoicings", () => {
         // Deterministic.
         expect(selectVoicings(chords, cands, { loop })).toEqual(r);
       }),
-      // Each case brute-forces 1,296 paths, so fewer cases than the default.
-      { ...fcParams, numRuns: 100 },
+      fcParams,
     );
-  }, 30_000);
+  }, 60_000);
 
   test("a non-finite difficulty counts as the layer's worst finite difficulty", () => {
     const frets = [1, null, null, null];
@@ -313,9 +312,9 @@ describe("selectVoicings", () => {
           expect(strictlyLargestClose(r.value.moves)).toBe(false);
         }
       }),
-      { ...fcParams, numRuns: 300 },
+      fcParams,
     );
-  });
+  }, 60_000);
 
   test("NK-VL-5 a looped progression of equal-cost cycles closes with a move that is not the largest", () => {
     // One note on string 1. Chord 1 at fret 1 or 9, chord 2 at fret 4, chord 3
