@@ -116,7 +116,11 @@ export function backingPlan(): BackingPlan {
       { tick: bar + 1440, piece: "hat", velocity: 0.5 },
       { tick: bar + 2880, piece: "snare", velocity: 0.95 },
     ],
-    comping: [],
+    comping: [
+      { tick: 0, duration: 960, dir: "down", strike: "full", midi: [40, 47, 52, 56, 59, 64], velocity: 0.8 },
+      { tick: 1920, duration: 480, dir: "up", strike: "light", midi: [64, 59, 56, 52], velocity: 0.5 },
+      { tick: bar + 960, duration: 960, dir: "down", strike: "full", midi: [45, 52, 57, 61, 64], velocity: 0.8 },
+    ],
     bass: [
       { tick: 0, duration: 1920, midi: 40, velocity: 0.9 },
       { tick: 1920, duration: 1920, midi: 43, velocity: 0.75 },

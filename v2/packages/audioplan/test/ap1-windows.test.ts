@@ -84,6 +84,7 @@ describe("AP-1 consecutive windows", () => {
         const hi = horizon(p.timeline, speed);
         const whole = planWindow(sources, -3, hi);
         expect(whole.length).toBeGreaterThan(0);
+        expect(whole.some((e) => e.voice === "comping")).toBe(true);
         const times = [...new Set(whole.map((e) => e.time))];
         const cuts = [-3, ...times.filter((_, i) => i % 5 === 0), hi];
         expect(plan(sources, cuts), `${p.name} at speed ${speed}`).toEqual(whole);

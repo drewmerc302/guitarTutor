@@ -8,6 +8,7 @@ import {
   VIBRATO_RATE_HZ,
   bassEvents,
   clickEvents,
+  compingEvents,
   drumEvents,
   guitarEvents,
   planWindow,
@@ -260,6 +261,40 @@ describe("backing: drums and bass", () => {
     ]);
   });
 
+  test("a six-note down strum yields six staggered events; an up strum keeps the plan's pitch order", () => {
+    const sources: AudioSources = { backing: backingPlan(), tempo: tempo120, speed: 1 };
+    const all = compingEvents(sources, { t0: 0, t1: 100 });
+    const down = all.slice(0, 6);
+    expect(down.map((e) => e.strumIndex)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(down.map((e) => e.midi)).toEqual([40, 47, 52, 56, 59, 64]);
+    for (let i = 1; i < down.length; i++) {
+      expect(must(down[i]).time).toBeGreaterThan(must(down[i - 1]).time);
+    }
+    expect(down.map((e) => e.time)).toEqual([0, 0.012, 0.024, 0.036, 0.048, 0.06].map((t) => expect.closeTo(t, 9)));
+    expect(down.every((e) => e.velocity === 0.8 && e.voice === "comping")).toBe(true);
+    expect(must(down[0]).duration).toBeCloseTo(0.5, 9);
+    expect(must(down[5]).time + must(down[5]).duration).toBeCloseTo(0.5, 9);
+    const up = all.filter((e) => e.time >= 1 && e.time < 1.5);
+    expect(up.map((e) => [e.strumIndex, e.midi])).toEqual([
+      [0, 64],
+      [1, 59],
+      [2, 56],
+      [3, 52],
+    ]);
+    // The spread scales with speed like every note time.
+    const half = compingEvents({ ...sources, speed: 0.5 }, { t0: 0, t1: 100 }).slice(0, 6);
+    expect(must(half[5]).time).toBeCloseTo(0.12, 9);
+    expect(compingEvents({ backing: backingPlan(), speed: 1 }, { t0: 0, t1: 100 })).toEqual([]);
+  });
+
+  test("a staggered note belongs to the window that contains its own start", () => {
+    const sources: AudioSources = { backing: backingPlan(), tempo: tempo120, speed: 1 };
+    const early = compingEvents(sources, { t0: -1, t1: 0.03 });
+    const late = compingEvents(sources, { t0: 0.03, t1: 1 });
+    expect(early.map((e) => e.strumIndex)).toEqual([0, 1, 2]);
+    expect(late.slice(0, 3).map((e) => e.strumIndex)).toEqual([3, 4, 5]);
+  });
+
   test("backing uses the timeline's tempo unless `tempo` is given, and plans nothing with neither", () => {
     const p = prepare("tempo-change");
     const plan = backingPlan();
@@ -282,7 +317,7 @@ describe("backing: drums and bass", () => {
     };
     const events = planWindow(sources, 0, 20);
     const voices = new Set(events.map((e) => e.voice));
-    expect([...voices].sort()).toEqual(["bass", "click", "drum", "guitar"]);
+    expect([...voices].sort()).toEqual(["bass", "click", "comping", "drum", "guitar"]);
     expect(planWindow(sources, 0, 20)).toEqual(events);
   });
 });

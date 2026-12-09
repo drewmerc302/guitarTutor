@@ -2,13 +2,14 @@ import type {
   AudioSources,
   BackingPlan,
   BassAudioEvent,
+  CompingAudioEvent,
   DrumAudioEvent,
   Seconds,
   TempoMap,
   TimeRange,
 } from "@gt/contracts";
 import { ticksToSeconds } from "@gt/timeline";
-import { DRUM_SECONDS, TEMPO_PPQ } from "./constants.js";
+import { COMPING_SPREAD_SECONDS, DRUM_SECONDS, TEMPO_PPQ } from "./constants.js";
 import { loopSpan, planLooped } from "./loop.js";
 import { clampSpeed, lowerBound } from "./time.js";
 
@@ -79,10 +80,7 @@ export function drumEvents(sources: AudioSources, range: TimeRange): DrumAudioEv
  * `sources.backing`, timed like {@link drumEvents}; a note lasts its written
  * duration through the tempo map divided by speed. The plan's `bass` must be
  * sorted by tick, as `backing` produces it.
- *
- * The plan's comping strums are not planned: an audio event for guitar needs
- * a string and a fret event id, which a strum (a list of pitches) does not
- * carry. See the report on WP-30.
+ * Comping strums are planned by {@link compingEvents}.
  * @public
  */
 export function bassEvents(sources: AudioSources, range: TimeRange): BassAudioEvent[] {
@@ -101,6 +99,61 @@ export function bassEvents(sources: AudioSources, range: TimeRange): BassAudioEv
         velocity: clamp01(n.velocity),
         midi: n.midi,
       })),
+    span,
+    range.t0,
+    range.t1,
+  );
+}
+
+/**
+ * Comping events with start times in `[range.t0, range.t1)`, in time order,
+ * from `sources.backing`: one event per pitch of each strum, in the strum's
+ * pitch order (`strumIndex` 0 first; the plan lists a down strum low to high
+ * and an up strum as it gives them). Timed like {@link bassEvents}.
+ *
+ * Note `i` of a strum starts `i * COMPING_SPREAD_SECONDS / speed` after the
+ * strum's tick: the sweep is musical timing, so it scales with speed like
+ * every note time (clicks and drum hits keep fixed lengths because they have
+ * no musical length; a strum sweep does). Light strikes and every other
+ * strike use the same spread. Every note
+ * ends where the strum ends (later notes are shorter, never negative).
+ * Velocity is the strum's, clamped to 0 to 1; the plan already carries the
+ * strike's strength, so nothing is scaled again here. An event belongs to the
+ * window containing its own (staggered) start. The plan's `comping` must be
+ * sorted by tick, as `backing` produces it.
+ * @public
+ */
+export function compingEvents(sources: AudioSources, range: TimeRange): CompingAudioEvent[] {
+  const plan = sources.backing;
+  const tempo = tempoOf(sources);
+  if (plan === undefined || tempo === undefined) return [];
+  const speed = clampSpeed(sources.speed);
+  const seconds = clockOf(plan, tempo, speed);
+  const span = loopSpan(sources.loop, sources.timeline?.tempo ?? sources.tempo, speed);
+  let widest = 0;
+  for (const c of plan.comping) widest = Math.max(widest, c.midi.length - 1);
+  const slack = (widest * COMPING_SPREAD_SECONDS) / speed;
+  return planLooped(
+    (lo, hi) => {
+      // A strum that starts before `lo` can still have notes that start in the window.
+      const out: CompingAudioEvent[] = [];
+      for (const strum of slice(plan.comping, seconds, lo - slack, hi, (c, time) => ({ c, time }))) {
+        const end = seconds(strum.c.tick + strum.c.duration);
+        strum.c.midi.forEach((midi, i) => {
+          const time = strum.time + (i * COMPING_SPREAD_SECONDS) / speed;
+          if (time < lo || time >= hi) return;
+          out.push({
+            voice: "comping",
+            time,
+            duration: Math.max(0, end - time),
+            velocity: clamp01(strum.c.velocity),
+            midi,
+            strumIndex: i,
+          });
+        });
+      }
+      return out.sort((x, y) => x.time - y.time);
+    },
     span,
     range.t0,
     range.t1,

@@ -1,5 +1,5 @@
 import type { AudioEvent, AudioSources } from "@gt/contracts";
-import { bassEvents, drumEvents } from "./backing.js";
+import { bassEvents, compingEvents, drumEvents } from "./backing.js";
 import { clickEvents } from "./clicks.js";
 import { guitarEvents } from "./guitar.js";
 
@@ -7,7 +7,7 @@ import { guitarEvents } from "./guitar.js";
  * Every audio event of `sources` that starts in the half-open window
  * `[t0, t1)` of the playback clock (seconds from tick 0 at `sources.speed`),
  * sorted by time; events that start together keep the order guitar, bass,
- * click, drum.
+ * comping, click, drum.
  *
  * An event belongs to the window that contains its start time, so consecutive
  * windows neither drop nor duplicate an event: the events of `[a, b)` and
@@ -34,6 +34,6 @@ export function planWindow(sources: AudioSources, t0: number, t1: number): Audio
       }),
     );
   }
-  out.push(...bassEvents(sources, range), ...clickEvents(sources, range), ...drumEvents(sources, range));
+  out.push(...bassEvents(sources, range), ...compingEvents(sources, range), ...clickEvents(sources, range), ...drumEvents(sources, range));
   return out.sort((a, b) => a.time - b.time);
 }
