@@ -1,0 +1,176 @@
+{
+  "tick": 3000,
+  "seconds": 1.875,
+  "segment": 0,
+  "title": "D minor pentatonic, box 4 (A shape)",
+  "context": [
+    {
+      "string": 6,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "A"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 6,
+      "fret": 8,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "C"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 5,
+      "fret": 5,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "D"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 5,
+      "fret": 8,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "F"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 4,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "G"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 4,
+      "fret": 7,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "A"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 3,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "C"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 3,
+      "fret": 7,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "D"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 2,
+      "fret": 6,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "F"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 2,
+      "fret": 8,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "G"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 1,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "A"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 1,
+      "fret": 8,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "C"
+      },
+      "shape": "A"
+    }
+  ],
+  "dimmed": [],
+  "suppressed": [],
+  "visiting": [],
+  "active": [
+    {
+      "eventId": "2880/3",
+      "string": 3,
+      "fret": 5,
+      "finger": 1,
+      "via": "pick",
+      "progress": 0.125,
+      "pitchOffset": 0,
+      "labels": {
+        "degree": "b7",
+        "note": "C",
+        "sounding": "b7"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      }
+    }
+  ],
+  "upcoming": [],
+  "bar": {
+    "index": 0,
+    "beat": 4.125
+  },
+  "camera": {
+    "loFret": 3,
+    "hiFret": 10
+  }
+}

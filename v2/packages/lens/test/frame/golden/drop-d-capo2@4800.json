@@ -1,0 +1,231 @@
+{
+  "tick": 4800,
+  "seconds": 2.5,
+  "segment": 0,
+  "title": "E minor pentatonic, box 2 (D shape)",
+  "context": [
+    {
+      "string": 6,
+      "fret": 3,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "G"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 6,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "A"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 5,
+      "fret": 0,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "B"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 5,
+      "fret": 3,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "D"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 4,
+      "fret": 0,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "E"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 4,
+      "fret": 3,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "G"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 3,
+      "fret": 0,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "A"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 3,
+      "fret": 2,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "B"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 2,
+      "fret": 1,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "D"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 2,
+      "fret": 3,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "E"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 1,
+      "fret": 1,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "G"
+      },
+      "shape": "D"
+    },
+    {
+      "string": 1,
+      "fret": 3,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "A"
+      },
+      "shape": "D"
+    }
+  ],
+  "dimmed": [],
+  "suppressed": [],
+  "visiting": [
+    {
+      "string": 6,
+      "fret": 0,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "E"
+      }
+    }
+  ],
+  "active": [
+    {
+      "eventId": "3840/4",
+      "string": 4,
+      "fret": 0,
+      "finger": 0,
+      "via": "pick",
+      "progress": 0.25,
+      "pitchOffset": 0,
+      "labels": {
+        "degree": "1",
+        "note": "E",
+        "sounding": "1"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      }
+    },
+    {
+      "eventId": "3840/5",
+      "string": 5,
+      "fret": 0,
+      "finger": 0,
+      "via": "pick",
+      "progress": 0.25,
+      "pitchOffset": 0,
+      "labels": {
+        "degree": "5",
+        "note": "B",
+        "sounding": "5"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      }
+    },
+    {
+      "eventId": "3840/6",
+      "string": 6,
+      "fret": 0,
+      "finger": 0,
+      "via": "pick",
+      "progress": 0.25,
+      "pitchOffset": 0,
+      "labels": {
+        "degree": "1",
+        "note": "E",
+        "sounding": "1"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      }
+    }
+  ],
+  "upcoming": [],
+  "bar": {
+    "index": 1,
+    "beat": 2
+  },
+  "camera": {
+    "loFret": 1,
+    "hiFret": 8
+  }
+}

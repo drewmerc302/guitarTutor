@@ -1,0 +1,356 @@
+{
+  "tick": 4000,
+  "seconds": 2.0833333333333335,
+  "segment": 0,
+  "title": "B aeolian, A shape",
+  "context": [
+    {
+      "string": 7,
+      "fret": 2,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "2",
+        "note": "C#"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 7,
+      "fret": 3,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "D"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 7,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "E"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 6,
+      "fret": 2,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "F#"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 6,
+      "fret": 3,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b6",
+        "note": "G"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 6,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "A"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 5,
+      "fret": 2,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "B"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 5,
+      "fret": 4,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "2",
+        "note": "C#"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 5,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "D"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 4,
+      "fret": 2,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "E"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 4,
+      "fret": 4,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "F#"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 4,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b6",
+        "note": "G"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 3,
+      "fret": 2,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "A"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 3,
+      "fret": 4,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "B"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 2,
+      "fret": 2,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "2",
+        "note": "C#"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 2,
+      "fret": 3,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "D"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 2,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "E"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 1,
+      "fret": 2,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "F#"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 1,
+      "fret": 3,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b6",
+        "note": "G"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 1,
+      "fret": 5,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "A"
+      },
+      "shape": "A"
+    }
+  ],
+  "dimmed": [],
+  "suppressed": [],
+  "visiting": [
+    {
+      "string": 7,
+      "fret": 0,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "B"
+      }
+    }
+  ],
+  "active": [
+    {
+      "eventId": "3840/5",
+      "string": 5,
+      "fret": 2,
+      "finger": 1,
+      "via": "pick",
+      "progress": 0.08333333333333333,
+      "pitchOffset": 0,
+      "labels": {
+        "degree": "1",
+        "note": "B",
+        "sounding": "1"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      }
+    },
+    {
+      "eventId": "3840/6",
+      "string": 6,
+      "fret": 2,
+      "finger": 1,
+      "via": "pick",
+      "progress": 0.08333333333333333,
+      "pitchOffset": 0,
+      "labels": {
+        "degree": "5",
+        "note": "F#",
+        "sounding": "5"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      }
+    },
+    {
+      "eventId": "3840/7",
+      "string": 7,
+      "fret": 0,
+      "finger": 0,
+      "via": "pick",
+      "progress": 0.08333333333333333,
+      "pitchOffset": 0,
+      "labels": {
+        "degree": "1",
+        "note": "B",
+        "sounding": "1"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      }
+    }
+  ],
+  "upcoming": [
+    {
+      "eventId": "5760/5",
+      "string": 5,
+      "fret": 2,
+      "finger": 1,
+      "leadTicks": 1760,
+      "next": true,
+      "labels": {
+        "degree": "1",
+        "note": "B"
+      }
+    },
+    {
+      "eventId": "5760/6",
+      "string": 6,
+      "fret": 2,
+      "finger": 1,
+      "leadTicks": 1760,
+      "next": true,
+      "labels": {
+        "degree": "5",
+        "note": "F#"
+      }
+    },
+    {
+      "eventId": "5760/7",
+      "string": 7,
+      "fret": 0,
+      "finger": 0,
+      "leadTicks": 1760,
+      "next": true,
+      "labels": {
+        "degree": "1",
+        "note": "B"
+      }
+    }
+  ],
+  "bar": {
+    "index": 1,
+    "beat": 1.1666666666666667
+  },
+  "camera": {
+    "loFret": 0,
+    "hiFret": 7
+  }
+}
