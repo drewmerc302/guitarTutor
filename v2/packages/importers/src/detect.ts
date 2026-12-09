@@ -21,11 +21,17 @@ const ALPHATEX_EXTENSIONS = new Set(["atex", "alphatex", "tex"]);
  *   entry contents. Otherwise (no such entry, or a directory that is missing, damaged or past
  *   the zip caps) a `.gp` or `.mxl` name decides, and `importScore` then reports the
  *   directory as `corrupt-file` or `too-complex`.
- * - UTF-8 text containing a `score-partwise` or `score-timewise` root is `musicxml`.
- * - UTF-8 text with an alphaTex extension, or starting like alphaTex (a `\` metadata tag, a
+ * - Text must pass the strict UTF-8 decoder (`decodeUtf8Text`); anything else is
+ *   unrecognised.
+ * - Text whose first content, after whitespace, the XML declaration, processing
+ *   instructions, comments and the doctype, is a `<score-partwise` or `<score-timewise`
+ *   start tag is `musicxml`. A marker anywhere else (a comment, a string) does not count.
+ * - Other XML (text starting with markup) is unrecognised, whatever its name.
+ * - Other text with an alphaTex extension, or starting like alphaTex (a `\` metadata tag, a
  *   comment, a chord in parentheses, a rest or a `fret.string` note), is `alphatex`.
  *
- * Anything else fails with `unrecognised-format`.
+ * Anything else fails with `unrecognised-format`. The import then runs only the importer of
+ * the detected format, never a fallback through the others.
  * @public
  */
 export function detectFormat(bytes: Uint8Array, filename?: string): Result<ScoreFormat, DetectFormatFailure> {
@@ -46,9 +52,59 @@ export function detectFormat(bytes: Uint8Array, filename?: string): Result<Score
   }
   const text = decodeUtf8Text(bytes);
   if (text === null) return unrecognised();
-  if (text.includes("<score-partwise") || text.includes("<score-timewise")) return ok("musicxml");
+  const root = xmlRootName(text);
+  if (root === "score-partwise" || root === "score-timewise") return ok("musicxml");
+  if (root !== null) return unrecognised();
   if (text.trim().length > 0 && (ALPHATEX_EXTENSIONS.has(ext) || looksLikeAlphaTex(text))) return ok("alphatex");
   return unrecognised();
+}
+
+function isXmlSpace(c: number): boolean {
+  return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d;
+}
+
+/**
+ * The name of the first start tag of text that begins with markup, after whitespace, the
+ * XML declaration and processing instructions (`<?...?>`), comments and the doctype
+ * (brackets nest, as alphaTab reads it); `""` when markup begins the text but no start tag
+ * follows it; `null` when the text does not begin with markup.
+ */
+function xmlRootName(text: string): string | null {
+  let i = 0;
+  let sawMarkup = false;
+  for (;;) {
+    while (i < text.length && isXmlSpace(text.charCodeAt(i))) i++;
+    if (text.charCodeAt(i) !== 0x3c) return sawMarkup ? "" : null;
+    sawMarkup = true;
+    if (text.startsWith("<?", i)) {
+      const end = text.indexOf("?>", i + 2);
+      if (end < 0) return "";
+      i = end + 2;
+    } else if (text.startsWith("<!--", i)) {
+      const end = text.indexOf("-->", i + 4);
+      if (end < 0) return "";
+      i = end + 3;
+    } else if (text.slice(i, i + 9).toUpperCase() === "<!DOCTYPE") {
+      let depth = 0;
+      i += 9;
+      while (i < text.length) {
+        const c = text.charCodeAt(i);
+        if (c === 0x5b) depth++;
+        else if (c === 0x5d) depth--;
+        else if (c === 0x3e && depth <= 0) break;
+        i++;
+      }
+      if (i >= text.length) return "";
+      i++;
+    } else {
+      let end = i + 1;
+      for (; end < text.length; end++) {
+        const c = text.charCodeAt(end);
+        if (isXmlSpace(c) || c === 0x3e || c === 0x2f || c === 0x3d || c === 0x3c) break;
+      }
+      return text.slice(i + 1, end);
+    }
+  }
 }
 
 function ok(format: ScoreFormat): Result<ScoreFormat, DetectFormatFailure> {

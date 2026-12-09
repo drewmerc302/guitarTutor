@@ -5,8 +5,42 @@
  * Knows nothing about alphaTab.
  */
 
-/** Most entries a zip may declare. */
-export const MAX_ZIP_ENTRIES = 10_000;
+/**
+ * Most entries a zip may hold: 1,000 (a real-corpus maximum of 41: Guitar Pro 8 files carry
+ * one entry per audio asset). The adapter applies the same cap to the entries alphaTab
+ * actually reads; what they inflate to is bounded by {@link MAX_INFLATED_BYTES}.
+ */
+export const MAX_ZIP_ENTRIES = 1_000;
+
+/**
+ * alphaTab's own decoding limit (`importer.maxDecodingBufferSize`): the most one zip entry,
+ * a GPX container or one binary string may decode to, by its real output: 20 MiB. The lead's
+ * starting figure was 16 MB; real Guitar Pro 8 files under the 20 MiB file cap hold audio
+ * assets of up to 20.9 MB (19.9 MiB) in one entry, so the limit must be the file cap.
+ */
+export const DECODE_BUFFER_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Most data alphaTab may inflate from one zip, by the guard's running bound (see
+ * `inflateBound`): 256 MiB. alphaTab inflates every entry it finds and keeps them all in
+ * memory; across a 1,858-file real corpus the bound peaked at 164 MB.
+ */
+export const MAX_INFLATED_BYTES = 256 * 1024 * 1024;
+
+/** Highest ratio a deflate stream can reach (258 bytes from 2 bits is 1,032 to 1), rounded up. */
+export const DEFLATE_MAX_RATIO = 1_100;
+
+/**
+ * Upper bound of what one zip entry inflates to, from what alphaTab's reader actually did: a
+ * stored entry (method 0) is read as exactly its local header's size; a deflated one cannot
+ * exceed {@link DEFLATE_MAX_RATIO} times the bytes its stream took (`consumed`, measured as
+ * the reader's position moved, which over-counts by the next header), plus one block of
+ * slack, nor the decoding limit.
+ */
+export function inflateBound(method: number, localSize: number, consumed: number): number {
+  if (method === 0) return localSize;
+  return Math.min(DECODE_BUFFER_BYTES, DEFLATE_MAX_RATIO * Math.max(0, consumed) + 65_536);
+}
 
 /** Longest entry name, in bytes. */
 export const MAX_ZIP_NAME_BYTES = 1_024;
@@ -46,8 +80,10 @@ export type ZipDirectory =
 /**
  * Reads the End Of Central Directory record (searched backwards over the last 64 KB plus 22
  * bytes, the most a trailing comment allows) and the central directory it points to, and
- * applies the caps: at most {@link MAX_ZIP_ENTRIES} entries, names of at most
- * {@link MAX_ZIP_NAME_BYTES} bytes, a sum of declared uncompressed sizes of at most
+ * applies the caps: at most {@link MAX_ZIP_ENTRIES} entries (counted by walking the
+ * directory's headers, never taken from the record's count, which must then agree), names
+ * of at most {@link MAX_ZIP_NAME_BYTES} bytes, no entry declaring more than
+ * {@link DECODE_BUFFER_BYTES} uncompressed, a sum of declared uncompressed sizes of at most
  * {@link MAX_UNCOMPRESSED_BYTES}, and no entry of {@link RATIO_FLOOR_BYTES} or more declaring
  * a ratio above {@link MAX_COMPRESSION_RATIO} to 1. ZIP64 markers (a count of 0xFFFF or a size
  * or offset of 0xFFFFFFFF) mean an archive past those caps, so they are `too-complex`. A
@@ -55,9 +91,11 @@ export type ZipDirectory =
  * With `checkSizes` false (format detection) only the entry-count and name caps apply, so
  * the names of a size bomb are still listed and the import can report it as `too-complex`.
  *
- * Declared sizes can lie: nothing here inflates the data, and the inflater does not stop at
- * the declared size. These caps stop honest bombs and cheap tricks; the real containment is
- * the host running `importScore` in a memory-limited worker (contracts `ImportOptions`).
+ * Declared sizes can lie: nothing here inflates the data, and the inflater stops only at
+ * {@link DECODE_BUFFER_BYTES} per entry, not at the declared size. These caps stop honest
+ * bombs and cheap tricks; a lying archive is bounded while alphaTab reads it by the guard's
+ * running bound ({@link MAX_INFLATED_BYTES} plus one entry), and the host still runs
+ * `importScore` in a memory-limited worker.
  * Cost is bounded by the entry cap, never by the archive size.
  */
 export function readZipDirectory(bytes: Uint8Array, checkSizes = true): ZipDirectory {
@@ -74,17 +112,17 @@ export function readZipDirectory(bytes: Uint8Array, checkSizes = true): ZipDirec
     return { kind: "too-complex", message: "the zip uses ZIP64 sizes, beyond the decompression cap" };
   }
   if (disk !== 0 || cdDisk !== 0 || onDisk !== count) return { kind: "corrupt" };
-  if (count > MAX_ZIP_ENTRIES) {
-    return { kind: "too-complex", message: `the zip declares ${count} entries, more than the ${MAX_ZIP_ENTRIES}-entry cap` };
-  }
   const end = cdOffset + cdSize;
   if (end > eocd) return { kind: "corrupt" };
 
   const entries: ZipEntryInfo[] = [];
   let total = 0;
   let p = cdOffset;
-  for (let k = 0; k < count; k++) {
+  while (p < end) {
     if (p + CENTRAL_HEADER_SIZE > end || u32(bytes, p) !== CENTRAL_SIGNATURE) return { kind: "corrupt" };
+    if (entries.length === MAX_ZIP_ENTRIES) {
+      return { kind: "too-complex", message: `the zip holds more than ${MAX_ZIP_ENTRIES} entries (the entry cap)` };
+    }
     const compressedSize = u32(bytes, p + 20);
     const uncompressedSize = u32(bytes, p + 24);
     const nameLength = u16(bytes, p + 28);
@@ -101,6 +139,9 @@ export function readZipDirectory(bytes: Uint8Array, checkSizes = true): ZipDirec
     if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff) {
       return { kind: "too-complex", message: "the zip uses ZIP64 sizes, beyond the decompression cap" };
     }
+    if (uncompressedSize > DECODE_BUFFER_BYTES) {
+      return { kind: "too-complex", message: `a zip entry declares more than ${DECODE_BUFFER_BYTES} bytes once decompressed (the decoding limit)` };
+    }
     total += uncompressedSize;
     if (total > MAX_UNCOMPRESSED_BYTES) {
       return {
@@ -115,6 +156,7 @@ export function readZipDirectory(bytes: Uint8Array, checkSizes = true): ZipDirec
       };
     }
   }
+  if (entries.length !== count) return { kind: "corrupt" };
   return { kind: "ok", entries };
 }
 
