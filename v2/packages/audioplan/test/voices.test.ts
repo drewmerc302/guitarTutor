@@ -44,7 +44,8 @@ describe("vibrato matches the neck", () => {
       const active = must(frameOf(p, tick).active.find((m) => m.eventId === e.id));
       expect(v.depth * 0.5).toBeCloseTo(must(active.vibrato).depth, 9);
       const seconds = secondsBetween(p.timeline, e.tick, tick);
-      expect(fraction((seconds - v.startTime) * v.rate)).toBeCloseTo(must(active.vibrato).phase, 9);
+      // The frame rounds the phase to 6 decimals.
+      expect(fraction((seconds - v.startTime) * v.rate)).toBeCloseTo(must(active.vibrato).phase, 5);
     }
     expect([...seen].sort()).toEqual(["slight", "wide"]);
   });
