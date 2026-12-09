@@ -71,14 +71,42 @@ const NOTE_RE = /^[A-G][wbnsx]$/;
 // Encoding
 // ---------------------------------------------------------------------------
 
-/** Index of `v` in `list` as base 36, or `-` (which never decodes) when absent. */
-function idx<T>(list: readonly T[], v: T): string {
+/** Thrown inside the encoder when the state cannot be carried by the v1 format. */
+class NotRepresentable extends Error {}
+
+function refuse(): never {
+  throw new NotRepresentable();
+}
+
+/**
+ * Index of `v` in `list` as base 36. Refuses an unknown member, or an index
+ * wider than `maxChars` (the decoder's field width; `digit` fields hold one 0-9).
+ */
+function idx<T>(
+  list: readonly T[],
+  v: T,
+  maxChars: number = MAX_INDEX_CHARS,
+  digit = false,
+): string {
   const i = list.indexOf(v);
-  return i < 0 ? "-" : i.toString(36);
+  if (i < 0 || (digit && i > 9)) return refuse();
+  const out = i.toString(36);
+  return out.length > maxChars ? refuse() : out;
 }
 
 function hex(n: number, width: number): string {
-  return Number.isInteger(n) && n >= 0 && n < 16 ** width ? n.toString(16).padStart(width, "0") : "?";
+  return Number.isInteger(n) && n >= 0 && n < 16 ** width
+    ? n.toString(16).padStart(width, "0")
+    : refuse();
+}
+
+function int(n: unknown, min: number, max: number): number {
+  return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max ? n : refuse();
+}
+
+/** Printable ASCII text of at most `max` characters, as the decoder requires. */
+function ascii(v: unknown, max: number): string {
+  return isSafeText(v, max) ? v : refuse();
 }
 
 function escapeText(s: string): string {
@@ -95,7 +123,8 @@ function escapeText(s: string): string {
 }
 
 function encNote(n: NoteName): string {
-  return n.letter + (ACC_CHARS[ACCIDENTALS.indexOf(n.accidental)] ?? "?");
+  if (!LETTERS.includes(n.letter)) return refuse();
+  return n.letter + (ACC_CHARS[ACCIDENTALS.indexOf(n.accidental)] ?? refuse());
 }
 
 function encKey(k: Key): string {
@@ -108,9 +137,18 @@ function encChord(c: ChordSymbol): string {
 
 function encPosition(p: LensPosition): string {
   const sys = p.system;
-  if (sys === "window") return `w${p.loFret ?? ""}-${p.hiFret ?? ""}`;
-  const tag = sys === "caged" ? "c" : sys === "3nps" ? "n" : "b";
-  return tag + (p.id === undefined ? "" : escapeText(p.id));
+  if (sys === "window") {
+    if (p.id !== undefined) return refuse();
+    const lo = p.loFret === undefined ? undefined : int(p.loFret, 0, MAX_FRET);
+    const hi = p.hiFret === undefined ? undefined : int(p.hiFret, 0, MAX_FRET);
+    if (lo !== undefined && hi !== undefined && lo > hi) return refuse();
+    return `w${lo ?? ""}-${hi ?? ""}`;
+  }
+  if (p.loFret !== undefined || p.hiFret !== undefined) return refuse();
+  const tag = sys === "caged" ? "c" : sys === "3nps" ? "n" : sys === "box" ? "b" : refuse();
+  if (p.id === undefined) return tag;
+  // An empty id would decode as absent.
+  return tag + escapeText(p.id === "" ? refuse() : ascii(p.id, MAX_ID_CHARS));
 }
 
 function encBase(b: LensBase): string {
@@ -119,12 +157,14 @@ function encBase(b: LensBase): string {
       ? ""
       : b.hiddenDegrees.length === 0
         ? "-"
-        : b.hiddenDegrees.map((d) => HIDDEN_CHARS[d] ?? "?").join("");
+        : b.hiddenDegrees.length > MAX_HIDDEN_DEGREES
+          ? refuse()
+          : b.hiddenDegrees.map((d) => HIDDEN_CHARS.charAt(int(d, 0, 11))).join("");
   const flags =
-    idx(DEGREES_RELATIVE, b.degreesRelativeTo) +
-    idx(LABELS, b.labels) +
-    idx(COLOR_BYS, b.colorBy) +
-    (b.ghosts ? "1" : "0");
+    idx(DEGREES_RELATIVE, b.degreesRelativeTo, 1, true) +
+    idx(LABELS, b.labels, 1, true) +
+    idx(COLOR_BYS, b.colorBy, 1, true) +
+    (typeof b.ghosts === "boolean" ? (b.ghosts ? "1" : "0") : refuse());
   const parts = [
     encKey(b.key),
     b.scale === undefined ? "" : idx(SCALES, b.scale),
@@ -144,32 +184,57 @@ function encLens(l: Lens): string {
 function encExercise(e: ExerciseSettings): string {
   return (
     idx(PATTERNS, e.pattern) +
-    idx(RHYTHMS, e.rhythm) +
-    idx(DIRECTIONS, e.direction) +
-    idx(ACCENTS, e.accent) +
-    idx(PICKINGS, e.picking) +
-    (e.legato ? "1" : "0")
+    idx(RHYTHMS, e.rhythm, 1, true) +
+    idx(DIRECTIONS, e.direction, 1, true) +
+    idx(ACCENTS, e.accent, 1, true) +
+    idx(PICKINGS, e.picking, 1, true) +
+    (typeof e.legato === "boolean" ? (e.legato ? "1" : "0") : refuse())
   );
 }
 
-/**
- * Encodes shareable state as `v1.` text. Refuses with `too-long` past
- * {@link MAX_URL_CHARS}; the caller then offers file export instead.
- */
-export function encodeState(state: AppState): Result<string, EncodeStateFailure> {
+/** Validates while encoding: any value the decoder would not return unchanged throws. */
+function encodeFields(state: AppState): string {
+  if (
+    !Array.isArray(state.tuning) ||
+    state.tuning.length < MIN_STRINGS ||
+    state.tuning.length > MAX_STRINGS
+  ) {
+    return refuse();
+  }
   const fields = [
     "v1",
-    state.screen === "explore" ? "e" : "p",
+    state.screen === "explore" ? "e" : state.screen === "practice" ? "p" : refuse(),
     encKey(state.key),
-    state.tuning.map((n) => hex(n, 2)).join(""),
-    String(state.capo),
+    state.tuning.map((n) => hex(int(n, 0, 127), 2)).join(""),
+    String(int(state.capo, 0, MAX_FRET)),
     encLens(state.lens),
     state.exercise === undefined ? "" : encExercise(state.exercise),
-    state.strumPattern === undefined ? "" : `s${escapeText(state.strumPattern)}`,
-    state.bpm === undefined ? "" : String(state.bpm),
+    state.strumPattern === undefined
+      ? ""
+      : `s${escapeText(ascii(state.strumPattern, MAX_STRUM_CHARS))}`,
+    state.bpm === undefined ? "" : String(int(state.bpm, 1, 999)),
   ];
   while (fields.length > 6 && fields[fields.length - 1] === "") fields.pop();
-  const text = fields.join(".");
+  return fields.join(".");
+}
+
+/**
+ * Encodes shareable state as `v1.` text. Refuses with `not-representable` when
+ * the state holds a value the decoder would not return unchanged (out-of-range
+ * or non-integer numbers, unknown enum members, non-ASCII or over-long text, an
+ * index wider than its field), and with `too-long` past {@link MAX_URL_CHARS};
+ * the caller then offers file export instead.
+ */
+export function encodeState(state: AppState): Result<string, EncodeStateFailure> {
+  let text: string;
+  try {
+    text = encodeFields(state);
+  } catch (e) {
+    if (e instanceof NotRepresentable) {
+      return { ok: false, reason: "not-representable", message: "State cannot be put in a link." };
+    }
+    throw e;
+  }
   if (text.length > MAX_URL_CHARS) {
     return { ok: false, reason: "too-long", message: "State is too long for a link." };
   }
