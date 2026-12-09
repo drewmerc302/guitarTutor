@@ -1,0 +1,30 @@
+{
+  "name": "guitartutor-v2",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck && tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test",
+    "coverage": "vitest run --passWithNoTests --coverage",
+    "api": "pnpm -r --workspace-concurrency=1 --filter \"./packages/*\" --if-present api",
+    "gt": "tsx apps/cli/src/main.ts",
+    "bench": "tsx scripts/bench.ts",
+    "soak": "tsx scripts/corpus-soak.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@microsoft/api-extractor": "^7.60.2",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "fast-check": "^4.11.0",
+    "tonal": "^6.19.1",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}
