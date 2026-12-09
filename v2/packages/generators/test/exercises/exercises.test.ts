@@ -424,8 +424,9 @@ describe("exercises", () => {
     expect(up[0]?.beat.notes[0]?.link).toBe("hammer");
     expect(up[1]?.beat.notes[0]?.link).toBeUndefined();
     const down = played(build({ direction: "down", legato: true }));
-    expect(down[0]?.beat.notes[0]?.link).toBeUndefined();
-    expect(down[1]?.beat.notes[0]?.link).toBe("pull");
+    // Falling, the upper note of each pair pulls off to the lower one.
+    expect(down[0]?.beat.notes[0]?.link).toBe("pull");
+    expect(down[1]?.beat.notes[0]?.link).toBeUndefined();
     const off = played(build({ direction: "up", legato: false }));
     expect(off.every((n) => n.beat.notes[0]?.link === undefined)).toBe(true);
   });
