@@ -88,8 +88,8 @@ export function pc(note: NoteName): PitchClass {
 }
 
 /**
- * Parse note text: a letter A to G (either case) followed by any run of `#`,
- * `b`, `♯`, `♭`, `x`, `𝄪`, `𝄫` or `♮`, with a net accidental of -2 to +2. So "bb"
+ * Parse note text: a letter A to G (either case) followed by a run of `#`,
+ * `b`, `♯`, `♭`, `x`, `𝄪`, `𝄫` or `♮`, all sharps or all flats (no mixing), with a net accidental of -2 to +2. So "bb"
  * is B flat and "f♯" is F sharp.
  */
 export function parseNote(text: string): Result<NoteName, NoteParseFailure> {
@@ -100,12 +100,18 @@ export function parseNote(text: string): Result<NoteName, NoteParseFailure> {
   const letter = LETTERS.find((l) => l === head);
   if (letter === undefined) return fail("unrecognised-note", `"${trimmed}" does not start with a letter A to G`);
   let total = 0;
+  let kind: "sharp" | "flat" | undefined;
   for (const ch of chars.slice(1)) {
-    if (ch === "#" || ch === "♯") total += 1;
-    else if (ch === "b" || ch === "♭") total -= 1;
-    else if (ch === "x" || ch === "𝄪") total += 2;
-    else if (ch === "𝄫") total -= 2;
-    else if (ch !== "♮") return fail("unrecognised-note", `"${ch}" is not an accidental`);
+    const double = ch === "x" || ch === "𝄪" || ch === "𝄫";
+    const k = ch === "#" || ch === "♯" || ch === "x" || ch === "𝄪" ? "sharp" : ch === "b" || ch === "♭" || ch === "𝄫" ? "flat" : undefined;
+    if (k === undefined) {
+      if (ch !== "♮") return fail("unrecognised-note", `"${ch}" is not an accidental`);
+      if (chars.length !== 2) return fail("unrecognised-note", "a natural sign stands alone");
+      continue;
+    }
+    if (kind !== undefined && kind !== k) return fail("unrecognised-note", "mixed sharps and flats");
+    kind = k;
+    total += (k === "sharp" ? 1 : -1) * (double ? 2 : 1);
   }
   if (total < -2 || total > 2) return fail("unrecognised-note", "more than a double accidental");
   return { ok: true, value: { letter, accidental: total as Accidental } };
@@ -185,8 +191,9 @@ export function spellScale(tonic: NoteName, scaleDef: ScaleDef): Result<NoteName
   const table = flats ? FLAT_NAMES : SHARP_NAMES;
   const base = pc(tonic);
   const out: NoteName[] = scaleDef.intervals.map((semis, i) => {
-    if (i === 0) return tonic;
-    return table[mod12(base + semis)] ?? tonic;
+    if (i === 0) return { letter: tonic.letter, accidental: tonic.accidental };
+    const name = table[mod12(base + semis)] ?? tonic;
+    return { letter: name.letter, accidental: name.accidental };
   });
   return { ok: true, value: out };
 }
@@ -250,8 +257,9 @@ const KEY_MODE_INTERVALS: ReadonlyMap<string, number[]> = new Map<string, number
  * Spell a pitch class in a key. Notes of the key's scale take the scale's
  * letter-arithmetic spelling (F sharp major has E sharp, never F). Chromatic
  * notes outside the scale use flats when the key's signature is flat and
- * sharps otherwise. Total: always returns a note whose pitch class is the
- * one asked for.
+ * sharps otherwise. Always returns a fresh object. Domain: a finite number;
+ * any finite input is rounded and reduced modulo 12 (13 is 1, -1 is 11).
+ * Non-finite input (NaN, Infinity) is outside the domain and falls back to C.
  */
 export function spell(key: Key, pitchClass: PitchClass): NoteName {
   const intervals = KEY_MODE_INTERVALS.get(key.mode);
@@ -264,7 +272,8 @@ export function spell(key: Key, pitchClass: PitchClass): NoteName {
     direction = sum !== 0 ? sum : key.tonic.accidental;
   }
   const table = direction < 0 ? FLAT_NAMES : SHARP_NAMES;
-  return table[pitchClass] ?? { letter: "C", accidental: 0 };
+  const name = table[mod12(Math.round(pitchClass))] ?? { letter: "C", accidental: 0 };
+  return { letter: name.letter, accidental: name.accidental };
 }
 
 /**
@@ -335,6 +344,8 @@ export function spellChord(root: NoteName, chordDef: ChordDef): Result<NoteName[
 /**
  * Move a note by a whole number of semitones (rounded) and spell the result
  * in `key`. Only the pitch class is kept, so the octave is the caller's.
+ * Domain: `semitones` is finite; non-finite input is outside the domain and
+ * yields C (see `spell`).
  */
 export function transposeNote(note: NoteName, semitones: number, key: Key): NoteName {
   return spell(key, toPc(pc(note) + semitones));

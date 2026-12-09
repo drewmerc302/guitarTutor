@@ -149,4 +149,35 @@ describe("spelling properties", () => {
       fcParams,
     );
   });
+  test("spell and spellScale return fresh objects", () => {
+    const key: Key = { tonic: n("C"), mode: "ionian" };
+    const a = spell(key, 1);
+    (a as { letter: Letter }).letter = "G";
+    expect(spell(key, 1)).toEqual(n("C", 1));
+    const r = spellScale(n("C"), MINOR_PENT);
+    if (!r.ok) throw new Error("spellScale failed");
+    for (const x of r.value) (x as { letter: Letter }).letter = "G";
+    const again = spellScale(n("C"), MINOR_PENT);
+    expect(again.ok && text(again.value)).toBe("C Eb F G Bb");
+    const tonic = n("D");
+    const s2 = spellScale(tonic, MINOR_PENT);
+    expect(s2.ok && s2.value[0]).not.toBe(tonic);
+  });
+  test("spell reduces finite pitch classes modulo 12", () => {
+    const key: Key = { tonic: n("C"), mode: "ionian" };
+    expect(spell(key, 13 as PitchClass)).toEqual(spell(key, 1));
+    expect(spell(key, -1 as PitchClass)).toEqual(spell(key, 11));
+  });
+  test("parseNote rejects mixed accidental runs", () => {
+    for (const t of ["C#b#", "C#b", "Cb#", "C♮#"]) {
+      const r = parseNote(t);
+      expect(r.ok === false && r.reason).toBe("unrecognised-note");
+    }
+    expect(parseNote("C##")).toEqual({ ok: true, value: n("C", 2) });
+  });
+  test("spellChord of C dim7 spells C Eb Gb Bbb", () => {
+    const dim7: ChordDef = { id: "dim7", symbol: "dim7", intervals: [0, 3, 6, 9], family: "diminished" };
+    const r = spellChord(n("C"), dim7);
+    expect(r.ok && text(r.value)).toBe("C Eb Gb Bbb");
+  });
 });
