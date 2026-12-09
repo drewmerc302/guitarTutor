@@ -4,13 +4,12 @@ import { asciiNeck } from "../src/index";
 
 const instrument: Instrument = { tuning: [64, 59, 55, 50, 45, 40], capo: 0, frets: 24 };
 
-const ctx = (string: number, fret: number, degree: DegreeLabel, suppressed = false): ContextMarker => ({
+const ctx = (string: number, fret: number, degree: DegreeLabel): ContextMarker => ({
   string,
   fret,
   role: "scaleTone",
   tier: "current",
   labels: { degree, note: "?" },
-  suppressed,
 });
 
 const frame = (over: Partial<FretboardFrame>): FretboardFrame => ({
@@ -22,6 +21,8 @@ const frame = (over: Partial<FretboardFrame>): FretboardFrame => ({
   visiting: [],
   active: [],
   upcoming: [],
+  dimmed: [],
+  suppressed: [],
   bar: { index: 0, beat: 1 },
   camera: { loFret: 7, hiFret: 11 },
   ...over,
@@ -55,7 +56,7 @@ describe("asciiNeck", () => {
       ctx(3, 9, "4"),
       ctx(3, 11, "5"),
       ctx(4, 7, "b7"),
-      ctx(4, 9, "1", true),
+      ctx(4, 9, "1"),
       ctx(5, 7, "4"),
       ctx(5, 9, "5"),
       ctx(6, 7, "1"),
@@ -65,6 +66,7 @@ describe("asciiNeck", () => {
       tick: 2880,
       title: "B minor pentatonic, box 1 (E shape)",
       context,
+      suppressed: [{ string: 4, fret: 9 }],
       active: [bendMarker],
       bar: { index: 0, beat: 4 },
     });
@@ -102,9 +104,18 @@ describe("asciiNeck", () => {
     expect(asciiNeck(f, instrument)).not.toContain("bend");
   });
 
+  it("renders a dimmed marker when no other marker occupies the cell", () => {
+    const f = frame({ dimmed: [{ ...ctx(1, 8, "5"), tier: "dimmed" }] });
+    expect(asciiNeck(f, instrument).split("\n")[2]).toBe("e |-----|--5--|-----|-----|-----|");
+  });
+
   it("counts only suppressed markers drawn as the blank cell", () => {
     const f = frame({
-      context: [ctx(4, 9, "1", true), ctx(4, 8, "5", true)],
+      context: [ctx(4, 9, "1"), ctx(4, 8, "5")],
+      suppressed: [
+        { string: 4, fret: 9 },
+        { string: 4, fret: 8 },
+      ],
       active: [{ ...bendMarker, string: 4, fret: 9, bend: undefined }],
     });
     const row = asciiNeck(f, instrument).split("\n")[5] ?? "";
