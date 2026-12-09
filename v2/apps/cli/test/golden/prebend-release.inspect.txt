@@ -1,0 +1,8 @@
+format: alphatex
+tracks: 1
+track 0 id=t0s0 name="Guitar" strings=6 tuning=64,59,55,50,45,40 capo=0 notes=2 percussion=false confidence=1.00/1.00/1.00
+default track: 0
+bars: 1
+tempo: 120 bpm
+confidence (sequence/timing/articulation): 1.00/1.00/1.00
+issues: none
