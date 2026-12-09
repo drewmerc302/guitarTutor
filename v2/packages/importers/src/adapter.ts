@@ -37,10 +37,13 @@ import type {
 } from "@gt/contracts";
 import { parseChord } from "@gt/theory";
 import { decodeUtf8Text } from "./detect.js";
-import { createStringAssigner, keyFromSignature, normaliseBend } from "./normalise.js";
-import type { PitchToPlace } from "./normalise.js";
+import { MAX_NOTES, MAX_TEXT_CODE_POINTS, checkShape, positiveOr, prescanAlphaTex, prescanMusicXml, sanitiseText, tooComplex } from "./limits.js";
+import type { CapFailure } from "./limits.js";
+import { createSearchBudget, createStringAssigner, keyFromSignature, normaliseBend } from "./normalise.js";
+import type { PitchToPlace, SearchBudget } from "./normalise.js";
 import { buildReport } from "./report.js";
 import type { TrackFacts } from "./report.js";
+import { MAX_UNCOMPRESSED_BYTES, readZipDirectory } from "./zip.js";
 
 type AtScore = alphaTab.model.Score;
 type AtMasterBar = alphaTab.model.MasterBar;
@@ -104,50 +107,131 @@ function withSilentLogging<T>(fn: () => T): T {
   }
 }
 
+/**
+ * alphaTab settings for untrusted input: logging off, and alphaTab's own decoding limit
+ * (`importer.maxDecodingBufferSize`, which bounds each inflated zip entry by its real
+ * output, a GPX container and each binary string) lowered from 128 MB to the 64 MB
+ * decompression cap.
+ */
 function parserSettings(): alphaTab.Settings {
   const settings = new alphaTab.Settings();
   settings.core.logLevel = alphaTab.LogLevel.None;
+  settings.importer.maxDecodingBufferSize = MAX_UNCOMPRESSED_BYTES;
   return settings;
 }
 
+const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04] as const;
+const BCFZ_MAGIC = [0x42, 0x43, 0x46, 0x5a] as const;
+
+function hasMagic(bytes: Uint8Array, magic: readonly number[]): boolean {
+  return magic.every((b, i) => bytes[i] === b);
+}
+
 /**
- * Parses bytes of a detected format with alphaTab, then converts. alphaTab's parsing is
- * synchronous and cannot be interrupted, so the time budget is checked at boundaries only:
- * before parsing (by the caller), after parsing, and before each track is converted.
- * Any exception from alphaTab (truncated or damaged data) becomes `corrupt-file`; the failure
- * message is fixed text and never carries file content.
+ * Caps checked on the raw bytes before alphaTab sees them (all bounded, linear at worst):
+ * - a zip (GP7 and later, compressed MusicXML): its central directory, through
+ *   `readZipDirectory` (a missing or damaged directory is `corrupt-file`, past the caps
+ *   `too-complex`);
+ * - a GPX `BCFZ` container: its declared decompressed size against the 64 MB cap;
+ * - alphaTex and uncompressed MusicXML: the token pre-scans of bars and tracks.
+ * Binary GP3 to GP5 have no cheap pre-scan; alphaTab's reader has its own loop limits, and
+ * the model check after parsing applies ours.
+ */
+function precheck(bytes: Uint8Array, format: ScoreFormat, text: string | null): ImportResult | null {
+  if (hasMagic(bytes, ZIP_MAGIC)) {
+    const dir = readZipDirectory(bytes);
+    if (dir.kind === "corrupt") return { ok: false, reason: "corrupt-file", message: "the zip has no readable central directory" };
+    if (dir.kind === "too-complex") return { ok: false, reason: "too-complex", message: dir.message };
+    return null;
+  }
+  if (format === "gpx" && hasMagic(bytes, BCFZ_MAGIC) && bytes.length >= 8) {
+    const declared = ((bytes[4] ?? 0) | ((bytes[5] ?? 0) << 8) | ((bytes[6] ?? 0) << 16) | ((bytes[7] ?? 0) << 24)) >>> 0;
+    if (declared > MAX_UNCOMPRESSED_BYTES) {
+      return { ok: false, reason: "too-complex", message: `the GPX container declares more than ${MAX_UNCOMPRESSED_BYTES} bytes once decompressed` };
+    }
+    return null;
+  }
+  const cap = format === "alphatex" && text !== null ? prescanAlphaTex(text) : format === "musicxml" ? prescanMusicXml(bytes) : null;
+  return cap === null ? null : { ok: false, ...cap };
+}
+
+/**
+ * Parses bytes of a detected format with alphaTab, then converts. The structural pre-checks
+ * run first (see `precheck`). alphaTab's parsing is synchronous and cannot be interrupted,
+ * so the time budget is checked around it: before parsing (by the caller), after parsing,
+ * and then throughout conversion. An alphaTab overflow error (its own decoding limit) becomes
+ * `too-complex`; any other exception from alphaTab (truncated or damaged data) becomes
+ * `corrupt-file`. Failure messages are fixed text and never carry file content.
  */
 export function importBytes(bytes: Uint8Array, format: ScoreFormat, opts: ImportOptions, startedAt?: number): ImportResult {
+  const text = format === "alphatex" ? decodeUtf8Text(bytes) : null;
+  if (format === "alphatex" && text === null) {
+    return { ok: false, reason: "corrupt-file", message: "the alphatex parser rejected the file as truncated or damaged" };
+  }
+  const early = precheck(bytes, format, text);
+  if (early !== null) return early;
   let model: AtScore;
   try {
     model = withSilentLogging(() => {
       const settings = parserSettings();
-      if (format === "alphatex") {
-        const text = decodeUtf8Text(bytes);
-        if (text === null) throw new Error("not text");
-        return alphaTab.importer.ScoreLoader.loadAlphaTex(text, settings);
-      }
+      if (text !== null) return alphaTab.importer.ScoreLoader.loadAlphaTex(text, settings);
       return alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof alphaTab.io.OverflowError) {
+      return { ok: false, reason: "too-complex", message: `the ${format} file exceeds the parser's decoding limit` };
+    }
     return { ok: false, reason: "corrupt-file", message: `the ${format} parser rejected the file as truncated or damaged` };
   }
   return importModel(model, format, opts, startedAt);
 }
 
 /**
+ * Applies the structural caps to a parsed alphaTab model before any conversion: tracks
+ * (staves), master bars and their product (`checkShape`), then the total note count
+ * (`maxNotes`, default {@link MAX_NOTES}; stops counting at the first note over it).
+ * Exported for the adapter tests; not part of the public API.
+ */
+export function modelCapFailure(model: AtScore, maxNotes = MAX_NOTES): CapFailure {
+  let staves = 0;
+  for (const track of model.tracks) staves += track.staves.length;
+  const shape = checkShape(staves, model.masterBars.length, "the file has");
+  if (shape !== null) return shape;
+  let notes = 0;
+  for (const track of model.tracks) {
+    for (const staff of track.staves) {
+      for (const bar of staff.bars) {
+        for (const voice of bar.voices) {
+          for (const beat of voice.beats) {
+            notes += beat.notes.length;
+            if (notes > maxNotes) return tooComplex(`the file has more than ${maxNotes} notes (the note cap)`);
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Converts an alphaTab score model to a {@link Score} and its report. Exported for the
  * adapter tests, which build alphaTab models directly (IM-12); not part of the public API.
+ * `timeBudgetMs` is validated as in `importScore`; a clock that returns a non-finite value
+ * counts as a spent budget.
  */
 export function importModel(model: AtScore, format: ScoreFormat, opts: ImportOptions, startedAt?: number): ImportResult {
   const clock = opts.clock;
-  const budget = opts.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
+  const budget = positiveOr(opts.timeBudgetMs, DEFAULT_TIME_BUDGET_MS);
   const start = startedAt ?? clock?.();
   const checkBudget = (): void => {
-    if (clock !== undefined && start !== undefined && clock() - start > budget) throw new BudgetExceeded();
+    if (clock === undefined) return;
+    const now = clock();
+    if (start === undefined || !Number.isFinite(start) || !Number.isFinite(now) || now - start > budget) throw new BudgetExceeded();
   };
   try {
     checkBudget();
+    const cap = modelCapFailure(model);
+    if (cap !== null) return { ok: false, ...cap };
     return convert(model, format, opts.filename, checkBudget);
   } catch (e) {
     if (e instanceof BudgetExceeded) {
@@ -164,26 +248,39 @@ function convert(model: AtScore, format: ScoreFormat, filename: string | undefin
   });
   if (staves.length === 0) return { ok: false, reason: "no-tracks", message: "the file contains no tracks" };
 
+  checkBudget();
   const masterBars = convertMasterBars(model);
-  const state = { rescaled: false };
+  const shared: SharedState = { rescaled: false, search: createSearchBudget(), checkBudget };
   const tracks: Track[] = [];
   const facts: TrackFacts[] = [];
   for (const { staff, ti, si, count } of staves) {
     checkBudget();
-    const converted = convertStaff(staff, ti, si, count, masterBars, state);
+    const converted = convertStaff(staff, ti, si, count, masterBars, shared);
     tracks.push(converted.track);
     facts.push(converted.facts);
   }
 
   const score: Score = {
-    title: model.title ?? "",
+    title: sanitiseText(model.title),
     tracks,
     masterBars,
     source: filename === undefined ? { kind: "file", format } : { kind: "file", format, filename },
   };
-  if (model.artist) score.artist = model.artist;
-  const report = buildReport(score, format, facts, { bendUnitsRescaled: state.rescaled });
+  const artist = sanitiseText(model.artist);
+  if (artist) score.artist = artist;
+  checkBudget();
+  const report = buildReport(score, format, facts, { bendUnitsRescaled: shared.rescaled }, checkBudget);
   return { ok: true, value: { score, report } };
+}
+
+/** State shared by every stave of one file. */
+interface SharedState {
+  /** At least one bend value went through the value guard. */
+  rescaled: boolean;
+  /** The file-level node budget of the string-assignment search (M2). */
+  search: SearchBudget;
+  /** Throws when the time budget is spent. */
+  checkBudget: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +299,7 @@ function convertMasterBars(model: AtScore): MasterBar[] {
     const out: MasterBar = { timeSig, tempoChanges: tempoChanges(mb, i === 0 ? model.tempo : undefined, barLength(...timeSig)) };
     const repeat = repeatInfo(mb);
     if (repeat) out.repeat = repeat;
-    const section = mb.section?.text || mb.section?.marker;
+    const section = sanitiseText(mb.section?.text) || sanitiseText(mb.section?.marker);
     if (section) out.section = section;
     // Key: bar-level key signature of the first stave (alphaTab's master-bar key is
     // deprecated). Set on bar 0 when it is not alphaTab's default C major (a file that sets
@@ -317,13 +414,14 @@ interface StaffContext {
   placed: Map<AtNote, Fretted>;
   assign: ReturnType<typeof createStringAssigner>;
   facts: TrackFacts;
-  state: { rescaled: boolean };
+  state: SharedState;
 }
 
 /**
  * One alphaTab stave becomes one {@link Track} with id `t<track>s<staff>` (stable across
  * re-imports of the same file). A track with several staves gets the stave number appended
- * to its name.
+ * to its name. The name is sanitised (`sanitiseText`); one that is empty afterwards falls
+ * back to the short name, then to `Track <n>`. The time budget is checked before each bar.
  */
 function convertStaff(
   staff: AtStaff,
@@ -331,22 +429,25 @@ function convertStaff(
   si: number,
   staffCount: number,
   masterBars: readonly MasterBar[],
-  state: { rescaled: boolean },
+  state: SharedState,
 ): { track: Track; facts: TrackFacts } {
-  const baseName = staff.track.name || staff.track.shortName || `Track ${ti + 1}`;
-  const name = staffCount > 1 ? `${baseName} (${si + 1})` : baseName;
+  const suffix = staffCount > 1 ? ` (${si + 1})` : "";
+  const room = MAX_TEXT_CODE_POINTS - suffix.length;
+  const baseName = sanitiseText(staff.track.name, room) || sanitiseText(staff.track.shortName, room) || `Track ${ti + 1}`;
+  const name = `${baseName}${suffix}`;
   const inst = instrumentOf(staff);
-  const facts: TrackFacts = { notationOnly: false, droppedNotes: 0, openStringBends: [] };
+  const facts: TrackFacts = { notationOnly: false, droppedNotes: 0, openStringBends: [], unparsedChords: [] };
   const ctx: StaffContext = {
     inst,
     isPercussion: staff.isPercussion,
     beatRefs: new Map(),
     placed: new Map(),
-    assign: createStringAssigner(inst),
+    assign: createStringAssigner(inst, state.search),
     facts,
     state,
   };
   const bars: Bar[] = masterBars.map((mb, b) => {
+    state.checkBudget();
     const atBar = staff.bars[b];
     return atBar ? convertBar(atBar, b, mb, ctx) : { voices: [[wholeBarRest(mb)]] };
   });
@@ -410,15 +511,19 @@ function convertBeat(atBeat: AtBeat, b: number, ctx: StaffContext): Beat {
   if (atBeat.pickStroke === PickStroke.Down) beat.pick = "down";
   else if (atBeat.pickStroke === PickStroke.Up) beat.pick = "up";
   if (atBeat.hasWhammyBar && ctx.facts.whammyBar === undefined) ctx.facts.whammyBar = b;
-  // Chord name: parsed into a ChordSymbol; a name the parser rejects is kept as the beat's
-  // text when the beat has none (the contracts have no issue code for it, so none is raised).
-  const text = atBeat.text ?? undefined;
-  const chordName = atBeat.chord?.name;
+  // Chord name: parsed into a ChordSymbol; a name the parser rejects raises a
+  // `chord-unparsed` info issue and is kept as the beat's text when the beat has none. Beat
+  // text and chord names are sanitised first.
+  const text = sanitiseText(atBeat.text);
+  const chordName = sanitiseText(atBeat.chord?.name);
   let fallbackText: string | undefined;
   if (chordName) {
     const parsed = parseChord(chordName);
     if (parsed.ok) beat.chord = parsed.value;
-    else fallbackText = chordName;
+    else {
+      fallbackText = chordName;
+      ctx.facts.unparsedChords.push({ bar: b, name: chordName, kept: !text });
+    }
   }
   if (text) beat.text = text;
   else if (fallbackText !== undefined) beat.text = fallbackText;

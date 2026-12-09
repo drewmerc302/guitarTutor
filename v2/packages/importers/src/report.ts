@@ -5,6 +5,7 @@
 
 import type { Confidence, ImportIssue, ImportReport, ImportTrackSummary, Score, ScoreFormat, Track } from "@gt/contracts";
 import { validate } from "@gt/score";
+import { MAX_ISSUES, nameForMessage } from "./limits.js";
 
 /** Notation-only tracks are capped at this sequence confidence (02 section 6). */
 export const NOTATION_ONLY_SEQUENCE = 0.6;
@@ -19,6 +20,11 @@ export interface TrackFacts {
   whammyBar?: number;
   /** Source bars (0-based) of bends marked on an open string, one entry per note. */
   openStringBends: number[];
+  /**
+   * Beats whose chord name did not parse: source bar (0-based), the sanitised name, and
+   * whether it was kept as the beat's text (it is not when the beat already had text).
+   */
+  unparsedChords: { bar: number; name: string; kept: boolean }[];
 }
 
 /** What the adapter observed about the whole file. */
@@ -31,14 +37,60 @@ const FULL: Confidence = { sequence: 1, timing: 1, articulation: 1 };
 const NONE: Confidence = { sequence: 0, timing: 0, articulation: 0 };
 
 /**
- * Builds the report for a converted score. Issue order: file-level issues, then each track's
- * importer issues, then `validate` issues. Confidence starts at 1.0 for sequence, timing and
- * articulation and is reduced only by a track's own issues: an empty track has nothing to play
- * (all 0); a percussion track cannot be played on the neck (sequence and articulation 0, timing
- * kept); a notation-only track has `sequence` capped at 0.6.
+ * Collects issues up to {@link MAX_ISSUES}. Past the cap it keeps the first 999 and ends the
+ * list with one summary issue counting the rest. The contracts have no code for a summary,
+ * so it reuses an existing one: the code of the first issue left out, at `info` severity,
+ * with no `where`.
  */
-export function buildReport(score: Score, format: ScoreFormat, facts: readonly TrackFacts[], file: FileFacts): ImportReport {
-  const issues: ImportIssue[] = [];
+class IssueList {
+  readonly items: ImportIssue[] = [];
+  private omitted = 0;
+  private firstOmitted: ImportIssue | undefined;
+
+  push(issue: ImportIssue): void {
+    if (this.items.length < MAX_ISSUES) {
+      this.items.push(issue);
+      return;
+    }
+    if (this.omitted === 0) this.firstOmitted = issue;
+    this.omitted++;
+  }
+
+  finish(): ImportIssue[] {
+    if (this.omitted === 0) return this.items;
+    const moved = this.items.pop();
+    const first = moved ?? this.firstOmitted;
+    const count = this.omitted + (moved === undefined ? 0 : 1);
+    if (first !== undefined) {
+      this.items.push({
+        severity: "info",
+        code: first.code,
+        message: `${count} more issues are not listed (the report lists at most ${MAX_ISSUES}); this entry reuses the code of the first one left out`,
+      });
+    }
+    return this.items;
+  }
+}
+
+/**
+ * Builds the report for a converted score. Issue order: file-level issues, then each track's
+ * importer issues, then `validate` issues; at most {@link MAX_ISSUES} in all (see
+ * `IssueList`: past the cap the last entry is an `info` summary that reuses the code of the
+ * first issue left out). Track names inside messages are cut to 60 code points.
+ * Confidence starts at 1.0 for sequence, timing and articulation and is reduced only by a
+ * track's own issues: an empty track has nothing to play (all 0); a percussion track cannot
+ * be played on the neck (sequence and articulation 0, timing kept); a notation-only track has
+ * `sequence` capped at 0.6. `checkBudget` (throws when the time budget is spent) runs before
+ * validation.
+ */
+export function buildReport(
+  score: Score,
+  format: ScoreFormat,
+  facts: readonly TrackFacts[],
+  file: FileFacts,
+  checkBudget: () => void = () => undefined,
+): ImportReport {
+  const issues = new IssueList();
   if (file.bendUnitsRescaled) {
     issues.push({
       severity: "info",
@@ -48,12 +100,13 @@ export function buildReport(score: Score, format: ScoreFormat, facts: readonly T
   }
 
   const tracks: ImportTrackSummary[] = score.tracks.map((track, i) => {
-    const fact = facts[i] ?? { notationOnly: false, droppedNotes: 0, openStringBends: [] };
+    const fact = facts[i] ?? { notationOnly: false, droppedNotes: 0, openStringBends: [], unparsedChords: [] };
     const noteCount = countNotes(track);
+    const name = nameForMessage(track.name);
     let confidence: Confidence = { ...FULL };
     const where = { track: track.id };
     if (track.isPercussion) {
-      issues.push({ severity: "info", code: "percussion-track", where, message: `"${track.name}" is percussion and cannot be played on the neck` });
+      issues.push({ severity: "info", code: "percussion-track", where, message: `"${name}" is percussion and cannot be played on the neck` });
       confidence = { sequence: 0, timing: 1, articulation: 0 };
     }
     if (fact.notationOnly) {
@@ -62,12 +115,12 @@ export function buildReport(score: Score, format: ScoreFormat, facts: readonly T
         severity: "warn",
         code: "notation-only-track",
         where,
-        message: `"${track.name}" has no tab: strings were assigned and sequence confidence is capped at ${NOTATION_ONLY_SEQUENCE}${dropped}`,
+        message: `"${name}" has no tab: strings were assigned and sequence confidence is capped at ${NOTATION_ONLY_SEQUENCE}${dropped}`,
       });
       confidence = { ...confidence, sequence: Math.min(confidence.sequence, NOTATION_ONLY_SEQUENCE) };
     }
     if (noteCount === 0) {
-      issues.push({ severity: "info", code: "empty-track", where, message: `"${track.name}" has no notes` });
+      issues.push({ severity: "info", code: "empty-track", where, message: `"${name}" has no notes` });
       confidence = { ...NONE };
     }
     if (fact.whammyBar !== undefined) {
@@ -75,7 +128,7 @@ export function buildReport(score: Score, format: ScoreFormat, facts: readonly T
         severity: "info",
         code: "whammy-ignored",
         where: { track: track.id, bar: fact.whammyBar },
-        message: `"${track.name}" uses the whammy bar (first in bar ${fact.whammyBar + 1}); whammy points are ignored in v1`,
+        message: `"${name}" uses the whammy bar (first in bar ${fact.whammyBar + 1}); whammy points are ignored in v1`,
       });
     }
     for (const bar of fact.openStringBends) {
@@ -84,6 +137,14 @@ export function buildReport(score: Score, format: ScoreFormat, facts: readonly T
         code: "bend-on-open-string",
         where: { track: track.id, bar },
         message: `bar ${bar + 1}: a bend is marked on an open string; the curve is kept for audio, the marker does not move`,
+      });
+    }
+    for (const chord of fact.unparsedChords) {
+      issues.push({
+        severity: "info",
+        code: "chord-unparsed",
+        where: { track: track.id, bar: chord.bar },
+        message: `bar ${chord.bar + 1}: chord name "${nameForMessage(chord.name)}" did not parse${chord.kept ? "; it is kept as beat text" : ""}`,
       });
     }
     return {
@@ -98,6 +159,7 @@ export function buildReport(score: Score, format: ScoreFormat, facts: readonly T
     };
   });
 
+  checkBudget();
   for (const v of validate(score)) {
     issues.push({ severity: v.severity, code: v.code, where: { track: v.where.track, bar: v.where.bar }, message: v.message });
   }
@@ -108,7 +170,7 @@ export function buildReport(score: Score, format: ScoreFormat, facts: readonly T
     tracks,
     defaultTrackId: defaultTrack?.id ?? null,
     confidence: defaultTrack ? { ...defaultTrack.confidence } : { ...NONE },
-    issues,
+    issues: issues.finish(),
   };
 }
 
