@@ -19,7 +19,9 @@
  *   2. the number of stretched notes, fretted notes outside `anchor` to `anchor + 3` (this keeps
  *      the index on its natural fret instead of letting a box drift by one fret, and makes
  *      inferred fingers confident);
- *   3. how late the changes come: the sum of change indices is maximised, so among otherwise
+ *   3. total travel: the sum of |anchor difference| across the changes, so among plans with the
+ *      same changes and stretches the hand moves the least;
+ *   4. how late the changes come: the sum of change indices is maximised, so among otherwise
  *      equal plans every change lands on the first note that needs it (HP-2).
  * Remaining ties keep the current anchor, then take the lower anchor.
  *
@@ -35,8 +37,9 @@
  * it never forces extra changes, and its out-of-reach notes get low-confidence fingers.
  *
  * Bounds. Anchors run from 1 to the instrument's fret count (or the highest fretted note, if
- * higher). With G groups and F anchors the DP is O(G x F) in time and memory (three reach
- * states per anchor, one back-pointer per state and group).
+ * higher). With G groups and F anchors the DP is O(G x F^2) in time (a position change tries every
+ * predecessor state to price its travel) and O(G x F) in memory (three reach states per anchor,
+ * one back-pointer per state and group).
  */
 
 import type { HandPosition, Timeline } from "@gt/contracts";
@@ -95,10 +98,20 @@ function fitGroup(frets: readonly number[], top: number): GroupFit {
   return { reach, stretch };
 }
 
-/** Lexicographic (changes, stretches, -sum of change indices) comparison; true if x < y. */
-function better(c1: number, s1: number, l1: number, c2: number, s2: number, l2: number): boolean {
+/** Lexicographic (changes, stretches, travel, -sum of change indices) comparison; true if x < y. */
+function better(
+  c1: number,
+  s1: number,
+  t1: number,
+  l1: number,
+  c2: number,
+  s2: number,
+  t2: number,
+  l2: number,
+): boolean {
   if (c1 !== c2) return c1 < c2;
   if (s1 !== s2) return s1 < s2;
+  if (t1 !== t2) return t1 < t2;
   return l1 < l2;
 }
 
@@ -127,6 +140,7 @@ export function handPositions(timeline: Timeline): HandPosition[] {
   const changed = new Uint8Array(count * states);
   let chg = new Float64Array(states).fill(Number.POSITIVE_INFINITY);
   let str = new Float64Array(states).fill(Number.POSITIVE_INFINITY);
+  let trav = new Float64Array(states).fill(Number.POSITIVE_INFINITY);
   let late = new Float64Array(states).fill(Number.POSITIVE_INFINITY);
 
   const fit0 = fitGroup(fretsOf[0] ?? [], top);
@@ -136,19 +150,15 @@ export function handPositions(timeline: Timeline): HandPosition[] {
     const s = a * MODES + r;
     chg[s] = 0;
     str[s] = fit0.stretch[a] as number;
+    trav[s] = 0;
     late[s] = 0;
   }
 
   for (let i = 1; i < count; i++) {
     const fit = fitGroup(fretsOf[i] ?? [], top);
-    // Best predecessor for a change: cost does not depend on the new anchor.
-    let bs = -1;
-    for (let s = 0; s < states; s++) {
-      if (chg[s] === Number.POSITIVE_INFINITY) continue;
-      if (bs < 0 || better(chg[s] as number, str[s] as number, late[s] as number, chg[bs] as number, str[bs] as number, late[bs] as number)) bs = s;
-    }
     const nChg = new Float64Array(states).fill(Number.POSITIVE_INFINITY);
     const nStr = new Float64Array(states).fill(Number.POSITIVE_INFINITY);
+    const nTrav = new Float64Array(states).fill(Number.POSITIVE_INFINITY);
     const nLate = new Float64Array(states).fill(Number.POSITIVE_INFINITY);
     const row = i * states;
     for (let a = 1; a <= top; a++) {
@@ -164,32 +174,39 @@ export function handPositions(timeline: Timeline): HandPosition[] {
         const to = a * MODES + m2;
         const c = chg[from] as number;
         const s2 = (str[from] as number) + st;
+        const t = trav[from] as number;
         const l = late[from] as number;
-        if (better(c, s2, l, nChg[to] as number, nStr[to] as number, nLate[to] as number)) {
+        if (better(c, s2, t, l, nChg[to] as number, nStr[to] as number, nTrav[to] as number, nLate[to] as number)) {
           nChg[to] = c;
           nStr[to] = s2;
+          nTrav[to] = t;
           nLate[to] = l;
           prev[row + to] = from;
           changed[row + to] = 0;
         }
       }
-      // Change position (strictly better only, so ties keep the anchor).
-      if (bs >= 0) {
-        const to = a * MODES + r;
-        const c = (chg[bs] as number) + 1;
-        const s2 = (str[bs] as number) + st;
-        const l = (late[bs] as number) - i;
-        if (better(c, s2, l, nChg[to] as number, nStr[to] as number, nLate[to] as number)) {
+      // Change position: the travel depends on the predecessor's anchor, so try every
+      // predecessor (strictly better only, so ties keep the anchor, then the lowest state).
+      const to = a * MODES + r;
+      for (let from = 0; from < states; from++) {
+        if (chg[from] === Number.POSITIVE_INFINITY) continue;
+        const c = (chg[from] as number) + 1;
+        const s2 = (str[from] as number) + st;
+        const t = (trav[from] as number) + Math.abs(a - Math.floor(from / MODES));
+        const l = (late[from] as number) - i;
+        if (better(c, s2, t, l, nChg[to] as number, nStr[to] as number, nTrav[to] as number, nLate[to] as number)) {
           nChg[to] = c;
           nStr[to] = s2;
+          nTrav[to] = t;
           nLate[to] = l;
-          prev[row + to] = bs;
+          prev[row + to] = from;
           changed[row + to] = 1;
         }
       }
     }
     chg = nChg;
     str = nStr;
+    trav = nTrav;
     late = nLate;
   }
 
@@ -197,7 +214,20 @@ export function handPositions(timeline: Timeline): HandPosition[] {
   let end = -1;
   for (let s = 0; s < states; s++) {
     if (chg[s] === Number.POSITIVE_INFINITY) continue;
-    if (end < 0 || better(chg[s] as number, str[s] as number, late[s] as number, chg[end] as number, str[end] as number, late[end] as number)) end = s;
+    if (
+      end < 0 ||
+      better(
+        chg[s] as number,
+        str[s] as number,
+        trav[s] as number,
+        late[s] as number,
+        chg[end] as number,
+        str[end] as number,
+        trav[end] as number,
+        late[end] as number,
+      )
+    )
+      end = s;
   }
   const anchorAt = new Int32Array(count);
   const startsSpan = new Uint8Array(count);

@@ -18,8 +18,9 @@
  *   overrides the middle finger and the pinky, with a slightly lower confidence. At
  *   `anchor - 1`, `anchor` and `anchor + 4` the plain rule stands.
  * - Barre override: inferred notes on one fret, on adjacent strings, in the same group or in
- *   consecutive groups, within one hand position, form a barre and all take the finger (and
- *   confidence) of the barre's first event in timeline order.
+ *   consecutive groups, within one hand position, form a barre and all take the finger and
+ *   in-position confidence the plain rule gives the shared fret. The bend override does not
+ *   apply to a barre member, bent or not.
  *
  * Events whose tick lies in no position take the nearest earlier position (or the first, before
  * it starts). With no positions at all, fretted notes get no finger.
@@ -51,9 +52,9 @@ function clampFinger(n: number): Finger {
 }
 
 /** Finger for one fretted note under one anchor, before the barre override. */
-function fingerFor(e: FretEvent, anchor: number): Inferred {
+function fingerFor(e: FretEvent, anchor: number, inBarre: boolean): Inferred {
   const d = e.fret - anchor;
-  if (isBent(e) && d >= 1 && d <= 3) {
+  if (!inBarre && isBent(e) && d >= 1 && d <= 3) {
     return { finger: 3, confidence: d === 2 ? CONFIDENCE.inPosition : CONFIDENCE.bendReach };
   }
   const confidence =
@@ -99,7 +100,7 @@ export function inferFingers(timeline: Timeline, hands: readonly HandPosition[])
     if (!isFretted(e) || sorted.length === 0) return;
     const h = positionIndex(sorted, e.tick);
     handOf[i] = h;
-    result[i] = fingerFor(e, (sorted[h] as HandPosition).anchorFret);
+    result[i] = fingerFor(e, (sorted[h] as HandPosition).anchorFret, false);
   });
 
   // Barres: union-find over inferred fretted events, each set rooted at its lowest index.
@@ -129,10 +130,19 @@ export function inferFingers(timeline: Timeline, hands: readonly HandPosition[])
     }
   });
 
+  const barreSize = new Map<number, number>();
+  events.forEach((_, i) => {
+    if ((handOf[i] ?? -1) >= 0) barreSize.set(find(i), (barreSize.get(find(i)) ?? 0) + 1);
+  });
+
   const out = events.map((e, i) => {
     let inferred = result[i];
     if (inferred === undefined) return e;
-    if ((handOf[i] ?? -1) >= 0) inferred = result[find(i)] ?? inferred;
+    // A barre member takes the plain finger for the shared fret (same for every member); the
+    // bend override applies only outside a barre.
+    if ((handOf[i] ?? -1) >= 0 && (barreSize.get(find(i)) ?? 1) > 1) {
+      inferred = fingerFor(e, (sorted[handOf[i] as number] as HandPosition).anchorFret, true);
+    }
     return { ...e, finger: inferred.finger, fingerSource: "inferred" as const, fingerConfidence: inferred.confidence };
   });
 
