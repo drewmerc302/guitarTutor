@@ -9,6 +9,7 @@ import type {
   Orientation,
   StringVM,
 } from "@gt/contracts";
+import { makeInstrument } from "@gt/fretboard";
 import { markerVMs, neckVM, stringVMs, type MarkerContext } from "../src/index.js";
 import { EPS, frameOf, hasDecimal, prepare } from "./helpers.js";
 
@@ -83,6 +84,33 @@ describe("bend depiction", () => {
     expect(kindOf(build(capped), "active").displacement.across).toBeCloseTo(0.5, 9);
     const low = withActive(held, (a) => ({ ...a, string: 5, eventId: "1920/5" }));
     expect(kindOf(build(low), "active").displacement.across).toBeCloseTo(-1.0, 9);
+  });
+
+  test("a non-finite pitchOffset is treated as 0 in both depictions", () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const frame = withActive(held, (a) => ({ ...a, pitchOffset: bad }));
+      for (const settings of [across, along]) {
+        const active = kindOf(build(frame, settings), "active");
+        expect(active.displacement).toEqual({ along: 0, across: 0 });
+        expect(Number.isFinite(active.at.x) && Number.isFinite(active.at.y)).toBe(true);
+        expect(active.at).toEqual(active.rest);
+      }
+    }
+  });
+
+  test("a full bend on a seven-string neck pushes string 3 toward 4 and string 5 toward 4", () => {
+    const r = makeInstrument([64, 59, 55, 50, 45, 40, 35], 0, 24);
+    if (!r.ok) throw new Error(r.reason);
+    const neck7 = neckVM({ instrument: r.value, viewport: held.camera, orientation: "horizontal", handedness: "right" });
+    const run = (string: number) =>
+      kindOf(markerVMs(withActive(held, (a) => ({ ...a, string })), neck7, across, ctx), "active");
+    const s3 = run(3);
+    const s5 = run(5);
+    expect(s3.displacement.across).toBeCloseTo(1.0, 9);
+    expect(s5.displacement.across).toBeCloseTo(-1.0, 9);
+    const y = (n: number) => neck7.stringLines.find((s) => s.string === n)?.line.from.y as number;
+    expect(Math.abs(s3.at.y - y(4))).toBeLessThan(EPS);
+    expect(Math.abs(s5.at.y - y(4))).toBeLessThan(EPS);
   });
 
   test("VM-4 the same bend in along mode displaces it by two fret spaces toward the bridge", () => {

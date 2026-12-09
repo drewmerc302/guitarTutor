@@ -83,12 +83,13 @@ function placeActive(l: Layout, a: ActiveMarker, depiction: BendDepiction): Plac
   let along = 0;
   let across = 0;
   const side = bendSide(a.string);
-  if (a.pitchOffset !== 0) {
+  const pitchOffset = Number.isFinite(a.pitchOffset) ? a.pitchOffset : 0;
+  if (pitchOffset !== 0) {
     if (depiction === "across") {
-      const magnitude = Math.min(Math.abs(a.pitchOffset) * BEND_ACROSS_PER_SEMITONE, BEND_ACROSS_MAX);
-      across += side * Math.sign(a.pitchOffset) * magnitude;
+      const magnitude = Math.min(Math.abs(pitchOffset) * BEND_ACROSS_PER_SEMITONE, BEND_ACROSS_MAX);
+      across += side * Math.sign(pitchOffset) * magnitude;
     } else {
-      along += a.pitchOffset * BEND_ALONG_PER_SEMITONE;
+      along += pitchOffset * BEND_ALONG_PER_SEMITONE;
     }
   }
   if (a.vibrato !== undefined) {
