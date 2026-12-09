@@ -95,6 +95,18 @@ const metronome: MetronomeConfig = resolveMetronome({
 });
 const firstClick = [...clicks(metronome, 1, 2)][0] ?? null;
 
+/** A 12-bar piece with a chord track, so the now-playing form grid is built. */
+const formPiece = (() => {
+  const timeline = (pieces.find((p) => p.name === "blues-12bar-bm") as Piece).timeline;
+  const chords = timeline.bars.map((b, i) => ({
+    startTick: b.startTick,
+    endTick: b.endTick,
+    chord: chordOf(i % 2 === 0 ? "Bm" : "G"),
+    source: "file" as const,
+  }));
+  return { ...timeline, chords };
+})();
+
 const log: PracticeLog = addSession(addSession(emptyLog(), "2026-12-08", 25, "bends"), "2026-12-09", 45, "scales");
 const entries: LibraryEntry[] = [
   { id: "a", title: "Song A", artist: "Someone", format: "gp5", size: 1000, addedOn: "2026-12-01", trackId: "t0" },
@@ -142,6 +154,10 @@ describe("view-model properties", () => {
           check(strumGridVM(strumPattern, tick), "strum");
           check(metronomeVM(metronome, firstClick), "metronome");
           check(nowPlayingVM({ title: p.name, artist: null }, tl, tick, frame.seconds), "nowPlaying");
+          const form = nowPlayingVM({ title: "Form", artist: "A" }, formPiece, tick % formPiece.endTick, frame.seconds);
+          check(form, "nowPlaying form");
+          expect(form.formGrid?.cells).toHaveLength(12);
+          expect(form.formGrid?.cells.filter((c) => c.current)).toHaveLength(1);
           for (const a of frame.active) check(bendGaugeVM(a), "bendGauge");
           const lens = p.track[0]?.lens;
           if (lens !== undefined) {
