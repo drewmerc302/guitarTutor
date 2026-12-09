@@ -1,0 +1,94 @@
+import type { ActiveMarker, ContextMarker, FretboardFrame, Instrument } from "@gt/contracts";
+import { describe, expect, it } from "vitest";
+import { asciiNeck } from "../src/index";
+
+const instrument: Instrument = { tuning: [64, 59, 55, 50, 45, 40], capo: 0, frets: 24 };
+
+const ctx = (string: number, fret: number, degree: string, suppressed = false): ContextMarker => ({
+  string,
+  fret,
+  role: "scaleTone",
+  tier: "current",
+  labels: { degree, note: "?" },
+  suppressed,
+});
+
+const frame = (over: Partial<FretboardFrame>): FretboardFrame => ({
+  tick: 0,
+  seconds: 0,
+  segment: 0,
+  title: "t",
+  context: [],
+  visiting: [],
+  active: [],
+  upcoming: [],
+  bar: { index: 0, beat: 1 },
+  camera: { loFret: 7, hiFret: 11 },
+  ...over,
+});
+
+const bendMarker: ActiveMarker = {
+  eventId: "2880/3",
+  string: 3,
+  fret: 9,
+  via: "pick",
+  progress: 0.5,
+  pitchOffset: 1.5,
+  bend: {
+    phase: "rising",
+    target: 2,
+    ghost: { string: 3, fret: 11, label: "5" },
+    amount: "full",
+  },
+  labels: { degree: "4", note: "E", sounding: "4" },
+  flags: {} as ActiveMarker["flags"],
+};
+
+describe("asciiNeck", () => {
+  it("matches the 03 section 12 example character for character", () => {
+    const context: ContextMarker[] = [
+      ctx(1, 7, "1"),
+      ctx(1, 10, "b3"),
+      ctx(2, 7, "5"),
+      ctx(2, 10, "b7"),
+      ctx(3, 7, "b3"),
+      ctx(3, 9, "4"),
+      ctx(3, 11, "5"),
+      ctx(4, 7, "b7"),
+      ctx(4, 9, "1", true),
+      ctx(5, 7, "4"),
+      ctx(5, 9, "5"),
+      ctx(6, 7, "1"),
+      ctx(6, 10, "b3"),
+    ];
+    const f = frame({
+      tick: 2880,
+      title: "B minor pentatonic, box 1 (E shape)",
+      context,
+      active: [bendMarker],
+      bar: { index: 0, beat: 4 },
+    });
+    const expected = [
+      "tick 2880  bar 1 beat 4.0  B minor pentatonic, box 1 (E shape)",
+      "        7     8     9     10    11",
+      "e |--1--|-----|-----|--b3-|-----|",
+      "B |--5--|-----|-----|--b7-|-----|",
+      "G |--b3-|-----|-[4]>|-----|-(5)-|   bend 1.50 of 2.00, rising",
+      "D |--b7-|-----|-- --|-----|-----|   (1 suppressed)",
+      "A |--4--|-----|--5--|-----|-----|",
+      "E |--1--|-----|-----|--b3-|-----|",
+    ].join("\n");
+    expect(asciiNeck(f, instrument)).toBe(expected);
+  });
+
+  it("uses the note name for string 1 when it is not the lowest string's pitch class", () => {
+    const out = asciiNeck(frame({}), { tuning: [62, 57, 53, 48], capo: 0, frets: 12 });
+    expect(out.split("\n")[2]?.startsWith("D |")).toBe(true);
+  });
+
+  it("lets an active marker win a cell over context", () => {
+    const f = frame({ context: [ctx(3, 9, "4")], active: [{ ...bendMarker, bend: undefined }] });
+    const g = asciiNeck(f, instrument).split("\n")[4] ?? "";
+    expect(g).toContain("-[4]-");
+  });
+});
