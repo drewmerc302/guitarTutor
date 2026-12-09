@@ -9,6 +9,7 @@ import type {
   VoicingFailure,
   VoicingOptions,
 } from "@gt/contracts";
+import { pc } from "@gt/theory";
 import { TUNINGS } from "../instrument/index.js";
 import { type ChordInfo, chordInfo, isKnownQuality, mod12 } from "./chord.js";
 import { type Scored, describeFrets, evaluate, toVoicing } from "./evaluate.js";
@@ -149,14 +150,42 @@ export function assignFingers(voicing: Voicing): Result<Voicing, VoicingFailure>
 /**
  * Role of each sounded string (root, third, fifth, seventh, extension, or
  * doubling for a pitch class already sounded lower) and the chord tones left
- * out. `inst` defaults to the standard tuning for the voicing's string count
+ * out. For a quality that is not an own key of the quality table (including
+ * `__proto__`) nothing throws: the root pitch class is tagged `root`, every
+ * other sounded pitch class `extension` (later repeats `doubling`), and
+ * `omitted` is empty. `inst` defaults to the standard tuning for the voicing's string count
  * (six-string standard for six, the 7 and 8-string and bass presets for
  * theirs). A sounded note outside the chord (a slash bass that is not a chord
  * tone) is tagged `extension`.
  * @public
  */
 export function describeVoicing(voicing: Voicing, symbol: ChordSymbol, inst?: Instrument): VoicingDescription {
-  return describeFrets(inst ?? standardInstrument(voicing.frets.length), chordInfo(symbol), voicing.frets);
+  const instrument = inst ?? standardInstrument(voicing.frets.length);
+  if (!isKnownQuality(symbol.quality)) return describeUnknownQuality(instrument, symbol, voicing.frets);
+  return describeFrets(instrument, chordInfo(symbol), voicing.frets);
+}
+
+/** Fallback for a quality outside the table: no chord tones are known, so only the root is named. */
+function describeUnknownQuality(
+  inst: Instrument,
+  symbol: ChordSymbol,
+  frets: readonly (FretNumber | null)[],
+): VoicingDescription {
+  const rootPc = mod12(pc(symbol.root));
+  const roles: VoicingDescription["roles"] = frets.map(() => null);
+  const notes: { index: number; midi: number }[] = [];
+  frets.forEach((f, index) => {
+    const open = inst.tuning[index];
+    if (f !== null && open !== undefined) notes.push({ index, midi: open + inst.capo + f });
+  });
+  notes.sort((a, b) => a.midi - b.midi || b.index - a.index);
+  const seen = new Set<number>();
+  for (const note of notes) {
+    const p = mod12(note.midi);
+    roles[note.index] = seen.has(p) ? "doubling" : p === rootPc ? "root" : "extension";
+    seen.add(p);
+  }
+  return { roles, omitted: [] };
 }
 
 /**

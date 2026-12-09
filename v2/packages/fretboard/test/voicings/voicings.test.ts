@@ -223,6 +223,15 @@ describe("voicings", () => {
   });
 });
 
+describe("describeVoicing malformed quality", () => {
+  test.each(["toString", "__proto__", "constructor", "nope"])("quality %s does not throw", (q) => {
+    const sym = { root: chord("C").root, quality: q as ChordQualityId };
+    const d = describeVoicing(voicingOf("x32010"), sym);
+    expect(d.roles).toEqual(["doubling", "doubling", "extension", "extension", "root", null]);
+    expect(d.omitted).toEqual([]);
+  });
+});
+
 describe("WP-16 gate fixes", () => {
   const count = (v: Voicing): number => v.frets.filter((f) => f !== null).length;
   const generated = (inst: Instrument, text: string, maxResults = 50): Voicing[] => {
