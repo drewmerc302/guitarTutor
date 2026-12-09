@@ -63,11 +63,15 @@ export interface AppState {
 }
 
 /**
- * Failure codes of `encodeState`: the codec refuses over about 2,000
- * characters and the caller offers file export instead.
+ * Failure codes of `encodeState`: `too-long` when the text would exceed
+ * about 2,000 characters (the caller offers file export instead);
+ * `not-representable` when the state holds a value the v1 codec cannot carry
+ * so that it would decode back unchanged (out-of-range or non-integer number,
+ * unknown enum member, over-long or non-ASCII text, an index wider than the
+ * codec's field width).
  * @public
  */
-export type EncodeStateFailure = "too-long";
+export type EncodeStateFailure = "too-long" | "not-representable";
 
 /**
  * Warning codes of `decodeState`. Decoding never throws; on any problem it
