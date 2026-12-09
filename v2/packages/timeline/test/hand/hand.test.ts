@@ -79,6 +79,29 @@ describe("hand: positions and fingering", () => {
     expect(eventById(out, `${5 * STEP}/1`).finger).toBe(4);
   });
 
+  test("HP-5b a bent note in a barre takes the formula finger, not the bend override", () => {
+    // Anchor 5. Fret 8 is anchor + 3: bent alone it would take the ring finger (HP-5), but here
+    // it is barred with a plain fret-8 note on the adjacent string in the next group, so both
+    // take the formula finger (pinky) with the in-position confidence.
+    const tl = line([n(4, 5), n(3, 8, { bend: true }), n(2, 8), n(1, 5)]);
+    const hands = handPositions(tl);
+    expect(hands.map((h) => h.anchorFret)).toEqual([5]);
+    const out = inferFingers(tl, hands);
+    for (const id of [`${1 * STEP}/3`, `${2 * STEP}/2`]) {
+      expect(eventById(out, id).finger, id).toBe(4);
+      expect(eventById(out, id).fingerConfidence, id).toBe(0.9);
+    }
+  });
+
+  test("among plans with equal changes and stretches the smaller anchor travel wins over later changes", () => {
+    // A descending line 20 17 14 10 6 needs two changes in every plan, each with one stretched
+    // note. Cutting before frets 14 and 10 (steps 2 and 3) travels 10 frets in total; cutting
+    // before 14 and 6 (steps 2 and 4), the plan with the latest changes, travels 11.
+    const tl = line([n(1, 20), n(1, 17), n(1, 14), n(1, 10), n(1, 6)]);
+    const hands = handPositions(tl);
+    expect(hands.map((h) => h.startTick)).toEqual([0, 2 * STEP, 3 * STEP]);
+  });
+
   test("HP-6 a file-supplied fingering is never overwritten", () => {
     // Fret 7 at anchor 5 would infer the ring finger; the file says middle.
     const tl = line([n(4, 5), n(4, 7, { finger: 2 }), n(3, 5, { finger: 1 }), n(3, 7, { bend: true, finger: 4 }), n(2, 8)]);
