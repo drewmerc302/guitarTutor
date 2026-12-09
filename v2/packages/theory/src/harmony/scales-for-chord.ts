@@ -66,9 +66,15 @@ interface Draft {
  * Each mode is tagged with the parent key it comes from (F Lydian in C major:
  * C ionian). The pentatonic and the arpeggio are tagged with the key's own
  * parent key. A slash bass is ignored. The chord's root is used as spelled.
+ *
+ * Every returned candidate owns its `root`, `source` and `parentKey` objects
+ * (fresh copies, nothing shared between candidates or with module state). An
+ * unknown chord quality or key mode (own-key check, so `"toString"` and
+ * `"__proto__"` count as unknown) never throws: the result is an empty list.
  * @public
  */
 export function scalesForChord(symbol: ChordSymbol, key: Key): ScaleForChordCandidate[] {
+  if (!Object.hasOwn(CHORDS, symbol.quality) || !Object.hasOwn(SCALES, key.mode)) return [];
   const root = symbol.root;
   const rootPc = pc(root);
   const chordTones = chordPcs({ root, quality: symbol.quality });
@@ -131,8 +137,8 @@ export function scalesForChord(symbol: ChordSymbol, key: Key): ScaleForChordCand
     if (hasTritone && !(have.has(third) && have.has(seventh))) score += TRITONE_MISSING;
     const candidate: ScaleForChordCandidate = {
       root: { ...root },
-      source: d.source,
-      parentKey: d.parentKey,
+      source: { ...d.source },
+      parentKey: { tonic: { ...d.parentKey.tonic }, mode: d.parentKey.mode },
       containsChordTones,
       score,
     };

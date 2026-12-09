@@ -40,8 +40,11 @@ interface Evidence {
   anchors: Anchor[];
 }
 
+/** Upper bound on one weight; larger finite weights are clamped so scores stay finite. */
+const MAX_WEIGHT = 1e6;
+
 function weightOf(w: number | undefined): number {
-  return w === undefined ? 1 : Number.isFinite(w) && w > 0 ? w : 0;
+  return w === undefined ? 1 : Number.isFinite(w) && w > 0 ? Math.min(w, MAX_WEIGHT) : 0;
 }
 
 function gather(input: DetectKeyInput): Evidence {
@@ -49,6 +52,7 @@ function gather(input: DetectKeyInput): Evidence {
     const tones: Tone[] = [];
     const anchors: Anchor[] = [];
     input.chords.forEach((chord, i) => {
+      if (!Object.hasOwn(CHORDS, chord.quality)) return;
       for (const p of chordPcs({ root: chord.root, quality: chord.quality })) tones.push({ pc: p, weight: 1 });
       if (i === 0 || i === input.chords.length - 1) {
         const intervals = CHORDS[chord.quality].intervals;
@@ -102,8 +106,13 @@ function scoreKey(tonic: PitchClass, mode: MajorMinorMode, evidence: Evidence): 
  * before minor. Tonics are spelled with the key signature of fewer
  * accidentals (`preferFlats`).
  *
- * Fails with `no-candidates` when there is no evidence: no chords, or no
- * pitch class with a positive weight.
+ * Each weight is clamped to 1e6, so scores are always finite and the order is
+ * well defined however large the input weights are. A chord with an unknown
+ * quality (own-key check, so `"toString"` counts as unknown) never throws: it
+ * is skipped and contributes no tones and no anchor.
+ *
+ * Fails with `no-candidates` when there is no evidence: no chords (or only
+ * chords with unknown qualities), or no pitch class with a positive weight.
  * @public
  */
 export function detectKey(input: DetectKeyInput): Result<KeyCandidate[], DetectKeyFailure> {
