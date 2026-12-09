@@ -1,0 +1,253 @@
+import { describe, expect, test } from "vitest";
+import * as fc from "fast-check";
+import { fcParams } from "@gt/testkit";
+import { parseChord } from "@gt/theory";
+import type { ChordSymbol, Instrument, VoiceLeadingOptions, Voicing } from "@gt/contracts";
+import { TUNINGS, makeInstrument } from "../../src/instrument/index.js";
+import { authoredOpenShapes, cagedForms } from "../../src/voicings/index.js";
+import { selectVoicings } from "../../src/voiceleading/index.js";
+import { fromShape, toShape } from "../voicings/shape.js";
+
+const EPS = 1e-9;
+
+function build(): Instrument {
+  const r = makeInstrument(TUNINGS.standard.tuning, 0, 24);
+  if (!r.ok) throw new Error(`makeInstrument failed: ${r.reason}`);
+  return r.value;
+}
+
+const STD = build();
+
+function chord(text: string): ChordSymbol {
+  const r = parseChord(text);
+  if (!r.ok) throw new Error(`parseChord failed: ${r.reason}`);
+  return r.value;
+}
+
+/**
+ * Candidates for the named-chord cases: the authored open shapes and the
+ * CAGED forms, so open shapes compete against barres up the neck. (The
+ * finder's generated partial shapes such as x320xx are left out: they
+ * outrank the full open shapes in the WP-16 rank score.)
+ */
+function candidates(sym: ChordSymbol): Voicing[] {
+  const out: Voicing[] = [];
+  const seen = new Set<string>();
+  for (const v of [...authoredOpenShapes(sym), ...cagedForms(STD, sym)]) {
+    const key = toShape(v.frets);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+/** Hand position as the tests read it: the lowest fretted (non-open) fret, 0 when nothing is fretted. */
+function lowestFretted(v: Voicing): number {
+  const fretted = v.frets.filter((f): f is number => f !== null && f > 0);
+  return fretted.length === 0 ? 0 : Math.min(...fretted);
+}
+
+/** A synthetic voicing: frets in contract order (string 1 first), with a difficulty. */
+function synthetic(frets: (number | null)[], difficulty: number): Voicing {
+  return {
+    frets,
+    fingers: frets.map(() => null),
+    barres: [],
+    baseFret: 1,
+    toneRoles: frets.map(() => null),
+    omitted: [],
+    source: "generated",
+    difficulty,
+  };
+}
+
+const PROGRESSION = ["C", "G", "Am", "F"].map(chord);
+
+describe("selectVoicings", () => {
+  test("NK-VL-1 C, G, Am, F in open position selects the four open shapes", () => {
+    const r = selectVoicings(PROGRESSION, PROGRESSION.map(candidates));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.voicings.map((v) => toShape(v.frets))).toEqual(["x32010", "320003", "x02210", "133211"]);
+    expect(r.value.picks).toHaveLength(4);
+    expect(r.value.moves[0]).toBe(0);
+  });
+
+  test("NK-VL-2 locking chord 2 to a barre at fret 10 pulls chords 1 and 3 up the neck", () => {
+    const cands = PROGRESSION.map(candidates);
+    const g = cands[1] ?? [];
+    const barre = g.findIndex((v) => toShape(v.frets) === "x-10-12-12-12-10");
+    expect(barre).toBeGreaterThanOrEqual(0);
+
+    const free = selectVoicings(PROGRESSION, cands);
+    const locked = selectVoicings(PROGRESSION, cands, { locks: [{ chord: 1, candidate: barre }] });
+    expect(free.ok && locked.ok).toBe(true);
+    if (!free.ok || !locked.ok) return;
+
+    expect(locked.value.picks[1]).toBe(barre);
+    for (const i of [0, 2]) {
+      const before = lowestFretted(free.value.voicings[i] as Voicing);
+      const after = lowestFretted(locked.value.voicings[i] as Voicing);
+      expect(after).toBeGreaterThanOrEqual(7);
+      expect(after).toBeGreaterThan(before);
+    }
+  });
+
+  // Six candidates per chord, each a random six-string shape with a random difficulty.
+  const shapeArb = fc.array(fc.option(fc.integer({ min: 0, max: 15 }), { nil: null }), {
+    minLength: 6,
+    maxLength: 6,
+  });
+  const layerArb = fc.array(
+    fc.record({ frets: shapeArb, difficulty: fc.integer({ min: 0, max: 5_000_000 }) }),
+    { minLength: 6, maxLength: 6 },
+  );
+  const progressionArb = fc.array(layerArb, { minLength: 4, maxLength: 4 });
+
+  /** Every full path, costed by `selectVoicings` itself with every slot locked. */
+  function bruteForce(
+    chords: ChordSymbol[],
+    cands: Voicing[][],
+    loop: boolean,
+  ): { picks: number[]; cost: number; moves: number[] }[] {
+    const out: { picks: number[]; cost: number; moves: number[] }[] = [];
+    const sizes = cands.map((c) => c.length);
+    const picks = sizes.map(() => 0);
+    for (;;) {
+      const opts: VoiceLeadingOptions = { loop, locks: picks.map((candidate, chord) => ({ chord, candidate })) };
+      const r = selectVoicings(chords, cands, opts);
+      if (!r.ok) throw new Error(`locked path failed: ${r.reason}`);
+      expect(r.value.picks).toEqual(picks);
+      out.push({ picks: [...picks], cost: r.value.cost, moves: r.value.moves });
+      let k = picks.length - 1;
+      while (k >= 0 && (picks[k] as number) + 1 >= (sizes[k] as number)) {
+        picks[k] = 0;
+        k--;
+      }
+      if (k < 0) return out;
+      picks[k] = (picks[k] as number) + 1;
+    }
+  }
+
+  test("NK-VL-3 the result is optimal against brute force for 4 chords x 6 candidates (property)", () => {
+    const chords = PROGRESSION;
+    fc.assert(
+      fc.property(progressionArb, fc.boolean(), (layers, loop) => {
+        const cands = layers.map((l) => l.map((c) => synthetic(c.frets, c.difficulty)));
+        const snapshot = JSON.stringify(cands);
+        const r = selectVoicings(chords, cands, { loop });
+        expect(JSON.stringify(cands)).toBe(snapshot);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        const all = bruteForce(chords, cands, loop);
+        const best = Math.min(...all.map((p) => p.cost));
+        expect(r.value.cost).toBeCloseTo(best, 9);
+        // The reported cost is the cost of the reported path.
+        const own = all.find((p) => p.picks.join() === r.value.picks.join());
+        expect(own?.cost).toBeCloseTo(r.value.cost, 9);
+        expect(r.value.voicings.map((v) => v.frets)).toEqual(r.value.picks.map((p, i) => cands[i]?.[p]?.frets));
+        // Deterministic.
+        expect(selectVoicings(chords, cands, { loop })).toEqual(r);
+      }),
+      { ...fcParams, numRuns: 200 },
+    );
+  });
+
+  test("NK-VL-4 a chord with no candidates returns a typed failure naming the chord", () => {
+    const cands = PROGRESSION.map(candidates);
+    cands[2] = [];
+    const r = selectVoicings(PROGRESSION, cands);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.reason).toBe("no-candidates");
+    expect(r.detail).toEqual({ chordIndex: 2, chord: chord("Am") });
+  });
+
+  test("NK-VL-4 an out-of-range lock returns invalid-lock naming the chord", () => {
+    const cands = PROGRESSION.map(candidates);
+    const r = selectVoicings(PROGRESSION, cands, { locks: [{ chord: 3, candidate: 99 }] });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.reason).toBe("invalid-lock");
+    expect(r.detail).toEqual({ chordIndex: 3, chord: chord("F") });
+  });
+
+  test("NK-VL-4 an override fills an empty slot and mismatched lengths fail", () => {
+    const cands = PROGRESSION.map(candidates);
+    cands[2] = [];
+    const am = synthetic(fromShape("x02210"), 0);
+    const r = selectVoicings(PROGRESSION, cands, { overrides: [{ chord: 2, voicing: am }] });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.picks[2]).toBe(0);
+      expect(r.value.voicings[2]?.frets).toEqual(am.frets);
+    }
+    const m = selectVoicings(PROGRESSION, cands.slice(0, 3));
+    expect(m.ok).toBe(false);
+    if (!m.ok) expect(m.reason).toBe("length-mismatch");
+  });
+
+  /**
+   * NK-VL-5, made precise. The loop cost is the total over the cycle, so a
+   * pure minimum cannot promise anything about which move closes it: when
+   * the cheapest cycle's closing move is its largest and no other cycle is
+   * as cheap, the minimum must still be taken. "When an alternative exists"
+   * therefore means: when some other cycle of the same (minimum) total cost
+   * closes with a move that is not strictly the largest, the selection never
+   * returns a cycle whose closing move is strictly the largest.
+   */
+  const smallLayerArb = fc.array(
+    fc.record({
+      frets: fc.array(fc.option(fc.integer({ min: 0, max: 7 }), { nil: null }), { minLength: 4, maxLength: 4 }),
+      difficulty: fc.constantFrom(0, 1, 2),
+    }),
+    { minLength: 1, maxLength: 4 },
+  );
+
+  function strictlyLargestClose(moves: number[]): boolean {
+    const [close, ...rest] = moves;
+    return rest.length > 0 && (close as number) > Math.max(...rest) + EPS;
+  }
+
+  test("NK-VL-5 with loop, the last-to-first move is never the largest in the cycle when an alternative exists", () => {
+    fc.assert(
+      fc.property(fc.array(smallLayerArb, { minLength: 3, maxLength: 4 }), (layers) => {
+        const chords = layers.map(() => chord("C"));
+        const cands = layers.map((l) => l.map((c) => synthetic(c.frets, c.difficulty)));
+        const r = selectVoicings(chords, cands, { loop: true });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        const all = bruteForce(chords, cands, true);
+        const best = Math.min(...all.map((p) => p.cost));
+        expect(r.value.cost).toBeCloseTo(best, 9);
+        const optimal = all.filter((p) => p.cost <= best + EPS);
+        if (optimal.some((p) => !strictlyLargestClose(p.moves))) {
+          expect(strictlyLargestClose(r.value.moves)).toBe(false);
+        }
+      }),
+      { ...fcParams, numRuns: 300 },
+    );
+  });
+
+  test("NK-VL-5 a looped progression of equal-cost cycles closes with a move that is not the largest", () => {
+    // One note on string 1. Chord 1 at fret 1 or 9, chord 2 at fret 4, chord 3
+    // at fret 6. Fret 1 gives hand moves 3, 2 and a closing 5 (the largest);
+    // fret 9 gives 5, 2 and a closing 3. Both cycles cost the same. Fret 1 is
+    // listed first, so a plain lowest-index tie-break would pick it.
+    const one = (f: number): Voicing => synthetic([f, null, null, null], 0);
+    const chords = ["C", "G", "Am"].map(chord);
+    const cands = [[one(1), one(9)], [one(4)], [one(6)]];
+    const all = bruteForce(chords, cands, true);
+    expect(all).toHaveLength(2);
+    expect(all[0]?.cost).toBeCloseTo(all[1]?.cost ?? NaN, 9);
+    expect(strictlyLargestClose(all[0]?.moves ?? [])).toBe(true);
+
+    const r = selectVoicings(chords, cands, { loop: true });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.picks).toEqual([1, 0, 0]);
+    expect(strictlyLargestClose(r.value.moves)).toBe(false);
+  });
+});
