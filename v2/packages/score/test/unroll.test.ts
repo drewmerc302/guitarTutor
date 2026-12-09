@@ -16,18 +16,41 @@ function run(score: Score): number[] {
 }
 
 describe("unroll structure checks", () => {
-  test("nested repeats fail with invalid-repeat-structure", () => {
-    const r = unroll(withRepeats([{ open: true }, { open: true }, { close: 2 }, { close: 2 }]));
-    expect(r).toMatchObject({ ok: false, reason: "invalid-repeat-structure" });
+  test("an open while a repeat is still open replaces the earlier open", () => {
+    expect(run(withRepeats([{ open: true }, { open: true }, { close: 2 }, { close: 2 }]))).toEqual([0, 1, 2, 1, 2, 3, 3]);
+    // Real-file shape: a stray open earlier in the piece, then the real section with its close.
+    expect(run(withRepeats([{ open: true }, undefined, { open: true }, undefined, { close: 2 }, undefined]))).toEqual([
+      0, 1, 2, 3, 4, 2, 3, 4, 5,
+    ]);
+    // Real-file shape: a stray open that is never closed just plays through once.
+    expect(run(withRepeats([{ open: true }, undefined, undefined, { open: true }, undefined]))).toEqual([0, 1, 2, 3, 4]);
   });
 
   test("two sequential repeats are not nested", () => {
     expect(run(withRepeats([{ open: true }, { close: 2 }, { open: true }, { close: 2 }]))).toEqual([0, 1, 0, 1, 2, 3, 2, 3]);
   });
 
-  test("an ending number above the repeat count fails", () => {
-    const r = unroll(withRepeats([{ open: true }, { endings: [1], close: 2 }, { endings: [3] }, undefined]));
-    expect(r).toMatchObject({ ok: false, reason: "invalid-repeat-structure" });
+  test("an ending number above the repeat count raises the number of passes to the highest ending", () => {
+    const run2 = (repeats: (RepeatInfo | undefined)[]) => {
+      const r = unroll(withRepeats(repeats));
+      if (!r.ok) throw new Error(`unroll failed: ${r.reason}`);
+      return { order: order(r.value.bars), pass: r.value.bars.map((b) => b.pass) };
+    };
+    expect(run2([{ open: true }, { close: 2, endings: [1, 2] }, { endings: [3] }, undefined])).toEqual({
+      order: [0, 1, 0, 1, 0, 2, 3],
+      pass: [1, 1, 2, 2, 3, 3, 1],
+    });
+    expect(run2([{ close: 2, endings: [1, 2, 3, 4] }])).toEqual({ order: [0, 0, 0, 0], pass: [1, 2, 3, 4] });
+    expect(run2([{ open: true }, { close: 3, endings: [1, 2, 3] }, { endings: [4] }])).toEqual({
+      order: [0, 1, 0, 1, 0, 1, 0, 2],
+      pass: [1, 1, 2, 2, 3, 3, 4, 4],
+    });
+  });
+
+  test("an ending above the repeat count still plays only its last ending after a da capo", () => {
+    const score = withRepeats([{ open: true }, { close: 2, endings: [1, 2] }, { endings: [3] }, { jump: "da-capo" }]);
+    // First time: 0 1 0 1 0 2 3 (D.C.). Second time: no repeats, only the last ending: 0 2 3.
+    expect(run(score)).toEqual([0, 1, 0, 1, 0, 2, 3, 0, 2, 3]);
   });
 
   test("zero, negative or fractional time signatures fail instead of producing NaN ticks", () => {
