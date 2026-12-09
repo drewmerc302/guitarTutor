@@ -133,6 +133,13 @@ export type StringAssigner = (notes: readonly PitchToPlace[]) => (Fretted | null
 
 /** Search budget per beat: keeps hostile chords (dozens of notes) cheap and deterministic. */
 const MAX_SEARCH_NODES = 20_000;
+/**
+ * Search budget per file, shared by every track: 2,000,000 nodes (about 100 worst-case
+ * 16-note chords, well under a second). Once spent, the remaining notation-only notes are
+ * placed greedily (see {@link createStringAssigner}), so a file of thousands of dense chords
+ * costs linear time.
+ */
+export const MAX_FILE_SEARCH_NODES = 2_000_000;
 /** Notes per beat the search considers; the rest of a larger chord stays unplaced. */
 const MAX_SEARCH_NOTES = 16;
 /** Cost of leaving a note unplaced: higher than any placement. */
@@ -140,13 +147,30 @@ const SKIP_COST = 1_000;
 /** Cost per fret of a chord's span beyond four frets. */
 const STRETCH_COST = 10;
 
+/** Nodes left in a file's string-assignment search; shared by the assigners of one file. */
+export interface SearchBudget {
+  remaining: number;
+}
+
+/** A fresh file-level search budget of {@link MAX_FILE_SEARCH_NODES} nodes. */
+export function createSearchBudget(): SearchBudget {
+  return { remaining: MAX_FILE_SEARCH_NODES };
+}
+
 /**
  * Creates a {@link StringAssigner}: the lowest position that keeps the hand still. Each
  * beat's notes go on distinct strings, minimising the distance of fretted notes from the
  * previous beat's hand position (starting at the nut), with a small bias to lower frets and a
  * penalty for spans wider than four frets. Open strings cost nothing.
+ *
+ * The search spends nodes from `budget` (per file; a fresh one when omitted), at most 20,000
+ * per beat. When the budget is spent, or the search ran out of nodes before placing every
+ * note of a beat, the beat is placed greedily instead: free notes from highest to lowest
+ * pitch each take the free string with the lowest cost from the hand position (lowest
+ * string number on a tie), with no span penalty; a note with no free string that reaches it
+ * stays unplaced.
  */
-export function createStringAssigner(inst: Instrument): StringAssigner {
+export function createStringAssigner(inst: Instrument, budget: SearchBudget = createSearchBudget()): StringAssigner {
   let anchor = 0;
   const strings = inst.tuning.length;
   const fretOf = (midi: MidiNote, s: number): number | null => {
@@ -169,8 +193,26 @@ export function createStringAssigner(inst: Instrument): StringAssigner {
 
     let best: { cost: number; picks: (Fretted | null)[] } = { cost: Number.POSITIVE_INFINITY, picks: [] };
     let nodes = 0;
+    const limit = Math.min(MAX_SEARCH_NODES, Math.max(0, budget.remaining));
     const picks: (Fretted | null)[] = [];
     const placeCost = (fret: number): number => (fret === 0 ? 0 : Math.abs(fret - anchor) + fret * 0.01);
+    const greedy = (): (Fretted | null)[] =>
+      free.map(({ n }) => {
+        let pick: Fretted | null = null;
+        let pickCost = Number.POSITIVE_INFINITY;
+        for (let s = 1; s <= strings; s++) {
+          if (used.has(s)) continue;
+          const fret = fretOf(n.midi, s);
+          if (fret === null) continue;
+          const c = placeCost(fret);
+          if (c < pickCost) {
+            pick = { string: s, fret };
+            pickCost = c;
+          }
+        }
+        if (pick !== null) used.add(pick.string);
+        return pick;
+      });
     const spanCost = (chosen: readonly (Fretted | null)[]): number => {
       const fretted = chosen.filter((p): p is Fretted => p !== null && p.fret > 0).map((p) => p.fret);
       if (fretted.length < 2) return 0;
@@ -178,7 +220,7 @@ export function createStringAssigner(inst: Instrument): StringAssigner {
       return span > 4 ? (span - 4) * STRETCH_COST : 0;
     };
     const search = (k: number, cost: number): void => {
-      if (++nodes > MAX_SEARCH_NODES || cost >= best.cost) return;
+      if (++nodes > limit || cost >= best.cost) return;
       if (k === free.length) {
         const total = cost + spanCost(picks);
         if (total < best.cost) best = { cost: total, picks: [...picks] };
@@ -200,10 +242,12 @@ export function createStringAssigner(inst: Instrument): StringAssigner {
       search(k + 1, cost + SKIP_COST);
       picks.pop();
     };
-    search(0, 0);
+    if (limit > 0) search(0, 0);
+    budget.remaining -= Math.min(nodes, limit);
+    const chosen = best.picks.length === free.length ? best.picks : greedy();
 
     free.forEach(({ i }, k) => {
-      out[i] = best.picks[k] ?? null;
+      out[i] = chosen[k] ?? null;
     });
     const fretted = out.filter((p): p is Fretted => p !== null && p.fret > 0);
     if (fretted.length > 0) anchor = fretted.reduce((sum, p) => sum + p.fret, 0) / fretted.length;

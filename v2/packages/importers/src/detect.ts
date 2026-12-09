@@ -3,6 +3,7 @@
  */
 
 import type { DetectFormatFailure, Result, ScoreFormat } from "@gt/contracts";
+import { readZipDirectory } from "./zip.js";
 
 /** Extensions that mark alphaTex text. */
 const ALPHATEX_EXTENSIONS = new Set(["atex", "alphatex", "tex"]);
@@ -15,8 +16,11 @@ const ALPHATEX_EXTENSIONS = new Set(["atex", "alphatex", "tex"]);
  * - `%PDF-` is `pdf` (recognised, not importable in v1).
  * - `FICHIER GUITAR PRO v3`/`v4`/`v5` after a length byte is `gp3`/`gp4`/`gp5`.
  * - `BCFZ` or `BCFS` is `gpx`.
- * - A zip holding `Content/score.gpif` is `gp`; one holding `META-INF/container.xml` is
- *   compressed `musicxml`; otherwise a `.gp` or `.mxl` name decides.
+ * - A zip whose central directory lists an entry named `Content/score.gpif` is `gp`; one
+ *   listing `META-INF/container.xml` is compressed `musicxml`. Only entry names count, never
+ *   entry contents. Otherwise (no such entry, or a directory that is missing, damaged or past
+ *   the zip caps) a `.gp` or `.mxl` name decides, and `importScore` then reports the
+ *   directory as `corrupt-file` or `too-complex`.
  * - UTF-8 text containing a `score-partwise` or `score-timewise` root is `musicxml`.
  * - UTF-8 text with an alphaTex extension, or starting like alphaTex (a `\` metadata tag, a
  *   comment, a chord in parentheses, a rest or a `fret.string` note), is `alphatex`.
@@ -31,8 +35,11 @@ export function detectFormat(bytes: Uint8Array, filename?: string): Result<Score
   if (gp !== null) return ok(gp);
   if (startsWith(bytes, 0, "BCFZ") || startsWith(bytes, 0, "BCFS")) return ok("gpx");
   if (startsWith(bytes, 0, "PK\u0003\u0004")) {
-    if (contains(bytes, "Content/score.gpif")) return ok("gp");
-    if (contains(bytes, "META-INF/container.xml")) return ok("musicxml");
+    const dir = readZipDirectory(bytes, false);
+    if (dir.kind === "ok") {
+      if (dir.entries.some((e) => e.name === "Content/score.gpif")) return ok("gp");
+      if (dir.entries.some((e) => e.name === "META-INF/container.xml")) return ok("musicxml");
+    }
     if (ext === "gp") return ok("gp");
     if (ext === "mxl") return ok("musicxml");
     return unrecognised();
@@ -66,16 +73,6 @@ function startsWith(bytes: Uint8Array, at: number, ascii: string): boolean {
   return true;
 }
 
-function contains(bytes: Uint8Array, ascii: string): boolean {
-  const first = ascii.charCodeAt(0);
-  let i = bytes.indexOf(first);
-  while (i >= 0 && i + ascii.length <= bytes.length) {
-    if (startsWith(bytes, i, ascii)) return true;
-    i = bytes.indexOf(first, i + 1);
-  }
-  return false;
-}
-
 /** GP3 to GP5 open with a length byte and `FICHIER GUITAR PRO vN.NN`. */
 function guitarProVersion(bytes: Uint8Array): "gp3" | "gp4" | "gp5" | null {
   const prefix = "FICHIER GUITAR PRO v";
@@ -94,8 +91,15 @@ function looksLikeAlphaTex(text: string): boolean {
 
 /**
  * Strict UTF-8 decode of bytes that should be text: returns `null` on any malformed
- * sequence, an overlong form, a surrogate, or a control character other than tab, line feed
- * and carriage return. A leading byte-order mark is dropped.
+ * sequence, an overlong form, a surrogate, a code point above U+10FFFF, a C0 control
+ * character other than tab, line feed and carriage return, DEL (U+007F), or a Unicode
+ * noncharacter (U+FDD0 to U+FDEF, and U+xFFFE and U+xFFFF in every plane). A leading
+ * byte-order mark is dropped.
+ *
+ * C1 controls (U+0080 to U+009F) are accepted on purpose: XML 1.0 allows them in MusicXML
+ * text, and a stray one (text once decoded as Latin-1) should not make a whole file
+ * unreadable. They never reach the score: every name and text taken from a file goes
+ * through `sanitiseText`, which removes them.
  */
 export function decodeUtf8Text(bytes: Uint8Array): string | null {
   const units: number[] = [];
@@ -136,6 +140,7 @@ export function decodeUtf8Text(bytes: Uint8Array): string | null {
     if (len === 4 && (cp < 0x10000 || cp > 0x10ffff)) return null;
     if (cp < 0x20 && cp !== 0x09 && cp !== 0x0a && cp !== 0x0d) return null;
     if (cp === 0x7f) return null;
+    if ((cp >= 0xfdd0 && cp <= 0xfdef) || (cp & 0xfffe) === 0xfffe) return null;
     if (cp >= 0x10000) {
       const v = cp - 0x10000;
       units.push(0xd800 | (v >> 10), 0xdc00 | (v & 0x3ff));
