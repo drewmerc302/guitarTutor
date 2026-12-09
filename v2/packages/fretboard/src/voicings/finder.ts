@@ -15,6 +15,18 @@ export function regionOf(position: number): 0 | 1 | 2 {
 }
 
 /**
+ * Fewest strings a generated voicing must sound. Instruments with 6 or more
+ * strings: at least `max(required tones, min(4, strings - 2))`; smaller
+ * instruments: at least the number of required tones. Power chords (quality
+ * `5`) are exempt down to 2 strings.
+ */
+export function minSounded(info: ChordInfo, stringCount: number): number {
+  if (info.symbol.quality === "5") return 2;
+  const need = info.required.length;
+  return stringCount >= 6 ? Math.max(need, Math.min(4, stringCount - 2)) : need;
+}
+
+/**
  * Window starts in search order: the all-open window (0) first, then the
  * fretted windows taking one from each neck region in turn, so a budget cut
  * leaves every region searched about equally.
@@ -43,6 +55,9 @@ function windowOrder(frets: number): number[] {
  * with a barre, no note at `w`, or a lowest note that is not the bass and
  * cannot be undercut by the strings left.
  *
+ * Minimum sounded strings (lead decision J21): see `minSounded`. Applied to
+ * complete voicings only, so the budget counts the same leaves either way.
+ *
  * Budget: the search stops after `maxCandidates` leaves, where a leaf is
  * either a complete assignment of every string (evaluated in full) or a
  * partial assignment cut by a rule. With a `clock` it also stops once
@@ -55,6 +70,7 @@ export function find(inst: Instrument, info: ChordInfo, budget: FinderBudget): S
   const out: Scored[] = [];
   const frets: (FretNumber | null)[] = Array.from({ length: n }, () => null);
   const counts = Array.from({ length: 12 }, () => 0);
+  const minStrings = minSounded(info, n);
   const start = budget.clock?.();
   let leaves = 0;
   let stopped = false;
@@ -96,7 +112,7 @@ export function find(inst: Instrument, info: ChordInfo, budget: FinderBudget): S
           return;
         }
         const s = evaluate(inst, info, frets);
-        if (s !== null) out.push(s);
+        if (s !== null && frets.filter((f) => f !== null).length >= minStrings) out.push(s);
         leaf();
         return;
       }
