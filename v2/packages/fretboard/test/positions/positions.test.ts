@@ -207,6 +207,30 @@ describe("positions", () => {
     expect(boxes.map((p) => cagedLetterFor(p))).toEqual(["E", "D", "C", "A", "G"]);
   });
 
+  test("positions sets shape on every CAGED position and pentatonic box, never on 3NPS", () => {
+    expect(get(STD, 9, "minor-pentatonic", "box").map((p) => p.shape)).toEqual(["E", "D", "C", "A", "G"]);
+    expect(get(STD, 9, "ionian", "caged").map((p) => p.shape)).toEqual(["A", "G", "E", "D", "C"]);
+    for (const p of get(STD, 9, "ionian", "caged")) expect(p.shape).toBe(p.id);
+    for (const p of get(STD, 9, "ionian", "3nps")) expect(p.shape).toBeUndefined();
+    // Without a shape field, cagedLetterFor keeps its old derivation.
+    const bare: Position = { ...byId(get(STD, 9, "minor-pentatonic", "box"), "box-3") };
+    delete bare.shape;
+    expect(cagedLetterFor(bare)).toBe("C");
+  });
+
+  test("a 7-string reads its box on string 6 (the E string), so box 1 is not the E shape", () => {
+    // On the seven-string the lowest string is B. Box 1 of A minor pentatonic puts A, C on string 7
+    // (frets 10, 13) and D, E on string 6 (frets 10, 12), the start of the six-string box 3. The CAGED
+    // forms live on strings 6 to 1, so the 7-string box k is the six-string box k + 2, shape order
+    // E D C A G: box 1 = C, box 2 = A, box 3 = G, box 4 = E, box 5 = D.
+    const boxes = get(SEVEN, 9, "minor-pentatonic", "box");
+    expect(boxes.map((p) => p.shape)).toEqual(["C", "A", "G", "E", "D"]);
+    expect(boxes.map((p) => cagedLetterFor(p))).toEqual(["C", "A", "G", "E", "D"]);
+    const upper = byId(boxes, "box-1").notes.filter((n) => n.string <= 6);
+    const six = byId(get(STD, 9, "minor-pentatonic", "box"), "box-3").notes;
+    expect(upper.map(key)).toEqual(six.map(key));
+  });
+
   test("positionContaining picks the box covering the most notes; preferId wins ties; empty list fails", () => {
     const boxes = get(STD, 11, "minor-pentatonic", "box");
     const lick: Fretted[] = [

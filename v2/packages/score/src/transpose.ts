@@ -42,7 +42,9 @@ const SHARP_CONTEXT: Key = { tonic: { letter: "G", accidental: 0 }, mode: "ionia
  *   Among the strings that fit, the one with the smallest fret movement wins. Notes in one beat
  *   stay on different strings; tied notes keep one string and fret; notes joined by a hammer-on,
  *   pull-off or slide stay on one string. Fails with `no-string-assignment` when no such
- *   assignment exists.
+ *   assignment exists. A round trip (`+n` then `-n`) restores every note's pitch and rhythm but
+ *   not necessarily its string: the hand-position window follows the notes, so the way back may
+ *   pick different strings than the original.
  *
  * Key signatures and chord symbols move with the music: a key is respelled with the fewest
  * accidentals, chords are spelled in the key in force. Percussion tracks are left alone.

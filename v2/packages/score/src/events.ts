@@ -10,7 +10,7 @@ import type {
   Track,
 } from "@gt/contracts";
 import { makeInstrument } from "@gt/fretboard";
-import { MAX_FRET, barTicks, clone, intIn } from "./common.js";
+import { MAX_BARS, MAX_FRET, barTicks, clone, intIn } from "./common.js";
 
 type Failure = { ok: false; reason: ScoreFromEventsFailure; message: string };
 
@@ -39,7 +39,9 @@ interface Entry {
  * - Gaps are filled with rests, per bar, so every bar is exactly full. Grace events (`grace` set)
  *   take no bar time, may sit anywhere (even inside another event) and are placed in front of the
  *   beat at their tick.
- * - The bar count is `meta.bars`, or what the events need (at least 1). The track is
+ * - The bar count is `meta.bars`, or what the events need (at least 1), and may not exceed
+ *   10,000 bars (the same cap as `unroll`); a larger `meta.bars` or events reaching past that
+ *   fail with `invalid-meta` (the contract has no dedicated code) before anything is allocated. The track is
  *   `isPercussion: false`, one voice, id `track-1`.
  *
  * Fails with `invalid-meta` (bad time signature, tempo, instrument or bar count, events that do
@@ -63,6 +65,9 @@ export function scoreFromEvents(
   if (!Number.isFinite(meta.bpm) || meta.bpm <= 0) return fail("invalid-meta", `tempo ${meta.bpm} is not positive`);
   if (meta.bars !== undefined && !(Number.isInteger(meta.bars) && meta.bars >= 1)) {
     return fail("invalid-meta", `bars ${meta.bars} is not a whole number from 1`);
+  }
+  if (meta.bars !== undefined && meta.bars > MAX_BARS) {
+    return fail("invalid-meta", `bars ${meta.bars} is more than the ${MAX_BARS} bar limit`);
   }
   const len = barTicks([beatCount, unit]);
   const fretLimit = Math.min(instrument.frets, MAX_FRET);
@@ -98,6 +103,7 @@ export function scoreFromEvents(
   let needed = 1;
   for (const e of mains) needed = Math.max(needed, Math.ceil((e.tick + e.duration) / len));
   for (const e of graces) needed = Math.max(needed, Math.floor(e.tick / len) + 1);
+  if (needed > MAX_BARS) return fail("invalid-meta", `events need ${needed} bars, more than the ${MAX_BARS} bar limit`);
   const nBars = meta.bars ?? needed;
   if (needed > nBars) return fail("invalid-meta", `events need ${needed} bars, meta.bars is ${nBars}`);
 

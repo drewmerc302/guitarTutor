@@ -137,6 +137,15 @@ describe("scoreFromEvents", () => {
     expect(validate(score)).toEqual([]);
   });
 
+  test("huge meta.bars or event ticks fail with invalid-meta without allocating", () => {
+    expect(scoreFromEvents([], meta({ bars: 4e9 }))).toMatchObject({ ok: false, reason: "invalid-meta" });
+    expect(scoreFromEvents([], meta({ bars: 10_001 }))).toMatchObject({ ok: false, reason: "invalid-meta" });
+    expect(scoreFromEvents([], meta({ bars: 10_000 })).ok).toBe(true);
+    expect(scoreFromEvents([ev(WHOLE * 3_000_000, Q, note(std, 1, 0))], meta())).toMatchObject({ ok: false, reason: "invalid-meta" });
+    expect(scoreFromEvents([ev(0, WHOLE * 3_000_000, note(std, 1, 0))], meta())).toMatchObject({ ok: false, reason: "invalid-meta" });
+    expect(scoreFromEvents([ev(1e300, Q, note(std, 1, 0))], meta())).toMatchObject({ ok: false, reason: "invalid-meta" });
+  });
+
   test("an event with no notes becomes a rest that keeps its chord symbol", () => {
     const e: ScoreEvent = { tick: 0, duration: WHOLE, notes: [], chord: { root: { letter: "C", accidental: 0 }, quality: "maj" } };
     const beats = firstTrack(build([e])).bars[0]?.voices[0] ?? [];
