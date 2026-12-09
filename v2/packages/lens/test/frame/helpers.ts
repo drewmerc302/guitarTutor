@@ -113,7 +113,8 @@ export function box1Lens(): Lens {
   };
 }
 
-export const BAR = 1920;
+/** Ticks in a 4/4 bar at 960 per quarter. */
+export const BAR = 3840;
 
 /** A note for {@link synth}: required placement plus any event fields. */
 export type NoteSpec = Pick<FretEvent, "tick" | "duration" | "string" | "fret"> & Partial<FretEvent>;

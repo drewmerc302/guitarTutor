@@ -1,0 +1,231 @@
+{
+  "tick": 2400,
+  "seconds": 1.25,
+  "segment": 0,
+  "title": "E aeolian, A shape",
+  "context": [
+    {
+      "string": 6,
+      "fret": 7,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "B"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 6,
+      "fret": 8,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b6",
+        "note": "C"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 6,
+      "fret": 10,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "D"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 5,
+      "fret": 7,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "E"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 5,
+      "fret": 9,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "2",
+        "note": "F#"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 5,
+      "fret": 10,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "G"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 4,
+      "fret": 7,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "A"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 4,
+      "fret": 9,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "B"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 4,
+      "fret": 10,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b6",
+        "note": "C"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 3,
+      "fret": 7,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "D"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 3,
+      "fret": 9,
+      "role": "root",
+      "tier": "current",
+      "labels": {
+        "degree": "1",
+        "note": "E"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 2,
+      "fret": 7,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "2",
+        "note": "F#"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 2,
+      "fret": 8,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b3",
+        "note": "G"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 2,
+      "fret": 10,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "4",
+        "note": "A"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 1,
+      "fret": 7,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "5",
+        "note": "B"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 1,
+      "fret": 8,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b6",
+        "note": "C"
+      },
+      "shape": "A"
+    },
+    {
+      "string": 1,
+      "fret": 10,
+      "role": "scaleTone",
+      "tier": "current",
+      "labels": {
+        "degree": "b7",
+        "note": "D"
+      },
+      "shape": "A"
+    }
+  ],
+  "dimmed": [],
+  "suppressed": [],
+  "visiting": [],
+  "active": [
+    {
+      "eventId": "1920/3",
+      "string": 3,
+      "fret": 9,
+      "finger": 3,
+      "via": "pick",
+      "progress": 0.25,
+      "pitchOffset": 0,
+      "labels": {
+        "degree": "1",
+        "note": "E",
+        "sounding": "1"
+      },
+      "flags": {
+        "palmMute": false,
+        "letRing": false,
+        "dead": false,
+        "ghost": false,
+        "staccato": false,
+        "accent": 0
+      }
+    }
+  ],
+  "upcoming": [],
+  "bar": {
+    "index": 0,
+    "beat": 3.5
+  },
+  "camera": {
+    "loFret": 5,
+    "hiFret": 12
+  }
+}
