@@ -6,13 +6,17 @@
  * Containment model. The pre-scans do not parse the formats' grammars. Each bounds what a
  * file of its size could expand to from facts that hold for every input: a beat, bar, voice,
  * staff or track needs at least one character; an alphaTex beat multiplier is the only
- * construct that repeats content; MusicXML structure is read with a tokenizer that follows
- * alphaTab's own XML reader; a Guitar Pro 3 to 5 header is read field by field. They stop
+ * construct that repeats content; MusicXML and GPIF structure is read with a tokenizer that
+ * follows alphaTab's own XML reader; a Guitar Pro 3 to 5 header is read field by field.
+ * Besides counts, the XML pre-scans check the numbers alphaTab trusts to size an array, bound
+ * a loop or index an array (string, staff-line and lyric-line counts), and cap the counts
+ * that drive alphaTab's quadratic MusicXML passes (voices, spans, grace notes). They stop
  * the known amplifications cheaply. The adapter adds a guard that counts every model object
- * alphaTab adds while it parses (see `adapter.ts`), and checks the finished model again.
- * None of this is a sandbox: alphaTab's parse still allocates in proportion to the input,
- * and memory exhaustion cannot be caught, so a host importing untrusted files runs
- * `importScore` in a worker with a heap limit and a wall-clock kill (see `importScore`).
+ * alphaTab adds while it parses and bounds its note-finishing walks (see `adapter.ts`), and
+ * checks the finished model again. None of this is a sandbox: alphaTab's parse still
+ * allocates in proportion to the input, and memory exhaustion cannot be caught, so a host
+ * importing untrusted files runs `importScore` in a worker with a heap limit and a
+ * wall-clock kill (see `importScore`).
  */
 
 /**
@@ -43,14 +47,58 @@ export const MAX_MULTIPLIER = 1_000;
 /** Size cap of an alphaTex file: 64 KB (hand-written alphaTex is a few KB). */
 export const MAX_ALPHATEX_BYTES = 64 * 1024;
 
-/** Size cap of an uncompressed MusicXML file, and of the MusicXML text inside an `.mxl`: 4 MB. */
-export const MAX_MUSICXML_BYTES = 4 * 1024 * 1024;
+/**
+ * Size cap of an uncompressed MusicXML file, and of the MusicXML text inside an `.mxl`: 1 MB.
+ * alphaTab's MusicXML reader has passes that are quadratic in counts a file controls (voices,
+ * spans, grace notes; the pre-scan caps each), and this cap is the multiplier left on all of
+ * them. Plain MusicXML guitar parts are far smaller; the real corpus holds no MusicXML files.
+ */
+export const MAX_MUSICXML_BYTES = 1024 * 1024;
 
 /**
  * Longest `score.gpif` text (Guitar Pro 6 to 8) alphaTab may parse, in characters: 16 M. Its
- * XML tree costs about 40 bytes per character; a 1,858-file real corpus peaked at 9.0 M.
+ * XML tree costs about 40 bytes per character; a 1,858-file real corpus peaked at 9.0 M. Kept
+ * at 16 M rather than raised: the tree is the largest allocation of a GP7 import, so a higher
+ * cap raises the worst case one for one. alphaTab's own Guitar Pro 7 exporter writes about 700
+ * characters per beat, so a file of more than about 23,000 such beats is refused (a false
+ * refusal for a very long score; none in the corpus comes close).
  */
 export const MAX_GPIF_CHARS = 16 * 1024 * 1024;
+
+/**
+ * Most strings (and staff lines) a stave or a chord diagram may declare: 16. alphaTab sizes
+ * arrays and loops by these numbers straight from the file (MusicXML `staff-lines`,
+ * `frame-strings`, `staff-tuning line`; GPIF `Diagram stringCount`), and a stave's string
+ * count bounds the per-step cost of its hammer-on search. Real instruments have at most 10.
+ */
+export const MAX_STRINGS = 16;
+
+/** Most distinct `<voice>` values in one MusicXML part (alphaTab's voice packing is quadratic in them). */
+export const MAX_MUSICXML_VOICES_PER_PART = 64;
+
+/**
+ * Most lyric lines: distinct `<lyric number>` values in one MusicXML part, `<Line>` elements in
+ * one GPIF `<Lyrics>`. alphaTab gives every beat with a lyric an array as long as the line
+ * count, so lines times beats is the allocation.
+ */
+export const MAX_LYRIC_LINES = 16;
+
+/** Most span starts (wedge, octave shift, pedal, bracket, dashes, measure style) in a MusicXML file. */
+export const MAX_MUSICXML_SPAN_STARTS = 2_000;
+
+/**
+ * Most span-notes in a MusicXML file: for each note, the spans started before it in its part,
+ * never counting a stop (alphaTab walks every beat a span covers, and an unclosed span runs to
+ * the end of its part; matching stops as alphaTab does would need its placement rules, so
+ * every span is counted as running to the end of its part).
+ */
+export const MAX_MUSICXML_SPAN_NOTES = 20_000_000;
+
+/** Most grace notes in a MusicXML file (alphaTab's beat insertion walks back over consecutive graces). */
+export const MAX_MUSICXML_GRACE_NOTES = 4_096;
+
+/** Most consecutive grace notes in one MusicXML part and voice. */
+export const MAX_MUSICXML_GRACE_RUN = 64;
 
 /** Size cap of a Guitar Pro 3 to 5 file: 2 MB (real files are well under 1 MB). */
 export const MAX_GP3TO5_BYTES = 2 * 1024 * 1024;
@@ -273,62 +321,38 @@ function multiplierCharge(text: string): { charge: number; largest: number } {
 }
 
 // ---------------------------------------------------------------------------
-// MusicXML
+// XML (MusicXML and GPIF)
 // ---------------------------------------------------------------------------
 
-/**
- * Bounds of MusicXML text read without building a tree: a tokenizer that follows alphaTab's
- * XML reader (comments end at the first `-->`, processing instructions at `?>`, CDATA at
- * `]]>`, the doctype at the first `>` outside `[...]`, attribute values are quoted and may
- * hold `<`), so comments, CDATA, processing instructions and the doctype are stripped before
- * counting and cannot hide or fake elements. Element names match with or without a
- * namespace prefix (alphaTab ignores prefixed ones, so that can only over-count).
- *
- * - Parts and bars: `part` children of the root and their `measure` children (partwise),
- *   and `measure` children of the root and their `part` children (timewise), both read
- *   whatever the root is; tracks are the most parts (or `score-part` declarations), bars
- *   the most measures, checked by {@link checkShape}.
- * - Staves: the largest `<staves>` or `<staff>` value (a part with N staves is N tracks):
- *   above {@link MAX_TRACKS} is `too-complex`, and it multiplies the track-bars.
- * - Voices: alphaTab gives every bar of a stave a slot for each distinct `<voice>` value of
- *   that stave, so the distinct values (a value with markup or references inside counts as
- *   new each time) times the track-bars must stay within {@link MAX_BEATS}.
- *
- * Text longer than {@link MAX_MUSICXML_BYTES} characters is `too-complex` (this check also
- * runs on the MusicXML inside an `.mxl`). Linear in the length.
- */
-export function prescanMusicXml(xml: string): CapFailure {
-  if (xml.length > MAX_MUSICXML_BYTES) {
-    return tooComplex(`the MusicXML text is ${xml.length} characters, more than the ${MAX_MUSICXML_BYTES} cap`);
-  }
-  const s = scanMusicXml(xml);
-  if (s.complexValue) return tooComplex("a MusicXML staves or staff value holds markup or references");
-  if (s.staves > MAX_TRACKS) return tooComplex(`a MusicXML part declares ${s.staves} staves, more than the ${MAX_TRACKS}-track cap`);
-  const shape = checkShape(s.parts, s.bars, "the MusicXML declares up to");
-  if (shape !== null) return shape;
-  const trackBars = s.parts * s.staves * s.bars;
-  if (trackBars > MAX_TRACK_BARS) {
-    return tooComplex(`the MusicXML declares up to ${trackBars} track-bars, more than the ${MAX_TRACK_BARS} track-bar cap`);
-  }
-  if (s.voices * trackBars > MAX_BEATS) {
-    return tooComplex(`the MusicXML declares ${s.voices} distinct voices over ${trackBars} track-bars, more than the ${MAX_BEATS}-beat cap`);
-  }
-  return null;
+/** The attributes of a start tag as written: name and raw value (between the quotes, references not decoded). */
+type XmlAttrs = readonly (readonly [string, string])[];
+
+const NO_ATTRS: XmlAttrs = [];
+const NO_NAMES: ReadonlySet<string> = new Set();
+
+/** What a scanner wants from {@link walkXml}. */
+interface XmlVisitor {
+  /** Elements whose attributes `start` receives (others get none, which keeps the walk cheap). */
+  readonly attributesOf: ReadonlySet<string>;
+  /** Elements whose text `value` receives when they close. */
+  readonly valuesOf: ReadonlySet<string>;
+  /** A start tag; `depth` 0 is the root, `parent` the enclosing element. */
+  start(name: string, attrs: XmlAttrs, depth: number, parent: string | undefined): void;
+  /** The end of an element started at `depth` (called right after `start` for a self-closing tag). */
+  end(name: string, depth: number): void;
+  /**
+   * The text of a value element: its trimmed character-data runs and CDATA sections joined, as
+   * alphaTab's `innerText` builds it; `complex` when it held a child element or a reference,
+   * so the text is not what alphaTab will read.
+   */
+  value(name: string, parent: string | undefined, text: string, complex: boolean): void;
 }
 
-interface MusicXmlStats {
-  parts: number;
-  bars: number;
-  staves: number;
-  voices: number;
-  complexValue: boolean;
-}
-
-/** An open `<voice>`, `<staves>` or `<staff>` element whose text is being collected. */
-interface ValueElement {
-  kind: "voice" | "staves" | "staff";
+/** A value element whose text is being collected. */
+interface OpenValue {
+  name: string;
+  parent: string | undefined;
   text: string;
-  /** Holds a child element or a reference, so its text cannot be compared as written. */
   complex: boolean;
 }
 
@@ -344,41 +368,22 @@ function isXmlNameEnd(c: number): boolean {
   return isXmlWhitespace(c) || c === 0x3e || c === 0x2f || c === 0x3d || c === 0x3c;
 }
 
-/** Most distinct voices tracked before the count stops mattering (any more fails the check). */
-const VOICE_COUNT_STOP = MAX_BEATS + 1;
-
-function scanMusicXml(xml: string): MusicXmlStats {
+/**
+ * Walks XML text without building a tree, with a tokenizer that follows alphaTab's XML reader
+ * (comments end at the first `-->`, processing instructions at `?>`, CDATA at `]]>`, the
+ * doctype at the first `>` outside `[...]`, attribute values are quoted and may hold `<`), so
+ * comments, CDATA, processing instructions and the doctype are stripped and cannot hide or
+ * fake elements. Element names match with or without a namespace prefix (alphaTab ignores
+ * prefixed ones, so that can only over-count); attribute names match exactly, as alphaTab's.
+ * Stops at the first construct alphaTab's reader rejects. Linear in the length.
+ */
+function walkXml(xml: string, visitor: XmlVisitor): void {
   const n = xml.length;
   const stack: string[] = [];
-  const values: (ValueElement | null)[] = [];
+  const values: (OpenValue | null)[] = [];
   /** Stack indexes of the open value elements, innermost last. */
   const valueDepths: number[] = [];
   let openValue = -1;
-  const voiceSet = new Set<string>();
-  let uniqueVoices = 0;
-  let staves = 1;
-  let complexValue = false;
-  let rootParts = 0;
-  let measuresInPart = 0;
-  let maxMeasuresInPart = 0;
-  let rootMeasures = 0;
-  let partsInMeasure = 0;
-  let maxPartsInMeasure = 0;
-  let scoreParts = 0;
-
-  const finishValue = (v: ValueElement): void => {
-    if (v.kind === "voice") {
-      if (v.complex) uniqueVoices++;
-      else if (voiceSet.size < VOICE_COUNT_STOP) voiceSet.add(v.text.trim());
-      return;
-    }
-    if (v.complex) {
-      complexValue = true;
-      return;
-    }
-    const value = Number.parseInt(v.text, 10);
-    if (Number.isFinite(value) && value > staves) staves = value;
-  };
 
   let pos = n > 0 && xml.charCodeAt(0) === 0xfeff ? 1 : 0;
   scan: while (pos < n) {
@@ -402,13 +407,14 @@ function scanMusicXml(xml: string): MusicXmlStats {
       while (p < n && !isXmlNameEnd(xml.charCodeAt(p))) p++;
       const close = xml.indexOf(">", p);
       if (close < 0 || stack.length === 0) break;
-      stack.pop();
+      const name = stack.pop() as string;
       const v = values.pop();
       if (v) {
-        finishValue(v);
+        visitor.value(v.name, v.parent, v.text, v.complex);
         valueDepths.pop();
         openValue = valueDepths.length > 0 ? (valueDepths[valueDepths.length - 1] as number) : -1;
       }
+      visitor.end(name, stack.length);
       pos = close + 1;
       continue;
     }
@@ -451,6 +457,8 @@ function scanMusicXml(xml: string): MusicXmlStats {
     while (p < n && !isXmlNameEnd(xml.charCodeAt(p))) p++;
     if (p === pos + 1) break;
     const name = localName(xml.slice(pos + 1, p));
+    const wantAttrs = visitor.attributesOf.has(name);
+    const attrs: [string, string][] = [];
     let selfClosing = false;
     for (;;) {
       while (p < n && isXmlWhitespace(xml.charCodeAt(p))) p++;
@@ -466,7 +474,9 @@ function scanMusicXml(xml: string): MusicXmlStats {
         p += 2;
         break;
       }
+      const attrStart = p;
       while (p < n && !isXmlNameEnd(xml.charCodeAt(p))) p++;
+      const attrEnd = p;
       while (p < n && isXmlWhitespace(xml.charCodeAt(p))) p++;
       if (xml.charCodeAt(p) !== 0x3d) break scan;
       p++;
@@ -475,6 +485,7 @@ function scanMusicXml(xml: string): MusicXmlStats {
       if (quote !== 0x22 && quote !== 0x27) break scan;
       const close = xml.indexOf(quote === 0x22 ? '"' : "'", p + 1);
       if (close < 0) break scan;
+      if (wantAttrs) attrs.push([xml.slice(attrStart, attrEnd), xml.slice(p + 1, close)]);
       p = close + 1;
     }
     pos = p;
@@ -485,53 +496,353 @@ function scanMusicXml(xml: string): MusicXmlStats {
       const v = values[openValue];
       if (v) v.complex = true;
     }
-    if (name === "part") {
-      if (depth === 1) {
-        rootParts++;
-        measuresInPart = 0;
-      } else if (depth === 2 && parent === "measure") {
-        partsInMeasure++;
-        if (partsInMeasure > maxPartsInMeasure) maxPartsInMeasure = partsInMeasure;
-      }
-    } else if (name === "measure") {
-      if (depth === 1) {
-        rootMeasures++;
-        partsInMeasure = 0;
-      } else if (depth === 2 && parent === "part") {
-        measuresInPart++;
-        if (measuresInPart > maxMeasuresInPart) maxMeasuresInPart = measuresInPart;
-      }
-    } else if (name === "score-part") {
-      scoreParts++;
-    }
-    const kind = name === "voice" || name === "staves" || name === "staff" ? name : null;
+    visitor.start(name, wantAttrs ? attrs : NO_ATTRS, depth, parent);
+    const isValue = visitor.valuesOf.has(name);
     if (selfClosing) {
-      if (kind !== null) finishValue({ kind, text: "", complex: false });
+      if (isValue) visitor.value(name, parent, "", false);
+      visitor.end(name, depth);
       continue;
     }
     stack.push(name);
-    values.push(kind === null ? null : { kind, text: "", complex: false });
-    if (kind !== null) {
+    values.push(isValue ? { name, parent, text: "", complex: false } : null);
+    if (isValue) {
       openValue = values.length - 1;
       valueDepths.push(openValue);
     }
   }
+}
+
+/** The raw value of attribute `name`, the last one when it is repeated (as alphaTab keeps it), or `undefined`. */
+function attrValue(attrs: XmlAttrs, name: string): string | undefined {
+  let found: string | undefined;
+  for (const [key, value] of attrs) if (key === name) found = value;
+  return found;
+}
+
+/**
+ * A number as alphaTab reads it (`Number.parseInt(text, 10)`, so `NaN` when absent or not a
+ * number); `null` for text holding a reference, which alphaTab decodes, so the written text is
+ * not what it reads.
+ */
+function xmlInt(text: string | undefined): number | null {
+  if (text === undefined) return Number.NaN;
+  return text.includes("&") ? null : Number.parseInt(text, 10);
+}
+
+const REFERENCE_IN_NUMBER = "holds markup or references where alphaTab reads a number";
+
+// ---------------------------------------------------------------------------
+// MusicXML
+// ---------------------------------------------------------------------------
+
+/**
+ * Bounds of MusicXML text read with {@link walkXml}, before alphaTab builds its tree.
+ *
+ * - Parts and bars: `part` children of the root and their `measure` children (partwise),
+ *   and `measure` children of the root and their `part` children (timewise), both read
+ *   whatever the root is; tracks are the most parts (or `score-part` declarations), bars
+ *   the most measures, checked by {@link checkShape}.
+ * - Staves: the largest `<staves>` or `<staff>` value (a part with N staves is N tracks):
+ *   above {@link MAX_TRACKS} is `too-complex`, and it multiplies the track-bars.
+ * - Voices: alphaTab gives every bar of a stave a slot for each distinct `<voice>` value of
+ *   that stave, so the distinct values (a value with markup or references inside counts as
+ *   new each time) times the track-bars must stay within {@link MAX_BEATS}; and its voice
+ *   packing is quadratic in the distinct values of a part, which may be at most
+ *   {@link MAX_MUSICXML_VOICES_PER_PART}.
+ * - Numbers alphaTab sizes arrays or indexes with: `staff-lines`, `frame-strings` and a
+ *   `frame-note`'s `string` at most {@link MAX_STRINGS}; a `staff-tuning`'s `line` from 1 to
+ *   the `staff-lines` of the same `staff-details` (or {@link MAX_STRINGS} when it has none).
+ *   A value with markup or references inside is `too-complex`.
+ * - Lyric lines: at most {@link MAX_LYRIC_LINES} distinct `<lyric number>` values per part.
+ * - Spans (alphaTab walks every beat a span covers): at most {@link MAX_MUSICXML_SPAN_STARTS}
+ *   starts of `wedge`, `octave-shift`, `pedal`, `bracket`, `dashes`, `measure-repeat` and
+ *   `slash` (any of them not typed `stop` or `discontinue`), and at most
+ *   {@link MAX_MUSICXML_SPAN_NOTES} span-notes, each span counted from its start to the end
+ *   of its part.
+ * - Grace notes (alphaTab walks back over consecutive graces for each beat it inserts): at
+ *   most {@link MAX_MUSICXML_GRACE_NOTES}, and at most {@link MAX_MUSICXML_GRACE_RUN} in a
+ *   row in one part and voice.
+ *
+ * Text longer than {@link MAX_MUSICXML_BYTES} characters is `too-complex` (this check also
+ * runs on the MusicXML inside an `.mxl`). Linear in the length.
+ */
+export function prescanMusicXml(xml: string): CapFailure {
+  if (xml.length > MAX_MUSICXML_BYTES) {
+    return tooComplex(`the MusicXML text is ${xml.length} characters, more than the ${MAX_MUSICXML_BYTES} cap`);
+  }
+  const s = scanMusicXml(xml);
+  if (s.failure !== null) return tooComplex(s.failure);
+  if (s.staves > MAX_TRACKS) return tooComplex(`a MusicXML part declares ${s.staves} staves, more than the ${MAX_TRACKS}-track cap`);
+  const shape = checkShape(s.parts, s.bars, "the MusicXML declares up to");
+  if (shape !== null) return shape;
+  const trackBars = s.parts * s.staves * s.bars;
+  if (trackBars > MAX_TRACK_BARS) {
+    return tooComplex(`the MusicXML declares up to ${trackBars} track-bars, more than the ${MAX_TRACK_BARS} track-bar cap`);
+  }
+  if (s.voices * trackBars > MAX_BEATS) {
+    return tooComplex(`the MusicXML declares ${s.voices} distinct voices over ${trackBars} track-bars, more than the ${MAX_BEATS}-beat cap`);
+  }
+  return null;
+}
+
+interface MusicXmlStats {
+  parts: number;
+  bars: number;
+  staves: number;
+  voices: number;
+  /** The first count or value past its cap, as a message; `null` when none. */
+  failure: string | null;
+}
+
+const MUSICXML_SPANS: ReadonlySet<string> = new Set(["wedge", "octave-shift", "pedal", "bracket", "dashes", "measure-repeat", "slash"]);
+const MUSICXML_ATTRIBUTES: ReadonlySet<string> = new Set(["part", "lyric", "staff-tuning", ...MUSICXML_SPANS]);
+const MUSICXML_VALUES: ReadonlySet<string> = new Set(["voice", "staves", "staff", "frame-strings", "string", "staff-lines"]);
+
+/** Most distinct voices tracked before the count stops mattering (any more fails the check). */
+const VOICE_COUNT_STOP = MAX_BEATS + 1;
+
+function scanMusicXml(xml: string): MusicXmlStats {
+  const voiceSet = new Set<string>();
+  let uniqueVoices = 0;
+  let staves = 1;
+  let rootParts = 0;
+  let measuresInPart = 0;
+  let maxMeasuresInPart = 0;
+  let rootMeasures = 0;
+  let partsInMeasure = 0;
+  let maxPartsInMeasure = 0;
+  let scoreParts = 0;
+  let failure: string | null = null;
+  const fail = (message: string): void => {
+    failure ??= message;
+  };
+
+  /** The `id` of the part being read: voices, lyric lines, spans and grace runs are per part. */
+  let part = "";
+  const partVoices = new Map<string, Set<string>>();
+  const partLyrics = new Map<string, Set<string>>();
+  const partSpans = new Map<string, number>();
+  let spanStarts = 0;
+  let spanNotes = 0;
+  let graceNotes = 0;
+  const graceRuns = new Map<string, number>();
+  let noteDepth = -1;
+  let noteGrace = false;
+  let noteVoice = "";
+  let complexValues = 0;
+  /** The `staff-lines` of the `staff-details` being read, when it has one. */
+  let staffLines = Number.NaN;
+
+  /** Adds `value` to the per-part set in `map`; false once the set holds more than `cap` (it then stops growing). */
+  const addPerPart = (map: Map<string, Set<string>>, value: string, cap: number): boolean => {
+    let set = map.get(part);
+    if (set === undefined) {
+      set = new Set();
+      map.set(part, set);
+    }
+    if (set.size <= cap) set.add(value);
+    return set.size <= cap;
+  };
+
+  /** A count or index alphaTab reads from the text: at most {@link MAX_STRINGS}. */
+  const smallCount = (what: string, text: string, complex: boolean): number => {
+    const v = complex ? null : xmlInt(text);
+    if (v === null) {
+      fail(`a MusicXML ${what} ${REFERENCE_IN_NUMBER}`);
+      return Number.NaN;
+    }
+    if (v > MAX_STRINGS) fail(`a MusicXML ${what} is ${v}, more than the ${MAX_STRINGS}-string cap`);
+    return v;
+  };
+
+  walkXml(xml, {
+    attributesOf: MUSICXML_ATTRIBUTES,
+    valuesOf: MUSICXML_VALUES,
+    start(name, attrs, depth, parent) {
+      if (name === "part") {
+        if (depth === 1) {
+          rootParts++;
+          measuresInPart = 0;
+          part = attrValue(attrs, "id") ?? "";
+        } else if (depth === 2 && parent === "measure") {
+          partsInMeasure++;
+          if (partsInMeasure > maxPartsInMeasure) maxPartsInMeasure = partsInMeasure;
+          part = attrValue(attrs, "id") ?? "";
+        }
+      } else if (name === "measure") {
+        if (depth === 1) {
+          rootMeasures++;
+          partsInMeasure = 0;
+        } else if (depth === 2 && parent === "part") {
+          measuresInPart++;
+          if (measuresInPart > maxMeasuresInPart) maxMeasuresInPart = measuresInPart;
+        }
+      } else if (name === "score-part") {
+        scoreParts++;
+      } else if (name === "note") {
+        noteDepth = depth;
+        noteGrace = false;
+        noteVoice = "";
+        spanNotes += partSpans.get(part) ?? 0;
+        if (spanNotes > MAX_MUSICXML_SPAN_NOTES) {
+          fail(`the MusicXML spans cover more than ${MAX_MUSICXML_SPAN_NOTES} notes (each counted to the end of its part), the span cap`);
+        }
+      } else if (name === "grace" && parent === "note") {
+        noteGrace = true;
+      } else if (name === "lyric") {
+        const number = attrValue(attrs, "number") ?? "";
+        if (number.includes("&")) fail(`a MusicXML lyric number ${REFERENCE_IN_NUMBER}`);
+        else if (!addPerPart(partLyrics, number, MAX_LYRIC_LINES)) {
+          fail(`a MusicXML part has more than ${MAX_LYRIC_LINES} lyric lines, the lyric-line cap`);
+        }
+      } else if (name === "staff-details") {
+        staffLines = Number.NaN;
+      } else if (name === "staff-tuning") {
+        const line = xmlInt(attrValue(attrs, "line"));
+        const top = Number.isFinite(staffLines) ? staffLines : MAX_STRINGS;
+        if (line === null) fail(`a MusicXML staff-tuning line ${REFERENCE_IN_NUMBER}`);
+        else if (Number.isFinite(line) && (line < 1 || line > top)) {
+          fail(`a MusicXML staff-tuning line is ${line}, outside 1 to ${top} (the staff lines)`);
+        }
+      }
+      if (MUSICXML_SPANS.has(name)) {
+        const type = attrValue(attrs, "type");
+        if (type !== "stop" && type !== "discontinue") {
+          spanStarts++;
+          partSpans.set(part, (partSpans.get(part) ?? 0) + 1);
+          if (spanStarts > MAX_MUSICXML_SPAN_STARTS) fail(`the MusicXML starts more than ${MAX_MUSICXML_SPAN_STARTS} spans, the span cap`);
+        }
+      }
+    },
+    end(name, depth) {
+      if (name === "note" && depth === noteDepth) {
+        noteDepth = -1;
+        const key = `${part}\u0000${noteVoice}`;
+        if (!noteGrace) {
+          graceRuns.set(key, 0);
+          return;
+        }
+        graceNotes++;
+        if (graceNotes > MAX_MUSICXML_GRACE_NOTES) fail(`the MusicXML has more than ${MAX_MUSICXML_GRACE_NOTES} grace notes, the grace-note cap`);
+        const run = (graceRuns.get(key) ?? 0) + 1;
+        graceRuns.set(key, run);
+        if (run > MAX_MUSICXML_GRACE_RUN) fail(`the MusicXML has more than ${MAX_MUSICXML_GRACE_RUN} grace notes in a row, the grace-run cap`);
+      }
+    },
+    value(name, parent, text, complex) {
+      switch (name) {
+        case "voice": {
+          // A value with markup or references counts as new each time.
+          const id = complex ? `\u0000${complexValues++}` : text.trim();
+          if (complex) uniqueVoices++;
+          else if (voiceSet.size < VOICE_COUNT_STOP) voiceSet.add(id);
+          if (!addPerPart(partVoices, id, MAX_MUSICXML_VOICES_PER_PART)) {
+            fail(`a MusicXML part has more than ${MAX_MUSICXML_VOICES_PER_PART} distinct voices, the voice cap`);
+          }
+          if (parent === "note") noteVoice = id;
+          return;
+        }
+        case "staves":
+        case "staff": {
+          if (complex) {
+            fail("a MusicXML staves or staff value holds markup or references");
+            return;
+          }
+          const value = Number.parseInt(text, 10);
+          if (Number.isFinite(value) && value > staves) staves = value;
+          return;
+        }
+        case "frame-strings":
+          if (parent === "frame") smallCount("frame-strings", text, complex);
+          return;
+        case "string":
+          if (parent === "frame-note") smallCount("frame-note string", text, complex);
+          return;
+        case "staff-lines":
+          staffLines = smallCount("staff-lines", text, complex);
+          return;
+      }
+    },
+  });
 
   return {
     parts: Math.max(rootParts, maxPartsInMeasure, scoreParts),
     bars: Math.max(maxMeasuresInPart, rootMeasures),
     staves,
     voices: Math.max(1, voiceSet.size + uniqueVoices),
-    complexValue,
+    failure,
   };
+}
+
+// ---------------------------------------------------------------------------
+// GPIF (Guitar Pro 6 to 8)
+// ---------------------------------------------------------------------------
+
+const GPIF_ATTRIBUTES: ReadonlySet<string> = new Set(["Diagram", "Fret"]);
+
+/**
+ * Bounds of a `score.gpif` document (Guitar Pro 6 to 8), read with {@link walkXml} before
+ * alphaTab builds its tree:
+ * - longer than {@link MAX_GPIF_CHARS} characters is `too-complex`;
+ * - a chord `Diagram`'s `stringCount` (alphaTab pushes that many entries) above
+ *   {@link MAX_STRINGS}, or a diagram `Fret`'s `string` (alphaTab indexes the diagram's
+ *   strings with it) outside 0 to {@link MAX_STRINGS} - 1;
+ * - more than {@link MAX_LYRIC_LINES} `Line` elements in one `Lyrics` element.
+ * Numbers holding references are `too-complex` too. Every other GPIF number alphaTab reads is
+ * either kept as a value or bounded by the model checks in the adapter (see `adapter.ts`).
+ * Linear in the length.
+ */
+export function prescanGpif(text: string): CapFailure {
+  if (text.length > MAX_GPIF_CHARS) {
+    return tooComplex(`the score.gpif text is ${text.length} characters, more than the ${MAX_GPIF_CHARS} cap`);
+  }
+  let failure: string | null = null;
+  let lyricLines = 0;
+  walkXml(text, {
+    attributesOf: GPIF_ATTRIBUTES,
+    valuesOf: NO_NAMES,
+    start(name, attrs, _depth, parent) {
+      if (failure !== null) return;
+      if (name === "Lyrics") {
+        lyricLines = 0;
+      } else if (name === "Line" && parent === "Lyrics") {
+        if (++lyricLines > MAX_LYRIC_LINES) failure = `a score.gpif track has more than ${MAX_LYRIC_LINES} lyric lines, the lyric-line cap`;
+      } else if (name === "Diagram") {
+        const strings = xmlInt(attrValue(attrs, "stringCount"));
+        if (strings === null) failure = `a score.gpif chord diagram ${REFERENCE_IN_NUMBER}`;
+        else if (strings > MAX_STRINGS) failure = `a score.gpif chord diagram declares ${strings} strings, more than the ${MAX_STRINGS}-string cap`;
+      } else if (name === "Fret" && parent === "Diagram") {
+        const string = xmlInt(attrValue(attrs, "string"));
+        if (string === null) failure = `a score.gpif chord diagram ${REFERENCE_IN_NUMBER}`;
+        else if (string < 0 || string >= MAX_STRINGS) failure = `a score.gpif chord diagram names string ${string}, outside 0 to ${MAX_STRINGS - 1}`;
+      }
+    },
+    end() {
+      // nothing to close
+    },
+    value() {
+      // no value elements
+    },
+  });
+  return failure === null ? null : tooComplex(failure);
 }
 
 // ---------------------------------------------------------------------------
 // Guitar Pro 3 to 5
 // ---------------------------------------------------------------------------
 
-/** What a Guitar Pro 3 to 5 header declares, or that it could not be read to the counts. */
-export type Gp3To5Header = { kind: "ok"; tracks: number; bars: number; version: number } | { kind: "truncated" };
+/**
+ * What a Guitar Pro 3 to 5 header declares, that it could not be read to the counts, or that
+ * a count before them is past alphaTab's own loop limit (`too-complex`, as alphaTab's own
+ * overflow error would be).
+ */
+export type Gp3To5Header =
+  | { kind: "ok"; tracks: number; bars: number; version: number }
+  | { kind: "truncated" }
+  | { kind: "too-complex"; message: string };
+
+/** alphaTab's own limit on Guitar Pro 3 to 5 notice lines (it throws its overflow error above it). */
+const MAX_GP_NOTICE_LINES = 1_000;
 
 /**
  * Reads a Guitar Pro 3 to 5 header up to its bar and track counts, field by field in the
@@ -541,7 +852,8 @@ export type Gp3To5Header = { kind: "ok"; tracks: number; bars: number; version: 
  * tempo name (from version 5), the tempo, a flag (from 5.10), the key, the octave (from
  * version 4), the 64-channel MIDI table, the 19 direction markers and 4 skipped bytes (from
  * version 5), then the bar count and track count. Reading never goes past the end: a header
- * that ends early, or a string length alphaTab would refuse, is `truncated`.
+ * that ends early, or a string length alphaTab would refuse, is `truncated`; more than 1,000
+ * notice lines is `too-complex`.
  */
 export function readGp3To5Header(bytes: Uint8Array): Gp3To5Header {
   let p = 0;
@@ -595,7 +907,9 @@ export function readGp3To5Header(bytes: Uint8Array): Gp3To5Header {
 
   for (let k = 0; k < (v >= 500 ? 9 : 8); k++) stringIntUnused();
   const noticeLines = int32();
-  if (noticeLines > 1000) return { kind: "truncated" };
+  if (ok && noticeLines > MAX_GP_NOTICE_LINES) {
+    return { kind: "too-complex", message: `the Guitar Pro header declares ${noticeLines} notice lines, more than alphaTab's ${MAX_GP_NOTICE_LINES}-line limit` };
+  }
   for (let k = 0; k < noticeLines && ok; k++) stringIntUnused();
   if (v < 500) skip(1);
   if (v >= 400) {

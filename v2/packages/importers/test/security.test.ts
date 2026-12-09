@@ -4,7 +4,7 @@
  * strict UTF-8 decoder and the issue cap. Hostile inputs are built in memory.
  */
 
-import { deflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import * as alphaTab from "@coderline/alphatab";
 import type { Fretted } from "@gt/contracts";
@@ -456,7 +456,8 @@ describe("WP-20 round 2 regressions", () => {
   it("H1: only the detected format's importer runs, and MusicXML is recognised by its root element", () => {
     const text = "\u0018FICHIER GUITAR PRO v3.00\n\\title x\n.\n" + "3.3.4 | ".repeat(1_000);
     expect(detectFormat(bytesOf(text))).toEqual({ ok: true, value: "gp3" });
-    expect(importScore(bytesOf(text))).toMatchObject({ ok: false, reason: "corrupt-file" });
+    // Read as a GP3 header, the alphaTex text gives a notice-line count past alphaTab's limit.
+    expect(importScore(bytesOf(text))).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("notice lines") });
     expect(detectFormat(bytesOf("<?xml version='1.0'?><!-- c --><html><score-partwise/></html>"))).toMatchObject({ ok: false });
     const prolog = "﻿<?xml version='1.0'?>\n<!-- a -->\n<!DOCTYPE score-partwise [<!ENTITY a 'b'>]>\n<score-timewise version='3.1'/>";
     expect(detectFormat(bytesOf(prolog))).toEqual({ ok: true, value: "musicxml" });
@@ -578,5 +579,252 @@ describe("WP-20 round 2 regressions", () => {
     expect(importScore(withCount(twenty, 1), { filename: "a.gp" })).toMatchObject({ ok: false, reason: "corrupt-file" });
     const many = zip(Array.from({ length: MAX_ZIP_ENTRIES + 1 }, (_, i) => ({ name: `f${i}` })));
     expect(readZipDirectory(withCount(many, 1)).kind).toBe("too-complex");
+  });
+});
+
+/** The entries of a zip written by alphaTab's exporter, read through its central directory. */
+function unzip(bytes: Uint8Array): { name: string; data: Uint8Array }[] {
+  const z = Buffer.from(bytes);
+  let end = z.length - 22;
+  while (z.readUInt32LE(end) !== 0x06054b50) end--;
+  let p = z.readUInt32LE(end + 16);
+  const entries: { name: string; data: Uint8Array }[] = [];
+  for (let i = 0; i < z.readUInt16LE(end + 10); i++) {
+    const [nameLength, extraLength, commentLength] = [z.readUInt16LE(p + 28), z.readUInt16LE(p + 30), z.readUInt16LE(p + 32)];
+    const at = z.readUInt32LE(p + 42);
+    const start = at + 30 + z.readUInt16LE(at + 26) + z.readUInt16LE(at + 28);
+    const raw = z.subarray(start, start + z.readUInt32LE(p + 20));
+    entries.push({ name: z.toString("latin1", p + 46, p + 46 + nameLength), data: z.readUInt16LE(p + 10) === 0 ? raw : inflateRawSync(raw) });
+    p += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+/** A GP7 file exported by alphaTab from alphaTex, with its `score.gpif` edited and other entries replaced. */
+function gp7(tex: string, edit: (gpif: string) => string = (g) => g, replace: Readonly<Record<string, Uint8Array>> = {}): Uint8Array {
+  const settings = new alphaTab.Settings();
+  const model = alphaTab.importer.ScoreLoader.loadAlphaTex(tex, settings);
+  const entries = unzip(new alphaTab.exporter.Gp7Exporter().export(model, settings));
+  return zip(
+    entries.map(({ name, data }) => {
+      const key = name.slice(name.lastIndexOf("/") + 1);
+      const body = key === "score.gpif" ? bytesOf(edit(Buffer.from(data).toString("utf8"))) : (replace[key] ?? data);
+      return { name, data: body, deflate: true };
+    }),
+  );
+}
+
+const HAMMER_TEX = "\\title x\n.\n3.3{h}.4 4.3.4 | r.4";
+/** Beat 0 of the exported HAMMER_TEX GPIF holds `n` copies of note 0 and is followed by `m` rest beats (beat 2). */
+const crowdBeat = (g: string, n: number, m: number): string =>
+  g
+    .replace(/(<Beat id="0">[\s\S]*?<Notes>)[^<]*(<\/Notes>)/, `$1${Array<string>(n).fill("0").join(" ")}$2`)
+    .replace(/<Voice id="0"><Beats>[^<]*<\/Beats>/, `<Voice id="0"><Beats>${["0", ...Array<string>(m).fill("2")].join(" ")}</Beats>`);
+
+/** A MusicXML score of one part whose single measure holds `body`. */
+const mxOne = (body: string, attributes = ""): string =>
+  `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>a</part-name></score-part></part-list>` +
+  `<part id="P1"><measure number="1"><attributes><divisions>1</divisions>${attributes}</attributes>${body}</measure></part></score-partwise>`;
+const MX_NOTE = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>";
+
+/** BCFS payload whose every aligned int is 1 and every sector a file entry: alphaTab's sector walk is quadratic in it. */
+function quadraticGpx(length: number): Uint8Array {
+  const data = Buffer.alloc(length);
+  for (let at = 0; at + 4 <= length; at += 4) data.writeInt32LE(1, at);
+  for (let at = 4096; at + 4096 <= length; at += 4096) {
+    data.writeInt32LE(2, at);
+    data.writeInt32LE(1, at + 140);
+  }
+  data.writeInt32LE(0, length - 4);
+  return data;
+}
+
+/** A BCFZ container that decompresses to `inner`: literals for its first `literal` bytes, then copies from `period` bytes back. */
+function bcfz(inner: Uint8Array, literal: number, period: number): Uint8Array {
+  const out: number[] = [];
+  let current = 0;
+  let count = 0;
+  const bit = (b: number): void => {
+    current = (current << 1) | b;
+    if (++count === 8) {
+      out.push(current);
+      current = count = 0;
+    }
+  };
+  const msb = (v: number, n: number): void => {
+    for (let i = n - 1; i >= 0; i--) bit((v >> i) & 1);
+  };
+  const lsb = (v: number, n: number): void => {
+    for (let i = 0; i < n; i++) bit((v >> i) & 1);
+  };
+  for (const c of [0x42, 0x43, 0x46, 0x5a]) msb(c, 8);
+  for (let k = 0; k < 4; k++) msb((inner.length >> (8 * k)) & 255, 8);
+  let pos = 0;
+  const literals = (upTo: number): void => {
+    while (pos < upTo) {
+      const size = Math.min(3, upTo - pos);
+      bit(0);
+      lsb(size, 2);
+      for (let k = 0; k < size; k++) msb(inner[pos++] as number, 8);
+    }
+  };
+  literals(literal);
+  while (pos < inner.length - 8) {
+    const size = Math.min(period, inner.length - 8 - pos);
+    bit(1);
+    msb(15, 4);
+    lsb(period, 15);
+    lsb(size, 15);
+    pos += size;
+  }
+  literals(inner.length);
+  if (count > 0) out.push(current << (8 - count));
+  return new Uint8Array(out);
+}
+
+describe("WP-20 round 3 regressions", () => {
+  it("H1: Guitar Pro 7 display entries (PartConfiguration, LayoutConfiguration, BinaryStylesheet) are not read", () => {
+    const hostile = new Uint8Array([0x7f, 0xff, 0xff, 0xff]);
+    for (const entry of ["PartConfiguration", "LayoutConfiguration", "BinaryStylesheet"]) {
+      const { value, ms } = elapsed(() => importScore(gp7("\\title x\n.\n3.3.4 3.4.4 | 3.5.4", undefined, { [entry]: hostile }), { filename: "a.gp" }));
+      expect(firstTrack(expectOk(value).score).bars).toHaveLength(2);
+      expect(ms).toBeLessThan(1000);
+    }
+  });
+
+  it("H2: a GPIF chord diagram's string count and fret string are checked before alphaTab builds the tree", () => {
+    const withDiagram = (attrs: string, fret = ""): Uint8Array =>
+      gp7("\\title x\n.\n3.3.4", (g) => g.replace("</GPIF>", `<Diagram ${attrs}>${fret}</Diagram></GPIF>`));
+    const { value, ms } = elapsed(() => importScore(withDiagram('stringCount="2000000000" fretCount="5"'), { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("16-string cap") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(withDiagram('stringCount="6"', '<Fret string="-1000" fret="1"/>'), { filename: "a.gp" })).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(importScore(withDiagram('stringCount="6"', '<Fret string="2" fret="1"/>'), { filename: "a.gp" }).ok).toBe(true);
+    // A stave tuning wider than 16 strings, and more than 16 lyric lines, are refused too.
+    const wide = gp7("\\title x\n.\n3.3.4", (g) => g.replace(/<Pitches>[^<]*<\/Pitches>/, `<Pitches>${Array<string>(1000).fill("40").join(" ")}</Pitches>`));
+    expect(importScore(wide, { filename: "a.gp" })).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("strings") });
+    const lyrics = gp7("\\title x\n.\n3.3.4", (g) => g.replace("</Track>", `<Lyrics>${"<Line><Text>a</Text><Offset>0</Offset></Line>".repeat(17)}</Lyrics></Track>`));
+    expect(importScore(lyrics, { filename: "a.gp" })).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("lyric") });
+  });
+
+  it("H3: MusicXML frame-strings and frame-note strings above 16 are too-complex", () => {
+    const frame = (strings: number, string: number): string =>
+      mxOne(`<harmony><root><root-step>C</root-step></root><kind>major</kind><frame><frame-strings>${strings}</frame-strings><frame-frets>4</frame-frets><frame-note><string>${string}</string><fret>1</fret></frame-note></frame></harmony>${MX_NOTE}`);
+    const { value, ms } = elapsed(() => importScore(bytesOf(frame(300_000_000, 1)), { filename: "a.musicxml" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(bytesOf(frame(6, 300_000_000)), { filename: "a.musicxml" })).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(importScore(bytesOf(frame(6, 1)), { filename: "a.musicxml" }).ok).toBe(true);
+  });
+
+  it("H4: MusicXML staff-lines above 16 are too-complex", () => {
+    const { value, ms } = elapsed(() =>
+      importScore(bytesOf(mxOne(MX_NOTE, "<staff-details><staff-lines>300000000</staff-lines></staff-details>")), { filename: "a.musicxml" }),
+    );
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("staff-lines") });
+    expect(ms).toBeLessThan(1000);
+  });
+
+  it("H5: a MusicXML staff-tuning line outside 1 to the staff lines is too-complex", () => {
+    const tuning = (line: number): string =>
+      mxOne(MX_NOTE, `<staff-details><staff-lines>6</staff-lines><staff-tuning line="${line}"><tuning-step>E</tuning-step><tuning-octave>2</tuning-octave></staff-tuning></staff-details>`);
+    for (const line of [-2_000_000_000, 0, 7, 2_000_000_000]) {
+      const { value, ms } = elapsed(() => importScore(bytesOf(tuning(line)), { filename: "a.musicxml" }));
+      expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("staff-tuning") });
+      expect(ms).toBeLessThan(1000);
+    }
+    expect(importScore(bytesOf(tuning(6)), { filename: "a.musicxml" }).ok).toBe(true);
+  });
+
+  it("H6: more than 64 distinct voices in a MusicXML part is too-complex", () => {
+    const voices = (count: number): string => {
+      let body = "";
+      for (let v = 1; v <= count; v++) body += `<note><rest/><duration>1</duration><voice>${v}</voice></note><backup><duration>1</duration></backup>`;
+      return mxOne(body);
+    };
+    const { value, ms } = elapsed(() => importScore(bytesOf(voices(5_000)), { filename: "a.musicxml" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("voice cap") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(bytesOf(voices(64)), { filename: "a.musicxml" }).ok).toBe(true);
+  });
+
+  it("H7: MusicXML span starts and the notes they cover are capped", () => {
+    const wedges = (starts: number, notes: number): string =>
+      mxOne('<direction><direction-type><wedge type="crescendo"/></direction-type></direction>'.repeat(starts) + "<note><rest/><duration>1</duration></note>".repeat(notes));
+    const { value, ms } = elapsed(() => importScore(bytesOf(wedges(2_001, 1)), { filename: "a.musicxml" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("span") });
+    expect(ms).toBeLessThan(1000);
+    // 1,100 open spans over 20,000 notes: 22 M span-notes, in under 1 MB.
+    expect(importScore(bytesOf(wedges(1_100, 20_000)), { filename: "a.musicxml" })).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(importScore(bytesOf(wedges(100, 100)), { filename: "a.musicxml" }).ok).toBe(true);
+  });
+
+  it("H8: MusicXML grace notes are capped at 4,096, and at 64 in a row", () => {
+    const grace = "<note><grace/><pitch><step>D</step><octave>4</octave></pitch></note>";
+    const { value, ms } = elapsed(() => importScore(bytesOf(mxOne(grace.repeat(65) + MX_NOTE)), { filename: "a.musicxml" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("in a row") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(bytesOf(mxOne((grace.repeat(64) + MX_NOTE).repeat(65))), { filename: "a.musicxml" })).toMatchObject({
+      ok: false,
+      reason: "too-complex",
+      message: expect.stringContaining("4096 grace notes"),
+    });
+    expect(importScore(bytesOf(mxOne((grace.repeat(8) + MX_NOTE).repeat(8))), { filename: "a.musicxml" }).ok).toBe(true);
+  });
+
+  it("H9: a GPX container whose sector walk is quadratic is refused, as BCFS and as BCFZ", () => {
+    const payload = quadraticGpx(MB);
+    const bcfs = new Uint8Array(4 + payload.length);
+    bcfs.set([0x42, 0x43, 0x46, 0x53]);
+    bcfs.set(payload, 4);
+    const { value, ms } = elapsed(() => importScore(bcfs, { filename: "a.gpx" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("sector") });
+    expect(ms).toBeLessThan(1000);
+    // The same container compressed: 4 header bytes, then the payload (periodic from its second sector).
+    const inner = new Uint8Array(4 + payload.length);
+    inner.set([0x42, 0x43, 0x46, 0x53]);
+    inner.set(payload, 4);
+    const compressed = elapsed(() => importScore(bcfz(inner, 4 + 2 * 4096, 4096), { filename: "a.gpx" }));
+    expect(compressed.value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("sector") });
+    expect(compressed.ms).toBeLessThan(1000);
+  });
+
+  it("note-finishing walks: a hammer-on string far outside the stave, and one crowded beat before many rests", () => {
+    for (const string of ["2000000000", "-2000000000"]) {
+      const { value, ms } = elapsed(() => importScore(gp7(HAMMER_TEX, (g) => g.replace("<String>3</String>", `<String>${string}</String>`)), { filename: "a.gp" }));
+      expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("walk cap") });
+      expect(ms).toBeLessThan(1000);
+    }
+    const crowded = elapsed(() => importScore(gp7(HAMMER_TEX, (g) => crowdBeat(g, 5_000, 50_000)), { filename: "a.gp" }));
+    expect(crowded.value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("walk cap") });
+    expect(crowded.ms).toBeLessThan(1000);
+    expect(importScore(gp7(HAMMER_TEX), { filename: "a.gp" }).ok).toBe(true);
+    expect(importScore(gp7(HAMMER_TEX, (g) => crowdBeat(g, 10, 1_000)), { filename: "a.gp" }).ok).toBe(true);
+  });
+
+  it("L1: more Guitar Pro 3 to 5 notice lines than alphaTab's limit is too-complex", () => {
+    const file = gp3(1, 1, 1);
+    new DataView(file.buffer).setInt32(71, 1_001, true); // after the version and 8 information strings
+    const { value, ms } = elapsed(() => importScore(file, { filename: "a.gp3" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("notice lines") });
+    expect(ms).toBeLessThan(1000);
+    new DataView(file.buffer).setInt32(71, 0, true);
+    expect(importScore(file, { filename: "a.gp3" }).ok).toBe(true);
+  });
+
+  it("L2: a throwing clock is an import-timeout that names the clock, at the start or during conversion", () => {
+    const text = "\\title x\n.\n3.3.4 | 3.3.4";
+    const throwing = (): number => {
+      throw new Error("no clock");
+    };
+    const { value, ms } = elapsed(() => importScore(bytesOf(text), { filename: "a.atex", clock: throwing }));
+    expect(value).toMatchObject({ ok: false, reason: "import-timeout", message: expect.stringContaining("clock threw") });
+    expect(ms).toBeLessThan(1000);
+    let calls = 0;
+    const later = (): number => {
+      if (++calls > 1) throw new Error("no clock");
+      return 0;
+    };
+    expect(importScore(bytesOf(text), { filename: "a.atex", clock: later })).toMatchObject({ ok: false, reason: "import-timeout", message: expect.stringContaining("clock threw") });
   });
 });
