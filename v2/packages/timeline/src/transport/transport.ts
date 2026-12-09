@@ -16,6 +16,14 @@
  * at tick 0, so seeking elsewhere, resuming from a pause, and loop wraps never count in; a pause
  * inside a count-in keeps its negative tick and resumes it. Step mode has no count-in.
  *
+ * Step-mode motion (J29, 02 section 5.4). After a `step` or `seek` at audio time T that lands on a
+ * group, `positionAt` plays the group's bend or slide out at nominal tempo: the tick is the
+ * anchor tick (the group tick) plus the seconds elapsed since T, at speed 1 (the speed setting
+ * never applies), through the tempo map, clamped to one tick before the next group (or before
+ * the end of the piece) so the group's final state holds. A step position that no action landed
+ * (the initial state, a `setMode` to step) has nothing to play and stays on its tick. `state.tick` stays the group tick and
+ * `step` reads it, never the moving position.
+ *
  * Step mode never advances by the clock: `play` is a no-op (`playing` stays false), `tick` changes
  * nothing, and the position moves by `step` and `seek` alone (`setMode` to step pauses and
  * keeps the position, never inside a count-in).
@@ -64,6 +72,8 @@ import type {
 import { secondsToTicks, ticksToSeconds } from "../compile/index.js";
 import { PPQ } from "../compile/tempo.js";
 
+/** Anchor audio time of a step-mode position that has no motion to play (no step or seek landed it). */
+const NO_MOTION = Number.MAX_VALUE;
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 1;
 /** Timing confidence at or above which the default clock is metric (02 section 5.4). */
@@ -203,11 +213,12 @@ function freezeTiming(timeline: Timeline): TransportTiming {
  */
 export function initialTransport(timeline: Timeline, options: TransportOptions = {}): TransportState {
   const timing = freezeTiming(timeline);
+  const mode = options.mode ?? (timeline.confidence.timing >= METRIC_CONFIDENCE ? "metric" : "step");
   return make({
-    mode: options.mode ?? (timeline.confidence.timing >= METRIC_CONFIDENCE ? "metric" : "step"),
+    mode,
     playing: false,
     tick: 0,
-    anchor: { audioTime: 0, tick: 0 },
+    anchor: { audioTime: mode === "step" ? NO_MOTION : 0, tick: 0 },
     speed: clampSpeed(options.speed ?? 1, 1),
     loop: undefined,
     countIn: clampCountIn(options.countIn ?? 0, 0),
@@ -240,7 +251,19 @@ function rawTickAt(state: TransportState, audioTime: number): Tick {
   return secondsToTicks(map, seconds);
 }
 
+/** Step-mode position: the anchor tick advanced at nominal tempo, held just before the next group. */
+function stepTickAt(state: TransportState, audioTime: number): Tick {
+  const { timing, anchor } = state;
+  if (anchor.tick < 0) return state.tick;
+  const following = countUpTo(timing.groupTicks.length, arrayAt(timing.groupTicks), anchor.tick, false);
+  const limit = (timing.groupTicks[following] ?? timing.endTick) - 1;
+  if (limit <= anchor.tick) return state.tick;
+  const seconds = ticksToSeconds(timing.tempo, anchor.tick) + Math.max(0, audioTime - anchor.audioTime);
+  return Math.min(secondsToTicks(timing.tempo, seconds), limit);
+}
+
 function tickAt(state: TransportState, audioTime: number): Tick {
+  if (state.mode === "step") return stepTickAt(state, audioTime);
   return Math.min(rawTickAt(state, audioTime), state.timing.endTick);
 }
 
@@ -339,7 +362,7 @@ function pause(state: TransportState, audioTime: number): TransportState {
 }
 
 function step(state: TransportState, direction: "forward" | "back", audioTime: number): TransportState {
-  const here = tickAt(state, audioTime);
+  const here = state.mode === "step" ? state.tick : tickAt(state, audioTime);
   const ticks = state.timing.groupTicks;
   // First group after `here` going forward; last group before it going back; none means clamp.
   const index =
@@ -352,13 +375,13 @@ function step(state: TransportState, direction: "forward" | "back", audioTime: n
 
 function setMode(state: TransportState, mode: ClockMode, audioTime: number): TransportState {
   if (mode === state.mode) return next(state);
-  const here = tickAt(state, audioTime);
+  const here = state.mode === "step" ? state.tick : tickAt(state, audioTime);
   const tick = mode === "step" ? Math.max(0, here) : here;
   return next(state, {
     mode,
     playing: false,
     tick,
-    anchor: { audioTime, tick },
+    anchor: { audioTime: mode === "step" ? NO_MOTION : audioTime, tick },
     group: groupAt(state.timing, Math.max(0, tick)),
   });
 }
