@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AppState, DecodeResult, Lens, LensBase } from "@gt/contracts";
 import { fcParams } from "@gt/testkit";
 import { decodeState, encodeState } from "@gt/persistence";
+import * as tables from "../src/tables";
 
 const defaults: AppState = {
   screen: "explore",
@@ -314,8 +315,130 @@ describe("codec", () => {
     expect(enc.value.length).toBeLessThan(80);
   });
 
-  it("encodeState refuses over about 2,000 characters", () => {
+  it("encodeState refuses an over-long strum pattern (not-representable, never an undecodable link)", () => {
     const r = encodeState({ ...typical, strumPattern: "D".repeat(5000) });
-    expect(r).toMatchObject({ ok: false, reason: "too-long" });
+    expect(r).toMatchObject({ ok: false, reason: "not-representable" });
+  });
+});
+
+type Mutator = (s: AppState) => AppState;
+const withLens = (s: AppState, patch: Partial<LensBase>): AppState => ({
+  ...s,
+  lens: { ...s.lens, ...patch } as Lens,
+});
+const unrepresentable: Record<string, Mutator> = {
+  "fractional capo": (s) => ({ ...s, capo: 1.5 }),
+  "negative capo": (s) => ({ ...s, capo: -1 }),
+  "capo above max": (s) => ({ ...s, capo: 25 }),
+  "NaN capo": (s) => ({ ...s, capo: Number.NaN }),
+  "fractional bpm": (s) => ({ ...s, bpm: 120.5 }),
+  "bpm 1000": (s) => ({ ...s, bpm: 1000 }),
+  "bpm 0": (s) => ({ ...s, bpm: 0 }),
+  "tuning value 200": (s) => ({ ...s, tuning: [200, 59, 55, 50, 45, 40] }),
+  "tuning value -1": (s) => ({ ...s, tuning: [-1, 59, 55, 50, 45, 40] }),
+  "fractional tuning value": (s) => ({ ...s, tuning: [64.5, 59, 55, 50, 45, 40] }),
+  "too few strings": (s) => ({ ...s, tuning: [64, 59, 55] }),
+  "too many strings": (s) => ({ ...s, tuning: Array.from({ length: 13 }, () => 40) }),
+  "non-ASCII strum": (s) => ({ ...s, strumPattern: "Dé" }),
+  "129-char strum": (s) => ({ ...s, strumPattern: "D".repeat(129) }),
+  "unknown screen": (s) => ({ ...s, screen: "other" as AppState["screen"] }),
+  "unknown mode": (s) => ({ ...s, key: { ...s.key, mode: "nope" as AppState["key"]["mode"] } }),
+  "unknown letter": (s) => ({
+    ...s,
+    key: { ...s.key, tonic: { letter: "H" as "A", accidental: 0 } },
+  }),
+  "unknown accidental": (s) => ({
+    ...s,
+    key: { ...s.key, tonic: { letter: "C", accidental: 3 as 2 } },
+  }),
+  "unknown scale": (s) => withLens(s, { scale: "nope" as Lens["scale"] }),
+  "unknown labels": (s) => withLens(s, { labels: "nope" as Lens["labels"] }),
+  "non-boolean ghosts": (s) => withLens(s, { ghosts: 1 as unknown as boolean }),
+  "position id over 64 chars": (s) =>
+    withLens(s, { position: { system: "box", id: "b".repeat(65) } }),
+  "empty position id": (s) => withLens(s, { position: { system: "caged", id: "" } }),
+  "non-ASCII position id": (s) => withLens(s, { position: { system: "caged", id: "é" } }),
+  "window with inverted frets": (s) =>
+    withLens(s, { position: { system: "window", loFret: 9, hiFret: 3 } }),
+  "window fret above max": (s) => withLens(s, { position: { system: "window", hiFret: 25 } }),
+  "hidden degree 12": (s) => withLens(s, { hiddenDegrees: [12] }),
+  "fractional hidden degree": (s) => withLens(s, { hiddenDegrees: [1.5] }),
+  "unknown exercise pattern": (s) => ({
+    ...s,
+    exercise: { ...(s.exercise ?? exerciseExample), pattern: "nope" as never },
+  }),
+  "unknown exercise rhythm": (s) => ({
+    ...s,
+    exercise: { ...(s.exercise ?? exerciseExample), rhythm: "nope" as never },
+  }),
+};
+const exerciseExample: NonNullable<AppState["exercise"]> = {
+  pattern: "straight",
+  rhythm: "eighths",
+  direction: "up",
+  accent: "beat",
+  picking: "alternate",
+  legato: false,
+};
+
+describe("encodeState validates before encoding", () => {
+  for (const [name, mutate] of Object.entries(unrepresentable)) {
+    it(`refuses ${name} as not-representable`, () => {
+      const r = encodeState(mutate({ ...typical, bpm: 100 }));
+      expect(r).toMatchObject({ ok: false, reason: "not-representable" });
+    });
+  }
+
+  it("refuses an index wider than MAX_INDEX_CHARS", () => {
+    const wide = keyModes.length;
+    const modes = tables.KEY_MODES as unknown as string[];
+    try {
+      while (modes.length <= 36 ** tables.MAX_INDEX_CHARS) modes.push(`filler-${modes.length}`);
+      const last = modes[modes.length - 1] as AppState["key"]["mode"];
+      const r = encodeState({ ...typical, key: { ...typical.key, mode: last } });
+      expect(r).toMatchObject({ ok: false, reason: "not-representable" });
+      // A mode that still fits keeps encoding.
+      expect(encodeState(typical).ok).toBe(true);
+    } finally {
+      modes.length = wide;
+    }
+  });
+
+  it("refuses a flag index that no longer fits one digit", () => {
+    const rel = tables.DEGREES_RELATIVE as unknown as string[];
+    try {
+      while (rel.length < 11) rel.push(`filler-${rel.length}`);
+      const last = rel[rel.length - 1] as Lens["degreesRelativeTo"];
+      const r = encodeState(withLens(typical, { degreesRelativeTo: last }));
+      expect(r).toMatchObject({ ok: false, reason: "not-representable" });
+    } finally {
+      rel.length = 2;
+    }
+  });
+
+  it("property: whatever encodeState accepts decodes back identically with no warnings", () => {
+    const names = Object.keys(unrepresentable);
+    const maybeBroken = fc
+      .tuple(appState, fc.option(fc.constantFrom(...names), { nil: undefined }))
+      .map(([s, name]) => (name === undefined ? s : (unrepresentable[name] as Mutator)(s)));
+    let accepted = 0;
+    let refused = 0;
+    fc.assert(
+      fc.property(maybeBroken, (s) => {
+        const enc = encodeState(s);
+        if (!enc.ok) {
+          refused += 1;
+          expect(enc.reason).toBe("not-representable");
+          return;
+        }
+        accepted += 1;
+        const dec = decodeState(enc.value, defaults);
+        expect(dec.warnings).toEqual([]);
+        expect(dec.state).toEqual(s);
+      }),
+      fcParams,
+    );
+    expect(accepted).toBeGreaterThan(0);
+    expect(refused).toBeGreaterThan(0);
   });
 });
