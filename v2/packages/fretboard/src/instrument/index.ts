@@ -31,7 +31,7 @@ export const TUNINGS: Readonly<Record<TuningId, TuningPreset>> = {
   "open-g": preset("open-g", "Open G (DGDGBD)", [62, 59, 55, 50, 43, 38]),
   "open-d": preset("open-d", "Open D (DADF#AD)", [62, 57, 54, 50, 45, 38]),
   "open-e": preset("open-e", "Open E (EBEG#BE)", [64, 59, 56, 52, 47, 40]),
-  "open-a": preset("open-a", "Open A (EAEAC#E)", [64, 57, 52, 49, 45, 40]),
+  "open-a": preset("open-a", "Open A (EAEAC#E)", [64, 61, 57, 52, 45, 40]),
   "open-c": preset("open-c", "Open C (CGCGCE)", [64, 60, 55, 48, 43, 36]),
   "seven-string-standard": preset("seven-string-standard", "7-string standard", [64, 59, 55, 50, 45, 40, 35]),
   "eight-string-standard": preset("eight-string-standard", "8-string standard", [64, 59, 55, 50, 45, 40, 35, 30]),
