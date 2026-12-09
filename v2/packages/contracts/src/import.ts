@@ -101,10 +101,15 @@ export interface ImportReport {
 /**
  * Options for `importScore`. Size and time caps protect against hostile
  * files; the time cap needs a clock, which engine purity means is passed in.
- * The caps bound the importer's own work, but the third-party parser runs
- * synchronously and cannot be interrupted or memory-limited from inside the
- * engine: hosts that import untrusted files must call `importScore` inside a
- * worker with its own memory limit and terminate it on overrun.
+ * The importer bounds hostile files with size caps per format, grammar-free
+ * pre-scans and a guard that stops the third-party parser at the structural
+ * caps, but these are measured bounds on known inputs, not a proof: the
+ * parser runs synchronously, cannot be interrupted, and memory exhaustion
+ * cannot be caught. Within the caps, worst measured inputs peak near 1.1 GB
+ * and under 1 s (alphaTab 1.9.0, Node). Hosts that import untrusted files
+ * must call `importScore` inside a worker with a heap limit of at least 2 GB
+ * (for example `--max-old-space-size=2048` or Worker `resourceLimits`) and
+ * terminate it after a wall-clock limit (10 s is ample).
  * @public
  */
 export interface ImportOptions {

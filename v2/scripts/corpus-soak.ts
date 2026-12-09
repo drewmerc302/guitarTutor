@@ -35,6 +35,13 @@ if (corpus.kind === "blocked") {
   process.exit(2);
 }
 
+// Diagnostic only: GT_SOAK_MAX_BYTES raises the importer's size cap (default
+// 20 MB, 03 section 5) to show which failures are the cap alone. The committed
+// report is always produced with the default cap.
+const overrideText = process.env["GT_SOAK_MAX_BYTES"];
+const maxBytesOverride = overrideText === undefined || overrideText === "" ? undefined : Number(overrideText);
+if (maxBytesOverride !== undefined) console.log(`size cap override: ${maxBytesOverride} bytes (diagnostic run)`);
+
 const files: string[] = [];
 walk(corpus.dir, files);
 files.sort();
@@ -49,7 +56,7 @@ for (const file of files) {
   secrets.add(basename(file, extname(file)));
   let result: FileResult;
   try {
-    result = soakFile(new Uint8Array(readFileSync(file)), format);
+    result = soakFile(new Uint8Array(readFileSync(file)), format, maxBytesOverride);
   } catch (err) {
     const e = err instanceof Error ? err : new Error(String(err));
     result = {
