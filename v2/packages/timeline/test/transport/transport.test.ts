@@ -2,7 +2,7 @@ import type { CountInBars, Timeline, TransportAction, TransportState } from "@gt
 import { fcParams, listFixtures } from "@gt/testkit";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { compileFixture } from "../compile/helpers.js";
+import { buildScore, compileFixture, compileOk, note } from "../compile/helpers.js";
 import {
   initialTransport,
   nextGroup,
@@ -196,6 +196,36 @@ describe("transport: TR-4 count-in", () => {
     expect(transport(s, { type: "setCountIn", countIn: bad(7), audioTime: 0 }).countIn).toBe(2);
     expect(transport(s, { type: "setCountIn", countIn: bad(-1), audioTime: 0 }).countIn).toBe(0);
     expect(initialTransport(quarterTimeline(), { countIn: bad(5) }).countIn).toBe(2);
+  });
+});
+
+/** Two bars of the given meter at 60 bpm (one quarter per second), one note per bar. */
+function meterTimeline(timeSig: [number, number]): Timeline {
+  const score = buildScore([{ tick: 0, duration: 960, notes: [note(3, 0)] }], { bpm: 60, bars: 2, timeSig });
+  const result = compileOk(score, score.tracks[0]?.id ?? "");
+  return { ...result, confidence: { sequence: 1, timing: 1, articulation: 1 } };
+}
+
+describe("transport: beat ticks per bar", () => {
+  test("6/8 counts dotted quarters: beat 2 at 1,440 within the bar", () => {
+    const tl = meterTimeline([6, 8]);
+    expect(initialTransport(tl).timing.beatTicks).toEqual([1440, 1440]);
+    const s = run(initialTransport(tl), { type: "play", audioTime: 0 });
+    expect(positionAt(s, 0)).toMatchObject({ tick: 0, bar: 0, beat: 1 });
+    expect(positionAt(s, 1.5)).toMatchObject({ tick: 1440, bar: 0, beat: 2 });
+    expect(positionAt(s, 3)).toMatchObject({ tick: 2880, bar: 1, beat: 1 });
+  });
+
+  test("a one-bar 6/8 count-in starts at beat -2", () => {
+    const s = run(initialTransport(meterTimeline([6, 8]), { countIn: 1 }), { type: "play", audioTime: 0 });
+    expect(positionAt(s, 0)).toMatchObject({ tick: -2880, bar: -1, beat: -2, inCountIn: true });
+  });
+
+  test("3/8 is simple: 480 ticks per beat", () => {
+    const tl = meterTimeline([3, 8]);
+    expect(initialTransport(tl).timing.beatTicks).toEqual([480, 480]);
+    const s = run(initialTransport(tl), { type: "play", audioTime: 0 });
+    expect(positionAt(s, 0.5)).toMatchObject({ tick: 480, beat: 2 });
   });
 });
 
