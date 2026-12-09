@@ -18,20 +18,25 @@ export interface Ok<T> {
 }
 
 /**
- * The failure branch of a {@link Result}.
+ * The failure branch of a {@link Result}. `Detail` is a typed payload for
+ * failure codes that must name what failed as data (for example the chord in
+ * NK-VL-4); it defaults to `undefined`, so a plain `Fail<Code>` carries none.
  * @public
  */
-export interface Fail<Code extends string> {
+export interface Fail<Code extends string, Detail = undefined> {
   ok: false;
   /** Machine-readable failure code from the module's failure union. */
   reason: Code;
-  /** Optional human-readable detail. Never contains raw file bytes. */
+  /** Optional human-readable text. Never contains raw file bytes. Tests assert on `reason` and `detail`, not on this text. */
   message?: string;
+  /** Typed detail for failure codes that need one; the module's failure doc says when it is set. */
+  detail?: Detail;
 }
 
 /**
  * Outcome of a function that can fail for a musical or input reason.
- * Narrow on `ok` before reading `value` or `reason`.
+ * Narrow on `ok` before reading `value` or `reason`. `Detail` defaults to
+ * `undefined`, see {@link Fail}.
  * @public
  */
-export type Result<T, Code extends string> = Ok<T> | Fail<Code>;
+export type Result<T, Code extends string, Detail = undefined> = Ok<T> | Fail<Code, Detail>;

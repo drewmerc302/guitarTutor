@@ -3,8 +3,10 @@
  * voice leading (03 sections 2.1 to 2.5, 02 section 4.2).
  */
 
+import type { Result } from "./result";
 import type {
   ChordQualityId,
+  ChordSymbol,
   ChordToneRole,
   DegreeLabel,
   MidiNote,
@@ -33,6 +35,8 @@ export type FretNumber = number;
 /**
  * A fretting-hand finger: 1 index, 2 middle, 3 ring, 4 pinky. 0 means no
  * fretting finger (an open string). Thumb fretting is not modelled in v1.
+ * alphaTab numbers its thumb 0, so the importer maps alphaTab `Thumb` (0),
+ * `Unknown` and `NoOrDead` to an absent finger, never to 0.
  * @public
  */
 export type Finger = 0 | 1 | 2 | 3 | 4;
@@ -125,6 +129,18 @@ export interface Fretted {
 export interface NeckNote extends Fretted {
   midi: MidiNote;
   pc: PitchClass;
+}
+
+/**
+ * Options for `noteMap`: the fret range to map, inclusive (NK-IN-3 maps
+ * frets 5 to 8).
+ * @public
+ */
+export interface NoteMapOptions {
+  /** Lowest fret (default 0). */
+  loFret?: FretNumber;
+  /** Highest fret (default the instrument's `frets`). */
+  hiFret?: FretNumber;
 }
 
 // ---------------------------------------------------------------------------
@@ -289,10 +305,6 @@ export interface VoicingOptions {
   budgetMs?: number;
   /** Monotonic clock in milliseconds. Without it only `maxCandidates` limits the search. */
   clock?: () => number;
-  /** Which sources to include (default all three). */
-  sources?: VoicingSource[];
-  /** Restrict fretted notes to this fret range. */
-  fretRange?: { loFret: FretNumber; hiFret: FretNumber };
 }
 
 /**
@@ -371,6 +383,8 @@ export interface TriadVoicing {
  * @public
  */
 export interface TriadPathOptions {
+  /** Instrument to find grips on (default standard six-string tuning, no capo, 24 frets). */
+  instrument?: Instrument;
   /** String sets to choose from (default all adjacent sets). */
   stringSets?: StringSet[];
   /** Highest fret to use (default 15). */
@@ -480,8 +494,26 @@ export interface VoiceLeadingResult {
 }
 
 /**
- * Failure codes of `selectVoicings`. For `no-candidates` the message names
- * the chord and its index (NK-VL-4).
+ * Failure codes of `selectVoicings`. For `no-candidates` and `invalid-lock`
+ * the failure's `detail` is always set and names the chord and its index as
+ * a {@link VoiceLeadingFailureDetail} (NK-VL-4); for `length-mismatch` it is
+ * absent.
  * @public
  */
 export type VoiceLeadingFailure = "no-candidates" | "invalid-lock" | "length-mismatch";
+
+/**
+ * The chord a voice-leading failure is about.
+ * @public
+ */
+export interface VoiceLeadingFailureDetail {
+  /** Index into the chord list of the chord that failed. */
+  chordIndex: number;
+  chord: ChordSymbol;
+}
+
+/**
+ * Return type of `selectVoicings`.
+ * @public
+ */
+export type VoiceLeadingOutcome = Result<VoiceLeadingResult, VoiceLeadingFailure, VoiceLeadingFailureDetail>;

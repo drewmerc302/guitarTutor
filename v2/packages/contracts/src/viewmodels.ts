@@ -161,8 +161,10 @@ export interface MarkerVM {
   role: MarkerRole;
   colorKey: MarkerColorKey;
   shape: MarkerShape;
-  /** `null` when the marker has no label (suppressed context markers, label collisions, `labels: 'none'`). */
+  /** `null` when the marker has no label (a context or dimmed marker whose position is in `FretboardFrame.suppressed`, label collisions, `labels: 'none'`). */
   label: string | null;
+  /** `tr` on an active marker whose `ActiveMarker.trill` is set (02 section 11). */
+  badge?: "tr";
   /** 0 to 1 duration ring, for active markers. */
   progress?: number;
   /** Spoken description, no decimal numbers, for example "E, string 3, fret 9, fourth of B minor, ring finger". */
@@ -351,8 +353,12 @@ export interface TransportVM {
   speed: number;
   /** Effective tempo in bpm at the current position, after speed. */
   tempo: number;
-  /** 1-based unrolled bars. */
-  loop: { fromBar: number; toBar: number } | null;
+  /**
+   * The loop: `fromBar` and `toBar` are 1-based unrolled bars for display
+   * (the bars containing A and B); `fromTick` and `toTick` are the exact
+   * points, which may lie on group boundaries inside a bar (02 section 5.4).
+   */
+  loop: { fromBar: number; toBar: number; fromTick: Tick; toTick: Tick } | null;
   countIn: CountInBars;
   clockMode: ClockMode;
   /** 1-based. */

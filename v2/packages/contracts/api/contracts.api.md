@@ -43,6 +43,7 @@ export interface ActiveMarker {
         note: string;
         sounding: DegreeLabel;
     };
+    linkFrom?: Fretted;
     pitchOffset: Semitones;
     progress: number;
     // (undocumented)
@@ -52,9 +53,9 @@ export interface ActiveMarker {
         t: number;
     };
     string: StringNumber;
+    trill?: boolean;
     // (undocumented)
     via: EventVia;
-    // (undocumented)
     vibrato?: {
         phase: number;
         depth: number;
@@ -130,7 +131,6 @@ export interface AudioSources {
     // (undocumented)
     backing?: BackingPlan;
     loop?: LoopRange;
-    // (undocumented)
     metronome?: MetronomeConfig;
     speed: number;
     tempo?: TempoMap;
@@ -487,7 +487,6 @@ export type CompileFailure = "unknown-track" | "percussion-track" | UnrollFailur
 
 // @public
 export interface CompileOptions {
-    applyFeel?: boolean;
     confidence?: Confidence;
 }
 
@@ -534,7 +533,6 @@ export interface ContextMarker {
     shape?: CagedShape;
     // (undocumented)
     string: StringNumber;
-    suppressed: boolean;
     // (undocumented)
     tier: MarkerTier;
 }
@@ -647,10 +645,11 @@ export interface EventGroup {
 
 // @public
 export interface EventSlide {
+    endTick: Tick;
+    fromFret: FretNumber;
     // (undocumented)
     kind: SlideKind;
     startTick: Tick;
-    // (undocumented)
     toFret: FretNumber;
 }
 
@@ -750,7 +749,8 @@ export interface ExerciseVM {
 export type ExoticScaleId = "double-harmonic" | "hungarian-minor" | "hirajoshi" | "in-sen" | "bebop-dominant";
 
 // @public
-export interface Fail<Code extends string> {
+export interface Fail<Code extends string, Detail = undefined> {
+    detail?: Detail;
     message?: string;
     // (undocumented)
     ok: false;
@@ -788,9 +788,11 @@ export interface FretboardFrame {
     // (undocumented)
     camera: FretWindow;
     context: ContextMarker[];
+    dimmed: ContextMarker[];
     // (undocumented)
     seconds: Seconds;
     segment: number;
+    suppressed: Fretted[];
     // (undocumented)
     tick: Tick;
     // (undocumented)
@@ -866,7 +868,6 @@ export interface Groove {
     meter: TimeSignature;
     // (undocumented)
     name: string;
-    // (undocumented)
     slotsPerBeat: 2 | 3 | 4;
     // (undocumented)
     snare: DrumStep[];
@@ -943,12 +944,13 @@ export type HarmonicMinorModeId = "harmonic-minor" | "locrian-natural-6" | "ioni
 
 // @public
 export interface HarmonisedChord {
-    // (undocumented)
-    chord: ChordSymbol;
+    chord: ChordSymbol | null;
     // (undocumented)
     degree: ScaleDegreeNumber;
+    intervals: number[];
     // (undocumented)
     numeral: RomanNumeral;
+    root: NoteName;
 }
 
 // @public
@@ -990,7 +992,8 @@ export interface ImportIssue {
     // (undocumented)
     severity: IssueSeverity;
     where?: {
-        bar: number;
+        track?: string;
+        bar?: number;
     };
 }
 
@@ -1010,7 +1013,6 @@ export type ImportProfileFailure = "too-large" | "invalid-json" | "wrong-shape" 
 
 // @public
 export interface ImportReport {
-    // (undocumented)
     confidence: Confidence;
     defaultTrackId: string | null;
     // (undocumented)
@@ -1028,6 +1030,7 @@ export type ImportResult = Result<ImportedScore, ImportFailure>;
 export interface ImportTrackSummary {
     // (undocumented)
     capo: number;
+    confidence: Confidence;
     // (undocumented)
     id: string;
     // (undocumented)
@@ -1311,6 +1314,7 @@ export type MarkerTier = "current" | "dimmed";
 export interface MarkerVM {
     a11yLabel: string;
     at: Point;
+    badge?: "tr";
     // (undocumented)
     colorKey: MarkerColorKey;
     displacement: {
@@ -1516,6 +1520,12 @@ export interface Note {
 }
 
 // @public
+export interface NoteMapOptions {
+    hiFret?: FretNumber;
+    loFret?: FretNumber;
+}
+
+// @public
 export interface NoteName {
     // (undocumented)
     accidental: Accidental;
@@ -1615,9 +1625,12 @@ export type OverlayMembership = "a" | "b" | "both";
 export type ParentScaleId = "ionian" | "melodic-minor" | "harmonic-minor" | "harmonic-major";
 
 // @public
-export interface ParsedChord extends ChordSymbol {
-    input: string;
-    qualityToken: string;
+export interface ParsePatternOptions {
+    // (undocumented)
+    meter: TimeSignature;
+    slotsPerBeat: 2 | 3 | 4;
+    swing?: number;
+    tripletHand?: TripletHand;
 }
 
 // @public
@@ -1779,7 +1792,6 @@ export interface PracticeLogVM {
 
 // @public
 export interface PresetDegree {
-    // (undocumented)
     accidental?: -1 | 0 | 1;
     // (undocumented)
     degree: ScaleDegreeNumber;
@@ -1887,7 +1899,10 @@ export type RepeatMarker = "segno" | "segno-segno" | "coda" | "double-coda" | "f
 export type ResolvedLensTrack = ContextMarker[][];
 
 // @public
-export type Result<T, Code extends string> = Ok<T> | Fail<Code>;
+export type ResolvePresetFailure = "non-diatonic-degree" | "length-mismatch";
+
+// @public
+export type Result<T, Code extends string, Detail = undefined> = Ok<T> | Fail<Code, Detail>;
 
 // @public
 export interface RibbonBar {
@@ -2185,7 +2200,6 @@ export interface StrumPattern {
     bars: string[];
     // (undocumented)
     meter: TimeSignature;
-    // (undocumented)
     slotsPerBeat: 2 | 3 | 4;
     swing: number;
     // (undocumented)
@@ -2352,6 +2366,14 @@ export type TransportAction = {
     loop: LoopRange | null;
     audioTime: Seconds;
 } | {
+    type: "setMode";
+    mode: ClockMode;
+    audioTime: Seconds;
+} | {
+    type: "setCountIn";
+    countIn: CountInBars;
+    audioTime: Seconds;
+} | {
     type: "tick";
     audioTime: Seconds;
 };
@@ -2422,6 +2444,8 @@ export interface TransportVM {
     loop: {
         fromBar: number;
         toBar: number;
+        fromTick: Tick;
+        toTick: Tick;
     } | null;
     // (undocumented)
     playing: boolean;
@@ -2455,6 +2479,7 @@ export interface TriadNote extends Fretted {
 
 // @public
 export interface TriadPathOptions {
+    instrument?: Instrument;
     maxFret?: FretNumber;
     start?: TriadVoicing;
     stringSets?: StringSet[];
@@ -2562,6 +2587,13 @@ export interface Viewport extends FretWindow {
 export type VoiceLeadingFailure = "no-candidates" | "invalid-lock" | "length-mismatch";
 
 // @public
+export interface VoiceLeadingFailureDetail {
+    // (undocumented)
+    chord: ChordSymbol;
+    chordIndex: number;
+}
+
+// @public
 export interface VoiceLeadingOptions {
     // (undocumented)
     locks?: VoicingLock[];
@@ -2569,6 +2601,9 @@ export interface VoiceLeadingOptions {
     // (undocumented)
     overrides?: VoicingOverride[];
 }
+
+// @public
+export type VoiceLeadingOutcome = Result<VoiceLeadingResult, VoiceLeadingFailure, VoiceLeadingFailureDetail>;
 
 // @public
 export interface VoiceLeadingResult {
@@ -2612,13 +2647,8 @@ export interface VoicingLock {
 export interface VoicingOptions {
     budgetMs?: number;
     clock?: () => number;
-    fretRange?: {
-        loFret: FretNumber;
-        hiFret: FretNumber;
-    };
     maxCandidates?: number;
     maxResults?: number;
-    sources?: VoicingSource[];
 }
 
 // @public

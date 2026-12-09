@@ -9,6 +9,17 @@
  * musical impossibilities return a typed `Result` failure instead of
  * throwing.
  *
+ * Bar-number conventions (three, each documented on its field):
+ *
+ * | Convention | Base | Where | Count-in |
+ * | --- | --- | --- | --- |
+ * | Engine index | 0-based unrolled bar | `BarSpan.index`, `EventGroup.bar`, `EventSource.bar`, `FretboardFrame.bar.index`, `TransportPosition.bar`, `SeekTarget.bar` | -countIn to -1 |
+ * | Display | 1-based unrolled bar (engine index + 1) | `TransportVM.bar` and `loop`, `NowPlayingVM`, CLI `--from-bar` / `--to-bar` | not shown |
+ * | Metronome | 1-based bar | `Click.bar` | 0 and below |
+ *
+ * Source bars (`BarSpan.sourceBar`, `ImportIssue.where.bar`) are 0-based
+ * master-bar indices before unrolling.
+ *
  * @packageDocumentation
  */
 

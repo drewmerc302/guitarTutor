@@ -3,11 +3,19 @@ import type {
   ActiveMarker,
   Bend,
   ChordQualityId,
+  ChordSymbol,
   ColorBy,
+  ContextMarker,
+  EventSlide,
+  Fail,
   FretboardFrame,
   FretEvent,
   FretEventId,
+  Fretted,
+  HarmonisedChord,
+  ImportIssue,
   ImportReport,
+  ImportTrackSummary,
   LabelMode,
   Lens,
   NoteName,
@@ -15,6 +23,10 @@ import type {
   ScaleId,
   Timeline,
   TransportAction,
+  TransportPosition,
+  VoiceLeadingFailure,
+  VoiceLeadingFailureDetail,
+  VoiceLeadingOutcome,
 } from "@gt/contracts";
 
 // Exhaustive records: the type checker rejects a missing or an extra key, and
@@ -125,6 +137,26 @@ describe("Result", () => {
       } else {
         expectTypeOf(r.reason).toEqualTypeOf<"too-many-tones" | "no-candidates">();
         expectTypeOf(r.message).toEqualTypeOf<string | undefined>();
+        expectTypeOf(r.detail).toEqualTypeOf<undefined>();
+      }
+    };
+    expectTypeOf(narrow).toBeFunction();
+  });
+
+  it("Detail defaults to undefined, so existing uses are unchanged", () => {
+    expectTypeOf<Result<number, "x">>().toEqualTypeOf<Result<number, "x", undefined>>();
+    expectTypeOf<Fail<"x">>().toEqualTypeOf<Fail<"x", undefined>>();
+  });
+
+  it("narrows to a typed detail (NK-VL-4)", () => {
+    const narrow = (r: VoiceLeadingOutcome): void => {
+      if (!r.ok) {
+        expectTypeOf(r.reason).toEqualTypeOf<VoiceLeadingFailure>();
+        expectTypeOf(r.detail).toEqualTypeOf<VoiceLeadingFailureDetail | undefined>();
+        if (r.detail !== undefined) {
+          expectTypeOf(r.detail.chordIndex).toEqualTypeOf<number>();
+          expectTypeOf(r.detail.chord).toEqualTypeOf<ChordSymbol>();
+        }
       }
     };
     expectTypeOf(narrow).toBeFunction();
@@ -152,6 +184,19 @@ describe("import", () => {
     expectTypeOf<ImportReport["format"]>().toEqualTypeOf<
       "gp3" | "gp4" | "gp5" | "gpx" | "gp" | "musicxml" | "alphatex" | "pdf"
     >();
+  });
+
+  it("confidence is per track and issues can name a track", () => {
+    expectTypeOf<ImportTrackSummary["confidence"]>().toEqualTypeOf<ImportReport["confidence"]>();
+    expectTypeOf<NonNullable<ImportIssue["where"]>>().toEqualTypeOf<{ track?: string; bar?: number }>();
+  });
+});
+
+describe("theory", () => {
+  it("HarmonisedChord gives the stack and a nullable name", () => {
+    expectTypeOf<HarmonisedChord["chord"]>().toEqualTypeOf<ChordSymbol | null>();
+    expectTypeOf<HarmonisedChord["root"]>().toEqualTypeOf<NoteName>();
+    expectTypeOf<HarmonisedChord["intervals"]>().toEqualTypeOf<number[]>();
   });
 });
 
@@ -185,17 +230,33 @@ describe("timeline", () => {
     >();
   });
 
+  it("EventSlide has from, to, start, end and kind", () => {
+    expectTypeOf<keyof EventSlide>().toEqualTypeOf<"fromFret" | "toFret" | "startTick" | "endTick" | "kind">();
+    expectTypeOf<EventSlide["kind"]>().toEqualTypeOf<"legato" | "shift" | "in" | "out">();
+    expectTypeOf<EventSlide["fromFret"]>().toEqualTypeOf<number>();
+    expectTypeOf<EventSlide["endTick"]>().toEqualTypeOf<number>();
+  });
+
   it("Timeline.ppq is the literal 960", () => {
     expectTypeOf<Timeline["ppq"]>().toEqualTypeOf<960>();
   });
 });
 
 describe("transport", () => {
-  it("TransportAction covers the seven actions", () => {
+  it("TransportAction covers the nine actions", () => {
     expectTypeOf<TransportAction["type"]>().toEqualTypeOf<
-      "play" | "pause" | "seek" | "step" | "setSpeed" | "setLoop" | "tick"
+      "play" | "pause" | "seek" | "step" | "setSpeed" | "setLoop" | "setMode" | "setCountIn" | "tick"
     >();
     expectTypeOf<Extract<TransportAction, { type: "tick" }>["audioTime"]>().toEqualTypeOf<number>();
+    expectTypeOf<Extract<TransportAction, { type: "setMode" }>["mode"]>().toEqualTypeOf<"metric" | "step">();
+    expectTypeOf<Extract<TransportAction, { type: "setCountIn" }>["countIn"]>().toEqualTypeOf<0 | 1 | 2>();
+  });
+
+  it("TransportPosition beat and bar are plain numbers, so count-in negatives fit (TR-4)", () => {
+    expectTypeOf<-4>().toExtend<TransportPosition["beat"]>();
+    expectTypeOf<-0.5>().toExtend<TransportPosition["beat"]>();
+    expectTypeOf<-1>().toExtend<TransportPosition["bar"]>();
+    expectTypeOf<TransportPosition["inCountIn"]>().toEqualTypeOf<boolean>();
   });
 });
 
@@ -221,6 +282,8 @@ describe("frame", () => {
       | "segment"
       | "title"
       | "context"
+      | "dimmed"
+      | "suppressed"
       | "visiting"
       | "active"
       | "upcoming"
@@ -228,6 +291,12 @@ describe("frame", () => {
       | "camera"
     >();
     expectTypeOf<FretboardFrame["camera"]>().toEqualTypeOf<{ loFret: number; hiFret: number }>();
+  });
+
+  it("dimmed and suppressed live on the frame, not on ContextMarker (FR-9, FR-10)", () => {
+    expectTypeOf<FretboardFrame["dimmed"]>().toEqualTypeOf<ContextMarker[]>();
+    expectTypeOf<FretboardFrame["suppressed"]>().toEqualTypeOf<Fretted[]>();
+    expectTypeOf<ContextMarker>().not.toHaveProperty("suppressed");
   });
 
   it("ActiveMarker.bend.amount and via are closed unions", () => {

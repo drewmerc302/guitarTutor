@@ -92,13 +92,30 @@ export interface PitchCurve {
 export type SlideKind = "legato" | "shift" | "in" | "out";
 
 /**
- * A slide on an event.
+ * A slide on an event. Ticks are relative to the event start. "min(25%, 120
+ * ms)" below means the shorter of 25% of the event's duration and 120 ms at
+ * the local tempo, in ticks.
+ *
+ * - `legato` and `shift` (on the origin event): travel from the event's fret
+ *   to the destination's fret over the last min(25%, 120 ms) of the origin's
+ *   duration; `endTick` is the duration.
+ * - `in`: a two-fret travel into the event's fret over the first
+ *   min(25%, 120 ms); `fromFret` is fret - 2 for a slide in from below or
+ *   fret + 2 for one from above, `toFret` is the event's fret, `startTick` is 0.
+ * - `out`: a two-fret travel away from the event's fret over the last
+ *   min(25%, 120 ms); `toFret` is fret - 2 for a slide out down (clamped at 0)
+ *   or fret + 2 for one up, `endTick` is the duration.
  * @public
  */
 export interface EventSlide {
+  /** Fret the travel starts from: the event's fret for legato, shift and out; two frets below or above it for in. */
+  fromFret: FretNumber;
+  /** Fret the travel ends at: the destination's fret for legato and shift, the event's fret for in, two frets away for out. */
   toFret: FretNumber;
   /** Ticks after the event start where the travel begins. */
   startTick: Tick;
+  /** Ticks after the event start where the travel ends (the event's duration for legato, shift and out). */
+  endTick: Tick;
   kind: SlideKind;
 }
 
@@ -253,13 +270,12 @@ export interface Timeline {
 }
 
 /**
- * Options for `compile`.
+ * Options for `compile`. The bars' swing or triplet feel is always applied
+ * when compiling (02 section 11); there is no switch for it.
  * @public
  */
 export interface CompileOptions {
-  /** Apply the bars' swing or triplet feel to ticks (default true). */
-  applyFeel?: boolean;
-  /** Confidence to carry into the timeline, usually from the import report (default all 1). */
+  /** Confidence to carry into the timeline, usually the compiled track's `ImportTrackSummary.confidence` (default all 1). */
   confidence?: Confidence;
 }
 
