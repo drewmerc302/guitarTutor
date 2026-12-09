@@ -113,3 +113,16 @@ describe("instrument", () => {
     );
   });
 });
+
+describe("TUNINGS immutability", () => {
+  test("mutating a bundled preset throws and later calls are unaffected", () => {
+    expect(() => (TUNINGS.standard.tuning as number[]).push(1)).toThrow();
+    expect(() => ((TUNINGS.standard.tuning as number[])[0] = 0)).toThrow();
+    expect(() => ((TUNINGS.standard as { name: string }).name = "x")).toThrow();
+    expect(() => ((TUNINGS as Record<string, unknown>).standard = null)).toThrow();
+    const inst = std();
+    expect(inst.tuning).toEqual([64, 59, 55, 50, 45, 40]);
+    inst.tuning[0] = 1;
+    expect(TUNINGS.standard.tuning[0]).toBe(64);
+  });
+});

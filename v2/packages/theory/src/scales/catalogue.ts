@@ -23,13 +23,23 @@ interface Extras {
   fits: ChordQualityId[];
 }
 
+/** Freezes a catalogue entry and its nested arrays/objects so shared data cannot be mutated. */
+function freezeDef(def: ScaleDef): ScaleDef {
+  Object.freeze(def.aliases);
+  Object.freeze(def.intervals);
+  if (def.characteristic !== undefined) Object.freeze(def.characteristic);
+  Object.freeze(def.fitsChords);
+  if (def.parent !== undefined) Object.freeze(def.parent);
+  return Object.freeze(def);
+}
+
 function mode(
   id: ScaleId,
   parent: ParentScaleId,
   degree: ScaleDegreeNumber,
   x: Extras,
 ): ScaleDef {
-  return {
+  return freezeDef({
     id,
     name: x.name,
     aliases: x.aliases ?? [],
@@ -38,11 +48,11 @@ function mode(
     ...(x.characteristic === undefined ? {} : { characteristic: x.characteristic }),
     mood: x.mood,
     fitsChords: x.fits,
-  };
+  });
 }
 
 function plain(id: ScaleId, intervals: number[], x: Extras): ScaleDef {
-  return {
+  return freezeDef({
     id,
     name: x.name,
     aliases: x.aliases ?? [],
@@ -50,7 +60,7 @@ function plain(id: ScaleId, intervals: number[], x: Extras): ScaleDef {
     ...(x.characteristic === undefined ? {} : { characteristic: x.characteristic }),
     mood: x.mood,
     fitsChords: x.fits,
-  };
+  });
 }
 
 /**
@@ -58,7 +68,7 @@ function plain(id: ScaleId, intervals: number[], x: Extras): ScaleDef {
  * reject a missing or extra id. Mode intervals are rotations of the parent
  * formulas, never typed in by hand.
  */
-export const SCALES = {
+export const SCALES = Object.freeze({
   // Major modes
   ionian: mode("ionian", "ionian", 1, {
     name: "Ionian",
@@ -331,4 +341,4 @@ export const SCALES = {
     mood: "swinging",
     fits: ["7", "9", "13"],
   }),
-} satisfies Record<ScaleId, ScaleDef>;
+} satisfies Record<ScaleId, ScaleDef>);

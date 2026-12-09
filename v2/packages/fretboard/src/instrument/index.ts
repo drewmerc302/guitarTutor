@@ -14,14 +14,14 @@ import type {
 } from "@gt/contracts";
 
 function preset(id: TuningId, name: string, tuning: MidiNote[]): TuningPreset {
-  return { id, name, tuning };
+  return Object.freeze({ id, name, tuning: Object.freeze(tuning) as MidiNote[] });
 }
 
 /**
  * Bundled tuning presets, MIDI numbers from string 1 (highest) to string N.
  * @public
  */
-export const TUNINGS: Readonly<Record<TuningId, TuningPreset>> = {
+export const TUNINGS: Readonly<Record<TuningId, TuningPreset>> = Object.freeze({
   standard: preset("standard", "Standard (EADGBE)", [64, 59, 55, 50, 45, 40]),
   "half-step-down": preset("half-step-down", "Half step down", [63, 58, 54, 49, 44, 39]),
   "whole-step-down": preset("whole-step-down", "Whole step down", [62, 57, 53, 48, 43, 38]),
@@ -37,7 +37,7 @@ export const TUNINGS: Readonly<Record<TuningId, TuningPreset>> = {
   "eight-string-standard": preset("eight-string-standard", "8-string standard", [64, 59, 55, 50, 45, 40, 35, 30]),
   "bass-four-standard": preset("bass-four-standard", "Bass 4-string standard", [43, 38, 33, 28]),
   "bass-five-standard": preset("bass-five-standard", "Bass 5-string standard", [43, 38, 33, 28, 23]),
-};
+});
 
 const MAX_FRETS = 24;
 const MAX_CAPO = 12;
