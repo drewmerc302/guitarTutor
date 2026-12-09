@@ -3,13 +3,14 @@ import type {
   BackingPlan,
   BassAudioEvent,
   CompingAudioEvent,
+  CompingStrum,
   DrumAudioEvent,
   Seconds,
   TempoMap,
   TimeRange,
 } from "@gt/contracts";
 import { ticksToSeconds } from "@gt/timeline";
-import { COMPING_SPREAD_SECONDS, DRUM_SECONDS, TEMPO_PPQ } from "./constants.js";
+import { CHUCK_MAX_SECONDS, COMPING_SPREAD_SECONDS, DRUM_SECONDS, TEMPO_PPQ } from "./constants.js";
 import { loopSpan, planLooped } from "./loop.js";
 import { clampSpeed, lowerBound } from "./time.js";
 
@@ -105,6 +106,14 @@ export function bassEvents(sources: AudioSources, range: TimeRange): BassAudioEv
   );
 }
 
+/** The longest a note of a strike sounds, given the strum's duration in playback seconds. */
+function strikeCap(strike: CompingStrum["strike"], strumLength: Seconds): Seconds {
+  if (strike === "chuck") return CHUCK_MAX_SECONDS;
+  if (strike === "palm") return strumLength / 4;
+  if (strike === "staccato") return strumLength / 2;
+  return Infinity;
+}
+
 /**
  * Comping events with start times in `[range.t0, range.t1)`, in time order,
  * from `sources.backing`: one event per pitch of each strum, in the strum's
@@ -121,6 +130,13 @@ export function bassEvents(sources: AudioSources, range: TimeRange): BassAudioEv
  * strike's strength, so nothing is scaled again here. An event belongs to the
  * window containing its own (staggered) start. The plan's `comping` must be
  * sorted by tick, as `backing` produces it.
+ *
+ * Articulation by `strike` (a note never sounds longer than the strum end):
+ * `full` and `light` are as above; `chuck` caps every note at
+ * {@link CHUCK_MAX_SECONDS} of playback time; `palm` caps it at a quarter of
+ * the strum's duration; `staccato` at half of it; `bass` plays only the
+ * lowest-pitched note (the generators' "bass string only"), at the strum's
+ * start with `strumIndex` 0; `none` emits nothing.
  * @public
  */
 export function compingEvents(sources: AudioSources, range: TimeRange): CompingAudioEvent[] {
@@ -139,13 +155,16 @@ export function compingEvents(sources: AudioSources, range: TimeRange): CompingA
       const out: CompingAudioEvent[] = [];
       for (const strum of slice(plan.comping, seconds, lo - slack, hi, (c, time) => ({ c, time }))) {
         const end = seconds(strum.c.tick + strum.c.duration);
-        strum.c.midi.forEach((midi, i) => {
+        const cap = strikeCap(strum.c.strike, end - strum.time);
+        const pitches =
+          strum.c.strike === "bass" ? [Math.min(...strum.c.midi)] : strum.c.strike === "none" ? [] : strum.c.midi;
+        pitches.forEach((midi, i) => {
           const time = strum.time + (i * COMPING_SPREAD_SECONDS) / speed;
           if (time < lo || time >= hi) return;
           out.push({
             voice: "comping",
             time,
-            duration: Math.max(0, end - time),
+            duration: Math.min(cap, Math.max(0, end - time)),
             velocity: clamp01(strum.c.velocity),
             midi,
             strumIndex: i,
