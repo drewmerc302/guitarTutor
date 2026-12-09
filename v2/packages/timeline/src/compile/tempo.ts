@@ -54,7 +54,10 @@ export function buildTempoMap(score: Score, bars: readonly UnrolledBar[]): Tempo
   const entry: number[] = [];
   let carried: number | undefined;
   for (const mb of score.masterBars) {
-    const changes = changesOf(mb);
+    // A change at or past the bar's end is never reached inside the bar, so it is neither played
+    // nor carried into the next bar's starting tempo.
+    const length = (mb.timeSig[0] * PPQ * 4) / mb.timeSig[1];
+    const changes = changesOf(mb).filter((c) => c.tick < length);
     let start = carried;
     for (const c of changes) if (c.tick === 0) start = c.bpm;
     const startBpm = start ?? changes[0]?.bpm ?? DEFAULT_BPM;
