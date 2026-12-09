@@ -47,6 +47,11 @@ export function roleOfPc(info: ChordInfo, p: number): ChordToneRole {
   return chordToneRole(info.symbol, mod12(p) as PitchClass) ?? "extension";
 }
 
+/** True when `quality` is an own key of the quality table (rejects `__proto__`, `constructor`, and unknown ids). */
+export function isKnownQuality(quality: string): boolean {
+  return typeof quality === "string" && Object.prototype.hasOwnProperty.call(CHORDS, quality);
+}
+
 export function chordInfo(symbol: ChordSymbol): ChordInfo {
   const def = CHORDS[symbol.quality];
   const rootPc = pc(symbol.root);

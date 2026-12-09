@@ -222,3 +222,81 @@ describe("voicings", () => {
     expect(d.roles).toEqual(["doubling", "doubling", "seventh", "third", "root", null]);
   });
 });
+
+describe("WP-16 gate fixes", () => {
+  const count = (v: Voicing): number => v.frets.filter((f) => f !== null).length;
+  const generated = (inst: Instrument, text: string, maxResults = 50): Voicing[] => {
+    const r = voicings(inst, chord(text), { maxResults });
+    if (!r.ok) throw new Error(r.reason);
+    return r.value.filter((v) => v.source === "generated");
+  };
+
+  test("J21 C, G, Em, Dm, G7 have no generated voicing under 4 sounded strings", () => {
+    for (const text of ["C", "G", "Em", "Dm", "G7"]) {
+      const g = generated(STD, text);
+      expect(g.length, text).toBeGreaterThan(0);
+      for (const v of g) expect(count(v), `${text} ${v.frets}`).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  test("J21 Csus4 and Cdim results have no 3-string voicing", () => {
+    for (const text of ["Csus4", "Cdim"]) {
+      for (const v of found(STD, text)) expect(count(v), text).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  test("J21 G/B top 6 has no 3-string voicing, in particular not x-x-24-24-0-x", () => {
+    const vs = found(STD, "G/B");
+    expect(vs.map((v) => v.frets)).not.toContainEqual(fromShape("x-x-24-24-0-x"));
+    for (const v of vs) expect(count(v)).toBeGreaterThanOrEqual(4);
+  });
+
+  test("J21 power chord D5 in DADGAD keeps its 2-3 string voicings (000xxx)", () => {
+    const vs = found(build("dadgad"), "D5");
+    expect(vs.map((v) => v.frets)).toContainEqual(fromShape("000xxx"));
+    const two = generated(STD, "A5").filter((v) => count(v) < 4);
+    expect(two.length).toBeGreaterThan(0);
+  });
+
+  test("J21 small instruments need the required-tone count; a 4-string bass floor is the required tones, C7alt stays typed too-many-tones", () => {
+    const bass = build("bass-four-standard");
+    const r = voicings(bass, chord("C7"), { maxResults: 50 });
+    expect(r.ok).toBe(true);
+    // C7 requires 3 tones on a bass (the fifth is droppable), so 3 sounded strings are fine.
+    if (r.ok) for (const v of r.value) expect(count(v)).toBeGreaterThanOrEqual(3);
+    expect(voicings(bass, chord("C7alt"))).toMatchObject({ ok: false, reason: "too-many-tones" });
+  });
+
+  test("generated voicings with a fret above 15 and an open string rank after all other generated ones", () => {
+    const flag = (v: Voicing): boolean => v.frets.some((f) => f !== null && f > 15) && v.frets.includes(0);
+    let sawDemoted = false;
+    for (const text of ["Am", "E", "G", "D", "A7", "Em7", "Dsus2"]) {
+      for (const inst of [STD, build("dadgad"), build("open-g")]) {
+        const g = generated(inst, text, 200);
+        const firstFlagged = g.findIndex(flag);
+        if (firstFlagged >= 0) {
+          sawDemoted = true;
+          for (const v of g.slice(firstFlagged)) expect(flag(v), `${text} ${v.frets}`).toBe(true);
+        }
+      }
+    }
+    expect(sawDemoted).toBe(true);
+  });
+
+  test("maxResults and maxCandidates that are NaN, infinite or negative fall back to defaults", () => {
+    const base = voicings(STD, chord("C13"));
+    expect(base.ok).toBe(true);
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -3]) {
+      expect(voicings(STD, chord("C13"), { maxResults: bad })).toEqual(base);
+      expect(voicings(STD, chord("C13"), { maxCandidates: bad })).toEqual(base);
+    }
+    expect(voicings(STD, chord("C13"), { maxResults: 2.9 })).toMatchObject({ ok: true });
+  });
+
+  test("a malformed quality returns a typed failure, not a TypeError", () => {
+    for (const quality of ["__proto__", "constructor", "toString", "nope"]) {
+      const symbol = { root: { letter: "C", accidental: 0 }, quality } as unknown as ChordSymbol;
+      expect(voicings(STD, symbol)).toMatchObject({ ok: false, reason: "no-candidates" });
+    }
+  });
+});
