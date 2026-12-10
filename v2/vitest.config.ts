@@ -21,7 +21,10 @@ const alias = Object.fromEntries(
 
 const project = (name: string, dir: string) => ({
   resolve: { alias },
-  test: { name, root: `${root}${dir}`, include: ["test/**/*.test.ts"] },
+  // 20 s, not Vitest's 5 s default: the fast-check property tests take 0.5-2 s
+  // on an idle machine but exceed 5 s when the host is loaded (ledger J46).
+  // The timeout guards against hangs; no budget assertion depends on it.
+  test: { name, root: `${root}${dir}`, include: ["test/**/*.test.ts"], testTimeout: 20_000 },
 });
 
 export default defineConfig({
