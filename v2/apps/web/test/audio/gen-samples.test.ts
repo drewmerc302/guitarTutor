@@ -54,6 +54,14 @@ describe("gen-samples", () => {
     }
   });
 
+  it("states that byte-identical regeneration assumes the repository's pinned Node and V8 (Math.* last-ulp behaviour)", () => {
+    const text = new TextDecoder().decode(files().find((f) => f.name === "LICENSES.md")!.bytes);
+    expect(text).toMatch(/pinned Node/i);
+    expect(text).toMatch(/V8/);
+    expect(text).toMatch(/Math\.\*/);
+    expect(text).toMatch(/last[- ](ulp|bit)/i);
+  });
+
   it("records the sounds as generated in-repo, MIT, with no third-party material", () => {
     const text = new TextDecoder().decode(files().find((f) => f.name === "LICENSES.md")!.bytes);
     expect(text).toMatch(/gen-samples\.ts/);

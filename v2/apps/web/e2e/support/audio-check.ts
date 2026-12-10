@@ -18,12 +18,33 @@
  */
 
 import { guitarEvents, planWindow } from "@gt/audioplan";
-import type { AudioEvent, BarSpan, FretEvent, FretEventId, GuitarAudioEvent, Key, Timeline } from "@gt/contracts";
+import type {
+  AudioEvent,
+  BarSpan,
+  BassAudioEvent,
+  ClickAudioEvent,
+  CompingAudioEvent,
+  DrumAudioEvent,
+  FretEvent,
+  FretEventId,
+  GuitarAudioEvent,
+  Key,
+  Timeline,
+} from "@gt/contracts";
 import { resolveMetronome } from "@gt/generators";
 import { frameAt } from "@gt/lens";
 import { secondsToTicks, ticksToSeconds } from "@gt/timeline";
 import { prepare, type Prepared } from "../../../cli/src/pipeline";
-import { STRUM_SPREAD_SECONDS, createSink, loadSampleSet, type SampleSet } from "../../src/audio";
+import {
+  MAX_LATE_SECONDS,
+  MAX_NOTE_SECONDS,
+  RELEASE_SECONDS,
+  STRUM_SPREAD_SECONDS,
+  createSink,
+  loadSampleSet,
+  type SampleSet,
+  type Sink,
+} from "../../src/audio";
 
 /** Render rate of every check. */
 const SR = 48000;
@@ -459,6 +480,11 @@ export async function bendReport(name: string, opts: { speed?: number; failLoadi
       }
       const detected = semitonesAbove(hz, e.midi);
       const err = Math.abs(detected - active.pitchOffset);
+      if (!Number.isFinite(err)) {
+        // A NaN error would slip past every `>` comparison: count it as a miss.
+        undetected++;
+        continue;
+      }
       sum += err;
       if (err > maxAbs) {
         maxAbs = err;
@@ -474,7 +500,7 @@ export async function bendReport(name: string, opts: { speed?: number; failLoadi
     frames,
     undetected,
     maxAbs,
-    meanAbs: frames > 0 ? sum / frames : Number.NaN,
+    meanAbs: frames - undetected > 0 ? sum / (frames - undetected) : Number.NaN,
     ...(worst === undefined ? {} : { worst }),
   };
 }
@@ -614,18 +640,598 @@ export async function deadReport(name: string): Promise<{ fixture: string; rows:
   return { fixture: name, rows };
 }
 
-/** Renders each palm-muted note of a fixture alone, and the same note with the mute removed, and compares their energy above 2 kHz. */
-export async function palmReport(name: string): Promise<{ fixture: string; rows: { eventId: string; muted: number; open: number; ratio: number }[] }> {
+/** Sum of squares of `x` from `fromSeconds` to its end. */
+function energyFrom(x: Float32Array, fromSeconds: number): number {
+  let s = 0;
+  for (let i = Math.round(fromSeconds * SR); i < x.length; i++) s += (x[i] as number) ** 2;
+  return s;
+}
+
+/** One palm-muted note of {@link palmReport}. */
+export interface PalmRow {
+  eventId: string;
+  /** Energy above 2 kHz, muted and unmuted, and their ratio. */
+  muted: number;
+  open: number;
+  ratio: number;
+  /** Total energy from 150 ms after the onset on, muted and unmuted. */
+  lateMuted: number;
+  lateOpen: number;
+}
+
+/** Renders each palm-muted note of a fixture alone, and the same note with the mute removed, and compares their energy above 2 kHz and their late energy (from 150 ms after the onset). */
+export async function palmReport(name: string): Promise<{ fixture: string; rows: PalmRow[] }> {
   const p = fixture(name);
   const planned = guitarEvents(p.timeline, { t0: -1, t1: horizon(p.timeline, 1) });
-  const rows: { eventId: string; muted: number; open: number; ratio: number }[] = [];
+  const rows: PalmRow[] = [];
   for (const e of planned) {
     if (e.voice !== "guitar" || e.mute !== "palm") continue;
     const open: GuitarAudioEvent = { ...e };
     delete open.mute;
-    const muted = energyAbove((await renderAlone(e)).pcm, SR, 2000);
-    const unmuted = energyAbove((await renderAlone(open)).pcm, SR, 2000);
-    rows.push({ eventId: e.eventId, muted, open: unmuted, ratio: muted / unmuted });
+    const mutedPcm = (await renderAlone(e)).pcm;
+    const openPcm = (await renderAlone(open)).pcm;
+    const muted = energyAbove(mutedPcm, SR, 2000);
+    const unmuted = energyAbove(openPcm, SR, 2000);
+    rows.push({
+      eventId: e.eventId,
+      muted,
+      open: unmuted,
+      ratio: muted / unmuted,
+      lateMuted: energyFrom(mutedPcm, LEAD + 0.15),
+      lateOpen: energyFrom(openPcm, LEAD + 0.15),
+    });
   }
   return { fixture: name, rows };
+}
+
+// ---------------------------------------------------------------------------
+// Sink behaviour on synthetic events (stop, cancel, gain, same-string cut,
+// voices, hostile input): rendered through an OfflineAudioContext like the
+// fixture checks, and measured on the rendered PCM.
+
+type AnyFn = (...args: unknown[]) => unknown;
+
+/** Nodes the sink created after the spy was installed, which of them were disconnected, and every `stop` time. */
+interface Spy {
+  nodes: AudioNode[];
+  disconnected: Set<AudioNode>;
+  stops: number[];
+}
+
+/** Records every node the context creates from now on (not the sink's master gain, which exists already). */
+function spyOn(ctx: BaseAudioContext): Spy {
+  const spy: Spy = { nodes: [], disconnected: new Set(), stops: [] };
+  const target = ctx as unknown as Record<string, AnyFn>;
+  for (const key of ["createGain", "createBufferSource", "createBiquadFilter", "createOscillator", "createConstantSource"]) {
+    const make = target[key] as AnyFn;
+    target[key] = (...args: unknown[]) => {
+      const node = make.apply(ctx, args) as AudioNode;
+      spy.nodes.push(node);
+      const patch = node as unknown as Record<string, AnyFn | undefined>;
+      const disconnect = patch.disconnect as AnyFn;
+      patch.disconnect = (...a: unknown[]) => {
+        spy.disconnected.add(node);
+        return disconnect.apply(node, a);
+      };
+      const stop = patch.stop;
+      if (stop !== undefined) {
+        patch.stop = (...a: unknown[]) => {
+          spy.stops.push(typeof a[0] === "number" ? a[0] : 0);
+          return stop.apply(node, a);
+        };
+      }
+      return node;
+    };
+  }
+  return spy;
+}
+
+interface Harness {
+  ctx: OfflineAudioContext;
+  sink: Sink;
+  spy: Spy;
+  /** Messages of every error thrown inside `attempt`. */
+  errors: string[];
+  /** Runs `f`, recording instead of propagating anything it throws. */
+  attempt: (f: () => void) => void;
+}
+
+interface Step {
+  /** Context time the step runs at (the render is suspended there; quantised to 128 frames). */
+  at: number;
+  run: (h: Harness) => void;
+}
+
+/** Renders `seconds` of a fresh sink (gain 1 unless `gain`): `build` runs before rendering, each step when the render reaches its time. */
+async function runSink(
+  seconds: number,
+  build: (h: Harness) => void,
+  opts: { steps?: Step[]; gain?: number } = {},
+): Promise<{ pcm: Float32Array; h: Harness }> {
+  const set = await sampleSet(false);
+  const ctx = new OfflineAudioContext({ numberOfChannels: 1, length: Math.ceil(seconds * SR), sampleRate: SR });
+  const sink = createSink(ctx, set, { gain: opts.gain ?? 1 });
+  const errors: string[] = [];
+  const h: Harness = {
+    ctx,
+    sink,
+    spy: spyOn(ctx),
+    errors,
+    attempt: (f) => {
+      try {
+        f();
+      } catch (err) {
+        errors.push(err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+      }
+    },
+  };
+  h.attempt(() => build(h));
+  for (const step of opts.steps ?? []) {
+    void ctx.suspend(step.at).then(() => {
+      h.attempt(() => step.run(h));
+      void ctx.resume();
+    });
+  }
+  const buffer = await ctx.startRendering();
+  return { pcm: buffer.getChannelData(0), h };
+}
+
+const frame = (seconds: number): number => Math.round(seconds * SR);
+
+function peakIn(x: Float32Array, from: number, to: number): number {
+  let m = 0;
+  for (let i = frame(from); i < Math.min(x.length, frame(to)); i++) m = Math.max(m, Math.abs(x[i] as number));
+  return m;
+}
+
+function rmsIn(x: Float32Array, from: number, to: number): number {
+  let s = 0;
+  let n = 0;
+  for (let i = frame(from); i < Math.min(x.length, frame(to)); i++, n++) s += (x[i] as number) ** 2;
+  return n === 0 ? 0 : Math.sqrt(s / n);
+}
+
+/** rms(x - y) over a window, relative to rms(y) there. */
+function relativeDiff(x: Float32Array, y: Float32Array, from: number, to: number): number {
+  let s = 0;
+  let n = 0;
+  for (let i = frame(from); i < Math.min(x.length, y.length, frame(to)); i++, n++) s += ((x[i] as number) - (y[i] as number)) ** 2;
+  const ref = rmsIn(y, from, to);
+  return n === 0 || ref === 0 ? Number.NaN : Math.sqrt(s / n) / ref;
+}
+
+const allFinite = (x: Float32Array): boolean => x.every((v) => Number.isFinite(v));
+
+const guitarNote = (o: Partial<GuitarAudioEvent> & { time: number }): GuitarAudioEvent => ({
+  voice: "guitar",
+  duration: 0.5,
+  velocity: 1,
+  midi: 52,
+  string: 3,
+  eventId: "0/1",
+  harmonic: false,
+  ...o,
+});
+
+/** Messages of the errors a harness collected (empty when nothing threw). */
+const errorsOf = (r: { h: Harness }): string[] => r.h.errors;
+
+/** stopAll: mid-note, at a future context time, before a note starts; and a note scheduled after stopAll still sounds. */
+export async function stopAllReport() {
+  const note = guitarNote({ time: 0.1, duration: 3 });
+  const mid = await runSink(1.2, (h) => h.sink.schedule([note], 0), { steps: [{ at: 0.4, run: (h) => h.sink.stopAll() }] });
+  const timed = await runSink(1.2, (h) => {
+    h.sink.schedule([note], 0);
+    h.sink.stopAll(0.5);
+  });
+  const early = guitarNote({ time: 0.6, duration: 0.15, string: 2 });
+  const after = guitarNote({ time: 0.85, duration: 0.3, string: 4 });
+  const before = await runSink(1.3, (h) => h.sink.schedule([early], 0), {
+    steps: [
+      {
+        at: 0.2,
+        run: (h) => {
+          h.sink.stopAll();
+          h.sink.schedule([after], 0);
+        },
+      },
+    ],
+  });
+  return {
+    midNote: { before: peakIn(mid.pcm, 0.15, 0.38), after: peakIn(mid.pcm, 0.45, 1.2) },
+    atFutureTime: { before: peakIn(timed.pcm, 0.15, 0.49), after: peakIn(timed.pcm, 0.52, 1.2) },
+    beforeStart: { cancelledNote: peakIn(before.pcm, 0.6, 0.84), noteScheduledAfterStopAll: peakIn(before.pcm, 0.86, 1.1) },
+    errors: [...errorsOf(mid), ...errorsOf(timed), ...errorsOf(before)],
+  };
+}
+
+/** cancelAfter: a note that started earlier keeps sounding exactly as if nothing else was scheduled; later notes are silent. */
+export async function cancelAfterReport() {
+  const e0 = guitarNote({ time: 0.1, duration: 0.9, string: 1 });
+  const e1 = guitarNote({ time: 0.5, duration: 0.1, string: 2, midi: 59 });
+  const e2 = guitarNote({ time: 1.3, duration: 0.2, string: 3 });
+  const cancelled = await runSink(1.7, (h) => h.sink.schedule([e0, e1, e2], 0), {
+    steps: [{ at: 0.3, run: (h) => h.sink.cancelAfter(0.4) }],
+  });
+  const alone = await runSink(1.7, (h) => h.sink.schedule([e0], 0));
+  const control = await runSink(1.7, (h) => h.sink.schedule([e0, e1, e2], 0));
+  return {
+    e0Peak: peakIn(cancelled.pcm, 0.7, 0.95),
+    /** The cancelled render against e0 alone: 0 when only e0 is left. */
+    diffFromE0Alone: relativeDiff(cancelled.pcm, alone.pcm, 0.1, 1.7),
+    /** The same schedule without the cancel: clearly different from e0 alone (the check can tell). */
+    controlDiffFromE0Alone: relativeDiff(control.pcm, alone.pcm, 0.1, 1.7),
+    lateWindowPeak: peakIn(cancelled.pcm, 1.3, 1.7),
+    errors: [...errorsOf(cancelled), ...errorsOf(alone), ...errorsOf(control)],
+  };
+}
+
+/** setGain: scales what plays after it (ratio of the rms with and without), clamps above 1, NaN is silence; the sink's initial gain is clamped too. */
+export async function gainReport() {
+  const note = guitarNote({ time: 0.1, duration: 3 });
+  const plain = await runSink(1, (h) => h.sink.schedule([note], 0));
+  const quarter = await runSink(1, (h) => {
+    h.sink.schedule([note], 0);
+    h.sink.setGain(0.25, 0.4);
+  });
+  const above = await runSink(1, (h) => {
+    h.sink.schedule([note], 0);
+    h.sink.setGain(5, 0.4);
+  });
+  const nan = await runSink(1, (h) => {
+    h.sink.schedule([note], 0);
+    h.sink.setGain(Number.NaN, 0.4);
+  });
+  const loud = await runSink(1, (h) => h.sink.schedule([note], 0), { gain: 5 });
+  return {
+    beforeRatio: rmsIn(quarter.pcm, 0.15, 0.35) / rmsIn(plain.pcm, 0.15, 0.35),
+    afterRatio: rmsIn(quarter.pcm, 0.6, 0.7) / rmsIn(plain.pcm, 0.6, 0.7),
+    aboveOneRatio: rmsIn(above.pcm, 0.6, 0.7) / rmsIn(plain.pcm, 0.6, 0.7),
+    nanAfter: peakIn(nan.pcm, 0.6, 1),
+    plainPeak: peakIn(plain.pcm, 0, 1),
+    initialGainFivePeak: peakIn(loud.pcm, 0, 1),
+    errors: [...errorsOf(plain), ...errorsOf(quarter), ...errorsOf(above), ...errorsOf(nan), ...errorsOf(loud)],
+  };
+}
+
+/** The same-string cut: the old note is gone after the new one starts (also at equal start times); other strings do not cut. */
+export async function sameStringReport() {
+  const first = guitarNote({ time: 0.1, duration: 1, midi: 52, string: 3 });
+  const second = guitarNote({ time: 0.5, duration: 0.3, midi: 59, string: 3 });
+  const cut = await runSink(1, (h) => h.sink.schedule([first, second], 0));
+  const secondAlone = await runSink(1, (h) => h.sink.schedule([second], 0));
+  const otherString = await runSink(1, (h) => h.sink.schedule([{ ...first, string: 4 }, second], 0));
+  const a = guitarNote({ time: 0.1, duration: 0.5, midi: 52, string: 3 });
+  const b = guitarNote({ time: 0.1, duration: 0.5, midi: 59, string: 3 });
+  const equal = await runSink(1, (h) => h.sink.schedule([a, b], 0));
+  const bAlone = await runSink(1, (h) => h.sink.schedule([b], 0));
+  const equalOtherString = await runSink(1, (h) => h.sink.schedule([{ ...a, string: 4 }, b], 0));
+  return {
+    /** rms(difference from the new note alone) / rms(new note alone), after the cut. */
+    laterStart: relativeDiff(cut.pcm, secondAlone.pcm, 0.52, 0.8),
+    laterStartControlOtherString: relativeDiff(otherString.pcm, secondAlone.pcm, 0.52, 0.8),
+    equalStart: relativeDiff(equal.pcm, bAlone.pcm, 0.1, 0.6),
+    equalStartControlOtherString: relativeDiff(equalOtherString.pcm, bAlone.pcm, 0.1, 0.6),
+    errors: [...errorsOf(cut), ...errorsOf(equal)],
+  };
+}
+
+/** Peak of a rendered one-shot in the 300 ms after `at` and the 40 ms before it. */
+const shot = (pcm: Float32Array, at: number): { before: number; after: number } => ({
+  before: peakIn(pcm, at - 0.04, at - 0.001),
+  after: peakIn(pcm, at, at + 0.3),
+});
+
+/** Drums, bass, comping and harmonic voices each produce sound, at the right pitch and level. */
+export async function voicesReport() {
+  const drum = (piece: DrumAudioEvent["piece"], time: number, velocity = 1): DrumAudioEvent => ({
+    voice: "drum",
+    piece,
+    time,
+    duration: 0.1,
+    velocity,
+  });
+  const drums = await runSink(2.6, (h) =>
+    h.sink.schedule([drum("kick", 0.1), drum("snare", 0.7), drum("hat", 1.3), drum("kick", 1.9, 0.5)], 0),
+  );
+  const bassEvent: BassAudioEvent = { voice: "bass", time: 0.1, duration: 0.6, velocity: 1, midi: 40 };
+  const bass = await runSink(1, (h) => h.sink.schedule([bassEvent], 0));
+  const guitar40 = await runSink(1, (h) => h.sink.schedule([guitarNote({ time: 0.1, duration: 0.6, midi: 40 })], 0));
+  const compEvent: CompingAudioEvent = { voice: "comping", time: 0.1, duration: 0.6, velocity: 1, midi: 60, strumIndex: 0 };
+  const comping = await runSink(1, (h) => h.sink.schedule([compEvent], 0));
+  const guitar60 = await runSink(1, (h) => h.sink.schedule([guitarNote({ time: 0.1, duration: 0.6, midi: 60 })], 0));
+  const harmonic = await runSink(1, (h) => h.sink.schedule([guitarNote({ time: 0.1, duration: 0.8, midi: 64, harmonic: true })], 0));
+  const pitchOf = (pcm: Float32Array, midi: number): number => {
+    const hz = pitchAt(pcm, SR, frame(0.4));
+    return hz === undefined ? Number.NaN : semitonesAbove(hz, midi);
+  };
+  const highShare = (pcm: Float32Array): number => energyAbove(pcm, SR, 1500) / energyAbove(pcm, SR, 0);
+  const kick = shot(drums.pcm, 0.1);
+  const kickSoft = shot(drums.pcm, 1.9);
+  return {
+    kick,
+    snare: shot(drums.pcm, 0.7),
+    hat: shot(drums.pcm, 1.3),
+    /** Peak of the velocity 0.5 kick over the velocity 1 kick. */
+    kickVelocityRatio: kickSoft.after / kick.after,
+    bass: { peak: peakIn(bass.pcm, 0.1, 0.7), pitchError: pitchOf(bass.pcm, 40), highShare: highShare(bass.pcm), guitarHighShare: highShare(guitar40.pcm) },
+    comping: {
+      peak: peakIn(comping.pcm, 0.1, 0.7),
+      pitchError: pitchOf(comping.pcm, 60),
+      /** Peak over the same note played by the guitar voice at the same velocity. */
+      levelVsGuitar: peakIn(comping.pcm, 0.1, 0.7) / peakIn(guitar60.pcm, 0.1, 0.7),
+    },
+    harmonic: { peak: peakIn(harmonic.pcm, 0.1, 0.9), pitchError: pitchOf(harmonic.pcm, 64) },
+    errors: [...errorsOf(drums), ...errorsOf(bass), ...errorsOf(comping), ...errorsOf(harmonic)],
+  };
+}
+
+/** One hostile event of {@link hostileReport}. */
+export interface HostileRow {
+  label: string;
+  /** What `schedule` threw, if anything. */
+  errors: string[];
+  /** Peak of the good event scheduled after the hostile one in the same batch (it must still sound). */
+  goodPeak: number;
+  /** Peak of the whole render, and whether every sample is finite. */
+  peak: number;
+  finite: boolean;
+  /** Nodes the hostile event alone created. */
+  nodes: number;
+  /** Whether the event is invalid (and so must be skipped without creating a node), against merely out of range (clamped). */
+  invalid: boolean;
+}
+
+/** Events with a bad value in one numeric field each (NaN, Infinity, out of range), scheduled before a good event in the same batch. */
+export async function hostileReport(): Promise<{ rows: HostileRow[]; batch: HostileRow }> {
+  const guitar = (): GuitarAudioEvent =>
+    guitarNote({
+      time: 0.1,
+      duration: 0.4,
+      pitchAutomation: {
+        points: [
+          { time: 0, semitones: 0 },
+          { time: 0.2, semitones: 1 },
+        ],
+        vibrato: { depth: 0.3, rate: 5.5, startTime: 0.1 },
+      },
+    });
+  const bass = (): BassAudioEvent => ({ voice: "bass", time: 0.1, duration: 0.4, velocity: 0.8, midi: 40 });
+  const comping = (): CompingAudioEvent => ({ voice: "comping", time: 0.1, duration: 0.4, velocity: 0.8, midi: 60, strumIndex: 0 });
+  const click = (): ClickAudioEvent => ({ voice: "click", time: 0.1, duration: 0.05, velocity: 0.8, level: "accent" });
+  const drum = (): DrumAudioEvent => ({ voice: "drum", time: 0.1, duration: 0.1, velocity: 0.8, piece: "snare" });
+
+  interface Case {
+    label: string;
+    event: AudioEvent;
+    invalid: boolean;
+  }
+  const cases: Case[] = [];
+  const bad = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  const guitarFields: [string, (e: GuitarAudioEvent, v: number) => void][] = [
+    ["time", (e, v) => void (e.time = v)],
+    ["duration", (e, v) => void (e.duration = v)],
+    ["velocity", (e, v) => void (e.velocity = v)],
+    ["midi", (e, v) => void (e.midi = v)],
+    ["point 0 time", (e, v) => void ((e.pitchAutomation as { points: { time: number }[] }).points[0]!.time = v)],
+    ["point 1 time", (e, v) => void ((e.pitchAutomation as { points: { time: number }[] }).points[1]!.time = v)],
+    ["point 0 semitones", (e, v) => void ((e.pitchAutomation as { points: { semitones: number }[] }).points[0]!.semitones = v)],
+    ["point 1 semitones", (e, v) => void ((e.pitchAutomation as { points: { semitones: number }[] }).points[1]!.semitones = v)],
+    ["vibrato depth", (e, v) => void (e.pitchAutomation!.vibrato!.depth = v)],
+    ["vibrato rate", (e, v) => void (e.pitchAutomation!.vibrato!.rate = v)],
+    ["vibrato startTime", (e, v) => void (e.pitchAutomation!.vibrato!.startTime = v)],
+  ];
+  for (const [field, set] of guitarFields) {
+    for (const v of bad) {
+      const event = guitar();
+      set(event, v);
+      cases.push({ label: `guitar ${field} ${v}`, event, invalid: true });
+    }
+  }
+  for (const [label, set, invalid] of [
+    ["velocity 5", (e: GuitarAudioEvent) => void (e.velocity = 5), false],
+    ["velocity -1", (e: GuitarAudioEvent) => void (e.velocity = -1), false],
+    ["midi 1e9", (e: GuitarAudioEvent) => void (e.midi = 1e9), true],
+    ["midi -5", (e: GuitarAudioEvent) => void (e.midi = -5), true],
+    ["midi 128", (e: GuitarAudioEvent) => void (e.midi = 128), true],
+  ] as const) {
+    const event = guitar();
+    set(event);
+    cases.push({ label: `guitar ${label}`, event, invalid });
+  }
+  const dead = guitar();
+  dead.mute = "dead";
+  dead.velocity = Number.NaN;
+  cases.push({ label: "guitar dead velocity NaN", event: dead, invalid: true });
+  const palm = guitar();
+  palm.mute = "palm";
+  palm.pitchAutomation!.points[1]!.semitones = Number.NaN;
+  cases.push({ label: "guitar palm point 1 semitones NaN", event: palm, invalid: true });
+
+  for (const v of bad) {
+    for (const [name, make] of [
+      ["bass", bass],
+      ["comping", comping],
+      ["click", click],
+      ["drum", drum],
+    ] as const) {
+      for (const field of ["time", "duration", "velocity"] as const) {
+        const event: AudioEvent = make();
+        event[field] = v;
+        cases.push({ label: `${name} ${field} ${v}`, event, invalid: true });
+      }
+    }
+    const b = bass();
+    b.midi = v;
+    cases.push({ label: `bass midi ${v}`, event: b, invalid: true });
+    const c = comping();
+    c.midi = v;
+    cases.push({ label: `comping midi ${v}`, event: c, invalid: true });
+  }
+  for (const [label, event] of [
+    ["bass midi 1e9", { ...bass(), midi: 1e9 }],
+    ["comping midi 1e9", { ...comping(), midi: 1e9 }],
+  ] as const) {
+    cases.push({ label, event, invalid: true });
+  }
+  for (const make of [bass, comping, click, drum]) {
+    const event = make();
+    event.velocity = 5;
+    cases.push({ label: `${event.voice} velocity 5`, event, invalid: false });
+  }
+
+  const good = guitarNote({ time: 0.5, duration: 0.3, string: 5, eventId: "1/1" });
+  const measure = async (label: string, events: AudioEvent[], invalid: boolean): Promise<HostileRow> => {
+    const r = await runSink(1, (h) => h.sink.schedule([...events, good], 0));
+    const alone = await runSink(0.3, (h) => h.sink.schedule(events, 0));
+    return {
+      label,
+      errors: [...r.h.errors, ...alone.h.errors],
+      goodPeak: peakIn(r.pcm, 0.52, 0.8),
+      peak: peakIn(r.pcm, 0, 1),
+      finite: allFinite(r.pcm),
+      nodes: alone.h.spy.nodes.length,
+      invalid,
+    };
+  };
+  const rows: HostileRow[] = [];
+  for (const c of cases) rows.push(await measure(c.label, [c.event], c.invalid));
+  const batch = await measure(
+    "every hostile event in one batch",
+    cases.map((c) => c.event),
+    false,
+  );
+  return { rows, batch };
+}
+
+/** Automation points given out of order sound like the sorted ones. */
+export async function unsortedPointsReport() {
+  const render = async (points: { time: number; semitones: number }[]) => {
+    const r = await runSink(0.8, (h) => h.sink.schedule([guitarNote({ time: 0.1, duration: 0.5, pitchAutomation: { points } })], 0));
+    return r.pcm;
+  };
+  const shuffled = await render([
+    { time: 0.4, semitones: 0 },
+    { time: 0.2, semitones: 1 },
+    { time: 0, semitones: 0 },
+  ]);
+  const sorted = await render([
+    { time: 0, semitones: 0 },
+    { time: 0.2, semitones: 1 },
+    { time: 0.4, semitones: 0 },
+  ]);
+  // A point before the start and the one at 0: the value at 0 is the later one in time, wherever it sits in the array.
+  const earlyShuffled = await render([
+    { time: 0, semitones: 0 },
+    { time: -0.1, semitones: 2 },
+    { time: 0.3, semitones: 1 },
+  ]);
+  const earlySorted = await render([
+    { time: -0.1, semitones: 2 },
+    { time: 0, semitones: 0 },
+    { time: 0.3, semitones: 1 },
+  ]);
+  return {
+    shuffledDiff: relativeDiff(shuffled, sorted, 0.1, 0.6),
+    earlyShuffledDiff: relativeDiff(earlyShuffled, earlySorted, 0.1, 0.6),
+    sortedPeak: peakIn(sorted, 0.1, 0.6),
+  };
+}
+
+/** Events that started long ago are skipped at schedule time; a slightly late one still plays. */
+export async function lateEventReport() {
+  const play = async (lateBy: number) => {
+    let now = 0;
+    const r = await runSink(1.2, () => undefined, {
+      steps: [
+        {
+          at: 0.5,
+          run: (h) => {
+            now = h.ctx.currentTime;
+            h.sink.schedule([guitarNote({ time: now - lateBy, duration: 0.5 })], 0);
+          },
+        },
+      ],
+    });
+    return { peak: peakIn(r.pcm, now, now + 0.3), errors: r.h.errors };
+  };
+  return {
+    maxLateSeconds: MAX_LATE_SECONDS,
+    late100ms: await play(0.1),
+    late10ms: await play(0.01),
+    upcoming: await play(-0.05),
+  };
+}
+
+/** A huge duration is clamped: no source is stopped later than MAX_NOTE_SECONDS plus the release after the note's start. */
+export async function durationClampReport() {
+  const r = await runSink(0.5, (h) =>
+    h.sink.schedule(
+      [
+        guitarNote({
+          time: 0.1,
+          duration: 1e6,
+          pitchAutomation: { points: [{ time: 0, semitones: 0 }], vibrato: { depth: 0.3, rate: 5.5, startTime: 0.05 } },
+        }),
+        { voice: "bass", time: 0.1, duration: 1e6, velocity: 1, midi: 40 },
+      ],
+      0,
+    ),
+  );
+  return {
+    start: 0.1,
+    maxNoteSeconds: MAX_NOTE_SECONDS,
+    releaseSeconds: RELEASE_SECONDS,
+    stops: r.h.spy.stops.length,
+    latestStop: Math.max(...r.h.spy.stops),
+    peak: peakIn(r.pcm, 0.1, 0.4),
+    errors: r.h.errors,
+  };
+}
+
+/** After a voice has ended, every node of it is disconnected (voices of every kind, and a voice cancelled before it started). */
+export async function disconnectReport() {
+  const events: AudioEvent[] = [
+    guitarNote({ time: 0.1, duration: 0.2, string: 1 }),
+    guitarNote({
+      time: 0.3,
+      duration: 0.3,
+      string: 2,
+      mute: "palm",
+      pitchAutomation: { points: [{ time: 0, semitones: 0 }, { time: 0.1, semitones: 1 }], vibrato: { depth: 0.3, rate: 5.5, startTime: 0.05 } },
+    }),
+    guitarNote({ time: 0.5, duration: 0.3, string: 3, harmonic: true }),
+    guitarNote({ time: 0.7, duration: 0.1, string: 4, mute: "dead" }),
+    { voice: "bass", time: 0.9, duration: 0.2, velocity: 1, midi: 40 },
+    { voice: "comping", time: 1.1, duration: 0.2, velocity: 1, midi: 60, strumIndex: 0 },
+    { voice: "click", time: 1.3, duration: 0.05, velocity: 1, level: "accent" },
+    { voice: "drum", time: 1.4, duration: 0.1, velocity: 1, piece: "kick" },
+    // Cut by the next note on its string.
+    guitarNote({ time: 1.5, duration: 0.5, string: 5 }),
+    guitarNote({ time: 1.6, duration: 0.2, string: 5, midi: 59 }),
+  ];
+  const played = await runSink(3, (h) => h.sink.schedule(events, 0));
+  const cancelled = await runSink(1.5, (h) => {
+    h.sink.schedule([guitarNote({ time: 0.5, duration: 0.3, string: 2 })], 0);
+    h.sink.stopAll();
+  });
+  // `ended` is dispatched on the main thread after the render.
+  await new Promise<void>((resolve) => setTimeout(resolve, 300));
+  const left = (r: { h: Harness }): number => r.h.spy.nodes.filter((n) => !r.h.spy.disconnected.has(n)).length;
+  return {
+    played: { nodes: played.h.spy.nodes.length, notDisconnected: left(played) },
+    cancelled: { nodes: cancelled.h.spy.nodes.length, notDisconnected: left(cancelled) },
+    errors: [...played.h.errors, ...cancelled.h.errors],
+  };
+}
+
+/** Level limits: velocity above 1 and a harmonic never go over unity, and the initial gain is clamped. */
+export async function levelReport() {
+  const peakOf = async (e: GuitarAudioEvent) => peakIn((await runSink(1, (h) => h.sink.schedule([e], 0))).pcm, 0, 1);
+  return {
+    unity: await peakOf(guitarNote({ time: 0.1, duration: 0.6 })),
+    velocity5: await peakOf(guitarNote({ time: 0.1, duration: 0.6, velocity: 5 })),
+    harmonic: await peakOf(guitarNote({ time: 0.1, duration: 0.6, harmonic: true })),
+    harmonicVelocity5: await peakOf(guitarNote({ time: 0.1, duration: 0.6, harmonic: true, velocity: 5 })),
+  };
 }
