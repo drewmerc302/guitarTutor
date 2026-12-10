@@ -6,6 +6,11 @@
     "declaration": true,
     "emitDeclarationOnly": true,
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "paths": {
+      "@gt/*": [
+        "../*/dist/index.d.ts"
+      ]
+    }
   }
 }
