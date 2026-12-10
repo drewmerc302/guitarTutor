@@ -68,12 +68,12 @@ const EXPECTED: ReadonlyArray<readonly [string, Expectation]> = [
   ["R6-MEM1", { accepted: true, playable: true }],
   ["R6-MEM2", { accepted: true, playable: false }],
   ["R6-MEM3", { accepted: true, playable: true }],
-  ["R6-GP7-BEATS", { accepted: true, playable: "slow" }],
+  ["R6-GP7-BEATS", { accepted: true, playable: true }],
   ["R6-GP7-LYRICS", { accepted: true, playable: true }],
   ["R4-MX64", { accepted: true, playable: true }],
   ["ATEX-CAP", { accepted: true, playable: true }],
   ["DENSE-MX", { accepted: true, playable: true }],
-  ["DENSE-GP3", { accepted: true, playable: "slow" }],
+  ["DENSE-GP3", { accepted: true, playable: true }],
 ];
 
 /**
