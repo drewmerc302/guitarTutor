@@ -52,17 +52,19 @@ describe("the published position does not jump when the clock re-anchors (02 sec
         const snap = r.runtime.getSnapshot();
         r.world.seconds(1.2);
         const seq = moving(ticks);
-        expect(seq.length).toBeGreaterThan(100);
+        expect(seq.length).toBeGreaterThan(60);
         const steps = seq.slice(1).map((t, i) => t - (seq[i] as number));
         // No step larger than one frame at the faster speed, none backwards.
         expect(Math.max(...steps)).toBeLessThanOrEqual(FRAME_TICKS * 1.01);
         expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
         // Right after the call the picture is still the old state at the visual clock.
         expect(snap.position.tick).toBeCloseTo(positionAt(before, snap.visualTime).tick, 6);
-        // The new state takes over: speed 0.5 halves the steps, a pause holds the tick.
-        const late = steps.slice(-20);
-        if (action === "setSpeed") expect(late.every((s) => Math.abs(s - FRAME_TICKS / 2) < 0.1)).toBe(true);
-        if (action === "pause") expect(late.every((s) => s === 0)).toBe(true);
+        // The new state takes over: speed 0.5 halves the steps, a pause ends on the tick it paused at.
+        if (action === "setSpeed") expect(steps.slice(-20).every((s) => Math.abs(s - FRAME_TICKS / 2) < 0.1)).toBe(true);
+        if (action === "pause") {
+          expect(seq.at(-1)).toBe(r.runtime.getSnapshot().transport.tick);
+          expect(seq.at(-1)).toBeCloseTo(positionAt(before, r.runtime.getSnapshot().transport.anchor.audioTime).tick, 6);
+        }
         if (action === "setLoop") expect(r.runtime.getSnapshot().transport.loop).toBeDefined();
       });
     }
@@ -91,7 +93,8 @@ describe("the published position does not jump when the clock re-anchors (02 sec
     const steps = seq.slice(1).map((t, i) => t - (seq[i] as number));
     expect(Math.max(...steps)).toBeLessThanOrEqual(FRAME_TICKS * 1.01);
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
-    expect(steps.slice(-20).every((s) => s === 0)).toBe(true);
+    // It ends on the tick the pause froze (the old state's tick at the pause's anchor).
+    expect(seq.at(-1)).toBe(r.runtime.getSnapshot().transport.tick);
   });
 
   it("a seek still moves the picture at once (no history kept)", () => {

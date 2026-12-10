@@ -63,7 +63,10 @@ describe("pause", () => {
     expect(sink.voices.every((v) => v.start < at)).toBe(true);
     expect(world.pending().intervals).toBe(0);
     const calls = sink.calls.length;
+    // The picture is 40 ms behind the audio clock: it reaches the pause a few frames later (no jump), then holds.
+    world.seconds(0.2);
     const tick = runtime.getSnapshot().position.tick;
+    expect(tick).toBe(runtime.getSnapshot().transport.tick);
     world.seconds(2);
     expect(sink.calls.length).toBe(calls);
     expect(runtime.getSnapshot().position.tick).toBe(tick);

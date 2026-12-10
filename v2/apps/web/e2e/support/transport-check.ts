@@ -72,6 +72,8 @@ interface Seen {
 async function recording() {
   const ctx = new AudioContext({ latencyHint: "interactive" });
   await ctx.resume();
+  // The first context of a browser can take a moment before its clock moves; a check must not start before.
+  for (let waited = 0; ctx.currentTime < 0.05 && waited < 3000; waited += 10) await sleep(10);
   const set = await loadSampleSet(ctx);
   const sink = createSink(ctx, set);
   const calls: Recorded[] = [];
@@ -519,7 +521,12 @@ export async function continuityReport(
 // i. the smoothed visual clock
 
 export interface SmoothnessReport {
+  /** Frames whose delta is in the statistics. */
   frames: number;
+  /** Frames the browser itself delivered irregularly (a rAF interval 25 % off the median), left out of the statistics. */
+  irregularFrames: number;
+  /** Median rAF interval, ms. */
+  frameMs: number;
   /** Mean and standard deviation of the tick advance between consecutive published frames, ticks. */
   meanTicks: number;
   stdTicks: number;
@@ -529,23 +536,46 @@ export interface SmoothnessReport {
   minTicks: number;
 }
 
-/** Per-frame tick deltas over `seconds` of steady play (after half a second of settling). */
+/**
+ * Per-frame tick deltas over `seconds` of steady play (after 1.5 s of
+ * settling). The rAF timestamp of every published frame is recorded (the
+ * runtime's callback is wrapped), and a frame whose interval to the previous one
+ * is more than 25 % off the median is left out: a frame the browser delivered
+ * late moves the position by the time it really took, which is correct, not
+ * judder of the clock.
+ */
 export async function smoothnessReport(name: string, seconds: number): Promise<SmoothnessReport> {
+  const original = window.requestAnimationFrame.bind(window);
+  let lastTs = 0;
+  window.requestAnimationFrame = (cb) =>
+    original((ts) => {
+      lastTs = ts;
+      cb(ts);
+    });
   const scene = await open(name);
   try {
+    const frames: { tick: number; ts: number }[] = [];
+    scene.runtime.subscribe(() => {
+      const snap = scene.runtime.getSnapshot();
+      if (snap.playing) frames.push({ tick: snap.position.tick, ts: lastTs });
+    });
     scene.runtime.play();
-    await sleep(500 + 1000);
-    const mark = scene.seen.length;
+    await sleep(1500);
+    const mark = frames.length;
     await sleep(seconds * 1000);
-    const ticks = scene.seen
-      .slice(mark)
-      .filter((s) => s.snap.playing)
-      .map((s) => s.snap.position.tick);
-    const deltas = ticks.slice(1).map((t, i) => t - (ticks[i] as number));
+    const recent = frames.slice(mark);
+    const intervals = recent.slice(1).map((f, i) => f.ts - (recent[i] as { ts: number }).ts);
+    const median = [...intervals].sort((a, b) => a - b)[intervals.length >> 1] as number;
+    const deltas: number[] = [];
+    intervals.forEach((dt, i) => {
+      if (Math.abs(dt - median) <= median * 0.25) deltas.push((recent[i + 1] as { tick: number }).tick - (recent[i] as { tick: number }).tick);
+    });
     const mean = deltas.reduce((a, b) => a + b, 0) / deltas.length;
     const std = Math.sqrt(deltas.reduce((a, b) => a + (b - mean) ** 2, 0) / deltas.length);
     return {
       frames: deltas.length,
+      irregularFrames: intervals.length - deltas.length,
+      frameMs: median,
       meanTicks: mean,
       stdTicks: std,
       relativeStd: std / mean,
@@ -553,6 +583,7 @@ export async function smoothnessReport(name: string, seconds: number): Promise<S
       minTicks: Math.min(...deltas),
     };
   } finally {
+    window.requestAnimationFrame = original;
     await scene.close();
   }
 }

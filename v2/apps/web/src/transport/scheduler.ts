@@ -16,15 +16,21 @@
  *
  * Windows are `[t0, t1)` and join end to start, so an event belongs to exactly
  * one window (AP-1) and none is dropped or doubled. A window never starts
- * before the current position of the clock: when a tick comes late (a busy
- * thread, a throttled tab) the events that fell inside the gap are skipped
- * instead of being handed over already past, which the sink would play late
- * or drop.
+ * earlier than {@link MAX_LATE_SECONDS} before the current position of the
+ * clock: when a tick comes late (a busy thread, a throttled tab) the events
+ * that fell inside the gap are skipped instead of being handed over long past,
+ * which the sink would drop; an event at most that late is still handed over,
+ * because the sink plays it.
+ *
+ * When the page becomes hidden the scheduler plans at once with the hidden
+ * lookahead (through `onVisibilityChange`), because the next timer tick of a
+ * hidden page can come a second later and the visible lookahead would have run
+ * out by then.
  */
 
 import { planWindow } from "@gt/audioplan";
 import type { AudioEvent, AudioSources, FretEventId } from "@gt/contracts";
-import type { ScheduleOptions } from "../audio";
+import { MAX_LATE_SECONDS, type ScheduleOptions } from "../audio";
 
 /** Milliseconds between scheduler ticks (02 section 7: a 25 ms tick). */
 export const SCHEDULER_TICK_MS = 25;
@@ -76,7 +82,10 @@ export interface SchedulePlan {
 
 /** A running look-ahead scheduler. */
 export interface Scheduler {
-  /** Replans: cuts what `cut` says (default `none`), then plans from `plan.from` or the clock, whichever is later. */
+  /**
+   * Replans: cuts what `cut` says (default `none`), then plans from `plan.from`
+   * or {@link MAX_LATE_SECONDS} before the clock, whichever is later.
+   */
   start(plan: SchedulePlan, cut?: Cut): void;
   /** Stops the timer and cuts what `cut` says (default `unstarted`). */
   stop(cut?: Cut): void;
@@ -95,6 +104,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   let cursor = 0;
   let handle: unknown;
   let disposed = false;
+  let unsubscribeVisibility: (() => void) | undefined;
 
   const lookahead = (): number => (deps.isHidden() ? HIDDEN_LOOKAHEAD_SECONDS : LOOKAHEAD_SECONDS);
 
@@ -108,7 +118,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const p = plan;
     if (p === undefined) return;
     const t = deps.now() - p.origin;
-    const t0 = Math.max(cursor, t);
+    const t0 = Math.max(cursor, t - MAX_LATE_SECONDS);
     const t1 = t + lookahead();
     if (!(t1 > t0)) return;
     const planned = planWindow(p.sources, t0, t1);
@@ -125,6 +135,13 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     if (handle !== undefined) deps.clearInterval(handle);
     handle = undefined;
     plan = undefined;
+    unsubscribeVisibility?.();
+    unsubscribeVisibility = undefined;
+  };
+
+  /** The page changed visibility: when it is hidden the timer is about to throttle, so plan the hidden lookahead now. */
+  const onVisibility = (): void => {
+    if (deps.isHidden()) planNext();
   };
 
   return {
@@ -133,6 +150,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       cut(how);
       plan = next;
       cursor = next.from;
+      unsubscribeVisibility ??= deps.onVisibilityChange?.(onVisibility);
       handle ??= deps.setInterval(() => {
         planNext();
         deps.onTick?.();
