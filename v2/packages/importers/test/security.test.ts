@@ -1292,7 +1292,8 @@ describe("WP-20 round 5 regressions", () => {
     await withoutPrescan("prescanMusicXml", (unchecked) => {
       const { value, ms } = elapsed(() => unchecked.importScore(bytesOf(wavyLines(9_000, 4_500)), { filename: "a.musicxml" }));
       expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("link-walk cap") });
-      expect(ms).toBeLessThan(1000);
+      // Guard-only path: about 0.15 s plain, 1.1 s under coverage instrumentation.
+      expect(ms).toBeLessThan(3000);
     });
   });
 
