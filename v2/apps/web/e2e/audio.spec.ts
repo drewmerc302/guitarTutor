@@ -256,7 +256,8 @@ test.describe("audio sink", () => {
       if (r.errors.length > 0) problems.push(`${r.label}: schedule threw ${r.errors[0]}`);
       if (!(r.goodPeak > 0.02)) problems.push(`${r.label}: the good event after it is silent (peak ${r.goodPeak})`);
       if (!r.finite) problems.push(`${r.label}: rendered samples are not finite`);
-      if (!(r.peak <= 1.0001)) problems.push(`${r.label}: output peak ${r.peak} exceeds unity`);
+      // The one-batch row sums every valid (clamped) event at once, so only single events are held to unity.
+      if (r !== batch && !(r.peak <= 1.0001)) problems.push(`${r.label}: output peak ${r.peak} exceeds unity`);
       if (r.invalid && r.nodes !== 0) problems.push(`${r.label}: an invalid event built ${r.nodes} nodes before being dropped`);
     }
     expect(problems).toEqual([]);

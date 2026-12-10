@@ -122,6 +122,35 @@ export function synthSampleSet(ctx: BaseAudioContext, reason?: string): SampleSe
   };
 }
 
+/**
+ * The last resort when even the synthesized buffers cannot be created on
+ * this context: no pluck samples, and placeholder buffers no source node
+ * accepts, so a sink built on it plays nothing (it skips each event that
+ * fails) instead of the loader rejecting.
+ */
+function emptySampleSet(reason: string): SampleSet {
+  const none = {
+    length: 0,
+    duration: 0,
+    numberOfChannels: 1,
+    sampleRate: SAMPLE_RATE,
+    getChannelData: () => new Float32Array(0),
+    copyFromChannel: () => undefined,
+    copyToChannel: () => undefined,
+  } as unknown as AudioBuffer;
+  return {
+    plucks: [],
+    clicks: { accent: none, normal: none },
+    drums: { kick: none, snare: none, hat: none },
+    dead: none,
+    source: "synth",
+    reason,
+  };
+}
+
+/** The highest MIDI note a pluck sample may claim. */
+const MIDI_MAX = 127;
+
 const KINDS: readonly SampleKind[] = ["pluck", "click-accent", "click-normal", "kick", "snare", "hat", "dead"];
 /** File names the loader accepts: plain names inside the samples folder, nothing that could leave it. */
 const FILE_NAME = /^[a-z0-9][a-z0-9-]*\.wav$/;
@@ -134,7 +163,9 @@ function checkManifest(value: unknown): SampleManifest {
     const e = s as Partial<SampleEntry> | null;
     if (e === null || typeof e !== "object" || typeof e.file !== "string" || !FILE_NAME.test(e.file)) throw new Error("bad manifest entry");
     if (!KINDS.includes(e.kind as SampleKind)) throw new Error(`bad sample kind in ${e.file}`);
-    if (e.kind === "pluck" && !(typeof e.midi === "number" && Number.isFinite(e.midi))) throw new Error(`pluck ${e.file} has no MIDI note`);
+    if (e.kind === "pluck" && !(typeof e.midi === "number" && e.midi >= 0 && e.midi <= MIDI_MAX)) {
+      throw new Error(`pluck ${e.file} has no MIDI note from 0 to ${MIDI_MAX}`);
+    }
   }
   return m as SampleManifest;
 }
@@ -142,9 +173,11 @@ function checkManifest(value: unknown): SampleManifest {
 /**
  * Loads public/samples into buffers for `ctx`: fetches manifest.json, then
  * every WAV it lists, and decodes them (16-bit PCM). Never rejects: on any
- * failure (network, HTTP status, malformed manifest or WAV, a kind missing)
- * it resolves to {@link synthSampleSet} with `reason` set, so the caller can
- * always play. While it is pending, start with `synthSampleSet(ctx)` and hand
+ * failure (network, HTTP status, malformed manifest or WAV, a pluck MIDI note
+ * outside 0 to 127, a kind missing) it resolves to {@link synthSampleSet}
+ * with `reason` set, so the caller can always play; if even that cannot be
+ * built on `ctx` it resolves to a set with no usable sounds (a sink on it is
+ * silent) and the reason says so. While it is pending, start with `synthSampleSet(ctx)` and hand
  * the result to `sink.setBuffers` when it resolves.
  */
 export async function loadSampleSet(ctx: BaseAudioContext, opts: LoadOptions = {}): Promise<SampleSet> {
@@ -181,6 +214,11 @@ export async function loadSampleSet(ctx: BaseAudioContext, opts: LoadOptions = {
       source: "samples",
     };
   } catch (err) {
-    return synthSampleSet(ctx, err instanceof Error ? err.message : String(err));
+    const reason = err instanceof Error ? err.message : String(err);
+    try {
+      return synthSampleSet(ctx, reason);
+    } catch (fallback) {
+      return emptySampleSet(`${reason}; the synthesized fallback failed too: ${fallback instanceof Error ? fallback.message : String(fallback)}`);
+    }
   }
 }
