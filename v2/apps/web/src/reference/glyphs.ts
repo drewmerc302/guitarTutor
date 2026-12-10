@@ -8,16 +8,32 @@ import type {
   TabRibbonVM,
 } from "@gt/contracts";
 
-/** Spoken description of a ribbon fret number, for example "string 3, fret 5". */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commit A stub
-export function fretDescription(_fret: RibbonFret): string {
-  throw new Error("not implemented");
+/**
+ * Spoken description of a ribbon fret number, for example "string 3, fret 5";
+ * a ghost note `(7)` reads "string 2, fret 7, ghost note", a dead note `x`
+ * "string 4, dead note".
+ */
+export function fretDescription(fret: RibbonFret): string {
+  const where = `string ${fret.string}`;
+  if (fret.text.toLowerCase() === "x") return `${where}, dead note`;
+  const ghost = /^\((.+)\)$/.exec(fret.text);
+  if (ghost !== null) return `${where}, fret ${ghost[1]}, ghost note`;
+  return `${where}, fret ${fret.text}`;
 }
 
-/** Spoken description of the loop span, for example "loop from bar 2 to bar 4". */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commit A stub
-export function loopDescription(_loop: NonNullable<TabRibbonVM["loop"]>, _bars: readonly RibbonBar[]): string {
-  throw new Error("not implemented");
+const EDGE = 1e-6;
+
+/**
+ * Spoken description of the loop span from the bars it covers (the view-model
+ * gives the loop as 0 to 1 positions, and each bar its span and label), for
+ * example "loop from bar 2 to bar 4"; just "loop" when no bar is known.
+ */
+export function loopDescription(loop: NonNullable<TabRibbonVM["loop"]>, bars: readonly RibbonBar[]): string {
+  const first = bars.find((b) => b.x1 > loop.x1 + EDGE);
+  let last: RibbonBar | undefined;
+  for (const b of bars) if (b.x0 < loop.x2 - EDGE) last = b;
+  if (first === undefined || last === undefined || last.index < first.index) return "loop";
+  return first === last ? `loop in bar ${first.label}` : `loop from bar ${first.label} to bar ${last.label}`;
 }
 
 /** Text drawn next to a ribbon glyph; empty for glyphs that are icon only. */

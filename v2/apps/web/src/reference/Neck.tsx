@@ -1,6 +1,19 @@
-import type { MarkerVM, NeckVM, Point, StringVM } from "@gt/contracts";
-import type { ReactElement } from "react";
-import { fmt, innerBox, markerRadius, neckPadding, pointsAttr, stringPath, toPx, type Box, type Size } from "./geometry";
+import type { MarkerColorKey, MarkerKind, MarkerShape, MarkerTier, MarkerVM, NeckVM, StringVM } from "@gt/contracts";
+import { memo, useMemo, useRef, type ReactElement } from "react";
+import {
+  fmt,
+  inZOrder,
+  innerBox,
+  labelFontSize,
+  markerRadius,
+  neckPadding,
+  pointsAttr,
+  stringPath,
+  toPx,
+  type Box,
+  type Size,
+} from "./geometry";
+import { linkArcShape, linkArcVisible, trackFirstSeen } from "./linkArc";
 import { markerStyle, type MarkerStyle } from "./markerStyle";
 import { colorFor, GREY, textColorOn } from "./palette";
 
@@ -15,9 +28,14 @@ export interface NeckProps {
   markers: readonly MarkerVM[];
   strings: readonly StringVM[];
   size: Size;
-  /** Accessible title of the whole drawing. */
+  /** Accessible name of the whole drawing (the svg is a group, so the marker names inside it are reachable). */
   title: string;
-  /** Wall-clock milliseconds for the 120 ms link arcs; without it the arcs are always drawn. */
+  /**
+   * Wall-clock milliseconds, supplied by the caller each frame, for the 120 ms
+   * link arcs (02 section 5.2): an arc is drawn while `nowMs` is less than 120
+   * ms after the first `nowMs` at which its marker appeared with a `link`.
+   * Left out (static rendering, the golden snapshots) the arcs are always drawn.
+   */
   nowMs?: number;
 }
 
@@ -30,33 +48,51 @@ function dashFor(outline: MarkerStyle["outline"]): { strokeDasharray?: string; s
   return {};
 }
 
+/**
+ * Primitive props only, so `memo` skips a marker whose view-model did not
+ * change even though the view-model objects themselves are new every frame.
+ */
 interface MarkerGlyphProps {
-  marker: MarkerVM;
-  at: Point;
+  markerKey: string;
+  kind: MarkerKind;
+  tier: MarkerTier | undefined;
+  shape: MarkerShape;
+  colorKey: MarkerColorKey;
+  label: string | null;
+  badge: string | undefined;
+  progress: number | undefined;
+  a11yLabel: string;
+  string: number;
+  fret: number;
+  x: number;
+  y: number;
   radius: number;
 }
 
-function MarkerGlyph({ marker: m, at, radius }: MarkerGlyphProps) {
-  const style = markerStyle(m.kind, m.tier, m.shape);
-  const color = style.grey ? GREY.fill : colorFor(m.colorKey);
-  const r = radius * style.scale;
+const MarkerGlyph = memo(function MarkerGlyph(p: MarkerGlyphProps) {
+  const style = markerStyle(p.kind, p.tier, p.shape);
+  const color = style.grey ? GREY.fill : colorFor(p.colorKey);
+  const r = p.radius * style.scale;
   const sw = BASE_STROKE * style.weight;
   const line = style.grey ? GREY.stroke : INK;
   // Hollow and translucent markers carry their colour in the outline.
   const ring = style.fill === "solid" ? line : color;
   const dash = dashFor(style.outline);
+  // A dimmed marker fades its fill only; the label text and outline stay at full contrast.
   const fillProps =
     style.fill === "solid"
-      ? { fill: color }
+      ? style.opacity < 1
+        ? { fill: color, fillOpacity: style.opacity }
+        : { fill: color }
       : style.fill === "faint"
-        ? { fill: color, fillOpacity: 0.35 }
+        ? { fill: color, fillOpacity: 0.35 * style.opacity }
         : { fill: "none" };
   const labelFill = style.fill === "solid" ? textColorOn(color) : INK;
 
   let body: ReactElement;
-  switch (m.shape) {
+  switch (p.shape) {
     case "dot":
-      body = <circle data-part="body" r={fmt(r)} fill={color} />;
+      body = <circle data-part="body" r={fmt(r)} {...fillProps} />;
       break;
     case "diamond": {
       const d = fmt(r * 1.2);
@@ -126,45 +162,43 @@ function MarkerGlyph({ marker: m, at, radius }: MarkerGlyphProps) {
       break;
   }
 
-  const fontSize = fmt(Math.max(8, radius * 0.95));
-  const showProgress = m.kind === "active" && m.progress !== undefined && m.progress < 1;
+  const fontSize = labelFontSize(p.radius, style.scale, p.label === null ? 1 : [...p.label].length);
+  const showProgress = p.kind === "active" && p.progress !== undefined && p.progress < 1;
   return (
     <g
       role="img"
-      aria-label={m.a11yLabel}
+      aria-label={p.a11yLabel}
       data-marker=""
-      data-key={m.key}
-      data-kind={m.kind}
-      data-tier={m.tier}
-      data-color-key={m.colorKey}
-      data-string={m.string}
-      data-fret={m.fret}
-      data-cx={at.x}
-      data-cy={at.y}
-      transform={`translate(${at.x} ${at.y})`}
-      opacity={style.opacity === 1 ? undefined : style.opacity}
+      data-key={p.markerKey}
+      data-kind={p.kind}
+      data-tier={p.tier}
+      data-color-key={p.colorKey}
+      data-string={p.string}
+      data-fret={p.fret}
+      data-cx={p.x}
+      data-cy={p.y}
+      transform={`translate(${p.x} ${p.y})`}
     >
-      <title>{m.a11yLabel}</title>
-      {m.kind === "active" && m.progress !== undefined ? (
+      {p.kind === "active" && p.progress !== undefined ? (
         <>
-          <circle data-part="progress-track" r={fmt(radius * 1.38)} fill="none" stroke={GREY.fill} strokeWidth={1} />
+          <circle data-part="progress-track" r={fmt(p.radius * 1.38)} fill="none" stroke={GREY.fill} strokeWidth={1} />
           {showProgress ? (
             // The thin arc empties as the note runs out: it covers what is left, from the top, clockwise.
             <circle
               data-part="progress"
-              r={fmt(radius * 1.38)}
+              r={fmt(p.radius * 1.38)}
               fill="none"
               stroke={INK}
               strokeWidth={2.5}
               pathLength={1}
-              strokeDasharray={`${fmt(1 - m.progress)} 2`}
+              strokeDasharray={`${fmt(1 - (p.progress ?? 0))} 2`}
               transform="rotate(-90)"
             />
           ) : null}
         </>
       ) : null}
       {body}
-      {m.label === null ? null : (
+      {p.label === null ? null : (
         <text
           data-part="label"
           textAnchor="middle"
@@ -175,45 +209,40 @@ function MarkerGlyph({ marker: m, at, radius }: MarkerGlyphProps) {
           fill={labelFill}
           {...(style.fill === "solid" ? {} : { stroke: "#ffffff", strokeWidth: 2.5, paintOrder: "stroke" })}
         >
-          {m.label}
+          {p.label}
         </text>
       )}
-      {m.badge === undefined ? null : (
-        <g data-part="badge" transform={`translate(${fmt(radius * 0.95)} ${fmt(-radius * 0.95)})`}>
+      {p.badge === undefined ? null : (
+        <g data-part="badge" transform={`translate(${fmt(p.radius * 0.95)} ${fmt(-p.radius * 0.95)})`}>
           <rect x={-8} y={-6} width={16} height={12} rx={3} fill={INK} />
           <text textAnchor="middle" dy="0.35em" fontFamily="sans-serif" fontSize={9} fill="#ffffff">
-            {m.badge}
+            {p.badge}
           </text>
         </g>
       )}
     </g>
   );
-}
+});
 
 function rectPx(rect: { x: number; y: number; w: number; h: number }, box: Box): Box {
   const a = toPx({ x: rect.x, y: rect.y }, box);
   return { x: a.x, y: a.y, w: fmt(rect.w * box.w), h: fmt(rect.h * box.h) };
 }
 
-export function Neck({ neck, markers, strings, size, title }: NeckProps) {
-  const box = innerBox(size, neckPadding(neck.orientation));
-  const radius = fmt(markerRadius(neck, box));
-  const horizontal = neck.orientation === "horizontal";
-  const ordered = [...markers].sort((a, b) => a.z - b.z);
-  const open = neck.openColumn === null ? null : rectPx(neck.openColumn, box);
+interface BoardProps {
+  neck: NeckVM;
+  box: Box;
+  radius: number;
+  width: number;
+  height: number;
+}
 
+/** Background, board, open column, fret wires, nut or capo and inlays: static while the neck and size are. */
+const Board = memo(function Board({ neck, box, radius, width, height }: BoardProps) {
+  const open = neck.openColumn === null ? null : rectPx(neck.openColumn, box);
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      role="img"
-      aria-label={title}
-      data-reference="neck"
-      width={size.width}
-      height={size.height}
-      viewBox={`0 0 ${size.width} ${size.height}`}
-    >
-      <title>{title}</title>
-      <rect width={size.width} height={size.height} fill="#ffffff" />
+    <>
+      <rect width={width} height={height} fill="#ffffff" />
       <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="#f7f1e3" stroke="#bdbdbd" strokeWidth={1} />
       {open === null ? null : (
         <rect data-part="open-column" x={open.x} y={open.y} width={open.w} height={open.h} fill="#e8dfc9" />
@@ -250,17 +279,15 @@ export function Neck({ neck, markers, strings, size, title }: NeckProps) {
           );
         }),
       )}
-      {strings.map((s) => (
-        <polyline
-          key={s.string}
-          data-string-line={s.string}
-          points={pointsAttr(stringPath(s.line, s.deflection, box))}
-          fill="none"
-          stroke="#616161"
-          strokeWidth={fmt(1 + ((s.string - 1) / Math.max(1, neck.strings)) * 1.8)}
-          strokeLinejoin="round"
-        />
-      ))}
+    </>
+  );
+});
+
+/** Fret numbers: static while the neck and size are. */
+const FretNumbers = memo(function FretNumbers({ neck, box }: { neck: NeckVM; box: Box }) {
+  const horizontal = neck.orientation === "horizontal";
+  return (
+    <>
       {neck.fretNumbers.map((n) => {
         const p = toPx(n.at, box);
         return (
@@ -279,9 +306,121 @@ export function Neck({ neck, markers, strings, size, title }: NeckProps) {
           </text>
         );
       })}
-      {ordered.map((m) => (
-        <MarkerGlyph key={m.key} marker={m} at={toPx(m.at, box)} radius={radius} />
+    </>
+  );
+});
+
+const LINK_STROKE = "#212121";
+
+/** A link arc (hammer-on, pull-off) or slide line, decorative: the marker's own name carries the technique. */
+function LinkArc({ marker, box }: { marker: MarkerVM & { link: NonNullable<MarkerVM["link"]> }; box: Box }) {
+  const from = toPx(marker.link.from, box);
+  const to = toPx(marker.at, box);
+  const shape = linkArcShape(from, to, marker.link.via);
+  const dashed = marker.link.via === "pull";
+  return (
+    <g data-kind="link-arc" data-via={marker.link.via} data-marker-key={marker.key} aria-hidden="true" pointerEvents="none">
+      <path d={shape.path} fill="none" stroke="#ffffff" strokeWidth={5} strokeLinecap="round" />
+      <path
+        d={shape.path}
+        fill="none"
+        stroke={LINK_STROKE}
+        strokeWidth={2}
+        strokeLinecap="round"
+        {...(dashed ? { strokeDasharray: "4 3" } : {})}
+      />
+      {shape.head === null ? null : <polygon points={shape.head} fill={LINK_STROKE} stroke="#ffffff" strokeWidth={1} />}
+      {shape.label === null ? null : (
+        <text
+          data-part="link-label"
+          x={shape.labelAt.x}
+          y={shape.labelAt.y}
+          dy="0.35em"
+          textAnchor="middle"
+          fontFamily="sans-serif"
+          fontSize={11}
+          fontWeight="bold"
+          fill={LINK_STROKE}
+          stroke="#ffffff"
+          strokeWidth={3}
+          paintOrder="stroke"
+        >
+          {shape.label}
+        </text>
+      )}
+    </g>
+  );
+}
+
+const hasLink = (m: MarkerVM): m is MarkerVM & { link: NonNullable<MarkerVM["link"]> } =>
+  m.kind === "active" && m.link !== undefined;
+
+export function Neck({ neck, markers, strings, size, title, nowMs }: NeckProps) {
+  // Per-neck values depend on the neck and the size only, not on the frame.
+  const box = useMemo(
+    () => innerBox({ width: size.width, height: size.height }, neckPadding(neck.orientation)),
+    [neck.orientation, size.width, size.height],
+  );
+  const radius = useMemo(() => fmt(markerRadius(neck, box)), [neck, box]);
+  const ordered = useMemo(() => inZOrder(markers), [markers]);
+
+  // First wall-clock time each linked marker was seen, for the 120 ms arc window.
+  const firstSeen = useRef(new Map<string, number>());
+  const linked = ordered.filter(hasLink);
+  trackFirstSeen(
+    firstSeen.current,
+    linked.map((m) => m.key),
+    nowMs,
+  );
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      role="group"
+      aria-label={title}
+      data-reference="neck"
+      width={size.width}
+      height={size.height}
+      viewBox={`0 0 ${size.width} ${size.height}`}
+    >
+      <Board neck={neck} box={box} radius={radius} width={size.width} height={size.height} />
+      {strings.map((s) => (
+        <polyline
+          key={s.string}
+          data-string-line={s.string}
+          points={pointsAttr(stringPath(s.line, s.deflection, box))}
+          fill="none"
+          stroke="#616161"
+          strokeWidth={fmt(1 + ((s.string - 1) / Math.max(1, neck.strings)) * 1.8)}
+          strokeLinejoin="round"
+        />
       ))}
+      <FretNumbers neck={neck} box={box} />
+      {ordered.map((m) => {
+        const at = toPx(m.at, box);
+        return (
+          <MarkerGlyph
+            key={m.key}
+            markerKey={m.key}
+            kind={m.kind}
+            tier={m.tier}
+            shape={m.shape}
+            colorKey={m.colorKey}
+            label={m.label}
+            badge={m.badge}
+            progress={m.progress}
+            a11yLabel={m.a11yLabel}
+            string={m.string}
+            fret={m.fret}
+            x={at.x}
+            y={at.y}
+            radius={radius}
+          />
+        );
+      })}
+      {linked.map((m) =>
+        linkArcVisible(firstSeen.current.get(m.key), nowMs) ? <LinkArc key={m.key} marker={m} box={box} /> : null,
+      )}
     </svg>
   );
 }

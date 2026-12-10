@@ -1,5 +1,6 @@
-import type { RibbonGlyph, TabRibbonVM } from "@gt/contracts";
-import { glyphDescription, glyphText } from "./glyphs";
+import type { RibbonBar, RibbonGlyph, TabRibbonVM } from "@gt/contracts";
+import { memo } from "react";
+import { fretDescription, glyphDescription, glyphText, loopDescription } from "./glyphs";
 import { fmt, innerBox, ribbonLineY, type Box, type Size } from "./geometry";
 
 /**
@@ -141,33 +142,53 @@ function GlyphShape({ glyph, box, lines }: GlyphProps) {
   }
 }
 
-export function TabRibbon({ ribbon, size, title = "Tab ribbon" }: TabRibbonProps) {
-  const box = innerBox(size, { left: 12, right: 12, top: TOP, bottom: 14 });
+interface RibbonLayerProps {
+  lines: number;
+  bars: readonly RibbonBar[];
+  glyphs: readonly RibbonGlyph[];
+  loopX1: number | null;
+  loopX2: number | null;
+  width: number;
+  height: number;
+}
+
+/**
+ * Stable key for each glyph: its kind, line and amount text and its ordinal
+ * among glyphs of that sort. Not its x, which changes as the window scrolls.
+ */
+function glyphKeys(glyphs: readonly RibbonGlyph[]): string[] {
+  const count = new Map<string, number>();
+  return glyphs.map((g) => {
+    const base = `${g.kind}:${g.string ?? 0}:${g.text ?? ""}`;
+    const n = count.get(base) ?? 0;
+    count.set(base, n + 1);
+    return `${base}:${n}`;
+  });
+}
+
+/**
+ * Everything but the playhead: lines, loop, bars, fret numbers and glyphs. It
+ * is redrawn only when the window changes, not on every playhead move.
+ */
+const RibbonLayer = memo(function RibbonLayer({ lines, bars, glyphs, loopX1, loopX2, width, height }: RibbonLayerProps) {
+  const box = innerBox({ width, height }, { left: 12, right: 12, top: TOP, bottom: 14 });
   const px = (x: number): number => fmt(box.x + x * box.w);
-  const lineYs = Array.from({ length: ribbon.lines }, (_, i) => ribbonLineY(i + 1, ribbon.lines, box));
+  const lineYs = Array.from({ length: lines }, (_, i) => ribbonLineY(i + 1, lines, box));
   const first = lineYs[0] ?? box.y;
   const last = lineYs[lineYs.length - 1] ?? box.y;
+  const keys = glyphKeys(glyphs);
 
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      role="img"
-      aria-label={title}
-      data-reference="tab-ribbon"
-      width={size.width}
-      height={size.height}
-      viewBox={`0 0 ${size.width} ${size.height}`}
-    >
-      <title>{title}</title>
-      <rect width={size.width} height={size.height} fill="#ffffff" />
-      {ribbon.loop === null ? null : (
+    <>
+      <rect width={width} height={height} fill="#ffffff" />
+      {loopX1 === null || loopX2 === null ? null : (
         <rect
           data-part="loop"
           role="img"
-          aria-label="loop"
-          x={px(ribbon.loop.x1)}
+          aria-label={loopDescription({ x1: loopX1, x2: loopX2 }, bars)}
+          x={px(loopX1)}
           y={fmt(first - 8)}
-          width={fmt((ribbon.loop.x2 - ribbon.loop.x1) * box.w)}
+          width={fmt((loopX2 - loopX1) * box.w)}
           height={fmt(last - first + 16)}
           fill="#bbdefb"
           fillOpacity={0.5}
@@ -176,9 +197,9 @@ export function TabRibbon({ ribbon, size, title = "Tab ribbon" }: TabRibbonProps
         />
       )}
       {lineYs.map((y, i) => (
-        <line key={i} data-part="line" x1={box.x} y1={y} x2={fmt(box.x + box.w)} y2={y} stroke="#9e9e9e" strokeWidth={1} />
+        <line key={i + 1} data-part="line" x1={box.x} y1={y} x2={fmt(box.x + box.w)} y2={y} stroke="#9e9e9e" strokeWidth={1} />
       ))}
-      {ribbon.bars.map((bar) => (
+      {bars.map((bar) => (
         <g key={bar.index} data-part="bar" data-index={bar.index}>
           <line x1={px(bar.x0)} y1={first} x2={px(bar.x0)} y2={last} stroke="#424242" strokeWidth={1.5} />
           <line x1={px(bar.x1)} y1={first} x2={px(bar.x1)} y2={last} stroke="#424242" strokeWidth={1.5} />
@@ -187,14 +208,14 @@ export function TabRibbon({ ribbon, size, title = "Tab ribbon" }: TabRibbonProps
           </text>
         </g>
       ))}
-      {ribbon.bars.flatMap((bar) =>
+      {bars.flatMap((bar) =>
         bar.columns.flatMap((column) =>
           column.frets.map((fret) => {
             const w = fmt(7 * fret.text.length + 5);
             const x = px(column.x);
-            const y = ribbonLineY(fret.string, ribbon.lines, box);
+            const y = ribbonLineY(fret.string, lines, box);
             return (
-              <g key={fret.eventId} data-part="fret" data-string={fret.string}>
+              <g key={fret.eventId} data-part="fret" data-string={fret.string} role="img" aria-label={fretDescription(fret)}>
                 <rect x={fmt(x - w / 2)} y={fmt(y - 7)} width={w} height={14} fill="#ffffff" />
                 <text x={x} y={y} dy="0.35em" textAnchor="middle" fontFamily="sans-serif" fontSize={12} fill={INK}>
                   {fret.text}
@@ -204,19 +225,44 @@ export function TabRibbon({ ribbon, size, title = "Tab ribbon" }: TabRibbonProps
           }),
         ),
       )}
-      {ribbon.glyphs.map((g, i) => (
-        <g key={i} role="img" aria-label={glyphDescription(g)} data-glyph-kind={g.kind}>
-          <title>{glyphDescription(g)}</title>
-          <GlyphShape glyph={g} box={box} lines={ribbon.lines} />
+      {glyphs.map((g, i) => (
+        <g key={keys[i]} role="img" aria-label={glyphDescription(g)} data-glyph-kind={g.kind}>
+          <GlyphShape glyph={g} box={box} lines={lines} />
         </g>
       ))}
-      <g data-part="playhead" role="img" aria-label="playhead">
-        <title>playhead</title>
-        <line x1={px(ribbon.playheadX)} y1={fmt(first - 10)} x2={px(ribbon.playheadX)} y2={fmt(last + 10)} stroke="#d32f2f" strokeWidth={2} />
-        <polygon
-          points={`${px(ribbon.playheadX) - 5},${fmt(first - 16)} ${px(ribbon.playheadX) + 5},${fmt(first - 16)} ${px(ribbon.playheadX)},${fmt(first - 9)}`}
-          fill="#d32f2f"
-        />
+    </>
+  );
+});
+
+export function TabRibbon({ ribbon, size, title = "Tab ribbon" }: TabRibbonProps) {
+  const box = innerBox(size, { left: 12, right: 12, top: TOP, bottom: 14 });
+  const x = fmt(box.x + ribbon.playheadX * box.w);
+  const first = ribbonLineY(1, ribbon.lines, box);
+  const last = ribbonLineY(ribbon.lines, ribbon.lines, box);
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      role="group"
+      aria-label={title}
+      data-reference="tab-ribbon"
+      width={size.width}
+      height={size.height}
+      viewBox={`0 0 ${size.width} ${size.height}`}
+    >
+      <RibbonLayer
+        lines={ribbon.lines}
+        bars={ribbon.bars}
+        glyphs={ribbon.glyphs}
+        loopX1={ribbon.loop === null ? null : ribbon.loop.x1}
+        loopX2={ribbon.loop === null ? null : ribbon.loop.x2}
+        width={size.width}
+        height={size.height}
+      />
+      {/* The playhead moves every frame and says nothing the bars do not: hidden from assistive technology. */}
+      <g data-part="playhead" aria-hidden="true">
+        <line x1={x} y1={fmt(first - 10)} x2={x} y2={fmt(last + 10)} stroke="#d32f2f" strokeWidth={2} />
+        <polygon points={`${x - 5},${fmt(first - 16)} ${x + 5},${fmt(first - 16)} ${x},${fmt(first - 9)}`} fill="#d32f2f" />
       </g>
     </svg>
   );

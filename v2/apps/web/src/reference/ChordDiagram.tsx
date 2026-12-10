@@ -16,8 +16,9 @@ export interface ChordDiagramProps {
 const INK = "#212121";
 const DEFAULT_SIZE: Size = { width: 130, height: 170 };
 
+  // The 44 px left pad leaves room for a base fret label as wide as "12fr".
 export function ChordDiagram({ vm, size = DEFAULT_SIZE }: ChordDiagramProps) {
-  const box = innerBox(size, { left: 36, right: 18, top: 46, bottom: 26 });
+  const box = innerBox(size, { left: 44, right: 18, top: 46, bottom: 26 });
   const strings = Math.max(1, vm.strings);
   const colGap = strings > 1 ? box.w / (strings - 1) : box.w;
   const rowGap = box.h / Math.max(1, vm.rows);
@@ -31,14 +32,13 @@ export function ChordDiagram({ vm, size = DEFAULT_SIZE }: ChordDiagramProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      role="img"
+      role="group"
       aria-label={label}
       data-reference="chord-diagram"
       width={size.width}
       height={size.height}
       viewBox={`0 0 ${size.width} ${size.height}`}
     >
-      <title>{label}</title>
       <rect width={size.width} height={size.height} fill="#ffffff" />
       <text
         data-part="name"
