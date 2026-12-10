@@ -413,6 +413,49 @@ test.describe("import harness", () => {
     await expect(page.getByTestId("import-report")).toBeVisible();
   });
 
+  test("r: a prepared piece that passes the reply check but cannot be played is a failed prepare, not a blank page", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await open(page);
+    await choose(page, fixtureFile("bend-full")); // warm the worker module
+    await expect(page.getByTestId("import-report")).toBeVisible();
+    await page.evaluate(() => {
+      const hook = (window as HookWindow).__gtHarness;
+      if (hook === undefined) throw new Error("no dev hook");
+      // The real worker, with its prepare reply corrupted below the depth the host checks.
+      hook.workerFactory = () => {
+        const real = new Worker("/src/harness/worker/importWorker.ts", { type: "module" });
+        const w: { onmessage: ((e: { data: unknown }) => void) | null; [k: string]: unknown } = {
+          onmessage: null,
+          onerror: null,
+          onmessageerror: null,
+          postMessage: (m: unknown, t?: Transferable[]) => real.postMessage(m, t ?? []),
+          terminate: () => real.terminate(),
+        };
+        real.onmessage = (e: MessageEvent) => {
+          const d = e.data as { type?: string; ok?: boolean; prepared?: { timeline: { events: unknown[] } } };
+          if (d.type === "prepare" && d.ok === true && d.prepared !== undefined) d.prepared.timeline.events = [null];
+          w.onmessage?.({ data: d });
+        };
+        return w;
+      };
+    });
+    await page.locator('input[type="file"]').setInputFiles(fixtureFile("blues-12bar-bm"));
+    await expect(page.getByTestId("import-failure")).toContainText("prepare-failed", { timeout: 10_000 });
+    await expect(page.getByRole("heading", { level: 2, name: "Import harness" })).toBeVisible(); // the page is not blank
+    await expect(page.locator('[data-reference="neck"]')).toHaveCount(0);
+    expect(await page.evaluate(() => 1 + 1)).toBe(2);
+
+    // The real worker works again afterwards, and the player comes back.
+    await page.evaluate(() => {
+      const hook = (window as HookWindow).__gtHarness;
+      if (hook !== undefined) delete hook.workerFactory;
+    });
+    await choose(page, fixtureFile("blues-12bar-bm"));
+    await expect(page.locator('[data-reference="neck"]')).toHaveCount(1, { timeout: 10_000 });
+    expect(errors).toEqual([]);
+  });
+
   test("j: Stop while playing leaves the transport paused at tick 0", async ({ page }) => {
     await openWith(page, "blues-12bar-bm");
     await page.getByRole("button", { name: "Play" }).click();
