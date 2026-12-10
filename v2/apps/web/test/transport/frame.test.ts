@@ -123,6 +123,93 @@ describe("the audio clock is smoothed between audio callbacks (M3)", () => {
     for (const f of frames) expect(Math.abs(f.snap.audioTime - (world.base + f.perf / 1000))).toBeLessThan(CLOCK_FORWARD_SLACK_SECONDS + 0.00067 + 1e-9);
   });
 
+  // N1: a currentTime that steps by more than the re-base threshold (512 frames at 48 kHz are 10.7 ms, 1024 are 21.3 ms)
+  // must not make the published time or tick go backward.
+  for (const quantum of [0.0107, 0.0213]) {
+    it(`a context clock stepping in ${quantum * 1000} ms quanta: the audio time and the tick never go backward over 3 s of play`, () => {
+      const world = new FakeWorld();
+      world.quantum = quantum;
+      const r = rig(BLUES, undefined, world);
+      const seen = watch(r);
+      r.runtime.play();
+      r.world.seconds(3);
+      const frames = seen.filter((s) => s.snap.playing);
+      expect(frames.length).toBeGreaterThan(150);
+      for (let i = 1; i < frames.length; i++) {
+        const a = frames[i - 1] as Seen;
+        const b = frames[i] as Seen;
+        expect(b.snap.audioTime).toBeGreaterThanOrEqual(a.snap.audioTime);
+        expect(b.snap.position.tick).toBeGreaterThanOrEqual(a.snap.position.tick);
+      }
+      expect(frames.at(-1)?.snap.position.tick).toBeGreaterThan(3000);
+    });
+  }
+
+  it("a context clock stepping in 10.7 ms quanta: the per-frame tick delta has a deviation under 1% of its mean once settled", () => {
+    const world = new FakeWorld();
+    world.quantum = 0.0107;
+    const r = rig(BLUES, undefined, world);
+    const seen = watch(r);
+    r.runtime.play();
+    r.world.seconds(1);
+    seen.length = 0;
+    r.world.seconds(3);
+    const ticks = frameTicks(seen);
+    expect(ticks.length).toBeGreaterThan(120);
+    const deltas = ticks.slice(1).map((t, i) => t - (ticks[i] as number));
+    const { mean, std } = stats(deltas);
+    expect(mean).toBeCloseTo(32, 0);
+    expect(std / mean).toBeLessThan(0.01);
+  });
+
+  it("with 21.3 ms quanta (1024 frame buffers) the tick never goes backward and a frame's delta stays within one frame plus one step", () => {
+    // The 1% bound does not hold here: a step above the re-base threshold re-bases the smoothed clock back once per step,
+    // and the clamp holds the picture until the clock catches up, so the delta swings from 0 to about 41 ticks around the
+    // mean of 32 (std/mean about 0.53, measured). It stays under one frame plus one step of the clock: (16.7 + 21.3) ms, about 73 ticks.
+    const world = new FakeWorld();
+    world.quantum = 0.0213;
+    const r = rig(BLUES, undefined, world);
+    const seen = watch(r);
+    r.runtime.play();
+    r.world.seconds(1);
+    seen.length = 0;
+    r.world.seconds(3);
+    const ticks = frameTicks(seen);
+    const deltas = ticks.slice(1).map((t, i) => t - (ticks[i] as number));
+    expect(deltas.length).toBeGreaterThan(120);
+    expect(Math.min(...deltas)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...deltas)).toBeLessThan(((1000 / 60 + 21.3) / 1000) * 1920);
+    expect(stats(deltas).mean).toBeCloseTo(32, 0);
+  });
+
+  it("an action's publishNow followed by a frame whose rAF timestamp is earlier than the action's sample does not go backward", () => {
+    const world = new FakeWorld();
+    const sink = new RecordingSink(world.now);
+    const deps = world.deps(sink);
+    // perfNow runs 5 ms ahead of the frame timestamps, as when the callback of a frame runs late.
+    const runtime = createRuntime({ ...deps, clock: { ...deps.clock, perfNow: () => world.perf + 5 } }, fixture(BLUES));
+    const seen = watch({ runtime, world });
+    runtime.play();
+    world.seconds(1);
+    // 14 ms after a frame: the action samples at +19 ms, the next frame's timestamp is +16.7 ms.
+    world.advance(world.frameMs - (world.perf % world.frameMs) + 14);
+    const frameBefore = seen.length;
+    runtime.setLatencyOffsetMs(0);
+    const action = runtime.getSnapshot();
+    expect(seen.length).toBe(frameBefore + 1);
+    world.advance(100);
+    const after = seen.slice(frameBefore + 1).filter((s) => s.snap.playing);
+    expect(after.length).toBeGreaterThan(3);
+    let prev = action.audioTime;
+    let prevTick = action.position.tick;
+    for (const { snap } of after) {
+      expect(snap.audioTime).toBeGreaterThanOrEqual(prev);
+      expect(snap.position.tick).toBeGreaterThanOrEqual(prevTick);
+      prev = snap.audioTime;
+      prevTick = snap.position.tick;
+    }
+  });
+
   it("re-bases when the context clock jumps by more than the threshold", () => {
     const r = rig(BLUES);
     const seen = watch(r);
