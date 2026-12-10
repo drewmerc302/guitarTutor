@@ -1,6 +1,5 @@
 import type {
   ActiveMarker,
-  BendDepiction,
   ChordSymbol,
   ContextMarker,
   DegreeLabel,
@@ -72,21 +71,27 @@ function bendSide(string: number): 1 | -1 {
   return string <= BEND_FLIP_AFTER_STRING ? 1 : -1;
 }
 
+/** The across deflection per semitone: the setting when it lies in (0, 1.5], else the 0.5 default (CR-P2-1). */
+function acrossPerSemitone(settings: MarkerSettings): number {
+  const v = settings.acrossPerSemitone;
+  return v !== undefined && Number.isFinite(v) && v > 0 && v <= BEND_ACROSS_MAX ? v : BEND_ACROSS_PER_SEMITONE;
+}
+
 /**
  * Displacement of an active marker. A bend moves it across the strings
- * (0.5 spacings per semitone, clamped at 1.5, limited by the neighbour cap) or
+ * (0.5 spacings per semitone unless `acrossPerSemitone` says otherwise, clamped at 1.5, limited by the neighbour cap) or
  * along the string (one fret space per semitone toward the bridge), by
  * `depiction`; vibrato adds a one-sided sideways wobble toward the bend side;
  * a slide moves it along the string.
  */
-function placeActive(l: Layout, a: ActiveMarker, depiction: BendDepiction): Placement {
+function placeActive(l: Layout, a: ActiveMarker, settings: MarkerSettings): Placement {
   let along = 0;
   let across = 0;
   const side = bendSide(a.string);
   const pitchOffset = Number.isFinite(a.pitchOffset) ? a.pitchOffset : 0;
   if (pitchOffset !== 0) {
-    if (depiction === "across") {
-      const magnitude = Math.min(Math.abs(pitchOffset) * BEND_ACROSS_PER_SEMITONE, BEND_ACROSS_MAX);
+    if (settings.depiction === "across") {
+      const magnitude = Math.min(Math.abs(pitchOffset) * acrossPerSemitone(settings), BEND_ACROSS_MAX);
       across += side * Math.sign(pitchOffset) * magnitude;
     } else {
       along += pitchOffset * BEND_ALONG_PER_SEMITONE;
@@ -242,7 +247,7 @@ export function markerVMs(
   }
 
   for (const a of frame.active) {
-    const placement = placeActive(l, a, settings.depiction);
+    const placement = placeActive(l, a, settings);
     const { role, found } = roleAt(a.string, a.fret);
     const finger = a.finger ?? found?.finger;
     const sounding = a.bend === undefined ? a.labels.degree : a.labels.sounding;
@@ -405,7 +410,7 @@ export function stringVMs(frame: FretboardFrame, neck: NeckVM, settings: MarkerS
   const l = layoutOf(neck);
   const pulled = new Map<number, Point>();
   for (const a of frame.active) {
-    const p = placeActive(l, a, settings.depiction);
+    const p = placeActive(l, a, settings);
     if (p.displacement.across !== 0) pulled.set(a.string, p.at);
   }
   return deepFreeze(
