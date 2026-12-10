@@ -131,8 +131,9 @@ export interface ImportReport {
  * terminate it after a wall-clock limit, both chosen with margin over those
  * figures, and must treat a worker that dies or is terminated as a normal
  * failed import (`too-complex` or `import-timeout`), not a crash. Raising
- * `maxBytes` above its default raises the only size bound on zip (GP7 and
- * later, `.mxl`) and GPX files.
+ * `maxBytes` above its default raises the only file-size bound on zip (GP7
+ * and later, `.mxl`) and GPX files; what they decompress stays bounded, and
+ * MusicXML text, compressed or not, is refused past 1,048,576 characters.
  * @public
  */
 export interface ImportOptions {

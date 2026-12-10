@@ -22,8 +22,14 @@ const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
  * - Size caps come before any parsing: `maxBytes` (default 20 MB) for every file, then a cap
  *   per detected format: alphaTex 64 KB, uncompressed MusicXML 1 MB, Guitar Pro 3 to 5
  *   2 MB. Past either is `file-too-large`. Zip containers (GP7 and later, `.mxl`) and GPX
- *   have no format cap: `maxBytes` is their only size bound, so raising it above the default
- *   takes those formats outside the measurements below.
+ *   have no format cap on the file: `maxBytes` is their only file-size bound, so raising it
+ *   above the default takes those formats outside the measurements below. What they
+ *   decompress is bounded separately (20 MiB per entry or container, 256 MiB in all), and
+ *   MusicXML text, compressed in `.mxl` or not, is refused as `too-complex` past
+ *   1,048,576 characters. alphaTex is also refused as `too-complex` when its size in
+ *   characters times (its count of `\track`, `\staff` and `\voice` tags + 1) exceeds
+ *   200,000, so a file with one such tag is limited to 100,000 characters and one with six
+ *   to about 28,500.
  * - Detection is exact and only the detected format's alphaTab importer runs (never
  *   alphaTab's try-every-importer loader): zips by their entry names, Guitar Pro 3 to 5 and
  *   GPX by their magic, MusicXML only when its root element is `score-partwise` or
