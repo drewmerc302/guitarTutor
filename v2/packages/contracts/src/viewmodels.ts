@@ -13,7 +13,7 @@ import type { ExerciseDirection, ExercisePattern, ExerciseRhythm, ClickLevel, St
 import type { HeatmapCell, IsoDate } from "./practice";
 import type { ScoreFormat, Seconds, Tick } from "./score";
 import type { DegreeLabel, ScaleId, Semitones } from "./theory";
-import type { FretEventId, StrumDirection } from "./timeline";
+import type { EventVia, FretEventId, StrumDirection } from "./timeline";
 import type { ClockMode, CountInBars } from "./transport";
 
 // ---------------------------------------------------------------------------
@@ -179,6 +179,14 @@ export interface MarkerVM {
   /** Higher draws on top: active over upcoming over visiting over context. */
   z: number;
   eventId?: FretEventId;
+  /**
+   * For an active marker whose `ActiveMarker.linkFrom` is set (via `hammer`,
+   * `pull` or `slide`): the resting position of the previous note on this
+   * string, so a renderer that reads only view-models can draw the 120 ms
+   * link arc of 02 section 5.2 from `from` to `at`. Absent otherwise. Added
+   * after the Gate E freeze (additive, CR-P2-2).
+   */
+  link?: { from: Point; via: Extract<EventVia, "hammer" | "pull" | "slide"> };
 }
 
 /**

@@ -108,6 +108,36 @@ describe("bend depiction", () => {
     expect(s3?.deflection).toEqual(marker.at);
   });
 
+  test("CR-P2-2 an active marker reached by hammer, pull or slide carries its link origin; others carry none", () => {
+    const cases: [string, number, "hammer" | "pull" | "slide"][] = [
+      ["hammer-pull", 720, "hammer"],
+      ["tap", 720, "pull"],
+      ["slide-legato", 720, "slide"],
+    ];
+    for (const [name, tick, via] of cases) {
+      const p = prepare(name);
+      const frame = frameOf(p, tick);
+      const neck = neckVM({ instrument: p.timeline.instrument, viewport: frame.camera, orientation: "horizontal", handedness: "right" });
+      const markers = markerVMs(frame, neck, across, { key: p.key, instrument: p.timeline.instrument });
+      const linked = frame.active.filter((a) => a.linkFrom !== undefined);
+      expect(linked.length, name).toBeGreaterThan(0);
+      for (const a of frame.active) {
+        const vm = markers.find((m) => m.kind === "active" && m.eventId === a.eventId);
+        expect(vm, `${name} ${a.eventId}`).toBeDefined();
+        if (a.linkFrom === undefined) {
+          expect(vm?.link).toBeUndefined();
+          continue;
+        }
+        expect(vm?.link?.via).toBe(via);
+        // The origin is where a context marker at that string and fret would rest.
+        const other = markerVMs({ ...frame, active: [{ ...a, eventId: "probe", fret: a.linkFrom.fret, string: a.linkFrom.string, pitchOffset: 0, bend: undefined, vibrato: undefined, slide: undefined, linkFrom: undefined }] }, neck, across, { key: p.key, instrument: p.timeline.instrument }).find((m) => m.eventId === "probe");
+        expect(vm?.link?.from).toEqual(other?.rest);
+      }
+    }
+    // A plain picked note has no link.
+    expect(build(held).find((m) => m.kind === "active")?.link).toBeUndefined();
+  });
+
   test("a non-finite pitchOffset is treated as 0 in both depictions", () => {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
       const frame = withActive(held, (a) => ({ ...a, pitchOffset: bad }));
