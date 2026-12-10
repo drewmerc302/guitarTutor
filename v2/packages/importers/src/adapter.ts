@@ -41,6 +41,8 @@ import {
   MAX_ALPHATEX_BYTES,
   MAX_BARS,
   MAX_BEATS,
+  MAX_BEND_POINTS,
+  MAX_BEND_POINTS_PER_OBJECT,
   MAX_GP3TO5_BYTES,
   MAX_MUSICXML_BYTES,
   MAX_MUSICXML_VOICES_PER_PART,
@@ -392,7 +394,31 @@ function checkGpxWalk(data: Uint8Array | null): ImportResult | null {
 // ---------------------------------------------------------------------------
 
 /** What the guard counts while alphaTab parses. */
-type GuardCount = "masterBars" | "tracks" | "staves" | "bars" | "voices" | "beats" | "notes" | "zipEntries";
+type GuardCount = "masterBars" | "tracks" | "staves" | "bars" | "voices" | "beats" | "notes" | "bendPoints" | "zipEntries";
+
+/**
+ * Most characters of percussion articulation keys alphaTab may build while it parses, as
+ * the guard's lookup counts them (see `indexedArticulationLookup`): 100 M, about 0.1 s of
+ * hashing. Every percussion note builds one key of at most 256 characters plus its number
+ * in Guitar Pro 6 to 8 (the GPIF pre-scan caps the names), so 200,000 notes at that length
+ * stay under it; real keys are under 30 characters.
+ */
+export const MAX_LOOKUP_CHARS = 100_000_000;
+
+/**
+ * Longest percussion articulation key (`${elementType}.${id}`) the guard's lookup accepts:
+ * 1,024 characters, four times the GPIF name cap. Besides bounding each key's cost, this keeps
+ * keys well under 16,383 characters, past which V8 stops hashing a string's content, so long
+ * keys of one length would all collide in the lookup's map.
+ */
+export const MAX_ARTICULATION_KEY_CHARS = 1_024;
+
+/**
+ * Most beat steps alphaTab's MusicXML link pass (ties, slurs, slides, wavy lines) may take
+ * while it parses, as the guard counts them (see `boundNoteLinks`): 20 M, the same as the
+ * note-finishing walk cap. A tie or slur takes one step; a wavy line one per beat it covers.
+ */
+export const MAX_LINK_WALK_STEPS = 20_000_000;
 
 /**
  * Most of each object alphaTab may add while it parses before the guard stops it: the caps,
@@ -408,6 +434,7 @@ const GUARD_LIMITS: Readonly<Record<GuardCount, number>> = {
   voices: MAX_BEATS,
   beats: MAX_BEATS,
   notes: MAX_NOTES,
+  bendPoints: MAX_BEND_POINTS,
   zipEntries: MAX_ZIP_ENTRIES,
 };
 
@@ -419,12 +446,17 @@ const GUARD_WHAT: Readonly<Record<GuardCount, string>> = {
   voices: "voices across bars",
   beats: "beats",
   notes: "notes",
+  bendPoints: "bend and whammy points",
   zipEntries: "zip entries",
 };
 
 /** State of one guarded parse. */
 interface Guard {
   counts: Record<GuardCount, number>;
+  /** Characters of percussion articulation keys built (see {@link MAX_LOOKUP_CHARS}). */
+  lookupChars: number;
+  /** Steps of the MusicXML link pass (see {@link MAX_LINK_WALK_STEPS}). */
+  linkSteps: number;
   /** Why the guard stopped the parse; once set, every guarded call throws again. */
   tripped: string | null;
   /** Count and bound the zip entries alphaTab reads (zip formats only). */
@@ -525,6 +557,94 @@ function wrapMethod(target: object, key: string, before: (arg: unknown, self: un
   };
 }
 
+/** Replaces `target[key]` (which must be a function) with `replacement`; returns the undo. */
+function replaceMethod(target: object, key: string, replacement: (...args: never[]) => unknown): () => void {
+  const holder = target as Record<string, unknown>;
+  const original = holder[key];
+  if (typeof original !== "function") throw new TypeError(`alphaTab has no ${key} to guard`);
+  holder[key] = replacement;
+  return () => {
+    holder[key] = original;
+  };
+}
+
+/** Charges one bend or whammy point about to join `points` (its owner's list); trips past the file or per-owner cap. */
+function chargePoint(guard: Guard, points: readonly unknown[] | null, owner: "beat" | "note"): void {
+  charge(guard, "bendPoints");
+  if ((points?.length ?? 0) >= MAX_BEND_POINTS_PER_OBJECT) {
+    trip(guard, `alphaTab added more than ${MAX_BEND_POINTS_PER_OBJECT} bend or whammy points to one ${owner} (the per-${owner} point cap)`);
+  }
+}
+
+/** Charges one percussion articulation key to the guard; trips on a key past {@link MAX_ARTICULATION_KEY_CHARS} or past the lookup budget. */
+function chargeKey(guard: Guard, key: string): void {
+  if (key.length > MAX_ARTICULATION_KEY_CHARS) {
+    trip(guard, `alphaTab built a percussion articulation key of more than ${MAX_ARTICULATION_KEY_CHARS} characters (the key cap)`);
+  }
+  spend(guard, "lookupChars", key.length);
+}
+
+/** Adds `amount` to one of the guard's work counts; past its cap the guard trips. */
+function spend(guard: Guard, what: "lookupChars" | "linkSteps", amount: number): void {
+  if (guard.tripped !== null) throw new GuardTripped(guard.tripped);
+  guard[what] += amount;
+  if (guard.lookupChars > MAX_LOOKUP_CHARS) {
+    trip(guard, `alphaTab's percussion articulation lookups would build more than ${MAX_LOOKUP_CHARS} characters of keys (the lookup cap)`);
+  }
+  if (guard.linkSteps > MAX_LINK_WALK_STEPS) {
+    trip(guard, `alphaTab's MusicXML link pass would take more than ${MAX_LINK_WALK_STEPS} steps (the link-walk cap)`);
+  }
+}
+
+/** What `indexedArticulationLookup` keeps per track: the list it indexed, how far, and each key's first index. */
+interface ArticulationIndex {
+  list: readonly { readonly uniqueId: string }[];
+  indexed: number;
+  keys: Map<string, number>;
+}
+
+/**
+ * An indexed replacement for alphaTab 1.9.0's `Track.getOrRegisterPercussionArticulation`,
+ * which every importer calls once per percussion note and which scans the track's whole
+ * `percussionArticulations` list, building and comparing `${elementType}.${id}` for each
+ * entry (per note: entries times key length; 3,000 articulations and 3,000 notes took 41 s).
+ * Same result: the index of the first entry whose `uniqueId` equals the articulation's,
+ * otherwise the articulation is appended and its new index returned. A map from key to first
+ * index is kept per track and per list (rebuilt if alphaTab replaces or shortens the list) and
+ * extended with entries alphaTab pushes itself between calls, so each entry's key is built
+ * once and each note costs one key. This relies on alphaTab never changing the `elementType`
+ * or `id` of an articulation already in a track's list during an import, which holds for
+ * 1.9.0 (its importers set both before pushing; the GPIF reader later changes only
+ * `staffLine`). Every key built is checked against {@link MAX_ARTICULATION_KEY_CHARS} and
+ * charged to {@link MAX_LOOKUP_CHARS}, so key length and total key work are bounded in every
+ * format, not only where the GPIF pre-scan caps names.
+ */
+function indexedArticulationLookup(guard: Guard): (this: { percussionArticulations: { readonly uniqueId: string }[] }, articulation: { readonly uniqueId: string }) => number {
+  const indexes = new WeakMap<object, ArticulationIndex>();
+  return function lookup(articulation) {
+    const list = this.percussionArticulations;
+    let index = indexes.get(this);
+    if (index === undefined || index.list !== list || index.indexed > list.length) {
+      index = { list, indexed: 0, keys: new Map() };
+      indexes.set(this, index);
+    }
+    for (; index.indexed < list.length; index.indexed++) {
+      const key = (list[index.indexed] as { readonly uniqueId: string }).uniqueId;
+      chargeKey(guard, key);
+      if (!index.keys.has(key)) index.keys.set(key, index.indexed);
+    }
+    const key = articulation.uniqueId;
+    chargeKey(guard, key);
+    const found = index.keys.get(key);
+    if (found !== undefined) return found;
+    const added = list.length;
+    list.push(articulation);
+    index.keys.set(key, added);
+    index.indexed = list.length;
+    return added;
+  };
+}
+
 /**
  * Runs `fn` (an alphaTab parse) under the guard, a grammar-independent bound on what any
  * input can make alphaTab build. For the duration of the call it wraps the methods through
@@ -538,7 +658,13 @@ function wrapMethod(target: object, key: string, before: (arg: unknown, self: un
  * alphaTab builds its XML tree. A bar or voice that already has a parent is refused too
  * (see `REUSED`), and so is a note past {@link MAX_NOTES_PER_BEAT} in one beat (alphaTab has
  * passes quadratic in a beat's notes; the GPIF pre-scan applies the same cap to a beat's note
- * list before the parse). Two more replacements bound numbers alphaTab trusts:
+ * list before the parse). `Beat.addWhammyBarPoint` and `Note.addBendPoint` are counted
+ * against {@link MAX_BEND_POINTS} and capped per beat or note at
+ * {@link MAX_BEND_POINTS_PER_OBJECT}: alphaTab's Guitar Pro 6 to 8 reader copies a beat or
+ * note definition, points included, once for every reference, and the copies go through
+ * these methods. `Track.getOrRegisterPercussionArticulation` is replaced by an indexed lookup
+ * of the same result (see `indexedArticulationLookup`). Two more replacements bound numbers
+ * alphaTab trusts:
  * - `ByteBuffer.fromBuffer` hands alphaTab an empty buffer. Inside a parse alphaTab 1.9.0
  *   calls it only to read a Guitar Pro 6 to 8 file's `BinaryStylesheet`, `PartConfiguration`
  *   and `LayoutConfiguration` entries, whose readers loop on counts taken from the entry with
@@ -556,10 +682,11 @@ function wrapMethod(target: object, key: string, before: (arg: unknown, self: un
  *
  * MusicXML voices that alphaTab splices into existing bars do not pass through
  * `Bar.addVoice`; `prescanMusicXml` bounds them before the parse, and `parse` adds a backstop
- * on the MusicXML importer itself (see `boundSplicedVoices`).
+ * on the MusicXML importer itself (see `boundSplicedVoices`), as well as the bound on its
+ * link pass (see `boundNoteLinks`).
  */
 function withGuard<T>(guard: Guard, fn: () => T): T {
-  const { Score, Track, Staff, Bar, Voice, Beat } = alphaTab.model;
+  const { Score, Track, Staff, Bar, Voice, Beat, Note } = alphaTab.model;
   const undo: (() => void)[] = [];
   try {
     undo.push(wrapMethod(Score.prototype, "addMasterBar", () => charge(guard, "masterBars")));
@@ -585,6 +712,10 @@ function withGuard<T>(guard: Guard, fn: () => T): T {
         if ((beat as AtBeat).notes.length >= MAX_NOTES_PER_BEAT) trip(guard, `alphaTab added more than ${MAX_NOTES_PER_BEAT} notes to one beat (the per-beat note cap)`);
       }),
     );
+    // Bend and whammy points, the copies alphaTab makes of a referenced beat or note included.
+    undo.push(wrapMethod(Beat.prototype, "addWhammyBarPoint", (_point, beat) => chargePoint(guard, (beat as AtBeat).whammyBarPoints, "beat")));
+    undo.push(wrapMethod(Note.prototype, "addBendPoint", (_point, note) => chargePoint(guard, (note as AtNote).bendPoints, "note")));
+    undo.push(replaceMethod(Track.prototype, "getOrRegisterPercussionArticulation", indexedArticulationLookup(guard)));
     // GPX: alphaTab sizes each file it keeps from the container with ByteBuffer.withCapacity,
     // and one container may list many files over the same sectors.
     undo.push(wrapMethod(alphaTab.io.ByteBuffer, "withCapacity", (capacity) => reserve(guard, typeof capacity === "number" ? capacity : 0)));
@@ -749,7 +880,9 @@ function walkBack(beats: readonly AtBeat[], i: number, start: number, note: AtNo
 
 function newGuard(format: ScoreFormat, bytes: Uint8Array, buffer: alphaTab.io.ByteBuffer): Guard {
   return {
-    counts: { masterBars: 0, tracks: 0, staves: 0, bars: 0, voices: 0, beats: 0, notes: 0, zipEntries: 0 },
+    counts: { masterBars: 0, tracks: 0, staves: 0, bars: 0, voices: 0, beats: 0, notes: 0, bendPoints: 0, zipEntries: 0 },
+    lookupChars: 0,
+    linkSteps: 0,
     tripped: null,
     zip: hasMagic(bytes, ZIP_MAGIC),
     bytes,
@@ -780,7 +913,7 @@ const IMPORTER_NAMES: Readonly<Record<Exclude<ScoreFormat, "alphatex" | "pdf">, 
  * `ScoreLoader.loadAlphaTex` (which runs only the alphaTex importer), every other format
  * through the one importer of `Environment.buildImporters()` with that format's name, never
  * `ScoreLoader.loadScoreFromBytes`, which tries every importer in turn on the same bytes.
- * Runs under `guard` (see `withGuard`); the MusicXML importer also gets `boundSplicedVoices`.
+ * Runs under `guard` (see `withGuard`); the MusicXML importer also gets `boundSplicedVoices` and `boundNoteLinks`.
  */
 function parse(buffer: alphaTab.io.ByteBuffer, format: ScoreFormat, text: string | null, guard: Guard): AtScore {
   const settings = parserSettings(format);
@@ -792,9 +925,89 @@ function parse(buffer: alphaTab.io.ByteBuffer, format: ScoreFormat, text: string
   const name = IMPORTER_NAMES[format];
   const importer = alphaTab.Environment.buildImporters().find((i) => i.name === name);
   if (importer === undefined) throw new TypeError(`alphaTab has no ${name} importer`);
-  if (format === "musicxml") boundSplicedVoices(importer, guard);
+  if (format === "musicxml") {
+    boundSplicedVoices(importer, guard);
+    boundNoteLinks(importer, guard);
+  }
   importer.init(buffer, settings);
   return importer.readScore();
+}
+
+/** Where `beat` is in `beats`: its own `index` when that is right (alphaTab keeps it so for beats it adds), otherwise a search. */
+function positionOf(beats: readonly AtBeat[], beat: AtBeat): number {
+  const at = beat.index;
+  return beats[at] === beat ? at : beats.indexOf(beat);
+}
+
+/**
+ * Bounds alphaTab 1.9.0's MusicXML link pass (`MusicXmlNoteLinks.apply`, run from the
+ * importer's `_applySpans` once all beats are known). For a wavy line it walks every beat
+ * from the line's start to its stop, and each step (`_nextBeat`) and each link check
+ * (`_isLinkable`) searched the bar's beats with `indexOf`, so overlapping lines over a large
+ * bar were cubic (a 893 KB file of 4,500 lines over a 9,000-note bar took 27 s). The importer
+ * instance's own `_applySpans` (built fresh for this parse) is wrapped; for the duration of
+ * the call the two static helpers of alphaTab's link class (reached through a part's
+ * `noteLinks`) are replaced by copies of alphaTab's own code that find a beat by its `index`
+ * (MusicXML adds beats only with `Voice.addBeat`, which sets it; any beat where it is wrong
+ * falls back to the search), and every step the walk takes is charged, with the notes of the
+ * beat it reaches, to {@link MAX_LINK_WALK_STEPS}. The helpers are restored when the call
+ * ends. Throws when alphaTab lacks any of these members, so an upgrade cannot drop the bound
+ * silently.
+ */
+function boundNoteLinks(importer: alphaTab.importer.ScoreImporter, guard: Guard): void {
+  const holder = importer as unknown as Record<string, unknown>;
+  const applySpans = holder["_applySpans"];
+  if (typeof applySpans !== "function") throw new TypeError("alphaTab's MusicXML importer has no _applySpans to guard");
+  const nextBeat = (beat: AtBeat, skipGrace: boolean): AtBeat | null => {
+    spend(guard, "linkSteps", 1);
+    const voice = beat.voice;
+    let bar = voice.bar;
+    let beats = voice.beats;
+    let index = positionOf(beats, beat) + 1;
+    for (;;) {
+      while (index < beats.length) {
+        const candidate = beats[index] as AtBeat;
+        if (!skipGrace || candidate.graceType === GraceType.None) {
+          spend(guard, "linkSteps", candidate.notes.length);
+          return candidate;
+        }
+        spend(guard, "linkSteps", 1);
+        index++;
+      }
+      const staff = bar.staff;
+      const following = staff.bars[bar.index + 1];
+      if (following === undefined || voice.index >= following.voices.length) return null;
+      spend(guard, "linkSteps", 1);
+      bar = following;
+      beats = (following.voices[voice.index] as alphaTab.model.Voice).beats;
+      index = 0;
+    }
+  };
+  const isLinkable = (origin: AtNote, destination: AtNote): boolean => {
+    const from = origin.beat;
+    const to = destination.beat;
+    let linkable: boolean;
+    if (from.voice.bar.index !== to.voice.bar.index) linkable = from.voice.bar.index < to.voice.bar.index;
+    else if (from.voice.index !== to.voice.index) linkable = from.voice.index < to.voice.index;
+    else linkable = positionOf(from.voice.beats, from) < positionOf(from.voice.beats, to);
+    if (!linkable) alphaTab.Logger.warning("MusicXML", "Ignoring link to a note before its origin");
+    return linkable;
+  };
+  holder["_applySpans"] = function guarded(this: unknown, ...args: unknown[]): unknown {
+    const parts = (this as { _indexToTrackInfo?: unknown })._indexToTrackInfo;
+    if (!(parts instanceof Map)) throw new TypeError("alphaTab's MusicXML importer has no _indexToTrackInfo to guard");
+    const first: unknown = parts.values().next().value;
+    const run = (): unknown => (applySpans as (...a: unknown[]) => unknown).apply(this, args);
+    if (first === undefined) return run();
+    const links = (first as { noteLinks?: { constructor: object } }).noteLinks?.constructor;
+    if (links === undefined) throw new TypeError("alphaTab's MusicXML parts have no noteLinks to guard");
+    const undo = [replaceMethod(links, "_nextBeat", nextBeat), replaceMethod(links, "_isLinkable", isLinkable)];
+    try {
+      return run();
+    } finally {
+      for (let k = undo.length - 1; k >= 0; k--) undo[k]?.();
+    }
+  };
 }
 
 /**

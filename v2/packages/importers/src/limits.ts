@@ -9,11 +9,15 @@
  * construct that repeats content; MusicXML and GPIF structure is read with a tokenizer that
  * follows alphaTab's own XML reader; a Guitar Pro 3 to 5 header is read field by field.
  * Besides counts, the XML pre-scans check the numbers alphaTab trusts to size an array, bound
- * a loop or index an array (string, staff-line and lyric-line counts), and cap the counts
- * that drive alphaTab's quadratic MusicXML passes (voices, spans, grace notes). They stop
- * the known amplifications cheaply. The adapter adds a guard that counts every model object
- * alphaTab adds while it parses and bounds its note-finishing walks (see `adapter.ts`), and
- * checks the finished model again. None of this is a sandbox: alphaTab's parse still
+ * a loop or index an array (string, staff-line and lyric-line counts), cap the counts that
+ * drive alphaTab's quadratic passes (voices, spans and wavy lines, grace notes, percussion
+ * articulations), and bound families of constructs by structure rather than one at a time:
+ * how many children of one name an element may hold, how long a name alphaTab uses as a
+ * lookup key may be, and how many whammy elements a Guitar Pro 6 to 8 beat (copied once per
+ * reference) may hold. The adapter adds a guard that counts every model object alphaTab adds
+ * while it parses (bend and whammy points included), replaces alphaTab's per-note
+ * articulation scan with an indexed lookup, bounds its MusicXML link pass and note-finishing
+ * walks (see `adapter.ts`), and checks the finished model again. None of this is a sandbox: alphaTab's parse still
  * allocates in proportion to the input, and memory exhaustion cannot be caught, so a host
  * importing untrusted files runs `importScore` in a worker with a heap limit and a
  * wall-clock kill (see `importScore`).
@@ -84,13 +88,63 @@ export const MAX_STRINGS = 16;
 export const MAX_NOTES_PER_BEAT = 64;
 
 /**
- * Most percussion articulations one GPIF track's instrument set may list: 256. For every
- * percussion note alphaTab looks its articulation up by scanning the track's list (building a
- * string per entry), so notes times listed articulations is the cost (40,000 articulations and
- * 100,000 notes took 64 s). alphaTab's own table of Guitar Pro 7 drum articulations, which its
- * exporter writes for a drum track, has 95 entries.
+ * Most percussion articulations one GPIF track may list, under `Articulations` or under an
+ * element's `Name` (alphaTab reads both): 256. For every percussion note alphaTab looks its
+ * articulation up by scanning the track's list (building a string per entry), so notes times
+ * listed articulations was the cost (40,000 articulations and 100,000 notes took 64 s); the
+ * guard now replaces that scan with an indexed lookup, and this cap bounds the list itself.
+ * alphaTab's own table of Guitar Pro 7 drum articulations, which its exporter writes for a
+ * drum track, has 95 entries.
  */
 export const MAX_GPIF_TRACK_ARTICULATIONS = 256;
+
+/**
+ * Longest identifier alphaTab uses as a lookup key or concatenates into one, in characters:
+ * 256. GPIF percussion element and articulation names (alphaTab builds
+ * `${element}.${articulation}` for every articulation and `${element}.${id}` for every
+ * percussion lookup), MusicXML `id` attributes (parts, instruments) and `number` attributes
+ * (links and spans, compared per open link). Real names and ids are under 40 characters.
+ */
+export const MAX_IDENTIFIER_CHARS = 256;
+
+/**
+ * Most `<Whammy>` children one GPIF beat may hold: 8. alphaTab adds four whammy points per
+ * `<Whammy>` and copies a beat's points once for every reference to the beat, so the points
+ * of one definition multiply by its references. A Guitar Pro 6 beat holds one.
+ */
+export const MAX_GPIF_WHAMMY_PER_BEAT = 8;
+
+/**
+ * Most children of one name an XML element may hold when it is not one of the list
+ * containers named in the pre-scans: 1,024. A file-sized list under one element is what
+ * alphaTab scans or copies per note or per reference; the real list containers (bars, beats,
+ * notes, rhythms, automations, measures and so on) have their own caps tied to the structural
+ * caps, and every other list in a real file is bounded by a small musical fact (strings,
+ * articulations of a drum kit, properties of a note, instruments of a part).
+ */
+export const MAX_SAME_CHILDREN = 1_024;
+
+/**
+ * Most notes (and rests) one MusicXML measure of one part may hold: 8,192, the per-beat note
+ * cap ({@link MAX_NOTES_PER_BEAT}) times 128 beats (a 4/4 bar of 128th notes). alphaTab has
+ * per-bar passes linear in a bar's beats for each link or span it resolves, so a file-sized
+ * measure multiplies them; a dense real measure holds a few hundred.
+ */
+export const MAX_MUSICXML_MEASURE_NOTES = 8_192;
+
+/**
+ * Most bend and whammy points alphaTab may add while it parses, across the file: 2,000,000
+ * (10 per note at the note cap). alphaTab copies a Guitar Pro 6 to 8 beat or note definition,
+ * points included, once for every reference to it, so this is counted as alphaTab adds them,
+ * copies included.
+ */
+export const MAX_BEND_POINTS = 2_000_000;
+
+/**
+ * Most bend points on one note, or whammy points on one beat: 256, above alphaTab's own
+ * Guitar Pro 3 to 5 limit of 240. Real bends have at most a dozen.
+ */
+export const MAX_BEND_POINTS_PER_OBJECT = 256;
 
 /** Most distinct `<voice>` values in one MusicXML part (alphaTab's voice packing is quadratic in them). */
 export const MAX_MUSICXML_VOICES_PER_PART = 64;
@@ -102,7 +156,7 @@ export const MAX_MUSICXML_VOICES_PER_PART = 64;
  */
 export const MAX_LYRIC_LINES = 16;
 
-/** Most span starts (wedge, octave shift, pedal, bracket, dashes, measure style) in a MusicXML file. */
+/** Most span starts (wedge, octave shift, pedal, bracket, dashes, measure style, wavy line) in a MusicXML file. */
 export const MAX_MUSICXML_SPAN_STARTS = 2_000;
 
 /**
@@ -625,6 +679,37 @@ function xmlInt(text: string | undefined): number | null {
 
 const REFERENCE_IN_NUMBER = "holds markup or references where alphaTab reads a number";
 
+/**
+ * A counter of the children of each open element by name, for {@link XmlVisitor.start}:
+ * returns a failure message once an element holds more children of one name than `caps`
+ * allows for that parent and child (keyed `parent/child`), or {@link MAX_SAME_CHILDREN} when
+ * the pair is not listed; `null` otherwise. Element names come from the file, so a message
+ * names them only for a listed pair. Linear in the elements (one map per open depth, cleared
+ * when a new element opens at that depth).
+ */
+function childCounter(caps: ReadonlyMap<string, number>, document: string): (name: string, depth: number, parent: string | undefined) => string | null {
+  const perDepth: Map<string, number>[] = [];
+  return (name, depth, parent) => {
+    // The element starting here begins a fresh count of its own children.
+    perDepth[depth + 1]?.clear();
+    if (parent === undefined) return null;
+    let counts = perDepth[depth];
+    if (counts === undefined) {
+      counts = new Map();
+      perDepth[depth] = counts;
+    }
+    const count = (counts.get(name) ?? 0) + 1;
+    counts.set(name, count);
+    const key = `${parent}/${name}`;
+    const listed = caps.get(key);
+    const cap = listed ?? MAX_SAME_CHILDREN;
+    if (count <= cap) return null;
+    return listed === undefined
+      ? `a ${document} element holds more than ${MAX_SAME_CHILDREN} children of one name, the list cap`
+      : `a ${document} <${parent}> holds more than ${cap} <${name}> children, the list cap`;
+  };
+}
+
 // ---------------------------------------------------------------------------
 // MusicXML
 // ---------------------------------------------------------------------------
@@ -651,11 +736,20 @@ const REFERENCE_IN_NUMBER = "holds markup or references where alphaTab reads a n
  *   the `staff-lines` of the same `staff-details` (or {@link MAX_STRINGS} when it has none).
  *   A value with markup or references inside is `too-complex`.
  * - Lyric lines: at most {@link MAX_LYRIC_LINES} distinct `<lyric number>` values per part.
- * - Spans (alphaTab walks every beat a span covers): at most {@link MAX_MUSICXML_SPAN_STARTS}
- *   starts of `wedge`, `octave-shift`, `pedal`, `bracket`, `dashes`, `measure-repeat` and
- *   `slash` (any of them not typed `stop` or `discontinue`), and at most
- *   {@link MAX_MUSICXML_SPAN_NOTES} span-notes, each span counted from its start to the end
- *   of its part.
+ *   Part ids are read as alphaTab reads them (references decoded), so per-part counts cannot
+ *   be split across spellings of one id.
+ * - Spans and lines (alphaTab walks every beat a span or a `wavy-line` covers): at most
+ *   {@link MAX_MUSICXML_SPAN_STARTS} starts of `wedge`, `octave-shift`, `pedal`, `bracket`,
+ *   `dashes`, `measure-repeat`, `slash` and `wavy-line` (any of them not typed `stop` or
+ *   `discontinue`), and at most {@link MAX_MUSICXML_SPAN_NOTES} span-notes, each span
+ *   counted from its start to the end of its part.
+ * - Lists: no element holds more children of one name than its cap: parts and score parts
+ *   {@link MAX_TRACKS}, measures {@link MAX_BARS}, a measure's notes, backups, forwards,
+ *   directions and harmonies {@link MAX_MUSICXML_MEASURE_NOTES} each, any other list
+ *   {@link MAX_SAME_CHILDREN}.
+ * - Identifiers: an `id` or `number` attribute of a part, score part, instrument, note link
+ *   (`tied`, `slur`, `slide`, `glissando`), span or lyric longer than
+ *   {@link MAX_IDENTIFIER_CHARS} characters.
  * - Grace notes (alphaTab walks back over consecutive graces for each beat it inserts): at
  *   most {@link MAX_MUSICXML_GRACE_NOTES}, and at most {@link MAX_MUSICXML_GRACE_RUN} in a
  *   row in one part and voice.
@@ -698,8 +792,28 @@ export interface MusicXmlStats {
   failure: string | null;
 }
 
-const MUSICXML_SPANS: ReadonlySet<string> = new Set(["wedge", "octave-shift", "pedal", "bracket", "dashes", "measure-repeat", "slash"]);
-const MUSICXML_ATTRIBUTES: ReadonlySet<string> = new Set(["part", "lyric", "staff-tuning", ...MUSICXML_SPANS]);
+const MUSICXML_SPANS: ReadonlySet<string> = new Set(["wedge", "octave-shift", "pedal", "bracket", "dashes", "measure-repeat", "slash", "wavy-line"]);
+/** Elements whose `id` or `number` alphaTab keys or compares by (besides the spans): parts, instruments, note links. */
+const MUSICXML_KEYED: readonly string[] = ["score-part", "score-instrument", "instrument", "midi-instrument", "tied", "slur", "slide", "glissando"];
+const MUSICXML_ATTRIBUTES: ReadonlySet<string> = new Set(["part", "lyric", "staff-tuning", ...MUSICXML_SPANS, ...MUSICXML_KEYED]);
+
+/**
+ * The MusicXML list containers and their caps (see {@link childCounter}): parts and measures
+ * by the track and bar caps, both layouts (partwise `part/measure`, timewise `measure/part`);
+ * a measure's notes, and the backups, forwards, directions and harmonies that accompany them,
+ * by {@link MAX_MUSICXML_MEASURE_NOTES}.
+ */
+const MUSICXML_LISTS: ReadonlyMap<string, number> = new Map([
+  ["score-partwise/part", MAX_TRACKS],
+  ["part-list/score-part", MAX_TRACKS],
+  ["part/measure", MAX_BARS],
+  ["score-timewise/measure", MAX_BARS],
+  ["measure/part", MAX_TRACKS],
+  ...["note", "backup", "forward", "direction", "harmony"].flatMap((child): [string, number][] => [
+    [`measure/${child}`, MAX_MUSICXML_MEASURE_NOTES],
+    [`part/${child}`, MAX_MUSICXML_MEASURE_NOTES],
+  ]),
+]);
 const MUSICXML_VALUES: ReadonlySet<string> = new Set(["voice", "staves", "staff", "frame-strings", "string", "staff-lines"]);
 
 /** Most distinct voices tracked before the count stops mattering (any more fails the check). */
@@ -760,19 +874,28 @@ export function scanMusicXml(xml: string): MusicXmlStats {
     return v;
   };
 
+  const children = childCounter(MUSICXML_LISTS, "MusicXML");
+  /** A part `id` as alphaTab reads it (references decoded), so aliases of one part are one key. */
+  const partId = (attrs: XmlAttrs): string => decodeXmlReferences(attrValue(attrs, "id") ?? "");
+
   walkXml(xml, {
     attributesOf: MUSICXML_ATTRIBUTES,
     valuesOf: MUSICXML_VALUES,
     start(name, attrs, depth, parent) {
+      for (const [key, value] of attrs) {
+        if ((key === "id" || key === "number") && value.length > MAX_IDENTIFIER_CHARS) {
+          fail(`a MusicXML ${key} attribute is longer than ${MAX_IDENTIFIER_CHARS} characters, the identifier cap`);
+        }
+      }
       if (name === "part") {
         if (depth === 1) {
           rootParts++;
           measuresInPart = 0;
-          part = attrValue(attrs, "id") ?? "";
+          part = partId(attrs);
         } else if (depth === 2 && parent === "measure") {
           partsInMeasure++;
           if (partsInMeasure > maxPartsInMeasure) maxPartsInMeasure = partsInMeasure;
-          part = attrValue(attrs, "id") ?? "";
+          part = partId(attrs);
         }
       } else if (name === "measure") {
         if (depth === 1) {
@@ -818,6 +941,9 @@ export function scanMusicXml(xml: string): MusicXmlStats {
           if (spanStarts > MAX_MUSICXML_SPAN_STARTS) fail(`the MusicXML starts more than ${MAX_MUSICXML_SPAN_STARTS} spans, the span cap`);
         }
       }
+      // After the specific checks, so their messages win where both apply.
+      const list = children(name, depth, parent);
+      if (list !== null) fail(list);
     },
     end(name, depth) {
       if (name === "note" && depth === noteDepth) {
@@ -887,7 +1013,30 @@ export function scanMusicXml(xml: string): MusicXmlStats {
 // ---------------------------------------------------------------------------
 
 const GPIF_ATTRIBUTES: ReadonlySet<string> = new Set(["Diagram", "Fret"]);
-const GPIF_VALUES: ReadonlySet<string> = new Set(["Pitches", "Notes"]);
+const GPIF_VALUES: ReadonlySet<string> = new Set(["Pitches", "Notes", "Name"]);
+
+/**
+ * The GPIF list containers and their caps (see {@link childCounter}), each tied to the cap
+ * of what alphaTab makes of an item: master bars {@link MAX_BARS}, bars
+ * {@link MAX_TRACK_BARS}, voices, beats and rhythms {@link MAX_BEATS} (the guard's voice and
+ * beat caps; a rhythm serves at least one beat), notes {@link MAX_NOTES}, tracks
+ * {@link MAX_TRACKS}, automations {@link MAX_BEATS} (each sits at a position in a bar),
+ * articulations {@link MAX_GPIF_TRACK_ARTICULATIONS}, lyric lines {@link MAX_LYRIC_LINES},
+ * a beat's `<Whammy>` elements {@link MAX_GPIF_WHAMMY_PER_BEAT}.
+ */
+const GPIF_LISTS: ReadonlyMap<string, number> = new Map([
+  ["MasterBars/MasterBar", MAX_BARS],
+  ["Bars/Bar", MAX_TRACK_BARS],
+  ["Voices/Voice", MAX_BEATS],
+  ["Beats/Beat", MAX_BEATS],
+  ["Rhythms/Rhythm", MAX_BEATS],
+  ["Notes/Note", MAX_NOTES],
+  ["Tracks/Track", MAX_TRACKS],
+  ["Automations/Automation", MAX_BEATS],
+  ["Articulations/Articulation", MAX_GPIF_TRACK_ARTICULATIONS],
+  ["Lyrics/Line", MAX_LYRIC_LINES],
+  ["Beat/Whammy", MAX_GPIF_WHAMMY_PER_BEAT],
+]);
 
 const NOT_SPACE = /\S/gu;
 
@@ -923,9 +1072,16 @@ function gpifListLength(text: string, stop: number): number {
  *   {@link MAX_STRINGS} items;
  * - a beat's `Notes` list (alphaTab adds a note for each item) of more than
  *   {@link MAX_NOTES_PER_BEAT} items;
- * - more than {@link MAX_GPIF_TRACK_ARTICULATIONS} `Articulation` elements in the instrument
- *   sets of one `Track`;
- * - more than {@link MAX_LYRIC_LINES} `Line` elements in one `Lyrics` element.
+ * - more than {@link MAX_GPIF_TRACK_ARTICULATIONS} `Articulation` elements in one `Track`,
+ *   under `Articulations` or under an element's `Name` (alphaTab reads both);
+ * - a percussion element's or articulation's `Name` (alphaTab concatenates them into lookup
+ *   keys) longer than {@link MAX_IDENTIFIER_CHARS} characters, or holding child elements;
+ * - more than {@link MAX_LYRIC_LINES} `Line` elements in one `Lyrics` element;
+ * - an element holding more children of one name than its cap: the list containers in
+ *   `GPIF_LISTS` (master bars, bars, voices, beats, rhythms, notes, tracks, automations,
+ *   articulations, lyric lines, and at most {@link MAX_GPIF_WHAMMY_PER_BEAT} `<Whammy>`
+ *   elements in a beat, whose points alphaTab copies for every reference to the beat), any
+ *   other element {@link MAX_SAME_CHILDREN}.
  * Numbers holding references, and those two lists holding child elements, are `too-complex`
  * too. Every other GPIF number alphaTab reads is either kept as a value or bounded by the
  * model checks in the adapter (see `adapter.ts`). Linear in the length.
@@ -939,6 +1095,7 @@ export function prescanGpif(text: string): CapFailure {
   /** Depth of the outermost open `Track` (a `Track` nested inside it does not restart the count), or -1. */
   let trackDepth = -1;
   let articulations = 0;
+  const children = childCounter(GPIF_LISTS, "score.gpif");
   walkXml(text, {
     attributesOf: GPIF_ATTRIBUTES,
     valuesOf: GPIF_VALUES,
@@ -947,7 +1104,7 @@ export function prescanGpif(text: string): CapFailure {
       if (name === "Track" && trackDepth < 0) {
         trackDepth = depth;
         articulations = 0;
-      } else if (name === "Articulation" && parent === "Articulations" && trackDepth >= 0) {
+      } else if (name === "Articulation" && (parent === "Articulations" || parent === "Name") && trackDepth >= 0) {
         if (++articulations > MAX_GPIF_TRACK_ARTICULATIONS) {
           failure = `a score.gpif track lists more than ${MAX_GPIF_TRACK_ARTICULATIONS} percussion articulations, the articulation cap`;
         }
@@ -964,6 +1121,8 @@ export function prescanGpif(text: string): CapFailure {
         if (string === null) failure = `a score.gpif chord diagram ${REFERENCE_IN_NUMBER}`;
         else if (string < 0 || string >= MAX_STRINGS) failure = `a score.gpif chord diagram names string ${string}, outside 0 to ${MAX_STRINGS - 1}`;
       }
+      // After the specific checks, so their messages win where both apply.
+      failure ??= children(name, depth, parent);
     },
     end(_name, depth) {
       if (depth === trackDepth) trackDepth = -1;
@@ -979,6 +1138,11 @@ export function prescanGpif(text: string): CapFailure {
         if (markup) failure = "a score.gpif beat holds markup where alphaTab reads its note list";
         else if (gpifListLength(list, MAX_NOTES_PER_BEAT + 1) > MAX_NOTES_PER_BEAT) {
           failure = `a score.gpif beat lists more than ${MAX_NOTES_PER_BEAT} notes, the per-beat note cap`;
+        }
+      } else if (name === "Name" && (parent === "Element" || parent === "Articulation")) {
+        if (markup) failure = "a score.gpif percussion name holds child elements";
+        else if (list.length > MAX_IDENTIFIER_CHARS) {
+          failure = `a score.gpif percussion name is longer than ${MAX_IDENTIFIER_CHARS} characters, the identifier cap`;
         }
       }
     },
