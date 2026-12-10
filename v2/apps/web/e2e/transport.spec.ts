@@ -143,8 +143,11 @@ test.describe("transport runtime", () => {
           `continuity ${action} U=${offsetMs} ms (L=${r.latencyMs.toFixed(1)} ms): jump ${r.jumpTicks.toExponential(2)} ticks (one frame ${r.frameTicks.toFixed(1)}), the new state alone would be ${r.newStateAheadTicks.toFixed(1)} ticks ahead, steps ${r.minStepTicks.toFixed(2)}..${r.maxStepTicks.toFixed(2)} over ${r.frames} frames`,
         );
         expect(r.jumpTicks).toBeLessThanOrEqual(r.frameTicks);
-        // The picture would have jumped well past a frame without the held state (latency plus offset of motion).
-        expect(r.newStateAheadTicks).toBeGreaterThan(r.frameTicks * 5);
+        // Without the held state the picture would have jumped by latency plus offset of motion. The size depends on the
+        // device's latency estimate (21 ms or 173 ms seen in headless Chromium), so the check scales with it rather than
+        // using a fixed number of frames (ledger J48). frameTicks is one 1/60 s frame of motion.
+        const expectedAheadTicks = ((r.latencyMs + offsetMs) * r.frameTicks) / (1000 / 60);
+        expect(r.newStateAheadTicks).toBeGreaterThan(expectedAheadTicks * 0.5);
         // The steps after the call are logged, not asserted: they follow the browser's own frame cadence and audio clock,
         // which a loaded host disturbs (the deterministic frame-by-frame check is the unit test).
       });
