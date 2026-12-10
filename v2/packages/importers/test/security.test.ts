@@ -13,7 +13,22 @@ import { fcParams } from "@gt/testkit";
 import { importModel, isOverflowError, modelCapFailure } from "../src/adapter.js";
 import { decodeUtf8Text } from "../src/detect.js";
 import { detectFormat, importScore } from "../src/index.js";
-import { MAX_GPIF_TRACK_ARTICULATIONS, MAX_ISSUES, MAX_NOTES_PER_BEAT, prescanAlphaTex, prescanMusicXml, sanitiseText, scanMusicXml } from "../src/limits.js";
+import {
+  MAX_BEND_POINTS,
+  MAX_BEND_POINTS_PER_OBJECT,
+  MAX_GPIF_TRACK_ARTICULATIONS,
+  MAX_GPIF_WHAMMY_PER_BEAT,
+  MAX_IDENTIFIER_CHARS,
+  MAX_ISSUES,
+  MAX_MUSICXML_MEASURE_NOTES,
+  MAX_NOTES_PER_BEAT,
+  MAX_SAME_CHILDREN,
+  prescanAlphaTex,
+  prescanGpif,
+  prescanMusicXml,
+  sanitiseText,
+  scanMusicXml,
+} from "../src/limits.js";
 import { createStringAssigner } from "../src/normalise.js";
 import { MAX_ZIP_ENTRIES, readZipDirectory } from "../src/zip.js";
 import { bytesOf, expectOk, firstTrack, fixtureBytes, fixtureGp7, importTex, trackNotes } from "./helpers.js";
@@ -1085,5 +1100,266 @@ describe("WP-20 round 4 regressions", () => {
     expect(importScore(plain, { filename: "a.gpx" })).toEqual(reference);
     // Where the replay stops (output shorter than its 4-byte header), alphaTab would throw: refused without it.
     expect(importScore(bcfz(new Uint8Array([1, 2]), 2, 1), { filename: "a.gpx" })).toMatchObject({ ok: false, reason: "corrupt-file" });
+  });
+});
+
+/** The skeleton of a one-track GPIF: `track` inside the track, master bars, bars and voices for `beatLists` (one bar each), then `rest`. */
+function gpifDocument(track: string, beatLists: readonly string[], rest: string): string {
+  return (
+    `<GPIF><Score><Title>x</Title></Score><MasterTrack><Tracks>0</Tracks></MasterTrack><Tracks><Track id="0"><Name>t</Name>${track}</Track></Tracks>` +
+    `<MasterBars>${beatLists.map((_, b) => `<MasterBar><Time>4/4</Time><Bars>${b}</Bars></MasterBar>`).join("")}</MasterBars>` +
+    `<Bars>${beatLists.map((_, b) => `<Bar id="${b}"><Voices>${b}</Voices></Bar>`).join("")}</Bars>` +
+    `<Voices>${beatLists.map((list, b) => `<Voice id="${b}"><Beats>${list}</Beats></Voice>`).join("")}</Voices>${rest}` +
+    `<Rhythms><Rhythm id="0"><NoteValue>Quarter</NoteValue></Rhythm></Rhythms></GPIF>`
+  );
+}
+
+const gpifZip = (xml: string): Uint8Array => zip([{ name: "Content/score.gpif", data: bytesOf(xml), deflate: true }]);
+
+/**
+ * A drum-kit GPIF: one element named `name` with `articulations` articulations (input numbers
+ * from `id`, output numbers 30 up), listed under `Articulations`, or under the element's
+ * `Name` (`underName`); `notes` notes, 64 a beat, note k naming articulation `target(k)`.
+ */
+function percussionGpif(o: { articulations: number; notes: number; name?: string; underName?: boolean; id?: (a: number) => number; target?: (k: number) => number }): Uint8Array {
+  const listed = Array.from(
+    { length: o.articulations },
+    (_, a) => `<Articulation><InputMidiNumbers>${o.id?.(a) ?? a}</InputMidiNumbers><OutputMidiNumber>${30 + (a % 60)}</OutputMidiNumber></Articulation>`,
+  ).join("");
+  const name = o.name ?? "e";
+  const element = o.underName ? `<Element><Name>${name}${listed}</Name></Element>` : `<Element><Name>${name}</Name><Articulations>${listed}</Articulations></Element>`;
+  const beats = Math.ceil(o.notes / 64);
+  const beatXml = Array.from({ length: beats }, (_, b) => {
+    const ids = Array.from({ length: Math.min(64, o.notes - 64 * b) }, (_, k) => 64 * b + k);
+    return `<Beat id="${b}"><Rhythm ref="0"/><Notes>${ids.join(" ")}</Notes></Beat>`;
+  }).join("");
+  const noteXml = Array.from({ length: o.notes }, (_, k) => `<Note id="${k}"><InstrumentArticulation>${o.target?.(k) ?? o.articulations - 1}</InstrumentArticulation></Note>`).join("");
+  const list = Array.from({ length: beats }, (_, b) => b).join(" ");
+  return gpifZip(gpifDocument(`<InstrumentSet><Type>drumKit</Type><Elements>${element}</Elements></InstrumentSet>`, [list], `<Beats>${beatXml}</Beats><Notes>${noteXml}</Notes>`));
+}
+
+/**
+ * A GPIF whose `definitions` beats each hold `whammies` `<Whammy>` elements (varied values, so
+ * the zip ratio stays low) and one note, referenced `references` times in all over 100 bars in
+ * a varied order: alphaTab copies a definition's whammy points for every reference.
+ */
+function whammyGpif(definitions: number, whammies: number, references: number): Uint8Array {
+  let seed = 1;
+  const next = (m: number): number => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed % m;
+  };
+  const beatXml = Array.from({ length: definitions }, (_, d) => {
+    const w = Array.from({ length: whammies }, () => `<Whammy originValue="${next(100)}" destinationOffset="${next(100)}"/>`).join("");
+    return `<Beat id="${d}"><Rhythm ref="0"/><Notes>${d}</Notes>${w}</Beat>`;
+  }).join("");
+  const noteXml = Array.from({ length: definitions }, (_, d) => `<Note id="${d}"><Properties><Property name="String"><String>${d % 6}</String></Property><Property name="Fret"><Fret>${d % 12}</Fret></Property></Properties></Note>`).join("");
+  const perBar = Math.ceil(references / 100);
+  const lists = Array.from({ length: 100 }, (_, b) => Array.from({ length: Math.max(0, Math.min(perBar, references - b * perBar)) }, () => next(definitions)).join(" "));
+  return gpifZip(gpifDocument("", lists, `<Beats>${beatXml}</Beats><Notes>${noteXml}</Notes>`));
+}
+
+/** One MusicXML measure of `notes` bare notes, the first `lines` / 50 carrying 50 `wavy-line` starts each and the last as many the stops (review 5's H4 recipe). */
+function wavyLines(notes: number, lines: number): string {
+  const marks = (type: string, from: number, count: number): string =>
+    `<notations><ornaments>${Array.from({ length: count }, (_, k) => `<wavy-line type="${type}" number="${from + k}"/>`).join("")}</ornaments></notations>`;
+  const carriers = Math.ceil(lines / 50);
+  let body = "";
+  for (let i = 0; i < notes; i++) {
+    let n = "";
+    if (i < carriers) n += marks("start", i * 50, Math.min(50, lines - i * 50));
+    const j = i - (notes - carriers);
+    if (j >= 0) n += marks("stop", j * 50, Math.min(50, lines - j * 50));
+    body += `<note><pitch><step>C</step><octave>4</octave></pitch>${n}</note>`;
+  }
+  return mxOne(body);
+}
+
+/** What alphaTab's own importer of `name` builds from `bytes`, unguarded, converted as `importScore` converts it. */
+function unguardedImport(name: string, bytes: Uint8Array, format: "gp" | "musicxml", filename: string): ReturnType<typeof importModel> {
+  const importer = alphaTab.Environment.buildImporters().find((i) => i.name === name);
+  if (importer === undefined) throw new Error(`alphaTab has no ${name} importer`);
+  importer.init(alphaTab.io.ByteBuffer.fromBuffer(bytes), new alphaTab.Settings());
+  return importModel(importer.readScore(), format, { filename });
+}
+
+/** Runs `body` with the named pre-scan of `../src/limits.js` switched off, against a fresh copy of the package. */
+async function withoutPrescan(name: "prescanGpif" | "prescanMusicXml", body: (unchecked: typeof import("../src/index.js")) => void): Promise<void> {
+  vi.resetModules();
+  vi.doMock("../src/limits.js", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), [name]: () => null }));
+  try {
+    body(await import("../src/index.js"));
+  } finally {
+    vi.doUnmock("../src/limits.js");
+    vi.resetModules();
+  }
+}
+
+describe("WP-20 round 5 regressions", () => {
+  it("H1: articulations listed under an element's Name count against the 256 cap, and such a Name is refused (review 5's 3,000 x 3,000 recipe)", () => {
+    const { value, ms } = elapsed(() => importScore(percussionGpif({ articulations: 3_000, notes: 3_000, underName: true }), { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("articulation cap") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(percussionGpif({ articulations: MAX_GPIF_TRACK_ARTICULATIONS + 1, notes: 8, underName: true }), { filename: "a.gp" })).toMatchObject({
+      ok: false,
+      reason: "too-complex",
+      message: expect.stringContaining("articulation cap"),
+    });
+    // Within the count, a Name holding child elements is still refused: alphaTab folds their text into every lookup key.
+    expect(importScore(percussionGpif({ articulations: 4, notes: 8, underName: true }), { filename: "a.gp" })).toMatchObject({
+      ok: false,
+      reason: "too-complex",
+      message: expect.stringContaining("percussion name holds child elements"),
+    });
+  });
+
+  it("H2: a percussion element or articulation name longer than 256 characters is refused; 256 imports", () => {
+    const { value, ms } = elapsed(() => importScore(percussionGpif({ articulations: 256, notes: 3_000, name: "n".repeat(1_000_000) }), { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("identifier cap") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(percussionGpif({ articulations: 8, notes: 8, name: "n".repeat(MAX_IDENTIFIER_CHARS + 1) }), { filename: "a.gp" })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("identifier cap"),
+    });
+    expect(importScore(percussionGpif({ articulations: 8, notes: 8, name: "n".repeat(MAX_IDENTIFIER_CHARS) }), { filename: "a.gp" }).ok).toBe(true);
+    const longArticulation = gpifZip(
+      gpifDocument(`<InstrumentSet><Type>drumKit</Type><Elements><Element><Name>e</Name><Articulations><Articulation><Name>${"a".repeat(MAX_IDENTIFIER_CHARS + 1)}</Name></Articulation></Articulations></Element></Elements></InstrumentSet>`, ["0"], `<Beats><Beat id="0"><Rhythm ref="0"/></Beat></Beats><Notes></Notes>`),
+    );
+    expect(importScore(longArticulation, { filename: "a.gp" })).toMatchObject({ ok: false, message: expect.stringContaining("identifier cap") });
+  });
+
+  it("H1/H2: the guard's indexed articulation lookup gives alphaTab's own indexes (duplicate keys, ids past the list)", () => {
+    // Articulation ids repeat every 5 (equal keys), notes name every listed index and some past the list (alphaTab's built-in table).
+    const bytes = percussionGpif({ articulations: 40, notes: 300, id: (a) => 35 + (a % 5), target: (k) => (k * 7) % 60 });
+    const reference = unguardedImport("Guitar Pro 7-8", bytes, "gp", "a.gp");
+    expect(reference.ok).toBe(true);
+    expect(importScore(bytes, { filename: "a.gp" })).toEqual(reference);
+  });
+
+  it("H1/H2: with the GPIF pre-scan off, the guard alone bounds the articulation lookup (both recipes, and 256 x 60,000 imports)", async () => {
+    await withoutPrescan("prescanGpif", (unchecked) => {
+      for (const bytes of [
+        percussionGpif({ articulations: 3_000, notes: 3_000, underName: true }),
+        percussionGpif({ articulations: 256, notes: 3_000, name: "n".repeat(1_000_000) }),
+      ]) {
+        const { value, ms } = elapsed(() => unchecked.importScore(bytes, { filename: "a.gp" }));
+        expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("key cap") });
+        expect(ms).toBeLessThan(1000);
+      }
+      // Keys at the name cap, every note naming the last of 256 entries: linear, not entries x notes.
+      const { value, ms } = elapsed(() => unchecked.importScore(percussionGpif({ articulations: 256, notes: 60_000, name: "n".repeat(MAX_IDENTIFIER_CHARS) }), { filename: "a.gp" }));
+      expect(value.ok).toBe(true);
+      expect(ms).toBeLessThan(2000);
+    });
+  });
+
+  it("H3: more than 8 Whammy elements in a GPIF beat is refused before alphaTab parses (review 5's 50,000 x 400 recipe)", () => {
+    const { value, ms } = elapsed(() => importScore(whammyGpif(1, 50_000, 400), { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("<Whammy> children") });
+    expect(ms).toBeLessThan(1000);
+    expect(importScore(whammyGpif(4, MAX_GPIF_WHAMMY_PER_BEAT + 1, 10), { filename: "a.gp" })).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(importScore(whammyGpif(4, MAX_GPIF_WHAMMY_PER_BEAT, 10), { filename: "a.gp" }).ok).toBe(true);
+  });
+
+  it("H3/(c): the guard counts bend and whammy points as alphaTab copies them per reference, at most 2,000,000 in a file", () => {
+    // 1,000 definitions of 8 whammies (32 points) referenced 70,000 times: 2.24 M points once copied.
+    const { value, ms } = elapsed(() => importScore(whammyGpif(1_000, 8, 70_000), { filename: "a.gp" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining(`${MAX_BEND_POINTS} bend and whammy points`) });
+    expect(ms).toBeLessThan(2000);
+    expect(importScore(whammyGpif(1_000, 8, 60_000), { filename: "a.gp" }).ok).toBe(true);
+  });
+
+  it("H3/(c): one note may carry at most 256 bend points (alphaTex repeats its 60-point bend effect)", () => {
+    const bend = `b (${Array.from({ length: 60 }, (_, i) => i % 12).join(" ")})`;
+    const tex = (effects: number): Uint8Array => bytesOf(`\\title x\n.\n3.3 {${Array<string>(effects).fill(bend).join(" ")}} 3.3`);
+    expect(importScore(tex(5), { filename: "a.atex" })).toMatchObject({
+      ok: false,
+      reason: "too-complex",
+      message: expect.stringContaining(`more than ${MAX_BEND_POINTS_PER_OBJECT} bend or whammy points to one note`),
+    });
+    expect(importScore(tex(4), { filename: "a.atex" }).ok).toBe(true);
+  });
+
+  it("H4: MusicXML wavy lines count as spans and a measure holds at most 8,192 notes (review 5's 9,000-note, 4,500-line recipe)", () => {
+    const { value, ms } = elapsed(() => importScore(bytesOf(wavyLines(9_000, 4_500)), { filename: "a.musicxml" }));
+    expect(value).toMatchObject({ ok: false, reason: "too-complex" });
+    expect(ms).toBeLessThan(1000);
+    expect(prescanMusicXml(wavyLines(100, 2_001))).toMatchObject({ reason: "too-complex", message: expect.stringContaining("span cap") });
+    expect(prescanMusicXml(wavyLines(100, 2_000))).toBeNull();
+  });
+
+  it("H4: with the MusicXML pre-scan off, the guard bounds the link pass (the 9,000 x 4,500 recipe stops at the link-walk cap)", async () => {
+    await withoutPrescan("prescanMusicXml", (unchecked) => {
+      const { value, ms } = elapsed(() => unchecked.importScore(bytesOf(wavyLines(9_000, 4_500)), { filename: "a.musicxml" }));
+      expect(value).toMatchObject({ ok: false, reason: "too-complex", message: expect.stringContaining("link-walk cap") });
+      expect(ms).toBeLessThan(1000);
+    });
+  });
+
+  it("H4: the guard's link pass gives alphaTab's own result (ties, slurs, slides, hammer-ons, graces, wavy lines over voices and bars)", () => {
+    const n = (pitch: string, extra = "", voice = 1): string =>
+      `<note>${extra.includes("<grace") ? "<grace/>" : ""}<pitch><step>${pitch[0]}</step><octave>${pitch[1]}</octave></pitch>${extra.includes("<grace") ? "" : "<duration>1</duration>"}<voice>${voice}</voice>${extra.replace("<grace/>", "")}</note>`;
+    const m1 =
+      n("C4", '<notations><tied type="start"/><ornaments><trill-mark/><wavy-line type="start" number="1"/></ornaments></notations>') +
+      n("C4", '<notations><tied type="stop"/><slur type="start"/></notations>') +
+      n("E4", '<grace/><notations><slide type="start"/></notations>') +
+      n("G4", '<notations><slur type="stop"/><slide type="stop"/></notations>') +
+      n("A4", '<notations><ornaments><wavy-line type="start" number="2"/></ornaments></notations>') +
+      `<backup><duration>4</duration></backup>` +
+      n("C3", '<notations><ornaments><wavy-line type="start" number="3"/></ornaments></notations>', 2) +
+      n("D3", "", 2) +
+      n("E3", '<notations><ornaments><wavy-line type="stop" number="3"/></ornaments><glissando type="start"/></notations>', 2) +
+      n("F3", '<notations><glissando type="stop"/><ornaments><wavy-line type="stop" number="9"/></ornaments></notations>', 2);
+    const m2 =
+      n("B4", '<notations><ornaments><wavy-line type="continue" number="1"/></ornaments></notations>') +
+      n("C5", '<notations><ornaments><wavy-line type="stop" number="1"/></ornaments><slur type="stop"/></notations>') +
+      n("D5", '<notations><slur type="start"/><technical><hammer-on type="start">H</hammer-on><string>2</string><fret>3</fret></technical></notations>') +
+      n("E5", '<notations><slur type="stop"/><technical><hammer-on type="stop">H</hammer-on><string>2</string><fret>5</fret></technical><ornaments><wavy-line type="stop" number="2"/></ornaments></notations>');
+    const xml =
+      `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>a</part-name></score-part></part-list>` +
+      `<part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>${m1}</measure><measure number="2">${m2}</measure></part></score-partwise>`;
+    const reference = unguardedImport("MusicXML", bytesOf(xml), "musicxml", "a.musicxml");
+    expect(reference.ok).toBe(true);
+    const vibratoNotes = reference.ok ? reference.value.score.tracks.flatMap((t) => trackNotes(t)).filter((note) => note.vibrato !== undefined).length : 0;
+    expect(vibratoNotes).toBeGreaterThan(2);
+    expect(importScore(bytesOf(xml), { filename: "a.musicxml" })).toEqual(reference);
+  });
+
+  it("(a) an element holding more than 1,024 children of one name is refused unless it is a listed container with its own cap", () => {
+    const gpif = (extra: string): string => gpifDocument("", ["0"], `<Beats><Beat id="0"><Rhythm ref="0"/>${extra}</Beat></Beats><Notes></Notes>`);
+    expect(prescanGpif(gpif(`<XProperties>${"<XProperty/>".repeat(MAX_SAME_CHILDREN + 1)}</XProperties>`))).toMatchObject({
+      reason: "too-complex",
+      message: expect.stringContaining(`more than ${MAX_SAME_CHILDREN} children of one name`),
+    });
+    expect(prescanGpif(gpif(`<XProperties>${"<XProperty/>".repeat(MAX_SAME_CHILDREN)}</XProperties>`))).toBeNull();
+    // Interleaving names does not reset a count; a listed container (Beats) passes far beyond 1,024.
+    expect(prescanGpif(gpif(`<XProperties>${"<XProperty/><Other/>".repeat(MAX_SAME_CHILDREN + 1)}</XProperties>`))).toMatchObject({ reason: "too-complex" });
+    const manyBeats = gpifDocument("", [Array.from({ length: 2_000 }, (_, k) => k).join(" ")], `<Beats>${Array.from({ length: 2_000 }, (_, k) => `<Beat id="${k}"><Rhythm ref="0"/></Beat>`).join("")}</Beats><Notes></Notes>`);
+    expect(prescanGpif(manyBeats)).toBeNull();
+    // MusicXML: a measure's notes have their own cap; any other list the default.
+    expect(prescanMusicXml(mxOne(MX_NOTE.repeat(MAX_MUSICXML_MEASURE_NOTES + 1)))).toMatchObject({ reason: "too-complex", message: expect.stringContaining("<note> children") });
+    expect(prescanMusicXml(mxOne(MX_NOTE.repeat(MAX_MUSICXML_MEASURE_NOTES)))).toBeNull();
+    const slurs = (count: number): string => mxOne(`<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><notations>${'<slur type="start"/>'.repeat(count)}</notations></note>`);
+    expect(prescanMusicXml(slurs(MAX_SAME_CHILDREN + 1))).toMatchObject({ reason: "too-complex", message: expect.stringContaining("list cap") });
+    expect(prescanMusicXml(slurs(MAX_SAME_CHILDREN))).toBeNull();
+  });
+
+  it("(b) a MusicXML id or number attribute longer than 256 characters is refused", () => {
+    const withId = (id: string): string => mxOne(MX_NOTE).replaceAll('id="P1"', `id="${id}"`);
+    expect(prescanMusicXml(withId("p".repeat(MAX_IDENTIFIER_CHARS + 1)))).toMatchObject({ reason: "too-complex", message: expect.stringContaining("identifier cap") });
+    expect(prescanMusicXml(withId("p".repeat(MAX_IDENTIFIER_CHARS)))).toBeNull();
+    const link = (number: string): string => mxOne(`<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><notations><slur type="start" number="${number}"/></notations></note>`);
+    expect(prescanMusicXml(link("9".repeat(MAX_IDENTIFIER_CHARS + 1)))).toMatchObject({ reason: "too-complex", message: expect.stringContaining("identifier cap") });
+    expect(prescanMusicXml(link("9".repeat(MAX_IDENTIFIER_CHARS)))).toBeNull();
+  });
+
+  it("L1: MusicXML part ids are keyed as alphaTab decodes them, so spellings of one id share the per-part caps", () => {
+    const part = (id: string, voices: readonly number[]): string =>
+      `<part id="${id}"><measure number="1">${voices.map((v) => `<note><rest/><duration>1</duration><voice>${v}</voice></note><backup><duration>1</duration></backup>`).join("")}</measure></part>`;
+    const half = Array.from({ length: 40 }, (_, k) => k + 1);
+    const other = Array.from({ length: 40 }, (_, k) => k + 41);
+    const xml = `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>a</part-name></score-part></part-list>${part("P1", half)}${part("P&#49;", other)}</score-partwise>`;
+    expect(scanMusicXml(xml).partVoices.size).toBe(1);
+    expect(prescanMusicXml(xml)).toMatchObject({ reason: "too-complex", message: expect.stringContaining("voice cap") });
   });
 });
