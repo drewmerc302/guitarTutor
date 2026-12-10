@@ -5,7 +5,6 @@ import tseslint from "typescript-eslint";
 
 const root = `${import.meta.dirname}/`;
 // The a11y plugin is a dependency of @gt/web only (not hoisted), so resolve it from there.
-const jsxA11y = createRequire(`${root}apps/web/`)("eslint-plugin-jsx-a11y");
 const dirs = (parent) =>
   existsSync(`${root}${parent}`)
     ? readdirSync(`${root}${parent}`, { withFileTypes: true })
@@ -100,6 +99,8 @@ const webRestricted = (banned, message) => ({
         { group: ["@coderline/alphatab/*"], message: alphatab.message },
         { group: ["tonal/*", "@tonaljs/*"], message: tonal.message },
         ...banned.map((d) => ({ group: [`@gt/${d}/*`], message })),
+        // Relative paths into the engine sources would bypass the specifier bans.
+        { group: ["**/packages/**"], message: "apps/web/src imports engine packages by @gt/ name only (ledger J39)." },
       ],
     },
   ],
@@ -108,7 +109,9 @@ const webEverywhere =
   "apps/web/src must not import @gt/theory, @gt/fretboard, @gt/score or @gt/testkit: the UI never computes music.";
 const webUiOnly =
   "apps/web/src/app and src/reference may import only @gt/contracts, @gt/viewmodels and @gt/persistence (plus src/ files); engine packages belong to src/audio, src/transport and src/harness.";
-const webConfigs = apps.includes("web")
+// jsx-a11y is a dependency of apps/web only; load it only when that app exists.
+const jsxA11y = apps.includes("web") ? createRequire(`${root}apps/web/`)("eslint-plugin-jsx-a11y") : null;
+const webConfigs = jsxA11y
   ? [
       {
         files: ["apps/web/src/**/*.{ts,tsx}"],
