@@ -203,6 +203,19 @@ describe("autoLens", () => {
     ]);
   });
 
+  test("a hand position that starts below zero still owns the notes in its span (the first span is [0, next start), empty here)", () => {
+    const base = line([{ s: 3, f: 7 }, { s: 3, f: 9 }], []);
+    const [a, b] = base.events;
+    if (a === undefined || b === undefined) throw new Error("fixture");
+    const tl: Timeline = {
+      ...base,
+      events: [{ ...a, tick: -1 }, { ...b, tick: -1 }],
+      hands: [hand(-1, 480, 7), hand(-1, 960, 7)],
+    };
+    const track = autoLens(tl, key("B", "aeolian"));
+    expect(track.map((s) => s.lens.position?.id)).toEqual(["box-1"]);
+  });
+
   test("scales linearly in the number of events and hand positions (4x the input costs well under 8x the time)", () => {
     const tl = fixtureTimeline("blues-12bar-bm");
     const tile = tl.endTick;
