@@ -1,0 +1,446 @@
+/**
+ * Page-side support for e2e/transport.spec.ts. The spec loads it inside the
+ * page through the Vite dev server (`import("/e2e/support/transport-check.ts")`
+ * after `page.goto("/")`), so `import.meta.glob`, `?raw` and the engine
+ * packages work here; the spec file itself runs in Node and only calls the
+ * exported functions and asserts on what they return.
+ *
+ * Every check runs the real runtime: a real `AudioContext`, the real audio
+ * sink (with the generated samples) wrapped by a recorder that passes every
+ * call through, the real import, compile and lens pipeline (`prepare` from
+ * apps/cli), real `requestAnimationFrame` and timers. Every exported value is
+ * an async function returning plain data.
+ */
+
+import type { AudioEvent, GuitarAudioEvent } from "@gt/contracts";
+import { positionAt, secondsToTicks, ticksToSeconds } from "@gt/timeline";
+import { prepare, type Prepared } from "../../../cli/src/pipeline";
+import { createSink, deviceOutputLatency, loadSampleSet, visualAudioTime } from "../../src/audio";
+import {
+  browserRuntimeDeps,
+  createRuntime,
+  type Runtime,
+  type RuntimeSettings,
+  type RuntimeSnapshot,
+  type SchedulerSink,
+} from "../../src/transport";
+
+const sources = import.meta.glob<string>("../../../../fixtures/*/source.atex", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const metas = import.meta.glob<{ track: number; key?: Prepared["key"] }>("../../../../fixtures/*/meta.json", {
+  import: "default",
+  eager: true,
+});
+
+const prepared = new Map<string, Prepared>();
+
+/** The golden pipeline for one fixture. */
+function fixture(name: string): Prepared {
+  const hit = prepared.get(name);
+  if (hit !== undefined) return hit;
+  const source = sources[`../../../../fixtures/${name}/source.atex`];
+  const meta = metas[`../../../../fixtures/${name}/meta.json`];
+  if (source === undefined || meta === undefined) throw new Error(`no fixture ${name}`);
+  const p = prepare(new TextEncoder().encode(source), `${name}.atex`, meta.track, meta.key);
+  prepared.set(name, p);
+  return p;
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** One call the sink recorder saw. */
+interface Recorded {
+  kind: "schedule" | "stopAll" | "cancelAfter";
+  /** `ctx.currentTime` when the call was made. */
+  at: number;
+  origin?: number;
+  events?: AudioEvent[];
+  time?: number;
+}
+
+interface Seen {
+  snap: RuntimeSnapshot;
+  /** `performance.now()` inside the listener, ms. */
+  perf: number;
+}
+
+/** A runtime on a real AudioContext with a recording pass-through sink. */
+async function open(name: string, settings?: Partial<RuntimeSettings>) {
+  const p = fixture(name);
+  const ctx = new AudioContext({ latencyHint: "interactive" });
+  await ctx.resume();
+  const set = await loadSampleSet(ctx);
+  const sink = createSink(ctx, set);
+  const calls: Recorded[] = [];
+  const recorder: SchedulerSink = {
+    schedule(events, origin, options) {
+      calls.push({ kind: "schedule", at: ctx.currentTime, origin, events: [...events] });
+      sink.schedule(events, origin, options);
+    },
+    stopAll(at) {
+      calls.push({ kind: "stopAll", at: ctx.currentTime });
+      sink.stopAll(at);
+    },
+    cancelAfter(time) {
+      calls.push({ kind: "cancelAfter", at: ctx.currentTime, time });
+      sink.cancelAfter(time);
+    },
+  };
+  const runtime: Runtime = createRuntime(browserRuntimeDeps(ctx, recorder), p, settings);
+  const seen: Seen[] = [];
+  runtime.subscribe(() => seen.push({ snap: runtime.getSnapshot(), perf: performance.now() }));
+  return {
+    ctx,
+    runtime,
+    p,
+    calls,
+    seen,
+    sink,
+    latency: () => deviceOutputLatency(ctx),
+    async close() {
+      runtime.dispose();
+      await ctx.close();
+    },
+  };
+}
+
+type Scene = Awaited<ReturnType<typeof open>>;
+
+/** Every guitar event handed to the sink, with its context start time. */
+function guitarStarts(calls: readonly Recorded[]): { start: number; origin: number; event: GuitarAudioEvent }[] {
+  const out: { start: number; origin: number; event: GuitarAudioEvent }[] = [];
+  for (const c of calls) {
+    if (c.kind !== "schedule" || c.origin === undefined) continue;
+    for (const e of c.events ?? []) if (e.voice === "guitar") out.push({ start: c.origin + e.time, origin: c.origin, event: e });
+  }
+  return out;
+}
+
+const tickOfId = (id: string): number => Number(id.split("/")[0]);
+
+/** Seconds of nominal tempo that a tick distance spans at tick `at`. */
+function nominalSeconds(scene: Scene, a: number, b: number): number {
+  const map = scene.p.timeline.tempo;
+  return ticksToSeconds(map, b) - ticksToSeconds(map, a);
+}
+
+// ---------------------------------------------------------------------------
+// a. position tracks the visual clock at the tempo map's rate times speed
+
+export interface TrackingReport {
+  frames: number;
+  seconds: number;
+  /** Largest |published tick - positionAt(state, visualTime)| over every frame, ticks. */
+  maxTickError: number;
+  /** Ticks advanced between the first and the last moving frame. */
+  advanced: number;
+  /** Ticks the tempo map says the wall clock covered at this speed over the same span. */
+  expected: number;
+  /** One 60 Hz frame of motion, ticks. */
+  frameTicks: number;
+  speed: number;
+}
+
+/** Plays `seconds` at `speed` and compares the published ticks with `positionAt` and with the wall clock. */
+export async function trackingReport(name: string, speed: number, seconds: number): Promise<TrackingReport> {
+  const scene = await open(name, { speed });
+  try {
+    scene.runtime.play();
+    await sleep(seconds * 1000);
+    const playing = scene.seen.filter((s) => s.snap.playing);
+    let maxTickError = 0;
+    for (const { snap } of playing) {
+      maxTickError = Math.max(maxTickError, Math.abs(snap.position.tick - positionAt(snap.transport, snap.visualTime).tick));
+    }
+    const moving = playing.filter((s) => s.snap.position.tick > 0);
+    const first = moving[0];
+    const last = moving.at(-1);
+    if (first === undefined || last === undefined) throw new Error("the position never moved");
+    const map = scene.p.timeline.tempo;
+    const wall = (last.perf - first.perf) / 1000;
+    const expected = secondsToTicks(map, ticksToSeconds(map, first.snap.position.tick) + wall * speed) - first.snap.position.tick;
+    const frameTicks = secondsToTicks(map, ticksToSeconds(map, first.snap.position.tick) + speed / 60) - first.snap.position.tick;
+    return {
+      frames: playing.length,
+      seconds: wall,
+      maxTickError,
+      advanced: last.snap.position.tick - first.snap.position.tick,
+      expected,
+      frameTicks,
+      speed,
+    };
+  } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// b. audio and visual agree
+
+export interface AgreementReport {
+  events: number;
+  /** Largest |event tick - transport position when it is heard|, ms of nominal tempo. */
+  maxErrorMs: number;
+  latencyMs: number;
+  offsetMs: number;
+}
+
+/**
+ * For every guitar event handed to the sink: the transport position at the
+ * visual clock reading when the event is heard (context time of its start
+ * plus the output latency and the user offset), against the event's tick.
+ */
+export async function agreementReport(name: string, speed: number, offsetMs: number): Promise<AgreementReport> {
+  const scene = await open(name, { speed, latencyOffsetMs: offsetMs });
+  try {
+    scene.runtime.play();
+    await sleep(2200);
+    const state = scene.runtime.getSnapshot().transport;
+    const latency = scene.latency();
+    const events = guitarStarts(scene.calls);
+    let maxErrorMs = 0;
+    for (const { start, event } of events) {
+      const heardAt = start + latency + offsetMs / 1000;
+      const tick = positionAt(state, visualAudioTime(heardAt, latency, offsetMs)).tick;
+      maxErrorMs = Math.max(maxErrorMs, Math.abs(nominalSeconds(scene, tickOfId(event.eventId), tick)) * 1000);
+    }
+    return { events: events.length, maxErrorMs, latencyMs: latency * 1000, offsetMs };
+  } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// c. loop
+
+export interface LoopReport {
+  /** Published ticks that jumped back from near B to A. */
+  wraps: number;
+  /** Lowest and highest published tick. */
+  minTick: number;
+  maxTick: number;
+  loop: { a: number; b: number };
+  events: number;
+  /** Events whose end passes the loop boundary of their pass. */
+  crossings: number;
+  /** Largest number of times one note was handed to the sink. */
+  maxRepeats: number;
+}
+
+/** Loops two bars of a fixture until the published ticks have wrapped twice. */
+export async function loopReport(name: string, fromBar: number, toBar: number): Promise<LoopReport> {
+  const scene = await open(name);
+  try {
+    scene.runtime.setLoop({ fromBar, toBar });
+    scene.runtime.seek({ kind: "bar", bar: fromBar });
+    scene.runtime.play();
+    const began = performance.now();
+    while (performance.now() - began < 16000) {
+      await sleep(100);
+      if (wrapCount(scene) >= 2 && performance.now() - began > 500) break;
+    }
+    const state = scene.runtime.getSnapshot().transport;
+    const loop = state.loop;
+    if (loop === undefined) throw new Error("the loop was not set");
+    const map = scene.p.timeline.tempo;
+    const aS = ticksToSeconds(map, loop.a);
+    const bS = ticksToSeconds(map, loop.b);
+    const length = bS - aS;
+    const events = guitarStarts(scene.calls);
+    let crossings = 0;
+    const repeats = new Map<string, number>();
+    for (const { event } of events) {
+      const pass = event.time < bS ? 0 : Math.floor((event.time - aS) / length);
+      if (event.time + event.duration > bS + pass * length + 1e-9) crossings++;
+      repeats.set(event.eventId, (repeats.get(event.eventId) ?? 0) + 1);
+    }
+    const ticks = scene.seen.filter((s) => s.snap.playing).map((s) => s.snap.position.tick);
+    return {
+      wraps: wrapCount(scene),
+      minTick: Math.min(...ticks),
+      maxTick: Math.max(...ticks),
+      loop: { a: loop.a, b: loop.b },
+      events: events.length,
+      crossings,
+      maxRepeats: Math.max(...repeats.values()),
+    };
+  } finally {
+    await scene.close();
+  }
+}
+
+/** Published ticks that dropped back by more than half the loop (a wrap from B to A). */
+function wrapCount(scene: Scene): number {
+  const loop = scene.runtime.getSnapshot().transport.loop;
+  if (loop === undefined) return 0;
+  const ticks = scene.seen.filter((s) => s.snap.playing).map((s) => s.snap.position.tick);
+  let wraps = 0;
+  for (let i = 1; i < ticks.length; i++) {
+    if ((ticks[i - 1] as number) - (ticks[i] as number) > (loop.b - loop.a) / 2) wraps++;
+  }
+  return wraps;
+}
+
+// ---------------------------------------------------------------------------
+// d. step mode
+
+export interface StepRow {
+  group: number;
+  tick: number;
+  groupIds: string[];
+  activeIds: string[];
+  scheduledIds: string[];
+  scheduledVoices: string[];
+  scheduleCalls: number;
+}
+
+/** Steps forward `steps` times and reports, per step, the group, the active markers and what was scheduled. */
+export async function stepReport(name: string, steps: number): Promise<StepRow[]> {
+  const scene = await open(name, { mode: "step" });
+  try {
+    const rows: StepRow[] = [];
+    for (let i = 0; i < steps; i++) {
+      const before = scene.calls.length;
+      scene.runtime.step("forward");
+      await sleep(250);
+      const snap = scene.runtime.getSnapshot();
+      const group = scene.p.timeline.groups[snap.transport.group];
+      if (group === undefined) throw new Error("no group");
+      const mine = scene.calls.slice(before).filter((c) => c.kind === "schedule");
+      const events = mine.flatMap((c) => c.events ?? []);
+      rows.push({
+        group: snap.transport.group,
+        tick: snap.transport.tick,
+        groupIds: group.events.map((k) => scene.p.timeline.events[k]?.id as string).sort(),
+        activeIds: snap.frame.active.map((m) => m.eventId).sort(),
+        scheduledIds: events.flatMap((e) => (e.voice === "guitar" ? [e.eventId] : [])).sort(),
+        scheduledVoices: [...new Set(events.map((e) => e.voice))],
+        scheduleCalls: mine.length,
+      });
+    }
+    return rows;
+  } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// e. latency offset
+
+export interface OffsetReport {
+  /** Published tick minus positionAt at the same context time with no offset, at offset 0. */
+  zeroDiffTicks: number;
+  /** The same at +100 ms (expected -100 ms of ticks). */
+  shiftedDiffTicks: number;
+  /** 100 ms of ticks at this tempo. */
+  expectedShiftTicks: number;
+}
+
+/** Compares the published tick at +100 ms of latency offset with the tick of offset 0 at the same context time. */
+export async function offsetShiftReport(name: string): Promise<OffsetReport> {
+  const scene = await open(name);
+  try {
+    scene.runtime.play();
+    await sleep(900);
+    const latency = scene.latency();
+    const diff = (s: RuntimeSnapshot): number =>
+      positionAt(s.transport, s.audioTime - latency).tick - s.position.tick;
+    const zero = scene.runtime.getSnapshot();
+    scene.runtime.setLatencyOffsetMs(100);
+    await sleep(200);
+    const shifted = scene.runtime.getSnapshot();
+    if (shifted.settings.latencyOffsetMs !== 100) throw new Error("the offset was not applied");
+    const map = scene.p.timeline.tempo;
+    const at = shifted.position.tick;
+    return {
+      zeroDiffTicks: diff(zero),
+      shiftedDiffTicks: diff(shifted),
+      expectedShiftTicks: secondsToTicks(map, ticksToSeconds(map, at) + 0.1) - at,
+    };
+  } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// f. fps and the offset readout
+
+export interface PerformanceReport {
+  fps: number;
+  offsetMs: number;
+  published: number;
+  latencyMs: number;
+  hasOutputTimestamp: boolean;
+}
+
+/** Plays for `seconds` and reports the runtime's own fps and offset readouts. */
+export async function performanceReport(name: string, seconds: number): Promise<PerformanceReport> {
+  const scene = await open(name);
+  try {
+    scene.runtime.play();
+    await sleep(seconds * 1000);
+    const snap = scene.runtime.getSnapshot();
+    return {
+      fps: snap.fps,
+      offsetMs: snap.offsetMs,
+      published: scene.seen.length,
+      latencyMs: scene.latency() * 1000,
+      hasOutputTimestamp: typeof scene.ctx.getOutputTimestamp === "function",
+    };
+  } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// g. pause and seek
+
+export interface PauseSeekReport {
+  scheduleCallsAtPause: number;
+  scheduleCallsAfterPause: number;
+  cancelAfterAtPause: boolean;
+  pausedTickHeld: boolean;
+  target: number;
+  /** Lowest event tick handed to the sink after the seek. */
+  firstTickAfterSeek: number;
+  eventsAfterSeek: number;
+  publishedAfterSeek: number;
+}
+
+/** Plays, pauses (scheduling must stop), then seeks to `bar` and plays (scheduling must resume from there). */
+export async function pauseSeekReport(name: string, bar: number): Promise<PauseSeekReport> {
+  const scene = await open(name);
+  try {
+    scene.runtime.play();
+    await sleep(900);
+    scene.runtime.pause();
+    const cancelAfterAtPause = scene.calls.some((c) => c.kind === "cancelAfter");
+    const scheduleCallsAtPause = scene.calls.filter((c) => c.kind === "schedule").length;
+    const pausedTick = scene.runtime.getSnapshot().transport.tick;
+    await sleep(700);
+    const scheduleCallsAfterPause = scene.calls.filter((c) => c.kind === "schedule").length;
+    const pausedTickHeld = scene.runtime.getSnapshot().position.tick === pausedTick;
+
+    const target = scene.p.timeline.bars[bar]?.startTick ?? 0;
+    const mark = scene.calls.length;
+    scene.runtime.seek({ kind: "bar", bar });
+    scene.runtime.play();
+    await sleep(700);
+    const after = guitarStarts(scene.calls.slice(mark));
+    return {
+      scheduleCallsAtPause,
+      scheduleCallsAfterPause,
+      cancelAfterAtPause,
+      pausedTickHeld,
+      target,
+      firstTickAfterSeek: Math.min(...after.map((a) => tickOfId(a.event.eventId))),
+      eventsAfterSeek: after.length,
+      publishedAfterSeek: Math.round(scene.runtime.getSnapshot().position.tick),
+    };
+  } finally {
+    await scene.close();
+  }
+}
