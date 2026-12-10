@@ -44,11 +44,16 @@ export const PALM_DECAY_SECONDS = 0.12;
 export const DEAD_MAX_SECONDS = 0.06;
 /**
  * An event that started more than this many seconds before the context's
- * current time is skipped at schedule time (stub: not applied yet).
+ * current time is skipped at schedule time (it would otherwise re-attack at
+ * offset 0 with its pitch curve out of phase); a slightly late one still plays.
  */
 export const MAX_LATE_SECONDS = 0.02;
-/** Longest a note is held, seconds; longer durations are clamped (stub: not applied yet). */
+/** Longest a note is held, seconds; a longer duration is clamped to this. */
 export const MAX_NOTE_SECONDS = 30;
+/** Master gain when `SinkOptions.gain` is missing or not a number. */
+const DEFAULT_GAIN = 0.8;
+/** Highest MIDI note an event may carry (events with a note outside 0 to 127 are skipped). */
+const MIDI_MAX = 127;
 /** Lowpass cutoff of the bass voice, Hz. */
 const BASS_CUTOFF_HZ = 1200;
 /** Level of a comping note relative to its velocity (backing sits under the guitar). */
@@ -58,7 +63,7 @@ const COMPING_LEVEL = 0.6;
 export interface SinkOptions {
   /** Where the master gain goes; default `ctx.destination`. */
   destination?: AudioNode;
-  /** Initial master gain; default 0.8. */
+  /** Initial master gain, clamped to 0 to 1; default 0.8. */
   gain?: number;
 }
 
@@ -81,8 +86,13 @@ export interface Sink {
    * Schedules events; an event sounds at context time `origin + event.time`
    * (event times are on the playback clock, already scaled by speed).
    * Events must come in time order across calls (as `planWindow` windows
-   * do). Events that would have ended before the context's current time are
-   * skipped.
+   * do). An event that started more than {@link MAX_LATE_SECONDS} before the
+   * context's current time is skipped. Every numeric field of an event is
+   * validated first: an event with a non-finite time, duration, velocity,
+   * automation point or vibrato field, or a MIDI note outside 0 to 127, is
+   * skipped without creating a node; velocity is clamped to 0 to 1, duration
+   * to {@link MAX_NOTE_SECONDS}, automation points are sorted by time. One bad
+   * event never aborts the rest of the batch and `schedule` does not throw.
    */
   schedule(events: readonly AudioEvent[], origin: number, options?: ScheduleOptions): void;
   /** Silences everything sounding or scheduled from `atCtxTime` (default now), with a short fade: pause and seek. */
@@ -104,6 +114,45 @@ interface Voice {
   cutAt?: number;
   sources: AudioScheduledSourceNode[];
   cut: GainNode;
+  /** Every node of the voice, disconnected when its sources have all ended. */
+  nodes: AudioNode[];
+}
+
+const isMidi = (m: number): boolean => Number.isFinite(m) && m >= 0 && m <= MIDI_MAX;
+const unit = (v: number): number => Math.min(1, Math.max(0, v));
+
+/**
+ * A validated, clamped copy of `e`, or `undefined` when it must be skipped:
+ * every numeric field finite, MIDI note within 0 to 127, velocity clamped to
+ * 0..1, duration to 0..MAX_NOTE_SECONDS, automation points sorted by time.
+ * Never mutates `e`.
+ */
+function sanitize(e: AudioEvent): AudioEvent | undefined {
+  if (!Number.isFinite(e.time) || !Number.isFinite(e.duration) || !Number.isFinite(e.velocity)) return undefined;
+  const common = { time: e.time, duration: Math.min(Math.max(e.duration, 0), MAX_NOTE_SECONDS), velocity: unit(e.velocity) };
+  switch (e.voice) {
+    case "guitar": {
+      if (!isMidi(e.midi) || !Number.isFinite(e.string)) return undefined;
+      const a = e.pitchAutomation;
+      if (a === undefined) return { ...e, ...common };
+      if (!Array.isArray(a.points)) return undefined;
+      for (const p of a.points) if (!Number.isFinite(p.time) || !Number.isFinite(p.semitones)) return undefined;
+      const v = a.vibrato;
+      if (v !== undefined && !(Number.isFinite(v.depth) && Number.isFinite(v.rate) && Number.isFinite(v.startTime))) return undefined;
+      const points = a.points.map((p) => ({ time: p.time, semitones: p.semitones })).sort((x, y) => x.time - y.time);
+      return {
+        ...e,
+        ...common,
+        pitchAutomation: v === undefined ? { points } : { points, vibrato: { depth: v.depth, rate: v.rate, startTime: v.startTime } },
+      };
+    }
+    case "bass":
+    case "comping":
+      return isMidi(e.midi) ? { ...e, ...common } : undefined;
+    case "click":
+    case "drum":
+      return { ...e, ...common };
+  }
 }
 
 /**
@@ -135,13 +184,19 @@ interface Voice {
  */
 export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: SinkOptions = {}): Sink {
   const output = ctx.createGain();
-  output.gain.value = opts.gain ?? 0.8;
+  output.gain.value = Number.isFinite(opts.gain) ? unit(opts.gain as number) : DEFAULT_GAIN;
   output.connect(opts.destination ?? ctx.destination);
 
   let set = buffers;
   let voices: Voice[] = [];
   const onString = new Map<number, Voice>();
   let cosine: PeriodicWave | undefined;
+  /** The nodes the event being scheduled has created so far (torn down if building it fails). */
+  let made: AudioNode[] = [];
+  const track = <T extends AudioNode>(node: T): T => {
+    made.push(node);
+    return node;
+  };
 
   const prune = (): void => {
     const now = ctx.currentTime;
@@ -167,11 +222,43 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     v.cutAt = at;
   };
 
+  /** Silences and disconnects what a failed event had built, ignoring errors from nodes that never started. */
+  const teardown = (nodes: AudioNode[]): void => {
+    for (const n of nodes) {
+      try {
+        (n as Partial<AudioScheduledSourceNode>).stop?.();
+      } catch {
+        // Not started (or already stopped): nothing to stop.
+      }
+      try {
+        n.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+  };
+
   const voiceOut = (node: AudioNode, start: number, end: number, sources: AudioScheduledSourceNode[]): Voice => {
-    const cut = ctx.createGain();
+    const cut = track(ctx.createGain());
     node.connect(cut);
     cut.connect(output);
-    const v: Voice = { start, end, sources, cut };
+    const nodes = made;
+    const v: Voice = { start, end, sources, cut, nodes };
+    // Once every source has ended nothing flows through the voice any more: release its nodes.
+    let running = sources.length;
+    for (const s of sources) {
+      s.onended = () => {
+        running--;
+        if (running > 0) return;
+        for (const n of nodes) {
+          try {
+            n.disconnect();
+          } catch {
+            // Already disconnected.
+          }
+        }
+      };
+    }
     voices.push(v);
     return v;
   };
@@ -195,14 +282,14 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     const begin = at + Math.max(0, v.startTime);
     if (!(v.depth > 0) || !(v.rate > 0) || begin >= stopAt) return [];
     cosine ??= ctx.createPeriodicWave(new Float32Array([0, 1]), new Float32Array([0, 0]), { disableNormalization: true });
-    const osc = ctx.createOscillator();
+    const osc = track(ctx.createOscillator());
     osc.setPeriodicWave(cosine);
     osc.frequency.value = v.rate;
-    const swing = ctx.createGain();
+    const swing = track(ctx.createGain());
     swing.gain.value = -50 * v.depth;
     osc.connect(swing);
     swing.connect(param);
-    const lift = ctx.createConstantSource();
+    const lift = track(ctx.createConstantSource());
     lift.offset.value = 50 * v.depth;
     lift.connect(param);
     osc.start(begin);
@@ -230,13 +317,13 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     );
     const sample = set.plucks.find((p) => p.midi === sampleMidi);
     if (sample === undefined) return undefined;
-    const src = ctx.createBufferSource();
+    const src = track(ctx.createBufferSource());
     src.buffer = sample.buffer;
     src.playbackRate.value = 2 ** (shift / 12);
 
     let node: AudioNode = src;
     const filter = (type: BiquadFilterType, hz: number, q: number): void => {
-      const f = ctx.createBiquadFilter();
+      const f = track(ctx.createBiquadFilter());
       f.type = type;
       f.frequency.value = Math.min(hz, ctx.sampleRate / 2 - 1);
       f.Q.value = q;
@@ -248,10 +335,11 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     if (n.lowpass !== undefined) filter("lowpass", n.lowpass, 0.707);
     if (n.harmonic === true) {
       filter("bandpass", midiToHz(n.midi), 2);
-      level *= 2;
+      // The bandpass thins the tone: make up for it, but never past unity.
+      level = Math.min(1, level * 2);
     }
 
-    const env = ctx.createGain();
+    const env = track(ctx.createGain());
     node.connect(env);
     const at = n.at;
     const end = at + Math.max(n.duration, ATTACK_SECONDS);
@@ -278,9 +366,9 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   };
 
   const oneShot = (buffer: AudioBuffer, at: number, level: number): void => {
-    const src = ctx.createBufferSource();
+    const src = track(ctx.createBufferSource());
     src.buffer = buffer;
-    const g = ctx.createGain();
+    const g = track(ctx.createGain());
     g.gain.value = level;
     src.connect(g);
     src.start(at);
@@ -288,9 +376,9 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   };
 
   const dead = (e: GuitarAudioEvent, at: number): Voice => {
-    const src = ctx.createBufferSource();
+    const src = track(ctx.createBufferSource());
     src.buffer = set.dead;
-    const env = ctx.createGain();
+    const env = track(ctx.createGain());
     src.connect(env);
     const length = Math.min(Math.max(e.duration, 0.002), DEAD_MAX_SECONDS, set.dead.duration);
     env.gain.setValueAtTime(0, at);
@@ -301,12 +389,17 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     return voiceOut(env, at, at + length, [src]);
   };
 
-  const guitar = (e: GuitarAudioEvent, origin: number, options: ScheduleOptions): void => {
+  /** Start of a guitar event: its time plus the strum spread of its position in the strum. */
+  const guitarStart = (e: GuitarAudioEvent, origin: number, options: ScheduleOptions): number => {
     const index = options.strumIndexOf?.(e.eventId);
     const delay = index !== undefined && Number.isFinite(index) && index > 0 ? index * STRUM_SPREAD_SECONDS : 0;
-    const at = origin + e.time + delay;
+    return origin + e.time + delay;
+  };
+
+  const guitar = (e: GuitarAudioEvent, at: number): void => {
+    // A new note cuts the previous one on its string, also when both start at the same time.
     const previous = onString.get(e.string);
-    if (previous !== undefined && previous.start < at) silence(previous, at);
+    if (previous !== undefined && previous.start <= at) silence(previous, at);
     const v =
       e.mute === "dead"
         ? dead(e, at)
@@ -322,20 +415,44 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     if (v !== undefined) onString.set(e.string, v);
   };
 
-  const bass = (e: BassAudioEvent, origin: number): void => {
-    pitched({ at: origin + e.time, duration: e.duration, midi: e.midi, level: e.velocity, lowpass: BASS_CUTOFF_HZ });
+  const bass = (e: BassAudioEvent, at: number): void => {
+    pitched({ at, duration: e.duration, midi: e.midi, level: e.velocity, lowpass: BASS_CUTOFF_HZ });
   };
 
-  const comping = (e: CompingAudioEvent, origin: number): void => {
-    pitched({ at: origin + e.time, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL });
+  const comping = (e: CompingAudioEvent, at: number): void => {
+    pitched({ at, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL });
   };
 
-  const click = (e: ClickAudioEvent, origin: number): void => {
-    oneShot(e.level === "accent" ? set.clicks.accent : set.clicks.normal, origin + e.time, e.velocity);
+  const click = (e: ClickAudioEvent, at: number): void => {
+    oneShot(e.level === "accent" ? set.clicks.accent : set.clicks.normal, at, e.velocity);
   };
 
-  const drum = (e: DrumAudioEvent, origin: number): void => {
-    oneShot(set.drums[e.piece], origin + e.time, e.velocity);
+  const drum = (e: DrumAudioEvent, at: number): void => {
+    oneShot(set.drums[e.piece], at, e.velocity);
+  };
+
+  /** Schedules one validated event. */
+  const play = (e: AudioEvent, origin: number, now: number, options: ScheduleOptions): void => {
+    const at = e.voice === "guitar" ? guitarStart(e, origin, options) : origin + e.time;
+    // Started long ago: playing it now would re-attack from offset 0 with its pitch curve out of phase.
+    if (!Number.isFinite(at) || at < now - MAX_LATE_SECONDS) return;
+    switch (e.voice) {
+      case "guitar":
+        guitar(e, at);
+        break;
+      case "bass":
+        bass(e, at);
+        break;
+      case "comping":
+        comping(e, at);
+        break;
+      case "click":
+        click(e, at);
+        break;
+      case "drum":
+        drum(e, at);
+        break;
+    }
   };
 
   return {
@@ -343,27 +460,17 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     schedule(events, origin, options = {}) {
       prune();
       const now = ctx.currentTime;
-      for (const e of events) {
-        if (!Number.isFinite(e.time) || !Number.isFinite(e.duration)) continue;
-        if (origin + e.time + Math.max(e.duration, 0) + RELEASE_SECONDS < now) continue;
-        switch (e.voice) {
-          case "guitar":
-            guitar(e, origin, options);
-            break;
-          case "bass":
-            bass(e, origin);
-            break;
-          case "comping":
-            comping(e, origin);
-            break;
-          case "click":
-            click(e, origin);
-            break;
-          case "drum":
-            drum(e, origin);
-            break;
+      for (const raw of events) {
+        made = [];
+        try {
+          const e = sanitize(raw);
+          if (e !== undefined) play(e, origin, now, options);
+        } catch {
+          // A bad event (or a node the context refused) must not abort the batch or leave half a voice behind.
+          teardown(made);
         }
       }
+      made = [];
     },
     stopAll(atCtxTime) {
       const at = Math.max(atCtxTime ?? ctx.currentTime, ctx.currentTime);

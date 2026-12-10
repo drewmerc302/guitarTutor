@@ -1,8 +1,9 @@
 /**
  * Writes the generated sounds into v2/apps/web/public/samples: the WAV files,
  * manifest.json and LICENSES.md (see src/audio/sampleFiles.ts), and removes
- * any other file there. Deterministic: re-running it reproduces
- * byte-identical files.
+ * the stale .wav, .json and .md files it did not just write (nothing else:
+ * other files and directories are left alone). Deterministic: re-running it
+ * reproduces byte-identical files.
  *
  *   pnpm --dir v2 exec tsx apps/web/scripts/gen-samples.ts
  */
@@ -16,8 +17,9 @@ mkdirSync(dir, { recursive: true });
 
 const files = generateSampleFiles();
 const names = new Set(files.map((f) => f.name));
-for (const old of readdirSync(dir)) {
-  if (!names.has(old)) rmSync(`${dir}${old}`, { recursive: true });
+// Remove only stale generated outputs (wav, json, md files this run did not write): never other files or directories.
+for (const old of readdirSync(dir, { withFileTypes: true })) {
+  if (old.isFile() && /\.(wav|json|md)$/.test(old.name) && !names.has(old.name)) rmSync(`${dir}${old.name}`);
 }
 let total = 0;
 for (const f of files) {
