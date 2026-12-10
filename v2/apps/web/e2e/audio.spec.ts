@@ -101,6 +101,7 @@ test.describe("audio sink", () => {
       expect(r.events).toBeGreaterThan(0);
       expect(r.frames).toBeGreaterThan(10 * r.events);
       expect(r.undetected).toBe(0);
+      expect(Number.isFinite(r.meanAbs), "mean error is finite").toBe(true);
       expect(r.maxAbs).toBeLessThanOrEqual(PITCH_TOLERANCE);
     });
   }
@@ -115,6 +116,7 @@ test.describe("audio sink", () => {
     // Times doubled: twice the analysis frames of speed 1.
     expect(r.frames).toBeGreaterThan(1.8 * normal.frames);
     expect(r.undetected).toBe(0);
+    expect(Number.isFinite(r.meanAbs), "mean error is finite").toBe(true);
     expect(r.maxAbs).toBeLessThanOrEqual(PITCH_TOLERANCE);
   });
 
@@ -146,14 +148,156 @@ test.describe("audio sink", () => {
     }
   });
 
-  test("palm mute: each palm-muted note of palm-mute has less energy above 2 kHz than the same note unmuted", async ({ page }) => {
+  test("palm mute: each palm-muted note of palm-mute has under half the energy above 2 kHz of the same note unmuted, and dies away sooner", async ({
+    page,
+  }) => {
     const r = await call(page, "palmReport", "palm-mute");
-    console.log(`palm-mute: ${r.rows.map((x) => `${x.eventId} ${x.ratio.toFixed(3)}`).join(", ")}`);
+    console.log(
+      `palm-mute: ${r.rows.map((x) => `${x.eventId} hf ${x.ratio.toFixed(3)} late ${(x.lateMuted / x.lateOpen).toFixed(3)}`).join(", ")}`,
+    );
     expect(r.rows.length).toBe(8);
     for (const x of r.rows) {
       expect(x.open, `${x.eventId} unmuted has energy above 2 kHz`).toBeGreaterThan(0);
-      expect(x.muted, x.eventId).toBeLessThan(x.open);
+      expect(x.muted / x.open, `${x.eventId} muted over open energy above 2 kHz`).toBeLessThan(0.5);
+      expect(x.lateOpen, `${x.eventId} unmuted still sounds after 150 ms`).toBeGreaterThan(0);
+      expect(x.lateMuted, `${x.eventId} late energy (after 150 ms), muted below open`).toBeLessThan(x.lateOpen);
     }
+  });
+
+  test("stopAll: silences a sounding note, one scheduled for later and one stopped at a future time, and leaves notes scheduled afterwards alone", async ({
+    page,
+  }) => {
+    const r = await call(page, "stopAllReport");
+    console.log(`stopAll: ${JSON.stringify(r)}`);
+    expect(r.errors).toEqual([]);
+    expect(r.midNote.before, "sounds before the stop").toBeGreaterThan(0.02);
+    expect(r.midNote.after, "silent after stopAll() mid-note").toBeLessThan(1e-4);
+    expect(r.atFutureTime.before).toBeGreaterThan(0.02);
+    expect(r.atFutureTime.after, "silent after stopAll(0.5)").toBeLessThan(1e-4);
+    expect(r.beforeStart.cancelledNote, "a note stopped before it started never sounds").toBeLessThan(1e-4);
+    expect(r.beforeStart.noteScheduledAfterStopAll, "a note scheduled after stopAll still sounds").toBeGreaterThan(0.02);
+  });
+
+  test("cancelAfter: a note that started earlier plays on untouched, later notes are silent", async ({ page }) => {
+    const r = await call(page, "cancelAfterReport");
+    console.log(`cancelAfter: ${JSON.stringify(r)}`);
+    expect(r.errors).toEqual([]);
+    expect(r.e0Peak, "the earlier note keeps sounding").toBeGreaterThan(0.02);
+    expect(r.diffFromE0Alone, "nothing but the earlier note is left").toBeLessThan(0.001);
+    expect(r.controlDiffFromE0Alone, "without the cancel the later note is audible").toBeGreaterThan(0.05);
+    expect(r.lateWindowPeak, "a note after the cancel point is silent").toBeLessThan(1e-4);
+  });
+
+  test("setGain: scales later sound by the gain, clamps above 1, and the initial gain option is clamped", async ({ page }) => {
+    const r = await call(page, "gainReport");
+    console.log(`gain: ${JSON.stringify(r)}`);
+    expect(r.errors).toEqual([]);
+    expect(r.beforeRatio, "unchanged before the gain change").toBeCloseTo(1, 2);
+    expect(r.afterRatio, "0.25 after").toBeCloseTo(0.25, 2);
+    expect(r.aboveOneRatio, "setGain(5) is clamped to 1").toBeCloseTo(1, 2);
+    expect(r.nanAfter, "setGain(NaN) is silence").toBeLessThan(1e-4);
+    expect(r.plainPeak).toBeGreaterThan(0.02);
+    expect(r.initialGainFivePeak, "createSink gain 5 is clamped to unity").toBeLessThanOrEqual(r.plainPeak * 1.0001);
+  });
+
+  test("same-string cut: a new note on a string silences the previous one, also at an equal start time, and other strings are not cut", async ({
+    page,
+  }) => {
+    const r = await call(page, "sameStringReport");
+    console.log(`same-string: ${JSON.stringify(r)}`);
+    expect(r.errors).toEqual([]);
+    expect(r.laterStart, "later start: only the new note after the cut").toBeLessThan(0.05);
+    expect(r.laterStartControlOtherString, "other string: the old note rings on").toBeGreaterThan(0.3);
+    expect(r.equalStart, "equal start: only the second note sounds").toBeLessThan(0.05);
+    expect(r.equalStartControlOtherString, "equal start on other strings: both sound").toBeGreaterThan(0.3);
+  });
+
+  test("voices: drums, bass, comping and harmonic notes each render sound at their pitch and level", async ({ page }) => {
+    const r = await call(page, "voicesReport");
+    console.log(`voices: ${JSON.stringify(r)}`);
+    expect(r.errors).toEqual([]);
+    for (const [name, x] of [
+      ["kick", r.kick],
+      ["snare", r.snare],
+      ["hat", r.hat],
+    ] as const) {
+      expect(x.after, `${name} sounds`).toBeGreaterThan(0.02);
+      expect(x.before, `${name} is silent before its time`).toBeLessThan(1e-4);
+    }
+    expect(r.kickVelocityRatio, "velocity 0.5 kick is half as loud").toBeCloseTo(0.5, 1);
+    expect(r.bass.peak).toBeGreaterThan(0.02);
+    expect(Math.abs(r.bass.pitchError), "bass pitch in semitones off").toBeLessThan(0.3);
+    expect(r.bass.highShare, "the bass is lowpassed").toBeLessThan(r.bass.guitarHighShare);
+    expect(r.comping.peak).toBeGreaterThan(0.02);
+    expect(Math.abs(r.comping.pitchError), "comping pitch in semitones off").toBeLessThan(0.3);
+    expect(r.comping.levelVsGuitar, "comping sits under the guitar").toBeCloseTo(0.6, 1);
+    expect(r.harmonic.peak).toBeGreaterThan(0.02);
+    expect(r.harmonic.peak, "a harmonic stays within unity").toBeLessThanOrEqual(1);
+    expect(Math.abs(r.harmonic.pitchError), "harmonic pitch in semitones off").toBeLessThan(0.3);
+  });
+
+  test("levels: velocity above 1 and a harmonic never exceed unity", async ({ page }) => {
+    const r = await call(page, "levelReport");
+    console.log(`levels: ${JSON.stringify(r)}`);
+    expect(r.unity).toBeGreaterThan(0.02);
+    expect(r.velocity5, "velocity 5 is clamped to 1").toBeCloseTo(r.unity, 4);
+    expect(r.harmonic).toBeLessThanOrEqual(1);
+    expect(r.harmonicVelocity5).toBeLessThanOrEqual(1);
+  });
+
+  test("hostile events: NaN, Infinity, velocity 5 and MIDI 1e9 in any numeric field neither throw nor abort the rest of the batch", async ({
+    page,
+  }) => {
+    const { rows, batch } = await call(page, "hostileReport");
+    expect(rows.length).toBeGreaterThan(80);
+    // Every row is checked and the problems listed together, so a failure shows the whole damage.
+    const problems: string[] = [];
+    for (const r of [...rows, batch]) {
+      if (r.errors.length > 0) problems.push(`${r.label}: schedule threw ${r.errors[0]}`);
+      if (!(r.goodPeak > 0.02)) problems.push(`${r.label}: the good event after it is silent (peak ${r.goodPeak})`);
+      if (!r.finite) problems.push(`${r.label}: rendered samples are not finite`);
+      if (!(r.peak <= 1.0001)) problems.push(`${r.label}: output peak ${r.peak} exceeds unity`);
+      if (r.invalid && r.nodes !== 0) problems.push(`${r.label}: an invalid event built ${r.nodes} nodes before being dropped`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test("automation points: out-of-order points sound like the sorted ones", async ({ page }) => {
+    const r = await call(page, "unsortedPointsReport");
+    console.log(`unsorted points: ${JSON.stringify(r)}`);
+    expect(r.sortedPeak).toBeGreaterThan(0.02);
+    expect(r.shuffledDiff).toBeLessThan(0.001);
+    expect(r.earlyShuffledDiff, "the point at time 0 wins over an earlier one however they are ordered").toBeLessThan(0.001);
+  });
+
+  test("late events: one that started more than 20 ms ago is skipped, a slightly late or upcoming one plays", async ({ page }) => {
+    const r = await call(page, "lateEventReport");
+    console.log(`late events: ${JSON.stringify(r)}`);
+    expect(r.maxLateSeconds).toBe(0.02);
+    expect(r.late100ms.errors).toEqual([]);
+    expect(r.late100ms.peak, "100 ms late: not re-attacked").toBeLessThan(1e-4);
+    expect(r.late10ms.peak, "10 ms late: still plays").toBeGreaterThan(0.02);
+    expect(r.upcoming.peak, "upcoming: plays").toBeGreaterThan(0.02);
+  });
+
+  test("duration clamp: a note of a million seconds is cut off 30 s after it starts", async ({ page }) => {
+    const r = await call(page, "durationClampReport");
+    console.log(`duration clamp: ${JSON.stringify(r)}`);
+    expect(r.errors).toEqual([]);
+    expect(r.maxNoteSeconds).toBe(30);
+    expect(r.peak).toBeGreaterThan(0.02);
+    expect(r.stops).toBeGreaterThan(0);
+    expect(r.latestStop, "no source runs past start + 30 s + release").toBeLessThanOrEqual(r.start + r.maxNoteSeconds + r.releaseSeconds + 0.01);
+  });
+
+  test("onended: every node of a finished, cut or cancelled voice is disconnected", async ({ page }) => {
+    const r = await call(page, "disconnectReport");
+    console.log(`disconnect: ${JSON.stringify(r)}`);
+    expect(r.errors).toEqual([]);
+    expect(r.played.nodes).toBeGreaterThan(20);
+    expect(r.played.notDisconnected).toBe(0);
+    expect(r.cancelled.nodes).toBeGreaterThan(0);
+    expect(r.cancelled.notDisconnected).toBe(0);
   });
 
   test("fallback: with sample loading forced to fail, bend-full's pitch follows frameAt on synthesized buffers", async ({ page }) => {
@@ -164,6 +308,7 @@ test.describe("audio sink", () => {
     expect(r.events).toBe(1);
     expect(r.frames).toBeGreaterThan(10);
     expect(r.undetected).toBe(0);
+    expect(Number.isFinite(r.meanAbs), "mean error is finite").toBe(true);
     expect(r.maxAbs).toBeLessThanOrEqual(PITCH_TOLERANCE);
   });
 });

@@ -42,6 +42,13 @@ export const PALM_CUTOFF_HZ = 900;
 export const PALM_DECAY_SECONDS = 0.12;
 /** Longest a dead note sounds, seconds (the same cap as audioplan's AP-4). */
 export const DEAD_MAX_SECONDS = 0.06;
+/**
+ * An event that started more than this many seconds before the context's
+ * current time is skipped at schedule time (stub: not applied yet).
+ */
+export const MAX_LATE_SECONDS = 0.02;
+/** Longest a note is held, seconds; longer durations are clamped (stub: not applied yet). */
+export const MAX_NOTE_SECONDS = 30;
 /** Lowpass cutoff of the bass voice, Hz. */
 const BASS_CUTOFF_HZ = 1200;
 /** Level of a comping note relative to its velocity (backing sits under the guitar). */
