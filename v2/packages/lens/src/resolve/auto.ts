@@ -73,6 +73,39 @@ function pick(
   return { system, id: match.value.position.id, scale, covered: match.value.covered, octave };
 }
 
+/**
+ * The fretted notes of each span, in event order. Span `i` is `[from, to)` with
+ * `from` = 0 for the first span, else hand `i`'s start, and `to` = the next
+ * hand's start (Infinity for the last). Each event is placed by a binary search
+ * over the span starts (O(events x log hands)); a per-span filter over every
+ * event was quadratic on dense files.
+ */
+function notesBySpan(timeline: Timeline, hands: readonly Pick<HandPosition, "startTick">[]): Fretted[][] {
+  const from = hands.map((h, i) => (i === 0 ? 0 : h.startTick));
+  const spans: Fretted[][] = hands.map(() => []);
+  for (const e of timeline.events) {
+    if (!(e.fret > 0 && e.via !== "tap")) continue;
+    // The last span whose start is at or before the tick.
+    let lo = 0;
+    let hi = from.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if ((from[mid] as number) <= e.tick) {
+        found = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (found < 0) continue;
+    // The same test the per-span filter applied (it also rejects NaN and Infinity).
+    const to = from[found + 1] ?? Infinity;
+    if (e.tick >= (from[found] as number) && e.tick < to) spans[found]?.push({ string: e.string, fret: e.fret });
+  }
+  return spans;
+}
+
 /** The pentatonic that sits in the key: minor when the mode has a minor third, else major. */
 function pentatonicOf(key: Key): ScaleId {
   return SCALES[key.mode].intervals.includes(3) ? "minor-pentatonic" : "major-pentatonic";
@@ -121,14 +154,11 @@ export function autoLens(timeline: Timeline, key: Key): LensTrack {
   const boxes = candidates(timeline, key, pentatonic, "box");
   const caged = candidates(timeline, key, key.mode, "caged");
 
+  const spans = notesBySpan(timeline, hands);
   const kept: { startTick: number; lens: Lens }[] = [];
   let inUse: Choice | undefined;
   hands.forEach((h, i) => {
-    const from = i === 0 ? 0 : h.startTick;
-    const to = hands[i + 1]?.startTick ?? Infinity;
-    const notes = timeline.events
-      .filter((e) => e.tick >= from && e.tick < to && e.fret > 0 && e.via !== "tap")
-      .map((e): Fretted => ({ string: e.string, fret: e.fret }));
+    const notes = spans[i] ?? [];
     if (notes.length === 0) return;
     const box = pick(boxes, notes, "box", pentatonic, inUse);
     const fallback = box !== undefined && box.covered === notes.length ? undefined : pick(caged, notes, "caged", key.mode, inUse);
