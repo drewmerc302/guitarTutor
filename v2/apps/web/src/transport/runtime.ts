@@ -21,13 +21,29 @@
  *                = audioTimeOfFrame - outputLatency - userOffset / 1000
  *
  * and a frame shows `positionAt(state, visualTime)` (the host applies the
- * latency offset: ledger J25). `audioTimeOfFrame` is `currentTime` read in the
- * rAF callback moved back to the frame's timestamp:
- * `currentTime + (rAF timestamp - performance.now()) / 1000`. A note sounding
- * at context time c is heard when the context clock reads about c + latency;
- * the picture then shows the tick of c (offset 0), so sound and picture meet.
- * `getOutputTimestamp()` is used for the other side, the offset readout (what
- * is actually reaching the speakers), see {@link RuntimeSnapshot.offsetMs}.
+ * latency offset: ledger J25). `audioTimeOfFrame` is the smoothed audio clock
+ * at the frame's timestamp. `currentTime` steps once per audio callback (3 to
+ * 6 ms), which would make the per-frame advance uneven, so it is extrapolated
+ * from a base `(contextTime, performance.now())`:
+ * `base.contextTime + (rAF timestamp - base.performanceTime) / 1000`, and the
+ * base is replaced by the current reading when the extrapolation runs ahead of
+ * `currentTime` by more than {@link CLOCK_REBASE_THRESHOLD_SECONDS} or falls
+ * behind it by more than {@link CLOCK_FORWARD_SLACK_SECONDS} (the first reading
+ * is stale by up to one step; the base creeps up to the latest). A note
+ * sounding at context time c is heard when the context clock reads about c +
+ * latency; the picture then shows the tick of c (offset 0), so sound and
+ * picture meet. `getOutputTimestamp()` is used for the other side, the offset
+ * readout (what is actually reaching the speakers), see
+ * {@link RuntimeSnapshot.offsetMs}; the visual clock does not read it, or the
+ * readout would always be minus the user offset.
+ *
+ * No jump in position (02 section 11). The audio side re-anchors at the
+ * context clock the moment pause, setSpeed or setLoop is called (the sound
+ * changes then), but the picture is `latency + offset` behind that clock. The
+ * runtime therefore keeps the previous transport state with the audio time at
+ * which the new one takes over, and publishes `positionAt(previous,
+ * visualTime)` until the visual clock reaches that time: the position is
+ * continuous across the change. Play, seek and step show their result at once.
  */
 
 import { planWindow } from "@gt/audioplan";
@@ -61,7 +77,13 @@ import {
   visualAudioTime,
   type TapCalibration,
 } from "../audio";
-import { FLASH_SECONDS, createFpsMeter, offsetReadoutMs } from "./frameLoop";
+import {
+  CLOCK_FORWARD_SLACK_SECONDS,
+  CLOCK_REBASE_THRESHOLD_SECONDS,
+  FLASH_SECONDS,
+  createFpsMeter,
+  offsetReadoutMs,
+} from "./frameLoop";
 import {
   START_LEAD_SECONDS,
   createScheduler,
@@ -174,6 +196,12 @@ export interface CalibrationResult {
  * the frame loop publishes every frame while playing (or calibrating), and
  * while paused only when something changed. While calibrating the transport
  * actions are ignored.
+ *
+ * The animation frame loop starts on the first `subscribe` or the first
+ * action, not when the runtime is created, and keeps running until
+ * {@link Runtime.dispose}: the caller must dispose a runtime it is done with
+ * (a UI does so when its owner unmounts), or the loop leaks. A listener that
+ * throws is reported with `console.error` and does not stop the others.
  */
 export interface Runtime {
   getSnapshot(): RuntimeSnapshot;
@@ -183,8 +211,19 @@ export interface Runtime {
   seek(target: SeekTarget): void;
   /** Step mode: the next or previous group, its events played at nominal tempo. */
   step(direction: "forward" | "back"): void;
+  /**
+   * Changes the speed; the position does not jump. The sound changes at once:
+   * what has not started is cancelled and replanned at the new rate, which also
+   * cancels the strum-delayed tail of a chord that is in progress (the strings
+   * of the chord not yet struck are not played). The picture follows when the
+   * visual clock reaches the change.
+   */
   setSpeed(speed: number): void;
-  /** A loop over bars `fromBar` to `toBar` inclusive (0-based, unrolled), or none. */
+  /**
+   * A loop over bars `fromBar` to `toBar` inclusive (0-based, unrolled), or
+   * none. Like {@link Runtime.setSpeed} it cancels everything not yet started
+   * and replans, including the strum-delayed tail of a chord in progress.
+   */
   setLoop(loop: LoopBars | null): void;
   setMode(mode: ClockMode): void;
   setCountIn(countIn: CountInBars): void;
@@ -196,12 +235,19 @@ export interface Runtime {
   startCalibration(options?: CalibrationOptions): void;
   /** Records a tap at `contextTime` (on the audio clock). */
   tap(contextTime: number): void;
-  /** Records a tap from a DOM event timestamp (`event.timeStamp`, ms on the `performance.now()` clock). */
+  /**
+   * Records a tap from a DOM event timestamp (`event.timeStamp`, ms on the
+   * `performance.now()` clock), converted to context time with the same
+   * mapping the frame loop uses for its own timestamps.
+   */
   tapAt(eventTimeStampMs: number): void;
   /** Ends calibration; returns the calibration and the suggested offset without changing the setting. */
   finishCalibration(): CalibrationResult;
   cancelCalibration(): void;
-  /** Stops the timer, the animation frame loop and the sound; later calls do nothing. */
+  /**
+   * Stops the timer, the animation frame loop, the visibility subscription and
+   * the sound; later calls do nothing. The caller must call it.
+   */
   dispose(): void;
 }
 
@@ -211,6 +257,8 @@ const CALIBRATION_BPM = 90;
 const NO_MOTION_LIMIT = 1e300;
 /** Window of a step group lookup: events of one group all start on its tick. */
 const GROUP_WINDOW_SECONDS = 1e-6;
+/** Rounding allowance when asking whether the plan has reached the audio end of the piece. */
+const END_COVERAGE_EPSILON_SECONDS = 1e-9;
 
 /** An empty one bar piece: calibration and tests need a runtime without a piece. */
 function blankPiece(): RuntimePiece {
@@ -275,6 +323,14 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   let planKey: string | undefined;
   let stepKey: string | undefined;
   let calibration: { bpm: number; clicks: number[]; taps: number[] } | undefined;
+  /** Base of the smoothed audio clock: a context time and the `performance.now()` it was read at. */
+  let clockBase: { contextTime: number; performanceTime: number } | undefined;
+  /**
+   * States the picture still shows: each was replaced by the next one (or by the
+   * current state) at audio time `until`, and is shown until the visual clock
+   * reaches it. Ascending in `until`.
+   */
+  const held: { state: TransportState; until: number }[] = [];
   const listeners = new Set<() => void>();
   const fps = createFpsMeter();
 
@@ -292,6 +348,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     setInterval: deps.setInterval,
     clearInterval: deps.clearInterval,
     isHidden: deps.isHidden,
+    ...(deps.onVisibilityChange === undefined ? {} : { onVisibilityChange: deps.onVisibilityChange }),
     sink,
     onTick: () => onSchedulerTick(),
   });
@@ -374,9 +431,29 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   // -------------------------------------------------------------------------
   // Frames
 
+  /**
+   * The smoothed audio clock at `performance.now()` time `ts`, in context
+   * seconds: the base extrapolated to `ts`. The base is replaced by the current
+   * `(currentTime, performance.now())` reading when there is none yet, when the
+   * extrapolation has run ahead of `currentTime` by more than
+   * {@link CLOCK_REBASE_THRESHOLD_SECONDS} (the clock stalled or hopped back), or
+   * when `currentTime` has gone ahead of it by more than
+   * {@link CLOCK_FORWARD_SLACK_SECONDS} (the base was stale, or the clock runs fast).
+   */
+  function contextTimeAt(ts: number): number {
+    const contextTime = clock.now();
+    const performanceTime = clock.perfNow();
+    const ahead = clockBase === undefined ? 0 : clockBase.contextTime + (performanceTime - clockBase.performanceTime) / 1000 - contextTime;
+    if (clockBase === undefined || ahead > CLOCK_REBASE_THRESHOLD_SECONDS || ahead < -CLOCK_FORWARD_SLACK_SECONDS) {
+      clockBase = { contextTime, performanceTime };
+    }
+    return clockBase.contextTime + (ts - clockBase.performanceTime) / 1000;
+  }
+
   /** Maps a rAF timestamp to the audio clock and the visual clock (see the module notes). */
   function sample(ts: number): { audioTime: number; visualTime: number; offsetMs: number } {
-    const audioTime = clock.now() + Math.min(0, (ts - clock.perfNow()) / 1000);
+    // A frame timestamp is never ahead of the clock: read at most up to now.
+    const audioTime = contextTimeAt(Math.min(ts, clock.perfNow()));
     const latency = clock.outputLatency();
     const visualTime = visualAudioTime(audioTime, latency, latencyOffsetMs);
     const stamp = clock.outputTimestamp?.();
@@ -391,14 +468,37 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     return { audioTime, visualTime, offsetMs: offsetReadoutMs(visualTime, heardTime) };
   }
 
-  const flashAt = (visualTime: number): boolean =>
-    calibration !== undefined && calibration.clicks.some((c) => visualTime >= c && visualTime < c + FLASH_SECONDS);
+  /**
+   * True while `visualTime` is inside the flash of a calibration click. The
+   * clicks are in time order, so only the recent ones are looked at: the scan
+   * goes back from the newest click to the first one that has started.
+   */
+  const flashAt = (visualTime: number): boolean => {
+    if (calibration === undefined) return false;
+    const times = calibration.clicks;
+    for (let i = times.length - 1; i >= 0; i--) {
+      const c = times[i] as number;
+      if (c <= visualTime) return visualTime < c + FLASH_SECONDS;
+    }
+    return false;
+  };
 
   let snapshot: RuntimeSnapshot = undefined as unknown as RuntimeSnapshot;
 
-  function build(s: ReturnType<typeof sample>, position: TransportPosition): RuntimeSnapshot {
+  /**
+   * The state the picture shows at `visualTime`: the current one, or, right
+   * after pause, setSpeed or setLoop, the one it replaced until the visual clock
+   * reaches the change (the position stays continuous). Drops the held states the
+   * visual clock has passed.
+   */
+  function shownAt(visualTime: number): TransportState {
+    while (held.length > 0 && (held[0] as { until: number }).until <= visualTime) held.shift();
+    return held[0]?.state ?? state;
+  }
+
+  function build(s: ReturnType<typeof sample>, shown: TransportState, position: TransportPosition): RuntimeSnapshot {
     const tick = Math.max(0, position.tick);
-    const loop = state.loop;
+    const loop = shown.loop;
     const frame = frameAt(timeline, track, resolved, tick, { lookahead, ...(loop === undefined ? {} : { loop }) });
     prevCamera = viewportFor(timeline, tick, camera, prevCamera);
     return {
@@ -417,10 +517,24 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     };
   }
 
-  function publish(ts: number, position?: TransportPosition, s = sample(ts)): void {
-    snapshot = build(s, position ?? positionAt(state, s.visualTime));
+  /** Publishes a snapshot and tells the listeners; a listener that throws is reported and the others still run. */
+  function publish(s: ReturnType<typeof sample>, shown: TransportState, position: TransportPosition): void {
+    snapshot = build(s, shown, position);
     dirty = false;
-    for (const listener of [...listeners]) listener();
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch (error) {
+        console.error("transport runtime: a listener threw", error);
+      }
+    }
+  }
+
+  /** Samples the clocks at `performance.now()` and publishes. */
+  function publishNow(): void {
+    const s = sample(clock.perfNow());
+    const shown = shownAt(s.visualTime);
+    publish(s, shown, positionAt(shown, s.visualTime));
   }
 
   function onFrame(ts: number): void {
@@ -428,23 +542,46 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     frameHandle = deps.requestFrame(onFrame);
     lastFps = fps.frame(ts);
     const s = sample(ts);
-    const position = positionAt(state, s.visualTime);
+    const shown = shownAt(s.visualTime);
+    const position = positionAt(shown, s.visualTime);
     const changed =
-      dirty || state.playing || calibration !== undefined || position.tick !== snapshot.position.tick || snapshot.transport !== state;
-    if (changed) publish(ts, position, s);
+      dirty ||
+      state.playing ||
+      calibration !== undefined ||
+      held.length > 0 ||
+      position.tick !== snapshot.position.tick ||
+      snapshot.transport !== state;
+    if (changed) publish(s, shown, position);
   }
 
-  /** Every scheduler tick while playing: end-of-piece detection on the visual clock (the picture reaches the end last). */
+  /** Starts the animation frame loop if it is not running (it starts on the first subscribe or action). */
+  function ensureLoop(): void {
+    if (disposed || frameHandle !== undefined) return;
+    frameHandle = deps.requestFrame(onFrame);
+  }
+
+  /** The context time the piece's audio ends at under the state's anchor and speed (playback-clock end through the plan's origin). */
+  const audioEndOf = (s: TransportState): number =>
+    s.anchor.audioTime + (ticksToSeconds(tempo, timeline.endTick) - ticksToSeconds(tempo, s.anchor.tick)) / s.speed;
+
+  /**
+   * Every scheduler tick while playing: end-of-piece detection on the visual
+   * clock (the picture reaches the end last). With a negative latency offset
+   * the visual clock leads the audio, so the picture can reach the end while the
+   * plan still has the last notes to hand over: the piece is not over, and the
+   * scheduler keeps running, until the plan covers the audio end as well.
+   */
   function onSchedulerTick(): void {
     if (disposed || !state.playing || state.mode !== "metric") return;
     const visual = visualAudioTime(clock.now(), clock.outputLatency(), latencyOffsetMs);
     const next = transport(state, { type: "tick", audioTime: visual });
     const ended = !next.playing;
+    if (ended && scheduler.scheduledUntil() < audioEndOf(state) - END_COVERAGE_EPSILON_SECONDS) return;
     state = next;
     if (ended) {
       dirty = true;
       reconcile("none");
-      publish(clock.perfNow());
+      publishNow();
     }
   }
 
@@ -457,19 +594,37 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     return state.playing ? Math.max(now, state.anchor.audioTime) : now;
   };
 
+  /**
+   * Keeps what the picture shows continuous (see the module notes): a running
+   * metric state that pause, setSpeed or setLoop replaces stays on screen until
+   * the visual clock reaches the new anchor; seek, step and a mode change move
+   * the picture at once and drop what was held.
+   */
+  function hold(before: TransportState, action: TransportAction): void {
+    if (action.type === "pause" || action.type === "setSpeed" || action.type === "setLoop") {
+      if (before.playing && before.mode === "metric" && state !== before) held.push({ state: before, until: state.anchor.audioTime });
+    } else if (action.type === "seek" || action.type === "step" || action.type === "setMode") {
+      held.length = 0;
+    }
+  }
+
   function act(action: TransportAction, how: Cut, resetCamera = false): void {
     if (disposed || calibration !== undefined) return;
+    ensureLoop();
+    const before = state;
     state = transport(state, action);
+    hold(before, action);
     dirty = true;
     if (resetCamera) prevCamera = undefined;
     reconcile(how);
-    publish(clock.perfNow());
+    publishNow();
   }
 
   function changed(): void {
     if (disposed) return;
+    ensureLoop();
     dirty = true;
-    publish(clock.perfNow());
+    publishNow();
   }
 
   function stopCalibration(): void {
@@ -477,7 +632,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     calibration = undefined;
     scheduler.stop("unstarted");
     dirty = true;
-    publish(clock.perfNow());
+    publishNow();
   }
 
   const loopOf = (loop: LoopBars): LoopRange | undefined => {
@@ -494,6 +649,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     getSnapshot: () => snapshot,
     subscribe(listener) {
       listeners.add(listener);
+      ensureLoop();
       return () => {
         listeners.delete(listener);
       };
@@ -531,11 +687,13 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     },
     startCalibration(options = {}) {
       if (disposed) return;
+      ensureLoop();
       const bpm = Math.min(400, Math.max(20, options.bpm !== undefined && Number.isFinite(options.bpm) ? options.bpm : CALIBRATION_BPM));
       const now = clock.now();
       if (scheduler.running) scheduler.stop("none");
       calibration = undefined;
       state = transport(state, { type: "pause", audioTime: reanchorTime() });
+      held.length = 0;
       planKey = undefined;
       stepKey = undefined;
       sink.stopAll(now);
@@ -553,13 +711,13 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
         "none",
       );
       dirty = true;
-      publish(clock.perfNow());
+      publishNow();
     },
     tap(contextTime) {
       if (calibration !== undefined && Number.isFinite(contextTime)) calibration.taps.push(contextTime);
     },
-    tapAt() {
-      throw new Error("not implemented: tapAt");
+    tapAt(eventTimeStampMs) {
+      if (calibration !== undefined && Number.isFinite(eventTimeStampMs)) calibration.taps.push(contextTimeAt(eventTimeStampMs));
     },
     finishCalibration() {
       if (calibration === undefined) return { calibration: { ok: false, reason: "no-clicks" }, suggestedOffsetMs: undefined };
@@ -582,8 +740,8 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     },
   };
 
-  publish(clock.perfNow());
-  frameHandle = deps.requestFrame(onFrame);
+  // The first snapshot; the frame loop starts on the first subscribe or action.
+  publishNow();
   return runtime;
 }
 
@@ -602,5 +760,9 @@ export function browserRuntimeDeps(ctx: AudioContext, sink: SchedulerSink): Runt
     requestFrame: (cb) => requestAnimationFrame(cb),
     cancelFrame: (handle) => cancelAnimationFrame(handle as number),
     isHidden: () => document.visibilityState === "hidden",
+    onVisibilityChange: (listener) => {
+      document.addEventListener("visibilitychange", listener);
+      return () => document.removeEventListener("visibilitychange", listener);
+    },
   };
 }

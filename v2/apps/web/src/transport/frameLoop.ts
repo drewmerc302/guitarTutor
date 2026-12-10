@@ -7,12 +7,23 @@
 export const FLASH_SECONDS = 0.05;
 
 /**
- * How far the smoothed audio clock may drift from `AudioContext.currentTime`
- * before it is re-based on it, seconds. `currentTime` steps once per audio
- * callback (about 3 to 6 ms in Chromium), so the threshold sits above one step
- * and the clock is never re-based by the stepping alone.
+ * How far the smoothed audio clock may run ahead of or behind
+ * `AudioContext.currentTime` before it is re-based on it, seconds.
+ * `currentTime` steps once per audio callback (about 3 to 6 ms in Chromium), so
+ * the threshold sits above one step and the stepping alone never re-bases the
+ * clock backwards.
  */
 export const CLOCK_REBASE_THRESHOLD_SECONDS = 0.008;
+
+/**
+ * A re-base that moves the smoothed clock forward is also taken, with this
+ * much slack, when `currentTime` has gone ahead of it: the first reading of a
+ * base is stale by up to one step, and the latest `currentTime` seen is the
+ * least stale, so the base creeps up to it within a few frames (a step of at
+ * most one callback, then none) and the context time of a tap or a frame is as
+ * exact as the clock allows. Seconds.
+ */
+export const CLOCK_FORWARD_SLACK_SECONDS = 0.0005;
 
 /** Window the fps figure is taken over, milliseconds. */
 const FPS_WINDOW_MS = 1000;

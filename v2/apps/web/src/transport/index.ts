@@ -12,7 +12,7 @@ export {
   createScheduler,
 } from "./scheduler";
 export type { Cut, SchedulePlan, Scheduler, SchedulerDeps, SchedulerSink } from "./scheduler";
-export { CLOCK_REBASE_THRESHOLD_SECONDS, FLASH_SECONDS, createFpsMeter, offsetReadoutMs } from "./frameLoop";
+export { CLOCK_FORWARD_SLACK_SECONDS, CLOCK_REBASE_THRESHOLD_SECONDS, FLASH_SECONDS, createFpsMeter, offsetReadoutMs } from "./frameLoop";
 export type { FpsMeter } from "./frameLoop";
 export { browserRuntimeDeps, createRuntime } from "./runtime";
 export type {

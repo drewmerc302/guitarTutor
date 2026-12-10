@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Viewport } from "@gt/contracts";
 import { frameAt, viewportFor } from "@gt/lens";
 import { nextGroup, positionAt } from "@gt/timeline";
-import { CLOCK_REBASE_THRESHOLD_SECONDS, createRuntime, type Runtime, type RuntimeSnapshot } from "../../src/transport";
+import { CLOCK_FORWARD_SLACK_SECONDS, CLOCK_REBASE_THRESHOLD_SECONDS, createRuntime, type Runtime, type RuntimeSnapshot } from "../../src/transport";
 import { FakeWorld, RecordingSink, fixture, rig } from "./harness";
 
 const BLUES = "blues-12bar-bm";
@@ -11,11 +11,13 @@ interface Seen {
   snap: RuntimeSnapshot;
   /** Context time when the snapshot was published. */
   ctx: number;
+  /** `performance.now()` when the snapshot was published, ms. */
+  perf: number;
 }
 
 function watch(r: { runtime: Runtime; world: FakeWorld }): Seen[] {
   const seen: Seen[] = [];
-  r.runtime.subscribe(() => seen.push({ snap: r.runtime.getSnapshot(), ctx: r.world.now() }));
+  r.runtime.subscribe(() => seen.push({ snap: r.runtime.getSnapshot(), ctx: r.world.now(), perf: r.world.perf }));
   return seen;
 }
 
@@ -88,6 +90,9 @@ describe("the audio clock is smoothed between audio callbacks (M3)", () => {
     const r = rig(BLUES, undefined, world);
     const seen = watch(r);
     r.runtime.play();
+    // The base settles within a few frames (it creeps up to the latest currentTime); judge the steady state.
+    r.world.seconds(1);
+    seen.length = 0;
     r.world.seconds(3);
     const ticks = frameTicks(seen);
     expect(ticks.length).toBeGreaterThan(120);
@@ -98,18 +103,24 @@ describe("the audio clock is smoothed between audio callbacks (M3)", () => {
     expect(std / mean).toBeLessThan(0.01);
   });
 
-  it("a stepping clock does not re-base the smoothed time: it is a straight line in wall time", () => {
+  it("once settled, a stepping clock is not re-based: the smoothed time is a straight line in wall time, and as late as the clock's least stale reading", () => {
     const world = new FakeWorld();
     world.quantum = 0.00533;
     const r = rig(BLUES, undefined, world);
     const seen = watch(r);
     r.runtime.play();
+    r.world.seconds(1);
+    seen.length = 0;
     r.world.seconds(2);
-    const times = seen.filter((s) => s.snap.playing).map((s) => s.snap.audioTime);
+    const frames = seen.filter((s) => s.snap.playing);
+    const times = frames.map((s) => s.snap.audioTime);
     const deltas = times.slice(1).map((t, i) => t - (times[i] as number));
     expect(deltas.length).toBeGreaterThan(100);
-    // Frames are 1/60 s apart; the first delta (play's own publish) is a partial frame.
-    for (const d of deltas.slice(2)) expect(d).toBeCloseTo(1 / 60, 6);
+    // Frames are 1/60 s apart.
+    for (const d of deltas) expect(d).toBeCloseTo(1 / 60, 9);
+    // The smoothed time sits on the continuous clock the context clock steps, not a step behind it: the base creeps
+    // up to the least stale reading (within the forward slack and the 0.67 ms the frames' phases skip).
+    for (const f of frames) expect(Math.abs(f.snap.audioTime - (world.base + f.perf / 1000))).toBeLessThan(CLOCK_FORWARD_SLACK_SECONDS + 0.00067 + 1e-9);
   });
 
   it("re-bases when the context clock jumps by more than the threshold", () => {
