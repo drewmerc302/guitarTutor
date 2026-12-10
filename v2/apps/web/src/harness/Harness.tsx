@@ -65,16 +65,29 @@ interface Bound {
  * pieces' settings. `epoch` builds a fresh one for the same piece (after the
  * error boundary disposed it).
  */
-function useRuntime(piece: Piece | null, epoch: number): Bound | null {
+function useRuntime(piece: Piece | null, epoch: number, onBuildError: (message: string) => void): Bound | null {
   const [bound, setBound] = useState<Bound | null>(null);
   const settings = useRef<Partial<RuntimeSettings>>({});
   const serial = useRef(0);
+  const reportBuildError = useRef(onBuildError);
+  reportBuildError.current = onBuildError;
   useEffect(() => {
     const audio = getAudio();
-    const rt = createRuntime(browserRuntimeDeps(audio.ctx, observedSink(audio.sink)), piece?.prepared, settings.current);
+    const deps = browserRuntimeDeps(audio.ctx, observedSink(audio.sink));
+    // This effect is outside the error boundary: a piece that passed the reply check but cannot be played
+    // (a malformed event deep in the timeline) is reported as a failed prepare, and the empty runtime is used.
+    let rt: Runtime;
+    let builtFor = piece;
+    try {
+      rt = createRuntime(deps, piece?.prepared, settings.current);
+    } catch (e) {
+      rt = createRuntime(deps, undefined, settings.current);
+      builtFor = null;
+      reportBuildError.current(e instanceof Error ? e.message : String(e));
+    }
     devState.runtime = rt;
     serial.current += 1;
-    setBound({ runtime: rt, piece, serial: serial.current, epoch });
+    setBound({ runtime: rt, piece: builtFor, serial: serial.current, epoch });
     return () => {
       try {
         settings.current = rt.getSnapshot().settings;
@@ -130,7 +143,11 @@ export function Harness() {
     setAnnouncement("");
     announceTimer.current = setTimeout(() => setAnnouncement(text), ANNOUNCE_DELAY_MS);
   }, []);
-  const bound = useRuntime(piece, epoch);
+  const onBuildError = useCallback((message: string): void => {
+    setPiece(null);
+    setFailure({ phase: "prepare", reason: "prepare-failed", detail: clipText(`the prepared track cannot be played: ${message}`, DETAIL_MAX_CHARS) });
+  }, []);
+  const bound = useRuntime(piece, epoch, onBuildError);
   const latest = useRef(bound);
   useEffect(() => {
     latest.current = bound;
@@ -288,7 +305,15 @@ export function Harness() {
 
   const vm = importVM({ status, report: loaded?.report ?? null, failure: failure?.phase === "import" ? failure.reason : null, selectedTrackId: trackId });
   const summary = loaded?.report.tracks.find((t) => t.id === trackId);
-  const context = piece !== null && summary !== undefined ? contextVM(piece.prepared.key, piece.prepared.timeline.instrument, "track") : null;
+  // Outside the error boundary too: a key or instrument the view model cannot read shows no instrument panel instead of blanking the page.
+  let context: ReturnType<typeof contextVM> | null = null;
+  if (piece !== null && summary !== undefined) {
+    try {
+      context = contextVM(piece.prepared.key, piece.prepared.timeline.instrument, "track");
+    } catch {
+      context = null;
+    }
+  }
   /** The piece the runtime was built for, while the page still shows a piece at all. */
   const live = piece !== null && bound !== null ? bound.piece : null;
 
