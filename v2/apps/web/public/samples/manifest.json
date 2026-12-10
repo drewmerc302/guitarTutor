@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "sampleRate": 32000,
+  "samples": [
+    {
+      "file": "pluck-31.wav",
+      "kind": "pluck",
+      "midi": 31
+    },
+    {
+      "file": "pluck-37.wav",
+      "kind": "pluck",
+      "midi": 37
+    },
+    {
+      "file": "pluck-43.wav",
+      "kind": "pluck",
+      "midi": 43
+    },
+    {
+      "file": "pluck-49.wav",
+      "kind": "pluck",
+      "midi": 49
+    },
+    {
+      "file": "pluck-55.wav",
+      "kind": "pluck",
+      "midi": 55
+    },
+    {
+      "file": "pluck-61.wav",
+      "kind": "pluck",
+      "midi": 61
+    },
+    {
+      "file": "pluck-67.wav",
+      "kind": "pluck",
+      "midi": 67
+    },
+    {
+      "file": "pluck-73.wav",
+      "kind": "pluck",
+      "midi": 73
+    },
+    {
+      "file": "pluck-79.wav",
+      "kind": "pluck",
+      "midi": 79
+    },
+    {
+      "file": "pluck-85.wav",
+      "kind": "pluck",
+      "midi": 85
+    },
+    {
+      "file": "click-accent.wav",
+      "kind": "click-accent"
+    },
+    {
+      "file": "click-normal.wav",
+      "kind": "click-normal"
+    },
+    {
+      "file": "kick.wav",
+      "kind": "kick"
+    },
+    {
+      "file": "snare.wav",
+      "kind": "snare"
+    },
+    {
+      "file": "hat.wav",
+      "kind": "hat"
+    },
+    {
+      "file": "dead.wav",
+      "kind": "dead"
+    }
+  ]
+}

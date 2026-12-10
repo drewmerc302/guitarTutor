@@ -1,37 +1,379 @@
 /**
- * The audio sink (WP-41 stub: the implementation lands in the next commit).
+ * The web audio sink (02 section 7): renders pure audio plans from
+ * `@gt/audioplan` into any BaseAudioContext (a live AudioContext or an
+ * OfflineAudioContext). What the neck shows is what you hear: a guitar
+ * event's pitch automation, the same curve `frameAt` reports as
+ * `pitchOffset`, drives the voice's `detune` as piecewise-linear automation.
+ *
+ * The sink does not own time. The transport runtime plans windows with
+ * `planWindow` and calls {@link Sink.schedule} with an origin: an event's
+ * context time is `origin + event.time`.
  */
 
-import type { AudioEvent, FretEventId } from "@gt/contracts";
-import type { SampleSet } from "./samples";
+import type {
+  AudioEvent,
+  BassAudioEvent,
+  ClickAudioEvent,
+  CompingAudioEvent,
+  DrumAudioEvent,
+  FretEventId,
+  GuitarAudioEvent,
+  PitchAutomation,
+} from "@gt/contracts";
+import { nearestSampleMidi, type SampleSet } from "./samples";
+import { midiToHz } from "./synth";
 
-/** Seconds between the starts of successive notes of a strum. */
+/**
+ * Seconds between the starts of successive notes of a strummed guitar chord,
+ * in strum order (02 section 7: 15 to 25 ms per string). A fixed wall-clock
+ * spread: not scaled by playback speed.
+ */
 export const STRUM_SPREAD_SECONDS = 0.02;
+
+/** Linear fade-in of every pitched note, seconds (no click at the start). */
+export const ATTACK_SECONDS = 0.002;
+/** Linear fade-out after a note's planned end, seconds (no ringing past the duration beyond this). */
+export const RELEASE_SECONDS = 0.03;
+/** Fade used when a note is cut (a new note on its string, stop, cancel), seconds. */
+export const CUT_SECONDS = 0.005;
+/** Lowpass cutoff of a palm-muted note, Hz. */
+export const PALM_CUTOFF_HZ = 900;
+/** Time constant of a palm-muted note's extra decay, seconds. */
+export const PALM_DECAY_SECONDS = 0.12;
+/** Longest a dead note sounds, seconds (the same cap as audioplan's AP-4). */
+export const DEAD_MAX_SECONDS = 0.06;
+/** Lowpass cutoff of the bass voice, Hz. */
+const BASS_CUTOFF_HZ = 1200;
+/** Level of a comping note relative to its velocity (backing sits under the guitar). */
+const COMPING_LEVEL = 0.6;
 
 /** Options of {@link createSink}. */
 export interface SinkOptions {
+  /** Where the master gain goes; default `ctx.destination`. */
   destination?: AudioNode;
+  /** Initial master gain; default 0.8. */
   gain?: number;
 }
 
 /** Options of {@link Sink.schedule}. */
 export interface ScheduleOptions {
+  /**
+   * Position of a guitar event inside its strum (0 first), or `undefined`
+   * when it is not strummed. The runtime builds it from
+   * `timeline.events[].strum.index`; note i of a strum starts
+   * `i * STRUM_SPREAD_SECONDS` late.
+   */
   strumIndexOf?: (eventId: FretEventId) => number | undefined;
 }
 
 /** A sink bound to one audio context. */
 export interface Sink {
+  /** The master gain node (connected to the destination). */
   readonly output: GainNode;
+  /**
+   * Schedules events; an event sounds at context time `origin + event.time`
+   * (event times are on the playback clock, already scaled by speed).
+   * Events must come in time order across calls (as `planWindow` windows
+   * do). Events that would have ended before the context's current time are
+   * skipped.
+   */
   schedule(events: readonly AudioEvent[], origin: number, options?: ScheduleOptions): void;
+  /** Silences everything sounding or scheduled from `atCtxTime` (default now), with a short fade: pause and seek. */
   stopAll(atCtxTime?: number): void;
+  /** Cancels every voice that starts at or after `ctxTime`; voices that started earlier keep sounding. */
   cancelAfter(ctxTime: number): void;
+  /** Sets the master gain (0 to 1) from `atCtxTime` (default now), smoothed over a few ms. */
   setGain(value: number, atCtxTime?: number): void;
+  /** Replaces the sample set for voices scheduled from now on (for example when the files finish loading). */
   setBuffers(buffers: SampleSet): void;
 }
 
+interface Voice {
+  /** Context time the voice starts. */
+  start: number;
+  /** Context time it is silent from. */
+  end: number;
+  /** When a cut has been scheduled. */
+  cutAt?: number;
+  sources: AudioScheduledSourceNode[];
+  cut: GainNode;
+}
+
+/**
+ * A sink for `ctx` playing `buffers`.
+ *
+ * Rendering, per voice:
+ * - guitar, bass and comping: the nearest pluck sample, transposed by
+ *   `playbackRate`. A guitar event's `pitchAutomation.points` become
+ *   `detune` automation in cents: `setValueAtTime` at the start, then a
+ *   linear ramp to each point (a vertical step, two points at one time, is a
+ *   `setValueAtTime`), exactly the piecewise-linear curve `frameAt` reads.
+ *   Vibrato adds `depth * (1 - cos(2 pi phase)) / 2` semitones, phase
+ *   advancing at `rate` Hz from `startTime`: one-sided, pitch only rises,
+ *   the same shape the neck draws (viewmodels `placeActive`). It is an
+ *   oscillator with a cosine wave plus a constant, both summed into `detune`.
+ * - envelope: 2 ms attack, level = velocity, held to the planned end, then a
+ *   30 ms release. A new guitar note on a string cuts the previous one on
+ *   that string with a 5 ms fade.
+ * - `mute: "palm"`: a 900 Hz lowpass and an extra decay (time constant
+ *   120 ms). `mute: "dead"`: the noise burst, no pitch, silent by
+ *   `min(duration, 60 ms)` after its start. `harmonic`: the note at `midi`
+ *   (the fret event's pitch, as the audioplan TSDoc defines it) through a
+ *   bandpass at its fundamental, a purer bell-like tone.
+ * - strum: note i of a strum (from `strumIndexOf`) starts `i * 20 ms` late.
+ * - click: the accent or normal sample (soft plays the normal one) at its
+ *   velocity. Drums: the kick, snare or hat sample at its velocity. Bass:
+ *   the pluck through a 1.2 kHz lowpass. Comping: the pluck at 0.6 of its
+ *   velocity (the planner has already staggered a comping strum).
+ */
 export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: SinkOptions = {}): Sink {
-  void ctx;
-  void buffers;
-  void opts;
-  throw new Error("not implemented");
+  const output = ctx.createGain();
+  output.gain.value = opts.gain ?? 0.8;
+  output.connect(opts.destination ?? ctx.destination);
+
+  let set = buffers;
+  let voices: Voice[] = [];
+  const onString = new Map<number, Voice>();
+  let cosine: PeriodicWave | undefined;
+
+  const prune = (): void => {
+    const now = ctx.currentTime;
+    if (voices.length > 0 && voices.some((v) => v.end < now)) voices = voices.filter((v) => v.end >= now);
+    for (const [s, v] of onString) if (v.end < now) onString.delete(s);
+  };
+
+  /** Silences a voice from `at` (no earlier than now): before it starts it never sounds; once started it fades out over CUT_SECONDS. */
+  const silence = (v: Voice, at: number): void => {
+    if (v.end <= at || (v.cutAt !== undefined && v.cutAt <= at)) return;
+    const g = v.cut.gain;
+    g.cancelScheduledValues(at);
+    if (at <= v.start) {
+      g.setValueAtTime(0, at);
+      for (const s of v.sources) s.stop(v.start);
+      v.end = at;
+    } else {
+      g.setValueAtTime(1, at);
+      g.linearRampToValueAtTime(0, at + CUT_SECONDS);
+      for (const s of v.sources) s.stop(at + CUT_SECONDS + 0.002);
+      v.end = at + CUT_SECONDS;
+    }
+    v.cutAt = at;
+  };
+
+  const voiceOut = (node: AudioNode, start: number, end: number, sources: AudioScheduledSourceNode[]): Voice => {
+    const cut = ctx.createGain();
+    node.connect(cut);
+    cut.connect(output);
+    const v: Voice = { start, end, sources, cut };
+    voices.push(v);
+    return v;
+  };
+
+  const automate = (param: AudioParam, a: PitchAutomation, at: number): void => {
+    const pts = a.points;
+    // Value at the start: right-continuous at time 0, held flat before the first point.
+    let initial = pts[0]?.semitones ?? 0;
+    for (const p of pts) if (p.time <= 0) initial = p.semitones;
+    param.setValueAtTime(100 * initial, at);
+    let prev = 0;
+    for (const p of pts) {
+      if (p.time <= 0) continue;
+      if (p.time === prev) param.setValueAtTime(100 * p.semitones, at + p.time);
+      else param.linearRampToValueAtTime(100 * p.semitones, at + p.time);
+      prev = p.time;
+    }
+  };
+
+  const vibrato = (param: AudioParam, v: NonNullable<PitchAutomation["vibrato"]>, at: number, stopAt: number): AudioScheduledSourceNode[] => {
+    const begin = at + Math.max(0, v.startTime);
+    if (!(v.depth > 0) || !(v.rate > 0) || begin >= stopAt) return [];
+    cosine ??= ctx.createPeriodicWave(new Float32Array([0, 1]), new Float32Array([0, 0]), { disableNormalization: true });
+    const osc = ctx.createOscillator();
+    osc.setPeriodicWave(cosine);
+    osc.frequency.value = v.rate;
+    const swing = ctx.createGain();
+    swing.gain.value = -50 * v.depth;
+    osc.connect(swing);
+    swing.connect(param);
+    const lift = ctx.createConstantSource();
+    lift.offset.value = 50 * v.depth;
+    lift.connect(param);
+    osc.start(begin);
+    lift.start(begin);
+    osc.stop(stopAt);
+    lift.stop(stopAt);
+    return [osc, lift];
+  };
+
+  interface Pitched {
+    at: number;
+    duration: number;
+    midi: number;
+    level: number;
+    automation?: PitchAutomation | undefined;
+    palm?: boolean;
+    harmonic?: boolean;
+    lowpass?: number;
+  }
+
+  const pitched = (n: Pitched): Voice | undefined => {
+    const { sampleMidi, shift } = nearestSampleMidi(
+      n.midi,
+      set.plucks.map((p) => p.midi),
+    );
+    const sample = set.plucks.find((p) => p.midi === sampleMidi);
+    if (sample === undefined) return undefined;
+    const src = ctx.createBufferSource();
+    src.buffer = sample.buffer;
+    src.playbackRate.value = 2 ** (shift / 12);
+
+    let node: AudioNode = src;
+    const filter = (type: BiquadFilterType, hz: number, q: number): void => {
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = Math.min(hz, ctx.sampleRate / 2 - 1);
+      f.Q.value = q;
+      node.connect(f);
+      node = f;
+    };
+    let level = n.level;
+    if (n.palm === true) filter("lowpass", PALM_CUTOFF_HZ, 0.707);
+    if (n.lowpass !== undefined) filter("lowpass", n.lowpass, 0.707);
+    if (n.harmonic === true) {
+      filter("bandpass", midiToHz(n.midi), 2);
+      level *= 2;
+    }
+
+    const env = ctx.createGain();
+    node.connect(env);
+    const at = n.at;
+    const end = at + Math.max(n.duration, ATTACK_SECONDS);
+    const g = env.gain;
+    g.setValueAtTime(0, at);
+    g.linearRampToValueAtTime(level, at + ATTACK_SECONDS);
+    if (n.palm === true) {
+      g.setTargetAtTime(0, at + ATTACK_SECONDS, PALM_DECAY_SECONDS);
+      g.setValueAtTime(level * Math.exp(-(end - at - ATTACK_SECONDS) / PALM_DECAY_SECONDS), end);
+    } else {
+      g.setValueAtTime(level, end);
+    }
+    g.linearRampToValueAtTime(0, end + RELEASE_SECONDS);
+
+    const stopAt = end + RELEASE_SECONDS + 0.002;
+    const sources: AudioScheduledSourceNode[] = [src];
+    if (n.automation !== undefined) {
+      automate(src.detune, n.automation, at);
+      if (n.automation.vibrato !== undefined) sources.push(...vibrato(src.detune, n.automation.vibrato, at, stopAt));
+    }
+    src.start(at);
+    src.stop(stopAt);
+    return voiceOut(env, at, stopAt, sources);
+  };
+
+  const oneShot = (buffer: AudioBuffer, at: number, level: number): void => {
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const g = ctx.createGain();
+    g.gain.value = level;
+    src.connect(g);
+    src.start(at);
+    voiceOut(g, at, at + buffer.duration, [src]);
+  };
+
+  const dead = (e: GuitarAudioEvent, at: number): Voice => {
+    const src = ctx.createBufferSource();
+    src.buffer = set.dead;
+    const env = ctx.createGain();
+    src.connect(env);
+    const length = Math.min(Math.max(e.duration, 0.002), DEAD_MAX_SECONDS, set.dead.duration);
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(e.velocity, at + Math.min(0.001, length / 2));
+    env.gain.linearRampToValueAtTime(0, at + length);
+    src.start(at);
+    src.stop(at + length);
+    return voiceOut(env, at, at + length, [src]);
+  };
+
+  const guitar = (e: GuitarAudioEvent, origin: number, options: ScheduleOptions): void => {
+    const index = options.strumIndexOf?.(e.eventId);
+    const delay = index !== undefined && Number.isFinite(index) && index > 0 ? index * STRUM_SPREAD_SECONDS : 0;
+    const at = origin + e.time + delay;
+    const previous = onString.get(e.string);
+    if (previous !== undefined && previous.start < at) silence(previous, at);
+    const v =
+      e.mute === "dead"
+        ? dead(e, at)
+        : pitched({
+            at,
+            duration: e.duration,
+            midi: e.midi,
+            level: e.velocity,
+            automation: e.pitchAutomation,
+            palm: e.mute === "palm",
+            harmonic: e.harmonic,
+          });
+    if (v !== undefined) onString.set(e.string, v);
+  };
+
+  const bass = (e: BassAudioEvent, origin: number): void => {
+    pitched({ at: origin + e.time, duration: e.duration, midi: e.midi, level: e.velocity, lowpass: BASS_CUTOFF_HZ });
+  };
+
+  const comping = (e: CompingAudioEvent, origin: number): void => {
+    pitched({ at: origin + e.time, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL });
+  };
+
+  const click = (e: ClickAudioEvent, origin: number): void => {
+    oneShot(e.level === "accent" ? set.clicks.accent : set.clicks.normal, origin + e.time, e.velocity);
+  };
+
+  const drum = (e: DrumAudioEvent, origin: number): void => {
+    oneShot(set.drums[e.piece], origin + e.time, e.velocity);
+  };
+
+  return {
+    output,
+    schedule(events, origin, options = {}) {
+      prune();
+      const now = ctx.currentTime;
+      for (const e of events) {
+        if (!Number.isFinite(e.time) || !Number.isFinite(e.duration)) continue;
+        if (origin + e.time + Math.max(e.duration, 0) + RELEASE_SECONDS < now) continue;
+        switch (e.voice) {
+          case "guitar":
+            guitar(e, origin, options);
+            break;
+          case "bass":
+            bass(e, origin);
+            break;
+          case "comping":
+            comping(e, origin);
+            break;
+          case "click":
+            click(e, origin);
+            break;
+          case "drum":
+            drum(e, origin);
+            break;
+        }
+      }
+    },
+    stopAll(atCtxTime) {
+      const at = Math.max(atCtxTime ?? ctx.currentTime, ctx.currentTime);
+      for (const v of voices) silence(v, at);
+      prune();
+    },
+    cancelAfter(ctxTime) {
+      const now = ctx.currentTime;
+      for (const v of voices) if (v.start >= ctxTime) silence(v, Math.max(now, Math.min(ctxTime, v.start)));
+      prune();
+    },
+    setGain(value, atCtxTime) {
+      const v = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+      output.gain.setTargetAtTime(v, Math.max(atCtxTime ?? ctx.currentTime, ctx.currentTime), 0.005);
+    },
+    setBuffers(next) {
+      set = next;
+    },
+  };
 }
