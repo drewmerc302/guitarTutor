@@ -1,9 +1,11 @@
 import { readdirSync, existsSync } from "node:fs";
-import { builtinModules } from "node:module";
+import { builtinModules, createRequire } from "node:module";
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 const root = `${import.meta.dirname}/`;
+// The a11y plugin is a dependency of @gt/web only (not hoisted), so resolve it from there.
+const jsxA11y = createRequire(`${root}apps/web/`)("eslint-plugin-jsx-a11y");
 const dirs = (parent) =>
   existsSync(`${root}${parent}`)
     ? readdirSync(`${root}${parent}`, { withFileTypes: true })
@@ -84,22 +86,61 @@ const purity = {
 const packages = dirs("packages");
 const apps = dirs("apps");
 
+// apps/web import boundary (05 section 6, ledger J39). Only the runtime folders
+// (src/audio, src/transport, src/harness) may touch the engine; the rest renders view models.
+const webBanned = ["theory", "fretboard", "score", "testkit"];
+const webEngine = ["audioplan", "timeline", "lens", "importers", "generators"];
+const webUiAllowed = ["contracts", "viewmodels", "persistence"];
+const webRestricted = (banned, message) => ({
+  "no-restricted-imports": [
+    "error",
+    {
+      paths: [alphatab, tonal, ...banned.map((d) => ({ name: `@gt/${d}`, message }))],
+      patterns: [
+        { group: ["@coderline/alphatab/*"], message: alphatab.message },
+        { group: ["tonal/*", "@tonaljs/*"], message: tonal.message },
+        ...banned.map((d) => ({ group: [`@gt/${d}/*`], message })),
+      ],
+    },
+  ],
+});
+const webEverywhere =
+  "apps/web/src must not import @gt/theory, @gt/fretboard, @gt/score or @gt/testkit: the UI never computes music.";
+const webUiOnly =
+  "apps/web/src/app and src/reference may import only @gt/contracts, @gt/viewmodels and @gt/persistence (plus src/ files); engine packages belong to src/audio, src/transport and src/harness.";
+const webConfigs = apps.includes("web")
+  ? [
+      {
+        files: ["apps/web/src/**/*.{ts,tsx}"],
+        rules: webRestricted(webBanned, webEverywhere),
+      },
+      {
+        files: ["apps/web/src/app/**/*.{ts,tsx}", "apps/web/src/reference/**/*.{ts,tsx}"],
+        rules: webRestricted(
+          [...new Set([...webBanned, ...webEngine, ...packages.filter((d) => !webUiAllowed.includes(d))])],
+          webUiOnly,
+        ),
+      },
+      { files: ["apps/web/src/**/*.tsx"], ...jsxA11y.flatConfigs.recommended },
+    ]
+  : [];
+
 export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/temp/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
     // Everywhere (tests and scripts included): alphaTab only in packages/importers.
-    files: ["**/*.ts"],
+    files: ["**/*.{ts,tsx}"],
     ignores: ["packages/importers/**"],
     rules: restricted({ allowAlphatab: false, banNode: false, banTonal: false }),
   },
   {
-    files: ["packages/*/src/**/*.ts", "apps/*/src/**/*.ts"],
+    files: ["packages/*/src/**/*.{ts,tsx}", "apps/*/src/**/*.{ts,tsx}"],
     rules: { "@typescript-eslint/no-explicit-any": "error" },
   },
   ...packages.map((d) => ({
-    files: [`packages/${d}/src/**/*.ts`],
+    files: [`packages/${d}/src/**/*.{ts,tsx}`],
     rules: restricted({
       allowAlphatab: d === "importers",
       banNode: d !== "testkit",
@@ -108,13 +149,14 @@ export default tseslint.config(
     }),
   })),
   ...apps.map((d) => ({
-    files: [`apps/${d}/src/**/*.ts`],
+    files: [`apps/${d}/src/**/*.{ts,tsx}`],
     rules: restricted({ allowAlphatab: false, banNode: false, banTonal: true }),
   })),
+  ...webConfigs,
   ...packages
     .filter((d) => d !== "testkit")
     .map((d) => ({
-      files: [`packages/${d}/src/**/*.ts`],
+      files: [`packages/${d}/src/**/*.{ts,tsx}`],
       rules: purity,
     })),
 );

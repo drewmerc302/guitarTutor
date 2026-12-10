@@ -14,7 +14,8 @@
     "api:check": "pnpm -r --workspace-concurrency=1 --filter \"./packages/*\" --if-present api:check",
     "gt": "tsx apps/cli/src/main.ts",
     "bench": "tsx scripts/bench.ts",
-    "soak": "tsx scripts/corpus-soak.ts"
+    "soak": "tsx scripts/corpus-soak.ts",
+    "e2e": "pnpm --filter @gt/web e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
