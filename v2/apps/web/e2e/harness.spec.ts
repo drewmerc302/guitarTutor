@@ -1,7 +1,8 @@
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { HOSTILE_SHAPES, gp3 } from "./support/hostile";
+import { HOSTILE_SHAPES, gp3, type HostileShape } from "./support/hostile";
 
 /**
  * The import harness page in headless Chromium (WP-44): load a file through
@@ -277,7 +278,7 @@ test.describe("import harness", () => {
     const bars = await readout(page, "bar-count");
     expect(Number(bars)).toBeGreaterThan(5); // the file writes 5 bars
     await seek(page, { kind: "bar", bar: Number(bars) - 1 });
-    const labels = await page.locator('[data-reference="tab-ribbon"] [data-part="bar-label"]').allInnerTexts();
+    const labels = await page.locator('[data-reference="tab-ribbon"] [data-part="bar-label"]').allTextContents(); // SVG text has no innerText
     expect(labels.some((l) => l.includes("("))).toBe(true);
   });
 
@@ -379,12 +380,39 @@ test.describe("import harness", () => {
       outcome: string;
       wallMs: number;
       workerMs: string;
+      /** What happened after an accepted import: the default track prepared and handed to the player. */
+      play: string;
       survived: boolean;
       maxProbeMs: number;
       heapBefore: string;
       heapAfter: string;
+      /** RSS of every process below this test worker (the browser, its renderers and the import worker's), MB. */
+      rssBefore: number;
+      rssPeak: number;
     }
     const rows: Row[] = [];
+    /** Sum of RSS over the processes descended from this test worker, MB (macOS and Linux `ps`). */
+    const treeRssMb = (): number => {
+      try {
+        const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,rss="], { encoding: "utf8" })
+          .trim()
+          .split("\n")
+          .map((l) => l.trim().split(/\s+/).map(Number) as [number, number, number]);
+        const mine = new Set<number>([process.pid]);
+        for (let grew = true; grew; ) {
+          grew = false;
+          for (const [pid, ppid] of rows) {
+            if (!mine.has(pid) && mine.has(ppid)) {
+              mine.add(pid);
+              grew = true;
+            }
+          }
+        }
+        return Math.round(rows.filter(([pid]) => pid !== process.pid && mine.has(pid)).reduce((s, [, , rss]) => s + rss, 0) / 1024);
+      } catch {
+        return 0;
+      }
+    };
     const heapMb = (page: Page): Promise<string> =>
       page
         .evaluate(() => {
@@ -401,15 +429,36 @@ test.describe("import harness", () => {
       await warm.close();
     }
 
-    for (const shape of HOSTILE_SHAPES) {
+    const pages: Page[] = [];
+    const progress = process.env.GT_HOSTILE_PROGRESS;
+    const log = (line: string): void => {
+      if (progress !== undefined) appendFileSync(progress, `${new Date().toISOString()} ${line}\n`);
+    };
+
+    const measure = async (shape: HostileShape): Promise<Row> => {
       const buffer = Buffer.from(shape.build());
       const page = await browser.newPage();
+      pages.push(page);
+      log(`${shape.id} start, ${buffer.length} bytes`);
       let crashed = false;
       page.on("crash", () => {
         crashed = true;
+        log(`${shape.id} PAGE CRASH`);
+      });
+      page.on("console", (m) => log(`${shape.id} console.${m.type()}: ${m.text().slice(0, 200)}`));
+      page.on("pageerror", (e) => log(`${shape.id} pageerror: ${e.message.slice(0, 200)}`));
+      page.on("worker", (w) => {
+        log(`${shape.id} worker created`);
+        w.on("close", () => log(`${shape.id} worker closed`));
       });
       await open(page);
       const heapBefore = await heapMb(page);
+      log(`${shape.id} page open, heap ${heapBefore} MB`);
+      const rssBefore = treeRssMb();
+      let rssPeak = rssBefore;
+      const sampler = setInterval(() => {
+        rssPeak = Math.max(rssPeak, treeRssMb());
+      }, 250);
       let maxProbeMs = 0;
       let probing = true;
       const probe = (async () => {
@@ -425,6 +474,15 @@ test.describe("import harness", () => {
       let workerMs = "n/a";
       try {
         await page.locator('input[type="file"]').setInputFiles({ name: shape.filename, mimeType: "application/octet-stream", buffer });
+        log(`${shape.id} file chosen`);
+        if (progress !== undefined) {
+          setTimeout(() => {
+            void page
+              .evaluate(() => `${document.visibilityState} | ${document.body.innerText.slice(0, 400).replace(/\n/g, " ")}`)
+              .then((t) => log(`${shape.id} +15 s page: ${t}`))
+              .catch(() => log(`${shape.id} +15 s page: evaluate failed`));
+          }, 15_000);
+        }
         await outcome(page).waitFor({ timeout: 30_000 });
         const failure = page.getByTestId("import-failure");
         if ((await failure.count()) > 0) {
@@ -432,16 +490,45 @@ test.describe("import harness", () => {
           text = /import-timeout|too-complex|corrupt-file|file-too-large|unrecognised-format|unsupported-format|no-tracks/.exec(t)?.[0] ?? t.trim();
           if (/worker died/i.test(t)) text += " (worker died)";
         } else text = "ok";
-        workerMs = (await page.getByTestId("import-ms").innerText().catch(() => "n/a")).trim();
+        workerMs = text === "ok" ? (await page.getByTestId("import-ms").innerText({ timeout: 5000 }).catch(() => "n/a")).trim() : "n/a";
       } catch (error) {
         text = `no outcome: ${String(error).split("\n")[0]}`;
       }
       const wallMs = Date.now() - t0;
+      log(`${shape.id} outcome ${text} after ${wallMs} ms`);
+      // An accepted file then has its default track prepared (in the worker) and handed to the player:
+      // wait for the neck or a failure, so the main thread's share of the work is probed too.
+      let play = "n/a";
+      if (text === "ok") {
+        const t1 = Date.now();
+        const none = page.getByText("The file has no playable track.");
+        const ready = await page
+          .locator('[data-reference="neck"], [data-testid="import-failure"]')
+          .or(none)
+          .first()
+          .waitFor({ timeout: 25_000 })
+          .then(() => true)
+          .catch(() => false);
+        const failed = ready && (await page.getByTestId("import-failure").count().catch(() => 0)) > 0;
+        const unplayable = ready && (await none.count().catch(() => 0)) > 0;
+        play = !ready
+          ? "not ready after 25 s"
+          : failed
+            ? `prepare failed after ${Date.now() - t1} ms`
+            : unplayable
+              ? "no playable track (percussion only)"
+              : `player ready after ${Date.now() - t1} ms`;
+        if (ready && !failed && !unplayable) await page.waitForTimeout(1500); // let the frame loop run on the piece
+      }
+      log(`${shape.id} play ${play}`);
       probing = false;
       await probe;
       const answered = await Promise.race([page.evaluate(() => 1 + 1).then((v) => v === 2), new Promise<boolean>((r) => setTimeout(() => r(false), 1000))]).catch(() => false);
       const heapAfter = await heapMb(page);
-      rows.push({
+      clearInterval(sampler);
+      rssPeak = Math.max(rssPeak, treeRssMb());
+      log(`${shape.id} done, answered ${String(answered)}, max probe ${maxProbeMs} ms, rss ${rssBefore} to ${rssPeak} MB`);
+      return {
         id: shape.id,
         group: shape.group,
         description: shape.description,
@@ -449,12 +536,43 @@ test.describe("import harness", () => {
         outcome: text,
         wallMs,
         workerMs,
+        play,
         survived: answered && !crashed,
         maxProbeMs,
         heapBefore,
         heapAfter,
-      });
-      await page.close().catch(() => undefined);
+        rssBefore,
+        rssPeak,
+      };
+    };
+
+    for (const shape of HOSTILE_SHAPES) {
+      // A shape that wedges the page must not wedge the run: cap it, record it, move on.
+      const wedged = new Promise<Row>((resolve) =>
+        setTimeout(
+          () =>
+            resolve({
+              id: shape.id,
+              group: shape.group,
+              description: shape.description,
+              bytes: 0,
+              outcome: "PAGE WEDGED (no result within 120 s)",
+              wallMs: 120_000,
+              workerMs: "n/a",
+              play: "n/a",
+              survived: false,
+              maxProbeMs: 120_000,
+              heapBefore: "n/a",
+              heapAfter: "n/a",
+              rssBefore: 0,
+              rssPeak: 0,
+            }),
+          120_000,
+        ),
+      );
+      rows.push(await Promise.race([measure(shape), wedged]));
+      log(`${shape.id} recorded`);
+      for (const p of pages.splice(0)) void p.close().catch(() => undefined);
     }
 
     const lines = [
@@ -462,14 +580,15 @@ test.describe("import harness", () => {
       "",
       "Generated by `e2e/harness.spec.ts` test i (headless Chromium, Vite dev server, the real import worker, 10 s kill). Do not edit.",
       "",
-      "| Shape | Group | Description | Bytes | Outcome | Wall ms (file chosen to outcome shown) | Worker ms | Page survived | Max main-thread probe ms | Page JS heap MB before | after |",
-      "| --- | --- | --- | ---: | --- | ---: | --- | --- | ---: | ---: | ---: |",
+      "| Shape | Group | Description | Bytes | Outcome | Wall ms (file chosen to outcome shown) | Worker ms | After an accepted import | Page survived | Max main-thread probe ms | Page JS heap MB before | after | Browser RSS MB before | peak |",
+      "| --- | --- | --- | ---: | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
       ...rows.map(
         (r) =>
-          `| ${r.id} | ${r.group} | ${r.description} | ${r.bytes} | ${r.outcome} | ${r.wallMs} | ${r.workerMs} | ${r.survived ? "yes" : "NO"} | ${r.maxProbeMs} | ${r.heapBefore} | ${r.heapAfter} |`,
+          `| ${r.id} | ${r.group} | ${r.description} | ${r.bytes} | ${r.outcome} | ${r.wallMs} | ${r.workerMs} | ${r.play} | ${r.survived ? "yes" : "NO"} | ${r.maxProbeMs} | ${r.heapBefore} | ${r.heapAfter} | ${r.rssBefore} | ${r.rssPeak} |`,
       ),
       "",
-      "The page JS heap is the main thread's `performance.memory.usedJSHeapSize`; the worker's own heap is not observable from the page.",
+      "The page JS heap is the main thread's `performance.memory.usedJSHeapSize` (Chromium coarsens it); the worker's own heap is not observable from the page.",
+      "Browser RSS is the sum of the resident set of every process below the test worker (the browser, its renderers, and so the import worker's memory), sampled every 250 ms with `ps`: it is the measure of what a hostile file costs the machine.",
       "",
     ];
     const dir = fileURLToPath(new URL("./results/", import.meta.url));

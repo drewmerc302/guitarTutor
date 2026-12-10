@@ -1,14 +1,6 @@
+import { Harness } from "../harness";
 import { ReferenceGallery } from "../reference";
 import { useRoute, type Route } from "./router";
-
-function HarnessView() {
-  return (
-    <section>
-      <h2>Import harness</h2>
-      <p>The import harness lands in later work packages.</p>
-    </section>
-  );
-}
 
 function ReferenceView({ name }: { readonly name: string | undefined }) {
   return <ReferenceGallery name={name} />;
@@ -28,7 +20,7 @@ function NotFoundView({ path }: { readonly path: string }) {
 function View({ route }: { readonly route: Route }) {
   switch (route.kind) {
     case "harness":
-      return <HarnessView />;
+      return <Harness />;
     case "reference":
       return <ReferenceView name={route.name} />;
     case "not-found":
