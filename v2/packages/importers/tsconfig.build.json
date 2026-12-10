@@ -6,11 +6,22 @@
     "declaration": true,
     "emitDeclarationOnly": true,
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "paths": {
+      "@gt/*": [
+        "../*/dist/index.d.ts"
+      ]
+    }
   },
   "references": [
-    { "path": "../contracts/tsconfig.build.json" },
-    { "path": "../score/tsconfig.build.json" },
-    { "path": "../theory/tsconfig.build.json" }
+    {
+      "path": "../contracts/tsconfig.build.json"
+    },
+    {
+      "path": "../score/tsconfig.build.json"
+    },
+    {
+      "path": "../theory/tsconfig.build.json"
+    }
   ]
 }
