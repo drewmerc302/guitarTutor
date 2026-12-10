@@ -130,7 +130,7 @@ describe("bend depiction", () => {
         }
         expect(vm?.link?.via).toBe(via);
         // The origin is where a context marker at that string and fret would rest.
-        const other = markerVMs({ ...frame, active: [{ ...a, eventId: "probe", fret: a.linkFrom.fret, string: a.linkFrom.string, pitchOffset: 0, bend: undefined, vibrato: undefined, slide: undefined, linkFrom: undefined }] }, neck, across, { key: p.key, instrument: p.timeline.instrument }).find((m) => m.eventId === "probe");
+        const other = markerVMs({ ...frame, active: [{ ...a, eventId: "99999/9", fret: a.linkFrom.fret, string: a.linkFrom.string, pitchOffset: 0, bend: undefined, vibrato: undefined, slide: undefined, linkFrom: undefined }] }, neck, across, { key: p.key, instrument: p.timeline.instrument }).find((m) => m.eventId === "99999/9");
         expect(vm?.link?.from).toEqual(other?.rest);
       }
     }
