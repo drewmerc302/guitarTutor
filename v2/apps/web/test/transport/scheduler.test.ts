@@ -142,6 +142,27 @@ describe("windows join without a gap or a duplicate (AP-1 at runtime level)", ()
     expect(late).toBeDefined();
     expect(sink.late).toEqual([]);
   });
+
+  it("an event 30 ms late after a stall is not handed over (the sink would drop it)", () => {
+    // Same click grid as above: a 1.455 s stall after 1 s puts the first tick back at the 2.4 s click + 30 ms.
+    const world = new FakeWorld();
+    const sink = new RecordingSink(world.now);
+    const scheduler = createScheduler({
+      now: world.now,
+      setInterval: world.setInterval,
+      clearInterval: world.clearInterval,
+      isHidden: () => world.hidden,
+      sink,
+    });
+    const origin = world.now() + START_LEAD_SECONDS;
+    scheduler.start({ sources: { speed: 1, metronome: CLICKS }, origin, from: 0 });
+    world.seconds(1);
+    world.stall(1455);
+    world.seconds(2);
+    expect(sink.handedOver().find((h) => Math.abs(h.event.time - 2.4) < 1e-9)).toBeUndefined();
+    expect(sink.handedOver().some((h) => h.event.time > 2.4)).toBe(true);
+    expect(sink.late).toEqual([]);
+  });
 });
 
 describe("hidden page: the switch is immediate (visibilitychange)", () => {
