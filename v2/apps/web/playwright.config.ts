@@ -17,7 +17,8 @@ export default defineConfig({
       use: {
         browserName: "chromium",
         headless: true,
-        launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] },
+        // precise memory info: performance.memory.usedJSHeapSize is exact, not bucketed (e2e/hostile.spec.ts heap columns).
+        launchOptions: { args: ["--autoplay-policy=no-user-gesture-required", "--enable-precise-memory-info"] },
       },
     },
   ],
