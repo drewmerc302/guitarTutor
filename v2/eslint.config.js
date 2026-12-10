@@ -118,6 +118,15 @@ const webConfigs = jsxA11y
         rules: webRestricted(webBanned, webEverywhere),
       },
       {
+        // The import worker runs the engine pipeline off the UI thread (import,
+        // compile, key detection, lens); it alone may use @gt/theory (ledger J44).
+        files: ["apps/web/src/harness/worker/**/*.ts"],
+        rules: webRestricted(
+          webBanned.filter((d) => d !== "theory"),
+          "apps/web/src/harness/worker may additionally import @gt/theory (key detection); fretboard, score and testkit stay banned.",
+        ),
+      },
+      {
         files: ["apps/web/src/app/**/*.{ts,tsx}", "apps/web/src/reference/**/*.{ts,tsx}"],
         rules: webRestricted(
           [...new Set([...webBanned, ...webEngine, ...packages.filter((d) => !webUiAllowed.includes(d))])],
