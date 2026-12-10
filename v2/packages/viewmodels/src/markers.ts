@@ -278,6 +278,9 @@ export function markerVMs(
         }),
         z: Z.active,
         eventId: a.eventId,
+        ...(a.linkFrom !== undefined && (a.via === "hammer" || a.via === "pull" || a.via === "slide")
+          ? { link: { from: restOf(a.linkFrom.string, a.linkFrom.fret), via: a.via } }
+          : {}),
       },
     });
     if (a.bend !== undefined) {
