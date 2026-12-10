@@ -26,6 +26,13 @@ export function RadioGroup<T extends string | number>({ legend, name, options, v
   );
 }
 
+/** Steps the runtime and announces where it landed ("Bar N, beat M"), for the buttons and the arrow keys alike. */
+export function stepAndAnnounce(runtime: Runtime, direction: "forward" | "back", announce: (text: string) => void): void {
+  runtime.step(direction);
+  const { bar, beat } = runtime.getSnapshot().position; // a step shows its result at once
+  announce(`Bar ${bar + 1}, beat ${Math.max(1, Math.floor(beat + 1e-6))}`);
+}
+
 interface PlayerControlsProps {
   runtime: Runtime;
   /** Bars in the piece (the loop inputs' maximum). */
@@ -50,13 +57,20 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
   const countIn = useRuntimeSelector(runtime, (s) => s.settings.countIn);
   const clicks = useRuntimeSelector(runtime, (s) => s.settings.clicks);
   const loopOn = useRuntimeSelector(runtime, (s) => s.transport.loop !== undefined);
+  // The page remounts this panel for each piece (a `key`), so the defaults follow the loaded piece: bars 1 to 2, or 1 to 1 for a one-bar piece.
   const [from, setFrom] = useState("1");
   const [to, setTo] = useState(String(Math.min(2, Math.max(1, barCount))));
+  const loopMessage = useId();
+
+  /** Both bars given and the loop ends before it starts. */
+  const backwards = (fromText: string, toText: string): boolean =>
+    fromText !== "" && toText !== "" && Number.isFinite(Number(fromText)) && Number.isFinite(Number(toText)) && Number(fromText) > Number(toText);
+  const invalid = backwards(from, to);
 
   const applyLoop = (fromText: string, toText: string): void => {
     const a = Number(fromText);
     const b = Number(toText);
-    if (Number.isFinite(a) && Number.isFinite(b) && fromText !== "" && toText !== "") runtime.setLoop({ fromBar: a - 1, toBar: b - 1 });
+    if (Number.isFinite(a) && Number.isFinite(b) && fromText !== "" && toText !== "" && !backwards(fromText, toText)) runtime.setLoop({ fromBar: a - 1, toBar: b - 1 });
   };
 
   return (
@@ -79,7 +93,15 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
         >
           {playing ? "Pause" : "Play"}
         </button>{" "}
-        <button type="button" disabled={!hasPiece} onClick={() => runtime.seek({ kind: "tick", tick: 0 })}>
+        <button
+          type="button"
+          disabled={!hasPiece}
+          onClick={() => {
+            // Stop is pause and rewind: the transport stays stopped at the start.
+            runtime.pause();
+            runtime.seek({ kind: "tick", tick: 0 });
+          }}
+        >
           Stop
         </button>
       </div>
@@ -90,6 +112,7 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
           <input
             type="checkbox"
             checked={loopOn}
+            disabled={!hasPiece}
             onChange={(e) => {
               if (e.target.checked) applyLoop(from, to);
               else runtime.setLoop(null);
@@ -105,6 +128,9 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
             min={1}
             max={Math.max(1, barCount)}
             value={from}
+            disabled={!hasPiece}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? loopMessage : undefined}
             onChange={(e) => {
               setFrom(e.target.value);
               if (loopOn) applyLoop(e.target.value, to);
@@ -118,12 +144,16 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
             min={1}
             max={Math.max(1, barCount)}
             value={to}
+            disabled={!hasPiece}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? loopMessage : undefined}
             onChange={(e) => {
               setTo(e.target.value);
               if (loopOn) applyLoop(from, e.target.value);
             }}
           />
         </label>
+        {invalid ? <p id={loopMessage}>The loop must start at or before its end bar.</p> : null}
       </fieldset>
       <fieldset>
         <legend>Stepping</legend>
@@ -131,6 +161,7 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
           <input
             type="checkbox"
             checked={mode === "step"}
+            disabled={!hasPiece}
             onChange={(e) => {
               runtime.setMode(e.target.checked ? "step" : "metric");
               announce(e.target.checked ? "Step mode on" : "Step mode off, metric clock");
@@ -138,10 +169,10 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
           />{" "}
           Step mode
         </label>{" "}
-        <button type="button" disabled={!hasPiece} onClick={() => runtime.step("back")}>
+        <button type="button" disabled={!hasPiece} onClick={() => stepAndAnnounce(runtime, "back", announce)}>
           Step back
         </button>{" "}
-        <button type="button" disabled={!hasPiece} onClick={() => runtime.step("forward")}>
+        <button type="button" disabled={!hasPiece} onClick={() => stepAndAnnounce(runtime, "forward", announce)}>
           Step forward
         </button>
       </fieldset>
@@ -157,7 +188,7 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
         onChange={(v) => runtime.setCountIn(v as CountInBars)}
       />
       <label>
-        <input type="checkbox" checked={clicks} onChange={(e) => runtime.setClicks(e.target.checked)} /> Metronome clicks
+        <input type="checkbox" checked={clicks} disabled={!hasPiece} onChange={(e) => runtime.setClicks(e.target.checked)} /> Metronome clicks
       </label>
     </section>
   );
@@ -240,7 +271,7 @@ export function GateHControls({ runtime, depiction, onDepiction, colorBy, onColo
           Deflection constant slider{" "}
           <input type="range" min={DEFLECTION_MIN} max={DEFLECTION_MAX} step={0.05} value={deflection} onChange={(e) => set(e.target.value)} />
         </label>{" "}
-        Current: <output data-readout="deflection">{deflection.toFixed(2)}</output>
+        Current: <span data-readout="deflection">{deflection.toFixed(2)}</span>
       </fieldset>
     </section>
   );

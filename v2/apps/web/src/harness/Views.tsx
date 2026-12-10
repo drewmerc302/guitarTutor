@@ -1,6 +1,6 @@
 import type { Key, MarkerSettings } from "@gt/contracts";
-import { markerVMs, stringVMs, transportVM } from "@gt/viewmodels";
-import { useRef } from "react";
+import { markerVMs, stringVMs } from "@gt/viewmodels";
+import { useState } from "react";
 import { deviceOutputLatency } from "../audio";
 import { Neck, TabRibbon } from "../reference";
 import { useRuntimeSnapshot, type Runtime } from "../transport";
@@ -13,6 +13,7 @@ const RIBBON_SIZE = { width: 900, height: 200 } as const;
 /** The ribbon shows the current bar and the three after it. */
 const RIBBON_BARS = 4;
 
+/** The runtime and the piece it was built for: always passed together, so a frame is never drawn on another piece's instrument. */
 interface ViewProps {
   runtime: Runtime;
   piece: PreparedPiece;
@@ -21,7 +22,7 @@ interface ViewProps {
 /** The neck from the runtime snapshot; re-renders every frame, nothing else does. */
 export function NeckView({ runtime, piece, settings }: ViewProps & { settings: MarkerSettings }) {
   const snapshot = useRuntimeSnapshot(runtime);
-  const stable = useRef(createStableVMs()).current;
+  const [stable] = useState(createStableVMs);
   const instrument = piece.timeline.instrument;
   const neck = stable.neck(instrument, snapshot.camera.loFret, snapshot.camera.hiFret, "horizontal", "right");
   const markers = markerVMs(snapshot.frame, neck, settings, { key: piece.key as Key, instrument });
@@ -32,7 +33,7 @@ export function NeckView({ runtime, piece, settings }: ViewProps & { settings: M
 /** The tab ribbon: the VM is rebuilt when the bar window or the loop changes, not per frame. */
 export function RibbonView({ runtime, piece }: ViewProps) {
   const snapshot = useRuntimeSnapshot(runtime);
-  const stable = useRef(createStableVMs()).current;
+  const [stable] = useState(createStableVMs);
   const { bars } = piece.timeline;
   const last = bars.length - 1;
   const current = Math.min(last, Math.max(0, snapshot.position.bar));
@@ -42,22 +43,28 @@ export function RibbonView({ runtime, piece }: ViewProps) {
   return <TabRibbon ribbon={ribbon} size={RIBBON_SIZE} title="Tab ribbon" />;
 }
 
-/** Fps, audio-to-visual offset, bar, beat, tick, transport state, clock mode and the device latency estimate. */
-export function Readouts({ runtime, piece }: ViewProps) {
+/**
+ * Fps, audio-to-visual offset, bar, beat, tick, transport state, clock mode and the device latency estimate.
+ * Everything is read straight off the snapshot (no view-model call per frame: `transportVM` maps every tempo point
+ * and freezes its result, which a 200,000-point tempo map makes expensive); the bar count is the unrolled bar list's length.
+ */
+export function Readouts({ runtime }: { runtime: Runtime }) {
   const snapshot = useRuntimeSnapshot(runtime);
-  const vm = transportVM(snapshot.transport, snapshot.position, piece.timeline);
+  const { position, transport } = snapshot;
+  const barCount = transport.timing.barStarts.length;
+  const bar = position.inCountIn ? 1 : Math.min(Math.max(1, position.bar + 1), Math.max(1, barCount));
   const state = snapshot.calibrating ? "calibrating" : snapshot.playing ? "playing" : "paused";
   const latencyMs = deviceOutputLatency(getAudio().ctx) * 1000;
   const rows: [string, string, string][] = [
     ["fps", "Frames per second", snapshot.fps.toFixed(1)],
     ["offset", "Audio to visual offset (ms)", snapshot.offsetMs.toFixed(1)],
-    ["bar", "Bar", String(vm.bar)],
-    ["bar-count", "Bars in the piece", String(vm.barCount)],
-    ["beat", "Beat", snapshot.position.beat.toFixed(2)],
-    ["tick", "Tick", String(Math.round(snapshot.position.tick))],
-    ["group", "Group", String(snapshot.transport.group)],
+    ["bar", "Bar", String(bar)],
+    ["bar-count", "Bars in the piece", String(barCount)],
+    ["beat", "Beat", position.beat.toFixed(2)],
+    ["tick", "Tick", String(Math.round(position.tick))],
+    ["group", "Group", String(transport.group)],
     ["state", "Transport", state],
-    ["clock", "Clock mode", vm.clockMode],
+    ["clock", "Clock mode", transport.mode],
     ["latency", "Device output latency estimate (ms)", latencyMs.toFixed(1)],
   ];
   return (
