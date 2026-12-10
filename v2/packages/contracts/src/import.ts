@@ -102,23 +102,27 @@ export interface ImportReport {
  * Options for `importScore`. Size and time caps protect against hostile
  * files; the time cap needs a clock, which engine purity means is passed in.
  * The importer bounds hostile files with size caps per format, grammar-free
- * pre-scans, value checks on the numbers the third-party parser trusts to
- * size arrays and bound loops, and a guard that stops that parser at the
- * structural caps. These are best-effort bounds measured on known inputs,
- * not a proof: the parser runs synchronously, cannot be interrupted, and
- * memory exhaustion cannot be caught. Shapes tried within the default caps
+ * pre-scans (structural counts, list sizes per element, lengths of names the
+ * third-party parser uses as lookup keys), value checks on the numbers that
+ * parser trusts to size arrays and bound loops, and a guard that stops that
+ * parser at the structural caps and bounds the work of its per-note lookups
+ * and link walks. These are best-effort bounds measured on known inputs, not
+ * a proof: the parser runs synchronously, cannot be interrupted, and memory
+ * exhaustion cannot be caught. Shapes tried within the default caps
  * (alphaTab 1.9.0, Node 26, one machine; process peak RSS and import time)
  * include:
  *
  * | Shape tried | Peak RSS | Time |
  * | --- | --- | --- |
- * | GP7, 199,000 beats and 36,000 notes | 1.13 GB | 0.76 s |
- * | GP7, understated 20 MiB zip entries and a 16 M-character GPIF | 0.87 GB | 0.70 s |
- * | GP7 drum track, 256 articulations and 180,000 notes | 0.67 GB | 0.96 s |
- * | GPX, 20 MiB of compressed data that writes nothing | 0.18 GB | 1.17 s |
- * | MusicXML, one part of 64 staves and 3,100 bars | 0.76 GB | 0.31 s |
- * | Guitar Pro 3 to 5, 64 tracks of 31 bars of 100 beats | 0.40 GB | 0.14 s |
- * | alphaTex, 41 shapes filled to 64 KB | 0.21 GB at most | 0.07 s at most |
+ * | GP7, 199,000 beats and 36,000 notes | 1.12 GB | 0.82 s |
+ * | GP7, 200,000 beats with 16 lyric lines of 900,000 characters | 1.12 GB | 1.09 s |
+ * | GP7, understated 20 MiB zip entries and a 16 M-character GPIF | 0.85 GB | 0.80 s |
+ * | GP7 drum track, 256 articulations and 180,000 notes | 0.66 GB | 0.50 s |
+ * | GPX, 20 MiB of compressed data that writes nothing | 0.18 GB | 1.10 s |
+ * | MusicXML, one part of 64 staves and 3,100 bars | 0.75 GB | 0.35 s |
+ * | Guitar Pro 3 to 5, 64 tracks of 31 bars of 100 beats | 0.40 GB | 0.16 s |
+ * | Guitar Pro 3 to 5, 64 tracks of 20 bars of 100 tempo changes | 0.42 GB | 1.07 s |
+ * | alphaTex, 24 shapes filled to 64 KB | 0.20 GB at most | 0.06 s at most |
  *
  * `importScore` lists every shape tried. Other inputs or machines may exceed
  * these figures. Hosts that import untrusted files must call `importScore`
