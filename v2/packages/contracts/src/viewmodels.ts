@@ -89,6 +89,13 @@ export interface MarkerSettings {
   depiction: BendDepiction;
   labels: LabelMode;
   colorBy: ColorBy;
+  /**
+   * String spacings per semitone for the `across` depiction, tuned by eye at
+   * Gate H. Absent, non-finite, not above 0 or above the 1.5 clamp means the
+   * default, 0.5. The total deflection is still clamped at 1.5 spacings.
+   * Ignored by `along`. Added after the Gate E freeze (additive, CR-P2-1).
+   */
+  acrossPerSemitone?: number;
 }
 
 // ---------------------------------------------------------------------------

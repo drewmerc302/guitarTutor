@@ -1305,6 +1305,7 @@ export type MarkerRole = "root" | "chordTone" | "scaleTone" | "outside";
 
 // @public
 export interface MarkerSettings {
+    acrossPerSemitone?: number;
     // (undocumented)
     colorBy: ColorBy;
     // (undocumented)

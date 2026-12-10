@@ -86,6 +86,28 @@ describe("bend depiction", () => {
     expect(kindOf(build(low), "active").displacement.across).toBeCloseTo(-1.0, 9);
   });
 
+  test("CR-P2-1 acrossPerSemitone tunes the across deflection, keeps the 1.5 clamp, and falls back to 0.5 when absent or invalid", () => {
+    const at = (settings: MarkerSettings, frame: FretboardFrame = held) => kindOf(build(frame, settings), "active").displacement.across;
+    const half = withActive(held, (a) => ({ ...a, pitchOffset: 1 }));
+    expect(at({ ...across, acrossPerSemitone: 0.25 })).toBeCloseTo(0.5, 9);
+    expect(at({ ...across, acrossPerSemitone: 0.6 })).toBeCloseTo(1.2, 9);
+    expect(at({ ...across, acrossPerSemitone: 0.6 }, half)).toBeCloseTo(0.6, 9);
+    // The clamp still binds: 2 semitones at 1.0 per semitone would be 2.0.
+    expect(at({ ...across, acrossPerSemitone: 1.0 })).toBeCloseTo(1.5, 9);
+    // Absent, zero, negative, non-finite or above the clamp: the 0.5 default.
+    for (const bad of [undefined, 0, -0.5, Number.NaN, Number.POSITIVE_INFINITY, 1.6]) {
+      expect(at({ ...across, acrossPerSemitone: bad })).toBeCloseTo(1.0, 9);
+    }
+    // `along` ignores it.
+    expect(kindOf(build(held, { ...along, acrossPerSemitone: 0.25 }), "active").displacement.along).toBeCloseTo(2.0, 9);
+    // The drawn string follows the marker.
+    const neck = neckFor(held);
+    const tuned = { ...across, acrossPerSemitone: 0.25 };
+    const marker = kindOf(build(held, tuned, neck), "active");
+    const s3 = stringVMs(held, neck, tuned).find((s) => s.string === 3);
+    expect(s3?.deflection).toEqual(marker.at);
+  });
+
   test("a non-finite pitchOffset is treated as 0 in both depictions", () => {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
       const frame = withActive(held, (a) => ({ ...a, pitchOffset: bad }));
