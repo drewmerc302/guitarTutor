@@ -1,14 +1,34 @@
 /**
- * Look-ahead scheduler (02 section 7, WP-42). Stub: the behaviour lands with
- * the implementation commit.
+ * Look-ahead scheduler (02 section 7, WP-42).
+ *
+ * Every {@link SCHEDULER_TICK_MS} it plans the next window of the playback
+ * clock with `planWindow` and hands the events to the sink, up to
+ * {@link LOOKAHEAD_SECONDS} ahead of the audio clock (2 s while the page is
+ * hidden, because browsers throttle background timers to about one tick a
+ * second).
+ *
+ * The playback clock is the one `@gt/audioplan` plans on: seconds from tick 0
+ * at the plan's speed, counting on past a loop's B (pass k is the loop body
+ * shifted by k loop lengths, which is exactly how `positionAt` folds the
+ * position). A plan places that clock in context time with its `origin`: the
+ * context time at which playback-clock time 0 would sound. Playback-clock
+ * time `t` therefore sounds at `origin + t`.
+ *
+ * Windows are `[t0, t1)` and join end to start, so an event belongs to exactly
+ * one window (AP-1) and none is dropped or doubled. A window never starts
+ * before the current position of the clock: when a tick comes late (a busy
+ * thread, a throttled tab) the events that fell inside the gap are skipped
+ * instead of being handed over already past, which the sink would play late
+ * or drop.
  */
 
+import { planWindow } from "@gt/audioplan";
 import type { AudioEvent, AudioSources, FretEventId } from "@gt/contracts";
 import type { ScheduleOptions } from "../audio";
 
 /** Milliseconds between scheduler ticks (02 section 7: a 25 ms tick). */
 export const SCHEDULER_TICK_MS = 25;
-/** Seconds of playback planned ahead of the clock while the page is visible (100 to 150 ms). */
+/** Seconds of playback planned ahead of the clock while the page is visible (02 section 7: 100 to 150 ms). */
 export const LOOKAHEAD_SECONDS = 0.125;
 /** Seconds planned ahead while the page is hidden (browsers throttle background timers). */
 export const HIDDEN_LOOKAHEAD_SECONDS = 2;
@@ -54,7 +74,7 @@ export interface SchedulePlan {
 
 /** A running look-ahead scheduler. */
 export interface Scheduler {
-  /** Replans: cuts what `cut` says (default `unstarted`), then plans from `plan.from` or the clock, whichever is later. */
+  /** Replans: cuts what `cut` says (default `none`), then plans from `plan.from` or the clock, whichever is later. */
   start(plan: SchedulePlan, cut?: Cut): void;
   /** Stops the timer and cuts what `cut` says (default `unstarted`). */
   stop(cut?: Cut): void;
@@ -68,6 +88,70 @@ export interface Scheduler {
 
 /** Creates a scheduler (see the module notes). */
 export function createScheduler(deps: SchedulerDeps): Scheduler {
-  void deps;
-  throw new Error("not implemented: createScheduler");
+  let plan: SchedulePlan | undefined;
+  /** Playback-clock seconds handed to the sink so far (exclusive end of the last window). */
+  let cursor = 0;
+  let handle: unknown;
+  let disposed = false;
+
+  const lookahead = (): number => (deps.isHidden() ? HIDDEN_LOOKAHEAD_SECONDS : LOOKAHEAD_SECONDS);
+
+  const cut = (how: Cut): void => {
+    const now = deps.now();
+    if (how === "unstarted") deps.sink.cancelAfter(now);
+    else if (how === "all") deps.sink.stopAll(now);
+  };
+
+  const planNext = (): void => {
+    const p = plan;
+    if (p === undefined) return;
+    const t = deps.now() - p.origin;
+    const t0 = Math.max(cursor, t);
+    const t1 = t + lookahead();
+    if (!(t1 > t0)) return;
+    const planned = planWindow(p.sources, t0, t1);
+    const events = p.filter === undefined ? planned : planned.filter(p.filter);
+    if (events.length > 0) {
+      const strumIndexOf = p.strumIndexOf;
+      deps.sink.schedule(events, p.origin, strumIndexOf === undefined ? {} : { strumIndexOf });
+      p.observe?.(events, p.origin);
+    }
+    cursor = t1;
+  };
+
+  const clear = (): void => {
+    if (handle !== undefined) deps.clearInterval(handle);
+    handle = undefined;
+    plan = undefined;
+  };
+
+  return {
+    start(next, how = "none") {
+      if (disposed) return;
+      cut(how);
+      plan = next;
+      cursor = next.from;
+      handle ??= deps.setInterval(() => {
+        planNext();
+        deps.onTick?.();
+      }, SCHEDULER_TICK_MS);
+      planNext();
+    },
+    stop(how = "unstarted") {
+      if (disposed) return;
+      clear();
+      cut(how);
+    },
+    get running() {
+      return handle !== undefined;
+    },
+    scheduledUntil() {
+      return plan === undefined ? Number.NEGATIVE_INFINITY : plan.origin + cursor;
+    },
+    lookahead,
+    dispose() {
+      disposed = true;
+      clear();
+    },
+  };
 }

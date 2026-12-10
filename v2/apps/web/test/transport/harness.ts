@@ -59,6 +59,7 @@ export class FakeWorld {
   /** What getOutputTimestamp implies (currentTime minus heard time), seconds; undefined: the browser has no getOutputTimestamp. */
   stampLatency: number | undefined = 0.04;
   frameMs = 1000 / 60;
+  private lastFrame = Number.NEGATIVE_INFINITY;
   private nextId = 1;
   private readonly intervals = new Map<number, IntervalTimer>();
   private readonly frames = new Map<number, (ts: number) => void>();
@@ -111,8 +112,10 @@ export class FakeWorld {
     for (const t of this.intervals.values()) t.due = this.perf + t.ms;
   }
 
+  /** The next vsync at or after now that has not fired a frame yet. */
   private nextVsync(): number {
-    return (Math.floor(this.perf / this.frameMs + 1e-9) + 1) * this.frameMs;
+    const v = Math.ceil(this.perf / this.frameMs - 1e-9) * this.frameMs;
+    return v <= this.lastFrame + 1e-6 ? v + this.frameMs : v;
   }
 
   /** Moves time forward by `ms`, firing what falls due. */
@@ -148,9 +151,10 @@ export class FakeWorld {
           t.fn();
         }
       } else {
-        const due = [...this.frames.values()];
+        const callbacks = [...this.frames.values()];
         this.frames.clear();
-        for (const cb of due) cb(this.perf);
+        this.lastFrame = this.perf;
+        for (const cb of callbacks) cb(this.perf);
       }
     }
   }

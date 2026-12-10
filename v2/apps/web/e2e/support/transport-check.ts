@@ -197,7 +197,8 @@ export async function agreementReport(name: string, speed: number, offsetMs: num
   const scene = await open(name, { speed, latencyOffsetMs: offsetMs });
   try {
     scene.runtime.play();
-    await sleep(2200);
+    // Half speed spreads the notes twice as far apart: watch twice as long.
+    await sleep(2200 / speed);
     const state = scene.runtime.getSnapshot().transport;
     const latency = scene.latency();
     const events = guitarStarts(scene.calls);
