@@ -38,6 +38,13 @@ async function call<K extends Check>(page: Page, name: K, ...args: Parameters<Su
   }
 }
 
+/**
+ * Upper bound of the per-frame tick delta's standard deviation relative to its
+ * mean over 2 s of steady play (headless Chromium, 60 Hz). A raw
+ * `currentTime`, which steps once per audio callback, measures far above it.
+ */
+const SMOOTHNESS_BOUND = 0.02;
+
 const FIXTURES = ["bend-full", "blues-12bar-bm"] as const;
 const SPEEDS = [1, 0.5] as const;
 
@@ -126,5 +133,67 @@ test.describe("transport runtime", () => {
     expect(r.eventsAfterSeek).toBeGreaterThan(0);
     expect(r.firstTickAfterSeek).toBeGreaterThanOrEqual(r.target);
     expect(r.publishedAfterSeek).toBeGreaterThanOrEqual(r.target);
+  });
+
+  for (const offsetMs of [0, 100]) {
+    for (const action of ["setSpeed", "pause", "setLoop"] as const) {
+      test(`no jump in position: the tick published right after ${action} equals positionAt(old state, visualTime) within one frame, real latency and offset ${offsetMs} ms: blues-12bar-bm`, async ({ page }) => {
+        const r = await call(page, "continuityReport", "blues-12bar-bm", offsetMs, action);
+        console.log(
+          `continuity ${action} U=${offsetMs} ms (L=${r.latencyMs.toFixed(1)} ms): jump ${r.jumpTicks.toExponential(2)} ticks (one frame ${r.frameTicks.toFixed(1)}), the new state alone would be ${r.newStateAheadTicks.toFixed(1)} ticks ahead, steps ${r.minStepTicks.toFixed(2)}..${r.maxStepTicks.toFixed(2)} over ${r.frames} frames`,
+        );
+        expect(r.jumpTicks).toBeLessThanOrEqual(r.frameTicks);
+        // The picture would have jumped well past a frame without the held state.
+        expect(r.newStateAheadTicks).toBeGreaterThan(r.frameTicks);
+        // Frame to frame: monotonic, and no step beyond a few frames (a late frame is a longer step, a jump is not).
+        expect(r.minStepTicks).toBeGreaterThanOrEqual(0);
+        expect(r.maxStepTicks).toBeLessThanOrEqual(r.frameTicks * 3);
+      });
+    }
+  }
+
+  test("smooth visual clock: the per-frame tick delta over 2 s of steady play has a small relative standard deviation: blues-12bar-bm", async ({ page }) => {
+    const r = await call(page, "smoothnessReport", "blues-12bar-bm", 2);
+    console.log(
+      `smoothness: ${r.frames} frames, delta mean ${r.meanTicks.toFixed(3)} ticks, std ${r.stdTicks.toFixed(3)} ticks (${(r.relativeStd * 100).toFixed(2)} % of the mean), min ${r.minTicks.toFixed(2)}, max ${r.maxTicks.toFixed(2)}`,
+    );
+    expect(r.frames).toBeGreaterThan(80);
+    expect(r.relativeStd).toBeLessThan(SMOOTHNESS_BOUND);
+  });
+
+  test("calibration: taps injected through tapAt at +120 ms give 120 ms within 5 ms, flash on each click, and the setting is unchanged", async ({ page }) => {
+    const r = await call(page, "calibrationReport", 120, 150);
+    console.log(
+      `calibration: ${r.clicks} clicks, ${r.flashes} flashes, injected ${r.injectedMs} ms, measured ${r.offsetMs.toFixed(2)} ms, latency estimate ${r.latencyMs.toFixed(1)} ms, suggested ${r.suggestedOffsetMs?.toFixed(2)} ms`,
+    );
+    expect(r.clicks).toBeGreaterThanOrEqual(6);
+    expect(r.ok).toBe(true);
+    expect(Math.abs(r.offsetMs - r.injectedMs)).toBeLessThanOrEqual(5);
+    expect(r.flashes).toBeGreaterThanOrEqual(r.clicks);
+    expect(r.settingAfter).toBe(r.settingBefore);
+    expect(r.suggestedOffsetMs).toBeDefined();
+  });
+
+  for (const bars of [1, 2] as const) {
+    test(`count-in of ${bars} bar${bars === 1 ? "" : "s"}: the clicks sound before tick 0, one a beat, at the times positionAt gives: blues-12bar-bm`, async ({ page }) => {
+      const r = await call(page, "countInReport", "blues-12bar-bm", bars);
+      console.log(`count-in ${bars}: ${r.clicks} clicks, ticks ${r.ticks.map((t) => t.toFixed(0)).join(",")}, max error ${r.maxErrorMs.toFixed(4)} ms, last click ${r.lastClickBeforeTickZeroMs.toFixed(1)} ms from tick 0`);
+      expect(r.clicks).toBe(bars * 4);
+      expect(r.maxErrorMs).toBeLessThanOrEqual(1);
+      expect(r.lastClickBeforeTickZeroMs).toBeLessThan(0);
+      expect(r.levels.filter((_, i) => i % 4 === 0).every((l) => l === "accent")).toBe(true);
+      expect(r.firstGuitarAfterTickZero).toBe(true);
+      expect(r.ticks.every((t) => t < 0)).toBe(true);
+    });
+  }
+
+  test("hidden page (emulated: document.visibilityState override plus a visibilitychange event through browserRuntimeDeps): plans 2 s ahead at once, one intact stream, listener removed on dispose: blues-12bar-bm", async ({ page }) => {
+    const r = await call(page, "hiddenReport", "blues-12bar-bm");
+    console.log(`hidden: ahead ${r.aheadVisibleSeconds.toFixed(3)} s visible, ${r.aheadHiddenSeconds.toFixed(3)} s right after hiding, ${r.events} guitar events, ${r.scheduleCallsAfterDispose} calls after dispose`);
+    // The last guitar note handed over: at most the visible lookahead ahead before, most of the 2 s once hidden.
+    expect(r.aheadVisibleSeconds).toBeLessThan(0.2);
+    expect(r.aheadHiddenSeconds).toBeGreaterThan(1);
+    expect(r.streamIntact).toBe(true);
+    expect(r.scheduleCallsAfterDispose).toBe(0);
   });
 });

@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Viewport } from "@gt/contracts";
 import { frameAt, viewportFor } from "@gt/lens";
 import { nextGroup, positionAt } from "@gt/timeline";
-import { createRuntime, type Runtime, type RuntimeSnapshot } from "../../src/transport";
+import { CLOCK_REBASE_THRESHOLD_SECONDS, createRuntime, type Runtime, type RuntimeSnapshot } from "../../src/transport";
 import { FakeWorld, RecordingSink, fixture, rig } from "./harness";
 
 const BLUES = "blues-12bar-bm";
@@ -69,6 +69,81 @@ describe("the published position is the visual clock through positionAt (J25)", 
   });
 });
 
+describe("the audio clock is smoothed between audio callbacks (M3)", () => {
+  /** Ticks of the moving frames published while playing. */
+  const frameTicks = (seen: Seen[]): number[] => seen.filter((s) => s.snap.playing && s.snap.position.tick > 0).map((s) => s.snap.position.tick);
+  const stats = (xs: number[]): { mean: number; std: number } => {
+    const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+    return { mean, std: Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) };
+  };
+
+  it("exports a re-base threshold of a few milliseconds", () => {
+    expect(CLOCK_REBASE_THRESHOLD_SECONDS).toBeGreaterThanOrEqual(0.003);
+    expect(CLOCK_REBASE_THRESHOLD_SECONDS).toBeLessThanOrEqual(0.015);
+  });
+
+  it("with a context clock that steps once per audio callback (5.33 ms) the per-frame tick delta has a deviation under 1% of its mean", () => {
+    const world = new FakeWorld();
+    world.quantum = 0.00533;
+    const r = rig(BLUES, undefined, world);
+    const seen = watch(r);
+    r.runtime.play();
+    r.world.seconds(3);
+    const ticks = frameTicks(seen);
+    expect(ticks.length).toBeGreaterThan(120);
+    const deltas = ticks.slice(1).map((t, i) => t - (ticks[i] as number));
+    const { mean, std } = stats(deltas);
+    // 120 bpm at 60 Hz: 32 ticks a frame.
+    expect(mean).toBeCloseTo(32, 0);
+    expect(std / mean).toBeLessThan(0.01);
+  });
+
+  it("a stepping clock does not re-base the smoothed time: it is a straight line in wall time", () => {
+    const world = new FakeWorld();
+    world.quantum = 0.00533;
+    const r = rig(BLUES, undefined, world);
+    const seen = watch(r);
+    r.runtime.play();
+    r.world.seconds(2);
+    const times = seen.filter((s) => s.snap.playing).map((s) => s.snap.audioTime);
+    const deltas = times.slice(1).map((t, i) => t - (times[i] as number));
+    expect(deltas.length).toBeGreaterThan(100);
+    // Frames are 1/60 s apart; the first delta (play's own publish) is a partial frame.
+    for (const d of deltas.slice(2)) expect(d).toBeCloseTo(1 / 60, 6);
+  });
+
+  it("re-bases when the context clock jumps by more than the threshold", () => {
+    const r = rig(BLUES);
+    const seen = watch(r);
+    r.runtime.play();
+    r.world.seconds(1);
+    r.world.skew = 0.05;
+    r.world.seconds(0.1);
+    const frame = seen.at(-1);
+    expect(frame).toBeDefined();
+    if (frame === undefined) return;
+    expect(Math.abs(frame.snap.audioTime - frame.ctx)).toBeLessThanOrEqual(CLOCK_REBASE_THRESHOLD_SECONDS);
+  });
+
+  it("follows a context clock that runs 2% fast: never further than the threshold from currentTime", () => {
+    const world = new FakeWorld();
+    world.rate = 1.02;
+    const r = rig(BLUES, undefined, world);
+    const seen = watch(r);
+    r.runtime.play();
+    r.world.seconds(3);
+    const frames = seen.filter((s) => s.snap.playing);
+    expect(frames.length).toBeGreaterThan(150);
+    let worst = 0;
+    for (const f of frames) worst = Math.max(worst, Math.abs(f.snap.audioTime - f.ctx));
+    expect(worst).toBeLessThanOrEqual(CLOCK_REBASE_THRESHOLD_SECONDS + 1e-9);
+    // It really re-based: 3 s at 2% is 60 ms of drift, absorbed in steps of about the threshold.
+    const times = frames.map((f) => f.snap.audioTime);
+    const jumps = times.slice(1).filter((t, i) => t - (times[i] as number) > 1 / 60 + 1e-6).length;
+    expect(jumps).toBeGreaterThanOrEqual(5);
+  });
+});
+
 describe("frame and camera", () => {
   it("the frame is frameAt at the published tick and the camera threads viewportFor with the previous viewport (J30)", () => {
     const r = rig(BLUES);
@@ -125,6 +200,28 @@ describe("frame and camera", () => {
 });
 
 describe("publishing", () => {
+  it("a listener that throws does not stop the others or the runtime", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const r = rig(BLUES);
+      let before = 0;
+      let after = 0;
+      r.runtime.subscribe(() => before++);
+      r.runtime.subscribe(() => {
+        throw new Error("a broken panel");
+      });
+      r.runtime.subscribe(() => after++);
+      expect(() => r.runtime.play()).not.toThrow();
+      r.world.seconds(0.5);
+      expect(before).toBeGreaterThan(20);
+      expect(after).toBe(before);
+      expect(error).toHaveBeenCalled();
+      expect(r.runtime.getSnapshot().position.tick).toBeGreaterThan(0);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it("is silent while paused and nothing changed", () => {
     const r = rig(BLUES);
     const seen = watch(r);

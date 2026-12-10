@@ -12,7 +12,7 @@ export {
   createScheduler,
 } from "./scheduler";
 export type { Cut, SchedulePlan, Scheduler, SchedulerDeps, SchedulerSink } from "./scheduler";
-export { FLASH_SECONDS, createFpsMeter, offsetReadoutMs } from "./frameLoop";
+export { CLOCK_REBASE_THRESHOLD_SECONDS, FLASH_SECONDS, createFpsMeter, offsetReadoutMs } from "./frameLoop";
 export type { FpsMeter } from "./frameLoop";
 export { browserRuntimeDeps, createRuntime } from "./runtime";
 export type {
@@ -26,4 +26,4 @@ export type {
   RuntimeSettings,
   RuntimeSnapshot,
 } from "./runtime";
-export { useRuntimeSnapshot } from "./react";
+export { useRuntimeSelector, useRuntimeSnapshot } from "./react";

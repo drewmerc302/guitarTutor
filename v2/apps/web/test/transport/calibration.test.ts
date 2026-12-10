@@ -47,6 +47,43 @@ describe("calibration (02 section 5.4: tap to calibrate)", () => {
     expect(runtime.getSnapshot().settings.latencyOffsetMs).toBeCloseTo(110, 6);
   });
 
+  it("tapAt converts DOM event timestamps (performance.now ms) to context time: taps 150 ms after each click give 150 ms", () => {
+    const { world, sink, runtime } = rig(undefined);
+    world.latency = 0.04;
+    runtime.startCalibration({ bpm: 120 });
+    world.seconds(6);
+    // The fake world's context clock is base + perf / 1000.
+    const perfOf = (contextTime: number): number => (contextTime - world.base) * 1000;
+    const clicks = clickStarts(sink).filter((c) => c + 0.2 < world.now());
+    expect(clicks.length).toBeGreaterThanOrEqual(8);
+    clicks.forEach((c, i) => runtime.tapAt(perfOf(c + 0.15 + [-0.01, 0, 0.01][i % 3]!)));
+    const result = runtime.finishCalibration();
+    expect(result.calibration.ok).toBe(true);
+    if (!result.calibration.ok) return;
+    expect(result.calibration.offsetMs).toBeCloseTo(150, 6);
+    expect(result.calibration.used).toBe(clicks.length);
+    expect(result.suggestedOffsetMs).toBeCloseTo(110, 6);
+    expect(runtime.getSnapshot().settings.latencyOffsetMs).toBe(0);
+  });
+
+  it("tapAt maps through the same clock as the frame loop: a tap stamped now is context time now", () => {
+    const { world, sink, runtime } = rig(undefined);
+    runtime.startCalibration({ bpm: 120 });
+    world.seconds(3);
+    const clicks = clickStarts(sink).filter((c) => c + 0.2 < world.now());
+    // A tap stamped at the moment of a click's context time is no offset at all.
+    for (const c of clicks) runtime.tapAt((c - world.base) * 1000);
+    const result = runtime.finishCalibration();
+    expect(result.calibration.ok && result.calibration.offsetMs).toBeCloseTo(0, 6);
+  });
+
+  it("taps outside a calibration are ignored", () => {
+    const { world, runtime } = rig(undefined);
+    runtime.tapAt(world.perf);
+    runtime.tap(world.now());
+    expect(runtime.finishCalibration().calibration).toEqual({ ok: false, reason: "no-clicks" });
+  });
+
   it("clamps a suggestion beyond the range and reports a failure without a suggestion", () => {
     const a = rig(undefined);
     a.runtime.startCalibration({ bpm: 40 });

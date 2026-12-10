@@ -12,6 +12,7 @@
  * an async function returning plain data.
  */
 
+import { planWindow } from "@gt/audioplan";
 import type { AudioEvent, GuitarAudioEvent } from "@gt/contracts";
 import { positionAt, secondsToTicks, ticksToSeconds } from "@gt/timeline";
 import { prepare, type Prepared } from "../../../cli/src/pipeline";
@@ -67,9 +68,8 @@ interface Seen {
   perf: number;
 }
 
-/** A runtime on a real AudioContext with a recording pass-through sink. */
-async function open(name: string, settings?: Partial<RuntimeSettings>) {
-  const p = fixture(name);
+/** A real AudioContext, the real sink and a recorder that passes every call through. */
+async function recording() {
   const ctx = new AudioContext({ latencyHint: "interactive" });
   await ctx.resume();
   const set = await loadSampleSet(ctx);
@@ -89,6 +89,13 @@ async function open(name: string, settings?: Partial<RuntimeSettings>) {
       sink.cancelAfter(time);
     },
   };
+  return { ctx, sink, calls, recorder };
+}
+
+/** A runtime on a real AudioContext with a recording pass-through sink. */
+async function open(name: string, settings?: Partial<RuntimeSettings>) {
+  const p = fixture(name);
+  const { ctx, sink, calls, recorder } = await recording();
   const runtime: Runtime = createRuntime(browserRuntimeDeps(ctx, recorder), p, settings);
   const seen: Seen[] = [];
   runtime.subscribe(() => seen.push({ snap: runtime.getSnapshot(), perf: performance.now() }));
@@ -442,6 +449,285 @@ export async function pauseSeekReport(name: string, bar: number): Promise<PauseS
       publishedAfterSeek: Math.round(scene.runtime.getSnapshot().position.tick),
     };
   } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// h. no jump in position when the clock re-anchors (02 section 11)
+
+export interface ContinuityReport {
+  action: string;
+  offsetMs: number;
+  latencyMs: number;
+  /** |published tick right after the call - positionAt(old state, visual time)|, ticks. */
+  jumpTicks: number;
+  /** What the new state alone would show at that visual time, minus the old state's: the jump the picture used to make, ticks. */
+  newStateAheadTicks: number;
+  /** One 60 Hz frame of motion at speed 1, ticks. */
+  frameTicks: number;
+  /** Largest and smallest step between consecutive published ticks from before the call to 1 s after it, ticks. */
+  maxStepTicks: number;
+  minStepTicks: number;
+  frames: number;
+}
+
+/**
+ * Plays with an output latency L (real) and user offset U, calls `action`
+ * while playing, and compares the tick published right after with the old
+ * state's `positionAt` at the same visual time.
+ */
+export async function continuityReport(
+  name: string,
+  offsetMs: number,
+  action: "setSpeed" | "pause" | "setLoop",
+): Promise<ContinuityReport> {
+  const scene = await open(name, { latencyOffsetMs: offsetMs });
+  try {
+    scene.runtime.play();
+    await sleep(1500);
+    const map = scene.p.timeline.tempo;
+    const before = scene.runtime.getSnapshot();
+    if (before.position.tick <= 0) throw new Error("the position never moved");
+    const mark = scene.seen.length - 1;
+    if (action === "setSpeed") scene.runtime.setSpeed(0.5);
+    else if (action === "pause") scene.runtime.pause();
+    else scene.runtime.setLoop({ fromBar: 6, toBar: 7 });
+    const after = scene.runtime.getSnapshot();
+    const old = positionAt(before.transport, after.visualTime).tick;
+    const next = positionAt(after.transport, after.visualTime).tick;
+    await sleep(1000);
+    const ticks = scene.seen.slice(mark).map((s) => s.snap.position.tick);
+    const steps = ticks.slice(1).map((t, i) => t - (ticks[i] as number));
+    return {
+      action,
+      offsetMs,
+      latencyMs: scene.latency() * 1000,
+      jumpTicks: Math.abs(after.position.tick - old),
+      newStateAheadTicks: next - old,
+      frameTicks: secondsToTicks(map, ticksToSeconds(map, before.position.tick) + 1 / 60) - before.position.tick,
+      maxStepTicks: Math.max(...steps),
+      minStepTicks: Math.min(...steps),
+      frames: ticks.length,
+    };
+  } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// i. the smoothed visual clock
+
+export interface SmoothnessReport {
+  frames: number;
+  /** Mean and standard deviation of the tick advance between consecutive published frames, ticks. */
+  meanTicks: number;
+  stdTicks: number;
+  /** stdTicks / meanTicks. */
+  relativeStd: number;
+  maxTicks: number;
+  minTicks: number;
+}
+
+/** Per-frame tick deltas over `seconds` of steady play (after half a second of settling). */
+export async function smoothnessReport(name: string, seconds: number): Promise<SmoothnessReport> {
+  const scene = await open(name);
+  try {
+    scene.runtime.play();
+    await sleep(500 + 1000);
+    const mark = scene.seen.length;
+    await sleep(seconds * 1000);
+    const ticks = scene.seen
+      .slice(mark)
+      .filter((s) => s.snap.playing)
+      .map((s) => s.snap.position.tick);
+    const deltas = ticks.slice(1).map((t, i) => t - (ticks[i] as number));
+    const mean = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+    const std = Math.sqrt(deltas.reduce((a, b) => a + (b - mean) ** 2, 0) / deltas.length);
+    return {
+      frames: deltas.length,
+      meanTicks: mean,
+      stdTicks: std,
+      relativeStd: std / mean,
+      maxTicks: Math.max(...deltas),
+      minTicks: Math.min(...deltas),
+    };
+  } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// j. calibration
+
+export interface CalibrationReport {
+  injectedMs: number;
+  clicks: number;
+  ok: boolean;
+  /** The offset `finishCalibration` returned, ms. */
+  offsetMs: number;
+  latencyMs: number;
+  suggestedOffsetMs: number | undefined;
+  settingBefore: number;
+  settingAfter: number;
+  flashes: number;
+}
+
+/**
+ * Starts the calibration click (no piece), taps at `injectedMs` after every click that has sounded through `tapAt`
+ * (DOM-style performance.now timestamps), finishes, and returns what came back.
+ */
+export async function calibrationReport(injectedMs: number, bpm: number): Promise<CalibrationReport> {
+  const { ctx, calls, recorder } = await recording();
+  const runtime = createRuntime(browserRuntimeDeps(ctx, recorder), undefined);
+  let flashes = 0;
+  let flashing = false;
+  runtime.subscribe(() => {
+    const on = runtime.getSnapshot().flash;
+    if (on && !flashing) flashes++;
+    flashing = on;
+  });
+  try {
+    const settingBefore = runtime.getSnapshot().settings.latencyOffsetMs;
+    runtime.startCalibration({ bpm });
+    await sleep(3400);
+    // The best sample of (context time - performance time) is the one with the least stale `currentTime`.
+    let k = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < 400; i++) {
+      k = Math.max(k, ctx.currentTime - performance.now() / 1000);
+      if (i % 20 === 0) await sleep(1);
+    }
+    const perfOf = (contextTime: number): number => (contextTime - k) * 1000;
+    const clicks = clickStarts(calls).filter((c) => c + 0.3 < ctx.currentTime);
+    const jitter = [-0.004, 0, 0.004];
+    clicks.forEach((c, i) => runtime.tapAt(perfOf(c + injectedMs / 1000 + (jitter[i % 3] as number))));
+    const result = runtime.finishCalibration();
+    return {
+      injectedMs,
+      clicks: clicks.length,
+      ok: result.calibration.ok,
+      offsetMs: result.calibration.ok ? result.calibration.offsetMs : Number.NaN,
+      latencyMs: deviceOutputLatency(ctx) * 1000,
+      suggestedOffsetMs: result.suggestedOffsetMs,
+      settingBefore,
+      settingAfter: runtime.getSnapshot().settings.latencyOffsetMs,
+      flashes,
+    };
+  } finally {
+    runtime.dispose();
+    await ctx.close();
+  }
+}
+
+/** Context start times of the clicks handed to the sink. */
+function clickStarts(calls: readonly Recorded[]): number[] {
+  const out: number[] = [];
+  for (const c of calls) {
+    if (c.kind !== "schedule" || c.origin === undefined) continue;
+    for (const e of c.events ?? []) if (e.voice === "click") out.push(c.origin + e.time);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// k. count-in
+
+export interface CountInReport {
+  clicks: number;
+  /** positionAt(state, click start).tick of each count-in click. */
+  ticks: number[];
+  /** Where the clicks should sit: one a beat from the start of the count-in. */
+  expectedTicks: number[];
+  /** Largest |tick - expected| as nominal milliseconds. */
+  maxErrorMs: number;
+  /** Latest click start minus the context time tick 0 sounds at, ms (negative: all before tick 0). */
+  lastClickBeforeTickZeroMs: number;
+  levels: string[];
+  firstGuitarAfterTickZero: boolean;
+}
+
+/** Plays a one bar count-in and checks where its clicks sit against `positionAt`. */
+export async function countInReport(name: string, bars: 1 | 2): Promise<CountInReport> {
+  const scene = await open(name, { countIn: bars });
+  try {
+    scene.runtime.play();
+    await sleep(bars * 2000 + 1200);
+    const state = scene.runtime.getSnapshot().transport;
+    const all = scene.calls.flatMap((c) =>
+      c.kind === "schedule" && c.origin !== undefined ? (c.events ?? []).map((e) => ({ start: c.origin! + e.time, event: e })) : [],
+    );
+    const clicks = all.filter((h) => h.event.voice === "click" && h.event.time < 0);
+    const map = scene.p.timeline.tempo;
+    const beat = 960;
+    const expectedTicks = clicks.map((_, i) => state.anchor.tick + i * beat);
+    const ticks = clicks.map((h) => positionAt(state, h.start).tick);
+    const tickZeroAt = state.anchor.audioTime + ticksToSeconds(map, -state.anchor.tick);
+    const guitar = all.filter((h) => h.event.voice === "guitar").map((h) => h.start);
+    return {
+      clicks: clicks.length,
+      ticks,
+      expectedTicks,
+      maxErrorMs: Math.max(...ticks.map((t, i) => Math.abs(nominalSeconds(scene, 0, Math.abs(t - (expectedTicks[i] as number)))) * 1000)),
+      lastClickBeforeTickZeroMs: (Math.max(...clicks.map((h) => h.start)) - tickZeroAt) * 1000,
+      levels: clicks.map((h) => (h.event.voice === "click" ? h.event.level : "")),
+      firstGuitarAfterTickZero: guitar.length > 0 && Math.min(...guitar) >= tickZeroAt - 1e-9,
+    };
+  } finally {
+    await scene.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// l. hidden page
+
+export interface HiddenReport {
+  /** Seconds planned ahead of the clock before the page is hidden, and right after (in the same task as the event). */
+  aheadVisibleSeconds: number;
+  aheadHiddenSeconds: number;
+  /** Events handed over are the start of one `planWindow` stream (no gap, no duplicate). */
+  streamIntact: boolean;
+  events: number;
+  /** Schedule calls after dispose when the page changes visibility again. */
+  scheduleCallsAfterDispose: number;
+}
+
+/**
+ * Hides the page by overriding `document.visibilityState` and dispatching
+ * `visibilitychange` (a headless page cannot be backgrounded), through the real
+ * `browserRuntimeDeps` listener.
+ */
+export async function hiddenReport(name: string): Promise<HiddenReport> {
+  const scene = await open(name);
+  const ahead = (): number => Math.max(...guitarStarts(scene.calls).map((g) => g.start)) - scene.ctx.currentTime;
+  const setVisibility = (state: "hidden" | "visible"): void => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  try {
+    scene.runtime.play();
+    await sleep(700);
+    const aheadVisibleSeconds = ahead();
+    setVisibility("hidden");
+    const aheadHiddenSeconds = ahead();
+    await sleep(400);
+    setVisibility("visible");
+    await sleep(300);
+    const handed = guitarStarts(scene.calls).map((g) => g.event);
+    const whole = planWindow({ timeline: scene.p.timeline, speed: 1 }, 0, 600).filter((e): e is GuitarAudioEvent => e.voice === "guitar");
+    const streamIntact = JSON.stringify(handed) === JSON.stringify(whole.slice(0, handed.length));
+    scene.runtime.dispose();
+    const before = scene.calls.length;
+    setVisibility("hidden");
+    await sleep(100);
+    return {
+      aheadVisibleSeconds,
+      aheadHiddenSeconds,
+      streamIntact,
+      events: handed.length,
+      scheduleCallsAfterDispose: scene.calls.length - before,
+    };
+  } finally {
+    delete (document as unknown as { visibilityState?: unknown }).visibilityState;
     await scene.close();
   }
 }
