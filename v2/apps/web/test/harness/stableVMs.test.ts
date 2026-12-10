@@ -1,3 +1,4 @@
+import { tabRibbonVM } from "@gt/viewmodels";
 import { describe, expect, it } from "vitest";
 import { createStableVMs } from "../../src/harness/stableVMs";
 import { fixture } from "../transport/harness";
@@ -17,6 +18,19 @@ describe("stable view-models", () => {
     expect(a.playheadX).toBeCloseTo(100 / (end - start), 10);
     expect(b.playheadX).toBeCloseTo(2000 / (end - start), 10);
     expect(a.lines).toBe(timeline.instrument.tuning.length);
+  });
+
+  it("agrees with tabRibbonVM (the oracle) for several ticks, with and without a loop, from one cached instance", () => {
+    const vms = createStableVMs();
+    const loop = { a: start, b: bar(1)?.endTick ?? 0 };
+    const ticks = [start - 500, start, start + 1, start + 137, (start + end) / 2, end - 1, end, end + 4000];
+    for (const l of [undefined, loop]) {
+      for (const tick of ticks) {
+        expect(vms.ribbon(timeline, start, end, l, tick), `tick ${tick}, loop ${l === undefined ? "none" : "a-b"}`).toEqual(
+          tabRibbonVM(timeline, { startTick: start, endTick: end, tick }, l ?? null),
+        );
+      }
+    }
   });
 
   it("clamps the playhead to 0..1 outside the window", () => {
