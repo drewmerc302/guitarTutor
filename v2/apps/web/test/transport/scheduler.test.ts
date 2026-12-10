@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planWindow } from "@gt/audioplan";
 import type { AudioEvent, AudioSources, MetronomeConfig } from "@gt/contracts";
 import { ticksToSeconds } from "@gt/timeline";
+import { MAX_LATE_SECONDS } from "../../src/audio";
 import {
   HIDDEN_LOOKAHEAD_SECONDS,
   LOOKAHEAD_SECONDS,
@@ -31,6 +32,7 @@ function setup(sources: (t: ReturnType<typeof fixture>["timeline"]) => AudioSour
     setInterval: world.setInterval,
     clearInterval: world.clearInterval,
     isHidden: () => world.hidden,
+    onVisibilityChange: world.onVisibilityChange,
     sink,
   });
   const src = sources(timeline);
@@ -96,11 +98,13 @@ describe("windows join without a gap or a duplicate (AP-1 at runtime level)", ()
     expect(sink.late).toEqual([]);
   });
 
-  it("after a stall (a busy thread) plans from the current position: nothing late, nothing twice", () => {
-    const { world, sink, scheduler, plan } = setup((timeline) => ({ timeline, speed: 1 }));
+  it("after a stall (a busy thread) plans from the current position: nothing late, nothing twice, nothing playable dropped", () => {
+    const { world, sink, scheduler, sources, plan } = setup((timeline) => ({ timeline, speed: 1 }));
     scheduler.start(plan);
     world.seconds(1);
     world.stall(1500);
+    // The first tick after the stall comes one period after it.
+    const resumed = world.now() + SCHEDULER_TICK_MS / 1000;
     world.seconds(3);
     const handed = sink.handedOver();
     expect(sink.late).toEqual([]);
@@ -109,6 +113,88 @@ describe("windows join without a gap or a duplicate (AP-1 at runtime level)", ()
     // The stall swallowed events that fell inside it; the rest are intact and in order.
     const times = handed.map((h) => h.event.time);
     expect(times).toEqual([...times].sort((a, b) => a - b));
+    // An event that started at most MAX_LATE_SECONDS before the first tick back is still playable: it must be handed over.
+    const sent = new Set(keys);
+    const playable = planWindow(sources, 0, scheduler.scheduledUntil() - plan.origin).filter(
+      (e) => plan.origin + e.time >= resumed - MAX_LATE_SECONDS + 1e-6,
+    );
+    const dropped = playable.filter((e) => !sent.has(`${e.time}/${e.voice}/${e.voice === "guitar" ? e.eventId : ""}`));
+    expect(dropped).toEqual([]);
+  });
+
+  it("an event 10 ms late after a stall is still handed over (the sink plays up to 20 ms late)", () => {
+    // Clicks every 0.6 s from origin = start + 50 ms. A 1.435 s stall after 1 s puts the first tick back at the 2.4 s click + 10 ms.
+    const world = new FakeWorld();
+    const sink = new RecordingSink(world.now);
+    const scheduler = createScheduler({
+      now: world.now,
+      setInterval: world.setInterval,
+      clearInterval: world.clearInterval,
+      isHidden: () => world.hidden,
+      sink,
+    });
+    const origin = world.now() + START_LEAD_SECONDS;
+    scheduler.start({ sources: { speed: 1, metronome: CLICKS }, origin, from: 0 });
+    world.seconds(1);
+    world.stall(1435);
+    world.seconds(2);
+    const late = sink.handedOver().find((h) => Math.abs(h.event.time - 2.4) < 1e-9);
+    expect(late).toBeDefined();
+    expect(sink.late).toEqual([]);
+  });
+});
+
+describe("hidden page: the switch is immediate (visibilitychange)", () => {
+  for (const phase of [0, 5, 10, 15, 20]) {
+    it(`no gap in the planned events across the visible-to-hidden switch with timers throttled to 1 s (${phase} ms after a tick)`, () => {
+      const { world, sink, scheduler, sources, plan } = setup((timeline) => ({ timeline, speed: 1 }));
+      world.throttleHidden = true;
+      scheduler.start(plan);
+      world.seconds(0.5);
+      world.advance(phase);
+      world.setHidden(true);
+      world.seconds(4);
+      const covered = scheduler.scheduledUntil() - plan.origin;
+      expect(covered).toBeGreaterThan(4);
+      const handed = sink.handedOver().map((h) => h.event);
+      expect(handed.length).toBeGreaterThan(8);
+      expect(handed).toEqual(planWindow(sources, 0, covered));
+      expect(sink.late).toEqual([]);
+    });
+  }
+
+  it("plans the hidden lookahead at once when the page is hidden, not at the next throttled tick", () => {
+    const { world, scheduler, plan } = setup((timeline) => ({ timeline, speed: 1 }));
+    world.throttleHidden = true;
+    scheduler.start(plan);
+    world.seconds(0.5);
+    expect(scheduler.scheduledUntil() - world.now()).toBeLessThan(0.15);
+    world.setHidden(true);
+    expect(scheduler.scheduledUntil() - world.now()).toBeCloseTo(2, 6);
+  });
+
+  it("nothing happens when the page becomes visible again beyond the short lookahead", () => {
+    const { world, sink, scheduler, plan } = setup((timeline) => ({ timeline, speed: 1 }));
+    scheduler.start(plan);
+    world.setHidden(true);
+    world.seconds(1);
+    const n = sink.schedules().length;
+    world.setHidden(false);
+    expect(sink.schedules().length).toBe(n);
+    expect(scheduler.lookahead()).toBe(LOOKAHEAD_SECONDS);
+  });
+
+  it("removes the visibility listener when stopped and when disposed", () => {
+    const { world, scheduler, plan } = setup((timeline) => ({ timeline, speed: 1 }));
+    expect(world.visibilityListeners()).toBe(0);
+    scheduler.start(plan);
+    expect(world.visibilityListeners()).toBe(1);
+    scheduler.stop();
+    expect(world.visibilityListeners()).toBe(0);
+    scheduler.start(plan);
+    expect(world.visibilityListeners()).toBe(1);
+    scheduler.dispose();
+    expect(world.visibilityListeners()).toBe(0);
   });
 });
 

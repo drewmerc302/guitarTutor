@@ -59,12 +59,52 @@ export class FakeWorld {
   /** What getOutputTimestamp implies (currentTime minus heard time), seconds; undefined: the browser has no getOutputTimestamp. */
   stampLatency: number | undefined = 0.04;
   frameMs = 1000 / 60;
+  /** The context clock steps in blocks of this many seconds (an audio callback's buffer); 0: continuous. */
+  quantum = 0;
+  /** Seconds added to the context clock (a hiccup of the audio thread). */
+  skew = 0;
+  /** Context seconds per wall second (1 plus the clock drift). */
+  rate = 1;
+  /** While hidden, intervals fire at most once a second (browser background throttling). */
+  throttleHidden = false;
   private lastFrame = Number.NEGATIVE_INFINITY;
   private nextId = 1;
   private readonly intervals = new Map<number, IntervalTimer>();
   private readonly frames = new Map<number, (ts: number) => void>();
+  private readonly visibility = new Set<() => void>();
 
-  readonly now = (): number => this.base + this.perf / 1000;
+  readonly now = (): number => {
+    const t = this.base + (this.perf / 1000) * this.rate + this.skew;
+    return this.quantum > 0 ? Math.floor(t / this.quantum) * this.quantum : t;
+  };
+
+  /** The period an interval of `ms` really runs at right now. */
+  private period(ms: number): number {
+    return this.hidden && this.throttleHidden ? Math.max(ms, 1000) : ms;
+  }
+
+  /** Hides or shows the page: with `throttleHidden` the intervals slow down, and the visibility listeners fire. */
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    for (const t of this.intervals.values()) {
+      // Hidden: the next tick comes a second after the last one. Visible: the normal period again.
+      t.due = hidden && this.throttleHidden ? t.due - t.ms + Math.max(t.ms, 1000) : Math.min(t.due, this.perf + t.ms);
+    }
+    for (const listener of [...this.visibility]) listener();
+  }
+
+  /** The visibility subscription the runtime and the scheduler take as a dependency. */
+  readonly onVisibilityChange = (listener: () => void): (() => void) => {
+    this.visibility.add(listener);
+    return () => {
+      this.visibility.delete(listener);
+    };
+  };
+
+  /** Number of visibility listeners that are subscribed. */
+  visibilityListeners(): number {
+    return this.visibility.size;
+  }
 
   readonly clock: RuntimeClock = {
     now: this.now,
@@ -78,7 +118,7 @@ export class FakeWorld {
 
   setInterval = (fn: () => void, ms: number): number => {
     const id = this.nextId++;
-    this.intervals.set(id, { fn, ms, due: this.perf + ms });
+    this.intervals.set(id, { fn, ms, due: this.perf + this.period(ms) });
     return id;
   };
 
@@ -109,7 +149,7 @@ export class FakeWorld {
   /** A stall: time passes with no timer or frame firing (a busy main thread). */
   stall(ms: number): void {
     this.perf += ms;
-    for (const t of this.intervals.values()) t.due = this.perf + t.ms;
+    for (const t of this.intervals.values()) t.due = this.perf + this.period(t.ms);
   }
 
   /** The next vsync at or after now that has not fired a frame yet. */
@@ -147,7 +187,7 @@ export class FakeWorld {
       if (kind === "interval") {
         const t = this.intervals.get(which);
         if (t !== undefined) {
-          t.due += t.ms;
+          t.due += this.period(t.ms);
           t.fn();
         }
       } else {
@@ -173,6 +213,7 @@ export class FakeWorld {
       requestFrame: this.requestFrame,
       cancelFrame: this.cancelFrame,
       isHidden: () => this.hidden,
+      onVisibilityChange: this.onVisibilityChange,
     };
   }
 }

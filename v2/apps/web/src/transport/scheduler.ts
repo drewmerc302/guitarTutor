@@ -53,6 +53,8 @@ export interface SchedulerDeps {
   clearInterval(handle: unknown): void;
   /** True while the page is hidden. */
   isHidden(): boolean;
+  /** Subscribes to the page becoming visible or hidden; returns the unsubscribe function. */
+  onVisibilityChange?(listener: () => void): () => void;
   sink: SchedulerSink;
   /** Called at the end of every scheduler tick while running. */
   onTick?: () => void;

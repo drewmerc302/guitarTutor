@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { planWindow } from "@gt/audioplan";
 import type { AudioEvent, GuitarAudioEvent } from "@gt/contracts";
 import { nextGroup, positionAt, prevGroup, ticksToSeconds } from "@gt/timeline";
-import { LOOKAHEAD_SECONDS, START_LEAD_SECONDS } from "../../src/transport";
-import { FakeWorld, guitarVoices, rig, tickOfId } from "./harness";
+import { LOOKAHEAD_SECONDS, START_LEAD_SECONDS, createRuntime } from "../../src/transport";
+import { FakeWorld, RecordingSink, fixture, guitarVoices, rig, tickOfId } from "./harness";
 
 const BLUES = "blues-12bar-bm";
 const isGuitar = (e: AudioEvent): e is GuitarAudioEvent => e.voice === "guitar";
@@ -410,5 +410,114 @@ describe("hidden page", () => {
     expect(ahead).toBeLessThanOrEqual(2);
     const handed = sink.handedOver().map((h) => h.event);
     expect(handed).toEqual(planWindow({ timeline, speed: 1 }, 0, 100).slice(0, handed.length));
+  });
+
+  it("switches at once when the page is hidden: no gap while the timers throttle to 1 s", () => {
+    const world = new FakeWorld();
+    world.throttleHidden = true;
+    const { sink, runtime, timeline } = rig(BLUES, undefined, world);
+    runtime.play();
+    world.seconds(0.5);
+    world.advance(12);
+    world.setHidden(true);
+    world.seconds(5);
+    const handed = sink.handedOver().map((h) => h.event);
+    expect(handed.length).toBeGreaterThan(10);
+    expect(handed).toEqual(planWindow({ timeline, speed: 1 }, 0, 100).slice(0, handed.length));
+    expect(sink.late).toEqual([]);
+    // The notes of the first seconds were all handed over before they sounded.
+    const sounded = sink.handedOver().filter((h) => h.start < world.now() - 1);
+    expect(sounded.length).toBeGreaterThan(5);
+    expect(runtime.getSnapshot().playing).toBe(true);
+  });
+
+  it("removes the visibility listener on dispose", () => {
+    const world = new FakeWorld();
+    const { runtime } = rig(BLUES, undefined, world);
+    runtime.play();
+    expect(world.visibilityListeners()).toBeGreaterThan(0);
+    runtime.dispose();
+    expect(world.visibilityListeners()).toBe(0);
+  });
+});
+
+describe("a leading visual clock (negative offset) does not cut the end of the piece", () => {
+  it("at latencyOffsetMs -300 every guitar event of bend-full is handed to the sink before the scheduler stops", () => {
+    const { world, sink, runtime, timeline } = rig("bend-full", { latencyOffsetMs: -300 });
+    runtime.play();
+    world.seconds(8);
+    const snap = runtime.getSnapshot();
+    expect(snap.playing).toBe(false);
+    expect(snap.position.tick).toBe(timeline.endTick);
+    expect(world.pending().intervals).toBe(0);
+    expect(sink.handedOver().filter((h) => h.event.voice === "guitar").length).toBe(timeline.events.length);
+    expect(sink.late).toEqual([]);
+  });
+
+  it("the last note, 60 ms before the end of the piece, is handed over at -300 ms (the visual end comes 135 ms before the plan reaches it)", () => {
+    const world = new FakeWorld();
+    const sink = new RecordingSink(world.now);
+    const full = fixture("bend-full");
+    const last = Math.max(...full.timeline.events.map((e) => tickOfId(e.id)));
+    // 120 ticks at 120 bpm: 62.5 ms after the last note starts the piece is over.
+    const piece = { ...full, timeline: { ...full.timeline, endTick: last + 120 } };
+    const runtime = createRuntime(world.deps(sink), piece, { latencyOffsetMs: -300 });
+    runtime.play();
+    world.seconds(8);
+    expect(runtime.getSnapshot().playing).toBe(false);
+    expect(runtime.getSnapshot().position.tick).toBe(last + 120);
+    expect(world.pending().intervals).toBe(0);
+    expect(sink.handedOver().filter((h) => h.event.voice === "guitar").length).toBe(full.timeline.events.length);
+  });
+
+  it("the scheduler keeps running after the picture has reached the end, until the plan covers the audio end", () => {
+    const { world, runtime, timeline } = rig("bend-full", { latencyOffsetMs: -300 });
+    runtime.play();
+    while (runtime.getSnapshot().position.tick < timeline.endTick) world.advance(5);
+    expect(world.pending().intervals).toBe(1);
+    world.seconds(1);
+    expect(world.pending().intervals).toBe(0);
+    expect(runtime.getSnapshot().playing).toBe(false);
+  });
+});
+
+describe("the animation frame loop starts when it is needed (L3)", () => {
+  it("a runtime nobody subscribes to or acts on holds no animation frame", () => {
+    const { world, runtime } = rig(BLUES);
+    expect(world.pending()).toEqual({ intervals: 0, frames: 0 });
+    world.seconds(1);
+    expect(world.pending().frames).toBe(0);
+    runtime.dispose();
+  });
+
+  it("the first subscribe starts it", () => {
+    const { world, runtime } = rig(BLUES);
+    runtime.subscribe(() => undefined);
+    expect(world.pending().frames).toBe(1);
+    runtime.dispose();
+    expect(world.pending().frames).toBe(0);
+  });
+
+  it("the first action starts it", () => {
+    const { world, runtime } = rig(BLUES);
+    runtime.seek({ kind: "bar", bar: 2 });
+    expect(world.pending().frames).toBe(1);
+    runtime.dispose();
+    expect(world.pending().frames).toBe(0);
+  });
+
+  it("a setting change starts it", () => {
+    const { world, runtime } = rig(BLUES);
+    runtime.setLatencyOffsetMs(20);
+    expect(world.pending().frames).toBe(1);
+    runtime.dispose();
+  });
+
+  it("dispose before anything started leaves nothing behind and later calls start nothing", () => {
+    const { world, runtime } = rig(BLUES);
+    runtime.dispose();
+    runtime.subscribe(() => undefined);
+    runtime.play();
+    expect(world.pending()).toEqual({ intervals: 0, frames: 0 });
   });
 });

@@ -92,6 +92,8 @@ export interface RuntimeDeps {
   requestFrame(cb: (timestamp: number) => void): unknown;
   cancelFrame(handle: unknown): void;
   isHidden(): boolean;
+  /** Subscribes to the page becoming visible or hidden; returns the unsubscribe function. */
+  onVisibilityChange?(listener: () => void): () => void;
 }
 
 /** The piece the runtime plays. */
@@ -194,6 +196,8 @@ export interface Runtime {
   startCalibration(options?: CalibrationOptions): void;
   /** Records a tap at `contextTime` (on the audio clock). */
   tap(contextTime: number): void;
+  /** Records a tap from a DOM event timestamp (`event.timeStamp`, ms on the `performance.now()` clock). */
+  tapAt(eventTimeStampMs: number): void;
   /** Ends calibration; returns the calibration and the suggested offset without changing the setting. */
   finishCalibration(): CalibrationResult;
   cancelCalibration(): void;
@@ -553,6 +557,9 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     },
     tap(contextTime) {
       if (calibration !== undefined && Number.isFinite(contextTime)) calibration.taps.push(contextTime);
+    },
+    tapAt() {
+      throw new Error("not implemented: tapAt");
     },
     finishCalibration() {
       if (calibration === undefined) return { calibration: { ok: false, reason: "no-clicks" }, suggestedOffsetMs: undefined };
