@@ -9,11 +9,13 @@ export const FLASH_SECONDS = 0.05;
 /**
  * How far the smoothed audio clock may run ahead of or behind
  * `AudioContext.currentTime` before it is re-based on it, seconds.
- * `currentTime` steps once per audio callback (about 3 to 6 ms in Chromium), so
- * the threshold sits above one step and the stepping alone never re-bases the
- * clock backwards.
+ * `currentTime` steps once per audio callback (3 to 11 ms: 128 to 512 frames at
+ * 48 kHz), so the threshold sits above the largest common step (10.7 ms) and
+ * the stepping alone never re-bases the clock backwards. A larger step (21.3 ms,
+ * a 1024 frame buffer) still does, once per step; the published audio time is
+ * clamped not to go backward (see `sample` in the runtime).
  */
-export const CLOCK_REBASE_THRESHOLD_SECONDS = 0.008;
+export const CLOCK_REBASE_THRESHOLD_SECONDS = 0.012;
 
 /**
  * A re-base that moves the smoothed clock forward is also taken, with this
