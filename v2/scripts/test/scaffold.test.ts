@@ -28,7 +28,13 @@ describe("v2 scaffold", () => {
     });
   }
 
-  it("apps/web does not exist", () => {
-    expect(existsSync(`${v2}apps/web`)).toBe(false);
+  // Gate E passed and the owner approved the freeze (P2 kickoff), so apps/web
+  // now exists as the unstyled harness. Until Gate H no P3 folder may appear
+  // (05 section 4, P3 write sets; ledger J42).
+  it("apps/web holds the P2 harness only: no P3 design, neck or screens folders", () => {
+    expect(existsSync(`${v2}apps/web/package.json`)).toBe(true);
+    for (const p3 of ["design", "neck", "screens", "shell"]) {
+      expect(existsSync(`${v2}apps/web/src/${p3}`), `apps/web/src/${p3}`).toBe(false);
+    }
   });
 });

@@ -22,6 +22,6 @@ export default defineConfig({
   webServer: {
     command: "pnpm exec vite",
     url: `http://localhost:${port}`,
-    reuseExistingServer: false,
+    reuseExistingServer: true,
   },
 });
