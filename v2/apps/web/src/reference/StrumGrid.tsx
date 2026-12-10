@@ -33,18 +33,20 @@ export function StrumGrid({ vm, size }: StrumGridProps) {
   const width = size?.width ?? vm.slots.length * SLOT + 2 * PAD;
   const height = size?.height ?? HEIGHT;
   const label = "Strum grid";
+  // The vertical layout was drawn for HEIGHT; it scales with size.height.
+  const scaleY = height / HEIGHT;
+  const Y = (y: number): number => fmt(y * scaleY);
 
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      role="img"
+      role="group"
       aria-label={label}
       data-reference="strum-grid"
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
     >
-      <title>{label}</title>
       <rect width={width} height={height} fill="#ffffff" />
       {vm.slots.map((slot, i) => {
         const current = vm.current === slot.index;
@@ -52,8 +54,8 @@ export function StrumGrid({ vm, size }: StrumGridProps) {
         const cx = fmt(PAD + (i + 0.5) * slotW);
         const down = slot.dir === "down";
         // A light strum is a shorter arrow.
-        const top = slot.strike === "light" ? 40 : 28;
-        const bottom = slot.strike === "light" ? 64 : 76;
+        const top = Y(slot.strike === "light" ? 40 : 28);
+        const bottom = Y(slot.strike === "light" ? 64 : 76);
         const [from, to] = down ? [top, bottom] : [bottom, top];
         const head = down ? to - 8 : to + 8;
         const stroke = slot.contact ? INK : "#757575";
@@ -80,7 +82,7 @@ export function StrumGrid({ vm, size }: StrumGridProps) {
               strokeWidth={current ? 2.5 : 0}
             />
             {downbeat && i > 0 ? <line x1={x0} y1={10} x2={x0} y2={fmt(height - 10)} stroke="#bdbdbd" strokeWidth={1} /> : null}
-            {slot.accent ? <polygon data-part="accent" points={`${cx - 6},12 ${cx + 6},12 ${cx},22`} fill={INK} /> : null}
+            {slot.accent ? <polygon data-part="accent" points={`${cx - 6},${Y(12)} ${cx + 6},${Y(12)} ${cx},${Y(22)}`} fill={INK} /> : null}
             <line
               data-part="arrow"
               x1={cx}
@@ -99,7 +101,7 @@ export function StrumGrid({ vm, size }: StrumGridProps) {
               strokeWidth={1.5}
               strokeDasharray={slot.contact ? undefined : "2 2"}
             />
-            <text data-part="mark" x={cx} y={90} textAnchor="middle" fontFamily="sans-serif" fontSize={11} fontWeight="bold" fill={INK}>
+            <text data-part="mark" x={cx} y={Y(90)} textAnchor="middle" fontFamily="sans-serif" fontSize={11} fontWeight="bold" fill={INK}>
               {markText(slot)}
             </text>
             <text data-part="count" x={cx} y={fmt(height - 8)} textAnchor="middle" fontFamily="sans-serif" fontSize={12} fill="#424242">

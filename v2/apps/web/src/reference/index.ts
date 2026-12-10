@@ -1,6 +1,7 @@
 export { ChordDiagram } from "./ChordDiagram";
 export type { ChordDiagramProps } from "./ChordDiagram";
 export { ReferenceGallery } from "./Gallery";
+export { LINK_ARC_MS } from "./linkArc";
 export { Neck } from "./Neck";
 export type { NeckProps } from "./Neck";
 export { StrumGrid } from "./StrumGrid";

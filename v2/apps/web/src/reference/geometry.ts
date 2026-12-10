@@ -1,15 +1,30 @@
 import type { MarkerVM, NeckVM, Orientation, Point, Segment } from "@gt/contracts";
 
-/** Label font size in pixels so a label of `chars` characters fits a disc of `radius * scale`. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commit A stub
-export function labelFontSize(_radius: number, _scale: number, _chars: number): number {
-  throw new Error("not implemented");
+/** Width of one bold sans-serif character as a fraction of the font size. */
+const CHAR_WIDTH = 0.62;
+
+/**
+ * Label font size in pixels: `radius * 0.95` (at least 8), made smaller so a
+ * label of `chars` characters fits inside a disc of `radius * scale` (never
+ * below 6). One- and two-character labels keep the plain size.
+ */
+export function labelFontSize(radius: number, scale: number, chars: number): number {
+  const plain = Math.max(8, radius * 0.95);
+  const fits = (2 * radius * scale * 0.95) / (CHAR_WIDTH * Math.max(1, chars));
+  return fmt(Math.max(6, Math.min(plain, fits)));
 }
 
-/** The markers in ascending `z`; the same array when they already are (no copy, no sort). */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commit A stub
-export function inZOrder(_markers: readonly MarkerVM[]): readonly MarkerVM[] {
-  throw new Error("not implemented");
+/**
+ * The markers in ascending `z` (stable). The view-model lists them by kind,
+ * which is nearly but not always that order (a bend origin follows its active
+ * marker), so this checks first and returns the same array, with no copy and
+ * no sort, when they already are.
+ */
+export function inZOrder(markers: readonly MarkerVM[]): readonly MarkerVM[] {
+  for (let i = 1; i < markers.length; i++) {
+    if ((markers[i] as MarkerVM).z < (markers[i - 1] as MarkerVM).z) return [...markers].sort((a, b) => a.z - b.z);
+  }
+  return markers;
 }
 
 /** Pixel size of a drawing. */
