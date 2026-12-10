@@ -1,17 +1,21 @@
 import type { BendDepiction, ColorBy, ImportFailure, ImportReport, MarkerSettings } from "@gt/contracts";
 import { contextVM, importVM } from "@gt/viewmodels";
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent } from "react";
 import { createRuntime, browserRuntimeDeps, type Runtime, type RuntimeSettings } from "../transport";
-import { getAudio } from "./audioEngine";
+import { getAudio, sampleStatus, subscribeSampleStatus } from "./audioEngine";
+import { Boundary } from "./Boundary";
 import { Calibration } from "./Calibration";
-import { GateHControls, LatencyOffset, TransportControls } from "./Controls";
-import { devState, injectedWorkerFactory } from "./devHooks";
+import { GateHControls, LatencyOffset, TransportControls, stepAndAnnounce } from "./Controls";
+import { devState, injectedWorkerFactory, observedSink } from "./devHooks";
 import { FIXTURE_NAMES, loadFixtureBytes } from "./fixtures";
 import { createImportHost, type ImportHost, type WorkerLike } from "./importHost";
-import type { PreparedPiece } from "./protocol";
+import { DETAIL_MAX_CHARS, MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PrepareFailure, type PreparedPiece } from "./protocol";
 import { NeckView, Readouts, RibbonView } from "./Views";
 
 const ACCEPT = ".gp3,.gp4,.gp5,.gpx,.gp,.musicxml,.xml,.mxl,.atex,.alphatex";
+
+/** A status message is cleared, then set this long after, so the same message twice in a row is read out twice. */
+const ANNOUNCE_DELAY_MS = 50;
 
 const hidden = {
   position: "absolute",
@@ -34,10 +38,11 @@ interface Loaded {
   importMs: number;
 }
 
-interface Failure {
-  reason: ImportFailure | "prepare-failed";
-  detail: string;
-}
+/** Why nothing is playing. `import`: the worker refused the file or died; `read`: the page could not read it; `prepare`: a track could not be made ready. */
+type Failure =
+  | { phase: "import"; reason: ImportFailure; detail: string }
+  | { phase: "read"; reason: "read-failed"; detail: string }
+  | { phase: "prepare"; reason: ImportFailure | PrepareFailure; detail: string };
 
 /** A piece being played; `id` changes with every prepare so the player starts fresh. */
 interface Piece {
@@ -45,22 +50,57 @@ interface Piece {
   prepared: PreparedPiece;
 }
 
-/** The runtime for a piece (or an empty bar, for calibration), kept across pieces' settings. */
-function useRuntime(piece: Piece | null): Runtime | null {
-  const [runtime, setRuntime] = useState<Runtime | null>(null);
+/** A runtime and the piece it was built for, kept together: the views are only ever given a pair, so a frame is never drawn on another piece's instrument. */
+interface Bound {
+  runtime: Runtime;
+  piece: Piece | null;
+  /** Changes with every runtime; panels that hold per-runtime state are remounted on it. */
+  serial: number;
+  /** The `epoch` the runtime was built in. */
+  epoch: number;
+}
+
+/**
+ * The runtime for a piece (or for an empty bar, for calibration), kept across
+ * pieces' settings. `epoch` builds a fresh one for the same piece (after the
+ * error boundary disposed it).
+ */
+function useRuntime(piece: Piece | null, epoch: number): Bound | null {
+  const [bound, setBound] = useState<Bound | null>(null);
   const settings = useRef<Partial<RuntimeSettings>>({});
+  const serial = useRef(0);
   useEffect(() => {
     const audio = getAudio();
-    const rt = createRuntime(browserRuntimeDeps(audio.ctx, audio.sink), piece?.prepared, settings.current);
+    const rt = createRuntime(browserRuntimeDeps(audio.ctx, observedSink(audio.sink)), piece?.prepared, settings.current);
     devState.runtime = rt;
-    setRuntime(rt);
+    serial.current += 1;
+    setBound({ runtime: rt, piece, serial: serial.current, epoch });
     return () => {
-      settings.current = rt.getSnapshot().settings;
+      try {
+        settings.current = rt.getSnapshot().settings;
+      } catch {
+        // A runtime that cannot be read any more is still disposed below; its settings are not carried over.
+      }
       rt.dispose();
       if (devState.runtime === rt) devState.runtime = undefined;
     };
-  }, [piece]);
-  return runtime;
+  }, [piece, epoch]);
+  // A runtime of an earlier epoch was disposed (the page was reset): it is not handed out while its replacement is built.
+  return bound !== null && bound.epoch === epoch ? bound : null;
+}
+
+/** One line saying which sounds are playing. */
+function SamplesLine() {
+  const status = useSyncExternalStore(subscribeSampleStatus, sampleStatus, sampleStatus);
+  return (
+    <p>
+      {status === "loaded"
+        ? "Samples: generated set loaded"
+        : status === "fallback"
+          ? "Samples: synthesized fallback"
+          : "Samples: synthesized set while the generated set loads"}
+    </p>
+  );
 }
 
 /** The import harness page (Gate H): choose a file, read the report, pick a track, play. */
@@ -68,6 +108,8 @@ export function Harness() {
   const host = useRef<ImportHost | null>(null);
   if (host.current === null) host.current = createImportHost({ createWorker });
   const sequence = useRef(0);
+  const announceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hintId = useId();
 
   const [status, setStatus] = useState<"idle" | "reading" | "done" | "failed">("idle");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -81,14 +123,53 @@ export function Harness() {
   const [colorBy, setColorBy] = useState<ColorBy>("finger");
   const [deflection, setDeflection] = useState(0.5);
   const [dragging, setDragging] = useState(false);
+  const [epoch, setEpoch] = useState(0);
 
-  const announce = useCallback((text: string) => setAnnouncement(text), []);
-  const runtime = useRuntime(piece);
+  const announce = useCallback((text: string) => {
+    clearTimeout(announceTimer.current);
+    setAnnouncement("");
+    announceTimer.current = setTimeout(() => setAnnouncement(text), ANNOUNCE_DELAY_MS);
+  }, []);
+  const bound = useRuntime(piece, epoch);
+  const latest = useRef(bound);
+  useEffect(() => {
+    latest.current = bound;
+  });
 
   useEffect(() => {
     const h = host.current;
-    return () => h?.dispose();
+    return () => {
+      h?.dispose();
+      clearTimeout(announceTimer.current);
+    };
   }, []);
+
+  /** Ends a failed attempt: nothing of the file survives. */
+  const fail = useCallback((f: Failure): void => {
+    setStatus("failed");
+    setLoaded(null);
+    setPiece(null);
+    setTrackId(null);
+    setPreparing(false);
+    setFailure(f);
+  }, []);
+
+  /** Starts a new file: supersedes whatever was pending (the host and every continuation), and clears what the previous file left. */
+  const begin = useCallback(
+    (name: string): number => {
+      const mine = ++sequence.current;
+      (host.current as ImportHost).cancel();
+      setStatus("reading");
+      setLoaded(null);
+      setFailure(null);
+      setPiece(null);
+      setTrackId(null);
+      setPreparing(false);
+      announce(`Reading ${name}`);
+      return mine;
+    },
+    [announce],
+  );
 
   const prepare = useCallback(
     async (id: string): Promise<void> => {
@@ -101,64 +182,115 @@ export function Harness() {
         setFailure(null);
         setPiece({ id: mine, prepared: outcome.prepared });
         announce("Track ready");
-      } else {
-        setPiece(null);
-        setFailure({ reason: outcome.reason as Failure["reason"], detail: outcome.detail });
-        announce("The track could not be prepared");
+        return;
       }
+      const detail = clipText(outcome.detail, DETAIL_MAX_CHARS);
+      if (outcome.reason === "prepare-failed") {
+        // The worker is alive and the file is still loaded: another track can be tried.
+        setPiece(null);
+        setFailure({ phase: "prepare", reason: "prepare-failed", detail });
+        return;
+      }
+      // The worker that held the file is gone (timeout, death, or already lost): nothing can be prepared from it.
+      fail({
+        phase: "prepare",
+        reason: outcome.reason as ImportFailure | PrepareFailure,
+        detail: outcome.reason === "reload-needed" ? detail : `${detail}; the file must be reloaded`,
+      });
     },
-    [announce],
+    [announce, fail],
   );
 
+  /** Imports bytes in the worker and prepares the default track. `mine` is the sequence number `begin` returned. */
   const load = useCallback(
-    async (bytes: Uint8Array, fileName: string): Promise<void> => {
-      const mine = ++sequence.current;
-      // Nothing of the previous file survives a new choice.
-      setStatus("reading");
-      setLoaded(null);
-      setFailure(null);
-      setPiece(null);
-      setTrackId(null);
-      setPreparing(false);
-      announce(`Reading ${fileName}`);
+    async (mine: number, bytes: Uint8Array, fileName: string, shownName: string): Promise<void> => {
       const outcome = await (host.current as ImportHost).importFile(bytes, fileName);
       if (mine !== sequence.current || (!outcome.ok && outcome.reason === "cancelled")) return;
       if (!outcome.ok) {
-        setStatus("failed");
-        setFailure({ reason: outcome.reason as ImportFailure, detail: outcome.detail });
-        announce(`Import failed: ${outcome.reason}`);
+        // The alert below announces the failure; no second message.
+        fail({ phase: "import", reason: outcome.reason as ImportFailure, detail: clipText(outcome.detail, DETAIL_MAX_CHARS) });
         return;
       }
       setStatus("done");
-      setLoaded({ fileName, report: outcome.report, importMs: outcome.ms });
-      announce(`Loaded ${fileName}, ${outcome.report.tracks.length} tracks`);
+      setLoaded({ fileName: shownName, report: outcome.report, importMs: outcome.ms });
+      announce(`Loaded ${shownName}, ${outcome.report.tracks.length} tracks`);
       const first = outcome.report.defaultTrackId;
       setTrackId(first);
       if (first !== null) await prepare(first);
     },
-    [announce, prepare],
+    [announce, fail, prepare],
   );
 
   const loadFile = useCallback(
     async (file: File): Promise<void> => {
+      // First, synchronously: the new file supersedes the old one at once, whatever happens to its bytes.
+      const mine = begin(clipText(file.name, NAME_MAX_CHARS));
+      // The size is known without reading: a file over the importer's cap is refused before any byte is read.
+      if (file.size > MAX_FILE_BYTES) {
+        fail({ phase: "import", reason: "file-too-large", detail: `the file is ${(file.size / (1024 * 1024)).toFixed(1)} MB; the limit is ${MAX_FILE_BYTES / (1024 * 1024)} MB` });
+        return;
+      }
       let bytes: Uint8Array;
       try {
         bytes = new Uint8Array(await file.arrayBuffer());
       } catch {
-        setStatus("failed");
-        setLoaded(null);
-        setPiece(null);
-        setFailure({ reason: "corrupt-file", detail: "the file could not be read" });
+        if (mine !== sequence.current) return;
+        sequence.current += 1;
+        fail({ phase: "read", reason: "read-failed", detail: "The file could not be read." });
         return;
       }
-      await load(bytes, file.name);
+      if (mine !== sequence.current) return; // another file was chosen while this one was read
+      await load(mine, bytes, file.name, clipText(file.name, NAME_MAX_CHARS));
     },
-    [load],
+    [begin, fail, load],
   );
 
-  const vm = importVM({ status, report: loaded?.report ?? null, failure: failure?.reason === "prepare-failed" ? null : (failure?.reason ?? null), selectedTrackId: trackId });
+  const loadFixture = useCallback(
+    async (name: string): Promise<void> => {
+      const fileName = `${name}.atex`;
+      const mine = begin(fileName);
+      let bytes: Uint8Array | undefined;
+      try {
+        bytes = await loadFixtureBytes(name);
+      } catch {
+        bytes = undefined;
+      }
+      if (mine !== sequence.current) return;
+      if (bytes === undefined) {
+        sequence.current += 1;
+        fail({ phase: "read", reason: "read-failed", detail: "The built-in fixture could not be loaded." });
+        return;
+      }
+      await load(mine, bytes, fileName, fileName);
+    },
+    [begin, fail, load],
+  );
+
+  /** The error boundary caught a render error: stop the worker and the runtime. */
+  const onCrash = useCallback((): void => {
+    sequence.current += 1;
+    (host.current as ImportHost).cancel();
+    latest.current?.runtime.dispose();
+  }, []);
+
+  /** The boundary's reset button: back to an empty page with a fresh runtime. */
+  const reset = useCallback((): void => {
+    sequence.current += 1;
+    (host.current as ImportHost).cancel();
+    setStatus("idle");
+    setLoaded(null);
+    setFailure(null);
+    setPiece(null);
+    setTrackId(null);
+    setPreparing(false);
+    setEpoch((e) => e + 1);
+  }, []);
+
+  const vm = importVM({ status, report: loaded?.report ?? null, failure: failure?.phase === "import" ? failure.reason : null, selectedTrackId: trackId });
   const summary = loaded?.report.tracks.find((t) => t.id === trackId);
   const context = piece !== null && summary !== undefined ? contextVM(piece.prepared.key, piece.prepared.timeline.instrument, "track") : null;
+  /** The piece the runtime was built for, while the page still shows a piece at all. */
+  const live = piece !== null && bound !== null ? bound.piece : null;
 
   const settings: MarkerSettings = { depiction, labels: "degree", colorBy, acrossPerSemitone: deflection };
 
@@ -170,13 +302,14 @@ export function Harness() {
   };
 
   const onPlayerKey = (e: KeyboardEvent<HTMLDivElement>): void => {
-    if (runtime === null || runtime.getSnapshot().settings.mode !== "step") return;
+    const runtime = bound?.runtime;
+    if (runtime === undefined || runtime.getSnapshot().settings.mode !== "step") return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      runtime.step("forward");
+      stepAndAnnounce(runtime, "forward", announce);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      runtime.step("back");
+      stepAndAnnounce(runtime, "back", announce);
     }
   };
 
@@ -222,154 +355,184 @@ export function Harness() {
             ))}
           </select>
         </label>{" "}
-        <button
-          type="button"
-          onClick={() => {
-            void (async () => {
-              const bytes = await loadFixtureBytes(fixture);
-              if (bytes !== undefined) await load(bytes, `${fixture}.atex`);
-            })();
-          }}
-        >
+        <button type="button" onClick={() => void loadFixture(fixture)}>
           Load fixture
         </button>
       </section>
 
-      <section aria-labelledby="report-heading">
-        <h3 id="report-heading">Import report</h3>
-        {status === "reading" ? <p>{vm.message}</p> : null}
-        {failure !== null ? (
-          <p role="alert" data-testid="import-failure">
-            Import failed: <strong>{failure.reason}</strong>. {failure.reason === "prepare-failed" ? "" : `${vm.message ?? ""} `}
-            {failure.detail}
-          </p>
-        ) : null}
-        {loaded !== null ? (
-          <div data-testid="import-report">
-            <p>
-              {loaded.fileName}: format <span data-field="format">{loaded.report.format}</span>, imported in{" "}
-              <span data-testid="import-ms">{loaded.importMs.toFixed(1)} ms</span>. {vm.message ?? "No issues."}
+      <Boundary onError={onCrash} onReset={reset}>
+        <section aria-labelledby="report-heading">
+          <h3 id="report-heading">Import report</h3>
+          {status === "reading" ? <p>{vm.message}</p> : null}
+          {failure !== null ? (
+            <p role="alert" data-testid="import-failure">
+              {failure.phase === "prepare" ? (
+                <>
+                  Could not prepare the track ({failure.reason}): {failure.detail}.
+                </>
+              ) : failure.phase === "read" ? (
+                <>
+                  Import failed: <strong>{failure.reason}</strong>. {failure.detail}
+                </>
+              ) : (
+                <>
+                  Import failed: <strong>{failure.reason}</strong>. {vm.message ?? ""} {failure.detail === failure.reason ? "" : failure.detail}
+                </>
+              )}
             </p>
-            <table>
-              <caption>Tracks</caption>
-              <thead>
-                <tr>
-                  <th>Track</th>
-                  <th>Strings</th>
-                  <th>Tuning</th>
-                  <th>Capo</th>
-                  <th>Notes</th>
-                  <th>Confidence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loaded.report.tracks.map((t) => (
-                  <tr key={t.id} data-testid="track-row">
-                    <td>
-                      {t.name}
-                      {t.id === loaded.report.defaultTrackId ? " (default)" : ""}
-                      {t.isPercussion ? " (percussion)" : ""}
-                    </td>
-                    <td>{t.strings}</td>
-                    <td>{t.tuning.join(" ")}</td>
-                    <td>{t.capo}</td>
-                    <td>{t.noteCount}</td>
-                    <td>
-                      sequence {t.confidence.sequence.toFixed(2)}, timing {t.confidence.timing.toFixed(2)}, articulation{" "}
-                      {t.confidence.articulation.toFixed(2)}
-                    </td>
+          ) : null}
+          {loaded !== null ? (
+            <div data-testid="import-report">
+              <p>
+                {loaded.fileName}: format <span data-field="format">{loaded.report.format}</span>, imported in{" "}
+                <span data-testid="import-ms">{loaded.importMs.toFixed(1)} ms</span>. {vm.message ?? "No issues."}
+              </p>
+              <table>
+                <caption>Tracks</caption>
+                <thead>
+                  <tr>
+                    <th>Track</th>
+                    <th>Strings</th>
+                    <th>Tuning</th>
+                    <th>Capo</th>
+                    <th>Notes</th>
+                    <th>Confidence</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {loaded.report.issues.length === 0 ? null : (
-              <ul aria-label="Issues">
-                {loaded.report.issues.map((i, k) => (
-                  <li key={k}>
-                    {i.severity} {i.code}
-                    {i.where?.bar === undefined ? "" : `, bar ${i.where.bar + 1}`}: {i.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {vm.tracks.length === 0 ? (
-              <p>The file has no playable track.</p>
-            ) : (
-              <label>
-                Track{" "}
-                <select
-                  value={trackId ?? ""}
-                  onChange={(e) => {
-                    setTrackId(e.target.value);
-                    announce("Track changed");
-                    void prepare(e.target.value);
-                  }}
-                >
-                  {vm.tracks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                      {t.isDefault ? " (default)" : ""}
-                    </option>
+                </thead>
+                <tbody>
+                  {loaded.report.tracks.map((t) => (
+                    <tr key={t.id} data-testid="track-row">
+                      <td>
+                        {t.name}
+                        {t.id === loaded.report.defaultTrackId ? " (default)" : ""}
+                        {t.isPercussion ? " (percussion)" : ""}
+                      </td>
+                      <td>{t.strings}</td>
+                      <td>{t.tuning.join(" ")}</td>
+                      <td>{t.capo}</td>
+                      <td>{t.noteCount}</td>
+                      <td>
+                        sequence {t.confidence.sequence.toFixed(2)}, timing {t.confidence.timing.toFixed(2)}, articulation{" "}
+                        {t.confidence.articulation.toFixed(2)}
+                      </td>
+                    </tr>
                   ))}
-                </select>
-              </label>
-            )}
-            {summary === undefined ? null : (
-              <dl aria-label="Instrument">
-                <div>
-                  <dt>Tuning, string 1 to {summary.strings} (MIDI)</dt>
-                  <dd data-field="tuning">{summary.tuning.join(" ")}</dd>
-                </div>
-                <div>
-                  <dt>Capo</dt>
-                  <dd data-field="capo">{summary.capo}</dd>
-                </div>
-                <div>
-                  <dt>Strings</dt>
-                  <dd data-field="strings">{summary.strings}</dd>
-                </div>
-                <div>
-                  <dt>Tuning name</dt>
-                  <dd data-field="tuning-name">{context?.tuningLabel ?? (preparing ? "preparing" : "")}</dd>
-                </div>
-                <div>
-                  <dt>Key</dt>
-                  <dd data-field="key">{context?.keyLabel ?? (preparing ? "preparing" : "")}</dd>
-                </div>
-              </dl>
-            )}
-          </div>
-        ) : null}
-      </section>
-
-      {runtime === null ? null : (
-        <section aria-labelledby="player-heading">
-          <h3 id="player-heading">Player</h3>
-          {piece === null ? <p>No piece loaded. Calibration works without one.</p> : null}
-          {piece === null ? null : <Readouts runtime={runtime} piece={piece.prepared} />}
-          {piece === null ? null : (
-            // The arrow keys step while this region has focus and step mode is on: a custom keyboard
-            // widget, which is what role "application" is for (jsx-a11y does not count it as interactive).
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex
-            <div data-testid="player" role="application" aria-label="Player" tabIndex={0} onKeyDown={onPlayerKey}>
-              <NeckView runtime={runtime} piece={piece.prepared} settings={settings} />
-              <RibbonView runtime={runtime} piece={piece.prepared} />
+                </tbody>
+              </table>
+              {loaded.report.issues.length === 0 ? null : (
+                <ul aria-label="Issues">
+                  {loaded.report.issues.map((i, k) => (
+                    <li key={k}>
+                      {i.severity} {i.code}
+                      {i.where?.bar === undefined ? "" : `, bar ${i.where.bar + 1}`}: {i.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {vm.tracks.length === 0 ? (
+                <p>The file has no playable track.</p>
+              ) : (
+                <label>
+                  Track{" "}
+                  <select
+                    value={trackId ?? ""}
+                    disabled={preparing}
+                    onChange={(e) => {
+                      setTrackId(e.target.value);
+                      announce("Track changed");
+                      void prepare(e.target.value);
+                    }}
+                  >
+                    {vm.tracks.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                        {t.isDefault ? " (default)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {summary === undefined ? null : (
+                <dl aria-label="Instrument">
+                  <div>
+                    <dt>Tuning, string 1 to {summary.strings} (MIDI)</dt>
+                    <dd data-field="tuning">{summary.tuning.join(" ")}</dd>
+                  </div>
+                  <div>
+                    <dt>Capo</dt>
+                    <dd data-field="capo">{summary.capo}</dd>
+                  </div>
+                  <div>
+                    <dt>Strings</dt>
+                    <dd data-field="strings">{summary.strings}</dd>
+                  </div>
+                  <div>
+                    <dt>Tuning name</dt>
+                    <dd data-field="tuning-name">{context?.tuningLabel ?? (preparing ? "preparing" : "")}</dd>
+                  </div>
+                  <div>
+                    <dt>Key</dt>
+                    <dd data-field="key">{context?.keyLabel ?? (preparing ? "preparing" : "")}</dd>
+                  </div>
+                </dl>
+              )}
             </div>
-          )}
-          <TransportControls runtime={runtime} barCount={piece?.prepared.timeline.bars.length ?? 1} announce={announce} hasPiece={piece !== null} />
-          <GateHControls
-            runtime={runtime}
-            depiction={depiction}
-            onDepiction={setDepiction}
-            colorBy={colorBy}
-            onColorBy={setColorBy}
-            deflection={deflection}
-            onDeflection={setDeflection}
-          />
-          <LatencyOffset runtime={runtime} />
-          <Calibration runtime={runtime} announce={announce} />
+          ) : null}
         </section>
-      )}
+
+        {bound === null ? null : (
+          <section aria-labelledby="player-heading">
+            <h3 id="player-heading">Player</h3>
+            <SamplesLine />
+            {live === null ? <p>No piece loaded. Calibration works without one.</p> : null}
+            {live === null ? null : <Readouts runtime={bound.runtime} />}
+            {live === null ? null : (
+              <>
+                <p id={hintId}>In step mode, the Left and Right arrow keys step; the Step buttons do the same.</p>
+                {/*
+                  The arrow keys step while this region has focus and step mode is on. A role of "group" labelled "Player"
+                  keeps the neck and ribbon readable in browse mode (role "application" would not), so the key handling
+                  sits on a non-interactive role: the two rules flag exactly that (the handler, and the tab stop that lets
+                  the keys reach it), and the group's key shortcuts and hint are declared with aria-keyshortcuts and
+                  aria-describedby. The Step buttons are the same action.
+                */}
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+                <div
+                  data-testid="player"
+                  role="group"
+                  aria-label="Player"
+                  aria-keyshortcuts="ArrowLeft ArrowRight"
+                  aria-describedby={hintId}
+                  // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                  tabIndex={0}
+                  onKeyDown={onPlayerKey}
+                >
+                  <NeckView runtime={bound.runtime} piece={live.prepared} settings={settings} />
+                  <RibbonView runtime={bound.runtime} piece={live.prepared} />
+                </div>
+              </>
+            )}
+            <TransportControls
+              key={live?.id ?? "none"}
+              runtime={bound.runtime}
+              barCount={live?.prepared.timeline.bars.length ?? 1}
+              announce={announce}
+              hasPiece={live !== null}
+            />
+            <GateHControls
+              runtime={bound.runtime}
+              depiction={depiction}
+              onDepiction={setDepiction}
+              colorBy={colorBy}
+              onColorBy={setColorBy}
+              deflection={deflection}
+              onDeflection={setDeflection}
+            />
+            <LatencyOffset runtime={bound.runtime} />
+            <Calibration key={bound.serial} runtime={bound.runtime} announce={announce} />
+          </section>
+        )}
+      </Boundary>
     </section>
   );
 }

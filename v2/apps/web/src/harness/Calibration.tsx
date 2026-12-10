@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { START_LEAD_SECONDS, useRuntimeSelector, type Runtime } from "../transport";
+import { useRuntimeSelector, type Runtime } from "../transport";
 import { getAudio } from "./audioEngine";
 import { devState } from "./devHooks";
 
@@ -10,11 +10,18 @@ const MIN_TAPS = 8;
 
 type Result = { measured: number; spread: number; suggested: number | undefined; used: number } | { error: string };
 
+/** Where focus goes after a state change, once the element exists. */
+type FocusTarget = "tap" | "start" | "result";
+
 /**
  * Latency calibration: the runtime plays a steady click, the owner taps along
  * (Tap button or Space), and after at least eight taps Finish shows the
  * measured offset and spread with an Apply button. While calibrating a block
  * is filled on each click, to film against the speaker.
+ *
+ * A result belongs to the runtime that measured it: the page remounts this
+ * panel (a `key`) when the runtime changes, which drops the count and the
+ * result.
  */
 export function Calibration({ runtime, announce }: { runtime: Runtime; announce(text: string): void }) {
   const calibrating = useRuntimeSelector(runtime, (s) => s.calibrating);
@@ -22,10 +29,26 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
   const [taps, setTaps] = useState(0);
   const [result, setResult] = useState<Result | undefined>(undefined);
   const tapsRef = useRef(0);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const tapButton = useRef<HTMLButtonElement>(null);
+  const resultBox = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<FocusTarget | null>(null);
+
+  // A button that is replaced when the state changes would drop focus with it: put it where the next action is.
+  useEffect(() => {
+    const want = pendingFocus.current;
+    if (want === null) return;
+    const el = want === "tap" ? tapButton.current : want === "start" ? startButton.current : resultBox.current;
+    if (el === null) return; // not rendered yet: try again after the next render
+    pendingFocus.current = null;
+    el.focus();
+  });
 
   const counted = (): void => {
     tapsRef.current += 1;
     setTaps(tapsRef.current);
+    // Announced once per run, as the count passes the threshold (never per tap).
+    if (tapsRef.current === MIN_TAPS) announce(`${MIN_TAPS} taps recorded, you can finish the calibration`);
   };
   /** A tap at a known context time (the dev hook). */
   const tapAt = (contextTime: number): void => {
@@ -45,10 +68,10 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
   // The dev hook taps through the same code.
   useEffect(() => {
     if (!calibrating) return;
-    const origin = devState.calibration?.origin ?? 0;
-    devState.calibration = { origin, beatSeconds: 60 / BPM, tap: tapAt };
+    devState.calibration = { tap: tapAt };
     return () => {
       devState.calibration = undefined;
+      devState.recording = false;
     };
   }, [calibrating]);
 
@@ -67,14 +90,15 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
   }, [calibrating]);
 
   const start = (): void => {
-    const audio = getAudio();
-    void audio.ctx.resume().catch(() => undefined);
+    void getAudio().ctx.resume().catch(() => undefined);
     tapsRef.current = 0;
+    lastTapMs.current = -Infinity;
     setTaps(0);
     setResult(undefined);
-    // The first click sounds one start lead after the call.
-    devState.calibration = { origin: audio.ctx.currentTime + START_LEAD_SECONDS, beatSeconds: 60 / BPM, tap: tapAt };
+    devState.clicks = [];
+    devState.recording = true;
     runtime.startCalibration({ bpm: BPM });
+    pendingFocus.current = "tap";
     announce("Calibration started");
   };
 
@@ -90,12 +114,14 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
         suggested: r.suggestedOffsetMs === undefined ? undefined : Math.round(r.suggestedOffsetMs),
       });
     }
+    pendingFocus.current = "result";
     announce("Calibration finished");
   };
 
   const cancel = (): void => {
     runtime.cancelCalibration();
     setResult(undefined);
+    pendingFocus.current = "start";
     announce("Calibration cancelled");
   };
 
@@ -104,6 +130,10 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
       e.preventDefault();
       if (!e.repeat) tapNow(e.timeStamp);
     }
+  };
+  // A key's release can click a button (Space does, in some browsers): the tap was counted on key down.
+  const onTapKeyUp = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    if (e.key === " " || e.key === "Enter") e.preventDefault();
   };
   const onTapPointer = (e: PointerEvent<HTMLButtonElement>): void => tapNow(e.timeStamp);
 
@@ -116,15 +146,16 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
           <div
             data-testid="flash"
             data-on={String(flash)}
-            role="img"
-            aria-label="Click flash"
+            aria-hidden="true"
             style={{ width: 160, height: 60, border: "2px solid black", background: flash ? "black" : "white" }}
           />
           <p>
             <button
+              ref={tapButton}
               type="button"
               onPointerDown={onTapPointer}
               onKeyDown={onTapKey}
+              onKeyUp={onTapKeyUp}
               onClick={(e) => {
                 // A click with no pointer or key before it (assistive technology).
                 if (e.detail === 0) tapNow(e.timeStamp);
@@ -133,7 +164,7 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
             >
               Tap
             </button>{" "}
-            Taps: <output data-field="cal-taps">{taps}</output>
+            Taps: <span data-field="cal-taps">{taps}</span>
           </p>
           <button type="button" disabled={taps < MIN_TAPS} onClick={finish}>
             Finish calibration
@@ -143,29 +174,33 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
           </button>
         </>
       ) : (
-        <button type="button" onClick={start}>
+        <button ref={startButton} type="button" onClick={start}>
           Start calibration
         </button>
       )}
-      {result === undefined ? null : "error" in result ? (
-        <p role="alert">{result.error}</p>
-      ) : (
-        <p>
-          Measured offset <span data-field="cal-measured">{result.measured.toFixed(1)}</span> ms, spread{" "}
-          <span data-field="cal-spread">{result.spread.toFixed(1)}</span> ms over {result.used} taps. Suggested latency offset{" "}
-          <span data-field="cal-suggested">{result.suggested === undefined ? "none" : result.suggested}</span> ms.{" "}
-          {result.suggested === undefined ? null : (
-            <button
-              type="button"
-              onClick={() => {
-                runtime.setLatencyOffsetMs(result.suggested ?? 0);
-                announce(`Latency offset set to ${result.suggested} ms`);
-              }}
-            >
-              Apply offset
-            </button>
+      {result === undefined ? null : (
+        <div ref={resultBox} tabIndex={-1} data-testid="cal-result">
+          {"error" in result ? (
+            <p role="alert">{result.error}</p>
+          ) : (
+            <p>
+              Measured offset <span data-field="cal-measured">{result.measured.toFixed(1)}</span> ms, spread{" "}
+              <span data-field="cal-spread">{result.spread.toFixed(1)}</span> ms over {result.used} taps. Suggested latency offset{" "}
+              <span data-field="cal-suggested">{result.suggested === undefined ? "none" : result.suggested}</span> ms.{" "}
+              {result.suggested === undefined ? null : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    runtime.setLatencyOffsetMs(result.suggested ?? 0);
+                    announce(`Latency offset set to ${result.suggested} ms`);
+                  }}
+                >
+                  Apply offset
+                </button>
+              )}
+            </p>
           )}
-        </p>
+        </div>
       )}
     </fieldset>
   );

@@ -76,28 +76,14 @@ async function open(page: Page): Promise<void> {
 }
 
 /**
- * Chooses a file and waits for the import to end. The first load through the
- * Vite dev server may reload the page once it discovers the worker's
- * dependencies; the choice is then made again.
+ * Chooses a file and waits for the import to end. (vite.config.ts lists the
+ * import worker as a scan entry, so the dev server has the worker's
+ * dependencies optimized up front and does not reload the page on the first
+ * file.)
  */
 async function choose(page: Page, file: UploadFile, timeout = 30_000): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
-    let navigated = false;
-    const onNav = (): void => {
-      navigated = true;
-    };
-    page.on("framenavigated", onNav);
-    try {
-      await page.locator('input[type="file"]').setInputFiles(file);
-      await outcome(page).waitFor({ timeout });
-      return;
-    } catch (error) {
-      if (!navigated || attempt >= 3) throw error;
-      await page.waitForLoadState("load").catch(() => undefined);
-    } finally {
-      page.off("framenavigated", onNav);
-    }
-  }
+  await page.locator('input[type="file"]').setInputFiles(file);
+  await outcome(page).waitFor({ timeout });
 }
 
 /** Opens the page with a fixture loaded and a piece ready. */
@@ -614,7 +600,9 @@ test.describe("import harness", () => {
     expect(await count.evaluate((el) => el.tagName)).toBe("SPAN"); // not an <output>, which would announce every tap
     await expect(count).toHaveText("0");
 
+    // The start of the next click: the flash goes off (the last one ended), then on.
     const onClick = async (): Promise<void> => {
+      await expect.poll(async () => flash.getAttribute("data-on"), { timeout: 4000, intervals: [10] }).toBe("false");
       await expect.poll(async () => flash.getAttribute("data-on"), { timeout: 4000, intervals: [10] }).toBe("true");
     };
     for (let i = 0; i < 8; i++) {
@@ -695,5 +683,33 @@ test.describe("import harness", () => {
     expect((await failure.innerText()).match(/import-timeout/g)?.length ?? 0).toBeLessThanOrEqual(1);
     await expect(page.getByTestId("import-report")).toHaveCount(0);
     await expect(page.locator('[data-reference="neck"]')).toHaveCount(0);
+  });
+
+  test("q: a render error in the player shows a typed message and a reset button; the page works again after reset", async ({ page }) => {
+    await openWith(page, "bend-full");
+    // Make the runtime throw when the views next read it, then change something that re-renders them.
+    await page.evaluate(() => {
+      const runtime = (window as HookWindow).__gtHarness?.runtime() as unknown as { getSnapshot(): unknown } | undefined;
+      if (runtime === undefined) throw new Error("no runtime");
+      runtime.getSnapshot = () => {
+        throw new Error("boom from the runtime");
+      };
+    });
+    await page.getByRole("spinbutton", { name: /Deflection constant/ }).fill("0.6");
+    const crash = page.getByTestId("render-error");
+    await expect(crash).toBeVisible();
+    await expect(crash).toContainText("render-error");
+    await expect(crash).toContainText("boom from the runtime");
+    await expect(page.getByRole("heading", { level: 2, name: "Import harness" })).toBeVisible(); // the page is not blank
+    await expect(page.locator('input[type="file"]')).toBeVisible();
+    await expect(page.locator('[data-reference="neck"]')).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Reset the page" }).click();
+    await expect(crash).toHaveCount(0);
+    await expect(page.getByText("No piece loaded.")).toBeVisible();
+    await choose(page, fixtureFile("blues-12bar-bm"));
+    await expect(page.locator('[data-reference="neck"]')).toBeVisible();
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect.poll(() => numberReadout(page, "tick"), { timeout: 5000 }).toBeGreaterThan(200);
   });
 });

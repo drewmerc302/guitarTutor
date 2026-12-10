@@ -2,7 +2,7 @@
  * The page's one AudioContext and sink. Created on first use (a runtime is
  * built when the page mounts), resumed on the first gesture by `unlockAudio`.
  * Starts on synthesized buffers and swaps to the generated sample files when
- * they have loaded.
+ * they have loaded; {@link sampleStatus} says which is playing.
  */
 
 import { createSink, loadSampleSet, synthSampleSet, unlockAudio, type Sink } from "../audio";
@@ -12,7 +12,17 @@ export interface AudioEngine {
   sink: Sink;
 }
 
+/** Which sounds the sink plays: the synthesized set while the files load, then the files, or the synthesized set for good if they could not be loaded. */
+export type SampleStatus = "loading" | "loaded" | "fallback";
+
 let engine: AudioEngine | undefined;
+let status: SampleStatus = "loading";
+const listeners = new Set<() => void>();
+
+function setStatus(next: SampleStatus): void {
+  status = next;
+  for (const listener of [...listeners]) listener();
+}
 
 export function getAudio(): AudioEngine {
   if (engine !== undefined) return engine;
@@ -20,8 +30,20 @@ export function getAudio(): AudioEngine {
   const sink = createSink(ctx, synthSampleSet(ctx));
   unlockAudio(ctx);
   loadSampleSet(ctx)
-    .then((set) => sink.setBuffers(set))
-    .catch(() => undefined); // the synthesized set keeps playing
+    .then((set) => {
+      sink.setBuffers(set);
+      setStatus(set.source === "samples" ? "loaded" : "fallback");
+    })
+    .catch(() => setStatus("fallback")); // the synthesized set keeps playing
   engine = { ctx, sink };
   return engine;
+}
+
+/** For `useSyncExternalStore`: the sample status and its subscription. */
+export const sampleStatus = (): SampleStatus => status;
+export function subscribeSampleStatus(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
