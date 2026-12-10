@@ -1,3 +1,4 @@
+import { ReferenceGallery } from "../reference";
 import { useRoute, type Route } from "./router";
 
 function HarnessView() {
@@ -10,16 +11,7 @@ function HarnessView() {
 }
 
 function ReferenceView({ name }: { readonly name: string | undefined }) {
-  return (
-    <section>
-      <h2>Reference renderers</h2>
-      <p>
-        {name === undefined
-          ? "The reference renderers land in later work packages."
-          : `Reference renderer "${name}" lands in a later work package.`}
-      </p>
-    </section>
-  );
+  return <ReferenceGallery name={name} />;
 }
 
 function NotFoundView({ path }: { readonly path: string }) {

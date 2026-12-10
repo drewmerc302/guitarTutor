@@ -28,8 +28,9 @@ async function support<T>(page: Page, call: string): Promise<T> {
     } catch (error) {
       const retryable = /Execution context was destroyed|navigation|Target closed/i.test(String(error));
       if (!retryable || attempt >= 4) throw error;
-      await page.waitForLoadState("load");
-      await page.goto("/");
+      // A dev-server reload can abort the navigation too; the next attempt sorts that out.
+      await page.waitForLoadState("load").catch(() => undefined);
+      await page.goto("/").catch(() => undefined);
     }
   }
 }
