@@ -1339,6 +1339,10 @@ export interface MarkerVM {
     // (undocumented)
     kind: MarkerKind;
     label: string | null;
+    link?: {
+        from: Point;
+        via: Extract<EventVia, "hammer" | "pull" | "slide">;
+    };
     progress?: number;
     rest: Point;
     // (undocumented)
