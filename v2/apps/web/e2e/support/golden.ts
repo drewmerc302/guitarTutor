@@ -62,6 +62,8 @@ export interface MountOptions {
   acrossPerSemitone?: number;
   colorBy?: ColorBy;
   labels?: LabelMode;
+  /** Wall-clock milliseconds for the link-arc window; left out, the arcs are always drawn (static rendering). */
+  nowMs?: number;
 }
 
 export interface GoldenMount {
@@ -157,7 +159,16 @@ export async function mountGolden(name: string, opts: MountOptions = {}): Promis
   const markers = markerVMs(golden, neck, settings, { key, instrument });
   const strings = stringVMs(golden, neck, settings);
 
-  render(createElement(Neck, { neck, markers, strings, size: NECK_SIZE, title: golden.title }));
+  render(
+    createElement(Neck, {
+      neck,
+      markers,
+      strings,
+      size: NECK_SIZE,
+      title: golden.title,
+      ...(opts.nowMs === undefined ? {} : { nowMs: opts.nowMs }),
+    }),
+  );
   return {
     name,
     tick,
@@ -172,14 +183,31 @@ export async function mountGolden(name: string, opts: MountOptions = {}): Promis
 export interface RibbonMount {
   glyphs: RibbonGlyph[];
   lines: number;
+  /** Every fret number on the ribbon, as the view-model has it. */
+  frets: { string: number; text: string }[];
 }
 
-/** Mounts the TabRibbon over a whole fixture, playhead at `tick`. */
-export async function mountRibbon(fixture: string, tick: number): Promise<RibbonMount> {
+/**
+ * Mounts the TabRibbon over a whole fixture, playhead at `tick`. `loopBars`
+ * (1-based, inclusive) sets a loop from the start of the first to the end of
+ * the last of those bars.
+ */
+export async function mountRibbon(
+  fixture: string,
+  tick: number,
+  loopBars?: readonly [from: number, to: number],
+): Promise<RibbonMount> {
   const { p } = await prepareFixture(fixture);
-  const ribbon = tabRibbonVM(p.timeline, { startTick: 0, endTick: p.timeline.endTick, tick }, null);
+  const first = loopBars === undefined ? undefined : p.timeline.bars[loopBars[0] - 1];
+  const last = loopBars === undefined ? undefined : p.timeline.bars[loopBars[1] - 1];
+  const loop = first === undefined || last === undefined ? null : { a: first.startTick, b: last.endTick };
+  const ribbon = tabRibbonVM(p.timeline, { startTick: 0, endTick: p.timeline.endTick, tick }, loop);
   render(createElement(TabRibbon, { ribbon, size: RIBBON_SIZE, title: `Tab ribbon, ${fixture}` }));
-  return { glyphs: JSON.parse(JSON.stringify(ribbon.glyphs)) as RibbonGlyph[], lines: ribbon.lines };
+  return {
+    glyphs: JSON.parse(JSON.stringify(ribbon.glyphs)) as RibbonGlyph[],
+    lines: ribbon.lines,
+    frets: ribbon.bars.flatMap((b) => b.columns.flatMap((c) => c.frets.map((f) => ({ string: f.string, text: f.text })))),
+  };
 }
 
 const C_MAJOR: ChordSymbol = { root: { letter: "C", accidental: 0 }, quality: "maj" };
@@ -196,9 +224,21 @@ const X32010: Voicing = {
   difficulty: 1,
 };
 
-/** Mounts the ChordDiagram of an open C chord (x32010). */
-export function mountChord(): ChordDiagramVM {
-  const vm = chordDiagramVM(C_MAJOR, X32010, 1, 3);
+/** A barre-less shape up the neck, so the diagram has a two-digit base fret label ("12fr"). */
+const HIGH_C: Voicing = {
+  frets: [12, 13, 12, 14, 15, null],
+  fingers: [1, 2, 1, 3, 4, null],
+  barres: [],
+  baseFret: 12,
+  toneRoles: ["root", "third", "fifth", "third", "root", null],
+  omitted: [],
+  source: "authored",
+  difficulty: 4,
+};
+
+/** Mounts the ChordDiagram of an open C chord (x32010), or of a shape at base fret 12 with `"12fr"`. */
+export function mountChord(shape: "open" | "12fr" = "open"): ChordDiagramVM {
+  const vm = chordDiagramVM(C_MAJOR, shape === "open" ? X32010 : HIGH_C, 1, 3);
   render(createElement(ChordDiagram, { vm }));
   return JSON.parse(JSON.stringify(vm)) as ChordDiagramVM;
 }
@@ -212,9 +252,9 @@ const STRUM: StrumPattern = {
   tripletHand: "alternate",
 };
 
-/** Mounts the StrumGrid of a pattern with the slot at `tick` current. */
-export function mountStrum(tick: number | null): StrumGridVM {
+/** Mounts the StrumGrid of a pattern with the slot at `tick` current, at `size` when given. */
+export function mountStrum(tick: number | null, size?: { width: number; height: number }): StrumGridVM {
   const vm = strumGridVM(STRUM, tick);
-  render(createElement(StrumGrid, { vm }));
+  render(createElement(StrumGrid, size === undefined ? { vm } : { vm, size }));
   return JSON.parse(JSON.stringify(vm)) as StrumGridVM;
 }

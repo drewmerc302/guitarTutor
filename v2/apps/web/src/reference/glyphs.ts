@@ -1,4 +1,24 @@
-import type { ChordDiagramVM, RibbonGlyph, RibbonGlyphKind, StrumSlotVM } from "@gt/contracts";
+import type {
+  ChordDiagramVM,
+  RibbonBar,
+  RibbonFret,
+  RibbonGlyph,
+  RibbonGlyphKind,
+  StrumSlotVM,
+  TabRibbonVM,
+} from "@gt/contracts";
+
+/** Spoken description of a ribbon fret number, for example "string 3, fret 5". */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commit A stub
+export function fretDescription(_fret: RibbonFret): string {
+  throw new Error("not implemented");
+}
+
+/** Spoken description of the loop span, for example "loop from bar 2 to bar 4". */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commit A stub
+export function loopDescription(_loop: NonNullable<TabRibbonVM["loop"]>, _bars: readonly RibbonBar[]): string {
+  throw new Error("not implemented");
+}
 
 /** Text drawn next to a ribbon glyph; empty for glyphs that are icon only. */
 export function glyphText(glyph: RibbonGlyph): string {

@@ -1,8 +1,10 @@
-import type { NeckVM } from "@gt/contracts";
+import type { MarkerVM, NeckVM } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
 import {
   fmt,
+  inZOrder,
   innerBox,
+  labelFontSize,
   markerRadius,
   neckPadding,
   pointsAttr,
@@ -133,5 +135,49 @@ describe("ribbonLineY", () => {
 
   it("centres a single line", () => {
     expect(ribbonLineY(1, 1, box)).toBe(60);
+  });
+});
+
+describe("labelFontSize", () => {
+  // Bold sans-serif text is about 0.62 em per character wide.
+  const width = (font: number, chars: number): number => 0.62 * font * chars;
+
+  it("fits a 3-character label inside its disc at every marker size", () => {
+    for (const radius of [8, 10, 12, 15, 18]) {
+      for (const scale of [0.75, 0.8, 1, 1.1]) {
+        const font = labelFontSize(radius, scale, 3);
+        expect(width(font, 3), `radius ${radius} scale ${scale}`).toBeLessThanOrEqual(2 * radius * scale);
+      }
+    }
+  });
+
+  it("is never larger for more characters, and never below a readable size", () => {
+    for (const radius of [8, 12, 18]) {
+      expect(labelFontSize(radius, 1, 3)).toBeLessThanOrEqual(labelFontSize(radius, 1, 2));
+      expect(labelFontSize(radius, 1, 2)).toBeLessThanOrEqual(labelFontSize(radius, 1, 1));
+      expect(labelFontSize(radius, 0.8, 3)).toBeGreaterThanOrEqual(6);
+    }
+  });
+});
+
+describe("inZOrder", () => {
+  const marker = (key: string, z: number): MarkerVM => ({ key, z }) as MarkerVM;
+
+  it("returns the same array when the markers are already in ascending z", () => {
+    const ordered = [marker("a", 0), marker("b", 10), marker("c", 10), marker("d", 40)];
+    expect(inZOrder(ordered)).toBe(ordered);
+  });
+
+  it("sorts a copy, stably, when they are not, and leaves the input alone", () => {
+    const input = [marker("a", 40), marker("b", 35), marker("c", 40), marker("d", 35)];
+    const out = inZOrder(input);
+    expect(out).not.toBe(input);
+    expect(out.map((m) => m.key)).toEqual(["b", "d", "a", "c"]);
+    expect(input.map((m) => m.key)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("handles no markers", () => {
+    const none: MarkerVM[] = [];
+    expect(inZOrder(none)).toBe(none);
   });
 });

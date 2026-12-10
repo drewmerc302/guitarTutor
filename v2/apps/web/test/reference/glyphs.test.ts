@@ -1,6 +1,13 @@
-import type { ChordDiagramVM, RibbonGlyph, StrumSlotVM } from "@gt/contracts";
+import type { ChordDiagramVM, RibbonBar, RibbonFret, RibbonGlyph, StrumSlotVM } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
-import { chordDotDescription, glyphDescription, glyphText, slotDescription } from "../../src/reference/glyphs";
+import {
+  chordDotDescription,
+  fretDescription,
+  glyphDescription,
+  glyphText,
+  loopDescription,
+  slotDescription,
+} from "../../src/reference/glyphs";
 
 const glyph = (g: Partial<RibbonGlyph> & Pick<RibbonGlyph, "kind">): RibbonGlyph => ({ x: 0.5, ...g });
 
@@ -113,5 +120,44 @@ describe("chordDotDescription", () => {
 
   it("leaves the finger out when there is none", () => {
     expect(chordDotDescription(dot({}))).toBe("string 2, row 1, third");
+  });
+});
+
+describe("fretDescription", () => {
+  const fret = (text: string, string = 3): RibbonFret => ({ string, text, eventId: "e1" as RibbonFret["eventId"] });
+
+  it("names the string and the fret", () => {
+    expect(fretDescription(fret("5"))).toBe("string 3, fret 5");
+    expect(fretDescription(fret("12", 1))).toBe("string 1, fret 12");
+  });
+
+  it("says ghost note for a parenthesised fret and dead note for x", () => {
+    expect(fretDescription(fret("(7)", 2))).toBe("string 2, fret 7, ghost note");
+    expect(fretDescription(fret("x", 4))).toBe("string 4, dead note");
+  });
+});
+
+describe("loopDescription", () => {
+  const bar = (index: number, x0: number, x1: number): RibbonBar => ({
+    index,
+    sourceBar: index,
+    label: String(index + 1),
+    x0,
+    x1,
+    columns: [],
+  });
+  const bars = [bar(0, 0, 0.25), bar(1, 0.25, 0.5), bar(2, 0.5, 0.75), bar(3, 0.75, 1)];
+
+  it("names the first and last bar the loop covers", () => {
+    expect(loopDescription({ x1: 0.25, x2: 0.75 }, bars)).toBe("loop from bar 2 to bar 3");
+    expect(loopDescription({ x1: 0.3, x2: 1 }, bars)).toBe("loop from bar 2 to bar 4");
+  });
+
+  it("names a loop inside one bar", () => {
+    expect(loopDescription({ x1: 0.3, x2: 0.4 }, bars)).toBe("loop in bar 2");
+  });
+
+  it("falls back to a plain name when no bar is known", () => {
+    expect(loopDescription({ x1: 0.3, x2: 0.4 }, [])).toBe("loop");
   });
 });
