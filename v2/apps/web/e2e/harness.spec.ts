@@ -1,15 +1,15 @@
-import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { HOSTILE_SHAPES, gp3, type HostileShape } from "./support/hostile";
+import { gp3 } from "./support/hostile";
 
 /**
  * The import harness page in headless Chromium (WP-44): load a file through
  * the file input, the import report, the track picker, the player, every Gate
- * H switch, calibration, and the containment of untrusted files (the REAL
- * import worker, killed at 10 s). Node side only: it drives the page through
- * its labelled controls and `[data-*]` attributes.
+ * H switch, calibration, and the containment of untrusted files (a hung or
+ * dying worker). Node side only: it drives the page through its labelled
+ * controls and `[data-*]` attributes. The hostile shapes are measured in
+ * e2e/hostile.spec.ts.
  */
 
 const fixturePath = (name: string): string => fileURLToPath(new URL(`../../../fixtures/${name}/source.atex`, import.meta.url));
@@ -26,11 +26,42 @@ const fixtureFile = (name: string): UploadFile => ({
   buffer: readFileSync(fixturePath(name)),
 });
 
+const textFile = (name: string, text: string): UploadFile => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+
+/** Two tracks with different string counts: a six-string guitar (the default) and a four-string bass. */
+const TWO_TRACKS = textFile(
+  "two-tracks.atex",
+  [
+    '\\title "Two tracks"',
+    "\\tempo 120",
+    '\\track "Guitar"',
+    "\\staff {tabs}",
+    "\\tuning (E4 B3 G3 D3 A2 E2)",
+    "3.3.4 5.6.4 3.3.4 0.5.4 |",
+    "3.3.4 5.6.4 3.3.4 0.5.4",
+    '\\track "Bass"',
+    "\\staff {tabs}",
+    "\\tuning (G2 D2 A1 E1)",
+    "3.4.4 5.3.4 3.4.4 0.2.4 |",
+    "3.4.4 5.3.4 3.4.4 0.2.4",
+  ].join("\n"),
+);
+
+/** A piece of one bar. */
+const ONE_BAR = textFile(
+  "one-bar.atex",
+  ['\\title "One bar"', "\\tempo 120", '\\track "Guitar"', "\\staff {tabs}", "\\tuning (E4 B3 G3 D3 A2 E2)", "3.3.4 3.3.4 3.3.4 3.3.4"].join("\n"),
+);
+
 /** What the dev build exposes on `window` for tests (src/harness, `import.meta.env.DEV` only). */
 interface DevHook {
   workerFactory?: () => unknown;
   runtime(): { seek(target: { kind: "tick"; tick: number } | { kind: "bar"; bar: number }): void } | undefined;
-  /** Taps once per calibration click k at click k + offsets[k] ms, through the Tap button's own code path. */
+  /** The audio context's current time, seconds. */
+  contextTime(): number;
+  /** The context times of the calibration clicks the runtime scheduled (what its own sink was given). */
+  clickTimes(): number[];
+  /** Taps once per calibration click k at click k + offsets[k] ms (the click's own scheduled time), through the Tap button's own code path. */
   tapOffsets(offsetsMs: number[]): void;
 }
 type HookWindow = Window & { __gtHarness?: DevHook };
@@ -86,17 +117,21 @@ interface Marker {
   cx: number;
   cy: number;
   string: number;
+  label: string;
 }
 
 const markers = (page: Page, kind: string): Promise<Marker[]> =>
   page.$$eval(`[data-reference="neck"] [data-marker][data-kind="${kind}"]`, (els) =>
     els.map((e) => {
       const d = (e as unknown as { dataset: Record<string, string> }).dataset;
-      return { key: d.key ?? "", color: d.colorKey ?? "", cx: Number(d.cx), cy: Number(d.cy), string: Number(d.string) };
+      return { key: d.key ?? "", color: d.colorKey ?? "", cx: Number(d.cx), cy: Number(d.cy), string: Number(d.string), label: e.getAttribute("aria-label") ?? "" };
     }),
   );
 
+/** The visually hidden polite status region (an explicit `role="status"`; an `<output>` has the role implicitly and is not meant). */
+const announcer = (page: Page): Locator => page.locator('[role="status"]');
 const group = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const neckStrings = (page: Page): Locator => page.locator("[data-reference=\"neck\"] [data-string-line]");
 
 async function seek(page: Page, target: { kind: "tick"; tick: number } | { kind: "bar"; bar: number }): Promise<void> {
   await page.evaluate((t) => {
@@ -104,6 +139,13 @@ async function seek(page: Page, target: { kind: "tick"; tick: number } | { kind:
     hook?.runtime()?.seek(t);
   }, target);
   await page.waitForTimeout(150);
+}
+
+/** Errors the page throws; a test that must not blank the page asserts this is empty. */
+function watchPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  return errors;
 }
 
 test.describe("import harness", () => {
@@ -175,23 +217,29 @@ test.describe("import harness", () => {
     await group(page, "Sounding-note colour").getByLabel("role").check();
     expect((await markers(page, "active"))[0]?.color).toMatch(/^role:/);
 
-    // Lookahead, at the start of the piece.
+    // Lookahead, at the start of the piece: next shows rings for the next note only, bar adds the dots of the rest of the bar.
     await page.getByRole("button", { name: "Stop" }).click();
     await seek(page, { kind: "tick", tick: 0 });
     await group(page, "Lookahead").getByLabel("off").check();
     expect(await markers(page, "upcoming")).toHaveLength(0);
     await group(page, "Lookahead").getByLabel("next").check();
-    const next = (await markers(page, "upcoming")).length;
-    expect(next).toBeGreaterThan(0);
+    const next = await markers(page, "upcoming");
+    expect(next.length).toBeGreaterThan(0);
+    expect(next.every((m) => m.label.includes("next note"))).toBe(true);
+    expect(next.some((m) => m.label.includes("coming up"))).toBe(false);
     await group(page, "Lookahead").getByLabel("bar").check();
-    expect((await markers(page, "upcoming")).length).toBeGreaterThan(next);
+    const bar = await markers(page, "upcoming");
+    expect(bar.length).toBeGreaterThan(next.length);
+    expect(bar.filter((m) => m.label.includes("next note"))).toHaveLength(next.length);
+    expect(bar.filter((m) => m.label.includes("coming up")).length).toBeGreaterThan(0); // the dots of the rest of the bar
 
-    // Camera.
-    await group(page, "Camera").getByLabel("full").check();
-    const full = await page.locator('[data-reference="neck"] [data-fret-wire]').count();
+    // Camera: the full neck shows strictly more frets than the following window.
     await group(page, "Camera").getByLabel("follow").check();
     const follow = await page.locator('[data-reference="neck"] [data-fret-wire]').count();
-    expect(full).toBeGreaterThanOrEqual(follow);
+    await group(page, "Camera").getByLabel("full").check();
+    const full = await page.locator('[data-reference="neck"] [data-fret-wire]').count();
+    expect(follow).toBeGreaterThan(0);
+    expect(full).toBeGreaterThan(follow);
   });
 
   test("c: speed 50% advances ticks at half the rate of 100%", async ({ page }) => {
@@ -251,16 +299,22 @@ test.describe("import harness", () => {
     await expect.poll(() => numberReadout(page, "group")).toBe(g0 + 1);
   });
 
-  test("e: calibration measures the injected offset and Apply sets the latency offset", async ({ page }) => {
+  test("e: calibration measures offsets injected at the runtime's own clicks and Apply sets the latency offset", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Start calibration" }).click();
     await expect(page.getByRole("button", { name: "Tap" })).toBeVisible();
     await expect.poll(async () => page.getByTestId("flash").getAttribute("data-on"), { timeout: 4000, intervals: [10] }).toBe("true");
-    await page.waitForTimeout(5500); // let eight clicks sound
+    // Wait on the audio clock until eight clicks have sounded (not a fixed time).
+    await expect
+      .poll(() => page.evaluate(() => (window as HookWindow).__gtHarness?.clickTimes().filter((c) => c <= ((window as HookWindow).__gtHarness?.contextTime() ?? 0)).length ?? 0), {
+        timeout: 15_000,
+        intervals: [50],
+      })
+      .toBeGreaterThanOrEqual(8);
     await page.evaluate(() => (window as HookWindow).__gtHarness?.tapOffsets([38, 40, 42, 40, 41, 39, 40, 40]));
     await page.getByRole("button", { name: "Finish calibration" }).click();
     const measured = Number((await page.locator('[data-field="cal-measured"]').innerText()).replace(/[^0-9.+-]/g, ""));
-    expect(Math.abs(measured - 40)).toBeLessThanOrEqual(5);
+    expect(Math.abs(measured - 40)).toBeLessThanOrEqual(2);
     await expect(page.locator('[data-field="cal-spread"]')).toBeVisible();
     const suggested = Number((await page.locator('[data-field="cal-suggested"]').innerText()).replace(/[^0-9.+-]/g, ""));
     await page.getByRole("button", { name: "Apply offset" }).click();
@@ -282,7 +336,7 @@ test.describe("import harness", () => {
     expect(labels.some((l) => l.includes("("))).toBe(true);
   });
 
-  test("g: a corrupt or unrecognised file shows a typed failure and nothing is added", async ({ page }) => {
+  test("g: a corrupt or unrecognised file shows a typed failure, announced once, and nothing is added", async ({ page }) => {
     await open(page);
     await choose(page, fixtureFile("blues-12bar-bm")); // something is loaded first
     const random = Buffer.alloc(2000);
@@ -292,6 +346,9 @@ test.describe("import harness", () => {
     await expect(page.getByTestId("import-report")).toHaveCount(0);
     await expect(page.locator('[data-reference="neck"]')).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Track" })).toHaveCount(0);
+    // The failure is announced by its alert alone, not a second time in the status region with the raw code.
+    await expect(announcer(page)).not.toContainText(/unrecognised-format|corrupt-file/);
+    expect((await page.getByTestId("import-failure").innerText()).match(/unrecognised-format|corrupt-file/g)).toHaveLength(1);
 
     const truncated = Buffer.from(gp3(2, 1, 1).subarray(0, 120));
     await choose(page, { name: "cut.gp3", mimeType: "application/octet-stream", buffer: truncated });
@@ -370,239 +427,273 @@ test.describe("import harness", () => {
     await expect(page.getByTestId("import-report")).toBeVisible();
   });
 
-  test("i: hostile shapes through the real worker: the page survives every one (table in e2e/results/hostile-shapes.md)", async ({ browser }) => {
-    test.setTimeout(900_000);
-    interface Row {
-      id: string;
-      group: string;
-      description: string;
-      bytes: number;
-      outcome: string;
-      wallMs: number;
-      workerMs: string;
-      /** What happened after an accepted import: the default track prepared and handed to the player. */
-      play: string;
-      survived: boolean;
-      maxProbeMs: number;
-      heapBefore: string;
-      heapAfter: string;
-      /** RSS of every process below this test worker (the browser, its renderers and the import worker's), MB. */
-      rssBefore: number;
-      rssPeak: number;
-    }
-    const rows: Row[] = [];
-    /** Sum of RSS over the processes descended from this test worker, MB (macOS and Linux `ps`). */
-    const treeRssMb = (): number => {
-      try {
-        const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,rss="], { encoding: "utf8" })
-          .trim()
-          .split("\n")
-          .map((l) => l.trim().split(/\s+/).map(Number) as [number, number, number]);
-        const mine = new Set<number>([process.pid]);
-        for (let grew = true; grew; ) {
-          grew = false;
-          for (const [pid, ppid] of rows) {
-            if (!mine.has(pid) && mine.has(ppid)) {
-              mine.add(pid);
-              grew = true;
-            }
-          }
-        }
-        return Math.round(rows.filter(([pid]) => pid !== process.pid && mine.has(pid)).reduce((s, [, , rss]) => s + rss, 0) / 1024);
-      } catch {
-        return 0;
-      }
-    };
-    const heapMb = (page: Page): Promise<string> =>
-      page
-        .evaluate(() => {
-          const m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
-          return m === undefined ? "n/a" : (m.usedJSHeapSize / (1024 * 1024)).toFixed(1);
-        })
-        .catch(() => "n/a");
+  test("j: Stop while playing leaves the transport paused at tick 0", async ({ page }) => {
+    await openWith(page, "blues-12bar-bm");
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect.poll(() => numberReadout(page, "tick"), { timeout: 5000 }).toBeGreaterThan(300);
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect.poll(() => readout(page, "state")).toBe("paused");
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await readout(page, "state")).toBe("paused");
+    expect(await numberReadout(page, "tick")).toBe(0);
+  });
 
-    // Warm the dev server (worker dependencies) once, unmeasured.
-    {
-      const warm = await browser.newPage();
-      await open(warm);
-      await choose(warm, fixtureFile("bend-full"));
-      await warm.close();
-    }
+  test("k: changing track on a two-track file changes the instrument and the neck, and the page never shows one piece with another's frame", async ({ page }) => {
+    const errors = watchPageErrors(page);
+    await open(page);
+    await choose(page, TWO_TRACKS);
+    await expect(page.locator('[data-field="strings"]').first()).toHaveText("6");
+    await expect(neckStrings(page)).toHaveCount(6);
+    await expect(page.locator('[data-field="tuning"]').first()).toHaveText("64 59 55 50 45 40");
 
-    const pages: Page[] = [];
-    const progress = process.env.GT_HOSTILE_PROGRESS;
-    const log = (line: string): void => {
-      if (progress !== undefined) appendFileSync(progress, `${new Date().toISOString()} ${line}\n`);
-    };
+    // Play, so the running frame has notes on the sixth string, then change track.
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect.poll(async () => (await markers(page, "active")).length, { timeout: 5000 }).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const w = window as Window & { __bad?: string[] };
+      w.__bad = [];
+      new MutationObserver(() => {
+        const neck = document.querySelector('[data-reference="neck"]');
+        if (neck === null) return;
+        const lines = neck.querySelectorAll("[data-string-line]").length;
+        for (const m of neck.querySelectorAll("[data-marker]")) {
+          const s = Number((m as unknown as { dataset: Record<string, string> }).dataset.string);
+          if (s > lines) w.__bad?.push(`marker on string ${s} of a ${lines}-string neck`);
+        }
+      }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
+    await page.getByRole("combobox", { name: "Track" }).selectOption({ label: "Bass, 4 strings" });
+    await expect(page.locator('[data-field="strings"]').first()).toHaveText("4");
+    await expect(page.locator('[data-field="tuning"]').first()).toHaveText("43 38 33 28");
+    await expect(neckStrings(page)).toHaveCount(4);
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible(); // the new piece starts stopped
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect.poll(async () => (await markers(page, "active")).length, { timeout: 5000 }).toBeGreaterThan(0);
+    expect((await markers(page, "active")).every((m) => m.string >= 1 && m.string <= 4)).toBe(true);
+    expect(await page.evaluate(() => (window as Window & { __bad?: string[] }).__bad)).toEqual([]);
+    expect(errors).toEqual([]);
 
-    const measure = async (shape: HostileShape): Promise<Row> => {
-      const buffer = Buffer.from(shape.build());
-      const page = await browser.newPage();
-      pages.push(page);
-      log(`${shape.id} start, ${buffer.length} bytes`);
-      let crashed = false;
-      page.on("crash", () => {
-        crashed = true;
-        log(`${shape.id} PAGE CRASH`);
-      });
-      page.on("console", (m) => log(`${shape.id} console.${m.type()}: ${m.text().slice(0, 200)}`));
-      page.on("pageerror", (e) => log(`${shape.id} pageerror: ${e.message.slice(0, 200)}`));
-      page.on("worker", (w) => {
-        log(`${shape.id} worker created`);
-        w.on("close", () => log(`${shape.id} worker closed`));
-      });
-      await open(page);
-      const heapBefore = await heapMb(page);
-      log(`${shape.id} page open, heap ${heapBefore} MB`);
-      const rssBefore = treeRssMb();
-      let rssPeak = rssBefore;
-      const sampler = setInterval(() => {
-        rssPeak = Math.max(rssPeak, treeRssMb());
-      }, 250);
-      let maxProbeMs = 0;
-      let probing = true;
-      const probe = (async () => {
-        while (probing && !crashed) {
-          const t = Date.now();
-          await Promise.race([page.evaluate(() => 1 + 1), new Promise((r) => setTimeout(r, 15_000))]).catch(() => undefined);
-          maxProbeMs = Math.max(maxProbeMs, Date.now() - t);
-          await new Promise((r) => setTimeout(r, 100));
-        }
-      })();
-      const t0 = Date.now();
-      let text: string;
-      let workerMs = "n/a";
-      try {
-        await page.locator('input[type="file"]').setInputFiles({ name: shape.filename, mimeType: "application/octet-stream", buffer });
-        log(`${shape.id} file chosen`);
-        if (progress !== undefined) {
-          setTimeout(() => {
-            void page
-              .evaluate(() => `${document.visibilityState} | ${document.body.innerText.slice(0, 400).replace(/\n/g, " ")}`)
-              .then((t) => log(`${shape.id} +15 s page: ${t}`))
-              .catch(() => log(`${shape.id} +15 s page: evaluate failed`));
-          }, 15_000);
-        }
-        await outcome(page).waitFor({ timeout: 30_000 });
-        const failure = page.getByTestId("import-failure");
-        if ((await failure.count()) > 0) {
-          const t = await failure.innerText();
-          text = /import-timeout|too-complex|corrupt-file|file-too-large|unrecognised-format|unsupported-format|no-tracks/.exec(t)?.[0] ?? t.trim();
-          if (/worker died/i.test(t)) text += " (worker died)";
-        } else text = "ok";
-        workerMs = text === "ok" ? (await page.getByTestId("import-ms").innerText({ timeout: 5000 }).catch(() => "n/a")).trim() : "n/a";
-      } catch (error) {
-        text = `no outcome: ${String(error).split("\n")[0]}`;
-      }
-      const wallMs = Date.now() - t0;
-      log(`${shape.id} outcome ${text} after ${wallMs} ms`);
-      // An accepted file then has its default track prepared (in the worker) and handed to the player:
-      // wait for the neck or a failure, so the main thread's share of the work is probed too.
-      let play = "n/a";
-      if (text === "ok") {
-        const t1 = Date.now();
-        const none = page.getByText("The file has no playable track.");
-        const ready = await page
-          .locator('[data-reference="neck"], [data-testid="import-failure"]')
-          .or(none)
-          .first()
-          .waitFor({ timeout: 25_000 })
-          .then(() => true)
-          .catch(() => false);
-        const failed = ready && (await page.getByTestId("import-failure").count().catch(() => 0)) > 0;
-        const unplayable = ready && (await none.count().catch(() => 0)) > 0;
-        play = !ready
-          ? "not ready after 25 s"
-          : failed
-            ? `prepare failed after ${Date.now() - t1} ms`
-            : unplayable
-              ? "no playable track (percussion only)"
-              : `player ready after ${Date.now() - t1} ms`;
-        if (ready && !failed && !unplayable) await page.waitForTimeout(1500); // let the frame loop run on the piece
-      }
-      log(`${shape.id} play ${play}`);
-      probing = false;
-      await probe;
-      const answered = await Promise.race([page.evaluate(() => 1 + 1).then((v) => v === 2), new Promise<boolean>((r) => setTimeout(() => r(false), 1000))]).catch(() => false);
-      const heapAfter = await heapMb(page);
-      clearInterval(sampler);
-      rssPeak = Math.max(rssPeak, treeRssMb());
-      log(`${shape.id} done, answered ${String(answered)}, max probe ${maxProbeMs} ms, rss ${rssBefore} to ${rssPeak} MB`);
-      return {
-        id: shape.id,
-        group: shape.group,
-        description: shape.description,
-        bytes: buffer.length,
-        outcome: text,
-        wallMs,
-        workerMs,
-        play,
-        survived: answered && !crashed,
-        maxProbeMs,
-        heapBefore,
-        heapAfter,
-        rssBefore,
-        rssPeak,
+    // And back.
+    await page.getByRole("combobox", { name: "Track" }).selectOption({ label: "Guitar, 6 strings (default)" });
+    await expect(neckStrings(page)).toHaveCount(6);
+    await expect(page.locator('[data-field="strings"]').first()).toHaveText("6");
+    expect(errors).toEqual([]);
+  });
+
+  test("l: the player is a labelled group with a visible key hint, steps are announced, controls wait for a piece, loop inputs are checked", async ({ page }) => {
+    await open(page);
+    // No piece yet: loop, step and clicks are off; calibration and latency stay available.
+    await expect(page.getByLabel("Loop", { exact: true })).toBeDisabled();
+    await expect(page.getByRole("spinbutton", { name: "Loop from bar" })).toBeDisabled();
+    await expect(page.getByRole("spinbutton", { name: "Loop to bar" })).toBeDisabled();
+    await expect(page.getByLabel("Step mode")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Step back" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Step forward" })).toBeDisabled();
+    await expect(page.getByLabel("Metronome clicks")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Start calibration" })).toBeEnabled();
+    await expect(page.getByRole("spinbutton", { name: "Latency offset (ms)" })).toBeEnabled();
+    // The deflection value is plain text, not a live region.
+    const deflection = page.locator('[data-readout="deflection"]');
+    expect(await deflection.evaluate((el) => el.tagName)).not.toBe("OUTPUT");
+    await expect(deflection).not.toHaveAttribute("aria-live", /.+/);
+    // The sample status is shown: the generated set, or the synthesized fallback.
+    await expect(page.getByText(/^Samples: (generated set loaded|synthesized fallback)$/)).toBeVisible({ timeout: 10_000 });
+
+    await choose(page, fixtureFile("blues-12bar-bm"));
+    await expect(page.locator('[data-reference="neck"]')).toBeVisible();
+    await expect(page.getByLabel("Loop", { exact: true })).toBeEnabled();
+    await expect(page.getByLabel("Step mode")).toBeEnabled();
+    await expect(page.getByLabel("Metronome clicks")).toBeEnabled();
+
+    // The player: a group (not an application), focusable, with its key shortcuts and a visible hint.
+    const player = group(page, "Player");
+    await expect(player).toHaveAttribute("tabindex", "0");
+    await expect(player).toHaveAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight");
+    const hintId = await player.getAttribute("aria-describedby");
+    expect(hintId).toBeTruthy();
+    const hint = page.locator(`[id="${hintId}"]`);
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText("In step mode, the Left and Right arrow keys step; the Step buttons do the same.");
+
+    // Each step is announced as "Bar N, beat M", and the same announcement twice in a row is made twice.
+    await page.getByLabel("Step mode").check();
+    const status = announcer(page);
+    await page.evaluate(() => {
+      const w = window as Window & { __status?: string[] };
+      w.__status = [];
+      const node = document.querySelector('[role="status"]');
+      if (node === null) throw new Error("no status region");
+      new MutationObserver(() => w.__status?.push(node.textContent ?? "")).observe(node, { subtree: true, childList: true, characterData: true });
+    });
+    await page.getByRole("button", { name: "Step back" }).click(); // at the start: stays there
+    await expect(status).toHaveText(/^Bar 1, beat 1$/);
+    await page.getByRole("button", { name: "Step back" }).click();
+    await expect.poll(() => page.evaluate(() => (window as Window & { __status?: string[] }).__status?.filter((t) => t === "Bar 1, beat 1").length)).toBe(2);
+    await page.getByTestId("player").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(status).toHaveText(/^Bar \d+, beat \d+$/);
+    await expect(status).not.toHaveText("Bar 1, beat 1");
+
+    // The loop's "to bar" starts at 2 for a long piece, 1 for a one-bar piece, and follows the next piece.
+    await expect(page.getByRole("spinbutton", { name: "Loop to bar" })).toHaveValue("2");
+    await choose(page, ONE_BAR);
+    await expect(page.locator('[data-reference="neck"]')).toBeVisible();
+    await expect(page.getByRole("spinbutton", { name: "Loop to bar" })).toHaveValue("1");
+    await choose(page, fixtureFile("blues-12bar-bm"));
+    await expect(page.locator('[data-reference="neck"]')).toBeVisible();
+    await expect(page.getByRole("spinbutton", { name: "Loop to bar" })).toHaveValue("2");
+
+    // A loop that ends before it starts is marked invalid, with a short message, and is not applied.
+    const from = page.getByRole("spinbutton", { name: "Loop from bar" });
+    const to = page.getByRole("spinbutton", { name: "Loop to bar" });
+    await expect(from).not.toHaveAttribute("aria-invalid", "true");
+    await from.fill("4");
+    await to.fill("2");
+    await expect(from).toHaveAttribute("aria-invalid", "true");
+    await expect(to).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("The loop must start at or before its end bar.")).toBeVisible();
+    await to.fill("6");
+    await expect(from).not.toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("The loop must start at or before its end bar.")).toHaveCount(0);
+  });
+
+  test("m: a file over the 20 MB cap is refused as file-too-large without the page reading it", async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as Window & { __reads?: number };
+      w.__reads = 0;
+      const count = (proto: object, name: string): void => {
+        const original = (proto as Record<string, unknown>)[name] as (...args: unknown[]) => unknown;
+        (proto as Record<string, unknown>)[name] = function (this: unknown, ...args: unknown[]) {
+          w.__reads = (w.__reads ?? 0) + 1;
+          return original.apply(this, args);
+        };
       };
+      for (const name of ["arrayBuffer", "text", "stream", "bytes"]) if (name in Blob.prototype) count(Blob.prototype, name);
+      for (const name of ["readAsArrayBuffer", "readAsText", "readAsBinaryString", "readAsDataURL"]) count(FileReader.prototype, name);
+    });
+    await open(page);
+    await page.locator('input[type="file"]').setInputFiles({ name: "huge.gp5", mimeType: "application/octet-stream", buffer: Buffer.alloc(25 * 1024 * 1024) });
+    await expect(page.getByTestId("import-failure")).toContainText("file-too-large", { timeout: 1000 });
+    expect(await page.evaluate(() => (window as Window & { __reads?: number }).__reads)).toBe(0);
+    await expect(page.locator('[data-reference="neck"]')).toHaveCount(0);
+  });
+
+  test("n: a file that cannot be read, or a fixture that cannot be loaded, is a read failure and nothing stays loaded", async ({ page }) => {
+    const errors = watchPageErrors(page);
+    await open(page);
+    await choose(page, fixtureFile("blues-12bar-bm"));
+    await page.evaluate(() => {
+      Blob.prototype.arrayBuffer = () => Promise.reject(new Error("NotReadableError"));
+    });
+    await page.locator('input[type="file"]').setInputFiles(fixtureFile("bend-full"));
+    const failure = page.getByTestId("import-failure");
+    await expect(failure).toBeVisible();
+    await expect(failure).toContainText(/could not be read/i);
+    await expect(failure).not.toContainText("corrupt-file");
+    await expect(page.getByTestId("import-report")).toHaveCount(0);
+    await expect(page.locator('[data-reference="neck"]')).toHaveCount(0);
+
+    // The built-in fixture: its module cannot be fetched.
+    await page.route(/source\.atex/, (route) => route.abort());
+    await page.getByRole("button", { name: "Load fixture" }).click();
+    await expect(failure).toContainText(/could not be (read|loaded)/i);
+    expect(errors).toEqual([]);
+  });
+
+  test("o: Tap by click and by Space counts once per tap, Finish gives a finite offset, focus moves with the panel, the result goes with the runtime", async ({ page }) => {
+    await open(page);
+    const start = page.getByRole("button", { name: "Start calibration" });
+    await start.click();
+    const tap = page.getByRole("button", { name: "Tap" });
+    await expect(tap).toBeFocused();
+    const flash = page.getByTestId("flash");
+    await expect(flash).toHaveAttribute("aria-hidden", "true");
+    await expect(flash).not.toHaveAttribute("role", /.+/);
+    const count = page.locator('[data-field="cal-taps"]');
+    expect(await count.evaluate((el) => el.tagName)).toBe("SPAN"); // not an <output>, which would announce every tap
+    await expect(count).toHaveText("0");
+
+    const onClick = async (): Promise<void> => {
+      await expect.poll(async () => flash.getAttribute("data-on"), { timeout: 4000, intervals: [10] }).toBe("true");
     };
-
-    for (const shape of HOSTILE_SHAPES) {
-      // A shape that wedges the page must not wedge the run: cap it, record it, move on.
-      const wedged = new Promise<Row>((resolve) =>
-        setTimeout(
-          () =>
-            resolve({
-              id: shape.id,
-              group: shape.group,
-              description: shape.description,
-              bytes: 0,
-              outcome: "PAGE WEDGED (no result within 120 s)",
-              wallMs: 120_000,
-              workerMs: "n/a",
-              play: "n/a",
-              survived: false,
-              maxProbeMs: 120_000,
-              heapBefore: "n/a",
-              heapAfter: "n/a",
-              rssBefore: 0,
-              rssPeak: 0,
-            }),
-          120_000,
-        ),
-      );
-      rows.push(await Promise.race([measure(shape), wedged]));
-      log(`${shape.id} recorded`);
-      for (const p of pages.splice(0)) void p.close().catch(() => undefined);
-    }
-
-    const lines = [
-      "# Hostile shapes through the harness worker",
-      "",
-      "Generated by `e2e/harness.spec.ts` test i (headless Chromium, Vite dev server, the real import worker, 10 s kill). Do not edit.",
-      "",
-      "| Shape | Group | Description | Bytes | Outcome | Wall ms (file chosen to outcome shown) | Worker ms | After an accepted import | Page survived | Max main-thread probe ms | Page JS heap MB before | after | Browser RSS MB before | peak |",
-      "| --- | --- | --- | ---: | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
-      ...rows.map(
-        (r) =>
-          `| ${r.id} | ${r.group} | ${r.description} | ${r.bytes} | ${r.outcome} | ${r.wallMs} | ${r.workerMs} | ${r.play} | ${r.survived ? "yes" : "NO"} | ${r.maxProbeMs} | ${r.heapBefore} | ${r.heapAfter} | ${r.rssBefore} | ${r.rssPeak} |`,
-      ),
-      "",
-      "The page JS heap is the main thread's `performance.memory.usedJSHeapSize` (Chromium coarsens it); the worker's own heap is not observable from the page.",
-      "Browser RSS is the sum of the resident set of every process below the test worker (the browser, its renderers, and so the import worker's memory), sampled every 250 ms with `ps`: it is the measure of what a hostile file costs the machine.",
-      "",
-    ];
-    const dir = fileURLToPath(new URL("./results/", import.meta.url));
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(`${dir}hostile-shapes.md`, lines.join("\n"));
-    console.log(lines.join("\n"));
-
-    for (const r of rows) {
-      expect(r.survived, `${r.id}: the page survives`).toBe(true);
-      expect(r.maxProbeMs, `${r.id}: the main thread never stalls for a second`).toBeLessThan(1000);
-      expect(r.outcome, `${r.id}: an outcome was shown`).not.toMatch(/^no outcome/);
-      if (r.group === "refused") {
-        expect(r.outcome, `${r.id}: refused with a typed failure`).toMatch(/^(too-complex|corrupt-file|file-too-large|unrecognised-format|unsupported-format|no-tracks|import-timeout)/);
+    for (let i = 0; i < 8; i++) {
+      await onClick();
+      if (i % 2 === 0) await tap.click();
+      else {
+        await page.keyboard.down("Space");
+        await page.waitForTimeout(150); // held: the release must not tap again
+        await page.keyboard.up("Space");
       }
+      await expect(count).toHaveText(String(i + 1));
     }
+    await page.waitForTimeout(200);
+    await expect(count).toHaveText("8");
+    await expect(announcer(page)).toContainText(/8 taps/);
+
+    await page.getByRole("button", { name: "Finish calibration" }).click();
+    const measured = Number((await page.locator('[data-field="cal-measured"]').innerText()).replace(/[^0-9.+-]/g, ""));
+    expect(Number.isFinite(measured)).toBe(true);
+    await expect(page.getByTestId("cal-result")).toBeFocused();
+
+    // Cancel returns to Start.
+    await start.click();
+    await expect(page.getByRole("button", { name: "Tap" })).toBeFocused();
+    await page.getByRole("button", { name: "Cancel calibration" }).click();
+    await expect(page.getByRole("button", { name: "Start calibration" })).toBeFocused();
+
+    // A result belongs to its runtime: loading a piece builds another one and drops it.
+    await start.click();
+    for (let i = 0; i < 8; i++) {
+      await onClick();
+      await page.getByRole("button", { name: "Tap" }).click();
+    }
+    await page.getByRole("button", { name: "Finish calibration" }).click();
+    await expect(page.locator('[data-field="cal-measured"]')).toBeVisible();
+    await choose(page, fixtureFile("bend-full"));
+    await expect(page.locator('[data-reference="neck"]')).toBeVisible();
+    await expect(page.locator('[data-field="cal-measured"]')).toHaveCount(0);
+  });
+
+  test("p: a prepare that times out resets the page to 'the file must be reloaded'; the track select waits while preparing", async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page);
+    await choose(page, fixtureFile("bend-full")); // warm the worker module
+    await page.evaluate(() => {
+      const hook = (window as HookWindow).__gtHarness;
+      if (hook === undefined) throw new Error("no dev hook");
+      const track = { id: "t0", name: "Guitar", strings: 6, tuning: [64, 59, 55, 50, 45, 40], capo: 0, isPercussion: false, noteCount: 4, confidence: { sequence: 1, timing: 1, articulation: 1 } };
+      const report = {
+        format: "alphatex",
+        tracks: [track, { ...track, id: "t1", name: "Second" }],
+        defaultTrackId: "t0",
+        confidence: { sequence: 1, timing: 1, articulation: 1 },
+        issues: [{ severity: "info", code: "bend-units-rescaled", message: "an issue" }],
+      };
+      hook.workerFactory = () => {
+        const w: { onmessage: ((e: { data: unknown }) => void) | null; [k: string]: unknown } = {
+          onmessage: null,
+          onerror: null,
+          onmessageerror: null,
+          terminate() {},
+          postMessage(m: unknown) {
+            const request = m as { id: number; type: string };
+            if (request.type === "import") setTimeout(() => w.onmessage?.({ data: { id: request.id, type: "import", ok: true, report, ms: 1 } }), 0);
+            // a prepare is never answered
+          },
+        };
+        return w;
+      };
+    });
+    await page.locator('input[type="file"]').setInputFiles(fixtureFile("blues-12bar-bm"));
+    await expect(page.getByTestId("import-report")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Track" })).toBeDisabled(); // preparing
+    const failure = page.getByTestId("import-failure");
+    await expect(failure).toBeVisible({ timeout: 15_000 });
+    await expect(failure).toContainText(/file must be reloaded/i);
+    await expect(failure).not.toContainText(/issue/i); // not the report's issue count
+    expect((await failure.innerText()).match(/import-timeout/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId("import-report")).toHaveCount(0);
+    await expect(page.locator('[data-reference="neck"]')).toHaveCount(0);
   });
 });
