@@ -139,14 +139,24 @@ export interface RuntimeSettings {
   clicks: boolean;
 }
 
-/** What the runtime publishes every frame. */
+/**
+ * What the runtime publishes every frame.
+ *
+ * `position` and `frame` (and `camera`) are the picture: they follow the visual
+ * clock, which is `latency + offset` behind the audio clock, so after pause,
+ * setSpeed or setLoop they may still show the replaced state for up to that
+ * long (the position stays continuous). `transport` is the sound: the new
+ * state at once, as soon as the action is applied. During that window
+ * `transport` therefore leads `position` and `frame`.
+ */
 export interface RuntimeSnapshot {
-  /** `positionAt(transport, visualTime)`; negative tick during a count-in. */
+  /** The picture: `positionAt(shown state, visualTime)`; negative tick during a count-in. */
   position: TransportPosition;
-  /** `frameAt` at `max(0, position.tick)`. */
+  /** The picture: `frameAt` at `max(0, position.tick)`. */
   frame: FretboardFrame;
   /** The camera under `settings.camera`, threaded through `viewportFor` (J30). */
   camera: Viewport;
+  /** The sound: the transport state the audio follows, the new state at once after an action (the picture may still show the replaced one). */
   transport: TransportState;
   settings: RuntimeSettings;
   playing: boolean;
@@ -325,6 +335,8 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   let calibration: { bpm: number; clicks: number[]; taps: number[] } | undefined;
   /** Base of the smoothed audio clock: a context time and the `performance.now()` it was read at. */
   let clockBase: { contextTime: number; performanceTime: number } | undefined;
+  /** The audio time last sampled for a frame: the sampled time never goes below it (see {@link sample}). */
+  let lastAudioTime = Number.NEGATIVE_INFINITY;
   /**
    * States the picture still shows: each was replaced by the next one (or by the
    * current state) at audio time `until`, and is shown until the visual clock
@@ -453,7 +465,10 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   /** Maps a rAF timestamp to the audio clock and the visual clock (see the module notes). */
   function sample(ts: number): { audioTime: number; visualTime: number; offsetMs: number } {
     // A frame timestamp is never ahead of the clock: read at most up to now.
-    const audioTime = contextTimeAt(Math.min(ts, clock.perfNow()));
+    // Never backward while the context runs: a re-base of the smoothed clock, or a frame timestamp earlier than an
+    // action's sample, would otherwise move the picture back by up to the step of `currentTime`.
+    const audioTime = Math.max(lastAudioTime, contextTimeAt(Math.min(ts, clock.perfNow())));
+    lastAudioTime = audioTime;
     const latency = clock.outputLatency();
     const visualTime = visualAudioTime(audioTime, latency, latencyOffsetMs);
     const stamp = clock.outputTimestamp?.();
