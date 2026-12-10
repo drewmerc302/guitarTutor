@@ -17,6 +17,8 @@ export interface NeckProps {
   size: Size;
   /** Accessible title of the whole drawing. */
   title: string;
+  /** Wall-clock milliseconds for the 120 ms link arcs; without it the arcs are always drawn. */
+  nowMs?: number;
 }
 
 const INK = "#212121";

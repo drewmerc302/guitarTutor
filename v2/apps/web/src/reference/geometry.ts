@@ -1,4 +1,16 @@
-import type { NeckVM, Orientation, Point, Segment } from "@gt/contracts";
+import type { MarkerVM, NeckVM, Orientation, Point, Segment } from "@gt/contracts";
+
+/** Label font size in pixels so a label of `chars` characters fits a disc of `radius * scale`. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commit A stub
+export function labelFontSize(_radius: number, _scale: number, _chars: number): number {
+  throw new Error("not implemented");
+}
+
+/** The markers in ascending `z`; the same array when they already are (no copy, no sort). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commit A stub
+export function inZOrder(_markers: readonly MarkerVM[]): readonly MarkerVM[] {
+  throw new Error("not implemented");
+}
 
 /** Pixel size of a drawing. */
 export interface Size {
