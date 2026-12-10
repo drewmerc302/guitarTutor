@@ -282,7 +282,7 @@ function matchOnsets(expected: readonly number[], detected: readonly number[], t
     matched: errors.length,
     missing: missing.map(ms),
     extra: extra.map(ms),
-    maxErrorMs: errors.reduce((m, e) => Math.max(m, Math.abs(e) * 1000), 0),
+    maxErrorMs: ms(errors.reduce((m, e) => Math.max(m, Math.abs(e)), 0)),
   };
 }
 

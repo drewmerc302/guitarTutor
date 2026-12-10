@@ -23,7 +23,7 @@ describe("nearestSampleMidi", () => {
   it("works on any list of samples, unsorted, and breaks a tie toward the lower sample", () => {
     expect(nearestSampleMidi(50, [60, 40])).toEqual({ sampleMidi: 40, shift: 10 });
     expect(nearestSampleMidi(52, [60, 40])).toEqual({ sampleMidi: 60, shift: -8 });
-    expect(nearestSampleMidi(61.4, [60, 64])).toEqual({ sampleMidi: 60, shift: 1.4 });
+    expect(nearestSampleMidi(61.5, [60, 64])).toEqual({ sampleMidi: 60, shift: 1.5 });
     expect(nearestSampleMidi(10, [60, 40])).toEqual({ sampleMidi: 40, shift: -30 });
   });
 
