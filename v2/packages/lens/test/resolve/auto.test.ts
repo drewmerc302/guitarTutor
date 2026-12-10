@@ -178,6 +178,59 @@ describe("autoLens", () => {
     expect(Object.isFrozen(l.position)).toBe(true);
   });
 
+  test("span membership is exact: duplicate hand starts, and NaN, Infinity and negative ticks are in no span (or in the span the [from, to) rule gives)", () => {
+    const base = line([{ s: 3, f: 7 }, { s: 3, f: 9 }, { s: 3, f: 11 }, { s: 3, f: 14 }], []);
+    const [a, b, c, d] = base.events;
+    if (a === undefined || b === undefined || c === undefined || d === undefined) throw new Error("fixture");
+    const tl: Timeline = {
+      ...base,
+      events: [
+        { ...a, tick: -10 },
+        { ...b, tick: Number.NaN },
+        { ...c, tick: Number.POSITIVE_INFINITY },
+        { ...a, tick: 0 },
+        { ...b, tick: 480 },
+        { ...c, tick: 960 },
+        { ...d, tick: 1440 },
+      ],
+      hands: [hand(0, 480, 7), hand(480, 480, 7), hand(480, 960, 7), hand(960, 1920, 11)],
+    };
+    const track = autoLens(tl, key("B", "aeolian"));
+    expect(track.map((s) => [s.startTick, s.endTick, s.lens.position?.id])).toEqual([
+      [0, 480, "box-1"],
+      [480, 960, "box-1"],
+      [960, tl.endTick, "box-3"],
+    ]);
+  });
+
+  test("scales linearly in the number of events and hand positions (4x the input costs well under 8x the time)", () => {
+    const tl = fixtureTimeline("blues-12bar-bm");
+    const tile = tl.endTick;
+    const tiled = (events: number): Timeline => {
+      const reps = Math.ceil(events / tl.events.length);
+      const all = Array.from({ length: reps }, (_, r) => tl.events.map((e) => ({ ...e, tick: e.tick + r * tile }))).flat();
+      const endTick = tile * reps;
+      // One hand position per four distinct ticks (a dense file has thousands; handPositions merges this tiling to a few).
+      const starts = [...new Set(all.map((e) => e.tick))].filter((_, i) => i % 4 === 0);
+      return { ...tl, events: all, endTick, hands: starts.map((t, i) => hand(t, starts[i + 1] ?? endTick, 7)) };
+    };
+    const timed = (t: Timeline): number => {
+      const t0 = performance.now();
+      const track = autoLens(t, key("B", "aeolian"));
+      const ms = performance.now() - t0;
+      expect(track.length).toBeGreaterThan(0);
+      return ms;
+    };
+    const small = tiled(5_000);
+    const large = tiled(20_000);
+    expect(large.hands.length).toBeGreaterThan(2_000);
+    timed(small); // warm-up
+    const best = (t: Timeline): number => Math.min(timed(t), timed(t));
+    const ratio = best(large) / best(small);
+    // Linear work gives about 4; the quadratic per-hand filter gave about 16.
+    expect(ratio).toBeLessThan(8);
+  });
+
   test("a key mode that is not an own scale key returns an empty track instead of throwing", () => {
     const t = line([{ s: 1, f: 5 }], [hand(0, 1920, 5)]);
     for (const mode of ["constructor", "__proto__", "toString"]) {
