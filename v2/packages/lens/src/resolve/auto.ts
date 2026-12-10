@@ -76,32 +76,44 @@ function pick(
 /**
  * The fretted notes of each span, in event order. Span `i` is `[from, to)` with
  * `from` = 0 for the first span, else hand `i`'s start, and `to` = the next
- * hand's start (Infinity for the last). Each event is placed by a binary search
- * over the span starts (O(events x log hands)); a per-span filter over every
- * event was quadratic on dense files.
+ * hand's start (Infinity for the last). The first span is tested directly; the
+ * rest are disjoint and ordered, so each event is placed by a binary search over
+ * their starts (O(events x log hands)); a per-span filter over every event was
+ * quadratic on dense files. If those starts are not ordered (a NaN start), the
+ * per-span filter is used as before.
  */
 function notesBySpan(timeline: Timeline, hands: readonly Pick<HandPosition, "startTick">[]): Fretted[][] {
   const from = hands.map((h, i) => (i === 0 ? 0 : h.startTick));
+  const to = hands.map((_, i) => hands[i + 1]?.startTick ?? Infinity);
+  const inSpan = (tick: number, i: number): boolean => tick >= (from[i] as number) && tick < (to[i] as number);
+  const fretted = timeline.events.filter((e) => e.fret > 0 && e.via !== "tap");
   const spans: Fretted[][] = hands.map(() => []);
-  for (const e of timeline.events) {
-    if (!(e.fret > 0 && e.via !== "tap")) continue;
-    // The last span whose start is at or before the tick.
-    let lo = 0;
-    let hi = from.length - 1;
+  const rest = from.slice(1);
+  const ordered = rest.every((s, i) => !Number.isNaN(s) && (i === 0 || (rest[i - 1] as number) <= s));
+  if (!ordered) {
+    return spans.map((_, i) => fretted.filter((e) => inSpan(e.tick, i)).map((e): Fretted => ({ string: e.string, fret: e.fret })));
+  }
+  for (const e of fretted) {
     let found = -1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if ((from[mid] as number) <= e.tick) {
-        found = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
+    if (inSpan(e.tick, 0)) {
+      found = 0;
+    } else {
+      // The last later span whose start is at or before the tick.
+      let lo = 1;
+      let hi = from.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if ((from[mid] as number) <= e.tick) {
+          found = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
       }
+      // The same test the per-span filter applied (it also rejects NaN and Infinity ticks).
+      if (found > 0 && !inSpan(e.tick, found)) found = -1;
     }
-    if (found < 0) continue;
-    // The same test the per-span filter applied (it also rejects NaN and Infinity).
-    const to = from[found + 1] ?? Infinity;
-    if (e.tick >= (from[found] as number) && e.tick < to) spans[found]?.push({ string: e.string, fret: e.fret });
+    if (found >= 0) spans[found]?.push({ string: e.string, fret: e.fret });
   }
   return spans;
 }
