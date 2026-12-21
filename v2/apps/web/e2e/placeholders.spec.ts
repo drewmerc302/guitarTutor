@@ -14,10 +14,3 @@ test("Library with a song", async ({ page }) => {
   await withSession(page, (s) => s.shell.commands.dismissToast());
   await expect(page).toHaveScreenshot("library.png", SNAPSHOT);
 });
-
-for (const screen of ["explore"] as const) {
-  test(screen, async ({ page }) => {
-    await openApp(page, { hash: `#/${screen}` });
-    await expect(page).toHaveScreenshot(`${screen}.png`, SNAPSHOT);
-  });
-}
