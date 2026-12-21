@@ -8,7 +8,7 @@ import { KeyList } from "./KeyList";
 import { KeyPicker, LabelPicker, TuningPicker } from "./Pickers";
 import { Settings } from "./Settings";
 import { behindSheet, wantsKeyList } from "./keys";
-import { PLACES, pageTitle, placeName, tuningWords } from "./words";
+import { PLACES, pageTitle, placeName } from "./words";
 import "./shell.css";
 
 type Open = Which | "settings" | "keys";
@@ -64,18 +64,13 @@ function useKeyGuard(showKeys: () => void): void {
 
 /** The navigation, the context bar and the settings round one screen, and the one place messages show. */
 export function Shell({ children }: { readonly children: ReactNode }): ReactNode {
-  const { state } = useShell();
+  const { state, commands } = useShell();
   const song = usePlay((s) => s.nowPlaying?.title ?? null);
   const { screen, layout, context } = state;
   const hand = layout === "hand";
   const [open, setOpen] = useState<Open | null>(null);
   const close = (): void => setOpen(null);
   const showKeys = useCallback((): void => setOpen("keys"), []);
-
-  // What comes back after Play: the player's own tuning, kept while it is shown.
-  const mine = context.instrumentLocked ? null : tuningWords(context.vm);
-  const [own, setOwn] = useState<string | null>(null);
-  if (mine !== null && mine !== own) setOwn(mine);
 
   useEffect(() => {
     document.title = pageTitle(screen, song);
@@ -110,7 +105,7 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
   };
   const places = <Places screen={screen} onGo={() => void (moved.current = true)} />;
   const oneLine = hand || layout === "hand-landscape";
-  const bar = <ContextBar context={context} oneLine={oneLine} own={own} onPick={setOpen} />;
+  const bar = <ContextBar context={context} oneLine={oneLine} showLens={screen !== "play"} onPick={setOpen} />;
   const settings = (
     <Button aria-haspopup="dialog" onClick={() => setOpen("settings")}>
       Settings
@@ -126,11 +121,16 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
       </a>
       <header className="shell-top">
         {hand ? null : places}
-        {oneLine ? bar : null}
+        {bar}
         {settings}
-        {oneLine ? null : bar}
       </header>
       {state.storageNotice === null ? null : <p className="shell-notice">{state.storageNotice}</p>}
+      {state.sound === "locked" ? (
+        <p className="shell-notice shell-sound">
+          Sound is off until you tap.
+          <Button onClick={commands.unlockSound}>Turn sound on</Button>
+        </p>
+      ) : null}
       <main ref={main} tabIndex={-1} className="shell-main">
         {heading ? (
           <h1 data-shell-heading="" className="shell-hidden">

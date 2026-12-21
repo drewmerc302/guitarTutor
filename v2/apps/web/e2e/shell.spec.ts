@@ -142,16 +142,16 @@ test.describe("context bar", () => {
     await quiet(page);
     const bar = page.getByRole("group", { name: "Key, tuning and labels" });
     await expect(bar).toContainText("From the song");
-    await expect(bar).toContainText("Yours come back: Standard (EADGBE)");
+    await expect(bar).toContainText("Yours after: Standard (EADGBE)");
+    await expect(page.getByRole("group", { name: "Tuning: Drop D, capo 2. From the song. Yours come back: Standard (EADGBE)." })).toBeVisible();
     await expect(contextButton(page, "Tuning")).toHaveCount(0);
-    await expect(page.locator(".shell-top")).toHaveScreenshot("play-own-tuning.png", SNAPSHOT);
     await nav(page).getByRole("link", { name: "Library" }).click();
     await expect(contextButton(page, "Tuning")).toContainText("Standard (EADGBE)");
   });
 
   test("a very long lens name is kept whole and the bar still fits", async ({ page }) => {
     const lensTitle = "A very long name of a scale lens over a chord with many words in it, position 3, over Am7 and then some more words";
-    await mount(page, { context: { lensTitle } });
+    await mount(page, { screen: "explore", context: { lensTitle } });
     await expect(page.getByText(lensTitle)).toBeVisible();
     const over = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(over).toBe(false);
@@ -159,7 +159,7 @@ test.describe("context bar", () => {
   });
 
   test("at 200% text the bar wraps and nothing is cut off", async ({ page }) => {
-    await mount(page, { context: { lensTitle: "A minor pentatonic, position 1, over Am7" } });
+    await mount(page, { screen: "explore", context: { lensTitle: "A minor pentatonic, position 1, over Am7" } });
     const height = (): Promise<number> => page.locator(".shell-top").evaluate((el) => el.getBoundingClientRect().height);
     const before = await height();
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
@@ -265,8 +265,10 @@ test.describe("hands-free keys", () => {
     await onPlay(page);
     await page.keyboard.press("PageDown");
     await expect.poll(() => playing(page)).toBe(true);
+    await expect(page.locator(".op-toast")).toContainText("Playing");
     await page.keyboard.press("PageDown");
     await expect.poll(() => playing(page)).toBe(false);
+    await expect(page.locator(".op-toast")).toContainText("Paused");
     await page.keyboard.press("Space");
     await expect.poll(() => playing(page)).toBe(true);
     await page.keyboard.press("Space");
@@ -276,7 +278,12 @@ test.describe("hands-free keys", () => {
     await page.keyboard.press("l");
     await expect(page.locator(".op-toast")).toContainText(/^Looping bar \d+$/);
     await page.keyboard.press("PageUp");
+    await expect(page.locator(".op-toast")).toContainText("Back to the loop's start");
     expect(await playing(page)).toBe(false);
+    await page.keyboard.press("f");
+    await expect(page.locator(".op-toast")).toContainText("Stage on");
+    await page.keyboard.press("f");
+    await expect(page.locator(".op-toast")).toContainText("Stage off");
   });
 
   test("a key never fires while typing, with a modifier, or when a control that uses it has the focus", async ({ page }) => {
@@ -365,12 +372,74 @@ test.describe("states", () => {
   });
 });
 
-test.describe("sizes", () => {
-  test("Stand: navigation and context bar on top", async ({ page }) => {
+test.describe("header", () => {
+  const height = (page: Page): Promise<number> => page.locator(".shell-top").evaluate((el) => el.getBoundingClientRect().height);
+
+  test("on Play it is one row of 72 px at most, with its targets at 44 px, also with a song's own tuning", async ({ page }) => {
     await onPlay(page);
+    expect(await height(page)).toBeLessThanOrEqual(72);
     await expect(page.locator(".shell-top")).toHaveScreenshot("top-stand.png", SNAPSHOT);
+    const targets = page.locator(".shell-top").locator("a, button");
+    for (const target of await targets.all()) expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   });
 
+  test("a song's own tuning, with what comes back, fits the same row", async ({ page }) => {
+    await onPlay(page, DROP_D);
+    await expect(page.getByRole("group", { name: "Key, tuning and labels" })).toContainText("Yours after: Standard (EADGBE)");
+    expect(await height(page)).toBeLessThanOrEqual(72);
+    await expect(page.locator(".shell-top")).toHaveScreenshot("play-own-tuning.png", SNAPSHOT);
+  });
+
+  test("on Play the lens is not in the bar", async ({ page }) => {
+    await onPlay(page);
+    await expect(page.getByRole("group", { name: "Key, tuning and labels" })).not.toContainText("Lens");
+  });
+
+  test("a long lens name wraps the bar onto more rows and nothing is clipped", async ({ page }) => {
+    await mount(page, { screen: "explore", context: { lensTitle: "A very long name of a scale lens over a chord with many words in it, position 3, over Am7 and then some more" } });
+    expect(await height(page)).toBeGreaterThan(72);
+    const clipped = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".shell-top *")].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible").length);
+    expect(clipped).toBe(0);
+  });
+});
+
+test.describe("the sound line", () => {
+  test("shows one quiet line while the sound is held back, and its button asks for the sound", async ({ page }) => {
+    await mount(page, { shell: { sound: "locked" } });
+    const line = page.locator(".shell-sound");
+    await expect(line).toContainText("Sound is off until you tap.");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await line.getByRole("button", { name: "Turn sound on" }).click();
+    expect((await call(page, "calls")).map((c) => c.command)).toContain("unlockSound");
+    await expect(page).toHaveScreenshot("sound-locked.png", { ...SNAPSHOT, clip: { x: 0, y: 0, width: 1180, height: 160 } });
+    await call(page, "patchShell", { sound: "ready" });
+    await expect(line).toHaveCount(0);
+  });
+});
+
+test.describe("the screen's heading", () => {
+  test("a screen that brings an h1 of its own is the only one, and gets the focus on a change of screen", async ({ page }) => {
+    await mount(page, { screen: "library", heading: true });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.locator("[data-shell-heading]")).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+    await call(page, "patchShell", { screen: "explore" });
+    await expect(page.getByRole("heading", { level: 1, name: "A screen" })).toBeFocused();
+  });
+
+  test("a screen without one gets a hidden h1 named for it, which takes the focus", async ({ page }) => {
+    await mount(page, { screen: "library", heading: false });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.locator("[data-shell-heading]")).toHaveText("Library");
+    await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+    await call(page, "patchShell", { screen: "explore" });
+    await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  });
+});
+
+test.describe("sizes", () => {
   test("Hand: a labelled bottom bar and a one-line context bar", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await onPlay(page);

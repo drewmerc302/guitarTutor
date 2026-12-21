@@ -44,8 +44,8 @@ body:has(.shell) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
-  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  gap: var(--op-space) calc(4 * var(--op-space));
+  padding: var(--op-space) calc(4 * var(--op-space));
   border-bottom: var(--op-rule-heavy) solid var(--op-ink);
 }
 
@@ -82,17 +82,11 @@ body:has(.shell) {
 
 .shell .shell-context {
   display: flex;
-  flex: 1 1 28rem;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: stretch;
   gap: var(--op-space) calc(3 * var(--op-space));
   min-width: 0;
-}
-
-/* On Stand the bar has a row of its own under the navigation. */
-.shell[data-layout="stand"] .shell-top > .shell-context,
-.shell[data-layout="desk"] .shell-top > .shell-context {
-  flex-basis: 100%;
 }
 
 .shell[data-layout="stand"] .shell-top > .op-button,
@@ -102,14 +96,14 @@ body:has(.shell) {
 
 .shell .shell-seg {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: row;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
   min-width: var(--op-target);
   min-height: var(--op-target);
   box-sizing: border-box;
   margin: 0;
-  padding: var(--op-space) calc(3 * var(--op-space));
+  padding: 0 calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid transparent;
   background: none;
   color: var(--op-ink);
@@ -137,10 +131,37 @@ body:has(.shell) {
 }
 
 .shell .shell-seg-note {
+  font-size: var(--op-type-13);
   font-weight: 600;
+  line-height: 1.15;
+}
+
+/* A part that tells more than one line: the line, and a small note under it. */
+.shell .shell-seg-told {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+}
+
+.shell .shell-seg-top {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+}
+
+.shell .shell-sound {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
 }
 
 .shell .shell-line {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--op-space) calc(3 * var(--op-space));
   flex: 1 1 12rem;
   min-width: 0;
 }
@@ -248,6 +269,11 @@ body:has(.shell) {
 .shell .shell-settings .shell-confirm > * + *,
 .shell .shell-measure > * + * {
   margin-top: calc(3 * var(--op-space));
+}
+
+.shell .shell-measure > :first-child,
+.shell .shell-confirm > :first-child {
+  margin-top: 0;
 }
 
 .shell .shell-section p,

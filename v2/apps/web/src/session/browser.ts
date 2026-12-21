@@ -13,8 +13,18 @@ export type AddressDeps = Pick<SessionDeps, "linkTo" | "navigate">;
 
 export function browserDeps(address: AddressDeps): SessionDeps {
   let audio: AudioHost | undefined;
+  let context: AudioContext | undefined;
+  const heard = new Set<() => void>();
   return {
     ...address,
+    soundWatch: {
+      // No context yet means nothing has tried to sound.
+      running: () => context === undefined || context.state === "running" || context.state === "closed",
+      subscribe(listener) {
+        heard.add(listener);
+        return () => void heard.delete(listener);
+      },
+    },
     clock: {
       epochMs: () => Date.now(),
       utcOffsetMinutes: () => -new Date().getTimezoneOffset(),
@@ -28,6 +38,11 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     audio() {
       if (audio === undefined) {
         const { ctx, sink } = getAudio();
+        if (context === undefined) {
+          context = ctx;
+          ctx.addEventListener("statechange", () => heard.forEach((l) => l()));
+          heard.forEach((l) => l());
+        }
         audio = { runtime: browserRuntimeDeps(ctx, sink), resume: () => (ctx.state === "running" ? undefined : ctx.resume()) };
       }
       return audio;

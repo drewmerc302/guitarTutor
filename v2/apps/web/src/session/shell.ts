@@ -11,6 +11,7 @@ import type { Explorer } from "./explore";
 import { KEY_MAP, bindingFor } from "./keymap";
 import { MODES, TONICS } from "./music";
 import type { Player } from "./play";
+import type { Practice } from "./practice";
 import { layoutOf } from "./responsive";
 import { createEmitter, createMemo, createView } from "./store";
 import type { KeyAction, LayoutClass, Option, Outcome, ShellCommands, ShellFacade, ShellState } from "./types";
@@ -19,6 +20,8 @@ const MAX_CAPO = 12;
 /** Taps before a measurement counts. */
 const MIN_TAPS = 8;
 const SPEED_STEP = 0.05;
+/** Milliseconds the sound may be held back, while something plays, before the player is told. */
+const LOCK_WAIT_MS = 600;
 const MIDI_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const TUNING_OPTIONS: Option<TuningId>[] = Object.values(TUNINGS).map((t) => ({ value: t.id, label: t.name }));
@@ -33,7 +36,7 @@ export interface Shell extends ShellFacade {
 
 const NOT_MEASURING: ShellState["calibration"] = { running: false, taps: 0, tapsNeeded: MIN_TAPS, suggestedMs: null, message: null };
 
-export function createShell(core: Core, deps: { explorer: Explorer; player: Player; silence(): void }): Shell {
+export function createShell(core: Core, deps: { explorer: Explorer; player: Player; practice: Pick<Practice, "getState" | "subscribe">; silence(): void }): Shell {
   const { explorer, player } = deps;
   const memo = createMemo();
   const flashes = createEmitter();
@@ -41,11 +44,36 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
   let calibration = NOT_MEASURING;
   let lent: { runtime: Runtime; stop(): void } | undefined;
   let flash = false;
+  let soundLocked = false;
+  let lockTimer: unknown;
+
+  /** Something is meant to sound, and the browser holds the sound back. */
+  const held = (): boolean =>
+    (player.getState().transport?.playing === true || deps.practice.getState().metronome.running) && core.deps.soundWatch?.running() === false;
+
+  /** Locks only after a pause, so that the tap that starts the sound has time to unlock it; unlocks at once. */
+  function watchSound(): void {
+    if (!held()) {
+      core.deps.clearTimeout(lockTimer);
+      lockTimer = undefined;
+      if (soundLocked) {
+        soundLocked = false;
+        view.refresh();
+      }
+    } else if (!soundLocked && lockTimer === undefined) {
+      lockTimer = core.deps.setTimeout(() => {
+        lockTimer = undefined;
+        soundLocked = held();
+        if (soundLocked) view.refresh();
+      }, LOCK_WAIT_MS);
+    }
+  }
 
   function build(): ShellState {
     const settings = core.settings();
     const adopted = player.adopted();
     const own = core.instrument();
+    const ownKey = core.key();
     const instrument = adopted?.instrument ?? own;
     const key = adopted?.key ?? core.key();
     const lensTitle = adopted?.lensTitle ?? explorer.title();
@@ -53,7 +81,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
     return {
       screen: core.screen(),
       layout,
-      context: memo("context", [key, instrument, locked, lensTitle, settings.labels], () => ({
+      context: memo("context", [key, instrument, locked, lensTitle, settings.labels, ownKey, own], () => ({
         vm: contextVM(key, instrument, locked ? "track" : "user"),
         lensTitle,
         labels: settings.labels,
@@ -66,7 +94,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
           Object.values(TUNINGS).find((t) => t.tuning.length === instrument.tuning.length && t.tuning.every((m, i) => m === instrument.tuning[i]))?.id ?? null,
         strings: instrument.tuning.map((midi, i) => ({ string: i + 1, note: noteName(midi) })),
         instrumentLocked: locked,
-        own: contextVM(key, instrument, "user"),
+        own: contextVM(ownKey, own, "user"),
       })),
       settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels], () => ({
         handedness: settings.handedness,
@@ -76,7 +104,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       calibration,
       toast: core.toast(),
       storageNotice: core.notice(),
-      sound: "ready",
+      sound: soundLocked ? "locked" : "ready",
       keyMap: KEY_MAP,
     };
   }
@@ -126,12 +154,20 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       case "toggle-play":
       case "advance":
         if (step) commands.stepForward();
-        else if (t?.playing === true) commands.pause();
-        else commands.play();
+        else if (t?.playing === true) {
+          commands.pause();
+          core.showToast("Paused");
+        } else {
+          commands.play();
+          core.showToast("Playing");
+        }
         return;
       case "back":
         if (step) commands.stepBack();
-        else commands.backToStart();
+        else {
+          commands.backToStart();
+          core.showToast(t?.loop === null || t?.loop === undefined ? "Back to the start" : "Back to the loop's start");
+        }
         return;
       case "faster":
         if (step) commands.stepForward();
@@ -147,6 +183,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
         return;
       case "toggle-stage":
         commands.toggleStage();
+        core.showToast(player.getState().stage ? "Stage on" : "Stage off");
     }
   }
 
@@ -245,7 +282,9 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       return OK;
     },
     dismissToast: () => core.dismissToast(),
-    unlockSound() {},
+    unlockSound() {
+      void core.deps.audio().resume()?.catch(() => undefined);
+    },
     pressKey(press) {
       const binding = bindingFor(press, core.screen());
       if (binding === undefined || lent !== undefined || player.getState().status !== "ready") return false;
@@ -257,7 +296,12 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
   const view = createView(build, commands);
   core.onChange(() => view.refresh());
   explorer.onStale(() => view.refresh());
-  player.onStale(() => view.refresh());
+  player.onStale(() => {
+    watchSound();
+    view.refresh();
+  });
+  deps.practice.subscribe(watchSound);
+  core.deps.soundWatch?.subscribe(watchSound);
 
   return {
     ...view,
@@ -267,6 +311,9 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       core.setUpright(layout === "hand");
       view.refresh();
     },
-    dispose: endCalibration,
+    dispose() {
+      core.deps.clearTimeout(lockTimer);
+      endCalibration();
+    },
   };
 }
