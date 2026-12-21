@@ -74,7 +74,7 @@ export function innerBox(size: Size, pad: Pad): Box {
 export function neckPadding(orientation: Orientation): Pad {
   return orientation === "horizontal"
     ? { left: 28, right: 28, top: 12, bottom: 28 }
-    : { left: 12, right: 28, top: 28, bottom: 28 };
+    : { left: 28, right: 28, top: 28, bottom: 28 };
 }
 
 /** Maps a unit-box point into a pixel box. */
