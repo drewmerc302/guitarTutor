@@ -70,8 +70,12 @@ import type {
 // Shared
 // ---------------------------------------------------------------------------
 
-/** What a command that can be refused returns. `message` is plain words for the player. */
-export type Outcome = { ok: true } | { ok: false; reason: string; message: string };
+/**
+ * What a command that can be refused returns. `message` is plain words for the
+ * player. `field` names the input that was refused, when it is one the player
+ * typed in, so that the message can stand under it.
+ */
+export type Outcome = { ok: true } | { ok: false; reason: string; message: string; field?: string };
 
 /** The four destinations. */
 export type Screen = "play" | "explore" | "practice" | "library";
@@ -392,6 +396,8 @@ export interface ExerciseChoice {
 export interface PracticeState {
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
+  /** The input that `message` is about (`minutes`, `focus` or `chord`), `null` when it is about no one input. */
+  messageField: string | null;
   /** The one practice tempo, shared by metronome, exercises and strumming, bpm. */
   tempo: number;
   metronome: {

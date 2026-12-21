@@ -230,3 +230,26 @@ describe("practice: links", () => {
     expect(b.strumming.patternId).toBe(a.strumming.patternId);
   });
 });
+
+describe("practice: which field was refused", () => {
+  it("says which input a refused session or chord was about, and shows it in the state until the next change", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.practice;
+    expect(commands.logSession(0, "Scales")).toMatchObject({ ok: false, reason: "no-minutes", field: "minutes" });
+    expect(session.practice.getState()).toMatchObject({ message: "Say how many minutes you practised.", messageField: "minutes" });
+    expect(commands.logSession(10, " ")).toMatchObject({ ok: false, reason: "no-focus", field: "focus" });
+    expect(session.practice.getState().messageField).toBe("focus");
+    expect(commands.setStrumChord("H!")).toMatchObject({ ok: false, reason: "unknown-chord", field: "chord" });
+    expect(session.practice.getState().messageField).toBe("chord");
+    must(commands.setStrumChord("Am7"));
+    expect(session.practice.getState()).toMatchObject({ message: null, messageField: null });
+  });
+
+  it("names no field for a refusal that is not about one input", async () => {
+    const { session } = await sessionRig();
+    const r = session.practice.commands.undoToday();
+    expect(r).toMatchObject({ ok: false, reason: "nothing-today" });
+    expect(r).not.toHaveProperty("field");
+    expect(session.practice.getState().messageField).toBeNull();
+  });
+});
