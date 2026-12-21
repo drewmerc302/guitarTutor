@@ -24,7 +24,8 @@ export function FormGrid(): ReactNode {
             <span className="play-form-bar" aria-hidden="true">
               {cell.bar}
             </span>
-            <span className="play-form-chord" aria-hidden="true">
+            {/* A long name is set smaller, so that it is read whole in its cell. */}
+            <span className="play-form-chord" data-long={cell.chordName.length > 4 ? "" : undefined} aria-hidden="true">
               {cell.chordName}
             </span>
           </button>

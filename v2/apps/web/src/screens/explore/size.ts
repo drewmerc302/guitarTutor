@@ -10,9 +10,6 @@ export interface DrawingSize {
 /** The neck takes this much of the height of the window (04 section 1: aiming at 55%), unless that would break its shape. */
 export const NECK_SHARE = 0.55;
 
-/** What is assumed of the window before it is measured. */
-export const DEFAULT_WINDOW = { width: 1180, height: 820 } as const;
-
 /** Pixels between strings below which a marker and its ring no longer fit. */
 const LEAST_SPACING = 46;
 /** Pixels above and below the strings: numerals, and the neck running on. */

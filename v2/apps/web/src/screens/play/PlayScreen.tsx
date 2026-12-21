@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Heading } from "../../design";
 import { NowNext } from "../../parts";
-import { useCommands, usePlay } from "../../session";
+import { useCommands, usePlay, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
 import { Header } from "./Header";
+import { Inspector } from "./Inspector";
 import { LensRow } from "./LensRow";
 import { useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
@@ -69,6 +70,8 @@ function StageTop(): ReactNode {
 
 function Player({ stage }: { stage: boolean }): ReactNode {
   const [root, fit] = useRestOfWindow<HTMLDivElement>();
+  const layout = useShell((s) => s.layout);
+  const desk = layout === "desk";
   const looped = usePlay((s) => s.transport?.loop != null);
   const playing = usePlay((s) => s.transport?.playing ?? false);
   const loopButton = useRef<HTMLButtonElement>(null);
@@ -114,9 +117,15 @@ function Player({ stage }: { stage: boolean }): ReactNode {
       ) : (
         <>
           <Header onReport={() => setReport(true)} onOptions={() => setOptions(true)} />
-          <RibbonRegion form="full" />
-          <FormGrid />
-          <LensRow />
+          {/* What a tall window has to spare goes here, to the tab first. On a desk the pattern and the import notes stand beside it. */}
+          <div className="play-top">
+            <div className="play-top-main">
+              <RibbonRegion form="full" />
+              <FormGrid />
+              {desk ? null : <LensRow />}
+            </div>
+            {desk ? <Inspector /> : null}
+          </div>
         </>
       )}
       <NeckRegion />

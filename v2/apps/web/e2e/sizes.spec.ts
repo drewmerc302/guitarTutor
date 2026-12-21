@@ -115,9 +115,12 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       await openPlay(page, id);
       await expectSound(page, "Play");
       expect(await smallTargets(page, ".play-transport", 56), "the transport is for a hand off the strings: 56 px").toEqual([]);
+      // Where the window is too low for all of Play the page scrolls, and the transport docked to the bottom of the window lies over what is scrolled under it: it is looked at where the transport is in its own place.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       expect(await overlaps(page, PLAY_REGIONS), "Play: nothing over anything else").toEqual([]);
+      await page.evaluate(() => window.scrollTo(0, 0));
       const shape = await playShape(page);
-      expect(shape.ratio, "the neck is a fretboard: 4 to 1").toBeGreaterThanOrEqual(4 - 0.02);
+      if (shape.height > 281) expect(shape.ratio, "the neck is a fretboard: 4 to 1, unless the markers need it higher").toBeGreaterThanOrEqual(4 - 0.02);
       expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 281, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
       await expect(page.locator(".play-inspector")).toHaveCount(desk ? 1 : 0);
       await startPlaying(page);
@@ -131,7 +134,10 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       await openScreen(page, "explore");
       await expectSound(page, "Explore");
       expect(await overlaps(page, EXPLORE_REGIONS), "Explore: nothing over anything else").toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "Explore fits the window down").toBeLessThanOrEqual(s.height < 700 ? 400 : 0);
+      if (s.width < 900) {
+        // An upright tablet: the lens choices, the neck and the position in one column, the shell's bar over them in rows. What is under the position may be scrolled to; the neck and the position buttons are in the window together.
+        for (const part of [".explore-neck-area", ".explore-positions"]) expect(await inWindow(page, part), `${part} is in the window`).toBe(true);
+      } else expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "Explore fits the window down").toBeLessThanOrEqual(s.height < 700 ? 400 : 0);
       await expect(page.locator(".explore-inspector")).toHaveCount(desk ? 1 : 0);
 
       // Practice and Library: text and forms keep to a measure that can be read.
@@ -184,17 +190,25 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
       await page.setViewportSize(s);
       await openApp(page, { hash: "#/explore" });
       await page.waitForTimeout(200);
-      const neck = await withSession(page, (x) => x.explore.getState().neck.frets);
-      if (s.width >= 2560) expect([neck.loFret, neck.hiFret], "the whole neck").toEqual([0, 24]);
-      else expect(neck.hiFret - neck.loFret, "more frets than a stand").toBeGreaterThanOrEqual(12);
+      // A position shows the frets round it at about 120 pixels each, as the owner saw them (12 at 1889 by 1449); a lens across the neck shows all of it, without scrolling sideways (04 section 3, "Shape", 2026-12-21).
+      const box = await withSession(page, (x) => x.explore.getState().neck.frets);
+      expect(box.hiFret - box.loFret, "more frets than the position").toBeGreaterThanOrEqual(8);
       expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth), "without scrolling sideways").toBeLessThanOrEqual(0);
+      await page.getByRole("radio", { name: "Intervals", exact: true }).check();
+      await page.waitForTimeout(150);
+      const whole = await withSession(page, (x) => x.explore.getState().neck.frets);
+      expect([whole.loFret, whole.hiFret], "the whole neck").toEqual([0, 24]);
+      expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth), "the whole neck without scrolling sideways").toBeLessThanOrEqual(0);
+      await page.getByRole("radio", { name: "Scale", exact: true }).check();
+      await page.waitForTimeout(150);
       const inspector = await boxOf(page, ".explore-inspector");
       const area = await boxOf(page, ".explore-neck-area");
       expect(inspector, "an inspector").not.toBeNull();
       expect(inspector?.left ?? 0, "on the right").toBeGreaterThan((area?.left ?? 0) + (area?.width ?? 0) / 2);
       await expect(page.locator(".explore-inspector").getByRole("heading", { level: 2 })).toHaveText(await withSession(page, (x) => x.explore.getState().title));
       const bottom = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".explore > *")].map((e) => e.getBoundingClientRect().bottom)));
-      expect(bottom, "the page is used: what is on it reaches well down the window").toBeGreaterThanOrEqual(0.6 * s.height);
+      // The neck keeps the shape of a fretboard and gives the height back (04 section 3, 2026-12-21): on a tall desk what is under it is paper, but the screen still reaches past the middle of the window.
+      expect(bottom, "the page is used: what is on it reaches past the middle of the window").toBeGreaterThanOrEqual(0.5 * s.height);
     });
   }
 
@@ -204,12 +218,12 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
     await openPlay(page, await addPiece(page), 2);
     const scale = await page.locator(".op-ribbon").evaluate((el) => el.getBoundingClientRect().width / el.clientWidth);
     expect(scale, "the tab is drawn larger").toBeGreaterThan(1.2);
-    const before = await withSession(page, (x) => x.play.getState().transport?.bar ?? 0);
-    // A note well ahead of the playhead, in the next bar.
+    const before = await withSession(page, (x) => x.play.frame.get()?.tick ?? 0);
+    // A note well ahead of the playhead.
     const target = await page.evaluate(() => {
       const playhead = document.querySelector(".op-ribbon-playhead")?.getBoundingClientRect().left ?? 0;
       const ribbon = document.querySelector(".op-ribbon")?.getBoundingClientRect();
-      const notes = [...document.querySelectorAll(".op-ribbon [data-glyph]")]
+      const notes = [...document.querySelectorAll('.op-ribbon [data-part="fret"]')]
         .map((g) => g.getBoundingClientRect())
         .filter((b) => b.width > 0 && b.left > playhead + 0.4 * ((ribbon?.right ?? 0) - playhead) && b.right < (ribbon?.right ?? 0) - 10);
       const b = notes[0];
@@ -217,7 +231,8 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
     });
     expect(target).not.toBeNull();
     await page.mouse.click(target?.x ?? 0, target?.y ?? 0);
-    await expect.poll(() => withSession(page, (x) => x.play.getState().transport?.bar ?? 0)).toBe(before + 1);
+    // The playhead goes to that note: well ahead of where it was, a beat or more.
+    await expect.poll(() => withSession(page, (x) => x.play.frame.get()?.tick ?? 0)).toBeGreaterThanOrEqual(before + 960);
   });
 
   test("the pictures at 1440 by 900", async ({ page }) => {

@@ -904,7 +904,8 @@ async function shapeOf(page: Page, strings = 6): Promise<{ ratio: number; perFre
     const box = (q: string): DOMRect | undefined => document.querySelector(q)?.getBoundingClientRect();
     const neck = box("svg[data-neck]");
     if (neck === undefined) throw new Error("no neck");
-    const lens = box(".play-lens");
+    // On a desk the lens row stands in the inspector beside the tab: the neck is then right under the two of them.
+    const lens = document.querySelector(".play-inspector") === null ? box(".play-lens") : box(".play-top");
     // The whole length of the drawing along, open column included (04 section 3, "or the edge of the drawing"); the outer strings across: the drawing less the fret numbers (44) and the padding over the strings (20).
     return {
       ratio: neck.width / (neck.height - 64),
@@ -948,7 +949,7 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           expect(s.ratio <= (stage ? 3 : 4) + 0.06 || s.perFret <= (stage ? 1.5 : 2) + 0.03 || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
           // The transport stays at the bottom of the window, and the neck right under the row above it.
           expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
-          if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row").toBeLessThanOrEqual(12);
+          if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row (on a desk, under the tab and the inspector)").toBeLessThanOrEqual(12);
         });
       }
     }
