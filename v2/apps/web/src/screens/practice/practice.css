@@ -61,6 +61,7 @@
   padding: calc(2 * var(--op-space)) calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .op .practice-next-note-label {
@@ -688,6 +689,7 @@
 
 .op .practice-list li {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: calc(1.5 * var(--op-space));
   overflow-wrap: anywhere;
 }

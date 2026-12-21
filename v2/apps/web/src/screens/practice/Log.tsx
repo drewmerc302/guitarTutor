@@ -193,7 +193,10 @@ function Focus({ focus }: { readonly focus: LogState["focus"] }): ReactNode {
       <ul>
         {focus.map((f) => (
           <li key={f.focus}>
-            <span>{`${f.focus}: ${minutesWords(f.minutes)}`}</span>
+            <span>
+              <bdi>{f.focus}</bdi>
+              <span className="practice-focus-rest">{`: ${minutesWords(f.minutes)}`}</span>
+            </span>
             <span className="practice-bar" aria-hidden="true" style={{ width: `${String(Math.max(2, Math.round((100 * f.minutes) / most)))}%` }} />
           </li>
         ))}
@@ -214,7 +217,7 @@ function Best({ best }: { readonly best: PracticeState["best"] }): ReactNode {
         <ul className="practice-best">
           {best.map((b) => (
             <li key={b.id}>
-              <span>{b.title}</span>
+              <bdi>{b.title}</bdi>
               <span className="practice-best-bpm">{`: ${String(b.bestBpm)} bpm`}</span>
               {b.lastPlayed === null ? null : <span>{`, last played ${dateWords(b.lastPlayed)}`}</span>}
             </li>
