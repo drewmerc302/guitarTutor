@@ -98,3 +98,32 @@ const SWEEP_BARS: readonly string[] = [
   "12.2.4 14.3.4 15.1.4 12.4.4",
 ];
 export const SWEEP = { name: "sweep", text: HEAD("Sweep", SIX).replace("\\tempo 100", "\\tempo 240") + SWEEP_BARS.join("\n| ") };
+
+/**
+ * A song as the sizes are judged by: chords on most bars, fast sixteenths,
+ * bends, chord stacks, a long title and two tracks (a lead of 24 bars and a
+ * rhythm part of whole-note chords).
+ */
+const SONG_BEND = "{be bend (0 0 30 4 60 4)}";
+const SONG_BARS = [
+  `7.2{ch "Bm"}.4 9.3.4 7.3.4 9.4${SONG_BEND}.4`,
+  `7.1{ch "Bm"}.16 10.1.16 7.1.16 10.2.16 7.2.16 9.3.16 7.3.16 9.3.16 7.2.16 10.2.16 7.1.16 10.1.16 12.1.16 10.1.16 7.1.16 10.2.16`,
+  `10.2${SONG_BEND}.4{ch "A"} 10.2.8 7.2.8 9.3${SONG_BEND}.4 7.3.8 9.4.8`,
+  `(7.4 7.3 7.2).2{ch "G"} (5.4 5.3 5.2).2`,
+  `14.1${SONG_BEND}.8{ch "Em"} 14.1.8 12.1.8 15.2.8 14.2.16 12.2.16 14.3.16 12.3.16 14.3${SONG_BEND}.4`,
+  `12.1{ch "Bm"}.16 15.1.16 12.1.16 15.2.16 12.2.16 15.2.16 12.2.16 14.3.16 12.3.16 14.3.16 12.3.16 14.4.16 12.4.16 14.4.16 12.5.16 14.5.16`,
+  `(2.6 4.5 4.4 3.3 2.2 2.1).2{ch "F#m7b5"} 7.2.4 9.3.4`,
+  `7.3{ch "Bm"}.4 9.4.4 7.4.4 9.5.4`,
+];
+const SONG_CHORDS = ["Bm", "A", "G", "Em", "Bm", "A", "G", "F#m7b5"];
+const songTrack = (name: string, bars: readonly string[]): string => `\\track "${name}"\n\\staff {tabs}\n\\tuning (${SIX})\n\\ks bminor\n${bars.join("\n| ")}\n`;
+export const SONG = {
+  name: "slow-river",
+  text:
+    `\\title "Slow river at the edge of town, live at the Harbour Hall, second night"\n\\artist "The Long Weekend Band"\n\\tempo 92\n` +
+    songTrack("Lead guitar", [...SONG_BARS, ...SONG_BARS, ...SONG_BARS]) +
+    songTrack(
+      "Rhythm guitar",
+      Array.from({ length: 24 }, (_, i) => `(2.6 4.5 4.4 4.3 3.2 2.1).1{ch "${SONG_CHORDS[i % 8] ?? "Bm"}"}`),
+    ),
+};
