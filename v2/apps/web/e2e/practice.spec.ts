@@ -534,7 +534,7 @@ test.describe("names from a profile file", () => {
       // The Hebrew name does not turn what follows it: its box ends before the words after it begin.
       const item = page.locator('[data-part="focus"] li').first();
       const name = await box(item.locator("bdi"));
-      const rest = await box(item.locator("span").first());
+      const rest = await box(item.locator(".practice-focus-rest"));
       expect(name.x + name.width).toBeLessThanOrEqual(rest.x + 1);
       // The note at the top wraps inside its frame.
       const note = await box(page.locator('[data-part="next-note"]'));
