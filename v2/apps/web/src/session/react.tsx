@@ -1,21 +1,16 @@
 /** The session in React. A component re-renders only when what it reads changes. */
 
-import type { ReactNode } from "react";
+import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type {
   ExploreCommands,
-  ExploreFacade,
   Facade,
   LibraryCommands,
-  LibraryFacade,
   PlayCommands,
-  PlayFacade,
   PlayFrame,
   PracticeBeat,
   PracticeCommands,
-  PracticeFacade,
   ScreenSession,
   ShellCommands,
-  ShellFacade,
 } from "./types";
 
 /** What a facade hook returns without a selector. */
@@ -36,8 +31,6 @@ export interface FacadeHook<State, Commands> {
   <T>(selector: (state: State) => T, isEqual?: Equal<T>): T;
 }
 
-type HookOf<F> = F extends Facade<infer State, infer Commands> ? FacadeHook<State, Commands> : never;
-
 /** The commands of every screen; the same object for the life of the session. */
 export interface AllCommands {
   readonly play: PlayCommands;
@@ -47,31 +40,84 @@ export interface AllCommands {
   readonly shell: ShellCommands;
 }
 
-const missing = (): never => {
-  throw new Error("the React bindings are not built yet");
-};
+const SessionContext = createContext<ScreenSession | null>(null);
 
 /** Gives the session to everything below it. */
-export function SessionProvider(props: { readonly session: ScreenSession; readonly children?: ReactNode }): ReactNode {
-  return missing() ?? props.children;
+export function SessionProvider({ session, children }: { readonly session: ScreenSession; readonly children?: ReactNode }): ReactNode {
+  return <SessionContext value={session}>{children}</SessionContext>;
+}
+
+function useSession(): ScreenSession {
+  const session = useContext(SessionContext);
+  if (session === null) throw new Error("The session hooks work only inside a SessionProvider.");
+  return session;
+}
+
+/** A slice of a store, by the rules of `useRuntimeSelector`: the previous slice is returned while the new one equals it. */
+function useSlice<S, T>(subscribe: (listener: () => void) => () => void, get: () => S, selector: (state: S) => T, isEqual: Equal<T>): T {
+  const last = useRef<{ state: S; selector: (state: S) => T; value: T } | undefined>(undefined);
+  const select = (): T => {
+    const state = get();
+    const prev = last.current;
+    if (prev !== undefined && prev.state === state && prev.selector === selector) return prev.value;
+    const next = selector(state);
+    const value = prev !== undefined && isEqual(prev.value, next) ? prev.value : next;
+    last.current = { state, selector, value };
+    return value;
+  };
+  return useSyncExternalStore(subscribe, select, select);
+}
+
+const all = (state: unknown): unknown => state;
+
+function facadeHook<State, Commands>(pick: (session: ScreenSession) => Facade<State, Commands>): FacadeHook<State, Commands> {
+  function useFacade(selector?: (state: State) => unknown, isEqual: Equal<unknown> = Object.is): unknown {
+    const facade = pick(useSession());
+    const slice = useSlice(facade.subscribe, facade.getState, selector ?? all, isEqual);
+    return selector === undefined ? { state: slice, commands: facade.commands } : slice;
+  }
+  return useFacade as FacadeHook<State, Commands>;
 }
 
 /** Play: transport, now playing, form grid, tracks, neck settings. */
-export const usePlay = missing as HookOf<PlayFacade>;
+export const usePlay = facadeHook((s) => s.play);
 /** Explore: lens, overlay, position, detail, voicings, designer. */
-export const useExplore = missing as HookOf<ExploreFacade>;
+export const useExplore = facadeHook((s) => s.explore);
 /** Practice: metronome, exercise, strumming, log. */
-export const usePractice = missing as HookOf<PracticeFacade>;
+export const usePractice = facadeHook((s) => s.practice);
 /** Library: rows, import, progression builder. */
-export const useLibrary = missing as HookOf<LibraryFacade>;
+export const useLibrary = facadeHook((s) => s.library);
 /** Shell: context bar, settings, messages, layout class. */
-export const useShell = missing as HookOf<ShellFacade>;
+export const useShell = facadeHook((s) => s.shell);
 
 /** A slice of the moving picture of Play: read it in the one component that draws it, never in a whole screen. */
-export const usePlayFrame = missing as <T>(selector: (frame: PlayFrame | null) => T, isEqual?: Equal<T>) => T;
+export function usePlayFrame<T>(selector: (frame: PlayFrame | null) => T, isEqual: Equal<T> = Object.is): T {
+  const { frame } = useSession().play;
+  return useSlice(frame.subscribe, frame.get, selector, isEqual);
+}
+
 /** A slice of what moves with the clicks of Practice. */
-export const usePracticeBeat = missing as <T>(selector: (beat: PracticeBeat) => T, isEqual?: Equal<T>) => T;
+export function usePracticeBeat<T>(selector: (beat: PracticeBeat) => T, isEqual: Equal<T> = Object.is): T {
+  const { beat } = useSession().practice;
+  return useSlice(beat.subscribe, beat.get, selector, isEqual);
+}
+
 /** True for a moment at each calibration click. */
-export const useCalibrationFlash = missing as () => boolean;
+export function useCalibrationFlash(): boolean {
+  const { flash } = useSession().shell;
+  return useSyncExternalStore(flash.subscribe, flash.get, flash.get);
+}
+
+const commandsOf = new WeakMap<ScreenSession, AllCommands>();
+
 /** Every command, for a component that only acts: it is never rendered again for a change of state. */
-export const useCommands = missing as () => AllCommands;
+export function useCommands(): AllCommands {
+  const session = useSession();
+  let commands = commandsOf.get(session);
+  if (commands === undefined) {
+    const { play, explore, practice, library, shell } = session;
+    commands = { play: play.commands, explore: explore.commands, practice: practice.commands, library: library.commands, shell: shell.commands };
+    commandsOf.set(session, commands);
+  }
+  return commands;
+}

@@ -89,6 +89,7 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
           const keptFile = file ?? ((await memory.loadFile(id)) as typeof file);
           const keptPiece = piece ?? ((await memory.loadPiece(id)) as typeof piece);
           await s.putItem(item, keptFile, keptPiece);
+          await memory.deleteItem(id);
         },
         () => memory.putItem(item, file, piece),
       ),
