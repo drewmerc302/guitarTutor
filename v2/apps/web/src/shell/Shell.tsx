@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "../design";
 import { Sheet, Toast } from "../parts";
-import { usePlay, useShell, type Screen } from "../session";
+import { focusOf, usePlay, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
 import { ContextBar, type Which } from "./ContextBar";
 import { KeyList } from "./KeyList";
 import { KeyPicker, LabelPicker, TuningPicker } from "./Pickers";
 import { Settings } from "./Settings";
-import { behindSheet, focusOf, wantsKeyList } from "./keys";
+import { behindSheet, wantsKeyList } from "./keys";
 import { PLACES, pageTitle, placeName, tuningWords } from "./words";
 import "./shell.css";
 

@@ -26,16 +26,6 @@ export function keyGroups(map: readonly KeyBinding[]): KeyGroup[] {
   return [...groups.values()];
 }
 
-const TEXT_FOCUS = 'input, select, textarea, [contenteditable=""], [contenteditable="true"], [role="slider"], [role="listbox"], [role="textbox"], [role="combobox"]';
-const CONTROL_FOCUS = 'button, a[href], summary, [role="button"]';
-
-/** What the focus is on, as the session's key dispatcher sorts it: a field takes every key, a button or link keeps Space and Enter. */
-export function focusOf(target: EventTarget | null): KeyPress["focus"] {
-  if (!(target instanceof Element)) return "none";
-  if (target.closest(TEXT_FOCUS) !== null) return "text";
-  return target.closest(CONTROL_FOCUS) === null ? "none" : "control";
-}
-
 /** True when a press asks for the key list: "?", with nothing held that belongs to the browser, and not while typing. */
 export const wantsKeyList = ({ key, modified, focus, repeat }: Pick<KeyPress, "key" | "modified" | "focus" | "repeat">): boolean =>
   key === "?" && !modified && !repeat && focus !== "text";
