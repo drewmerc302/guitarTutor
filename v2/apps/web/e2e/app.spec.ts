@@ -8,16 +8,16 @@ test.describe("app shell", () => {
     });
     page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
 
-    await page.goto("/");
+    await page.goto("/#/harness");
     await expect(page.getByRole("heading", { level: 1, name: /harness/i })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Import harness" })).toBeVisible();
     expect(problems).toEqual([]);
   });
 
   test("nav links to the harness and the reference gallery", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const nav = page.getByRole("navigation");
-    await expect(nav.getByRole("link", { name: /harness/i })).toHaveAttribute("href", "#/");
+    await expect(nav.getByRole("link", { name: /harness/i })).toHaveAttribute("href", "#/harness");
     await expect(nav.getByRole("link", { name: /reference/i })).toHaveAttribute(
       "href",
       "#/reference",
@@ -25,7 +25,7 @@ test.describe("app shell", () => {
   });
 
   test("navigates to the reference gallery and back", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     await page.getByRole("navigation").getByRole("link", { name: /reference/i }).click();
     await expect(page).toHaveURL(/#\/reference$/);
     await expect(

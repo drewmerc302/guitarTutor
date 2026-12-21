@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryStorage } from "../../src/session/storage/memory";
-import type { AppStorage } from "../../src/session/storage/types";
+import { createFallbackStorage } from "../../src/session/storage/fallback";
+import type { AppStorage, StoredItem, StoredPiece } from "../../src/session/storage/types";
 import { BLUES, importFixture, must, pendingRig, sessionRig } from "./rig";
 
 /** Memory storage whose profile writes are counted and can be made to fail. */
@@ -118,5 +119,18 @@ describe("without storage", () => {
     expect(r.session.shell.getState().storageNotice).toMatch(/room/);
     must(await r.session.library.commands.openItem(id));
     expect(r.session.play.getState().status).toBe("ready");
+  });
+
+  it("moves what it kept for the visit into the storage once there is room, and reads it from there", async () => {
+    const real = watched();
+    const storage = createFallbackStorage({ open: () => Promise.resolve(real), setTimeout: () => 0, clearTimeout: () => undefined, onNotice: () => undefined });
+    const piece = (trackId: string) => ({ version: 1, trackId, piece: {} }) as unknown as StoredPiece;
+    const item = { kind: "exercise", id: "x" } as unknown as StoredItem;
+    real.full = true;
+    await storage.putItem(item, new Uint8Array([1, 2]), piece("old"));
+    real.full = false;
+    await storage.putItem(item, undefined, piece("new"));
+    expect(await real.loadFile("x")).toEqual(new Uint8Array([1, 2]));
+    expect(await storage.loadPiece("x")).toMatchObject({ trackId: "new" });
   });
 });

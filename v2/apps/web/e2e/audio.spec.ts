@@ -36,7 +36,7 @@ test.describe("audio sink", () => {
   test.describe.configure({ timeout: 180_000 });
 
   test.beforeEach(async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
   });
 
   test.afterAll(() => {

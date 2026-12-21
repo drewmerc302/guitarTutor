@@ -19,6 +19,8 @@ function NotFoundView({ path }: { readonly path: string }) {
 
 function View({ route }: { readonly route: Route }) {
   switch (route.kind) {
+    case "screen":
+      return null;
     case "harness":
       return <Harness />;
     case "reference":

@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from "react";
+import type { Screen } from "../session";
 
 /** How the harness draws the neck; `wireframe` is the reference renderer. */
 export type NeckStyle = "wireframe" | "overprint";
 
 export type Route =
+  | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined }
   | { readonly kind: "harness"; readonly neck: NeckStyle }
   | { readonly kind: "reference"; readonly name: string | undefined }
   | { readonly kind: "not-found"; readonly path: string };
@@ -33,6 +35,9 @@ export function parseRoute(hash: string): Route {
   }
   return { kind: "not-found", path: hash };
 }
+
+/** The address of a screen, or of a shared state of it. */
+export const screenHash = (screen: Screen, link?: string): string => `#/${screen}${link === undefined ? "" : ""}`;
 
 /** The address of the harness with a neck style. */
 export const harnessHash = (neck: NeckStyle): string => (neck === "overprint" ? "#/?neck=overprint" : "#/");

@@ -71,7 +71,7 @@ const outcome = (page: Page): Locator => page.locator(OUTCOME).first();
 
 /** Opens the page and waits for the harness. */
 async function open(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("/#/harness");
   await expect(page.getByRole("heading", { level: 2, name: "Import harness" })).toBeVisible();
 }
 
