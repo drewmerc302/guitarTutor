@@ -517,7 +517,7 @@ Key rules: fret wire positions use the rule of 18 when 12 or more frets are visi
 | Id | Case |
 |---|---|
 | VM-1 | uniform spacing for a 6-fret viewport; proportional for a 15-fret viewport starting at the nut, with fret 12's wire at half the scale length |
-| VM-2 | left-handed mirrors x; vertical swaps axes; both compose |
+| VM-2 | horizontal: string 1 on top, left-handed mirrors x; vertical: nut on top, string 6 on the left, left-handed puts it on the right |
 | VM-3 | a full bend on string 3 in `across` mode displaces the marker by 1.0 string spacing toward string 4 |
 | VM-4 | the same bend in `along` mode displaces it by two fret spaces toward the bridge |
 | VM-5 | `a11yLabel` reads "E, string 3, fret 9, fourth of B minor, ring finger" and contains no decimal numbers |
