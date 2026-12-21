@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropIndex, keyMove, movedWords, type Cell } from "../../src/screens/library/reorder";
+import { dropIndex, edgeWords, keyMove, movedWords, type Cell } from "../../src/screens/library/reorder";
 
 describe("keyMove", () => {
   it("moves one place with the arrow keys", () => {
@@ -62,5 +62,12 @@ describe("movedWords", () => {
   it("says the new place", () => {
     expect(movedWords("Am7", 1, 4)).toBe("Am7 is now chord 2 of 4.");
     expect(movedWords("C", 0, 32)).toBe("C is now chord 1 of 32.");
+  });
+});
+
+describe("edgeWords", () => {
+  it("says that a chord cannot go further, instead of staying silent", () => {
+    expect(edgeWords("Am7", "first")).toBe("Am7 is already the first chord.");
+    expect(edgeWords("C", "last")).toBe("C is already the last chord.");
   });
 });

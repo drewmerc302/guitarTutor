@@ -61,3 +61,8 @@ export function dropIndex(point: { x: number; y: number }, cells: readonly Cell[
 export function movedWords(name: string, to: number, count: number): string {
   return `${name} is now chord ${String(to + 1)} of ${String(count)}.`;
 }
+
+/** What is said when a chord cannot move further. */
+export function edgeWords(_name: string, _side: "first" | "last"): string {
+  throw new Error("not built yet");
+}
