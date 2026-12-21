@@ -29,8 +29,8 @@ export const SUPPRESS_MIN_BEND = 1;
 /** Strings 1 to this one deflect toward the higher-numbered (lower-pitched) neighbour; the rest toward the lower-numbered one. */
 export const LAST_STRING_BENDING_DOWN = 3;
 
-/** Frets of margin the follow camera keeps on each side of the hand position. */
-export const CAMERA_MARGIN = 1;
+/** Frets the follow camera shows (04 section 3: 9 to 15 on a stand). At 10 it moves far less often than at 8 on real solos. */
+export const CAMERA_FRETS = 10;
 
 /** Tempo assumed when a tempo map has no points. */
 export const DEFAULT_BPM = 120;

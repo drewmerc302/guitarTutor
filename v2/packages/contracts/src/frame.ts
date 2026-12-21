@@ -266,8 +266,8 @@ export type ResolvedLensTrack = ContextMarker[][];
 export type CameraPolicy = "follow" | "full";
 
 /**
- * A camera viewport with the tick it was set at, so `viewportFor` can rate
- * limit changes (at most once per two bars, never during a sustained bend).
+ * A camera viewport with the tick it takes effect at. The follow camera is
+ * planned from the notes ahead (`viewportFor`), so this is a tick of the plan.
  * @public
  */
 export interface Viewport extends FretWindow {

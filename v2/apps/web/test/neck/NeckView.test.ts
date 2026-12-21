@@ -47,16 +47,16 @@ describe("NeckView", () => {
 
   it("is named after the pattern and the frets in view, whatever is sounding", () => {
     const name = (golden: string): string | undefined => draw(golden).svg.attrs["aria-label"];
-    expect(name("bend-full@3360")).toBe(`${scene("bend-full@3360").title}, frets 5 to 12`);
+    expect(name("bend-full@3360")).toBe(`${scene("bend-full@3360").title}, frets 4 to 13`);
     for (const tick of [1440, 2400]) expect(name(`bend-full@${tick}`)).toBe(name("bend-full@3360"));
-    expect(name("blues-12bar-bm@15840")).toBe(`${scene("blues-12bar-bm@15840").title}, frets 10 to 17`);
-    expect(name("seven-string@2640")).toBe(`${scene("seven-string@2640").title}, open strings and frets 1 to 7`);
-    expect(draw("bend-full@3360", { title: "" }).svg.attrs["aria-label"]).toBe("Frets 5 to 12");
+    expect(name("blues-12bar-bm@15840")).toBe(`${scene("blues-12bar-bm@15840").title}, frets 7 to 16`);
+    expect(name("seven-string@2640")).toBe(`${scene("seven-string@2640").title}, open strings and frets 1 to 9`);
+    expect(draw("bend-full@3360", { title: "" }).svg.attrs["aria-label"]).toBe("Frets 4 to 13");
   });
 
   it("keeps the fret numbers from being read out one by one", () => {
     const numbers = part(draw("bend-full@3360").svg, "fret-number");
-    expect(numbers).toHaveLength(8);
+    expect(numbers).toHaveLength(10);
     for (const n of numbers) expect(n.attrs["aria-hidden"]).toBe("true");
   });
 
