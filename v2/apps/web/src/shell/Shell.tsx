@@ -63,7 +63,8 @@ function useKeyGuard(showKeys: () => void, letters: boolean): void {
 }
 
 /** The navigation, the context bar and the settings round one screen, and the one place messages show. */
-export function Shell({ children }: { readonly children: ReactNode }): ReactNode {
+export function Shell({ children, route }: { readonly children: ReactNode; readonly route?: Screen }): ReactNode {
+  void route;
   const { state, commands } = useShell();
   const song = usePlay((s) => s.nowPlaying?.title ?? null);
   const stage = usePlay((s) => s.stage);

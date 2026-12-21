@@ -562,9 +562,27 @@ test.describe("quiet news", () => {
     await page.evaluate(() => void ((window as unknown as { __says: Element | null }).__says = document.querySelector(".shell-says")));
     await call(page, "patchShell", { storageNotice: "Changes will not be kept.", sound: "locked" });
     expect(await page.evaluate(() => document.querySelector(".shell-says") === (window as unknown as { __says: Element | null }).__says)).toBe(true);
-    await expect(page.getByRole("status").filter({ hasText: "Sound is off until you tap." })).toHaveCount(1);
-    await expect(page.getByRole("status").filter({ hasText: "Changes will not be kept." })).toHaveCount(1);
+    // The visible lines are there at once, as plain text; the region gets them half a second later.
+    await expect(page.getByText("Changes will not be kept.")).toBeVisible();
+    expect(await page.locator(".shell-says").textContent()).toBe("");
+    await expect(page.locator(".shell-says")).toContainText("Sound is off until you tap.", { timeout: 2000 });
+    await expect(page.locator(".shell-says")).toContainText("Changes will not be kept.");
     await expect(page.getByRole("status").filter({ hasText: "Turn sound on" })).toHaveCount(0);
+    // The visible line is read once: it is not itself a live region.
+    expect(await page.locator(".shell-notice").evaluate((el) => el.closest("[role=status]") === null)).toBe(true);
+  });
+
+  test("passing news has a region of its own, so that it does not make the lasting lines read again", async ({ page }) => {
+    await mount(page, { shell: { storageNotice: "Changes will not be kept." } });
+    await expect(page.locator(".shell-says")).toContainText("Changes will not be kept.", { timeout: 2000 });
+    await page.evaluate(() => {
+      const log: string[] = [];
+      new MutationObserver((list) => void list.forEach((m) => log.push(m.target.nodeName))).observe(document.querySelector(".shell-says") as Element, { subtree: true, childList: true, characterData: true });
+      (window as unknown as { __log: string[] }).__log = log;
+    });
+    await call(page, "patchShell", { said: { id: 1, text: "Stage on" } });
+    await expect(page.locator(".shell-news")).toHaveText("Stage on");
+    expect(await page.evaluate(() => (window as unknown as { __log: string[] }).__log.length)).toBe(0);
   });
 
   test("when the sound line goes while its button has the focus, the focus goes to Play's button, else to the screen", async ({ page }) => {
@@ -631,7 +649,20 @@ test.describe("the sound delay, with the keyboard and a screen reader", () => {
     await tap.evaluate((el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
     expect(await taps()).toBe(4);
     await call(page, "patchShell", { calibration: { ...RUNNING, taps: 3, tapsNeeded: 5 } });
-    await expect(sheet.getByRole("status").filter({ hasText: "3 taps, 5 to go" })).toHaveCount(1);
+    // The count is shown, and not announced on every tap over the click: only that it is enough, once.
+    const region = sheet.locator(".shell-sheet-says");
+    await expect(sheet.getByText("3 taps, 5 to go")).toBeVisible();
+    await expect(region).not.toContainText("taps");
+    await call(page, "patchShell", { calibration: { ...RUNNING, taps: 8, tapsNeeded: 0 } });
+    await expect(region).toContainText("enough");
+    await expect(sheet.locator("[role=status]").filter({ hasText: "8 taps" })).toHaveCount(0);
+  });
+
+  test("Settings has one permanent region for what it says, and no other live region of its own", async ({ page }) => {
+    await mount(page, { screen: "library" });
+    const sheet = await settings(page);
+    await expect(sheet.locator(".shell-sheet-says")).toHaveCount(1);
+    await expect(sheet.locator(".shell-settings [role=status], .shell-settings [role=alert]")).toHaveCount(0);
   });
 });
 
@@ -648,6 +679,7 @@ test.describe("replacing your data", () => {
   test("the sentence belongs to both buttons, and the sheet says what happened and puts the focus back on Load a saved copy", async ({ page }, info) => {
     await openApp(page);
     const sheet = await settings(page);
+    await expect(sheet.getByText("The copy holds your settings, practice log, best tempos and saved lenses, not your songs.")).toBeVisible();
     const path = await profile(page, sheet, info);
     await picker(sheet).setInputFiles(path);
     const ask = sheet.getByRole("group", { name: "Replace your data?" });
@@ -656,12 +688,14 @@ test.describe("replacing your data", () => {
     for (const name of ["Replace my data", "Keep my data"]) await expect(ask.getByRole("button", { name })).toHaveAttribute("aria-describedby", sentence ?? "");
     await ask.getByRole("button", { name: "Keep my data" }).click();
     await expect(picker(sheet)).toBeFocused();
-    await expect(sheet.getByRole("status").filter({ hasText: "Kept your data." })).toHaveCount(1);
+    await expect(sheet.locator(".shell-sheet-says").filter({ hasText: "Kept your data." })).toHaveCount(1);
 
     await picker(sheet).setInputFiles(path);
     await ask.getByRole("button", { name: "Replace my data" }).click();
     await expect(picker(sheet)).toBeFocused();
-    await expect(sheet.getByRole("status").filter({ hasText: "Your data was replaced with profile.json." })).toHaveCount(1);
+    await expect(sheet.locator(".shell-sheet-says").filter({ hasText: "Your data was replaced with profile.json." })).toHaveCount(1);
+    // Said once: the sheet says it, and no large message comes up as well.
+    await expect(page.locator(".op-toast p")).toHaveCount(0);
 
     await picker(sheet).setInputFiles({ name: "not-a-profile.json", mimeType: "application/json", buffer: Buffer.from('{"hello": 1}') });
     await ask.getByRole("button", { name: "Replace my data" }).click();
@@ -714,7 +748,7 @@ test.describe("tuning a string", () => {
     const sheet = await settings(page);
     await expect(sheet.getByRole("button", { name: "Plus, raise string 6 by a semitone" })).toBeVisible();
     await sheet.getByRole("button", { name: "Plus, raise string 6 by a semitone" }).click();
-    await expect(sheet.getByRole("status").filter({ hasText: "String 6 is now F" })).toHaveCount(1);
+    await expect(sheet.locator(".shell-sheet-says").filter({ hasText: "String 6 is now F" })).toHaveCount(1);
   });
 });
 
@@ -780,6 +814,38 @@ test.describe("a page that is not there", () => {
     await expect(page.getByRole("link", { name: "Go to the Library" })).toHaveAttribute("href", "#/library");
     await expect(page.getByRole("link", { name: /harness|reference/i })).toHaveCount(0);
     await expect(page).toHaveScreenshot("not-found.png", { ...SNAPSHOT, clip: { x: 0, y: 0, width: 1180, height: 300 } });
+  });
+});
+
+test.describe("focus and names that were off", () => {
+  test("a Try again that fails again keeps the focus on Try again", async ({ page }) => {
+    await mount(page, { screen: "explore" });
+    await call(page, "crashScreen", true);
+    const again = page.getByRole("button", { name: "Try again" });
+    await again.click();
+    await expect(page.getByRole("alert")).toContainText("stopped again");
+    await expect(again).toBeFocused();
+    await again.click();
+    await expect(again).toBeFocused();
+  });
+
+  test("a screen that fails the moment it is reached is named for the address, not for the screen before it", async ({ page }) => {
+    await mount(page, { screen: "play", route: "explore" });
+    await call(page, "crashScreen", true);
+    await expect(page.getByRole("alert")).toContainText("Explore stopped while it was being drawn.");
+    await expect(page.getByRole("alert")).not.toContainText("Play");
+  });
+
+  test("after Page not found a link puts the focus on the new heading, and the first load of a page does not", async ({ page }) => {
+    await page.goto("/#/library");
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.goto("/#/nowhere");
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeFocused();
+    await page.getByRole("link", { name: "Go to the Library" }).click();
+    await expect(page).toHaveURL(/#\/library$/);
+    await expect(page.getByRole("main")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   });
 });
 

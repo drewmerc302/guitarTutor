@@ -103,6 +103,14 @@ describe("shell: context and settings", () => {
     expect(await other.shell.commands.importProfile(textFile("x.json", "not json"))).toMatchObject({ ok: false });
     expect(other.practice.getState().log.todayMinutes).toBe(25);
   });
+
+  it("says a loaded copy once: the sheet says it, so no message is raised", async () => {
+    const { session, saved } = await sessionRig();
+    must(session.shell.commands.exportProfile());
+    session.shell.commands.dismissToast();
+    must(await session.shell.commands.importProfile(textFile("profile.json", saved[0]?.data as string)));
+    expect(session.shell.getState().toast).toBeNull();
+  });
 });
 
 describe("shell: hands-free keys", () => {
