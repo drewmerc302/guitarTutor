@@ -31,7 +31,20 @@ describe("the tempo panel", () => {
   it("shows the tempo as a number of its own and starts the metronome", async () => {
     const out = draw(await shown(), TempoPanel);
     expect(words(part(out, "tempo")[0] as Tag).trim()).toBe("90");
-    expect(buttons(out)).toEqual(expect.arrayContaining(["Slower by 1", "Faster by 1", "Tap tempo", "Start"]));
+    expect(buttons(out)).toEqual(expect.arrayContaining(["\u22121 bpm, slower", "+1 bpm, faster", "Tap tempo", "Start"]));
+  });
+
+  it("names the steps with the words that are on them, the minus sign included", async () => {
+    const out = draw(await shown(), TempoPanel);
+    for (const b of byName(out, "button").filter((b) => /^[\u2212+]1$/.test(words(b)))) expect(b.attrs["aria-label"]?.startsWith(words(b))).toBe(true);
+    expect(byName(out, "button").filter((b) => /^[\u2212+]1$/.test(words(b)))).toHaveLength(2);
+  });
+
+  it("has no notice of its own about sound that is locked: the shell says it", async () => {
+    const session = await shown((s) => ({ metronome: { ...s.metronome, running: true } }));
+    const out = draw(session, TempoPanel);
+    expect(words(out)).not.toContain("No sound yet");
+    expect(all(out, (t) => t.attrs.role === "status")).toHaveLength(0);
   });
 
   it("offers Stop while the metronome runs", async () => {
@@ -67,6 +80,16 @@ describe("the metronome", () => {
       "Beat 3: normal",
       "Beat 3, second click: soft",
     ]);
+  });
+
+  it("is one place to arrive by keyboard, a group that says that pressing a click changes its loudness", async () => {
+    const out = draw((await sessionRig()).session, Metronome);
+    const grid = part(out, "accent-grid")[0] as Tag;
+    expect(grid.attrs.role).toBe("group");
+    expect(grid.attrs["aria-label"]).toBe("Loudness of each click");
+    const hint = all(out, (t) => t.attrs.id === grid.attrs["aria-describedby"])[0] as Tag;
+    expect(words(hint)).toBe("Press a click to make it louder or softer: loud, normal, soft, silent.");
+    expect(byName(grid, "button").map((b) => b.attrs.tabindex)).toEqual(["0", "-1", "-1", "-1"]);
   });
 
   it("gives each click's level to its button, for the drawing and for anyone reading the markup", async () => {
@@ -208,6 +231,42 @@ describe("the log", () => {
     expect(part(out, "heatmap")).toHaveLength(0);
   });
 
+  it("says that the minutes and what was practised are needed, and leaves the saying of what is wrong to the session", async () => {
+    const out = draw((await sessionRig()).session, Log);
+    const form = byName(out, "form")[0] as Tag;
+    expect(form.attrs.noValidate).toBeDefined();
+    const fields = byName(form, "input");
+    expect(fields.map((i) => [i.attrs.required, all(out, (t) => t.name === "label" && t.attrs.for === i.attrs.id).map(words)[0]])).toEqual([
+      ["", "Minutes"],
+      ["", "What you worked on"],
+    ]);
+    expect(words(form)).toContain("Required");
+  });
+
+  it("draws what a profile file may have written (the note, the focus names, the titles) inside bdi, in its own order", async () => {
+    const rtl = "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd";
+    const long = "x".repeat(200);
+    const rig = await sessionRig();
+    const session = (
+      await fakeSession({
+        from: rig.session,
+        state: {
+          practice: {
+            best: [{ id: "h", title: rtl, bestBpm: 100, lastPlayed: null }],
+            log: { ...rig.session.practice.getState().log, todayMinutes: 5, bestStreak: 1, nextNote: long, focus: [{ focus: rtl, minutes: 20 }, { focus: long, minutes: 10 }] },
+          },
+        },
+      })
+    ).session;
+    const screen = draw(session, PracticeScreen);
+    expect(byName(part(screen, "next-note")[0] as Tag, "bdi").map(words)).toEqual([long]);
+    const log = draw(session, Log);
+    expect(byName(part(log, "focus")[0] as Tag, "bdi").map(words)).toEqual([rtl, long]);
+    expect(byName(part(log, "best")[0] as Tag, "bdi").map(words)).toEqual([rtl]);
+    // The words round them still read in order, as the page does.
+    expect(byName(part(log, "focus")[0] as Tag, "li").map(words)).toEqual([`${rtl}: 20 minutes`, `${long}: 10 minutes`]);
+  });
+
   it("shows today, the streak and the best streak, in words", async () => {
     const r = await sessionRig();
     const { commands } = r.session.practice;
@@ -308,6 +367,20 @@ describe("the whole screen", () => {
     const session = await shown(() => ({ message: "Say what you practised." }));
     const alert = all(draw(session, PracticeScreen), (t) => t.attrs.role === "alert");
     expect(alert.map(words)).toEqual(["Say what you practised."]);
+  });
+
+  it("leaves what is about one input to that input, and does not say it twice", async () => {
+    const session = await shown(() => ({ message: "Say what you practised.", messageField: "focus" }));
+    expect(all(draw(session, PracticeScreen), (t) => t.attrs.role === "alert")).toHaveLength(0);
+  });
+
+  it("has one status line that is always there, empty until something is said, and hidden from the eye", async () => {
+    const out = draw((await sessionRig()).session, PracticeScreen);
+    const status = part(out, "status");
+    expect(status).toHaveLength(1);
+    expect(status[0]?.attrs.role).toBe("status");
+    expect(status[0]?.attrs.class).toContain("op-hidden");
+    expect(words(status[0] as Tag)).toBe("");
   });
 
   it("is a heading, then the tools", async () => {

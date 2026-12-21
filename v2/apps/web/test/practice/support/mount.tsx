@@ -47,8 +47,6 @@ export type Scenario =
   | "playing"
   /** Trainer, silent bars and timer all on. */
   | "trainer"
-  /** Sound still locked: started, but no click has come. */
-  | "sound-locked"
   | "exercise"
   /** A pattern the lens cannot make. */
   | "exercise-cannot"
@@ -58,6 +56,8 @@ export type Scenario =
   | "strumming-no-chord"
   /** A busy log, with long titles. */
   | "log"
+  /** Names from a profile file somebody else made: right to left, and 200 characters without a space. */
+  | "log-hostile"
   | "log-empty";
 
 const BEST = [
@@ -65,6 +65,10 @@ const BEST = [
   { id: "b", title: "Blues in B", bestBpm: 96, lastPlayed: "2026-12-19" as const },
   { id: "c", title: "Minor pentatonic, box 1", bestBpm: 140, lastPlayed: null },
 ];
+
+/** Hebrew, which runs right to left, and a name of 200 letters that has nowhere to break. */
+const HOSTILE_RTL = "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd";
+const HOSTILE_LONG = "x".repeat(200);
 
 function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeState>; beat?: PracticeBeat } {
   switch (name) {
@@ -78,8 +82,6 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
         state: { tempo: 90, metronome: { ...s.metronome, running: true, trainer: { step: 5, everyBars: 4, target: 120 }, silentBars: { play: 3, mute: 1 }, timerSeconds: 600 } },
         beat: { metronome: metronomeVM({ bpm: 100, currentBeat: 1, trainer: { target: 120, nextChangeBar: 9 } }), click: 0, bar: 7, elapsedSeconds: 62, strumSlot: null },
       };
-    case "sound-locked":
-      return { state: { metronome: { ...s.metronome, running: true } } };
     case "exercise-cannot":
       return {
         state: {
@@ -114,6 +116,23 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
               { focus: "Improvising over a backing track in the key of E minor, in the second position", minutes: 35 },
             ],
             heatmap: span(TODAY, (ago) => (ago < 5 ? 25 : (ago * 7) % 11 === 0 ? 65 : (ago * 5) % 7 === 0 ? 15 : (ago * 3) % 13 === 0 ? 45 : (ago * 5) % 9 === 0 ? 30 : 0)),
+          },
+        },
+      };
+    case "log-hostile":
+      return {
+        state: {
+          best: [{ id: "h", title: HOSTILE_RTL, bestBpm: 100, lastPlayed: "2026-12-20" as const }],
+          log: {
+            todayMinutes: 25,
+            streak: 5,
+            bestStreak: 12,
+            nextNote: HOSTILE_LONG,
+            focus: [
+              { focus: HOSTILE_RTL, minutes: 20 },
+              { focus: HOSTILE_LONG, minutes: 10 },
+            ],
+            heatmap: span(TODAY, (ago) => (ago < 5 ? 25 : 0)),
           },
         },
       };
