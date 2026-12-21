@@ -1,1 +1,220 @@
-/* Overprint: tokens, type and primitives. Not implemented yet. */
+/*
+ * Overprint: tokens, type and primitives. Everything is scoped under `.op`, so
+ * the unstyled harness and the reference renderers are not touched. The same
+ * values live in tokens.ts for SVG; test/design keeps the two equal.
+ */
+
+@font-face {
+  font-family: "Big Shoulders Display Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/big-shoulders-display/files/big-shoulders-display-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Zilla Slab";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/zilla-slab/files/zilla-slab-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Zilla Slab";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("@fontsource/zilla-slab/files/zilla-slab-latin-600-normal.woff2") format("woff2");
+}
+
+.op {
+  --op-paper: #e5e2da;
+  --op-ink: #121212;
+  --op-cyan: #22a7e0;
+  --op-yellow: #ffd800;
+  --op-magenta: #e0338a;
+  --op-green: #228d00;
+  --op-faded: #565552;
+  --op-quiet: #c7c5be;
+
+  --op-type-13: 13px;
+  --op-type-15: 15px;
+  --op-type-18: 18px;
+  --op-type-24: 24px;
+  --op-type-36: 36px;
+  --op-type-56: 56px;
+  --op-type-96: 96px;
+  --op-font-display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
+  --op-font-text: "Zilla Slab", Georgia, serif;
+
+  --op-space: 4px;
+  --op-target: 44px;
+
+  --op-rule-hair: 1px;
+  --op-rule-fine: 2px;
+  --op-rule-plain: 3px;
+  --op-rule-heavy: 5px;
+  --op-rule-block: 10px;
+
+  color: var(--op-ink);
+  background: var(--op-paper);
+  font-family: var(--op-font-text);
+  font-size: var(--op-type-18);
+  line-height: 1.35;
+}
+
+.op :focus-visible {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: var(--op-rule-plain);
+}
+
+.op .op-heading {
+  margin: 0;
+  font-family: var(--op-font-display);
+  font-weight: 850;
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+.op .op-heading-24 {
+  font-size: var(--op-type-24);
+}
+
+.op .op-heading-36 {
+  font-size: var(--op-type-36);
+}
+
+.op .op-heading-56 {
+  font-size: var(--op-type-56);
+}
+
+.op .op-heading-96 {
+  font-size: var(--op-type-96);
+}
+
+.op .op-heading-ruled {
+  padding-bottom: calc(3 * var(--op-space));
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .op-button {
+  min-width: var(--op-target);
+  min-height: var(--op-target);
+  padding: 0 calc(4 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font: 600 var(--op-type-18) / 1 var(--op-font-text);
+  cursor: pointer;
+}
+
+.op .op-button:hover {
+  background: var(--op-quiet);
+}
+
+.op .op-button-solid,
+.op .op-button-solid:hover,
+.op .op-button:active {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .op-button-large {
+  min-height: calc(14 * var(--op-space));
+  padding: 0 calc(6 * var(--op-space));
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.op .op-button:disabled {
+  border-style: dashed;
+  border-color: var(--op-faded);
+  background: var(--op-paper);
+  color: var(--op-faded);
+  cursor: default;
+}
+
+.op .op-choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.op .op-choice legend,
+.op .op-stepper-label {
+  display: block;
+  padding: 0;
+  margin-bottom: var(--op-space);
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .op-choice-row {
+  display: inline-flex;
+  border: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.op .op-choice-option {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+}
+
+.op .op-choice-option + .op-choice-option {
+  border-left: var(--op-rule-plain) solid var(--op-ink);
+}
+
+/* The real radio input covers its segment: it takes the click, the keys and the focus. */
+.op .op-choice-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.op .op-choice-option span {
+  display: flex;
+  align-items: center;
+  min-width: var(--op-target);
+  min-height: var(--op-target);
+  box-sizing: border-box;
+  justify-content: center;
+  padding: 0 calc(3 * var(--op-space));
+  font-weight: 600;
+}
+
+.op .op-choice-option:hover span {
+  background: var(--op-quiet);
+}
+
+.op .op-choice-option input:checked + span {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .op-choice-option input:focus-visible + span {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-rule-plain));
+}
+
+.op .op-stepper-row {
+  display: inline-flex;
+  align-items: center;
+}
+
+.op .op-stepper-value {
+  min-width: calc(24 * var(--op-space));
+  padding: 0 calc(2 * var(--op-space));
+  text-align: center;
+  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.op .op-stepper .op-button {
+  padding: 0;
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}

@@ -22,10 +22,44 @@ export interface MarkerInk {
   numeral: string | null;
 }
 
+const spot = (fill: InkName, rest: Partial<Omit<MarkerInk, "fill">> = {}): MarkerInk => ({
+  fill,
+  pattern: "solid",
+  outline: "plain",
+  label: "ink",
+  numeral: null,
+  ...rest,
+});
+
+const INKS: Record<MarkerColorKey, MarkerInk> = {
+  "role:root": spot("ink", { label: "paper" }),
+  "role:chordTone": spot("yellow", { outline: "double" }),
+  "role:scaleTone": spot("cyan"),
+  "role:outside": spot("paper", { outline: "dashed" }),
+
+  "finger:0": spot("paper", { outline: "heavy" }),
+  "finger:1": spot("yellow", { numeral: "1" }),
+  "finger:2": spot("cyan", { numeral: "2" }),
+  "finger:3": spot("magenta", { numeral: "3" }),
+  "finger:4": spot("green", { numeral: "4" }),
+
+  "inversion:0": spot("yellow"),
+  "inversion:1": spot("cyan", { pattern: "halftone" }),
+  "inversion:2": spot("green", { pattern: "stripes" }),
+
+  "shape:C": spot("yellow"),
+  "shape:A": spot("cyan", { pattern: "halftone" }),
+  "shape:G": spot("green", { pattern: "stripes" }),
+  "shape:E": spot("paper", { pattern: "grid" }),
+  "shape:D": spot("paper", { pattern: "half" }),
+};
+
 /** The ink for a marker colour key; total over `MarkerColorKey`. */
 export function markerInk(key: MarkerColorKey): MarkerInk {
-  throw new Error(`not implemented: ${key}`);
+  return INKS[key];
 }
+
+const OVERLAY: Record<OverlayMembership, InkName> = { a: "cyan", b: "yellow", both: "green" };
 
 /**
  * The fill for a marker's membership in a two-lens overlay: `a` one spot ink,
@@ -33,5 +67,5 @@ export function markerInk(key: MarkerColorKey): MarkerInk {
  * `MarkerVM` does not carry the membership.
  */
 export function overlayInk(membership: OverlayMembership): InkName {
-  throw new Error(`not implemented: ${membership}`);
+  return OVERLAY[membership];
 }

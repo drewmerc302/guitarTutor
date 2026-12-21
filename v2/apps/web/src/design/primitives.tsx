@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 /** A flat, square button. `solid` is the one main action of a group; `large` is the 56 px stand size. */
 export interface ButtonProps extends Omit<ComponentProps<"button">, "className" | "style"> {
@@ -6,8 +6,9 @@ export interface ButtonProps extends Omit<ComponentProps<"button">, "className" 
   large?: boolean;
 }
 
-export function Button(props: ButtonProps): ReactNode {
-  throw new Error(`not implemented: ${Object.keys(props).join()}`);
+export function Button({ kind = "plain", large = false, type = "button", ...rest }: ButtonProps): ReactNode {
+  const className = ["op-button", kind === "solid" ? "op-button-solid" : "", large ? "op-button-large" : ""].filter(Boolean).join(" ");
+  return <button type={type} className={className} {...rest} />;
 }
 
 export interface ChoiceProps<T extends string | number> {
@@ -18,8 +19,21 @@ export interface ChoiceProps<T extends string | number> {
 }
 
 /** One of a few options, side by side: radio inputs in a fieldset. Two options make a toggle. */
-export function Choice<T extends string | number>(props: ChoiceProps<T>): ReactNode {
-  throw new Error(`not implemented: ${Object.keys(props).join()}`);
+export function Choice<T extends string | number>({ legend, options, value, onChange }: ChoiceProps<T>): ReactNode {
+  const name = useId();
+  return (
+    <fieldset className="op-choice">
+      <legend>{legend}</legend>
+      <div className="op-choice-row">
+        {options.map((o) => (
+          <label key={String(o.value)} className="op-choice-option">
+            <input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} />
+            <span>{o.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
 export interface StepperProps {
@@ -34,8 +48,26 @@ export interface StepperProps {
 }
 
 /** A number changed one step at a time. */
-export function Stepper(props: StepperProps): ReactNode {
-  throw new Error(`not implemented: ${Object.keys(props).join()}`);
+export function Stepper({ label, value, min, max, step = 1, format = String, onChange }: StepperProps): ReactNode {
+  const id = useId();
+  const spoken = label.charAt(0).toLowerCase() + label.slice(1);
+  const to = (v: number): void => onChange(Math.min(max, Math.max(min, v)));
+  return (
+    <div role="group" aria-labelledby={id} className="op-stepper">
+      <span id={id} className="op-stepper-label">
+        {label}
+      </span>
+      <div className="op-stepper-row">
+        <Button aria-label={`Decrease ${spoken}`} disabled={value <= min} onClick={() => to(value - step)}>
+          {"\u2212"}
+        </Button>
+        <output className="op-stepper-value">{format(value)}</output>
+        <Button aria-label={`Increase ${spoken}`} disabled={value >= max} onClick={() => to(value + step)}>
+          +
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 export interface HeadingProps {
@@ -48,6 +80,7 @@ export interface HeadingProps {
 }
 
 /** A headline in wood type. */
-export function Heading(props: HeadingProps): ReactNode {
-  throw new Error(`not implemented: ${Object.keys(props).join()}`);
+export function Heading({ level, size = 36, ruled = false, children }: HeadingProps): ReactNode {
+  const Tag = `h${level}` as const;
+  return <Tag className={`op-heading op-heading-${size}${ruled ? " op-heading-ruled" : ""}`}>{children}</Tag>;
 }
