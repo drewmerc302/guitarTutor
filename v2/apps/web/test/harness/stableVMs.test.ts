@@ -1,6 +1,6 @@
 import { tabRibbonVM } from "@gt/viewmodels";
 import { describe, expect, it } from "vitest";
-import { createStableVMs } from "../../src/harness/stableVMs";
+import { createStableVMs } from "../../src/session/host/stableVMs";
 import { fixture } from "../transport/harness";
 
 const { timeline } = fixture("blues-12bar-bm");

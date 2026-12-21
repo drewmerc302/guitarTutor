@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DETAIL_MAX_CHARS, MAX_FILE_BYTES, NAME_MAX_CHARS, clipText } from "../../src/harness/protocol";
+import { DETAIL_MAX_CHARS, MAX_FILE_BYTES, NAME_MAX_CHARS, clipText } from "../../src/session/host/protocol";
 
 /** U+202E RIGHT-TO-LEFT OVERRIDE, built from its code point so the source holds no bidi character. */
 const RLO = String.fromCharCode(0x202e);

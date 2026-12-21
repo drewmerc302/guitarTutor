@@ -8,8 +8,8 @@
 
 import type { AudioEvent } from "@gt/contracts";
 import type { Runtime, SchedulerSink } from "../transport";
-import { getAudio } from "./audioEngine";
-import type { WorkerLike } from "./importHost";
+import { getAudio } from "../session/host/audioEngine";
+import type { WorkerLike } from "../session/host/importHost";
 
 /** What the harness registers for the hook to use. */
 interface DevState {
