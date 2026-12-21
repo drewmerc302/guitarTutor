@@ -54,6 +54,7 @@ export function OverprintView({ runtime, piece, settings }: ViewProps & { settin
   const instrument = piece.timeline.instrument;
   const neck = stable.neck(instrument, camera.loFret, camera.hiFret, "horizontal", "right");
   const size = useMemo(() => neckSize(neck, available), [neck, available]);
+  const scrolls = available > 0 && size.width > available;
   const markers = markerVMs(frame, neck, settings, { key: piece.key as Key, instrument });
   const strings = stringVMs(frame, neck, settings);
   return (
@@ -63,15 +64,18 @@ export function OverprintView({ runtime, piece, settings }: ViewProps & { settin
           {frame.title}
         </Heading>
       </div>
-      {/* The neck bleeds off both sides of the panel, and scrolls when the whole of it is in view. */}
-      <div ref={room} style={{ overflowX: "auto" }}>
+      {/*
+        The neck bleeds off both sides of the panel, and scrolls when the whole of it is in view. Only then is this a
+        region and a tab stop: the arrow keys scroll it (the harness leaves them alone in a `data-scroller`).
+      */}
+      <div ref={room} style={{ overflowX: "auto" }} {...(scrolls ? { role: "region", "aria-label": "Fretboard, scrollable", tabIndex: 0, "data-scroller": "" } : {})}>
         {available === 0 ? null : (
           <OverprintNeck
             neck={neck}
             markers={markers}
             strings={strings}
             size={size}
-            title="Fretboard"
+            title={frame.title}
             mode="play"
             nowMs={snapshot.playing ? performance.now() : undefined}
             bends={frame.active.map(bendGaugeVM).filter((b) => b !== null)}

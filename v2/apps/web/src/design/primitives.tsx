@@ -47,22 +47,27 @@ export interface StepperProps {
   onChange(value: number): void;
 }
 
-/** A number changed one step at a time. */
+/** A number changed one step at a time. At a limit the button that would pass it stays focusable and does nothing. */
 export function Stepper({ label, value, min, max, step = 1, format = String, onChange }: StepperProps): ReactNode {
   const id = useId();
   const spoken = label.charAt(0).toLowerCase() + label.slice(1);
-  const to = (v: number): void => onChange(Math.min(max, Math.max(min, v)));
+  const button = (off: boolean, to: number): Pick<ButtonProps, "aria-disabled" | "onClick"> => ({
+    "aria-disabled": off ? true : undefined,
+    onClick: () => {
+      if (!off) onChange(Math.min(max, Math.max(min, to)));
+    },
+  });
   return (
     <div role="group" aria-labelledby={id} className="op-stepper">
       <span id={id} className="op-stepper-label">
         {label}
       </span>
       <div className="op-stepper-row">
-        <Button aria-label={`Decrease ${spoken}`} disabled={value <= min} onClick={() => to(value - step)}>
+        <Button aria-label={`Decrease ${spoken}`} {...button(value <= min, value - step)}>
           {"\u2212"}
         </Button>
         <output className="op-stepper-value">{format(value)}</output>
-        <Button aria-label={`Increase ${spoken}`} disabled={value >= max} onClick={() => to(value + step)}>
+        <Button aria-label={`Increase ${spoken}`} {...button(value >= max, value + step)}>
           +
         </Button>
       </div>

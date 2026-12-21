@@ -38,18 +38,19 @@
   --op-faded: #565552;
   --op-quiet: #c7c5be;
 
-  --op-type-13: 13px;
-  --op-type-15: 15px;
-  --op-type-18: 18px;
-  --op-type-24: 24px;
-  --op-type-36: 36px;
-  --op-type-56: 56px;
-  --op-type-96: 96px;
+  /* Type and targets grow with the reader's text size; the pixels are those of a 16 px root. */
+  --op-type-13: 0.8125rem;
+  --op-type-15: 0.9375rem;
+  --op-type-18: 1.125rem;
+  --op-type-24: 1.5rem;
+  --op-type-36: 2.25rem;
+  --op-type-56: 3.5rem;
+  --op-type-96: 6rem;
   --op-font-display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
   --op-font-text: "Zilla Slab", Georgia, serif;
 
   --op-space: 4px;
-  --op-target: 44px;
+  --op-target: 2.75rem;
 
   --op-rule-hair: 1px;
   --op-rule-fine: 2px;
@@ -57,6 +58,7 @@
   --op-rule-heavy: 5px;
   --op-rule-block: 10px;
 
+  color-scheme: light;
   color: var(--op-ink);
   background: var(--op-paper);
   font-family: var(--op-font-text);
@@ -121,12 +123,14 @@
 }
 
 .op .op-button-large {
-  min-height: calc(14 * var(--op-space));
+  min-height: 3.5rem;
   padding: 0 calc(6 * var(--op-space));
   font: 800 var(--op-type-24) / 1 var(--op-font-display);
 }
 
-.op .op-button:disabled {
+/* `aria-disabled` is for a button that must keep the focus, such as a stepper's at its limit. */
+.op .op-button:disabled,
+.op .op-button[aria-disabled="true"] {
   border-style: dashed;
   border-color: var(--op-faded);
   background: var(--op-paper);
@@ -150,19 +154,19 @@
   font-weight: 600;
 }
 
+/* Each option has its own border, laid over its neighbours', so that the lines still meet when the row wraps. */
 .op .op-choice-row {
   display: inline-flex;
-  border: var(--op-rule-plain) solid var(--op-ink);
+  flex-wrap: wrap;
+  padding: 0 0 var(--op-rule-plain) var(--op-rule-plain);
 }
 
 .op .op-choice-option {
   position: relative;
   display: flex;
+  margin: 0 0 calc(-1 * var(--op-rule-plain)) calc(-1 * var(--op-rule-plain));
+  border: var(--op-rule-plain) solid var(--op-ink);
   cursor: pointer;
-}
-
-.op .op-choice-option + .op-choice-option {
-  border-left: var(--op-rule-plain) solid var(--op-ink);
 }
 
 /* The real radio input covers its segment: it takes the click, the keys and the focus. */

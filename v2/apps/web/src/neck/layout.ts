@@ -149,33 +149,50 @@ export function labelPx(radius: number, chars: number): number {
 /** Radius of the duration ring round a sounding marker of radius `r`: it clears the second print. */
 export const durationRadius = (r: number): number => r + 12;
 
-/** Largest and smallest size of a bend's amount, and the paper kept clear round it, in pixels. */
-const AMOUNT_PX = { most: 44, least: 26 };
+/** Largest and smallest size of a bend's amount, in pixels: it moves to where it fits rather than going below the smallest. */
+const AMOUNT_PX = { most: 44, least: 24 };
+/** Room left between the amount and what is beside it on the string, in pixels. */
 const AMOUNT_CLEAR = 7;
 
+/** Where a bend's amount is set, how large, and how much paper is cleared round the letters. */
+export interface AmountPlace {
+  at: Point;
+  px: number;
+  clear: number;
+}
+
 /**
- * Where a bend's amount (`text`) is set, and how large: on the string beside
- * the ghost target, between it and the next marker, where nothing else is ever
- * drawn, so it covers no label and does not move with the bend. On a
- * horizontal neck that is the side the bend comes from; on a vertical one,
- * where the letters are wider than they are high, the far side. Where the
- * frets are too narrow for that it goes in the gap between two rows of discs.
+ * Where a bend's amount (`text`) is set: on the string beside the ghost
+ * target, where nothing else is ever drawn, so it covers no label and does not
+ * move with the bend. On a horizontal neck that is the side the bend comes
+ * from; on a vertical one, where the letters are wider than they are high, the
+ * far side. Where the frets are too narrow for that (the whole neck) it leaves
+ * the string for the gap between two rows of discs: above the target on a
+ * horizontal neck, and on a vertical one beside it, over the next fret wire.
  */
-export function amountPlace(neck: NeckVM, box: Box, ghost: Point, origin: Point, text: string): { at: Point; px: number } {
+export function amountPlace(neck: NeckVM, box: Box, ghost: Point, origin: Point, text: string): AmountPlace {
   const horizontal = neck.orientation === "horizontal";
   const { context, active } = markerRadii(neck, box);
   const fret = narrowestFret(neck) * (horizontal ? box.w : box.h);
+  const spacing = stringSpacing(neck, box);
   const width = CHAR_WIDTH * text.length;
+  const ring = durationRadius(active);
   if (!horizontal) {
-    const room = fret - 2 * context - 2 * AMOUNT_CLEAR;
     const away = ghost.y >= origin.y ? 1 : -1;
-    return { at: { x: ghost.x, y: fmt(ghost.y + (away * fret) / 2) }, px: Math.floor(Math.min(AMOUNT_PX.most, room / CAP_HEIGHT)) };
+    const y = fmt(ghost.y + (away * fret) / 2);
+    const px = Math.floor(Math.min(AMOUNT_PX.most, (fret - 2 * context - 2 * AMOUNT_CLEAR) / CAP_HEIGHT));
+    if (px >= AMOUNT_PX.least) return { at: { x: ghost.x, y }, px, clear: 5 };
+    // Toward the middle of the board, so that it never runs off the side.
+    const inward = ghost.x < box.x + box.w / 2 ? 1 : -1;
+    return { at: { x: fmt(ghost.x + (inward * spacing) / 2), y }, px: AMOUNT_PX.least, clear: 2 };
   }
   const toOrigin = ghost.x >= origin.x ? -1 : 1;
   const nextDoor = Math.abs(ghost.x - origin.x) < 1.5 * fret;
-  const room = fret - context - (nextDoor ? durationRadius(active) : context) - 2 * AMOUNT_CLEAR;
-  const px = Math.floor(Math.min(AMOUNT_PX.most, room / width));
-  if (px >= AMOUNT_PX.least) return { at: { x: fmt(ghost.x + toOrigin * (context + AMOUNT_CLEAR + (width * px) / 2)), y: ghost.y }, px };
-  const spacing = stringSpacing(neck, box);
-  return { at: { x: ghost.x, y: fmt(ghost.y - spacing / 2) }, px: Math.floor((spacing - 2 * context - 8) / CAP_HEIGHT) };
+  const px = Math.floor(Math.min(AMOUNT_PX.most, (fret - context - (nextDoor ? ring : context) - 2 * AMOUNT_CLEAR) / width));
+  if (px >= AMOUNT_PX.least) return { at: { x: fmt(ghost.x + toOrigin * (context + AMOUNT_CLEAR + (width * px) / 2)), y: ghost.y }, px, clear: 5 };
+  // The sounding note crosses this gap on its way: the amount keeps out of its reach.
+  const gapPx = Math.max(AMOUNT_PX.least, Math.floor((spacing - 2 * context - 8) / CAP_HEIGHT));
+  const reach = ring + 2 + (width * gapPx) / 2;
+  const x = toOrigin < 0 ? Math.max(ghost.x, origin.x + reach) : Math.min(ghost.x, origin.x - reach);
+  return { at: { x: fmt(x), y: fmt(ghost.y - spacing / 2) }, px: gapPx, clear: 2 };
 }
