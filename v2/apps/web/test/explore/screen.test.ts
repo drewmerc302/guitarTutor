@@ -209,7 +209,8 @@ describe("Explore, intervals", () => {
     expect(chips.map((c) => text(c).trim())).toEqual(["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]);
     expect(chips.filter((c) => c.attrs["aria-pressed"] === "true").map((c) => text(c).trim())).toEqual(["1", "b3", "5"]);
     const field = one(out, ["input"], "Type the intervals");
-    expect(field.attrs["value"]).toBe("1, b3, 5");
+    // What was typed is kept as it was typed.
+    expect(field.attrs["value"]).toBe("b3, 5, root");
   });
 
   it("says what is wrong with an entry it cannot read", async () => {
@@ -251,8 +252,19 @@ describe("Explore, overlay", () => {
     expect(text(out)).toContain("Am7 chord");
     expect(has(out, ["button"], "Remove overlay")).toBe(true);
     expect(has(out, ["button"], "Change overlay")).toBe(true);
+    // Am7 is inside the pentatonic: only the lens and where they meet have notes in this box, so only those are in the key.
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
-    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual([session.explore.getState().detail.title, "Am7 chord", "Both"]);
+    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual([session.explore.getState().detail.title, "Both"]);
+  });
+
+  it("prints the key of all three inks when each has notes", async () => {
+    const { out, session } = await shown((s) => {
+      must(s.explore.commands.setPositionSystem("whole"));
+      must(s.explore.commands.setOverlay({ type: "chord", root: A, quality: "maj" }));
+    });
+    const state = session.explore.getState();
+    const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
+    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual([state.detail.title, state.overlay?.title, "Both"]);
   });
 
   it("draws every note in the ink of its lens, green where the two meet", async () => {
@@ -283,7 +295,7 @@ describe("Explore, states", () => {
     expect(text(out)).toContain("Whole neck");
     expect(has(out, ["button"], "Next position")).toBe(false);
     expect(options(one(out, ["select"], "Positions")).find((o) => o.selected)?.label).toBe("Whole neck");
-    expect(neckOf(out).attrs["aria-label"]).toContain("frets 0 to 24");
+    expect(neckOf(out).attrs["aria-label"]).toContain("open strings and frets 1 to 24");
   });
 
   it("says in plain words why the last action was refused", async () => {

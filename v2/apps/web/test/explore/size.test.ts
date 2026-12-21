@@ -28,4 +28,14 @@ describe("the size of the neck in Explore", () => {
     expect(drawingSize(whole, 880, 820).width).toBe(neckSize(whole, 880).width);
     expect(drawingSize(whole, 880, 820).width).toBeGreaterThan(880);
   });
+
+  it("lies upright in a narrow window: the strings fit the width, the neck keeps its share of the height", () => {
+    for (const [width, height] of [[342, 844], [390, 844], [600, 900]] as const) {
+      const neck = bareNeck(6, 3, 9, "vertical");
+      const size = drawingSize(neck, width, height);
+      expect(size.width, `${width} wide`).toBeLessThanOrEqual(Math.max(width, 46 * 6 + 64));
+      expect((size.width - 64) / 6).toBeGreaterThanOrEqual(46);
+      expect(size.height, `${height} high`).toBeGreaterThanOrEqual(0.55 * height);
+    }
+  });
 });

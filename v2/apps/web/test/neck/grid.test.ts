@@ -140,7 +140,8 @@ describe("where the keyboard starts", () => {
   it("is the root when there is one in view, else the first note, else the first string at the first fret", () => {
     const s = scene("blues-12bar-bm@15840", { labels: "degree", colorBy: "role" });
     const { rows } = rowsOf(s.neck, s.markers);
-    const context = s.markers.filter((m) => m.kind === "context");
+    // Notes of the pattern just left are dimmed, and are not where to start.
+    const context = s.markers.filter((m) => m.kind === "context" && m.tier !== "dimmed");
     const root = context.find((m) => m.role === "root");
     expect(root, "the frame has a root in view").toBeDefined();
     expect(startCell(rows, s.markers)).toEqual({ string: root?.string, fret: root?.fret });
@@ -276,7 +277,8 @@ describe("NeckView with an overlay", () => {
     const { svg } = draw({ overlay: { membership, names: { a: "B minor pentatonic", b: "Bm7" } } });
     const drawn = all(svg, (t) => t.attrs["data-marker"] !== undefined);
     expect(drawn).toHaveLength(markers.length);
-    for (const g of drawn) {
+    // A dimmed note is the pattern just left: it stays dimmed, whatever lens it was in.
+    for (const g of drawn.filter((d) => d.attrs["data-tier"] !== "dimmed")) {
       const m = membership[g.attrs["data-key"] ?? ""] as OverlayMembership;
       const disc = part(g, "disc")[0] as Tag;
       const root = g.attrs["data-color-key"] === "role:root";

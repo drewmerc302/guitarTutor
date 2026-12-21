@@ -1,4 +1,4 @@
-import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, Point, StringVM } from "@gt/contracts";
+import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, OverlayMembership, Point, StringVM } from "@gt/contracts";
 import { memo, useId, useMemo, useRef, type ReactNode } from "react";
 import { color, contrastRatio, font, rule, type Hex, type InkPattern } from "../design";
 import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
@@ -9,7 +9,8 @@ import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, stringPoint
 import type { NeckGridOptions } from "./grid";
 import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
-import { bendName, neckName } from "./names";
+import { bendName, neckName, overlayWords } from "./names";
+import { NeckGrid } from "./NeckGrid";
 
 /**
  * The neck of direction B, Overprint. Draws the view-models it is given and
@@ -139,6 +140,7 @@ interface GlyphProps {
   shape: MarkerShape;
   role: MarkerRole;
   colorKey: MarkerColorKey;
+  membership: OverlayMembership | null;
   mode: NeckMode;
   label: string | null;
   trill: boolean;
@@ -424,7 +426,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, cut, bends, vibrato, reducedMotion }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -448,6 +450,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
   const place = (m: MarkerVM): Point => px(still ? m.rest : m.at);
   const glyph = (m: MarkerVM, at: Point = place(m)): ReactNode => {
     const sounding = m.kind === "active";
+    const membership = overlay?.membership[m.key] ?? null;
     const technique = !still || !sounding ? null : m.eventId !== undefined && vibrato?.includes(m.eventId) === true ? "vibrato" : m.link === undefined ? null : LINK_TECHNIQUE[m.link.via];
     return (
       <Glyph
@@ -462,7 +465,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
         label={m.label}
         trill={m.badge === "tr"}
         technique={technique}
-        a11yLabel={m.a11yLabel}
+        membership={membership}
+        a11yLabel={membership === null || overlay === undefined ? m.a11yLabel : `${m.a11yLabel}, ${overlayWords(membership, overlay.names)}`}
         string={m.string}
         fret={m.fret}
         x={at.x}
@@ -486,19 +490,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
   const origins = ordered.filter((m) => m.kind === "bend-origin");
   const ghosts = ordered.filter((m) => m.kind === "bend-ghost");
 
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      role="group"
-      aria-label={neckName(title, neck)}
-      data-neck="overprint"
-      data-mode={mode}
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      style={{ display: "block", background: color.paper }}
-    >
-      <Patterns prefix={patterns} />
+  const layers = (
+    <>
       {move === null ? null : (
         <clipPath id={clip}>
           <rect {...move.shown} />
@@ -564,6 +557,32 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
               />
             ) : null,
           )}
+    </>
+  );
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      role="group"
+      aria-label={neckName(title, neck)}
+      data-neck="overprint"
+      data-mode={mode}
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ display: "block", background: color.paper }}
+    >
+      <Patterns prefix={patterns} />
+      {grid === undefined ? (
+        layers
+      ) : (
+        <>
+          <g aria-hidden="true" data-layer="board">
+            {layers}
+          </g>
+          <NeckGrid neck={neck} box={box} size={size} markers={markers} grid={grid} overlay={overlay} />
+        </>
+      )}
     </svg>
   );
 }

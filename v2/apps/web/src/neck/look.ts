@@ -1,5 +1,5 @@
 import type { MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, OverlayMembership } from "@gt/contracts";
-import { color, markerInk, rule, type Hex, type InkPattern } from "../design";
+import { color, markerInk, overlayInk, rule, type Hex, type InkPattern } from "../design";
 
 /** Explore prints the lens in colour; Play prints it in ink only, so colour means "sounding now". */
 export type NeckMode = "explore" | "play";
@@ -73,8 +73,28 @@ function inColour(key: MarkerColorKey): MarkerLook {
   };
 }
 
+/**
+ * A note of two lenses laid over each other: cyan for the first, yellow for
+ * the second, green (what the two inks make) where it is in both. The ring and
+ * the pattern say the same without colour: one ring, two rings, a heavy double
+ * ring over stripes. The root stays solid ink and carries the ink in its ring.
+ */
+export function overlayLook(membership: OverlayMembership, role: MarkerRole): MarkerLook {
+  const ink = color[overlayInk(membership)];
+  const root = role === "root";
+  return {
+    ...PLAIN,
+    ground: root ? color.ink : ink,
+    label: root ? color.paper : color.ink,
+    edge: root ? ink : color.ink,
+    edgeWidth: membership === "both" ? rule.heavy : rule.plain,
+    double: membership !== "a",
+    pattern: membership === "both" && !root ? "stripes" : "solid",
+  };
+}
+
 export function markerLook(marker: LookInput, mode: NeckMode): MarkerLook {
-  const { kind, tier, shape, role, colorKey } = marker;
+  const { kind, tier, shape, role, colorKey, membership } = marker;
   switch (kind) {
     case "active": {
       const look = inColour(colorKey);
@@ -86,7 +106,8 @@ export function markerLook(marker: LookInput, mode: NeckMode): MarkerLook {
       if (tier === "dimmed") {
         return { ...PLAIN, edge: color.faded, label: color.faded, dash: "dotted", double: role === "root", size: "small", edgeWidth: rule.fine };
       }
-      return mode === "explore" ? inColour(colorKey) : { ...PLAIN, ...reversed(role) };
+      if (mode !== "explore") return { ...PLAIN, ...reversed(role) };
+      return membership === undefined || membership === null ? inColour(colorKey) : overlayLook(membership, role);
     case "visiting":
       return { ...PLAIN, dash: "dashed" };
     case "upcoming":
