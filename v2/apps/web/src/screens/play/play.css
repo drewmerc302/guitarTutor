@@ -818,6 +818,8 @@
 
 .op .play[data-upright] .play-window > .play-neck {
   flex: none;
+  /* As long as its 10 frets, whatever the text size: the window share above is for a neck lying down. */
+  min-height: 0;
 }
 
 .op .play[data-upright] .play-window > .play-transport {
@@ -914,4 +916,45 @@
   .op .play[data-landscape] .play-window > .play-transport {
     transition: none;
   }
+}
+
+/* ---- A phone with large text ---- */
+
+/* Under the window there is room down the page: the pattern's name wraps rather than being cut, and its button keeps to the width. */
+.op .play[data-upright] .play-lens-title,
+.op .play[data-landscape] .play-lens-title {
+  flex-wrap: wrap;
+}
+
+.op .play[data-upright] .play-lens-title p,
+.op .play[data-landscape] .play-lens-title p {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+}
+
+.op .play[data-upright] .play-lens-title .op-button,
+.op .play[data-landscape] .play-lens-title .op-button {
+  min-width: min(11rem, 100%);
+}
+
+/* The head under the window: its buttons a row of their own, each no wider than the window. */
+.op .play[data-upright] .play-head-actions,
+.op .play[data-landscape] .play-head-actions {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.op .play[data-upright] .play-head-actions .op-button,
+.op .play[data-landscape] .play-head-actions .op-button {
+  max-width: min(11rem, 100%);
+}
+
+/* The bar's stepper under the window: its buttons go under its figure where the width does not hold all three. */
+.op .play-transport-more .op-stepper-row {
+  flex-wrap: wrap;
+}
+
+.op .play-transport-more .play-bar .op-stepper-value {
+  min-width: 0;
 }
