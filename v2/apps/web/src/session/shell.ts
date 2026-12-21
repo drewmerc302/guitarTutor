@@ -95,6 +95,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
         strings: instrument.tuning.map((midi, i) => ({ string: i + 1, note: noteName(midi) })),
         instrumentLocked: locked,
         own: contextVM(ownKey, own, "user"),
+        ownSame: true,
       })),
       settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels], () => ({
         handedness: settings.handedness,
