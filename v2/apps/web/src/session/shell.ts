@@ -37,7 +37,7 @@ const noteName = (midi: number): string => `${MIDI_NAMES[midi % 12] ?? ""}${Stri
 
 export interface Shell extends ShellFacade {
   refresh(): void;
-  setWindowSize(width: number, height: number): void;
+  setWindowSize(width: number, height: number, textScale?: number): void;
   dispose(): void;
 }
 
@@ -102,6 +102,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
     return {
       screen: core.screen(),
       layout,
+      window: { width: 0, height: 0 },
       context: memo("context", [key, instrument, locked, lensTitle, settings.labels, ownKey, own], () => ({
         vm: named(contextVM(key, instrument, locked ? "track" : "user"), instrument),
         lensTitle,
