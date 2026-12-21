@@ -120,6 +120,10 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   /** A play-through under way since the start of the piece: its slowest speed. `null` when it does not count. */
   let run: { speed: number } | null = null;
   let signature = "";
+  /** Goes up whenever the picture jumps instead of moving on. */
+  let cut = 0;
+  /** Tick of the last published picture. */
+  let shown = 0;
   let applied = core.settings();
 
   const colorByInForce = (): ColorBy => {
@@ -209,11 +213,8 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     const last = bars.length - 1;
     const current = Math.min(last, Math.max(0, s.position.bar));
     const tick = Math.max(0, s.position.tick);
-    const windowOf = (from: number, to: number): { startTick: number; endTick: number } => ({
-      startTick: bars[Math.max(0, from)]?.startTick ?? 0,
-      endTick: bars[Math.min(last, to)]?.endTick ?? timeline.endTick,
-    });
-    const ribbonWindow = windowOf(current - RIBBON_BEFORE, current + RIBBON_AFTER);
+    const startTick = bars[Math.max(0, current - RIBBON_BEFORE)]?.startTick ?? 0;
+    const endTick = bars[Math.min(last, current + RIBBON_AFTER)]?.endTick ?? timeline.endTick;
     const look = { depiction: settings.depiction, labels: settings.labels, colorBy: colorByInForce() };
     const parts = createMemo();
     const frame: PlayFrame = {
@@ -235,11 +236,11 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       },
       title: s.frame.title,
       get ribbon() {
-        return parts("ribbon", [], () => stable.ribbon(timeline, ribbonWindow.startTick, ribbonWindow.endTick, s.transport.loop, tick));
+        return parts("ribbon", [], () => stable.ribbon(timeline, startTick, endTick, s.transport.loop, tick));
       },
       tick,
-      span: ribbonWindow,
-      cut: 0,
+      span: frameMemo("span", [startTick, endTick], () => ({ startTick, endTick })),
+      cut,
       place: s.position.inCountIn ? "count-in" : `bar ${String(current + 1)}, beat ${String(Math.max(1, Math.floor(s.position.beat)))}`,
       nowMs: s.playing ? deps.clock.perfNow() : undefined,
     };
@@ -264,7 +265,10 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
 
   function onPublish(d: Deck): void {
     if (deck !== d) return;
-    const { transport } = d.runtime.getSnapshot();
+    const { transport, position } = d.runtime.getSnapshot();
+    // Time runs back only when a loop returns: every other jump is a seek and has counted already.
+    if (position.tick < shown) cut++;
+    shown = position.tick;
     if (run !== null && !transport.playing) {
       if (transport.tick >= d.piece.timeline.endTick && d.itemId !== null) record(d, d.itemId, run.speed);
       run = null;
@@ -308,6 +312,8 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     const lenses: Lenses = { track: piece.track, resolved: piece.resolved };
     const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, ...fingersOf(piece) };
     deck = d;
+    cut++;
+    shown = runtime.getSnapshot().position.tick;
     status = "ready";
     message = null;
     trackPickerOpen = false;
@@ -337,6 +343,11 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   }
 
   const NOTHING = refuse("nothing-loaded", "Open something from the Library first.");
+
+  function seek(d: Deck, target: Parameters<Runtime["seek"]>[0]): void {
+    cut++;
+    d.runtime.seek(target);
+  }
 
   function show(d: Deck, lenses: Lenses): void {
     d.lenses = lenses;
@@ -406,17 +417,17 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     seekToTick: (tick) =>
       withDeck((d) => {
         run = null;
-        d.runtime.seek({ kind: "tick", tick });
+        seek(d, { kind: "tick", tick });
       }),
     seekBar: (bar) =>
       withDeck((d) => {
         run = null;
-        d.runtime.seek({ kind: "bar", bar: bar - 1 });
+        seek(d, { kind: "bar", bar: bar - 1 });
       }),
     backToStart: () =>
       withDeck((d) => {
         const { loop, playing, speed } = d.runtime.getSnapshot().transport;
-        d.runtime.seek({ kind: "tick", tick: loop?.a ?? 0 });
+        seek(d, { kind: "tick", tick: loop?.a ?? 0 });
         run = playing && loop === undefined ? { speed } : null;
       }),
     setLoop: (a, b) =>
@@ -457,7 +468,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         if (transport.playing) return;
         touch(d);
         const atEnd = transport.tick >= d.piece.timeline.endTick;
-        if (atEnd) d.runtime.seek({ kind: "tick", tick: 0 });
+        if (atEnd) seek(d, { kind: "tick", tick: 0 });
         d.runtime.play();
         const started = d.runtime.getSnapshot().transport.playing;
         run = started && transport.loop === undefined && (atEnd || transport.tick <= 0) ? { speed: transport.speed } : null;
