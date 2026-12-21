@@ -411,6 +411,22 @@ describe("chord-unparsed", () => {
     expect(beats[1]?.chord).toBeDefined();
     expect(trackNotes(firstTrack(score))).toHaveLength(4);
   });
+
+  it("spaces around a chord name are ignored; a space inside it is not", () => {
+    const { score, report } = expectOk(
+      importScore(
+        bytesOf('\\tuning (E4 B3 G3 D3 A2 E2)\n:4 3.3{ch "C "} 5.3{ch "  D/F#"} 7.3{ch "G (F#)"} 7.3 |'),
+        { filename: "a.atex" },
+      ),
+    );
+    const beats = firstTrack(score).bars[0]?.voices[0] ?? [];
+    expect(beats[0]?.chord).toEqual({ root: { letter: "C", accidental: 0 }, quality: "maj" });
+    expect(beats[0]?.text).toBeUndefined();
+    expect(beats[1]?.chord).toMatchObject({ root: { letter: "D" }, bass: { letter: "F", accidental: 1 } });
+    expect(beats[2]?.chord).toBeUndefined();
+    expect(beats[2]?.text).toBe("G (F#)");
+    expect(report.issues.filter((i) => i.code === "chord-unparsed")).toHaveLength(1);
+  });
 });
 
 /**
