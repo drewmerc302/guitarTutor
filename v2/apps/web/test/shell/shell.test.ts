@@ -14,12 +14,14 @@ interface Setup {
   layout?: LayoutClass;
   shell?: Partial<ShellState>;
   context?: Partial<ShellState["context"]>;
+  stage?: boolean;
 }
 
-async function draw({ screen = "library", layout = "stand", shell = {}, context = {} }: Setup = {}): Promise<{ page: Tag; fake: FakeSession }> {
+async function draw({ screen = "library", layout = "stand", shell = {}, context = {}, stage = false }: Setup = {}): Promise<{ page: Tag; fake: FakeSession }> {
   const fake = await fakeSession();
   const base = fake.session.shell.getState();
   fake.set("shell", { screen, layout, ...shell, context: { ...base.context, ...context } });
+  fake.set("play", { stage });
   const child: ReactElement = createElement("h1", null, "The screen");
   const markup = renderToStaticMarkup(createElement(SessionProvider, { session: fake.session }, createElement(Shell, null, child)));
   return { page: parse(markup), fake };
@@ -66,6 +68,31 @@ describe("the frame", () => {
     const { page } = await draw({ shell: { storageNotice: "Changes will not be kept." } });
     expect(words(page)).toContain("Changes will not be kept.");
     expect(all(page, (t) => t.attrs.role === "alert")).toHaveLength(0);
+  });
+});
+
+describe("Stage", () => {
+  it("draws no navigation, context bar or Settings on Play, and leaves the heading, the main landmark and the toast", async () => {
+    for (const layout of ["stand", "hand"] as const) {
+      const { page } = await draw({ screen: "play", layout, stage: true, shell: { toast: { id: 1, text: "Stage on" } } });
+      expect(named(page, "nav")).toHaveLength(0);
+      expect(named(page, "header")).toHaveLength(0);
+      expect(named(page, "button").map(words)).not.toContain("Settings");
+      expect(all(page, (t) => t.attrs.class?.split(" ").includes("shell-bottom") === true)).toHaveLength(0);
+      expect(named(page, "main")).toHaveLength(1);
+      expect(named(named(page, "main")[0] as Tag, "h1").map(words)).toEqual(["The screen"]);
+      expect(all(page, (t) => t.attrs.class?.split(" ").includes("op-toast") === true)).toHaveLength(1);
+    }
+  });
+
+  it("may still show the sound line", async () => {
+    const { page } = await draw({ screen: "play", stage: true, shell: { sound: "locked" } });
+    expect(words(page)).toContain("Sound is off until you tap.");
+  });
+
+  it("hides nothing on another screen, or without Stage", async () => {
+    expect(named((await draw({ screen: "explore", stage: true })).page, "nav")).toHaveLength(1);
+    expect(named((await draw({ screen: "play", stage: false })).page, "nav")).toHaveLength(1);
   });
 });
 
@@ -117,6 +144,7 @@ describe("the context bar", () => {
         instrumentLocked: true,
         vm: { ...base.vm, tuningLabel: "Drop D", capo: 2, instrumentSource: "track" },
         own: { ...base.vm, tuningLabel: "Standard (EADGBE)", capo: 0 },
+        ownSame: false,
       },
     });
     const told = all(page, (t) => t.attrs["aria-label"]?.startsWith("Tuning") === true);
