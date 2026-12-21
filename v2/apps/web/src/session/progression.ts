@@ -5,7 +5,7 @@ import { PROGRESSION_PRESETS, SCALES, harmonise, resolvePreset, scalesForChord }
 import { chordDiagramVM, progressionVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import { DEFAULT_TEMPO } from "./defaults";
-import { PRESETS, progressionPiece, voiceChords, type VoicedChord } from "./make";
+import { PRESETS, progressionPiece, progressionRecipe, voiceChords, type VoicedChord } from "./make";
 import { chordOf, chordText, noteText } from "./music";
 import type { Loaded } from "./play";
 import { createMemo } from "./store";
@@ -79,18 +79,8 @@ export function createProgression(
   };
 
   function recipe(): ProgressionRecipe {
-    const { tuning, capo } = core.instrument();
-    const picks = voiced();
-    return {
-      kind: "progression",
-      key: core.key(),
-      // The voicing on screen is the one that is kept, fixed by the player or not.
-      chords: slots.map((s, i) => ({ name: chordText(s.chord), bars: s.bars, voicing: Math.max(0, picks[i]?.pick ?? 0) })),
-      patternId,
-      bpm: tempo,
-      tuning,
-      capo,
-    };
+    // The voicing on screen is the one that is kept, fixed by the player or not.
+    return progressionRecipe(core.key(), slots, voiced(), { patternId, bpm: tempo }, core.instrument());
   }
 
   const commands: ProgressionBuilder["commands"] = {

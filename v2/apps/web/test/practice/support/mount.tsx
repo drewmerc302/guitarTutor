@@ -80,7 +80,24 @@ const BEST = [
 const HOSTILE_RTL = "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd";
 const HOSTILE_LONG = "x".repeat(200);
 
+/** The progressions that are strummed, in what key, and the chord and slot that sound (the chord `null` for quiet). */
+const PROGRESSIONS: Partial<Record<Scenario, { tonic: "A" | "E" | "G"; mode: "ionian" | "aeolian"; preset: string; chord: number | null; slot: number | null }>> = {
+  "strumming-rock": { tonic: "G", mode: "ionian", preset: "three-chord", chord: 1, slot: 2 },
+  "strumming-blues": { tonic: "A", mode: "ionian", preset: "twelve-bar-blues", chord: 4, slot: 2 },
+  "strumming-blues-quiet": { tonic: "A", mode: "ionian", preset: "twelve-bar-blues", chord: null, slot: null },
+  "strumming-minor-blues": { tonic: "E", mode: "aeolian", preset: "minor-blues", chord: 8, slot: 3 },
+  "strumming-andalusian": { tonic: "A", mode: "aeolian", preset: "andalusian", chord: 2, slot: 1 },
+};
+
 function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeState>; beat?: PracticeBeat } {
+  const progression = PROGRESSIONS[name];
+  if (progression !== undefined) {
+    const sounding = progression.chord !== null;
+    return {
+      state: { strumming: { ...s.strumming, sounding } },
+      beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: progression.slot, strumChord: progression.chord },
+    };
+  }
   switch (name) {
     case "playing":
       return {
@@ -155,7 +172,15 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
 
 /** Shows Practice on a fake session in `name`'s state. */
 export async function mountScenario(name: Scenario): Promise<void> {
-  const base = await fakeSession({ from: appSession() });
+  const live = appSession();
+  const progression = PROGRESSIONS[name];
+  if (progression === undefined) live.practice.commands.setStrumWhat("chord");
+  else {
+    live.shell.commands.setKey({ letter: progression.tonic, accidental: 0 }, progression.mode);
+    live.practice.commands.setStrumWhat("progression");
+    live.practice.commands.setStrumProgression(progression.preset);
+  }
+  const base = await fakeSession({ from: live });
   const { state, beat } = stateOf(name, base.session.practice.getState());
   base.set("practice", state);
   const session: ScreenSession = beat === undefined ? base.session : { ...base.session, practice: { ...base.session.practice, beat: still(beat) } };
