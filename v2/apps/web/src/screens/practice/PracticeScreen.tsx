@@ -11,19 +11,20 @@ import "./practice.css";
 
 export type Tool = "metronome" | "exercises" | "strumming" | "log";
 
+/** What there is to practise comes first, the click that helps with all of it after, and the record last. */
 const TOOLS: readonly { id: Tool; label: string }[] = [
-  { id: "metronome", label: "Metronome" },
   { id: "exercises", label: "Exercises" },
   { id: "strumming", label: "Strumming" },
+  { id: "metronome", label: "Metronome" },
   { id: "log", label: "Log" },
 ];
 
 /**
  * Practice: four tools, one at a time, and the tempo and Start beside them
- * whichever is open. Nothing here reads what moves with the clicks except the
+ * whichever is open. It opens on Exercises, or on the tool it is asked for. Nothing here reads what moves with the clicks except the
  * few small parts that draw it.
  */
-export function PracticeScreen({ opens = "metronome" }: { readonly opens?: Tool }): ReactNode {
+export function PracticeScreen({ opens = "exercises" }: { readonly opens?: Tool }): ReactNode {
   const message = usePractice((s) => s.message);
   const messageField = usePractice((s) => s.messageField);
   const note = usePractice((s) => s.log.nextNote);
@@ -43,7 +44,7 @@ export function PracticeScreen({ opens = "metronome" }: { readonly opens?: Tool 
               </p>
             )}
           </div>
-          <TempoPanel />
+          <TempoPanel tool={tool} />
           <div className="practice-tools">
             <StatusLine />
             {message === null || messageField !== null ? null : (

@@ -15,7 +15,8 @@ import { fakeSession } from "../session/fake";
 import { must, sessionRig, DAY_MS } from "../session/rig";
 import { TODAY, span } from "./support/days";
 
-const draw = (session: ScreenSession, node: ComponentType): Tag => parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(node))));
+const draw = <P extends object = object>(session: ScreenSession, node: ComponentType<P>, props?: P): Tag =>
+  parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(node, props))));
 const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
 const byName = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.name === name);
 const buttons = (tag: Tag): string[] => byName(tag, "button").map((b) => b.attrs["aria-label"] ?? words(b));
@@ -29,33 +30,33 @@ async function shown(patch: (state: PracticeState) => Partial<PracticeState> = (
 
 describe("the tempo panel", () => {
   it("shows the tempo as a number of its own and starts the metronome", async () => {
-    const out = draw(await shown(), TempoPanel);
+    const out = draw(await shown(), TempoPanel, { tool: "metronome" });
     expect(words(part(out, "tempo")[0] as Tag).trim()).toBe("90");
     expect(buttons(out)).toEqual(expect.arrayContaining(["\u22121 bpm, slower", "+1 bpm, faster", "Tap tempo", "Start"]));
   });
 
   it("names the steps with the words that are on them, the minus sign included", async () => {
-    const out = draw(await shown(), TempoPanel);
+    const out = draw(await shown(), TempoPanel, { tool: "metronome" });
     for (const b of byName(out, "button").filter((b) => /^[\u2212+]1$/.test(words(b)))) expect(b.attrs["aria-label"]?.startsWith(words(b))).toBe(true);
     expect(byName(out, "button").filter((b) => /^[\u2212+]1$/.test(words(b)))).toHaveLength(2);
   });
 
   it("has no notice of its own about sound that is locked: the shell says it", async () => {
     const session = await shown((s) => ({ metronome: { ...s.metronome, running: true } }));
-    const out = draw(session, TempoPanel);
+    const out = draw(session, TempoPanel, { tool: "metronome" });
     expect(words(out)).not.toContain("No sound yet");
     expect(all(out, (t) => t.attrs.role === "status")).toHaveLength(0);
   });
 
   it("offers Stop while the metronome runs", async () => {
     const session = await shown((s) => ({ metronome: { ...s.metronome, running: true } }));
-    const out = draw(session, TempoPanel);
+    const out = draw(session, TempoPanel, { tool: "metronome" });
     expect(buttons(out)).toContain("Stop");
     expect(buttons(out)).not.toContain("Start");
   });
 
   it("has a slider and a box to type the tempo in", async () => {
-    const out = draw(await shown(), TempoPanel);
+    const out = draw(await shown(), TempoPanel, { tool: "metronome" });
     const inputs = byName(out, "input");
     expect(inputs.map((i) => i.attrs.type)).toEqual(["range", "text"]);
     expect(inputs[0]?.attrs).toMatchObject({ min: "20", max: "400", value: "90" });

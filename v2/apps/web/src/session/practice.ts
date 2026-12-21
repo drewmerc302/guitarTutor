@@ -94,6 +94,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   const beats = createEmitter();
   let message: string | null = null;
   let messageField: string | null = null;
+  let startFocus = false;
   let metronomeInput: MetronomeInput = { beatsPerBar: 4, subdivision: 1, swing: 50 };
   let taps: number[] = [];
   let exercise: ExerciseSettings = DEFAULT_EXERCISE;
@@ -361,7 +362,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return {
       message: message ?? core.borrowedNote(),
       messageField,
-      startFocus: false,
+      startFocus,
       tempo: core.tempo(),
       metronome: memo("metronome state", [cfg, metronomeInput, metronome.running], () => ({
         running: metronome.running,
@@ -456,7 +457,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       refreshBeat();
     },
     stop: stopMetronome,
-    startFocused() {},
+    startFocused() {
+      if (!startFocus) return;
+      startFocus = false;
+      view.refresh();
+    },
     setExercise(patch) {
       exercise = { ...exercise, ...patch };
       done();
@@ -616,6 +621,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     view.refresh();
   });
   explorer.onStale(() => view.refresh());
+  // Practise this in Explore: the exercise is ready, and Start is where the focus goes.
+  explorer.onSent(() => {
+    startFocus = true;
+    view.refresh();
+  });
 
   return {
     ...view,
