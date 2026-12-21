@@ -18,7 +18,11 @@ export default defineConfig({
         browserName: "chromium",
         headless: true,
         // precise memory info: performance.memory.usedJSHeapSize is exact, not bucketed (e2e/hostile.spec.ts heap columns).
-        launchOptions: { args: ["--autoplay-policy=no-user-gesture-required", "--enable-precise-memory-info"] },
+        // No real audio output: the audio clock then runs off a timer. With a real device it can stall (currentTime stuck near 0),
+        // which fails every playback test at tick 0. Offline renders do not use the device.
+        launchOptions: {
+          args: ["--autoplay-policy=no-user-gesture-required", "--enable-precise-memory-info", "--disable-audio-output"],
+        },
       },
     },
   ],
