@@ -1,29 +1,33 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Heading } from "../../design";
+import { Heading } from "../../design";
 import { NowNext } from "../../parts";
-import { useCommands, usePlay } from "../../session";
+import { useLibrary, usePlay } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
 import { Header } from "./Header";
 import { LensRow } from "./LensRow";
 import { useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
+import { Pick } from "./Pick";
 import { RibbonRegion } from "./RibbonRegion";
 import { NeckOptions, ReportSheet, TrackSheet } from "./Sheets";
 import { Transport } from "./Transport";
 import "./play.css";
 
-/** Nothing open, opening, or not opened: one line of what to do, and the way to do it. A failure is an alert; opening is said in the status region above. */
+/**
+ * Nothing open, opening, or not opened: what there is to play (the Library, right here) and how to add a song. A failure is an
+ * alert above it; opening is said in the status region above.
+ */
 function Idle({ status }: { status: "empty" | "loading" | "failed" }): ReactNode {
   const message = usePlay((s) => s.message);
-  const { shell } = useCommands();
-  // A piece that would not open: the way out that is offered has the focus, not the page.
-  const way = useRef<HTMLButtonElement>(null);
+  const library = useLibrary().state.status;
+  // A piece that would not open: the first way out that is offered has the focus, not the page.
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (status === "failed") way.current?.focus();
-  }, [status]);
+    if (status === "failed" && library === "ready") root.current?.querySelector<HTMLElement>(".play-pick-open, [data-add-file]")?.focus();
+  }, [status, library]);
   return (
-    <div className="play play-idle">
+    <div ref={root} className="play play-idle">
       <Heading level={1} ruled>
         Play
       </Heading>
@@ -33,14 +37,8 @@ function Idle({ status }: { status: "empty" | "loading" | "failed" }): ReactNode
             <p role="alert" className="play-idle-line">
               {message}
             </p>
-          ) : (
-            <p className="play-idle-line">Nothing is open. Choose a song in the Library.</p>
-          )}
-          <p>
-            <Button kind="solid" large ref={way} onClick={() => shell.openScreen("library")}>
-              Open the Library
-            </Button>
-          </p>
+          ) : null}
+          <Pick />
         </>
       )}
     </div>

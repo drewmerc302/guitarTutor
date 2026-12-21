@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { appSession } from "../../../src/app/session";
 import { PlayScreen } from "../../../src/screens/play";
 import { refuse } from "../../../src/session/core";
-import { SessionProvider, type PlayState, type ShellState } from "../../../src/session";
+import { SessionProvider, type LibraryState, type PlayState, type ShellState } from "../../../src/session";
 import { Shell } from "../../../src/shell";
 import { fakeSession, type FakeCall } from "../../session/fake";
 
@@ -29,10 +29,12 @@ export interface MountOptions {
   shell?: Partial<ShellState>;
   /** `unclear`: a file whose timing cannot be trusted, so that Step is the only way to play it. */
   timing?: "unclear";
+  /** The Library as the screen with nothing open lists it, by hand. */
+  library?: Partial<LibraryState>;
 }
 
 /** Shows the screen where the shell would: inside an `op` panel with the shell's padding. */
-export async function mountPlay({ play = {}, refusePin, timing, shell, names }: MountOptions = {}): Promise<void> {
+export async function mountPlay({ play = {}, refusePin, timing, shell, names, library }: MountOptions = {}): Promise<void> {
   const app = appSession();
   const now = app.play.getState().transport;
   const unclear: Partial<PlayState> =
@@ -42,7 +44,7 @@ export async function mountPlay({ play = {}, refusePin, timing, shell, names }: 
   const results = refusePin === undefined ? {} : { play: { pinLens: () => refuse("no-lens", refusePin) } };
   const fake = await fakeSession({
     from: app,
-    state: { play: { ...unclear, ...(refusePin === undefined ? {} : { message: refusePin }), ...named, ...play }, ...(shell === undefined ? {} : { shell }) },
+    state: { play: { ...unclear, ...(refusePin === undefined ? {} : { message: refusePin }), ...named, ...play }, ...(shell === undefined ? {} : { shell }), ...(library === undefined ? {} : { library }) },
     results,
   });
   recorded = fake.calls;
