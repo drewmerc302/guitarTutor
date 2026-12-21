@@ -544,8 +544,9 @@ test.describe("a message with 200% text", () => {
       const toast = page.locator(".op-toast p");
       await expect(toast).toBeVisible();
       const seen = await page.evaluate(() => {
-        const t = document.querySelector(".op-toast")?.getBoundingClientRect();
+        // The message itself: the popover round it is the whole window, and lets every tap through.
         const p = document.querySelector(".op-toast p");
+        const t = p?.getBoundingClientRect();
         const neck = document.querySelector("svg[data-neck]")?.getBoundingClientRect();
         if (t === undefined || p === null || neck === undefined) return null;
         const top = Math.max(t.top, neck.top);
