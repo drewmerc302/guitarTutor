@@ -1,17 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { neckSize } from "../../src/neck";
-import { drawingSize, NECK_SHARE } from "../../src/screens/explore/size";
+import { largestAcross, NECK_SHAPE, neckSize } from "../../src/neck";
+import { neckBox } from "../../src/neck/layout";
+import { drawingSize, fretRoom, NECK_SHARE } from "../../src/screens/explore/size";
 import { bareNeck } from "../neck/support/frames";
 
 describe("the size of the neck in Explore", () => {
-  it("takes at least 55% of the window's height, at stand sizes and above", () => {
+  it("aims at 55% of the window's height, but the shape of a fretboard and the marker size come first", () => {
     expect(NECK_SHARE).toBeGreaterThanOrEqual(0.55);
     for (const height of [600, 700, 820, 1080, 1440]) {
       for (const strings of [6, 7]) {
-        const neck = bareNeck(strings, 3, 9);
-        expect(drawingSize(neck, 880, height).height, `${height} high, ${strings} strings`).toBeGreaterThanOrEqual(0.55 * height);
+        for (const width of [880, 1136, 1585, 2256]) {
+          const neck = bareNeck(strings, 3, 9);
+          const size = drawingSize(neck, width, height);
+          const least = 46 * strings + 64;
+          const shape = largestAcross(neck, width, NECK_SHAPE.explore);
+          const label = `${width} by ${height}, ${strings} strings`;
+          expect(size.height, label).toBeGreaterThanOrEqual(least);
+          expect(size.height, label).toBeLessThanOrEqual(Math.max(least, shape));
+          expect(size.height, label).toBeLessThanOrEqual(Math.max(least, Math.ceil(0.55 * height)));
+          // Where nothing stands in its way it takes its share.
+          if (Math.min(shape, Math.ceil(0.55 * height)) >= least) expect(size.height, label).toBe(Math.min(shape, Math.ceil(0.55 * height)));
+        }
       }
     }
+  });
+
+  it("is a fretboard on a large window: the board at least 4 times as long as high", () => {
+    const neck = bareNeck(6, 3, 15);
+    const size = drawingSize(neck, 1585, 1449);
+    const box = neckBox(neck, size);
+    expect(box.w / box.h).toBeGreaterThanOrEqual(4);
+  });
+
+  it("says how many frets a neck has room for: 120 pixels each, after what the ends keep", () => {
+    expect(fretRoom(876)).toBe(6);
+    expect(fretRoom(1585)).toBe(12);
+    expect(fretRoom(2256)).toBe(17);
+    expect(fretRoom(100)).toBe(0);
   });
 
   it("never lets the strings come closer than a 28 pixel marker needs", () => {
