@@ -434,3 +434,53 @@ describe("a marker printed so that nothing crosses its label", () => {
     }
   });
 });
+
+describe("the second ring does not depend on colour", () => {
+  const base = { kind: "context", tier: "current", shape: "circle", colorKey: "role:root" } as const;
+
+  it("is ink on every marker of the second pattern, the root too, whose edge is the lens ink", () => {
+    for (const role of ["root", "scaleTone", "chordTone"] as const) {
+      for (const m of ["b", "both"] as const) {
+        const l = markerLook({ ...base, role, membership: m }, "explore");
+        expect(l.double, `${role} ${m}`).toBe(true);
+        expect(l.ring, `${role} ${m}`).toBe(color.ink);
+      }
+    }
+    // The root of the second pattern alone has a yellow edge and an ink ring.
+    const root = markerLook({ ...base, role: "root", membership: "b" }, "explore");
+    expect(root.edge).toBe(color[overlayInk("b")]);
+  });
+
+  it("is drawn in ink round the root of the second pattern", () => {
+    const { markers } = draw();
+    const membership: Record<string, OverlayMembership> = {};
+    const roots = markers.map((m) => ({ ...m, role: "root" as const, colorKey: "role:root" as const }));
+    for (const m of roots) membership[m.key] = "b";
+    const { svg } = draw({ markers: roots, overlay: { membership, names: { a: "A", b: "B" } } });
+    const rings = part(svg, "ring");
+    expect(rings.length).toBeGreaterThan(0);
+    for (const ring of rings) expect(ring.attrs["stroke"]?.toLowerCase()).toBe(color.ink.toLowerCase());
+  });
+});
+
+describe("the notes put down in the chord builder", () => {
+  const cells = (svg: Tag): Tag[] => all(svg, (t) => t.attrs["role"] === "gridcell");
+
+  it("say so with their state, and not in their name, while the builder is on", () => {
+    const grid = { onPlay: (): void => undefined, picked: [{ string: 2, fret: 3 }] };
+    const { svg } = draw({ grid });
+    const picked = cells(svg).filter((c) => c.attrs["aria-selected"] === "true");
+    expect(picked.map((c) => c.attrs["data-cell"])).toEqual(["2:3"]);
+    expect(cells(svg).every((c) => c.attrs["aria-selected"] !== undefined)).toBe(true);
+    for (const c of cells(svg)) expect(c.attrs["aria-label"]).not.toMatch(/picked|selected|chosen/i);
+    const rows = all(svg, (t) => t.attrs["role"] === "grid")[0] as Tag;
+    expect(rows.attrs["aria-multiselectable"]).toBe("true");
+    expect(rows.attrs["aria-label"]).toMatch(/again/i);
+  });
+
+  it("are not a state of the grid in the other modes", () => {
+    const { svg } = draw({ grid: { onPlay: (): void => undefined } });
+    for (const c of cells(svg)) expect(c.attrs["aria-selected"]).toBeUndefined();
+    expect((all(svg, (t) => t.attrs["role"] === "grid")[0] as Tag).attrs["aria-multiselectable"]).toBeUndefined();
+  });
+});
