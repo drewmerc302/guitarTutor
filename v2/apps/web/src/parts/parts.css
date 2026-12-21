@@ -219,19 +219,20 @@
 
 /* ---- Toast ---- */
 
-/* A popover, for its place over everything else; what the browser draws round one is taken off. */
+/* A popover, for its place over everything else; what the browser draws round one is taken off. It sits at the top, clear of the neck. */
 .op .op-toast {
   position: fixed;
   inset: 0;
+  box-sizing: border-box;
+  padding: calc(3 * var(--op-space)) 0 0;
   width: auto;
   height: auto;
   margin: 0;
-  padding: 0;
   border: 0;
   overflow: visible;
   background: none;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   pointer-events: none;
 }
