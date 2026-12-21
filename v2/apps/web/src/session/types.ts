@@ -43,6 +43,8 @@ import type {
   Lookahead,
   MarkerVM,
   MetronomeVM,
+  ShortcutKeys,
+  ThemeChoice,
   NeckVM,
   NoteName,
   NowNextVM,
@@ -691,11 +693,11 @@ export interface ShellState {
     ownSame: boolean;
   };
   /**
-   * The settings sheet. Note-name spelling, metronome sound and theme (04
-   * section 5.5) are left out: the profile has no field for them, and there is
-   * one click sound and one theme.
+   * The settings sheet. Note-name spelling and metronome sound (04 section
+   * 5.5) are left out: the profile has no field for them, and there is one
+   * click sound.
    */
-  settings: { handedness: Handedness; latencyMs: number; labels: LabelMode };
+  settings: { handedness: Handedness; latencyMs: number; labels: LabelMode; shortcutKeys: ShortcutKeys; theme: ThemeChoice };
   /** Tap-along measurement of the sound delay. */
   calibration: {
     running: boolean;
@@ -716,6 +718,7 @@ export interface ShellState {
    * not been allowed yet or the system suspended it later. Otherwise `ready`.
    */
   sound: "ready" | "locked";
+  /** The keys that work with the `shortcutKeys` setting. */
   keyMap: readonly KeyBinding[];
 }
 
@@ -736,6 +739,10 @@ export interface ShellCommands {
   setHandedness(handedness: Handedness): void;
   /** Sound delay, -300 to 300 ms. */
   setLatency(ms: number): void;
+  /** All shortcut keys, or only Space and the pedal keys. */
+  setShortcutKeys(keys: ShortcutKeys): void;
+  /** Light, dark, or as the device is set. */
+  setTheme(theme: ThemeChoice): void;
   /** Starts the click to tap along with. */
   startCalibration(): void;
   /** One tap; `atMs` is the event's `timeStamp`. */

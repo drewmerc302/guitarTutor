@@ -110,6 +110,19 @@ export interface DecodeResult {
 export type ProfileSchemaVersion = 1;
 
 /**
+ * Which keys work hands-free in Play: all of them, or only Space and the Page keys that pedals send. Without the
+ * letters and arrows, dictated words do nothing and the arrows scroll.
+ * @public
+ */
+export type ShortcutKeys = "all" | "pedal";
+
+/**
+ * Light or dark colours; `system` follows the device.
+ * @public
+ */
+export type ThemeChoice = "system" | "light" | "dark";
+
+/**
  * User settings.
  * @public
  */
@@ -127,6 +140,10 @@ export interface Settings {
   /** The user's own tuning; Play may adopt a track's instead. */
   tuning: MidiNote[];
   capo: number;
+  /** Not in profiles saved before it existed; without it, `all`. */
+  shortcutKeys?: ShortcutKeys;
+  /** Not in profiles saved before it existed; without it, `system`. */
+  theme?: ThemeChoice;
 }
 
 /**

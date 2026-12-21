@@ -115,6 +115,22 @@ describe("shell: hands-free keys", () => {
     for (const key of [" ", "PageUp", "PageDown", "ArrowLeft", "ArrowRight", "l", "f"]) expect(all).toContain(key);
   });
 
+  it("leaves letters and arrows to the browser when only the pedal keys are wanted, and remembers it", async () => {
+    const r = await onPlay();
+    const { shell } = r.session;
+    expect(shell.getState().settings).toMatchObject({ shortcutKeys: "all", theme: "system" });
+    shell.commands.setShortcutKeys("pedal");
+    shell.commands.setTheme("dark");
+    expect(shell.getState().keyMap.flatMap((b) => b.keys)).toEqual([" ", "PageDown", "PageUp"]);
+    for (const key of ["l", "f", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) expect(shell.commands.pressKey(press(key))).toBe(false);
+    for (const key of [" ", "PageDown", "PageUp"]) expect(shell.commands.pressKey(press(key))).toBe(true);
+    await r.session.flush();
+    const again = await sessionRig({ storage: r.storage });
+    expect(again.session.shell.getState().settings).toMatchObject({ shortcutKeys: "pedal", theme: "dark" });
+    again.session.shell.commands.setShortcutKeys("all");
+    expect(again.session.shell.getState().keyMap.length).toBeGreaterThan(5);
+  });
+
   it("plays, changes speed with a message, loops the bar and toggles Stage", async () => {
     const { session, world } = await onPlay();
     const { shell, play } = session;
