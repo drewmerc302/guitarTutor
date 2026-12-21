@@ -243,6 +243,30 @@ describe("the log", () => {
     expect(words(form)).toContain("Required");
   });
 
+  it("draws what a profile file may have written (the note, the focus names, the titles) inside bdi, in its own order", async () => {
+    const rtl = "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd";
+    const long = "x".repeat(200);
+    const rig = await sessionRig();
+    const session = (
+      await fakeSession({
+        from: rig.session,
+        state: {
+          practice: {
+            best: [{ id: "h", title: rtl, bestBpm: 100, lastPlayed: null }],
+            log: { ...rig.session.practice.getState().log, todayMinutes: 5, bestStreak: 1, nextNote: long, focus: [{ focus: rtl, minutes: 20 }, { focus: long, minutes: 10 }] },
+          },
+        },
+      })
+    ).session;
+    const screen = draw(session, PracticeScreen);
+    expect(byName(part(screen, "next-note")[0] as Tag, "bdi").map(words)).toEqual([long]);
+    const log = draw(session, Log);
+    expect(byName(part(log, "focus")[0] as Tag, "bdi").map(words)).toEqual([rtl, long]);
+    expect(byName(part(log, "best")[0] as Tag, "bdi").map(words)).toEqual([rtl]);
+    // The words round them still read in order, as the page does.
+    expect(byName(part(log, "focus")[0] as Tag, "li").map(words)).toEqual([`${rtl}: 20 minutes`, `${long}: 10 minutes`]);
+  });
+
   it("shows today, the streak and the best streak, in words", async () => {
     const r = await sessionRig();
     const { commands } = r.session.practice;
