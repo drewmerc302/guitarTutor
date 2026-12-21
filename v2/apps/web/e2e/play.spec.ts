@@ -899,8 +899,8 @@ async function settled(page: Page): Promise<void> {
 }
 
 /** The drawing of the neck and the rest of the screen, in the window. */
-async function shapeOf(page: Page): Promise<{ ratio: number; neck: { top: number; height: number; width: number }; lensBottom: number | null; transportTop: number; transportBottom: number; inner: number }> {
-  return page.evaluate(() => {
+async function shapeOf(page: Page, strings = 6): Promise<{ ratio: number; perFret: number; neck: { top: number; height: number; width: number }; lensBottom: number | null; transportTop: number; transportBottom: number; inner: number }> {
+  return page.evaluate((strings) => {
     const box = (q: string): DOMRect | undefined => document.querySelector(q)?.getBoundingClientRect();
     const neck = box("svg[data-neck]");
     if (neck === undefined) throw new Error("no neck");
@@ -908,13 +908,15 @@ async function shapeOf(page: Page): Promise<{ ratio: number; neck: { top: number
     // The whole length of the drawing along, open column included (04 section 3, "or the edge of the drawing"); the outer strings across: the drawing less the fret numbers (44) and the padding over the strings (20).
     return {
       ratio: neck.width / (neck.height - 64),
+      // The camera's 10 frets and the two ends of the drawing as a fret each, against the strings' spacing (04 section 3, "Shape").
+      perFret: neck.width / 12 / ((neck.height - 64) / strings),
       neck: { top: neck.top, height: neck.height, width: neck.width },
       lensBottom: lens === undefined ? null : lens.bottom,
       transportTop: box(".play-transport")?.top ?? 0,
       transportBottom: box(".play-transport")?.bottom ?? 0,
       inner: window.innerHeight,
     };
-  });
+  }, strings);
 }
 
 test.describe("the neck keeps the shape of a fretboard: at least 4 times as long as high, in Stage 3 times", () => {
@@ -935,14 +937,15 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
             await withSession(page, (s) => s.shell.commands.dismissToast());
           }
           await settled(page);
-          const s = await shapeOf(page);
+          const s = await shapeOf(page, fixture === "seven-string" ? 7 : 6);
           // Where the markers would get too small, their size wins: the least height of seven strings is 323 px.
           const least = fixture === "seven-string" ? 323 : 280;
           if (s.neck.height > least + 1) expect(s.ratio, "the board is long enough for its height").toBeGreaterThanOrEqual(stage ? 3 : 4);
+          if (s.neck.height > least + 1) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(stage ? 1.5 : 2);
           else expect(s.neck.height).toBeGreaterThanOrEqual(least);
           // And no flatter than the rule asks: the neck is as high as the shape allows, unless the room under it is used up.
           const neckBottom = s.neck.top + s.neck.height;
-          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
+          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || s.perFret <= (stage ? 1.5 : 2) + 0.03 || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
           // The transport stays at the bottom of the window, and the neck right under the row above it.
           expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
           if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row").toBeLessThanOrEqual(12);

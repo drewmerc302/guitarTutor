@@ -1,5 +1,5 @@
 import type { NeckVM } from "@gt/contracts";
-import { largestAcross, NECK_SHAPE } from "../../neck";
+import { largestAcross } from "../../neck";
 
 /** Pixels between two strings below which a marker and its ring no longer fit (the least height of six strings is 280). */
 const LEAST_SPACING = 43;
@@ -30,6 +30,6 @@ function reference(neck: NeckVM): NeckVM {
 export function neckHeight(neck: NeckVM, width: number, room: number, stage: boolean): number {
   const least = leastHeight(neck.strings);
   if (neck.orientation !== "horizontal") return Math.max(least, room);
-  const shape = largestAcross(reference(neck), width, stage ? NECK_SHAPE.stage : NECK_SHAPE.screen);
+  const shape = largestAcross(reference(neck), width, stage ? "stage" : "screen");
   return Math.max(least, Math.min(room, shape));
 }

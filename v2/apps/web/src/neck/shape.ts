@@ -15,7 +15,17 @@ export const NECK_SHAPE = { screen: 4, stage: 3 } as const;
  * added to what it gives. The drawing grows past `length` where the frets would
  * be too narrow, as it does in `neckSize`, and so does the answer.
  */
-export function largestAcross(neck: NeckVM, length: number, ratio: number): number {
+/** How many times longer than the strings are apart a fret drawn is on average, at the least (04 section 3, "Shape"). */
+export const FRET_SHAPE = { screen: 2, stage: 1.5 } as const;
+
+/** The frets drawn: to be written. */
+export function fretsDrawn(neck: NeckVM): number {
+  return neck.frets.hiFret - neck.frets.loFret;
+}
+
+export function largestAcross(neck: NeckVM, length: number, kind: keyof typeof NECK_SHAPE, grow = true): number {
+  const ratio = NECK_SHAPE[kind];
+  void grow;
   const size = neckSize(neck, length);
   const box = neckBox(neck, size);
   const horizontal = neck.orientation === "horizontal";
