@@ -1,0 +1,309 @@
+import { describe, expect, it } from "vitest";
+import type { GuitarAudioEvent, NoteName } from "@gt/contracts";
+import { sessionRig, must } from "./rig";
+
+const A: NoteName = { letter: "A", accidental: 0 };
+
+const codeOf = (link: string): string => link.split("/").at(-1) ?? "";
+
+describe("explore: the five lenses", () => {
+  it("starts on a pattern worth playing, one position of it, with the neck around it", async () => {
+    const { session } = await sessionRig();
+    const s = session.explore.getState();
+    expect(s.type).toBe("scale");
+    expect(s.title).toBe("A minor pentatonic, box 1 (E shape)");
+    expect(s.position).toMatchObject({ system: "box", index: 1, count: 5 });
+    expect(s.position.current?.outline.length).toBeGreaterThan(0);
+    expect(s.markers.length).toBeGreaterThan(8);
+    expect(s.neck.frets.hiFret - s.neck.frets.loFret).toBeLessThan(12);
+    expect(s.detail.notes).toEqual(["A", "C", "D", "E", "G"]);
+  });
+
+  it("offers only the position systems the scale can be cut into", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    const systems = (): string[] => session.explore.getState().position.systems.map((x) => x.value);
+    expect(systems()).toEqual(["caged", "box", "whole"]);
+    must(commands.setLens({ type: "scale", scale: "dorian" }));
+    expect(systems()).toEqual(["caged", "3nps", "whole"]);
+    expect(session.explore.getState().parentScale).toMatch(/major|Ionian/i);
+    expect(commands.setPositionSystem("box")).toMatchObject({ ok: false });
+    must(commands.setPositionSystem("3nps"));
+    expect(session.explore.getState().position).toMatchObject({ system: "3nps", index: 1, count: 7 });
+    must(commands.setPositionSystem("whole"));
+    const s = session.explore.getState();
+    expect(s.position).toMatchObject({ system: "whole", current: null, index: 0 });
+    expect(s.neck.frets).toEqual({ loFret: 0, hiFret: 24 });
+  });
+
+  it("steps through the positions and round again", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    commands.stepPosition(1);
+    expect(session.explore.getState().position.index).toBe(2);
+    commands.stepPosition(-1);
+    commands.stepPosition(-1);
+    expect(session.explore.getState().position.index).toBe(5);
+  });
+
+  it("a chord has every voicing with n of N, and the chosen one stands out on the neck", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    must(commands.setLens({ type: "chord", root: A, quality: "m7" }));
+    const s = session.explore.getState();
+    expect(s.title).toContain("Am7");
+    expect(s.voicings.length).toBeGreaterThan(3);
+    expect(s.voicings.map((v) => v.index)).toEqual(s.voicings.map((_, i) => i + 1));
+    expect(new Set(s.voicings.map((v) => v.count))).toEqual(new Set([s.voicings.length]));
+    const bright = (): string[] =>
+      session.explore.getState().markers.filter((m) => m.tier === "current").map((m) => `${String(m.string)}/${String(m.fret)}`);
+    const first = bright();
+    expect(first.length).toBeGreaterThan(2);
+    expect(first.length).toBeLessThan(7);
+    commands.stepVoicing(1);
+    expect(session.explore.getState().voicingIndex).toBe(1);
+    expect(bright()).not.toEqual(first);
+    expect(s.detail.notes).toEqual(["A", "C", "E", "G"]);
+  });
+
+  it("an arpeggio is one shape with fingers, stepped like a position", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    must(commands.setLens({ type: "arpeggio", root: A, quality: "m" }));
+    const s = session.explore.getState();
+    expect(s.position).toMatchObject({ index: 1, count: 5 });
+    expect(s.markers.length).toBeGreaterThan(4);
+    const lo = s.neck.frets.loFret;
+    commands.stepPosition(1);
+    expect(session.explore.getState().position.index).toBe(2);
+    expect(session.explore.getState().neck.frets.loFret).not.toBe(lo);
+    expect(commands.setLens({ type: "arpeggio", root: A, quality: "13" })).toMatchObject({ ok: false });
+    expect(session.explore.getState().type).toBe("arpeggio");
+  });
+
+  it("triads show the three inversions and the octave on one string set, coloured by inversion or by chord tone", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    must(commands.setLens({ type: "triads", root: A, quality: "maj" }));
+    const s = session.explore.getState();
+    expect(s.triads).toMatchObject({ stringSet: [1, 2, 3], compareInversions: true });
+    expect(s.triads?.stringSets.length).toBe(4);
+    expect(s.markers.length).toBe(12);
+    expect(new Set(s.markers.map((m) => m.colorKey)).size).toBe(3);
+    commands.setCompareInversions(false);
+    expect(session.explore.getState().markers.every((m) => m.colorKey.startsWith("role:"))).toBe(true);
+    must(commands.setStringSet([2, 3, 4]));
+    expect(new Set(session.explore.getState().markers.map((m) => m.string))).toEqual(new Set([2, 3, 4]));
+    expect(commands.setStringSet([1, 3, 5])).toMatchObject({ ok: false });
+  });
+
+  it("intervals take chips and a typed filter, and say what is wrong with one they cannot read", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    must(commands.setIntervalFilter("b3, 5, root"));
+    let s = session.explore.getState();
+    expect(s.type).toBe("intervals");
+    expect(s.intervals.chips.length).toBe(12);
+    expect(s.intervals.chips.filter((c) => c.on).map((c) => c.degree)).toEqual(["1", "b3", "5"]);
+    expect(new Set(s.markers.map((m) => m.label))).toEqual(new Set(["1", "b3", "5"]));
+    expect(commands.setIntervalFilter("b3, h9")).toMatchObject({ ok: false });
+    s = session.explore.getState();
+    expect(s.intervals.error).toContain("h9");
+    expect(s.intervals.chips.filter((c) => c.on).length).toBe(3);
+    must(commands.toggleDegree("7"));
+    expect(session.explore.getState().intervals).toMatchObject({ error: null });
+    expect(session.explore.getState().intervals.chips.filter((c) => c.on).length).toBe(4);
+    // Any set shows, even one no scale contains.
+    must(commands.setIntervalFilter("1 b2 2 b3 3 4"));
+    expect(new Set(session.explore.getState().markers.map((m) => m.label)).size).toBe(6);
+  });
+});
+
+describe("explore: overlay, degrees and view", () => {
+  it("lays one lens over the other and says which marker belongs to which", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    must(commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
+    let s = session.explore.getState();
+    expect(s.overlay?.title).toContain("Am7");
+    const kinds = new Set(s.markers.map((m) => s.membership[m.key]));
+    expect(kinds.has("both")).toBe(true);
+    must(commands.setOverlay({ type: "scale", scale: "dorian" }));
+    s = session.explore.getState();
+    expect(s.overlay?.choice).toEqual({ type: "scale", scale: "dorian" });
+    commands.clearOverlay();
+    s = session.explore.getState();
+    expect(s.overlay).toBeNull();
+    expect(s.membership).toEqual({});
+  });
+
+  it("hides and shows a degree", async () => {
+    const { session } = await sessionRig();
+    const n = session.explore.getState().markers.length;
+    must(session.explore.commands.toggleDegree("b3"));
+    expect(session.explore.getState().markers.length).toBeLessThan(n);
+    must(session.explore.commands.toggleDegree("b3"));
+    expect(session.explore.getState().markers.length).toBe(n);
+    expect(session.explore.commands.toggleDegree("2")).toMatchObject({ ok: false });
+  });
+
+  it("follows the key, tuning, capo and labels of the context bar", async () => {
+    const { session } = await sessionRig();
+    const { shell, explore } = session;
+    shell.commands.setKey({ letter: "E", accidental: 0 }, "aeolian");
+    expect(explore.getState().title).toMatch(/^E minor pentatonic/);
+    shell.commands.setLabelMode("note");
+    expect(explore.getState().markers.some((m) => m.label === "E")).toBe(true);
+    must(shell.commands.setTuning("seven-string-standard"));
+    expect(explore.getState().neck.strings).toBe(7);
+    must(shell.commands.setCapo(3));
+    expect(explore.getState().neck.nut?.kind ?? "capo").toBe("capo");
+    shell.commands.setHandedness("left");
+    expect(explore.getState().neck.handedness).toBe("left");
+  });
+
+  it("moves the frets in view, within the neck", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    const width = (): number => session.explore.getState().neck.frets.hiFret - session.explore.getState().neck.frets.loFret;
+    const w = width();
+    commands.dragViewport(9);
+    expect(session.explore.getState().neck.frets.loFret).toBe(9);
+    expect(width()).toBe(w);
+    commands.dragViewport(400);
+    expect(session.explore.getState().neck.frets.hiFret).toBe(24);
+    expect(() => commands.dragViewport(Number.NaN)).not.toThrow();
+    commands.stepPosition(1);
+    expect(session.explore.getState().neck.frets.loFret).toBeLessThan(9);
+  });
+
+  it("the state object stays the same until something changes", async () => {
+    const { session } = await sessionRig();
+    const s = session.explore.getState();
+    session.practice.commands.setTempo(93);
+    expect(session.explore.getState()).toBe(s);
+  });
+});
+
+describe("explore: sound", () => {
+  it("sounds one note, then the lens note by note or as a strum", async () => {
+    const { session, sink } = await sessionRig();
+    const { commands } = session.explore;
+    commands.auditionNote(5, 0);
+    expect(sink.handedOver().map((h) => (h.event as GuitarAudioEvent).midi)).toEqual([45]);
+    sink.clear();
+    commands.auditionLens();
+    const run = sink.handedOver().map((h) => h.start);
+    expect(run.length).toBeGreaterThan(8);
+    expect(new Set(run).size).toBe(run.length);
+    sink.clear();
+    must(commands.setLens({ type: "chord", root: A, quality: "m" }));
+    commands.auditionLens();
+    const strum = sink.handedOver().map((h) => h.start);
+    expect(strum.length).toBeGreaterThan(2);
+    expect(Math.max(...strum) - Math.min(...strum)).toBeLessThan(0.3);
+    expect(() => commands.auditionNote(99, 99)).not.toThrow();
+  });
+});
+
+describe("explore: chord designer", () => {
+  it("names what the tapped notes make", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    commands.setDesigner(true);
+    for (const [s, f] of [[5, 0], [4, 2], [3, 2], [2, 1], [1, 0]] as const) commands.auditionNote(s, f);
+    let d = session.explore.getState().designer;
+    expect(d.name).toBe("Am");
+    expect(d.diagram?.name).toBe("Am");
+    expect(d.notes.length).toBe(5);
+    commands.auditionNote(3, 0);
+    d = session.explore.getState().designer;
+    expect(d.notes.length).toBe(5);
+    expect(d.name).toBe("Am7");
+    commands.auditionNote(3, 0);
+    expect(session.explore.getState().designer.notes.length).toBe(4);
+    commands.clearDesigner();
+    expect(session.explore.getState().designer).toMatchObject({ active: true, notes: [], name: null });
+  });
+});
+
+describe("explore: keeping and sharing", () => {
+  it("saves a lens and shows it again", async () => {
+    const { session, storage } = await sessionRig();
+    const { commands } = session.explore;
+    must(commands.setLens({ type: "scale", scale: "dorian" }));
+    must(commands.setPositionSystem("3nps"));
+    commands.stepPosition(1);
+    const title = session.explore.getState().title;
+    must(commands.saveLens("My shape"));
+    must(commands.setLens({ type: "chord", root: A, quality: "m" }));
+    const saved = session.explore.getState().savedLenses[0];
+    expect(saved).toMatchObject({ name: "My shape", title });
+    must(commands.openSavedLens(saved?.id ?? ""));
+    expect(session.explore.getState().title).toBe(title);
+    expect(session.library.getState().rows).toMatchObject([{ kind: "lens", title: "My shape" }]);
+    await session.flush();
+    expect((await sessionRig({ storage })).session.explore.getState().savedLenses.length).toBe(1);
+  });
+
+  it("a link brings back every kind of lens, its key, tuning, capo and overlay", async () => {
+    const make = await sessionRig();
+    const { commands } = make.session.explore;
+    const { shell } = make.session;
+    shell.commands.setKey({ letter: "F", accidental: 1 }, "dorian");
+    must(shell.commands.setTuning("drop-d"));
+    must(shell.commands.setCapo(2));
+    const cases: (() => void)[] = [
+      () => must(commands.setLens({ type: "scale", scale: "minor-pentatonic" })),
+      () => must(commands.setLens({ type: "chord", root: A, quality: "maj7" })),
+      () => must(commands.setLens({ type: "arpeggio", root: A, quality: "m7" })),
+      () => must(commands.setLens({ type: "triads", root: A, quality: "m" })),
+      () => must(commands.setIntervalFilter("1 b3 5")),
+      () => {
+        must(commands.setLens({ type: "scale", scale: "aeolian" }));
+        must(commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
+      },
+    ];
+    for (const set of cases) {
+      set();
+      commands.stepPosition(1);
+      const r = await commands.copyLink();
+      must(r);
+      expect(make.copied.at(-1)).toBe(r.link);
+      const open = await sessionRig();
+      must(open.session.explore.commands.openLink(codeOf(r.link ?? "")));
+      const [a, b] = [make.session.explore.getState(), open.session.explore.getState()];
+      expect(b.type).toBe(a.type);
+      expect(b.title).toBe(a.title);
+      expect(b.position.index).toBe(a.position.index);
+      expect(b.markers).toEqual(a.markers);
+      expect(b.membership).toEqual(a.membership);
+      expect(open.session.shell.getState().context.vm).toEqual(shell.getState().context.vm);
+    }
+  });
+
+  it("a damaged link changes nothing it cannot read and says so", async () => {
+    const { session } = await sessionRig();
+    const title = session.explore.getState().title;
+    for (const bad of ["", "v9.zzz", "v1.%%%", "x".repeat(5000)]) {
+      expect(session.explore.commands.openLink(bad)).toMatchObject({ ok: false });
+      expect(session.explore.getState().title).toBe(title);
+      expect(session.explore.getState().message).toMatch(/link/);
+    }
+  });
+
+  it("gives the link when the clipboard is not allowed", async () => {
+    const { session } = await sessionRig({ copyText: () => Promise.reject(new Error("denied")) });
+    const r = await session.explore.commands.copyLink();
+    expect(r).toMatchObject({ ok: false });
+    expect(r.link).toMatch(/#\/explore\//);
+  });
+
+  it("sends the lens to practice as an exercise", async () => {
+    const { session } = await sessionRig();
+    must(session.explore.commands.sendToPractice());
+    expect(session.shell.getState().screen).toBe("practice");
+    expect(session.practice.getState().exercise).toMatchObject({ lensTitle: "A minor pentatonic, box 1 (E shape)", error: null });
+    expect(session.practice.getState().exercise.summary?.noteCount).toBeGreaterThan(8);
+  });
+});

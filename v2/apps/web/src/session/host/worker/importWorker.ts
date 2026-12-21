@@ -8,11 +8,9 @@
  * few worker globals used are declared locally.
  */
 
-import type { ImportFailure, Key, PitchClass, ResolvedLensTrack, Score, Timeline } from "@gt/contracts";
+import type { ImportFailure, Score } from "@gt/contracts";
 import { importScore } from "@gt/importers";
-import { autoLens, resolveLens } from "@gt/lens";
-import { detectKey } from "@gt/theory";
-import { compile, handPositions, inferFingers } from "@gt/timeline";
+import { preparePiece } from "../../piece";
 import type { PreparedPiece, WorkerReply, WorkerRequest } from "../protocol";
 
 interface WorkerScope {
@@ -24,36 +22,11 @@ const scope = self as unknown as WorkerScope;
 /** The imported score, kept for later track changes. */
 let score: Score | undefined;
 
-/** Key of a timeline: the file's key signature, else `detectKey` over its pitch classes weighted by duration. */
-function keyOf(timeline: Timeline): Key {
-  if (timeline.key !== undefined) return timeline.key;
-  const pitchClasses: PitchClass[] = [];
-  const weights: number[] = [];
-  for (const e of timeline.events) {
-    if (e.flags.dead) continue;
-    pitchClasses.push((e.midi % 12) as PitchClass);
-    weights.push(e.duration);
-  }
-  const found = detectKey({ kind: "pitch-classes", pitchClasses, weights });
-  const best = found.ok ? found.value[0] : undefined;
-  return best === undefined ? { tonic: { letter: "C", accidental: 0 }, mode: "ionian" } : best.key;
-}
-
-/** The Play pipeline of apps/cli: compile, hand positions, inferred fingers, key, autoLens, resolveLens. */
 function prepare(trackId: string): PreparedPiece {
   if (score === undefined) throw new Error("no file imported");
-  const compiled = compile(score, trackId);
-  if (!compiled.ok) throw new Error(`compile failed: ${compiled.reason}`);
-  const hands = handPositions(compiled.value);
-  const timeline = inferFingers({ ...compiled.value, hands }, hands);
-  const key = keyOf(timeline);
-  const track = autoLens(timeline, key);
-  const resolved: ResolvedLensTrack = track.map((segment) => {
-    const r = resolveLens(timeline.instrument, segment.lens);
-    if (!r.ok) throw new Error(`resolveLens failed: ${r.reason}`);
-    return r.value;
-  });
-  return { timeline, track, resolved, key };
+  const prepared = preparePiece(score, trackId);
+  if (!prepared.ok) throw new Error(prepared.reason);
+  return prepared.value;
 }
 
 function handle(request: WorkerRequest): WorkerReply {
@@ -64,7 +37,8 @@ function handle(request: WorkerRequest): WorkerReply {
     const imported = importScore(request.bytes, { filename: request.filename, clock: () => performance.now() });
     if (!imported.ok) return { id: request.id, type: "import", ok: false, reason: imported.reason, detail: imported.reason, ms: ms() };
     score = imported.value.score;
-    return { id: request.id, type: "import", ok: true, report: imported.value.report, ms: ms() };
+    const { title, artist } = score;
+    return { id: request.id, type: "import", ok: true, report: imported.value.report, title, ...(artist === undefined ? {} : { artist }), ms: ms() };
   }
   try {
     return { id: request.id, type: "prepare", ok: true, prepared: prepare(request.trackId), ms: ms() };

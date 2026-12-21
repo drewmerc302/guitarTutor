@@ -1,0 +1,771 @@
+/**
+ * The contract of the session layer: what each screen reads and what it may
+ * ask for (04 section 5). A screen never touches the engine; it reads the
+ * state of its facade and calls its commands.
+ *
+ * - State is plain values and view-models. It changes on user actions and at
+ *   most a few times a second while playing, so a screen may read all of it.
+ * - What changes with every frame or click is kept apart in a "live" view
+ *   ({@link PlayFrame}, {@link PracticeBeat}), read through its own hook by the
+ *   one component that draws it.
+ * - Commands never throw. One that can be refused returns an {@link Outcome}
+ *   whose message is ready to show.
+ * - Bars are 1-based everywhere, as shown to the player. Ticks are the exact
+ *   positions the ribbon and the transport view-model carry.
+ */
+
+import type {
+  AccentRule,
+  BendDepiction,
+  BendGaugeVM,
+  CameraPolicy,
+  ChordDiagramVM,
+  ChordQualityId,
+  ClickLevel,
+  ClockMode,
+  ColorBy,
+  ContextVM,
+  CountInBars,
+  DegreeLabel,
+  ExerciseDirection,
+  ExercisePattern,
+  ExerciseRhythm,
+  ExerciseVM,
+  FretEventId,
+  FretNumber,
+  Handedness,
+  ImportVM,
+  IsoDate,
+  KeyMode,
+  LabelMode,
+  LensDetailVM,
+  LensPickerVM,
+  Lookahead,
+  MarkerVM,
+  MetronomeVM,
+  NeckVM,
+  NoteName,
+  NowNextVM,
+  NowPlayingVM,
+  OverlayMembership,
+  PickingStyle,
+  PositionVM,
+  PracticeLogVM,
+  ProgressionVM,
+  ScaleId,
+  SilentBars,
+  SpeedTrainer,
+  StringNumber,
+  StringSet,
+  StringVM,
+  StrumGridVM,
+  Subdivision,
+  TabRibbonVM,
+  Tick,
+  TransportVM,
+  TuningId,
+} from "@gt/contracts";
+
+// ---------------------------------------------------------------------------
+// Shared
+// ---------------------------------------------------------------------------
+
+/** What a command that can be refused returns. `message` is plain words for the player. */
+export type Outcome = { ok: true } | { ok: false; reason: string; message: string };
+
+/** The four destinations. */
+export type Screen = "play" | "explore" | "practice" | "library";
+
+/** One option of a picker. */
+export interface Option<T extends string | number = string> {
+  value: T;
+  label: string;
+}
+
+/** A store a screen can read and subscribe to, and the commands that change it. */
+export interface Facade<State, Commands> {
+  /** The current state; the same object until something in it changes. */
+  getState(): State;
+  /** Calls `listener` after every change; returns the unsubscribe function. */
+  subscribe(listener: () => void): () => void;
+  /** The commands; the same object for the life of the session. */
+  readonly commands: Commands;
+}
+
+/** A value that changes with every frame or click. */
+export interface Live<T> {
+  /** The current value; the same object until it changes. */
+  get(): T;
+  /** Calls `listener` after every change; returns the unsubscribe function. */
+  subscribe(listener: () => void): () => void;
+}
+
+/** What a library item is. */
+export type ItemKind = "song" | "progression" | "exercise" | "lens";
+
+// ---------------------------------------------------------------------------
+// Play
+// ---------------------------------------------------------------------------
+
+/** How the finger numbers on the neck came about. */
+export type Fingering =
+  /** No fingers are known. */
+  | "none"
+  /** Written in the file. */
+  | "written"
+  /** Worked out by the app: show "fingering: suggested". */
+  | "suggested";
+
+/** The Play screen, apart from what moves with every frame. */
+export interface PlayState {
+  /** `empty`: nothing chosen yet; `loading`; `ready`; `failed`: `message` says why. */
+  status: "empty" | "loading" | "ready" | "failed";
+  /** Why a piece could not be opened or an action was refused, in plain words; `null` when all is well. */
+  message: string | null;
+  /** Library id of the piece, `null` for one that has not been saved. */
+  itemId: string | null;
+  /** What was opened, `null` when nothing is. */
+  kind: ItemKind | null;
+  /** Header and form grid: title, artist, section, bar n of N, whole seconds. */
+  nowPlaying: NowPlayingVM | null;
+  /** The chord sounding now, `null` without a chord track. */
+  chordName: string | null;
+  /** The key the pattern on the neck is worked out from. */
+  keyLabel: string | null;
+  /** The pattern on the neck in words, and whether the player pinned it. */
+  lens: { title: string; pinned: boolean } | null;
+  /** Play, pause, speed, tempo, count-in, loop, clock mode, bar, and which controls are enabled. */
+  transport: TransportVM | null;
+  /** The chord now and the next one, with diagrams; its count of bars is as of the last beat. `null` without chords. */
+  nowNext: NowNextVM | null;
+  /** The tracks of the file and which one is playing; empty for anything but a song. */
+  tracks: ImportVM["tracks"];
+  /** The import report of a song, `null` for generated pieces. */
+  report: ImportVM | null;
+  /** Issues worth the player's attention in the report (warnings and errors); 0 hides the badge. */
+  warningCount: number;
+  /** True while the track picker is open. */
+  trackPickerOpen: boolean;
+  /** True in Stage mode. */
+  stage: boolean;
+  /** Where the finger numbers come from. */
+  fingering: Fingering;
+  /** The neck settings as chosen. */
+  neck: { camera: CameraPolicy; colorBy: ColorBy; lookahead: Lookahead; depiction: BendDepiction };
+  /** What colour means right now: `role` although `finger` was chosen when the fingers are too uncertain to show as fact. */
+  colorByInForce: ColorBy;
+}
+
+/** What the neck and the ribbon draw this frame. Each part is built when it is first read. */
+export interface PlayFrame {
+  /** The neck in view; the same object while the camera holds. */
+  readonly neck: NeckVM;
+  /** Every marker: pattern, visiting notes, sounding notes, what comes next. */
+  readonly markers: readonly MarkerVM[];
+  /** The strings, bent where a bend bends them. */
+  readonly strings: readonly StringVM[];
+  /** One gauge per bend in progress; empty when nothing bends. */
+  readonly bends: readonly BendGaugeVM[];
+  /** The notes with vibrato, for the static badge of reduced motion. */
+  readonly vibrato: readonly FretEventId[];
+  /** The pattern on the neck in words (the neck's name). */
+  readonly title: string;
+  /** The tab from one bar before the current one to three after it; `bars` and `glyphs` keep their identity inside a bar. */
+  readonly ribbon: TabRibbonVM;
+  /** The current bar alone, for Stage. */
+  readonly ribbonBar: TabRibbonVM;
+  /** Tick the picture shows (0 during a count-in). */
+  readonly tick: Tick;
+  /** Start and end tick of the window `ribbon` covers, to turn a point on it into a tick. */
+  readonly ribbonWindow: { startTick: Tick; endTick: Tick };
+  /** Start and end tick of the window `ribbonBar` covers. */
+  readonly ribbonBarWindow: { startTick: Tick; endTick: Tick };
+  /** Where the picture is in words: "bar 3, beat 2", or "count-in". */
+  readonly place: string;
+  /** Wall-clock milliseconds while playing, absent while paused (NeckView's `nowMs`). */
+  readonly nowMs: number | undefined;
+}
+
+export interface PlayCommands {
+  /** Opens a library item by id and shows it in the player. */
+  openItem(id: string): Promise<Outcome>;
+  /** Shows the track picker. */
+  openTrackPicker(): void;
+  /** Hides the track picker. */
+  closeTrackPicker(): void;
+  /** Switches to another track of the same file, from the start. */
+  chooseTrack(trackId: string): Promise<Outcome>;
+  /** Enters or leaves Stage mode; the screen is kept awake while in it. */
+  toggleStage(): void;
+  /** Jumps to a tick of the ribbon. */
+  seekToTick(tick: Tick): void;
+  /** Jumps to the start of a bar (1-based). */
+  seekBar(bar: number): void;
+  /** Goes back to the start of the loop, or of the piece. */
+  backToStart(): void;
+  /** Loops from tick `a` up to tick `b`; the ends move outward to the nearest note or bar line. */
+  setLoop(a: Tick, b: Tick): void;
+  /** Loops the bar being played, or clears the loop when it is that bar already. */
+  loopCurrentBar(): void;
+  /** Removes the loop. */
+  clearLoop(): void;
+  /** Keeps the pattern shown now for the whole piece. */
+  pinLens(): Outcome;
+  /** Lets the pattern follow the music again. */
+  unpinLens(): void;
+  /** Whether the neck follows the hand or shows every fret. 04 also names `fixed`, which the engine does not have. */
+  setCameraPolicy(policy: CameraPolicy): void;
+  /** What colour means: the finger or the note's role. */
+  setColorBy(colorBy: ColorBy): void;
+  /** How far ahead the next notes are ringed. */
+  setLookahead(lookahead: Lookahead): void;
+  /** Whether a bend moves the marker across the strings or along one. */
+  setBendDepiction(depiction: BendDepiction): void;
+  /** Starts playing. */
+  play(): void;
+  /** Pauses. */
+  pause(): void;
+  /** Playback speed, 0.25 to 1. */
+  setSpeed(speed: number): void;
+  /** Bars of clicks before the music. */
+  setCountIn(bars: CountInBars): void;
+  /** Time (`metric`) or Step (`step`). Time is refused for a file whose timing cannot be trusted. */
+  setClockMode(mode: ClockMode): Outcome;
+  /** Step mode: the next note or chord. */
+  stepForward(): void;
+  /** Step mode: the one before. */
+  stepBack(): void;
+}
+
+// ---------------------------------------------------------------------------
+// Explore
+// ---------------------------------------------------------------------------
+
+/** The five kinds of lens. */
+export type LensType = "scale" | "chord" | "arpeggio" | "triads" | "intervals";
+
+/** Which position system the neck is cut into; `whole` is the whole neck. */
+export type PositionChoice = "caged" | "3nps" | "box" | "whole";
+
+/** A lens as the pickers choose it. The key comes from the context bar; `root` left out means the key's own note. */
+export type LensChoice =
+  | { type: "scale"; scale: ScaleId }
+  | { type: "chord"; root?: NoteName; quality: ChordQualityId }
+  | { type: "arpeggio"; root?: NoteName; quality: ChordQualityId }
+  | { type: "triads"; root?: NoteName; quality: ChordQualityId }
+  | { type: "intervals"; degrees: readonly DegreeLabel[] };
+
+/** The kinds of lens that can be laid over another. */
+export type OverlayChoice = Extract<LensChoice, { type: "scale" | "chord" }>;
+
+/** The chord designer: tap notes on the neck and read what they make. */
+export interface DesignerState {
+  /** True while a tap on the neck adds or removes a note instead of only sounding it. */
+  active: boolean;
+  /** The notes put down, one per string at most. */
+  notes: readonly { string: StringNumber; fret: FretNumber }[];
+  /** The chord they make, `null` with too few notes or when they make none. */
+  name: string | null;
+  /** Other names for the same notes. */
+  alternatives: readonly string[];
+  /** The notes as a chord diagram, once they have a name. */
+  diagram: ChordDiagramVM | null;
+}
+
+export interface ExploreState {
+  /** Why the last action was refused, in plain words; `null` when all is well. */
+  message: string | null;
+  /** Which kind of lens is on the neck. */
+  type: LensType;
+  /** The lens as chosen, to mark the current option of a picker. */
+  choice: LensChoice;
+  /** Scale list, position list and labels of the lens. */
+  picker: LensPickerVM;
+  /** Roots for the chord pickers, spelled for the key. */
+  roots: readonly { note: NoteName; label: string }[];
+  /** Chord qualities the current type can show. */
+  qualities: readonly Option<ChordQualityId>[];
+  /** The lens in words. */
+  title: string;
+  /** The lens laid over it, `null` when there is none (one at most). */
+  overlay: { choice: OverlayChoice; title: string } | null;
+  /** The neck in view. */
+  neck: NeckVM;
+  /** The markers to draw. */
+  markers: readonly MarkerVM[];
+  /** With an overlay: which of the two lenses a marker belongs to, by `MarkerVM.key` (`a` the lens, `b` the overlay). `MarkerVM` has no field for it. */
+  membership: Readonly<Record<string, OverlayMembership>>;
+  /** The strings (never bent here). */
+  strings: readonly StringVM[];
+  /** The position system: which ones suit this lens, the current position with its outline, and "n of N". */
+  position: {
+    system: PositionChoice;
+    systems: readonly Option<PositionChoice>[];
+    current: PositionVM | null;
+    /** 1-based; 0 for the whole neck. */
+    index: number;
+    count: number;
+  };
+  /** Formula, notes, mood and chords that fit. */
+  detail: LensDetailVM;
+  /** Name of the parent scale of a mode, `null` when there is none. */
+  parentScale: string | null;
+  /** Chord lens: every way to play it, easiest first, each with its "n of N"; empty for other lenses. */
+  voicings: readonly ChordDiagramVM[];
+  /** Index of the chosen voicing. */
+  voicingIndex: number;
+  /** The chord designer. */
+  designer: DesignerState;
+  /** Triads lens: the string set, the sets to choose from, and the compare switch; `null` for other lenses. */
+  triads: { stringSet: StringSet; stringSets: readonly { value: StringSet; label: string }[]; compareInversions: boolean } | null;
+  /** The twelve intervals as chips, which are on, the filter as typed, and what is wrong with it. */
+  intervals: { chips: readonly { degree: DegreeLabel; on: boolean }[]; text: string; error: string | null };
+  /** Saved lenses, newest first. */
+  savedLenses: readonly { id: string; name: string; title: string }[];
+}
+
+export interface ExploreCommands {
+  /** Shows a lens of any of the five kinds. */
+  setLens(choice: LensChoice): Outcome;
+  /** Lays a second lens over the first, replacing the one that was there. */
+  setOverlay(choice: OverlayChoice): Outcome;
+  /** Takes the second lens away. */
+  clearOverlay(): void;
+  /** Changes the position system. */
+  setPositionSystem(system: PositionChoice): Outcome;
+  /** The next (1) or previous (-1) position, round again at the ends. */
+  stepPosition(direction: 1 | -1): void;
+  /** Moves the frets in view so that they start at `loFret`. */
+  dragViewport(loFret: FretNumber): void;
+  /** Hides or shows one degree of the lens. */
+  toggleDegree(degree: DegreeLabel): Outcome;
+  /** Sounds a note; with the designer on it also puts it down or takes it away. */
+  auditionNote(string: StringNumber, fret: FretNumber): void;
+  /** Sounds the lens: a scale note by note, a chord as a strum. */
+  auditionLens(): void;
+  /** Chooses the next (1) or previous (-1) voicing of a chord lens. */
+  stepVoicing(direction: 1 | -1): void;
+  /** Turns the chord designer on or off. */
+  setDesigner(on: boolean): void;
+  /** Clears the notes of the designer. */
+  clearDesigner(): void;
+  /** Triads: which three strings. */
+  setStringSet(strings: StringSet): Outcome;
+  /** Triads: colour by inversion (on) or by chord tone (off). */
+  setCompareInversions(on: boolean): void;
+  /** Intervals: a typed filter such as "b3, 5, root". */
+  setIntervalFilter(text: string): Outcome;
+  /** Saves the lens under a name (its title when left out); it appears in the Library. */
+  saveLens(name?: string): Outcome;
+  /** Shows a saved lens. */
+  openSavedLens(id: string): Outcome;
+  /** Puts a link to this lens on the clipboard. The string set of a triads lens is not carried. */
+  copyLink(): Promise<Outcome & { link?: string }>;
+  /** Shows what a link describes; parts of it that cannot be read keep their current value. */
+  openLink(code: string): Outcome;
+  /** Makes an exercise of the lens and its position and opens Practice. */
+  sendToPractice(): Outcome;
+}
+
+// ---------------------------------------------------------------------------
+// Practice
+// ---------------------------------------------------------------------------
+
+/** Exercise settings. The speed trainer of 04 section 5.3 is left out: the player has no tempo change per lap. */
+export interface ExerciseChoice {
+  pattern: ExercisePattern;
+  rhythm: ExerciseRhythm;
+  direction: ExerciseDirection;
+  accent: AccentRule;
+  picking: PickingStyle;
+  legato: boolean;
+}
+
+export interface PracticeState {
+  /** Why the last action was refused, in plain words; `null` when all is well. */
+  message: string | null;
+  /** The one practice tempo, shared by metronome, exercises and strumming, bpm. */
+  tempo: number;
+  metronome: {
+    running: boolean;
+    beatsPerBar: number;
+    subdivision: Subdivision;
+    /** Where the off-beat falls, 50 (straight) to 75 percent; only with two clicks a beat. */
+    swing: number;
+    /** One level per click, `beatsPerBar` times `subdivision`. */
+    levels: readonly ClickLevel[];
+    trainer: SpeedTrainer | null;
+    silentBars: SilentBars | null;
+    /** Stops by itself after this long, `null` for never. */
+    timerSeconds: number | null;
+  };
+  exercise: {
+    /** The lens the exercise runs over, in words. */
+    lensTitle: string;
+    choice: ExerciseChoice;
+    /** Title, note count and bars, `null` when the lens is too small for the pattern (`error` says so). */
+    summary: ExerciseVM | null;
+    /** The first bars as tab, for a still preview. */
+    preview: TabRibbonVM | null;
+    error: string | null;
+  };
+  strumming: {
+    patternId: string;
+    /** Every pattern, easiest first, with the "can play this" tick. */
+    patterns: readonly { id: string; name: string; level: number; done: boolean }[];
+    /** The pattern as arrows and counts; the moving slot is in {@link PracticeBeat}. */
+    grid: StrumGridVM;
+    chordName: string;
+    /** The chord's diagram, `null` when it cannot be played in this tuning. */
+    chord: ChordDiagramVM | null;
+    /** True while the preview sounds. */
+    sounding: boolean;
+  };
+  /** Today, streak, 16-week heatmap, focus split, next note. */
+  log: PracticeLogVM;
+  /** Best tempo per library item, most recently played first. */
+  best: readonly { id: string; title: string; bestBpm: number; lastPlayed: IsoDate | null }[];
+}
+
+/** What moves with the clicks. */
+export interface PracticeBeat {
+  /** Tempo in force, current beat, silent bar, trainer. `currentBeat` is `null` when stopped. */
+  metronome: MetronomeVM;
+  /** Index into `levels` of the click sounding now, `null` when stopped. */
+  click: number | null;
+  /** Bar of the metronome, 1-based; 0 when stopped. */
+  bar: number;
+  /** Whole seconds since start; stays after a stop. */
+  elapsedSeconds: number;
+  /** Slot of the strumming pattern sounding now, `null` when silent. */
+  strumSlot: number | null;
+}
+
+export interface PracticeCommands {
+  /** Sets the practice tempo, 20 to 400 bpm. */
+  setTempo(bpm: number): void;
+  /** One tap of tap tempo; `atMs` is the event's `timeStamp` (now when left out). */
+  tap(atMs?: number): void;
+  /** Beats in a bar, 1 to 16. */
+  setBeats(beatsPerBar: number): void;
+  /** Clicks per beat. */
+  setSubdivision(subdivision: Subdivision): void;
+  /** Swing in percent, 50 to 75. */
+  setSwing(percent: number): void;
+  /** Click `index` goes accent, normal, soft, silent, and round again. */
+  cycleAccent(index: number): void;
+  /** Speeds up by itself, `null` turns it off. */
+  setTrainer(trainer: SpeedTrainer | null): void;
+  /** Goes silent for some bars, `null` turns it off. */
+  setSilentBars(bars: SilentBars | null): void;
+  /** Stops by itself after so many seconds, `null` turns it off. */
+  setTimer(seconds: number | null): void;
+  /** Starts the metronome (a sounding strum preview and the player stop). */
+  start(): void;
+  /** Stops the metronome. */
+  stop(): void;
+  /** Changes the exercise; what is left out stays. */
+  setExercise(choice: Partial<ExerciseChoice>): void;
+  /** Saves the exercise in the Library. */
+  saveExercise(name?: string): Outcome;
+  /** Chooses a strumming pattern by id. */
+  setPattern(id: string): Outcome;
+  /** Chooses the chord to strum, as typed ("Am7"). */
+  setStrumChord(name: string): Outcome;
+  /** Starts or stops the sounding preview of the pattern. */
+  toggleStrumPreview(): void;
+  /** Ticks or unticks "can play this" for a pattern. */
+  toggleDone(patternId: string): void;
+  /** Opens the exercise or the strumming pattern in the player. */
+  openInPlayer(what: "exercise" | "strumming"): Outcome;
+  /** Adds minutes of practice to today. */
+  logSession(minutes: number, focus: string): Outcome;
+  /** The note to yourself for next time; an empty one clears it. */
+  setNextSessionNote(note: string): void;
+  /** Takes today's practice out of the log. */
+  undoToday(): Outcome;
+  /** Puts a link to this practice set-up on the clipboard. */
+  copyLink(): Promise<Outcome & { link?: string }>;
+  /** Shows what a link describes; parts of it that cannot be read keep their current value. */
+  openLink(code: string): Outcome;
+}
+
+// ---------------------------------------------------------------------------
+// Library
+// ---------------------------------------------------------------------------
+
+/** One row of the library. `LibraryItemVM` covers imported songs only (it needs a file format), so the row is spelled out here. */
+export interface LibraryRow {
+  id: string;
+  kind: ItemKind;
+  title: string;
+  artist: string | null;
+  /** What it came from, in words: "Guitar Pro", "Progression". */
+  source: string;
+  bestBpm: number | null;
+  lastPlayed: IsoDate | null;
+  /** True when the import found something the player should know. */
+  warning: boolean;
+}
+
+/** One chord of the progression builder. */
+export interface ProgressionChordState {
+  /** Stays with the chord when it moves. */
+  id: string;
+  name: string;
+  numeral: string;
+  bars: number;
+  /** The voicing in use with its "n of N", `null` when the chord cannot be played in this tuning. */
+  diagram: ChordDiagramVM | null;
+  /** True when the player fixed the voicing. */
+  locked: boolean;
+  /** Scales that fit the chord, best first. */
+  scales: readonly string[];
+}
+
+export interface LibraryState {
+  /** `loading` until the saved library has been read. */
+  status: "loading" | "ready";
+  /** Rows that match the search and kind, newest first. */
+  rows: readonly LibraryRow[];
+  /** Items in the library before searching. */
+  total: number;
+  search: string;
+  /** The kind shown, `null` for all. */
+  kind: ItemKind | null;
+  /** Why the last action was refused, in plain words; `null` when all is well. */
+  message: string | null;
+  /** The import in progress: format, tracks, report; `fileName` is `null` when there is none. */
+  importing: { fileName: string | null; vm: ImportVM; canAccept: boolean; saving: boolean };
+  progression: {
+    /** Key and chords with numerals. */
+    vm: ProgressionVM;
+    chords: readonly ProgressionChordState[];
+    /** The chords of the key, to add with one tap. */
+    palette: readonly { name: string; numeral: string }[];
+    presets: readonly Option[];
+    /** Strumming patterns that fit (4/4 ones). */
+    patterns: readonly Option[];
+    patternId: string;
+    tempo: number;
+    error: string | null;
+  };
+}
+
+/** A file as the browser hands it over (a `File` fits). */
+export interface FileLike {
+  readonly name: string;
+  readonly size: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export interface LibraryCommands {
+  /** Filters the list by title and artist. */
+  setSearch(text: string): void;
+  /** Shows one kind, or all with `null`. */
+  setKind(kind: ItemKind | null): void;
+  /** Opens an item: a lens in Explore, anything else in the player. */
+  openItem(id: string): Promise<Outcome>;
+  /** Removes an item and its practice figures. */
+  deleteItem(id: string): Promise<Outcome>;
+  /** Renames an item. */
+  renameItem(id: string, title: string): Promise<Outcome>;
+  /** Saves an item as a file: a song as the file it came from, anything else as JSON. */
+  exportItem(id: string): Promise<Outcome>;
+  /** Reads a file and shows its tracks and report; nothing is added yet. */
+  importFile(file: FileLike): Promise<Outcome>;
+  /** Chooses the track to play. */
+  chooseTrack(trackId: string): void;
+  /** Adds the file that was read to the library. */
+  acceptImport(): Promise<Outcome & { id?: string }>;
+  /** Forgets the file that was read. */
+  cancelImport(): void;
+  /** Adds a chord by name ("Am7", or one from the palette) for one bar. */
+  addChord(name: string): Outcome;
+  /** Removes a chord. */
+  removeChord(id: string): void;
+  /** How many bars a chord lasts, 1 to 16. The engine has no part bars here. */
+  setBars(id: string, bars: number): void;
+  /** Moves a chord to another place (0-based). */
+  reorder(id: string, to: number): void;
+  /** The next voicing of a chord; it is locked so that the others arrange themselves around it. */
+  cycleVoicing(id: string): void;
+  /** Fixes a chord's voicing, or lets it be chosen again. */
+  lockVoicing(id: string, locked: boolean): void;
+  /** Replaces the chords with a preset, in the current key. */
+  applyPreset(id: string): Outcome;
+  /** Tempo of the progression, 20 to 400 bpm. */
+  setProgressionTempo(bpm: number): void;
+  /** Strumming pattern of the progression. */
+  setProgressionPattern(id: string): Outcome;
+  /** Saves the progression in the library. */
+  saveProgression(name?: string): Promise<Outcome & { id?: string }>;
+  /** Opens the progression in the player. It is strummed; drums and bass wait for the player to take a backing plan. */
+  openInPlayer(): Outcome;
+}
+
+// ---------------------------------------------------------------------------
+// Shell
+// ---------------------------------------------------------------------------
+
+/** The layout classes of 04 section 3. */
+export type LayoutClass = "stand" | "hand" | "hand-landscape" | "desk";
+
+/** What a key does. */
+export type KeyAction =
+  | "toggle-play"
+  | "advance"
+  | "back"
+  | "faster"
+  | "slower"
+  | "loop-bar"
+  | "toggle-stage";
+
+/** One line of the hands-free key map. */
+export interface KeyBinding {
+  action: KeyAction;
+  /** `KeyboardEvent.key` values that trigger it. */
+  keys: readonly string[];
+  /** The keys in words, for the settings sheet. */
+  keyLabel: string;
+  /** What it does, in words. */
+  label: string;
+  /** The screens it works on. */
+  screens: readonly Screen[];
+}
+
+/** A key press as the dispatcher needs it. */
+export interface KeyPress {
+  key: string;
+  repeat: boolean;
+  /** True with Ctrl, Alt or Command held: those belong to the browser. */
+  modified: boolean;
+  /** Where the focus is: `text` takes every key, `control` keeps the keys it uses itself, `none` anything else. */
+  focus: "text" | "control" | "none";
+}
+
+export interface ShellState {
+  /** The destination on screen. */
+  screen: Screen;
+  layout: LayoutClass;
+  context: {
+    /** Key, tuning, capo, and whether they are the track's or yours. */
+    vm: ContextVM;
+    /** The lens in words: the player's while Play has one, else Explore's. */
+    lensTitle: string;
+    labels: LabelMode;
+    /** The key's note and mode, to mark the current option. */
+    tonic: NoteName;
+    mode: KeyMode;
+    /** Key notes in circle-of-fifths order. */
+    tonics: readonly { note: NoteName; label: string }[];
+    modes: readonly Option<KeyMode>[];
+    /** Tuning presets, and the current one when it is a preset. */
+    tunings: readonly Option<TuningId>[];
+    tuningId: TuningId | null;
+    /** Open strings from string 1 (highest) with their note names. */
+    strings: readonly { string: StringNumber; note: string }[];
+    /** True while Play shows the track's own instrument, which cannot be changed here. */
+    instrumentLocked: boolean;
+  };
+  /**
+   * The settings sheet. Note-name spelling, metronome sound and theme (04
+   * section 5.5) are left out: the profile has no field for them, and there is
+   * one click sound and one theme.
+   */
+  settings: { handedness: Handedness; latencyMs: number; labels: LabelMode };
+  /** Tap-along measurement of the sound delay. */
+  calibration: {
+    running: boolean;
+    taps: number;
+    /** Taps still needed before it can be finished. */
+    tapsNeeded: number;
+    /** The offset it suggests, once measured. */
+    suggestedMs: number | null;
+    message: string | null;
+  };
+  /** The one message on screen, large and centred; `null` when there is none. `id` changes with every message. */
+  toast: { id: number; text: string } | null;
+  /** What to tell the player when nothing can be saved here; `null` when saving works. */
+  storageNotice: string | null;
+  keyMap: readonly KeyBinding[];
+}
+
+export interface ShellCommands {
+  /** Goes to a destination. */
+  openScreen(screen: Screen): void;
+  /** Sets the key for every screen; in Play it re-reads the piece in that key. */
+  setKey(tonic: NoteName, mode: KeyMode): void;
+  /** Sets the tuning to a preset. */
+  setTuning(id: TuningId): Outcome;
+  /** Raises or lowers one string by semitones. */
+  tuneString(string: StringNumber, semitones: number): Outcome;
+  /** Capo fret, 0 to 12. */
+  setCapo(fret: number): Outcome;
+  /** What the markers say. */
+  setLabelMode(labels: LabelMode): void;
+  /** Mirrors the neck for left-handed players. */
+  setHandedness(handedness: Handedness): void;
+  /** Sound delay, -300 to 300 ms. */
+  setLatency(ms: number): void;
+  /** Starts the click to tap along with. */
+  startCalibration(): void;
+  /** One tap; `atMs` is the event's `timeStamp`. */
+  tapCalibration(atMs: number): void;
+  /** Ends the measurement and suggests an offset. */
+  finishCalibration(): Outcome;
+  /** Ends the measurement without a result. */
+  cancelCalibration(): void;
+  /** Uses the suggested offset. */
+  applyCalibration(): void;
+  /** Saves settings, practice log, best tempos and saved lenses as one file. */
+  exportProfile(): Outcome;
+  /** Replaces them with a file saved earlier; nothing changes when it cannot be read. */
+  importProfile(file: FileLike): Promise<Outcome>;
+  /** Takes the message away. */
+  dismissToast(): void;
+  /** Runs what a key is bound to; true when it did something (the caller then stops the browser's own action). */
+  pressKey(press: KeyPress): boolean;
+}
+
+// ---------------------------------------------------------------------------
+// The session
+// ---------------------------------------------------------------------------
+
+export type PlayFacade = Facade<PlayState, PlayCommands> & {
+  /** What moves with every frame, `null` when nothing is loaded. */
+  readonly frame: Live<PlayFrame | null>;
+};
+export type ExploreFacade = Facade<ExploreState, ExploreCommands>;
+export type PracticeFacade = Facade<PracticeState, PracticeCommands> & {
+  /** What moves with the clicks. */
+  readonly beat: Live<PracticeBeat>;
+};
+export type LibraryFacade = Facade<LibraryState, LibraryCommands>;
+export type ShellFacade = Facade<ShellState, ShellCommands> & {
+  /** True for a moment at each calibration click, to film against the speaker. */
+  readonly flash: Live<boolean>;
+};
+
+/** Everything a screen may touch. */
+export interface ScreenSession {
+  readonly play: PlayFacade;
+  readonly explore: ExploreFacade;
+  readonly practice: PracticeFacade;
+  readonly library: LibraryFacade;
+  readonly shell: ShellFacade;
+}
+
+/** The session as the app frame holds it. */
+export interface Session extends ScreenSession {
+  /** Resolves when the saved library and profile have been read (or found to be out of reach). */
+  readonly ready: Promise<void>;
+  /** The app frame shows a screen: leaving Play pauses it and gives the player's own instrument back. */
+  enterScreen(screen: Screen): void;
+  /** The window's size in CSS pixels, for the layout class. */
+  setWindowSize(width: number, height: number): void;
+  /** Writes what is waiting to be saved now (the page is going away). */
+  flush(): Promise<void>;
+  /** Stops all sound, timers and workers. */
+  dispose(): void;
+}
