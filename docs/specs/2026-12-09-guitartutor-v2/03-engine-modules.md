@@ -367,7 +367,7 @@ Evaluation:
 | FR-8 | slide 7 to 9: `slide.t` goes 0 to 1 over the slide span and the marker's fret remains 7 until the destination event starts |
 | FR-9 | `frameAt` is pure: same inputs, deeply equal output; and total over [0, end] (property) |
 | FR-10 | `context` array identity is stable across ticks within one segment |
-| FR-11 | `viewportFor` with policy `follow` does not change during a sustained bend and changes at most once per two bars |
+| FR-11 | `viewportFor` with policy `follow` has every fretted note in view when it starts, does not change during a sustained bend, and moves as few times as that allows with a 10-fret window (owner decision 2026-12-21; it replaces "at most once per two bars", which left up to a quarter of the notes of a busy solo out of view) |
 | FR-12 | benchmark: median under 0.5 ms on the 12-bar fixture |
 | FR-13 | lookahead `next`: during a group, `upcoming` holds exactly the next group's notes; `off` leaves it empty; `bar` holds the remaining groups of the bar |
 | FR-14 | with a loop set, the frame for the last group before B lists the first group at A as upcoming |

@@ -244,11 +244,17 @@ describe("the audio clock is smoothed between audio callbacks (M3)", () => {
 
 describe("frame and camera", () => {
   it("the frame is frameAt at the published tick and the camera threads viewportFor with the previous viewport (J30)", () => {
-    const r = rig(BLUES);
+    // The blues with its third bar moved down to fret 1, so the camera has to move and come back.
+    const base = fixture(BLUES);
+    const third = base.timeline.bars[2] as { startTick: number; endTick: number };
+    const events = base.timeline.events.map((e) => (e.fret > 0 && e.tick >= third.startTick && e.tick < third.endTick ? { ...e, fret: 1 } : e));
+    const piece = { ...base, timeline: { ...base.timeline, events } };
+    const world = new FakeWorld();
+    const r = { ...rig(BLUES, undefined, world), runtime: createRuntime(world.deps(new RecordingSink(world.now)), piece) };
     const seen = watch(r);
     r.runtime.play();
     r.world.seconds(12);
-    const { timeline, track, resolved } = r.piece;
+    const { timeline, track, resolved } = piece;
     let prev: Viewport | undefined;
     const windows = new Set<string>();
     seen.forEach(({ snap }, i) => {

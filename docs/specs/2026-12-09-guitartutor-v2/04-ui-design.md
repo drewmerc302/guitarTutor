@@ -60,7 +60,7 @@ Rules that hold in every class:
 
 - Minimum marker diameter 28 px in Explore, 36 px for the active marker in Play on Stand. If the computed diameter would fall below the minimum, the viewport shows fewer frets; the neck never shrinks its markers to fit.
 - Touch targets at least 44 x 44 px; transport at least 56 px on Stand.
-- **Camera.** In Play, the visible fret window follows the music. `viewportFor(timeline, t, policy)` (an engine function, tested) returns `{loFret, hiFret}` with hysteresis: it moves only when the next 2 bars leave the current window, it eases over 400 ms, and it never moves during a sustained bend. Policies: `follow`, `fixed`, `full`.
+- **Camera.** In Play, the visible fret window follows the music. `viewportFor(timeline, t, policy)` (an engine function, tested) returns `{loFret, hiFret}`, planned from the notes of the whole piece: every fretted note is in view when it starts, the window is 10 frets wide (more only when notes sounding together need it), it moves as rarely as that allows, on bar lines and in rests where it can, and never during a sustained bend. The renderer eases a move over 400 ms. Policies: `follow`, `fixed`, `full`.
 - Left-handed mirrors the long axis. Vertical plus left-handed puts string 6 on the right.
 - Fret spacing: proportional (rule of 18, ratio 0.9439 per fret) when 12 or more frets are visible, uniform when fewer. Uniform spacing in a narrow window keeps markers equally sized, which matters more than realism at that scale.
 - Rotating the whole UI 90 degrees and asking the user to turn the phone is explicitly rejected.

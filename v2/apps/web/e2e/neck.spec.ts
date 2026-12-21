@@ -256,7 +256,7 @@ test.describe("harness", () => {
     await open(page, "#/?neck=overprint");
     const region = page.getByRole("region", { name: "Fretboard, scrollable", exact: true });
     const panel = page.locator(NECK).locator("xpath=..");
-    await expect(page.locator(NECK)).toHaveAttribute("aria-label", "B minor pentatonic, box 1 (E shape), frets 5 to 12");
+    await expect(page.locator(NECK)).toHaveAttribute("aria-label", "B minor pentatonic, box 1 (E shape), frets 4 to 13");
     await expect(region).toHaveCount(0);
     expect(await panel.getAttribute("tabindex")).toBeNull();
 

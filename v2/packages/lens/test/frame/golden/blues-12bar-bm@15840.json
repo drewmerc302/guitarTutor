@@ -331,7 +331,7 @@
     "beat": 1.5
   },
   "camera": {
-    "loFret": 10,
-    "hiFret": 17
+    "loFret": 7,
+    "hiFret": 16
   }
 }
