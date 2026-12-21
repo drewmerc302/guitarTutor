@@ -100,6 +100,12 @@ export interface Live<T> {
   subscribe(listener: () => void): () => void;
 }
 
+/** A stretch of ticks: what 0 to 1 across a `TabRibbonVM` stands for. */
+export interface TickSpan {
+  readonly startTick: Tick;
+  readonly endTick: Tick;
+}
+
 /** What a library item is. */
 export type ItemKind = "song" | "progression" | "exercise" | "lens";
 
@@ -170,16 +176,18 @@ export interface PlayFrame {
   readonly vibrato: readonly FretEventId[];
   /** The pattern on the neck in words (the neck's name). */
   readonly title: string;
-  /** The tab from one bar before the current one to three after it; `bars` and `glyphs` keep their identity inside a bar. */
+  /**
+   * The tab from the bar before the current one to two bars after it, for every
+   * form of `TabRibbon`; `bars` and `glyphs` keep their identity inside a bar.
+   * Its `loop` ends at the window: the exact one is `PlayState.transport.loop`.
+   */
   readonly ribbon: TabRibbonVM;
-  /** The current bar alone, for Stage. */
-  readonly ribbonBar: TabRibbonVM;
+  /** The ticks `ribbon` was built for, on bar lines; the same object while the window holds. */
+  readonly span: TickSpan;
+  /** Changes with every seek, every return of a loop and every new piece, never with a mere camera move (NeckView's `cut`). */
+  readonly cut: number;
   /** Tick the picture shows (0 during a count-in). */
   readonly tick: Tick;
-  /** Start and end tick of the window `ribbon` covers, to turn a point on it into a tick. */
-  readonly ribbonWindow: { startTick: Tick; endTick: Tick };
-  /** Start and end tick of the window `ribbonBar` covers. */
-  readonly ribbonBarWindow: { startTick: Tick; endTick: Tick };
   /** Where the picture is in words: "bar 3, beat 2", or "count-in". */
   readonly place: string;
   /** Wall-clock milliseconds while playing, absent while paused (NeckView's `nowMs`). */
@@ -405,15 +413,15 @@ export interface PracticeState {
     choice: ExerciseChoice;
     /** Title, note count and bars, `null` when the lens is too small for the pattern (`error` says so). */
     summary: ExerciseVM | null;
-    /** The first bars as tab, for a still preview. */
-    preview: TabRibbonVM | null;
+    /** The first bars as tab: the `ribbon` and `span` of a still `TabRibbon`. */
+    preview: { ribbon: TabRibbonVM; span: TickSpan } | null;
     error: string | null;
   };
   strumming: {
     patternId: string;
     /** Every pattern, easiest first, with the "can play this" tick. */
     patterns: readonly { id: string; name: string; level: number; done: boolean }[];
-    /** The pattern as arrows and counts; the moving slot is in {@link PracticeBeat}. */
+    /** The pattern as arrows and counts, at rest: its `current` while sounding is {@link PracticeBeat.strumSlot}. */
     grid: StrumGridVM;
     chordName: string;
     /** The chord's diagram, `null` when it cannot be played in this tuning. */
