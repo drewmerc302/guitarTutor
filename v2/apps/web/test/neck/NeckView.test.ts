@@ -215,7 +215,7 @@ describe("NeckView", () => {
     });
 
     it("shows a slide as a badge too, in the same style, where there is no sliding to see", () => {
-      const badge = (reducedMotion: boolean): (string | undefined)[] => part(draw("slide-legato@420", { reducedMotion }).svg, "technique").map((t) => t.attrs["data-technique"]);
+      const badge = (reducedMotion: boolean): (string | undefined)[] => part(draw("slide-legato@720", { reducedMotion }).svg, "technique").map((t) => t.attrs["data-technique"]);
       expect(badge(true)).toEqual(["slide"]);
       expect(badge(false)).toEqual([]);
     });
