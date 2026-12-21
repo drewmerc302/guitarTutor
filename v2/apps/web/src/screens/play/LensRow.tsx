@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "../../design";
 import { FingerLegend } from "../../parts";
 import { useCommands, usePlay } from "../../session";
+import { useTell } from "./Announce";
 import { BendGauge } from "./BendGauge";
 
 /**
@@ -14,12 +15,19 @@ export function LensRow(): ReactNode {
   const inForce = usePlay((s) => s.colorByInForce);
   const chosen = usePlay((s) => s.neck.colorBy);
   const { play } = useCommands();
+  const tell = useTell();
   const fingers = inForce === "finger" && fingering !== "none";
   return (
     <div className="play-lens">
       <div className="play-lens-title">
         <p>{lens?.title ?? ""}</p>
-        {lens === null ? null : lens.pinned ? <Button onClick={play.unpinLens}>Follow the music</Button> : <Button onClick={() => void play.pinLens()}>Keep this pattern</Button>}
+        {lens === null ? null : lens.pinned ? <Button onClick={play.unpinLens}>Follow the music</Button> : <Button
+            onClick={() => {
+              if (!play.pinLens().ok) tell();
+            }}
+          >
+            Keep this pattern
+          </Button>}
       </div>
       <div className="play-lens-aside">
         {fingers ? <FingerLegend suggested={fingering === "suggested"} /> : null}

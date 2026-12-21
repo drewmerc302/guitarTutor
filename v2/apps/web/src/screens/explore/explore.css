@@ -1,5 +1,14 @@
 /* The Explore screen: a lens rail on the left, the neck at the top, the position and the lens in words under it. */
 
+/*
+ * What decides between one column and two is the width the screen has, measured
+ * where it stands (a container query), and not the width of the window: a media
+ * query counts rem in the browser's own size, so it does not notice text set to 200%.
+ */
+.op .explore-host {
+  container: explore / inline-size;
+}
+
 .op .explore {
   display: grid;
   grid-template-columns: 15.5rem minmax(0, 1fr);
@@ -55,8 +64,7 @@
   cursor: pointer;
 }
 
-.op .explore-lens-option input,
-.op .explore-dial-note input {
+.op .explore-lens-option input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -291,7 +299,7 @@
 
 .op .explore-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
   gap: var(--op-space) calc(6 * var(--op-space));
   margin: calc(2 * var(--op-space)) 0 calc(3 * var(--op-space));
 }
@@ -313,7 +321,50 @@
 }
 
 .op .explore-facts dd {
+  min-width: 0;
   margin: 0;
+}
+
+/* The formula is the switch for the degrees, and takes a row of its own. */
+.op .explore-facts div:first-child {
+  grid-column: 1 / -1;
+}
+
+.op .explore-degrees {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--op-space) calc(2 * var(--op-space));
+}
+
+.op .explore-degree {
+  min-width: var(--op-target);
+  min-height: var(--op-target);
+  padding: 0 calc(2 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  cursor: pointer;
+}
+
+/* Off is dashed and struck through, not only lighter. */
+.op .explore-degree[aria-pressed="false"] {
+  border-style: dashed;
+  background: var(--op-paper);
+  color: var(--op-ink);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--op-rule-plain);
+}
+
+.op .explore-degree[aria-pressed="false"]:hover {
+  background: var(--op-quiet);
+}
+
+.op .explore-move {
+  display: flex;
+  gap: calc(2 * var(--op-space));
+  margin-top: var(--op-space);
 }
 
 .op .explore-actions {
@@ -329,49 +380,8 @@
   font-weight: 600;
 }
 
-/* The circle of fifths */
-
-.op .explore-dial-pick {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: calc(4 * var(--op-space));
-}
-
-.op .explore-dial {
-  position: relative;
-  align-self: center;
-  max-width: 100%;
-}
-
-.op .explore-dial-note {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  border: var(--op-rule-plain) solid var(--op-ink);
-  background: var(--op-paper);
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-  cursor: pointer;
-}
-
-.op .explore-dial-note:hover {
-  background: var(--op-quiet);
-}
-
-.op .explore-dial-note:has(input:checked) {
-  background: var(--op-ink);
-  color: var(--op-paper);
-}
-
-.op .explore-dial-note:has(input:focus-visible) {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: calc(2 * var(--op-rule-plain));
-}
-
-/* One column where there is no room for a rail beside the neck. */
-@media (max-width: 56rem) {
+/* One column where there is no room for a rail beside the neck, at the text size in use. */
+@container explore (max-width: 56rem) {
   .op .explore {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:

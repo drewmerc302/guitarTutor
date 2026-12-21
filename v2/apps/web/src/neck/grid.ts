@@ -21,6 +21,18 @@ export interface NeckGridOptions {
   onPlay(string: number, fret: number): void;
   /** Places the player has put down (a chord being built): each is framed on the neck. */
   picked?: readonly GridCell[] | undefined;
+  /** Moving along the neck: dragging it or pushing a key past the last fret in view. Left out, the neck stays where it is. */
+  pan?: NeckPan | undefined;
+}
+
+/** What moving along the neck needs to know and to do. */
+export interface NeckPan {
+  /** The first fret in view. */
+  loFret: number;
+  /** The last fret of the instrument: the window does not slide past it. */
+  maxFret: number;
+  /** Asks for the window to start at this fret. */
+  onPan(loFret: number): void;
 }
 
 /** A cell with the rectangle it answers a touch in, and its centre, in pixels of the drawing. */
@@ -146,12 +158,12 @@ export function moveInGrid(neck: NeckVM, frets: readonly number[], at: GridCell,
   const horizontal = neck.orientation === "horizontal";
   const left = neck.handedness === "left";
   // Lying down, string 1 is on top and only the frets change direction with the hand; upright, the nut is on top and only the strings do.
-  const fretStep = horizontal ? (left ? -dx : dx) : dy;
+  const along = horizontal ? (left ? -dx : dx) : dy;
   const stringStep = horizontal ? dy : left ? dx : -dx;
   const string = at.string + stringStep;
   if (string < 1 || string > neck.strings) return null;
   const at0 = Math.max(0, frets.indexOf(at.fret));
-  const fret = frets[at0 + fretStep];
+  const fret = frets[at0 + along];
   return fret === undefined ? null : { string, fret };
 }
 
@@ -168,4 +180,37 @@ export function startCell(rows: readonly GridRow[], markers: readonly MarkerVM[]
 export function cellName(cell: GridCell, marker: MarkerVM | undefined, lens?: string): string {
   if (marker !== undefined) return lens === undefined ? marker.a11yLabel : `${marker.a11yLabel}, ${lens}`;
   return `String ${cell.string}, ${cell.fret === 0 ? "open" : `fret ${cell.fret}`}`;
+}
+
+/** Which way along the neck a key goes: 1 toward the bridge, -1 toward the nut, 0 for a key that does not. */
+export function fretStep(neck: NeckVM, key: string): -1 | 0 | 1 {
+  const step = STEPS[key];
+  if (step === undefined) return 0;
+  const [dx, dy] = step;
+  // Lying down the frets change direction with the hand; upright the nut is on top whichever hand it is.
+  const along = neck.orientation === "horizontal" ? (neck.handedness === "left" ? -dx : dx) : dy;
+  return along < 0 ? -1 : along > 0 ? 1 : 0;
+}
+
+/**
+ * A key pressed on the last fret in view, or the first, slides the window one
+ * fret and lands on the fret that came into view, on the same string. `null`
+ * when the key does not go that way, the cell is not at the edge, or the neck
+ * ends there.
+ */
+export function edgePush(neck: NeckVM, frets: readonly number[], at: GridCell, key: string, maxFret = 24): { loFret: number; cell: GridCell } | null {
+  const step = fretStep(neck, key);
+  if (step === 0) return null;
+  const { loFret, hiFret } = neck.frets;
+  if (step > 0) return at.fret === frets[frets.length - 1] && hiFret < maxFret ? { loFret: loFret + 1, cell: { string: at.string, fret: hiFret + 1 } } : null;
+  // With the open strings in the grid the lowest cell is the nut, and there is nothing below it.
+  return loFret > 0 && frets[0] !== 0 && at.fret === frets[0] ? { loFret: loFret - 1, cell: { string: at.string, fret: loFret - 1 } } : null;
+}
+
+/** The first fret in view after a drag of `drag` pixels along the neck, on frets `fretPx` wide: the neck follows the finger. */
+export function panTarget(neck: NeckVM, loFret: number, drag: number, fretPx: number): number {
+  if (!(fretPx > 0)) return loFret;
+  // Dragging toward the bridge pulls the lower frets into view: the same direction as a key toward the nut.
+  const toward = neck.orientation === "horizontal" ? (neck.handedness === "left" ? -drag : drag) : drag;
+  return Math.max(0, Math.round(loFret - toward / fretPx));
 }

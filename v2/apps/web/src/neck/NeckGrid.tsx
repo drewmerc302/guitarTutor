@@ -1,8 +1,8 @@
 import type { MarkerVM, NeckVM } from "@gt/contracts";
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { color } from "../design";
 import { fmt, type Box, type Size } from "../reference/geometry";
-import { cellName, gridFrets, gridLayout, moveInGrid, startCell, type GridCell, type GridPlace, type NeckGridOptions } from "./grid";
+import { cellName, edgePush, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell, type GridPlace, type NeckGridOptions } from "./grid";
 import { markerRadii } from "./layout";
 import type { NeckOverlay } from "./look";
 import { overlayWords } from "./names";
@@ -18,6 +18,20 @@ interface NeckGridProps {
 
 const same = (a: GridCell | null, b: GridCell): boolean => a !== null && a.string === b.string && a.fret === b.fret;
 const cellKey = (c: GridCell): string => `${c.string}:${c.fret}`;
+
+/** How far a pointer has to travel before it is a drag and no longer a tap, in pixels of the screen. */
+const DRAG_FROM = 8;
+
+/** A drag of the neck in progress. */
+interface Drag {
+  pointer: number;
+  x: number;
+  y: number;
+  /** The first fret in view when it began: the neck follows the finger from there. */
+  from: number;
+  moved: boolean;
+  last: number;
+}
 
 /**
  * The neck for the keyboard and assistive technology (04 section 8): one tab
@@ -53,6 +67,53 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
     host.current?.querySelector<SVGElement>(`[data-cell="${cellKey(to)}"]`)?.focus();
   };
 
+  // A key pushed past the last fret in view slides the window; the keyboard goes on to the fret that came into view once it is there.
+  const arriving = useRef<GridCell | null>(null);
+  useEffect(() => {
+    const to = arriving.current;
+    if (to === null || !places.has(cellKey(to))) return;
+    arriving.current = null;
+    focus(to);
+  });
+
+  const pan = grid.pan;
+  const horizontal = neck.orientation === "horizontal";
+  const drag = useRef<Drag | null>(null);
+  /** A drag ends with a click on whatever is under the finger: it is not a tap. */
+  const swallow = useRef(false);
+  const onDown = (e: PointerEvent<SVGGElement>): void => {
+    swallow.current = false;
+    if (pan === undefined || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+    // Upright on a touch screen the page scrolls along the neck, so only the strip of fret numbers beside it is for dragging.
+    if (e.pointerType === "touch" && !horizontal && !(e.target instanceof Element && e.target.matches("[data-part=pan-strip]"))) return;
+    drag.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, from: pan.loFret, moved: false, last: pan.loFret };
+  };
+  const onMove = (e: PointerEvent<SVGGElement>): void => {
+    const d = drag.current;
+    if (pan === undefined || d === null || d.pointer !== e.pointerId) return;
+    const along = horizontal ? e.clientX - d.x : e.clientY - d.y;
+    if (!d.moved && Math.abs(along) < DRAG_FROM) return;
+    if (!d.moved) {
+      d.moved = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    // Pixels of the screen to pixels of the drawing, then to frets.
+    const scale = (e.currentTarget.ownerSVGElement?.getBoundingClientRect().width ?? size.width) / size.width;
+    const fretPx = (horizontal ? box.w : box.h) / Math.max(1, neck.frets.hiFret - neck.frets.loFret + 1);
+    const width = neck.frets.hiFret - neck.frets.loFret;
+    const to = Math.min(Math.max(0, pan.maxFret - width), panTarget(neck, d.from, along / (scale || 1), fretPx));
+    if (to !== d.last) {
+      d.last = to;
+      pan.onPan(to);
+    }
+  };
+  const onUp = (e: PointerEvent<SVGGElement>): void => {
+    const d = drag.current;
+    if (d === null || d.pointer !== e.pointerId) return;
+    drag.current = null;
+    if (d.moved) swallow.current = true;
+  };
+
   const onKeyDown = (cell: GridCell) => (e: KeyboardEvent<SVGElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Enter" || e.key === " ") {
@@ -63,7 +124,15 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
     const to = moveInGrid(neck, frets, cell, e.key);
     if (to === undefined) return;
     e.preventDefault();
-    if (to !== null) focus(to);
+    if (to !== null) {
+      focus(to);
+      return;
+    }
+    const push = pan === undefined ? null : edgePush(neck, frets, cell, e.key, pan.maxFret);
+    if (push !== null && pan !== undefined) {
+      arriving.current = push.cell;
+      pan.onPan(push.loFret);
+    }
   };
 
   const focused = marked ? (places.get(cellKey(current)) ?? null) : null;
@@ -71,35 +140,42 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
 
   return (
     <>
-      <g ref={host} role="grid" aria-label="Notes on the neck" onFocus={(e) => setMarked(e.target instanceof Element && e.target.matches(":focus-visible"))} onBlur={() => setMarked(false)}>
-        {rows.map((row) => (
-          <g key={row.string} role="row" aria-label={`String ${row.string}`}>
-            {row.cells.map((c) => {
-              const marker = onCell.get(cellKey(c));
-              const membership = marker === undefined ? undefined : overlay?.membership[marker.key];
-              const name = cellName(c, marker, membership === undefined || overlay === undefined ? undefined : overlayWords(membership, overlay.names));
-              return (
-                <rect
-                  key={c.fret}
-                  role="gridcell"
-                  aria-label={name}
-                  data-cell={cellKey(c)}
-                  tabIndex={same(current, c) ? 0 : -1}
-                  x={c.x}
-                  y={c.y}
-                  width={c.width}
-                  height={c.height}
-                  fill="none"
-                  pointerEvents="all"
-                  style={{ cursor: "pointer", outline: "none" }}
-                  onClick={() => grid.onPlay(c.string, c.fret)}
-                  onFocus={() => setAt(c)}
-                  onKeyDown={onKeyDown(c)}
-                />
-              );
-            })}
-          </g>
-        ))}
+      <g data-part="pan-host" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+        {pan === undefined ? null : <rect data-part="pan" x={0} y={0} width={size.width} height={size.height} fill="none" pointerEvents="all" />}
+        {pan === undefined || horizontal ? null : <rect data-part="pan-strip" x={fmt(box.x + box.w)} y={0} width={fmt(Math.max(0, size.width - box.x - box.w))} height={size.height} fill="none" pointerEvents="all" style={{ touchAction: "none" }} />}
+        <g ref={host} role="grid" aria-label="Notes on the neck" onFocus={(e) => setMarked(e.target instanceof Element && e.target.matches(":focus-visible"))} onBlur={() => setMarked(false)}>
+          {rows.map((row) => (
+            <g key={row.string} role="row" aria-label={`String ${row.string}`}>
+              {row.cells.map((c) => {
+                const marker = onCell.get(cellKey(c));
+                const membership = marker === undefined ? undefined : overlay?.membership[marker.key];
+                const name = cellName(c, marker, membership === undefined || overlay === undefined ? undefined : overlayWords(membership, overlay.names));
+                return (
+                  <rect
+                    key={c.fret}
+                    role="gridcell"
+                    aria-label={name}
+                    data-cell={cellKey(c)}
+                    tabIndex={same(current, c) ? 0 : -1}
+                    x={c.x}
+                    y={c.y}
+                    width={c.width}
+                    height={c.height}
+                    fill="none"
+                    pointerEvents="all"
+                    style={{ cursor: "pointer", outline: "none" }}
+                    onClick={() => {
+                      if (swallow.current) swallow.current = false;
+                      else grid.onPlay(c.string, c.fret);
+                    }}
+                    onFocus={() => setAt(c)}
+                    onKeyDown={onKeyDown(c)}
+                  />
+                );
+              })}
+            </g>
+          ))}
+        </g>
       </g>
       {picked.map((c) => (
         <Picked key={cellKey(c)} at={c} r={radius + 7} bare={!onCell.has(cellKey(c))} />
