@@ -587,6 +587,36 @@ test.describe("in the shell, with its lines and a long title", () => {
     });
   }
 
+  // The sound line can come while a piece plays (the browser holds the sound back): it has a place of its own, over the shell's bar, and nothing of Play moves for it.
+  for (const size of [
+    { width: 1180, height: 820 },
+    { width: 1889, height: 1449 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the sound line coming moves nothing of Play, at ${size.width} by ${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const boxes = (): Promise<string[]> =>
+        page.evaluate(() =>
+          ["svg[data-neck]", ".play-ribbon", ".play-transport", ".play-head", ".play-form"].map((q) => {
+            const b = document.querySelector(q)?.getBoundingClientRect();
+            return b === undefined ? `${q} absent` : `${q} ${[b.left, b.top, b.width, b.height].map((n) => n.toFixed(1)).join(",")}`;
+          }),
+        );
+      await inShell(page, RING, { shell: { sound: "ready" } }, true);
+      const without = await boxes();
+      await inShell(page, RING, { shell: { sound: "locked" } }, true);
+      await expect(page.getByText("Sound is off until you tap.")).toBeVisible();
+      expect(await boxes()).toEqual(without);
+      // It lies over the shell's bar, not over the tab, the neck or the transport.
+      const line = await page.locator(".shell-sound").boundingBox();
+      for (const q of [".play-ribbon", "svg[data-neck]", ".play-transport"]) {
+        const b = await page.locator(q).boundingBox();
+        expect((line?.y ?? 0) + (line?.height ?? 0), `the sound line is above ${q}`).toBeLessThanOrEqual((b?.y ?? 0) + 1);
+      }
+      await expect(page.getByRole("button", { name: "Turn sound on" })).toBeVisible();
+    });
+  }
+
   test("the sound line and a form grid: the neck is no less than its least, and what is still missing is for the page to scroll", async ({ page }) => {
     await inShell(page, RING, { shell: { sound: "locked" } });
     const l = await layout(page);
