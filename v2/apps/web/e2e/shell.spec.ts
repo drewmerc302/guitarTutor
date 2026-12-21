@@ -1,0 +1,401 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { MountOptions } from "../test/shell/support/mount";
+import { openApp, withSession } from "./support/app";
+
+/**
+ * The shell in a real browser: navigation, context bar, settings sheet and the
+ * hands-free keys, on the real session; and the states that are hard to reach
+ * (a notice, a song's own tuning, a crash) on the fake one. Baselines are macOS
+ * headless Chromium, like those of neck.spec.ts. The shell is the page, so the
+ * pictures are of its own bar and sheets, not of what a screen draws below.
+ */
+test.use({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
+
+const SNAPSHOT = { animations: "disabled", maxDiffPixels: 100 } as const;
+const BLUES = "blues-12bar-bm";
+const DROP_D = "drop-d-capo2";
+
+type Mounts = typeof import("../test/shell/support/mount");
+
+/** Calls one of the page-side functions; the dev server may reload the page once while it finds dependencies, so retry then. */
+async function call<K extends keyof Mounts & string>(page: Page, name: K, ...args: Parameters<Mounts[K]>): Promise<Awaited<ReturnType<Mounts[K]>>> {
+  const expression = `import("/test/shell/support/mount.tsx").then((m) => m.${name}(${args.map((a) => JSON.stringify(a) ?? "undefined").join(", ")}))`;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      if (page.url() === "about:blank") await page.goto("/#/harness");
+      return await page.evaluate<Awaited<ReturnType<Mounts[K]>>>(expression);
+    } catch (error) {
+      if (!/Execution context was destroyed/.test(String(error)) || attempt >= 4) throw error;
+      await page.waitForLoadState("load").catch(() => undefined);
+      await page.goto("/#/harness").catch(() => undefined);
+    }
+  }
+}
+
+const mount = (page: Page, options: MountOptions = {}): Promise<void> => call(page, "mountShell", options);
+
+const nav = (page: Page): Locator => page.getByRole("navigation", { name: "Main" });
+const contextButton = (page: Page, name: string): Locator => page.getByRole("button", { name: new RegExp(`^${name}`) });
+const quiet = (page: Page): Promise<void> => withSession(page, (s) => s.shell.commands.dismissToast());
+
+/** A song open in Play, paused. */
+async function onPlay(page: Page, fixture = BLUES): Promise<void> {
+  const [id = ""] = await openApp(page, { fixtures: [fixture] });
+  await withSession(page, (s, item) => s.library.commands.openItem(item), id);
+  await expect(page).toHaveURL(/#\/play$/);
+  await quiet(page);
+}
+
+const playing = (page: Page): Promise<boolean> => withSession(page, (s) => s.play.getState().transport?.playing === true);
+
+test.describe("frame", () => {
+  test("the links go to the four screens, the current one is marked by a bar as well as for a screen reader, and the title follows", async ({ page }) => {
+    await openApp(page);
+    await expect(page).toHaveTitle("Library | Guitar Tutor");
+    const bar = (name: string): Promise<string> => nav(page).getByRole("link", { name }).evaluate((el) => getComputedStyle(el).borderBottomColor);
+    for (const [name, title] of [
+      ["Explore", "Explore"],
+      ["Practice", "Practice"],
+      ["Play", "Play"],
+      ["Library", "Library"],
+    ] as const) {
+      await nav(page).getByRole("link", { name }).click();
+      await expect(page).toHaveURL(new RegExp(`#/${name.toLowerCase()}$`));
+      await expect(page).toHaveTitle(`${title} | Guitar Tutor`);
+      await expect(nav(page).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+      await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
+      // A bar in ink under the current place, and nothing visible under the others.
+      expect(await bar(name)).toBe("rgb(18, 18, 18)");
+      for (const other of ["Play", "Explore", "Practice", "Library"].filter((n) => n !== name)) expect(await bar(other)).toBe("rgba(0, 0, 0, 0)");
+    }
+  });
+
+  test("the title names the open song, and a change of screen puts the focus on the screen's heading", async ({ page }) => {
+    await onPlay(page);
+    const title = await withSession(page, (s) => s.play.getState().nowPlaying?.title ?? "");
+    expect(title).not.toBe("");
+    await expect(page).toHaveTitle(`${title} | Play | Guitar Tutor`);
+    await nav(page).getByRole("link", { name: "Explore" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/play$/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  });
+
+  test("a skip link comes first and leads to the one main landmark", async ({ page }) => {
+    await openApp(page);
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Skip to the screen" });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("main")).toBeFocused();
+    await expect(page).toHaveURL(/#\/library$/);
+    await expect(page.getByRole("main")).toHaveCount(1);
+  });
+
+  test("the toast is mounted once and shows what the session says", async ({ page }) => {
+    await openApp(page);
+    await expect(page.locator(".op-toast")).toHaveCount(1);
+    await withSession(page, (s) => s.shell.commands.setLatency(0));
+    await withSession(page, (s) => s.play.commands.pause());
+    await expect(page.locator(".op-toast")).toHaveCount(1);
+  });
+});
+
+test.describe("context bar", () => {
+  test("a tap on Key opens only the key, and the bar follows the choice", async ({ page }) => {
+    await openApp(page);
+    await contextButton(page, "Key").click();
+    const sheet = page.getByRole("dialog", { name: "Key" });
+    await expect(sheet.getByRole("radio")).toHaveCount(12);
+    await expect(sheet.getByRole("combobox", { name: "Mode" })).toBeVisible();
+    await expect(sheet.getByText("Capo")).toHaveCount(0);
+    await sheet.getByRole("radio", { name: "D", exact: true }).check();
+    await sheet.getByRole("combobox", { name: "Mode" }).selectOption({ label: "Dorian" });
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(contextButton(page, "Key")).toContainText("D dorian");
+    await expect(contextButton(page, "Key")).toBeFocused();
+  });
+
+  test("a tap on Tuning opens the presets and the capo, a tap on Labels the label modes", async ({ page }) => {
+    await openApp(page);
+    await contextButton(page, "Tuning").click();
+    const tuning = page.getByRole("dialog", { name: "Tuning and capo" });
+    await tuning.getByRole("combobox", { name: "Tuning" }).selectOption({ label: "Drop D" });
+    await tuning.getByRole("button", { name: "Increase capo" }).click();
+    await tuning.getByRole("button", { name: "Increase capo" }).click();
+    await tuning.getByRole("button", { name: "Close" }).click();
+    await expect(contextButton(page, "Tuning")).toContainText("Drop D, capo 2");
+    await contextButton(page, "Labels").click();
+    const labels = page.getByRole("dialog", { name: "Labels" });
+    await labels.getByRole("radio", { name: "Fingers" }).check();
+    await labels.getByRole("button", { name: "Close" }).click();
+    await expect(contextButton(page, "Labels")).toContainText("Fingers");
+  });
+
+  test("Play with a song's own tuning says so, shows what comes back, and gives the choice back on leaving", async ({ page }) => {
+    await openApp(page, { fixtures: [DROP_D] });
+    const [id = ""] = await withSession(page, (s) => s.ready.then(() => s.library.getState().rows.map((r) => r.id)));
+    await withSession(page, (s, item) => s.library.commands.openItem(item), id);
+    await quiet(page);
+    const bar = page.getByRole("group", { name: "Key, tuning and labels" });
+    await expect(bar).toContainText("From the song");
+    await expect(bar).toContainText("Yours come back: Standard (EADGBE)");
+    await expect(contextButton(page, "Tuning")).toHaveCount(0);
+    await expect(page.locator(".shell-top")).toHaveScreenshot("play-own-tuning.png", SNAPSHOT);
+    await nav(page).getByRole("link", { name: "Library" }).click();
+    await expect(contextButton(page, "Tuning")).toContainText("Standard (EADGBE)");
+  });
+
+  test("a very long lens name is kept whole and the bar still fits", async ({ page }) => {
+    const lensTitle = "A very long name of a scale lens over a chord with many words in it, position 3, over Am7 and then some more words";
+    await mount(page, { context: { lensTitle } });
+    await expect(page.getByText(lensTitle)).toBeVisible();
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(over).toBe(false);
+    await expect(page.locator(".shell-top")).toHaveScreenshot("long-lens.png", SNAPSHOT);
+  });
+
+  test("at 200% text the bar wraps and nothing is cut off", async ({ page }) => {
+    await mount(page, { context: { lensTitle: "A minor pentatonic, position 1, over Am7" } });
+    const height = (): Promise<number> => page.locator(".shell-top").evaluate((el) => el.getBoundingClientRect().height);
+    const before = await height();
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    expect(await height()).toBeGreaterThan(before);
+    const cut = await page.evaluate(() => {
+      const wide = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+      const clipped = [...document.querySelectorAll<HTMLElement>(".shell-top *")].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible");
+      return { wide, clipped: clipped.length };
+    });
+    expect(cut).toEqual({ wide: false, clipped: 0 });
+    await expect(page.locator(".shell-top")).toHaveScreenshot("bar-200.png", SNAPSHOT);
+  });
+});
+
+test.describe("settings", () => {
+  test("holds everything of 5.5 that the session can do", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    for (const name of ["Tuning and capo", "Hand", "Labels", "Sound", "Your data", "Hands-free keys"]) {
+      await expect(sheet.getByRole("heading", { name, level: 3, exact: true })).toBeVisible();
+    }
+    // What the session cannot do yet is left out.
+    for (const missing of [/sharp|flat/i, /metronome sound/i, /theme/i]) await expect(sheet.getByText(missing)).toHaveCount(0);
+    await expect(sheet).toHaveScreenshot("settings.png", SNAPSHOT);
+  });
+
+  test("tunes a string, the capo, the hand, the labels and the delay, and the session keeps them", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    await sheet.getByRole("button", { name: "Lower string 6 by a semitone" }).click();
+    await expect(sheet.getByRole("group", { name: "String 6, D#2" })).toBeVisible();
+    await sheet.getByRole("button", { name: "Increase capo" }).click();
+    await sheet.getByRole("radio", { name: "Left-handed" }).check();
+    await sheet.getByRole("radio", { name: "Note names" }).check();
+    await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).fill("120");
+    await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).press("Enter");
+    const kept = await withSession(page, (s) => ({ settings: s.shell.getState().settings, capo: s.shell.getState().context.vm.capo, preset: s.shell.getState().context.tuningId }));
+    expect(kept).toEqual({ settings: { handedness: "left", latencyMs: 120, labels: "note" }, capo: 1, preset: null });
+    await expect(sheet.getByRole("combobox", { name: "Tuning" })).toHaveValue("custom");
+  });
+
+  test("measures the sound delay by tapping, and ends the measurement when the sheet closes", async ({ page }) => {
+    await onPlay(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    await sheet.getByRole("button", { name: "Measure it by tapping" }).click();
+    const measuring = sheet.getByRole("group", { name: "Measuring the sound delay" });
+    await expect(measuring).toBeVisible();
+    for (let i = 0; i < 3; i++) await measuring.getByRole("button", { name: "Tap" }).click();
+    await expect(measuring).toContainText("3 taps so far, 5 more to go.");
+    await measuring.getByRole("button", { name: "Done" }).click();
+    await expect(measuring).toContainText("Tap along 5 more times.");
+    await expect(sheet).toHaveScreenshot("settings-measuring.png", SNAPSHOT);
+    await sheet.getByRole("button", { name: "Close" }).click();
+    expect(await withSession(page, (s) => s.shell.getState().calibration.running)).toBe(false);
+  });
+
+  test("saves a copy of the profile, and asks before a file replaces it", async ({ page }, info) => {
+    await openApp(page);
+    await withSession(page, (s) => s.shell.commands.setHandedness("left"));
+    await page.getByRole("button", { name: "Settings" }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    const download = page.waitForEvent("download");
+    await sheet.getByRole("button", { name: "Save a copy to a file" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^guitar-tutor-profile-\d{4}-\d{2}-\d{2}\.json$/);
+    const path = info.outputPath("profile.json");
+    await file.saveAs(path);
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ schemaVersion: 1, settings: { handedness: "left" } });
+
+    await sheet.getByRole("radio", { name: "Right-handed" }).check();
+    await sheet.locator('input[type="file"]').setInputFiles(path);
+    const ask = sheet.getByRole("group", { name: "Replace your data?" });
+    await expect(ask).toContainText("profile.json will replace your settings, practice log, best tempos and saved lenses.");
+    await expect(ask.getByRole("button", { name: "Keep my data" })).toBeFocused();
+    await expect(sheet).toHaveScreenshot("settings-replace.png", SNAPSHOT);
+    await ask.getByRole("button", { name: "Keep my data" }).click();
+    await expect(ask).toHaveCount(0);
+    expect(await withSession(page, (s) => s.shell.getState().settings.handedness)).toBe("right");
+
+    await sheet.locator('input[type="file"]').setInputFiles(path);
+    await ask.getByRole("button", { name: "Replace my data" }).click();
+    await expect.poll(() => withSession(page, (s) => s.shell.getState().settings.handedness)).toBe("left");
+  });
+
+  test("a file that is not a profile changes nothing and says so", async ({ page }, info) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    const path = info.outputPath("not-a-profile.json");
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(path, '{"hello": 1}');
+    await sheet.locator('input[type="file"]').setInputFiles(path);
+    await sheet.getByRole("button", { name: "Replace my data" }).click();
+    await expect(sheet.getByText("This is not a Guitar Tutor profile, so nothing was changed.")).toBeVisible();
+  });
+});
+
+test.describe("hands-free keys", () => {
+  test("Page Down, Page Up and Space work on Play from anywhere else on the page, and each answers with a large toast", async ({ page }) => {
+    await onPlay(page);
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => playing(page)).toBe(true);
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => playing(page)).toBe(false);
+    await page.keyboard.press("Space");
+    await expect.poll(() => playing(page)).toBe(true);
+    await page.keyboard.press("Space");
+    await expect.poll(() => playing(page)).toBe(false);
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator(".op-toast")).toContainText(/^\d+ bpm$/);
+    await page.keyboard.press("l");
+    await expect(page.locator(".op-toast")).toContainText(/^Looping bar \d+$/);
+    await page.keyboard.press("PageUp");
+    expect(await playing(page)).toBe(false);
+  });
+
+  test("a key never fires while typing, with a modifier, or when a control that uses it has the focus", async ({ page }) => {
+    await onPlay(page);
+    await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<input id="field" aria-label="field"><button id="control">control</button>'));
+    await page.locator("#field").focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("l");
+    expect(await playing(page)).toBe(false);
+    await page.locator("#control").focus();
+    await page.keyboard.press("Space");
+    expect(await playing(page)).toBe(false);
+    await page.locator("#control").evaluate((el) => (el as HTMLElement).blur());
+    await page.keyboard.press("Alt+PageDown");
+    await page.keyboard.press("Control+Space");
+    expect(await playing(page)).toBe(false);
+    // The same keys do work when none of that is in the way.
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => playing(page)).toBe(true);
+  });
+
+  test("a key never reaches the page behind an open sheet", async ({ page }) => {
+    await onPlay(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await page.getByRole("dialog", { name: "Settings" }).evaluate((el) => (el as HTMLElement).focus());
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowUp");
+    expect(await playing(page)).toBe(false);
+    expect(await withSession(page, (s) => s.shell.getState().toast)).toBeNull();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => playing(page)).toBe(true);
+  });
+
+  test("the question mark shows the full list, and Escape closes it", async ({ page }) => {
+    await onPlay(page);
+    await page.keyboard.press("Shift+Slash");
+    const sheet = page.getByRole("dialog", { name: "Hands-free keys" });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("heading", { name: "On Play", level: 3 })).toBeVisible();
+    for (const keys of ["Space", "Page Down (pedal right)", "Page Up (pedal left)", "L", "F"]) await expect(sheet.getByText(keys, { exact: true })).toBeVisible();
+    await expect(sheet).toHaveScreenshot("keys.png", SNAPSHOT);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  });
+});
+
+test.describe("states", () => {
+  test("when nothing can be saved, one quiet line says so", async ({ page }) => {
+    await mount(page, { shell: { storageNotice: "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page." } });
+    await expect(page.getByText("This browser is not letting Guitar Tutor save.")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.locator(".shell-top, .shell-notice")).toHaveCount(2);
+    await expect(page).toHaveScreenshot("notice.png", { ...SNAPSHOT, clip: { x: 0, y: 0, width: 1180, height: 200 } });
+  });
+
+  test("a screen that fails while it is drawn leaves the navigation, says so, and can be tried again", async ({ page }) => {
+    await mount(page, { screen: "explore" });
+    await call(page, "crashScreen", true);
+    const failed = page.getByRole("alert");
+    await expect(failed).toContainText("Explore stopped while it was being drawn.");
+    await expect(nav(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+    await expect(failed.getByRole("link", { name: "Go to the Library" })).toHaveAttribute("href", "#/library");
+    await expect(page).toHaveScreenshot("crashed.png", { ...SNAPSHOT, clip: { x: 0, y: 0, width: 1180, height: 260 } });
+    // Still failing: trying again shows the same line, and the shell is still there.
+    await failed.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("alert")).toContainText("Explore stopped");
+    await call(page, "crashScreen", false);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "A screen" })).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("moving to another screen clears a failure", async ({ page }) => {
+    await mount(page, { screen: "play" });
+    await call(page, "crashScreen", true);
+    await expect(page.getByRole("alert")).toContainText("Play stopped");
+    await call(page, "crashScreen", false);
+    await call(page, "patchShell", { screen: "library" });
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "A screen" })).toBeVisible();
+  });
+});
+
+test.describe("sizes", () => {
+  test("Stand: navigation and context bar on top", async ({ page }) => {
+    await onPlay(page);
+    await expect(page.locator(".shell-top")).toHaveScreenshot("top-stand.png", SNAPSHOT);
+  });
+
+  test("Hand: a labelled bottom bar and a one-line context bar", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await onPlay(page);
+    await expect(page.locator(".shell")).toHaveAttribute("data-layout", "hand");
+    const bar = page.locator(".shell-bottom");
+    const box = await bar.boundingBox();
+    expect(box?.y).toBeGreaterThan(844 - 120);
+    for (const link of await nav(page).getByRole("link").all()) expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(nav(page).getByRole("link", { name: "Play" })).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    await page.getByRole("button", { name: /^Key and tuning/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Key, tuning and labels" });
+    await expect(sheet.getByRole("radio", { name: "C", exact: true })).toBeVisible();
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveScreenshot("hand.png", SNAPSHOT);
+  });
+
+  test("Hand landscape: everything in one strip across the top", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await onPlay(page);
+    await expect(page.locator(".shell")).toHaveAttribute("data-layout", "hand-landscape");
+    await expect(page.locator(".shell-bottom")).toHaveCount(0);
+    const top = await page.locator(".shell-top").boundingBox();
+    expect(top?.height).toBeLessThan(80);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    await expect(page.locator(".shell-top")).toHaveScreenshot("top-hand-landscape.png", SNAPSHOT);
+  });
+});
