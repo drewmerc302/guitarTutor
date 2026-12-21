@@ -9,6 +9,17 @@ import { build, preview, type PreviewServer } from "vite";
 const web = fileURLToPath(new URL("../", import.meta.url));
 const song = (name: string): Buffer => readFileSync(new URL(`../../../fixtures/${name}/source.atex`, import.meta.url));
 
+/** A lens as a saved copy holds it. */
+const LENS = {
+  key: { tonic: { letter: "A", accidental: 0 }, mode: "aeolian" },
+  labels: "degree",
+  colorBy: "role",
+  ghosts: false,
+  scale: "minor-pentatonic",
+  degreesRelativeTo: "key",
+  position: { system: "box", id: "box-1" },
+};
+
 let server: PreviewServer;
 let base = "";
 
@@ -77,4 +88,44 @@ test("refuses scripts, connections and frames that are not its own", async ({ pa
     return { seen: seen.sort(), injected: "injected" in globalThis };
   });
   expect(refused).toEqual({ seen: ["connect-src", "frame-src", "script-src-elem"], injected: false });
+});
+
+test("a Library of 2,000 items draws at once and searches while typing", async ({ page }) => {
+  await page.goto(`${base}/#/library`);
+  await page.getByRole("button", { name: "Settings" }).click();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save a copy to a file" }).click();
+  const profile = JSON.parse(readFileSync(await (await saved).path(), "utf8")) as { savedLenses: unknown[] };
+  profile.savedLenses = Array.from({ length: 2000 }, (_, i) => ({ id: `lens-${String(i)}`, name: `Lens ${String(i).padStart(4, "0")} in the key of E`, lens: LENS }));
+  const sheet = page.getByRole("dialog", { name: "Settings" });
+  await sheet.locator('input[type="file"]').setInputFiles({ name: "many.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(profile)) });
+  await sheet.getByRole("button", { name: "Replace my data" }).click();
+  const rows = page.getByRole("list", { name: "Library items" }).locator("> li");
+  await expect(rows).toHaveCount(2000);
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await expect(rows).toHaveCount(0);
+  const ms = await page.evaluate(async () => {
+    const frames = (): Promise<unknown> => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    let t0 = performance.now();
+    location.hash = "#/library";
+    while (document.querySelectorAll("[aria-label='Library items'] > li").length < 2000) await new Promise((done) => requestAnimationFrame(done));
+    await frames();
+    const drawn = performance.now() - t0;
+    const input = document.querySelector<HTMLInputElement>("input[type=search]");
+    if (input === null) throw new Error("no search box");
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    const keys: number[] = [];
+    for (const text of ["L", "Le", "Len", "Lens 19", "Lens 190", ""]) {
+      t0 = performance.now();
+      set?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await frames();
+      keys.push(performance.now() - t0);
+    }
+    return { drawn, slowest: Math.max(...keys) };
+  });
+  console.log(`built app, 2,000 rows: drawn in ${ms.drawn.toFixed(0)} ms, slowest keystroke ${ms.slowest.toFixed(0)} ms`);
+  expect(ms.drawn, "ms to draw 2,000 rows").toBeLessThan(600);
+  expect(ms.slowest, "ms for one keystroke").toBeLessThan(200);
 });

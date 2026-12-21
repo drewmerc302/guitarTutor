@@ -890,7 +890,9 @@ test.describe("2,000 items", () => {
       }
       return times;
     });
-    expect(Math.max(...typed), "ms for one keystroke in the search box").toBeLessThan(250);
+    // Development React draws every row twice, so this only catches a list that has become many times slower:
+    // what a player gets is timed in built.spec.ts.
+    expect(Math.max(...typed), "ms for one keystroke in the search box").toBeLessThan(600);
 
     const frames = await page.evaluate(async () => {
       const scroller = document.scrollingElement;
