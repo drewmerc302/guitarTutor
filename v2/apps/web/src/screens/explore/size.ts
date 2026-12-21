@@ -1,5 +1,5 @@
 import type { NeckVM } from "@gt/contracts";
-import { largestAcross, NECK_SHAPE, neckSize } from "../../neck";
+import { largestAcross, neckSize } from "../../neck";
 
 /** Pixels of a drawing. */
 export interface DrawingSize {
@@ -36,14 +36,15 @@ export function fretRoom(width: number): number {
  * wins. Along the neck it is as long as the frets need, and longer than `width`
  * when they would be too narrow.
  */
-export function drawingSize(neck: NeckVM, width: number, windowHeight: number): DrawingSize {
+export function drawingSize(neck: NeckVM, width: number, windowHeight: number, fit = false): DrawingSize {
+  void fit;
   const least = LEAST_SPACING * neck.strings + MARGINS;
   if (neck.orientation === "vertical") {
     // Upright, the neck runs down the window and the strings across it: they are squeezed to fit the width, but not past what a marker needs.
     const length = Math.ceil(NECK_SHARE * windowHeight);
     const size = neckSize(neck, length);
-    return { width: Math.max(least, Math.min(size.width, width, largestAcross(neck, length, NECK_SHAPE.screen))), height: size.height };
+    return { width: Math.max(least, Math.min(size.width, width, largestAcross(neck, length, "screen"))), height: size.height };
   }
   const size = neckSize(neck, width);
-  return { width: size.width, height: Math.max(least, Math.min(Math.ceil(NECK_SHARE * windowHeight), largestAcross(neck, width, NECK_SHAPE.screen))) };
+  return { width: size.width, height: Math.max(least, Math.min(Math.ceil(NECK_SHARE * windowHeight), largestAcross(neck, width, "screen"))) };
 }

@@ -4,7 +4,7 @@ export type { NeckMode, NeckOverlay } from "./look";
 export { useReducedMotion } from "./motion";
 export { bendName } from "./names";
 export { NeckView } from "./NeckView";
-export { largestAcross, NECK_SHAPE } from "./shape";
+export { FRET_SHAPE, fretsDrawn, largestAcross, NECK_SHAPE } from "./shape";
 export type { NeckViewProps } from "./NeckView";
 export { Swatch } from "./Swatch";
 export type { SwatchProps } from "./Swatch";

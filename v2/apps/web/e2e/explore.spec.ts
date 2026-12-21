@@ -66,8 +66,8 @@ async function tabToNeck(page: Page): Promise<void> {
   throw new Error("the neck never took the focus");
 }
 
-/** The board of the neck as drawn: how many times longer than high, how far apart its strings are, and the frets in view. */
-async function shapeOfNeck(page: Page): Promise<{ ratio: number; spacing: number; frets: number; lo: number; hi: number }> {
+/** The board of the neck as drawn: how many times longer than high, how long a fret is on average against the strings' spacing, how far apart its strings are, and the frets in view. */
+async function shapeOfNeck(page: Page): Promise<{ ratio: number; perFret: number; spacing: number; frets: number; lo: number; hi: number }> {
   const neck = await withSession(page, (s) => s.explore.getState().neck);
   const box = await page.locator(NECK).boundingBox();
   if (box === null) throw new Error("no neck");
@@ -77,16 +77,18 @@ async function shapeOfNeck(page: Page): Promise<{ ratio: number; spacing: number
     // The whole length of the drawing, open column included (04 section 3, "or the edge of the drawing"), over the outer edges of the strings.
     ratio: horizontal ? box.width / board.h : box.height / board.w,
     spacing: (horizontal ? board.h : board.w) / neck.strings,
+    // The frets drawn, from the nut or the wire before the first fret in view, and the two ends of the drawing as a fret each (04 section 3, "Shape").
+    perFret: (horizontal ? box.width : box.height) / (neck.frets.hiFret - neck.frets.loFret + (neck.nut === null ? 1 : 0) + 2) / ((horizontal ? board.h : board.w) / neck.strings),
     frets: neck.frets.hiFret - neck.frets.loFret,
     lo: neck.frets.loFret,
     hi: neck.frets.hiFret,
   };
 }
 
-/** At least 4 to 1, unless that would bring the strings closer than a marker needs (46 pixels): then the marker wins. */
+/** Each fret at least twice as long as the strings are apart, and a short stretch at least 4 to 1, unless that would bring the strings closer than a marker needs (46 pixels): then the marker wins. */
 async function expectFretboardShape(page: Page): Promise<void> {
   const shape = await shapeOfNeck(page);
-  expect(shape.ratio >= 4 - 0.02 || shape.spacing <= 46.5, JSON.stringify(shape)).toBe(true);
+  expect((shape.ratio >= 4 - 0.02 && shape.perFret >= 2 - 0.02) || shape.spacing <= 46.5, JSON.stringify(shape)).toBe(true);
   expect(shape.spacing).toBeGreaterThanOrEqual(46 - 0.5);
 }
 
@@ -751,6 +753,45 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
       });
     }
   }
+
+  // Every lens that can show the whole neck: on a desk it fits the width, as low as each fret twice as long as the strings are apart, or the strings as close as a marker allows.
+  const across: [string, (page: Page) => Promise<unknown>][] = [
+    ["intervals", (page) => page.getByRole("radio", { name: "Intervals", exact: true }).check()],
+    ["a scale over the whole neck", (page) => withSession(page, (s) => s.explore.commands.setPositionSystem("whole"))],
+    ["triads", (page) => withSession(page, (s) => s.explore.commands.setLens({ type: "triads", quality: "maj" }))],
+  ];
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1889, height: 1449 },
+    { width: 1920, height: 1080 },
+    { width: 2560, height: 1440 },
+  ]) {
+    for (const [name, show] of across) {
+      test(`${name} at ${size.width} by ${size.height}: across the neck, flat, and no scrolling sideways`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await open(page);
+        await show(page);
+        await page.waitForTimeout(150);
+        await expectFretboardShape(page);
+        const shape = await shapeOfNeck(page);
+        if (name !== "triads") expect(shape.frets, JSON.stringify(shape)).toBe(24);
+        expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      });
+    }
+  }
+
+  test("intervals at 1889 by 1449: the whole neck in the width, long and low, and the picture is taken", async ({ page }) => {
+    await page.setViewportSize({ width: 1889, height: 1449 });
+    await open(page);
+    await page.getByRole("radio", { name: "Intervals", exact: true }).check();
+    await page.waitForTimeout(150);
+    const shape = await shapeOfNeck(page);
+    expect(shape.frets).toBe(24);
+    // About 9 to 1 where the strings may come that close; here a marker keeps them 46 pixels apart.
+    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(5.5);
+    await expect(screen(page)).toHaveScreenshot("explore-intervals.png", SNAPSHOT);
+  });
 
   test("at 1180 by 820 the frets in view are the few round the position, as before", async ({ page }) => {
     await open(page);
