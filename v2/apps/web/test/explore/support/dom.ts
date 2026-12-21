@@ -6,7 +6,8 @@ import { ExploreScreen } from "../../../src/screens/explore";
 import { SessionProvider, type ScreenSession } from "../../../src/session";
 import { all, parse, type Tag } from "../../neck/support/markup";
 
-export const text = (tag: Tag): string => tag.text + tag.children.map(text).join("");
+/** The words in a tag, with the characters the markup escapes put back. */
+export const text = (tag: Tag): string => (tag.text + tag.children.map(text).join("")).replaceAll("&quot;", "\"").replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
 
 /** The screen inside an `op` panel, drawn on `session`. */
 export function render(session: ScreenSession): Tag {

@@ -1,14 +1,21 @@
-import type { MarkerColorKey, MarkerRole, OverlayMembership } from "@gt/contracts";
+import type { MarkerColorKey, MarkerRole, MarkerVM, OverlayMembership } from "@gt/contracts";
 import type { DesignerState, ExploreState } from "../../session";
 
 /** What the chord designer says about the notes put down. */
-export function designerWords(_d: Pick<DesignerState, "notes" | "name" | "alternatives">): { headline: string; detail: string | null } {
-  return { headline: "", detail: null };
+export function designerWords({ notes, name, alternatives }: Pick<DesignerState, "notes" | "name" | "alternatives">): { headline: string; detail: string | null } {
+  if (notes.length === 0) return { headline: "Tap notes on the neck", detail: "One note on each string" };
+  if (name !== null) return { headline: name, detail: alternatives.length === 0 ? null : `Also ${alternatives.join(", ")}` };
+  // Two notes are a start, not a failure.
+  if (notes.length < 3) return { headline: "Add another note", detail: null };
+  return { headline: "No chord matches", detail: "Move a note or add one" };
 }
 
 /** What the position stepper says: a whole neck, no positions, one position, or one of several. */
-export function positionWords(_p: ExploreState["position"]): { kind: "whole" | "none" | "one" | "many"; label: string; count: string | null } {
-  return { kind: "none", label: "", count: null };
+export function positionWords({ system, current, index, count }: ExploreState["position"]): { kind: "whole" | "none" | "one" | "many"; label: string; count: string | null } {
+  if (system === "whole") return { kind: "whole", label: "Whole neck", count: null };
+  if (count === 0) return { kind: "none", label: "No positions to show", count: null };
+  const label = current?.label ?? "Position";
+  return count === 1 ? { kind: "one", label, count: null } : { kind: "many", label, count: `${index} of ${count}` };
 }
 
 /** One line of the key under the neck: a swatch of the ink and what it means. */
@@ -21,7 +28,34 @@ export interface KeyItem {
   membership?: OverlayMembership;
 }
 
+const ROLES: readonly { role: MarkerRole; label: string }[] = [
+  { role: "root", label: "Root" },
+  { role: "chordTone", label: "Chord tone" },
+  { role: "scaleTone", label: "Scale tone" },
+  { role: "outside", label: "Outside" },
+];
+const INVERSIONS = ["Root position", "First inversion", "Second inversion"] as const;
+
 /** What the markers on the neck mean, from the ones that are there. */
-export function keyItems(_s: Pick<ExploreState, "markers" | "membership" | "overlay" | "detail">): KeyItem[] {
-  return [];
+export function keyItems({ markers, membership, overlay, detail }: Pick<ExploreState, "markers" | "membership" | "overlay" | "detail">): KeyItem[] {
+  // The notes of the pattern just left are dimmed and are not in the key.
+  const shown = markers.filter((m) => m.kind === "context" && m.tier !== "dimmed");
+  if (overlay !== null) {
+    const names: Record<OverlayMembership, string> = { a: detail.title, b: overlay.title, both: "Both" };
+    return (["a", "b", "both"] as const).flatMap((which): KeyItem[] => {
+      const m = shown.find((x) => membership[x.key] === which);
+      return m === undefined ? [] : [{ id: which, label: names[which], colorKey: m.colorKey, role: m.role, membership: which }];
+    });
+  }
+  const inversions = shown.filter((m) => m.colorKey.startsWith("inversion:"));
+  if (inversions.length > 0) {
+    return INVERSIONS.flatMap((label, i): KeyItem[] => {
+      const m = inversions.find((x) => x.colorKey === `inversion:${i}`);
+      return m === undefined ? [] : [{ id: `inversion:${i}`, label, colorKey: m.colorKey, role: m.role }];
+    });
+  }
+  return ROLES.flatMap(({ role, label }): KeyItem[] => {
+    const m: MarkerVM | undefined = shown.find((x) => x.role === role);
+    return m === undefined ? [] : [{ id: role, label, colorKey: m.colorKey, role }];
+  });
 }

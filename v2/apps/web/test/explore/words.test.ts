@@ -68,10 +68,13 @@ describe("what the key under the neck lists", () => {
 
   it("names the two lenses of an overlay and where they meet", async () => {
     const { session } = await sessionRig();
-    must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
+    // A major chord has a note (C sharp) that the minor pentatonic has not, so the three inks all print: on the whole neck, as a box may not reach one.
+    must(session.explore.commands.setPositionSystem("whole"));
+    must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "maj" }));
     const s = session.explore.getState();
     const items = keyItems(s);
-    expect(items.map((i) => i.label)).toEqual([s.detail.title, "Am7 chord", "Both"]);
+    expect(s.overlay?.title).toBeTruthy();
+    expect(items.map((i) => i.label)).toEqual([s.detail.title, s.overlay?.title, "Both"]);
     expect(items.map((i) => i.membership)).toEqual(["a", "b", "both"]);
   });
 
