@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { focusOf, type KeyPress } from "../../src/session";
+import { focusOf, toastMs, type KeyPress } from "../../src/session";
 import { BLUES, importFixture, must, sessionRig, type SessionRig } from "./rig";
 
 const press = (key: string, more: Partial<KeyPress> = {}): KeyPress => ({ key, repeat: false, modified: false, focus: "none", ...more });
@@ -135,6 +135,23 @@ describe("shell: the keys answer with a message", () => {
     r.session.play.commands.backToStart();
     r.session.play.commands.toggleStage();
     expect(text(r)).toBeUndefined();
+  });
+});
+
+describe("shell: how long a message stays", () => {
+  it("is at least four seconds, and longer for a long text", async () => {
+    expect(toastMs("Paused")).toBeGreaterThanOrEqual(4000);
+    expect(toastMs("x".repeat(200))).toBeGreaterThan(toastMs("Paused"));
+    expect(toastMs("x".repeat(200))).toBeGreaterThanOrEqual(8000);
+  });
+
+  it("keeps a message on the session for the same time", async () => {
+    const r = await open(BLUES);
+    r.session.shell.commands.pressKey(press(" "));
+    r.world.seconds(3.9);
+    expect(r.session.shell.getState().toast?.text).toBe("Playing");
+    r.world.seconds(0.3);
+    expect(r.session.shell.getState().toast).toBeNull();
   });
 });
 

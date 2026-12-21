@@ -19,3 +19,4 @@ export {
 export { focusOf } from "./focus";
 export type { AllCommands, FacadeHook, FacadeView } from "./react";
 export type * from "./types";
+export { toastMs } from "./toast";

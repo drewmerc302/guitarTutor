@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import type { MountOptions } from "../test/shell/support/mount";
 import { openApp, withSession } from "./support/app";
 
@@ -143,7 +143,7 @@ test.describe("context bar", () => {
     const bar = page.getByRole("group", { name: "Key, tuning and labels" });
     await expect(bar).toContainText("From the song");
     await expect(bar).toContainText("Yours after: Standard (EADGBE)");
-    await expect(page.getByRole("group", { name: "Tuning: Drop D, capo 2. From the song. Yours come back: Standard (EADGBE)." })).toBeVisible();
+    await expect(bar.getByText("From the song")).toHaveCount(1);
     await expect(contextButton(page, "Tuning")).toHaveCount(0);
     await nav(page).getByRole("link", { name: "Library" }).click();
     await expect(contextButton(page, "Tuning")).toContainText("Standard (EADGBE)");
@@ -191,7 +191,7 @@ test.describe("settings", () => {
     await openApp(page);
     await page.getByRole("button", { name: "Settings" }).click();
     const sheet = page.getByRole("dialog", { name: "Settings" });
-    await sheet.getByRole("button", { name: "Lower string 6 by a semitone" }).click();
+    await sheet.getByRole("button", { name: "Minus, lower string 6 by a semitone" }).click();
     await expect(sheet.getByRole("group", { name: "String 6, D#2" })).toBeVisible();
     await sheet.getByRole("button", { name: "Increase capo" }).click();
     await sheet.getByRole("radio", { name: "Left-handed" }).check();
@@ -199,7 +199,7 @@ test.describe("settings", () => {
     await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).fill("120");
     await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).press("Enter");
     const kept = await withSession(page, (s) => ({ settings: s.shell.getState().settings, capo: s.shell.getState().context.vm.capo, preset: s.shell.getState().context.tuningId }));
-    expect(kept).toEqual({ settings: { handedness: "left", latencyMs: 120, labels: "note" }, capo: 1, preset: null });
+    expect(kept).toEqual({ settings: { handedness: "left", latencyMs: 120, labels: "note", shortcutKeys: "all", theme: "system" }, capo: 1, preset: null });
     await expect(sheet.getByRole("combobox", { name: "Tuning" })).toHaveValue("custom");
   });
 
@@ -211,7 +211,7 @@ test.describe("settings", () => {
     const measuring = sheet.getByRole("group", { name: "Measuring the sound delay" });
     await expect(measuring).toBeVisible();
     for (let i = 0; i < 3; i++) await measuring.getByRole("button", { name: "Tap" }).click();
-    await expect(measuring).toContainText("3 taps so far, 5 more to go.");
+    await expect(measuring).toContainText("3 taps, 5 to go");
     await measuring.getByRole("button", { name: "Done" }).click();
     await expect(measuring).toContainText("Tap along 5 more times.");
     await expect(sheet).toHaveScreenshot("settings-measuring.png", SNAPSHOT);
@@ -354,7 +354,7 @@ test.describe("states", () => {
     await expect(page).toHaveScreenshot("crashed.png", { ...SNAPSHOT, clip: { x: 0, y: 0, width: 1180, height: 260 } });
     // Still failing: trying again shows the same line, and the shell is still there.
     await failed.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("alert")).toContainText("Explore stopped");
+    await expect(page.getByRole("alert")).toContainText("Explore stopped again");
     await call(page, "crashScreen", false);
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("heading", { name: "A screen" })).toBeVisible();
@@ -428,14 +428,25 @@ test.describe("the screen's heading", () => {
     await expect(page.getByRole("heading", { level: 1, name: "A screen" })).toBeFocused();
   });
 
-  test("a screen without one gets a hidden h1 named for it, which takes the focus", async ({ page }) => {
+  test("a screen without one gets a hidden h1 named for it, and the main landmark, with a visible outline, takes the focus", async ({ page }) => {
     await mount(page, { screen: "library", heading: false });
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(page.locator("[data-shell-heading]")).toHaveText("Library");
     await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
     await call(page, "patchShell", { screen: "explore" });
-    await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeFocused();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.getByRole("main")).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toHaveCount(1);
+    const outline = await page.getByRole("main").evaluate((el) => ({ style: getComputedStyle(el).outlineStyle, width: parseFloat(getComputedStyle(el).outlineWidth) }));
+    expect(outline.style).not.toBe("none");
+    expect(outline.width).toBeGreaterThanOrEqual(2);
+  });
+
+  test("a change of address that leaves the screen as it is does not take the focus later", async ({ page }) => {
+    await onPlay(page);
+    await nav(page).getByRole("link", { name: "Play" }).click();
+    await page.keyboard.press("f");
+    await expect(page.locator(".shell-top")).toHaveCount(0);
+    await expect(page.getByRole("main")).toBeFocused();
   });
 });
 
@@ -488,6 +499,275 @@ test.describe("Stage", () => {
     expect(box?.y).toBeLessThan(40);
     expect(box?.height).toBeGreaterThan(90);
     await expect(page).toHaveScreenshot("toast-top.png", SNAPSHOT);
+  });
+});
+
+const settings = async (page: Page): Promise<Locator> => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  return page.getByRole("dialog", { name: "Settings" });
+};
+
+const IDLE = { running: false, taps: 0, tapsNeeded: 8, suggestedMs: null, message: null };
+const RUNNING = { ...IDLE, running: true };
+
+test.describe("the letter and arrow keys", () => {
+  test("turned off in Settings, only Space and the pedal keys work, and ? shows no list; the list stays in Settings", async ({ page }) => {
+    await onPlay(page);
+    const sheet = await settings(page);
+    const box = sheet.getByRole("checkbox", { name: "Letter and arrow keys" });
+    await expect(box).toBeChecked();
+    await expect(sheet.getByText(/only Space and the pedal keys/)).toBeVisible();
+    await box.uncheck();
+    expect(await withSession(page, (s) => s.shell.getState().settings.shortcutKeys)).toBe("pedal");
+    await expect(sheet.locator(".shell-keys")).not.toContainText("Up or Right arrow");
+    await expect(sheet.locator(".shell-keys")).toContainText("Page Down");
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("main").focus();
+    const speed = (): Promise<number | undefined> => withSession(page, (s) => s.play.getState().transport?.speed);
+    const before = await speed();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("l");
+    await page.keyboard.press("?");
+    expect(await speed()).toBe(before);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.keyboard.press(" ");
+    expect(await playing(page)).toBe(true);
+    await page.keyboard.press("PageDown");
+    expect(await playing(page)).toBe(false);
+    // And on again: the arrows and the question mark come back.
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("checkbox", { name: "Letter and arrow keys" }).check();
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("main").focus();
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog", { name: "Hands-free keys" })).toBeVisible();
+  });
+});
+
+test.describe("quiet news", () => {
+  test("the notice and the sound line are put into a status container that was already on the page", async ({ page }) => {
+    await mount(page, {});
+    await page.evaluate(() => void ((window as unknown as { __says: Element | null }).__says = document.querySelector(".shell-says")));
+    await call(page, "patchShell", { storageNotice: "Changes will not be kept.", sound: "locked" });
+    expect(await page.evaluate(() => document.querySelector(".shell-says") === (window as unknown as { __says: Element | null }).__says)).toBe(true);
+    await expect(page.getByRole("status").filter({ hasText: "Sound is off until you tap." })).toHaveCount(1);
+    await expect(page.getByRole("status").filter({ hasText: "Changes will not be kept." })).toHaveCount(1);
+    await expect(page.getByRole("status").filter({ hasText: "Turn sound on" })).toHaveCount(0);
+  });
+
+  test("when the sound line goes while its button has the focus, the focus goes to Play's button, else to the screen", async ({ page }) => {
+    await mount(page, { shell: { sound: "locked" }, playButton: true });
+    await page.getByRole("button", { name: "Turn sound on" }).focus();
+    await call(page, "patchShell", { sound: "ready" });
+    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeFocused();
+
+    await mount(page, { shell: { sound: "locked" } });
+    await page.getByRole("button", { name: "Turn sound on" }).focus();
+    await call(page, "patchShell", { sound: "ready" });
+    await expect(page.getByRole("main")).toBeFocused();
+
+    await mount(page, { shell: { sound: "locked" }, playButton: true });
+    await nav(page).getByRole("link", { name: "Library" }).focus();
+    await call(page, "patchShell", { sound: "ready" });
+    await expect(nav(page).getByRole("link", { name: "Library" })).toBeFocused();
+  });
+});
+
+test.describe("the sound delay, with the keyboard and a screen reader", () => {
+  test("the focus follows each step of a measurement", async ({ page }) => {
+    await mount(page, { screen: "library" });
+    const sheet = await settings(page);
+    const start = sheet.getByRole("button", { name: "Measure it by tapping" });
+    await start.click();
+    await call(page, "patchShell", { calibration: RUNNING });
+    await expect(sheet.getByRole("button", { name: "Tap", exact: true })).toBeFocused();
+
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await call(page, "patchShell", { calibration: IDLE });
+    await expect(start).toBeFocused();
+
+    await start.click();
+    await call(page, "patchShell", { calibration: { ...RUNNING, taps: 8, tapsNeeded: 0 } });
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await call(page, "patchShell", { calibration: { ...IDLE, suggestedMs: 40 } });
+    await expect(sheet.getByRole("button", { name: "Use +40 ms" })).toBeFocused();
+    await sheet.getByRole("button", { name: "Use +40 ms" }).click();
+    await call(page, "patchShell", { calibration: IDLE });
+    await expect(sheet.getByRole("slider", { name: "Sound delay" })).toBeFocused();
+
+    await start.click();
+    await call(page, "patchShell", { calibration: { ...RUNNING, taps: 8, tapsNeeded: 0 } });
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await call(page, "patchShell", { calibration: { ...IDLE, suggestedMs: 40 } });
+    await sheet.getByRole("button", { name: "Keep mine" }).click();
+    await call(page, "patchShell", { calibration: IDLE });
+    await expect(start).toBeFocused();
+  });
+
+  test("Tap counts a pointer press, a key press and a click from a screen reader once each, and says the count politely", async ({ page }) => {
+    await mount(page, { screen: "library", shell: { calibration: RUNNING } });
+    const sheet = await settings(page);
+    const tap = sheet.getByRole("button", { name: "Tap", exact: true });
+    const taps = async (): Promise<number> => (await call(page, "calls")).filter((c) => c.command === "tapCalibration").length;
+    await tap.click();
+    expect(await taps()).toBe(1);
+    await tap.focus();
+    await page.keyboard.press(" ");
+    expect(await taps()).toBe(2);
+    await page.keyboard.press("Enter");
+    expect(await taps()).toBe(3);
+    await tap.evaluate((el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
+    expect(await taps()).toBe(4);
+    await call(page, "patchShell", { calibration: { ...RUNNING, taps: 3, tapsNeeded: 5 } });
+    await expect(sheet.getByRole("status").filter({ hasText: "3 taps, 5 to go" })).toHaveCount(1);
+  });
+});
+
+test.describe("replacing your data", () => {
+  const profile = async (page: Page, sheet: Locator, info: TestInfo): Promise<string> => {
+    const download = page.waitForEvent("download");
+    await sheet.getByRole("button", { name: "Save a copy to a file" }).click();
+    const path = info.outputPath("profile.json");
+    await (await download).saveAs(path);
+    return path;
+  };
+  const picker = (sheet: Locator): Locator => sheet.locator('input[type="file"]');
+
+  test("the sentence belongs to both buttons, and the sheet says what happened and puts the focus back on Load a saved copy", async ({ page }, info) => {
+    await openApp(page);
+    const sheet = await settings(page);
+    const path = await profile(page, sheet, info);
+    await picker(sheet).setInputFiles(path);
+    const ask = sheet.getByRole("group", { name: "Replace your data?" });
+    const sentence = await ask.locator("p").getAttribute("id");
+    expect(sentence).not.toBeNull();
+    for (const name of ["Replace my data", "Keep my data"]) await expect(ask.getByRole("button", { name })).toHaveAttribute("aria-describedby", sentence ?? "");
+    await ask.getByRole("button", { name: "Keep my data" }).click();
+    await expect(picker(sheet)).toBeFocused();
+    await expect(sheet.getByRole("status").filter({ hasText: "Kept your data." })).toHaveCount(1);
+
+    await picker(sheet).setInputFiles(path);
+    await ask.getByRole("button", { name: "Replace my data" }).click();
+    await expect(picker(sheet)).toBeFocused();
+    await expect(sheet.getByRole("status").filter({ hasText: "Your data was replaced with profile.json." })).toHaveCount(1);
+
+    await picker(sheet).setInputFiles({ name: "not-a-profile.json", mimeType: "application/json", buffer: Buffer.from('{"hello": 1}') });
+    await ask.getByRole("button", { name: "Replace my data" }).click();
+    await expect(sheet.getByText("This is not a Guitar Tutor profile, so nothing was changed.")).toBeVisible();
+    await expect(picker(sheet)).toBeFocused();
+  });
+
+  test("a long file name with direction marks is cleaned, cut at 80 characters, and wraps inside the sheet", async ({ page }) => {
+    await openApp(page);
+    const sheet = await settings(page);
+    const name = `${"long-name-".repeat(20)}\u202Eexe.json`;
+    await picker(sheet).setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from("{}") });
+    const shown = await sheet.locator(".shell-confirm bdi").textContent();
+    expect([...(shown ?? "")].length).toBeLessThanOrEqual(80);
+    expect(shown).not.toContain("\u202E");
+    expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+});
+
+test.describe("after a crash", () => {
+  test("Try again says it differently each time it fails, and puts the focus on the heading when it works", async ({ page }) => {
+    await mount(page, { screen: "explore" });
+    await call(page, "crashScreen", true);
+    const alert = page.getByRole("alert");
+    const first = await alert.textContent();
+    await alert.getByRole("button", { name: "Try again" }).click();
+    const second = await alert.textContent();
+    await alert.getByRole("button", { name: "Try again" }).click();
+    const third = await alert.textContent();
+    expect(new Set([first, second, third]).size).toBe(3);
+    await call(page, "crashScreen", false);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "A screen" })).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  });
+
+  test("with no heading of its own the screen gets the focus on the main landmark, and one hidden heading", async ({ page }) => {
+    await mount(page, { screen: "explore", heading: false });
+    await call(page, "crashScreen", true);
+    await call(page, "crashScreen", false);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("main")).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  });
+});
+
+test.describe("tuning a string", () => {
+  test("the buttons are named for what is on them, and the new note is announced", async ({ page }) => {
+    await openApp(page);
+    const sheet = await settings(page);
+    await expect(sheet.getByRole("button", { name: "Plus, raise string 6 by a semitone" })).toBeVisible();
+    await sheet.getByRole("button", { name: "Plus, raise string 6 by a semitone" }).click();
+    await expect(sheet.getByRole("status").filter({ hasText: "String 6 is now F" })).toHaveCount(1);
+  });
+});
+
+test.describe("narrow windows and large text", () => {
+  for (const width of [320, 390]) {
+    test(`at ${String(width)} px wide with 200% text the navigation and the Settings sheet do not scroll sideways, and Close shows`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await openApp(page);
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      const wide = (): Promise<boolean> => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      expect(await wide()).toBe(false);
+      for (const link of await nav(page).getByRole("link").all()) {
+        const box = await link.boundingBox();
+        expect(box?.x).toBeGreaterThanOrEqual(0);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+        expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
+      const sheet = await settings(page);
+      expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const close = await sheet.getByRole("button", { name: "Close" }).boundingBox();
+      expect(close?.x).toBeGreaterThanOrEqual(0);
+      expect((close?.x ?? 0) + (close?.width ?? 0)).toBeLessThanOrEqual(width);
+      const outside = await sheet.evaluate((el, w) => [...el.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > w + 0.5).length, width);
+      expect(outside).toBe(0);
+    });
+  }
+
+  test("in a short window with 200% text the header scrolls away and leaves the height to the screen", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await onPlay(page);
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    const top = page.locator(".shell-top");
+    expect(await top.evaluate((el) => getComputedStyle(el).position)).toMatch(/^(static|relative)$/);
+    const height = (await top.boundingBox())?.height ?? 0;
+    await page.evaluate((y) => window.scrollTo(0, y), height);
+    const box = await top.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(1);
+    const main = await page.getByRole("main").boundingBox();
+    expect(main?.y).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe("messages stay", () => {
+  test("a message is still on the screen after three and a half seconds, and gone by itself", async ({ page }) => {
+    await onPlay(page);
+    await page.getByRole("main").focus();
+    await page.keyboard.press("ArrowUp");
+    const toast = page.locator(".op-toast p");
+    await expect(toast).toBeVisible();
+    await page.waitForTimeout(3500);
+    await expect(toast).toBeVisible();
+    await expect(toast).toBeHidden({ timeout: 3000 });
+  });
+});
+
+test.describe("a page that is not there", () => {
+  test("is a page of its own with a title and a heading that has the focus, a way to Play and the Library, and no harness", async ({ page }) => {
+    await page.goto("/#/nowhere");
+    await expect(page).toHaveTitle("Page not found | Guitar Tutor");
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeFocused();
+    await expect(page.getByRole("main")).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Go to Play" })).toHaveAttribute("href", "#/play");
+    await expect(page.getByRole("link", { name: "Go to the Library" })).toHaveAttribute("href", "#/library");
+    await expect(page.getByRole("link", { name: /harness|reference/i })).toHaveCount(0);
+    await expect(page).toHaveScreenshot("not-found.png", { ...SNAPSHOT, clip: { x: 0, y: 0, width: 1180, height: 300 } });
   });
 });
 
