@@ -182,8 +182,11 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   }, [stage, root]);
 
   const header = <Header onReport={() => setReport(true)} onOptions={() => setOptions(true)} />;
+  // On a phone the tab may be drawn at half its size to share the window; not where the text is enlarged, which cannot share it anyway and wants the tab no smaller than it was. Read again whenever the page changes height, which enlarged text does.
+  const bigText = typeof document !== "undefined" && (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) > 20;
   // On a phone the window holds the tab, the neck and the transport, at the height the window has; elsewhere it is no box of its own.
-  const window_ = hand && fit !== undefined ? { height: fit - bar } : undefined;
+  // At least the window: where large text makes what it holds taller, it grows, and the page scrolls.
+  const window_ = hand && fit !== undefined ? { minHeight: fit - bar } : undefined;
   return (
     <div
       ref={root}
@@ -217,7 +220,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           // What a tall window has to spare goes here, to the tab first. On a desk the pattern and the import notes stand beside it. On a phone on its side the tab lies over the neck, when it is asked for.
           <div className="play-top" hidden={landscape && !tab}>
             <div className="play-top-main">
-              <RibbonRegion form="full" least={hand ? 0.5 : 1} across={upright ? UPRIGHT_ACROSS : undefined} />
+              <RibbonRegion form="full" least={hand && !bigText ? 0.5 : 1} across={upright ? UPRIGHT_ACROSS : undefined} />
               {hand ? null : <FormGrid />}
               {desk || hand ? null : <LensRow />}
               {landscape ? (
