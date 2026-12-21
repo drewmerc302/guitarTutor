@@ -1,0 +1,130 @@
+import type { ChordDiagramVM } from "@gt/contracts";
+import { memo, type ReactNode } from "react";
+import { color, markerInk, rule } from "../design";
+import type { NeckMode } from "../neck";
+import { round, Wood } from "./type";
+import { chordWords } from "./words";
+
+/**
+ * A chord diagram: strings upright, the lowest on the left, the nut on top. Its
+ * accessible name says the whole shape, string by string.
+ */
+export interface ChordDiagramProps {
+  vm: ChordDiagramVM;
+  size?: "small" | "large";
+  /** As on the neck: Explore prints chord tones in colour, Play prints in ink only. The root is solid ink in both. */
+  mode?: NeckMode;
+  /** Leaves out the name and "n of N", where they are set beside the diagram. The accessible name keeps them. */
+  bare?: boolean;
+}
+
+/** Pixels between strings and between frets, disc radius, and type sizes. */
+const SIZES = {
+  small: { string: 22, fret: 27, r: 9.5, finger: 15, name: 24, text: 15, mark: 5 },
+  large: { string: 34, fret: 44, r: 15, finger: 24, name: 36, text: 24, mark: 7.5 },
+} as const;
+
+export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false }: ChordDiagramProps): ReactNode {
+  const s = SIZES[size];
+  // Beside the grid there is room for a base fret of two figures.
+  const left = 2.1 * s.text;
+  const top = (bare ? 0 : 1.15 * s.name) + 3.4 * s.mark;
+  const [w, h] = [s.string * (vm.strings - 1), s.fret * vm.rows];
+  const width = Math.ceil(left + w + s.r + 4);
+  const counted = !bare && vm.count > 1;
+  const height = Math.ceil(top + h + (counted ? 27 : 4));
+  const stringX = (string: number): number => round(left + s.string * (vm.strings - string));
+  const rowY = (row: number): number => round(top + s.fret * (row - 0.5));
+  const markY = round(top - 1.7 * s.mark);
+  const middle = left + w / 2;
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-label={chordWords(vm)}
+      data-chord={size}
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ display: "block" }}
+    >
+      {bare ? null : (
+        <Wood part="name" x={middle} y={s.name * 0.45} px={s.name} weight={900}>
+          {vm.name}
+        </Wood>
+      )}
+      {Array.from({ length: vm.rows + 1 }, (_, i) => {
+        const nut = i === 0 && vm.baseFret <= 1;
+        const y = round(top + i * s.fret);
+        return (
+          <line
+            key={i}
+            data-part={nut ? "nut" : "fret"}
+            x1={round(left - 1)}
+            y1={y}
+            x2={round(left + w + 1)}
+            y2={y}
+            stroke={color.ink}
+            strokeWidth={nut ? (size === "small" ? 6 : rule.block) : rule.fine}
+          />
+        );
+      })}
+      {Array.from({ length: vm.strings }, (_, i) => (
+        <line key={i} data-part="string" x1={stringX(i + 1)} y1={round(top)} x2={stringX(i + 1)} y2={round(top + h)} stroke={color.ink} strokeWidth={rule.fine} />
+      ))}
+      {vm.baseFret <= 1 ? null : (
+        <Wood part="base-fret" x={left - s.r - 5} y={rowY(1)} px={s.text} anchor="end">
+          {String(vm.baseFret)}
+        </Wood>
+      )}
+      {vm.barres.map((b) => (
+        <line
+          key={b.row}
+          data-part="barre"
+          x1={stringX(b.toString)}
+          y1={rowY(b.row)}
+          x2={stringX(b.fromString)}
+          y2={rowY(b.row)}
+          stroke={color.ink}
+          strokeWidth={round(s.r * 1.1)}
+        />
+      ))}
+      {vm.dots.map((d) => {
+        const ink = markerInk(d.isRoot ? "role:root" : "role:chordTone");
+        const fill = d.isRoot ? color.ink : mode === "explore" ? color[ink.fill] : color.paper;
+        const [x, y] = [stringX(d.string), rowY(d.row)];
+        return (
+          <g key={d.string} data-part="dot" data-string={d.string} data-root={d.isRoot ? "" : undefined}>
+            <circle cx={x} cy={y} r={s.r} fill={fill} stroke={color.ink} strokeWidth={size === "small" ? rule.fine : rule.plain} />
+            {d.finger === undefined ? null : (
+              <Wood part="finger" x={x} y={y} px={s.finger} fill={d.isRoot ? color.paper : color.ink}>
+                {String(d.finger)}
+              </Wood>
+            )}
+          </g>
+        );
+      })}
+      {vm.open.map((string) => (
+        <circle key={string} data-part="open" cx={stringX(string)} cy={markY} r={s.mark} fill="none" stroke={color.ink} strokeWidth={rule.fine} />
+      ))}
+      {vm.muted.map((string) => {
+        const [x, d] = [stringX(string), s.mark];
+        return (
+          <path
+            key={string}
+            data-part="muted"
+            d={`M${round(x - d)},${round(markY - d)} L${round(x + d)},${round(markY + d)} M${round(x - d)},${round(markY + d)} L${round(x + d)},${round(markY - d)}`}
+            stroke={color.ink}
+            strokeWidth={rule.plain}
+          />
+        );
+      })}
+      {counted ? (
+        <Wood part="count" x={middle} y={top + h + 15} px={18} weight={700}>
+          {`${vm.index} of ${vm.count}`}
+        </Wood>
+      ) : null}
+    </svg>
+  );
+});
