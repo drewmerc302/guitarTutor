@@ -1,0 +1,314 @@
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { dayWords } from "../../src/screens/practice/words";
+import { Exercises } from "../../src/screens/practice/Exercises";
+import { Heatmap } from "../../src/screens/practice/Heatmap";
+import { Log } from "../../src/screens/practice/Log";
+import { Metronome } from "../../src/screens/practice/Metronome";
+import { PracticeScreen } from "../../src/screens/practice/PracticeScreen";
+import { Strumming } from "../../src/screens/practice/Strumming";
+import { TempoPanel } from "../../src/screens/practice/TempoPanel";
+import { SessionProvider, type PracticeState, type ScreenSession } from "../../src/session";
+import { all, parse, part, type Tag } from "../neck/support/markup";
+import { fakeSession } from "../session/fake";
+import { must, sessionRig, DAY_MS } from "../session/rig";
+import { TODAY, span } from "./support/days";
+
+const draw = (session: ScreenSession, node: ComponentType): Tag => parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(node))));
+const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
+const byName = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.name === name);
+const buttons = (tag: Tag): string[] => byName(tag, "button").map((b) => b.attrs["aria-label"] ?? words(b));
+const labelled = (tag: Tag, label: string): Tag | undefined => all(tag, (t) => t.attrs["aria-label"] === label)[0];
+
+/** A new session, with `patch` laid over the state of Practice. */
+async function shown(patch: (state: PracticeState) => Partial<PracticeState> = () => ({})): Promise<ScreenSession> {
+  const rig = await sessionRig();
+  return (await fakeSession({ from: rig.session, state: { practice: patch(rig.session.practice.getState()) } })).session;
+}
+
+describe("the tempo panel", () => {
+  it("shows the tempo as a number of its own and starts the metronome", async () => {
+    const out = draw(await shown(), TempoPanel);
+    expect(words(part(out, "tempo")[0] as Tag).trim()).toBe("90");
+    expect(buttons(out)).toEqual(expect.arrayContaining(["Slower by 1", "Faster by 1", "Tap tempo", "Start"]));
+  });
+
+  it("offers Stop while the metronome runs", async () => {
+    const session = await shown((s) => ({ metronome: { ...s.metronome, running: true } }));
+    const out = draw(session, TempoPanel);
+    expect(buttons(out)).toContain("Stop");
+    expect(buttons(out)).not.toContain("Start");
+  });
+
+  it("has a slider and a box to type the tempo in", async () => {
+    const out = draw(await shown(), TempoPanel);
+    const inputs = byName(out, "input");
+    expect(inputs.map((i) => i.attrs.type)).toEqual(["range", "text"]);
+    expect(inputs[0]?.attrs).toMatchObject({ min: "20", max: "400", value: "90" });
+  });
+});
+
+describe("the metronome", () => {
+  it("has one button for every click of the bar, each named by its beat and its loudness", async () => {
+    const rig = await sessionRig();
+    const out = draw(rig.session, Metronome);
+    const grid = part(out, "accent-grid")[0] as Tag;
+    expect(byName(grid, "button").map((b) => b.attrs["aria-label"])).toEqual(["Beat 1: loud", "Beat 2: normal", "Beat 3: normal", "Beat 4: normal"]);
+    rig.session.practice.commands.setBeats(3);
+    rig.session.practice.commands.setSubdivision(2);
+    rig.session.practice.commands.cycleAccent(1);
+    const again = draw(rig.session, Metronome);
+    expect(byName(part(again, "accent-grid")[0] as Tag, "button").map((b) => b.attrs["aria-label"])).toEqual([
+      "Beat 1: loud",
+      "Beat 1, second click: silent",
+      "Beat 2: normal",
+      "Beat 2, second click: soft",
+      "Beat 3: normal",
+      "Beat 3, second click: soft",
+    ]);
+  });
+
+  it("gives each click's level to its button, for the drawing and for anyone reading the markup", async () => {
+    const rig = await sessionRig();
+    for (let i = 0; i < 3; i++) rig.session.practice.commands.cycleAccent(0);
+    rig.session.practice.commands.cycleAccent(2);
+    const grid = part(draw(rig.session, Metronome), "accent-grid")[0] as Tag;
+    const levels = byName(grid, "button").map((b) => b.attrs["data-level"]);
+    expect(levels).toEqual(["silent", "normal", "soft", "normal"]);
+  });
+
+  it("offers every subdivision, the beats in a bar, and swing only with eighths", async () => {
+    const rig = await sessionRig();
+    const out = draw(rig.session, Metronome);
+    const radios = byName(out, "input").filter((i) => i.attrs.type === "radio");
+    expect(radios).toHaveLength(7);
+    expect(radios.filter((r) => r.attrs.checked !== undefined)).toHaveLength(1);
+    expect(labelled(out, "Swing in %, typed")).toBeUndefined();
+    rig.session.practice.commands.setSubdivision(2);
+    expect(labelled(draw(rig.session, Metronome), "Swing in %, typed")).toBeDefined();
+  });
+
+  it("has a speed trainer, silent bars and a timer, each off until it is asked for", async () => {
+    const rig = await sessionRig();
+    const out = draw(rig.session, Metronome);
+    const checks = byName(out, "label").filter((l) => byName(l, "input").some((i) => i.attrs.type === "checkbox"));
+    expect(checks.map((c) => words(c).trim())).toEqual(["Speed up by itself", "Go silent for some bars"]);
+    expect(checks.every((c) => byName(c, "input")[0]?.attrs.checked === undefined)).toBe(true);
+    expect(words(out)).toContain("Stop after");
+  });
+
+  it("shows the steps of a speed trainer that is on, and the bars of silence", async () => {
+    const rig = await sessionRig();
+    rig.session.practice.commands.setTrainer({ step: 5, everyBars: 4, target: 120 });
+    rig.session.practice.commands.setSilentBars({ play: 3, mute: 1 });
+    const text = words(draw(rig.session, Metronome));
+    for (const word of ["Add", "Every", "Up to", "Play", "Silent"]) expect(text).toContain(word);
+  });
+
+  it("reads out the bar and the time as they stand", async () => {
+    const out = draw((await sessionRig()).session, Metronome);
+    expect(words(part(out, "readout")[0] as Tag)).toContain("0:00");
+  });
+});
+
+describe("exercises", () => {
+  it("names the exercise, shows its first bars as a still tab, and can open or save it", async () => {
+    const rig = await sessionRig();
+    const out = draw(rig.session, Exercises);
+    const title = rig.session.practice.getState().exercise.summary?.title ?? "(none)";
+    expect(words(part(out, "exercise-name")[0] as Tag)).toBe(title);
+    expect(words(out)).toContain("A minor pentatonic");
+    expect(all(out, (t) => t.attrs["data-form"] === "still")).toHaveLength(1);
+    expect(buttons(out)).toEqual(expect.arrayContaining(["Open in player", "Save to library"]));
+  });
+
+  it("has a control for the pattern, the rhythm, the direction and the accents", async () => {
+    const out = draw((await sessionRig()).session, Exercises);
+    const text = words(out);
+    for (const word of ["Pattern", "Rhythm", "Direction", "Accents"]) expect(text).toContain(word);
+    expect(byName(out, "select").map((s) => byName(s, "option").length)).toEqual([12, 6]);
+  });
+
+  it("says why an exercise cannot be made, offers the nearest one, and does not pretend to preview it", async () => {
+    const message = "This pattern does not fit this lens. Try another pattern, or a lens with more notes.";
+    const session = await shown((s) => ({ exercise: { ...s.exercise, choice: { ...s.exercise.choice, pattern: "thirds" }, summary: null, preview: null, error: message } }));
+    const out = draw(session, Exercises);
+    expect(words(part(out, "exercise-error")[0] as Tag)).toContain(message);
+    expect(buttons(out)).toContain("Use straight notes");
+    expect(all(out, (t) => t.name === "a" && t.attrs.href === "#/explore")).toHaveLength(1);
+    expect(all(out, (t) => t.attrs["data-form"] === "still")).toHaveLength(0);
+    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in player", "Save to library"]));
+  });
+
+  it("offers no nearer exercise when the plain one is the one that fails", async () => {
+    const session = await shown((s) => ({ exercise: { ...s.exercise, summary: null, preview: null, error: "This lens has no notes to practise. Choose another position or scale." } }));
+    const out = draw(session, Exercises);
+    expect(buttons(out)).not.toContain("Use straight notes");
+    expect(all(out, (t) => t.name === "a" && t.attrs.href === "#/explore")).toHaveLength(1);
+  });
+});
+
+describe("strumming", () => {
+  it("lists the patterns, easiest first, with the chosen one marked", async () => {
+    const rig = await sessionRig();
+    const out = draw(rig.session, Strumming);
+    const radios = byName(part(out, "patterns")[0] as Tag, "input");
+    expect(radios).toHaveLength(rig.session.practice.getState().strumming.patterns.length);
+    expect(radios.filter((r) => r.attrs.checked !== undefined)).toHaveLength(1);
+    expect(radios[0]?.attrs.checked).toBeDefined();
+  });
+
+  it("draws the pattern as a grid, the chord as a diagram and the chord's name in a box", async () => {
+    const out = draw((await sessionRig()).session, Strumming);
+    expect(all(out, (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(1);
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(1);
+    expect(byName(out, "input").find((i) => i.attrs.type === "text")?.attrs.value).toBe("Em");
+  });
+
+  it("ticks 'I can play this' for a pattern that is done, and says so in the list", async () => {
+    const rig = await sessionRig();
+    const [first] = rig.session.practice.getState().strumming.patterns;
+    const plain = draw(rig.session, Strumming);
+    expect(byName(plain, "label").find((l) => words(l).includes("I can play this"))?.children.find((c) => c.name === "input")?.attrs.checked).toBeUndefined();
+    rig.session.practice.commands.toggleDone(first?.id ?? "");
+    const done = draw(rig.session, Strumming);
+    expect(byName(done, "label").find((l) => words(l).includes("I can play this"))?.children.find((c) => c.name === "input")?.attrs.checked).toBeDefined();
+    expect(words(part(done, "patterns")[0] as Tag)).toContain("can play this");
+  });
+
+  it("offers Stop while the pattern sounds", async () => {
+    const session = await shown((s) => ({ strumming: { ...s.strumming, sounding: true } }));
+    expect(buttons(draw(session, Strumming))).toContain("Stop");
+  });
+
+  it("says when a pattern cannot be read, keeps the list to choose another from, and has nothing to play", async () => {
+    const session = await shown((s) => ({ strumming: { ...s.strumming, grid: { ...s.strumming.grid, slots: [] } } }));
+    const out = draw(session, Strumming);
+    expect(words(part(out, "pattern-error")[0] as Tag)).toContain("This pattern could not be read");
+    expect(all(out, (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(0);
+    expect(byName(part(out, "patterns")[0] as Tag, "input").length).toBeGreaterThan(1);
+    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in player"]));
+  });
+
+  it("says when a chord cannot be played in this tuning", async () => {
+    const session = await shown((s) => ({ strumming: { ...s.strumming, chord: null, chordName: "C13b9" } }));
+    const out = draw(session, Strumming);
+    expect(words(out)).toContain("C13b9 cannot be played in this tuning");
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(0);
+  });
+});
+
+describe("the log", () => {
+  it("on a first visit says there is nothing yet, and has the button to add a session", async () => {
+    const out = draw((await sessionRig()).session, Log);
+    expect(words(part(out, "empty-log")[0] as Tag)).toContain("Nothing logged yet");
+    expect(buttons(out)).toContain("Log a session");
+    expect(part(out, "heatmap")).toHaveLength(0);
+  });
+
+  it("shows today, the streak and the best streak, in words", async () => {
+    const r = await sessionRig();
+    const { commands } = r.session.practice;
+    must(commands.logSession(20, "Scales"));
+    r.calendar.shift = DAY_MS;
+    must(commands.logSession(10, "Scales"));
+    must(commands.logSession(5, "Songs"));
+    commands.setNextSessionNote("bar 12, slower");
+    const out = draw(r.session, Log);
+    expect(words(part(out, "today")[0] as Tag)).toContain("15 minutes");
+    expect(words(part(out, "streak")[0] as Tag)).toContain("2 days");
+    expect(words(part(out, "best-streak")[0] as Tag)).toContain("2 days");
+    expect(byName(out, "input").find((i) => i.attrs.value === "bar 12, slower")).toBeDefined();
+    const focus = part(out, "focus")[0] as Tag;
+    expect(byName(focus, "li").map((li) => words(li).replace(/\s+/g, " ").trim())).toEqual(["Scales: 30 minutes", "Songs: 5 minutes"]);
+    expect(part(out, "empty-log")).toHaveLength(0);
+  });
+
+  it("lists the best tempo of each item, most recent first, whatever the length of its title", async () => {
+    const long = "A very long title that a guitarist might give a piece after a long evening with a very long name indeed";
+    const session = await shown((s) => ({
+      best: [
+        { id: "a", title: long, bestBpm: 112, lastPlayed: "2026-12-20" },
+        { id: "b", title: "Blues in B", bestBpm: 96, lastPlayed: null },
+      ],
+      log: { ...s.log, todayMinutes: 10, streak: 1, bestStreak: 1, heatmap: span(TODAY), focus: [{ focus: "Scales", minutes: 10 }] },
+    }));
+    const rows = byName(part(draw(session, Log), "best")[0] as Tag, "li").map((li) => words(li).replace(/\s+/g, " ").trim());
+    expect(rows).toEqual([`${long}: 112 bpm, last played Sunday 20 December`, "Blues in B: 96 bpm"]);
+  });
+
+  it("takes today out only when there is something today", async () => {
+    const r = await sessionRig();
+    const state = r.session.practice.getState();
+    const withLog = await shown(() => ({ log: { ...state.log, todayMinutes: 0, bestStreak: 3, streak: 0, heatmap: span(TODAY, (ago) => (ago === 5 ? 30 : 0)) } }));
+    const undo = (out: Tag): Tag | undefined => byName(out, "button").find((b) => words(b).startsWith("Take today out"));
+    expect(undo(draw(withLog, Log))?.attrs.disabled).toBeDefined();
+    const today = await shown(() => ({ log: { ...state.log, todayMinutes: 30, streak: 1, bestStreak: 3, heatmap: span(TODAY, (ago) => (ago === 0 ? 30 : 0)) } }));
+    expect(undo(draw(today, Log))?.attrs.disabled).toBeUndefined();
+  });
+});
+
+describe("the heatmap", () => {
+  const cells = span(TODAY, (ago) => (ago === 0 ? 25 : ago === 1 ? 70 : ago === 3 ? 5 : ago === 10 ? 45 : 0));
+
+  it("has a button for every day, named with its date and its minutes in words", () => {
+    const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
+    const days = byName(out, "button");
+    expect(days).toHaveLength(112);
+    expect(days.map((d) => d.attrs["aria-label"])).toEqual(cells.map((c) => dayWords(c.date, c.minutes)));
+    expect(days.at(-1)?.attrs["aria-label"]).toBe("Monday 21 December: 25 minutes");
+  });
+
+  it("marks the level of each day by the height of its fill, the same four levels as the view-model", () => {
+    const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
+    const byDate = new Map(byName(out, "button").map((b, i) => [cells[i]?.date, b.attrs["data-level"]]));
+    expect(byDate.get(TODAY)).toBe("2");
+    expect(byDate.get("2026-12-20")).toBe("4");
+    expect(byDate.get("2026-12-18")).toBe("1");
+    expect(byDate.get("2026-12-11")).toBe("3");
+    expect(byDate.get("2026-12-19")).toBe("0");
+  });
+
+  it("is a table of seven weekday rows, with today the one place to arrive by keyboard", () => {
+    const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
+    expect(byName(out, "tr").filter((tr) => byName(tr, "button").length > 0)).toHaveLength(7);
+    const stops = byName(out, "button").filter((b) => b.attrs.tabindex !== "-1");
+    expect(stops).toHaveLength(1);
+    expect(stops[0]?.attrs["aria-current"]).toBe("date");
+  });
+
+  it("names the weekdays on the left", () => {
+    const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
+    expect(byName(out, "th").filter((th) => th.attrs.scope === "row").map(words)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  });
+});
+
+describe("the whole screen", () => {
+  it("shows the note you left for next time above the tools", async () => {
+    const r = await sessionRig();
+    r.session.practice.commands.setNextSessionNote("bar 12, slower");
+    const out = draw(r.session, PracticeScreen);
+    expect(words(part(out, "next-note")[0] as Tag)).toContain("bar 12, slower");
+    const quiet = draw((await sessionRig()).session, PracticeScreen);
+    expect(part(quiet, "next-note")).toHaveLength(0);
+  });
+
+  it("has the four tools as tabs, with the metronome first, and the tempo always on screen", async () => {
+    const out = draw((await sessionRig()).session, PracticeScreen);
+    expect(all(out, (t) => t.attrs.role === "tab").map(words)).toEqual(["Metronome", "Exercises", "Strumming", "Log"]);
+    expect(part(out, "tempo")).toHaveLength(1);
+    expect(part(out, "accent-grid")).toHaveLength(1);
+  });
+
+  it("shows what went wrong in a line that is announced", async () => {
+    const session = await shown(() => ({ message: "Say what you practised." }));
+    const alert = all(draw(session, PracticeScreen), (t) => t.attrs.role === "alert");
+    expect(alert.map(words)).toEqual(["Say what you practised."]);
+  });
+
+  it("is a heading, then the tools", async () => {
+    const out = draw((await sessionRig()).session, PracticeScreen);
+    expect(byName(out, "h1").map(words)).toEqual(["Practice"]);
+  });
+});
