@@ -16,6 +16,8 @@ export interface ChordDiagramProps {
   mode?: NeckMode;
   /** Leaves out the name and "n of N", where they are set beside the diagram. The accessible name keeps them. */
   bare?: boolean;
+  /** The chord's name is read out beside the diagram: leaves it out of the accessible name. */
+  nameBeside?: boolean;
 }
 
 /** Pixels between strings and between frets, disc radius, and type sizes. */
@@ -24,7 +26,7 @@ const SIZES = {
   large: { string: 34, fret: 44, r: 15, finger: 24, name: 36, text: 24, mark: 7.5 },
 } as const;
 
-export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false }: ChordDiagramProps): ReactNode {
+export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false, nameBeside = false }: ChordDiagramProps): ReactNode {
   const s = SIZES[size];
   // Beside the grid there is room for a base fret of two figures.
   const left = 2.1 * s.text;
@@ -42,7 +44,7 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
     <svg
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label={chordWords(vm)}
+      aria-label={chordWords(vm, !nameBeside)}
       data-chord={size}
       width={width}
       height={height}
