@@ -30,16 +30,17 @@ async function add(page: Page, piece: { name: string; text: string }): Promise<s
 }
 
 /** Opens a library item in the player and waits for the screen. */
-async function show(page: Page, id: string): Promise<void> {
+async function show(page: Page, id: string, { tap = true }: { tap?: boolean } = {}): Promise<void> {
   expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
   await withSession(page, (s) => s.shell.commands.dismissToast());
-  await page.keyboard.press("Shift");
+  // A key press is the first gesture of the page: the browser unlocks sound with it, and the screen stops saying that sound waits.
+  if (tap) await page.keyboard.press("Shift");
   await expect(page.locator(".play")).toBeVisible();
 }
 
-async function openFixture(page: Page, name = BLUES): Promise<string> {
+async function openFixture(page: Page, name = BLUES, options: { tap?: boolean } = {}): Promise<string> {
   const [id = ""] = await openApp(page, { fixtures: [name] });
-  await show(page, id);
+  await show(page, id, options);
   return id;
 }
 
@@ -151,7 +152,7 @@ test("the neck options are out of the way until asked for, and show what the ses
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("radio", { name: "Across the strings" })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: "Next notes" })).toBeChecked();
-  await dialog.getByRole("radio", { name: "Finger" }).check();
+  await dialog.getByRole("group", { name: "Colour by" }).getByRole("radio", { name: "Finger" }).check();
   expect(await withSession(page, (s) => s.play.getState().neck.colorBy)).toBe("finger");
   await dialog.getByRole("radio", { name: "Whole neck" }).check();
   expect(await withSession(page, (s) => s.play.getState().neck.camera)).toBe("full");
@@ -176,7 +177,7 @@ test("a bend: the gauge shows the step, and with reduced motion it fills while t
   const fill = (await gauge.locator('[data-part="bend-fill"]').evaluate((el) => Number(el.getAttribute("data-fill")))) ?? 0;
   expect(fill).toBeGreaterThan(0);
   expect(fill).toBeLessThanOrEqual(1);
-  const staying = await page.locator('svg[data-neck] [data-part="marker"][data-kind="active"]').count();
+  const staying = await page.locator('svg[data-neck] [data-marker][data-kind="active"]').count();
   expect(staying).toBeGreaterThan(0);
   await expect(play(page)).toHaveScreenshot("bend-reduced-motion.png", SNAPSHOT);
 });
@@ -190,7 +191,9 @@ test("with nothing loaded the screen says so and goes to the Library", async ({ 
 });
 
 test("sound that is still locked is said once, and the picture runs", async ({ page }) => {
-  await openFixture(page);
+  // The test driver's own scripts count as gestures, so the browser's flag is stood in for: a page nobody has touched yet.
+  await page.addInitScript(() => Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false, isActive: false } }));
+  await openFixture(page, BLUES, { tap: false });
   await expect(page.getByText("Sound starts when you tap or press a key")).toBeVisible();
   await page.mouse.click(5, 5);
   await expect(page.getByText("Sound starts when you tap or press a key")).toHaveCount(0);
@@ -302,7 +305,16 @@ for (const size of [
     await page.setViewportSize(size);
     await openApp(page);
     await show(page, await add(page, CHORDS));
-    const over = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, inner: window.innerWidth }));
+    const over = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      inner: window.innerWidth,
+      // Whatever sticks out, outside the neck and the ribbon (both clip their own), by name.
+      outside: [...document.querySelectorAll(".play *")]
+        .filter((el) => !el.closest(".play-neck, .op-ribbon") && el.getBoundingClientRect().right > window.innerWidth + 1)
+        .map((el) => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "")}`)
+        .slice(0, 8),
+    }));
+    expect(over.outside).toEqual([]);
     expect(over.width).toBeLessThanOrEqual(over.inner);
     for (const name of ["Play", "Loop this bar"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     if (size.name === "phone") await expect(play(page)).toHaveScreenshot("narrow.png", SNAPSHOT);
