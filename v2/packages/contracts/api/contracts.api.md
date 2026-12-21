@@ -2133,11 +2133,16 @@ export interface Settings {
     lookahead: Lookahead;
     // (undocumented)
     orientation: Orientation;
+    shortcutKeys?: ShortcutKeys;
+    theme?: ThemeChoice;
     tuning: MidiNote[];
 }
 
 // @public
 export type SevenNoteScaleId = ModeScaleId | "double-harmonic" | "hungarian-minor";
+
+// @public
+export type ShortcutKeys = "all" | "pedal";
 
 // @public
 export interface SilentBars {
@@ -2304,6 +2309,9 @@ export interface TempoPoint {
     seconds: Seconds;
     tick: Tick;
 }
+
+// @public
+export type ThemeChoice = "system" | "light" | "dark";
 
 // @public
 export type Tick = number;
