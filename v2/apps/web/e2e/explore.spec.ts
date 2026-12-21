@@ -705,9 +705,7 @@ test.describe("at other sizes", () => {
       await open(page);
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      // TODO(navigation round): the whole-page width check is off here only because the shell's bottom bar is wider than the window at 390 pixels and 200% text.
-      // It goes back to `expectNothingCut(page)` once the navigation round has landed in src/shell/ (it had not when this was written); until then the screen's own boxes are checked.
-      await expectNothingCut(page, false);
+      await expectNothingCut(page);
       await expectNoOverlap(page, [".explore-rail", ".explore-neck-area", ".explore-band"]);
       // The band's two halves do not run into each other either.
       await expectNoOverlap(page, [".explore-positions", ".explore-detail"]);
