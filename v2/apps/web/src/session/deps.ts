@@ -17,7 +17,17 @@ export interface AudioHost {
   resume(): Promise<void> | undefined;
 }
 
+/** Whether the browser lets the page's sound through, as the audio context says. */
+export interface SoundWatch {
+  /** False while the context is suspended or interrupted; true when it runs, and while there is none yet. */
+  running(): boolean;
+  /** Calls `listener` after every change of that; returns the unsubscribe function. */
+  subscribe(listener: () => void): () => void;
+}
+
 export interface SessionDeps {
+  /** The audio context's own state; without it the sound counts as running. */
+  soundWatch?: SoundWatch;
   /** The calendar and the event clock. */
   clock: {
     /** `Date.now()`. */

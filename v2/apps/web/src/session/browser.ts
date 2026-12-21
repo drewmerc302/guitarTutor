@@ -5,15 +5,26 @@ import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
 import { createImportHost, type WorkerLike } from "./host/importHost";
 import { openIndexedDb } from "./storage/indexedDb";
-import type { KeyPress, Session } from "./types";
+import { focusOf } from "./focus";
+import type { Session } from "./types";
 
 /** What the app frame knows and the session does not: the addresses. */
 export type AddressDeps = Pick<SessionDeps, "linkTo" | "navigate">;
 
 export function browserDeps(address: AddressDeps): SessionDeps {
   let audio: AudioHost | undefined;
+  let context: AudioContext | undefined;
+  const heard = new Set<() => void>();
   return {
     ...address,
+    soundWatch: {
+      // No context yet means nothing has tried to sound.
+      running: () => context === undefined || context.state === "running" || context.state === "closed",
+      subscribe(listener) {
+        heard.add(listener);
+        return () => void heard.delete(listener);
+      },
+    },
     clock: {
       epochMs: () => Date.now(),
       utcOffsetMinutes: () => -new Date().getTimezoneOffset(),
@@ -27,6 +38,11 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     audio() {
       if (audio === undefined) {
         const { ctx, sink } = getAudio();
+        if (context === undefined) {
+          context = ctx;
+          ctx.addEventListener("statechange", () => heard.forEach((l) => l()));
+          heard.forEach((l) => l());
+        }
         audio = { runtime: browserRuntimeDeps(ctx, sink), resume: () => (ctx.state === "running" ? undefined : ctx.resume()) };
       }
       return audio;
@@ -95,15 +111,6 @@ function createWakeLock(): (on: boolean) => void {
       lock = undefined;
     }
   };
-}
-
-const TEXT_FOCUS = 'input, select, textarea, [contenteditable=""], [contenteditable="true"], [role="slider"], [role="listbox"], [role="textbox"], [role="combobox"]';
-const CONTROL_FOCUS = 'button, a[href], summary, [role="button"]';
-
-function focusOf(target: EventTarget | null): KeyPress["focus"] {
-  if (!(target instanceof Element)) return "none";
-  if (target.closest(TEXT_FOCUS) !== null) return "text";
-  return target.closest(CONTROL_FOCUS) === null ? "none" : "control";
 }
 
 /** Tells the session about the window's size, key presses and the page going away. Returns the function that stops it. */

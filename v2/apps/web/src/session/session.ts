@@ -42,6 +42,7 @@ export function createSession(deps: SessionDeps): Session {
   const shell = createShell(core, {
     explorer,
     player,
+    practice,
     silence() {
       practice.silence();
       player.pause();

@@ -16,5 +16,6 @@ export {
   usePracticeBeat,
   useShell,
 } from "./react";
+export { focusOf } from "./focus";
 export type { AllCommands, FacadeHook, FacadeView } from "./react";
 export type * from "./types";
