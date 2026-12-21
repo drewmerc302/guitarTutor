@@ -262,7 +262,7 @@ test.describe("settings", () => {
     writeFileSync(path, '{"hello": 1}');
     await sheet.locator('input[type="file"]').setInputFiles(path);
     await sheet.getByRole("button", { name: "Replace my data" }).click();
-    await expect(sheet.getByText("This is not a Guitar Tutor profile, so nothing was changed.")).toBeVisible();
+    await expect(sheet.locator(".op-field-error").filter({ hasText: "This is not a Guitar Tutor profile, so nothing was changed." })).toBeVisible();
   });
 });
 
@@ -287,10 +287,10 @@ test.describe("hands-free keys", () => {
     await expect(page.locator(".op-toast")).toContainText("Back to the loop's start");
     expect(await playing(page)).toBe(false);
     await page.keyboard.press("f");
-    await expect(page.locator(".shell-says")).toHaveText("Stage on");
+    await expect(page.locator(".shell-news")).toHaveText("Stage on");
     await expect(page.locator(".op-toast p")).toHaveCount(0);
     await page.keyboard.press("f");
-    await expect(page.locator(".shell-says")).toHaveText("Stage off");
+    await expect(page.locator(".shell-news")).toHaveText("Stage off");
     await expect(page.locator(".op-toast p")).toHaveCount(0);
   });
 
@@ -662,7 +662,7 @@ test.describe("the sound delay, with the keyboard and a screen reader", () => {
     await mount(page, { screen: "library" });
     const sheet = await settings(page);
     await expect(sheet.locator(".shell-sheet-says")).toHaveCount(1);
-    await expect(sheet.locator(".shell-settings [role=status], .shell-settings [role=alert]")).toHaveCount(0);
+    await expect(sheet.locator(".shell-settings [role=status], .shell-settings [role=alert]")).toHaveCount(1);
   });
 });
 
@@ -699,7 +699,7 @@ test.describe("replacing your data", () => {
 
     await picker(sheet).setInputFiles({ name: "not-a-profile.json", mimeType: "application/json", buffer: Buffer.from('{"hello": 1}') });
     await ask.getByRole("button", { name: "Replace my data" }).click();
-    await expect(sheet.getByText("This is not a Guitar Tutor profile, so nothing was changed.")).toBeVisible();
+    await expect(sheet.locator(".op-field-error").filter({ hasText: "This is not a Guitar Tutor profile, so nothing was changed." })).toBeVisible();
     await expect(picker(sheet)).toBeFocused();
   });
 

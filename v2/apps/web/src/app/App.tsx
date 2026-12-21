@@ -44,7 +44,7 @@ function ScreenView({ screen, link }: { readonly screen: Screen; readonly link: 
   const Current = SCREENS[screen];
   return (
     <SessionProvider session={session}>
-      <Shell>
+      <Shell route={screen}>
         <Current />
       </Shell>
     </SessionProvider>
