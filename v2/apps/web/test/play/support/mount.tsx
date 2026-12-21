@@ -33,7 +33,7 @@ export async function mountPlay({ play = {}, refusePin, timing }: MountOptions =
   const unclear: Partial<PlayState> =
     timing === "unclear" && now !== null ? { transport: { ...now, clockMode: "step", enabled: { ...now.enabled, speed: false, "count-in": false, "clock-metric": false } } } : {};
   const results = refusePin === undefined ? {} : { play: { pinLens: () => refuse("no-lens", refusePin) } };
-  const fake = await fakeSession({ from: app, state: { play: { ...unclear, ...play } }, results });
+  const fake = await fakeSession({ from: app, state: { play: { ...unclear, ...(refusePin === undefined ? {} : { message: refusePin }), ...play } }, results });
   recorded = fake.calls;
   if (root === null || host === null) {
     host = document.createElement("div");

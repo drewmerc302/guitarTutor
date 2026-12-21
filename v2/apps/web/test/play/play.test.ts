@@ -203,7 +203,7 @@ describe("Play: a piece is open", () => {
     const r = await playing(ONE_BAR);
     const out = draw(r.session);
     expect(words(all(out, (t) => t.name === "header")[0] as Tag)).toMatch(/Bar 1 of 1/);
-    const more = all(out, (t) => t.name === "button" && t.attrs["aria-label"] === "Increase bar")[0] as Tag;
+    const more = all(out, (t) => t.name === "button" && t.attrs["aria-label"] === "+ Increase bar")[0] as Tag;
     expect(more.attrs["aria-disabled"]).toBe("true");
     expect(part(out, "form-cell")).toHaveLength(0);
     expect(withName(out, "Position")[0]?.attrs["aria-valuetext"]).toBe("bar 1 of 1");

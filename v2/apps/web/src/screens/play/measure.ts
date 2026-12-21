@@ -40,7 +40,10 @@ export function useRestOfWindow<T extends HTMLElement>(): [RefObject<T | null>, 
     const el = ref.current;
     if (el === null) return undefined;
     const read = (): void => {
-      const below = el.parentElement === null ? 0 : parseFloat(getComputedStyle(el.parentElement).paddingBottom) || 0;
+      const own = getComputedStyle(el);
+      const parent = el.parentElement === null ? null : getComputedStyle(el.parentElement);
+      // What the shell keeps clear below the screen, less what the screen takes back.
+      const below = (parent === null ? 0 : parseFloat(parent.paddingBottom) || 0) + (parseFloat(own.marginBottom) || 0);
       const next = Math.max(0, Math.round(window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - below));
       setHeight((last) => (last === next ? last : next));
     };
@@ -54,4 +57,37 @@ export function useRestOfWindow<T extends HTMLElement>(): [RefObject<T | null>, 
     };
   }, []);
   return [ref, height];
+}
+
+/** The transport docks to the bottom of the window only while it takes up no more than this share of it. */
+const DOCK_SHARE = 1 / 3;
+
+/**
+ * Docks the transport to the bottom of the window while it is small enough
+ * (`data-dock="sticky"`), and then has the page scroll clear of it, so that what
+ * has the focus is never under it. Where text is enlarged and the transport
+ * would cover a third of the window or more, it stays in the flow of the page.
+ * It sets attributes and a style by itself: nothing is drawn again.
+ */
+export function useDock(ref: RefObject<HTMLElement | null>, present: boolean): void {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null) return undefined;
+    const root = document.documentElement;
+    const read = (): void => {
+      const height = el.getBoundingClientRect().height;
+      const docks = height <= window.innerHeight * DOCK_SHARE;
+      el.dataset.dock = docks ? "sticky" : "flow";
+      root.style.scrollPaddingBottom = docks ? `${String(Math.ceil(height))}px` : "";
+    };
+    read();
+    window.addEventListener("resize", read);
+    const watch = new ResizeObserver(read);
+    watch.observe(el);
+    return () => {
+      window.removeEventListener("resize", read);
+      watch.disconnect();
+      root.style.scrollPaddingBottom = "";
+    };
+  }, [ref, present]);
 }
