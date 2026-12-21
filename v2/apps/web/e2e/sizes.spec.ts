@@ -277,6 +277,115 @@ test.describe("seven strings and a left hand on a large window", () => {
   }
 });
 
+/** Fret glyphs of the tab on the same string that touch or overlap, as they are drawn now. */
+async function touchingGlyphs(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const glyphs = [...document.querySelectorAll('.op-ribbon [data-part="fret"]')].map((g) => ({ s: g.getAttribute("data-string"), b: g.getBoundingClientRect() })).filter((g) => g.b.width > 0);
+    const found: string[] = [];
+    for (let i = 0; i < glyphs.length; i++)
+      for (let j = i + 1; j < glyphs.length; j++) {
+        const a = glyphs[i];
+        const b = glyphs[j];
+        if (a === undefined || b === undefined || a.s !== b.s) continue;
+        const x = Math.min(a.b.right, b.b.right) - Math.max(a.b.left, b.b.left);
+        if (x > 0) found.push(`string ${a.s ?? ""}: ${Math.round(a.b.left)} and ${Math.round(b.b.left)}`);
+      }
+    return found;
+  });
+}
+
+/** The upright neck as drawn: the frets in view, how long each is, how far apart the strings are (markers are drawn no smaller than 28 and 36 px where both are 34 and 46 or more). */
+async function uprightNeck(page: Page): Promise<{ frets: number; fret: number; spacing: number }> {
+  const neck = await withSession(page, (x) => x.play.frame.get()?.neck ?? null);
+  if (neck === null) throw new Error("no neck");
+  return page.evaluate((n) => {
+    const svg = document.querySelector("svg[data-neck]");
+    const box = svg?.getBoundingClientRect() ?? { width: 0, height: 0 };
+    const frets = n.frets.hiFret - n.frets.loFret;
+    return {
+      frets,
+      // Along: the drawing less the nut end (98) and the bridge end (28).
+      fret: (box.height - 126) / Math.max(1, frets + (n.nut === null ? 1 : 0)),
+      // Across: the drawing less the fret numbers (44) and the padding (12).
+      spacing: (box.width - 56) / n.strings,
+    };
+  }, neck as { frets: { loFret: number; hiFret: number }; nut: unknown; strings: number });
+}
+
+test.describe("a phone held upright", () => {
+  for (const s of [size(390, 844), size(360, 780), size(430, 932)]) {
+    test(`every screen at ${named(s)}`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(s);
+      await openApp(page);
+      const id = await addPiece(page);
+      await openPlay(page, id);
+      await expectSound(page, "Play");
+      await startPlaying(page);
+      // While it plays: the tab, the upright neck and the transport in the window together, the transport above the bar of places, with no scrolling.
+      for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), `${part} is in the window while it plays`).toBe(true);
+      const transport = await boxOf(page, ".play-transport");
+      const bar = await boxOf(page, ".shell-bottom");
+      expect(transport?.bottom ?? 0, "the transport is above the bar of places").toBeLessThanOrEqual((bar?.top ?? 0) + 1);
+      const neck = await uprightNeck(page);
+      expect(neck.frets, "the camera keeps 10 frets").toBeGreaterThanOrEqual(10);
+      expect(neck.fret, "each fret is long enough for a marker").toBeGreaterThanOrEqual(34);
+      expect(neck.spacing, "the strings are far enough apart for a marker").toBeGreaterThanOrEqual(46);
+      expect(await touchingGlyphs(page), "fast sixteenths never touch in the tab").toEqual([]);
+      expect(await smallTargets(page, ".play-transport", 44)).toEqual([]);
+      await stopPlaying(page);
+      await expectSound(page, "Play, paused");
+
+      // Explore: the neck and the position buttons together; the lens choices may fold.
+      await openScreen(page, "explore");
+      await expectSound(page, "Explore");
+      for (const part of [".explore-neck", ".explore-positions"]) expect(await inWindow(page, part), `${part} is in the window`).toBe(true);
+      expect(await overlaps(page, EXPLORE_REGIONS)).toEqual([]);
+
+      for (const screen of ["practice", "library"] as const) {
+        await openScreen(page, screen);
+        await expectSound(page, screen);
+      }
+    });
+  }
+
+  for (const hand of ["right", "left"] as const) {
+    test(`seven strings, ${hand}-handed, at 390x844`, async ({ page }) => {
+      await page.setViewportSize(size(390, 844));
+      const [id = ""] = await openApp(page, { fixtures: ["seven-string"] });
+      if (hand === "left") await withSession(page, (x) => x.shell.commands.setHandedness("left"));
+      await openPlay(page, id, 1);
+      await expectSound(page, "Play");
+      await startPlaying(page);
+      for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), part).toBe(true);
+      expect((await uprightNeck(page)).spacing).toBeGreaterThanOrEqual(46);
+      await stopPlaying(page);
+      await openScreen(page, "explore");
+      await expectSound(page, "Explore");
+    });
+  }
+
+  test("the pictures at 390 by 844", async ({ page }) => {
+    await page.setViewportSize(size(390, 844));
+    await openApp(page);
+    await openPlay(page, await addPiece(page));
+    await expect(page).toHaveScreenshot("play-390x844.png", SNAPSHOT);
+    await openScreen(page, "explore");
+    await expect(page).toHaveScreenshot("explore-390x844.png", SNAPSHOT);
+  });
+
+  test("frames per second while playing at 390 by 844", async ({ page }, info) => {
+    await page.setViewportSize(size(390, 844));
+    await openApp(page);
+    await openPlay(page, await addPiece(page), 1);
+    await startPlaying(page);
+    const fps = await framesPerSecond(page);
+    await stopPlaying(page);
+    info.annotations.push({ type: "fps", description: `390x844: ${fps.toFixed(1)}` });
+    expect(fps).toBeGreaterThanOrEqual(50);
+  });
+});
+
 /** Animation frames a second, over two seconds. */
 async function framesPerSecond(page: Page): Promise<number> {
   return page.evaluate(
