@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Heading } from "../../design";
+import { Button, FilePicker, Heading } from "../../design";
 import { useLibrary } from "../../session";
 
 /** Placeholder: import a file, and open what is there. */
@@ -12,18 +12,7 @@ export function LibraryScreen(): ReactNode {
         Library
       </Heading>
       {state.message === null ? null : <p>{state.message}</p>}
-      <p>
-        <label>
-          Add a file{" "}
-          <input
-            type="file"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file !== undefined) void commands.importFile(file);
-            }}
-          />
-        </label>
-      </p>
+      <FilePicker label="Add a file" onFile={(file) => void commands.importFile(file)} />
       {importing.vm.message === null ? null : <p>{importing.vm.message}</p>}
       {importing.canAccept ? (
         <Button kind="solid" onClick={() => void commands.acceptImport()}>
