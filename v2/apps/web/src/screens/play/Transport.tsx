@@ -1,6 +1,7 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Button, Choice, Stepper } from "../../design";
+import { createPortal } from "react-dom";
 import { useCommands, usePlay } from "../../session";
 import { useTell } from "./Announce";
 import { BendGauge } from "./BendGauge";
@@ -19,6 +20,8 @@ const CLOCK: readonly { value: ClockMode; label: string }[] = [
 export interface TransportProps {
   /** Takes the focus when a loop is cleared while one of its ends has it. */
   loopButton: RefObject<HTMLButtonElement | null>;
+  /** On a phone held upright: where what goes away while it plays (count-in, Time or Step, the bar) and the bend gauge stand, under the window. */
+  more?: HTMLElement | null;
 }
 
 /** Disabled the way a stepper's limit is: it keeps the focus and does nothing. */
@@ -37,12 +40,14 @@ const inertWhen = (off: boolean, act: () => void): { "aria-disabled": true | und
  * there is no clock to set, so the controls of the clock give way to two large
  * buttons to step with.
  */
-export function Transport({ loopButton }: TransportProps): ReactNode {
+export function Transport({ loopButton, more = null }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
   const tell = useTell();
   const bar = useRef<HTMLDivElement>(null);
+  // On a phone held upright the transport is one block of what a hand reaches; the rest stands under it.
+  const upright = more !== null;
   useDock(bar, t !== null);
   // The arrow keys change the speed and the shell says so; the output of the speed is for its own buttons, so it is told to keep quiet while a key is down.
   useEffect(() => {
@@ -127,7 +132,7 @@ export function Transport({ loopButton }: TransportProps): ReactNode {
         </Button>,
         back,
         loop,
-        middle,
+        upright ? null : middle,
         toggle,
       ]
     : [
@@ -139,12 +144,15 @@ export function Transport({ loopButton }: TransportProps): ReactNode {
           <Stepper label="Speed" value={Math.round(t.speed * 100)} min={25} max={100} step={5} format={(v) => `${String(v)}%`} onChange={(v) => play.setSpeed(v / 100)} />
         </div>,
         loop,
-        middle,
+        upright ? null : middle,
         toggle,
       ];
   return (
-    <div ref={bar} className="play-transport" role="group" aria-label="Transport" data-mode={stepping ? "step" : "time"}>
-      {parts}
-    </div>
+    <>
+      <div ref={bar} className="play-transport" role="group" aria-label="Transport" data-mode={stepping ? "step" : "time"}>
+        {parts}
+      </div>
+      {more === null ? null : createPortal(middle, more)}
+    </>
   );
 }

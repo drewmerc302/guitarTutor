@@ -795,3 +795,65 @@
   padding-left: calc(3 * var(--op-space));
   border-left: var(--op-rule-heavy) solid var(--op-ink);
 }
+
+/* ---- A phone held upright ---- */
+
+/*
+ * The window holds the tab, the upright neck and the transport while it plays;
+ * the tab takes what the neck and the transport leave. The title and the facts,
+ * the form, the pattern and what goes away while it plays (count-in, Time or
+ * Step, the bar) are under them, for the page to scroll to: they are put first
+ * in the reading order, and shown after.
+ */
+.op .play[data-upright] > .play-head {
+  order: 2;
+}
+
+.op .play[data-upright] > .play-form,
+.op .play[data-upright] > .play-lens,
+.op .play[data-upright] > .play-transport-more {
+  order: 3;
+}
+
+.op .play-window {
+  display: flex;
+  flex-direction: column;
+  order: 1;
+  min-height: 0;
+}
+
+.op .play-window > .play-neck {
+  flex: none;
+}
+
+.op .play-window > .play-transport {
+  position: static;
+}
+
+/* Upright the transport is two rows of 44-pixel targets, and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. */
+.op .play[data-upright] .play-transport .op-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.op .play[data-upright] .play-transport .op-stepper-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.op .play[data-upright] .play-transport .op-stepper-value {
+  font-size: var(--op-type-24);
+}
+
+.op .play-transport-more {
+  min-width: 0;
+  padding: calc(2 * var(--op-space)) 0;
+}
+
+.op .play-transport-more .play-away .op-stepper-value {
+  font-size: var(--op-type-24);
+}

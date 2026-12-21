@@ -497,6 +497,8 @@ for (const size of [
 }
 
 test("a transport that docks keeps what has the focus clear of it; one that would cover a third of the window does not dock", async ({ page }) => {
+  // 1280 wide, so that at 200% text the screen is still laid out as on a stand (640 across), not as on a phone held upright, where the transport is two short rows in the window.
+  await page.setViewportSize({ width: 1280, height: 820 });
   await openApp(page);
   await show(page, await add(page, CHORDS));
   const docked = await page.evaluate(() => {
