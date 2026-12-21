@@ -1,0 +1,280 @@
+import { expect, test, type Page } from "@playwright/test";
+import { SONG } from "../test/play/support/pieces";
+import { openApp, withSession } from "./support/app";
+import { clippedText, overlaps, sideways, smallTargets } from "./support/layout";
+
+/**
+ * Every screen at every size (WP-57): nothing cut off, nothing over anything
+ * else, targets large enough to hit, no scrolling sideways, and on Play the
+ * neck, the tab and the transport in the window together while it plays. Judged
+ * on a real song (chords, fast sixteenths, bends, a long title, two tracks), and
+ * on the seven-string fixture and a left-handed neck.
+ */
+test.use({ deviceScaleFactor: 1 });
+
+const SNAPSHOT = { animations: "disabled", maxDiffPixels: 150 } as const;
+
+type Size = { width: number; height: number };
+const size = (width: number, height: number): Size => ({ width, height });
+const named = (s: Size): string => `${String(s.width)}x${String(s.height)}`;
+
+/** Stand and Desk, the tablets and half a laptop screen between them, and the owner's window. */
+const LARGE = [size(768, 1024), size(820, 1180), size(1024, 600), size(1180, 820), size(1440, 900), size(1920, 1080), size(1889, 1449), size(2560, 1440)];
+/** The sizes at which neck, tab and transport are in the window together while it plays. */
+const TOGETHER = new Set(["768x1024", "820x1180", "1180x820", "1440x900", "1920x1080", "1889x1449", "2560x1440"]);
+
+/** Imports a piece and returns its id; the app is open on the Library. */
+async function addPiece(page: Page, piece: { name: string; text: string } = SONG): Promise<string> {
+  return withSession(
+    page,
+    async (s, file) => {
+      const read = await s.library.commands.importFile(new File([file.text], `${file.name}.atex`));
+      if (!read.ok) throw new Error(read.message);
+      const added = await s.library.commands.acceptImport();
+      if (!added.ok || added.id === undefined) throw new Error("not added");
+      return added.id;
+    },
+    piece,
+  );
+}
+
+/** Opens the piece in the player at a bar, paused, with the toast gone. */
+async function openPlay(page: Page, id: string, bar = 6): Promise<void> {
+  await withSession(page, (s) => s.shell.commands.openScreen("play"));
+  expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
+  await withSession(page, (s, b) => s.play.commands.seekBar(b), bar);
+
+  await withSession(page, (s) => s.shell.commands.dismissToast());
+  await expect(page.locator(".play:not(.play-idle)")).toBeVisible();
+  await page.waitForTimeout(150);
+}
+
+async function startPlaying(page: Page): Promise<void> {
+  await withSession(page, (s) => s.play.commands.play());
+  await withSession(page, (s) => s.shell.commands.dismissToast());
+  await page.waitForTimeout(400);
+}
+
+async function stopPlaying(page: Page): Promise<void> {
+  await withSession(page, (s) => s.play.commands.pause());
+}
+
+async function openScreen(page: Page, screen: "explore" | "practice" | "library"): Promise<void> {
+  await withSession(page, (s, name) => s.shell.commands.openScreen(name), screen);
+  await withSession(page, (s) => s.shell.commands.dismissToast());
+  await page.waitForTimeout(200);
+}
+
+/** A box in the window, or null where nothing is drawn. */
+async function boxOf(page: Page, selector: string): Promise<{ top: number; bottom: number; left: number; right: number; width: number; height: number } | null> {
+  return page.evaluate((q) => {
+    const el = document.querySelector(q);
+    if (el === null) return null;
+    const b = el.getBoundingClientRect();
+    return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, height: b.height };
+  }, selector);
+}
+
+/** Whether the box is wholly inside the window as it is scrolled now. */
+async function inWindow(page: Page, selector: string): Promise<boolean> {
+  const b = await boxOf(page, selector);
+  const { w, h } = await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  return b !== null && b.width > 0 && b.top >= -0.5 && b.left >= -0.5 && b.bottom <= h + 0.5 && b.right <= w + 0.5;
+}
+
+/** What every screen must be at every size. */
+async function expectSound(page: Page, where: string, least = 44): Promise<void> {
+  expect(await sideways(page), `${where}: no scrolling sideways`).toBeLessThanOrEqual(0);
+  expect(await clippedText(page, ".shell-main"), `${where}: no text cut`).toEqual([]);
+  expect(await smallTargets(page, ".shell-main", least), `${where}: targets of ${String(least)} px`).toEqual([]);
+}
+
+const PLAY_REGIONS = [".play-head", ".play-ribbon", ".play-form", ".play-lens", ".play-neck", ".play-transport", ".play-inspector"];
+const EXPLORE_REGIONS = [".explore-rail", ".explore-neck-area", ".explore-band", ".explore-inspector"];
+
+/** The board of the neck on Play: the whole drawing along, the outer strings across. */
+async function playShape(page: Page): Promise<{ ratio: number; height: number; bottom: number; transportTop: number }> {
+  return page.evaluate(() => {
+    const neck = document.querySelector("svg[data-neck]")?.getBoundingClientRect();
+    const transport = document.querySelector(".play-transport")?.getBoundingClientRect();
+    if (neck === undefined || transport === undefined) throw new Error("no neck or transport");
+    return { ratio: neck.width / (neck.height - 64), height: neck.height, bottom: neck.bottom, transportTop: transport.top };
+  });
+}
+
+test.describe("large windows: Stand, Desk and the tablets", () => {
+  for (const s of LARGE) {
+    test(`every screen at ${named(s)}`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(s);
+      await openApp(page);
+      const id = await addPiece(page);
+      const desk = s.width >= 1280;
+
+      // Play, paused and playing.
+      await openPlay(page, id);
+      await expectSound(page, "Play");
+      expect(await smallTargets(page, ".play-transport", 56), "the transport is for a hand off the strings: 56 px").toEqual([]);
+      expect(await overlaps(page, PLAY_REGIONS), "Play: nothing over anything else").toEqual([]);
+      const shape = await playShape(page);
+      expect(shape.ratio, "the neck is a fretboard: 4 to 1").toBeGreaterThanOrEqual(4 - 0.02);
+      expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 281, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
+      await expect(page.locator(".play-inspector")).toHaveCount(desk ? 1 : 0);
+      await startPlaying(page);
+      if (TOGETHER.has(named(s))) {
+        for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), `${part} is in the window while it plays`).toBe(true);
+      }
+      expect(await clippedText(page, ".play"), "Play, playing: no text cut").toEqual([]);
+      await stopPlaying(page);
+
+      // Explore.
+      await openScreen(page, "explore");
+      await expectSound(page, "Explore");
+      expect(await overlaps(page, EXPLORE_REGIONS), "Explore: nothing over anything else").toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "Explore fits the window down").toBeLessThanOrEqual(s.height < 700 ? 400 : 0);
+      await expect(page.locator(".explore-inspector")).toHaveCount(desk ? 1 : 0);
+
+      // Practice and Library: text and forms keep to a measure that can be read.
+      for (const screen of ["practice", "library"] as const) {
+        await openScreen(page, screen);
+        await expectSound(page, screen);
+        const widest = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".shell-main > * > *")].map((e) => e.getBoundingClientRect().width)));
+        expect(widest, `${screen}: no wider than 80 rem`).toBeLessThanOrEqual(1280 + 0.5);
+      }
+
+      // Settings: a sheet of its own width.
+      await page.getByRole("button", { name: "Settings" }).click();
+      const sheet = page.getByRole("dialog", { name: "Settings" });
+      await expect(sheet).toBeVisible();
+      expect((await sheet.boundingBox())?.width ?? 0, "the settings sheet keeps to a measure").toBeLessThanOrEqual(720);
+      expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+test.describe("a desk composes the window: a larger tab, an inspector, and no empty paper that looks like a mistake", () => {
+  for (const s of [size(1440, 900), size(1920, 1080), size(1889, 1449), size(2560, 1440)]) {
+    test(`Play at ${named(s)}: header, tab, neck and transport fill the window, one under another, with the inspector beside the tab`, async ({ page }) => {
+      await page.setViewportSize(s);
+      await openApp(page);
+      await openPlay(page, await addPiece(page));
+      const parts = await page.evaluate(() =>
+        [".play-head", ".play-top", ".play-neck", ".play-transport"].map((q) => {
+          const b = document.querySelector(q)?.getBoundingClientRect();
+          return { q, top: b?.top ?? -1, bottom: b?.bottom ?? -1 };
+        }),
+      );
+      for (let i = 1; i < parts.length; i++) {
+        const [a, b] = [parts[i - 1], parts[i]];
+        expect((b?.top ?? 0) - (a?.bottom ?? 0), `${a?.q} to ${b?.q}`).toBeLessThanOrEqual(16);
+      }
+      expect(Math.abs((parts[3]?.bottom ?? 0) - s.height), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
+      // The neck is the shape and no higher: the drawing fills its region, and the tab takes what is left.
+      const neck = await boxOf(page, "svg[data-neck]");
+      const region = await boxOf(page, ".play-neck");
+      expect((region?.height ?? 0) - (neck?.height ?? 0), "no paper under the neck").toBeLessThanOrEqual(12);
+      const ribbon = await boxOf(page, ".op-ribbon");
+      if (s.height >= 1080) expect(ribbon?.height ?? 0, "the tab is larger on a tall window").toBeGreaterThan(250);
+      const inspector = await boxOf(page, ".play-inspector");
+      expect(inspector?.left ?? 0, "the inspector is on the right of the tab").toBeGreaterThanOrEqual((ribbon?.right ?? 0) - 1);
+      await expect(page.locator(".play-inspector")).toContainText(await withSession(page, (x) => x.play.getState().lens?.title ?? "no lens"));
+    });
+
+    test(`Explore at ${named(s)}: the neck, as much of it as fits up to the whole, the lens in an inspector, and the page used`, async ({ page }) => {
+      await page.setViewportSize(s);
+      await openApp(page, { hash: "#/explore" });
+      await page.waitForTimeout(200);
+      const neck = await withSession(page, (x) => x.explore.getState().neck.frets);
+      if (s.width >= 2560) expect([neck.loFret, neck.hiFret], "the whole neck").toEqual([0, 24]);
+      else expect(neck.hiFret - neck.loFret, "more frets than a stand").toBeGreaterThanOrEqual(12);
+      expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth), "without scrolling sideways").toBeLessThanOrEqual(0);
+      const inspector = await boxOf(page, ".explore-inspector");
+      const area = await boxOf(page, ".explore-neck-area");
+      expect(inspector, "an inspector").not.toBeNull();
+      expect(inspector?.left ?? 0, "on the right").toBeGreaterThan((area?.left ?? 0) + (area?.width ?? 0) / 2);
+      await expect(page.locator(".explore-inspector").getByRole("heading", { level: 2 })).toHaveText(await withSession(page, (x) => x.explore.getState().title));
+      const bottom = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".explore > *")].map((e) => e.getBoundingClientRect().bottom)));
+      expect(bottom, "the page is used: what is on it reaches well down the window").toBeGreaterThanOrEqual(0.6 * s.height);
+    });
+  }
+
+  test("a tap on the larger tab plays from the note under it", async ({ page }) => {
+    await page.setViewportSize(size(1889, 1449));
+    await openApp(page);
+    await openPlay(page, await addPiece(page), 2);
+    const scale = await page.locator(".op-ribbon").evaluate((el) => el.getBoundingClientRect().width / el.clientWidth);
+    expect(scale, "the tab is drawn larger").toBeGreaterThan(1.2);
+    const before = await withSession(page, (x) => x.play.getState().transport?.bar ?? 0);
+    // A note well ahead of the playhead, in the next bar.
+    const target = await page.evaluate(() => {
+      const playhead = document.querySelector(".op-ribbon-playhead")?.getBoundingClientRect().left ?? 0;
+      const ribbon = document.querySelector(".op-ribbon")?.getBoundingClientRect();
+      const notes = [...document.querySelectorAll(".op-ribbon [data-glyph]")]
+        .map((g) => g.getBoundingClientRect())
+        .filter((b) => b.width > 0 && b.left > playhead + 0.4 * ((ribbon?.right ?? 0) - playhead) && b.right < (ribbon?.right ?? 0) - 10);
+      const b = notes[0];
+      return b === undefined ? null : { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    });
+    expect(target).not.toBeNull();
+    await page.mouse.click(target?.x ?? 0, target?.y ?? 0);
+    await expect.poll(() => withSession(page, (x) => x.play.getState().transport?.bar ?? 0)).toBe(before + 1);
+  });
+
+  test("the pictures at 1440 by 900", async ({ page }) => {
+    await page.setViewportSize(size(1440, 900));
+    await openApp(page);
+    await openPlay(page, await addPiece(page));
+    await expect(page).toHaveScreenshot("play-1440x900.png", SNAPSHOT);
+    await openScreen(page, "explore");
+    await expect(page).toHaveScreenshot("explore-1440x900.png", SNAPSHOT);
+  });
+
+  test("frames per second while playing at 1920 by 1080", async ({ page }, info) => {
+    await page.setViewportSize(size(1920, 1080));
+    await openApp(page);
+    await openPlay(page, await addPiece(page), 1);
+    await startPlaying(page);
+    const fps = await framesPerSecond(page);
+    await stopPlaying(page);
+    info.annotations.push({ type: "fps", description: `1920x1080: ${fps.toFixed(1)}` });
+    expect(fps).toBeGreaterThanOrEqual(50);
+  });
+});
+
+test.describe("seven strings and a left hand on a large window", () => {
+  for (const s of [size(1180, 820), size(1920, 1080)]) {
+    for (const hand of ["right", "left"] as const) {
+      test(`seven strings, ${hand}-handed, at ${named(s)}`, async ({ page }) => {
+        await page.setViewportSize(s);
+        const [id = ""] = await openApp(page, { fixtures: ["seven-string"] });
+        if (hand === "left") await withSession(page, (x) => x.shell.commands.setHandedness("left"));
+        await openPlay(page, id, 1);
+        await expectSound(page, "Play");
+        expect(await overlaps(page, PLAY_REGIONS)).toEqual([]);
+        await startPlaying(page);
+        for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), part).toBe(true);
+        await stopPlaying(page);
+        await openScreen(page, "explore");
+        await expectSound(page, "Explore");
+        expect(await overlaps(page, EXPLORE_REGIONS)).toEqual([]);
+      });
+    }
+  }
+});
+
+/** Animation frames a second, over two seconds. */
+async function framesPerSecond(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let frames = 0;
+        const start = performance.now();
+        const tick = (now: number): void => {
+          frames++;
+          if (now - start < 2000) requestAnimationFrame(tick);
+          else resolve((frames * 1000) / (now - start));
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+}
