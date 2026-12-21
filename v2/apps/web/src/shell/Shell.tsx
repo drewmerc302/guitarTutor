@@ -62,12 +62,30 @@ function useKeyGuard(showKeys: () => void, letters: boolean): void {
   }, [showKeys, letters]);
 }
 
+/** Set by any change of address after the page was loaded: a shell that is mounted later has been moved to, so it takes the focus. */
+let navigated = false;
+if (typeof window !== "undefined") window.addEventListener("hashchange", () => void (navigated = true));
+
+/** A text after a moment: a live region that is filled the instant it is mounted is missed by some screen readers. */
+function useLater(text: string | null, ms = 500): string | null {
+  const [later, setLater] = useState<string | null>(null);
+  useEffect(() => {
+    if (text === null) return undefined;
+    const timer = setTimeout(() => setLater(text), ms);
+    return () => clearTimeout(timer);
+  }, [text, ms]);
+  return text === null ? null : later;
+}
+
 /** The navigation, the context bar and the settings round one screen, and the one place messages show. */
-export function Shell({ children }: { readonly children: ReactNode }): ReactNode {
+export function Shell({ children, route }: { readonly children: ReactNode; readonly route?: Screen }): ReactNode {
   const { state, commands } = useShell();
   const song = usePlay((s) => s.nowPlaying?.title ?? null);
   const stage = usePlay((s) => s.stage);
   const { screen, layout, context } = state;
+  /** The screen of the address: it is ahead of the session for a moment when the screen is changed. */
+  const shown = route ?? screen;
+  const noticeLater = useLater(state.storageNotice);
   const bare = screen === "play" && stage;
   const hand = layout === "hand";
   const [open, setOpen] = useState<Open | null>(null);
@@ -80,7 +98,7 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
 
   // Moving on puts the focus on the new screen's heading, or on the screen itself when it has none; an address typed in or a back button does the same.
   const main = useRef<HTMLElement>(null);
-  const moved = useRef(false);
+  const moved = useRef(navigated);
   const lastScreen = useRef<Screen | null>(null);
   const [heading, setHeading] = useState(false);
   useEffect(() => {
@@ -113,6 +131,7 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
 
   // The sound line goes when the sound comes: a focus that was on its button goes to Play's button, or to the screen.
   const locked = state.sound === "locked";
+  const soundLater = useLater(locked ? "Sound is off until you tap." : null);
   const [wasLocked, setWasLocked] = useState(locked);
   const [lostFocus, setLostFocus] = useState(false);
   if (wasLocked !== locked) {
@@ -175,12 +194,19 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
       )}
       <div className={locked ? "shell-notes shell-sound" : "shell-notes"} data-on={locked || state.storageNotice !== null ? "" : undefined}>
         {/* Always on the page, so that what is put into it is read out; the button is a control and stays outside. */}
-        <div role="status" className="shell-says">
+        <div>
           {state.storageNotice === null ? null : <p className="shell-notice">{state.storageNotice}</p>}
           {locked ? <p>Sound is off until you tap.</p> : null}
-          {state.said === null ? null : <span key={state.said.id} className="shell-hidden">{state.said.text}</span>}
         </div>
         {locked ? <Button onClick={commands.unlockSound}>Turn sound on</Button> : null}
+        {/* The lasting lines are shown at once as plain text and said a moment later from here; passing news has a region of its own. */}
+        <div role="status" className="shell-says shell-hidden">
+          {noticeLater === null ? null : <p>{noticeLater}</p>}
+          {soundLater === null ? null : <p>{soundLater}</p>}
+        </div>
+        <div role="status" className="shell-news shell-hidden">
+          {state.said === null ? null : <span key={state.said.id}>{state.said.text}</span>}
+        </div>
       </div>
       <main ref={main} tabIndex={-1} className="shell-main">
         {heading ? (
@@ -188,7 +214,7 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
             {placeName(screen)}
           </h1>
         ) : null}
-        <ScreenBoundary key={screen} screen={screen} onRecovered={() => settle(true)}>
+        <ScreenBoundary key={shown} screen={shown} onRecovered={() => settle(true)}>
           {children}
         </ScreenBoundary>
       </main>

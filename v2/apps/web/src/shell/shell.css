@@ -166,7 +166,7 @@ body:has(.shell) {
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
-.shell .shell-says p {
+.shell .shell-notes p {
   margin: 0;
   font-size: var(--op-type-15);
   font-weight: 600;

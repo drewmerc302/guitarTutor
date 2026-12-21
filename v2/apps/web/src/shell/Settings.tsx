@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Checkbox, Choice, FilePicker, Heading, Range } from "../design";
 import { safeText } from "../design/text";
 import type { Handedness } from "@gt/contracts";
@@ -11,6 +11,9 @@ const HANDS: { value: Handedness; label: string }[] = [
   { value: "right", label: "Right-handed" },
   { value: "left", label: "Left-handed" },
 ];
+
+/** What the sheet says aloud goes into its one permanent region, so that nothing in it is a live region of its own. */
+const Say = createContext<(text: string) => void>(() => undefined);
 
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }): ReactNode {
   return (
@@ -37,6 +40,11 @@ function Strings(): ReactNode {
     setLast(outcome.ok ? string : null);
   };
   const now = strings.find((s) => s.string === last);
+  const say = useContext(Say);
+  const heard = now === undefined ? null : stringWords(now.string, now.note);
+  useEffect(() => {
+    if (heard !== null) say(heard);
+  }, [heard, say]);
   return (
     <fieldset className="shell-strings">
       <legend>Each string</legend>
@@ -60,9 +68,7 @@ function Strings(): ReactNode {
             </div>
           ))}
       </div>
-      <p role="status" className="shell-problem">
-        {now === undefined ? null : stringWords(now.string, now.note)}
-      </p>
+      <p className="shell-problem">{heard}</p>
       {problem === null ? null : (
         <p role="alert" className="shell-problem">
           {problem}
@@ -78,6 +84,15 @@ function Measuring({ onDone, onCancel }: { readonly onDone: () => void; readonly
   const flash = useCalibrationFlash();
   const { taps, tapsNeeded, message } = state.calibration;
   const tap = useRef<HTMLButtonElement>(null);
+  const say = useContext(Say);
+  // The count is shown, not read out at every tap over the click the player has to hear: only that it is enough, once.
+  const enough = taps > 0 && tapsNeeded === 0;
+  useEffect(() => {
+    if (enough) say("That is enough taps.");
+  }, [enough, say]);
+  useEffect(() => {
+    if (message !== null) say(message);
+  }, [message, say]);
   /** A key press is counted when it goes down; the click that follows it is the same tap. */
   const viaKey = useRef(false);
   // A button that disappears when pressed would drop the focus: this one is where the measuring starts.
@@ -111,12 +126,8 @@ function Measuring({ onDone, onCancel }: { readonly onDone: () => void; readonly
           Tap
         </Button>
       </div>
-      <p role="status">{tapWords(taps, tapsNeeded)}</p>
-      {message === null ? null : (
-        <p role="status" className="shell-problem">
-          {message}
-        </p>
-      )}
+      <p>{tapWords(taps, tapsNeeded)}</p>
+      {message === null ? null : <p className="shell-problem">{message}</p>}
       <div className="shell-buttons">
         <Button kind="solid" onClick={onDone}>
           Done
@@ -201,6 +212,7 @@ function Data(): ReactNode {
   /** After the question is answered the focus goes back to the control that asked it. */
   const back = useRef(false);
   const sentence = useId();
+  const say = useContext(Say);
   useEffect(() => {
     if (file !== null) keep.current?.focus();
     else if (back.current && !busy) {
@@ -211,6 +223,7 @@ function Data(): ReactNode {
   return (
     <Section title="Your data">
       <Button onClick={() => void commands.exportProfile()}>Save a copy to a file</Button>
+      <p>The copy holds your settings, practice log, best tempos and saved lenses, not your songs.</p>
       <div ref={box}>
         <FilePicker
           label="Load a saved copy"
@@ -224,9 +237,7 @@ function Data(): ReactNode {
           }}
         />
       </div>
-      <p role="status" className="shell-problem">
-        {said}
-      </p>
+      <p className="shell-problem">{said}</p>
       {file === null ? null : (
         <div role="group" aria-label="Replace your data?" className="shell-confirm">
           <p id={sentence}>
@@ -242,8 +253,17 @@ function Data(): ReactNode {
                 void commands.importProfile(file).then((outcome) => {
                   setBusy(false);
                   setFile(null);
-                  if (outcome.ok) setSaid(<>Your data was replaced with <bdi>{safeText(file.name, 80)}</bdi>.</>);
-                  else setProblem(outcome.message);
+                  if (outcome.ok) {
+                    setSaid(
+                      <>
+                        Your data was replaced with <bdi>{safeText(file.name, 80)}</bdi>.
+                      </>,
+                    );
+                    say(`Your data was replaced with ${safeText(file.name, 80)}.`);
+                  } else {
+                    setProblem(outcome.message);
+                    say(outcome.message);
+                  }
                 });
               }}
             >
@@ -255,6 +275,7 @@ function Data(): ReactNode {
               onClick={() => {
                 back.current = true;
                 setSaid("Kept your data.");
+                say("Kept your data.");
                 setFile(null);
               }}
             >
@@ -271,8 +292,14 @@ function Data(): ReactNode {
 export function Settings(): ReactNode {
   const { state, commands } = useShell();
   const keysNote = useId();
+  const [line, setLine] = useState<{ n: number; text: string } | null>(null);
+  const say = useCallback((text: string): void => setLine((was) => ({ n: (was?.n ?? 0) + 1, text })), []);
   return (
+    <Say value={say}>
     <div className="shell-settings">
+      <div role="status" className="shell-sheet-says shell-hidden">
+        {line === null ? null : <span key={line.n}>{line.text}</span>}
+      </div>
       <Section title="Tuning and capo">
         <TuningPicker />
         <Strings />
@@ -297,5 +324,6 @@ export function Settings(): ReactNode {
         <KeyList map={state.keyMap} level={4} />
       </Section>
     </div>
+    </Say>
   );
 }

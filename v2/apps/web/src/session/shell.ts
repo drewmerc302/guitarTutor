@@ -208,7 +208,6 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
         return;
       case "toggle-stage":
         commands.toggleStage();
-        say(player.getState().stage ? "Stage on" : "Stage off");
     }
   }
 
@@ -305,7 +304,6 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       const r = importProfile(text);
       if (!r.ok) return r.reason === "unknown-version" ? refuse(r.reason, "This profile comes from a newer Guitar Tutor, so nothing was changed.") : unreadable;
       core.updateProfile(() => r.value);
-      core.showToast("Profile loaded");
       return OK;
     },
     dismissToast: () => core.dismissToast(),
@@ -323,7 +321,14 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
   const view = createView(build, commands);
   core.onChange(() => view.refresh());
   explorer.onStale(() => view.refresh());
+  // Stage is announced here, so that the key and the button say it alike, once.
+  let wasStage = player.getState().stage;
   player.onStale(() => {
+    const stage = player.getState().stage;
+    if (stage !== wasStage) {
+      wasStage = stage;
+      say(stage ? "Stage on" : "Stage off");
+    }
     watchSound();
     view.refresh();
   });
