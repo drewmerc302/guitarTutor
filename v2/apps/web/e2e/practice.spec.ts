@@ -517,6 +517,34 @@ test.describe("the accent grid by keyboard", () => {
   });
 });
 
+test.describe("names from a profile file", () => {
+  for (const [width, height] of [
+    [1180, 820],
+    [390, 844],
+  ] as const) {
+    test(`a right-to-left name and one of 200 letters stay in their place at ${String(width)}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await scenario(page, "log-hostile");
+      await tab(page, "Log").click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      const out = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-screen="practice"] *')].filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => `${el.tagName}.${el.className}`),
+      );
+      expect(out).toEqual([]);
+      // The Hebrew name does not turn what follows it: its box ends before the words after it begin.
+      const item = page.locator('[data-part="focus"] li').first();
+      const name = await box(item.locator("bdi"));
+      const rest = await box(item.locator("span").first());
+      expect(name.x + name.width).toBeLessThanOrEqual(rest.x + 1);
+      // The note at the top wraps inside its frame.
+      const note = await box(page.locator('[data-part="next-note"]'));
+      const text = await box(page.locator('[data-part="next-note"] bdi'));
+      expect(text.x + text.width).toBeLessThanOrEqual(note.x + note.width + 1);
+      expect(text.height).toBeGreaterThan(30);
+    });
+  }
+});
+
 test.describe("tidy", () => {
   test("the unit of the tempo slider stays on the slider's line at 1180", async ({ page }) => {
     await openApp(page, { hash: "#/practice" });
