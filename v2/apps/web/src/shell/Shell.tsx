@@ -66,7 +66,9 @@ function useKeyGuard(showKeys: () => void): void {
 export function Shell({ children }: { readonly children: ReactNode }): ReactNode {
   const { state, commands } = useShell();
   const song = usePlay((s) => s.nowPlaying?.title ?? null);
+  const stage = usePlay((s) => s.stage);
   const { screen, layout, context } = state;
+  const bare = screen === "play" && stage;
   const hand = layout === "hand";
   const [open, setOpen] = useState<Open | null>(null);
   const close = (): void => setOpen(null);
@@ -95,9 +97,23 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
     const target = theirs ?? el.querySelector<HTMLElement>("h1") ?? el;
     if (target !== el) target.tabIndex = -1;
     target.focus({ preventScroll: true });
-  }, [screen]);
+  }, [screen, bare]);
 
   useKeyGuard(showKeys);
+
+  // Stage hides the chrome. A focus that was in it would fall to the page: it is kept in the screen, and given back when the chrome returns.
+  const wasBare = useRef(false);
+  useLayoutEffect(() => {
+    if (bare === wasBare.current) return;
+    wasBare.current = bare;
+    const el = main.current;
+    const active = document.activeElement;
+    if (el === null || (active !== null && active !== document.body && el.contains(active))) return;
+    // Leaving Stage: the button that was pressed is gone as well, so the heading is the place to stand.
+    const target = bare ? el : el.querySelector<HTMLElement>("h1:not([data-shell-heading])") ?? el;
+    if (target !== el) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }, [bare]);
 
   const skip = (event: MouseEvent): void => {
     event.preventDefault();
@@ -119,11 +135,13 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
       <a className="shell-skip" href={`#/${screen}`} onClick={skip}>
         Skip to the screen
       </a>
+      {bare ? null : (
       <header className="shell-top">
         {hand ? null : places}
         {bar}
         {settings}
       </header>
+      )}
       {state.storageNotice === null ? null : <p className="shell-notice">{state.storageNotice}</p>}
       {state.sound === "locked" ? (
         <p className="shell-notice shell-sound">
@@ -141,7 +159,7 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
           {children}
         </ScreenBoundary>
       </main>
-      {hand ? <div className="shell-bottom">{places}</div> : null}
+      {hand && !bare ? <div className="shell-bottom">{places}</div> : null}
       <Toast message={state.toast} />
       <Sheet open={picking !== null} onClose={close} title={picking === null ? "" : TITLES[picking]} from={sheetFrom}>
         {picking === "key" || picking === "context" ? <KeyPicker /> : null}
