@@ -81,7 +81,8 @@ describe("the metronome", () => {
   it("offers every subdivision, the beats in a bar, and swing only with eighths", async () => {
     const rig = await sessionRig();
     const out = draw(rig.session, Metronome);
-    const radios = byName(out, "input").filter((i) => i.attrs.type === "radio");
+    const division = all(out, (t) => t.name === "fieldset" && byName(t, "legend").some((l) => words(l) === "Divide each beat into"))[0] as Tag;
+    const radios = byName(division, "input").filter((i) => i.attrs.type === "radio");
     expect(radios).toHaveLength(7);
     expect(radios.filter((r) => r.attrs.checked !== undefined)).toHaveLength(1);
     expect(labelled(out, "Swing in %, typed")).toBeUndefined();
@@ -256,13 +257,15 @@ describe("the heatmap", () => {
     const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
     const days = byName(out, "button");
     expect(days).toHaveLength(112);
-    expect(days.map((d) => d.attrs["aria-label"])).toEqual(cells.map((c) => dayWords(c.date, c.minutes)));
-    expect(days.at(-1)?.attrs["aria-label"]).toBe("Monday 21 December: 25 minutes");
+    // The table is read a weekday at a time, so the buttons are not in the order of the days.
+    const named = new Map(days.map((d) => [d.attrs["data-date"], d.attrs["aria-label"]]));
+    expect(cells.map((c) => named.get(c.date))).toEqual(cells.map((c) => dayWords(c.date, c.minutes)));
+    expect(named.get(TODAY)).toBe("Monday 21 December: 25 minutes");
   });
 
   it("marks the level of each day by the height of its fill, the same four levels as the view-model", () => {
     const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
-    const byDate = new Map(byName(out, "button").map((b, i) => [cells[i]?.date, b.attrs["data-level"]]));
+    const byDate = new Map(byName(out, "button").map((b) => [b.attrs["data-date"], b.attrs["data-level"]]));
     expect(byDate.get(TODAY)).toBe("2");
     expect(byDate.get("2026-12-20")).toBe("4");
     expect(byDate.get("2026-12-18")).toBe("1");

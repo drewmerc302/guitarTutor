@@ -196,23 +196,23 @@ test.describe("what the controls do", () => {
     expect(await lastCall(page)).toMatchObject({ command: "cycleAccent", args: [1] });
     await page.getByRole("button", { name: "Increase beats in a bar" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setBeats", args: [5] });
-    await page.getByRole("radio", { name: "Triplets" }).check({ force: true });
+    await page.getByRole("radio", { name: "Triplets" }).click({ force: true });
     expect(await lastCall(page)).toMatchObject({ command: "setSubdivision", args: [3] });
-    await page.getByRole("checkbox", { name: "Speed up by itself" }).check();
+    await page.getByRole("checkbox", { name: "Speed up by itself" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setTrainer", args: [{ step: 5, everyBars: 4, target: 120 }] });
-    await page.getByRole("checkbox", { name: "Go silent for some bars" }).check();
+    await page.getByRole("checkbox", { name: "Go silent for some bars" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setSilentBars", args: [{ play: 3, mute: 1 }] });
-    await page.getByRole("radio", { name: "10 minutes" }).check({ force: true });
+    await page.getByRole("radio", { name: "10 minutes" }).click({ force: true });
     expect(await lastCall(page)).toMatchObject({ command: "setTimer", args: [600] });
   });
 
   test("the trainer, silent bars and timer can be turned off again", async ({ page }) => {
     await scenario(page, "trainer");
-    await page.getByRole("checkbox", { name: "Speed up by itself" }).uncheck();
+    await page.getByRole("checkbox", { name: "Speed up by itself" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setTrainer", args: [null] });
-    await page.getByRole("checkbox", { name: "Go silent for some bars" }).uncheck();
+    await page.getByRole("checkbox", { name: "Go silent for some bars" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setSilentBars", args: [null] });
-    await page.getByRole("radio", { name: "No timer" }).check({ force: true });
+    await page.getByRole("radio", { name: "No timer" }).click({ force: true });
     expect(await lastCall(page)).toMatchObject({ command: "setTimer", args: [null] });
   });
 
@@ -230,13 +230,13 @@ test.describe("what the controls do", () => {
   test("an exercise: its settings, the nearest one when it cannot be made, saving and opening it", async ({ page }) => {
     await scenario(page, "exercise");
     await tab(page, "Exercises").click();
-    await page.getByLabel("Pattern").selectOption({ label: "Thirds" });
+    await page.getByLabel("Pattern", { exact: true }).selectOption({ label: "Thirds" });
     expect(await lastCall(page)).toMatchObject({ command: "setExercise", args: [{ pattern: "thirds" }] });
-    await page.getByRole("radio", { name: "Triplets" }).check({ force: true });
+    await page.getByRole("radio", { name: "Triplets" }).click({ force: true });
     expect(await lastCall(page)).toMatchObject({ command: "setExercise", args: [{ rhythm: "triplets" }] });
-    await page.getByRole("radio", { name: "Down", exact: true }).check({ force: true });
+    await page.getByRole("radio", { name: "Down", exact: true }).click({ force: true });
     expect(await lastCall(page)).toMatchObject({ command: "setExercise", args: [{ direction: "down" }] });
-    await page.getByLabel("Accents").selectOption({ label: "On 2 and 4" });
+    await page.getByLabel("Accents", { exact: true }).selectOption({ label: "On 2 and 4" });
     expect(await lastCall(page)).toMatchObject({ command: "setExercise", args: [{ accent: "backbeat" }] });
     await page.getByRole("button", { name: "Save to library" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "saveExercise" });
@@ -252,36 +252,41 @@ test.describe("what the controls do", () => {
   test("strumming: the pattern, the chord, the preview, the tick and the player", async ({ page }) => {
     await scenario(page, "first-visit");
     await tab(page, "Strumming").click();
-    await page.getByRole("radio", { name: /Steady eighths/ }).check({ force: true });
+    await page.getByRole("radio", { name: /Steady eighths/ }).click({ force: true });
     expect(await lastCall(page)).toMatchObject({ command: "setPattern", args: ["S05"] });
-    const chord = page.getByLabel("Chord");
+    const chord = page.getByLabel("Chord", { exact: true });
     await chord.fill("Am7");
     await chord.press("Enter");
     expect(await lastCall(page)).toMatchObject({ command: "setStrumChord", args: ["Am7"] });
     await page.getByRole("button", { name: "Hear it" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "toggleStrumPreview" });
-    await page.getByRole("checkbox", { name: "I can play this" }).check();
+    await page.getByRole("checkbox", { name: "I can play this" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "toggleDone", args: ["S01"] });
     await page.getByRole("button", { name: "Open in player" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "openInPlayer", args: ["strumming"] });
   });
 
-  test("a chord that is not a chord says so in the box", async ({ page }) => {
-    await scenario(page, "first-visit");
+  test("a chord that is not a chord is said so under the tabs, and a real one changes the diagram", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
     await tab(page, "Strumming").click();
-    await page.getByLabel("Chord").fill("H!");
-    await page.getByLabel("Chord").press("Enter");
-    expect(await lastCall(page)).toMatchObject({ command: "setStrumChord", args: ["H!"] });
+    const chord = page.getByLabel("Chord", { exact: true });
+    await chord.fill("H!");
+    await chord.press("Enter");
+    await expect(page.getByRole("alert")).toContainText("is not a chord the app knows");
+    await chord.fill("Am7");
+    await chord.press("Enter");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("img", { name: /^Am7 chord/ })).toBeVisible();
   });
 
   test("the log: a session by hand, the note, and taking today out", async ({ page }) => {
     await scenario(page, "log");
     await tab(page, "Log").click();
-    await page.getByLabel("Minutes").fill("25");
-    await page.getByLabel("What you worked on").fill("Scales");
+    await page.getByLabel("Minutes", { exact: true }).fill("25");
+    await page.getByLabel("What you worked on", { exact: true }).fill("Scales");
     await page.getByRole("button", { name: "Log a session" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "logSession", args: [25, "Scales"] });
-    const note = page.getByLabel("Note for next time");
+    const note = page.getByLabel("Note for next time", { exact: true });
     await note.fill("slower");
     await note.press("Enter");
     expect(await lastCall(page)).toMatchObject({ command: "setNextSessionNote", args: ["slower"] });
@@ -299,7 +304,7 @@ test.describe("what the controls do", () => {
     const readout = page.locator('[data-part="day-readout"]');
     await expect(readout).toHaveText(/^\w+ \d+ \w+: (no practice|\d+ minutes?)$/);
     const before = await readout.textContent();
-    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowDown");
     await expect(readout).not.toHaveText(before ?? "");
     await page.getByRole("button", { name: /^Sunday 20 December/ }).hover();
     await expect(readout).toHaveText(/^Sunday 20 December/);
