@@ -33,6 +33,14 @@ export interface TabRibbonProps {
    * of it on the page; the handles need its real ends.
    */
   loop?: LoopTicks | null | undefined;
+  /** Bars in the whole piece, played out as `RibbonBar.index` counts them. With it the Position slider covers the piece and not only the page. */
+  barCount?: number | undefined;
+  /**
+   * A bar that is not on the page was chosen to play from, by its
+   * `RibbonBar.index`; the ribbon does not know its tick. Left out, the
+   * Position slider stops at the ends of the page.
+   */
+  onSeekBar?: ((index: number) => void) | undefined;
   /** A note or bar line was chosen to play from. */
   onSeek?: ((tick: Tick) => void) | undefined;
   /** A loop was drawn, or one of its ends moved. Only the full form asks for one. */

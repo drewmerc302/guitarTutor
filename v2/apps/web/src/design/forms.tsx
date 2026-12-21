@@ -104,6 +104,8 @@ export function Select<T extends string | number>({ label, hint, error, options,
 
 export interface CheckboxProps extends Native<"input"> {
   label: string;
+  /** What is wrong with the choice, in words. */
+  error?: string | undefined;
   checked: boolean;
   onChange(checked: boolean): void;
 }
@@ -125,6 +127,8 @@ export interface RangeProps {
   step?: number;
   /** Printed after the typed value and spoken with it, for example "%" or "ms". */
   unit?: string;
+  /** What is wrong with the value, in words. What the box does not accept it says by itself. */
+  error?: string | undefined;
   disabled?: boolean;
   onChange(value: number): void;
 }
@@ -189,6 +193,8 @@ export function Range({ label, value, min, max, step = 1, unit = "", disabled = 
 export interface FilePickerProps {
   label: string;
   hint?: string;
+  /** What is wrong with the file, in words. */
+  error?: string | undefined;
   /** Endings and types the file dialog offers, for example ".gp5,.gpx". A dropped file is handed over whatever it is. */
   accept?: string;
   disabled?: boolean;

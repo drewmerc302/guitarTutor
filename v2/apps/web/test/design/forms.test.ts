@@ -12,7 +12,14 @@ const first = (tag: Tag, name: string): Tag => {
   if (found === undefined) throw new Error(`no <${name}>`);
   return found;
 };
-const noteOf = (tag: Tag, field: Tag): string | undefined => all(tag, (t) => t.attrs.id === field.attrs["aria-describedby"])[0]?.text;
+/** The texts a field is described by, in order. */
+const noteOf = (tag: Tag, field: Tag): string | undefined =>
+  (field.attrs["aria-describedby"] ?? "")
+    .split(" ")
+    .flatMap((id) => all(tag, (t) => t.attrs.id === id).map((t) => t.text))
+    .join("; ");
+/** The texts inside a live region. */
+const announced = (tag: Tag): string[] => all(tag, (t) => t.attrs["aria-live"] === "polite").flatMap((t) => all(t, (c) => c.text !== "").map((c) => c.text));
 
 describe("text, search and select", () => {
   const FIELDS: [string, string, ReactElement][] = [
@@ -29,18 +36,43 @@ describe("text, search and select", () => {
     expect(field.attrs["aria-invalid"]).toBeUndefined();
   });
 
-  it("puts what is wrong in place of the hint and marks the field", () => {
+  it("says what is wrong after the hint and marks the field", () => {
     const out = draw(createElement(TextField, { label: "Notes", value: "rot", onChange: noop, hint: "For example b3", error: "There is no note called rot" }));
     const field = first(out, "input");
     expect(field.attrs["aria-invalid"]).toBe("true");
-    expect(noteOf(out, field)).toBe("There is no note called rot");
+    expect(noteOf(out, field)).toBe("For example b3; There is no note called rot");
   });
 
   it("offers to clear a search only when there is one", () => {
     const search = (value: string): Tag => draw(createElement(SearchField, { label: "Search", value, onChange: noop }));
     expect(first(search("blues"), "input").attrs.type).toBe("search");
-    expect(byName(search("blues"), "button").map((b) => b.text)).toEqual(["Clear"]);
+    expect(byName(search("blues"), "button").map((b) => [b.text, b.attrs["aria-label"]])).toEqual([["Clear", "Clear search"]]);
     expect(byName(search(""), "button")).toHaveLength(0);
+  });
+});
+
+describe("errors", () => {
+  type WithError = [string, (error?: string) => ReactElement];
+  const PIECES: WithError[] = [
+    ["TextField", (error) => createElement(TextField, { label: "A", value: "", onChange: noop, error })],
+    ["SearchField", (error) => createElement(SearchField, { label: "A", value: "", onChange: noop, error })],
+    ["Select", (error) => createElement(Select, { label: "A", options: [{ value: "x", label: "X" }], value: "x", onChange: noop, error })],
+    ["Checkbox", (error) => createElement(Checkbox, { label: "A", checked: false, onChange: noop, error })],
+    ["Range", (error) => createElement(Range, { label: "A", value: 1, min: 0, max: 2, onChange: noop, error })],
+    ["FilePicker", (error) => createElement(FilePicker, { label: "A", onFile: noop, error })],
+  ];
+
+  it.each(PIECES)("%s has a live region waiting for one, and is marked and described by it", (_, piece) => {
+    const before = draw(piece());
+    expect(all(before, (t) => t.attrs["aria-live"] === "polite")).toHaveLength(1);
+    expect(announced(before)).toEqual([]);
+    const out = draw(piece("That is wrong"));
+    expect(announced(out)).toEqual(["That is wrong"]);
+    const fields = [...byName(out, "input"), ...byName(out, "select")];
+    for (const field of fields) {
+      expect(noteOf(out, field)).toBe("That is wrong");
+      expect(field.attrs["aria-invalid"]).toBe("true");
+    }
   });
 });
 
@@ -104,6 +136,10 @@ describe("Tabs", () => {
       ["Scale", "false", "-1"],
       ["Chord", "true", "0"],
     ]);
+  });
+
+  it("puts no tab stop or focus on the row itself", () => {
+    expect(role("tablist")[0]?.attrs.tabindex).toBeUndefined();
   });
 
   it("ties the panel to it", () => {
