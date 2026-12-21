@@ -796,37 +796,31 @@
   border-left: var(--op-rule-heavy) solid var(--op-ink);
 }
 
-/* ---- A phone held upright ---- */
+/* ---- A phone: the window holds the tab, the neck and the transport ---- */
 
-/*
- * The window holds the tab, the upright neck and the transport while it plays;
- * the tab takes what the neck and the transport leave. The title and the facts,
- * the form, the pattern and what goes away while it plays (count-in, Time or
- * Step, the bar) are under them, for the page to scroll to: they are put first
- * in the reading order, and shown after.
- */
-.op .play[data-upright] > .play-head {
-  order: 2;
-}
-
-.op .play[data-upright] > .play-form,
-.op .play[data-upright] > .play-lens,
-.op .play[data-upright] > .play-transport-more {
-  order: 3;
-}
-
+/* Elsewhere the window is no box of its own: what is in it is laid out as part of the screen. */
 .op .play-window {
+  display: contents;
+}
+
+.op .play[data-upright] .play-window,
+.op .play[data-landscape] .play-window {
   display: flex;
   flex-direction: column;
-  order: 1;
   min-height: 0;
 }
 
-.op .play-window > .play-neck {
+/* Upright the tab takes what the neck and the transport leave: its boxes round it are no boxes of their own. */
+.op .play[data-upright] .play-top,
+.op .play[data-upright] .play-top-main {
+  display: contents;
+}
+
+.op .play[data-upright] .play-window > .play-neck {
   flex: none;
 }
 
-.op .play-window > .play-transport {
+.op .play[data-upright] .play-window > .play-transport {
   position: static;
 }
 
@@ -856,4 +850,68 @@
 
 .op .play-transport-more .play-away .op-stepper-value {
   font-size: var(--op-type-24);
+}
+
+/* ---- A phone on its side ---- */
+
+/*
+ * The neck takes the window across and down. The transport lies over its foot
+ * and goes while it plays; the tab, when it is asked for, lies over its head.
+ * Neither moves the neck.
+ */
+.op .play[data-landscape] .play-window {
+  position: relative;
+}
+
+.op .play[data-landscape] .play-window > .play-neck {
+  flex: 1 1 auto;
+}
+
+.op .play[data-landscape] .play-top {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  height: 62%;
+  background: var(--op-paper);
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .play-top[hidden] {
+  display: none;
+}
+
+.op .play-tab-away {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  padding-bottom: var(--op-space);
+}
+
+.op .play[data-landscape] .play-window > .play-transport {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  transition: opacity 0.2s, visibility 0.2s;
+}
+
+.op .play[data-landscape] .play-transport .op-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.op .play[data-landscape] .play-transport[data-away] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op .play[data-landscape] .play-window > .play-transport {
+    transition: none;
+  }
 }

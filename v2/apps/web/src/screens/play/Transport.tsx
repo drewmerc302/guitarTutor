@@ -20,8 +20,13 @@ const CLOCK: readonly { value: ClockMode; label: string }[] = [
 export interface TransportProps {
   /** Takes the focus when a loop is cleared while one of its ends has it. */
   loopButton: RefObject<HTMLButtonElement | null>;
-  /** On a phone held upright: where what goes away while it plays (count-in, Time or Step, the bar) and the bend gauge stand, under the window. */
+  /** On a phone: where what goes away while it plays (count-in, Time or Step, the bar) and the bend gauge stand, under the window. */
   more?: HTMLElement | null;
+  /** Put away, over the neck of a phone on its side: out of sight and out of the tab order. */
+  away?: boolean;
+  /** On a phone on its side, while the tab is out of sight: asks for it. */
+  onShowTab?: () => void;
+  showTab?: RefObject<HTMLButtonElement | null>;
 }
 
 /** Disabled the way a stepper's limit is: it keeps the focus and does nothing. */
@@ -40,7 +45,7 @@ const inertWhen = (off: boolean, act: () => void): { "aria-disabled": true | und
  * there is no clock to set, so the controls of the clock give way to two large
  * buttons to step with.
  */
-export function Transport({ loopButton, more = null }: TransportProps): ReactNode {
+export function Transport({ loopButton, more = null, away = false, onShowTab, showTab }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
@@ -48,7 +53,7 @@ export function Transport({ loopButton, more = null }: TransportProps): ReactNod
   const bar = useRef<HTMLDivElement>(null);
   // On a phone held upright the transport is one block of what a hand reaches; the rest stands under it.
   const upright = more !== null;
-  useDock(bar, t !== null);
+  useDock(bar, t !== null, upright);
   // The arrow keys change the speed and the shell says so; the output of the speed is for its own buttons, so it is told to keep quiet while a key is down.
   useEffect(() => {
     let timer: number | undefined;
@@ -107,6 +112,12 @@ export function Transport({ loopButton, more = null }: TransportProps): ReactNod
       {stage ? "Leave Stage" : "Stage"}
     </Button>
   );
+  const tab =
+    onShowTab === undefined ? null : (
+      <Button key="tab" large ref={showTab} aria-label="Show the tab" onClick={onShowTab}>
+        Tab
+      </Button>
+    );
   // What goes away while it plays keeps its place, and the bend gauges are drawn in it: there is nothing else to lay out round them.
   const middle = (
     <div key="middle" className="play-middle" data-stage={stage ? "" : undefined}>
@@ -133,6 +144,7 @@ export function Transport({ loopButton, more = null }: TransportProps): ReactNod
         back,
         loop,
         upright ? null : middle,
+        tab,
         toggle,
       ]
     : [
@@ -145,11 +157,12 @@ export function Transport({ loopButton, more = null }: TransportProps): ReactNod
         </div>,
         loop,
         upright ? null : middle,
+        tab,
         toggle,
       ];
   return (
     <>
-      <div ref={bar} className="play-transport" role="group" aria-label="Transport" data-mode={stepping ? "step" : "time"}>
+      <div ref={bar} className="play-transport" role="group" aria-label="Transport" data-mode={stepping ? "step" : "time"} data-away={away ? "" : undefined} inert={away}>
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
