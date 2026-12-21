@@ -50,6 +50,7 @@ const stillDeps = (): SessionDeps => ({
   setTimeout: () => 0,
   clearTimeout: () => undefined,
   openStorage: () => Promise.resolve(createMemoryStorage()),
+  unsaved: { get: () => null, set: () => undefined },
   audio: unused,
   importHost: { importFile: unused, prepare: unused, cancel: () => undefined, dispose: () => undefined },
   keepAwake: () => undefined,
