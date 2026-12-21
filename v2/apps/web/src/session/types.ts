@@ -677,6 +677,8 @@ export interface ShellState {
     instrumentLocked: boolean;
     /** Your own key, tuning and capo: what Play gives back after a song's own. The same as `vm` while Play holds none. */
     own: ContextVM;
+    /** True when `own` has the same strings and capo as the instrument on show, so that there is nothing to say about yours. */
+    ownSame: boolean;
   };
   /**
    * The settings sheet. Note-name spelling, metronome sound and theme (04
