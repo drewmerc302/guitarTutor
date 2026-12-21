@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Heading, Tabs } from "../../design";
-import { usePractice } from "../../session";
+import { usePractice, type PracticeTool } from "../../session";
 import { Exercises } from "./Exercises";
 import { Log } from "./Log";
 import { Metronome } from "./Metronome";
@@ -9,7 +9,7 @@ import { Strumming } from "./Strumming";
 import { TempoPanel } from "./TempoPanel";
 import "./practice.css";
 
-export type Tool = "metronome" | "exercises" | "strumming" | "log";
+export type Tool = PracticeTool;
 
 /** What there is to practise comes first, the click that helps with all of it after, and the record last. */
 const TOOLS: readonly { id: Tool; label: string }[] = [

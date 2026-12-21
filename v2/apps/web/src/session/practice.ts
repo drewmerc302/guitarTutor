@@ -288,6 +288,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       elapsedSeconds,
       strumSlot: place.slot,
       strumChord: place.chord,
+      tempo: core.tempo(),
     };
   }
 
@@ -360,6 +361,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const progression = strumWhat === "progression" ? progressionState() : null;
     const titles = deps.titles();
     return {
+      playing: metronome.running ? "metronome" : null,
       message: message ?? core.borrowedNote(),
       messageField,
       startFocus,
@@ -447,7 +449,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     setTrainer: (trainer: SpeedTrainer | null) => setMetronome({ trainer: trainer ?? undefined }),
     setSilentBars: (bars: SilentBars | null) => setMetronome({ silentBars: bars ?? undefined }),
     setTimer: (seconds) => setMetronome({ timerSeconds: seconds === null || !(seconds > 0) ? undefined : seconds }),
-    start() {
+    start(tool) {
+      if (tool !== "metronome" && tool !== "log") return OK;
       deps.silencePlayer();
       stopStrum();
       wake();
@@ -455,6 +458,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       wasRunning = true;
       view.refresh();
       refreshBeat();
+      return OK;
     },
     stop: stopMetronome,
     startFocused() {
@@ -508,20 +512,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       deps.add({ kind: "progression", id: core.deps.newId(), title, addedOn: core.today(), recipe });
       core.showToast(`Saved ${title}`);
       return done();
-    },
-    toggleStrumPreview() {
-      if (strumming !== undefined) {
-        stopStrum();
-        done();
-      } else {
-        deps.silencePlayer();
-        stopMetronome();
-        wake();
-        const r = strum();
-        if (r.ok) done();
-        else refused(r.reason, r.message);
-      }
-      refreshBeat();
     },
     toggleDone(patternId) {
       if (!PRESETS.some((p) => p.id === patternId)) return;

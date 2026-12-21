@@ -14,7 +14,7 @@ describe("practice: metronome", () => {
     const r = await sessionRig();
     const { practice } = r.session;
     practice.commands.setTempo(120);
-    practice.commands.start();
+    practice.commands.start("metronome");
     expect(practice.getState().metronome.running).toBe(true);
     r.world.seconds(4);
     const clicks = clicksOf(r);
@@ -68,7 +68,7 @@ describe("practice: metronome", () => {
     const r = await sessionRig();
     const { practice } = r.session;
     practice.commands.setTempo(120);
-    practice.commands.start();
+    practice.commands.start("metronome");
     r.world.seconds(5.1);
     const bar = practice.beat.get().bar;
     practice.commands.setTempo(60);
@@ -87,7 +87,7 @@ describe("practice: metronome", () => {
     practice.commands.setTrainer({ step: 60, everyBars: 1, target: 240 });
     practice.commands.setSilentBars({ play: 1, mute: 1 });
     practice.commands.setTimer(6);
-    practice.commands.start();
+    practice.commands.start("metronome");
     r.world.seconds(2.5);
     expect(practice.beat.get().metronome).toMatchObject({ bpm: 180, silent: true });
     r.world.seconds(5);
@@ -101,7 +101,7 @@ describe("practice: metronome", () => {
     must(session.practice.commands.openInPlayer("exercise"));
     session.play.commands.play();
     world.seconds(0.5);
-    session.practice.commands.start();
+    session.practice.commands.start("metronome");
     expect(session.play.getState().transport?.playing).toBe(false);
   });
 });
@@ -200,12 +200,12 @@ describe("practice: strumming", () => {
     expect(practice.getState().strumming).toMatchObject({ chordName: "Em", chord: { name: "Em" } });
     expect(practice.commands.setStrumChord("H!")).toMatchObject({ ok: false });
     expect(practice.getState().strumming.chordName).toBe("Em");
-    practice.commands.toggleStrumPreview();
+    practice.commands.start("strumming");
     world.seconds(3);
     expect(practice.getState().strumming.sounding).toBe(true);
     expect(events().filter((e) => e.voice === "guitar").length).toBeGreaterThan(5);
     expect(practice.beat.get().strumSlot).not.toBeNull();
-    practice.commands.start();
+    practice.commands.start("metronome");
     expect(practice.getState().strumming.sounding).toBe(false);
     practice.commands.stop();
     must(practice.commands.openInPlayer("strumming"));
@@ -315,7 +315,7 @@ describe("practice: strumming a progression", () => {
     const r = await strummed("G", "ionian", "three-chord");
     const { practice } = r.session;
     practice.commands.setTempo(120);
-    practice.commands.toggleStrumPreview();
+    practice.commands.start("strumming");
     expect(practice.getState().strumming.sounding).toBe(true);
     const chords: (number | null)[] = [];
     const slots: (number | null)[] = [];
@@ -333,14 +333,14 @@ describe("practice: strumming a progression", () => {
     expect(new Set(slots.filter((s) => s !== null)).size).toBeGreaterThan(3);
     const guitar = r.events().filter((e) => e.voice === "guitar");
     expect(guitar.length).toBeGreaterThan(30);
-    practice.commands.toggleStrumPreview();
+    practice.commands.stop();
     expect(practice.beat.get()).toMatchObject({ strumChord: null, strumSlot: null });
   });
 
   it("strums each chord's own notes, one bar each, in the order of the progression", async () => {
     const r = await strummed("G", "ionian", "three-chord");
     r.session.practice.commands.setTempo(120);
-    r.session.practice.commands.toggleStrumPreview();
+    r.session.practice.commands.start("strumming");
     r.world.seconds(7);
     const guitar = r.sink.handedOver().flatMap((h) => (h.event.voice === "guitar" ? [{ start: h.start, midi: h.event.midi }] : []));
     const pitches = (from: number, to: number): Set<number> => new Set(guitar.filter((h) => h.start >= from && h.start < to).map((h) => h.midi % 12));
@@ -356,7 +356,7 @@ describe("practice: strumming a progression", () => {
   it("changes pattern, tempo and key under a sounding preview without stopping it", async () => {
     const r = await strummed("G", "ionian", "three-chord");
     const { practice, shell } = r.session;
-    practice.commands.toggleStrumPreview();
+    practice.commands.start("strumming");
     r.world.seconds(3);
     must(practice.commands.setPattern(practice.getState().strumming.patterns[3]?.id ?? ""));
     practice.commands.setTempo(100);
@@ -371,7 +371,7 @@ describe("practice: strumming a progression", () => {
     r.world.seconds(1);
     expect(practice.getState().strumming.sounding).toBe(true);
     expect(practice.beat.get().strumChord).toBeNull();
-    practice.commands.toggleStrumPreview();
+    practice.commands.stop();
     expect(r.world.pending().intervals).toBeLessThan(2);
   });
 
@@ -463,6 +463,203 @@ describe("practice: links", () => {
     expect(b.tempo).toBe(133);
     expect(b.exercise).toEqual(a.exercise);
     expect(b.strumming.patternId).toBe(a.strumming.patternId);
+  });
+});
+
+describe("practice: one Start for what the open tool is about", () => {
+  const guitar = (r: SessionRig): { start: number; midi: number }[] => r.sink.handedOver().flatMap((h) => (h.event.voice === "guitar" ? [{ start: h.start, midi: h.event.midi }] : []));
+  const click = (r: SessionRig): number[] => r.sink.handedOver().filter((h) => h.event.voice === "click").map((h) => h.start);
+  const gaps = (times: readonly number[]): number[] => times.slice(1).map((t, i) => t - (times[i] ?? 0));
+
+  it("starts the metronome on Metronome, and on Log, where the click is all there is to start", async () => {
+    for (const tool of ["metronome", "log"] as const) {
+      const r = await sessionRig();
+      must(r.session.practice.commands.start(tool));
+      r.world.seconds(2);
+      expect(r.session.practice.getState()).toMatchObject({ playing: "metronome" });
+      expect(r.session.practice.getState().metronome.running).toBe(true);
+      expect(click(r).length).toBeGreaterThan(2);
+      expect(guitar(r)).toHaveLength(0);
+    }
+  });
+
+  it("strums the chord on Strumming, and Stop stops it", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.start("strumming"));
+    r.world.seconds(3);
+    expect(practice.getState()).toMatchObject({ playing: "strumming" });
+    expect(practice.getState().strumming.sounding).toBe(true);
+    expect(guitar(r).length).toBeGreaterThan(5);
+    expect(practice.beat.get().strumSlot).not.toBeNull();
+    practice.commands.stop();
+    expect(practice.getState().playing).toBeNull();
+    expect(practice.getState().strumming.sounding).toBe(false);
+    expect(r.world.pending().intervals).toBeLessThan(2);
+  });
+
+  it("strums the progression on Strumming when a progression is chosen", async () => {
+    const r = await strummed("A", "ionian", "twelve-bar-blues");
+    r.session.practice.commands.setTempo(240);
+    must(r.session.practice.commands.start("strumming"));
+    r.world.seconds(6);
+    expect(r.session.practice.beat.get().strumChord).not.toBeNull();
+    expect(new Set(guitar(r).map((g) => g.midi % 12)).size).toBeGreaterThan(3);
+  });
+
+  it("plays the exercise on Exercises, with its click, and Stop stops all of it", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    must(practice.commands.start("exercises"));
+    r.world.seconds(4);
+    expect(practice.getState()).toMatchObject({ playing: "exercises" });
+    expect(guitar(r).length).toBeGreaterThan(6);
+    const beats = click(r);
+    expect(beats.length).toBeGreaterThan(4);
+    gaps(beats.slice(0, 6)).forEach((g) => expect(g).toBeCloseTo(0.5, 6));
+    practice.commands.stop();
+    expect(practice.getState().playing).toBeNull();
+    const after = r.sink.handedOver().length;
+    r.world.seconds(3);
+    expect(r.sink.handedOver().length).toBe(after);
+    expect(r.world.pending().intervals).toBeLessThan(2);
+  });
+
+  it("plays the exercise round and round, the same notes each time", async () => {
+    const r = await sessionRig();
+    r.session.practice.commands.setTempo(240);
+    must(r.session.practice.commands.start("exercises"));
+    r.world.seconds(12);
+    const notes = guitar(r).map((g) => g.midi);
+    const bars = r.session.practice.getState().exercise.summary?.noteCount ?? 0;
+    expect(bars).toBeGreaterThan(8);
+    expect(notes.length).toBeGreaterThan(bars * 1.5);
+    expect(notes.slice(0, bars)).toEqual(notes.slice(bars, bars * 2));
+  });
+
+  it("sounds one thing at a time: what starts stops what was sounding, and the player", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.start("metronome"));
+    must(practice.commands.start("strumming"));
+    expect(practice.getState()).toMatchObject({ playing: "strumming" });
+    expect(practice.getState().metronome.running).toBe(false);
+    must(practice.commands.start("exercises"));
+    expect(practice.getState()).toMatchObject({ playing: "exercises" });
+    expect(practice.getState().strumming.sounding).toBe(false);
+    must(practice.commands.start("metronome"));
+    expect(practice.getState().playing).toBe("metronome");
+    r.world.seconds(1);
+    must(r.session.explore.commands.sendToPractice());
+    must(practice.commands.openInPlayer("exercise"));
+    r.session.play.commands.play();
+    r.world.seconds(0.5);
+    must(practice.commands.start("exercises"));
+    expect(r.session.play.getState().transport?.playing).toBe(false);
+  });
+
+  it("says why an exercise that cannot be made does not start, and plays nothing", async () => {
+    const r = await sessionRig();
+    must(r.session.explore.commands.setLens({ type: "chord", quality: "sus2" }));
+    const refused = r.session.practice.commands.start("exercises");
+    expect(refused).toMatchObject({ ok: false });
+    expect(r.session.practice.getState()).toMatchObject({ playing: null });
+    expect(r.session.practice.getState().message).toMatch(/Asus2/);
+    r.world.seconds(2);
+    expect(r.sink.handedOver()).toHaveLength(0);
+  });
+
+  it("takes the tempo for whatever plays, and a change of it keeps the exercise going without a double note", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(60);
+    must(practice.commands.start("exercises"));
+    r.world.seconds(5);
+    gaps(click(r).slice(0, 4)).forEach((g) => expect(g).toBeCloseTo(1, 6));
+    expect(practice.beat.get().tempo).toBe(60);
+    practice.commands.setTempo(120);
+    expect(practice.getState().playing).toBe("exercises");
+    r.world.seconds(6);
+    expect(practice.beat.get().tempo).toBe(120);
+    const late = gaps(click(r).slice(-5));
+    late.forEach((g) => expect(g).toBeCloseTo(0.5, 6));
+    const starts = guitar(r).map((g) => g.start);
+    gaps(starts).forEach((g) => expect(g).toBeGreaterThan(0.01));
+  });
+
+  it("speeds up the exercise with the trainer, a step every so many bars", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    practice.commands.setTrainer({ step: 30, everyBars: 1, target: 180 });
+    must(practice.commands.start("exercises"));
+    const seen: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      r.world.seconds(1);
+      seen.push(practice.beat.get().tempo);
+    }
+    expect(seen[0]).toBe(120);
+    expect(Math.max(...seen)).toBe(180);
+    seen.forEach((t, i) => i > 0 && expect(t).toBeGreaterThanOrEqual(seen[i - 1] ?? 0));
+    expect(new Set(seen)).toEqual(new Set([120, 150, 180]));
+    const beats = click(r);
+    expect(gaps(beats.slice(0, 4))[0]).toBeCloseTo(0.5, 6);
+    expect(gaps(beats.slice(-4)).at(-1)).toBeCloseTo(60 / 180, 6);
+  });
+
+  it("speeds up the strumming with the trainer as well, and brings the slowest back on a new start", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    practice.commands.setTrainer({ step: 30, everyBars: 1, target: 180 });
+    must(practice.commands.start("strumming"));
+    const seen: number[] = [];
+    for (let i = 0; i < 16; i++) {
+      r.world.seconds(1);
+      seen.push(practice.beat.get().tempo);
+    }
+    expect(seen[0]).toBe(120);
+    expect(Math.max(...seen)).toBe(180);
+    practice.commands.stop();
+    must(practice.commands.start("strumming"));
+    r.world.seconds(0.5);
+    expect(practice.beat.get().tempo).toBe(120);
+  });
+
+  it("counts in before the exercise and the strumming when the app is set to", async () => {
+    for (const tool of ["exercises", "strumming"] as const) {
+      const r = await sessionRig();
+      r.session.play.commands.setCountIn(1);
+      r.session.practice.commands.setTempo(120);
+      must(r.session.practice.commands.start(tool));
+      r.world.seconds(5);
+      const first = guitar(r)[0]?.start ?? Infinity;
+      const clicks = click(r);
+      // A bar of four clicks at half a second comes first, and nothing else is heard in it.
+      expect(clicks.filter((c) => c < first - 0.01).length, tool).toBeGreaterThanOrEqual(4);
+      expect(first - (clicks[0] ?? 0), tool).toBeCloseTo(2, 1);
+    }
+  });
+
+  it("is something meant to sound for the shell when it is the strumming or the exercise", async () => {
+    for (const tool of ["strumming", "exercises"] as const) {
+      const r = await sessionRig();
+      r.sound.set(false);
+      must(r.session.practice.commands.start(tool));
+      r.world.seconds(2);
+      expect(r.session.shell.getState().sound, tool).toBe("locked");
+    }
+  });
+
+  it("goes silent when the app leaves Practice", async () => {
+    for (const tool of ["strumming", "exercises"] as const) {
+      const r = await sessionRig();
+      must(r.session.practice.commands.start(tool));
+      r.world.seconds(1);
+      r.session.enterScreen("library");
+      expect(r.session.practice.getState().playing, tool).toBeNull();
+    }
   });
 });
 

@@ -188,8 +188,8 @@ test.describe("size", () => {
 test.describe("what the controls do", () => {
   test("Start, Stop, the steppers, the slider and tap tempo", async ({ page }) => {
     await scenario(page, "first-visit");
-    await page.getByRole("button", { name: "Start" }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "start" });
+    await page.getByRole("button", { name: "Start the click" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["metronome"] });
     await page.getByRole("button", { name: "+1 bpm, faster" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setTempo", args: [91] });
     await page.getByRole("button", { name: "\u22121 bpm, slower" }).click();
@@ -202,6 +202,33 @@ test.describe("what the controls do", () => {
     await typed.fill("132");
     await typed.press("Enter");
     expect(await lastCall(page)).toMatchObject({ command: "setTempo", args: [132] });
+  });
+
+  test("Start is about the open tool: the exercise, the strumming or the click, and says so", async ({ page }) => {
+    await scenario(page, "exercise");
+    await page.getByRole("button", { name: "Start the exercise" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["exercises"] });
+    await tab(page, "Strumming").click();
+    await page.getByRole("button", { name: "Start strumming" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["strumming"] });
+    await tab(page, "Metronome").click();
+    await page.getByRole("button", { name: "Start the click" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["metronome"] });
+    await tab(page, "Log").click();
+    await page.getByRole("button", { name: "Start the click" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["log"] });
+  });
+
+  test("another tool while something sounds stops it, once, and a tool changed at rest asks for nothing", async ({ page }) => {
+    await scenario(page, "strumming");
+    await tab(page, "Strumming").click();
+    const before = (await told(page)).length;
+    await tab(page, "Metronome").click();
+    expect((await told(page)).slice(before).map((c) => c.command)).toEqual(["stop"]);
+    await scenario(page, "first-visit");
+    await tab(page, "Strumming").click();
+    await tab(page, "Log").click();
+    expect((await told(page)).map((c) => c.command)).not.toContain("stop");
   });
 
   test("a running metronome offers Stop", async ({ page }) => {
@@ -281,8 +308,9 @@ test.describe("what the controls do", () => {
     await chord.fill("Am7");
     await chord.press("Enter");
     expect(await lastCall(page)).toMatchObject({ command: "setStrumChord", args: ["Am7"] });
-    await page.getByRole("button", { name: "Hear it" }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "toggleStrumPreview" });
+    await expect(page.getByRole("button", { name: "Hear it" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Start strumming" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["strumming"] });
     await page.getByRole("checkbox", { name: "I can play this" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "toggleDone", args: ["S01"] });
     await page.getByRole("button", { name: "Open in player" }).click();
@@ -363,7 +391,7 @@ test.describe("strumming a progression", () => {
     await page.getByRole("button", { name: "Save to library" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "saveStrumProgression" });
     await page.getByRole("button", { name: "Stop" }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "toggleStrumPreview" });
+    expect(await lastCall(page)).toMatchObject({ command: "stop" });
     await page.getByRole("button", { name: "Open in player" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "openInPlayer", args: ["strumming"] });
     await page.getByRole("radio", { name: "One chord" }).click({ force: true });
@@ -430,7 +458,7 @@ test.describe("strumming a progression", () => {
       const live = document.querySelector('[data-part="status"]');
       if (live !== null) new MutationObserver(() => spoken.push(live.textContent ?? "")).observe(live, { childList: true, characterData: true, subtree: true });
     });
-    await page.getByRole("button", { name: "Hear it" }).click();
+    await page.getByRole("button", { name: "Start strumming" }).click();
     const seen: number[] = [];
     for (let i = 0; i < 70; i++) {
       await page.waitForTimeout(100);
@@ -474,7 +502,7 @@ test.describe("strumming a progression", () => {
       s.practice.commands.setTempo(240);
       s.practice.commands.setStrumWhat("progression");
       s.practice.commands.setStrumProgression("twelve-bar-blues");
-      s.practice.commands.toggleStrumPreview();
+      s.practice.commands.start("strumming");
     });
     await tab(page, "Strumming").click();
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
@@ -483,7 +511,7 @@ test.describe("strumming a progression", () => {
     expect(pass.fps).toBeGreaterThan(55);
     expect(pass.commits).toBeLessThan(pass.frames / 2);
     expect(pass.renderMs).toBeLessThan(250);
-    await withSession(page, (s) => s.practice.commands.toggleStrumPreview());
+    await withSession(page, (s) => s.practice.commands.stop());
   });
 
   for (const [width, height] of [
@@ -908,7 +936,7 @@ test.describe("the real metronome", () => {
     await withSession(page, (s) => {
       s.practice.commands.setTempo(240);
       s.practice.commands.setSubdivision(4);
-      s.practice.commands.start();
+      s.practice.commands.start("metronome");
     });
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await page.waitForTimeout(500);

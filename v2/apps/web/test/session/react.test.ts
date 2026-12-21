@@ -105,7 +105,7 @@ describe("the session in React", () => {
   it("follows the metronome and the calibration click", async () => {
     const { session, world } = await sessionRig();
     const beat = mount(session, () => usePracticeBeat((b) => b.bar));
-    session.practice.commands.start();
+    session.practice.commands.start("metronome");
     world.seconds(5);
     expect(beat.value()).toBeGreaterThan(1);
     session.practice.commands.stop();

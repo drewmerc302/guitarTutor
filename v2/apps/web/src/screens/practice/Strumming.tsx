@@ -34,7 +34,7 @@ export function Strumming(): ReactNode {
           {current === undefined ? null : <p className="practice-strum-level">{`Level ${String(current.level)} of ${String(Math.max(...patterns.map((p) => p.level)))}`}</p>}
         </div>
         <div className="practice-actions">
-          <Button kind="solid" large disabled={!playable} onClick={() => practice.toggleStrumPreview()}>
+          <Button kind="solid" large disabled={!playable} onClick={() => practice.start("strumming")}>
             {sounding ? "Stop" : "Hear it"}
           </Button>
           <Button disabled={!playable} onClick={() => practice.openInPlayer("strumming")}>
