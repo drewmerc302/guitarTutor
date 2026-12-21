@@ -22,7 +22,7 @@ import type {
 } from "@gt/contracts";
 import { noteAt } from "@gt/fretboard";
 import { spell } from "@gt/theory";
-import { a11yLabel, spokenChord, spokenDegree, spokenKey } from "./a11y.js";
+import { a11yLabel, spokenChord, spokenDegree, spokenFinger, spokenKey } from "./a11y.js";
 import {
   BEND_ACROSS_MAX,
   BEND_ACROSS_PER_SEMITONE,
@@ -251,7 +251,8 @@ export function markerVMs(
     const { role, found } = roleAt(a.string, a.fret);
     const finger = a.finger ?? found?.finger;
     const sounding = a.bend === undefined ? a.labels.degree : a.labels.sounding;
-    const extra = techniqueExtra(a);
+    // Without a finger to tell them apart, a sounding note would share its name with the pattern's marker under it.
+    const extra = techniqueExtra(a) ?? (spokenFinger(a.finger) === undefined ? "sounding" : undefined);
     drafts.push({
       priority: PRIORITY.active,
       vm: {
