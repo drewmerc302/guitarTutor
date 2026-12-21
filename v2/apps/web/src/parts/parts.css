@@ -1,0 +1,295 @@
+/* The shared parts, in the tokens of design/overprint.css. */
+
+/* Read out, not seen. */
+.op .op-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Tab ribbon ---- */
+
+/* `clip`, not `hidden`: nothing may scroll it, not even the focus. */
+.op .op-ribbon {
+  position: relative;
+  overflow: clip;
+  background: var(--op-paper);
+}
+
+.op .op-ribbon-live {
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+/* Its own layer: while playing the page is moved and never painted again. */
+.op .op-ribbon-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.op .op-ribbon-print {
+  position: relative;
+  display: block;
+  overflow: visible;
+}
+
+.op .op-ribbon-loop {
+  position: absolute;
+  top: 0;
+}
+
+.op .op-ribbon-loop::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 26px;
+  background: var(--op-quiet);
+}
+
+.op .op-ribbon-repeat {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--op-rule-heavy);
+  background: var(--op-ink);
+}
+
+/* Over the numbers, whose paper would cut into them. */
+.op .op-ribbon-repeat,
+.op .op-ribbon-dot {
+  z-index: 1;
+}
+
+.op .op-ribbon-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--op-ink);
+}
+
+/* Yellow printed over the page, so the number under it stays readable; its points mark the exact place. */
+.op .op-ribbon-playhead {
+  position: absolute;
+  top: 26px;
+  bottom: 4px;
+  left: -14px;
+  width: 28px;
+  background: var(--op-yellow);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.op .op-ribbon-playhead::before,
+.op .op-ribbon-playhead::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 28px;
+  height: 11px;
+  background: var(--op-ink);
+}
+
+.op .op-ribbon-playhead::before {
+  top: 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.op .op-ribbon-playhead::after {
+  bottom: 0;
+  clip-path: polygon(0 100%, 100% 100%, 50% 0);
+}
+
+.op .op-ribbon-seek {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 44px;
+  pointer-events: none;
+}
+
+.op .op-ribbon-seek:focus-visible {
+  outline-offset: 0;
+}
+
+.op .op-ribbon-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  justify-content: flex-end;
+  width: 44px;
+  height: 44px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.op .op-ribbon-handle span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font: 900 22px / 1 var(--op-font-display);
+}
+
+.op .op-ribbon-handle:focus-visible {
+  outline: 0;
+}
+
+/* Inside the ribbon, whose edge would cut off an outline further out. */
+.op .op-ribbon-handle:focus-visible span {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: 3px;
+}
+
+/* ---- Fingers ---- */
+
+.op .op-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .op-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space)) calc(5 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .op-legend li {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+  font-weight: 600;
+}
+
+.op .op-legend p {
+  margin: 0;
+}
+
+/* ---- Now and next ---- */
+
+.op .op-now-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: calc(6 * var(--op-space)) calc(10 * var(--op-space));
+}
+
+.op .op-card {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(6 * var(--op-space));
+}
+
+.op .op-card-next {
+  padding-left: calc(10 * var(--op-space));
+  border-left: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .op-card p {
+  margin: 0;
+}
+
+.op .op-card-when {
+  font-size: var(--op-type-24);
+  font-weight: 600;
+}
+
+.op .op-card-name {
+  font: 900 var(--op-type-56) / 1 var(--op-font-display);
+  white-space: nowrap;
+}
+
+.op .op-card-now .op-card-name {
+  font-size: calc(1.5 * var(--op-type-96));
+}
+
+/* ---- Toast ---- */
+
+.op .op-toast {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.op .op-toast p {
+  max-width: 90vw;
+  box-sizing: border-box;
+  margin: 0;
+  padding: calc(5 * var(--op-space)) calc(10 * var(--op-space)) calc(6 * var(--op-space));
+  outline: var(--op-rule-heavy) solid var(--op-paper);
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font: 900 var(--op-type-96) / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* ---- Sheet ---- */
+
+.op .op-sheet {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0 solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.op .op-sheet::backdrop {
+  background: rgb(18 18 18 / 0.5);
+}
+
+.op .op-sheet-side {
+  inset: 0 0 0 auto;
+  width: min(30rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border-left-width: var(--op-rule-block);
+}
+
+.op .op-sheet-bottom {
+  inset: auto 0 0;
+  width: 100vw;
+  max-width: none;
+  max-height: 85dvh;
+  border-top-width: var(--op-rule-block);
+}
+
+.op .op-sheet-body {
+  padding: calc(6 * var(--op-space));
+}
+
+.op .op-sheet-body > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(4 * var(--op-space));
+  padding-bottom: calc(3 * var(--op-space));
+  margin-bottom: calc(5 * var(--op-space));
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
