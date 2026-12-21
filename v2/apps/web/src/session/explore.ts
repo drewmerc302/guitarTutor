@@ -27,6 +27,7 @@ import type {
 import { arpeggioShapes, assignFingers, describeVoicing, noteAt, noteMap, positions, triadVoicings, voicings } from "@gt/fretboard";
 import { lensTitle, resolveLens } from "@gt/lens";
 import { SCALES, CHORDS, nameChord, pc, spell, spellChord } from "@gt/theory";
+import { PROFILE_LIMITS } from "@gt/persistence";
 import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import { copyLink, readLink } from "./link";
@@ -50,6 +51,7 @@ import {
 } from "./music";
 import { sound, type Cell } from "./sound";
 import { createMemo, createView } from "./store";
+import { LENSES_FULL, typed } from "./typed";
 import type {
   DesignerState,
   ExploreCommands,
@@ -64,8 +66,6 @@ import type {
 
 /** Frets in view around a chord shape. */
 const CHORD_VIEW_FRETS = 12;
-/** Longest name of a saved lens (the profile's limit). */
-const NAME_MAX = 200;
 /** Seconds between the notes of an auditioned scale, and between its chords. */
 const NOTE_EVERY = 0.24;
 const CHORD_EVERY = 0.7;
@@ -658,7 +658,8 @@ export function createExplorer(core: Core): Explorer {
     saveLens(name) {
       const l = lens();
       if (l === null) return noLens();
-      const saved = { id: deps.newId(), name: (name?.trim() || title()).slice(0, NAME_MAX), lens: l };
+      if (core.profile().savedLenses.length >= PROFILE_LIMITS.savedLenses) return refused("library-full", LENSES_FULL);
+      const saved = { id: deps.newId(), name: typed(name ?? "", PROFILE_LIMITS.nameChars) || typed(title(), PROFILE_LIMITS.nameChars), lens: l };
       core.updateProfile((p) => ({ ...p, savedLenses: [...p.savedLenses, saved] }));
       core.showToast(`Saved ${saved.name}`);
       return done();

@@ -42,6 +42,14 @@ export const MAX_URL_CHARS = 2000;
 // @public
 export function migrate(doc: unknown): Result<Profile, MigrateFailure>;
 
+// @public
+export const PROFILE_LIMITS: {
+    readonly savedLenses: 5000;
+    readonly nameChars: 200;
+    readonly noteChars: 5000;
+    readonly focusChars: 200;
+};
+
 // (No @packageDocumentation comment for this package)
 
 ```
