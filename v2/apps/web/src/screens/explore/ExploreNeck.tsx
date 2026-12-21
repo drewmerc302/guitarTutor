@@ -1,9 +1,9 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Button } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { endWords, heard, rangeWords } from "./say";
-import { drawingSize } from "./size";
+import { drawingSize, fretRoom } from "./size";
 import { useSay } from "./Status";
 import { useWidth, useWindowHeight } from "./useMeasure";
 import { keyItems } from "./words";
@@ -26,6 +26,11 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
   const width = useWidth(host, FIRST_WIDTH);
   const height = useWindowHeight();
   const size = useMemo(() => drawingSize(state.neck, width, height), [state.neck, width, height]);
+  // The session frames more frets on a wide neck; it knows no pixels, so it is told how many there is room for. An upright neck keeps its own length.
+  const room = state.neck.orientation === "horizontal" ? fretRoom(width) : 0;
+  useEffect(() => {
+    commands.setRoom(room);
+  }, [commands, room]);
   // Sounding a note is a command of its own each time, looked up when it is pressed.
   const { loFret, hiFret } = state.neck.frets;
   const say = useSay();

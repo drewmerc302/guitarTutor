@@ -66,6 +66,8 @@ import type {
 
 /** Frets in view around a chord shape. */
 const CHORD_VIEW_FRETS = 12;
+/** Frets the screen has room for from which the neck shows more than the position and a fret on each side. */
+const WIDE_FROM = 8;
 /** Seconds between the notes of an auditioned scale, and between its chords. */
 const NOTE_EVERY = 0.24;
 const CHORD_EVERY = 0.7;
@@ -109,6 +111,8 @@ export function createExplorer(core: Core): Explorer {
   /** Degrees hidden, as semitones above the lens's own root. */
   let hidden: readonly number[] = [];
   let viewLo: number | null = null;
+  /** How many frets the neck has room for at the width it is drawn; 0 until the screen has said. */
+  let room = 0;
   let stringSet: StringSet = [1, 2, 3];
   let compare = true;
   let designing = false;
@@ -320,6 +324,18 @@ export function createExplorer(core: Core): Explorer {
       hi = Math.min(end, lo + CHORD_VIEW_FRETS);
     } else if (choice.type === "triads") {
       hi = Math.min(end, Math.max(CHORD_VIEW_FRETS, ...triads().flatMap((t) => t.notes.map((n) => n.fret + 1))));
+    }
+    // A wide neck shows more frets, not wider ones: round the position, the nut in view when it is near, up to the whole neck.
+    if (room >= WIDE_FROM && room > hi - lo) {
+      const want = Math.min(end, room);
+      if (want >= end) {
+        lo = 0;
+        hi = end;
+      } else {
+        const start = Math.round((lo + hi) / 2 - want / 2);
+        lo = start <= 2 ? 0 : Math.min(start, end - want);
+        hi = lo + want;
+      }
     }
     if (viewLo === null) return { loFret: lo, hiFret: hi };
     const width = hi - lo;
@@ -567,8 +583,11 @@ export function createExplorer(core: Core): Explorer {
       viewLo = null;
       done();
     },
-    setRoom() {
-      // Not yet: the neck is framed round the position as before.
+    setRoom(frets) {
+      const next = Number.isFinite(frets) ? Math.max(0, Math.floor(frets)) : room;
+      if (next === room) return;
+      room = next;
+      view.refresh();
     },
     dragViewport(loFret) {
       if (!Number.isFinite(loFret)) return;
