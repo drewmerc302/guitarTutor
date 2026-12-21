@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
-import { CHORDS, BASS, LONG_TITLE } from "../test/play/support/pieces";
+import { CHORDS, BASS, LONG_TITLE, RING, RING_PLAIN } from "../test/play/support/pieces";
 
 /**
  * The Play screen in a real browser, at the stand size, on the real session:
@@ -498,4 +498,133 @@ test("a transport that docks keeps what has the focus clear of it; one that woul
   const big = await page.evaluate(() => ({ padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0, height: document.querySelector(".play-transport")?.getBoundingClientRect().height ?? 0, inner: window.innerHeight }));
   expect(big.height).toBeGreaterThan(big.inner / 3);
   expect(big.padding).toBe(0);
+});
+
+/** Everything a sounding note draws (disc, rings, bend amount, labels), against the drawing's edge and the regions above and below it. */
+const drawn = (page: Page): Promise<{ count: number; top: number; bottom: number; svgTop: number; svgBottom: number; above: number; below: number; ringTop: number }> =>
+  page.evaluate(() => {
+    const svg = document.querySelector("svg[data-neck]")?.getBoundingClientRect() ?? new DOMRect();
+    const parts = ["disc", "ring", "duration", "pulse", "outline", "finger", "bend-amount", "label"];
+    const boxes = [...document.querySelectorAll(parts.map((p) => `svg[data-neck] [data-part="${p}"]`).join(","))].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+    const durations = [...document.querySelectorAll('svg[data-neck] [data-part="duration"]')].map((e) => e.getBoundingClientRect().top);
+    const above = document.querySelector(".play-neck")?.previousElementSibling?.getBoundingClientRect().bottom ?? 0;
+    return {
+      count: boxes.length,
+      top: Math.min(...boxes.map((b) => b.top)),
+      bottom: Math.max(...boxes.map((b) => b.bottom)),
+      svgTop: svg.top,
+      svgBottom: svg.bottom,
+      above,
+      below: document.querySelector(".play-transport")?.getBoundingClientRect().top ?? 0,
+      ringTop: Math.min(...durations),
+    };
+  });
+
+for (const [name, piece] of [
+  ["with a form grid", RING],
+  ["without one", RING_PLAIN],
+] as const) {
+  for (const stage of [false, true]) {
+    test(`a sounding note is never covered or clipped, on the first string or the sixth: ${name}, ${stage ? "Stage" : "normal"}`, async ({ page }) => {
+      await openApp(page);
+      await show(page, await add(page, piece));
+      if (stage) {
+        await page.keyboard.press("f");
+        await withSession(page, (s) => s.shell.commands.dismissToast());
+      }
+      expect(await page.locator(".play-form").count(), "the form grid is there when the piece names chords").toBe(!stage && piece === RING ? 1 : 0);
+      // Bar 1: a chord with a note on the first string; 2: the sixth; 3: a bend on the first; 4: the first; 5: the sixth with a second note.
+      for (const bar of [1, 2, 3, 4, 5]) {
+        await withSession(page, (s, b) => s.play.commands.seekBar(b), bar);
+        await page.waitForTimeout(150);
+        const d = await drawn(page);
+        const at = `bar ${String(bar)}`;
+        expect(d.count, at).toBeGreaterThan(0);
+        expect(d.top, `${at}: not cut off by the drawing's top edge`).toBeGreaterThanOrEqual(d.svgTop - 0.5);
+        expect(d.top, `${at}: not covered by the row above`).toBeGreaterThanOrEqual(d.above - 0.5);
+        expect(d.bottom, `${at}: not cut off by the drawing's bottom edge`).toBeLessThanOrEqual(d.svgBottom + 0.5);
+        expect(d.bottom, `${at}: not covered by the transport`).toBeLessThanOrEqual(d.below + 0.5);
+        if (bar === 1 || bar === 4) expect(d.ringTop - d.svgTop, `${at}: a note on the first string is the one close to the top edge`).toBeLessThan(30);
+      }
+    });
+  }
+}
+
+/** The sound line of the shell, and a long title with every action beside it, on the real shell round the real piece. */
+test.describe("in the shell, with its lines and a long title", () => {
+  const LONG = "Comfortably Numb live at Earls Court 1980, remastered take 2";
+
+  async function inShell(page: Page, piece: { name: string; text: string }, options: Record<string, unknown>, playing = false): Promise<void> {
+    await openApp(page);
+    await show(page, await add(page, piece));
+    if (playing) await withSession(page, (s) => s.play.commands.play());
+    await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay(${JSON.stringify(options)}))`);
+    await expect(page.locator(".play")).toBeVisible();
+    await page.waitForTimeout(200);
+  }
+
+  for (const playing of [false, true]) {
+    test(`the sound line is showing, ${playing ? "playing" : "paused"}: the neck gives way and the fret numbers stay in view`, async ({ page }) => {
+      await inShell(page, RING_PLAIN, { shell: { sound: "locked" } }, playing);
+      await expect(page.getByText("Sound is off until you tap.")).toBeVisible();
+      const l = await layout(page);
+      expect(l.scroll, "the page does not scroll").toBeLessThanOrEqual(l.inner);
+      expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
+      expect(l.neck.height, "what the line leaves, and no less than the least a neck is drawn at").toBeGreaterThanOrEqual(300);
+      expect(l.transport.bottom).toBeLessThanOrEqual(l.inner + 1);
+    });
+  }
+
+  test("the sound line and a form grid: the neck goes to its least, and the page scrolls only for what is still missing", async ({ page }) => {
+    await inShell(page, RING, { shell: { sound: "locked" } });
+    const l = await layout(page);
+    expect(l.neck.height, "the neck is not squeezed below its least").toBeGreaterThanOrEqual(299);
+    if (l.scroll > l.inner) expect(l.neck.height, "the page scrolls only once the neck is at its least").toBeLessThanOrEqual(301);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const end = await layout(page);
+    expect(end.numbers, "scrolled to the end, the fret numbers are above the transport").toBeLessThanOrEqual(end.transport.top + 1);
+    expect(end.transport.bottom).toBeLessThanOrEqual(end.inner + 1);
+  });
+
+  test("another notice of the shell is given way to as well", async ({ page }) => {
+    await inShell(page, RING_PLAIN, { shell: { storageNotice: "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page." } });
+    const l = await layout(page);
+    expect(l.scroll).toBeLessThanOrEqual(l.inner);
+    expect(l.numbers).toBeLessThanOrEqual(l.transport.top + 1);
+  });
+
+  test("a title of 60 characters beside Track, Import notes and Neck options is shortened, not wrapped: one row, no scrolling, and the whole title for a screen reader", async ({ page }) => {
+    await inShell(page, RING_PLAIN, {
+      shell: {},
+      names: { title: LONG, artist: "Pink Floyd" },
+      play: {
+        warningCount: 2,
+        tracks: [
+          { id: "0", label: "Lead Guitar", isDefault: true, selected: true },
+          { id: "1", label: "Rhythm", isDefault: false, selected: false },
+        ],
+      },
+    });
+    expect(LONG).toHaveLength(60);
+    await expect(page.getByRole("heading", { level: 1, name: LONG })).toBeVisible();
+    for (const name of [/^Track: Lead Guitar/, /^Import notes \(2\)/, "Neck options"]) await expect(page.getByRole("button", { name })).toBeVisible();
+    const h = await page.evaluate(() => {
+      const head = document.querySelector(".play-head")?.getBoundingClientRect();
+      const title = document.querySelector(".play-head h1");
+      return {
+        height: head?.height ?? 0,
+        cut: title !== null && title.scrollWidth > title.clientWidth,
+        text: title?.textContent ?? "",
+        scroll: document.documentElement.scrollHeight,
+        inner: window.innerHeight,
+        wide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    });
+    expect(h.height, "one row of buttons").toBeLessThan(64);
+    expect(h.cut, "the title is shortened on screen").toBe(true);
+    expect(h.text, "and whole in the page").toBe(LONG);
+    expect(h.scroll).toBeLessThanOrEqual(h.inner);
+    expect(h.wide).toBe(false);
+    await expect(play(page).locator(".play-head")).toHaveScreenshot("long-title.png", SNAPSHOT);
+  });
 });
