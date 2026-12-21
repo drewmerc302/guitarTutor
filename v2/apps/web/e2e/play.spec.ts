@@ -589,10 +589,10 @@ test.describe("in the shell, with its lines and a long title", () => {
       line.style.height = "60px";
       document.querySelector(".shell-main")?.before(line);
     });
-    await expect.poll(async () => (await layout(page)).scroll).toBeGreaterThan(820);
+    await expect.poll(async () => (await layout(page)).neck.height, "the neck gives way down to its least").toBeLessThanOrEqual(281);
     const two = await layout(page);
     expect(two.neck.height).toBeGreaterThanOrEqual(279);
-    expect(two.neck.height).toBeLessThanOrEqual(281);
+    expect(two.scroll, "and the rest is for the page").toBeGreaterThan(two.inner);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const end = await layout(page);
     expect(end.numbers, "scrolled to the end, the fret numbers are above the transport").toBeLessThanOrEqual(end.transport.top + 1);
