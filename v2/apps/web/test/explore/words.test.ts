@@ -52,7 +52,15 @@ describe("what the key under the neck lists", () => {
   it("names the roles that are on the neck, in the order root, chord tone, scale tone", async () => {
     const { session } = await sessionRig();
     const labels = (): string[] => keyItems(session.explore.getState()).map((i) => i.label);
+    // The rest of the scale, faint round the position, comes last (an earlier version of this test had no such note).
+    expect(labels()).toEqual(["Root", "Scale tone", "Rest of the scale"]);
+    expect(keyItems(session.explore.getState()).map((i) => i.faint === true)).toEqual([false, false, true]);
+    must(session.explore.commands.setPositionSystem("whole"));
     expect(labels()).toEqual(["Root", "Scale tone"]);
+    must(session.explore.commands.setPositionSystem("box"));
+    must(session.explore.commands.setLens({ type: "arpeggio", root: A, quality: "m7" }));
+    expect(labels().at(-1)).toBe("Rest of the arpeggio");
+    must(session.explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
     must(session.explore.commands.setLens({ type: "chord", root: A, quality: "m7" }));
     // Notes of the other voicings are dimmed and are not in the key.
     expect(labels()).toEqual(["Root", "Chord tone"]);
@@ -76,6 +84,12 @@ describe("what the key under the neck lists", () => {
     expect(s.overlay?.title).toBeTruthy();
     expect(items.map((i) => i.label)).toEqual([s.detail.title, s.overlay?.title, "Both"]);
     expect(items.map((i) => i.membership)).toEqual(["a", "b", "both"]);
+  });
+
+  it("has no entry for the rest of the scale while an overlay is on, where there is none", async () => {
+    const { session } = await sessionRig();
+    must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
+    expect(keyItems(session.explore.getState()).some((i) => i.faint === true)).toBe(false);
   });
 
   it("leaves out a lens that has no note on the neck", async () => {

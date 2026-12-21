@@ -26,6 +26,8 @@ export interface KeyItem {
   role: MarkerRole;
   /** In an overlay: which lens the ink stands for. */
   membership?: OverlayMembership;
+  /** The faint notes round the position: drawn as they are on the neck, small and dotted. */
+  faint?: boolean;
 }
 
 const ROLES: readonly { role: MarkerRole; label: string }[] = [
