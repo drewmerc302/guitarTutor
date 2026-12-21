@@ -45,7 +45,7 @@ export interface WorkerLike {
 
 /** What `importFile` resolves to. `cancelled` means a newer file (or `cancel`) replaced this one. */
 export type ImportOutcome =
-  | { ok: true; report: ImportReport; ms: number }
+  | { ok: true; report: ImportReport; title?: string; artist?: string; ms: number }
   | { ok: false; reason: ImportFailure | "cancelled"; detail: string; ms: number };
 
 /** What `prepare` resolves to. `reload-needed`: the worker is gone, the file must be loaded again. */
@@ -96,8 +96,9 @@ const WRONG_REPLY = "the import worker died: it answered with the wrong kind of 
 function toImportOutcome(outcome: Failure | WorkerReply): ImportOutcome {
   if (!("type" in outcome)) return outcome as ImportOutcome; // an import job is never failed with a prepare reason
   if (outcome.type !== "import") return { ok: false, reason: "too-complex", detail: WRONG_REPLY, ms: outcome.ms };
+  const { title, artist } = outcome.ok ? outcome : {};
   return outcome.ok
-    ? { ok: true, report: outcome.report, ms: outcome.ms }
+    ? { ok: true, report: outcome.report, ...(title === undefined ? {} : { title }), ...(artist === undefined ? {} : { artist }), ms: outcome.ms }
     : { ok: false, reason: outcome.reason, detail: outcome.detail, ms: outcome.ms };
 }
 
