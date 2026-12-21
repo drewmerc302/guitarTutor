@@ -1,8 +1,9 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import type { ChordDiagramVM } from "@gt/contracts";
 import { Button, Checkbox } from "../../design";
 import { ChordDiagram } from "../../parts";
 import type { LibraryCommands, ProgressionChordState } from "../../session";
-import { dropIndex, keyMove, movedWords, type Cell } from "./reorder";
+import { dropIndex, edgeWords, keyEdge, keyMove, movedWords, type Cell } from "./reorder";
 
 export type LaneCommands = Pick<LibraryCommands, "setBars" | "reorder" | "cycleVoicing" | "lockVoicing" | "removeChord">;
 
@@ -13,6 +14,9 @@ const SCALES_SHOWN = 3;
 /** A press that moves less than this is a click, not the start of a drag, pixels. */
 const DRAG_FROM = 4;
 const barsWords = (n: number): string => `${String(n)} bar${n === 1 ? "" : "s"}`;
+const leftWords = (n: number): string => (n === 0 ? "No chords left." : `${String(n)} chord${n === 1 ? "" : "s"} left.`);
+/** Which of a chord's controls takes the focus when the chord has moved. */
+type Part = "grip" | "earlier" | "later";
 
 /** What a drag keeps between its events: nothing of it is in React's state, so that a move draws no chord but the one dragged. */
 interface Drag {
@@ -28,12 +32,22 @@ interface Drag {
   to: number;
 }
 
+/** What the controls of a chord do. The same object for as long as the lane lives. */
+interface Act {
+  bars(id: string, name: string, bars: number): void;
+  cycle(id: string): void;
+  lock(id: string, name: string, diagram: ChordDiagramVM | null, on: boolean): void;
+  remove(id: string, name: string, index: number): void;
+  shift(id: string, name: string, index: number, by: -1 | 1): void;
+}
+
 interface CellProps {
   chord: ProgressionChordState;
   index: number;
+  count: number;
   hintId: string;
   dragging: boolean;
-  commands: LaneCommands;
+  act: Act;
   grip: {
     down(e: PointerEvent<HTMLButtonElement>, id: string, index: number): void;
     move(e: PointerEvent<HTMLButtonElement>): void;
@@ -43,8 +57,10 @@ interface CellProps {
   };
 }
 
-const ChordCell = memo(function ChordCell({ chord, index, hintId, dragging, commands, grip }: CellProps): ReactNode {
+const ChordCell = memo(function ChordCell({ chord, index, count, hintId, dragging, act, grip }: CellProps): ReactNode {
   const { id, name, diagram } = chord;
+  // The place is in every name, so that five buttons "Remove C" are not five of the same.
+  const at = `${name}, chord ${String(index + 1)} of ${String(count)}`;
   return (
     <li className="lib-cell" data-cell={id} data-dragging={dragging ? "" : undefined}>
       <div className="lib-cell-head">
@@ -52,9 +68,10 @@ const ChordCell = memo(function ChordCell({ chord, index, hintId, dragging, comm
           {chord.numeral}
         </span>
         <Button
-          aria-label={`Move ${name}`}
+          aria-label={`Move ${at}`}
           aria-describedby={hintId}
           data-grip={id}
+          data-focus="grip"
           onPointerDown={(e) => grip.down(e, id, index)}
           onPointerMove={grip.move}
           onPointerUp={grip.up}
@@ -64,29 +81,38 @@ const ChordCell = memo(function ChordCell({ chord, index, hintId, dragging, comm
           Move
         </Button>
       </div>
+      {/* Right after Move in the reading order; the corner it sits in is the style's doing. */}
+      <div className="lib-remove">
+        <Button aria-label={`Remove ${at}`} onClick={() => act.remove(id, name, index)}>
+          {"\u00d7"}
+        </Button>
+      </div>
+      <div className="lib-shift">
+        <Button aria-label={`Earlier: ${at}`} data-focus="earlier" aria-disabled={index === 0 ? true : undefined} onClick={() => act.shift(id, name, index, -1)}>
+          Earlier
+        </Button>
+        <Button aria-label={`Later: ${at}`} data-focus="later" aria-disabled={index === count - 1 ? true : undefined} onClick={() => act.shift(id, name, index, 1)}>
+          Later
+        </Button>
+      </div>
       <h3 className={diagram === null ? "lib-chord-name" : "op-hidden"} data-part="chord-name">
         {name}
       </h3>
       {diagram === null ? <p className="lib-line">No voicing in this tuning.</p> : <ChordDiagram vm={diagram} />}
-      <div className="lib-bars" role="group" aria-label={`Bars for ${name}`}>
-        <Button aria-label={`Fewer bars for ${name}`} aria-disabled={chord.bars <= MIN_BARS ? true : undefined} onClick={() => chord.bars > MIN_BARS && commands.setBars(id, chord.bars - 1)}>
+      <div className="lib-bars" role="group" aria-label={`Bars for ${at}`}>
+        <Button aria-label={`Fewer bars for ${at}`} aria-disabled={chord.bars <= MIN_BARS ? true : undefined} onClick={() => chord.bars > MIN_BARS && act.bars(id, name, chord.bars - 1)}>
           {"\u2212"}
         </Button>
-        <output aria-live="off">{barsWords(chord.bars)}</output>
-        <Button aria-label={`More bars for ${name}`} aria-disabled={chord.bars >= MAX_BARS ? true : undefined} onClick={() => chord.bars < MAX_BARS && commands.setBars(id, chord.bars + 1)}>
+        <span data-part="bars">{barsWords(chord.bars)}</span>
+        <Button aria-label={`More bars for ${at}`} aria-disabled={chord.bars >= MAX_BARS ? true : undefined} onClick={() => chord.bars < MAX_BARS && act.bars(id, name, chord.bars + 1)}>
           +
         </Button>
       </div>
       <div className="lib-voicing">
-        <Button aria-label={`Next voicing for ${name}`} disabled={diagram === null} onClick={() => commands.cycleVoicing(id)}>
+        <Button aria-label={`Next voicing for ${at}`} disabled={diagram === null} onClick={() => act.cycle(id)}>
           Next voicing
         </Button>
-        <Checkbox label="Lock" aria-label={`Lock voicing for ${name}`} checked={chord.locked} disabled={diagram === null} onChange={(on) => commands.lockVoicing(id, on)} />
-      </div>
-      <div className="lib-remove">
-        <Button aria-label={`Remove ${name}`} onClick={() => commands.removeChord(id)}>
-          {"\u00d7"}
-        </Button>
+        <Checkbox label="Lock" aria-label={`Lock voicing for ${at}`} checked={chord.locked} disabled={diagram === null} onChange={(on) => act.lock(id, name, diagram, on)} />
       </div>
       {chord.scales.length === 0 ? null : (
         <p className="lib-scales">
@@ -105,33 +131,83 @@ const ChordCell = memo(function ChordCell({ chord, index, hintId, dragging, comm
 export interface ChordLaneProps {
   chords: readonly ProgressionChordState[];
   commands: LaneCommands;
-  /** Said to the player after a chord has moved. */
-  onMoved(words: string): void;
+  /** Said to the player: a chord has moved, lasts longer, has another voicing, or is gone. */
+  say(words: string): void;
+  /** The last chord was removed: the lane is gone, and the focus has to go somewhere. */
+  onEmptied(): void;
 }
 
 /**
- * The chords in order. A chord moves by dragging its Move button, or by the arrow keys
- * (Home and End go to the ends) while that button has the focus.
+ * The chords in order. A chord moves by dragging its Move button, by the arrow keys
+ * (Home and End go to the ends) while that button has the focus, or by its Earlier and
+ * Later buttons.
  */
-export function ChordLane({ chords, commands, onMoved }: ChordLaneProps): ReactNode {
+export function ChordLane({ chords, commands, say, onEmptied }: ChordLaneProps): ReactNode {
   const hint = useId();
   const list = useRef<HTMLOListElement>(null);
   const mark = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
-  const focusAfter = useRef<string | null>(null);
+  const focusAfter = useRef<{ id: string; part: Part } | null>(null);
+  /** The chord whose voicing was just changed: what it is now is said when the new state arrives. */
+  const cycled = useRef<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const latest = useRef({ chords, commands, onMoved });
+  const latest = useRef({ chords, commands, say, onEmptied });
   useLayoutEffect(() => {
-    latest.current = { chords, commands, onMoved };
+    latest.current = { chords, commands, say, onEmptied };
   });
 
   // A moved chord is a node that was taken out and put back, which drops the focus.
   useLayoutEffect(() => {
-    const id = focusAfter.current;
-    if (id === null) return;
+    const want = focusAfter.current;
+    if (want === null) return;
     focusAfter.current = null;
-    list.current?.querySelector<HTMLElement>(`[data-grip="${CSS.escape(id)}"]`)?.focus();
+    list.current?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(want.id)}"] [data-focus="${want.part}"]`)?.focus();
   }, [chords]);
+
+  useEffect(() => {
+    const id = cycled.current;
+    if (id === null) return;
+    cycled.current = null;
+    const chord = chords.find((c) => c.id === id);
+    if (chord?.diagram) latest.current.say(`${chord.name}, voicing ${String(chord.diagram.index)} of ${String(chord.diagram.count)}${chord.locked ? ", locked" : ""}.`);
+  }, [chords]);
+
+  const act = useMemo<Act>(
+    () => ({
+      bars(id, name, bars) {
+        latest.current.commands.setBars(id, bars);
+        latest.current.say(`${name}, ${barsWords(bars)}.`);
+      },
+      cycle(id) {
+        cycled.current = id;
+        latest.current.commands.cycleVoicing(id);
+      },
+      lock(id, name, diagram, on) {
+        latest.current.commands.lockVoicing(id, on);
+        latest.current.say(on && diagram !== null ? `${name}, voicing ${String(diagram.index)} of ${String(diagram.count)}, locked.` : `${name}, voicing unlocked.`);
+      },
+      remove(id, name, index) {
+        const { chords: now, commands: c, say: tell, onEmptied: emptied } = latest.current;
+        const next = now[index + 1] ?? now[index - 1];
+        focusAfter.current = next === undefined ? null : { id: next.id, part: "grip" };
+        c.removeChord(id);
+        tell(`Removed ${name}. ${leftWords(now.length - 1)}`);
+        if (next === undefined) emptied();
+      },
+      shift(id, name, index, by) {
+        const { chords: now, commands: c, say: tell } = latest.current;
+        const to = index + by;
+        if (to < 0 || to >= now.length) {
+          tell(edgeWords(name, by < 0 ? "first" : "last"));
+          return;
+        }
+        focusAfter.current = { id, part: by < 0 ? "earlier" : "later" };
+        c.reorder(id, to);
+        tell(movedWords(name, to, now.length));
+      },
+    }),
+    [],
+  );
 
   const grip = useMemo<CellProps["grip"]>(() => {
     const element = (id: string): HTMLElement | null => list.current?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(id)}"]`) ?? null;
@@ -183,11 +259,11 @@ export function ChordLane({ chords, commands, onMoved }: ChordLaneProps): ReactN
         if (drag.current?.pointer !== e.pointerId) return;
         const d = finish();
         if (d === null || !d.active || d.to === d.index) return;
-        const { chords: now, commands: c, onMoved: say } = latest.current;
-        focusAfter.current = d.id;
+        const { chords: now, commands: c, say: tell } = latest.current;
+        focusAfter.current = { id: d.id, part: "grip" };
         c.reorder(d.id, d.to);
         const name = now.find((x) => x.id === d.id)?.name ?? "";
-        say(movedWords(name, d.to, now.length));
+        tell(movedWords(name, d.to, now.length));
       },
       cancel() {
         finish();
@@ -197,13 +273,20 @@ export function ChordLane({ chords, commands, onMoved }: ChordLaneProps): ReactN
           finish();
           return;
         }
-        const { chords: now, commands: c, onMoved: say } = latest.current;
+        const { chords: now, commands: c, say: tell } = latest.current;
         const to = keyMove(e.key, index, now.length);
-        if (to === null) return;
+        if (to === null) {
+          // At an end, the keys that push past it say so instead of staying silent.
+          const edge = keyEdge(e.key, index, now.length);
+          if (edge === null) return;
+          e.preventDefault();
+          tell(edgeWords(name, edge));
+          return;
+        }
         e.preventDefault();
-        focusAfter.current = id;
+        focusAfter.current = { id, part: "grip" };
         c.reorder(id, to);
-        say(movedWords(name, to, now.length));
+        tell(movedWords(name, to, now.length));
       },
     };
   }, []);
@@ -215,7 +298,7 @@ export function ChordLane({ chords, commands, onMoved }: ChordLaneProps): ReactN
       </p>
       <ol ref={list} className="lib-lane" aria-label="Chords in order">
         {chords.map((chord, i) => (
-          <ChordCell key={chord.id} chord={chord} index={i} hintId={hint} dragging={dragging === chord.id} commands={commands} grip={grip} />
+          <ChordCell key={chord.id} chord={chord} index={i} count={chords.length} hintId={hint} dragging={dragging === chord.id} act={act} grip={grip} />
         ))}
       </ol>
       <div ref={mark} className="lib-drop-mark" aria-hidden="true" hidden />
