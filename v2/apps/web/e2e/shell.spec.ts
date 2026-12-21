@@ -112,7 +112,13 @@ test.describe("context bar", () => {
     await expect(sheet.getByRole("radio")).toHaveCount(12);
     await expect(sheet.getByRole("combobox", { name: "Mode" })).toBeVisible();
     await expect(sheet.getByText("Capo")).toHaveCount(0);
+    // The key note is picked on the circle of fifths, from C at the top, and the chosen note is written large in the middle.
+    const dial = sheet.getByRole("radiogroup", { name: "Key note" });
+    expect(await dial.getByRole("radio").evaluateAll((radios) => radios.map((r) => r.getAttribute("value")))).toEqual(["C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F"]);
+    await expect(sheet.locator("[data-part=dial-middle]")).toHaveText("A");
+    await expect(sheet).toHaveScreenshot("key-picker.png", SNAPSHOT);
     await sheet.getByRole("radio", { name: "D", exact: true }).check();
+    await expect(sheet.locator("[data-part=dial-middle]")).toHaveText("D");
     await sheet.getByRole("combobox", { name: "Mode" }).selectOption({ label: "Dorian" });
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(contextButton(page, "Key")).toContainText("D dorian");

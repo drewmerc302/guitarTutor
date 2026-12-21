@@ -296,3 +296,64 @@
   margin-bottom: calc(5 * var(--op-space));
   border-bottom: var(--op-rule-heavy) solid var(--op-ink);
 }
+
+/* The dial: twelve notes round a ring, the chosen one written large in the middle. */
+
+.op .op-dial-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(4 * var(--op-space));
+}
+
+.op .op-dial {
+  position: relative;
+  align-self: center;
+  max-width: 100%;
+}
+
+.op .op-dial-middle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 800 6rem / 1 var(--op-font-display);
+  pointer-events: none;
+}
+
+.op .op-dial-note {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  cursor: pointer;
+}
+
+.op .op-dial-note input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.op .op-dial-note:hover {
+  background: var(--op-quiet);
+}
+
+.op .op-dial-note:has(input:checked) {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .op-dial-note:has(input:focus-visible) {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-rule-plain));
+}

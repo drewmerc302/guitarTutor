@@ -6,12 +6,6 @@
 /** Pixels from the centre of the dial to the middle of a note: neighbours are then 72 pixels apart, room for a target of 44 with a gap. */
 export const DIAL_RADIUS = 140;
 
-/** Twelve things listed a semitone apart from the first, in the order of the circle of fifths; any other list is left as it is. */
-export function fifths<T>(inSemitones: readonly T[]): T[] {
-  if (inSemitones.length !== 12) return [...inSemitones];
-  return inSemitones.map((_, i) => inSemitones[(7 * i) % 12] as T);
-}
-
 export interface DialSpot<T> {
   item: T;
   /** Degrees clockwise from the top. */
