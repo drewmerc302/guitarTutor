@@ -4,58 +4,352 @@ body:has(.shell) {
 }
 
 .shell {
-  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
 }
 
-.shell-bar {
+.shell .shell-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell .shell-skip {
+  position: absolute;
+  top: -20rem;
+  left: calc(2 * var(--op-space));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  min-height: var(--op-target);
+  padding: 0 calc(4 * var(--op-space));
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.shell .shell-skip:focus {
+  top: calc(2 * var(--op-space));
+}
+
+/* ---- Top: navigation, context bar, settings ---- */
+
+.shell .shell-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
-  padding: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
   border-bottom: var(--op-rule-heavy) solid var(--op-ink);
 }
 
-.shell-bar p {
-  margin: 0;
-}
-
-.shell-places {
+.shell .shell-nav ul {
   display: flex;
-  flex-wrap: wrap;
   gap: calc(6 * var(--op-space));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.shell-places a {
+/* The place you are in has a bar under it; on Hand a solid block. Neither depends on colour. */
+.shell .shell-nav a {
   display: flex;
   align-items: center;
+  justify-content: center;
   min-width: var(--op-target);
   min-height: var(--op-target);
+  box-sizing: border-box;
+  padding: 0 var(--op-space);
   border-bottom: var(--op-rule-heavy) solid transparent;
   color: var(--op-ink);
   font: 800 var(--op-type-24) / 1 var(--op-font-display);
   text-decoration: none;
 }
 
-.shell-places a[aria-current="page"] {
+.shell .shell-nav a:hover {
+  background: var(--op-quiet);
+}
+
+.shell .shell-nav a[aria-current="page"] {
   border-bottom-color: var(--op-ink);
 }
 
-.shell-main {
-  padding: calc(6 * var(--op-space));
+.shell .shell-context {
+  display: flex;
+  flex: 1 1 28rem;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--op-space) calc(3 * var(--op-space));
+  min-width: 0;
 }
 
-.shell-notice {
+/* On Stand the bar has a row of its own under the navigation. */
+.shell[data-layout="stand"] .shell-top > .shell-context,
+.shell[data-layout="desk"] .shell-top > .shell-context {
+  flex-basis: 100%;
+}
+
+.shell[data-layout="stand"] .shell-top > .op-button,
+.shell[data-layout="desk"] .shell-top > .op-button {
+  margin-left: auto;
+}
+
+.shell .shell-seg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: var(--op-target);
+  min-height: var(--op-target);
+  box-sizing: border-box;
   margin: 0;
-  padding: calc(3 * var(--op-space)) calc(6 * var(--op-space));
-  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+  padding: var(--op-space) calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid transparent;
+  background: none;
+  color: var(--op-ink);
+  font: 400 var(--op-type-15) / 1.15 var(--op-font-text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* What can be tapped is boxed; what only tells is not. */
+.shell .shell-seg:is(button) {
+  border-color: var(--op-ink);
+  cursor: pointer;
+}
+
+.shell .shell-seg:is(button):hover {
+  background: var(--op-quiet);
+}
+
+.shell .shell-seg-label {
   font-weight: 600;
 }
 
-.shell .shell-main > .op-heading {
-  margin-bottom: calc(6 * var(--op-space));
+.shell .shell-seg-value {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.shell .shell-seg-note {
+  font-weight: 600;
+}
+
+.shell .shell-line {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.shell .shell-line .shell-seg-value {
+  font-size: var(--op-type-18);
+  font-weight: 700;
+}
+
+/* ---- Notice, screen, failure ---- */
+
+.shell .shell-notice {
+  margin: 0;
+  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.shell .shell-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.shell .shell-main:focus {
+  outline: none;
+}
+
+.shell .shell-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  padding: calc(4 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.shell .shell-failed p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.shell .shell-failed a {
+  display: flex;
+  align-items: center;
+  min-height: var(--op-target);
+  color: var(--op-ink);
+  font-weight: 600;
+}
+
+/* ---- Hand: the navigation is a labelled bar at the bottom ---- */
+
+.shell[data-layout="hand"] .shell-top,
+.shell[data-layout="hand-landscape"] .shell-top {
+  gap: var(--op-space) calc(2 * var(--op-space));
+  padding: var(--op-space) calc(2 * var(--op-space));
+}
+
+.shell[data-layout="hand"] .shell-main,
+.shell[data-layout="hand-landscape"] .shell-main {
+  padding: calc(2 * var(--op-space));
+}
+
+.shell[data-layout="hand-landscape"] .shell-nav ul {
+  gap: calc(2 * var(--op-space));
+}
+
+.shell .shell-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.shell .shell-bottom ul {
+  gap: 0;
+}
+
+.shell .shell-bottom li {
+  flex: 1 1 0;
+}
+
+.shell .shell-bottom a {
+  width: 100%;
+  min-height: 3.5rem;
+  border-bottom: 0;
+  font-size: var(--op-type-18);
+}
+
+.shell .shell-bottom a[aria-current="page"] {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+/* ---- Inside the sheets ---- */
+
+.shell .shell-section + .shell-section {
+  margin-top: calc(8 * var(--op-space));
+}
+
+.shell .shell-section > * + *,
+.shell .shell-settings .shell-confirm > * + *,
+.shell .shell-measure > * + * {
+  margin-top: calc(3 * var(--op-space));
+}
+
+.shell .shell-section p,
+.shell .shell-measure p {
+  margin-bottom: 0;
+}
+
+.shell .shell-problem {
+  margin: 0;
+  font-weight: 600;
+}
+
+.shell .shell-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+}
+
+.shell .shell-strings {
+  margin-inline: 0;
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.shell .shell-strings legend {
+  margin-bottom: var(--op-space);
+  padding: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.shell .shell-strings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+}
+
+.shell .shell-strings-row > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.shell .shell-note {
+  padding: var(--op-space) 0;
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.shell .shell-string-number {
+  margin-top: var(--op-space);
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.shell .shell-measure,
+.shell .shell-confirm {
+  padding: calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.shell .shell-measure-row {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--op-space));
+}
+
+.shell .shell-flash {
+  box-sizing: border-box;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.shell .shell-flash[data-on] {
+  background: var(--op-ink);
+}
+
+.shell .shell-keys section + section {
+  margin-top: calc(5 * var(--op-space));
+}
+
+.shell .shell-keys dl {
+  margin: calc(2 * var(--op-space)) 0 0;
+}
+
+.shell .shell-keys dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(3 * var(--op-space));
+  padding: calc(2 * var(--op-space)) 0;
+  border-bottom: var(--op-rule-hair) solid var(--op-ink);
+}
+
+.shell .shell-keys dt {
+  flex: 0 0 10rem;
+  font-weight: 700;
+}
+
+.shell .shell-keys dd {
+  flex: 1 1 12rem;
+  margin: 0;
 }
