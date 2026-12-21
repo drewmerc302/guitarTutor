@@ -5,7 +5,7 @@
 
 import type { Instrument, IsoDate, ItemStats, Key, Profile, Settings } from "@gt/contracts";
 import { makeInstrument } from "@gt/fretboard";
-import { migrate } from "@gt/persistence";
+import { exportProfile, importProfile, migrate } from "@gt/persistence";
 import { emptyItemStats, localDay } from "@gt/practice";
 import type { SessionDeps } from "./deps";
 import { DEFAULT_KEY, DEFAULT_TEMPO, newProfile } from "./defaults";
@@ -89,7 +89,15 @@ export function createCore(deps: SessionDeps): Core {
       changed.emit();
     },
   });
-  const saver = createSaver(() => storage.putProfile(profile), {
+  /** The profile the storage has; `undefined` while it has none of this visit. */
+  let saved: Profile | undefined;
+  const save = async (): Promise<void> => {
+    const writing = profile;
+    await storage.putProfile(writing);
+    saved = writing;
+    if (writing === profile) deps.unsaved.set(null);
+  };
+  const saver = createSaver(save, {
     now: deps.clock.perfNow,
     setTimeout: deps.setTimeout,
     clearTimeout: deps.clearTimeout,
@@ -160,9 +168,12 @@ export function createCore(deps: SessionDeps): Core {
     },
     notice: () => notice,
     async load() {
+      const left = deps.unsaved.get();
+      const newest = left === null ? undefined : importProfile(left);
       const doc = await storage.loadProfile();
       const read = doc === undefined ? undefined : migrate(doc);
-      if (read?.ok === true) profile = read.value;
+      if (newest?.ok === true) profile = newest.value;
+      else if (read?.ok === true) profile = read.value;
       else {
         profile = newProfile();
         if (read !== undefined) {
@@ -173,10 +184,15 @@ export function createCore(deps: SessionDeps): Core {
       const changes = early ?? [];
       early = undefined;
       for (const change of changes) profile = change(profile);
-      if (changes.length > 0) saver.schedule();
+      if (changes.length > 0 || newest?.ok === true) saver.schedule();
+      else saved = profile;
       changed.emit();
     },
-    flush: () => saver.flush(),
+    flush() {
+      // The page may be going away, and the database may then drop the write: a copy it cannot drop, until the write is done.
+      if (early === undefined && profile !== saved) deps.unsaved.set(exportProfile(profile));
+      return saver.flush();
+    },
     onChange: (listener) => void changed.subscribe(listener),
   };
   return core;
