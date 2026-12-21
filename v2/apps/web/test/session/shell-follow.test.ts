@@ -143,6 +143,22 @@ describe("shell: the keys answer with a message", () => {
   });
 });
 
+describe("shell: Stage is announced once, by the key or by the button", () => {
+  it("says Stage on and off the same way whichever way it is changed", async () => {
+    const r = await open(BLUES);
+    const said = (): string | undefined => r.session.shell.getState().said?.text;
+    r.session.play.commands.toggleStage();
+    expect(said()).toBe("Stage on");
+    const id = r.session.shell.getState().said?.id;
+    r.session.shell.commands.pressKey(press("f"));
+    expect(said()).toBe("Stage off");
+    expect(r.session.shell.getState().said?.id).toBe((id ?? 0) + 1);
+    r.session.shell.commands.pressKey(press("f"));
+    expect(said()).toBe("Stage on");
+    expect(r.session.shell.getState().said?.id).toBe((id ?? 0) + 2);
+  });
+});
+
 describe("shell: how long a message stays", () => {
   it("is at least four seconds, and longer for a long text", async () => {
     expect(toastMs("Paused")).toBeGreaterThanOrEqual(4000);

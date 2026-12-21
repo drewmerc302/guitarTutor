@@ -1,4 +1,4 @@
-import { Component, Fragment, type ReactNode } from "react";
+import { Component, Fragment, createRef, type ReactNode } from "react";
 import { Button } from "../design";
 import type { Screen } from "../session";
 import { placeName } from "./words";
@@ -24,6 +24,7 @@ interface State {
  */
 export class ScreenBoundary extends Component<Props, State> {
   override state: State = { failed: false, attempt: 0 };
+  private readonly retry = createRef<HTMLButtonElement>();
 
   static getDerivedStateFromError(): Partial<State> {
     return { failed: true };
@@ -31,7 +32,9 @@ export class ScreenBoundary extends Component<Props, State> {
 
   override componentDidUpdate(before: Props, was: State): void {
     const { failed, attempt } = this.state;
-    if (before.screen === this.props.screen && was.attempt !== attempt && !failed) this.props.onRecovered?.();
+    if (before.screen !== this.props.screen || was.attempt === attempt) return;
+    if (failed) this.retry.current?.focus();
+    else this.props.onRecovered?.();
   }
 
   override render(): ReactNode {
@@ -42,7 +45,7 @@ export class ScreenBoundary extends Component<Props, State> {
       <div role="alert" className="shell-failed">
         {/* Another try that fails is said in other words: an alert with the same text is not read out again. */}
         <p>{attempt === 0 ? `${placeName(screen)} stopped while it was being drawn.` : `${placeName(screen)} stopped again (try ${String(attempt + 1)}).`}</p>
-        <Button kind="solid" onClick={() => this.setState({ failed: false, attempt: attempt + 1 })}>
+        <Button ref={this.retry} kind="solid" onClick={() => this.setState({ failed: false, attempt: attempt + 1 })}>
           Try again
         </Button>
         {screen === "library" ? null : <a href="#/library">Go to the Library</a>}
