@@ -64,8 +64,13 @@ test.describe("drawing", () => {
   test("a bend's amount, as really set, touches no marker", async ({ page }) => {
     await page.goto("/");
     for (const golden of ["bend-full@2400", "bend-full@3360", "bend-half@1200", "double-stop-bend@2400", "bend-release-pull@1600", "blues-12bar-bm@15840"]) {
-      for (const orientation of ["horizontal", "vertical"] as const) {
-        await mount(page, golden, { orientation, length: orientation === "vertical" ? 900 : 1180 });
+      for (const [orientation, viewport] of [
+        ["horizontal", undefined],
+        ["vertical", undefined],
+        ["horizontal", { loFret: 0, hiFret: 24 }],
+        ["vertical", { loFret: 0, hiFret: 24 }],
+      ] as const) {
+        await mount(page, golden, { orientation, length: orientation === "vertical" ? 900 : 1180, ...(viewport === undefined ? {} : { viewport }) });
         const overlaps = await page.evaluate((selector) => {
           const svg = document.querySelector(selector) as SVGSVGElement;
           const discs = [...svg.querySelectorAll('[data-marker] [data-part="disc"]')].map((d) => d.getBoundingClientRect());
@@ -84,10 +89,13 @@ test.describe("drawing", () => {
               if (Math.hypot(dx, dy) < d.width / 2) out.push(`${text.textContent} over disc ${i}`);
             });
           }
-          return { amounts: svg.querySelectorAll('[data-part="bend-amount"]').length, out };
+          const sizes = [...svg.querySelectorAll('[data-part="bend-amount"]')].map((t) => Number(t.getAttribute("font-size")));
+          return { amounts: sizes.length, smallest: Math.min(...sizes), out };
         }, NECK);
         expect(overlaps.amounts, golden).toBeGreaterThan(0);
-        expect(overlaps.out, `${golden} ${orientation}`).toEqual([]);
+        const where = `${golden} ${orientation}${viewport === undefined ? "" : ", whole neck"}`;
+        expect(overlaps.smallest, where).toBeGreaterThanOrEqual(24);
+        expect(overlaps.out, where).toEqual([]);
       }
     }
   });

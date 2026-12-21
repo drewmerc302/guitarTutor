@@ -129,8 +129,9 @@ describe("labelPx", () => {
   });
 });
 
-/** Width of the amount as set, 0.44 em a character (e2e/neck.spec.ts measures the real thing). */
-const amountHalfWidth = (text: string, px: number): number => (0.44 * px * text.length) / 2;
+/** Widths of amounts as set, in em, measured in Chromium (e2e/neck.spec.ts checks the real thing). */
+const AMOUNT_WIDTH = { "1/2": 1.18, FULL: 1.7, "1 1/2": 1.67 } as const;
+const amountHalfWidth = (text: keyof typeof AMOUNT_WIDTH, px: number): number => (AMOUNT_WIDTH[text] * px) / 2;
 /** Height of capitals and numerals in the display face, in em. */
 const CAP = 0.8;
 
@@ -144,13 +145,15 @@ describe("amountPlace", () => {
     ["FULL", 2],
     ["1 1/2", 3],
   ] as const;
+  /** First and last fret in view, and the fret the bend starts from. */
   const windows = [
-    [5, 12],
-    [0, 24],
+    [5, 12, 9],
+    [0, 24, 9],
+    [0, 24, 21],
   ] as const;
-  const every = cases.flatMap(([o, h, s]) => amounts.flatMap(([text, frets]) => windows.map(([lo, hi]) => [o, h, s, text, frets, lo, hi] as const)));
+  const every = cases.flatMap(([o, h, s]) => amounts.flatMap(([text, frets]) => windows.map(([lo, hi, from]) => [o, h, s, text, frets, lo, hi, from] as const)));
 
-  it.each(every)("%s, %s-handed, string %i: %s touches no disc (%i frets up, frets %i to %i)", (orientation, handedness, string, text, frets, lo, hi) => {
+  it.each(every)("%s, %s-handed, string %i: %s is large and touches nothing (%i frets up, frets %i to %i, from fret %i)", (orientation, handedness, string, text, frets, lo, hi, from) => {
     const neck = bareNeck(6, lo, hi, orientation, handedness);
     const box = neckBox(neck, neckSize(neck, orientation === "horizontal" ? 1180 : 900));
     const r = markerRadii(neck, box);
@@ -161,9 +164,10 @@ describe("amountPlace", () => {
       const across = (s - 0.5) / 6;
       return horizontal ? { x: box.x + n.x * box.w, y: box.y + across * box.h } : { x: box.x + across * box.w, y: box.y + n.y * box.h };
     };
-    const origin = centre(string, 9);
-    const { at, px } = amountPlace(neck, box, centre(string, 9 + frets), origin, text);
-    // Wood type wherever a hand position is shown; the whole neck has less room.
+    const origin = centre(string, from);
+    const { at, px } = amountPlace(neck, box, centre(string, from + frets), origin, text);
+    expect(px).toBeGreaterThanOrEqual(24);
+    // Wood type wherever a hand position is shown.
     if (hi === 12) expect(px).toBeGreaterThanOrEqual(orientation === "horizontal" ? 32 : 40);
 
     const half = { w: amountHalfWidth(text, px), h: (CAP * px) / 2 };
@@ -174,10 +178,12 @@ describe("amountPlace", () => {
     };
     // A context disc on every string and fret, and the bending marker anywhere on its way, one string either way.
     for (let s = 1; s <= 6; s++) for (let f = Math.max(1, lo); f <= hi; f++) expect(clearOf(centre(s, f), r.context), `string ${s} fret ${f}`).toBeGreaterThan(1);
-    // With the whole neck in view a sounding ring is wider than a fret, so only the discs can be kept apart.
-    if (hi === 12) for (let k = -1; k <= 1; k += 0.1) {
+    for (let k = -1; k <= 1; k += 0.1) {
       const c = horizontal ? { x: origin.x, y: origin.y + k * spacing } : { x: origin.x + k * spacing, y: origin.y };
       expect(clearOf(c, durationRadius(r.active)), `bend at ${k.toFixed(1)}`).toBeGreaterThan(1);
     }
+    // Inside the drawing.
+    const size = neckSize(neck, orientation === "horizontal" ? 1180 : 900);
+    expect(Math.min(at.x - half.w, at.y - half.h, size.width - at.x - half.w, size.height - at.y - half.h)).toBeGreaterThanOrEqual(0);
   });
 });
