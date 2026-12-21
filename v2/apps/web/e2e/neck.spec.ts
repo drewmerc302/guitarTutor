@@ -199,11 +199,14 @@ test.describe("harness", () => {
     expect(log.every((l) => l.onString)).toBe(true);
     // Only the discs the bend covers and uncovers change (their labels), a handful at note boundaries; not every frame.
     expect(contextChanges).toBeLessThan(12);
-    expect(outside, "nothing is fetched from another host").toEqual([]);
-    const missing = await page.evaluate(() =>
-      ['800 24px "Big Shoulders Display Variable"', '400 18px "Zilla Slab"', '600 18px "Zilla Slab"'].filter((f) => !document.fonts.check(f, "#b0123456789")),
-    );
+    // Every face loads from the bundle (the panel itself only uses the display face).
+    const missing = await page.evaluate(async () => {
+      const faces = ["800 24px 'Big Shoulders Display Variable'", "400 18px 'Zilla Slab'", "600 18px 'Zilla Slab'"];
+      const loaded = await Promise.all(faces.map((f) => document.fonts.load(f, "#b0123456789")));
+      return faces.filter((_, i) => loaded[i]?.length === 0);
+    });
     expect(missing).toEqual([]);
+    expect(outside, "nothing is fetched from another host").toEqual([]);
   });
 
   test("the choice of neck lives in the address", async ({ page }) => {

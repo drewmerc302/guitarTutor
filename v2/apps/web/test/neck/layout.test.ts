@@ -4,6 +4,7 @@ import {
   MIN_ACTIVE_RADIUS,
   MIN_CONTEXT_RADIUS,
   amountPlace,
+  durationRadius,
   labelPx,
   markerRadii,
   neckBox,
@@ -90,23 +91,30 @@ describe("strings", () => {
     }
   });
 
-  it("go through the bent point, end at the nut and run off the drawing elsewhere", () => {
+  it("go through the bent point and run from edge to edge of the drawing", () => {
     const up = bareNeck(6, 5, 12);
     const size = neckSize(up, 1180);
     const box = neckBox(up, size);
     const line = (up.stringLines[2] as NeckVM["stringLines"][number]).line;
     const bent = stringPoints(up, line, { x: 0.5, y: 0.6 }, box, size);
-    expect(bent).toHaveLength(5);
+    expect(bent).toHaveLength(3);
     expect(bent[0]?.x).toBe(0);
-    expect(bent[4]?.x).toBe(size.width);
-    expect(bent[2]).toEqual({ x: expect.closeTo(box.x + 0.5 * box.w, 1), y: expect.closeTo(box.y + 0.6 * box.h, 1) });
+    expect(bent[2]?.x).toBe(size.width);
+    expect(bent[1]).toEqual({ x: expect.closeTo(box.x + 0.5 * box.w, 1), y: expect.closeTo(box.y + 0.6 * box.h, 1) });
 
     const nut = bareNeck(6, 0, 7);
     const nutSize = neckSize(nut, 1180);
     const nutBox = neckBox(nut, nutSize);
     const straight = stringPoints(nut, line, undefined, nutBox, nutSize);
-    expect(straight[0]?.x).toBe(nutBox.x);
+    expect(straight[0]?.x).toBe(0);
     expect(straight[straight.length - 1]?.x).toBe(nutSize.width);
+
+    // It pivots on the nut.
+    const fromNut = stringPoints(nut, line, { x: 0.5, y: 0.6 }, nutBox, nutSize);
+    expect(fromNut).toHaveLength(4);
+    expect(fromNut[1]?.y).toBe(fromNut[0]?.y);
+    expect(fromNut[1]?.x).toBeGreaterThan(0);
+    expect(fromNut[1]?.x).toBeLessThan(fromNut[2]?.x ?? 0);
   });
 });
 
@@ -121,8 +129,8 @@ describe("labelPx", () => {
   });
 });
 
-/** Width of the amount as set: a generous 0.5 em a character. */
-const amountHalfWidth = (text: string, px: number): number => (0.5 * px * text.length) / 2;
+/** Width of the amount as set, 0.44 em a character (e2e/neck.spec.ts measures the real thing). */
+const amountHalfWidth = (text: string, px: number): number => (0.44 * px * text.length) / 2;
 /** Height of capitals and numerals in the display face, in em. */
 const CAP = 0.8;
 
@@ -131,8 +139,19 @@ describe("amountPlace", () => {
     (["right", "left"] as const).flatMap((h) => [1, 2, 3, 4, 5, 6].map((s) => [o, h, s] as const)),
   );
 
-  it.each(cases)("%s, %s-handed, string %i: a full bend's amount touches no disc", (orientation, handedness, string) => {
-    const neck = bareNeck(6, 5, 12, orientation, handedness);
+  const amounts = [
+    ["1/2", 1],
+    ["FULL", 2],
+    ["1 1/2", 3],
+  ] as const;
+  const windows = [
+    [5, 12],
+    [0, 24],
+  ] as const;
+  const every = cases.flatMap(([o, h, s]) => amounts.flatMap(([text, frets]) => windows.map(([lo, hi]) => [o, h, s, text, frets, lo, hi] as const)));
+
+  it.each(every)("%s, %s-handed, string %i: %s touches no disc (%i frets up, frets %i to %i)", (orientation, handedness, string, text, frets, lo, hi) => {
+    const neck = bareNeck(6, lo, hi, orientation, handedness);
     const box = neckBox(neck, neckSize(neck, orientation === "horizontal" ? 1180 : 900));
     const r = markerRadii(neck, box);
     const spacing = stringSpacing(neck, box);
@@ -143,20 +162,22 @@ describe("amountPlace", () => {
       return horizontal ? { x: box.x + n.x * box.w, y: box.y + across * box.h } : { x: box.x + across * box.w, y: box.y + n.y * box.h };
     };
     const origin = centre(string, 9);
-    const { at, px } = amountPlace(neck, box, centre(string, 11), origin);
-    expect(px).toBeGreaterThanOrEqual(24);
+    const { at, px } = amountPlace(neck, box, centre(string, 9 + frets), origin, text);
+    // Wood type wherever a hand position is shown; the whole neck has less room.
+    if (hi === 12) expect(px).toBeGreaterThanOrEqual(orientation === "horizontal" ? 32 : 40);
 
-    const half = { w: amountHalfWidth("FULL", px), h: (CAP * px) / 2 };
+    const half = { w: amountHalfWidth(text, px), h: (CAP * px) / 2 };
     const clearOf = (c: { x: number; y: number }, radius: number): number => {
       const dx = Math.max(0, Math.abs(c.x - at.x) - half.w);
       const dy = Math.max(0, Math.abs(c.y - at.y) - half.h);
       return Math.hypot(dx, dy) - radius;
     };
     // A context disc on every string and fret, and the bending marker anywhere on its way, one string either way.
-    for (let s = 1; s <= 6; s++) for (let f = 5; f <= 12; f++) expect(clearOf(centre(s, f), r.context), `string ${s} fret ${f}`).toBeGreaterThan(1);
-    for (let k = -1; k <= 1; k += 0.1) {
+    for (let s = 1; s <= 6; s++) for (let f = Math.max(1, lo); f <= hi; f++) expect(clearOf(centre(s, f), r.context), `string ${s} fret ${f}`).toBeGreaterThan(1);
+    // With the whole neck in view a sounding ring is wider than a fret, so only the discs can be kept apart.
+    if (hi === 12) for (let k = -1; k <= 1; k += 0.1) {
       const c = horizontal ? { x: origin.x, y: origin.y + k * spacing } : { x: origin.x + k * spacing, y: origin.y };
-      expect(clearOf(c, r.active + 10), `bend at ${k.toFixed(1)}`).toBeGreaterThan(1);
+      expect(clearOf(c, durationRadius(r.active)), `bend at ${k.toFixed(1)}`).toBeGreaterThan(1);
     }
   });
 });

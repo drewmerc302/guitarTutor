@@ -1,13 +1,58 @@
 import type { NeckVM, Point, Segment } from "@gt/contracts";
-import type { Box, Size } from "../reference/geometry";
+import { fmt, innerBox, toPx, type Box, type Pad, type Size } from "../reference/geometry";
 
 /** Smallest marker sizes, as radii in pixels: 28 px across for the context layer, 36 px for a sounding note. */
 export const MIN_CONTEXT_RADIUS = 14;
 export const MIN_ACTIVE_RADIUS = 18;
+const MAX_CONTEXT_RADIUS = 21;
+const MAX_ACTIVE_RADIUS = 29;
+
+/** Pixels between two strings: wide enough that a bend's amount fits between two rows of discs. */
+const STRING_SPACING = 70;
+/** Narrowest fret space the drawing will go to before it grows. */
+const MIN_FRET_SPACE = 34;
+
+/** Capital height of the display face, in em. */
+const CAP_HEIGHT = 0.8;
+/** Width of one character of the display face at the weights used, in em. */
+const CHAR_WIDTH = 0.44;
 
 export interface MarkerRadii {
   context: number;
   active: number;
+}
+
+/** Where the nut is drawn, in pixels from the nut end: behind it is room for a sounding open string and its ring. */
+const NUT_AT = 98;
+const BRIDGE_END = 28;
+
+/** The open column's share of the board's length. */
+function openShare(neck: NeckVM): number {
+  if (neck.openColumn === null) return 0;
+  return neck.orientation === "horizontal" ? neck.openColumn.w : neck.openColumn.h;
+}
+
+/**
+ * Margins of a drawing `length` pixels long: fret numbers below, open strings
+ * and the neck running on at the ends. With the nut in view the margin takes up
+ * whatever the view-model's open column, which grows with the board, does not
+ * fill (it is negative for a very long one), so the nut never moves.
+ */
+function margins(neck: NeckVM, length: number): Pad {
+  const share = openShare(neck);
+  const nutEnd = neck.nut === null ? 84 : (NUT_AT - share * (length - BRIDGE_END)) / (1 - share);
+  const [first, last] = neck.handedness === "left" ? [BRIDGE_END, nutEnd] : [nutEnd, BRIDGE_END];
+  return neck.orientation === "horizontal"
+    ? { left: first, right: last, top: 20, bottom: 44 }
+    : { left: 12, right: 44, top: first, bottom: last };
+}
+
+/** The narrowest fret space as a fraction of the board's length. */
+function narrowestFret(neck: NeckVM): number {
+  const at = neck.fretWires.map((w) => (neck.orientation === "horizontal" ? w.line.from.x : w.line.from.y)).sort((a, b) => a - b);
+  let narrowest = 1;
+  for (let i = 1; i < at.length; i++) narrowest = Math.min(narrowest, (at[i] as number) - (at[i - 1] as number));
+  return Math.max(narrowest, 1e-3);
 }
 
 /**
@@ -17,48 +62,120 @@ export interface MarkerRadii {
  * minimum to fit.
  */
 export function neckSize(neck: NeckVM, length: number): Size {
-  throw new Error(`not implemented: ${neck.strings} ${length}`);
+  const board = MIN_FRET_SPACE / narrowestFret(neck);
+  const least = Math.ceil(board * (1 - openShare(neck)) + (neck.nut === null ? 84 : NUT_AT) + BRIDGE_END);
+  const long = Math.max(length, least);
+  const pad = margins(neck, long);
+  const across = STRING_SPACING * neck.strings;
+  return neck.orientation === "horizontal"
+    ? { width: long, height: across + pad.top + pad.bottom }
+    : { width: across + pad.left + pad.right, height: long };
 }
 
 /** The board inside the drawing: what is left after the margins for numerals, open strings and the neck running on. */
 export function neckBox(neck: NeckVM, size: Size): Box {
-  throw new Error(`not implemented: ${neck.strings} ${size.width}`);
+  return innerBox(size, margins(neck, neck.orientation === "horizontal" ? size.width : size.height));
+}
+
+/** Centre of an open-string marker, in pixels from the nut end of the drawing. */
+const OPEN_AT = 50;
+
+/**
+ * A point of the unit box in pixels. Along the neck the view-model puts open
+ * strings in a column too narrow for a sounding marker, or, when the nut is out
+ * of view, anywhere up to half a neck outside the drawing: here they always sit
+ * in the margin at the nut end, clear of the nut and of the first fret.
+ */
+export function toDrawing(neck: NeckVM, box: Box, size: Size, p: Point): Point {
+  const at = toPx(p, box);
+  const horizontal = neck.orientation === "horizontal";
+  const mirrored = neck.handedness === "left";
+  const length = horizontal ? size.width : size.height;
+  const along = horizontal ? at.x : at.y;
+  const fromNut = mirrored ? length - along : along;
+  const share = mirrored ? 1 - (horizontal ? p.x : p.y) : horizontal ? p.x : p.y;
+  const placed = share < openShare(neck) ? OPEN_AT : Math.max(OPEN_AT, fromNut);
+  const final = fmt(mirrored ? length - placed : placed);
+  return horizontal ? { x: final, y: at.y } : { x: at.x, y: final };
 }
 
 /** Pixels between two strings. */
 export function stringSpacing(neck: NeckVM, box: Box): number {
-  throw new Error(`not implemented: ${neck.strings} ${box.w}`);
+  return (neck.orientation === "horizontal" ? box.h : box.w) / Math.max(1, neck.strings);
 }
 
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
 export function markerRadii(neck: NeckVM, box: Box): MarkerRadii {
-  throw new Error(`not implemented: ${neck.strings} ${box.w}`);
+  const fret = narrowestFret(neck) * (neck.orientation === "horizontal" ? box.w : box.h);
+  const room = Math.min(stringSpacing(neck, box), fret);
+  return {
+    context: fmt(clamp(0.3 * room, MIN_CONTEXT_RADIUS, MAX_CONTEXT_RADIUS)),
+    active: fmt(clamp(0.415 * room, MIN_ACTIVE_RADIUS, MAX_ACTIVE_RADIUS)),
+  };
 }
 
 /** Line weight of a string: 1.2 px for the first to 2.9 px for the last. */
 export function stringWeight(string: number, strings: number): number {
-  throw new Error(`not implemented: ${string} ${strings}`);
+  return 1.2 + (1.7 * (string - 1)) / Math.max(1, strings - 1);
 }
 
 /**
- * A string in pixels, through the deflection point when it is bent, and run on
- * to the edge of the drawing wherever the neck goes on (everywhere but at the
- * nut or capo).
+ * A string in pixels, through the deflection point when it is bent. It runs from
+ * edge to edge of the drawing: past the last fret shown the neck goes on, and
+ * past the nut there is the open column.
  */
 export function stringPoints(neck: NeckVM, line: Segment, deflection: Point | undefined, box: Box, size: Size): Point[] {
-  throw new Error(`not implemented: ${neck.strings} ${line.from.x} ${deflection?.x} ${box.w} ${size.width}`);
+  const horizontal = neck.orientation === "horizontal";
+  // A point of the string's line at the start or the end of the drawing.
+  const edge = (p: Point): Point => {
+    const c = toPx(p, box);
+    if (horizontal) return { x: p.x < 0.5 ? 0 : size.width, y: c.y };
+    return { x: c.x, y: p.y < 0.5 ? 0 : size.height };
+  };
+  if (deflection === undefined) return [edge(line.from), edge(line.to)];
+  // A bent string pivots on the nut: what is behind it does not move.
+  const nut = neck.nut === null ? [] : [toPx(neck.nut.line.from, box)].map((n) => (horizontal ? { x: n.x, y: edge(line.from).y } : { x: edge(line.from).x, y: n.y }));
+  return [edge(line.from), ...nut, toDrawing(neck, box, size, deflection), edge(line.to)];
 }
 
 /** Size of a label of `chars` characters in wood type on a disc of `radius`. */
 export function labelPx(radius: number, chars: number): number {
-  throw new Error(`not implemented: ${radius} ${chars}`);
+  const plain = Math.max(radius * 1.24, radius >= MIN_ACTIVE_RADIUS ? 24 : 0);
+  const fits = (1.8 * radius) / (CHAR_WIDTH * Math.max(1, chars));
+  return fmt(Math.min(plain, fits));
 }
 
+/** Radius of the duration ring round a sounding marker of radius `r`: it clears the second print. */
+export const durationRadius = (r: number): number => r + 12;
+
+/** Largest and smallest size of a bend's amount, and the paper kept clear round it, in pixels. */
+const AMOUNT_PX = { most: 44, least: 26 };
+const AMOUNT_CLEAR = 7;
+
 /**
- * Where a bend's amount is set: in the gap between two rows of discs beside
- * the ghost target, which nothing else uses, so it never covers a label and it
- * does not move with the bend. On a vertical neck the gap is the one past the
- * target, away from the fretted note.
+ * Where a bend's amount (`text`) is set, and how large: on the string beside
+ * the ghost target, between it and the next marker, where nothing else is ever
+ * drawn, so it covers no label and does not move with the bend. On a
+ * horizontal neck that is the side the bend comes from; on a vertical one,
+ * where the letters are wider than they are high, the far side. Where the
+ * frets are too narrow for that it goes in the gap between two rows of discs.
  */
-export function amountPlace(neck: NeckVM, box: Box, ghost: Point, origin: Point): { at: Point; px: number } {
-  throw new Error(`not implemented: ${neck.strings} ${box.w} ${ghost.x} ${origin.x}`);
+export function amountPlace(neck: NeckVM, box: Box, ghost: Point, origin: Point, text: string): { at: Point; px: number } {
+  const horizontal = neck.orientation === "horizontal";
+  const { context, active } = markerRadii(neck, box);
+  const fret = narrowestFret(neck) * (horizontal ? box.w : box.h);
+  const width = CHAR_WIDTH * text.length;
+  if (!horizontal) {
+    const room = fret - 2 * context - 2 * AMOUNT_CLEAR;
+    const away = ghost.y >= origin.y ? 1 : -1;
+    return { at: { x: ghost.x, y: fmt(ghost.y + (away * fret) / 2) }, px: Math.floor(Math.min(AMOUNT_PX.most, room / CAP_HEIGHT)) };
+  }
+  const toOrigin = ghost.x >= origin.x ? -1 : 1;
+  const nextDoor = Math.abs(ghost.x - origin.x) < 1.5 * fret;
+  const room = fret - context - (nextDoor ? durationRadius(active) : context) - 2 * AMOUNT_CLEAR;
+  const px = Math.floor(Math.min(AMOUNT_PX.most, room / width));
+  if (px >= AMOUNT_PX.least) return { at: { x: fmt(ghost.x + toOrigin * (context + AMOUNT_CLEAR + (width * px) / 2)), y: ghost.y }, px };
+  const spacing = stringSpacing(neck, box);
+  return { at: { x: ghost.x, y: fmt(ghost.y - spacing / 2) }, px: Math.floor((spacing - 2 * context - 8) / CAP_HEIGHT) };
 }

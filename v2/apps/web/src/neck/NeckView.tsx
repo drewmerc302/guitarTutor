@@ -1,7 +1,11 @@
-import type { BendGaugeVM, FretEventId, MarkerVM, NeckVM, StringVM } from "@gt/contracts";
-import type { ReactNode } from "react";
-import type { Size } from "../reference/geometry";
-import type { NeckMode } from "./look";
+import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, Point, StringVM } from "@gt/contracts";
+import { memo, useId, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { color, contrastRatio, font, rule, type Hex, type InkPattern } from "../design";
+import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
+import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
+import { linkCue, pulseScale } from "./cues";
+import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
+import { markerLook, type MarkerLook, type NeckMode } from "./look";
 
 /**
  * The neck of direction B, Overprint. Draws the view-models it is given and
@@ -30,6 +34,493 @@ export interface NeckViewProps {
   reducedMotion?: boolean | undefined;
 }
 
-export function NeckView(props: NeckViewProps): ReactNode {
-  throw new Error(`not implemented: ${props.title}`);
+const REDUCED = "(prefers-reduced-motion: reduce)";
+const subscribeReduced = (onChange: () => void): (() => void) => {
+  const query = window.matchMedia(REDUCED);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+
+/** Moves text down so that its capitals, 0.8 em high, are centred on its position. */
+const CENTRED = "0.4em";
+
+interface TypeProps {
+  part?: string;
+  px: number;
+  fill: Hex;
+  weight?: number;
+  x?: number;
+  y?: number;
+  /** Clears this many pixels of paper around the letters. */
+  clear?: number;
+  children: string;
+}
+
+/** Text in the display face, centred on a point. */
+function WoodType({ part, px, fill, weight = 800, x, y, clear, children }: TypeProps): ReactNode {
+  return (
+    <text
+      data-part={part}
+      x={x}
+      y={y}
+      dy={CENTRED}
+      textAnchor="middle"
+      fontFamily={font.display}
+      fontSize={px}
+      fontWeight={weight}
+      fill={fill}
+      {...(clear === undefined ? {} : { stroke: color.paper, strokeWidth: 2 * clear, strokeLinejoin: "round", paintOrder: "stroke" })}
+    >
+      {children}
+    </text>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Markers
+// ---------------------------------------------------------------------------
+
+/** The outline of a marker: a disc, or a diamond for a natural harmonic. */
+function Body({ shape, r, ...rest }: { shape: MarkerShape; r: number; fill: string; [attr: string]: unknown }): ReactNode {
+  if (shape !== "diamond") return <circle r={fmt(r)} {...rest} />;
+  const d = fmt(r * 1.22);
+  return <polygon points={`0,${-d} ${d},0 0,${d} ${-d},0`} strokeLinejoin="miter" {...rest} />;
+}
+
+/** Dash pattern of an outline. */
+const dashOf = (dash: MarkerLook["dash"]): Record<string, string> =>
+  dash === "dashed" ? { strokeDasharray: "7 4" } : dash === "dotted" ? { strokeDasharray: "0.1 5", strokeLinecap: "round" } : {};
+
+const patternId = (prefix: string, pattern: InkPattern): string => `${prefix}-${pattern}`;
+
+/** The patterns an ink can be printed in besides solid. */
+const Patterns = memo(function Patterns({ prefix }: { prefix: string }) {
+  const tile = (pattern: InkPattern, size: number, body: ReactNode): ReactNode => (
+    <pattern id={patternId(prefix, pattern)} width={size} height={size} patternUnits="userSpaceOnUse">
+      {body}
+    </pattern>
+  );
+  return (
+    <defs>
+      {tile("halftone", 5, <circle cx={2.5} cy={2.5} r={1.3} fill={color.ink} />)}
+      {tile("stripes", 5, <rect width={5} height={2} fill={color.ink} />)}
+      {tile("grid", 6, <path d="M0,0.75 H6 M0.75,0 V6" stroke={color.ink} strokeWidth={1.5} fill="none" />)}
+      {tile("half", 100, <rect y={0} width={100} height={50} fill={color.ink} />)}
+    </defs>
+  );
+});
+
+type Technique = "vibrato" | "hammer" | "pull";
+
+/**
+ * Primitive props only, so `memo` skips a marker whose view-model did not
+ * change even though the view-model objects are new every frame: while a note
+ * sounds only its own glyph is drawn again, not the context layer.
+ */
+interface GlyphProps {
+  markerKey: string;
+  kind: MarkerKind;
+  tier: MarkerTier | undefined;
+  shape: MarkerShape;
+  role: MarkerRole;
+  colorKey: MarkerColorKey;
+  mode: NeckMode;
+  label: string | null;
+  trill: boolean;
+  technique: Technique | null;
+  a11yLabel: string;
+  string: number;
+  fret: number;
+  x: number;
+  y: number;
+  contextRadius: number;
+  activeRadius: number;
+  /** The note-on pulse, 1 when over. */
+  scale: number;
+  patterns: string;
+}
+
+/** How far the second print slips, to the right and down, in marker radii. */
+const SLIP = 0.22;
+/** Radius of a small disc (dimmed, bend origin) when the context disc has radius `r`. */
+const smallRadius = (r: number): number => Math.max(14, r - 3);
+
+const Glyph = memo(function Glyph(p: GlyphProps) {
+  const look = markerLook(p, p.mode);
+  const active = look.size === "active";
+  const r = active ? p.activeRadius : look.size === "dot" ? 5 : look.size === "small" ? smallRadius(p.contextRadius) : p.contextRadius;
+  // A spot ink is printed out of register with its own outline. Ink and paper stay in register over a second print that slips.
+  const slip = `translate(${fmt(r * SLIP)} ${fmt(r * SLIP)})`;
+  const slips = look.plate !== null && look.plate === look.ground;
+  const edge = { stroke: look.edge, strokeWidth: look.edgeWidth, ...dashOf(look.dash) };
+  const chars = p.label === null ? 1 : [...p.label].length;
+  const plainPx = labelPx(r, chars);
+  // Ink on magenta or green is 4.4:1, which needs 24 px.
+  const px = contrastRatio(look.label, look.ground) < 4.5 ? Math.max(24, plainPx) : plainPx;
+  // Notes are round; everything square beside one says something about it.
+  const reach = look.landing || active ? p.activeRadius + 8 : r + 8;
+  const corner = fmt(reach * Math.SQRT1_2);
+  // The finger sits just under the string, clear of a ring on the next one; where the frets are too narrow for that, on the diagonal.
+  const fingerAngle = p.activeRadius >= 26 ? Math.PI / 9 : Math.PI / 4;
+
+  return (
+    <g
+      role="img"
+      aria-label={p.a11yLabel}
+      data-marker=""
+      data-key={p.markerKey}
+      data-kind={p.kind}
+      data-tier={p.tier}
+      data-color-key={p.colorKey}
+      data-string={p.string}
+      data-fret={p.fret}
+      data-cx={p.x}
+      data-cy={p.y}
+      transform={`translate(${p.x} ${p.y})`}
+    >
+      {look.landing ? <circle r={fmt(p.activeRadius)} fill={color.paper} stroke={color.ink} strokeWidth={rule.plain} /> : null}
+      <g data-part={active ? "pulse" : undefined} transform={p.scale === 1 ? undefined : `scale(${fmt(p.scale)})`}>
+        {p.shape === "cross" ? <Cross r={r} /> : null}
+        {look.plate === null ? null : slips ? (
+          <Body shape={p.shape} r={r} fill={color.paper} />
+        ) : (
+          <g transform={slip}>
+            <Body data-part="plate" shape={p.shape} r={r} fill={look.plate} />
+          </g>
+        )}
+        <g transform={slips ? slip : undefined}>
+          <Body data-part="disc" shape={p.shape} r={r} fill={look.ground} {...(slips ? {} : edge)} />
+          {look.pattern === "solid" ? null : (
+            <>
+              <circle r={fmt(r - look.edgeWidth / 2)} fill={`url(#${patternId(p.patterns, look.pattern)})`} />
+              <circle r={fmt(r * 0.68)} fill={look.ground} />
+            </>
+          )}
+        </g>
+        {slips ? <Body data-part="outline" shape={p.shape} r={r} fill="none" {...edge} /> : null}
+        {look.double ? <circle r={fmt(r - look.edgeWidth - 2)} fill="none" stroke={look.edge} strokeWidth={1.5} /> : null}
+        {p.label === null ? null : (
+          <WoodType part="label" px={px} fill={look.label}>
+            {p.label}
+          </WoodType>
+        )}
+      </g>
+      {p.shape === "bracket" ? <Brackets x={fmt(durationRadius(r) + 6)} h={fmt(r * 0.8)} /> : null}
+      {look.numeral === null ? null : (
+        <g data-part="finger" transform={`translate(${fmt(-reach * Math.cos(fingerAngle))} ${fmt(reach * Math.sin(fingerAngle))})`}>
+          <Tab text={look.numeral} />
+        </g>
+      )}
+      {p.trill ? (
+        <g data-part="trill" transform={`translate(${corner} ${-corner})`}>
+          <Tab text="tr" />
+        </g>
+      ) : null}
+      {p.technique === null ? null : (
+        <g data-part="technique" data-technique={p.technique} transform={`translate(${-corner} ${-corner})`}>
+          <Tab text={p.technique === "vibrato" ? null : p.technique === "hammer" ? "H" : "P"} />
+        </g>
+      )}
+    </g>
+  );
+});
+
+/** What is left of a note: an arc that empties clockwise from the top over a hairline track. */
+function Duration({ at, r, left }: { at: Point; r: number; left: number }): ReactNode {
+  return (
+    <g transform={`translate(${at.x} ${at.y})`}>
+      <circle r={fmt(r)} fill="none" stroke={color.faded} strokeWidth={1} />
+      {left <= 0 ? null : (
+        <circle
+          data-part="duration"
+          r={fmt(r)}
+          fill="none"
+          stroke={color.ink}
+          strokeWidth={4}
+          pathLength={1}
+          strokeDasharray={`${fmt(left)} 2`}
+          transform="rotate(-90)"
+        />
+      )}
+    </g>
+  );
+}
+
+/** A dead note: the arms of an X sticking out from behind the disc. */
+function Cross({ r }: { r: number }): ReactNode {
+  const d = fmt(r * 1.12);
+  return <path data-part="cross" d={`M${-d},${-d} L${d},${d} M${-d},${d} L${d},${-d}`} stroke={color.ink} strokeWidth={8} fill="none" />;
+}
+
+/** A ghost note: square brackets round the marker. */
+function Brackets({ x, h }: { x: number; h: number }): ReactNode {
+  return (
+    <path
+      data-part="brackets"
+      d={`M${-x + 7},${-h} H${-x} V${h} H${-x + 7} M${x - 7},${-h} H${x} V${h} H${x - 7}`}
+      stroke={color.ink}
+      strokeWidth={rule.plain}
+      fill="none"
+    />
+  );
+}
+
+/** A small ink block with reversed text, or with a wave for vibrato (`null`). */
+function Tab({ text }: { text: string | null }): ReactNode {
+  const w = text !== null && text.length === 1 ? 18 : 26;
+  return (
+    <>
+      <rect x={-w / 2} y={-11} width={w} height={22} fill={color.ink} stroke={color.paper} strokeWidth={2} />
+      {text === null ? (
+        <path d="M-9,0 q3,-9 6,0 t6,0 t6,0" stroke={color.paper} strokeWidth={2.5} fill="none" />
+      ) : (
+        <WoodType px={18} fill={color.paper}>
+          {text}
+        </WoodType>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Board
+// ---------------------------------------------------------------------------
+
+interface BoardProps {
+  neck: NeckVM;
+  box: Box;
+  size: Size;
+}
+
+/** The open strings' part of the drawing: everything behind the nut or capo. */
+function openColumn(neck: NeckVM, box: Box, size: Size): { x: number; y: number; width: number; height: number } {
+  const nut = toPx(neck.nut?.line.from ?? { x: 0, y: 0 }, box);
+  const mirrored = neck.handedness === "left";
+  if (neck.orientation === "horizontal") return { x: mirrored ? nut.x : 0, y: box.y, width: mirrored ? size.width - nut.x : nut.x, height: box.h };
+  return { x: box.x, y: mirrored ? nut.y : 0, width: box.w, height: mirrored ? size.height - nut.y : nut.y };
+}
+
+/** Open column, inlays, frets and the nut or capo: static while the neck and size are. */
+const Board = memo(function Board({ neck, box, size }: BoardProps) {
+  const horizontal = neck.orientation === "horizontal";
+  const wire = (line: NeckVM["fretWires"][number]["line"]): { x1: number; y1: number; x2: number; y2: number } => {
+    const [a, b] = [toPx(line.from, box), toPx(line.to, box)];
+    return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+  };
+  return (
+    <>
+      {neck.nut === null ? null : <rect data-part="open-column" {...openColumn(neck, box, size)} fill={color.quiet} />}
+      {neck.inlays.flatMap((inlay) =>
+        inlay.at.map((at, i) => {
+          const c = toPx(at, box);
+          return <circle key={`${inlay.fret}:${i}`} data-part="inlay" cx={c.x} cy={c.y} r={9} fill={color.quiet} />;
+        }),
+      )}
+      {neck.fretWires.map((w) => (
+        <line key={w.fret} data-fret-wire={w.fret} {...wire(w.line)} stroke={color.ink} strokeWidth={rule.plain} />
+      ))}
+      {neck.nut === null ? null : <Nut kind={neck.nut.kind} at={wire(neck.nut.line)} horizontal={horizontal} />}
+    </>
+  );
+});
+
+/** The nut is a solid block; a capo is a clamp: wider, longer than the board is deep, with a line of paper down it. */
+function Nut({ kind, at, horizontal }: { kind: "nut" | "capo"; at: { x1: number; y1: number; x2: number; y2: number }; horizontal: boolean }): ReactNode {
+  if (kind === "nut") return <line data-part="nut" {...at} stroke={color.ink} strokeWidth={rule.block} />;
+  const over = 8;
+  const long = horizontal ? { ...at, y1: at.y1 - over, y2: at.y2 + over } : { ...at, x1: at.x1 - over, x2: at.x2 + over };
+  return (
+    <g data-part="capo">
+      <line {...long} stroke={color.ink} strokeWidth={18} />
+      <line {...at} stroke={color.paper} strokeWidth={rule.fine} />
+    </g>
+  );
+}
+
+/** Fret numbers; the frets with an inlay are set heavier, as the dots are what a player counts by. */
+const FretNumbers = memo(function FretNumbers({ neck, box }: Omit<BoardProps, "size">) {
+  const marked = new Set(neck.inlays.map((i) => i.fret));
+  return (
+    <>
+      {neck.fretNumbers.map((n) => {
+        const p = toPx(n.at, box);
+        const heavy = marked.has(n.fret);
+        const at = neck.orientation === "horizontal" ? { x: p.x, y: fmt(p.y + 26) } : { x: fmt(p.x + 24), y: p.y };
+        return (
+          <WoodType key={n.fret} part="fret-number" px={24} fill={heavy ? color.ink : color.faded} weight={heavy ? 900 : 700} {...at}>
+            {n.label}
+          </WoodType>
+        );
+      })}
+    </>
+  );
+});
+
+const StringLine = memo(function StringLine({ string, points, weight }: { string: number; points: string; weight: number }) {
+  return <polyline data-string-line={string} points={points} fill="none" stroke={color.ink} strokeWidth={fmt(weight)} strokeLinejoin="round" />;
+});
+
+// ---------------------------------------------------------------------------
+// Cues
+// ---------------------------------------------------------------------------
+
+/** From the previous note to this one; decorative, the marker's own name says what it is. */
+function Link({ from, to, via, radii, spacing }: { from: Point; to: Point; via: LinkVia; radii: MarkerRadii; spacing: number }): ReactNode {
+  const cue = linkCue(from, to, via, radii, spacing);
+  return (
+    <g data-via={via} aria-hidden="true" pointerEvents="none">
+      <path d={cue.path} fill="none" stroke={color.paper} strokeWidth={10} />
+      <path d={cue.path} fill="none" stroke={color.ink} strokeWidth={rule.heavy} {...(via === "pull" ? { strokeDasharray: "9 5" } : {})} />
+      {cue.head === null ? null : <polygon points={cue.head} fill={color.ink} stroke={color.ink} strokeWidth={9} strokeLinejoin="miter" />}
+      {cue.label === null ? null : (
+        <WoodType px={28} fill={color.ink} weight={900} clear={5} x={cue.labelAt.x} y={cue.labelAt.y}>
+          {cue.label}
+        </WoodType>
+      )}
+    </g>
+  );
+}
+
+/**
+ * The heavy arrow from the fretted position to the bent marker. It is drawn
+ * over the ring and under the disc, so it is seen from the edge of the origin
+ * (`from.r`) to the edge of the marker (`to.r`).
+ */
+function BendStem({ from, to }: { from: Point & { r: number }; to: Point & { r: number } }): ReactNode {
+  const len = Math.hypot(to.x - from.x, to.y - from.y);
+  if (len < 1) return null;
+  const u = { x: (to.x - from.x) / len, y: (to.y - from.y) / len };
+  const on = (d: number, side = 0): string => `${fmt(from.x + u.x * d - u.y * side)},${fmt(from.y + u.y * d + u.x * side)}`;
+  const start = Math.min(from.r, len);
+  const tip = len - to.r;
+  const head = 13;
+  return (
+    <g data-part="bend-stem" aria-hidden="true">
+      <path d={`M${on(start)} L${on(Math.max(start, tip - head + 1))}`} stroke={color.ink} strokeWidth={rule.block} />
+      {tip - start < head ? null : <polygon points={`${on(tip)} ${on(tip - head, 13)} ${on(tip - head, -13)}`} fill={color.ink} />}
+    </g>
+  );
+}
+
+const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pull: "pull", slide: null };
+/** The layers, back to front, by marker kind; what is drawn between them is decoration. */
+const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
+const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
+
+export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, bends, vibrato, reducedMotion }: NeckViewProps): ReactNode {
+  const prefersReduced = useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => false);
+  const still = reducedMotion ?? prefersReduced;
+  const patterns = useId();
+  const size = useMemo(() => ({ width, height }), [width, height]);
+  const box = useMemo(() => neckBox(neck, size), [neck, size]);
+  const radii = useMemo(() => markerRadii(neck, box), [neck, box]);
+  const spacing = stringSpacing(neck, box);
+  const ordered = useMemo(() => inZOrder(markers), [markers]);
+  const px = (p: Point): Point => toDrawing(neck, box, size, p);
+
+  const active = ordered.filter((m) => m.kind === "active");
+  // First wall-clock time each sounding note was seen: the pulse and the link cue both run from it.
+  const firstSeen = useRef(new Map<string, number>());
+  trackFirstSeen(firstSeen.current, active.map((m) => m.key), nowMs);
+
+  /** Where a marker is drawn: with reduced motion it does not travel. */
+  const place = (m: MarkerVM): Point => px(still ? m.rest : m.at);
+  const glyph = (m: MarkerVM): ReactNode => {
+    const at = place(m);
+    const sounding = m.kind === "active";
+    const technique = !still || !sounding ? null : m.eventId !== undefined && vibrato?.includes(m.eventId) === true ? "vibrato" : m.link === undefined ? null : LINK_TECHNIQUE[m.link.via];
+    return (
+      <Glyph
+        key={m.key}
+        markerKey={m.key}
+        kind={m.kind}
+        tier={m.tier}
+        shape={m.shape}
+        role={m.role}
+        colorKey={m.colorKey}
+        mode={mode}
+        label={m.label}
+        trill={m.badge === "tr"}
+        technique={technique}
+        a11yLabel={m.a11yLabel}
+        string={m.string}
+        fret={m.fret}
+        x={at.x}
+        y={at.y}
+        contextRadius={radii.context}
+        activeRadius={radii.active}
+        scale={sounding && !still ? pulseScale(firstSeen.current.get(m.key), nowMs) : 1}
+        patterns={patterns}
+      />
+    );
+  };
+
+  const origins = ordered.filter((m) => m.kind === "bend-origin");
+  const ghosts = ordered.filter((m) => m.kind === "bend-ghost");
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      role="group"
+      aria-label={title}
+      data-neck="overprint"
+      data-mode={mode}
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ display: "block", background: color.paper }}
+    >
+      <Patterns prefix={patterns} />
+      <Board neck={neck} box={box} size={size} />
+      {strings.map((s) => (
+        <StringLine
+          key={s.string}
+          string={s.string}
+          weight={stringWeight(s.string, neck.strings)}
+          points={pointsAttr(stringPoints(neck, s.line, still ? undefined : s.deflection, box, size))}
+        />
+      ))}
+      <FretNumbers neck={neck} box={box} />
+      {ordered.filter((m) => LENS.has(m.kind)).map(glyph)}
+      {active.map((m) => {
+        const at = place(m);
+        // Clears the paper round a sounding note, so strings and frets stop short of its ring.
+        return <circle key={m.key} cx={at.x} cy={at.y} r={fmt(durationRadius(radii.active) + 4)} fill={color.paper} />;
+      })}
+      {ghosts.map((g) => {
+        const gauge = bends?.find((b) => b.eventId === g.eventId);
+        const origin = origins.find((o) => o.eventId === g.eventId);
+        if (gauge === undefined || origin === undefined) return null;
+        const text = gauge.label.toUpperCase();
+        const amount = amountPlace(neck, box, px(g.at), px(origin.at), text);
+        return (
+          <WoodType key={g.key} part="bend-amount" px={amount.px} fill={color.ink} weight={900} clear={5} x={amount.at.x} y={amount.at.y}>
+            {text}
+          </WoodType>
+        );
+      })}
+      {ordered.filter((m) => BEND.has(m.kind)).map(glyph)}
+      {active.map((m) => (m.progress === undefined ? null : <Duration key={m.key} at={place(m)} r={durationRadius(radii.active)} left={1 - m.progress} />))}
+      {origins.map((o) => {
+        const bent = active.find((m) => m.eventId === o.eventId);
+        if (bent === undefined) return null;
+        return <BendStem key={o.key} from={{ ...px(o.at), r: smallRadius(radii.context) }} to={{ ...place(bent), r: radii.active }} />;
+      })}
+      {active.map(glyph)}
+      {still
+        ? null
+        : active.map((m) =>
+            m.link !== undefined && linkArcVisible(firstSeen.current.get(m.key), nowMs) ? (
+              <Link
+                key={m.key}
+                from={px(m.link.from)}
+                to={place(m)}
+                via={m.link.via}
+                radii={{ context: radii.context, active: durationRadius(radii.active) }}
+                spacing={spacing}
+              />
+            ) : null,
+          )}
+    </svg>
+  );
 }

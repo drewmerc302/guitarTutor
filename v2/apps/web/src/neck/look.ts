@@ -1,5 +1,5 @@
 import type { MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier } from "@gt/contracts";
-import type { Hex, InkPattern } from "../design";
+import { color, markerInk, rule, type Hex, type InkPattern } from "../design";
 
 /** Explore prints the lens in colour; Play prints it in ink only, so colour means "sounding now". */
 export type NeckMode = "explore" | "play";
@@ -32,6 +32,60 @@ export interface LookInput {
   colorKey: MarkerColorKey;
 }
 
+/** Ink on paper, the plain context disc; the others are written as differences from it. */
+const PLAIN: MarkerLook = {
+  ground: color.paper,
+  pattern: "solid",
+  edge: color.ink,
+  edgeWidth: rule.plain,
+  dash: "none",
+  double: false,
+  landing: false,
+  plate: null,
+  size: "context",
+  label: color.ink,
+  numeral: null,
+};
+
+/** The root is printed solid with its label reversed out. */
+const reversed = (role: MarkerRole): Partial<MarkerLook> => (role === "root" ? { ground: color.ink, label: color.paper } : {});
+
+/** The look the colour key asks for, in colour. */
+function inColour(key: MarkerColorKey): MarkerLook {
+  const ink = markerInk(key);
+  return {
+    ...PLAIN,
+    ground: color[ink.fill],
+    pattern: ink.pattern,
+    edgeWidth: ink.outline === "heavy" ? rule.heavy : rule.plain,
+    dash: ink.outline === "dashed" ? "dashed" : "none",
+    double: ink.outline === "double",
+    label: color[ink.label],
+    numeral: ink.numeral,
+  };
+}
+
 export function markerLook(marker: LookInput, mode: NeckMode): MarkerLook {
-  throw new Error(`not implemented: ${marker.kind} ${mode}`);
+  const { kind, tier, shape, role, colorKey } = marker;
+  switch (kind) {
+    case "active": {
+      const look = inColour(colorKey);
+      // A root sounding by role is ink over yellow; an open or outside note, which has no ink of its own, is paper over ink.
+      const plate = look.ground === color.ink ? color.yellow : look.ground === color.paper ? color.ink : look.ground;
+      return { ...look, edgeWidth: rule.heavy, plate, size: "active" };
+    }
+    case "context":
+      if (tier === "dimmed") {
+        return { ...PLAIN, edge: color.faded, label: color.faded, dash: "dotted", double: role === "root", size: "small", edgeWidth: rule.fine };
+      }
+      return mode === "explore" ? inColour(colorKey) : { ...PLAIN, ...reversed(role) };
+    case "visiting":
+      return { ...PLAIN, dash: "dashed" };
+    case "upcoming":
+      return shape === "dot" ? { ...PLAIN, ground: color.ink, label: color.paper, size: "dot" } : { ...PLAIN, ...reversed(role), landing: true, numeral: markerInk(colorKey).numeral };
+    case "bend-origin":
+      return { ...PLAIN, edgeWidth: rule.heavy, size: "small" };
+    case "bend-ghost":
+      return { ...PLAIN, edgeWidth: rule.heavy, dash: "dotted" };
+  }
 }
