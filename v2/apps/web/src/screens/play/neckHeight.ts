@@ -10,10 +10,10 @@ const MARGINS = 65;
 export const leastHeight = (strings: number): number => LEAST_SPACING * (strings - 1) + MARGINS;
 
 /**
- * A neck for the same board in every window of frets: with the nut in view (the
- * widest margin at its end, no open column) so that the answer does not change
- * when the camera goes to a window without it. It is a little lower than the
- * shape needs where the nut is out of view, never higher.
+ * A neck for the same drawing in every window of frets: the shape is measured on
+ * the whole length of the drawing, which does not change with the nut, and the
+ * nut in view with no open column fixes the least length a drawing grows to, so
+ * that nothing changes when the camera goes to a window without it.
  */
 function reference(neck: NeckVM): NeckVM {
   return { ...neck, nut: neck.nut ?? { kind: "nut", line: { from: { x: 0, y: 0 }, to: { x: 0, y: 1 } } }, openColumn: { x: 0, y: 0, w: 0, h: 0 } };

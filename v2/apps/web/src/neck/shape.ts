@@ -7,18 +7,19 @@ export const NECK_SHAPE = { screen: 4, stage: 3 } as const;
 /**
  * The largest size of a drawing across the neck (its height when it lies down,
  * its width when it is upright) that keeps the board `ratio` times as long as
- * it is across, for a drawing `length` pixels along the neck. The ratio is about
- * the board: first wire to last along, the outer edges of the strings across.
- * The fret numbers and the padding round the board are added to what it gives,
- * by the measures of the layout, so that the drawing is a little larger than
- * the board over the ratio. The drawing grows past `length` where the frets
- * would be too narrow, as it does in `neckSize`, and so does the answer.
+ * it is across, for a drawing `length` pixels along the neck. Along, the board
+ * is the whole length of the drawing, open strings and nut included (04
+ * section 3: "first to last wire drawn or the edge of the drawing"), so that
+ * the answer is the same with the nut in view or not; across, it is the outer
+ * edges of the strings. The fret numbers and the padding over the strings are
+ * added to what it gives. The drawing grows past `length` where the frets would
+ * be too narrow, as it does in `neckSize`, and so does the answer.
  */
 export function largestAcross(neck: NeckVM, length: number, ratio: number): number {
   const size = neckSize(neck, length);
   const box = neckBox(neck, size);
   const horizontal = neck.orientation === "horizontal";
-  const board = horizontal ? box.w : box.h;
+  const along = horizontal ? size.width : size.height;
   const padding = horizontal ? size.height - box.h : size.width - box.w;
-  return Math.floor(board / ratio) + padding;
+  return Math.floor(along / ratio) + padding;
 }
