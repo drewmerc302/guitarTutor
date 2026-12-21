@@ -14,6 +14,8 @@ export interface MarkerLook {
   dash: "none" | "dashed" | "dotted";
   /** A second ring round the outline, outside the disc so that it never touches the label. */
   double: boolean;
+  /** The colour of that ring; the edge's own where it is left out. In ink wherever the ring is a cue that must not depend on colour. */
+  ring?: Hex;
   /** An empty ring of the sounding size around the disc: where the next note lands. */
   landing: boolean;
   /** The second print, out of register behind the disc; null for everything that is not sounding. */
@@ -90,6 +92,8 @@ export function overlayLook(membership: OverlayMembership, role: MarkerRole): Ma
     edge: root ? ink : color.ink,
     edgeWidth: membership === "both" ? rule.heavy : rule.plain,
     double: membership !== "a",
+    // The ring of the second pattern is ink on every note of it: the root, whose edge is the lens ink, is told apart by more than that edge.
+    ring: color.ink,
   };
 }
 
