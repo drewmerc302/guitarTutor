@@ -1,2 +1,3 @@
+export type { SoundState } from "./Notice";
 export { PlayScreen } from "./PlayScreen";
-export type { PlayScreenProps, SoundState } from "./PlayScreen";
+export type { PlayScreenProps } from "./PlayScreen";

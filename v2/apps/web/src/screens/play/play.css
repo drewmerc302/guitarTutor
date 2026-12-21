@@ -1,0 +1,359 @@
+/* The Play screen, in the tokens of design/overprint.css. Everything sits inside `.op .play`. */
+
+.op .play {
+  display: flex;
+  flex-direction: column;
+  gap: var(--op-space);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* ---- Notes: what was refused, what is wrong with sound ---- */
+
+.op .play-note {
+  padding: calc(1 * var(--op-space)) calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  font-weight: 600;
+}
+
+.op .play-note p {
+  margin: 0;
+}
+
+/* ---- Nothing open ---- */
+
+.op .play-idle {
+  gap: calc(6 * var(--op-space));
+}
+
+.op .play-idle-line {
+  margin: 0;
+  max-width: 36rem;
+  font-size: var(--op-type-24);
+  font-weight: 600;
+}
+
+.op .play-idle p {
+  margin: 0;
+}
+
+/* ---- Header ---- */
+
+.op .play-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(1 * var(--op-space)) calc(5 * var(--op-space));
+  padding-bottom: calc(1 * var(--op-space));
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .play-head-title {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 calc(3 * var(--op-space));
+  min-width: 0;
+}
+
+.op .play-head-title h1 {
+  overflow-wrap: anywhere;
+}
+
+.op .play-head-title p {
+  margin: 0;
+  font-size: var(--op-type-15);
+  color: var(--op-faded);
+}
+
+.op .play-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(1 * var(--op-space)) calc(6 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .play-fact-label {
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .play-fact-value {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.op .play-fact-chord {
+  font-size: var(--op-type-36);
+}
+
+.op .play-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+}
+
+/* ---- Ribbon ---- */
+
+.op .play-ribbon {
+  min-width: 0;
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+}
+
+/* ---- The pattern on the neck ---- */
+
+.op .play-lens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(1 * var(--op-space)) calc(6 * var(--op-space));
+  min-height: var(--op-target);
+}
+
+.op .play-lens-title {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
+  min-width: 0;
+}
+
+.op .play-lens-title p {
+  margin: 0;
+  font: 800 var(--op-type-24) / 1.05 var(--op-font-display);
+}
+
+.op .play-lens-aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(1 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .play-lens .op-legend,
+.op .play-lens .op-legend ul {
+  gap: calc(1 * var(--op-space)) calc(3 * var(--op-space));
+}
+
+.op .play-colour-note {
+  margin: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .play-gauges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.op .play-gauge {
+  display: block;
+}
+
+/* ---- Neck ---- */
+
+/* At least 45% of the window's height (04 section 1); what the other regions leave over is the neck's too. */
+.op .play-neck {
+  position: relative;
+  flex: 1 1 0;
+  min-height: max(45vh, 20rem);
+  min-width: 0;
+}
+
+.op .play-neck-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* ---- Form ---- */
+
+.op .play-form {
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  gap: var(--op-rule-fine);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Too narrow for the whole form in a row: four bars across, as many rows as it takes. */
+@media (max-width: 720px) {
+  .op .play-form {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.op .play-form li {
+  display: flex;
+  min-width: 0;
+}
+
+.op .play-form-cell {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(2 * var(--op-space));
+  min-width: 0;
+  min-height: var(--op-target);
+  box-sizing: border-box;
+  padding: 0 calc(2 * var(--op-space));
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  cursor: pointer;
+}
+
+.op .play-form-cell:hover {
+  background: var(--op-quiet);
+}
+
+.op .play-form-cell[aria-current="true"] {
+  border-width: var(--op-rule-heavy);
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .play-form-bar {
+  font: 600 var(--op-type-13) / 1 var(--op-font-text);
+}
+
+/* ---- Transport ---- */
+
+/* Sticky where the window is roomy (below): a page a little taller than the window keeps Play in reach. On a phone it flows with the page. */
+.op .play-transport {
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
+  padding: calc(2 * var(--op-space)) 0 calc(1 * var(--op-space));
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.op .play-transport .op-button-large {
+  padding: 0 calc(3 * var(--op-space));
+}
+
+.op .play-transport .op-stepper-value {
+  min-width: calc(14 * var(--op-space));
+  padding: 0 var(--op-space);
+}
+
+.op .play-transport .op-choice-option span {
+  padding: 0 calc(2 * var(--op-space));
+}
+
+.op .play-speed {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .play-tempo {
+  margin: 0;
+  padding-bottom: calc(3 * var(--op-space));
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.op .play-reason {
+  margin: 0;
+  max-width: 13rem;
+  font-size: var(--op-type-13);
+  font-weight: 600;
+}
+
+/* Step: two buttons to hit with a hand coming off the strings. */
+.op .play-transport[data-mode="step"] .op-button-large {
+  min-width: 8rem;
+  min-height: 4rem;
+}
+
+.op .play-transport[data-mode="step"] .op-button-solid {
+  min-width: 12rem;
+}
+
+@media (min-width: 720px) and (min-height: 600px) {
+  .op .play-transport {
+    position: sticky;
+    bottom: 0;
+  }
+}
+
+/* ---- Stage ---- */
+
+.op .play[data-stage] .play-stage-top {
+  display: flex;
+  align-items: stretch;
+  gap: calc(6 * var(--op-space));
+  min-height: 15rem;
+}
+
+.op .play[data-stage] .op-now-next {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: calc(6 * var(--op-space));
+}
+
+.op .play[data-stage] .op-card-now .op-card-name {
+  font-size: var(--op-type-96);
+}
+
+.op .play-stage-ribbon {
+  display: flex;
+  flex: 1 1 22rem;
+  flex-direction: column;
+  gap: calc(1 * var(--op-space));
+  min-width: 0;
+}
+
+.op .play-options {
+  display: grid;
+  gap: calc(5 * var(--op-space));
+  padding-top: calc(4 * var(--op-space));
+}
+
+/* ---- Import notes ---- */
+
+.op .play-report-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space)) calc(8 * var(--op-space));
+  margin: 0 0 calc(4 * var(--op-space));
+}
+
+.op .play-report-trust dt {
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .play-report-trust dd {
+  margin: 0;
+  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+}
+
+.op .play-report-issues {
+  display: grid;
+  gap: calc(2 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .play-report-issues li {
+  padding-left: calc(3 * var(--op-space));
+  border-left: var(--op-rule-heavy) solid var(--op-ink);
+}
