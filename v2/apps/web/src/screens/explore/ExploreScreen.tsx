@@ -21,8 +21,8 @@ interface Said {
 export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
   const desk = useShell((s) => s.layout === "desk");
-  // A phone held upright: the neck and its positions first, in the window together; the choice of lens comes after them, for the page to scroll to.
-  const upright = useShell((s) => s.layout === "hand");
+  // A phone, upright or on its side: the neck and its positions first, in the window together; the choice of lens comes after them, for the page to scroll to.
+  const upright = useShell((s) => s.layout === "hand" || s.layout === "hand-landscape");
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
   useEffect(() => {
