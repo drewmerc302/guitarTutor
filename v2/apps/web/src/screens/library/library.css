@@ -711,6 +711,11 @@
 /* ---- Small screens ---- */
 
 @media (max-width: 40rem) {
+  /* A row is about 7rem here (the facts stack under the title): a guess near that keeps the page from moving when a jump lands among rows not yet drawn. */
+  .lib-row {
+    contain-intrinsic-size: auto 7rem;
+  }
+
   .lib-open {
     grid-template-columns: minmax(0, 1fr);
     gap: calc(1 * var(--op-space));
