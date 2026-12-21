@@ -244,7 +244,7 @@ Tuning (presets plus per-string), capo 0 to 12, handedness, default label mode, 
 
 ## 6. Component inventory (independent of direction)
 
-`ContextBar`, `NeckView` (layers, back to front: board, inlays, strings, outline, context dimmed, context current, visiting, upcoming, bend ring and stem, ghost target, active), `Marker`, `FingerLegend`, `LensTitle`, `FormGrid`, `PositionOutline`, `TabRibbon`, `Playhead`, `LoopHandles`, `Transport`, `SpeedStepper`, `BendGauge`, `LensRail`, `PickerSheet`, `PositionStepper`, `ChordDiagram`, `VoicingCarousel`, `NowNext`, `StrumGrid`, `AccentGrid`, `TempoDial`, `Heatmap`, `ImportReport`, `LibraryRow`, `Toast` (large, centred, for hands-free feedback such as "95 bpm").
+`ContextBar`, `NeckView` (layers, back to front: board, inlays, strings, outline, context dimmed, context current, visiting, upcoming, bend ring and stem, ghost target, active), `Marker`, `FingerLegend`, `LensTitle`, `FormGrid`, `PositionOutline`, `TabRibbon`, `Playhead`, `LoopHandles`, `Transport`, `SpeedStepper`, `BendGauge`, `LensRail`, `PickerSheet`, `PositionStepper`, `ChordDiagram`, `VoicingCarousel`, `NowNext`, `StrumGrid`, `AccentGrid`, `TempoDial`, `Heatmap`, `ImportReport`, `LibraryRow`, `Toast` (large, at the top of the window, for hands-free feedback such as "95 bpm"; in the centre it would cover the neck).
 
 Each component takes one VM prop and emits commands. No component computes music.
 
@@ -274,7 +274,7 @@ Nothing else animates. The render loop is one `requestAnimationFrame` that calls
 - Text and essential glyphs meet 4.5:1 (3:1 at 24 px and above). Each direction's marker roles also differ in lightness and in shape: root has a ring or fill inversion, chord tone and scale tone differ in fill, the active marker is larger and has a halo.
 - Every marker has an accessible name built by the engine (`MarkerVM.a11yLabel`): "D, string 5, fret 5, fourth of A minor, index finger". Times are spoken as "bar 3, beat 2", never as raw numbers (never "Beat 1.3333333333333333").
 - The neck is a grid for assistive technology: arrow keys move by string and fret, Enter or Space auditions.
-- Everything in Play is operable without touching the screen: Space or Page Down toggles play, arrows change tempo or step, L sets loop to the current bar, F toggles Stage. Page-turner pedals send Page Up and Page Down, which is why those are bound.
+- Everything in Play is operable without touching the screen: Space or Page Down toggles play, arrows change tempo or step, L sets loop to the current bar, F toggles Stage. Page-turner pedals send Page Up and Page Down, which is why those are bound. A setting limits the shortcuts to Space and the pedal keys. Each key answers with a message, except in Step mode, where the next note lighting up is the answer, and for Stage, which everyone can see (it is only read out).
 - Real `<button>`, `<a>`, `<input>` and `<label>` elements. Icon buttons have text labels on Stand and Desk and `aria-label` on Hand.
 - Honour `prefers-reduced-motion`, `prefers-color-scheme` and text scaling up to 200% without clipping the context bar (it wraps to two lines).
 - Handwriting (direction D) and uppercase panel legends (direction C) never carry information that is not also available as plain text.
