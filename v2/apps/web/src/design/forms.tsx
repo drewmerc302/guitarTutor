@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
-import { tabStops } from "./focus";
+import { hasTabStop } from "./focus";
 import { Button } from "./primitives";
 
 /** What every field has: a label over it, and a line of help or of what is wrong under it. */
@@ -327,7 +327,7 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
   /** With nothing in it to stop at, Tab stops at the panel itself, so that it can be read and scrolled. */
   const [stop, setStop] = useState(false);
   useLayoutEffect(() => {
-    if (panel.current !== null) setStop(tabStops(panel.current).length === 0);
+    if (panel.current !== null) setStop(!hasTabStop(panel.current));
   }, [value, children]);
   const keys = (e: KeyboardEvent): void => {
     // With a modifier the key belongs to the browser or to a screen reader.
