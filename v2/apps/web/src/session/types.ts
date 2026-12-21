@@ -675,6 +675,8 @@ export interface ShellState {
     strings: readonly { string: StringNumber; note: string }[];
     /** True while Play shows the track's own instrument, which cannot be changed here. */
     instrumentLocked: boolean;
+    /** Your own key, tuning and capo: what Play gives back after a song's own. The same as `vm` while Play holds none. */
+    own: ContextVM;
   };
   /**
    * The settings sheet. Note-name spelling, metronome sound and theme (04
@@ -696,6 +698,12 @@ export interface ShellState {
   toast: { id: number; text: string } | null;
   /** What to tell the player when nothing can be saved here; `null` when saving works. */
   storageNotice: string | null;
+  /**
+   * `locked` while something is meant to sound (the player or the metronome is
+   * running) and the browser is still holding the sound back, whether it has
+   * not been allowed yet or the system suspended it later. Otherwise `ready`.
+   */
+  sound: "ready" | "locked";
   keyMap: readonly KeyBinding[];
 }
 
@@ -734,6 +742,8 @@ export interface ShellCommands {
   dismissToast(): void;
   /** Runs what a key is bound to; true when it did something (the caller then stops the browser's own action). */
   pressKey(press: KeyPress): boolean;
+  /** Asks the browser to let the sound through; call it from a tap. */
+  unlockSound(): void;
 }
 
 // ---------------------------------------------------------------------------

@@ -5,7 +5,8 @@ import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
 import { createImportHost, type WorkerLike } from "./host/importHost";
 import { openIndexedDb } from "./storage/indexedDb";
-import type { KeyPress, Session } from "./types";
+import { focusOf } from "./focus";
+import type { Session } from "./types";
 
 /** What the app frame knows and the session does not: the addresses. */
 export type AddressDeps = Pick<SessionDeps, "linkTo" | "navigate">;
@@ -95,15 +96,6 @@ function createWakeLock(): (on: boolean) => void {
       lock = undefined;
     }
   };
-}
-
-const TEXT_FOCUS = 'input, select, textarea, [contenteditable=""], [contenteditable="true"], [role="slider"], [role="listbox"], [role="textbox"], [role="combobox"]';
-const CONTROL_FOCUS = 'button, a[href], summary, [role="button"]';
-
-function focusOf(target: EventTarget | null): KeyPress["focus"] {
-  if (!(target instanceof Element)) return "none";
-  if (target.closest(TEXT_FOCUS) !== null) return "text";
-  return target.closest(CONTROL_FOCUS) === null ? "none" : "control";
 }
 
 /** Tells the session about the window's size, key presses and the page going away. Returns the function that stops it. */

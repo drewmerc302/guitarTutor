@@ -66,6 +66,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
           Object.values(TUNINGS).find((t) => t.tuning.length === instrument.tuning.length && t.tuning.every((m, i) => m === instrument.tuning[i]))?.id ?? null,
         strings: instrument.tuning.map((midi, i) => ({ string: i + 1, note: noteName(midi) })),
         instrumentLocked: locked,
+        own: contextVM(key, instrument, "user"),
       })),
       settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels], () => ({
         handedness: settings.handedness,
@@ -75,6 +76,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       calibration,
       toast: core.toast(),
       storageNotice: core.notice(),
+      sound: "ready",
       keyMap: KEY_MAP,
     };
   }
@@ -243,6 +245,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       return OK;
     },
     dismissToast: () => core.dismissToast(),
+    unlockSound() {},
     pressKey(press) {
       const binding = bindingFor(press, core.screen());
       if (binding === undefined || lent !== undefined || player.getState().status !== "ready") return false;

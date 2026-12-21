@@ -69,6 +69,17 @@ describe("the frame", () => {
   });
 });
 
+describe("the sound", () => {
+  it("is one quiet line with a button that starts it, only while it is locked", async () => {
+    const locked = (await draw({ shell: { sound: "locked" } })).page;
+    expect(words(locked)).toContain("Sound is off until you tap.");
+    expect(named(locked, "button").map(words)).toContain("Turn sound on");
+    expect(all(locked, (t) => t.attrs.role === "alert")).toHaveLength(0);
+    const ready = (await draw({ shell: { sound: "ready" } })).page;
+    expect(words(ready)).not.toContain("Sound is off");
+  });
+});
+
 describe("the context bar", () => {
   it("shows key, tuning with capo, lens and labels, and each of the first, second and last is a button of its own", async () => {
     const { page, fake } = await draw({ context: { lensTitle: "B minor pentatonic, position 1", labels: "note" } });
@@ -90,6 +101,26 @@ describe("the context bar", () => {
     expect(text).toContain("From the song");
     expect(text).toContain("Drop D, capo 2");
     expect(named(page, "button").map(words).some((b) => b.startsWith("Tuning"))).toBe(false);
+  });
+
+  it("leaves the lens out on Play, which has its own, and keeps it elsewhere", async () => {
+    const lensTitle = "B minor pentatonic, box 1";
+    expect(words((await draw({ screen: "play", context: { lensTitle } })).page)).not.toContain(lensTitle);
+    expect(words((await draw({ screen: "explore", context: { lensTitle } })).page)).toContain(lensTitle);
+  });
+
+  it("keeps the whole sentence about a song's own tuning in a name, however short the words on show", async () => {
+    const base = (await fakeSession()).session.shell.getState().context;
+    const { page } = await draw({
+      screen: "play",
+      context: {
+        instrumentLocked: true,
+        vm: { ...base.vm, tuningLabel: "Drop D", capo: 2, instrumentSource: "track" },
+        own: { ...base.vm, tuningLabel: "Standard (EADGBE)", capo: 0 },
+      },
+    });
+    const told = all(page, (t) => t.attrs["aria-label"]?.startsWith("Tuning") === true);
+    expect(told.map((t) => t.attrs["aria-label"])).toEqual(["Tuning: Drop D, capo 2. From the song. Yours come back: Standard (EADGBE)."]);
   });
 
   it("keeps a very long lens name whole", async () => {
