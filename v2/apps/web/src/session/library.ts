@@ -66,8 +66,22 @@ interface Incoming {
 const IDLE: Incoming = { fileName: null, status: "idle", failure: null, report: null, title: "", artist: null, bytes: null, trackId: null, saving: false };
 
 const titleOf = (item: StoredItem): string => (item.kind === "song" ? item.entry.title : item.title);
-/** A name a file system takes. */
-const fileNameOf = (title: string): string => title.replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 80) || "guitar-tutor";
+/** A file name every system takes: `stem` may come from a file or a person and holds anything. */
+function fileNameOf(stem: string, extension: string): string {
+  const safe = stem
+    .normalize("NFC")
+    .replace(/[\\/:*?"<>|\p{C}]/gu, "")
+    .replace(/^[\s.]+/u, "")
+    .slice(0, 100)
+    .replace(/[\s.\p{Cs}]+$/u, "");
+  return `${safe || "guitar-tutor"}${extension}`;
+}
+
+/** The name a song leaves with: the one its file came with, made safe. */
+function songFileName(fileName: string): string {
+  const extension = /\.[a-z0-9]{1,10}$/iu.exec(fileName)?.[0] ?? "";
+  return fileNameOf(fileName.slice(0, fileName.length - extension.length), extension);
+}
 
 export function createLibrary(core: Core, deps: LibraryDeps): Library {
   const { storage } = core;
@@ -292,7 +306,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (item?.kind === "song") {
         const bytes = storedFileOf(await storage.loadFile(id));
         if (bytes === undefined) return refused(refuse("file-missing", "The file of this song is missing. Import it again."));
-        saveFile(item.fileName, "application/octet-stream", bytes);
+        saveFile(songFileName(item.fileName), "application/octet-stream", bytes);
         return done();
       }
       const content =
@@ -302,7 +316,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
             ? { title: item.title, ...item.recipe }
             : undefined;
       if (content === undefined) return refused(GONE);
-      saveFile(`${fileNameOf(content.title)}.json`, "application/json", JSON.stringify({ app: "guitar-tutor", version: 1, ...content }, null, 2));
+      saveFile(fileNameOf(content.title, ".json"), "application/json", JSON.stringify({ app: "guitar-tutor", version: 1, ...content }, null, 2));
       return done();
     },
     async importFile(file) {
