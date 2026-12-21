@@ -281,7 +281,7 @@ describe("structure", () => {
     base.forEach((m, i) => {
       expect((left[i] as MarkerVM).rest.x).toBeCloseTo(1 - m.rest.x, 9);
       expect((left[i] as MarkerVM).rest.y).toBeCloseTo(m.rest.y, 9);
-      expect((vertical[i] as MarkerVM).rest.x).toBeCloseTo(m.rest.y, 9);
+      expect((vertical[i] as MarkerVM).rest.x).toBeCloseTo(1 - m.rest.y, 9);
       expect((vertical[i] as MarkerVM).rest.y).toBeCloseTo(m.rest.x, 9);
     });
   });
