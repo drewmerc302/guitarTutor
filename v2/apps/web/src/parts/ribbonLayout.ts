@@ -81,6 +81,14 @@ export function pagePlace(ribbon: Pick<TabRibbonVM, "bars" | "playheadX">, width
   return { page: playhead - ribbon.playheadX * wide, playhead };
 }
 
+/** The first and last bar of which something is in sight, by `RibbonBar.index`. */
+export function barsInSight(bars: readonly RibbonBar[], page: number, wide: number, width: number): { first: number; last: number } | null {
+  const left = page - LEAD;
+  const seen = bars.filter((b) => left + b.x1 * wide > 0 && left + b.x0 * wide < width);
+  const [first, last] = [seen[0], seen[seen.length - 1]];
+  return first === undefined || last === undefined ? null : { first: first.index, last: last.index };
+}
+
 /** A place a loop can start or end and a tap can seek to: a bar line or a note. */
 export interface Stop {
   tick: Tick;

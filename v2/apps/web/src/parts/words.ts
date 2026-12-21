@@ -1,4 +1,4 @@
-import type { ChordDiagramVM, Finger, RibbonFret, RibbonGlyph, RibbonGlyphKind, StrumGridVM, StrumSlotVM } from "@gt/contracts";
+import type { ChordDiagramVM, Finger, RibbonBar, RibbonFret, RibbonGlyph, RibbonGlyphKind, StrumGridVM, StrumSlotVM } from "@gt/contracts";
 import { bendName } from "../neck";
 
 /** What the drawings of this folder are called when they are read out. */
@@ -15,7 +15,7 @@ export function fretWords({ string, text }: RibbonFret, ghost: boolean): string 
   return `string ${string}, ${fret === "0" ? "open" : `fret ${fret}`}${how}`;
 }
 
-const GLYPHS: Record<RibbonGlyphKind, string> = {
+const TECHNIQUES: Record<RibbonGlyphKind, string> = {
   bend: "bend",
   release: "bend released",
   vibrato: "vibrato",
@@ -29,27 +29,52 @@ const GLYPHS: Record<RibbonGlyphKind, string> = {
   tap: "tapped",
 };
 
-/** A technique on the tab. */
-export function glyphWords({ kind, string, text = "" }: RibbonGlyph): string {
-  let name = GLYPHS[kind];
-  if (kind === "bend" && text !== "") name = bendName(text);
-  else if (kind === "slur" && text !== "") name = text === "H" ? "hammer-on" : "pull-off";
-  else if (kind === "slide" && text !== "") name = text === "/" ? "slide up" : "slide down";
-  return string === undefined ? name : `string ${string}, ${name}`;
+function techniqueWords({ kind, text = "" }: RibbonGlyph): string {
+  if (kind === "bend" && text !== "") return bendName(text);
+  if (kind === "slur" && text !== "") return text === "H" ? "hammer-on" : "pull-off";
+  if (kind === "slide" && text !== "") return text === "/" ? "slide up" : "slide down";
+  return TECHNIQUES[kind];
 }
 
-/** A chord diagram in words, from the lowest string to the highest. */
-export function chordWords(vm: ChordDiagramVM): string {
+/** These say how a number is printed: `fretWords` has them already. */
+const IN_NUMBER: ReadonlySet<RibbonGlyphKind> = new Set(["harmonic", "dead", "ghost"]);
+
+const EDGE = 1e-6;
+
+/**
+ * Every note of the tab in words, with what is done to it: "string 3, fret 9,
+ * full bend". A technique belongs to the note that sounds when it starts; a
+ * hammer-on or pull-off to the note it leads to, and palm muting and let ring
+ * to every note they run over.
+ */
+export function noteWords(bars: readonly RibbonBar[], glyphs: readonly RibbonGlyph[]): Map<RibbonFret, string> {
+  const notes = bars.flatMap((bar) => bar.columns.flatMap((c) => c.frets.map((fret) => ({ fret, x: c.x, how: [] as string[], ghost: false }))));
+  for (const g of glyphs) {
+    const mine = notes.filter((n) => g.string === undefined || n.fret.string === g.string);
+    const from = g.x2 === undefined ? g.x : g.kind === "slur" ? g.x2 : g.x;
+    let to = mine.filter((n) => n.x <= from + EDGE).slice(-1);
+    if (g.string === undefined) to = mine.filter((n) => n.x >= g.x - EDGE && n.x < (g.x2 ?? g.x) - EDGE);
+    else if (g.kind === "slur") to = to.filter((n) => n.x >= from - EDGE);
+    for (const n of to) {
+      if (g.kind === "ghost") n.ghost = true;
+      if (!IN_NUMBER.has(g.kind)) n.how.push(techniqueWords(g));
+    }
+  }
+  return new Map(notes.map((n) => [n.fret, [fretWords(n.fret, n.ghost), ...n.how].join(", ")]));
+}
+
+/** A chord diagram in words, from the lowest string to the highest; without the chord's name where that is read beside it. */
+export function chordWords(vm: ChordDiagramVM, named = true): string {
   const fretOf = (row: number): number => vm.baseFret + row - 1;
   const strings: string[] = [];
   for (let s = vm.strings; s >= 1; s--) {
     const dot = vm.dots.find((d) => d.string === s);
     const how = dot !== undefined ? `fret ${fretOf(dot.row)}${fingerWords(dot.finger)}` : vm.open.includes(s) ? "open" : vm.muted.includes(s) ? "not played" : null;
-    if (how !== null) strings.push(`string ${s} ${how}`);
+    if (how !== null) strings.push(`string ${s}${s === vm.strings ? " (lowest)" : ""} ${how}`);
   }
   const barres = vm.barres.map((b) => `barre at fret ${fretOf(b.row)} over strings ${b.toString} to ${b.fromString}${fingerWords(b.finger)}`);
   const which = vm.count > 1 ? `, ${vm.index} of ${vm.count}` : "";
-  return `${vm.name} chord${which}: ${[...strings, ...barres].join("; ")}`;
+  return `${named ? `${vm.name} chord` : "Shape"}${which}: ${[...strings, ...barres].join("; ")}`;
 }
 
 /** The beat a slot is on: "2", "2 and"; the letters of sixteenths stay letters. */
@@ -77,6 +102,9 @@ export function slotWords(vm: StrumGridVM, at: number): string {
   const how = word === "palm" ? "palm muted" : word === "bass" ? "bass strings" : word;
   return [count === "" ? "" : `beat ${count}`, what, slot.accent ? "accent" : "", how].filter((p) => p !== "").join(", ");
 }
+
+/** How long a message stays on the screen, in milliseconds. */
+export const toastMs = (text: string): number => Math.max(1500, 60 * text.length);
 
 /** When the next chord comes. Never a fraction. */
 export function barsWords(bars: number): string {
