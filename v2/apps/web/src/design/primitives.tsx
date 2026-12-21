@@ -44,6 +44,8 @@ export interface StepperProps {
   step?: number;
   /** Text shown for the value, for example "95 bpm". */
   format?: (value: number) => string;
+  /** Left out of the live announcements: for a value that changes by itself, such as the bar being played. */
+  quiet?: boolean | undefined;
   onChange(value: number): void;
 }
 
