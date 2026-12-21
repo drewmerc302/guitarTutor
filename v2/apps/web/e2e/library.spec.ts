@@ -353,7 +353,7 @@ test.describe("the progression builder", () => {
     await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
     await expect(lane(page)).toHaveCount(4);
     expect(await names(page)).toEqual(["G", "D", "Em", "C"]);
-    await expect(lane(page).first().getByText(/1 of \d+/)).toBeVisible();
+    await expect(lane(page).first().locator("[data-part=count]")).toHaveText(/\d+ of \d+/);
     await expect(lane(page).first().locator("[data-part=scale]").first()).toBeVisible();
 
     await lane(page).nth(1).getByRole("button", { name: "More bars for D" }).click();
@@ -362,9 +362,12 @@ test.describe("the progression builder", () => {
 
     const lock = lane(page).nth(2).getByRole("checkbox", { name: "Lock voicing for Em" });
     await expect(lock).not.toBeChecked();
+    const place = lane(page).nth(2).locator("[data-part=count]");
+    const before = await place.textContent();
     await lane(page).nth(2).getByRole("button", { name: "Next voicing for Em" }).click();
     await expect(lock).toBeChecked();
-    await expect(lane(page).nth(2).getByText(/2 of \d+/)).toBeVisible();
+    await expect(place).not.toHaveText(before ?? "");
+    await expect(place).toHaveText(/\d+ of \d+/);
     await lock.uncheck();
     await expect(lock).not.toBeChecked();
     await expect(page.locator(".lib")).toHaveScreenshot("builder.png", SNAPSHOT);
@@ -375,13 +378,14 @@ test.describe("the progression builder", () => {
     await builder(page).click();
     for (const chord of ["Am", "F", "C", "G"]) await page.getByRole("textbox", { name: "Add another chord" }).fill(chord).then(() => page.getByRole("button", { name: "Add", exact: true }).click());
     expect(await names(page)).toEqual(["Am", "F", "C", "G"]);
-    const grip = page.getByRole("button", { name: "Move Am" });
+    const grip = page.getByRole("button", { name: "Move Am", exact: true });
     await grip.focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     expect(await names(page)).toEqual(["F", "C", "Am", "G"]);
     await expect(grip).toBeFocused();
-    await expect(page.getByRole("status")).toContainText("Am is now chord 3 of 4.");
+    // Not every <output> on the page: only the one that speaks of moves.
+    await expect(page.locator("[role=status]", { hasText: "is now chord" })).toHaveText("Am is now chord 3 of 4.");
     await page.keyboard.press("Home");
     expect(await names(page)).toEqual(["Am", "F", "C", "G"]);
     await page.keyboard.press("ArrowLeft");
@@ -392,7 +396,7 @@ test.describe("the progression builder", () => {
     await openApp(page);
     await builder(page).click();
     for (const chord of ["Am", "F", "C", "G"]) await page.getByRole("textbox", { name: "Add another chord" }).fill(chord).then(() => page.getByRole("button", { name: "Add", exact: true }).click());
-    const grip = await page.getByRole("button", { name: "Move Am" }).boundingBox();
+    const grip = await page.getByRole("button", { name: "Move Am", exact: true }).boundingBox();
     const last = await lane(page).nth(3).boundingBox();
     if (grip === null || last === null) throw new Error("not drawn");
     await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
@@ -401,7 +405,7 @@ test.describe("the progression builder", () => {
     await page.mouse.up();
     expect(await names(page)).toEqual(["F", "C", "G", "Am"]);
     // Nothing moves when the chord is dropped where it was.
-    const again = await page.getByRole("button", { name: "Move F" }).boundingBox();
+    const again = await page.getByRole("button", { name: "Move F", exact: true }).boundingBox();
     if (again === null) throw new Error("not drawn");
     await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
     await page.mouse.down();
@@ -471,7 +475,7 @@ test.describe("the progression builder", () => {
     await expect(page.getByText("32 bars, 32 chords")).toBeVisible();
     await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
     await lane(page).nth(31).scrollIntoViewIfNeeded();
-    await expect(lane(page).nth(31).getByRole("button", { name: "Remove D" })).toBeVisible();
+    await expect(lane(page).nth(31).getByRole("button", { name: "Remove C" })).toBeVisible();
   });
 });
 

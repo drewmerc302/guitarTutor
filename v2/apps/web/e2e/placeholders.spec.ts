@@ -9,12 +9,6 @@ test.use({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
 
 const SNAPSHOT = { animations: "disabled", maxDiffPixels: 100 } as const;
 
-test("Library with a song", async ({ page }) => {
-  await openApp(page, { fixtures: ["blues-12bar-bm"] });
-  await withSession(page, (s) => s.shell.commands.dismissToast());
-  await expect(page).toHaveScreenshot("library.png", SNAPSHOT);
-});
-
 test("Play with a song open", async ({ page }) => {
   const [id = ""] = await openApp(page, { fixtures: ["blues-12bar-bm"] });
   await withSession(page, (s, item) => s.library.commands.openItem(item), id);

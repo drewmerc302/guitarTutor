@@ -142,7 +142,8 @@ describe("text from files is only ever text", () => {
 
   it("takes out the control and direction characters and cuts the length", async () => {
     const { markup, text } = await draw(screen, { state: { library: listed(hostile) } });
-    expect(markup).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u0000-\u0008]/);
+    expect(markup).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
+    expect([...markup].filter((c) => c.charCodeAt(0) < 9)).toEqual([]);
     expect(text.length).toBeLessThan(2000);
   });
 
