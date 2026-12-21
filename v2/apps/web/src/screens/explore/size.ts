@@ -34,10 +34,11 @@ export function fretRoom(width: number): number {
  * than the shape of a fretboard allows (04 section 3) and never so low that the
  * strings come closer than a marker needs: where the two conflict, the marker
  * wins. Along the neck it is as long as the frets need, and longer than `width`
- * when they would be too narrow.
+ * when they would be too narrow, unless it is to `fit` the width (on a desk, 04
+ * section 3: the whole neck with no scrolling sideways); then the frets at the
+ * high end may be narrower than a marker, which keeps its size.
  */
 export function drawingSize(neck: NeckVM, width: number, windowHeight: number, fit = false): DrawingSize {
-  void fit;
   const least = LEAST_SPACING * neck.strings + MARGINS;
   if (neck.orientation === "vertical") {
     // Upright, the neck runs down the window and the strings across it: they are squeezed to fit the width, but not past what a marker needs.
@@ -45,6 +46,6 @@ export function drawingSize(neck: NeckVM, width: number, windowHeight: number, f
     const size = neckSize(neck, length);
     return { width: Math.max(least, Math.min(size.width, width, largestAcross(neck, length, "screen"))), height: size.height };
   }
-  const size = neckSize(neck, width);
-  return { width: size.width, height: Math.max(least, Math.min(Math.ceil(NECK_SHARE * windowHeight), largestAcross(neck, width, "screen"))) };
+  const along = fit ? width : neckSize(neck, width).width;
+  return { width: along, height: Math.max(least, Math.min(Math.ceil(NECK_SHARE * windowHeight), largestAcross(neck, width, "screen", !fit))) };
 }
