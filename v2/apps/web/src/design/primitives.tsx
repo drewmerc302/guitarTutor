@@ -44,11 +44,19 @@ export interface StepperProps {
   step?: number;
   /** Text shown for the value, for example "95 bpm". */
   format?: (value: number) => string;
+  /** Left out of the live announcements: for a value that changes by itself, such as the bar being played. */
+  quiet?: boolean | undefined;
   onChange(value: number): void;
 }
 
-/** A number changed one step at a time. At a limit the button that would pass it stays focusable and does nothing. */
-export function Stepper({ label, value, min, max, step = 1, format = String, onChange }: StepperProps): ReactNode {
+const MINUS = "\u2212";
+
+/**
+ * A number changed one step at a time. At a limit the button that would pass it stays focusable and does nothing.
+ * The sign a button shows is part of its name. The value is an output, which a screen reader announces when
+ * it changes; `quiet` makes it plain text, for a value that moves by itself.
+ */
+export function Stepper({ label, value, min, max, step = 1, format = String, quiet = false, onChange }: StepperProps): ReactNode {
   const id = useId();
   const spoken = label.charAt(0).toLowerCase() + label.slice(1);
   const button = (off: boolean, to: number): Pick<ButtonProps, "aria-disabled" | "onClick"> => ({
@@ -63,11 +71,11 @@ export function Stepper({ label, value, min, max, step = 1, format = String, onC
         {label}
       </span>
       <div className="op-stepper-row">
-        <Button aria-label={`Decrease ${spoken}`} {...button(value <= min, value - step)}>
-          {"\u2212"}
+        <Button aria-label={`${MINUS} Decrease ${spoken}`} {...button(value <= min, value - step)}>
+          {MINUS}
         </Button>
-        <output className="op-stepper-value">{format(value)}</output>
-        <Button aria-label={`Increase ${spoken}`} {...button(value >= max, value + step)}>
+        {quiet ? <span className="op-stepper-value">{format(value)}</span> : <output className="op-stepper-value">{format(value)}</output>}
+        <Button aria-label={`+ Increase ${spoken}`} {...button(value >= max, value + step)}>
           +
         </Button>
       </div>

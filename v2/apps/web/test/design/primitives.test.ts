@@ -56,17 +56,40 @@ describe("Stepper", () => {
     expect(out).toMatch(/role="group"/);
     expect(out).toContain("Tempo");
     expect(out).toContain("95 bpm");
-    expect(out).toContain('aria-label="Decrease tempo"');
-    expect(out).toContain('aria-label="Increase tempo"');
+    expect(out).toContain('aria-label="\u2212 Decrease tempo"');
+    expect(out).toContain('aria-label="+ Increase tempo"');
     expect(count(out, /disabled/g)).toBe(0);
   });
 
   it("marks the button that would leave the range as unavailable, and leaves it focusable", () => {
     const off = (value: number): (string | undefined)[] =>
       [...html(value).matchAll(/<button[^>]*>/g)].filter((m) => m[0].includes('aria-disabled="true"')).map((m) => /aria-label="([^"]*)"/.exec(m[0])?.[1]);
-    expect(off(40)).toEqual(["Decrease tempo"]);
-    expect(off(200)).toEqual(["Increase tempo"]);
+    expect(off(40)).toEqual(["\u2212 Decrease tempo"]);
+    expect(off(200)).toEqual(["+ Increase tempo"]);
     for (const value of [40, 200]) expect(html(value)).not.toMatch(/ disabled/);
+  });
+});
+
+describe("Stepper: what a screen reader hears", () => {
+  const html = (quiet?: boolean): string =>
+    renderToStaticMarkup(createElement(Stepper, { label: "Bar", value: 3, min: 1, max: 12, format: (v) => `${v} of 12`, onChange: noop, ...(quiet === undefined ? {} : { quiet }) }));
+
+  it("has the visible sign in the name of each button, so that what is read out is what is seen", () => {
+    const out = html();
+    expect(out).toMatch(/<button[^>]*aria-label="\u2212 Decrease bar"[^>]*>\u2212<\/button>/);
+    expect(out).toMatch(/<button[^>]*aria-label="\+ Increase bar"[^>]*>\+<\/button>/);
+  });
+
+  it("announces its value when it changes, as an output, unless it is told to be quiet", () => {
+    expect(html()).toMatch(/<output[^>]*>3 of 12<\/output>/);
+    expect(html(false)).toMatch(/<output[^>]*>3 of 12<\/output>/);
+  });
+
+  it("shows a quiet value as plain text: no output, no live region, nothing read out when the value moves", () => {
+    const out = html(true);
+    expect(out).not.toContain("<output");
+    expect(out).not.toMatch(/aria-live|role="status"/);
+    expect(out).toMatch(/<span[^>]*class="op-stepper-value"[^>]*>3 of 12<\/span>/);
   });
 });
 

@@ -2,7 +2,7 @@ import * as React from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PlayScreen, type PlayScreenProps } from "../../src/screens/play";
+import { PlayScreen } from "../../src/screens/play";
 import { SessionProvider, usePlay, type PlayState, type ScreenSession } from "../../src/session";
 import { all, parse, part, type Tag } from "../neck/support/markup";
 import { fakeSession, type FakeOptions } from "../session/fake";
@@ -28,13 +28,12 @@ async function playing(piece: string | { name: string; text: string } = BLUES): 
   return r;
 }
 
-const draw = (session: ScreenSession, props: PlayScreenProps = {}): Tag =>
-  parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(PlayScreen, props))));
+const draw = (session: ScreenSession): Tag => parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(PlayScreen))));
 
 /** The same piece with some of the Play state set by hand. */
-async function shown(rig: SessionRig, play: Partial<PlayState>, options: Omit<FakeOptions, "from" | "state"> = {}, props: PlayScreenProps = {}): Promise<Tag> {
+async function shown(rig: SessionRig, play: Partial<PlayState>, options: Omit<FakeOptions, "from" | "state"> = {}): Promise<Tag> {
   const fake = await fakeSession({ from: rig.session, state: { play }, ...options });
-  return draw(fake.session, props);
+  return draw(fake.session);
 }
 
 const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
@@ -46,6 +45,9 @@ const optionsOf = (tag: Tag, legend: string): string[] =>
     all(f, (t) => t.name === "span" && t.attrs.class === undefined).map(words),
   );
 const outputs = (tag: Tag): string[] => all(tag, (t) => t.name === "output").map(words);
+const transportOf = (tag: Tag): Tag => all(tag, (t) => t.attrs.role === "group" && t.attrs["aria-label"] === "Transport")[0] as Tag;
+/** What a screen reader is told about without being asked: the explicit live regions. */
+const regions = (tag: Tag): Tag[] => all(tag, (t) => t.attrs.role === "status" || t.attrs.role === "alert" || t.attrs["aria-live"] !== undefined);
 
 // ---------------------------------------------------------------------------
 // States
@@ -76,7 +78,7 @@ describe("Play: when nothing is on the neck", () => {
 });
 
 describe("Play: a piece is open", () => {
-  it("shows the title, the bar and the key in the header, and Stage", async () => {
+  it("shows the title, the bar and the key in the header, with the neck options", async () => {
     const r = await playing();
     const out = draw(r.session);
     const title = all(out, (t) => t.name === "h1");
@@ -84,7 +86,14 @@ describe("Play: a piece is open", () => {
     const header = all(out, (t) => t.name === "header")[0] as Tag;
     expect(words(header)).toMatch(/Bar 1 of 12/);
     expect(words(header)).toContain(r.session.play.getState().keyLabel ?? "no key");
-    expect(buttons(header)).toContain("Stage");
+    expect(buttons(header)).toContain("Neck options");
+    expect(buttons(header)).not.toContain("Stage");
+  });
+
+  it("puts Stage in the transport, where a hand that has pressed play can reach it", async () => {
+    const r = await playing();
+    const bar = transportOf(draw(r.session));
+    expect(buttons(bar)).toContain("Stage");
   });
 
   it("names the chord and shows the form grid when the piece has chords and 12 to 32 bars", async () => {
@@ -95,7 +104,7 @@ describe("Play: a piece is open", () => {
     const cells = all(out, (t) => t.attrs["data-part"] === "form-cell");
     expect(cells).toHaveLength(12);
     expect(cells.map((c) => c.attrs["aria-label"])).toEqual(
-      ["Bm", "Bm", "Bm", "Bm", "Em", "Em", "Bm", "Bm", "F#m", "Em", "Bm", "F#m"].map((c, i) => `Bar ${i + 1}, ${c}${i === 0 ? ", now" : ""}`),
+      ["Bm", "Bm", "Bm", "Bm", "Em", "Em", "Bm", "Bm", "F#m", "Em", "Bm", "F#m"].map((c, i) => `Bar ${i + 1}, ${c}`),
     );
     expect(cells.filter((c) => c.attrs["aria-current"] === "true")).toHaveLength(1);
   });
@@ -133,10 +142,12 @@ describe("Play: a piece is open", () => {
     const r = await playing();
     const out = draw(r.session);
     const names = buttons(out);
-    for (const name of ["Play", "Back to start", "Decrease speed", "Increase speed", "Loop this bar", "Decrease bar", "Increase bar", "Neck options"]) expect(names).toContain(name);
+    for (const name of ["Play", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Loop this bar", "\u2212 Decrease bar", "+ Increase bar", "Stage", "Neck options"]) expect(names).toContain(name);
     const big = all(out, (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
     expect(big).toEqual(expect.arrayContaining(["Play", "Back to start"]));
-    expect(outputs(out)).toEqual(expect.arrayContaining(["100%", "1 of 12"]));
+    // The speed says its new value when it is changed; the bar, which moves by itself while playing, says nothing.
+    expect(outputs(out)).toEqual(["100%"]);
+    expect(words(out)).toContain("1 of 12");
     expect(words(out)).toMatch(/120 bpm/);
     expect(optionsOf(out, "Count-in")).toEqual(["Off", "1 bar", "2 bars"]);
     expect(optionsOf(out, "Play by")).toEqual(["Time", "Step"]);
@@ -151,6 +162,30 @@ describe("Play: a piece is open", () => {
     expect(buttons(out)).not.toContain("Play");
     expect(buttons(out)).toContain("Clear loop");
     expect(buttons(out)).toContain("Back to loop start");
+  });
+
+  it("puts count-in, Time or Step and the bar stepper away while it plays, and brings them back when it stops", async () => {
+    const r = await playing();
+    const t = r.session.play.getState().transport;
+    if (t === null) throw new Error("no transport");
+    const away = (tag: Tag): Tag => all(transportOf(tag), (x) => /\bplay-away\b/.test(x.attrs.class ?? ""))[0] as Tag;
+    const resting = away(draw(r.session));
+    expect(resting.attrs.inert).toBeUndefined();
+    expect(optionsOf(resting, "Count-in")).toEqual(["Off", "1 bar", "2 bars"]);
+    expect(optionsOf(resting, "Play by")).toEqual(["Time", "Step"]);
+    expect(buttons(resting)).toEqual(expect.arrayContaining(["\u2212 Decrease bar", "+ Increase bar"]));
+    const running = await shown(r, { transport: { ...t, playing: true } });
+    // Inert: out of the tab order and the reading order, with its place kept so that nothing moves.
+    expect(away(running).attrs.inert).toBeDefined();
+    const kept = buttons(away(running));
+    expect(buttons(transportOf(running)).filter((name) => !kept.includes(name))).toEqual([
+      "Pause",
+      "Back to start",
+      "\u2212 Decrease speed",
+      "+ Increase speed",
+      "Loop this bar",
+      "Stage",
+    ]);
   });
 
   it("never writes an em-dash", async () => {
@@ -168,7 +203,7 @@ describe("Play: a piece is open", () => {
     const r = await playing(ONE_BAR);
     const out = draw(r.session);
     expect(words(all(out, (t) => t.name === "header")[0] as Tag)).toMatch(/Bar 1 of 1/);
-    const more = all(out, (t) => t.name === "button" && t.attrs["aria-label"] === "Increase bar")[0] as Tag;
+    const more = all(out, (t) => t.name === "button" && t.attrs["aria-label"] === "+ Increase bar")[0] as Tag;
     expect(more.attrs["aria-disabled"]).toBe("true");
     expect(part(out, "form-cell")).toHaveLength(0);
     expect(withName(out, "Position")[0]?.attrs["aria-valuetext"]).toBe("bar 1 of 1");
@@ -277,14 +312,22 @@ describe("Play: Stage", () => {
     expect(withName(out, "Chord now")).toHaveLength(1);
     expect(withName(out, "Next chord")).toHaveLength(1);
     expect(all(out, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(1);
-    expect(buttons(out)).toEqual(expect.arrayContaining(["Play", "Back to start", "Leave Stage"]));
+    expect(buttons(transportOf(out))).toEqual(expect.arrayContaining(["Play", "Back to start", "Leave Stage"]));
+  });
+
+  it("keeps the title as a heading nobody sees, so that the screen has one, and the way out is the Stage button turned round", async () => {
+    const r = await playing(CHORDS);
+    const out = await shown(r, { stage: true });
+    const heading = all(out, (t) => t.name === "h1");
+    expect(heading.map(words)).toEqual(["Twelve bars with chords"]);
+    expect(heading[0]?.attrs.class).toMatch(/\bplay-hidden\b/);
+    expect(buttons(transportOf(out)).filter((b) => /Stage/.test(b))).toEqual(["Leave Stage"]);
   });
 
   it("drops the header, the lens line, the form grid and the options", async () => {
     const r = await playing(CHORDS);
     const out = await shown(r, { stage: true });
     expect(all(out, (t) => t.name === "header")).toHaveLength(0);
-    expect(all(out, (t) => t.name === "h1")).toHaveLength(0);
     expect(part(out, "form-cell")).toHaveLength(0);
     expect(buttons(out)).not.toContain("Neck options");
     expect(buttons(out)).not.toContain("Keep this pattern");
@@ -301,28 +344,45 @@ describe("Play: Stage", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Sound
+// What a screen reader is told
 // ---------------------------------------------------------------------------
 
-describe("Play: sound", () => {
-  it("says that sound starts on the first tap while the browser keeps it locked, and keeps drawing", async () => {
-    const r = await playing();
-    const out = draw(r.session, { sound: "locked" });
-    expect(words(out)).toMatch(/Sound starts when you tap or press a key/);
-    expect(all(out, (t) => t.attrs["data-form"] === "full")).toHaveLength(1);
+describe("Play: announcements", () => {
+  it("has one status region in every state, mounted before there is anything to say, and says nothing of its own about sound", async () => {
+    const { session } = await sessionRig();
+    const states: Partial<PlayState>[] = [{}, { status: "loading" }, { status: "failed", message: "That song is no longer in your Library." }];
+    for (const play of states) {
+      const fake = await fakeSession({ from: session, state: { play } });
+      const out = draw(fake.session);
+      expect(regions(out).filter((t) => t.attrs.role === "status"), JSON.stringify(play)).toHaveLength(1);
+      expect(words(out)).not.toMatch(/sound/i);
+    }
+    const r = await playing(CHORDS);
+    for (const stage of [false, true]) expect(regions(await shown(r, { stage })).filter((t) => t.attrs.role === "status")).toHaveLength(1);
   });
 
-  it("says that sound failed and that the picture keeps running", async () => {
-    const r = await playing();
-    const out = draw(r.session, { sound: "failed" });
-    expect(words(out)).toMatch(/Sound could not start/);
-    expect(words(out)).toMatch(/keeps running/);
-    expect(buttons(out)).toContain("Play");
+  it("announces that a piece is opening in the status region", async () => {
+    const { session } = await sessionRig();
+    const fake = await fakeSession({ from: session, state: { play: { status: "loading" } } });
+    const status = regions(draw(fake.session)).find((t) => t.attrs.role === "status") as Tag;
+    expect(words(status)).toMatch(/Opening/);
   });
 
-  it("is quiet about sound when it works", async () => {
+  it("gives a failure as an alert, with the reason once, and the status region leaves it alone", async () => {
+    const { session } = await sessionRig();
+    const fake = await fakeSession({ from: session, state: { play: { status: "failed", message: "That song is no longer in your Library." } } });
+    const out = draw(fake.session);
+    const alerts = regions(out).filter((t) => t.attrs.role === "alert");
+    expect(alerts.map(words)).toEqual(["That song is no longer in your Library."]);
+    expect(words(regions(out).find((t) => t.attrs.role === "status") as Tag)).not.toContain("no longer");
+  });
+
+  it("puts what was refused into the status region, not into a second region", async () => {
     const r = await playing();
-    expect(words(draw(r.session, { sound: "ready" }))).not.toMatch(/Sound/);
+    const out = await shown(r, { message: "The timing in this file cannot be trusted, so it plays step by step only." });
+    const found = regions(out);
+    expect(found.map((t) => t.attrs.role)).toEqual(["status"]);
+    expect(words(found[0] as Tag)).toContain("cannot be trusted");
   });
 });
 
