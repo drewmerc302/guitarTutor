@@ -95,9 +95,8 @@ for (const piece of [
     expect(await page.locator(".play-form").count()).toBe(piece.chords ? 1 : 0);
     const l = await layout(page);
     expect(l.scroll, "the page is not taller than the window").toBeLessThanOrEqual(l.inner);
-    // A ring on the first string needs the blank band over the frets to itself, so the neck no longer reaches under the row above it: with a form grid that is 20 px less than before (43%, was 45%).
-    const share = piece.chords ? 0.42 : 0.45;
-    expect(l.neck.height / l.inner, `the neck is at least ${String(Math.round(share * 100))}% of the window`).toBeGreaterThanOrEqual(share);
+    // A ring on the first string needs the blank band over the frets to itself, so the neck no longer reaches under the row above it: 20 px less than before (43%, was 45%).
+    expect(l.neck.height / l.inner, "the neck is at least 42% of the window").toBeGreaterThanOrEqual(0.42);
     expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
     expect(l.transport.bottom).toBeLessThanOrEqual(l.inner);
     // Nothing is under the transport: the bottom of the neck can be hit by the pointer.
@@ -572,16 +571,28 @@ test.describe("in the shell, with its lines and a long title", () => {
       const l = await layout(page);
       expect(l.scroll, "the page does not scroll").toBeLessThanOrEqual(l.inner);
       expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
-      expect(l.neck.height, "what the line leaves, and no less than the least a neck is drawn at").toBeGreaterThanOrEqual(300);
+      expect(l.neck.height, "what the line leaves, and no less than the least a neck is drawn at").toBeGreaterThanOrEqual(280);
       expect(l.transport.bottom).toBeLessThanOrEqual(l.inner + 1);
     });
   }
 
-  test("the sound line and a form grid: the neck goes to its least, and the page scrolls only for what is still missing", async ({ page }) => {
+  test("the sound line and a form grid: the neck is no less than its least, and what is still missing is for the page to scroll", async ({ page }) => {
     await inShell(page, RING, { shell: { sound: "locked" } });
     const l = await layout(page);
-    expect(l.neck.height, "the neck is not squeezed below its least").toBeGreaterThanOrEqual(299);
-    if (l.scroll > l.inner) expect(l.neck.height, "the page scrolls only once the neck is at its least").toBeLessThanOrEqual(301);
+    expect(l.neck.height, "the neck is not squeezed below its least").toBeGreaterThanOrEqual(279);
+    expect(l.scroll, "at the stand size it all fits at the least").toBeLessThanOrEqual(l.inner);
+    expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
+    // Two lines of the shell are more than there is room for: the neck is at its least, and scrolling to the end brings the fret numbers clear.
+    await page.evaluate(() => {
+      const line = document.createElement("p");
+      line.className = "shell-notice";
+      line.style.height = "60px";
+      document.querySelector(".shell-main")?.before(line);
+    });
+    await expect.poll(async () => (await layout(page)).scroll).toBeGreaterThan(820);
+    const two = await layout(page);
+    expect(two.neck.height).toBeGreaterThanOrEqual(279);
+    expect(two.neck.height).toBeLessThanOrEqual(281);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const end = await layout(page);
     expect(end.numbers, "scrolled to the end, the fret numbers are above the transport").toBeLessThanOrEqual(end.transport.top + 1);
