@@ -12,6 +12,13 @@ async function playing(name: string = BLUES): Promise<SessionRig & { id: string 
   return { ...r, id };
 }
 
+describe("play: what a new player starts with", () => {
+  it("bends across the neck, shows the next notes, follows the hand and colours by finger", async () => {
+    const { session } = await sessionRig();
+    expect(session.play.getState().neck).toEqual({ depiction: "across", lookahead: "next", camera: "follow", colorBy: "finger" });
+  });
+});
+
 describe("play: opening", () => {
   it("is empty until something is opened", async () => {
     const { session } = await sessionRig();
