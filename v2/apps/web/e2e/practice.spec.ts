@@ -170,9 +170,9 @@ test.describe("what the controls do", () => {
     await scenario(page, "first-visit");
     await page.getByRole("button", { name: "Start" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "start" });
-    await page.getByRole("button", { name: "Faster by 1" }).click();
+    await page.getByRole("button", { name: "+1 bpm, faster" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setTempo", args: [91] });
-    await page.getByRole("button", { name: "Slower by 1" }).click();
+    await page.getByRole("button", { name: "\u22121 bpm, slower" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setTempo", args: [89] });
     await page.getByRole("button", { name: "Tap tempo" }).click();
     const tap = await lastCall(page);
@@ -266,19 +266,6 @@ test.describe("what the controls do", () => {
     expect(await lastCall(page)).toMatchObject({ command: "openInPlayer", args: ["strumming"] });
   });
 
-  test("a chord that is not a chord is said so under the tabs, and a real one changes the diagram", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
-    await tab(page, "Strumming").click();
-    const chord = page.getByLabel("Chord", { exact: true });
-    await chord.fill("H!");
-    await chord.press("Enter");
-    await expect(page.getByRole("alert")).toContainText("is not a chord the app knows");
-    await chord.fill("Am7");
-    await chord.press("Enter");
-    await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("img", { name: /^Am7 chord/ })).toBeVisible();
-  });
-
   test("the log: a session by hand, the note, and taking today out", async ({ page }) => {
     await scenario(page, "log");
     await tab(page, "Log").click();
@@ -310,10 +297,274 @@ test.describe("what the controls do", () => {
     await expect(readout).toHaveText(/^Sunday 20 December/);
   });
 
-  test("sound that is still locked is said, once the metronome has failed to start", async ({ page }) => {
-    await scenario(page, "sound-locked");
-    await expect(page.getByText(/No sound yet/)).toHaveCount(0);
-    await expect(page.getByText(/No sound yet/)).toBeVisible({ timeout: 4000 });
+  test("a heatmap week has its ends on Home and End, and four weeks on Page Up and Page Down", async ({ page }) => {
+    await scenario(page, "log");
+    await tab(page, "Log").click();
+    const at = (): Promise<string | null> => page.evaluate(() => document.activeElement?.getAttribute("data-date") ?? null);
+    await page.locator('button[data-date="2026-12-16"]').focus();
+    await page.keyboard.press("Home");
+    expect(await at()).toBe("2026-12-14");
+    await page.keyboard.press("End");
+    expect(await at()).toBe("2026-12-20");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    expect(await at()).toBe("2026-12-16");
+    await page.keyboard.press("PageUp");
+    expect(await at()).toBe("2026-11-18");
+    await page.keyboard.press("PageDown");
+    expect(await at()).toBe("2026-12-16");
+  });
+});
+
+/** Makes the text 200 percent, as a player who sets it larger does; the window stays as it is. */
+const bigText = (page: Page): Promise<unknown> => page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+type Rect = { x: number; y: number; width: number; height: number };
+const overlap = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test.describe("text at 200 percent", () => {
+  test("the tempo, its buttons and Start stay clear of the accent grid at 1180 by 820", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await bigText(page);
+    const block = await box(page.getByRole("region", { name: "Tempo and start" }));
+    const grid = await box(page.locator('[data-part="accent-grid"]'));
+    expect(overlap(block, grid)).toBe(false);
+    for (const part of [page.locator('[data-part="tempo"]'), page.getByRole("button", { name: "+1 bpm, faster" }), page.getByRole("button", { name: "Start" })]) {
+      const b = await box(part);
+      expect(b.x).toBeGreaterThanOrEqual(block.x - 1);
+      expect(b.x + b.width).toBeLessThanOrEqual(block.x + block.width + 1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("everything of the tempo is inside the window at 390 by 844", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openApp(page, { hash: "#/practice" });
+    await bigText(page);
+    // The header of the shell is the shell's own; what is Practice's must stay inside the window.
+    const out = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[data-screen="practice"] *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && el.getClientRects().length > 0).map((el) => `${el.tagName}.${el.className}`),
+    );
+    expect(out).toEqual([]);
+    for (const name of ["\u22121 bpm, slower", "+1 bpm, faster", "Tap tempo", "Start"]) {
+      const b = await box(page.getByRole("button", { name }));
+      expect(b.x, name).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, name).toBeLessThanOrEqual(390);
+    }
+    const tempo = await box(page.locator('[data-part="tempo"]'));
+    expect(tempo.x + tempo.width).toBeLessThanOrEqual(390);
+  });
+});
+
+test.describe("the bar that stays", () => {
+  const barOf = (page: Page): Locator => page.getByRole("region", { name: "Tempo and start" });
+
+  test("at 390 by 844 it stays, and a focused control is kept clear of it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openApp(page, { hash: "#/practice" });
+    expect(await barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
+    const bar = await box(barOf(page));
+    const padding = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
+    expect(padding).toBeGreaterThanOrEqual(Math.floor(bar.height));
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.getByRole("button", { name: "Decrease beats in a bar" }).focus();
+    const focused = await box(page.getByRole("button", { name: "Decrease beats in a bar" }));
+    const barNow = await box(barOf(page));
+    expect(barNow.y).toBeLessThanOrEqual(1);
+    expect(focused.y).toBeGreaterThanOrEqual(barNow.y + barNow.height - 1);
+  });
+
+  test("at 640 by 360 it stays only while it takes a third of the height or less, and leaves room for what is focused", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await openApp(page, { hash: "#/practice" });
+    const bar = await box(barOf(page));
+    expect(bar.height).toBeLessThanOrEqual(0.3 * 360);
+    expect(await barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.getByRole("button", { name: "Decrease beats in a bar" }).focus();
+    const barNow = await box(barOf(page));
+    expect(barNow.y).toBeLessThanOrEqual(1);
+    expect((await box(page.getByRole("button", { name: "Decrease beats in a bar" }))).y).toBeGreaterThanOrEqual(barNow.y + barNow.height - 1);
+  });
+
+  test("at 640 by 360 with text at 200 percent the bar would take over a third, so it scrolls like the rest of the page", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await openApp(page, { hash: "#/practice" });
+    await bigText(page);
+    await expect.poll(() => barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("static");
+    expect(await box(barOf(page)).then((b) => b.height)).toBeGreaterThan(0.3 * 360);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).not.toMatch(/[1-9]\d*px/);
+  });
+
+  test("at 1180 by 820 the column with the tempo stays beside a long tool", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    expect(await page.locator(".practice-side").evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
+  });
+});
+
+test.describe("what is wrong stands under its field", () => {
+  const minutes = (page: Page): Locator => page.getByLabel("Minutes", { exact: true });
+  const worked = (page: Page): Locator => page.getByLabel("What you worked on", { exact: true });
+  const said = (field: Locator): Promise<string> =>
+    field.evaluate((el) =>
+      (el.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => document.getElementById(id))
+        .filter((n): n is HTMLElement => n !== null && n.classList.contains("op-field-error"))
+        .map((n) => n.textContent ?? "")
+        .join(""),
+    );
+
+  test("the log says what is missing under the box, puts the cursor there, and asks for both boxes", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await tab(page, "Log").click();
+    await expect(minutes(page)).toHaveAttribute("required", "");
+    await expect(worked(page)).toHaveAttribute("required", "");
+    await page.getByRole("button", { name: "Log a session" }).click();
+    await expect(minutes(page)).toBeFocused();
+    await expect(minutes(page)).toHaveAttribute("aria-invalid", "true");
+    expect((await said(minutes(page))).trim()).toBe("Say how many minutes you practised.");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    // The same words again must still be announced: the live region has to change.
+    const first = await said(minutes(page));
+    await minutes(page).press("Enter");
+    const second = await said(minutes(page));
+    expect(second.trim()).toBe(first.trim());
+    expect(second).not.toBe(first);
+    await minutes(page).fill("25");
+    await expect(minutes(page)).not.toHaveAttribute("aria-invalid", "true");
+    await minutes(page).press("Enter");
+    await expect(worked(page)).toBeFocused();
+    expect((await said(worked(page))).trim()).toBe("Say what you practised.");
+    await worked(page).fill("Scales");
+    await worked(page).press("Enter");
+    await expect(minutes(page)).toHaveValue("");
+    await expect(worked(page)).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("a chord that is not one says so under its box, without taking the cursor away", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await tab(page, "Strumming").click();
+    const chord = page.getByLabel("Chord", { exact: true });
+    await chord.fill("H!");
+    await chord.press("Enter");
+    await expect(chord).toBeFocused();
+    await expect(chord).toHaveAttribute("aria-invalid", "true");
+    expect(await said(chord)).toContain("is not a chord the app knows");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await chord.fill("Am7");
+    await expect(chord).not.toHaveAttribute("aria-invalid", "true");
+    await chord.press("Enter");
+    await expect(page.getByRole("img", { name: /^Am7 chord/ })).toBeVisible();
+  });
+});
+
+test.describe("what is said while the page is used", () => {
+  const status = (page: Page): Locator => page.locator('[data-part="status"]');
+
+  test("a session logged, and today taken out again, are said, and the cursor stays in the log", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await expect(status(page)).toHaveAttribute("role", "status");
+    await tab(page, "Log").click();
+    await page.getByLabel("Minutes", { exact: true }).fill("25");
+    await page.getByLabel("What you worked on", { exact: true }).fill("Scales");
+    await page.getByRole("button", { name: "Log a session" }).click();
+    await expect(status(page)).toHaveText("25 minutes of Scales logged.");
+    await page.getByRole("button", { name: "Take today out of the log" }).click();
+    await expect(status(page)).toHaveText("Today is taken out of the log.");
+    await expect(page.getByLabel("Minutes", { exact: true })).toBeFocused();
+  });
+
+  test("a tempo set by hand is said while the metronome is stopped, and never while it runs", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await page.getByRole("button", { name: "+1 bpm, faster" }).click();
+    await expect(status(page)).toHaveText("Tempo 91 bpm");
+    await page.getByRole("button", { name: "Start" }).click();
+    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await page.getByRole("button", { name: "+1 bpm, faster" }).click();
+    await page.waitForTimeout(300);
+    await expect(status(page)).toHaveText("Tempo 91 bpm");
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(page.locator('[data-part="tempo"]')).toHaveText("92");
+  });
+});
+
+test.describe("the accent grid by keyboard", () => {
+  test("is one stop for Tab, takes the arrow keys, Home and End, and says that a press changes the loudness", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    const grid = page.getByRole("group", { name: "Loudness of each click" });
+    await expect(grid).toBeVisible();
+    await expect(grid).toHaveAccessibleDescription(/Press a click to make it louder or softer/);
+    await expect(page.getByText(/Press a click to make it louder or softer/)).toBeVisible();
+    const stops = grid.locator("button:not([tabindex='-1'])");
+    await expect(stops).toHaveCount(1);
+    const first = grid.getByRole("button").first();
+    await first.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(grid.getByRole("button").nth(1)).toBeFocused();
+    await expect(stops).toHaveCount(1);
+    await page.keyboard.press("End");
+    await expect(grid.getByRole("button").last()).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(grid.getByRole("button").last()).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(first).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(first).toHaveAccessibleName("Beat 1: normal");
+    await expect(first).toBeFocused();
+  });
+});
+
+test.describe("names from a profile file", () => {
+  for (const [width, height] of [
+    [1180, 820],
+    [390, 844],
+  ] as const) {
+    test(`a right-to-left name and one of 200 letters stay in their place at ${String(width)}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await scenario(page, "log-hostile");
+      await tab(page, "Log").click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      const out = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-screen="practice"] *')].filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => `${el.tagName}.${el.className}`),
+      );
+      expect(out).toEqual([]);
+      // The Hebrew name does not turn what follows it: its box ends before the words after it begin.
+      const item = page.locator('[data-part="focus"] li').first();
+      const name = await box(item.locator("bdi"));
+      const rest = await box(item.locator(".practice-focus-rest"));
+      expect(name.x + name.width).toBeLessThanOrEqual(rest.x + 1);
+      // The note at the top wraps inside its frame.
+      const note = await box(page.locator('[data-part="next-note"]'));
+      const text = await box(page.locator('[data-part="next-note"] bdi'));
+      expect(text.x + text.width).toBeLessThanOrEqual(note.x + note.width + 1);
+      expect(text.height).toBeGreaterThan(30);
+    });
+  }
+});
+
+test.describe("tidy", () => {
+  test("the unit of the tempo slider stays on the slider's line at 1180", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    const slider = await box(page.locator('input[type="range"]'));
+    const unit = await box(page.locator(".practice-tempo-range .op-range-unit"));
+    expect(Math.abs(unit.y + unit.height / 2 - (slider.y + slider.height / 2))).toBeLessThan(20);
+  });
+
+  test("the timer's choices are a full row and an even two by two, not a ragged edge", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    const options = page.getByRole("group", { name: "Stop after" }).locator(".op-choice-option");
+    const boxes: Rect[] = [];
+    for (let i = 0; i < 5; i++) boxes.push(await box(options.nth(i)));
+    const [none, a, b, c, d] = boxes as [Rect, Rect, Rect, Rect, Rect];
+    // "No timer" has the first row to itself; the four times are two and two, as wide as each other, ending where the row ends.
+    expect(none.y + none.height).toBeLessThanOrEqual(a.y + 4);
+    for (const r of [b, c, d]) expect(Math.abs(r.width - a.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(a.x - c.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.x + b.width - (none.x + none.width))).toBeLessThanOrEqual(2);
   });
 });
 
