@@ -85,7 +85,14 @@ function parseSettings(v: unknown): Settings | undefined {
   const countIn = member([0, 1, 2] as const, get(v, "countIn"));
   const tuning = parseTuning(get(v, "tuning"));
   const capo = get(v, "capo");
+  // Newer than some saved profiles: may be missing, but not wrong.
+  const rawKeys = get(v, "shortcutKeys");
+  const shortcutKeys = member(["all", "pedal"] as const, rawKeys);
+  const rawTheme = get(v, "theme");
+  const theme = member(["system", "light", "dark"] as const, rawTheme);
   if (
+    (rawKeys !== undefined && shortcutKeys === undefined) ||
+    (rawTheme !== undefined && theme === undefined) ||
     lookahead === undefined ||
     camera === undefined ||
     depiction === undefined ||
@@ -112,6 +119,8 @@ function parseSettings(v: unknown): Settings | undefined {
     countIn,
     tuning,
     capo,
+    ...(shortcutKeys === undefined ? {} : { shortcutKeys }),
+    ...(theme === undefined ? {} : { theme }),
   };
 }
 

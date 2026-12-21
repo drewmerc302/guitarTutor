@@ -1,5 +1,6 @@
 /** The hands-free keys of 04 section 8: keyboard and page-turner pedals. Pedals send Page Up and Page Down. */
 
+import type { ShortcutKeys } from "@gt/contracts";
 import type { KeyBinding, KeyPress, Screen } from "./types";
 
 export const KEY_MAP: readonly KeyBinding[] = [
@@ -12,15 +13,20 @@ export const KEY_MAP: readonly KeyBinding[] = [
   { action: "toggle-stage", keys: ["f"], keyLabel: "F", label: "Stage mode on or off.", screens: ["play"] },
 ];
 
+const PEDAL_MAP: readonly KeyBinding[] = KEY_MAP.filter((b) => b.keys.every((k) => k === " " || k.startsWith("Page")));
+
+/** The bindings that work with a setting. */
+export const keyMapOf = (keys: ShortcutKeys): readonly KeyBinding[] => (keys === "all" ? KEY_MAP : PEDAL_MAP);
+
 /** Keys a focused button or link uses itself. */
 const CONTROL_KEYS: readonly string[] = [" ", "Enter"];
 /** Actions that make sense while the key is held down. */
 const REPEATING: readonly string[] = ["faster", "slower"];
 
 /** The binding a key press runs on a screen, or `undefined` to leave the key to the browser. */
-export function bindingFor(press: KeyPress, screen: Screen): KeyBinding | undefined {
+export function bindingFor(press: KeyPress, screen: Screen, map: readonly KeyBinding[] = KEY_MAP): KeyBinding | undefined {
   if (press.modified || press.focus === "text" || (press.focus === "control" && CONTROL_KEYS.includes(press.key))) return undefined;
   const key = press.key.length === 1 ? press.key.toLowerCase() : press.key;
-  const binding = KEY_MAP.find((b) => b.keys.includes(key) && b.screens.includes(screen));
+  const binding = map.find((b) => b.keys.includes(key) && b.screens.includes(screen));
   return binding === undefined || (press.repeat && !REPEATING.includes(binding.action)) ? undefined : binding;
 }

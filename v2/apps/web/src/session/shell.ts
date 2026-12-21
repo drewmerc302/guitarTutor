@@ -8,7 +8,7 @@ import { clampLatencyOffsetMs } from "../audio";
 import type { Runtime } from "../transport";
 import { OK, playableInstrument, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
-import { KEY_MAP, bindingFor } from "./keymap";
+import { bindingFor, keyMapOf } from "./keymap";
 import { MODES, TONICS } from "./music";
 import type { Player } from "./play";
 import type { Practice } from "./practice";
@@ -104,16 +104,18 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
         own: named(contextVM(ownKey, own, "user"), own),
         ownSame: sameInstrument(instrument, own),
       })),
-      settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels], () => ({
+      settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels, settings.shortcutKeys, settings.theme], () => ({
         handedness: settings.handedness,
         latencyMs: settings.latencyMs,
         labels: settings.labels,
+        shortcutKeys: settings.shortcutKeys ?? "all",
+        theme: settings.theme ?? "system",
       })),
       calibration,
       toast: core.toast(),
       storageNotice: core.notice(),
       sound: soundLocked ? "locked" : "ready",
-      keyMap: KEY_MAP,
+      keyMap: keyMapOf(settings.shortcutKeys ?? "all"),
     };
   }
 
@@ -219,6 +221,8 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
     setLatency(ms) {
       if (Number.isFinite(ms)) core.updateSettings({ latencyMs: Math.round(clampLatencyOffsetMs(ms)) });
     },
+    setShortcutKeys: (shortcutKeys) => core.updateSettings({ shortcutKeys }),
+    setTheme: (theme) => core.updateSettings({ theme }),
     startCalibration() {
       endCalibration();
       deps.silence();
@@ -294,7 +298,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       void core.deps.audio().resume()?.catch(() => undefined);
     },
     pressKey(press) {
-      const binding = bindingFor(press, core.screen());
+      const binding = bindingFor(press, core.screen(), keyMapOf(core.settings().shortcutKeys ?? "all"));
       if (binding === undefined || lent !== undefined || player.getState().status !== "ready") return false;
       run(binding.action);
       return true;

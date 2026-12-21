@@ -48,7 +48,7 @@ describe("shell: context and settings", () => {
     must(commands.setCapo(2));
     await session.flush();
     const again = (await sessionRig({ storage })).session.shell.getState();
-    expect(again.settings).toEqual({ handedness: "left", latencyMs: 300, labels: "note" });
+    expect(again.settings).toEqual({ handedness: "left", latencyMs: 300, labels: "note", shortcutKeys: "all", theme: "system" });
     expect(again.context.vm.capo).toBe(2);
   });
 
