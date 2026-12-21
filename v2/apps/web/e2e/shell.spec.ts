@@ -287,9 +287,11 @@ test.describe("hands-free keys", () => {
     await expect(page.locator(".op-toast")).toContainText("Back to the loop's start");
     expect(await playing(page)).toBe(false);
     await page.keyboard.press("f");
-    await expect(page.locator(".op-toast")).toContainText("Stage on");
+    await expect(page.locator(".shell-says")).toHaveText("Stage on");
+    await expect(page.locator(".op-toast p")).toHaveCount(0);
     await page.keyboard.press("f");
-    await expect(page.locator(".op-toast")).toContainText("Stage off");
+    await expect(page.locator(".shell-says")).toHaveText("Stage off");
+    await expect(page.locator(".op-toast p")).toHaveCount(0);
   });
 
   test("a key never fires while typing, with a modifier, or when a control that uses it has the focus", async ({ page }) => {
@@ -452,7 +454,9 @@ test.describe("the screen's heading", () => {
     await nav(page).getByRole("link", { name: "Play" }).click();
     await page.keyboard.press("f");
     await expect(page.locator(".shell-top")).toHaveCount(0);
-    await expect(page.getByRole("main")).toBeFocused();
+    // Play puts the focus on its own Leave Stage button; the stale address change must not pull it to the heading.
+    await expect(page.getByRole("button", { name: "Leave Stage" })).toBeFocused();
+    await expect(page.locator("h1:focus")).toHaveCount(0);
   });
 });
 

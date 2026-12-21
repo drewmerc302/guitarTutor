@@ -74,7 +74,7 @@ describe("the frame", () => {
 describe("Stage", () => {
   it("draws no navigation, context bar or Settings on Play, and leaves the heading, the main landmark and the toast", async () => {
     for (const layout of ["stand", "hand"] as const) {
-      const { page } = await draw({ screen: "play", layout, stage: true, shell: { toast: { id: 1, text: "Stage on" } } });
+      const { page } = await draw({ screen: "play", layout, stage: true, shell: { toast: { id: 1, text: "120 bpm" } } });
       expect(named(page, "nav")).toHaveLength(0);
       expect(named(page, "header")).toHaveLength(0);
       expect(named(page, "button").map(words)).not.toContain("Settings");
@@ -83,6 +83,13 @@ describe("Stage", () => {
       expect(named(named(page, "main")[0] as Tag, "h1").map(words)).toEqual(["The screen"]);
       expect(all(page, (t) => t.attrs.class?.split(" ").includes("op-toast") === true)).toHaveLength(1);
     }
+  });
+
+  it("announces Stage to a screen reader in the status line, without a toast", async () => {
+    const { page } = await draw({ screen: "play", stage: true, shell: { said: { id: 1, text: "Stage on" } } });
+    const box = all(page, (t) => t.attrs.class?.split(" ").includes("shell-says") === true)[0] as Tag;
+    expect(words(box)).toBe("Stage on");
+    expect(all(page, (t) => t.attrs.class?.split(" ").includes("op-toast") === true).map(words)).toEqual([""]);
   });
 
   it("may still show the sound line", async () => {

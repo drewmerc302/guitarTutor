@@ -53,6 +53,20 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
   let flash = false;
   let soundLocked = false;
   let lockTimer: unknown;
+  let said: { id: number; text: string } | null = null;
+  let saidCount = 0;
+  let saidTimer: unknown;
+
+  /** Puts a line into the status line for screen readers; it is taken away again after a while. */
+  function say(text: string): void {
+    core.deps.clearTimeout(saidTimer);
+    said = { id: ++saidCount, text };
+    saidTimer = core.deps.setTimeout(() => {
+      said = null;
+      view.refresh();
+    }, 4000);
+    view.refresh();
+  }
 
   /** Something is meant to sound, and the browser holds the sound back. */
   const held = (): boolean =>
@@ -113,6 +127,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       })),
       calibration,
       toast: core.toast(),
+      said,
       storageNotice: core.notice(),
       sound: soundLocked ? "locked" : "ready",
       keyMap: keyMapOf(settings.shortcutKeys ?? "all"),
@@ -193,7 +208,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
         return;
       case "toggle-stage":
         commands.toggleStage();
-        core.showToast(player.getState().stage ? "Stage on" : "Stage off");
+        say(player.getState().stage ? "Stage on" : "Stage off");
     }
   }
 
@@ -325,6 +340,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
     },
     dispose() {
       core.deps.clearTimeout(lockTimer);
+      core.deps.clearTimeout(saidTimer);
       endCalibration();
     },
   };

@@ -178,6 +178,7 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
         <div role="status" className="shell-says">
           {state.storageNotice === null ? null : <p className="shell-notice">{state.storageNotice}</p>}
           {locked ? <p>Sound is off until you tap.</p> : null}
+          {state.said === null ? null : <span key={state.said.id} className="shell-hidden">{state.said.text}</span>}
         </div>
         {locked ? <Button onClick={commands.unlockSound}>Turn sound on</Button> : null}
       </div>

@@ -113,7 +113,7 @@ describe("shell: the keys answer with a message", () => {
     expect(text(r)).toBeUndefined();
   });
 
-  it("says where the back key went, and says Stage on and off", async () => {
+  it("says where the back key went, and says Stage on and off quietly", async () => {
     const r = await open(BLUES);
     const { pressKey } = r.session.shell.commands;
     pressKey(press("PageUp"));
@@ -123,9 +123,14 @@ describe("shell: the keys answer with a message", () => {
     pressKey(press("PageUp"));
     expect(text(r)).toBe("Back to the loop's start");
     pressKey(press("f"));
-    expect(text(r)).toBe("Stage on");
+    // Stage is for the ear only: everyone who can see the screen sees it, so no large message covers the tab.
+    expect(text(r)).toBe("Back to the loop's start");
+    expect(r.session.shell.getState().said?.text).toBe("Stage on");
     pressKey(press("f"));
-    expect(text(r)).toBe("Stage off");
+    expect(r.session.shell.getState().said?.text).toBe("Stage off");
+    expect(text(r)).toBe("Back to the loop's start");
+    r.world.seconds(5);
+    expect(r.session.shell.getState().said).toBeNull();
   });
 
   it("does not answer a command given from the screen", async () => {

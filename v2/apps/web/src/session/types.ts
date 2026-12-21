@@ -714,6 +714,8 @@ export interface ShellState {
   };
   /** The one message on screen, large and centred; `null` when there is none. `id` changes with every message. */
   toast: { id: number; text: string } | null;
+  /** Heard only: a change that everyone who can see the screen already sees (Stage on or off). Not shown; the shell puts it into its status line. `id` changes with every one. */
+  said: { id: number; text: string } | null;
   /** What to tell the player when nothing can be saved here; `null` when saving works. */
   storageNotice: string | null;
   /**
