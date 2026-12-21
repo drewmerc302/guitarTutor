@@ -74,15 +74,18 @@ test.describe("at stand size", () => {
     await expect(page.getByRole("combobox", { name: "Scale" })).toHaveValue("minor-pentatonic");
     await expect(page.getByRole("button", { name: "Next position" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("A minor pentatonic, box 1 (E shape)");
-    await expect(page.getByText("1 b3 4 5 b7")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Degrees shown" }).getByRole("button", { pressed: true })).toHaveText(["1", "b3", "4", "5", "b7"]);
     for (const name of ["Hear it", "Practise this", "Save lens", "Copy link"]) await expect(page.getByRole("button", { name })).toBeVisible();
     await expect(screen(page)).toHaveScreenshot("explore-scale.png", SNAPSHOT);
   });
 
-  test("fits in the window without scrolling the page", async ({ page }) => {
+  test("fits across the window, and the neck and the stepper are in view without scrolling", async ({ page }) => {
     await open(page);
-    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    // The shell's bar takes the top of the window, so the lens in words is a little below the fold; the neck and the stepper are not.
+    const bottom = async (locator: Locator): Promise<number> => ((await locator.boundingBox())?.y ?? 0) + ((await locator.boundingBox())?.height ?? 0);
+    expect(await bottom(page.locator(NECK))).toBeLessThanOrEqual(820);
+    expect(await bottom(page.getByRole("button", { name: "Next position" }))).toBeLessThanOrEqual(820);
   });
 
   test("steps through the boxes, and changes the system", async ({ page }) => {
@@ -125,20 +128,27 @@ test.describe("the neck as a keyboard grid", () => {
     expect(await focused(page)).toBe(start);
   });
 
-  test("goes to the ends of the string with Home and End, and stops at the edges", async ({ page }) => {
+  test("goes to the ends of the string with Home and End, and a key past the end slides the frets", async ({ page }) => {
     await open(page);
     await tabToNeck(page);
     const [string] = ((await focused(page)) as string).split(":").map(Number) as [number];
-    const { lo, hi } = await page.evaluate(() => {
-      const frets = [...document.querySelectorAll('[role="gridcell"]')].map((c) => Number((c.getAttribute("data-cell") ?? "0:0").split(":")[1]));
-      return { lo: Math.min(...frets), hi: Math.max(...frets) };
-    });
+    const reach = (): Promise<{ lo: number; hi: number }> =>
+      page.evaluate(() => {
+        const frets = [...document.querySelectorAll('[role="gridcell"]')].map((c) => Number((c.getAttribute("data-cell") ?? "0:0").split(":")[1]));
+        return { lo: Math.min(...frets), hi: Math.max(...frets) };
+      });
+    const { lo, hi } = await reach();
     await page.keyboard.press("End");
     expect(await focused(page)).toBe(`${string}:${hi}`);
+    // Past the last fret in view the frets slide one along, and the keyboard goes on to the fret that came into view.
     await page.keyboard.press("ArrowRight");
-    expect(await focused(page)).toBe(`${string}:${hi}`);
+    expect(await focused(page)).toBe(`${string}:${hi + 1}`);
+    expect(await reach()).toEqual({ lo: lo + 1, hi: hi + 1 });
     await page.keyboard.press("Home");
+    expect(await focused(page)).toBe(`${string}:${lo + 1}`);
+    await page.keyboard.press("ArrowLeft");
     expect(await focused(page)).toBe(`${string}:${lo}`);
+    expect(await reach()).toEqual({ lo, hi });
     for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowUp");
     expect(await focused(page)).toBe(`1:${lo}`);
     for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
@@ -190,11 +200,17 @@ test.describe("the lenses", () => {
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(/chord/);
     const count = await withSession(page, (s) => s.explore.getState().voicings.length);
     await expect(page.getByText(`1 of ${count}`).first()).toBeVisible();
+    // The list has two ends: Previous is off at the first, as Next is at the last.
+    await expect(page.getByRole("button", { name: "Previous voicing" })).toHaveAttribute("aria-disabled", "true");
     await page.getByRole("button", { name: "Next voicing" }).click();
     await expect(page.getByText(`2 of ${count}`).first()).toBeVisible();
-    await page.getByRole("button", { name: "Previous voicing" }).click();
-    await page.getByRole("button", { name: "Previous voicing" }).click();
+    await expect(page.getByRole("button", { name: "Previous voicing" })).not.toHaveAttribute("aria-disabled", "true");
+    for (let i = 2; i < count; i++) await page.getByRole("button", { name: "Next voicing" }).click();
     await expect(page.getByText(`${count} of ${count}`).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next voicing" })).toHaveAttribute("aria-disabled", "true");
+    await page.getByRole("button", { name: "Next voicing" }).click({ force: true });
+    await expect(page.getByText(`${count} of ${count}`).first()).toBeVisible();
+    for (let i = 1; i < count; i++) await page.getByRole("button", { name: "Previous voicing" }).click();
     await page.getByRole("combobox", { name: "Chord type" }).selectOption({ label: "m7" });
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(/m7/);
     await expect(screen(page)).toHaveScreenshot("explore-chord.png", SNAPSHOT);
@@ -260,6 +276,8 @@ test.describe("the lenses", () => {
     await filter.press("Enter");
     await expect(screen(page).locator(".op-field-error")).toHaveText('"h9" is not an interval. Write them like b3, 5, root.');
     await expect(filter).toHaveAttribute("aria-invalid", "true");
+    // Said once, by the field.
+    await expect(page.getByText('"h9" is not an interval')).toHaveCount(1);
     // What was shown stays.
     await expect(page.getByRole("button", { name: "b3", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: "Practise this" })).toHaveCount(0);
@@ -295,6 +313,21 @@ test.describe("overlay", () => {
   });
 });
 
+test.describe("overlay at half size", () => {
+  test.use({ deviceScaleFactor: 0.5 });
+
+  test("every label can still be read: nothing is printed across one", async ({ page }) => {
+    await open(page);
+    await withSession(page, (s) => {
+      s.explore.commands.setOverlay({ type: "chord", root: { letter: "A", accidental: 0 }, quality: "m7" });
+    });
+    await expect(page.getByLabel("What the markers mean")).toContainText("Both");
+    // No disc is printed in a pattern, and no ring lies inside a disc.
+    expect(await page.locator(`${NECK} circle[fill^="url("]`).count()).toBe(0);
+    await expect(page.locator(NECK)).toHaveScreenshot("explore-overlay-half.png", SNAPSHOT);
+  });
+});
+
 test.describe("the chord designer", () => {
   test("names what was built from the notes tapped, and clears it", async ({ page }) => {
     await open(page);
@@ -326,6 +359,101 @@ test.describe("the chord designer", () => {
   });
 });
 
+test.describe("the position outline, and moving along the neck", () => {
+  const loFret = (page: Page): Promise<number> => withSession(page, (s) => s.explore.getState().neck.frets.loFret);
+
+  test("draws the outline of the position behind the markers", async ({ page }) => {
+    await open(page);
+    const polygons = page.locator(`${NECK} [data-part="position-outline"]`);
+    await expect(polygons).toHaveCount(1);
+    const order = await page.locator(NECK).evaluate((svg) => {
+      const all = [...svg.querySelectorAll("*")];
+      const outline = all.findIndex((e) => e.getAttribute("data-part") === "position-outline");
+      const marker = all.findIndex((e) => e.hasAttribute("data-marker"));
+      return { outline, marker };
+    });
+    expect(order.outline).toBeGreaterThan(-1);
+    expect(order.outline).toBeLessThan(order.marker);
+    await page.getByRole("combobox", { name: "Positions" }).selectOption({ label: "Whole neck" });
+    await expect(polygons).toHaveCount(0);
+  });
+
+  test("moves the frets in view by whole frets when the neck is dragged, and a tap still plays", async ({ page }) => {
+    await open(page);
+    const before = await loFret(page);
+    const area = (await page.locator(NECK).boundingBox()) as { x: number; y: number; width: number; height: number };
+    const y = area.y + area.height / 2;
+    // Dragging the neck to the right pulls the lower frets into view; over a note or not, it is a drag and not a tap.
+    await page.mouse.move(area.x + 120, y);
+    await page.mouse.down();
+    await page.mouse.move(area.x + 220, y, { steps: 8 });
+    await page.mouse.move(area.x + 320, y, { steps: 8 });
+    await page.mouse.up();
+    const after = await loFret(page);
+    expect(after).toBeLessThan(before);
+    expect(Number.isInteger(after)).toBe(true);
+    expect((await heard(page)).filter((c) => c[0] === "auditionNote")).toEqual([]);
+    // A tap on a note is still a tap.
+    await cell(page, 3, after + 2).click();
+    expect((await heard(page)).filter((c) => c[0] === "auditionNote")).toHaveLength(1);
+  });
+
+  test("drags the fret numbers too, and the other way", async ({ page }) => {
+    await open(page);
+    const before = await loFret(page);
+    const area = (await page.locator(NECK).boundingBox()) as { x: number; y: number; width: number; height: number };
+    // The numbers stand under the strings.
+    const y = area.y + area.height - 12;
+    await page.mouse.move(area.x + 400, y);
+    await page.mouse.down();
+    await page.mouse.move(area.x + 300, y, { steps: 8 });
+    await page.mouse.move(area.x + 200, y, { steps: 8 });
+    await page.mouse.up();
+    expect(await loFret(page)).toBeGreaterThan(before);
+  });
+
+  test("has buttons for it, off where the neck ends", async ({ page }) => {
+    await open(page);
+    const lower = page.getByRole("button", { name: "Lower frets" });
+    const higher = page.getByRole("button", { name: "Higher frets" });
+    const start = await loFret(page);
+    await higher.click();
+    expect(await loFret(page)).toBe(start + 3);
+    await lower.click();
+    await lower.click();
+    expect(await loFret(page)).toBe(Math.max(0, start - 3));
+    await withSession(page, (s) => s.explore.commands.dragViewport(0));
+    await expect(lower).toHaveAttribute("aria-disabled", "true");
+    await expect(higher).not.toHaveAttribute("aria-disabled", "true");
+    for (const target of [44, 44]) await withSession(page, (s, to) => s.explore.commands.dragViewport(to), target);
+    await expect(higher).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+test.describe("hiding a degree", () => {
+  const degrees = (page: Page): Locator => page.getByRole("group", { name: "Degrees shown" });
+
+  test("is a switch for each degree of the formula, 44 pixels, off and struck through, with a way back", async ({ page }) => {
+    await open(page);
+    const n = await withSession(page, (s) => s.explore.getState().markers.length);
+    const b3 = degrees(page).getByRole("button", { name: /^b3/ });
+    const box = (await b3.boundingBox()) as { width: number; height: number };
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    const all0 = page.getByRole("button", { name: "Show every degree" });
+    await expect(all0).toHaveAttribute("aria-disabled", "true");
+    await b3.click();
+    await expect(b3).toHaveAttribute("aria-pressed", "false");
+    expect(await b3.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("line-through");
+    expect(await withSession(page, (s) => s.explore.getState().markers.length)).toBeLessThan(n);
+    await expect(all0).not.toHaveAttribute("aria-disabled", "true");
+    await expect(screen(page)).toHaveScreenshot("explore-degree-off.png", SNAPSHOT);
+    await all0.click();
+    await expect(b3).toHaveAttribute("aria-pressed", "true");
+    expect(await withSession(page, (s) => s.explore.getState().markers.length)).toBe(n);
+  });
+});
+
 test.describe("hearing, practising, saving, sharing", () => {
   test("Hear it plays the lens", async ({ page }) => {
     await open(page);
@@ -343,7 +471,9 @@ test.describe("hearing, practising, saving, sharing", () => {
   test("saves the lens and says so", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Save lens" }).click();
-    await expect(screen(page).getByRole("status")).toHaveText("Saved");
+    // Said once, by the shell: the screen has no line of its own for it.
+    await expect(page.getByText(/^Saved A minor pentatonic/)).toHaveCount(1);
+    await expect(screen(page).getByRole("status")).toHaveText("");
     expect(await withSession(page, (s) => s.explore.getState().savedLenses.map((l) => l.title))).toEqual(["A minor pentatonic, box 1 (E shape)"]);
   });
 
@@ -351,7 +481,8 @@ test.describe("hearing, practising, saving, sharing", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await open(page);
     await page.getByRole("button", { name: "Copy link" }).click();
-    await expect(screen(page).getByRole("status")).toHaveText("Link copied");
+    await expect(page.getByText(/^Link copied/)).toHaveCount(1);
+    await expect(screen(page).getByRole("status")).toHaveText("");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/#\/explore\/.+/);
   });
 
@@ -409,6 +540,8 @@ test.describe("at other sizes", () => {
   test("narrow: nothing is cut off at 390 by 844", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
+    // The shell's bar along the bottom is fixed to the window: in a picture of the whole screen it would lie across the middle of it.
+    await page.addStyleTag({ content: ".shell-bottom { visibility: hidden; }" });
     await expect(screen(page)).toHaveScreenshot("explore-narrow.png", SNAPSHOT);
     await expectNothingCut(page);
   });
@@ -417,6 +550,23 @@ test.describe("at other sizes", () => {
     await page.setViewportSize({ width: 844, height: 390 });
     await open(page);
     await expectNothingCut(page);
+  });
+
+  test("at 200% text it keeps to one column where there is no room, and nothing overlaps or is cut", async ({ page }) => {
+    for (const size of [{ width: 1180, height: 820 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await open(page);
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await expectNothingCut(page, false);
+      await expectNoOverlap(page, [".explore-rail", ".explore-neck-area", ".explore-band"]);
+      // The band's two halves do not run into each other either.
+      await expectNoOverlap(page, [".explore-positions", ".explore-detail"]);
+    }
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await open(page);
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await expect(screen(page)).toHaveScreenshot("explore-200.png", SNAPSHOT);
   });
 
   test("a chord is whole at the narrow size too", async ({ page }) => {
@@ -428,11 +578,12 @@ test.describe("at other sizes", () => {
 });
 
 /** Every control is inside the window across, apart from what sits in the neck's own scroller. */
-async function expectNothingCut(page: Page): Promise<void> {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+async function expectNothingCut(page: Page, wholePage = true): Promise<void> {
+  // The shell's own bar is its own to keep in the window; the screen's boxes are checked below.
+  if (wholePage) expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   const cut = await page.evaluate(() => {
     const width = window.innerWidth;
-    return [...document.querySelectorAll(".explore button, .explore input:not([type=radio]), .explore select, .explore h2, .explore dt, .explore dd")]
+    return [...document.querySelectorAll(".explore button, .explore input:not([type=radio]), .explore select, .explore h2, .explore dt, .explore dd, .explore-rail, .explore-band, .explore-detail")]
       .filter((el) => el.closest(".explore-neck") === null)
       .map((el) => ({ el, box: el.getBoundingClientRect() }))
       .filter(({ box }) => box.width > 0 && (box.right > width + 0.5 || box.left < -0.5))
@@ -454,3 +605,24 @@ test("makes no errors in the console", async ({ page }) => {
   await page.getByRole("radio", { name: "Scale", exact: true }).click();
   expect(problems).toEqual([]);
 });
+
+/** No two of these boxes cover each other. */
+async function expectNoOverlap(page: Page, selectors: readonly string[]): Promise<void> {
+  const boxes = await page.evaluate(
+    (list) =>
+      list.map((selector) => {
+        const r = document.querySelector(selector)?.getBoundingClientRect();
+        return r === undefined ? null : { selector, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      }),
+    selectors,
+  );
+  for (const [i, a] of boxes.entries()) {
+    expect(a, selectors[i]).not.toBeNull();
+    for (const b of boxes.slice(i + 1)) {
+      if (a === null || b === null) continue;
+      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      expect(across > 1 && down > 1, `${a.selector} and ${b.selector} overlap`).toBe(false);
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { KeyMode, LabelMode, TuningId } from "@gt/contracts";
 import { Choice, Select, Stepper } from "../design";
+import { NoteDial } from "../parts";
 import { useShell, type Outcome } from "../session";
 import { LABEL_WORDS, capoWords } from "./words";
 
@@ -26,18 +27,9 @@ function useProblem(): { problem: ReactNode; check(outcome: Outcome): void } {
 export function KeyPicker(): ReactNode {
   const { state, commands } = useShell();
   const { tonics, tonic, modes, mode } = state.context;
-  const current = tonics.findIndex((t) => t.note.letter === tonic.letter && t.note.accidental === tonic.accidental);
   return (
     <>
-      <Choice
-        legend="Key note"
-        options={tonics.map((t, i) => ({ value: i, label: t.label }))}
-        value={current}
-        onChange={(i) => {
-          const chosen = tonics[i];
-          if (chosen !== undefined) commands.setKey(chosen.note, mode);
-        }}
-      />
+      <NoteDial notes={tonics} value={tonic} onChange={(note) => commands.setKey(note, mode)} label="Key note" />
       <Select<KeyMode> label="Mode" options={modes} value={mode} onChange={(next) => commands.setKey(tonic, next)} />
     </>
   );

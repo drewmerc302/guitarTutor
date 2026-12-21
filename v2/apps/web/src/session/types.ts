@@ -295,7 +295,7 @@ export interface ExploreState {
   choice: LensChoice;
   /** Scale list, position list and labels of the lens. */
   picker: LensPickerVM;
-  /** Roots for the chord pickers, spelled for the key. */
+  /** Roots for the chord pickers: twelve notes round the circle of fifths from the key note. The key note and the other notes of the key are spelled as the key spells them, the rest the usual way (Bb, Eb, Ab, Db, F#). */
   roots: readonly { note: NoteName; label: string }[];
   /** Chord qualities the current type can show. */
   qualities: readonly Option<ChordQualityId>[];
@@ -322,6 +322,8 @@ export interface ExploreState {
   };
   /** Formula, notes, mood and chords that fit. */
   detail: LensDetailVM;
+  /** The degrees of `detail.degrees` the player has hidden; the formula stays whole. */
+  hiddenDegrees: readonly DegreeLabel[];
   /** Name of the parent scale of a mode, `null` when there is none. */
   parentScale: string | null;
   /** Chord lens: every way to play it, easiest first, each with its "n of N"; empty for other lenses. */
@@ -353,6 +355,8 @@ export interface ExploreCommands {
   dragViewport(loFret: FretNumber): void;
   /** Hides or shows one degree of the lens. */
   toggleDegree(degree: DegreeLabel): Outcome;
+  /** Shows every degree again. */
+  showAllDegrees(): void;
   /** Sounds a note; with the designer on it also puts it down or takes it away. */
   auditionNote(string: StringNumber, fret: FretNumber): void;
   /** Sounds the lens: a scale note by note, a chord as a strum. */
