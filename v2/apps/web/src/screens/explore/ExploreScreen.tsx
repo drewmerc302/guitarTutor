@@ -6,7 +6,7 @@ import { ExploreNeck } from "./ExploreNeck";
 import { LensRail } from "./LensRail";
 import "./explore.css";
 
-/** What a confirmation was for, so that it goes when the lens changes. */
+/** What a refused copy gave instead, so that it goes when the lens changes. */
 interface Said {
   text: string;
   title: string;
@@ -24,7 +24,6 @@ export function ExploreScreen(): ReactNode {
   useEffect(() => {
     left.current[state.type] = state.choice;
   }, [state.type, state.choice]);
-  const [said, setSaid] = useState<Said | null>(null);
   const [link, setLink] = useState<Said | null>(null);
 
   const first = (type: LensType): LensChoice => {
@@ -40,35 +39,30 @@ export function ExploreScreen(): ReactNode {
     }
   };
 
-  const save = (): void => {
-    const title = state.title;
-    if (commands.saveLens().ok) setSaid({ text: "Saved", title });
-  };
+  // Saving and copying are announced by the shell, once; what is left here is the link a browser would not copy.
   const copy = (): void => {
     const title = state.title;
     void commands.copyLink().then((r) => {
-      if (r.ok) {
-        setSaid({ text: "Link copied", title });
-        setLink(null);
-      } else if (r.link !== undefined) setLink({ text: r.link, title });
+      if (r.ok) setLink(null);
+      else if (r.link !== undefined) setLink({ text: r.link, title });
     });
   };
 
   return (
-    <div className="explore">
-      <h1 className="explore-h1">Explore</h1>
-      <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />
-      <ExploreNeck state={state} commands={commands} />
-      <div className="explore-band">
-        <Band state={state} commands={commands} />
-        <DetailStrip
-          state={state}
-          commands={commands}
-          status={said !== null && said.title === state.title ? said.text : ""}
-          link={link !== null && link.title === state.title ? link.text : null}
-          onSave={save}
-          onCopy={copy}
-        />
+    <div className="explore-host">
+      <div className="explore">
+        <h1 className="explore-h1">Explore</h1>
+        <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />
+        <ExploreNeck state={state} commands={commands} />
+        <div className="explore-band">
+          <Band state={state} commands={commands} />
+          <DetailStrip
+            state={state}
+            commands={commands}
+            link={link !== null && link.title === state.title ? link.text : null}
+            onCopy={copy}
+          />
+        </div>
       </div>
     </div>
   );

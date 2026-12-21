@@ -1,23 +1,60 @@
 /* The Play screen, in the tokens of design/overprint.css. Everything sits inside `.op .play`. */
 
+/* The shell leaves 12 px above and below a screen; Play takes them back, so that the window holds the tab, the neck and the transport. */
 .op .play {
   display: flex;
   flex-direction: column;
-  gap: var(--op-space);
+  gap: 0;
   box-sizing: border-box;
   min-width: 0;
+  margin-block: calc(-3 * var(--op-space));
+}
+/* The hand layouts leave 8 px, and Play takes back 6 of them. */
+/* The hand layouts keep 8 px, not 12. */
+.shell[data-layout="hand"] .play,
+.shell[data-layout="hand-landscape"] .play {
+  margin-block: calc(-1.5 * var(--op-space));
 }
 
-/* ---- Notes: what was refused, what is wrong with sound ---- */
+/* ---- What the screen says on its own: opening, what was refused ---- */
 
-.op .play-note {
-  padding: calc(1 * var(--op-space)) calc(3 * var(--op-space));
+.op .play-status:empty {
+  display: none;
+}
+
+.op .play-status {
+  margin-top: calc(2 * var(--op-space));
+}
+
+.op .play-status p {
+  margin: 0;
+  padding: var(--op-space) calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
   font-weight: 600;
 }
 
-.op .play-note p {
-  margin: 0;
+/* For a heading that is there for a screen reader. */
+.op .play-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* What a hand does not reach for while the piece plays: it keeps its place and goes unseen, out of the tab order and the reading order. */
+.op .play-away {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
+}
+
+.op .play-away[inert] {
+  visibility: hidden;
 }
 
 /* ---- Nothing open ---- */
@@ -45,8 +82,11 @@
   align-items: center;
   justify-content: space-between;
   gap: calc(1 * var(--op-space)) calc(5 * var(--op-space));
-  padding-bottom: calc(1 * var(--op-space));
-  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+  /* Its rule is drawn over the blank top of the tab, so that the header is only as tall as its buttons. */
+  position: relative;
+  z-index: 1;
+  margin-bottom: calc(-1 * var(--op-rule-plain));
+  border-bottom: var(--op-rule-plain) solid var(--op-ink);
 }
 
 .op .play-head-title {
@@ -85,6 +125,7 @@
 
 .op .play-fact-value {
   font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
 }
 
 .op .play-fact-chord {
@@ -101,6 +142,8 @@
 
 .op .play-ribbon {
   min-width: 0;
+  /* Its rule is the top rule of the form grid. */
+  margin-bottom: calc(-1 * var(--op-rule-fine));
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
@@ -165,6 +208,15 @@
   flex: 1 1 0;
   min-height: max(45vh, 20rem);
   min-width: 0;
+  /* The drawing has a blank band of about 20 px over its frets and 9 under its fret numbers: the lens line and the transport, which are opaque, lie over them. */
+  margin-block: calc(-5 * var(--op-space)) calc(-1 * var(--op-space));
+}
+
+.op .play-lens,
+.op .play-form {
+  position: relative;
+  z-index: 1;
+  background: var(--op-paper);
 }
 
 .op .play-neck-scroll {
@@ -185,10 +237,10 @@
   list-style: none;
 }
 
-/* Too narrow for the whole form in a row: four bars across, as many rows as it takes. */
+/* Too narrow for the whole form in a row: as many bars across as a cell of 5 rem allows, so that fewer fit when the text is larger. */
 @media (max-width: 720px) {
   .op .play-form {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
   }
 }
 
@@ -230,35 +282,70 @@
 
 /* ---- Transport ---- */
 
-/* Sticky where the window is roomy (below): a page a little taller than the window keeps Play in reach. On a phone it flows with the page. */
+/* Every target is 56 px each way. It docks to the bottom of the window (data-dock, set by the screen) while it takes up less than a third of it. */
 .op .play-transport {
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
-  padding: calc(2 * var(--op-space)) 0 calc(1 * var(--op-space));
-  border-top: var(--op-rule-heavy) solid var(--op-ink);
+  gap: calc(1 * var(--op-space)) calc(1.5 * var(--op-space));
+  padding: calc(0.5 * var(--op-space)) 0 0;
+  border-top: var(--op-rule-plain) solid var(--op-ink);
   background: var(--op-paper);
 }
 
+.op .play-transport[data-dock="sticky"] {
+  position: sticky;
+  bottom: 0;
+}
+
+.op .play-transport .op-button,
+.op .play-transport .op-choice-option span {
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+}
+
 .op .play-transport .op-button-large {
-  padding: 0 calc(3 * var(--op-space));
+  padding: 0 calc(2 * var(--op-space));
+}
+
+/* Their labels sit tight over them: the transport is one row of controls and one line of labels. */
+.op .play-transport .op-choice legend,
+.op .play-transport .op-stepper-label {
+  margin-bottom: 0;
+  font-size: var(--op-type-13);
+  line-height: 1.1;
+}
+
+.op .play-transport .op-button-solid {
+  min-width: 6.5rem;
 }
 
 .op .play-transport .op-stepper-value {
-  min-width: calc(14 * var(--op-space));
+  min-width: calc(10 * var(--op-space));
   padding: 0 var(--op-space);
 }
 
 .op .play-transport .op-choice-option span {
-  padding: 0 calc(2 * var(--op-space));
+  padding: 0 calc(1.5 * var(--op-space));
 }
 
+/* The bar is the one number here that nobody hits; it is set smaller, which leaves room for a song of a hundred bars. */
+.op .play-transport .play-away .op-stepper-value {
+  font-size: var(--op-type-24);
+}
+
+.op .play-transport [data-part="stage-toggle"] {
+  margin-left: auto;
+}
+
+/* The speed, and under a large text size the tempo with it, wrap instead of widening the page. */
 .op .play-speed {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
-  gap: calc(2 * var(--op-space));
+  gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
+  min-width: 0;
 }
 
 .op .play-tempo {
@@ -271,26 +358,19 @@
 
 .op .play-reason {
   margin: 0;
-  max-width: 13rem;
+  max-width: 11rem;
   font-size: var(--op-type-13);
   font-weight: 600;
 }
 
 /* Step: two buttons to hit with a hand coming off the strings. */
 .op .play-transport[data-mode="step"] .op-button-large {
-  min-width: 8rem;
+  min-width: 6.5rem;
   min-height: 4rem;
 }
 
 .op .play-transport[data-mode="step"] .op-button-solid {
-  min-width: 12rem;
-}
-
-@media (min-width: 720px) and (min-height: 600px) {
-  .op .play-transport {
-    position: sticky;
-    bottom: 0;
-  }
+  min-width: 10rem;
 }
 
 /* ---- Stage ---- */

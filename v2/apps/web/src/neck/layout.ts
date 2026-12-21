@@ -31,6 +31,9 @@ export function nutLast(neck: NeckVM): boolean {
   return neck.handedness === "left" && neck.orientation === "horizontal";
 }
 
+/** Whether an upright neck has its fret numbers on the left: they stand beside the lowest string, which is on the right for a left-handed player. */
+const numbersLeft = (neck: NeckVM): boolean => neck.handedness === "right";
+
 /** The open column's share of the board's length. */
 function openShare(neck: NeckVM): number {
   if (neck.openColumn === null) return 0;
@@ -49,7 +52,14 @@ function margins(neck: NeckVM, length: number): Pad {
   const [first, last] = nutLast(neck) ? [BRIDGE_END, nutEnd] : [nutEnd, BRIDGE_END];
   return neck.orientation === "horizontal"
     ? { left: first, right: last, top: 20, bottom: 44 }
-    : { left: 12, right: 44, top: first, bottom: last };
+    : numbersLeft(neck)
+      ? { left: 44, right: 12, top: first, bottom: last }
+      : { left: 12, right: 44, top: first, bottom: last };
+}
+
+/** Where a fret's number is centred, from its place at the edge of the board (`edge`, in pixels). */
+export function numberAt(neck: NeckVM, edge: Point): Point {
+  return neck.orientation === "horizontal" ? { x: edge.x, y: fmt(edge.y + 26) } : { x: fmt(edge.x + (numbersLeft(neck) ? -24 : 24)), y: edge.y };
 }
 
 /** The narrowest fret space as a fraction of the board's length. */

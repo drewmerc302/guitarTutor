@@ -1,4 +1,4 @@
-import type { MarkerVM, NeckVM, Orientation, Point, Segment } from "@gt/contracts";
+import type { Handedness, MarkerVM, NeckVM, Orientation, Point, Segment } from "@gt/contracts";
 
 /** Width of one bold sans-serif character as a fraction of the font size. */
 const CHAR_WIDTH = 0.62;
@@ -71,10 +71,10 @@ export function innerBox(size: Size, pad: Pad): Box {
  * puts just outside the first fret when the camera window does not start at the
  * nut (or, left-handed, outside the last).
  */
-export function neckPadding(orientation: Orientation): Pad {
+export function neckPadding(orientation: Orientation, handedness: Handedness): Pad {
   return orientation === "horizontal"
     ? { left: 28, right: 28, top: 12, bottom: 28 }
-    : { left: 12, right: 28, top: 28, bottom: 28 };
+    : { left: handedness === "right" ? 28 : 12, right: handedness === "right" ? 12 : 28, top: 28, bottom: 28 };
 }
 
 /** Maps a unit-box point into a pixel box. */

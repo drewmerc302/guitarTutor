@@ -17,7 +17,7 @@ export function FormGrid(): ReactNode {
             type="button"
             className="play-form-cell"
             data-part="form-cell"
-            aria-label={`Bar ${String(cell.bar)}, ${cell.chordName}${cell.current ? ", now" : ""}`}
+            aria-label={`Bar ${String(cell.bar)}, ${cell.chordName}`}
             aria-current={cell.current ? "true" : undefined}
             onClick={() => play.seekBar(cell.bar)}
           >
