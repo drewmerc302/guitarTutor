@@ -1,0 +1,269 @@
+/** The shell: context bar, settings, calibration, profile file, messages, hands-free keys and layout class. */
+
+import type { TuningId } from "@gt/contracts";
+import { TUNINGS } from "@gt/fretboard";
+import { MAX_PROFILE_CHARS, exportProfile, importProfile } from "@gt/persistence";
+import { contextVM } from "@gt/viewmodels";
+import { clampLatencyOffsetMs } from "../audio";
+import type { Runtime } from "../transport";
+import { OK, instrumentOf, refuse, type Core } from "./core";
+import type { Explorer } from "./explore";
+import { KEY_MAP, bindingFor } from "./keymap";
+import { MODES, TONICS } from "./music";
+import type { Player } from "./play";
+import { layoutOf } from "./responsive";
+import { createEmitter, createMemo, createView } from "./store";
+import type { KeyAction, LayoutClass, Option, Outcome, ShellCommands, ShellFacade, ShellState } from "./types";
+
+const MAX_CAPO = 12;
+/** Taps before a measurement counts. */
+const MIN_TAPS = 8;
+const SPEED_STEP = 0.05;
+const MIDI_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+const TUNING_OPTIONS: Option<TuningId>[] = Object.values(TUNINGS).map((t) => ({ value: t.id, label: t.name }));
+
+const noteName = (midi: number): string => `${MIDI_NAMES[midi % 12] ?? ""}${String(Math.floor(midi / 12) - 1)}`;
+
+export interface Shell extends ShellFacade {
+  refresh(): void;
+  setWindowSize(width: number, height: number): void;
+  dispose(): void;
+}
+
+const NOT_MEASURING: ShellState["calibration"] = { running: false, taps: 0, tapsNeeded: MIN_TAPS, suggestedMs: null, message: null };
+
+export function createShell(core: Core, deps: { explorer: Explorer; player: Player; silence(): void }): Shell {
+  const { explorer, player } = deps;
+  const memo = createMemo();
+  const flashes = createEmitter();
+  let layout: LayoutClass = "stand";
+  let calibration = NOT_MEASURING;
+  let lent: { runtime: Runtime; stop(): void } | undefined;
+  let flash = false;
+
+  function build(): ShellState {
+    const settings = core.settings();
+    const adopted = player.adopted();
+    const own = core.instrument();
+    const instrument = adopted?.instrument ?? own;
+    const key = adopted?.key ?? core.key();
+    const lensTitle = adopted?.lensTitle ?? explorer.title();
+    const locked = adopted !== null;
+    return {
+      screen: core.screen(),
+      layout,
+      context: memo("context", [key, instrument, locked, lensTitle, settings.labels], () => ({
+        vm: contextVM(key, instrument, locked ? "track" : "user"),
+        lensTitle,
+        labels: settings.labels,
+        tonic: key.tonic,
+        mode: key.mode,
+        tonics: TONICS,
+        modes: MODES,
+        tunings: TUNING_OPTIONS,
+        tuningId:
+          Object.values(TUNINGS).find((t) => t.tuning.length === instrument.tuning.length && t.tuning.every((m, i) => m === instrument.tuning[i]))?.id ?? null,
+        strings: instrument.tuning.map((midi, i) => ({ string: i + 1, note: noteName(midi) })),
+        instrumentLocked: locked,
+      })),
+      settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels], () => ({
+        handedness: settings.handedness,
+        latencyMs: settings.latencyMs,
+        labels: settings.labels,
+      })),
+      calibration,
+      toast: core.toast(),
+      storageNotice: core.notice(),
+      keyMap: KEY_MAP,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Calibration
+
+  function setCalibration(patch: Partial<ShellState["calibration"]>): void {
+    calibration = { ...calibration, ...patch };
+    view.refresh();
+  }
+
+  function setFlash(on: boolean): void {
+    if (flash === on) return;
+    flash = on;
+    flashes.emit();
+  }
+
+  /** Gives the runtime back. */
+  function endCalibration(): void {
+    lent?.stop();
+    lent = undefined;
+    setFlash(false);
+  }
+
+  function setInstrument(tuning: readonly number[], capo: number): Outcome {
+    if (player.adopted() !== null) return refuse("locked", "This piece brings its own tuning and capo. Yours come back when you leave Play.");
+    if (instrumentOf(tuning, capo) === undefined || tuning.some((m) => m < 12 || m > 100)) {
+      return refuse("no-such-tuning", "The strings cannot be tuned like that.");
+    }
+    core.updateSettings({ tuning: [...tuning], capo });
+    return OK;
+  }
+
+  // -------------------------------------------------------------------------
+  // Keys
+
+  function run(action: KeyAction): void {
+    const { commands } = player;
+    const t = player.getState().transport;
+    const step = t?.clockMode === "step";
+    const tempo = (by: number): void => {
+      commands.setSpeed(Math.min(1, Math.max(0.25, Math.round(((t?.speed ?? 1) + by) * 100) / 100)));
+      core.showToast(`${String(Math.round(player.getState().transport?.tempo ?? 0))} bpm`);
+    };
+    switch (action) {
+      case "toggle-play":
+      case "advance":
+        if (step) commands.stepForward();
+        else if (t?.playing === true) commands.pause();
+        else commands.play();
+        return;
+      case "back":
+        if (step) commands.stepBack();
+        else commands.backToStart();
+        return;
+      case "faster":
+        if (step) commands.stepForward();
+        else tempo(SPEED_STEP);
+        return;
+      case "slower":
+        if (step) commands.stepBack();
+        else tempo(-SPEED_STEP);
+        return;
+      case "loop-bar":
+        commands.loopCurrentBar();
+        core.showToast(player.getState().transport?.loop === null ? "Loop off" : `Looping bar ${String(player.getState().transport?.bar ?? 1)}`);
+        return;
+      case "toggle-stage":
+        commands.toggleStage();
+    }
+  }
+
+  const commands: ShellCommands = {
+    openScreen: (screen) => core.deps.navigate(screen),
+    setKey(tonic, mode) {
+      if (player.adopted() === null) core.setKey({ tonic, mode });
+      else {
+        player.setKey({ tonic, mode });
+        view.refresh();
+      }
+    },
+    setTuning: (id) => setInstrument(TUNINGS[id].tuning, core.settings().capo),
+    tuneString: (string, semitones) =>
+      setInstrument(
+        core.settings().tuning.map((m, i) => (i + 1 === string ? m + Math.round(semitones) : m)),
+        core.settings().capo,
+      ),
+    setCapo(fret) {
+      if (!Number.isInteger(fret) || fret < 0 || fret > MAX_CAPO) return refuse("no-such-capo", `The capo goes from fret 0 (none) to fret ${String(MAX_CAPO)}.`);
+      return setInstrument(core.settings().tuning, fret);
+    },
+    setLabelMode: (labels) => core.updateSettings({ labels }),
+    setHandedness: (handedness) => core.updateSettings({ handedness }),
+    setLatency(ms) {
+      if (Number.isFinite(ms)) core.updateSettings({ latencyMs: Math.round(clampLatencyOffsetMs(ms)) });
+    },
+    startCalibration() {
+      endCalibration();
+      deps.silence();
+      void core.deps.audio().resume()?.catch(() => undefined);
+      const { runtime, release } = player.borrowRuntime();
+      const unsubscribe = runtime.subscribe(() => setFlash(runtime.getSnapshot().flash));
+      lent = {
+        runtime,
+        stop() {
+          unsubscribe();
+          runtime.cancelCalibration();
+          release();
+        },
+      };
+      calibration = { ...NOT_MEASURING, running: true };
+      runtime.startCalibration();
+      view.refresh();
+    },
+    tapCalibration(atMs) {
+      if (lent === undefined || !Number.isFinite(atMs)) return;
+      lent.runtime.tapAt(atMs);
+      const taps = calibration.taps + 1;
+      setCalibration({ taps, tapsNeeded: Math.max(0, MIN_TAPS - taps), message: null });
+    },
+    finishCalibration() {
+      if (lent === undefined) return refuse("not-measuring", "Start the click first.");
+      if (calibration.tapsNeeded > 0) {
+        const message = `Tap along ${String(calibration.tapsNeeded)} more times.`;
+        setCalibration({ message });
+        return refuse("not-enough-taps", message);
+      }
+      const { suggestedOffsetMs } = lent.runtime.finishCalibration();
+      endCalibration();
+      if (suggestedOffsetMs === undefined) {
+        const message = "The taps did not match the clicks. Try again and tap on every click.";
+        setCalibration({ ...NOT_MEASURING, message });
+        return refuse("no-match", message);
+      }
+      setCalibration({ running: false, suggestedMs: Math.round(suggestedOffsetMs) });
+      return OK;
+    },
+    cancelCalibration() {
+      endCalibration();
+      setCalibration(NOT_MEASURING);
+    },
+    applyCalibration() {
+      const { suggestedMs } = calibration;
+      if (suggestedMs === null) return;
+      commands.setLatency(suggestedMs);
+      setCalibration(NOT_MEASURING);
+    },
+    exportProfile() {
+      core.deps.saveFile(`guitar-tutor-profile-${core.today()}.json`, "application/json", exportProfile(core.profile()));
+      return OK;
+    },
+    async importProfile(file) {
+      const unreadable = refuse("not-a-profile", "This is not a Guitar Tutor profile, so nothing was changed.");
+      if (file.size > MAX_PROFILE_CHARS) return unreadable;
+      let text: string;
+      try {
+        text = new TextDecoder().decode(await file.arrayBuffer());
+      } catch {
+        return refuse("unreadable", "The file could not be read.");
+      }
+      const r = importProfile(text);
+      if (!r.ok) return r.reason === "unknown-version" ? refuse(r.reason, "This profile comes from a newer Guitar Tutor, so nothing was changed.") : unreadable;
+      core.updateProfile(() => r.value);
+      core.showToast("Profile loaded");
+      return OK;
+    },
+    dismissToast: () => core.dismissToast(),
+    pressKey(press) {
+      const binding = bindingFor(press, core.screen());
+      if (binding === undefined || lent !== undefined || player.getState().status !== "ready") return false;
+      run(binding.action);
+      return true;
+    },
+  };
+
+  const view = createView(build, commands);
+  core.onChange(() => view.refresh());
+  explorer.onStale(() => view.refresh());
+  player.onStale(() => view.refresh());
+
+  return {
+    ...view,
+    flash: { get: () => flash, subscribe: flashes.subscribe },
+    setWindowSize(width, height) {
+      layout = layoutOf(width, height);
+      core.setUpright(layout === "hand");
+      view.refresh();
+    },
+    dispose: endCalibration,
+  };
+}

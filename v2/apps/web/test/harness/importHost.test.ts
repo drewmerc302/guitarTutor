@@ -1,7 +1,7 @@
 import type { ImportReport } from "@gt/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IMPORT_TIMEOUT_MS, createImportHost, type ImportHost, type ImportOutcome, type PrepareOutcome, type WorkerLike } from "../../src/harness/importHost";
-import type { PreparedPiece, WorkerRequest } from "../../src/harness/protocol";
+import { IMPORT_TIMEOUT_MS, createImportHost, type ImportHost, type ImportOutcome, type PrepareOutcome, type WorkerLike } from "../../src/session/host/importHost";
+import type { PreparedPiece, WorkerRequest } from "../../src/session/host/protocol";
 
 /** A worker the test drives by hand. */
 class FakeWorker implements WorkerLike {

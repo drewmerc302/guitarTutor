@@ -1,0 +1,733 @@
+/**
+ * Explore: one lens on a still neck. What the player chose is kept as a
+ * {@link LensChoice} and a place on the neck; the engine's `Lens` is made from
+ * it to draw, save, share and practise.
+ */
+
+import type {
+  AppState,
+  ArpeggioShape,
+  ChordSymbol,
+  ContextMarker,
+  DegreeLabel,
+  FretWindow,
+  FretboardFrame,
+  Instrument,
+  Key,
+  Lens,
+  LensBase,
+  LensDetailVM,
+  MarkerVM,
+  OverlayMembership,
+  Position,
+  StringSet,
+  TriadVoicing,
+  Voicing,
+} from "@gt/contracts";
+import { arpeggioShapes, assignFingers, describeVoicing, noteAt, noteMap, positions, triadVoicings, voicings } from "@gt/fretboard";
+import { lensTitle, resolveLens } from "@gt/lens";
+import { SCALES, CHORDS, nameChord, pc, spell, spellChord } from "@gt/theory";
+import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
+import { OK, refuse, type Core } from "./core";
+import { copyLink, readLink } from "./link";
+import {
+  ARPEGGIOS,
+  INTERVALS,
+  QUALITIES,
+  TRIADS,
+  chordDegrees,
+  chordText,
+  isArpeggio,
+  isTriad,
+  noteText,
+  parentScaleOf,
+  parseIntervals,
+  rootsOf,
+  scaleHolding,
+  semitonesOf,
+  wholeNeck,
+  without,
+} from "./music";
+import { sound, type Cell } from "./sound";
+import { createMemo, createView } from "./store";
+import type {
+  DesignerState,
+  ExploreCommands,
+  ExploreFacade,
+  ExploreState,
+  LensChoice,
+  Option,
+  Outcome,
+  OverlayChoice,
+  PositionChoice,
+} from "./types";
+
+/** Frets in view around a chord shape. */
+const CHORD_VIEW_FRETS = 12;
+/** Longest name of a saved lens (the profile's limit). */
+const NAME_MAX = 200;
+/** Seconds between the notes of an auditioned scale, and between its chords. */
+const NOTE_EVERY = 0.24;
+const CHORD_EVERY = 0.7;
+
+const SYSTEMS: Option<PositionChoice>[] = [
+  { value: "caged", label: "CAGED" },
+  { value: "3nps", label: "Three notes per string" },
+  { value: "box", label: "Boxes" },
+  { value: "whole", label: "Whole neck" },
+];
+
+export interface Explorer extends ExploreFacade {
+  refresh(): void;
+  onStale(listener: () => void): () => void;
+  /** The lens as the engine takes it, `null` for a set of intervals that no scale holds. */
+  lens(): Lens | null;
+  /** The lens an exercise can run over, or why there is none. */
+  exerciseLens(): { ok: true; lens: Lens } | Extract<Outcome, { ok: false }>;
+  /** Shows a lens; its key comes along. */
+  showLens(lens: Lens): void;
+  title(): string;
+}
+
+/** A place on the neck: a scale position, or the shape of an arpeggio. */
+interface Place {
+  position: Position;
+  /** Set for an arpeggio: its notes carry fingers. */
+  shape?: ArpeggioShape;
+}
+
+const cellKey = (c: Cell): string => `${String(c.string)}/${String(c.fret)}`;
+
+export function createExplorer(core: Core): Explorer {
+  const { deps } = core;
+  const memo = createMemo();
+  let choice: LensChoice = { type: "scale", scale: "minor-pentatonic" };
+  let overlay: OverlayChoice | null = null;
+  let system: PositionChoice = "box";
+  /** 0-based place among the positions, shapes or voicings; brought into range when read. */
+  let index = 0;
+  /** Degrees hidden, as semitones above the lens's own root. */
+  let hidden: readonly number[] = [];
+  let viewLo: number | null = null;
+  let stringSet: StringSet = [1, 2, 3];
+  let compare = true;
+  let designing = false;
+  let designed: readonly Cell[] = [];
+  let filter: { text: string; error: string | null } = { text: "", error: null };
+  let message: string | null = null;
+
+  // -------------------------------------------------------------------------
+  // The lens
+
+  const chordIn = (c: { root?: ChordSymbol["root"]; quality: ChordSymbol["quality"] }): ChordSymbol => ({
+    root: c.root ?? core.key().tonic,
+    quality: c.quality,
+  });
+
+  const systemsFor = (c: LensChoice, inst: Instrument, key: Key): PositionChoice[] => {
+    if (c.type === "arpeggio") return ["caged"];
+    if (c.type !== "scale") return ["whole"];
+    return SYSTEMS.map((s) => s.value).filter((s) => s === "whole" || positions(inst, key.tonic, c.scale, s).ok);
+  };
+
+  /** The places the current system offers; empty for the whole neck. */
+  function places(): readonly Place[] {
+    const inst = core.instrument();
+    const key = core.key();
+    return memo("places", [choice, system, inst, key], (): Place[] => {
+      if (choice.type === "scale" && system !== "whole") {
+        const r = positions(inst, key.tonic, choice.scale, system);
+        return r.ok ? r.value.map((position) => ({ position })) : [];
+      }
+      if (choice.type !== "arpeggio" || !isArpeggio(choice.quality)) return [];
+      const r = arpeggioShapes(inst, chordIn(choice).root, choice.quality);
+      if (!r.ok) return [];
+      return r.value
+        .filter((shape) => shape.notes.length > 0)
+        .map((shape) => {
+          const frets = shape.notes.map((n) => n.fret);
+          const position: Position = {
+            system: "caged",
+            id: shape.form,
+            label: `${shape.form} shape`,
+            loFret: Math.min(...frets),
+            hiFret: Math.max(...frets),
+            notes: shape.notes.map(({ string, fret }) => ({ string, fret })),
+            shape: shape.form,
+          };
+          return { position, shape };
+        })
+        .sort((a, b) => a.position.loFret - b.position.loFret);
+    });
+  }
+
+  /** `index` brought into a list of `n`. */
+  const at = (n: number): number => (n === 0 ? 0 : ((index % n) + n) % n);
+  const place = (): Place | undefined => places()[at(places().length)];
+
+  function chordVoicings(): { chord: ChordSymbol; list: readonly Voicing[] } | null {
+    if (choice.type !== "chord") return null;
+    const c = choice;
+    const key = core.key();
+    const inst = core.instrument();
+    return memo("voicings", [c, key, inst], () => {
+      const chord = chordIn(c);
+      const r = voicings(inst, chord);
+      return { chord, list: r.ok ? r.value : [] };
+    });
+  }
+
+  function triads(): readonly TriadVoicing[] {
+    if (choice.type !== "triads" || !isTriad(choice.quality)) return [];
+    const { quality } = choice;
+    const { root } = chordIn(choice);
+    const inst = core.instrument();
+    const set = stringSet.every((s) => s <= inst.tuning.length) ? stringSet : ([1, 2, 3] as StringSet);
+    return memo("triads", [choice, core.key(), inst, set], () => {
+      const [high, middle, low] = set;
+      const r = triadVoicings(inst, root, quality, [low, middle, high], inst.frets);
+      // Up the neck: the three inversions and the first one again, an octave up.
+      return r.ok ? [...r.value].sort((a, b) => a.notes[0].fret - b.notes[0].fret).slice(0, 4) : [];
+    });
+  }
+
+  function baseOf(c: LensChoice): LensBase | null {
+    const shared = { key: core.key(), labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
+    const hide = hidden.length === 0 ? {} : { hiddenDegrees: [...hidden] };
+    switch (c.type) {
+      case "scale":
+        return { ...shared, scale: c.scale, degreesRelativeTo: "key", ...hide };
+      case "intervals": {
+        const on = c.degrees.map((d) => semitonesOf(d) ?? 0);
+        const scale = scaleHolding(on);
+        // Measured from the root "of the chord", with no chord: that is what marks a set of intervals.
+        return scale === undefined
+          ? null
+          : { ...shared, scale, degreesRelativeTo: "chord", hiddenDegrees: SCALES[scale].intervals.filter((i) => !on.includes(i)) };
+      }
+      default:
+        return { ...shared, chord: chordIn(c), degreesRelativeTo: "chord", ...(c.type === "triads" ? { colorBy: "inversion" as const } : {}), ...hide };
+    }
+  }
+
+  function overlayBase(c: OverlayChoice): LensBase {
+    const shared = { key: core.key(), labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
+    return c.type === "scale"
+      ? { ...shared, scale: c.scale, degreesRelativeTo: "key" }
+      : { ...shared, chord: chordIn(c), degreesRelativeTo: "chord" };
+  }
+
+  function lens(): Lens | null {
+    const p = place()?.position;
+    return memo("lens", [choice, overlay, hidden, core.key(), core.instrument(), core.settings().labels, p, system], () => {
+      const base = baseOf(choice);
+      if (base === null) return null;
+      const position =
+        p === undefined
+          ? {}
+          : { position: choice.type === "arpeggio" ? { system: "window" as const, loFret: p.loFret, hiFret: p.hiFret } : { system: p.system, id: p.id } };
+      return { ...base, ...position, ...(overlay === null ? {} : { overlay: overlayBase(overlay) }) };
+    });
+  }
+
+  function title(): string {
+    const inst = core.instrument();
+    if (choice.type === "intervals") return `${noteText(core.key().tonic)}: ${choice.degrees.join(", ") || "no intervals"}`;
+    if (choice.type === "arpeggio") {
+      const p = place();
+      return `${chordText(chordIn(choice))} arpeggio${p === undefined ? "" : `, ${p.position.label}`}`;
+    }
+    if (choice.type === "triads") return `${chordText(chordIn(choice))} triads, ${setLabel(stringSet)}`;
+    const base = lens();
+    if (base === null) return "";
+    return lensTitle(without(base, "overlay"), inst);
+  }
+
+  // -------------------------------------------------------------------------
+  // What is on the neck
+
+  /** Markers of any set of intervals from the key's note, also one no scale holds. */
+  function intervalMarkers(degrees: readonly DegreeLabel[]): ContextMarker[] {
+    const key = core.key();
+    const root = pc(key.tonic);
+    const byPc = new Map(degrees.map((d) => [(root + (semitonesOf(d) ?? 0)) % 12, d]));
+    const r = noteMap(core.instrument(), [...byPc.keys()] as Parameters<typeof noteMap>[1]);
+    return (r.ok ? r.value : []).map((n) => ({
+      string: n.string,
+      fret: n.fret,
+      role: n.pc === root ? "root" : "scaleTone",
+      tier: "current",
+      labels: { degree: byPc.get(n.pc) ?? "1", note: noteText(spell(key, n.pc)) },
+    }));
+  }
+
+  /** The cells the lens is limited to beyond what the engine's lens says, with what a cell adds to its marker. */
+  function form(): Map<string, Partial<ContextMarker>> | null {
+    if (choice.type === "arpeggio") return new Map(place()?.shape?.notes.map((n) => [cellKey(n), { finger: n.finger }]) ?? []);
+    if (choice.type === "triads") return new Map(triads().flatMap((t) => t.notes.map((n) => [cellKey(n), { inversion: t.inversion }] as const)));
+    return null;
+  }
+
+  function markersOnNeck(): ContextMarker[] {
+    const inst = core.instrument();
+    if (choice.type === "intervals") {
+      const own = intervalMarkers(choice.degrees);
+      if (overlay === null) return own;
+      const over = resolveLens(inst, overlayBase(overlay));
+      const mine = new Map(own.map((m) => [cellKey(m), m]));
+      const others = (over.ok ? over.value : []).filter((m) => m.tier === "current");
+      const shared = new Set(others.map(cellKey).filter((k) => mine.has(k)));
+      return [
+        ...own.map((m) => ({ ...m, inOverlay: shared.has(cellKey(m)) ? ("both" as const) : ("a" as const) })),
+        ...others.filter((m) => !shared.has(cellKey(m))).map((m) => ({ ...m, inOverlay: "b" as const })),
+      ];
+    }
+    const l = lens();
+    // An arpeggio's window is only for sharing: its cells decide here.
+    const wide = l === null ? null : choice.type === "arpeggio" ? without(l, "position") : l;
+    const r = wide === null ? undefined : resolveLens(inst, wide);
+    if (r?.ok !== true) return [];
+    const cells = form();
+    if (cells !== null) {
+      return r.value.flatMap((m): ContextMarker[] => {
+        const extra = cells.get(cellKey(m));
+        if (extra !== undefined) return [{ ...m, ...extra }];
+        // Outside the shape only the overlay's own notes stay.
+        return m.inOverlay === "b" || m.inOverlay === "both" ? [{ ...m, inOverlay: "b" }] : [];
+      });
+    }
+    const v = chordVoicings();
+    const voicing = v?.list[at(v.list.length)];
+    if (voicing === undefined) return r.value;
+    const chosen = new Set(cellsOf(voicing).map(cellKey));
+    return r.value.map((m) => ({ ...m, tier: chosen.has(cellKey(m)) ? "current" : "dimmed" }));
+  }
+
+  function viewport(): FretWindow {
+    const inst = core.instrument();
+    const { hiFret: end } = wholeNeck(inst);
+    let lo = 0;
+    let hi = end;
+    const p = place()?.position;
+    if (p !== undefined) {
+      lo = p.loFret <= 2 ? 0 : p.loFret - 1;
+      hi = Math.min(end, p.hiFret + 1);
+    } else if (choice.type === "chord") {
+      const v = chordVoicings();
+      const frets = cellsOf(v?.list[at(v.list.length)]).map((c) => c.fret).filter((f) => f > 0);
+      const top = Math.max(0, ...frets);
+      lo = top <= CHORD_VIEW_FRETS ? 0 : Math.max(0, Math.min(end - CHORD_VIEW_FRETS, Math.min(...frets) - 3));
+      hi = Math.min(end, lo + CHORD_VIEW_FRETS);
+    } else if (choice.type === "triads") {
+      hi = Math.min(end, Math.max(CHORD_VIEW_FRETS, ...triads().flatMap((t) => t.notes.map((n) => n.fret + 1))));
+    }
+    if (viewLo === null) return { loFret: lo, hiFret: hi };
+    const width = hi - lo;
+    const start = Math.min(end - width, Math.max(0, viewLo));
+    return { loFret: start, hiFret: start + width };
+  }
+
+  // -------------------------------------------------------------------------
+  // State
+
+  function detail(): LensDetailVM {
+    const key = core.key();
+    if (choice.type === "scale") return lensDetailVM({ key, scale: choice.scale, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false });
+    if (choice.type === "intervals") {
+      const root = pc(key.tonic);
+      return {
+        title: title(),
+        degrees: [...choice.degrees],
+        notes: choice.degrees.map((d) => noteText(spell(key, ((root + (semitonesOf(d) ?? 0)) % 12) as ReturnType<typeof pc>))),
+        characteristic: [],
+        mood: null,
+        fitsChords: [],
+      };
+    }
+    const chord = chordIn(choice);
+    const spelled = spellChord(chord.root, CHORDS[chord.quality]);
+    return {
+      title: title(),
+      degrees: chordDegrees(chord.quality),
+      notes: spelled.ok ? spelled.value.map(noteText) : [],
+      characteristic: [],
+      mood: null,
+      fitsChords: [],
+    };
+  }
+
+  function designer(): DesignerState {
+    const inst = core.instrument();
+    const base = { active: designing, notes: designed, name: null, alternatives: [], diagram: null };
+    const notes = designed.flatMap((c) => {
+      const midi = noteAt(inst, c.string, c.fret);
+      return midi.ok ? [{ ...c, midi: midi.value }] : [];
+    });
+    if (notes.length === 0) return base;
+    const pcOf = (midi: number): ReturnType<typeof pc> => (midi % 12) as ReturnType<typeof pc>;
+    const lowest = notes.reduce((a, b) => (b.midi < a.midi ? b : a));
+    const named = nameChord(new Set(notes.map((n) => pcOf(n.midi))), { bass: pcOf(lowest.midi), key: core.key() });
+    if (!named.ok) return base;
+    const { chord } = named.value.best;
+    const frets = inst.tuning.map((_, i) => notes.find((n) => n.string === i + 1)?.fret ?? null);
+    const fretted = frets.filter((f): f is number => f !== null && f > 0);
+    const bare: Voicing = {
+      frets,
+      fingers: frets.map(() => null),
+      barres: [],
+      baseFret: Math.max(...fretted, 0) <= 4 ? 1 : Math.min(...fretted),
+      toneRoles: frets.map(() => null),
+      omitted: [],
+      source: "generated",
+      difficulty: 0,
+    };
+    const voicing = { ...bare, toneRoles: describeVoicing(bare, chord, inst).roles };
+    const fingered = assignFingers(voicing);
+    return {
+      ...base,
+      name: chordText(chord),
+      alternatives: named.value.alternatives.map((a) => chordText(a.chord)),
+      diagram: chordDiagramVM(chord, fingered.ok ? fingered.value : voicing),
+    };
+  }
+
+  function build(): ExploreState {
+    const settings = core.settings();
+    const inst = core.instrument();
+    const key = core.key();
+    const inputs = [choice, overlay, system, index, hidden, stringSet, compare, inst, key, settings.labels] as const;
+    const window = viewport();
+    const orientation = core.upright() ? "vertical" : settings.orientation;
+    const neck = memo("neck", [inst, window.loFret, window.hiFret, orientation, settings.handedness], () =>
+      neckVM({ instrument: inst, viewport: window, orientation, handedness: settings.handedness }),
+    );
+    const onNeck = memo("on neck", inputs, () => {
+      const all = markersOnNeck();
+      const of = (tier: ContextMarker["tier"]): ContextMarker[] => all.filter((m) => m.tier === tier);
+      const frame: FretboardFrame = {
+        tick: 0, seconds: 0, segment: 0, title: title(), context: of("current"), dimmed: of("dimmed"), suppressed: [], visiting: [], active: [], upcoming: [],
+        bar: { index: 0, beat: 1 }, camera: { loFret: 0, hiFret: inst.frets },
+      };
+      return { frame, overlaid: new Map(all.flatMap((m) => (m.inOverlay === undefined ? [] : [[cellKey(m), m.inOverlay] as const]))) };
+    });
+    const look = memo("look", [settings.labels, choice.type, compare], () => ({
+      depiction: "across" as const,
+      labels: settings.labels,
+      colorBy: choice.type === "triads" && compare ? ("inversion" as const) : ("role" as const),
+    }));
+    const markers = memo("markers", [onNeck, neck, look], () => markerVMs(onNeck.frame, neck, look, { key, instrument: inst }));
+    const p = place()?.position;
+    const v = chordVoicings();
+    const systems = memo("systems", [choice, inst, key], () => {
+      const own = systemsFor(choice, inst, key);
+      return SYSTEMS.filter((s) => own.includes(s.value));
+    });
+    const count = places().length;
+    const current = p === undefined ? null : memo("position", [p, neck], () => positionVM(p, neck));
+    const pickLens = lens();
+    return {
+      message,
+      type: choice.type,
+      choice,
+      picker: memo("picker", [pickLens, inst, key], () =>
+        lensPickerVM(pickLens ?? { key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false }, inst),
+      ),
+      roots: memo("roots", [key], () => rootsOf(key)),
+      qualities: choice.type === "triads" ? TRIADS : choice.type === "arpeggio" ? ARPEGGIOS : QUALITIES,
+      title: title(),
+      overlay: overlay === null ? null : memo("overlay", [overlay, key, inst], () => ({ choice: overlay as OverlayChoice, title: lensTitle(overlayBase(overlay as OverlayChoice), inst) })),
+      neck,
+      markers,
+      membership: memo("membership", [markers], () => membershipOf(markers, onNeck.overlaid)),
+      strings: memo("strings", [onNeck, neck, look], () => stringVMs(onNeck.frame, neck, look)),
+      position: memo("place", [system, systems, current, count, at(count)], () => ({
+        system,
+        systems,
+        current,
+        index: count === 0 ? 0 : at(count) + 1,
+        count,
+      })),
+      detail: memo("detail", [choice, key, inst, p, stringSet], detail),
+      parentScale: choice.type === "scale" ? parentScaleOf(key, choice.scale) : null,
+      voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(v.chord, x, i + 1, v.list.length)))),
+      voicingIndex: v === null ? 0 : at(v.list.length),
+      designer: memo("designer", [designing, designed, inst, key], designer),
+      triads: memo("triad sets", [choice.type, stringSet, compare, inst], () =>
+        choice.type !== "triads"
+          ? null
+          : { stringSet, compareInversions: compare, stringSets: setsOf(inst).map((value) => ({ value, label: setLabel(value) })) },
+      ),
+      intervals: memo("intervals", [choice, filter], () => {
+        const on = choice.type === "intervals" ? choice.degrees : [];
+        return { chips: INTERVALS.map((degree) => ({ degree, on: on.includes(degree) })), ...filter };
+      }),
+      savedLenses: memo("saved", [core.profile().savedLenses, inst], () =>
+        core.profile().savedLenses.map((s) => ({ id: s.id, name: s.name, title: lensTitle(s.lens, inst) })).reverse(),
+      ),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Commands
+
+  function done(): { ok: true } {
+    message = null;
+    view.refresh();
+    return OK;
+  }
+
+  function refused(reason: string, text: string): Extract<Outcome, { ok: false }> {
+    message = text;
+    view.refresh();
+    return refuse(reason, text);
+  }
+
+  /** Puts a new lens on the neck at its first place, or the same place when the system still fits. */
+  function put(next: LensChoice): void {
+    const systems = systemsFor(next, core.instrument(), core.key());
+    if (next.type !== choice.type || !systems.includes(system)) {
+      system = systems.includes("box") ? "box" : (systems[0] ?? "whole");
+      index = 0;
+    } else if (next.type !== "scale") index = 0;
+    choice = next;
+    hidden = [];
+    viewLo = null;
+    if (next.type === "intervals") filter = { text: next.degrees.join(", "), error: null };
+  }
+
+  function fits(c: LensChoice): Extract<Outcome, { ok: false }> | null {
+    if (c.type === "arpeggio" && !isArpeggio(c.quality)) return refuse("no-shape", `There are no arpeggio shapes for ${chordText(chordIn(c))} yet.`);
+    if (c.type === "triads" && !isTriad(c.quality)) return refuse("not-a-triad", `${chordText(chordIn(c))} has more than three notes, so it is not a triad.`);
+    return null;
+  }
+
+  /** Works out the choice behind a lens and shows it. */
+  function showLens(l: Lens): void {
+    core.setKey(l.key);
+    const base = choiceOf(l);
+    put(base);
+    hidden = base.type === "intervals" ? [] : (l.hiddenDegrees ?? []);
+    const pos = l.position;
+    if (base.type === "scale") {
+      const wanted: PositionChoice = pos === undefined || pos.system === "window" ? "whole" : pos.system;
+      system = systemsFor(base, core.instrument(), l.key).includes(wanted) ? wanted : "whole";
+      index = Math.max(0, places().findIndex((p) => p.position.id === pos?.id));
+    } else if (base.type === "arpeggio") {
+      const distance = (p: Place): number => Math.abs(p.position.loFret - (pos?.loFret ?? 0)) + Math.abs(p.position.hiFret - (pos?.hiFret ?? 0));
+      const all = places();
+      index = all.reduce((best, p, i) => (distance(p) < distance(all[best] ?? p) ? i : best), 0);
+    }
+    const over = l.overlay ?? (l.scale !== undefined && l.chord !== undefined ? without(l, "scale", "overlay") : undefined);
+    const other = over === undefined ? null : choiceOf(over);
+    overlay = other === null ? null : other.type === "scale" ? other : other.type === "intervals" ? null : { type: "chord", root: other.root ?? l.key.tonic, quality: other.quality };
+    compare = true;
+    done();
+  }
+
+  const appState = (l: Lens): AppState => {
+    const { tuning, capo } = core.settings();
+    return { screen: "explore", key: core.key(), tuning, capo, lens: l };
+  };
+
+  const noLens = (): Extract<Outcome, { ok: false }> =>
+    refused("no-scale", "No scale holds all of these intervals, so this set can be shown but not kept or shared. Take one away.");
+
+  const commands: ExploreCommands = {
+    setLens(next) {
+      const wrong = fits(next);
+      if (wrong !== null) return refused(wrong.reason, wrong.message);
+      put(next);
+      return done();
+    },
+    setOverlay(next) {
+      overlay = next;
+      return done();
+    },
+    clearOverlay() {
+      overlay = null;
+      done();
+    },
+    setPositionSystem(next) {
+      if (!systemsFor(choice, core.instrument(), core.key()).includes(next)) {
+        return refused("no-such-positions", `${SYSTEMS.find((s) => s.value === next)?.label ?? "That system"} does not fit this lens.`);
+      }
+      system = next;
+      index = 0;
+      viewLo = null;
+      return done();
+    },
+    stepPosition(direction) {
+      const n = places().length;
+      if (n === 0) return;
+      index = (at(n) + direction + n) % n;
+      viewLo = null;
+      done();
+    },
+    dragViewport(loFret) {
+      if (!Number.isFinite(loFret)) return;
+      viewLo = Math.round(loFret);
+      done();
+    },
+    toggleDegree(degree) {
+      const semitones = semitonesOf(degree);
+      if (choice.type === "intervals") {
+        const label = INTERVALS[semitones ?? -1];
+        if (label === undefined) return refused("not-an-interval", `${degree} is not an interval.`);
+        const on = choice.degrees.includes(label);
+        put({ type: "intervals", degrees: INTERVALS.filter((d) => (d === label ? !on : (choice as { degrees: readonly DegreeLabel[] }).degrees.includes(d))) });
+        return done();
+      }
+      const own = (choice.type === "scale" ? SCALES[choice.scale] : CHORDS[choice.quality]).intervals.map((i) => i % 12);
+      if (semitones === undefined || !own.includes(semitones)) return refused("not-in-lens", `${degree} is not part of ${title()}.`);
+      hidden = hidden.includes(semitones) ? hidden.filter((s) => s !== semitones) : [...hidden, semitones].sort((a, b) => a - b);
+      return done();
+    },
+    auditionNote(string, fret) {
+      const inst = core.instrument();
+      if (!noteAt(inst, string, fret).ok) return;
+      sound(deps, inst, [[{ string, fret }]]);
+      if (!designing) return;
+      const others = designed.filter((n) => n.string !== string);
+      const was = designed.some((n) => n.string === string && n.fret === fret);
+      designed = was ? others : [...others, { string, fret }].sort((a, b) => a.string - b.string);
+      done();
+    },
+    auditionLens() {
+      const inst = core.instrument();
+      if (choice.type === "chord") {
+        const v = chordVoicings();
+        sound(deps, inst, [cellsOf(v?.list[at(v.list.length)])], 0, true);
+      } else if (choice.type === "triads") {
+        sound(deps, inst, triads().map((t) => t.notes), CHORD_EVERY, true);
+      } else {
+        const { loFret, hiFret } = viewport();
+        const byPitch = new Map<number, Cell>();
+        for (const m of markersOnNeck()) {
+          const midi = noteAt(inst, m.string, m.fret);
+          if (m.inOverlay !== "b" && m.tier === "current" && m.fret >= loFret && m.fret <= hiFret && midi.ok && !byPitch.has(midi.value)) byPitch.set(midi.value, m);
+        }
+        const run = [...byPitch].sort((a, b) => a[0] - b[0]).map(([, cell]) => [cell]);
+        sound(deps, inst, run, NOTE_EVERY, true);
+      }
+    },
+    stepVoicing(direction) {
+      const n = chordVoicings()?.list.length ?? 0;
+      if (n === 0) return;
+      index = (at(n) + direction + n) % n;
+      viewLo = null;
+      done();
+    },
+    setDesigner(on) {
+      designing = on;
+      done();
+    },
+    clearDesigner() {
+      designed = [];
+      done();
+    },
+    setStringSet(strings) {
+      if (choice.type !== "triads") return refused("not-triads", "String sets belong to the triads lens.");
+      if (!setsOf(core.instrument()).some((s) => s.every((x, i) => x === strings[i]))) return refused("no-such-strings", "Triads sit on three strings next to each other.");
+      stringSet = strings;
+      viewLo = null;
+      return done();
+    },
+    setCompareInversions(on) {
+      compare = on;
+      done();
+    },
+    setIntervalFilter(text) {
+      const r = parseIntervals(text);
+      if (!r.ok || r.semitones.length === 0) {
+        const error = r.ok ? "Write at least one interval, for example b3, 5, root." : `"${r.word.slice(0, 20)}" is not an interval. Write them like b3, 5, root.`;
+        filter = { text, error };
+        return refused("not-an-interval", error);
+      }
+      put({ type: "intervals", degrees: r.semitones.map((s) => INTERVALS[s] ?? "1") });
+      filter = { text, error: null };
+      return done();
+    },
+    saveLens(name) {
+      const l = lens();
+      if (l === null) return noLens();
+      const saved = { id: deps.newId(), name: (name?.trim() || title()).slice(0, NAME_MAX), lens: l };
+      core.updateProfile((p) => ({ ...p, savedLenses: [...p.savedLenses, saved] }));
+      core.showToast(`Saved ${saved.name}`);
+      return done();
+    },
+    openSavedLens(id) {
+      const saved = core.profile().savedLenses.find((s) => s.id === id);
+      if (saved === undefined) return refused("not-found", "That lens is no longer in the Library.");
+      showLens(saved.lens);
+      return OK;
+    },
+    async copyLink() {
+      const l = lens();
+      if (l === null) return noLens();
+      const r = await copyLink(core, "explore", appState(l));
+      message = r.ok ? null : r.message;
+      view.refresh();
+      return r;
+    },
+    openLink(code) {
+      const l = lens() ?? { key: core.key(), degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false };
+      const r = readLink(code, appState(l));
+      if (!r.ok) return refused(r.reason, r.message);
+      core.updateSettings({ tuning: r.state.tuning, capo: r.state.capo });
+      showLens(r.state.lens);
+      message = r.note;
+      view.refresh();
+      return OK;
+    },
+    sendToPractice() {
+      const r = exerciseLens();
+      if (!r.ok) return refused(r.reason, r.message);
+      deps.navigate("practice");
+      return done();
+    },
+  };
+
+  function exerciseLens(): ReturnType<Explorer["exerciseLens"]> {
+    const l = lens();
+    // The generator reads the scale or chord of a lens and not its hidden degrees, so a bare set of intervals would come out as a scale.
+    if (l === null || choice.type === "intervals") return refuse("intervals", "Exercises run over a scale, chord or arpeggio. Choose one in Explore.");
+    return { ok: true, lens: without(l, "overlay") };
+  }
+
+  const view = createView(build, commands);
+  core.onChange(() => view.refresh());
+
+  return { ...view, lens, exerciseLens, showLens, title };
+}
+
+// ---------------------------------------------------------------------------
+
+/** The kind of lens a stored or shared one is. */
+function choiceOf(l: Lens): LensChoice {
+  if (l.chord !== undefined && l.scale === undefined) {
+    const { root, quality } = l.chord;
+    if (l.colorBy === "inversion" && isTriad(quality)) return { type: "triads", root, quality };
+    if (l.position?.system === "window" && isArpeggio(quality)) return { type: "arpeggio", root, quality };
+    return { type: "chord", root, quality };
+  }
+  const scale = l.scale ?? l.key.mode;
+  if (l.degreesRelativeTo !== "chord" || l.chord !== undefined) return { type: "scale", scale };
+  return {
+    type: "intervals",
+    degrees: SCALES[scale].intervals.filter((i) => l.hiddenDegrees?.includes(i) !== true).map((i) => INTERVALS[i % 12] ?? "1"),
+  };
+}
+
+const cellsOf = (v: Voicing | undefined): Cell[] => (v?.frets ?? []).flatMap((fret, i) => (fret === null ? [] : [{ string: i + 1, fret }]));
+
+const setsOf = (inst: Instrument): StringSet[] => Array.from({ length: Math.max(0, inst.tuning.length - 2) }, (_, i) => [i + 1, i + 2, i + 3]);
+const setLabel = (s: StringSet): string => `strings ${String(s[0])} to ${String(s[2])}`;
+
+function membershipOf(markers: readonly MarkerVM[], overlaid: ReadonlyMap<string, OverlayMembership>): Record<string, OverlayMembership> {
+  const out: Record<string, OverlayMembership> = {};
+  for (const m of markers) {
+    const side = overlaid.get(cellKey(m));
+    if (side !== undefined) out[m.key] = side;
+  }
+  return out;
+}

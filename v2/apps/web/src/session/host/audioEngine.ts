@@ -5,7 +5,7 @@
  * they have loaded; {@link sampleStatus} says which is playing.
  */
 
-import { createSink, loadSampleSet, synthSampleSet, unlockAudio, type Sink } from "../audio";
+import { createSink, loadSampleSet, synthSampleSet, unlockAudio, type Sink } from "../../audio";
 
 export interface AudioEngine {
   ctx: AudioContext;

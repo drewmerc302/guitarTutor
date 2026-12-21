@@ -1,0 +1,133 @@
+/** The session's dependencies in a browser page, and the page events it listens to. */
+
+import { browserRuntimeDeps } from "../transport";
+import type { AudioHost, SessionDeps } from "./deps";
+import { getAudio } from "./host/audioEngine";
+import { createImportHost, type WorkerLike } from "./host/importHost";
+import { openIndexedDb } from "./storage/indexedDb";
+import type { KeyPress, Session } from "./types";
+
+/** What the app frame knows and the session does not: the addresses. */
+export type AddressDeps = Pick<SessionDeps, "linkTo" | "navigate">;
+
+export function browserDeps(address: AddressDeps): SessionDeps {
+  let audio: AudioHost | undefined;
+  return {
+    ...address,
+    clock: {
+      epochMs: () => Date.now(),
+      utcOffsetMinutes: () => -new Date().getTimezoneOffset(),
+      perfNow: () => performance.now(),
+    },
+    setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+    clearTimeout: (handle) => globalThis.clearTimeout(handle as number | undefined),
+    // Reading `indexedDB` can throw by itself; here that is a rejection.
+    openStorage: async () => openIndexedDb(indexedDB),
+    unsaved,
+    audio() {
+      if (audio === undefined) {
+        const { ctx, sink } = getAudio();
+        audio = { runtime: browserRuntimeDeps(ctx, sink), resume: () => (ctx.state === "running" ? undefined : ctx.resume()) };
+      }
+      return audio;
+    },
+    importHost: createImportHost({
+      createWorker: () => new Worker(new URL("./host/worker/importWorker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike,
+    }),
+    keepAwake: createWakeLock(),
+    copyText: async (text) => navigator.clipboard.writeText(text),
+    saveFile(name, mime, data) {
+      const url = URL.createObjectURL(new Blob([data], { type: mime }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      // The download has read the address by then.
+      globalThis.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    },
+    // The time comes first: the library sorts by it.
+    newId: () => `${String(Date.now())}-${String(crypto.getRandomValues(new Uint32Array(1))[0])}`,
+  };
+}
+
+const UNSAVED_KEY = "guitar-tutor-unsaved";
+
+const unsaved: SessionDeps["unsaved"] = {
+  get() {
+    try {
+      return localStorage.getItem(UNSAVED_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(text) {
+    try {
+      if (text === null) localStorage.removeItem(UNSAVED_KEY);
+      else localStorage.setItem(UNSAVED_KEY, text);
+    } catch {
+      // Blocked or full: the database's own write is all there is.
+    }
+  },
+};
+
+/** Keeps the screen on while asked to. The browser drops the lock when the page is hidden, so it is taken again after that. */
+function createWakeLock(): (on: boolean) => void {
+  let wanted = false;
+  let lock: WakeLockSentinel | undefined;
+  const take = async (): Promise<void> => {
+    if (!("wakeLock" in navigator) || document.visibilityState !== "visible" || (lock !== undefined && !lock.released)) return;
+    try {
+      const taken = await navigator.wakeLock.request("screen");
+      if (wanted && (lock === undefined || lock.released)) lock = taken;
+      else await taken.release();
+    } catch {
+      // Refused, for example on a low battery: the screen may go dark.
+    }
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (wanted) void take();
+  });
+  return (on) => {
+    wanted = on;
+    if (on) void take();
+    else {
+      void lock?.release().catch(() => undefined);
+      lock = undefined;
+    }
+  };
+}
+
+const TEXT_FOCUS = 'input, select, textarea, [contenteditable=""], [contenteditable="true"], [role="slider"], [role="listbox"], [role="textbox"], [role="combobox"]';
+const CONTROL_FOCUS = 'button, a[href], summary, [role="button"]';
+
+function focusOf(target: EventTarget | null): KeyPress["focus"] {
+  if (!(target instanceof Element)) return "none";
+  if (target.closest(TEXT_FOCUS) !== null) return "text";
+  return target.closest(CONTROL_FOCUS) === null ? "none" : "control";
+}
+
+/** Tells the session about the window's size, key presses and the page going away. Returns the function that stops it. */
+export function connectPage(session: Session): () => void {
+  const onResize = (): void => session.setWindowSize(window.innerWidth, window.innerHeight);
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented) return;
+    const { key, repeat, ctrlKey, altKey, metaKey } = event;
+    if (session.shell.commands.pressKey({ key, repeat, modified: ctrlKey || altKey || metaKey, focus: focusOf(event.target) })) event.preventDefault();
+  };
+  const save = (): void => void session.flush();
+  const onHide = (): void => {
+    if (document.visibilityState === "hidden") save();
+  };
+  onResize();
+  window.addEventListener("resize", onResize);
+  window.addEventListener("keydown", onKey);
+  window.addEventListener("pagehide", save);
+  document.addEventListener("visibilitychange", onHide);
+  return () => {
+    window.removeEventListener("resize", onResize);
+    window.removeEventListener("keydown", onKey);
+    window.removeEventListener("pagehide", save);
+    document.removeEventListener("visibilitychange", onHide);
+    save();
+  };
+}

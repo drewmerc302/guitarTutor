@@ -1,0 +1,77 @@
+/** Checks on what storage gives back: it may be from an older version, damaged, or edited by hand. */
+
+import type { ExerciseSettings, IsoDate, Key, Lens, LibraryEntry } from "@gt/contracts";
+import { emptyLog, isIsoDate } from "@gt/practice";
+import { migrate } from "@gt/persistence";
+import { DEFAULT_SETTINGS } from "../defaults";
+import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
+import { PREPARED_VERSION, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isStr = (v: unknown): v is string => typeof v === "string";
+const isTuning = (v: unknown): v is number[] => Array.isArray(v) && v.length >= 1 && v.length <= 16 && v.every(isNum);
+
+/** The lens of a recipe, checked the way the profile checks its saved lenses. */
+function lensOf(v: unknown): Lens | undefined {
+  const doc = { schemaVersion: 1, settings: DEFAULT_SETTINGS, practice: emptyLog(), items: {}, savedLenses: [{ id: "x", name: "x", lens: v }] };
+  const r = migrate(doc);
+  return r.ok ? r.value.savedLenses[0]?.lens : undefined;
+}
+
+function exerciseOf(v: Obj): ExerciseRecipe | undefined {
+  const lens = lensOf(v.lens);
+  const s = v.settings;
+  if (lens === undefined || !isObj(s) || !isTuning(v.tuning) || !isNum(v.capo) || !isNum(v.bpm)) return undefined;
+  if (![s.pattern, s.rhythm, s.direction, s.accent, s.picking].every(isStr) || typeof s.legato !== "boolean") return undefined;
+  return { kind: "exercise", lens, settings: s as unknown as ExerciseSettings, bpm: v.bpm, tuning: v.tuning, capo: v.capo };
+}
+
+function progressionOf(v: Obj): ProgressionRecipe | undefined {
+  if (!isObj(v.key) || !isObj(v.key.tonic) || !isStr(v.key.tonic.letter) || !isNum(v.key.tonic.accidental) || !isStr(v.key.mode)) return undefined;
+  if (!Array.isArray(v.chords) || v.chords.length === 0 || v.chords.length > 200) return undefined;
+  if (!isStr(v.patternId) || !isNum(v.bpm) || !isTuning(v.tuning) || !isNum(v.capo)) return undefined;
+  const chords: ProgressionRecipe["chords"] = [];
+  for (const c of v.chords as unknown[]) {
+    if (!isObj(c) || !isStr(c.name) || !isNum(c.bars) || (c.voicing !== null && !isNum(c.voicing))) return undefined;
+    chords.push({ name: c.name, bars: c.bars, voicing: c.voicing });
+  }
+  return { kind: "progression", key: v.key as unknown as Key, chords, patternId: v.patternId, bpm: v.bpm, tuning: v.tuning, capo: v.capo };
+}
+
+/** A library item, or `undefined` when it is not one. */
+export function storedItemOf(v: unknown): StoredItem | undefined {
+  if (!isObj(v)) return undefined;
+  if (v.kind === "song") {
+    const e = v.entry;
+    const report = reportOf(v.report);
+    if (!isObj(e) || report === undefined || !isStr(e.id) || e.id === "" || !isStr(e.title) || !isNum(e.size) || !isIsoDate(e.addedOn)) return undefined;
+    if (e.trackId !== null && !isStr(e.trackId)) return undefined;
+    const entry: LibraryEntry = {
+      id: e.id,
+      title: clipText(e.title, NAME_MAX_CHARS),
+      ...(isStr(e.artist) ? { artist: clipText(e.artist, NAME_MAX_CHARS) } : {}),
+      format: report.format,
+      size: e.size,
+      addedOn: e.addedOn as IsoDate,
+      trackId: e.trackId,
+    };
+    return { kind: "song", entry, report, fileName: isStr(v.fileName) ? v.fileName : entry.title };
+  }
+  if ((v.kind !== "exercise" && v.kind !== "progression") || !isObj(v.recipe) || v.recipe.kind !== v.kind) return undefined;
+  if (!isStr(v.id) || v.id === "" || !isStr(v.title) || !isIsoDate(v.addedOn)) return undefined;
+  const recipe = v.kind === "exercise" ? exerciseOf(v.recipe) : progressionOf(v.recipe);
+  if (recipe === undefined) return undefined;
+  return { kind: v.kind, id: v.id, title: clipText(v.title, NAME_MAX_CHARS), addedOn: v.addedOn as IsoDate, recipe };
+}
+
+/** A prepared piece of this version and track, or `undefined`: the piece is then made again from the file. */
+export function storedPieceOf(v: unknown, trackId: string): PreparedPiece | undefined {
+  return isObj(v) && v.version === PREPARED_VERSION && v.trackId === trackId ? pieceOf(v.piece) : undefined;
+}
+
+/** The bytes of a file, or `undefined`. */
+export function storedFileOf(v: unknown): Uint8Array<ArrayBuffer> | undefined {
+  return v instanceof Uint8Array ? new Uint8Array(v) : undefined;
+}

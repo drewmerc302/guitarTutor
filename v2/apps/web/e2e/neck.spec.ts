@@ -26,7 +26,7 @@ async function mount(page: Page, name: string, opts: MountOptions = {}): Promise
     } catch (error) {
       if (!/Execution context was destroyed/.test(String(error)) || attempt >= 4) throw error;
       await page.waitForLoadState("load").catch(() => undefined);
-      await page.goto("/").catch(() => undefined);
+      await page.goto("/#/harness").catch(() => undefined);
     }
   }
 }
@@ -53,7 +53,7 @@ const SHOTS: [file: string, golden: string, opts?: MountOptions][] = [
 test.describe("golden frames", () => {
   for (const [file, golden, opts] of SHOTS) {
     test(file, async ({ page }) => {
-      await page.goto("/");
+      await page.goto("/#/harness");
       await mount(page, golden, opts);
       await expect(page.locator(NECK)).toHaveScreenshot(`${file}.png`, SNAPSHOT);
     });
@@ -62,7 +62,7 @@ test.describe("golden frames", () => {
 
 test.describe("drawing", () => {
   test("a bend's amount, as really set, touches no marker", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     for (const golden of ["bend-full@2400", "bend-full@3360", "bend-half@1200", "double-stop-bend@2400", "bend-release-pull@1600", "blues-12bar-bm@15840"]) {
       for (const [orientation, viewport] of [
         ["horizontal", undefined],
@@ -101,7 +101,7 @@ test.describe("drawing", () => {
   });
 
   test("follows the browser's reduced-motion setting", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const moved = async (): Promise<boolean> => {
       const { markers } = await mount(page, "bend-full@3360");
       const rest = markers.find((m) => m.kind === "active")?.rest.y ?? Number.NaN;
@@ -118,7 +118,7 @@ test.describe("drawing", () => {
   });
 
   test("the link cue lasts 120 ms and the pulse ends with it", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const state = async (nowMs: number): Promise<{ cues: number; pulse: string | null }> => {
       await mount(page, "hammer-pull@720", { nowMs });
       return page.evaluate(
@@ -137,7 +137,7 @@ test.describe("drawing", () => {
 
 test.describe("primitives", () => {
   const mountPrimitives = async (page: Page, width: number): Promise<void> => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     await page.evaluate(`import("/test/design/support/mount.tsx").then((m) => m.mountPrimitives(${width}))`);
   };
 
@@ -178,7 +178,7 @@ type HookWindow = Window & { __gtHarness?: { runtime(): { seek(t: { kind: "tick"
 test.describe("harness", () => {
   test.describe.configure({ timeout: 90_000 });
 
-  const open = async (page: Page, hash = ""): Promise<void> => {
+  const open = async (page: Page, hash = "#/harness"): Promise<void> => {
     await page.goto(`/${hash}`);
     await page.locator('input[type="file"]').setInputFiles(fixtureFile("bend-full"));
     await page.getByTestId("import-report").waitFor();
@@ -253,7 +253,7 @@ test.describe("harness", () => {
   });
 
   test("the neck is a tab stop only while it scrolls, and there the arrow keys scroll instead of stepping", async ({ page }) => {
-    await open(page, "#/?neck=overprint");
+    await open(page, "#/harness?neck=overprint");
     const region = page.getByRole("region", { name: "Fretboard, scrollable", exact: true });
     const panel = page.locator(NECK).locator("xpath=..");
     await expect(page.locator(NECK)).toHaveAttribute("aria-label", "B minor pentatonic, box 1 (E shape), frets 4 to 13");
@@ -285,14 +285,14 @@ test.describe("harness", () => {
   });
 
   test("the choice of neck lives in the address", async ({ page }) => {
-    await open(page, "#/?neck=overprint");
+    await open(page, "#/harness?neck=overprint");
     await expect(style(page).getByLabel("overprint")).toBeChecked();
     await expect(page.locator(NECK)).toBeVisible();
     await style(page).getByLabel("wireframe").check();
     await expect(page.locator(WIREFRAME)).toBeVisible();
-    expect(new URL(page.url()).hash).toBe("#/");
+    expect(new URL(page.url()).hash).toBe("#/harness");
     await style(page).getByLabel("overprint").check();
-    expect(new URL(page.url()).hash).toBe("#/?neck=overprint");
+    expect(new URL(page.url()).hash).toBe("#/harness?neck=overprint");
     await page.reload();
     await page.locator('input[type="file"]').setInputFiles(fixtureFile("vibrato"));
     await expect(page.locator(NECK)).toBeVisible();

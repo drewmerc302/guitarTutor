@@ -1,0 +1,61 @@
+/* The page belongs to the shell only while it is on screen: the harness and the reference gallery stay unstyled. */
+body:has(.shell) {
+  margin: 0;
+}
+
+.shell {
+  min-height: 100vh;
+}
+
+.shell-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+  padding: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.shell-bar p {
+  margin: 0;
+}
+
+.shell-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-places a {
+  display: flex;
+  align-items: center;
+  min-width: var(--op-target);
+  min-height: var(--op-target);
+  border-bottom: var(--op-rule-heavy) solid transparent;
+  color: var(--op-ink);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  text-decoration: none;
+}
+
+.shell-places a[aria-current="page"] {
+  border-bottom-color: var(--op-ink);
+}
+
+.shell-main {
+  padding: calc(6 * var(--op-space));
+}
+
+.shell-notice {
+  margin: 0;
+  padding: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+  font-weight: 600;
+}
+
+.shell .shell-main > .op-heading {
+  margin-bottom: calc(6 * var(--op-space));
+}

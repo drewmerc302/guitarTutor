@@ -20,14 +20,14 @@ async function call<K extends keyof Mounts & string>(page: Page, name: K, ...arg
   const expression = `import("/test/parts/support/mount.tsx").then((m) => m.${name}(${args.map((a) => JSON.stringify(a) ?? "undefined").join(", ")}))`;
   for (let attempt = 1; ; attempt++) {
     try {
-      if (page.url() === "about:blank") await page.goto("/");
+      if (page.url() === "about:blank") await page.goto("/#/harness");
       const result = await page.evaluate<Awaited<ReturnType<Mounts[K]>>>(expression);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       return result;
     } catch (error) {
       if (!/Execution context was destroyed/.test(String(error)) || attempt >= 4) throw error;
       await page.waitForLoadState("load").catch(() => undefined);
-      await page.goto("/").catch(() => undefined);
+      await page.goto("/#/harness").catch(() => undefined);
     }
   }
 }
