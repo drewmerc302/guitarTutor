@@ -121,6 +121,107 @@
   margin: 0;
 }
 
+/* What there is to play: one list a column wide, as wide as a reading line, each row one press. */
+.op .play-pick {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--op-space));
+  max-width: 48rem;
+}
+
+.op .play-pick h2 {
+  margin-bottom: calc(2 * var(--op-space));
+}
+
+.op .play-pick-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(4 * var(--op-space));
+}
+
+.op .play-pick-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.op .play-pick-list li {
+  border-bottom: var(--op-rule-hair) solid var(--op-ink);
+}
+
+.op .play-pick-open {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: center;
+  gap: calc(4 * var(--op-space));
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--op-target) + 2 * var(--op-space));
+  padding: calc(2 * var(--op-space));
+  border: 0;
+  background: transparent;
+  color: var(--op-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.op .play-pick-open:hover {
+  background: var(--op-quiet);
+}
+
+.op .play-pick-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A long title or artist wraps, and a row grows with it: nothing is cut off with dots. */
+.op .play-pick-name bdi {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.op .play-pick-title {
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+}
+
+.op .play-pick-artist {
+  font-size: var(--op-type-15);
+}
+
+.op .play-pick-facts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--op-type-15);
+}
+
+.op .play-pick-facts bdi {
+  overflow-wrap: anywhere;
+}
+
+/* Under the hover paper the quiet text keeps its contrast: it takes the ink there. */
+.op .play-pick-quiet {
+  color: var(--op-faded);
+}
+
+.op .play-pick-open:hover .play-pick-quiet {
+  color: var(--op-ink);
+}
+
+@media (max-width: 720px) {
+  .op .play-pick-open {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(1 * var(--op-space));
+  }
+}
+
 /* ---- Header ---- */
 
 /*
