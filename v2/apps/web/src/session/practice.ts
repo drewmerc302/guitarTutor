@@ -246,7 +246,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         recipe,
         title: summary.title,
         piece: made.value,
-        state: { lensTitle, choice: exercise, summary, preview: tabRibbonVM(timeline, { startTick: 0, endTick, tick: 0 }), error: null },
+        state: { lensTitle, choice: exercise, summary, preview: { ribbon: tabRibbonVM(timeline, { startTick: 0, endTick, tick: 0 }), span: { startTick: 0, endTick } }, error: null },
       };
     });
   }

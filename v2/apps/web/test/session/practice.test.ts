@@ -113,7 +113,7 @@ describe("practice: exercises", () => {
     practice.commands.setExercise({ pattern: "groups-of-4", rhythm: "sixteenths" });
     const e = practice.getState().exercise;
     expect(e.summary).toMatchObject({ pattern: "groups-of-4", rhythm: "sixteenths", bpm: 80 });
-    expect(e.preview?.bars.length).toBeGreaterThan(0);
+    expect(e.preview?.ribbon.bars.length).toBeGreaterThan(0);
     must(practice.commands.openInPlayer("exercise"));
     expect(session.shell.getState().screen).toBe("play");
     const play = session.play.getState();

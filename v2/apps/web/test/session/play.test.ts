@@ -109,7 +109,7 @@ describe("play: transport", () => {
     commands.seekBar(7);
     commands.backToStart();
     expect(session.play.getState().transport?.bar).toBe(3);
-    const w = session.play.frame.get()?.ribbonWindow;
+    const w = session.play.frame.get()?.span;
     commands.seekToTick(w?.startTick ?? -1);
     expect(session.play.frame.get()?.tick).toBe(w?.startTick);
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -5]) {

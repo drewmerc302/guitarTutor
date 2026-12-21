@@ -199,7 +199,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   // -------------------------------------------------------------------------
   // The live picture
 
-  const stable = { neck: createStableVMs(), ribbon: createStableVMs(), bar: createStableVMs() };
+  const stable = createStableVMs();
 
   /** The picture of one published frame; each part is worked out when it is first read. */
   function frameOf(d: Deck, s: RuntimeSnapshot): PlayFrame {
@@ -214,13 +214,12 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       endTick: bars[Math.min(last, to)]?.endTick ?? timeline.endTick,
     });
     const ribbonWindow = windowOf(current - RIBBON_BEFORE, current + RIBBON_AFTER);
-    const ribbonBarWindow = windowOf(current, current);
     const look = { depiction: settings.depiction, labels: settings.labels, colorBy: colorByInForce() };
     const parts = createMemo();
     const frame: PlayFrame = {
       get neck() {
         const { loFret, hiFret } = s.camera;
-        return stable.neck.neck(timeline.instrument, loFret, hiFret, core.upright() ? "vertical" : settings.orientation, settings.handedness);
+        return stable.neck(timeline.instrument, loFret, hiFret, core.upright() ? "vertical" : settings.orientation, settings.handedness);
       },
       get markers() {
         return parts("markers", [], () => markerVMs(s.frame, frame.neck, look, { key: d.key, instrument: timeline.instrument }));
@@ -236,14 +235,11 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       },
       title: s.frame.title,
       get ribbon() {
-        return parts("ribbon", [], () => stable.ribbon.ribbon(timeline, ribbonWindow.startTick, ribbonWindow.endTick, s.transport.loop, tick));
-      },
-      get ribbonBar() {
-        return parts("bar", [], () => stable.bar.ribbon(timeline, ribbonBarWindow.startTick, ribbonBarWindow.endTick, s.transport.loop, tick));
+        return parts("ribbon", [], () => stable.ribbon(timeline, ribbonWindow.startTick, ribbonWindow.endTick, s.transport.loop, tick));
       },
       tick,
-      ribbonWindow,
-      ribbonBarWindow,
+      span: ribbonWindow,
+      cut: 0,
       place: s.position.inCountIn ? "count-in" : `bar ${String(current + 1)}, beat ${String(Math.max(1, Math.floor(s.position.beat)))}`,
       nowMs: s.playing ? deps.clock.perfNow() : undefined,
     };
