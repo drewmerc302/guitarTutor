@@ -165,13 +165,11 @@ describe("selectVoicings", () => {
       if (x !== y) changed++;
       else if (x !== null) same++;
     }
-    return 1.0 * dist + 0.5 * changed - 1.0 * same;
+    // Playing the same shape again costs nothing, and earns nothing either.
+    return changed === 0 ? 0 : 1.0 * dist + 0.5 * changed - 0.5 * same;
   }
   function baseRef(layer: Voicing[]): number[] {
-    const ds = layer.map((v) => v.difficulty);
-    const lo = Math.min(...ds);
-    const hi = Math.max(...ds);
-    return ds.map((d) => (hi === lo ? 0 : (2 * (d - lo)) / (hi - lo)));
+    return layer.map((_, i) => (layer.length === 1 ? 0 : (6 * i) / (layer.length - 1)));
   }
   /** Reference minimum over every path, and the reference cost of a given path. */
   function refCosts(cands: Voicing[][], loop: boolean): { min: number; of: (picks: number[]) => number } {
@@ -223,21 +221,38 @@ describe("selectVoicings", () => {
     );
   }, 60_000);
 
-  test("a non-finite difficulty counts as the layer's worst finite difficulty", () => {
-    const frets = [1, null, null, null];
-    const layer = [Number.NaN, 10, 0, Number.POSITIVE_INFINITY].map((d) => synthetic(frets, d));
+  test("NK-VL-6 the order of the candidates counts, best first, and not their difficulty", () => {
+    const layer = [30, Number.NaN, 0].map((d) => synthetic([1, null, null, null], d));
     const one = [chord("C")];
     const free = selectVoicings(one, [layer]);
-    expect(free.ok && free.value.picks).toEqual([2]);
-    expect(free.ok && free.value.cost).toBe(0);
-    // NaN and Infinity cost 2, same as the finite worst (10).
-    for (const candidate of [0, 1, 3]) {
+    expect(free.ok && free.value.picks).toEqual([0]);
+    const costs = [0, 1, 2].map((candidate) => {
       const pinned = selectVoicings(one, [layer], { locks: [{ chord: 0, candidate }] });
-      expect(pinned.ok && pinned.value.cost).toBe(2);
-    }
-    // No finite difficulty at all: base 0, never NaN.
-    const none = selectVoicings(one, [[layer[0] as Voicing, layer[3] as Voicing]]);
-    expect(none.ok && none.value.cost).toBe(0);
+      return pinned.ok ? pinned.value.cost : NaN;
+    });
+    expect(costs).toEqual([0, 3, 6]);
+  });
+
+  test.each([
+    ["G D Em C", "320003 xx0232 022000 x32010"],
+    ["C G Am F", "x32010 320003 x02210 133211"],
+    ["G C D G", "320003 x32010 xx0232 320003"],
+    ["Em G D A", "022000 320003 xx0232 x02220"],
+    ["C Am Dm G7", "x32010 x02210 xx0231 320001"],
+    ["E A B7 E", "022100 x02220 x21202 022100"],
+    ["G", "320003"],
+    ["D", "xx0232"],
+    ["Em", "022000"],
+    ["A", "x02220"],
+  ])("NK-VL-6 %s, played round and round, takes the shapes everyone learns first", (names, shapes) => {
+    const chords = names.split(" ").map(chord);
+    const cands = chords.map((sym) => {
+      const found = voicings(STD, sym);
+      if (!found.ok) throw new Error(found.reason);
+      return found.value;
+    });
+    const r = selectVoicings(chords, cands, { loop: true });
+    expect(r.ok && r.value.voicings.map((v) => toShape(v.frets)).join(" ")).toBe(shapes);
   });
 
   test("NK-VL-4 a chord with no candidates returns a typed failure naming the chord", () => {
