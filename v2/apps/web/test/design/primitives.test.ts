@@ -61,10 +61,12 @@ describe("Stepper", () => {
     expect(count(out, /disabled/g)).toBe(0);
   });
 
-  it("disables the button that would leave the range", () => {
-    expect(html(40)).toMatch(/<button[^>]*(aria-label="Decrease tempo"[^>]*disabled|disabled[^>]*aria-label="Decrease tempo")/);
-    expect(count(html(40), / disabled/g)).toBe(1);
-    expect(html(200)).toMatch(/<button[^>]*(aria-label="Increase tempo"[^>]*disabled|disabled[^>]*aria-label="Increase tempo")/);
+  it("marks the button that would leave the range as unavailable, and leaves it focusable", () => {
+    const off = (value: number): (string | undefined)[] =>
+      [...html(value).matchAll(/<button[^>]*>/g)].filter((m) => m[0].includes('aria-disabled="true"')).map((m) => /aria-label="([^"]*)"/.exec(m[0])?.[1]);
+    expect(off(40)).toEqual(["Decrease tempo"]);
+    expect(off(200)).toEqual(["Increase tempo"]);
+    for (const value of [40, 200]) expect(html(value)).not.toMatch(/ disabled/);
   });
 });
 

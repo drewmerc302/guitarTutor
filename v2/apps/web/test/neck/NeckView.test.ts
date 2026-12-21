@@ -34,16 +34,30 @@ const stringLine = (d: Drawn, string: number): string => one(all(d.svg, (t) => t
 describe("NeckView", () => {
   it("is a named group with one named image per marker, in drawing order", () => {
     for (const name of ["bend-full@3360", "blues-12bar-bm@15840", "seven-string@4000"]) {
-      const { markers: vms, title } = scene(name);
+      const { markers: vms } = scene(name);
       const d = draw(name);
       expect(d.svg.attrs["role"]).toBe("group");
-      expect(d.svg.attrs["aria-label"]).toBe(title);
       expect(d.markers.map((m) => m.attrs["aria-label"]).sort()).toEqual(vms.map((m) => m.a11yLabel).sort());
       for (const m of d.markers) expect(m.attrs["role"]).toBe("img");
       const z = new Map(vms.map((m) => [m.key, m.z]));
       const order = d.markers.map((m) => z.get(m.attrs["data-key"] ?? "") ?? Number.NaN);
       expect([...order].sort((a, b) => a - b)).toEqual(order);
     }
+  });
+
+  it("is named after the pattern and the frets in view, whatever is sounding", () => {
+    const name = (golden: string): string | undefined => draw(golden).svg.attrs["aria-label"];
+    expect(name("bend-full@3360")).toBe(`${scene("bend-full@3360").title}, frets 5 to 12`);
+    for (const tick of [1440, 2400]) expect(name(`bend-full@${tick}`)).toBe(name("bend-full@3360"));
+    expect(name("blues-12bar-bm@15840")).toBe(`${scene("blues-12bar-bm@15840").title}, frets 10 to 17`);
+    expect(name("seven-string@2640")).toBe(`${scene("seven-string@2640").title}, open strings and frets 1 to 7`);
+    expect(draw("bend-full@3360", { title: "" }).svg.attrs["aria-label"]).toBe("Frets 5 to 12");
+  });
+
+  it("keeps the fret numbers from being read out one by one", () => {
+    const numbers = part(draw("bend-full@3360").svg, "fret-number");
+    expect(numbers).toHaveLength(8);
+    for (const n of numbers) expect(n.attrs["aria-hidden"]).toBe("true");
   });
 
   it("sets every label of every golden frame on an opaque disc it is readable on", () => {
@@ -131,6 +145,22 @@ describe("NeckView", () => {
     });
   });
 
+  it("names a bend's amount in words", () => {
+    const names = (golden: string, props: Partial<NeckViewProps> = {}): (string | undefined)[] =>
+      part(draw(golden, props).svg, "bend-amount").map((t) => (t.attrs["role"] === "img" ? t.attrs["aria-label"] : undefined));
+    expect(names("bend-full@3360")).toEqual(["full bend"]);
+    expect(names("bend-half@1680")).toEqual(["half-step bend"]);
+    const [gauge] = scene("bend-full@3360").bends;
+    for (const [label, spoken] of [
+      ["1/4", "quarter-step bend"],
+      ["3/4", "three-quarter-step bend"],
+      ["1 1/2", "bend of 1 and a half steps"],
+      ["2", "bend of 2 steps"],
+    ] as const) {
+      expect(names("bend-full@3360", { bends: [{ ...(gauge as NonNullable<typeof gauge>), label }] })).toEqual([spoken]);
+    }
+  });
+
   it("shows how much of the note is left as an arc, and none when it is over", () => {
     const arc = (name: string): string | undefined => part(draw(name).svg, "duration")[0]?.attrs["stroke-dasharray"];
     expect(arc("bend-full@2400")).toMatch(/^0\.75 /);
@@ -169,6 +199,13 @@ describe("NeckView", () => {
       expect(stringLine(still, 3)).toBe(stringLine(draw("bend-full@1440"), 3));
       expect(ofKind(still, "bend-ghost")).toHaveLength(1);
       expect(part(still.svg, "bend-amount").map((t) => t.text)).toEqual(["FULL"]);
+    });
+
+    it("keeps the duration ring full, whatever is left of the note", () => {
+      for (const golden of ["bend-full@2400", "bend-full@3360"]) {
+        const ring = one(part(draw(golden, { reducedMotion: true }).svg, "duration"));
+        expect(ring.attrs["stroke-dasharray"]).toBeUndefined();
+      }
     });
 
     it("keeps a sliding note where it was fretted", () => {

@@ -127,6 +127,38 @@ test.describe("drawing", () => {
   });
 });
 
+test.describe("primitives", () => {
+  const mountPrimitives = async (page: Page, width: number): Promise<void> => {
+    await page.goto("/");
+    await page.evaluate(`import("/test/design/support/mount.tsx").then((m) => m.mountPrimitives(${width}))`);
+  };
+
+  test("a stepper button keeps the focus at its limit and ignores the press", async ({ page }) => {
+    await mountPrimitives(page, 400);
+    const up = page.getByRole("button", { name: "Increase tempo" });
+    await up.focus();
+    for (const key of ["Enter", "Space", "Enter"]) await page.keyboard.press(key);
+    await expect(up).toHaveAttribute("aria-disabled", "true");
+    await expect(up).toBeFocused();
+    await expect(page.locator("output")).toHaveText("200");
+    expect(await page.evaluate(() => (window as Window & { __steps?: number[] }).__steps)).toEqual([200]);
+  });
+
+  test("a choice wraps instead of running out of a narrow panel, at twice the text size too", async ({ page }) => {
+    for (const percent of [100, 200]) {
+      await mountPrimitives(page, 320);
+      const [text, over] = await page.evaluate((p) => {
+        document.documentElement.style.fontSize = `${p}%`;
+        const panel = document.querySelector(".op") as HTMLElement;
+        const span = panel.querySelector(".op-choice-option span") as HTMLElement;
+        return [getComputedStyle(span).fontSize, panel.scrollWidth - panel.clientWidth];
+      }, percent);
+      expect(text).toBe(`${(18 * percent) / 100}px`);
+      expect(over).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
 const fixtureFile = (name: string): { name: string; mimeType: string; buffer: Buffer } => ({
   name: `${name}.atex`,
   mimeType: "text/plain",
@@ -170,7 +202,9 @@ test.describe("harness", () => {
       const svg = document.querySelector(selector) as SVGSVGElement;
       const log: { cy: number; onString: boolean }[] = [];
       let contextChanges = 0;
+      let renamed = 0;
       new MutationObserver((list) => {
+        for (const m of list) if (m.target === svg && m.attributeName === "aria-label") renamed++;
         for (const m of list) if ((m.target as Element).closest?.('[data-kind="context"]') != null) contextChanges++;
       }).observe(svg, { subtree: true, attributes: true, childList: true, characterData: true });
       const tick = (): void => {
@@ -184,21 +218,22 @@ test.describe("harness", () => {
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
-      (window as unknown as { __bend: () => unknown }).__bend = () => ({ log, contextChanges });
+      (window as unknown as { __bend: () => unknown }).__bend = () => ({ log, contextChanges, renamed });
     }, NECK);
     await page.getByRole("button", { name: "Play" }).click();
-    const read = (): Promise<{ log: { cy: number; onString: boolean }[]; contextChanges: number }> =>
+    const read = (): Promise<{ log: { cy: number; onString: boolean }[]; contextChanges: number; renamed: number }> =>
       page.evaluate(() => (window as unknown as { __bend: () => never }).__bend());
     const travel = async (): Promise<number> => {
       const ys = (await read()).log.map((l) => l.cy);
       return ys.length === 0 ? 0 : Math.max(...ys) - Math.min(...ys);
     };
     await expect.poll(travel, { timeout: 15_000 }).toBeGreaterThan(55);
-    const { log, contextChanges } = await read();
+    const { log, contextChanges, renamed } = await read();
     expect(new Set(log.map((l) => l.cy)).size, "it travels, it does not jump").toBeGreaterThan(5);
     expect(log.every((l) => l.onString)).toBe(true);
     // Only the discs the bend covers and uncovers change (their labels), a handful at note boundaries; not every frame.
     expect(contextChanges).toBeLessThan(12);
+    expect(renamed, "the neck keeps its name while pattern and frets hold").toBe(0);
     // Every face loads from the bundle (the panel itself only uses the display face).
     const missing = await page.evaluate(async () => {
       const faces = ["800 24px 'Big Shoulders Display Variable'", "400 18px 'Zilla Slab'", "600 18px 'Zilla Slab'"];
@@ -207,6 +242,38 @@ test.describe("harness", () => {
     });
     expect(missing).toEqual([]);
     expect(outside, "nothing is fetched from another host").toEqual([]);
+  });
+
+  test("the neck is a tab stop only while it scrolls, and there the arrow keys scroll instead of stepping", async ({ page }) => {
+    await open(page, "#/?neck=overprint");
+    const region = page.getByRole("region", { name: "Fretboard, scrollable", exact: true });
+    const panel = page.locator(NECK).locator("xpath=..");
+    await expect(page.locator(NECK)).toHaveAttribute("aria-label", "B minor pentatonic, box 1 (E shape), frets 5 to 12");
+    await expect(region).toHaveCount(0);
+    expect(await panel.getAttribute("tabindex")).toBeNull();
+
+    await page.getByRole("group", { name: "Camera", exact: true }).getByLabel("full").check();
+    await expect(region).toHaveAttribute("tabindex", "0");
+    await page.getByLabel("Step mode").check();
+    const tick = page.locator('[data-readout="tick"]');
+    const before = await tick.textContent();
+
+    await page.getByTestId("player").focus();
+    await page.keyboard.press("Tab");
+    await expect(region).toBeFocused();
+    expect(await region.evaluate((e) => [getComputedStyle(e).outlineStyle, getComputedStyle(e).outlineWidth])).toEqual(["solid", "3px"]);
+    const left = (): Promise<number> => region.evaluate((e) => e.scrollLeft);
+    expect(await left()).toBe(0);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(left).toBeGreaterThan(0);
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(left).toBe(0);
+    await expect(tick).toHaveText(before ?? "");
+
+    await page.getByTestId("player").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tick).not.toHaveText(before ?? "");
+    expect(await left()).toBe(0);
   });
 
   test("the choice of neck lives in the address", async ({ page }) => {
