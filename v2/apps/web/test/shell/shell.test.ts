@@ -87,7 +87,8 @@ describe("Stage", () => {
 
   it("announces Stage to a screen reader in the status line, without a toast", async () => {
     const { page } = await draw({ screen: "play", stage: true, shell: { said: { id: 1, text: "Stage on" } } });
-    const box = all(page, (t) => t.attrs.class?.split(" ").includes("shell-says") === true)[0] as Tag;
+    const box = all(page, (t) => t.attrs.class?.split(" ").includes("shell-news") === true)[0] as Tag;
+    expect(box.attrs.role).toBe("status");
     expect(words(box)).toBe("Stage on");
     expect(all(page, (t) => t.attrs.class?.split(" ").includes("op-toast") === true).map(words)).toEqual([""]);
   });
@@ -182,17 +183,20 @@ describe("the context bar", () => {
 describe("what is said quietly", () => {
   const says = (page: Tag): Tag[] => all(page, (t) => t.attrs.class?.split(" ").includes("shell-says") === true);
 
-  it("keeps one status container, empty when there is nothing to say, with the notice and the sound line put into it", async () => {
+  const news = (page: Tag): Tag[] => all(page, (t) => t.attrs.class?.split(" ").includes("shell-news") === true);
+
+  it("keeps a status container for what lasts, empty at first, and one of its own for passing news; the visible lines are plain text", async () => {
     const quiet = (await draw()).page;
-    expect(says(quiet)).toHaveLength(1);
-    expect(says(quiet)[0]?.attrs.role).toBe("status");
-    expect(words(says(quiet)[0] as Tag)).toBe("");
+    for (const region of [says(quiet), news(quiet)]) {
+      expect(region).toHaveLength(1);
+      expect(region[0]?.attrs.role).toBe("status");
+      expect(words(region[0] as Tag)).toBe("");
+    }
     const loud = (await draw({ shell: { sound: "locked", storageNotice: "Changes will not be kept." } })).page;
-    const box = says(loud)[0] as Tag;
-    expect(words(box)).toContain("Sound is off until you tap.");
-    expect(words(box)).toContain("Changes will not be kept.");
-    // The button is a control, not something to be read out with the news.
-    expect(named(box, "button")).toHaveLength(0);
+    // Shown at once as ordinary text; put into the region a moment later, so that a screen reader reads it once.
+    expect(words(says(loud)[0] as Tag)).toBe("");
+    expect(words(loud)).toContain("Sound is off until you tap.");
+    expect(words(loud)).toContain("Changes will not be kept.");
     expect(named(loud, "button").map(words)).toContain("Turn sound on");
   });
 });

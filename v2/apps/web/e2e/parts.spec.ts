@@ -338,6 +338,48 @@ test.describe("toast", () => {
   });
 });
 
+test.describe("toast size", () => {
+  const SIZES = [
+    [1180, 820],
+    [844, 390],
+    [640, 360],
+    [390, 844],
+    [320, 568],
+  ] as const;
+  const MESSAGES = ["95 bpm", "Looping bar 12", "Added Minor blues in B"] as const;
+  for (const [width, height] of SIZES) {
+    for (const text of [100, 200]) {
+      test(`at ${String(width)} by ${String(height)} with ${String(text)}% text a message wraps, is not cut off, and a short one is a band at the top`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.addStyleTag({ content: `html { font-size: ${String(text)}%; }` });
+        for (const message of MESSAGES) {
+          await call(page, "mountToast", { id: message, text: message }, 60000);
+          const p = page.locator(".op-toast p");
+          await expect(p).toBeVisible();
+          const b = await box(p);
+          expect(b.x).toBeGreaterThanOrEqual(0);
+          expect(b.x + b.width).toBeLessThanOrEqual(width + 0.5);
+          expect(await p.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+          expect(b.y).toBeLessThan(height * 0.1);
+          // Short: a band that leaves the neck visible.
+          if (message === "95 bpm") {
+            expect(b.height).toBeLessThanOrEqual(height * 0.25 + 1);
+            expect(await p.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(36);
+          } else expect(b.height).toBeLessThanOrEqual(height * 0.5);
+        }
+      });
+    }
+  }
+
+  test("at 320 by 568 with 200% text a longer message is a band, drawn whole", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await call(page, "mountToast", { id: 1, text: "Looping bar 12" }, 60000);
+    await expect(page.locator(".op-toast p")).toBeVisible();
+    await expect(page).toHaveScreenshot("toast-320.png", SNAPSHOT);
+  });
+});
+
 test.describe("toast and sheet", () => {
   const opened = async (page: Page): Promise<Locator> => {
     await call(page, "mountSheet", "side");

@@ -20,6 +20,8 @@ export interface MountOptions {
   heading?: boolean;
   /** Whether the stand-in screen has a button called Play, as Play's transport has. */
   playButton?: boolean;
+  /** The screen of the address, which the app frame hands to the shell; it may be ahead of the session. */
+  route?: Screen;
 }
 
 let root: Root | null = null;
@@ -27,6 +29,7 @@ let fake: FakeSession | null = null;
 let crashing = false;
 let heading = true;
 let playButton = false;
+let route: Screen | undefined;
 const listeners = new Set<() => void>();
 
 /** A stand-in screen that fails on request. */
@@ -53,6 +56,7 @@ export async function mountShell(options: MountOptions = {}): Promise<void> {
   crashing = false;
   heading = options.heading ?? true;
   playButton = options.playButton ?? false;
+  route = options.route;
   fake = await fakeSession();
   const base = fake.session.shell.getState();
   fake.set("shell", { screen, layout, ...shell, context: { ...base.context, ...context } });
@@ -65,7 +69,7 @@ export async function mountShell(options: MountOptions = {}): Promise<void> {
     root?.render(
       fake === null ? null : (
         <SessionProvider session={fake.session}>
-          <Shell>
+          <Shell {...(route === undefined ? {} : { route })}>
             <Stand />
           </Shell>
         </SessionProvider>
