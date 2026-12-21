@@ -333,6 +333,36 @@ describe("chords", () => {
     expect(parseChord(`Eb${token}/G`)).toEqual({ ok: true, value: { root: n("Eb"), quality, bass: n("G") } });
   });
 
+  // Common written spellings of a quality we already have; none drops or adds a tone.
+  test.each<[string, ChordQualityId]>([
+    ["7M", "maj7"],
+    ["M7", "maj7"],
+    ["M9", "maj9"],
+    ["m7M", "mMaj7"],
+    ["mM7", "mMaj7"],
+    ["sus", "sus4"],
+    ["7sus", "7sus4"],
+    ["add2", "add9"],
+    ["madd2", "madd9"],
+    ["(add9)", "add9"],
+    ["m(add9)", "madd9"],
+    ["6(9)", "6/9"],
+    ["m7(b5)", "m7b5"],
+    ["7(b9)", "7b9"],
+    ["7(#9)", "7#9"],
+    ["7(#11)", "7#11"],
+    ["7(b13)", "7b13"],
+  ])("parse spelling %j gives quality %s", (token, quality) => {
+    expect(parseChord(`C${token}`)).toEqual({ ok: true, value: { root: n("C"), quality } });
+    expect(parseChord(`Eb${token}/G`)).toEqual({ ok: true, value: { root: n("Eb"), quality, bass: n("G") } });
+  });
+
+  test("a spelling with no matching quality stays unrecognised, never folded to a near one", () => {
+    for (const text of ["Em(b6)", "Emb6", "Dadd11", "B7sus2", "Fmaj7(#11)", "Dm9(no5)", "G(5)", "G(no3)", "C(3)"]) {
+      expect(parseChord(text), text).toMatchObject({ ok: false, reason: "unrecognised-quality" });
+    }
+  });
+
   test("parseChord slash handling and typed failures", () => {
     expect(parseChord("C6/9")).toEqual({ ok: true, value: sym("C", "6/9") });
     expect(parseChord("C6/9/E")).toEqual({ ok: true, value: sym("C", "6/9", "E") });
