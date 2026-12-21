@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Button } from "../../design";
+import { Button, color } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { endWords, heard, rangeWords } from "./say";
@@ -15,6 +15,15 @@ const FIRST_WIDTH = 860;
 const LAST_FRET = 24;
 /** How far the buttons move the frets in view. */
 const STEP = 3;
+
+/** A faint note as the key shows it: small, a dotted ring in the faded ink, no ground, as on the neck. */
+function FaintSwatch(): ReactNode {
+  return (
+    <svg data-part="swatch" width={32} height={32} viewBox="-16 -16 32 32" aria-hidden="true" focusable="false">
+      <circle r={9} fill="none" stroke={color.faded} strokeWidth={2} strokeDasharray="0.1 4.2" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 /**
  * The neck, as tall as its share of the window and as long as the frets need
@@ -68,7 +77,7 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
           <ul className="explore-key" aria-label="What the markers mean">
             {key.map((item) => (
               <li key={item.id}>
-                <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />
+                {item.faint === true ? <FaintSwatch /> : <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />}
                 <span>{item.label}</span>
               </li>
             ))}
