@@ -24,6 +24,14 @@ describe("the height of the neck on Play", () => {
     expect(stage).toBeGreaterThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.stage) - 60);
   });
 
+  it("is as high as the shape allows at 1180 by 820, counting the whole drawing: about 349 pixels, not 319", () => {
+    for (const neck of [bareNeck(6, 0, 8), bareNeck(6, 9, 17)]) {
+      const height = neckHeight(neck, 1148, 600, false);
+      expect(height).toBeGreaterThanOrEqual(345);
+      expect(height).toBeLessThanOrEqual(352);
+    }
+  });
+
   it("is the same whether the camera has the nut in view or not, and wherever the window of frets is: one height for the whole piece", () => {
     const heights = new Set<number>();
     for (const [lo, hi] of [[0, 8], [0, 5], [9, 17], [12, 20], [3, 11]] as const) {

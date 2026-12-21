@@ -3,11 +3,11 @@ import { largestAcross, NECK_SHAPE } from "../../src/neck";
 import { neckBox, neckSize } from "../../src/neck/layout";
 import { bareNeck } from "./support/frames";
 
-/** How many times longer than high the board is, as the drawing makes it. */
+/** How many times longer than high the board is: the whole length of the drawing, open column and nut included (04 section 3, "or the edge of the drawing"), over the outer edges of the strings. */
 function shapeOf(neck: ReturnType<typeof bareNeck>, along: number, across: number): number {
   const horizontal = neck.orientation === "horizontal";
   const box = neckBox(neck, horizontal ? { width: along, height: across } : { width: across, height: along });
-  return horizontal ? box.w / box.h : box.h / box.w;
+  return horizontal ? along / box.h : along / box.w;
 }
 
 describe("the shape of a neck", () => {
@@ -40,12 +40,15 @@ describe("the shape of a neck", () => {
     }
   }
 
-  it("does not count the fret numbers and paddings: the drawing is a little higher than its board over the ratio", () => {
-    const neck = bareNeck(6, 0, 8);
-    const across = largestAcross(neck, 1200, 4);
-    const board = neckBox(neck, { width: 1200, height: across }).w;
-    expect(across).toBeGreaterThan(board / 4);
-    expect(across).toBeLessThan(board / 4 + 100);
+  it("does not count the fret numbers and paddings across: the drawing is the board over the ratio, and its margins", () => {
+    expect(largestAcross(bareNeck(6, 0, 8), 1200, 4)).toBe(300 + 64);
+  });
+
+  it("counts the whole length of the drawing, open column and nut included: 1,148 pixels long gives a board 287 high, the shape the owner saw", () => {
+    for (const neck of [bareNeck(6, 0, 8), bareNeck(6, 9, 17), bareNeck(6, 0, 8, "horizontal", "left")]) {
+      const across = largestAcross(neck, 1148, 4);
+      expect(neckBox(neck, { width: 1148, height: across }).h).toBe(287);
+    }
   });
 
   it("grows with the length and shrinks with the ratio", () => {
