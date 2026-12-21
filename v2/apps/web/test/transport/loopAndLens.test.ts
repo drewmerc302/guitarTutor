@@ -138,6 +138,8 @@ describe("setLens", () => {
       r.runtime.play();
       r.world.seconds(2);
       if (swap) {
+        // Publish first: the scheduler renews the state object between frames, and the snapshot below must hold the current one.
+        r.runtime.setLookahead("next");
         const calls = r.sink.calls.length;
         const before = r.runtime.getSnapshot();
         const next = pinned(r);
