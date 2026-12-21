@@ -341,6 +341,99 @@ describe("explore: frets in view on a wide neck", () => {
   });
 });
 
+describe("explore: the rest of the scale, faint round the position", () => {
+  const rig = async () => (await sessionRig()).session;
+  type S = Awaited<ReturnType<typeof rig>>;
+  const cells = (session: S, tier: "current" | "dimmed"): string[] =>
+    session.explore.getState().markers.filter((m) => m.kind === "context" && m.tier === tier).map((m) => `${String(m.string)}/${String(m.fret)}`);
+  const state = (session: S) => session.explore.getState();
+
+  it("draws every other note of the scale faintly, and the position as it was", async () => {
+    const session = await rig();
+    const current = cells(session, "current");
+    const faint = cells(session, "dimmed");
+    expect(current).toHaveLength(12);
+    expect(faint.length).toBeGreaterThan(20);
+    expect(faint.filter((c) => current.includes(c))).toEqual([]);
+    expect(new Set([...current, ...faint]).size).toBe(current.length + faint.length);
+    // The whole scale is there: with the whole neck chosen the same cells are all current.
+    must(session.explore.commands.setPositionSystem("whole"));
+    expect(cells(session, "dimmed")).toEqual([]);
+    expect([...cells(session, "current")].sort()).toEqual([...current, ...faint].sort());
+  });
+
+  it("does it for boxes, three notes a string and CAGED alike, and for every position of them", async () => {
+    const session = await rig();
+    const { commands } = session.explore;
+    for (const [scale, system] of [["minor-pentatonic", "box"], ["minor-pentatonic", "caged"], ["ionian", "3nps"], ["ionian", "caged"]] as const) {
+      must(commands.setLens({ type: "scale", scale }));
+      must(commands.setPositionSystem(system));
+      for (let i = 0; i < state(session).position.count; i++) {
+        expect(cells(session, "dimmed").length, `${scale} ${system} ${i}`).toBeGreaterThan(10);
+        commands.stepPosition(1);
+      }
+    }
+  });
+
+  it("keeps the roots outside the position roots, faint, and says where they are outside of", async () => {
+    const session = await rig();
+    const faint = state(session).markers.filter((m) => m.tier === "dimmed");
+    expect(faint.some((m) => m.role === "root")).toBe(true);
+    for (const m of faint) expect(m.a11yLabel).toMatch(/, outside Box 1$/);
+    for (const m of state(session).markers.filter((x) => x.tier === "current")) expect(m.a11yLabel).not.toMatch(/outside/);
+  });
+
+  it("hides a degree the player hides in both tiers", async () => {
+    const session = await rig();
+    const { commands } = session.explore;
+    const all = state(session).markers.length;
+    must(commands.toggleDegree("b3"));
+    const after = state(session).markers;
+    expect(after.length).toBeLessThan(all);
+    expect(after.filter((m) => m.label === "b3")).toEqual([]);
+    expect(after.filter((m) => m.tier === "dimmed").length).toBeGreaterThan(10);
+  });
+
+  it("does the same for an arpeggio: its other notes are faint, its shape is as it was", async () => {
+    const session = await rig();
+    const { commands } = session.explore;
+    must(commands.setLens({ type: "arpeggio", root: A, quality: "m7" }));
+    const current = cells(session, "current");
+    const faint = cells(session, "dimmed");
+    expect(current.length).toBeGreaterThan(4);
+    expect(faint.length).toBeGreaterThan(10);
+    expect(faint.filter((c) => current.includes(c))).toEqual([]);
+    for (const m of state(session).markers.filter((x) => x.tier === "dimmed")) expect(m.a11yLabel).toMatch(/, outside A shape$/);
+    must(commands.toggleDegree("b3"));
+    expect(state(session).markers.filter((m) => m.label === "b3")).toEqual([]);
+  });
+
+  it("leaves chords and triads as they were", async () => {
+    const session = await rig();
+    const { commands } = session.explore;
+    must(commands.setLens({ type: "chord", root: A, quality: "m7" }));
+    for (const m of state(session).markers.filter((x) => x.tier === "dimmed")) expect(m.a11yLabel).not.toMatch(/outside/);
+    must(commands.setLens({ type: "triads", root: A, quality: "maj" }));
+    expect(cells(session, "dimmed")).toEqual([]);
+  });
+
+  it("has no faint notes of the first pattern while an overlay is on, so that the overlay's two inks stay clear", async () => {
+    const session = await rig();
+    must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
+    expect(cells(session, "dimmed")).toEqual([]);
+    session.explore.commands.clearOverlay();
+    expect(cells(session, "dimmed").length).toBeGreaterThan(10);
+  });
+
+  it("sounds the position only when the lens is heard, and not the faint notes", async () => {
+    const { session, sink } = await sessionRig();
+    session.explore.commands.auditionLens();
+    const run = sink.handedOver();
+    expect(run.length).toBeGreaterThan(8);
+    expect(run.length).toBeLessThanOrEqual(12);
+  });
+});
+
 describe("explore: chord designer", () => {
   it("names what the tapped notes make", async () => {
     const { session } = await sessionRig();

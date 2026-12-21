@@ -794,6 +794,57 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
   });
 });
 
+test.describe("the rest of the scale, faint round the position", () => {
+  const faint = (page: Page): Locator => page.locator(`${NECK} [data-marker][data-tier="dimmed"]`);
+
+  test("shows where the box leads, and the outline stays the first thing the eye finds", async ({ page }) => {
+    await page.setViewportSize({ width: 1889, height: 1449 });
+    await open(page);
+    await page.waitForTimeout(150);
+    expect(await faint(page).count()).toBeGreaterThan(15);
+    await expect(page.getByLabel("What the markers mean")).toContainText("Rest of the scale");
+    // The outline is ink at the plain weight over a grey ground; the faint notes are grey and dotted, small, and have no ground of their own.
+    const outline = await page.locator(`${NECK} [data-part="position-outline"]`).first().evaluate((el) => ({ stroke: el.getAttribute("stroke"), width: Number(el.getAttribute("stroke-width")) }));
+    expect(outline.stroke?.toLowerCase()).toBe("#121212");
+    const discs = await faint(page).evaluateAll((ms) => ms.map((m) => ({ stroke: m.querySelector("[data-part=disc]")?.getAttribute("stroke")?.toLowerCase() ?? null, dash: m.querySelector("[data-part=disc]")?.getAttribute("stroke-dasharray") ?? null })));
+    for (const d of discs) {
+      expect(d.stroke).not.toBe("#121212");
+      expect(d.dash).not.toBeNull();
+    }
+    await expect(screen(page)).toHaveScreenshot("explore-faint.png", SNAPSHOT);
+  });
+
+  test("a faint note says it is outside the position, is found by the keyboard and sounds when it is pressed", async ({ page }) => {
+    await open(page);
+    const note = page.locator(`${NECK} [data-marker][data-tier="dimmed"]`).first();
+    const where = await note.evaluate((m) => `${m.getAttribute("data-string")}:${m.getAttribute("data-fret")}`);
+    const target = cell(page, Number(where.split(":")[0]), Number(where.split(":")[1]));
+    await expect(target).toHaveAttribute("aria-label", /, outside Box 1$/);
+    await tabToNeck(page);
+    await target.focus();
+    await page.keyboard.press("Enter");
+    const calls = await heard(page);
+    expect(calls.at(-1)).toEqual(["auditionNote", Number(where.split(":")[0]), Number(where.split(":")[1])]);
+    await target.click();
+    expect((await heard(page)).length).toBe(calls.length + 1);
+  });
+
+  test("a hidden degree is gone from both tiers, and an overlay takes the faint layer away", async ({ page }) => {
+    await open(page);
+    const before = await faint(page).count();
+    await page.getByRole("group", { name: "Degrees shown" }).getByRole("button", { name: /^b3/ }).click();
+    const after = await faint(page).count();
+    expect(after).toBeGreaterThan(0);
+    expect(after).toBeLessThan(before);
+    await page.getByRole("button", { name: "Add overlay" }).click();
+    const sheet = page.getByRole("dialog", { name: "Overlay" });
+    await sheet.getByRole("combobox", { name: "Chord type" }).selectOption({ label: "m7" });
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(faint(page)).toHaveCount(0);
+    await expect(page.getByLabel("What the markers mean")).not.toContainText("Rest of the scale");
+  });
+});
+
 test.describe("at other sizes", () => {
   test("narrow: nothing is cut off at 390 by 844", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
