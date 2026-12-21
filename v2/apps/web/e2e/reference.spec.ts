@@ -54,13 +54,13 @@ async function support<T>(page: Page, call: string): Promise<T> {
       if (!retryable || attempt >= 4) throw error;
       // A dev-server reload can abort the navigation too; the next attempt sorts that out.
       await page.waitForLoadState("load").catch(() => undefined);
-      await page.goto("/").catch(() => undefined);
+      await page.goto("/#/harness").catch(() => undefined);
     }
   }
 }
 
 async function mountGolden(page: Page, name: string, opts: MountOptions = {}): Promise<GoldenMount> {
-  await page.goto("/");
+  await page.goto("/#/harness");
   return support<GoldenMount>(page, `m.mountGolden(${JSON.stringify(name)}, ${JSON.stringify(opts)})`);
 }
 
@@ -425,7 +425,7 @@ test.describe("tab ribbon", () => {
     ["bend-half", "1/2"],
   ] as const) {
     test(`${fixture} shows the bend amount "${text}"`, async ({ page }) => {
-      await page.goto("/");
+      await page.goto("/#/harness");
       const ribbon = await support<RibbonMount>(page, `m.mountRibbon(${JSON.stringify(fixture)}, 2400)`);
       const vmTexts = ribbon.glyphs.filter((g) => g.kind === "bend").map((g) => g.text);
       expect(vmTexts).toContain(text);
@@ -444,7 +444,7 @@ test.describe("tab ribbon", () => {
   }
 
   test("each fret number has an accessible name like 'string 3, fret 5'", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const ribbon = await support<RibbonMount>(page, `m.mountRibbon("bend-full", 2400)`);
     const svg = page.locator('svg[data-reference="tab-ribbon"]');
     const frets = svg.locator('[data-part="fret"]');
@@ -460,7 +460,7 @@ test.describe("tab ribbon", () => {
   });
 
   test("the moving playhead is hidden from assistive technology", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     await support<RibbonMount>(page, `m.mountRibbon("bend-full", 2400)`);
     const playhead = page.locator('svg[data-reference="tab-ribbon"] [data-part="playhead"]');
     await expect(playhead).toHaveAttribute("aria-hidden", "true");
@@ -469,7 +469,7 @@ test.describe("tab ribbon", () => {
   });
 
   test("the loop is named from its bars", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     await support<RibbonMount>(page, `m.mountRibbon("blues-12bar-bm", 0, [2, 4])`);
     const loop = page.locator('svg[data-reference="tab-ribbon"] [data-part="loop"]');
     await expect(loop).toHaveAttribute("role", "img");
@@ -479,7 +479,7 @@ test.describe("tab ribbon", () => {
 
 test.describe("chord diagram", () => {
   test("x32010 shows three dots, two open marks and one muted mark", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const vm = await support<ChordDiagramVM>(page, "m.mountChord()");
     expect(vm.dots).toHaveLength(3);
     expect(vm.open).toHaveLength(2);
@@ -508,7 +508,7 @@ test.describe("chord diagram", () => {
   });
 
   test('the base fret label "12fr" fits inside the drawing, left of the grid', async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const vm = await support<ChordDiagramVM>(page, `m.mountChord("12fr")`);
     expect(vm.baseFret).toBe(12);
     const box = await page.evaluate(() => {
@@ -526,7 +526,7 @@ test.describe("chord diagram", () => {
 
 test.describe("strum grid", () => {
   test("shows the current slot", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const vm = await support<StrumGridVM>(page, "m.mountStrum(960)");
     expect(vm.current).not.toBeNull();
 
@@ -546,7 +546,7 @@ test.describe("strum grid", () => {
   });
 
   test("shows no current slot when stopped", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const vm = await support<StrumGridVM>(page, "m.mountStrum(null)");
     expect(vm.current).toBeNull();
     const svg = page.locator('svg[data-reference="strum-grid"]');
@@ -555,7 +555,7 @@ test.describe("strum grid", () => {
   });
 
   test("honours size.height: the arrows, marks and counts stay inside, and scale with it", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
     const layout = async (height: number) => {
       await support<StrumGridVM>(page, `m.mountStrum(960, { width: 300, height: ${height} })`);
       return page.evaluate(() => {

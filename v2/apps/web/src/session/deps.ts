@@ -1,0 +1,55 @@
+/**
+ * Everything the session touches outside itself, so that it runs in a test
+ * with a fake clock, memory storage and a recording sink. `browser.ts` builds
+ * the real ones.
+ */
+
+import type { RuntimeDeps } from "../transport";
+import type { ImportHost } from "./host/importHost";
+import type { AppStorage } from "./storage/types";
+import type { Screen } from "./types";
+
+/** The page's one audio context, as the session uses it. */
+export interface AudioHost {
+  /** Clock, sink, timers and frame requests for the transport runtime; the metronome and auditions use the same sink. */
+  runtime: RuntimeDeps;
+  /** Wakes the context inside a user gesture; `undefined` when it is awake already. */
+  resume(): Promise<void> | undefined;
+}
+
+export interface SessionDeps {
+  /** The calendar and the event clock. */
+  clock: {
+    /** `Date.now()`. */
+    epochMs(): number;
+    /** Minutes east of UTC. */
+    utcOffsetMinutes(): number;
+    /** `performance.now()`, the clock of `event.timeStamp`. */
+    perfNow(): number;
+  };
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+  /** Opens the storage; rejects when the browser does not allow it. */
+  openStorage(): Promise<AppStorage>;
+  /**
+   * One text that is kept at once, without a promise: the profile as it was
+   * when the page went away. The database may drop a write made then. Never
+   * throws; where the browser allows none, nothing is kept.
+   */
+  unsaved: { get(): string | null; set(text: string | null): void };
+  /** The audio engine, made on the first call and the same one ever after. */
+  audio(): AudioHost;
+  importHost: ImportHost;
+  /** Keeps the screen awake while `on`; does nothing where the browser cannot. */
+  keepAwake(on: boolean): void;
+  /** Puts text on the clipboard; rejects when it is not allowed to. */
+  copyText(text: string): Promise<void>;
+  /** Hands a file to the player as a download. */
+  saveFile(name: string, mime: string, data: string | Uint8Array<ArrayBuffer>): void;
+  /** The full address of a shared Explore or Practice state. */
+  linkTo(screen: "explore" | "practice", code: string): string;
+  /** Changes the address to a screen; the app frame answers with `enterScreen`. */
+  navigate(screen: Screen): void;
+  /** A new unique id. */
+  newId(): string;
+}

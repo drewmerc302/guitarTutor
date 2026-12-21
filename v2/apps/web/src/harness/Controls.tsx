@@ -3,7 +3,7 @@ import { useId, useState, type ReactNode } from "react";
 import type { NeckStyle } from "../app/router";
 import { LATENCY_OFFSET_MAX_MS, LATENCY_OFFSET_MIN_MS } from "../audio";
 import { useRuntimeSelector, type Runtime } from "../transport";
-import { getAudio } from "./audioEngine";
+import { getAudio } from "../session/host/audioEngine";
 
 interface RadioGroupProps<T extends string | number> {
   legend: string;

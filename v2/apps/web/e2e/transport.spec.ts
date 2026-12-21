@@ -33,7 +33,7 @@ async function call<K extends Check>(page: Page, name: K, ...args: Parameters<Su
       const retryable = /Execution context was destroyed|Target page, context or browser has been closed/.test(String(error));
       if (!retryable || attempt >= 4) throw error;
       await page.waitForLoadState("load").catch(() => undefined);
-      await page.goto("/").catch(() => undefined);
+      await page.goto("/#/harness").catch(() => undefined);
     }
   }
 }
@@ -52,7 +52,7 @@ test.describe("transport runtime", () => {
   test.describe.configure({ timeout: 90_000 });
 
   test.beforeEach(async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/harness");
   });
 
   for (const fixture of FIXTURES) {

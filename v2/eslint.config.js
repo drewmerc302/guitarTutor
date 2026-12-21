@@ -86,12 +86,14 @@ const packages = dirs("packages");
 const apps = dirs("apps");
 
 // apps/web import boundary (05 section 6, ledger J39). Only the runtime folders
-// (src/audio, src/transport, src/harness) may touch the engine; the rest renders view models.
+// (src/audio, src/transport, src/session, src/harness) may touch the engine; the rest renders view models.
 const webBanned = ["theory", "fretboard", "score", "testkit"];
 const webEngine = ["audioplan", "timeline", "lens", "importers", "generators"];
 const webUiAllowed = ["contracts", "viewmodels", "persistence"];
 const webThemedAllowed = ["contracts", "viewmodels"];
-const webRestricted = (banned, message) => ({
+// Folders of src/ by relative path, from any depth.
+const webFolders = (names, message) => ({ regex: `^(\\.\\./)+(${names.join("|")})(/|$)`, message });
+const webRestricted = (banned, message, folders = []) => ({
   "no-restricted-imports": [
     "error",
     {
@@ -102,6 +104,7 @@ const webRestricted = (banned, message) => ({
         ...banned.map((d) => ({ group: [`@gt/${d}/*`], message })),
         // Relative paths into the engine sources would bypass the specifier bans.
         { group: ["**/packages/**"], message: "apps/web/src imports engine packages by @gt/ name only (ledger J39)." },
+        ...folders,
       ],
     },
   ],
@@ -109,7 +112,10 @@ const webRestricted = (banned, message) => ({
 const webEverywhere =
   "apps/web/src must not import @gt/theory, @gt/fretboard, @gt/score or @gt/testkit: the UI never computes music.";
 const webUiOnly =
-  "apps/web/src/app and src/reference may import only @gt/contracts, @gt/viewmodels and @gt/persistence (plus src/ files); engine packages belong to src/audio, src/transport and src/harness.";
+  "apps/web/src/app and src/reference may import only @gt/contracts, @gt/viewmodels and @gt/persistence (plus src/ files); engine packages belong to src/audio, src/transport, src/session and src/harness.";
+const webNotThemed = [...new Set([...webBanned, ...webEngine, ...packages.filter((d) => !webThemedAllowed.includes(d))])];
+const webThemedOnly = "may import only @gt/contracts and @gt/viewmodels (plus src/ files).";
+const webScreenFolders = "A screen and the shell may import only src/design, src/neck, src/parts and src/session.";
 // jsx-a11y is a dependency of apps/web only; load it only when that app exists.
 const jsxA11y = apps.includes("web") ? createRequire(`${root}apps/web/`)("eslint-plugin-jsx-a11y") : null;
 const webConfigs = jsxA11y
@@ -119,12 +125,12 @@ const webConfigs = jsxA11y
         rules: webRestricted(webBanned, webEverywhere),
       },
       {
-        // The import worker runs the engine pipeline off the UI thread (import,
-        // compile, key detection, lens); it alone may use @gt/theory (ledger J44).
-        files: ["apps/web/src/harness/worker/**/*.ts"],
+        // The session turns the engine into view models and commands for the screens, so it
+        // (with its import worker, ledger J44) may use @gt/theory and @gt/fretboard too.
+        files: ["apps/web/src/session/**/*.{ts,tsx}"],
         rules: webRestricted(
-          webBanned.filter((d) => d !== "theory"),
-          "apps/web/src/harness/worker may additionally import @gt/theory (key detection); fretboard, score and testkit stay banned.",
+          webBanned.filter((d) => d !== "theory" && d !== "fretboard"),
+          "apps/web/src/session must not import @gt/score or @gt/testkit.",
         ),
       },
       {
@@ -137,18 +143,26 @@ const webConfigs = jsxA11y
       {
         // The themed UI draws view models and nothing else: no persistence either.
         files: ["apps/web/src/design/**/*.{ts,tsx}", "apps/web/src/neck/**/*.{ts,tsx}"],
-        rules: webRestricted(
-          [...new Set([...webBanned, ...webEngine, ...packages.filter((d) => !webThemedAllowed.includes(d))])],
-          "apps/web/src/design and src/neck may import only @gt/contracts and @gt/viewmodels (plus src/ files).",
-        ),
+        rules: webRestricted(webNotThemed, `apps/web/src/design and src/neck ${webThemedOnly}`),
       },
       {
-        // The parts the screens share: the same rule as the design and the neck they are built on.
+        // Screens and shell read the session's state and call its commands.
+        files: ["apps/web/src/screens/**/*.{ts,tsx}", "apps/web/src/shell/**/*.{ts,tsx}"],
+        rules: webRestricted(webNotThemed, `apps/web/src/screens and src/shell ${webThemedOnly}`, [
+          webFolders(["app", "audio", "harness", "reference", "transport", "screens", "shell"], webScreenFolders),
+          { regex: "^\\.\\./(play|explore|practice|library)(/|$)", message: webScreenFolders },
+          { regex: "^(\\.\\./)+session/.", message: "Import from src/session itself: the rest of the folder is not for screens." },
+        ]),
+      },
+      {
+        // Shared parts are drawn from props alone.
         files: ["apps/web/src/parts/**/*.{ts,tsx}"],
-        rules: webRestricted(
-          [...new Set([...webBanned, ...webEngine, ...packages.filter((d) => !webThemedAllowed.includes(d))])],
-          "apps/web/src/parts may import only @gt/contracts and @gt/viewmodels (plus src/ files).",
-        ),
+        rules: webRestricted(webNotThemed, `apps/web/src/parts ${webThemedOnly}`, [
+          webFolders(
+            ["app", "audio", "harness", "reference", "transport", "screens", "shell", "session"],
+            "apps/web/src/parts may import only src/design and src/neck.",
+          ),
+        ]),
       },
       { files: ["apps/web/src/**/*.tsx"], ...jsxA11y.flatConfigs.recommended },
     ]

@@ -20,7 +20,7 @@ export type WorkerRequest =
 
 /** The worker's reply. */
 export type WorkerReply =
-  | { id: number; type: "import"; ok: true; report: ImportReport; ms: number }
+  | { id: number; type: "import"; ok: true; report: ImportReport; title?: string; artist?: string; ms: number }
   | { id: number; type: "import"; ok: false; reason: ImportFailure; detail: string; ms: number }
   | { id: number; type: "prepare"; ok: true; prepared: PreparedPiece; ms: number }
   | { id: number; type: "prepare"; ok: false; reason: WorkerPrepareFailure; detail: string; ms: number };
@@ -31,7 +31,7 @@ export type WorkerPrepareFailure = "prepare-failed";
 /** Why a prepare failed: the worker's reason, or the host's own `reload-needed` (the worker that held the imported file is gone). */
 export type PrepareFailure = WorkerPrepareFailure | "reload-needed";
 
-/** Largest file the harness reads (mirrors DEFAULT_MAX_BYTES in packages/importers/src/import.ts). */
+/** Largest file the app reads (mirrors DEFAULT_MAX_BYTES in packages/importers/src/import.ts). */
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Longest failure detail shown or announced, characters. */
 export const DETAIL_MAX_CHARS = 300;
@@ -115,7 +115,8 @@ function issueOf(v: unknown): ImportReport["issues"][number] | undefined {
   };
 }
 
-function reportOf(v: unknown): ImportReport | undefined {
+/** An import report rebuilt from checked parts, or `undefined`. */
+export function reportOf(v: unknown): ImportReport | undefined {
   if (!isObj(v) || !isStr(v.format) || !FORMATS.includes(v.format)) return undefined;
   if (!Array.isArray(v.tracks) || v.tracks.length > MAX_REPLY_TRACKS || !Array.isArray(v.issues) || v.issues.length > MAX_REPLY_ISSUES) return undefined;
   if (v.defaultTrackId !== null && (!isStr(v.defaultTrackId) || v.defaultTrackId.length > MAX_ID_CHARS)) return undefined;
@@ -136,10 +137,16 @@ function reportOf(v: unknown): ImportReport | undefined {
   return { format: v.format as ImportReport["format"], tracks, defaultTrackId: v.defaultTrackId, confidence, issues };
 }
 
+/** An optional name of a reply: clipped, and left out when it is missing, blank or not text. */
+function nameOf<K extends "title" | "artist">(field: K, v: unknown): { [P in K]?: string } {
+  const text = isStr(v) ? clipText(v, NAME_MAX_CHARS).trim() : "";
+  return (text === "" ? {} : { [field]: text }) as { [P in K]?: string };
+}
+
 const isArrays = (o: Obj, names: readonly string[]): boolean => names.every((n) => Array.isArray(o[n]));
 
 /** A prepared piece's shape, one level deep: the arrays are not walked (a dense timeline has up to 200,000 events). */
-function pieceOf(v: unknown): PreparedPiece | undefined {
+export function pieceOf(v: unknown): PreparedPiece | undefined {
   if (!isObj(v) || !isObj(v.timeline) || !Array.isArray(v.track) || !Array.isArray(v.resolved) || !isObj(v.key)) return undefined;
   const t = v.timeline;
   if (!isNum(t.ppq) || !isStr(t.trackId) || !isNum(t.endTick) || !isObj(t.confidence) || !isObj(t.tempo) || !Array.isArray(t.tempo.points)) return undefined;
@@ -163,7 +170,8 @@ export function validateReply(data: unknown): WorkerReply | undefined {
   if (data.type === "import") {
     if (ok) {
       const report = reportOf(data.report);
-      return report === undefined ? undefined : { id, type: "import", ok: true, report, ms };
+      if (report === undefined) return undefined;
+      return { id, type: "import", ok: true, report, ...nameOf("title", data.title), ...nameOf("artist", data.artist), ms };
     }
     if (!isStr(data.reason) || !IMPORT_FAILURES.includes(data.reason) || !isStr(data.detail)) return undefined;
     return { id, type: "import", ok: false, reason: data.reason as ImportFailure, detail: clipText(data.detail, DETAIL_MAX_CHARS), ms };

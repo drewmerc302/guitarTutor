@@ -29,13 +29,12 @@ describe("v2 scaffold", () => {
   }
 
   // Gate E passed and the owner approved the freeze (P2 kickoff), so apps/web
-  // now exists. Gates H and U passed on 2026-12-21, which opens WP-50 (design)
-  // and WP-51 (neck); the screens and shell wait for the owner's look at the
-  // neck (05 section 4, P3 write sets; ledger J42).
-  it("apps/web holds the harness, design and neck: no P3 screens or shell folders yet", () => {
+  // exists. Gates H and U passed on 2026-12-21 and the owner approved the
+  // screens, so the P3 folders of 05 section 4 are here (ledger J42).
+  it("apps/web has the session, the four screens and the shell", () => {
     expect(existsSync(`${v2}apps/web/package.json`)).toBe(true);
-    for (const p3 of ["screens", "shell"]) {
-      expect(existsSync(`${v2}apps/web/src/${p3}`), `apps/web/src/${p3}`).toBe(false);
+    for (const dir of ["session", "shell", ...["play", "explore", "practice", "library"].map((d) => `screens/${d}`)]) {
+      expect(existsSync(`${v2}apps/web/src/${dir}/index.ts`), `apps/web/src/${dir}/index.ts`).toBe(true);
     }
   });
 });

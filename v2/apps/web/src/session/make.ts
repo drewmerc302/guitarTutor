@@ -1,0 +1,164 @@
+/** Pieces the app makes itself: exercises, strumming patterns and progressions, from what is saved of them. */
+
+import type { ChordSymbol, ExerciseInput, Instrument, Result, Score, StrumPattern, Track, Voicing } from "@gt/contracts";
+import { assignFingers, selectVoicings, voicings } from "@gt/fretboard";
+import { STRUM_PATTERNS, exercise, parsePattern, strumScore, type StrumPreset } from "@gt/generators";
+import { instrumentOf } from "./core";
+import type { PreparedPiece } from "./host/protocol";
+import { chordOf, chordText } from "./music";
+import { preparePiece } from "./piece";
+import type { ExerciseRecipe, ProgressionRecipe } from "./storage/types";
+
+/** A piece, or why there is none in words for the player. */
+export type Made<T = PreparedPiece> = { ok: true; value: T } | { ok: false; reason: string; message: string };
+
+const no = (reason: string, message: string): Extract<Made, { ok: false }> => ({ ok: false, reason, message });
+const fromResult = (r: Result<PreparedPiece, string>): Made =>
+  r.ok ? r : no("not-playable", "This could not be made ready to play. Try other settings.");
+const NO_INSTRUMENT = no("no-instrument", "This was made for a tuning the app cannot use.");
+
+/** The generators give their one track this id. */
+const TRACK = "track-1";
+
+// ---------------------------------------------------------------------------
+// Exercises
+
+export function exerciseInput(recipe: ExerciseRecipe, instrument: Instrument): ExerciseInput {
+  return { lens: recipe.lens, instrument, ...recipe.settings, bpm: recipe.bpm };
+}
+
+export function exercisePiece(recipe: ExerciseRecipe): Made {
+  const instrument = instrumentOf(recipe.tuning, recipe.capo);
+  if (instrument === undefined) return NO_INSTRUMENT;
+  const r = exercise(exerciseInput(recipe, instrument));
+  if (!r.ok) {
+    return r.reason === "empty-lens"
+      ? no(r.reason, "This lens has no notes to practise. Choose another position or scale.")
+      : no(r.reason, "This pattern does not fit this lens. Try another pattern, or a lens with more notes.");
+  }
+  return fromResult(preparePiece(r.value, TRACK, { key: recipe.lens.key, lens: recipe.lens }));
+}
+
+// ---------------------------------------------------------------------------
+// Strumming
+
+/** Patterns, easiest first. */
+export const PRESETS: readonly StrumPreset[] = [...STRUM_PATTERNS].sort((a, b) => a.level - b.level);
+
+const patterns = new Map<string, StrumPattern>();
+/** A pattern of the list, ready for the generator. */
+export function patternOf(preset: StrumPreset): StrumPattern {
+  const hit = patterns.get(preset.id);
+  if (hit !== undefined) return hit;
+  const { meter, slotsPerBeat, swing, tripletHand } = preset;
+  const r = parsePattern(preset.text, { meter, slotsPerBeat, swing, tripletHand });
+  if (!r.ok) throw new Error(`strumming pattern ${preset.id} is broken: ${r.reason}`);
+  patterns.set(preset.id, r.value);
+  return r.value;
+}
+
+/** The easiest way to play a chord. */
+export function easiestVoicing(instrument: Instrument, chord: ChordSymbol): Voicing | undefined {
+  const r = voicings(instrument, chord);
+  return r.ok ? r.value[0] : undefined;
+}
+
+/** A chord strummed for at least `minBars` bars, in whole rounds of the pattern. */
+export function strumPiece(preset: StrumPreset, chord: ChordSymbol, instrument: Instrument, bpm: number, minBars: number): Made {
+  const voicing = easiestVoicing(instrument, chord);
+  if (voicing === undefined) return no("no-voicing", `${chordText(chord)} cannot be played in this tuning.`);
+  const pattern = patternOf(preset);
+  const round = pattern.bars.length;
+  const r = strumScore(pattern, voicing, { instrument, bpm, bars: round * Math.max(1, Math.ceil(minBars / round)), chord });
+  return r.ok ? fromResult(preparePiece(r.value, TRACK)) : no(r.reason, "This pattern could not be played on this chord.");
+}
+
+// ---------------------------------------------------------------------------
+// Progressions
+
+export interface VoicedChord {
+  chord: ChordSymbol;
+  /** Every way to play it. */
+  options: readonly Voicing[];
+  /** Index of the one in use, -1 when the chord cannot be played in this tuning. */
+  pick: number;
+}
+
+/** Chooses a voicing per chord: the fixed ones as they are, the others for the shortest way between them. */
+export function voiceChords(instrument: Instrument, chords: readonly { chord: ChordSymbol; voicing: number | null }[]): VoicedChord[] {
+  const known = new Map<string, readonly Voicing[]>();
+  const all = chords.map(({ chord, voicing }) => {
+    const name = chordText(chord);
+    let options = known.get(name);
+    if (options === undefined) {
+      const r = voicings(instrument, chord);
+      options = r.ok ? r.value : [];
+      known.set(name, options);
+    }
+    return { chord, options, fixed: voicing === null || options.length === 0 ? null : Math.min(options.length - 1, Math.max(0, voicing)) };
+  });
+  const playable = all.filter((c) => c.options.length > 0);
+  const r = selectVoicings(
+    playable.map((c) => c.chord),
+    playable.map((c) => c.options),
+    { locks: playable.flatMap((c, chord) => (c.fixed === null ? [] : [{ chord, candidate: c.fixed }])), loop: true },
+  );
+  const picks = new Map(playable.map((c, i) => [c, r.ok ? (r.value.picks[i] ?? 0) : (c.fixed ?? 0)]));
+  return all.map((c) => ({ chord: c.chord, options: c.options, pick: picks.get(c) ?? -1 }));
+}
+
+/** Joins one-chord scores of one track end to end. */
+function join(parts: readonly Score[], title: string): Score | undefined {
+  const [first] = parts;
+  const track = first?.tracks[0];
+  if (first === undefined || track === undefined) return undefined;
+  const bars: Track["bars"] = [];
+  for (const part of parts) {
+    const offset = bars.length;
+    for (const bar of part.tracks[0]?.bars ?? []) {
+      bars.push(
+        offset === 0
+          ? bar
+          : {
+              voices: bar.voices.map((voice) =>
+                voice.map((beat) => ({
+                  ...beat,
+                  notes: beat.notes.map((n) => (n.tieFrom === undefined ? n : { ...n, tieFrom: { ...n.tieFrom, bar: n.tieFrom.bar + offset } })),
+                })),
+              ),
+            },
+      );
+    }
+  }
+  return { ...first, title, masterBars: parts.flatMap((p) => p.masterBars), tracks: [{ ...track, bars }] };
+}
+
+export function progressionPiece(recipe: ProgressionRecipe, title: string): Made {
+  const instrument = instrumentOf(recipe.tuning, recipe.capo);
+  if (instrument === undefined) return NO_INSTRUMENT;
+  const preset = PRESETS.find((p) => p.id === recipe.patternId) ?? PRESETS[0];
+  if (preset === undefined || recipe.chords.length === 0) return no("no-chords", "Add at least one chord first.");
+  const chords: { chord: ChordSymbol; voicing: number | null }[] = [];
+  for (const c of recipe.chords) {
+    const chord = chordOf(c.name);
+    if (chord === undefined) return no("unknown-chord", `"${c.name}" is not a chord the app knows.`);
+    chords.push({ chord, voicing: c.voicing });
+  }
+  const parts: Score[] = [];
+  for (const [i, v] of voiceChords(instrument, chords).entries()) {
+    const voicing = v.options[v.pick];
+    if (voicing === undefined) return no("no-voicing", `${chordText(v.chord)} cannot be played in this tuning.`);
+    const fingered = assignFingers(voicing);
+    const r = strumScore(patternOf(preset), fingered.ok ? fingered.value : voicing, {
+      instrument,
+      bpm: recipe.bpm,
+      bars: recipe.chords[i]?.bars ?? 1,
+      chord: v.chord,
+    });
+    if (!r.ok) return no(r.reason, "This strumming pattern could not be played on these chords.");
+    parts.push(r.value);
+  }
+  const score = join(parts, title);
+  return score === undefined ? no("no-chords", "Add at least one chord first.") : fromResult(preparePiece(score, TRACK, { key: recipe.key }));
+}
+

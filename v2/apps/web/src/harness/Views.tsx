@@ -6,9 +6,9 @@ import { Heading, spaceUnit } from "../design";
 import { NeckView as OverprintNeck, neckSize } from "../neck";
 import { Neck, TabRibbon } from "../reference";
 import { useRuntimeSnapshot, type Runtime } from "../transport";
-import { getAudio } from "./audioEngine";
-import type { PreparedPiece } from "./protocol";
-import { createStableVMs } from "./stableVMs";
+import { getAudio } from "../session/host/audioEngine";
+import type { PreparedPiece } from "../session/host/protocol";
+import { createStableVMs } from "../session/host/stableVMs";
 
 const NECK_SIZE = { width: 900, height: 220 } as const;
 const RIBBON_SIZE = { width: 900, height: 200 } as const;

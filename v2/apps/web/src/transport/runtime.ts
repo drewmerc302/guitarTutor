@@ -233,8 +233,19 @@ export interface Runtime {
    * A loop over bars `fromBar` to `toBar` inclusive (0-based, unrolled), or
    * none. Like {@link Runtime.setSpeed} it cancels everything not yet started
    * and replans, including the strum-delayed tail of a chord in progress.
+   *
+   * A range `{ a, b }` is in ticks, B exclusive, and its ends may lie inside a
+   * bar: each moves outward to the nearest note or bar line. A reversed range is
+   * turned round and one that runs past the piece is cut to it; one that is
+   * empty, wholly outside the piece or not finite is ignored.
    */
-  setLoop(loop: LoopBars | null): void;
+  setLoop(loop: LoopBars | LoopRange | null): void;
+  /**
+   * Shows another lens track over the same piece. Only the picture changes: the
+   * clock, the scheduled sound, the position and the loop are untouched. Ignored
+   * when `resolved` does not have one entry per segment of `track`.
+   */
+  setLens(track: LensTrack, resolved: ResolvedLensTrack): void;
   setMode(mode: ClockMode): void;
   setCountIn(countIn: CountInBars): void;
   setLookahead(lookahead: Lookahead): void;
@@ -311,7 +322,9 @@ function metronome(bpm: number, countInBars: number): MetronomeConfig {
  * all calibration needs. `settings` are the initial settings (clamped).
  */
 export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Partial<RuntimeSettings> = {}): Runtime {
-  const { timeline, track, resolved } = piece ?? blankPiece();
+  const loaded = piece ?? blankPiece();
+  const { timeline } = loaded;
+  let { track, resolved } = loaded;
   const { clock, sink } = deps;
   const tempo = timeline.tempo;
 
@@ -660,6 +673,14 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     return a === undefined || b === undefined ? undefined : { a: a.startTick, b: b.endTick };
   };
 
+  /** A tick range cut to the piece, or `undefined` when nothing of it is left; the reducer moves the ends to notes and bar lines. */
+  const ticksOf = (loop: LoopRange): LoopRange | undefined => {
+    if (!Number.isFinite(loop.a) || !Number.isFinite(loop.b)) return undefined;
+    const a = Math.max(0, Math.min(loop.a, loop.b));
+    const b = Math.min(timeline.endTick, Math.max(loop.a, loop.b));
+    return a < b ? { a, b } : undefined;
+  };
+
   const runtime: Runtime = {
     getSnapshot: () => snapshot,
     subscribe(listener) {
@@ -675,9 +696,15 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     step: (direction) => act({ type: "step", direction, audioTime: clock.now() + START_LEAD_SECONDS }, "all", true),
     setSpeed: (speed) => act({ type: "setSpeed", speed, audioTime: reanchorTime() }, "unstarted"),
     setLoop(loop) {
-      const range = loop === null ? null : loopOf(loop);
+      const range = loop === null ? null : "a" in loop ? ticksOf(loop) : loopOf(loop);
       if (range === undefined) return;
       act({ type: "setLoop", loop: range, audioTime: reanchorTime() }, "unstarted");
+    },
+    setLens(nextTrack, nextResolved) {
+      if (disposed || nextTrack.length !== nextResolved.length) return;
+      track = nextTrack;
+      resolved = nextResolved;
+      changed();
     },
     setMode: (mode) => act({ type: "setMode", mode, audioTime: clock.now() }, "unstarted", true),
     setCountIn: (countIn) => act({ type: "setCountIn", countIn, audioTime: clock.now() }, "none"),

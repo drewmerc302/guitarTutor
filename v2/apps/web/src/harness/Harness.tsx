@@ -3,14 +3,14 @@ import { contextVM, importVM } from "@gt/viewmodels";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent } from "react";
 import { harnessHash, navigate, useRoute, type NeckStyle } from "../app/router";
 import { createRuntime, browserRuntimeDeps, type Runtime, type RuntimeSettings } from "../transport";
-import { getAudio, sampleStatus, subscribeSampleStatus } from "./audioEngine";
+import { getAudio, sampleStatus, subscribeSampleStatus } from "../session/host/audioEngine";
 import { Boundary } from "./Boundary";
 import { Calibration } from "./Calibration";
 import { GateHControls, LatencyOffset, TransportControls, stepAndAnnounce } from "./Controls";
 import { devState, injectedWorkerFactory, observedSink } from "./devHooks";
 import { FIXTURE_NAMES, loadFixtureBytes } from "./fixtures";
-import { createImportHost, type ImportHost, type WorkerLike } from "./importHost";
-import { DETAIL_MAX_CHARS, MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PrepareFailure, type PreparedPiece } from "./protocol";
+import { createImportHost, type ImportHost, type WorkerLike } from "../session/host/importHost";
+import { DETAIL_MAX_CHARS, MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PrepareFailure, type PreparedPiece } from "../session/host/protocol";
 import { NeckView, OverprintView, Readouts, RibbonView } from "./Views";
 
 const ACCEPT = ".gp3,.gp4,.gp5,.gpx,.gp,.musicxml,.xml,.mxl,.atex,.alphatex";
@@ -30,7 +30,7 @@ const hidden = {
 function createWorker(): WorkerLike {
   const injected = injectedWorkerFactory();
   if (injected !== undefined) return injected();
-  return new Worker(new URL("./worker/importWorker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
+  return new Worker(new URL("../session/host/worker/importWorker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
 }
 
 interface Loaded {

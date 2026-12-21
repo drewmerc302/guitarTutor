@@ -1,0 +1,575 @@
+/**
+ * The player: the one runtime, whatever is loaded into it, and the Play
+ * screen's state.
+ *
+ * The runtime publishes every frame. Only {@link PlayFrame} follows that; the
+ * rest of the state is rebuilt when a beat, a second, the pattern or the
+ * transport changes.
+ */
+
+import type { ColorBy, ImportReport, Instrument, Key, LoopRange } from "@gt/contracts";
+import {
+  METRIC_CLOCK_MIN_CONFIDENCE,
+  bendGaugeVM,
+  contextVM,
+  importVM,
+  markerVMs,
+  nowNextVM,
+  nowPlayingVM,
+  stringVMs,
+  transportVM,
+} from "@gt/viewmodels";
+import { recordAttempt } from "@gt/practice";
+import { createRuntime, type Runtime, type RuntimeSnapshot } from "../transport";
+import { OK, refuse, type Core } from "./core";
+import type { PreparedPiece } from "./host/protocol";
+import { createStableVMs } from "./host/stableVMs";
+import { followingLenses, singleLens, type Lenses } from "./piece";
+import { createEmitter, createMemo, createView } from "./store";
+import type { Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState } from "./types";
+
+/** The tab shows the bar before the current one, the current one and the two after it. */
+const RIBBON_BEFORE = 1;
+const RIBBON_AFTER = 2;
+/** A suggested finger counts as known from this confidence on. */
+const FINGER_MIN_CONFIDENCE = 0.5;
+
+/** Something to play, with what the screen says about it. */
+export interface Loaded {
+  /** Library id, `null` for a piece that is not in the library. */
+  itemId: string | null;
+  kind: ItemKind;
+  title: string;
+  artist: string | null;
+  piece: PreparedPiece;
+  /** The import report and the chosen track of a song. */
+  song: { report: ImportReport; trackId: string } | null;
+}
+
+export type OpenResult = { ok: true; loaded: Loaded } | Extract<Outcome, { ok: false }>;
+
+export interface PlayerDeps {
+  /** Reads a library item, with another track than the saved one when `trackId` is given. */
+  open(id: string, trackId?: string): Promise<OpenResult>;
+  /** Stops whatever else is sounding. */
+  silenceOthers(): void;
+}
+
+export interface Player extends PlayFacade {
+  refresh(): void;
+  onStale(listener: () => void): () => void;
+  /** Puts a piece into the player and shows it. */
+  load(loaded: Loaded): void;
+  /** The instrument and key of the piece while Play shows it, else `null`. */
+  adopted(): { instrument: Instrument; key: Key; lensTitle: string } | null;
+  /** Reads the piece in another key. */
+  setKey(key: Key): void;
+  pause(): void;
+  /** Play is no longer on screen. */
+  leave(): void;
+  /** The item was renamed (`title`) or removed (`null`). */
+  itemChanged(id: string, title: string | null): void;
+  /** Lends the runtime for calibration; with no piece loaded, one that is thrown away on `release`. */
+  borrowRuntime(): { runtime: Runtime; release(): void };
+  dispose(): void;
+}
+
+/** What is in the player: the piece, its runtime and what was worked out from it once. */
+interface Deck extends Loaded {
+  runtime: Runtime;
+  unsubscribe(): void;
+  key: Key;
+  /** The patterns that follow the music; what is shown is `lenses`, one pinned pattern or these. */
+  following: Lenses;
+  lenses: Lenses;
+  fingering: Fingering;
+  /** True when at least half of the notes have a finger that can be shown as fact. */
+  fingersKnown: boolean;
+  /** False when the import could not make out the timing: step mode only. */
+  timed: boolean;
+}
+
+function fingersOf(piece: PreparedPiece): { fingering: Fingering; fingersKnown: boolean } {
+  let known = 0;
+  let written = 0;
+  let suggested = 0;
+  for (const e of piece.timeline.events) {
+    if (e.finger === undefined) continue;
+    if (e.fingerSource === "inferred") suggested++;
+    else written++;
+    if (e.fingerSource !== "inferred" || (e.fingerConfidence ?? 0) >= FINGER_MIN_CONFIDENCE) known++;
+  }
+  return {
+    fingering: suggested > 0 ? "suggested" : written > 0 ? "written" : "none",
+    fingersKnown: known * 2 >= piece.timeline.events.length,
+  };
+}
+
+export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): Player {
+  const { deps } = core;
+  const frames = createEmitter();
+  const memo = createMemo();
+  const frameMemo = createMemo();
+  let deck: Deck | undefined;
+  let status: PlayState["status"] = "empty";
+  let message: string | null = null;
+  let trackPickerOpen = false;
+  let stage = false;
+  /** The newest request to open something; an older one that finishes later is dropped. */
+  let request = 0;
+  /** A play-through under way since the start of the piece: its slowest speed. `null` when it does not count. */
+  let run: { speed: number } | null = null;
+  let signature = "";
+  /** Goes up whenever the picture jumps instead of moving on. */
+  let cut = 0;
+  /** Tick of the last published picture. */
+  let shown = 0;
+  let applied = core.settings();
+
+  const colorByInForce = (): ColorBy => {
+    const { colorBy } = core.settings();
+    return colorBy === "finger" && deck?.fingersKnown === false ? "role" : colorBy;
+  };
+
+  // -------------------------------------------------------------------------
+  // State
+
+  /** Changes when the slow state may have changed. */
+  function signatureOf(d: Deck): string {
+    const s = d.runtime.getSnapshot();
+    const { playing, mode, speed, countIn, loop } = s.transport;
+    const { bar, beat, inCountIn } = s.position;
+    return [playing, mode, speed, countIn, loop?.a, loop?.b, bar, Math.floor(beat), inCountIn, Math.floor(s.frame.seconds), s.frame.segment].join("|");
+  }
+
+  function build(): PlayState {
+    const settings = core.settings();
+    const neck = memo("neck", [settings.camera, settings.colorBy, settings.lookahead, settings.depiction], () => ({
+      camera: settings.camera,
+      colorBy: settings.colorBy,
+      lookahead: settings.lookahead,
+      depiction: settings.depiction,
+    }));
+    const shared = { status, message, trackPickerOpen, stage, neck, colorByInForce: colorByInForce() };
+    if (deck === undefined) {
+      return {
+        ...shared,
+        itemId: null,
+        kind: null,
+        nowPlaying: null,
+        chordName: null,
+        keyLabel: null,
+        lens: null,
+        transport: null,
+        nowNext: null,
+        tracks: memo("no tracks", [], () => []),
+        report: null,
+        warningCount: 0,
+        fingering: "none",
+      };
+    }
+    const d = deck;
+    const { timeline } = d.piece;
+    const s = d.runtime.getSnapshot();
+    const tick = Math.max(0, s.position.tick);
+    const nowNext = timeline.chords.length === 0 ? null : memo("now next", [timeline, signature], () => nowNextVM(timeline, tick));
+    const report = memo("report", [d.song], () =>
+      d.song === null ? null : importVM({ status: "done", report: d.song.report, failure: null, selectedTrackId: d.song.trackId }),
+    );
+    const { title } = s.frame;
+    const pinned = d.lenses.track[s.frame.segment]?.pinned ?? false;
+    const seconds = Math.floor(s.frame.seconds);
+    return {
+      ...shared,
+      itemId: d.itemId,
+      kind: d.kind,
+      nowPlaying: memo("now playing", [d.title, d.artist, timeline, s.position.bar, seconds], () =>
+        nowPlayingVM({ title: d.title, artist: d.artist }, timeline, tick, seconds),
+      ),
+      chordName: nowNext?.now?.name ?? null,
+      keyLabel: memo("key", [d.key, timeline], () => contextVM(d.key, timeline.instrument, "track").keyLabel),
+      lens: memo("lens", [title, pinned], () => ({ title, pinned })),
+      transport: memo("transport", [timeline, signature], () =>
+        transportVM(s.transport, s.position, { confidence: { ...timeline.confidence, timing: d.timed ? 1 : 0 } }),
+      ),
+      nowNext,
+      tracks: report?.tracks ?? memo("no tracks", [], () => []),
+      report,
+      warningCount: d.song?.report.issues.filter((i) => i.severity !== "info").length ?? 0,
+      fingering: d.fingering,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // The live picture
+
+  const stable = createStableVMs();
+
+  /** The picture of one published frame; each part is worked out when it is first read. */
+  function frameOf(d: Deck, s: RuntimeSnapshot): PlayFrame {
+    const settings = core.settings();
+    const { timeline } = d.piece;
+    const { bars } = timeline;
+    const last = bars.length - 1;
+    const current = Math.min(last, Math.max(0, s.position.bar));
+    const tick = Math.max(0, s.position.tick);
+    const startTick = bars[Math.max(0, current - RIBBON_BEFORE)]?.startTick ?? 0;
+    const endTick = bars[Math.min(last, current + RIBBON_AFTER)]?.endTick ?? timeline.endTick;
+    const look = { depiction: settings.depiction, labels: settings.labels, colorBy: colorByInForce() };
+    const parts = createMemo();
+    const frame: PlayFrame = {
+      get neck() {
+        const { loFret, hiFret } = s.camera;
+        return stable.neck(timeline.instrument, loFret, hiFret, core.upright() ? "vertical" : settings.orientation, settings.handedness);
+      },
+      get markers() {
+        return parts("markers", [], () => markerVMs(s.frame, frame.neck, look, { key: d.key, instrument: timeline.instrument }));
+      },
+      get strings() {
+        return parts("strings", [], () => stringVMs(s.frame, frame.neck, look));
+      },
+      get bends() {
+        return parts("bends", [], () => s.frame.active.map(bendGaugeVM).filter((b) => b !== null));
+      },
+      get vibrato() {
+        return parts("vibrato", [], () => s.frame.active.filter((a) => a.vibrato !== undefined).map((a) => a.eventId));
+      },
+      title: s.frame.title,
+      get ribbon() {
+        return parts("ribbon", [], () => stable.ribbon(timeline, startTick, endTick, s.transport.loop, tick));
+      },
+      tick,
+      span: frameMemo("span", [startTick, endTick], () => ({ startTick, endTick })),
+      cut,
+      place: s.position.inCountIn ? "count-in" : `bar ${String(current + 1)}, beat ${String(Math.max(1, Math.floor(s.position.beat)))}`,
+      nowMs: s.playing ? deps.clock.perfNow() : undefined,
+    };
+    return frame;
+  }
+
+  // -------------------------------------------------------------------------
+  // Loading
+
+  function eject(): void {
+    if (deck === undefined) return;
+    deck.unsubscribe();
+    deck.runtime.dispose();
+    deck = undefined;
+    run = null;
+  }
+
+  function changed(): void {
+    view.refresh();
+    frames.emit();
+  }
+
+  function onPublish(d: Deck): void {
+    if (deck !== d) return;
+    const { transport, position } = d.runtime.getSnapshot();
+    // Time runs back only when a loop returns: every other jump is a seek and has counted already.
+    if (position.tick < shown) cut++;
+    shown = position.tick;
+    if (run !== null && !transport.playing) {
+      if (transport.tick >= d.piece.timeline.endTick && d.itemId !== null) record(d, d.itemId, run.speed);
+      run = null;
+    }
+    const next = signatureOf(d);
+    if (next !== signature) {
+      signature = next;
+      view.refresh();
+    }
+    frames.emit();
+  }
+
+  /** The piece was played from its start to its end: its opening tempo at the slowest speed used. */
+  function record(d: Deck, id: string, speed: number): void {
+    const bpm = Math.round((d.piece.timeline.tempo.points[0]?.bpm ?? 0) * speed);
+    if (bpm > 0) core.updateProfile((p) => ({ ...p, items: recordAttempt(p.items, id, { bpm, clean: true, date: core.today() }) }));
+  }
+
+  /** The item counts as played today. */
+  function touch(d: Deck): void {
+    const id = d.itemId;
+    const date = core.today();
+    if (id !== null && core.profile().items[id]?.lastPlayed !== date) core.updateStats(id, (s) => ({ ...s, lastPlayed: date }));
+  }
+
+  function load(loaded: Loaded): void {
+    request++;
+    eject();
+    const { piece, song } = loaded;
+    const settings = core.settings();
+    const report = song?.report.tracks.find((t) => t.id === song.trackId);
+    const timed = (report?.confidence.timing ?? 1) >= METRIC_CLOCK_MIN_CONFIDENCE;
+    const runtime = createRuntime(deps.audio().runtime, piece, {
+      mode: timed ? "metric" : "step",
+      countIn: settings.countIn,
+      lookahead: settings.lookahead,
+      camera: settings.camera,
+      latencyOffsetMs: settings.latencyMs,
+    });
+    applied = settings;
+    const lenses: Lenses = { track: piece.track, resolved: piece.resolved };
+    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, ...fingersOf(piece) };
+    deck = d;
+    cut++;
+    shown = runtime.getSnapshot().position.tick;
+    status = "ready";
+    message = null;
+    trackPickerOpen = false;
+    signature = signatureOf(d);
+    d.unsubscribe = runtime.subscribe(() => onPublish(d));
+    changed();
+  }
+
+  function fail(text: string): void {
+    eject();
+    status = "failed";
+    message = text;
+    changed();
+  }
+
+  /** Notes why something was refused and passes it on. */
+  function refused(outcome: Extract<Outcome, { ok: false }>): Outcome {
+    message = outcome.message;
+    view.refresh();
+    return outcome;
+  }
+
+  function clearMessage(): void {
+    if (message === null || status === "failed") return;
+    message = null;
+    view.refresh();
+  }
+
+  const NOTHING = refuse("nothing-loaded", "Open something from the Library first.");
+
+  function seek(d: Deck, target: Parameters<Runtime["seek"]>[0]): void {
+    cut++;
+    d.runtime.seek(target);
+  }
+
+  function show(d: Deck, lenses: Lenses): void {
+    d.lenses = lenses;
+    d.runtime.setLens(lenses.track, lenses.resolved);
+    // The segment number may be the same as before under the new track.
+    changed();
+  }
+
+  // -------------------------------------------------------------------------
+  // Commands
+
+  const withDeck = (act: (d: Deck) => void): void => {
+    if (deck !== undefined && status === "ready") act(deck);
+  };
+
+  function pause(): void {
+    withDeck((d) => {
+      if (d.runtime.getSnapshot().transport.playing) d.runtime.pause();
+    });
+  }
+
+  function setStage(on: boolean): void {
+    if (stage === on) return;
+    stage = on;
+    deps.keepAwake(on);
+    view.refresh();
+  }
+
+  const commands: PlayCommands = {
+    async openItem(id) {
+      const mine = ++request;
+      pause();
+      status = "loading";
+      message = null;
+      view.refresh();
+      deps.navigate("play");
+      const r = await open(id);
+      if (mine !== request) return refuse("replaced", "Something else was opened instead.");
+      if (!r.ok) {
+        fail(r.message);
+        return r;
+      }
+      load(r.loaded);
+      return OK;
+    },
+    openTrackPicker() {
+      trackPickerOpen = true;
+      view.refresh();
+    },
+    closeTrackPicker() {
+      trackPickerOpen = false;
+      view.refresh();
+    },
+    async chooseTrack(trackId) {
+      const d = deck;
+      if (d === undefined || d.song === null || d.itemId === null) return refused(refuse("no-tracks", "This piece has only one track."));
+      const mine = ++request;
+      pause();
+      clearMessage();
+      const r = await open(d.itemId, trackId);
+      if (mine !== request) return refuse("replaced", "Something else was opened instead.");
+      if (!r.ok) return refused(r);
+      load(r.loaded);
+      return OK;
+    },
+    toggleStage: () => setStage(!stage),
+    seekToTick: (tick) =>
+      withDeck((d) => {
+        run = null;
+        seek(d, { kind: "tick", tick });
+      }),
+    seekBar: (bar) =>
+      withDeck((d) => {
+        run = null;
+        seek(d, { kind: "bar", bar: bar - 1 });
+      }),
+    backToStart: () =>
+      withDeck((d) => {
+        const { loop, playing, speed } = d.runtime.getSnapshot().transport;
+        seek(d, { kind: "tick", tick: loop?.a ?? 0 });
+        run = playing && loop === undefined ? { speed } : null;
+      }),
+    setLoop: (a, b) =>
+      withDeck((d) => {
+        run = null;
+        d.runtime.setLoop({ a, b });
+      }),
+    loopCurrentBar: () =>
+      withDeck((d) => {
+        const { position, transport } = d.runtime.getSnapshot();
+        const { bars } = d.piece.timeline;
+        const bar = bars[Math.min(bars.length - 1, Math.max(0, position.bar))];
+        if (bar === undefined) return;
+        const loop: LoopRange = { a: bar.startTick, b: bar.endTick };
+        run = null;
+        d.runtime.setLoop(transport.loop?.a === loop.a && transport.loop.b === loop.b ? null : loop);
+      }),
+    clearLoop: () => withDeck((d) => d.runtime.setLoop(null)),
+    pinLens() {
+      if (deck === undefined) return refused(NOTHING);
+      const segment = deck.lenses.track[deck.runtime.getSnapshot().frame.segment];
+      const lenses = segment === undefined ? undefined : singleLens(deck.piece.timeline, segment.lens, true);
+      if (segment === undefined || lenses?.ok !== true) return refused(refuse("no-lens", "There is no pattern on the neck to keep."));
+      show(deck, { ...lenses.value, track: lenses.value.track.map((s) => ({ ...s, title: segment.title })) });
+      return OK;
+    },
+    unpinLens: () => withDeck((d) => show(d, d.following)),
+    setCameraPolicy: (camera) => core.updateSettings({ camera }),
+    setColorBy: (colorBy) => core.updateSettings({ colorBy }),
+    setLookahead: (lookahead) => core.updateSettings({ lookahead }),
+    setBendDepiction: (depiction) => core.updateSettings({ depiction }),
+    play: () =>
+      withDeck((d) => {
+        silenceOthers();
+        clearMessage();
+        void deps.audio().resume()?.catch(() => undefined);
+        const { transport } = d.runtime.getSnapshot();
+        if (transport.playing) return;
+        touch(d);
+        const atEnd = transport.tick >= d.piece.timeline.endTick;
+        if (atEnd) seek(d, { kind: "tick", tick: 0 });
+        d.runtime.play();
+        const started = d.runtime.getSnapshot().transport.playing;
+        run = started && transport.loop === undefined && (atEnd || transport.tick <= 0) ? { speed: transport.speed } : null;
+      }),
+    pause,
+    setSpeed: (speed) =>
+      withDeck((d) => {
+        d.runtime.setSpeed(speed);
+        if (run !== null) run = { speed: Math.min(run.speed, d.runtime.getSnapshot().transport.speed) };
+      }),
+    setCountIn: (countIn) => core.updateSettings({ countIn }),
+    setClockMode(mode) {
+      if (deck === undefined) return refused(NOTHING);
+      if (mode === "metric" && !deck.timed) {
+        return refused(refuse("timing-unknown", "The timing in this file cannot be trusted, so it plays step by step only."));
+      }
+      clearMessage();
+      deck.runtime.setMode(mode);
+      return OK;
+    },
+    stepForward: () =>
+      withDeck((d) => {
+        void deps.audio().resume()?.catch(() => undefined);
+        silenceOthers();
+        touch(d);
+        d.runtime.step("forward");
+      }),
+    stepBack: () =>
+      withDeck((d) => {
+        void deps.audio().resume()?.catch(() => undefined);
+        silenceOthers();
+        d.runtime.step("back");
+      }),
+  };
+
+  const view = createView(build, commands);
+
+  core.onChange(() => {
+    const settings = core.settings();
+    const d = deck;
+    if (d !== undefined && settings !== applied) {
+      const before = applied;
+      applied = settings;
+      if (settings.lookahead !== before.lookahead) d.runtime.setLookahead(settings.lookahead);
+      if (settings.camera !== before.camera) d.runtime.setCamera(settings.camera);
+      if (settings.countIn !== before.countIn) d.runtime.setCountIn(settings.countIn);
+      if (settings.latencyMs !== before.latencyMs) d.runtime.setLatencyOffsetMs(settings.latencyMs);
+    }
+    changed();
+  });
+
+  return {
+    ...view,
+    frame: {
+      get() {
+        const d = deck;
+        if (d === undefined) return null;
+        const s = d.runtime.getSnapshot();
+        return frameMemo("frame", [d, d.key, s, core.settings(), core.upright()], () => frameOf(d, s));
+      },
+      subscribe: frames.subscribe,
+    },
+    load,
+    adopted() {
+      if (deck === undefined || core.screen() !== "play") return null;
+      return { instrument: deck.piece.timeline.instrument, key: deck.key, lensTitle: deck.runtime.getSnapshot().frame.title };
+    },
+    setKey(key) {
+      if (deck === undefined) return;
+      const lenses = followingLenses(deck.piece.timeline, key);
+      if (!lenses.ok) return;
+      deck.key = key;
+      deck.following = lenses.value;
+      show(deck, lenses.value);
+    },
+    pause,
+    leave() {
+      pause();
+      setStage(false);
+      commands.closeTrackPicker();
+    },
+    itemChanged(id, title) {
+      if (deck?.itemId !== id) return;
+      if (title === null) {
+        eject();
+        status = "empty";
+        message = null;
+      } else deck.title = title;
+      changed();
+    },
+    borrowRuntime() {
+      pause();
+      if (deck !== undefined) return { runtime: deck.runtime, release: () => undefined };
+      const runtime = createRuntime(deps.audio().runtime, undefined, { latencyOffsetMs: core.settings().latencyMs });
+      return { runtime, release: () => runtime.dispose() };
+    },
+    dispose() {
+      request++;
+      setStage(false);
+      eject();
+      status = "empty";
+    },
+  };
+}
