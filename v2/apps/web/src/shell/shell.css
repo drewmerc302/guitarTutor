@@ -55,3 +55,7 @@ body:has(.shell) {
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
   font-weight: 600;
 }
+
+.shell .shell-main > .op-heading {
+  margin-bottom: calc(6 * var(--op-space));
+}
