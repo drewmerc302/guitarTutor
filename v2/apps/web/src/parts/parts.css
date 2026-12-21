@@ -237,16 +237,18 @@
   pointer-events: none;
 }
 
+/* Large, but sized by the window as well as by the text: a short message is a band across the top that leaves the neck visible, and a longer one wraps and is never cut off. */
 .op .op-toast p {
-  max-width: 90vw;
+  max-width: calc(100vw - 4 * var(--op-space));
   box-sizing: border-box;
   margin: 0;
-  padding: calc(5 * var(--op-space)) calc(10 * var(--op-space)) calc(6 * var(--op-space));
+  padding: 0.12em 0.35em 0.18em;
   outline: var(--op-rule-heavy) solid var(--op-paper);
   background: var(--op-ink);
   color: var(--op-paper);
-  font: 900 var(--op-type-96) / 1 var(--op-font-display);
+  font: 900 min(var(--op-type-96), 13vw, 14vh) / 1.05 var(--op-font-display);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 
