@@ -1,0 +1,402 @@
+import * as React from "react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { PlayScreen, type PlayScreenProps } from "../../src/screens/play";
+import { SessionProvider, usePlay, type PlayState, type ScreenSession } from "../../src/session";
+import { all, parse, part, type Tag } from "../neck/support/markup";
+import { fakeSession, type FakeOptions } from "../session/fake";
+import { BLUES, importFixture, must, sessionRig, textFile, type SessionRig } from "../session/rig";
+import { BASS, CHORDS, LONG_TITLE, ONE_BAR } from "./support/pieces";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** A rig with a piece open in the player. */
+async function playing(piece: string | { name: string; text: string } = BLUES): Promise<SessionRig> {
+  const r = await sessionRig();
+  let id: string;
+  if (typeof piece === "string") id = await importFixture(r, piece);
+  else {
+    must(await r.session.library.commands.importFile(textFile(`${piece.name}.atex`, piece.text)));
+    const added = await r.session.library.commands.acceptImport();
+    must(added);
+    id = added.id ?? "";
+  }
+  must(await r.session.play.commands.openItem(id));
+  return r;
+}
+
+const draw = (session: ScreenSession, props: PlayScreenProps = {}): Tag =>
+  parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(PlayScreen, props))));
+
+/** The same piece with some of the Play state set by hand. */
+async function shown(rig: SessionRig, play: Partial<PlayState>, options: Omit<FakeOptions, "from" | "state"> = {}, props: PlayScreenProps = {}): Promise<Tag> {
+  const fake = await fakeSession({ from: rig.session, state: { play }, ...options });
+  return draw(fake.session, props);
+}
+
+const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
+const buttons = (tag: Tag): string[] => all(tag, (t) => t.name === "button").map((b) => (b.attrs["aria-label"] ?? words(b)).trim());
+const withName = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.attrs["aria-label"] === name);
+/** The options of the choice with this legend. */
+const optionsOf = (tag: Tag, legend: string): string[] =>
+  all(tag, (t) => t.name === "fieldset" && t.children.some((c) => c.name === "legend" && words(c) === legend)).flatMap((f) =>
+    all(f, (t) => t.name === "span" && t.attrs.class === undefined).map(words),
+  );
+const outputs = (tag: Tag): string[] => all(tag, (t) => t.name === "output").map(words);
+
+// ---------------------------------------------------------------------------
+// States
+// ---------------------------------------------------------------------------
+
+describe("Play: when nothing is on the neck", () => {
+  it("says what to do and offers the Library when nothing is open", async () => {
+    const { session } = await sessionRig();
+    const out = draw(session);
+    expect(words(out)).toMatch(/Nothing is open/);
+    expect(buttons(out)).toContain("Open the Library");
+    expect(all(out, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(0);
+  });
+
+  it("says that it is opening while a piece loads", async () => {
+    const { session } = await sessionRig();
+    const fake = await fakeSession({ from: session, state: { play: { status: "loading" } } });
+    expect(words(draw(fake.session))).toMatch(/Opening/);
+  });
+
+  it("gives the reason in plain words when a piece could not be opened, and a way out", async () => {
+    const { session } = await sessionRig();
+    const fake = await fakeSession({ from: session, state: { play: { status: "failed", message: "That song is no longer in your Library." } } });
+    const out = draw(fake.session);
+    expect(words(out)).toContain("That song is no longer in your Library.");
+    expect(buttons(out)).toContain("Open the Library");
+  });
+});
+
+describe("Play: a piece is open", () => {
+  it("shows the title, the bar and the key in the header, and Stage", async () => {
+    const r = await playing();
+    const out = draw(r.session);
+    const title = all(out, (t) => t.name === "h1");
+    expect(title.map(words)).toEqual(["Minor blues in B"]);
+    const header = all(out, (t) => t.name === "header")[0] as Tag;
+    expect(words(header)).toMatch(/Bar 1 of 12/);
+    expect(words(header)).toContain(r.session.play.getState().keyLabel ?? "no key");
+    expect(buttons(header)).toContain("Stage");
+  });
+
+  it("names the chord and shows the form grid when the piece has chords and 12 to 32 bars", async () => {
+    const r = await playing(CHORDS);
+    const out = draw(r.session);
+    const header = all(out, (t) => t.name === "header")[0] as Tag;
+    expect(words(header)).toMatch(/Chord\s*Bm/);
+    const cells = all(out, (t) => t.attrs["data-part"] === "form-cell");
+    expect(cells).toHaveLength(12);
+    expect(cells.map((c) => c.attrs["aria-label"])).toEqual(
+      ["Bm", "Bm", "Bm", "Bm", "Em", "Em", "Bm", "Bm", "F#m", "Em", "Bm", "F#m"].map((c, i) => `Bar ${i + 1}, ${c}${i === 0 ? ", now" : ""}`),
+    );
+    expect(cells.filter((c) => c.attrs["aria-current"] === "true")).toHaveLength(1);
+  });
+
+  it("leaves out the chord and the form grid for a piece without chords", async () => {
+    const r = await playing();
+    const out = draw(r.session);
+    expect(part(out, "form-cell")).toHaveLength(0);
+    expect(words(all(out, (t) => t.name === "header")[0] as Tag)).not.toMatch(/Chord/);
+  });
+
+  it("draws the tab ribbon over the whole piece, and the neck in Play mode", async () => {
+    const r = await playing(CHORDS);
+    const out = draw(r.session);
+    const ribbon = all(out, (t) => t.attrs["data-form"] === "full");
+    expect(ribbon).toHaveLength(1);
+    const position = withName(out, "Position")[0] as Tag;
+    expect(position.attrs["aria-valuetext"]).toBe("bar 1 of 12");
+    const neck = all(out, (t) => t.name === "svg" && t.attrs["data-neck"] === "overprint");
+    expect(neck).toHaveLength(1);
+    expect(neck[0]?.attrs["data-mode"]).toBe("play");
+  });
+
+  it("names the pattern on the neck and offers to keep it, then to let it follow the music", async () => {
+    const r = await playing();
+    const out = draw(r.session);
+    expect(words(out)).toContain("B minor pentatonic");
+    expect(buttons(out)).toContain("Keep this pattern");
+    const pinned = await shown(r, { lens: { title: "B minor pentatonic, box 1 (E shape)", pinned: true } });
+    expect(buttons(pinned)).toContain("Follow the music");
+    expect(buttons(pinned)).not.toContain("Keep this pattern");
+  });
+
+  it("has the transport, with 56 px buttons for play and back and the controls of 04 section 5.2", async () => {
+    const r = await playing();
+    const out = draw(r.session);
+    const names = buttons(out);
+    for (const name of ["Play", "Back to start", "Decrease speed", "Increase speed", "Loop this bar", "Decrease bar", "Increase bar", "Neck options"]) expect(names).toContain(name);
+    const big = all(out, (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
+    expect(big).toEqual(expect.arrayContaining(["Play", "Back to start"]));
+    expect(outputs(out)).toEqual(expect.arrayContaining(["100%", "1 of 12"]));
+    expect(words(out)).toMatch(/120 bpm/);
+    expect(optionsOf(out, "Count-in")).toEqual(["Off", "1 bar", "2 bars"]);
+    expect(optionsOf(out, "Play by")).toEqual(["Time", "Step"]);
+  });
+
+  it("says Pause while playing, and offers to clear a loop that is set", async () => {
+    const r = await playing();
+    const t = r.session.play.getState().transport;
+    if (t === null) throw new Error("no transport");
+    const out = await shown(r, { transport: { ...t, playing: true, loop: { fromBar: 2, toBar: 3, fromTick: 3840, toTick: 11520 } } });
+    expect(buttons(out)).toContain("Pause");
+    expect(buttons(out)).not.toContain("Play");
+    expect(buttons(out)).toContain("Clear loop");
+    expect(buttons(out)).toContain("Back to loop start");
+  });
+
+  it("never writes an em-dash", async () => {
+    const r = await playing(CHORDS);
+    expect(renderToStaticMarkup(createElement(SessionProvider, { session: r.session }, createElement(PlayScreen)))).not.toContain("\u2014");
+  });
+
+  it("shows the long title in full", async () => {
+    const r = await playing(LONG_TITLE);
+    const title = words(all(draw(r.session), (t) => t.name === "h1")[0] as Tag);
+    expect(title).toBe("Variations on a minor blues theme for solo guitar, second movement, slow and with feeling, revised edition");
+  });
+
+  it("copes with a piece of one bar", async () => {
+    const r = await playing(ONE_BAR);
+    const out = draw(r.session);
+    expect(words(all(out, (t) => t.name === "header")[0] as Tag)).toMatch(/Bar 1 of 1/);
+    const more = all(out, (t) => t.name === "button" && t.attrs["aria-label"] === "Increase bar")[0] as Tag;
+    expect(more.attrs["aria-disabled"]).toBe("true");
+    expect(part(out, "form-cell")).toHaveLength(0);
+    expect(withName(out, "Position")[0]?.attrs["aria-valuetext"]).toBe("bar 1 of 1");
+  });
+
+  it("draws as many tab lines as the track has strings: a bass, and a seven-string", async () => {
+    const bass = draw((await playing(BASS)).session);
+    expect(part(bass, "line")).toHaveLength(4);
+    const seven = draw((await playing("seven-string")).session);
+    expect(part(seven, "line")).toHaveLength(7);
+    expect(all(seven, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(1);
+  });
+});
+
+describe("Play: header actions", () => {
+  it("offers the track picker only when the file has more than one track", async () => {
+    const r = await playing();
+    const none = draw(r.session);
+    expect(buttons(none).some((b) => b.startsWith("Track"))).toBe(false);
+    const tracks = [
+      { id: "0", label: "Lead guitar", isDefault: true, selected: true },
+      { id: "1", label: "Rhythm guitar", isDefault: false, selected: false },
+    ];
+    const two = await shown(r, { tracks });
+    expect(buttons(two)).toContain("Track: Lead guitar");
+  });
+
+  it("shows the import report when the item has warnings, and only then", async () => {
+    const r = await playing();
+    expect(buttons(draw(r.session)).some((b) => b.startsWith("Import notes"))).toBe(false);
+    const warned = await shown(r, { warningCount: 2 });
+    expect(buttons(warned)).toContain("Import notes (2)");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fingers
+// ---------------------------------------------------------------------------
+
+describe("Play: fingers", () => {
+  it("shows the finger legend, with 'Fingering: suggested' when the app worked the fingers out", async () => {
+    const r = await playing();
+    const suggested = await shown(r, { fingering: "suggested", colorByInForce: "finger" });
+    expect(words(suggested)).toContain("Fingering: suggested");
+    expect(all(suggested, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
+    const written = await shown(r, { fingering: "written", colorByInForce: "finger" });
+    expect(words(written)).not.toContain("Fingering: suggested");
+    expect(all(written, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
+  });
+
+  it("falls back to role colours without the legend, and says so", async () => {
+    const r = await playing();
+    const out = await shown(r, { fingering: "suggested", colorByInForce: "role", neck: { camera: "follow", colorBy: "finger", lookahead: "next", depiction: "across" } });
+    expect(all(out, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(0);
+    expect(words(out)).toMatch(/not sure of the fingering/i);
+  });
+
+  it("shows no legend when no fingers are known", async () => {
+    const r = await playing();
+    const out = await shown(r, { fingering: "none", colorByInForce: "role" });
+    expect(all(out, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Step mode
+// ---------------------------------------------------------------------------
+
+describe("Play: Time and Step", () => {
+  it("offers both when the timing can be trusted, and big buttons to step when Step is on", async () => {
+    const r = await playing();
+    const t = r.session.play.getState().transport;
+    if (t === null) throw new Error("no transport");
+    const timed = draw(r.session);
+    expect(optionsOf(timed, "Play by")).toEqual(["Time", "Step"]);
+    expect(buttons(timed)).not.toContain("Next note");
+    const stepping = await shown(r, { transport: { ...t, clockMode: "step", enabled: { ...t.enabled, speed: false, "count-in": false } } });
+    expect(buttons(stepping)).toEqual(expect.arrayContaining(["Next note", "Back one note"]));
+    const big = all(stepping, (x) => x.name === "button" && /op-button-large/.test(x.attrs.class ?? "")).map(words);
+    expect(big).toEqual(expect.arrayContaining(["Next note", "Back one note"]));
+    expect(buttons(stepping)).not.toContain("Increase speed");
+  });
+
+  it("offers only Step, with a short reason, when the timing cannot be trusted", async () => {
+    const r = await playing();
+    const t = r.session.play.getState().transport;
+    if (t === null) throw new Error("no transport");
+    const out = await shown(r, { transport: { ...t, clockMode: "step", enabled: { ...t.enabled, speed: false, "count-in": false, "clock-metric": false } } });
+    expect(words(out)).toMatch(/timing in this file is unclear/i);
+    expect(optionsOf(out, "Play by")).toEqual([]);
+    expect(buttons(out)).toContain("Next note");
+    expect(buttons(out)).not.toContain("Play");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stage
+// ---------------------------------------------------------------------------
+
+describe("Play: Stage", () => {
+  it("collapses the ribbon to one bar and shows the chords large, with the neck and the transport", async () => {
+    const r = await playing(CHORDS);
+    const out = await shown(r, { stage: true });
+    expect(all(out, (t) => t.attrs["data-form"] === "compact")).toHaveLength(1);
+    expect(all(out, (t) => t.attrs["data-form"] === "full")).toHaveLength(0);
+    expect(withName(out, "Chord now")).toHaveLength(1);
+    expect(withName(out, "Next chord")).toHaveLength(1);
+    expect(all(out, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(1);
+    expect(buttons(out)).toEqual(expect.arrayContaining(["Play", "Back to start", "Leave Stage"]));
+  });
+
+  it("drops the header, the lens line, the form grid and the options", async () => {
+    const r = await playing(CHORDS);
+    const out = await shown(r, { stage: true });
+    expect(all(out, (t) => t.name === "header")).toHaveLength(0);
+    expect(all(out, (t) => t.name === "h1")).toHaveLength(0);
+    expect(part(out, "form-cell")).toHaveLength(0);
+    expect(buttons(out)).not.toContain("Neck options");
+    expect(buttons(out)).not.toContain("Keep this pattern");
+    expect(buttons(out)).not.toContain("Stage");
+  });
+
+  it("is still a neck, a bar and a transport for a piece without chords", async () => {
+    const r = await playing();
+    const out = await shown(r, { stage: true });
+    expect(withName(out, "Chord now")).toHaveLength(0);
+    expect(all(out, (t) => t.attrs["data-form"] === "compact")).toHaveLength(1);
+    expect(buttons(out)).toContain("Play");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sound
+// ---------------------------------------------------------------------------
+
+describe("Play: sound", () => {
+  it("says that sound starts on the first tap while the browser keeps it locked, and keeps drawing", async () => {
+    const r = await playing();
+    const out = draw(r.session, { sound: "locked" });
+    expect(words(out)).toMatch(/Sound starts when you tap or press a key/);
+    expect(all(out, (t) => t.attrs["data-form"] === "full")).toHaveLength(1);
+  });
+
+  it("says that sound failed and that the picture keeps running", async () => {
+    const r = await playing();
+    const out = draw(r.session, { sound: "failed" });
+    expect(words(out)).toMatch(/Sound could not start/);
+    expect(words(out)).toMatch(/keeps running/);
+    expect(buttons(out)).toContain("Play");
+  });
+
+  it("is quiet about sound when it works", async () => {
+    const r = await playing();
+    expect(words(draw(r.session, { sound: "ready" }))).not.toMatch(/Sound/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Frames
+// ---------------------------------------------------------------------------
+
+const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+interface Slot {
+  value?: unknown;
+  getSnapshot?: () => unknown;
+  ref?: { current: unknown };
+}
+
+/** Runs the screen's own component without a DOM, as test/session/react.test.ts runs a hook, and counts how often it is rendered. */
+function countRenders(session: ScreenSession, screen: () => unknown): { renders: () => number } {
+  const slots: Slot[] = [];
+  let cursor = 0;
+  let renders = 0;
+  const dispatcher = {
+    useContext: () => session,
+    useRef(initial: unknown) {
+      const slot = (slots[cursor] ??= { ref: { current: initial } });
+      cursor++;
+      return slot.ref;
+    },
+    useSyncExternalStore(subscribe: (l: () => void) => () => void, getSnapshot: () => unknown) {
+      const i = cursor++;
+      const value = getSnapshot();
+      let slot = slots[i];
+      if (slot === undefined) {
+        const created: Slot = { value };
+        slot = created;
+        slots[i] = created;
+        subscribe(() => {
+          if (!Object.is((created.getSnapshot ?? getSnapshot)(), created.value)) render();
+        });
+      }
+      slot.value = value;
+      slot.getSnapshot = getSnapshot;
+      return value;
+    },
+  };
+  function render(): void {
+    const previous = internals.H;
+    internals.H = dispatcher;
+    cursor = 0;
+    renders++;
+    try {
+      screen();
+    } finally {
+      internals.H = previous;
+    }
+  }
+  render();
+  return { renders: () => renders };
+}
+
+describe("Play: nothing per frame re-renders the screen", () => {
+  it("renders the screen once for seconds of playing, bars going by and seconds counting, and again when the piece changes", async () => {
+    const r = await playing(CHORDS);
+    // Only context, refs and external stores: the minimal dispatcher is enough for the screen itself; its parts below it are not run.
+    const screen = countRenders(r.session, () => (PlayScreen as (props: object) => unknown)({}));
+    const watching = countRenders(r.session, () => usePlay((s) => s.nowPlaying?.bar ?? 0));
+    r.session.play.commands.play();
+    r.world.seconds(8);
+    r.session.play.commands.pause();
+    expect(r.session.play.getState().nowPlaying?.bar).toBeGreaterThan(2);
+    expect(watching.renders(), "the bar counter did change, so the setup can see changes").toBeGreaterThan(2);
+    expect(screen.renders()).toBe(1);
+    r.session.play.commands.setCountIn(1);
+    expect(screen.renders(), "a setting that is not the screen's own").toBe(1);
+    r.session.play.commands.toggleStage();
+    expect(screen.renders()).toBe(2);
+  });
+});
