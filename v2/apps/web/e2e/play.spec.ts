@@ -95,8 +95,8 @@ for (const piece of [
     expect(await page.locator(".play-form").count()).toBe(piece.chords ? 1 : 0);
     const l = await layout(page);
     expect(l.scroll, "the page is not taller than the window").toBeLessThanOrEqual(l.inner);
-    // A ring on the first string needs the blank band over the frets to itself, so the neck no longer reaches under the row above it: 20 px less than before (43%, was 45%).
-    expect(l.neck.height / l.inner, "the neck is at least 42% of the window").toBeGreaterThanOrEqual(0.42);
+    // The shape of a fretboard (04 section 3: at least 4 times as long as high) outranks the 45% of section 1: at 1180 by 820 the neck is 319 px, 39%.
+    expect(l.neck.height / l.inner, "the neck is at least 38% of the window").toBeGreaterThanOrEqual(0.38);
     expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
     expect(l.transport.bottom).toBeLessThanOrEqual(l.inner);
     // Nothing is under the transport: the bottom of the neck can be hit by the pointer.
@@ -421,7 +421,8 @@ test("Stage gives the neck all the room that is left, on one row of transport wi
   await expect.poll(async () => (await layout(page)).neck.height, "clearly larger than the neck of the normal view").toBeGreaterThanOrEqual(normal.neck.height + 40);
   const stage = await layout(page);
   expect(stage.scroll).toBeLessThanOrEqual(stage.inner);
-  expect(stage.neck.height / stage.inner).toBeGreaterThanOrEqual(0.5);
+  // In Stage the shape is 3 to 1: 404 px at 1180 by 820, 49%.
+  expect(stage.neck.height / stage.inner).toBeGreaterThanOrEqual(0.48);
   expect(stage.numbers).toBeLessThanOrEqual(stage.transport.top + 1);
   expect(stage.transport.height, "one row").toBeLessThan(100);
   const leave = (await page.getByRole("button", { name: "Leave Stage" }).boundingBox()) ?? { y: 0, height: 0 };
@@ -711,9 +712,7 @@ test.describe("nothing around the neck changes while a piece plays", () => {
     await page.keyboard.press("f");
     await withSession(page, (s) => s.shell.commands.dismissToast());
     // Entering Stage is a change of layout, not part of the piece: let the drawing take up its room before watching.
-    await expect
-      .poll(() => page.evaluate(() => [document.querySelector(".play-neck"), document.querySelector("svg[data-neck]")].map((e) => Math.round(e?.getBoundingClientRect().height ?? 0)).join()))
-      .toMatch(/^(\d+),\1$/);
+    await settled(page);
     expect(await moved(page, 13_000, { ...REGIONS, stage: ".play-stage-top" })).toEqual({});
   });
 
@@ -923,7 +922,10 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           }
           await settled(page);
           const s = await shapeOf(page);
-          expect(s.ratio, "the board is long enough for its height").toBeGreaterThanOrEqual(stage ? 3 : 4);
+          // Where the markers would get too small, their size wins: the least height of seven strings is 323 px.
+          const least = fixture === "seven-string" ? 323 : 280;
+          if (s.neck.height > least + 1) expect(s.ratio, "the board is long enough for its height").toBeGreaterThanOrEqual(stage ? 3 : 4);
+          else expect(s.neck.height).toBeGreaterThanOrEqual(least);
           // The transport stays at the bottom of the window, and the neck right under the row above it.
           expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
           if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row").toBeLessThanOrEqual(12);

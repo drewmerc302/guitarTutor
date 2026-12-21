@@ -5,8 +5,8 @@ import { bareNeck } from "../neck/support/frames";
 
 describe("the height of the neck on Play", () => {
   it("is the room there is where that is less than the shape allows", () => {
-    expect(neckHeight(bareNeck(6, 0, 8), 1180, 349, false)).toBe(349);
-    expect(neckHeight(bareNeck(6, 0, 8), 1180, 349, true)).toBe(349);
+    expect(neckHeight(bareNeck(6, 0, 8), 1180, 300, false)).toBe(300);
+    expect(neckHeight(bareNeck(6, 0, 8), 1180, 330, true)).toBe(330);
   });
 
   it("is never higher than the board of a fretboard allows: 4 to 1, and 3 to 1 in Stage", () => {
@@ -17,10 +17,11 @@ describe("the height of the neck on Play", () => {
     expect(screen).toBeLessThan(room.height);
     expect(stage).toBeGreaterThan(screen);
     expect(stage).toBeLessThan(room.height);
-    // The drawing is a little higher than its board over the ratio (the fret numbers and the paddings), never lower.
-    expect(screen).toBeGreaterThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.screen) - 30);
-    expect(stage).toBeGreaterThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.stage) - 30);
-    expect(screen).toBeLessThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.screen) + 30);
+    // Never higher than the shape allows the neck as the camera has it, and not much lower: the height is worked out for the nut in view, whose margin is the widest.
+    expect(screen).toBeLessThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.screen));
+    expect(stage).toBeLessThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.stage));
+    expect(screen).toBeGreaterThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.screen) - 60);
+    expect(stage).toBeGreaterThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.stage) - 60);
   });
 
   it("is the same whether the camera has the nut in view or not, and wherever the window of frets is: one height for the whole piece", () => {
