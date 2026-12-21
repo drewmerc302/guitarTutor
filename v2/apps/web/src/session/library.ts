@@ -1,6 +1,6 @@
 /** The library: imported songs, saved exercises, progressions and lenses, and the import and progression builder that fill it. */
 
-import type { ImportFailure, ImportReport, ScoreFormat } from "@gt/contracts";
+import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
 import { importVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
@@ -65,6 +65,22 @@ interface Incoming {
 
 const IDLE: Incoming = { fileName: null, status: "idle", failure: null, report: null, title: "", artist: null, bytes: null, trackId: null, saving: false };
 
+/** A deleted item with what it takes to put it back. */
+type Removed = { row: LibraryRow } & (
+  | { lens: SavedLens }
+  | {
+      item: StoredItem;
+      stats: ItemStats | undefined;
+      /** The file of a song, once the storage has let go of the item. */
+      emptied: Promise<Uint8Array<ArrayBuffer> | undefined>;
+    }
+);
+/** How many deleted items are kept: a song keeps its whole file in memory. */
+const REMOVED_MAX = 10;
+
+/** Ids carry the time they were made. */
+const byAge = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
+
 const titleOf = (item: StoredItem): string => (item.kind === "song" ? item.entry.title : item.title);
 /** A file name every system takes: `stem` may come from a file or a person and holds anything. */
 function fileNameOf(stem: string, extension: string): string {
@@ -98,6 +114,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   /** The file the import worker holds right now. */
   let held: Uint8Array | undefined;
   let writes: Promise<unknown> = Promise.resolve();
+  let removed: readonly Removed[] = [];
 
   const progression = createProgression(core, {
     onChange: () => view.refresh(),
@@ -193,8 +210,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       for (const l of savedLenses) {
         all.push({ id: l.id, kind: "lens", title: l.name, artist: null, source: KIND_NAMES.lens, bestBpm: null, lastPlayed: null, warning: false });
       }
-      // Ids carry the time they were made.
-      return all.sort((a, b) => b.id.localeCompare(a.id, "en", { numeric: true }));
+      return all.sort((a, b) => byAge(b.id, a.id));
     });
   };
 
@@ -207,6 +223,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         all.filter((r) => (kind === null || r.kind === kind) && `${r.title} ${r.artist ?? ""}`.toLowerCase().includes(words)),
       ),
       total: all.length,
+      removed: memo("removed", [removed], () => removed.map((r) => r.row)),
       search,
       kind,
       message,
@@ -269,18 +286,45 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return deps.openInPlayer(id);
     },
     async deleteItem(id) {
-      if (lensById(id) !== undefined) {
+      const row = rows().find((r) => r.id === id);
+      const lens = lensById(id);
+      if (row !== undefined && lens !== undefined) {
+        removed = [{ row, lens }, ...removed].slice(0, REMOVED_MAX);
         core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.filter((l) => l.id !== id) }));
         return done();
       }
-      if (!items.some((x) => itemIdOf(x) === id)) return refused(GONE);
+      const item = items.find((x) => itemIdOf(x) === id);
+      if (row === undefined || item === undefined) return refused(GONE);
+      const emptied = storage.loadFile(id).then(storedFileOf, () => undefined);
+      const stats = Object.hasOwn(core.profile().items, id) ? core.profile().items[id] : undefined;
+      const deleted = emptied.then(() => storage.deleteItem(id));
+      removed = [{ row, item, stats, emptied: deleted.then(() => emptied, () => emptied) }, ...removed].slice(0, REMOVED_MAX);
       items = items.filter((x) => itemIdOf(x) !== id);
       deps.onItemChanged(id, null);
       if (Object.hasOwn(core.profile().items, id)) {
         core.updateProfile((p) => ({ ...p, items: Object.fromEntries(Object.entries(p.items).filter(([x]) => x !== id)) }));
       }
       done();
-      await write(storage.deleteItem(id));
+      await write(deleted);
+      return OK;
+    },
+    async restoreItem(id) {
+      const back = removed.find((r) => r.row.id === id);
+      if (back === undefined) return refused(refuse("not-found", "That can no longer be put back."));
+      removed = removed.filter((r) => r !== back);
+      if ("lens" in back) {
+        core.updateProfile((p) => {
+          const others = p.savedLenses.filter((l) => l.id !== id);
+          const at = others.findIndex((l) => byAge(l.id, id) > 0);
+          return { ...p, savedLenses: at < 0 ? [...others, back.lens] : [...others.slice(0, at), back.lens, ...others.slice(at)] };
+        });
+        return done();
+      }
+      const { item, stats, emptied } = back;
+      items = [...items, item];
+      if (stats !== undefined) core.updateStats(id, () => stats);
+      done();
+      await write(emptied.then((file) => storage.putItem(item, file)));
       return OK;
     },
     async renameItem(id, title) {
