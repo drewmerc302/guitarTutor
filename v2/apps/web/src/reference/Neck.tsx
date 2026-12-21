@@ -360,8 +360,8 @@ const hasLink = (m: MarkerVM): m is MarkerVM & { link: NonNullable<MarkerVM["lin
 export function Neck({ neck, markers, strings, size, title, nowMs }: NeckProps) {
   // Per-neck values depend on the neck and the size only, not on the frame.
   const box = useMemo(
-    () => innerBox({ width: size.width, height: size.height }, neckPadding(neck.orientation)),
-    [neck.orientation, size.width, size.height],
+    () => innerBox({ width: size.width, height: size.height }, neckPadding(neck.orientation, neck.handedness)),
+    [neck.orientation, neck.handedness, size.width, size.height],
   );
   const radius = useMemo(() => fmt(markerRadius(neck, box)), [neck, box]);
   const ordered = useMemo(() => inZOrder(markers), [markers]);
