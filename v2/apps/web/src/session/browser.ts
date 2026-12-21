@@ -36,6 +36,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     // Reading `indexedDB` can throw by itself; here that is a rejection.
     openStorage: async () => openIndexedDb(indexedDB),
     unsaved,
+    place,
     audio() {
       if (audio === undefined) {
         const { ctx, sink } = getAudio();
@@ -82,6 +83,26 @@ const unsaved: SessionDeps["unsaved"] = {
       else localStorage.setItem(UNSAVED_KEY, text);
     } catch {
       // Blocked or full: the database's own write is all there is.
+    }
+  },
+};
+
+const PLACE_KEY = "guitar-tutor-place";
+
+const place: NonNullable<SessionDeps["place"]> = {
+  get() {
+    try {
+      return localStorage.getItem(PLACE_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(text) {
+    try {
+      if (text === null) localStorage.removeItem(PLACE_KEY);
+      else localStorage.setItem(PLACE_KEY, text);
+    } catch {
+      // Blocked or full: the next visit shows the Library, as it would for a first one.
     }
   },
 };
