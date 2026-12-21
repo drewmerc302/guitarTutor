@@ -10,10 +10,14 @@
   margin-block: calc(-3 * var(--op-space));
 }
 /* The hand layouts leave 8 px, and Play takes back 6 of them. */
-/* The hand layouts keep 8 px, not 12. */
 .shell[data-layout="hand"] .play,
 .shell[data-layout="hand-landscape"] .play {
   margin-block: calc(-1.5 * var(--op-space));
+}
+
+/* In Stage the shell has no bar above the screen: its 12 px of padding at the top stay, as a margin round the chord. */
+.shell .play[data-stage] {
+  margin-top: 0;
 }
 
 /* ---- What the screen says on its own: opening, what was refused ---- */
@@ -98,14 +102,51 @@
   min-width: 0;
 }
 
-.op .play-head-title h1 {
-  overflow-wrap: anywhere;
-}
-
 .op .play-head-title p {
   margin: 0;
   font-size: var(--op-type-15);
   color: var(--op-faded);
+}
+
+/*
+ * Where the window is wide the header stays one row and the title gives way:
+ * a long one is cut short with an ellipsis (the page keeps all of it, for a
+ * screen reader and for a copy), rather than the header wrapping and the page
+ * scrolling. The padding keeps the descenders of the wood type from being cut.
+ */
+@media (min-width: 720px) {
+  .op .play-head {
+    flex-wrap: nowrap;
+  }
+
+  .op .play-head-title {
+    flex: 1 1 8rem;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+
+  .op .play-head-title h1,
+  .op .play-head-title p {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .op .play-head-title h1 {
+    padding-block: 0.1em;
+  }
+
+  /* The artist is the first to go: the title is what says which piece this is. */
+  .op .play-head-title p {
+    flex-shrink: 20;
+  }
+
+  .op .play-facts,
+  .op .play-head-actions {
+    flex: 0 0 auto;
+  }
 }
 
 .op .play-facts {
@@ -202,14 +243,30 @@
 
 /* ---- Neck ---- */
 
-/* At least 45% of the window's height (04 section 1); what the other regions leave over is the neck's too. */
+/*
+ * The neck takes the height that is left of the window, whatever lies above it
+ * (the shell's lines too): it is the one region that gives way. It keeps at
+ * least 45% of the window (04 section 1) where the window is too small for
+ * anything else to give; where there is room it goes down to 280 px, the least
+ * at which a sounding marker keeps its size, and only then does the page scroll.
+ */
 .op .play-neck {
   position: relative;
   flex: 1 1 0;
   min-height: max(45vh, 20rem);
   min-width: 0;
-  /* The drawing has a blank band of about 20 px over its frets and 9 under its fret numbers: the lens line and the transport, which are opaque, lie over them. */
-  margin-block: calc(-5 * var(--op-space)) calc(-1 * var(--op-space));
+  /*
+   * Nothing lies over the top of the drawing: its blank band is where the ring
+   * of a note on the first string goes. Under the fret numbers there is about
+   * 9 px of blank, and the transport, which is opaque, lies over 3 of them.
+   */
+  margin-block: 0 calc(-0.75 * var(--op-space));
+}
+
+@media (min-width: 720px) and (min-height: 600px) {
+  .op .play-neck {
+    min-height: 280px;
+  }
 }
 
 .op .play-lens,
