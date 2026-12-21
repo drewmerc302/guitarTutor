@@ -6,8 +6,16 @@ function Place(): ReactNode {
   return <p>{usePlayFrame((frame) => frame?.place)}</p>;
 }
 
+/** What the browser lets the page do with sound: `locked` until the first tap or key press. */
+export type SoundState = "ready" | "locked" | "failed";
+
+export interface PlayScreenProps {
+  /** Left out, the screen works it out itself. */
+  sound?: SoundState | undefined;
+}
+
 /** Placeholder: what is open, where it is, and play or pause. */
-export function PlayScreen(): ReactNode {
+export function PlayScreen({ sound }: PlayScreenProps): ReactNode {
   const { state, commands } = usePlay();
   const playing = state.transport?.playing === true;
   return (
@@ -19,6 +27,7 @@ export function PlayScreen(): ReactNode {
       {state.status === "ready" ? (
         <>
           <Place />
+          {sound === "failed" ? <p>Sound failed.</p> : null}
           <Button kind="solid" large onClick={playing ? commands.pause : commands.play}>
             {playing ? "Pause" : "Play"}
           </Button>
