@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const v2 = fileURLToPath(new URL("../../", import.meta.url));
 const packagesDir = `${v2}packages`;
@@ -17,8 +17,33 @@ const alias = Object.fromEntries(
   ).map((d) => [`@gt/${d}`, `${packagesDir}/${d}/src/index.ts`]),
 );
 
+/**
+ * What the shipped page may load: its own files and nothing else. `data:` is for the two small pictures in the
+ * stylesheet. The dev server goes without, because Vite needs inline scripts there. A meta element does not reach
+ * the import worker, and cannot say who may frame the page: a host that can send headers should send this as one too,
+ * with `frame-ancestors 'none'` added.
+ */
+const POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "worker-src 'self'",
+  "style-src 'self'",
+  "font-src 'self'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
+const contentSecurityPolicy: Plugin = {
+  name: "content-security-policy",
+  apply: "build",
+  transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: POLICY }, injectTo: "head-prepend" }],
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), contentSecurityPolicy],
   resolve: { alias },
   optimizeDeps: {
     // The import worker is created with `new Worker(new URL(...))`, which the start-up dependency scan does not
