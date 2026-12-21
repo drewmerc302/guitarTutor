@@ -4,7 +4,7 @@ import { usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
 
 /** Smallest neck in pixels across the strings: below it a marker would have to shrink. */
-const LEAST_HEIGHT = 300;
+const LEAST_HEIGHT = 280;
 
 /**
  * The neck, as large as the room the screen leaves it. It reads the frame:
