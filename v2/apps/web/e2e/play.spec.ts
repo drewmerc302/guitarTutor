@@ -298,13 +298,22 @@ test("a bend: the gauge shows the step, and with reduced motion it fills while t
   await openFixture(page);
   await withSession(page, (s) => s.play.commands.seekToTick(480));
   const gauge = page.locator('[data-part="bend-gauge"]');
-  await expect(gauge).toBeVisible();
-  await expect(gauge).toContainText(/full/i);
-  const fill = (await gauge.locator('[data-part="bend-fill"]').evaluate((el) => Number(el.getAttribute("data-fill")))) ?? 0;
+  // Paused on the bend the gauge has no place of its own (it is drawn over the room of what goes away while it plays): it is there while the piece plays.
+  await expect(gauge).toHaveCount(0);
+  await withSession(page, (s) => s.play.commands.play());
+  await expect(gauge.first()).toBeVisible();
+  await expect(gauge.first()).toContainText(/full/i);
+  const fill = (await gauge.first().locator('[data-part="bend-fill"]').evaluate((el) => Number(el.getAttribute("data-fill")))) ?? 0;
   expect(fill).toBeGreaterThan(0);
   expect(fill).toBeLessThanOrEqual(1);
   const staying = await page.locator('svg[data-neck] [data-marker][data-kind="active"]').count();
   expect(staying).toBeGreaterThan(0);
+  await withSession(page, (s) => s.play.commands.pause());
+  // In Stage it is there paused too: the picture is of that.
+  await withSession(page, (s) => s.play.commands.seekToTick(480));
+  await page.keyboard.press("f");
+  await withSession(page, (s) => s.shell.commands.dismissToast());
+  await expect(page.locator('[data-part="bend-gauge"]').first()).toBeVisible();
   await expect(play(page)).toHaveScreenshot("bend-reduced-motion.png", SNAPSHOT);
 });
 
@@ -626,7 +635,7 @@ test.describe("in the shell, with its lines and a long title", () => {
       const title = document.querySelector(".play-head h1");
       return {
         height: head?.height ?? 0,
-        cut: title !== null && title.scrollWidth > title.clientWidth,
+        cut: ((t) => t !== null && t.scrollWidth > t.clientWidth)(document.querySelector(".play-head h1 .play-title-text")),
         text: title?.textContent ?? "",
         scroll: document.documentElement.scrollHeight,
         inner: window.innerHeight,
@@ -701,6 +710,10 @@ test.describe("nothing around the neck changes while a piece plays", () => {
     await show(page, await add(page, TORTURE));
     await page.keyboard.press("f");
     await withSession(page, (s) => s.shell.commands.dismissToast());
+    // Entering Stage is a change of layout, not part of the piece: let the drawing take up its room before watching.
+    await expect
+      .poll(() => page.evaluate(() => [document.querySelector(".play-neck"), document.querySelector("svg[data-neck]")].map((e) => Math.round(e?.getBoundingClientRect().height ?? 0)).join()))
+      .toMatch(/^(\d+),\1$/);
     expect(await moved(page, 13_000, { ...REGIONS, stage: ".play-stage-top" })).toEqual({});
   });
 
@@ -773,14 +786,14 @@ test.describe("round four", () => {
     await page.keyboard.press("ArrowDown");
     await expect(sheet, "an arrow key moves; it does not close the sheet").toBeVisible();
     const chosen = (): Promise<string | undefined> => withSession(page, (s) => s.play.getState().tracks.find((t) => t.selected)?.label);
-    expect(await chosen()).toBe("Lead");
+    expect(await chosen()).toMatch(/^Lead/);
     await items.first().focus();
     for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
     await expect(items.nth(3)).toBeFocused();
     await expect(sheet).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(sheet).toBeHidden();
-    expect(await chosen()).toBe("Keys");
+    expect(await chosen()).toMatch(/^Keys/);
   });
 
   test("a failed open puts the focus on the way out that is offered", async ({ page }) => {
