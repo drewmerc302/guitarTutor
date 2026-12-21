@@ -22,14 +22,21 @@ export interface MountOptions {
   steps?: Step[];
   /** Fields of the Explore state to replace on top of that. */
   patch?: Partial<ExploreState>;
+  /** Hands the root of the first lens to the second pattern alone, which the engine does not do but the neck has to draw. */
+  rootsInSecond?: boolean;
   /** Width of the panel in pixels; the whole window when left out. */
   width?: number;
 }
 
-export async function mountExplore({ steps = [], patch = {}, width }: MountOptions = {}): Promise<void> {
+export async function mountExplore({ steps = [], patch = {}, rootsInSecond = false, width }: MountOptions = {}): Promise<void> {
   const real = appSession();
   await real.ready;
   for (const [name, ...args] of steps) (real.explore.commands[name] as (...a: unknown[]) => unknown)(...args);
+  if (rootsInSecond) {
+    const now = real.explore.getState();
+    const second = Object.fromEntries(now.markers.filter((m) => m.role === "root").map((m) => [m.key, "b" as const]));
+    patch = { ...patch, membership: { ...now.membership, ...second } };
+  }
   const fake = await fakeSession({ from: real, state: { explore: patch } });
   sent = fake.calls;
 

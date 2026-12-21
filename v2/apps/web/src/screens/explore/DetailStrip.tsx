@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Button, Heading, TextField } from "../../design";
 import type { ExploreCommands, ExploreState } from "../../session";
+import { degreesNow } from "./say";
+import { StatusRegion, useSay } from "./Status";
 
 interface DetailProps {
   state: ExploreState;
@@ -20,8 +22,6 @@ export function DetailStrip({ state, commands, link, onCopy }: DetailProps): Rea
     ...(parentScale === null ? [] : ([["Parent scale", parentScale]] as [string, string][])),
     ...(detail.fitsChords.length === 0 ? [] : ([["Chords it fits", detail.fitsChords.join(", ")]] as [string, string][])),
   ];
-  // A wrong interval filter is said by its field; saving and copying by the shell.
-  const message = state.message === state.intervals.error ? null : state.message;
   return (
     <section className="explore-detail" aria-labelledby="explore-lens-title">
       <Heading level={2} size={24}>
@@ -49,9 +49,7 @@ export function DetailStrip({ state, commands, link, onCopy }: DetailProps): Rea
         </Button>
         <Button onClick={onCopy}>Copy link</Button>
       </div>
-      <p role="status" className="explore-status">
-        {message}
-      </p>
+      <StatusRegion />
       {link === null ? null : <TextField label="Link" value={link} onChange={() => undefined} readOnly onFocus={(e) => e.currentTarget.select()} />}
     </section>
   );
@@ -60,6 +58,7 @@ export function DetailStrip({ state, commands, link, onCopy }: DetailProps): Rea
 /** The formula is the switch: each degree is one 44 pixel toggle, off when hidden, with a way back to all. */
 function Degrees({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const { detail, hiddenDegrees } = state;
+  const say = useSay();
   return (
     <div className="explore-degrees" role="group" aria-label="Degrees shown">
       {detail.degrees.map((degree, i) => (
@@ -69,12 +68,19 @@ function Degrees({ state, commands }: { state: ExploreState; commands: ExploreCo
           className="explore-degree"
           aria-pressed={!hiddenDegrees.includes(degree)}
           aria-label={`${degree}, ${detail.notes[i] ?? ""}`.replace(/, $/, "")}
-          onClick={() => commands.toggleDegree(degree)}
+          onClick={() => {
+            commands.toggleDegree(degree);
+            say(degreesNow);
+          }}
         >
           {degree}
         </button>
       ))}
-      <Button aria-disabled={hiddenDegrees.length === 0 ? true : undefined} onClick={() => hiddenDegrees.length > 0 && commands.showAllDegrees()}>
+      <Button aria-disabled={hiddenDegrees.length === 0 ? true : undefined} onClick={() => {
+          if (hiddenDegrees.length === 0) return;
+          commands.showAllDegrees();
+          say(degreesNow);
+        }}>
         Show every degree
       </Button>
     </div>

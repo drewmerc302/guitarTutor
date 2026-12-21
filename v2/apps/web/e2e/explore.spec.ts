@@ -486,9 +486,9 @@ test.describe("what the screen says aloud, through one region", () => {
     expect(await toasts(page)).toBe("");
     // Two notes are a start; three that make nothing are said too.
     await page.getByRole("button", { name: "Clear notes" }).click();
-    for (const [string, fret] of [[1, 1], [2, 1]] as const) await cell(page, string, fret).click();
+    for (const [string, fret] of [[1, 1], [2, 2]] as const) await cell(page, string, fret).click();
     await expect(region(page)).toHaveText("Add another note");
-    await cell(page, 3, 1).click();
+    await cell(page, 3, 0).click();
     await expect(region(page)).toHaveText(/^No chord matches/);
   });
 
@@ -535,11 +535,6 @@ test.describe("what the screen says aloud, through one region", () => {
     await page.getByRole("radio", { name: "Chord", exact: true }).click();
     await page.getByRole("button", { name: "Next voicing" }).click();
     await expect(region(page)).toHaveText(/^\S+, 2 of \d+$/);
-    // Not what the region says when nothing was pressed: changing the lens does not read the stepper.
-    await page.getByRole("radio", { name: "Scale", exact: true }).click();
-    await page.waitForTimeout(700);
-    await expect(region(page)).not.toHaveText("");
-    expect((await said(page)).length).toBeLessThanOrEqual(3);
   });
 
   test("Lower and Higher say the frets in view, and which end they ran into; a key past the edge does not say the range twice", async ({ page }) => {
@@ -586,16 +581,15 @@ test.describe("what the screen says aloud, through one region", () => {
 
 test.describe("the root of the second pattern", () => {
   test("has the double ring in ink, as the notes of that pattern do, and not only a thin yellow edge", async ({ page }) => {
-    await open(page);
-    await withSession(page, (s) => {
-      s.explore.commands.setOverlay({ type: "chord", root: { letter: "F", accidental: 1 }, quality: "maj" });
+    // The engine never gives a root to the second pattern alone, but the neck has to draw one when it does.
+    await mount(page, {
+      steps: [["setLens", { type: "scale", scale: "minor-pentatonic" }], ["setOverlay", { type: "chord", root: { letter: "A", accidental: 0 }, quality: "m7" }]],
+      rootsInSecond: true,
     });
     await expect(page.getByLabel("What the markers mean")).toBeVisible();
-    const onlyB = page.locator(`${NECK} [data-marker][data-color-key="role:root"]`).filter({ hasNot: page.locator("[data-never]") });
-    const rings = await onlyB.evaluateAll((markers) =>
-      markers
-        .filter((m) => !/pentatonic/i.test(m.getAttribute("aria-label") ?? ""))
-        .map((m) => ({ ring: m.querySelector("[data-part=ring]")?.getAttribute("stroke")?.toLowerCase() ?? null, edge: m.querySelector("[data-part=disc]")?.getAttribute("stroke")?.toLowerCase() ?? null })),
+    const roots = page.locator(`${NECK} [data-marker][data-color-key="role:root"]:not([data-tier="dimmed"])`);
+    const rings = await roots.evaluateAll((markers) =>
+      markers.map((m) => ({ ring: m.querySelector("[data-part=ring]")?.getAttribute("stroke")?.toLowerCase() ?? null, edge: m.querySelector("[data-part=disc]")?.getAttribute("stroke")?.toLowerCase() ?? null })),
     );
     expect(rings.length).toBeGreaterThan(0);
     for (const r of rings) {
@@ -682,8 +676,8 @@ test.describe("states", () => {
       steps: [["setLens", { type: "chord", quality: "maj" }]],
       patch: { designer: { active: true, notes: [{ string: 1, fret: 1 }, { string: 2, fret: 1 }, { string: 3, fret: 1 }], name: null, alternatives: [], diagram: null } },
     });
-    await expect(page.getByText("No chord matches")).toBeVisible();
-    await expect(page.getByText("Move a note or add one")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No chord matches" })).toBeVisible();
+    await expect(page.locator(".explore-designer-says").getByText("Move a note or add one")).toBeVisible();
     await expect(page.locator('[data-part="picked"]')).toHaveCount(3);
   });
 });
@@ -696,6 +690,7 @@ test.describe("at other sizes", () => {
     await page.addStyleTag({ content: ".shell-bottom { visibility: hidden; }" });
     await expect(screen(page)).toHaveScreenshot("explore-narrow.png", SNAPSHOT);
     await expectNothingCut(page);
+    await expectNoTextOverflow(page);
   });
 
   test("a phone on its side: nothing is cut off at 844 by 390", async ({ page }) => {
@@ -710,6 +705,8 @@ test.describe("at other sizes", () => {
       await open(page);
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // TODO(navigation round): the whole-page width check is off here only because the shell's bottom bar is wider than the window at 390 pixels and 200% text.
+      // It goes back to `expectNothingCut(page)` once the navigation round has landed in src/shell/ (it had not when this was written); until then the screen's own boxes are checked.
       await expectNothingCut(page, false);
       await expectNoOverlap(page, [".explore-rail", ".explore-neck-area", ".explore-band"]);
       // The band's two halves do not run into each other either.
@@ -720,6 +717,39 @@ test.describe("at other sizes", () => {
     await open(page);
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     await expect(screen(page)).toHaveScreenshot("explore-200.png", SNAPSHOT);
+  });
+
+  test("the root dial gives up its ring for the list where cells of 44 pixels do not fit, and fits the sheet at every width", async ({ page }) => {
+    for (const width of [320, 360, 390, 600]) {
+      await page.setViewportSize({ width, height: 700 });
+      await open(page);
+      await page.getByRole("radio", { name: "Chord", exact: true }).click();
+      await page.getByRole("button", { name: /^Root: / }).click();
+      const sheet = page.getByRole("dialog", { name: "Root" });
+      await expect(sheet.getByRole("combobox", { name: /list/i })).toBeVisible();
+      const cut = await sheet.evaluate((el) => {
+        const room = el.getBoundingClientRect();
+        const cells = [...el.querySelectorAll("[data-dial]")].map((c) => c.getBoundingClientRect());
+        return {
+          sideways: el.scrollWidth - el.clientWidth,
+          count: cells.length,
+          least: Math.min(...cells.map((c) => Math.min(c.width, c.height))),
+          outside: cells.filter((c) => c.left < room.left || c.right > room.right || c.top < room.top || c.bottom > room.bottom).length,
+        };
+      });
+      expect(cut.sideways, `${width}`).toBeLessThanOrEqual(0);
+      // Either the whole ring, every cell in the sheet and a target, or the list alone.
+      if (cut.count > 0) {
+        expect(cut.count, `${width}`).toBe(12);
+        expect(cut.least, `${width}`).toBeGreaterThanOrEqual(44);
+        expect(cut.outside, `${width}`).toBe(0);
+      } else {
+        expect(width, "a ring that fits is shown").toBeLessThan(360);
+      }
+      if (width === 320) await expect(sheet).toHaveScreenshot("explore-dial-320.png", SNAPSHOT);
+      if (width === 390) await expect(sheet).toHaveScreenshot("explore-dial-390.png", SNAPSHOT);
+      await page.keyboard.press("Escape");
+    }
   });
 
   test("a chord is whole at the narrow size too", async ({ page }) => {

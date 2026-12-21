@@ -1,5 +1,5 @@
 import type { ChordQualityId, DegreeLabel, NoteName } from "@gt/contracts";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Checkbox, Select, TextField } from "../../design";
 import { NoteDial, Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState, LensChoice, LensType, OverlayChoice } from "../../session";
@@ -162,22 +162,45 @@ function IntervalsPicker({ state, commands }: { state: ExploreState; commands: E
 function Overlay({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const [open, setOpen] = useState(false);
   const { overlay } = state;
+  // The button that opens the sheet is not always the one that is there when it closes: after a pick Add becomes Change, and after Remove it is Add again. The focus goes to whichever is there, never to the page.
+  const area = useRef<HTMLDivElement>(null);
+  const back = useRef(false);
+  useEffect(() => {
+    if (!back.current || open) return;
+    back.current = false;
+    area.current?.querySelector<HTMLElement>("[data-overlay-open]")?.focus();
+  });
+  const close = (): void => {
+    back.current = true;
+    setOpen(false);
+  };
   return (
-    <div className="explore-overlay">
+    <div className="explore-overlay" ref={area}>
       {overlay === null ? (
-        <Button onClick={() => setOpen(true)}>Add overlay</Button>
+        <Button data-overlay-open="" onClick={() => setOpen(true)}>
+          Add overlay
+        </Button>
       ) : (
         <>
           <p className="explore-overlay-title">
             <span>Over it</span> {overlay.title}
           </p>
           <div className="explore-row">
-            <Button onClick={() => setOpen(true)}>Change overlay</Button>
-            <Button onClick={commands.clearOverlay}>Remove overlay</Button>
+            <Button data-overlay-open="" onClick={() => setOpen(true)}>
+              Change overlay
+            </Button>
+            <Button
+              onClick={() => {
+                back.current = true;
+                commands.clearOverlay();
+              }}
+            >
+              Remove overlay
+            </Button>
           </div>
         </>
       )}
-      <Sheet open={open} onClose={() => setOpen(false)} title="Overlay">
+      <Sheet open={open} onClose={close} title="Overlay">
         <OverlayPicker state={state} commands={commands} />
       </Sheet>
     </div>

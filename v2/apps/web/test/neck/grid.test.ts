@@ -457,7 +457,8 @@ describe("the second ring does not depend on colour", () => {
     const roots = markers.map((m) => ({ ...m, role: "root" as const, colorKey: "role:root" as const }));
     for (const m of roots) membership[m.key] = "b";
     const { svg } = draw({ markers: roots, overlay: { membership, names: { a: "A", b: "B" } } });
-    const rings = part(svg, "ring");
+    // The notes of the pattern just left are dimmed, and have a ring of their own.
+    const rings = all(svg, (t) => t.attrs["data-marker"] !== undefined && t.attrs["data-tier"] !== "dimmed").flatMap((g) => part(g, "ring"));
     expect(rings.length).toBeGreaterThan(0);
     for (const ring of rings) expect(ring.attrs["stroke"]?.toLowerCase()).toBe(color.ink.toLowerCase());
   });
@@ -467,10 +468,12 @@ describe("the notes put down in the chord builder", () => {
   const cells = (svg: Tag): Tag[] => all(svg, (t) => t.attrs["role"] === "gridcell");
 
   it("say so with their state, and not in their name, while the builder is on", () => {
-    const grid = { onPlay: (): void => undefined, picked: [{ string: 2, fret: 3 }] };
+    const where = (cells(draw({ grid: { onPlay: (): void => undefined } }).svg)[8] as Tag).attrs["data-cell"] as string;
+    const [string, fret] = where.split(":").map(Number) as [number, number];
+    const grid = { onPlay: (): void => undefined, picked: [{ string, fret }] };
     const { svg } = draw({ grid });
     const picked = cells(svg).filter((c) => c.attrs["aria-selected"] === "true");
-    expect(picked.map((c) => c.attrs["data-cell"])).toEqual(["2:3"]);
+    expect(picked.map((c) => c.attrs["data-cell"])).toEqual([where]);
     expect(cells(svg).every((c) => c.attrs["aria-selected"] !== undefined)).toBe(true);
     for (const c of cells(svg)) expect(c.attrs["aria-label"]).not.toMatch(/picked|selected|chosen/i);
     const rows = all(svg, (t) => t.attrs["role"] === "grid")[0] as Tag;

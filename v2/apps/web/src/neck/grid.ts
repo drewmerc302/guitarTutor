@@ -33,6 +33,8 @@ export interface NeckPan {
   maxFret: number;
   /** Asks for the window to start at this fret. */
   onPan(loFret: number): void;
+  /** A key pressed at the end of the neck, where the window cannot slide any further. */
+  onEnd?(end: "high" | "low"): void;
 }
 
 /** A cell with the rectangle it answers a touch in, and its centre, in pixels of the drawing. */

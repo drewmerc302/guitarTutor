@@ -2,7 +2,7 @@ import type { MarkerVM, NeckVM } from "@gt/contracts";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { color } from "../design";
 import { fmt, type Box, type Size } from "../reference/geometry";
-import { cellName, edgePush, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell, type GridPlace, type NeckGridOptions } from "./grid";
+import { cellName, edgePush, fretStep, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell, type GridPlace, type NeckGridOptions } from "./grid";
 import { markerRadii } from "./layout";
 import type { NeckOverlay } from "./look";
 import { overlayWords } from "./names";
@@ -132,9 +132,14 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
     if (push !== null && pan !== undefined) {
       arriving.current = push.cell;
       pan.onPan(push.loFret);
+    } else if (pan !== undefined) {
+      // Past the last fret there is nowhere to go: the keyboard says so, as the buttons do.
+      const step = fretStep(neck, e.key);
+      if (step !== 0) pan.onEnd?.(step > 0 ? "high" : "low");
     }
   };
 
+  const isPicked = (c: GridCell): boolean => (grid.picked ?? []).some((p) => p.string === c.string && p.fret === c.fret);
   const focused = marked ? (places.get(cellKey(current)) ?? null) : null;
   const picked = (grid.picked ?? []).map((c) => places.get(cellKey(c))).filter((c): c is GridPlace => c !== undefined);
 
@@ -143,7 +148,7 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
       <g data-part="pan-host" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         {pan === undefined ? null : <rect data-part="pan" x={0} y={0} width={size.width} height={size.height} fill="none" pointerEvents="all" />}
         {pan === undefined || horizontal ? null : <rect data-part="pan-strip" x={fmt(box.x + box.w)} y={0} width={fmt(Math.max(0, size.width - box.x - box.w))} height={size.height} fill="none" pointerEvents="all" style={{ touchAction: "none" }} />}
-        <g ref={host} role="grid" aria-label="Notes on the neck" onFocus={(e) => setMarked(e.target instanceof Element && e.target.matches(":focus-visible"))} onBlur={() => setMarked(false)}>
+        <g ref={host} role="grid" aria-label={grid.picked === undefined ? "Notes on the neck" : "Notes on the neck. Press a chosen note again to take it away."} aria-multiselectable={grid.picked === undefined ? undefined : true} onFocus={(e) => setMarked(e.target instanceof Element && e.target.matches(":focus-visible"))} onBlur={() => setMarked(false)}>
           {rows.map((row) => (
             <g key={row.string} role="row" aria-label={`String ${row.string}`}>
               {row.cells.map((c) => {
@@ -155,6 +160,7 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
                     key={c.fret}
                     role="gridcell"
                     aria-label={name}
+                    aria-selected={grid.picked === undefined ? undefined : isPicked(c)}
                     data-cell={cellKey(c)}
                     tabIndex={same(current, c) ? 0 : -1}
                     x={c.x}
