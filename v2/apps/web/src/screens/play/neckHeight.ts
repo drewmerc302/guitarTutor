@@ -37,3 +37,14 @@ export function neckHeight(neck: NeckVM, width: number, room: number, stage: boo
   const shape = largestAcross(reference(neck), width, stage ? "stage" : "screen");
   return Math.max(least, Math.min(room, shape));
 }
+
+/** Pixels across an upright neck at the least: strings 46 apart (a marker and its ring), the fret numbers and the padding. */
+export const uprightLeast = (strings: number): number => 46 * strings + 56;
+
+/**
+ * The length of an upright neck on Play: what the camera's 10 frets need for a
+ * marker in each (34 pixels, `MIN_FRET_SPACE` in layout.ts), 98 to the nut and
+ * 28 past the last fret; the same for the whole piece, wherever the camera is
+ * (a wider window of frets for a moment is drawn in the same length).
+ */
+export const uprightLength = (): number => CAMERA_FRETS * 34 + 98 + 28;

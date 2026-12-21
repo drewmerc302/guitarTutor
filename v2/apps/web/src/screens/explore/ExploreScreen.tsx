@@ -21,6 +21,8 @@ interface Said {
 export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
   const desk = useShell((s) => s.layout === "desk");
+  // A phone held upright: the neck and its positions first, in the window together; the choice of lens comes after them, for the page to scroll to.
+  const upright = useShell((s) => s.layout === "hand");
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
   useEffect(() => {
@@ -52,17 +54,25 @@ export function ExploreScreen(): ReactNode {
 
   const detail = <DetailStrip state={state} commands={commands} link={link !== null && link.title === state.title ? link.text : null} onCopy={copy} />;
 
+  const rail = <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />;
+
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
-        <div className="explore" data-desk={desk ? "" : undefined}>
+        <div className="explore" data-desk={desk ? "" : undefined} data-upright={upright ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
-          <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />
+          {upright ? null : rail}
           <ExploreNeck state={state} commands={commands} />
           <div className="explore-band">
             <Band state={state} commands={commands} />
-            {desk ? null : detail}
+            {desk || upright ? null : detail}
           </div>
+          {upright ? (
+            <>
+              {rail}
+              <div className="explore-after">{detail}</div>
+            </>
+          ) : null}
           {/* On a desk the lens in words stands on the right, under the neck; on a smaller window it is the second half of the band. */}
           {desk ? (
             <aside className="explore-inspector" aria-label="Inspector">

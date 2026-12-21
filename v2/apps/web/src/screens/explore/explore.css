@@ -437,3 +437,20 @@
     margin-top: 0;
   }
 }
+
+/* A phone held upright: the neck at the top, its positions under it, then the lens to choose and the lens in words. */
+.op .explore[data-upright] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "neck"
+    "band"
+    "rail"
+    "after";
+}
+
+.op .explore-after {
+  grid-area: after;
+  min-width: 0;
+  padding-top: calc(3 * var(--op-space));
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
+}

@@ -68,10 +68,15 @@ function StageTop(): ReactNode {
   );
 }
 
+/** Upright the tab keeps one bar of sixteenths across at the least, not a bar and a half, so that it can be drawn larger. */
+const UPRIGHT_ACROSS = 384;
+
 function Player({ stage }: { stage: boolean }): ReactNode {
-  const [root, fit] = useRestOfWindow<HTMLDivElement>();
+  const [root, fit, bar] = useRestOfWindow<HTMLDivElement>();
   const layout = useShell((s) => s.layout);
   const desk = layout === "desk";
+  const upright = layout === "hand" && !stage;
+  const [more, setMore] = useState<HTMLElement | null>(null);
   const looped = usePlay((s) => s.transport?.loop != null);
   const playing = usePlay((s) => s.transport?.playing ?? false);
   const loopButton = useRef<HTMLButtonElement>(null);
@@ -111,8 +116,21 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   }, [stage, root]);
 
   return (
-    <div ref={root} className="play" data-stage={stage ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
-      {stage ? (
+    <div ref={root} className="play" data-stage={stage ? "" : undefined} data-upright={upright ? "" : undefined} style={fit === undefined || upright ? undefined : { minHeight: fit }}>
+      {upright ? (
+        <>
+          <Header onReport={() => setReport(true)} onOptions={() => setOptions(true)} />
+          {/* The window holds what a hand needs while it plays: the tab takes what the neck and the transport leave. The rest is under it. */}
+          <div className="play-window" style={fit === undefined ? undefined : { height: fit - bar }}>
+            <RibbonRegion form="full" least={0.5} across={UPRIGHT_ACROSS} />
+            <NeckRegion />
+            <Transport loopButton={loopButton} more={more} />
+          </div>
+          <div ref={setMore} className="play-transport-more" role="group" aria-label="More of the transport" />
+          <FormGrid />
+          <LensRow />
+        </>
+      ) : stage ? (
         <StageTop />
       ) : (
         <>
@@ -128,8 +146,12 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           </div>
         </>
       )}
-      <NeckRegion />
-      <Transport loopButton={loopButton} />
+      {upright ? null : (
+        <>
+          <NeckRegion />
+          <Transport loopButton={loopButton} />
+        </>
+      )}
       {stage ? null : (
         <>
           <NeckOptions open={options} onClose={() => setOptions(false)} />

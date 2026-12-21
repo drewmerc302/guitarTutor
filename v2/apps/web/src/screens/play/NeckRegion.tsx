@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { NeckView, neckSize } from "../../neck";
 import { usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
-import { leastHeight, neckHeight } from "./neckHeight";
+import { leastHeight, neckHeight, uprightLeast, uprightLength } from "./neckHeight";
 
 /**
  * The neck. Lying down it asks for the height the shape of a fretboard gives
@@ -18,9 +18,13 @@ export function NeckRegion(): ReactNode {
   if (frame === null) return <div ref={ref} className="play-neck" />;
   const lying = frame.neck.orientation === "horizontal";
   // What it asks for does not depend on its own height, only on its width: the height is the same for the whole piece.
-  const asks: CSSProperties | undefined = lying ? { maxHeight: neckHeight(frame.neck, room.width, Number.MAX_SAFE_INTEGER, stage), minHeight: leastHeight(frame.neck.strings) } : undefined;
+  // Upright on Play (not in Stage, where the neck takes what the tab leaves): as long as 10 frets need for their markers.
+  const fixed = !lying && !stage;
+  const length = fixed ? uprightLength() : 0;
+  const asks: CSSProperties | undefined = lying ? { maxHeight: neckHeight(frame.neck, room.width, Number.MAX_SAFE_INTEGER, stage), minHeight: leastHeight(frame.neck.strings) } : fixed ? { height: length } : undefined;
   const drawn = neckSize(frame.neck, room.width);
-  const size = { width: drawn.width, height: neckHeight(frame.neck, room.width, room.height, stage) };
+  // Upright, the strings are spread across the width (no closer than a marker needs) and the frets are as long as a marker needs: the same length for the whole piece.
+  const size = fixed ? { width: Math.max(room.width, uprightLeast(frame.neck.strings)), height: length } : { width: drawn.width, height: neckHeight(frame.neck, room.width, room.height, stage) };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
   const wide = size.width > room.width;
   return (
