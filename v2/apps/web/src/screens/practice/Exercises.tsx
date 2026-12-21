@@ -73,7 +73,7 @@ export function Exercises(): ReactNode {
         <Choice legend="Rhythm" options={RHYTHMS} value={choice.rhythm} onChange={(rhythm) => practice.setExercise({ rhythm })} />
         <Choice legend="Direction" options={DIRECTIONS} value={choice.direction} onChange={(direction) => practice.setExercise({ direction })} />
       </div>
-      <Disclosure summary="Picking and hammer-ons">
+      <Disclosure summary="Picking and hammer-ons" defaultOpen>
         <div className="practice-exercise-picking">
           <Choice legend="Picking" options={PICKING} value={choice.picking} onChange={(picking) => practice.setExercise({ picking })} />
           <Checkbox label="Hammer-ons and pull-offs" checked={choice.legato} onChange={(legato) => practice.setExercise({ legato })} />
