@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { KeyMode } from "@gt/contracts";
 import { Button, Select, Stepper, TextField } from "../../design";
 import { useCommands, useLibrary, useShell } from "../../session";
@@ -9,8 +9,8 @@ import { pick, useFocusSoon } from "./focus";
 export interface ProgressionBuilderProps {
   /** Back to the list. */
   onBack(): void;
-  /** The progression was saved as the item `id`, under the name the player typed (empty when the name was made from the chords). Without it, a save goes back to the list. */
-  onSaved?(id: string | undefined, typed: string): void;
+  /** The progression was saved as the item `id`. Without it, a save goes back to the list. */
+  onSaved?(id: string | undefined): void;
 }
 
 /** What the next change of the chords is the result of, for the line that says so. */
@@ -40,6 +40,8 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
   const intent = useRef<Intent | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // The reasons a button does nothing, in words next to it, and tied to it.
+  const [laneWhy, needWhy, savingWhy, failWhy] = [useId(), useId(), useId(), useId()];
 
   const empty = p.chords.length === 0;
   const bars = p.chords.reduce((sum, c) => sum + c.bars, 0);
@@ -89,13 +91,14 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
     keep();
   };
   const save = (): void => {
+    if (empty || saving) return;
     setSaving(true);
     setFailure(null);
     void commands.saveProgression(name.trim() === "" ? undefined : name).then((r) => {
       setSaving(false);
       if (!r.ok) setFailure(r.message);
       else if (onSaved === undefined) onBack();
-      else onSaved(r.id, name);
+      else onSaved(r.id);
     });
   };
 
@@ -173,13 +176,15 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
               </Button>
             </div>
           ) : (
-            <Button data-clear="" onClick={askClear} disabled={empty}>
+            <Button data-clear="" aria-disabled={empty ? true : undefined} aria-describedby={empty ? laneWhy : undefined} onClick={() => !empty && askClear()}>
               Clear all chords
             </Button>
           )}
         </div>
         {empty ? (
-          <p className="lib-line">No chords yet. Choose a chord above, or start from a preset.</p>
+          <p id={laneWhy} className="lib-line">
+            No chords yet. Choose a chord above, or start from a preset.
+          </p>
         ) : (
           <ChordLane chords={p.chords} commands={commands} say={say} onEmptied={() => focusSoon((root) => pick(root, "[data-lane-heading]"))} />
         )}
@@ -191,15 +196,30 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
       <section className="lib-finish" aria-label="Play and save">
         <Stepper label="Tempo" value={p.tempo} min={20} max={400} step={5} format={tempoWords} onChange={commands.setProgressionTempo} />
         <Select label="Strumming pattern" value={p.patternId} options={p.patterns} onChange={(id) => commands.setProgressionPattern(id)} />
-        <TextField label="Name" value={name} onChange={setName} maxLength={NAME_CHARS} autoComplete="off" hint="Leave empty to name it from its chords." error={failure ?? undefined} />
+        <TextField label="Name" value={name} onChange={setName} maxLength={NAME_CHARS} autoComplete="off" hint="Leave empty to name it from its chords." />
         <div className="lib-buttons">
-          <Button kind="solid" large disabled={empty} onClick={() => commands.openInPlayer()}>
+          <Button kind="solid" large aria-disabled={empty ? true : undefined} aria-describedby={empty ? needWhy : undefined} onClick={() => !empty && commands.openInPlayer()}>
             Open in player
           </Button>
-          <Button disabled={empty || saving} onClick={save}>
+          <Button aria-disabled={empty || saving ? true : undefined} aria-describedby={saving ? savingWhy : empty ? needWhy : failure === null ? undefined : failWhy} onClick={save}>
             Save
           </Button>
         </div>
+        {empty ? (
+          <p id={needWhy} className="lib-line lib-reason">
+            Add a chord to play or save the progression.
+          </p>
+        ) : null}
+        {saving ? (
+          <p id={savingWhy} className="lib-line lib-reason">
+            Saving the progression. One moment.
+          </p>
+        ) : null}
+        {failure === null || saving ? null : (
+          <p id={failWhy} role="alert" className="lib-line lib-reason">
+            {failure}
+          </p>
+        )}
       </section>
     </div>
   );

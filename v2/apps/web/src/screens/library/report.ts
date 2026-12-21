@@ -201,7 +201,8 @@ export function importSaid(fileName: string | null, vm: ImportVM, place: string 
   const where = place === null ? "" : `${place}. `;
   if (vm.status === "failed") {
     const { what, next } = failureWords(vm.failure);
-    return `${where}${name} could not be added. ${what} ${next}`;
+    // The heading that has the focus says which file: this says what is wrong, once.
+    return `${where}Could not be added. ${what} ${next}`;
   }
   const report = vm.report;
   if (vm.status === "done" && report !== null) {
@@ -210,11 +211,6 @@ export function importSaid(fileName: string | null, vm: ImportVM, place: string 
   }
   const big = size === null ? "" : sizeWords(size);
   return `${where}Reading ${name}${big === "" ? "" : `, ${big}`}.`;
-}
-
-/** What was done with the file: "Added song.gp5 to the Library." */
-export function addedWords(fileName: string): string {
-  return `Added ${safeText(fileName, NAME_CHARS)} to the Library.`;
 }
 
 /** What was done with the file: "Cancelled song.gp5. Nothing was added." */

@@ -42,11 +42,13 @@ describe("Explore, in its first state", () => {
     expect(list.filter((o) => o.selected).map((o) => o.value)).toEqual(["minor-pentatonic"]);
   });
 
-  it("makes the neck at least 55% of the height of the window, and the one thing named as a neck", async () => {
+  it("keeps the neck low and long and not above 55% of the height of the window, and the one thing named as a neck", async () => {
     const { out, session } = await shown();
     const neck = neckOf(out);
     expect(neck.attrs["role"]).toBe("group");
-    expect(Number(neck.attrs["height"])).toBeGreaterThanOrEqual(0.55 * 820);
+    // 04 section 3: the shape comes before the share; here that leaves the least the markers need (46 pixels a string and 64 round them).
+    expect(Number(neck.attrs["height"])).toBeLessThanOrEqual(0.55 * 820);
+    expect(Number(neck.attrs["height"])).toBeGreaterThanOrEqual(46 * 6 + 64);
     expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
     // The title of the lens is the neck's name; the key and tuning are not set here.
     expect(neck.attrs["aria-label"]).toContain(session.explore.getState().title);

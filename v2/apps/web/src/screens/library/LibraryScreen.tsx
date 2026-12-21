@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { safeText } from "../../design/text";
 import { useLibrary, useShell } from "../../session";
 import { ImportPanel } from "./ImportPanel";
 import { LibraryList } from "./LibraryList";
 import { ProgressionBuilder } from "./ProgressionBuilder";
 import { usePageDrop } from "./drop";
 import { pick, useFocusSoon } from "./focus";
-import { enqueue, finishOne, NO_BATCH, placeWords, takeNext, type Batch } from "./queue";
-import { addedWords, cancelledWords, importSaid } from "./report";
+import { enqueue, finishOne, forgetOne, NO_BATCH, placeWords, takeNext, type Batch } from "./queue";
+import { cancelledWords, importSaid } from "./report";
 import "./library.css";
 
 type View = "list" | "builder";
@@ -35,8 +34,12 @@ export function LibraryScreen(): ReactNode {
   const [shownError, setShownError] = useState<string | null>(null);
   const [said, setSaid] = useState<Said>({ n: 0, text: "" });
   const say = useCallback((text: string): void => setSaid((s) => ({ n: s.n + 1, text })), []);
-  /** What became of the last file that is no longer in hand. */
-  const [after, setAfter] = useState("");
+  /** How many files have been taken in hand so far. */
+  const [served, setServed] = useState(0);
+  /** What became of the file that was in hand when `at` files had been taken: said only while no later file has been taken. */
+  const [after, setAfter] = useState<{ at: number; text: string } | null>(null);
+  /** The file in hand failed and is being replaced by files the player chose: it does not count in the run. */
+  const replacing = useRef(false);
 
   // The file being read, and whether the session has shown it yet: it is finished when it goes away again.
   const inHand = useRef<File | null>(null);
@@ -51,7 +54,10 @@ export function LibraryScreen(): ReactNode {
     if (files.length === 0) return;
     setView("list");
     // A report or a failure still on screen gives way to the files that come after it.
-    if (inHand.current !== null && state.importing.vm.status === "failed") commands.cancelImport();
+    if (inHand.current !== null && state.importing.vm.status === "failed") {
+      replacing.current = true;
+      commands.cancelImport();
+    }
     setBatch((b) => enqueue(b, files));
   };
   const over = usePageDrop(add);
@@ -65,6 +71,7 @@ export function LibraryScreen(): ReactNode {
       inHand.current = file;
       shown.current = false;
       setSize(file.size);
+      setServed((n) => n + 1);
       setBatch(next.batch);
       void commands.importFile(file).then(() => {
         // Refused before anything was shown: this one is over.
@@ -81,7 +88,9 @@ export function LibraryScreen(): ReactNode {
       inHand.current = null;
       shown.current = false;
       setSize(null);
-      setBatch((b) => finishOne(b));
+      const forget = replacing.current;
+      replacing.current = false;
+      setBatch((b) => (forget ? forgetOne(b) : finishOne(b)));
     }
   }, [batch, fileName, commands]);
 
@@ -95,19 +104,13 @@ export function LibraryScreen(): ReactNode {
     setView("list");
     focusSoon((box) => pick(box, "[data-builder-button]"));
   };
-  const saved = (id: string | undefined, typed: string): void => {
+  // That it was saved is the shell's notice to say.
+  const saved = (id: string | undefined): void => {
     setView("list");
-    const name = safeText(typed.trim(), 60);
-    if (name !== "") say(`Saved \u201c${name}\u201d.`);
-    focusSoon((box) => {
-      const open = id === undefined ? null : pick(box, `[data-row-id="${CSS.escape(id)}"] .lib-open`);
-      if (open === null) return null;
-      if (name === "") say(`Saved \u201c${open.closest("li")?.querySelector(".lib-title")?.textContent ?? ""}\u201d.`);
-      return open;
-    });
+    focusSoon((box) => (id === undefined ? pick(box, "[data-builder-button]") : pick(box, `[data-row-id="${CSS.escape(id)}"] .lib-open`)));
   };
 
-  const told = fileName === null ? after : importSaid(fileName, state.importing.vm, placeWords(batch), size);
+  const told = fileName !== null ? importSaid(fileName, state.importing.vm, placeWords(batch), size) : after !== null && after.at === served ? after.text : "";
   // An open name box that is awaiting its answer ("") or shows the same words takes them: they are not said twice.
   const alert = state.message !== null && state.message !== shownError && shownError !== "" ? state.message : null;
 
@@ -147,12 +150,14 @@ export function LibraryScreen(): ReactNode {
             waiting={batch.waiting.length}
             onCancelRest={cancelRest}
             onFiles={add}
-            onAdded={(name, id) => {
-              setAfter(addedWords(name));
+            onAdded={(id) => {
+              // The shell's notice says that it was added.
+              setAfter(null);
               focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(id)}"] .lib-open`)));
             }}
-            onClosed={(name) => {
-              setAfter(cancelledWords(name));
+            onClosed={(name, failed) => {
+              // A file that could not be read was not cancelled: closing it says nothing.
+              setAfter(failed ? null : { at: served, text: cancelledWords(name) });
               focusSoon((box) => pick(box, "[data-add-file]"));
             }}
           />
