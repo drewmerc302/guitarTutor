@@ -95,7 +95,9 @@ for (const piece of [
     expect(await page.locator(".play-form").count()).toBe(piece.chords ? 1 : 0);
     const l = await layout(page);
     expect(l.scroll, "the page is not taller than the window").toBeLessThanOrEqual(l.inner);
-    expect(l.neck.height / l.inner, "the neck is at least 45% of the window").toBeGreaterThanOrEqual(0.45);
+    // A ring on the first string needs the blank band over the frets to itself, so the neck no longer reaches under the row above it: with a form grid that is 20 px less than before (43%, was 45%).
+    const share = piece.chords ? 0.42 : 0.45;
+    expect(l.neck.height / l.inner, `the neck is at least ${String(Math.round(share * 100))}% of the window`).toBeGreaterThanOrEqual(share);
     expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
     expect(l.transport.bottom).toBeLessThanOrEqual(l.inner);
     // Nothing is under the transport: the bottom of the neck can be hit by the pointer.
