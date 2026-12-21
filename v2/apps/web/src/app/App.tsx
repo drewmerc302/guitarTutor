@@ -7,7 +7,7 @@ import { PlayScreen } from "../screens/play";
 import { PracticeScreen } from "../screens/practice";
 import { SessionProvider, type Screen } from "../session";
 import { connectPage } from "../session/browser";
-import { Shell } from "../shell";
+import { NotFound, Shell } from "../shell";
 import { navigate, screenHash, useRoute } from "./router";
 import { appSession } from "./session";
 
@@ -66,20 +66,6 @@ function Workbench({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function NotFoundView({ path }: { readonly path: string }) {
-  return (
-    <section>
-      <h2>Page not found</h2>
-      <p>
-        Not found: <code>{path}</code>
-      </p>
-      <p>
-        <a href="#/library">Go to the Library</a>
-      </p>
-    </section>
-  );
-}
-
 export function App() {
   const route = useRoute();
   switch (route.kind) {
@@ -98,10 +84,6 @@ export function App() {
         </Workbench>
       );
     case "not-found":
-      return (
-        <Workbench>
-          <NotFoundView path={route.path} />
-        </Workbench>
-      );
+      return <NotFound key={route.path} path={route.path} />;
   }
 }

@@ -464,6 +464,8 @@ test.describe("Stage", () => {
     await expect(page.locator(".op-toast")).toHaveCount(1);
     expect(await inMain(page)).toBe(true);
     expect((await page.getByRole("main").boundingBox())?.y).toBe(0);
+    // The outline that shows where the focus went is not part of the picture of Stage.
+    await page.getByRole("main").evaluate((el) => el.blur());
     await expect(page).toHaveScreenshot("stage-stand.png", SNAPSHOT);
     await page.getByRole("button", { name: "Leave Stage" }).click();
     await expect(nav(page)).toBeVisible();

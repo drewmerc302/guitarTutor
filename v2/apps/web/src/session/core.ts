@@ -10,13 +10,12 @@ import { emptyItemStats, localDay } from "@gt/practice";
 import type { SessionDeps } from "./deps";
 import { DEFAULT_KEY, DEFAULT_TEMPO, newProfile } from "./defaults";
 import { createEmitter } from "./store";
+import { toastMs } from "./toast";
 import { createFallbackStorage } from "./storage/fallback";
 import { createSaver } from "./storage/saver";
 import type { AppStorage } from "./storage/types";
 import type { Outcome, Screen } from "./types";
 
-/** How long a message stays, ms. */
-const TOAST_MS = 2500;
 /** Frets from the nut to the end of the neck, as the importer counts them. */
 const NECK_FRETS = 24;
 /** The pitches an open string can be tuned to. */
@@ -184,7 +183,7 @@ export function createCore(deps: SessionDeps): Core {
     showToast(text) {
       deps.clearTimeout(toastTimer);
       toast = { id: ++toasts, text };
-      toastTimer = deps.setTimeout(core.dismissToast, TOAST_MS);
+      toastTimer = deps.setTimeout(core.dismissToast, toastMs(text));
       changed.emit();
     },
     dismissToast() {

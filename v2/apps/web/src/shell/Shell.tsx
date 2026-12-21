@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "../design";
 import { Sheet, Toast } from "../parts";
-import { focusOf, usePlay, useShell, type Screen } from "../session";
+import { focusOf, toastMs, usePlay, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
 import { ContextBar, type Which } from "./ContextBar";
 import { KeyList } from "./KeyList";
@@ -43,7 +43,7 @@ function Places({ screen, onGo }: { screen: Screen; onGo(): void }): ReactNode {
  * The hands-free keys belong to the session, which the app frame attaches to the
  * page. What this adds: nothing reaches them behind an open sheet, and "?" shows the list.
  */
-function useKeyGuard(showKeys: () => void): void {
+function useKeyGuard(showKeys: () => void, letters: boolean): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (behindSheet(document)) {
@@ -52,14 +52,14 @@ function useKeyGuard(showKeys: () => void): void {
         return;
       }
       const { key, repeat, ctrlKey, altKey, metaKey } = event;
-      if (wantsKeyList({ key, repeat, modified: ctrlKey || altKey || metaKey, focus: focusOf(event.target) })) {
+      if (wantsKeyList({ key, repeat, modified: ctrlKey || altKey || metaKey, focus: focusOf(event.target), letters })) {
         event.preventDefault();
         showKeys();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [showKeys]);
+  }, [showKeys, letters]);
 }
 
 /** The navigation, the context bar and the settings round one screen, and the one place messages show. */
@@ -78,42 +78,73 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
     document.title = pageTitle(screen, song);
   }, [screen, song]);
 
-  // Moving on puts the focus on the new screen's heading; an address typed in or a back button does the same.
+  // Moving on puts the focus on the new screen's heading, or on the screen itself when it has none; an address typed in or a back button does the same.
   const main = useRef<HTMLElement>(null);
   const moved = useRef(false);
+  const lastScreen = useRef<Screen | null>(null);
   const [heading, setHeading] = useState(false);
   useEffect(() => {
     const note = (): void => void (moved.current = true);
     window.addEventListener("hashchange", note);
     return () => window.removeEventListener("hashchange", note);
   }, []);
-  useLayoutEffect(() => {
+  /** Finds out whether the screen brings an h1, and puts the focus where the screen begins. */
+  const settle = useCallback((focus: boolean): void => {
     const el = main.current;
     if (el === null) return;
     const theirs = el.querySelector<HTMLElement>("h1:not([data-shell-heading])");
     setHeading(theirs === null);
-    if (!moved.current) return;
-    moved.current = false;
-    const target = theirs ?? el.querySelector<HTMLElement>("h1") ?? el;
+    if (!focus) return;
+    const target = theirs ?? el;
     if (target !== el) target.tabIndex = -1;
     target.focus({ preventScroll: true });
-  }, [screen, bare]);
-
-  useKeyGuard(showKeys);
-
-  // Stage hides the chrome. A focus that was in it would fall to the page: it is kept in the screen, and given back when the chrome returns.
-  const wasBare = useRef(false);
+  }, []);
   useLayoutEffect(() => {
-    if (bare === wasBare.current) return;
-    wasBare.current = bare;
+    // A change of address that leaves the screen as it is has done its work: it must not take the focus later.
+    const changed = lastScreen.current !== screen;
+    lastScreen.current = screen;
+    const go = changed && moved.current;
+    moved.current = false;
+    settle(go);
+  }, [screen, bare, settle]);
+
+  const letters = state.settings.shortcutKeys === "all";
+  useKeyGuard(showKeys, letters);
+
+  // The sound line goes when the sound comes: a focus that was on its button goes to Play's button, or to the screen.
+  const locked = state.sound === "locked";
+  const [wasLocked, setWasLocked] = useState(locked);
+  const [lostFocus, setLostFocus] = useState(false);
+  if (wasLocked !== locked) {
+    setWasLocked(locked);
+    setLostFocus(wasLocked && document.activeElement?.closest(".shell-sound") != null);
+  }
+  useLayoutEffect(() => {
+    if (!lostFocus) return;
+    setLostFocus(false);
+    const el = main.current;
+    const play = [...(el?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Play" || b.textContent.trim() === "Pause");
+    (play ?? el)?.focus({ preventScroll: true });
+  }, [lostFocus]);
+
+  // Stage hides the chrome. A focus that was in it would fall to the page, so it is kept in the screen; and the button that left
+  // Stage is gone with the Stage screen, so the heading is where to stand then. A page with nothing focused is left as it is.
+  const [wasBare, setWasBare] = useState(bare);
+  const [carry, setCarry] = useState(false);
+  if (wasBare !== bare) {
+    setWasBare(bare);
+    setCarry(!bare || document.activeElement?.closest(".shell-top, .shell-bottom, .shell-notes") != null);
+  }
+  useLayoutEffect(() => {
+    if (!carry) return;
+    setCarry(false);
     const el = main.current;
     const active = document.activeElement;
-    if (el === null || (active !== null && active !== document.body && el.contains(active))) return;
-    // Leaving Stage: the button that was pressed is gone as well, so the heading is the place to stand.
+    if (el === null || (active !== null && active !== document.body)) return;
     const target = bare ? el : el.querySelector<HTMLElement>("h1:not([data-shell-heading])") ?? el;
     if (target !== el) target.tabIndex = -1;
     target.focus({ preventScroll: true });
-  }, [bare]);
+  }, [carry, bare]);
 
   const skip = (event: MouseEvent): void => {
     event.preventDefault();
@@ -142,25 +173,26 @@ export function Shell({ children }: { readonly children: ReactNode }): ReactNode
         {settings}
       </header>
       )}
-      {state.storageNotice === null ? null : <p className="shell-notice">{state.storageNotice}</p>}
-      {state.sound === "locked" ? (
-        <p className="shell-notice shell-sound">
-          Sound is off until you tap.
-          <Button onClick={commands.unlockSound}>Turn sound on</Button>
-        </p>
-      ) : null}
+      <div className={locked ? "shell-notes shell-sound" : "shell-notes"} data-on={locked || state.storageNotice !== null ? "" : undefined}>
+        {/* Always on the page, so that what is put into it is read out; the button is a control and stays outside. */}
+        <div role="status" className="shell-says">
+          {state.storageNotice === null ? null : <p className="shell-notice">{state.storageNotice}</p>}
+          {locked ? <p>Sound is off until you tap.</p> : null}
+        </div>
+        {locked ? <Button onClick={commands.unlockSound}>Turn sound on</Button> : null}
+      </div>
       <main ref={main} tabIndex={-1} className="shell-main">
         {heading ? (
           <h1 data-shell-heading="" className="shell-hidden">
             {placeName(screen)}
           </h1>
         ) : null}
-        <ScreenBoundary key={screen} screen={screen}>
+        <ScreenBoundary key={screen} screen={screen} onRecovered={() => settle(true)}>
           {children}
         </ScreenBoundary>
       </main>
       {hand && !bare ? <div className="shell-bottom">{places}</div> : null}
-      <Toast message={state.toast} />
+      <Toast message={state.toast} ms={state.toast === null ? undefined : toastMs(state.toast.text)} />
       <Sheet open={picking !== null} onClose={close} title={picking === null ? "" : TITLES[picking]} from={sheetFrom}>
         {picking === "key" || picking === "context" ? <KeyPicker /> : null}
         {picking === "tuning" || picking === "context" ? <TuningPicker /> : null}
