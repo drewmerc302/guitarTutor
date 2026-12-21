@@ -332,6 +332,8 @@ export function Harness() {
   const onPlayerKey = (e: KeyboardEvent<HTMLDivElement>): void => {
     const runtime = bound?.runtime;
     if (runtime === undefined || runtime.getSnapshot().settings.mode !== "step") return;
+    // Inside a scrolling panel the arrow keys scroll it.
+    if (e.target instanceof Element && e.target.closest("[data-scroller]") !== null) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
       stepAndAnnounce(runtime, "forward", announce);

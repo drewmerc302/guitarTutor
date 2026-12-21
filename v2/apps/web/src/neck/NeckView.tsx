@@ -6,6 +6,7 @@ import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkA
 import { linkCue, pulseScale } from "./cues";
 import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
 import { markerLook, type MarkerLook, type NeckMode } from "./look";
+import { bendName, neckName } from "./names";
 
 /**
  * The neck of direction B, Overprint. Draws the view-models it is given and
@@ -17,7 +18,7 @@ export interface NeckViewProps {
   strings: readonly StringVM[];
   /** Pixel size of the drawing, normally `neckSize(neck, available)`. */
   size: Size;
-  /** Accessible name of the drawing; the markers inside carry their own. */
+  /** What the drawing shows, normally the lens title. Its accessible name is this and the frets in view; the markers inside carry their own. */
   title: string;
   mode: NeckMode;
   /**
@@ -46,6 +47,8 @@ const CENTRED = "0.4em";
 
 interface TypeProps {
   part?: string;
+  /** Accessible name, where the letters alone would not make sense; `null` hides them. */
+  spoken?: string | null;
   px: number;
   fill: Hex;
   weight?: number;
@@ -57,10 +60,11 @@ interface TypeProps {
 }
 
 /** Text in the display face, centred on a point. */
-function WoodType({ part, px, fill, weight = 800, x, y, clear, children }: TypeProps): ReactNode {
+function WoodType({ part, spoken, px, fill, weight = 800, x, y, clear, children }: TypeProps): ReactNode {
   return (
     <text
       data-part={part}
+      {...(spoken === undefined ? {} : spoken === null ? { "aria-hidden": true } : { role: "img", "aria-label": spoken })}
       x={x}
       y={y}
       dy={CENTRED}
@@ -225,20 +229,19 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
   );
 });
 
-/** What is left of a note: an arc that empties clockwise from the top over a hairline track. */
-function Duration({ at, r, left }: { at: Point; r: number; left: number }): ReactNode {
+/** What is left of a note: an arc that empties clockwise from the top over a hairline track. Without `left` it is a full ring that stays. */
+function Duration({ at, r, left }: { at: Point; r: number; left: number | undefined }): ReactNode {
   return (
     <g transform={`translate(${at.x} ${at.y})`}>
       <circle r={fmt(r)} fill="none" stroke={color.faded} strokeWidth={1} />
-      {left <= 0 ? null : (
+      {left !== undefined && left <= 0 ? null : (
         <circle
           data-part="duration"
           r={fmt(r)}
           fill="none"
           stroke={color.ink}
           strokeWidth={4}
-          pathLength={1}
-          strokeDasharray={`${fmt(left)} 2`}
+          {...(left === undefined ? {} : { pathLength: 1, strokeDasharray: `${fmt(left)} 2` })}
           transform="rotate(-90)"
         />
       )}
@@ -347,7 +350,7 @@ const FretNumbers = memo(function FretNumbers({ neck, box }: Omit<BoardProps, "s
         const heavy = marked.has(n.fret);
         const at = neck.orientation === "horizontal" ? { x: p.x, y: fmt(p.y + 26) } : { x: fmt(p.x + 24), y: p.y };
         return (
-          <WoodType key={n.fret} part="fret-number" px={24} fill={heavy ? color.ink : color.faded} weight={heavy ? 900 : 700} {...at}>
+          <WoodType key={n.fret} part="fret-number" spoken={null} px={24} fill={heavy ? color.ink : color.faded} weight={heavy ? 900 : 700} {...at}>
             {n.label}
           </WoodType>
         );
@@ -462,7 +465,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
     <svg
       xmlns="http://www.w3.org/2000/svg"
       role="group"
-      aria-label={title}
+      aria-label={neckName(title, neck)}
       data-neck="overprint"
       data-mode={mode}
       width={width}
@@ -494,13 +497,13 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
         const text = gauge.label.toUpperCase();
         const amount = amountPlace(neck, box, px(g.at), px(origin.at), text);
         return (
-          <WoodType key={g.key} part="bend-amount" px={amount.px} fill={color.ink} weight={900} clear={5} x={amount.at.x} y={amount.at.y}>
+          <WoodType key={g.key} part="bend-amount" spoken={bendName(gauge.label)} px={amount.px} fill={color.ink} weight={900} clear={amount.clear} x={amount.at.x} y={amount.at.y}>
             {text}
           </WoodType>
         );
       })}
       {ordered.filter((m) => BEND.has(m.kind)).map(glyph)}
-      {active.map((m) => (m.progress === undefined ? null : <Duration key={m.key} at={place(m)} r={durationRadius(radii.active)} left={1 - m.progress} />))}
+      {active.map((m) => (m.progress === undefined ? null : <Duration key={m.key} at={place(m)} r={durationRadius(radii.active)} left={still ? undefined : 1 - m.progress} />))}
       {origins.map((o) => {
         const bent = active.find((m) => m.eventId === o.eventId);
         if (bent === undefined) return null;
