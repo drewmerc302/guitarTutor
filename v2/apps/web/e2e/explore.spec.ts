@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { MountOptions } from "../test/explore/support/mount";
+import type { NeckVM } from "@gt/contracts";
+import { neckBox } from "../src/neck/layout";
 import { openApp, withSession } from "./support/app";
 
 /**
@@ -64,11 +66,34 @@ async function tabToNeck(page: Page): Promise<void> {
   throw new Error("the neck never took the focus");
 }
 
+/** The board of the neck as drawn: how many times longer than high, how far apart its strings are, and the frets in view. */
+async function shapeOfNeck(page: Page): Promise<{ ratio: number; spacing: number; frets: number; lo: number; hi: number }> {
+  const neck = await withSession(page, (s) => s.explore.getState().neck);
+  const box = await page.locator(NECK).boundingBox();
+  if (box === null) throw new Error("no neck");
+  const board = neckBox(neck as NeckVM, { width: box.width, height: box.height });
+  const horizontal = neck.orientation === "horizontal";
+  return {
+    ratio: horizontal ? board.w / board.h : board.h / board.w,
+    spacing: (horizontal ? board.h : board.w) / neck.strings,
+    frets: neck.frets.hiFret - neck.frets.loFret,
+    lo: neck.frets.loFret,
+    hi: neck.frets.hiFret,
+  };
+}
+
+/** At least 4 to 1, unless that would bring the strings closer than a marker needs (46 pixels): then the marker wins. */
+async function expectFretboardShape(page: Page): Promise<void> {
+  const shape = await shapeOfNeck(page);
+  expect(shape.ratio >= 4 - 0.02 || shape.spacing <= 46.5, JSON.stringify(shape)).toBe(true);
+  expect(shape.spacing).toBeGreaterThanOrEqual(46 - 0.5);
+}
+
 test.describe("at stand size", () => {
-  test("has every region of the screen, and the neck takes at least 55% of the window", async ({ page }) => {
+  test("has every region of the screen, and the neck keeps the shape of a fretboard", async ({ page }) => {
     await open(page);
-    const neck = await page.locator(NECK).boundingBox();
-    expect(neck?.height).toBeGreaterThanOrEqual(0.55 * 820);
+    // 04 section 1: the share of the window gives way to the shape; the neck is no longer 55% of 820 here.
+    await expectFretboardShape(page);
     await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeAttached();
     for (const lens of ["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]) await expect(page.getByRole("radio", { name: lens, exact: true })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Scale" })).toHaveValue("minor-pentatonic");
@@ -679,6 +704,92 @@ test.describe("states", () => {
     await expect(page.getByRole("heading", { name: "No chord matches" })).toBeVisible();
     await expect(page.locator(".explore-designer-says").getByText("Move a note or add one")).toBeVisible();
     await expect(page.locator('[data-part="picked"]')).toHaveCount(3);
+  });
+});
+
+const WINDOWS = [
+  { width: 1180, height: 820 },
+  { width: 1440, height: 900 },
+  { width: 1889, height: 1449 },
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
+] as const;
+
+test.describe("the neck keeps the shape of a fretboard on every window", () => {
+  const lenses: [string, (page: Page) => Promise<unknown>][] = [
+    ["a box", async () => undefined],
+    ["a position of three notes a string", (page) => withSession(page, (s) => s.explore.commands.setLens({ type: "scale", scale: "dorian" })).then(() => withSession(page, (s) => s.explore.commands.setPositionSystem("3nps")))],
+    ["a chord", (page) => withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "m7" }))],
+    ["an arpeggio", (page) => withSession(page, (s) => s.explore.commands.setLens({ type: "arpeggio", quality: "m7" }))],
+    ["triads", (page) => withSession(page, (s) => s.explore.commands.setLens({ type: "triads", quality: "maj" }))],
+    ["an overlay", (page) => withSession(page, (s) => s.explore.commands.setOverlay({ type: "chord", root: { letter: "A", accidental: 0 }, quality: "m7" }))],
+  ];
+
+  for (const size of WINDOWS) {
+    for (const [name, show] of lenses) {
+      test(`${name} at ${size.width} by ${size.height}: long and low, every note drawn inside it`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await open(page);
+        await show(page);
+        await page.waitForTimeout(150);
+        await expectFretboardShape(page);
+        const shape = await shapeOfNeck(page);
+        // Where the neck is wide it shows more frets, not wider ones.
+        if (size.width >= 1889) expect(shape.frets, JSON.stringify(shape)).toBeGreaterThanOrEqual(12);
+        const stray = await page.evaluate((neckSelector) => {
+          const svg = document.querySelector(neckSelector) as SVGElement;
+          const room = svg.getBoundingClientRect();
+          return [...svg.querySelectorAll("[data-marker]")].filter((m) => {
+            const b = m.getBoundingClientRect();
+            return b.left < room.left - 1 || b.right > room.right + 1 || b.top < room.top - 1 || b.bottom > room.bottom + 1;
+          }).length;
+        }, NECK);
+        expect(stray).toBe(0);
+        expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      });
+    }
+  }
+
+  test("at 1180 by 820 the frets in view are the few round the position, as before", async ({ page }) => {
+    await open(page);
+    expect((await shapeOfNeck(page)).frets).toBeLessThanOrEqual(6);
+  });
+
+  test("at 1889 by 1449 the position sits near the middle of 12 frets or more, with the outline, and the picture is taken", async ({ page }) => {
+    await page.setViewportSize({ width: 1889, height: 1449 });
+    await open(page);
+    await page.waitForTimeout(150);
+    const shape = await shapeOfNeck(page);
+    expect(shape.frets).toBeGreaterThanOrEqual(12);
+    expect(shape.ratio).toBeGreaterThanOrEqual(4 - 0.02);
+    await expect(page.locator(`${NECK} [data-layer="outline"]`)).toHaveCount(1);
+    await expect(screen(page)).toHaveScreenshot("explore-wide.png", SNAPSHOT);
+  });
+
+  test("the grid, Lower and Higher and what is said agree with the frets drawn, and a view moved by hand outlasts a resize", async ({ page }) => {
+    await page.setViewportSize({ width: 1889, height: 1449 });
+    await open(page);
+    await page.waitForTimeout(150);
+    const state = (): Promise<{ lo: number; hi: number }> => withSession(page, (s) => ({ lo: s.explore.getState().neck.frets.loFret, hi: s.explore.getState().neck.frets.hiFret }));
+    const cellsOn = async (string: number): Promise<number[]> =>
+      (await page.locator(`[role="gridcell"][data-cell^="${string}:"]`).evaluateAll((cs) => cs.map((c) => Number(c.getAttribute("data-cell")?.split(":")[1])))).sort((a, b) => a - b);
+    let view = await state();
+    const frets = await cellsOn(1);
+    expect(frets[frets.length - 1]).toBe(view.hi);
+    expect(frets[0] === view.lo || frets[0] === view.lo + 1 || frets[0] === 0).toBe(true);
+    await page.getByRole("button", { name: "Higher frets" }).click();
+    view = await state();
+    await expect(page.locator(".explore-status")).toHaveText(new RegExp(`^Frets ${view.lo} to ${view.hi}`));
+    expect((await cellsOn(1)).at(-1)).toBe(view.hi);
+    // Moved by hand, then the window shrinks and grows again: the place is kept.
+    await page.getByRole("button", { name: "Higher frets" }).click();
+    const moved = await state();
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.waitForTimeout(250);
+    expect((await state()).lo).toBe(moved.lo);
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await page.waitForTimeout(250);
+    expect((await state()).lo).toBe(Math.min(moved.lo, 24 - ((await state()).hi - (await state()).lo)));
   });
 });
 

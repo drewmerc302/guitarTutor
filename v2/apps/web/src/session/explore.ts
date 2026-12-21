@@ -567,6 +567,9 @@ export function createExplorer(core: Core): Explorer {
       viewLo = null;
       done();
     },
+    setRoom() {
+      // Not yet: the neck is framed round the position as before.
+    },
     dragViewport(loFret) {
       if (!Number.isFinite(loFret)) return;
       viewLo = Math.round(loFret);

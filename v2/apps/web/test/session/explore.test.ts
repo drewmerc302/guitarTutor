@@ -236,6 +236,111 @@ describe("explore: sound", () => {
   });
 });
 
+describe("explore: frets in view on a wide neck", () => {
+  const frets = (session: Awaited<ReturnType<typeof sessionRig>>["session"]): { lo: number; hi: number; width: number } => {
+    const f = session.explore.getState().neck.frets;
+    return { lo: f.loFret, hi: f.hiFret, width: f.hiFret - f.loFret };
+  };
+
+  it("frames a position with a fret on each side while there is no room for more, as it always did", async () => {
+    const { session } = await sessionRig();
+    const first = frets(session);
+    expect(first.width).toBeLessThan(8);
+    for (const room of [0, 3, 6]) {
+      session.explore.commands.setRoom(room);
+      expect(frets(session), `room ${room}`).toEqual(first);
+    }
+  });
+
+  it("shows as many frets as there is room for, with the position near the middle", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    commands.stepPosition(1);
+    commands.stepPosition(1);
+    const place = session.explore.getState().position.current;
+    if (place === null) throw new Error("no position");
+    commands.setRoom(12);
+    const f = frets(session);
+    expect(f.width).toBe(12);
+    expect(f.lo).toBeGreaterThan(0);
+    expect(f.hi).toBeLessThanOrEqual(24);
+    // The whole position is in view, and it is not at an edge.
+    const used = session.explore.getState().markers.filter((m) => m.tier === "current").map((m) => m.fret);
+    expect(Math.min(...used)).toBeGreaterThan(f.lo);
+    expect(Math.max(...used)).toBeLessThan(f.hi);
+    const mid = (Math.min(...used) + Math.max(...used)) / 2;
+    expect(Math.abs(mid - (f.lo + f.hi) / 2)).toBeLessThanOrEqual(1.5);
+  });
+
+  it("keeps the nut in view when the position is near it", async () => {
+    const { session } = await sessionRig();
+    session.explore.commands.setRoom(12);
+    expect(frets(session)).toEqual({ lo: 0, hi: 12, width: 12 });
+  });
+
+  it("shows the whole neck when it fits, and no more than there is", async () => {
+    const { session } = await sessionRig();
+    session.explore.commands.setRoom(24);
+    expect(frets(session)).toEqual({ lo: 0, hi: 24, width: 24 });
+    session.explore.commands.setRoom(60);
+    expect(frets(session)).toEqual({ lo: 0, hi: 24, width: 24 });
+  });
+
+  it("does the same for a chord, an arpeggio and triads", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    commands.setRoom(16);
+    for (const lens of [{ type: "chord", quality: "m7" }, { type: "arpeggio", quality: "m7" }, { type: "triads", quality: "maj" }] as const) {
+      must(commands.setLens(lens));
+      const f = frets(session);
+      expect(f.width, lens.type).toBeGreaterThanOrEqual(16);
+      expect(f.hi, lens.type).toBeLessThanOrEqual(24);
+      const used = session.explore.getState().markers.filter((m) => m.tier === "current").map((m) => m.fret);
+      expect(Math.min(...used), lens.type).toBeGreaterThanOrEqual(f.lo);
+      expect(Math.max(...used), lens.type).toBeLessThanOrEqual(f.hi);
+    }
+  });
+
+  it("does not lose a view the player moved by hand when the window changes size", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    commands.setRoom(8);
+    commands.dragViewport(9);
+    expect(frets(session)).toMatchObject({ lo: 9, width: 8 });
+    commands.setRoom(12);
+    expect(frets(session)).toMatchObject({ lo: 9, width: 12 });
+    commands.setRoom(6);
+    expect(frets(session)).toMatchObject({ lo: 9 });
+    // A new position is framed afresh.
+    commands.stepPosition(1);
+    expect(frets(session).lo).not.toBe(9);
+  });
+
+  it("moves by hand within the wider view, and never past the neck", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    commands.setRoom(14);
+    commands.dragViewport(400);
+    expect(frets(session)).toEqual({ lo: 10, hi: 24, width: 14 });
+    commands.dragViewport(-5);
+    expect(frets(session)).toMatchObject({ lo: 0, width: 14 });
+  });
+
+  it("tells the screen when the room changes, and only then", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    const before = session.explore.getState();
+    commands.setRoom(0);
+    expect(session.explore.getState()).toBe(before);
+    commands.setRoom(12);
+    expect(session.explore.getState()).not.toBe(before);
+    const now = session.explore.getState();
+    commands.setRoom(12);
+    expect(session.explore.getState()).toBe(now);
+    expect(() => commands.setRoom(Number.NaN)).not.toThrow();
+  });
+});
+
 describe("explore: chord designer", () => {
   it("names what the tapped notes make", async () => {
     const { session } = await sessionRig();
