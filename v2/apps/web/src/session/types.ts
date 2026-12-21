@@ -421,6 +421,8 @@ export interface PracticeState {
   message: string | null;
   /** The input that `message` is about (`minutes`, `focus` or `chord`), `null` when it is about no one input. */
   messageField: string | null;
+  /** Explore sent an exercise: the screen puts the focus on Start, then says so with `startFocused`. */
+  startFocus: boolean;
   /** The one practice tempo, shared by metronome, exercises and strumming, bpm. */
   tempo: number;
   metronome: {
@@ -520,6 +522,8 @@ export interface PracticeCommands {
   start(): void;
   /** Stops the metronome. */
   stop(): void;
+  /** The screen has put the focus on Start, as `startFocus` asked. */
+  startFocused(): void;
   /** Changes the exercise; what is left out stays. */
   setExercise(choice: Partial<ExerciseChoice>): void;
   /** Saves the exercise in the Library. */

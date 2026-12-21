@@ -474,10 +474,20 @@ describe("the whole screen", () => {
     expect(part(quiet, "next-note")).toHaveLength(0);
   });
 
-  it("has the four tools as tabs, with the metronome first, and the tempo always on screen", async () => {
+  it("has the four tools as tabs, exercises first, strumming next, the metronome after them and the log last, and opens on exercises", async () => {
     const out = draw((await sessionRig()).session, PracticeScreen);
-    expect(all(out, (t) => t.attrs.role === "tab").map(words)).toEqual(["Metronome", "Exercises", "Strumming", "Log"]);
+    const tabs = all(out, (t) => t.attrs.role === "tab");
+    expect(tabs.map(words)).toEqual(["Exercises", "Strumming", "Metronome", "Log"]);
+    expect(tabs.map((t) => t.attrs["aria-selected"])).toEqual(["true", "false", "false", "false"]);
     expect(part(out, "tempo")).toHaveLength(1);
+    expect(part(out, "accent-grid")).toHaveLength(0);
+    expect(part(out, "exercise-name")).toHaveLength(1);
+  });
+
+  it("opens on another tool when it is asked to, and keeps the order", async () => {
+    const session = (await sessionRig()).session;
+    const out = parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(PracticeScreen, { opens: "metronome" }))));
+    expect(all(out, (t) => t.attrs.role === "tab").map((t) => t.attrs["aria-selected"])).toEqual(["false", "false", "true", "false"]);
     expect(part(out, "accent-grid")).toHaveLength(1);
   });
 

@@ -746,6 +746,54 @@ test.describe("tidy", () => {
   });
 });
 
+test.describe("opening Practice", () => {
+  test("the tools run Exercises, Strumming, Metronome, Log, and Practice opens on Exercises", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await expect(page.getByRole("tab")).toHaveText(["Exercises", "Strumming", "Metronome", "Log"]);
+    await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('[data-part="exercise-name"]')).toBeVisible();
+    // Going to another tool and away again does not keep the tool: Practice opens on Exercises once more.
+    await tab(page, "Log").click();
+    await page.goto("/#/library");
+    await page.goto("/#/practice");
+    await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("Practise this in Explore opens Exercises with the exercise ready and the focus on Start", async ({ page }) => {
+    await openApp(page, { hash: "#/explore" });
+    await page.getByRole("button", { name: "Practise this" }).click();
+    await expect(page).toHaveURL(/#\/practice/);
+    await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('[data-part="exercise-name"]')).toContainText("A minor pentatonic");
+    await expect(page.getByRole("button", { name: /^Start/ })).toBeFocused();
+    expect(await withSession(page, (s) => s.practice.getState().startFocus)).toBe(false);
+  });
+
+  for (const type of ["chord", "arpeggio", "triads"] as const) {
+    test(`a ${type} lens sent from Explore is an exercise that can be started`, async ({ page }) => {
+      await openApp(page, { hash: "#/explore" });
+      await withSession(page, (s, t) => s.explore.commands.setLens({ type: t, quality: "maj" }), type);
+      await page.getByRole("button", { name: "Practise this" }).click();
+      await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
+      await expect(page.locator('[data-part="exercise-name"]')).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Start/ })).toBeEnabled();
+      await expect(page.getByRole("button", { name: /^Start/ })).toBeFocused();
+    });
+  }
+
+  test("a chord that has no exercise says so, and what to choose, with the way to Explore, and Start is held back but keeps the focus", async ({ page }) => {
+    await openApp(page, { hash: "#/explore" });
+    await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "sus2" }));
+    await page.getByRole("button", { name: "Practise this" }).click();
+    const problem = page.locator('[data-part="exercise-error"]');
+    await expect(problem).toContainText("Asus2");
+    await expect(problem).toContainText("a scale");
+    await expect(problem.getByRole("link", { name: "Choose another lens in Explore" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Start/ })).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Start/ })).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
 test.describe("choices", () => {
   type Spot = { x: number; y: number; right: number; bottom: number };
   const spots = async (page: Page, group: string): Promise<Spot[]> => {
@@ -847,7 +895,7 @@ test.describe("the real metronome", () => {
 
   test("holds 60 frames a second, and the page is not drawn again every frame", async ({ page }) => {
     await page.goto("/#/harness");
-    await call(page, "mountLive");
+    await call(page, "mountLive", "metronome");
     await withSession(page, (s) => {
       s.practice.commands.setTempo(240);
       s.practice.commands.setSubdivision(4);
@@ -868,7 +916,7 @@ test.describe("the real metronome", () => {
 
   test("a stopped metronome draws nothing at all", async ({ page }) => {
     await page.goto("/#/harness");
-    await call(page, "mountLive");
+    await call(page, "mountLive", "metronome");
     await page.waitForTimeout(300);
     const pass = (await call(page, "watch", 1500)) as Pass;
     expect(pass.commits).toBe(0);

@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { appSession } from "../../../src/app/session";
 import { PracticeScreen } from "../../../src/screens/practice";
+import type { Tool } from "../../../src/screens/practice/PracticeScreen";
 import { SessionProvider, type PracticeBeat, type PracticeState, type ScreenSession } from "../../../src/session";
 import { fakeSession, type FakeCall } from "../../session/fake";
 import { TODAY, span } from "./days";
@@ -170,6 +171,9 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
   }
 }
 
+/** The scenarios of the metronome open on it; the rest open as Practice does. */
+const ON_THE_METRONOME: readonly Scenario[] = ["first-visit", "playing", "trainer"];
+
 /** Shows Practice on a fake session in `name`'s state. */
 export async function mountScenario(name: Scenario): Promise<void> {
   const live = appSession();
@@ -187,7 +191,7 @@ export async function mountScenario(name: Scenario): Promise<void> {
   fake = { ...base, session };
   show(
     <SessionProvider session={session}>
-      <PracticeScreen />
+      <PracticeScreen opens={ON_THE_METRONOME.includes(name) ? "metronome" : "exercises"} />
     </SessionProvider>,
   );
 }
@@ -209,7 +213,7 @@ export function patch(change: Partial<PracticeState>): void {
 const commits = { count: 0, ms: 0 };
 
 /** Shows Practice on the page's own session, counting every commit of React below it. */
-export function mountLive(): void {
+export function mountLive(opens: Tool = "exercises"): void {
   commits.count = 0;
   commits.ms = 0;
   show(
@@ -221,7 +225,7 @@ export function mountLive(): void {
           commits.ms += actual;
         }}
       >
-        <PracticeScreen />
+        <PracticeScreen opens={opens} />
       </Profiler>
     </SessionProvider>,
   );

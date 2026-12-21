@@ -126,6 +126,45 @@ describe("practice: exercises", () => {
     expect(events().length).toBeGreaterThan(4);
   });
 
+  it("asks for the focus to be on Start when Explore sent the exercise, and only then, and once", async () => {
+    const { session } = await sessionRig();
+    const { practice } = session;
+    expect(practice.getState().startFocus).toBe(false);
+    must(session.explore.commands.sendToPractice());
+    expect(practice.getState().startFocus).toBe(true);
+    practice.commands.startFocused();
+    expect(practice.getState().startFocus).toBe(false);
+    // A refused one asks for nothing: there is no exercise to start.
+    must(session.explore.commands.setIntervalFilter("1"));
+    expect(session.explore.commands.sendToPractice()).toMatchObject({ ok: false });
+    expect(practice.getState().startFocus).toBe(false);
+  });
+
+  it("makes a playable exercise of a chord, an arpeggio or a triads lens that has one", async () => {
+    for (const type of ["chord", "arpeggio", "triads"] as const) {
+      for (const quality of ["maj", "m", "dim", "aug"] as const) {
+        const { session } = await sessionRig();
+        must(session.explore.commands.setLens({ type, quality }));
+        must(session.explore.commands.sendToPractice());
+        const e = session.practice.getState().exercise;
+        expect(e.error, `${type} ${quality}`).toBeNull();
+        expect(e.summary?.noteCount, `${type} ${quality}`).toBeGreaterThan(2);
+      }
+    }
+  });
+
+  it("says which chord has no exercise and what to choose instead, never an empty Exercises tool", async () => {
+    for (const quality of ["sus2", "sus4", "5", "6", "9", "mMaj7"] as const) {
+      const { session } = await sessionRig();
+      must(session.explore.commands.setLens({ type: "chord", quality }));
+      must(session.explore.commands.sendToPractice());
+      const e = session.practice.getState().exercise;
+      expect(e.summary, quality).toBeNull();
+      expect(e.error, quality).toMatch(new RegExp(`A${quality}`));
+      expect(e.error, quality).toMatch(/major, minor, diminished, augmented or seventh chord, or a scale/);
+    }
+  });
+
   it("follows Explore, and says when a pattern does not fit", async () => {
     const { session } = await sessionRig();
     must(session.explore.commands.setLens({ type: "scale", scale: "dorian" }));

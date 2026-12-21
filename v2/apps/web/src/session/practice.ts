@@ -361,6 +361,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return {
       message: message ?? core.borrowedNote(),
       messageField,
+      startFocus: false,
       tempo: core.tempo(),
       metronome: memo("metronome state", [cfg, metronomeInput, metronome.running], () => ({
         running: metronome.running,
@@ -455,6 +456,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       refreshBeat();
     },
     stop: stopMetronome,
+    startFocused() {},
     setExercise(patch) {
       exercise = { ...exercise, ...patch };
       done();

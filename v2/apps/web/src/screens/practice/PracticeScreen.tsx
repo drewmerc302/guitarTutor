@@ -9,7 +9,7 @@ import { Strumming } from "./Strumming";
 import { TempoPanel } from "./TempoPanel";
 import "./practice.css";
 
-type Tool = "metronome" | "exercises" | "strumming" | "log";
+export type Tool = "metronome" | "exercises" | "strumming" | "log";
 
 const TOOLS: readonly { id: Tool; label: string }[] = [
   { id: "metronome", label: "Metronome" },
@@ -23,11 +23,11 @@ const TOOLS: readonly { id: Tool; label: string }[] = [
  * whichever is open. Nothing here reads what moves with the clicks except the
  * few small parts that draw it.
  */
-export function PracticeScreen(): ReactNode {
+export function PracticeScreen({ opens = "metronome" }: { readonly opens?: Tool }): ReactNode {
   const message = usePractice((s) => s.message);
   const messageField = usePractice((s) => s.messageField);
   const note = usePractice((s) => s.log.nextNote);
-  const [tool, setTool] = useState<Tool>("metronome");
+  const [tool, setTool] = useState<Tool>(opens);
   return (
     <SaidProvider>
       <div className="practice" data-screen="practice">
