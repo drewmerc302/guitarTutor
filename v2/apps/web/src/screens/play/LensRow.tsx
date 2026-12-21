@@ -3,11 +3,13 @@ import { Button } from "../../design";
 import { FingerLegend } from "../../parts";
 import { useCommands, usePlay } from "../../session";
 import { useTell } from "./Announce";
-import { BendGauge } from "./BendGauge";
 
 /**
  * What the neck is showing in words, with the choice to keep it for the whole
- * piece or let it follow the music; what the colours mean; and the bend gauge.
+ * piece or let it follow the music; and what the colours mean. Each has a place
+ * of its own that is there whatever it says (a longer title is cut short, the
+ * legend and the note about the colours are one place), so that the row is as
+ * tall as it was at every moment of the piece. The bend gauge is in the transport.
  */
 export function LensRow(): ReactNode {
   const lens = usePlay((s) => s.lens);
@@ -20,7 +22,7 @@ export function LensRow(): ReactNode {
   return (
     <div className="play-lens">
       <div className="play-lens-title">
-        <p>{lens?.title ?? ""}</p>
+        <p title={lens?.title ?? undefined}>{lens?.title ?? ""}</p>
         {lens === null ? null : lens.pinned ? <Button onClick={play.unpinLens}>Follow the music</Button> : <Button
             onClick={() => {
               if (!play.pinLens().ok) tell();
@@ -32,7 +34,6 @@ export function LensRow(): ReactNode {
       <div className="play-lens-aside">
         {fingers ? <FingerLegend suggested={fingering === "suggested"} /> : null}
         {chosen === "finger" && inForce === "role" ? <p className="play-colour-note">Colours show each note's role: not sure of the fingering.</p> : null}
-        <BendGauge />
       </div>
     </div>
   );

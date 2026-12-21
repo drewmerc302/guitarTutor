@@ -1,9 +1,61 @@
-import type { ReactNode } from "react";
-import { Button, Heading } from "../../design";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "../../design";
 import { useCommands, usePlay } from "../../session";
 
-/** A title longer than this is set smaller, so that two lines hold it. */
+/** A title longer than this is set smaller, so that more of it shows. */
 const LONG_TITLE = 40;
+
+/**
+ * The title on one line. Where there is not room for all of it, it is cut with
+ * an ellipsis and becomes a button that shows the whole of it over the page, so
+ * that it can be read without a mouse. The page has all of it for a screen
+ * reader either way.
+ */
+function Title({ text }: { text: string }): ReactNode {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [cut, setCut] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = heading.current;
+    if (el === null) return undefined;
+    const read = (): void => {
+      const inner = el.querySelector<HTMLElement>(".play-title-text");
+      const next = inner !== null && inner.scrollWidth > inner.clientWidth + 1;
+      setCut((last) => (last === next ? last : next));
+    };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [text]);
+  const label = <span className="play-title-text">{text}</span>;
+  const size = text.length > LONG_TITLE ? 24 : 36;
+  return (
+    <h1 ref={heading} className={`op-heading op-heading-${String(size)} play-title`}>
+      {cut ? (
+        <button
+          type="button"
+          className="play-title-button"
+          title={text}
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !open) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+          }}
+        >
+          {label}
+        </button>
+      ) : (
+        label
+      )}
+      {cut && open ? <span className="play-title-full">{text}</span> : null}
+    </h1>
+  );
+}
 
 /** What is playing, where in it, the chord and the key, and the ways into the track picker, the import notes and the neck options, which go unseen while it plays. */
 export function Header({ onReport, onOptions }: { onReport: () => void; onOptions: () => void }): ReactNode {
@@ -15,32 +67,40 @@ export function Header({ onReport, onOptions }: { onReport: () => void; onOption
   const tempo = usePlay((s) => s.transport?.tempo ?? null);
   const running = usePlay((s) => s.transport?.playing ?? false);
   const { play } = useCommands();
+  // A piece that names chords keeps the place of the chord through a bar that names none.
+  const seen = useRef({ title: "", chord: false });
+  if (playing !== null && seen.current.title !== playing.title) seen.current = { title: playing.title, chord: false };
+  if (chord !== null) seen.current.chord = true;
   if (playing === null) return null;
   const track = tracks.find((t) => t.selected);
+  const aside = [playing.artist, playing.section].filter((t): t is string => t !== null && t !== "").join(", ");
   return (
     <header className="play-head">
       <div className="play-head-title">
-        <Heading level={1} size={playing.title.length > LONG_TITLE ? 24 : 36}>
-          {playing.title}
-        </Heading>
-        {playing.artist === null ? null : <p>{playing.artist}</p>}
+        <Title text={playing.title} />
+        <p>{aside}</p>
       </div>
+      {/* Every fact has a place of its own that is there whatever it says, so that nothing about the header changes as the piece goes by. */}
       <ul className="play-facts">
-        {playing.section === null ? null : <li className="play-fact-value">{playing.section}</li>}
-        <li className="play-fact-value">{`Bar ${String(playing.bar)} of ${String(playing.barCount)}`}</li>
-        {chord === null ? null : (
-          <li>
-            <span className="play-fact-label">Chord</span> <span className="play-fact-value play-fact-chord">{chord}</span>
+        <li className="play-fact play-fact-bar">
+          <span className="play-fact-value">{`Bar ${String(playing.bar)} of ${String(playing.barCount)}`}</span>
+        </li>
+        {seen.current.chord ? (
+          <li className="play-fact play-fact-chord">
+            <span className="play-fact-label">Chord</span>
+            <span className="play-fact-value">{chord ?? ""}</span>
           </li>
-        )}
+        ) : null}
         {key === null ? null : (
-          <li>
-            <span className="play-fact-label">Key</span> <span className="play-fact-value">{key}</span>
+          <li className="play-fact play-fact-key">
+            <span className="play-fact-label">Key</span>
+            <span className="play-fact-value">{key}</span>
           </li>
         )}
         {tempo === null ? null : (
-          <li>
-            <span className="play-fact-label">Tempo</span> <span className="play-fact-value">{`${String(Math.round(tempo))} bpm`}</span>
+          <li className="play-fact play-fact-tempo">
+            <span className="play-fact-label">Tempo</span>
+            <span className="play-fact-value">{`${String(Math.round(tempo))} bpm`}</span>
           </li>
         )}
       </ul>

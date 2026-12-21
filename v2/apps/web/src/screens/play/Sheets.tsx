@@ -1,6 +1,6 @@
 import type { BendDepiction, CameraPolicy, ColorBy, Confidence, ImportIssue, LabelMode, Lookahead } from "@gt/contracts";
 import type { ReactNode } from "react";
-import { Choice } from "../../design";
+import { Button, Choice } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
 
@@ -54,7 +54,12 @@ export function NeckOptions({ open, onClose }: { open: boolean; onClose: () => v
 // Track
 // ---------------------------------------------------------------------------
 
-/** Which track of the file to play. */
+/**
+ * Which track of the file to play. Each track is a button: a radio group would
+ * choose with the first arrow key, and choosing closes the sheet, so that a
+ * file with four tracks could not be gone through. Tab goes through them and
+ * Enter or a tap chooses.
+ */
 export function TrackSheet(): ReactNode {
   const open = usePlay((s) => s.trackPickerOpen);
   const tracks = usePlay((s) => s.tracks);
@@ -62,7 +67,13 @@ export function TrackSheet(): ReactNode {
   const chosen = tracks.find((t) => t.selected)?.id ?? "";
   return (
     <Sheet open={open} onClose={play.closeTrackPicker} title="Track">
-      <Choice<string> legend="Play this track" options={tracks.map((t) => ({ value: t.id, label: t.label }))} value={chosen} onChange={(id) => void play.chooseTrack(id)} />
+      <div role="group" aria-label="Play this track" className="play-tracks">
+        {tracks.map((t) => (
+          <Button key={t.id} large {...(t.id === chosen ? { kind: "solid" as const, "aria-current": true as const } : {})} onClick={() => void play.chooseTrack(t.id)}>
+            {t.label}
+          </Button>
+        ))}
+      </div>
     </Sheet>
   );
 }

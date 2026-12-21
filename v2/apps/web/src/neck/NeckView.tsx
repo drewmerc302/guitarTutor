@@ -130,7 +130,8 @@ const Patterns = memo(function Patterns({ prefix }: { prefix: string }) {
   );
 });
 
-type Technique = "vibrato" | "hammer" | "pull";
+type Technique = "vibrato" | "hammer" | "pull" | "slide";
+const TECHNIQUE_TEXT: Record<Exclude<Technique, "vibrato">, string> = { hammer: "H", pull: "P", slide: "S" };
 
 /**
  * Primitive props only, so `memo` skips a marker whose view-model did not
@@ -245,7 +246,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
       ) : null}
       {p.technique === null ? null : (
         <g data-part="technique" data-technique={p.technique} transform={`translate(${-corner} ${-corner})`}>
-          <Tab text={p.technique === "vibrato" ? null : p.technique === "hammer" ? "H" : "P"} />
+          <Tab text={p.technique === "vibrato" ? null : TECHNIQUE_TEXT[p.technique]} />
         </g>
       )}
     </g>
@@ -430,7 +431,7 @@ function BendStem({ from, to }: { from: Point & { r: number }; to: Point & { r: 
   );
 }
 
-const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pull: "pull", slide: null };
+const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pull: "pull", slide: "slide" };
 /** The layers, back to front, by marker kind; what is drawn between them is decoration. */
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);

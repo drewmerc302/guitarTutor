@@ -214,6 +214,12 @@ describe("NeckView", () => {
       expect(at(moving).x).toBeGreaterThan(at(still).x + 20);
     });
 
+    it("shows a slide as a badge too, in the same style, where there is no sliding to see", () => {
+      const badge = (reducedMotion: boolean): (string | undefined)[] => part(draw("slide-legato@720", { reducedMotion }).svg, "technique").map((t) => t.attrs["data-technique"]);
+      expect(badge(true)).toEqual(["slide"]);
+      expect(badge(false)).toEqual([]);
+    });
+
     it("shows vibrato, hammer-on and pull-off as badges instead", () => {
       const badge = (name: string, reducedMotion: boolean): (string | undefined)[] =>
         part(draw(name, { reducedMotion }).svg, "technique").map((t) => t.attrs["data-technique"]);

@@ -26,14 +26,22 @@
   display: none;
 }
 
+/* Over the top of the screen, not in it: a refusal or a line of what is happening moves nothing of what is laid out. */
 .op .play-status {
-  margin-top: calc(2 * var(--op-space));
+  position: fixed;
+  top: calc(2 * var(--op-space));
+  left: 50%;
+  z-index: 6;
+  max-width: min(36rem, calc(100% - 4 * var(--op-space)));
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .op .play-status p {
   margin: 0;
   padding: var(--op-space) calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
   font-weight: 600;
 }
 
@@ -55,6 +63,41 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
+}
+
+/* What goes away while it plays, and the bend gauges drawn over its place; in Stage, where nothing goes away, the room that is left. */
+.op .play-middle {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.op .play-middle[data-stage] {
+  flex: 1 1 0;
+  align-self: stretch;
+}
+
+.op .play-middle .play-gauges {
+  position: absolute;
+  inset: 0;
+  align-content: flex-end;
+  padding-bottom: calc(0.5 * var(--op-space));
+}
+
+.op .play-middle[data-stage] .play-gauges {
+  align-content: center;
+  padding-bottom: 0;
+}
+
+/* The bar and the speed keep the width of the longest they will say, so that nothing beside them moves as the numbers change. */
+.op .play-bar .op-stepper-value {
+  min-width: calc(var(--bar-chars, 8) * 1ch);
+  text-align: center;
+}
+
+.op .play-speed .op-stepper-value {
+  min-width: 4.5ch;
+  text-align: center;
 }
 
 .op .play-away[inert] {
@@ -80,12 +123,18 @@
 
 /* ---- Header ---- */
 
+/*
+ * One row where the window is wide, and every part of it has a place that is
+ * there whatever it says, so that the row is as tall and as wide as it was at
+ * every moment of the piece. Where the parts do not fit, the buttons wrap
+ * under the rest: that is decided by the window, not by the music.
+ */
 .op .play-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: calc(1 * var(--op-space)) calc(5 * var(--op-space));
+  gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
   /* Its rule is drawn over the blank top of the tab, so that the header is only as tall as its buttons. */
   position: relative;
   z-index: 1;
@@ -95,88 +144,172 @@
 
 .op .play-head-title {
   display: flex;
-  flex: 1 1 14rem;
-  flex-wrap: wrap;
+  flex: 1 1 10rem;
+  flex-wrap: nowrap;
   align-items: baseline;
   gap: 0 calc(3 * var(--op-space));
-  min-width: 0;
+  /* The least the title keeps: it is cut with an ellipsis, never to nothing. */
+  min-width: min(10rem, 100%);
 }
 
 .op .play-head-title p {
+  flex: 0 20 auto;
+  min-width: 0;
+  min-height: 1.4em;
   margin: 0;
+  overflow: hidden;
   font-size: var(--op-type-15);
   color: var(--op-faded);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/*
- * Where the window is wide the header stays one row and the title gives way:
- * a long one is cut short with an ellipsis (the page keeps all of it, for a
- * screen reader and for a copy), rather than the header wrapping and the page
- * scrolling. The padding keeps the descenders of the wood type from being cut.
- */
-@media (min-width: 720px) {
-  .op .play-head {
-    flex-wrap: nowrap;
-  }
+.op .play-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-block: 0.1em;
+  position: static;
+}
 
-  .op .play-head-title {
-    flex: 1 1 8rem;
-    flex-wrap: nowrap;
-    overflow: hidden;
-  }
+.op .play-title-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .op .play-head-title h1,
-  .op .play-head-title p {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+/* The title, where it is cut short: a button that shows all of it. */
+.op .play-title-button {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-transform: inherit;
+}
 
-  .op .play-head-title h1 {
-    padding-block: 0.1em;
-  }
-
-  /* The artist is the first to go: the title is what says which piece this is. */
-  .op .play-head-title p {
-    flex-shrink: 20;
-  }
-
-  .op .play-facts,
-  .op .play-head-actions {
-    flex: 0 0 auto;
-  }
+/* Over the header, not in it: nothing is moved for it. */
+.op .play-title-full {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  max-width: min(44rem, 100%);
+  padding: var(--op-space) calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  font-size: var(--op-type-24);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .op .play-facts {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: calc(1 * var(--op-space)) calc(6 * var(--op-space));
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: calc(4 * var(--op-space));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.op .play-fact-label {
-  font-size: var(--op-type-15);
-  font-weight: 600;
+/* Label over value: a fact takes the width of its value, and a long chord name is cut, not wrapped. */
+.op .play-fact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  overflow: hidden;
 }
 
-.op .play-fact-value {
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-  font-variant-numeric: tabular-nums;
+.op .play-fact-bar {
+  min-width: 6.5rem;
 }
 
 .op .play-fact-chord {
-  font-size: var(--op-type-36);
+  width: 6rem;
+}
+
+.op .play-fact-key {
+  width: 6rem;
+}
+
+.op .play-fact-tempo {
+  width: 5.5rem;
+}
+
+.op .play-fact-label {
+  font-size: var(--op-type-13);
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.op .play-fact-value {
+  max-width: 100%;
+  overflow: hidden;
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op .play-fact-chord .play-fact-value {
+  font-size: var(--op-type-24);
 }
 
 .op .play-head-actions {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   gap: calc(2 * var(--op-space));
+}
+
+.op .play-head-actions .op-button {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Under 720 px the parts go one under another, the facts in two columns: the same rows whatever they say. */
+@media (max-width: 719px) {
+  .op .play-head-title {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .op .play-head-title p {
+    flex-basis: 100%;
+  }
+
+  .op .play-title {
+    max-width: 100%;
+  }
+
+  .op .play-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 100%;
+    gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
+  }
+
+  .op .play-fact-bar,
+  .op .play-fact-chord,
+  .op .play-fact-key,
+  .op .play-fact-tempo {
+    width: auto;
+    min-width: 0;
+  }
 }
 
 /* ---- Ribbon ---- */
@@ -190,34 +323,54 @@
 
 /* ---- The pattern on the neck ---- */
 
+/*
+ * What the neck shows in words, and what the colours mean: one row, as tall as
+ * its buttons, whatever the title or the legend say. Where there is room they
+ * sit side by side, each in a place of its own; where there is not (the window
+ * is narrow or the text is large) the legend goes under the title, in a row
+ * that is there all the time.
+ */
 .op .play-lens {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: calc(1 * var(--op-space)) calc(6 * var(--op-space));
+  gap: 0 calc(6 * var(--op-space));
   min-height: var(--op-target);
 }
 
 .op .play-lens-title {
+  flex: 1 1 min(18rem, 100%);
   display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
+  gap: 0 calc(4 * var(--op-space));
   min-width: 0;
+  min-height: var(--op-target);
 }
 
+/* Two lines at most, in a row that is as tall for one as for two: what the pattern is called is not cut where there is room for it. */
 .op .play-lens-title p {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-width: 0;
   margin: 0;
-  font: 800 var(--op-type-24) / 1.05 var(--op-font-display);
+  overflow: hidden;
+  font: 800 var(--op-type-18) / 1.05 var(--op-font-display);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.op .play-lens-title .op-button {
+  flex: 0 0 auto;
+  min-width: 11rem;
 }
 
 .op .play-lens-aside {
+  flex: 1 0 min(38rem, 100%);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: calc(1 * var(--op-space)) calc(6 * var(--op-space));
+  min-width: 0;
+  min-height: var(--op-target);
 }
 
 .op .play-lens .op-legend,
@@ -227,13 +380,16 @@
 
 .op .play-colour-note {
   margin: 0;
-  font-size: var(--op-type-15);
+  font-size: var(--op-type-13);
   font-weight: 600;
+  line-height: 1.2;
 }
 
+/* The bend gauges are drawn in the transport, over the place of what goes away while it plays. */
 .op .play-gauges {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
 }
 
@@ -331,6 +487,13 @@
   border-width: var(--op-rule-heavy);
   background: var(--op-ink);
   color: var(--op-paper);
+}
+
+.op .play-form-chord {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .op .play-form-bar {
@@ -432,17 +595,55 @@
 
 /* ---- Stage ---- */
 
+/* The chords and the tab have places of their own, as wide and as tall whatever the chord is called: a long name is cut, a short one leaves room. */
 .op .play[data-stage] .play-stage-top {
   display: flex;
   align-items: stretch;
   gap: calc(6 * var(--op-space));
-  min-height: 15rem;
+  height: 15rem;
+  overflow: hidden;
+}
+
+.op .play[data-stage] .play-stage-cards {
+  flex: 0 0 min(48rem, 64%);
+  min-width: 0;
 }
 
 .op .play[data-stage] .op-now-next {
-  flex: 0 1 auto;
   flex-wrap: nowrap;
   gap: calc(6 * var(--op-space));
+  height: 100%;
+  min-width: 0;
+}
+
+.op .play[data-stage] .op-card {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.op .play[data-stage] .op-card-now {
+  flex: 1 1 0;
+}
+
+.op .play[data-stage] .op-card-next {
+  flex: 0 0 17rem;
+  padding-left: calc(6 * var(--op-space));
+}
+
+.op .play[data-stage] .op-card > div:first-child {
+  min-width: 0;
+}
+
+.op .play[data-stage] .op-card p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the card says it is for may take two lines: the box is as tall either way. */
+.op .play[data-stage] .op-card .op-card-when {
+  line-height: 1.1;
+  white-space: normal;
 }
 
 .op .play[data-stage] .op-card-now .op-card-name {
@@ -455,6 +656,17 @@
   flex-direction: column;
   gap: calc(1 * var(--op-space));
   min-width: 0;
+}
+
+.op .play-tracks {
+  display: grid;
+  gap: calc(2 * var(--op-space));
+  padding-top: calc(4 * var(--op-space));
+}
+
+.op .play-tracks .op-button {
+  justify-content: flex-start;
+  text-align: left;
 }
 
 .op .play-options {

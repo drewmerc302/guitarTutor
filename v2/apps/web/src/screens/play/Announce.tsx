@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePlay } from "../../session";
 
 /** Says again what the status region holds, for a refusal that has the same words as the one before. */
@@ -8,6 +8,9 @@ const Tell = createContext<() => void>(() => undefined);
 export function useTell(): () => void {
   return useContext(Tell);
 }
+
+/** How long the region has been there before "Opening." is put into it: a screen reader takes up a region a moment after it is mounted, and misses what was in it from the start. */
+const OPENING_AFTER_MS = 150;
 
 /**
  * The one status region of the screen, mounted whatever the screen shows, so
@@ -20,8 +23,17 @@ export function Announcer({ children }: { readonly children: ReactNode }): React
   const status = usePlay((s) => s.status);
   const message = usePlay((s) => s.message);
   const [again, setAgain] = useState(0);
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (status !== "loading") {
+      setOpening(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setOpening(true), OPENING_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [status]);
   const tell = useCallback(() => setAgain((n) => n + 1), []);
-  const text = status === "loading" ? "Opening." : status === "ready" ? message : null;
+  const text = status === "loading" ? (opening ? "Opening." : null) : status === "ready" ? message : null;
   return (
     <Tell.Provider value={tell}>
       <div role="status" className="play-status">

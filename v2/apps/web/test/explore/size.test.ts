@@ -13,7 +13,7 @@ describe("the size of the neck in Explore", () => {
           const neck = bareNeck(strings, 3, 9);
           const size = drawingSize(neck, width, height);
           const least = 46 * strings + 64;
-          const shape = largestAcross(neck, width, NECK_SHAPE.explore);
+          const shape = largestAcross(neck, width, NECK_SHAPE.screen);
           const label = `${width} by ${height}, ${strings} strings`;
           expect(size.height, label).toBeGreaterThanOrEqual(least);
           expect(size.height, label).toBeLessThanOrEqual(Math.max(least, shape));

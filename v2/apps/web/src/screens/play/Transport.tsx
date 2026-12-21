@@ -1,8 +1,9 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Button, Choice, Stepper } from "../../design";
 import { useCommands, usePlay } from "../../session";
 import { useTell } from "./Announce";
+import { BendGauge } from "./BendGauge";
 import { useDock } from "./measure";
 
 const COUNT_IN: readonly { value: CountInBars; label: string }[] = [
@@ -43,15 +44,37 @@ export function Transport({ loopButton }: TransportProps): ReactNode {
   const tell = useTell();
   const bar = useRef<HTMLDivElement>(null);
   useDock(bar, t !== null);
+  // The arrow keys change the speed and the shell says so; the output of the speed is for its own buttons, so it is told to keep quiet while a key is down.
+  useEffect(() => {
+    let timer: number | undefined;
+    const quiet = (e: KeyboardEvent): void => {
+      if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.ctrlKey || e.metaKey || e.altKey) return;
+      const out = bar.current?.querySelector(".play-speed output");
+      if (out === null || out === undefined || (e.target instanceof Element && out.parentElement?.contains(e.target) === true)) return;
+      out.setAttribute("aria-live", "off");
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => out.removeAttribute("aria-live"), 300);
+    };
+    document.addEventListener("keydown", quiet, true);
+    return () => {
+      document.removeEventListener("keydown", quiet, true);
+      window.clearTimeout(timer);
+    };
+  }, []);
   if (t === null) return null;
   const stepping = t.clockMode === "step";
   const timed = t.enabled["clock-metric"];
   const looped = t.loop !== null;
   const last = Math.max(1, t.barCount);
 
-  const stepper = <Stepper label="Bar" quiet value={t.bar} min={1} max={last} format={(v) => `${String(v)} of ${String(last)}`} onChange={play.seekBar} />;
+  const stepper = (
+    <div key="bar" className="play-bar" style={{ "--bar-chars": String(`${String(last)} of ${String(last)}`.length) } as CSSProperties}>
+      <Stepper label="Bar" quiet value={t.bar} min={1} max={last} format={(v) => `${String(v)} of ${String(last)}`} onChange={play.seekBar} />
+    </div>
+  );
   const clock = timed ? (
     <Choice<ClockMode>
+      key="clock"
       legend="Play by"
       options={CLOCK}
       value={t.clockMode}
@@ -60,63 +83,68 @@ export function Transport({ loopButton }: TransportProps): ReactNode {
       }}
     />
   ) : (
-    <p className="play-reason">The timing in this file is unclear, so it plays one note at a time.</p>
+    <p key="clock" className="play-reason">
+      The timing in this file is unclear, so it plays one note at a time.
+    </p>
   );
   const back = (
-    <Button large onClick={play.backToStart}>
+    <Button key="back" large onClick={play.backToStart}>
       {looped ? "Back to loop start" : "Back to start"}
     </Button>
   );
   const loop = (
-    <Button large ref={loopButton} aria-label={looped ? "Clear loop" : "Loop this bar"} onClick={looped ? play.clearLoop : play.loopCurrentBar}>
+    <Button key="loop" large ref={loopButton} aria-label={looped ? "Clear loop" : "Loop this bar"} onClick={looped ? play.clearLoop : play.loopCurrentBar}>
       {looped ? "Clear loop" : "Loop"}
     </Button>
   );
   const toggle = (
-    <Button large data-part="stage-toggle" onClick={play.toggleStage}>
+    <Button key="toggle" large data-part="stage-toggle" onClick={play.toggleStage}>
       {stage ? "Leave Stage" : "Stage"}
     </Button>
   );
+  // What goes away while it plays keeps its place, and the bend gauges are drawn in it: there is nothing else to lay out round them.
+  const middle = (
+    <div key="middle" className="play-middle" data-stage={stage ? "" : undefined}>
+      {stage ? null : (
+        <div key="away" className="play-away" inert={!stepping && t.playing}>
+          {stepping ? null : <Choice<CountInBars> key="count-in" legend="Count-in" options={COUNT_IN} value={t.countIn} onChange={play.setCountIn} />}
+          {clock}
+          {stepper}
+        </div>
+      )}
+      {stage || t.playing ? <BendGauge /> : null}
+    </div>
+  );
 
+  // One list with a key on every part, so that going from Time to Step keeps what both have, the focus in the choice included.
+  const parts = stepping
+    ? [
+        <Button key="step-back" large {...inertWhen(!t.enabled["step-back"], play.stepBack)}>
+          Back one note
+        </Button>,
+        <Button key="step-forward" kind="solid" large {...inertWhen(!t.enabled["step-forward"], play.stepForward)}>
+          Next note
+        </Button>,
+        back,
+        loop,
+        middle,
+        toggle,
+      ]
+    : [
+        <Button key="play" kind="solid" large data-part="play" onClick={t.playing ? play.pause : play.play}>
+          {t.playing ? "Pause" : "Play"}
+        </Button>,
+        back,
+        <div key="speed" className="play-speed">
+          <Stepper label="Speed" value={Math.round(t.speed * 100)} min={25} max={100} step={5} format={(v) => `${String(v)}%`} onChange={(v) => play.setSpeed(v / 100)} />
+        </div>,
+        loop,
+        middle,
+        toggle,
+      ];
   return (
     <div ref={bar} className="play-transport" role="group" aria-label="Transport" data-mode={stepping ? "step" : "time"}>
-      {stepping ? (
-        <>
-          <Button large {...inertWhen(!t.enabled["step-back"], play.stepBack)}>
-            Back one note
-          </Button>
-          <Button kind="solid" large {...inertWhen(!t.enabled["step-forward"], play.stepForward)}>
-            Next note
-          </Button>
-          {back}
-          {loop}
-          {stage ? null : (
-            <div className="play-away">
-              {clock}
-              {stepper}
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <Button kind="solid" large data-part="play" onClick={t.playing ? play.pause : play.play}>
-            {t.playing ? "Pause" : "Play"}
-          </Button>
-          {back}
-          <div className="play-speed">
-            <Stepper label="Speed" value={Math.round(t.speed * 100)} min={25} max={100} step={5} format={(v) => `${String(v)}%`} onChange={(v) => play.setSpeed(v / 100)} />
-          </div>
-          {loop}
-          {stage ? null : (
-            <div className="play-away" inert={t.playing}>
-              <Choice<CountInBars> legend="Count-in" options={COUNT_IN} value={t.countIn} onChange={play.setCountIn} />
-              {clock}
-              {stepper}
-            </div>
-          )}
-        </>
-      )}
-      {toggle}
+      {parts}
     </div>
   );
 }
