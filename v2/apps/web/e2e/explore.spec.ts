@@ -913,6 +913,10 @@ test.describe("at other sizes", () => {
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await expectNothingCut(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `the page at ${String(size.width)}`).toBeLessThanOrEqual(0);
+      // The words of the position stepper fit their buttons.
+      const cut = await page.evaluate(() => [...document.querySelectorAll(".explore-positions button")].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
+      expect(cut, `the position buttons at ${String(size.width)}`).toEqual([]);
       await expectNoOverlap(page, [".explore-rail", ".explore-neck-area", ".explore-band"]);
       // The band's two halves do not run into each other either.
       await expectNoOverlap(page, [".explore-positions", ".explore-detail"]);

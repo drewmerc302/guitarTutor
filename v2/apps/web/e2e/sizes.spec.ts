@@ -531,6 +531,39 @@ test.describe("a phone on its side", () => {
   });
 });
 
+test.describe("a message with 200% text", () => {
+  for (const s of [size(390, 844), size(844, 390)]) {
+    test(`wraps rather than being cut, and leaves the neck in sight, at ${named(s)}`, async ({ page }) => {
+      await page.setViewportSize(s);
+      await openApp(page);
+      await openPlay(page, await addPiece(page));
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.getByRole("main").focus();
+      await page.keyboard.press("ArrowUp");
+      const toast = page.locator(".op-toast p");
+      await expect(toast).toBeVisible();
+      const seen = await page.evaluate(() => {
+        const t = document.querySelector(".op-toast")?.getBoundingClientRect();
+        const p = document.querySelector(".op-toast p");
+        const neck = document.querySelector("svg[data-neck]")?.getBoundingClientRect();
+        if (t === undefined || p === null || neck === undefined) return null;
+        const top = Math.max(t.top, neck.top);
+        const bottom = Math.min(t.bottom, neck.bottom);
+        const covered = Math.max(0, bottom - top) * Math.max(0, Math.min(t.right, neck.right) - Math.max(t.left, neck.left));
+        return {
+          cut: p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 1,
+          inWindow: t.left >= -0.5 && t.right <= window.innerWidth + 0.5 && t.top >= -0.5 && t.bottom <= window.innerHeight + 0.5,
+          neckSeen: 1 - covered / (neck.width * neck.height),
+        };
+      });
+      expect(seen?.cut, "the message is not cut").toBe(false);
+      expect(seen?.inWindow, "the message is in the window").toBe(true);
+      expect(seen?.neckSeen ?? 0, "most of the neck is in sight").toBeGreaterThanOrEqual(0.6);
+    });
+  }
+});
+
 test.describe("turning the phone", () => {
   test("keeps the place, the loop, the lens and the focus, and the sound does not stop", async ({ page }) => {
     test.setTimeout(60_000);
