@@ -71,14 +71,13 @@ export function createView<S extends object, C>(build: () => S, commands: C): Vi
   let state: S | undefined;
   let stale = true;
   let listening = 0;
-  /** True when the state changed. */
-  const settle = (): boolean => {
-    if (!stale && state !== undefined) return false;
+  /** The state the listeners know: another part may have had a newer one built before they are told. */
+  let told: S | undefined;
+  const settle = (): void => {
+    if (!stale && state !== undefined) return;
     stale = false;
     const next = build();
-    if (state !== undefined && sameFields(state, next)) return false;
-    state = next;
-    return true;
+    if (state === undefined || !sameFields(state, next)) state = next;
   };
   return {
     commands,
@@ -88,6 +87,7 @@ export function createView<S extends object, C>(build: () => S, commands: C): Vi
     },
     subscribe(listener) {
       settle();
+      if (listening === 0) told = state;
       listening++;
       const stop = subscribe(listener);
       let on = true;
@@ -101,7 +101,11 @@ export function createView<S extends object, C>(build: () => S, commands: C): Vi
     refresh() {
       stale = true;
       staleness.emit();
-      if (listening > 0 && settle()) emit();
+      if (listening === 0) return;
+      settle();
+      if (state === told) return;
+      told = state;
+      emit();
     },
   };
 }
