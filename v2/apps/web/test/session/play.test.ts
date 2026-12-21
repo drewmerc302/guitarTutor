@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GuitarAudioEvent } from "@gt/contracts";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import type { SongItem, StoredPiece } from "../../src/session/storage/types";
-import { BLUES, importFixture, must, sessionRig, type SessionRig } from "./rig";
+import { BLUES, importFixture, must, pendingRig, sessionRig, type SessionRig } from "./rig";
 
 /** A rig with a fixture open in the player. */
 async function playing(name: string = BLUES): Promise<SessionRig & { id: string }> {
@@ -300,5 +300,116 @@ describe("play: around the piece", () => {
     const n = sink.handedOver().filter((h) => (h.event as GuitarAudioEvent).voice === "guitar").length;
     world.seconds(2);
     expect(sink.handedOver().filter((h) => (h.event as GuitarAudioEvent).voice === "guitar").length).toBe(n);
+  });
+});
+
+describe("play: where the player was", () => {
+  const note = (r: SessionRig): unknown => (r.place.text === null ? null : JSON.parse(r.place.text));
+
+  /** A first visit that leaves a song in the Library, opened at bar 5. */
+  async function firstVisit(): Promise<{ storage: ReturnType<typeof createMemoryStorage>; id: string; place: { text: string | null } }> {
+    const storage = createMemoryStorage();
+    const first = await sessionRig({ storage });
+    const id = await importFixture(first, BLUES);
+    must(await first.session.play.commands.openItem(id));
+    first.session.play.commands.seekBar(5);
+    await first.session.flush();
+    return { storage, id, place: { text: first.place.text } };
+  }
+
+  it("is noted when a library piece opens, and at every bar it is moved to or played to", async () => {
+    const r = await playing();
+    expect(note(r)).toEqual({ id: r.id, bar: 1 });
+    r.session.play.commands.seekBar(5);
+    expect(note(r)).toEqual({ id: r.id, bar: 5 });
+    r.session.play.commands.seekBar(2);
+    expect(note(r)).toEqual({ id: r.id, bar: 2 });
+    r.session.play.commands.play();
+    r.world.seconds(60);
+    r.session.play.commands.pause();
+    const bar = r.session.play.getState().transport?.bar ?? 0;
+    expect(bar).toBeGreaterThan(2);
+    expect(note(r)).toEqual({ id: r.id, bar });
+  });
+
+  it("is forgotten when the piece is deleted, or when a piece that is not in the library is shown", async () => {
+    const r = await playing();
+    must(await r.session.library.commands.deleteItem(r.id));
+    expect(r.session.play.getState().status).toBe("empty");
+    expect(r.place.text).toBeNull();
+    const again = await playing();
+    again.session.library.commands.addChord("Am");
+    must(again.session.library.commands.openInPlayer());
+    expect(again.session.play.getState()).toMatchObject({ status: "ready", itemId: null });
+    expect(again.place.text).toBeNull();
+  });
+
+  it("opens that piece again on a new visit, paused at that bar, with the Library untouched", async () => {
+    const { storage, id, place } = await firstVisit();
+    expect(JSON.parse(place.text ?? "null")).toEqual({ id, bar: 5 });
+    const next = await sessionRig({ storage, place });
+    expect(next.session.play.getState()).toMatchObject({ status: "ready", itemId: id, message: null });
+    expect(next.session.play.getState().transport).toMatchObject({ bar: 5, playing: false });
+    expect(next.session.play.frame.get()?.place).toBe("bar 5, beat 1");
+    expect(next.session.library.getState().total).toBe(1);
+  });
+
+  it("is loading, not empty, from the start of a visit that has a place to go back to", async () => {
+    const { storage, place } = await firstVisit();
+    const next = pendingRig({ storage, place });
+    expect(next.session.play.getState().status).toBe("loading");
+    await next.session.ready;
+    expect(next.session.play.getState().status).toBe("ready");
+  });
+
+  const quietly = async (place: { text: string | null; refuses?: boolean }, storage?: ReturnType<typeof createMemoryStorage>): Promise<void> => {
+    const r = await sessionRig({ storage: storage ?? createMemoryStorage(), place });
+    expect(r.session.play.getState()).toMatchObject({ status: "empty", message: null, itemId: null });
+    expect(r.session.play.frame.get()).toBeNull();
+    expect(r.session.shell.getState().toast).toBeNull();
+    // The Library is there to choose from, and a piece opens as it always did.
+    const id = await importFixture(r, BLUES);
+    must(await r.session.play.commands.openItem(id));
+    expect(r.session.play.getState()).toMatchObject({ status: "ready", itemId: id });
+  };
+
+  it("opens nothing, quietly, when the piece is gone from the Library", async () => {
+    const { storage, id } = await firstVisit();
+    const gone = { text: JSON.stringify({ id: `${id}-gone`, bar: 5 }) };
+    await quietly(gone, storage);
+  });
+
+  it("opens nothing, quietly, when the bar is past the end of the piece", async () => {
+    const { storage, id } = await firstVisit();
+    await quietly({ text: JSON.stringify({ id, bar: 5000 }) }, storage);
+  });
+
+  it.each([
+    ["not text of the right kind", "{broken"],
+    ["empty", ""],
+    ["null", "null"],
+    ["a list", "[]"],
+    ["a number for the id", '{"id":3,"bar":2}'],
+    ["an empty id", '{"id":"","bar":2}'],
+    ["no bar", '{"id":"abc"}'],
+    ["bar zero", '{"id":"abc","bar":0}'],
+    ["a negative bar", '{"id":"abc","bar":-3}'],
+    ["a bar with a fraction", '{"id":"abc","bar":1.5}'],
+    ["a bar as text", '{"id":"abc","bar":"2"}'],
+    ["a very long id", JSON.stringify({ id: "x".repeat(5000), bar: 2 })],
+  ])("opens nothing, quietly, when the note is %s", async (_why, text) => {
+    await quietly({ text });
+  });
+
+  it("opens nothing, quietly, when the browser's storage is refused, and the piece plays as ever", async () => {
+    const { storage, id } = await firstVisit();
+    const refused = { text: JSON.stringify({ id, bar: 5 }), refuses: true };
+    await quietly(refused, storage);
+  });
+
+  it("clears a note it could not use, so that the next visit does not try again", async () => {
+    const { storage, id } = await firstVisit();
+    const r = await sessionRig({ storage, place: { text: JSON.stringify({ id, bar: 5000 }) } });
+    expect(r.place.text).toBeNull();
   });
 });

@@ -13,6 +13,8 @@ test.use({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
 
 const SNAPSHOT = { animations: "disabled", maxDiffPixels: 100 } as const;
 const BLUES = "blues-12bar-bm";
+/** Where the browser keeps the note of where the player was. */
+const PLACE_KEY = "guitar-tutor-place";
 
 /** Imports a piece that is not a fixture. */
 async function add(page: Page, piece: { name: string; text: string }): Promise<string> {
@@ -347,6 +349,8 @@ test("with nothing open the songs of the Library are there, the one played last 
   await withSession(page, (s) => s.play.commands.play());
   await withSession(page, (s) => s.play.commands.pause());
   await page.goto("/#/play");
+  // The piece just played would open by itself on this visit (see below); without it the list is there.
+  await page.evaluate((key) => localStorage.removeItem(key), PLACE_KEY);
   await page.reload();
   const opens = page.getByRole("button", { name: /^Open / });
   await expect(opens).toHaveCount(2);
@@ -355,6 +359,49 @@ test("with nothing open the songs of the Library are there, the one played last 
   expect(second).not.toBe("");
   await opens.nth(1).click();
   await expect(page.locator("svg[data-neck]")).toBeVisible();
+});
+
+test("a reload opens the piece that was open, paused at the bar it was at, and shows nothing of it being opened", async ({ page }) => {
+  const [id = ""] = await openApp(page, { fixtures: [BLUES] });
+  await withSession(page, (s, item) => s.play.commands.openItem(item), id);
+  await withSession(page, (s) => s.play.commands.seekBar(5));
+  await withSession(page, (s) => s.play.commands.play());
+  await page.waitForTimeout(300);
+  await withSession(page, (s) => s.play.commands.pause());
+  const bar = await withSession(page, (s) => s.play.getState().transport?.bar ?? 0);
+  expect(bar).toBeGreaterThanOrEqual(5);
+  await page.reload();
+  await expect(page.locator("svg[data-neck]")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const state = await withSession(page, (s) => ({ status: s.play.getState().status, itemId: s.play.getState().itemId, ...s.play.getState().transport }));
+  expect(state).toMatchObject({ status: "ready", itemId: id, bar, playing: false });
+  // The same on a fresh visit to Play from the address alone.
+  await page.goto("about:blank");
+  await page.goto("/#/play");
+  await expect(page.locator("svg[data-neck]")).toBeVisible();
+  expect(await withSession(page, (s) => s.play.getState().transport?.bar)).toBe(bar);
+});
+
+test("a reload on another screen opens the piece in the player without going to Play", async ({ page }) => {
+  const [id = ""] = await openApp(page, { fixtures: [BLUES] });
+  await withSession(page, (s, item) => s.play.commands.openItem(item), id);
+  await page.goto("/#/library");
+  await page.reload();
+  await expect.poll(() => withSession(page, (s) => s.play.getState().status)).toBe("ready");
+  expect(new URL(page.url()).hash).toBe("#/library");
+});
+
+test("a note of a piece that is gone, a bar that is not there, or no sense at all shows the list, with nothing said", async ({ page }) => {
+  const [id = ""] = await openApp(page, { fixtures: [BLUES] });
+  const notes = [JSON.stringify({ id: "gone", bar: 3 }), JSON.stringify({ id, bar: 5000 }), "{broken"];
+  for (const note of notes) {
+    await page.evaluate(([key, text]) => localStorage.setItem(key ?? "", text ?? ""), [PLACE_KEY, note]);
+    await page.goto("/#/play");
+    await page.reload();
+    await expect(page.getByRole("button", { name: /^Open / })).toHaveCount(1);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(await withSession(page, (s) => ({ status: s.play.getState().status, message: s.play.getState().message }))).toEqual({ status: "empty", message: null });
+  }
 });
 
 test.describe("states that go through the fake session", () => {

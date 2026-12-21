@@ -49,7 +49,12 @@ export function createSession(deps: SessionDeps): Session {
     },
   });
 
-  const ready = Promise.all([core.load(), library.load()]).then(() => undefined);
+  const loaded = Promise.all([core.load(), library.load()]).then(() => undefined);
+  // The player goes back to where the last visit was once the Library is read, and `ready` waits for that.
+  const ready = loaded.then(
+    () => player.restore(true),
+    () => player.restore(false).then(() => loaded),
+  );
 
   return {
     play: player,
