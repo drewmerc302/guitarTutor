@@ -1,5 +1,6 @@
 import type { BendDepiction, CameraPolicy, ColorBy, CountInBars, Lookahead } from "@gt/contracts";
 import { useId, useState, type ReactNode } from "react";
+import type { NeckStyle } from "../app/router";
 import { LATENCY_OFFSET_MAX_MS, LATENCY_OFFSET_MIN_MS } from "../audio";
 import { useRuntimeSelector, type Runtime } from "../transport";
 import { getAudio } from "./audioEngine";
@@ -196,6 +197,8 @@ export function TransportControls({ runtime, barCount, announce, hasPiece }: Pla
 
 interface GateHProps {
   runtime: Runtime;
+  neckStyle: NeckStyle;
+  onNeckStyle(v: NeckStyle): void;
   depiction: BendDepiction;
   onDepiction(v: BendDepiction): void;
   colorBy: ColorBy;
@@ -208,7 +211,7 @@ const DEFLECTION_MIN = 0.1;
 const DEFLECTION_MAX = 1.5;
 
 /** The Gate H switches. */
-export function GateHControls({ runtime, depiction, onDepiction, colorBy, onColorBy, deflection, onDeflection }: GateHProps) {
+export function GateHControls({ runtime, neckStyle, onNeckStyle, depiction, onDepiction, colorBy, onColorBy, deflection, onDeflection }: GateHProps) {
   const lookahead = useRuntimeSelector(runtime, (s) => s.settings.lookahead);
   const camera = useRuntimeSelector(runtime, (s) => s.settings.camera);
   const [text, setText] = useState(String(deflection));
@@ -220,6 +223,16 @@ export function GateHControls({ runtime, depiction, onDepiction, colorBy, onColo
   return (
     <section aria-labelledby="gate-h-heading">
       <h3 id="gate-h-heading">Gate H switches</h3>
+      <RadioGroup
+        legend="Neck style"
+        name="neck-style"
+        options={[
+          { value: "wireframe", label: "wireframe" },
+          { value: "overprint", label: "overprint" },
+        ]}
+        value={neckStyle}
+        onChange={onNeckStyle}
+      />
       <RadioGroup
         legend="Bend depiction"
         name="depiction"

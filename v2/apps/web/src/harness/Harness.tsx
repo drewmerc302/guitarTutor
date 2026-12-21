@@ -1,6 +1,7 @@
 import type { BendDepiction, ColorBy, ImportFailure, ImportReport, MarkerSettings } from "@gt/contracts";
 import { contextVM, importVM } from "@gt/viewmodels";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent } from "react";
+import { harnessHash, navigate, useRoute, type NeckStyle } from "../app/router";
 import { createRuntime, browserRuntimeDeps, type Runtime, type RuntimeSettings } from "../transport";
 import { getAudio, sampleStatus, subscribeSampleStatus } from "./audioEngine";
 import { Boundary } from "./Boundary";
@@ -10,7 +11,7 @@ import { devState, injectedWorkerFactory, observedSink } from "./devHooks";
 import { FIXTURE_NAMES, loadFixtureBytes } from "./fixtures";
 import { createImportHost, type ImportHost, type WorkerLike } from "./importHost";
 import { DETAIL_MAX_CHARS, MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PrepareFailure, type PreparedPiece } from "./protocol";
-import { NeckView, Readouts, RibbonView } from "./Views";
+import { NeckView, OverprintView, Readouts, RibbonView } from "./Views";
 
 const ACCEPT = ".gp3,.gp4,.gp5,.gpx,.gp,.musicxml,.xml,.mxl,.atex,.alphatex";
 
@@ -137,6 +138,8 @@ export function Harness() {
   const [deflection, setDeflection] = useState(0.5);
   const [dragging, setDragging] = useState(false);
   const [epoch, setEpoch] = useState(0);
+  const route = useRoute();
+  const neckStyle: NeckStyle = route.kind === "harness" ? route.neck : "wireframe";
 
   const announce = useCallback((text: string) => {
     clearTimeout(announceTimer.current);
@@ -532,7 +535,11 @@ export function Harness() {
                   tabIndex={0}
                   onKeyDown={onPlayerKey}
                 >
-                  <NeckView runtime={bound.runtime} piece={live.prepared} settings={settings} />
+                  {neckStyle === "overprint" ? (
+                    <OverprintView runtime={bound.runtime} piece={live.prepared} settings={settings} />
+                  ) : (
+                    <NeckView runtime={bound.runtime} piece={live.prepared} settings={settings} />
+                  )}
                   <RibbonView runtime={bound.runtime} piece={live.prepared} />
                 </div>
               </>
@@ -546,6 +553,8 @@ export function Harness() {
             />
             <GateHControls
               runtime={bound.runtime}
+              neckStyle={neckStyle}
+              onNeckStyle={(v) => navigate(harnessHash(v))}
               depiction={depiction}
               onDepiction={setDepiction}
               colorBy={colorBy}
