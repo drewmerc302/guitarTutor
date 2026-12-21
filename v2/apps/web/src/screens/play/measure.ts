@@ -49,8 +49,10 @@ export function useRestOfWindow<T extends HTMLElement>(): [RefObject<T | null>, 
     };
     read();
     window.addEventListener("resize", read);
+    // The page grows when something above the screen appears, and the screen's own box grows when something above it goes (the shell's bar in Stage).
     const watch = new ResizeObserver(read);
     watch.observe(document.body);
+    if (el.parentElement !== null) watch.observe(el.parentElement);
     return () => {
       window.removeEventListener("resize", read);
       watch.disconnect();
