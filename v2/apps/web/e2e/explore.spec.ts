@@ -759,9 +759,8 @@ test.describe("at other sizes", () => {
 });
 
 /** Every control is inside the window across, apart from what sits in the neck's own scroller. */
-async function expectNothingCut(page: Page, wholePage = true): Promise<void> {
-  // The shell's own bar is its own to keep in the window; the screen's boxes are checked below.
-  if (wholePage) expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+async function expectNothingCut(page: Page): Promise<void> {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   const cut = await page.evaluate(() => {
     const width = window.innerWidth;
     return [...document.querySelectorAll(".explore button, .explore input:not([type=radio]), .explore select, .explore h2, .explore dt, .explore dd, .explore-rail, .explore-band, .explore-detail")]
