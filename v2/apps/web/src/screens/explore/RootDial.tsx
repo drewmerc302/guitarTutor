@@ -1,7 +1,7 @@
 import type { NoteName } from "@gt/contracts";
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { Select } from "../../design";
-import { DIAL_RADIUS, dialSpots, fifths } from "./dial";
+import { DIAL_RADIUS, dialSpots, fifths } from "../../parts/dial";
 
 export interface RootDialProps {
   /** Twelve notes a semitone apart, from the key's own note. */

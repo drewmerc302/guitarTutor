@@ -448,6 +448,7 @@ export function createExplorer(core: Core): Explorer {
         count,
       })),
       detail: memo("detail", [choice, key, inst, p, stringSet], detail),
+      hiddenDegrees: [],
       parentScale: choice.type === "scale" ? parentScaleOf(key, choice.scale) : null,
       voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(v.chord, x, i + 1, v.list.length)))),
       voicingIndex: v === null ? 0 : at(v.list.length),
@@ -581,6 +582,9 @@ export function createExplorer(core: Core): Explorer {
       if (semitones === undefined || !own.includes(semitones)) return refused("not-in-lens", `${degree} is not part of ${title()}.`);
       hidden = hidden.includes(semitones) ? hidden.filter((s) => s !== semitones) : [...hidden, semitones].sort((a, b) => a - b);
       return done();
+    },
+    showAllDegrees() {
+      // Not yet.
     },
     auditionNote(string, fret) {
       const inst = core.instrument();

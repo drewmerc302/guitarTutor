@@ -80,7 +80,9 @@ describe("Explore, in its first state", () => {
     const defs = all(out, (t) => t.name === "dd").map((t) => text(t).trim());
     const entry = (term: string): string => defs[terms.indexOf(term)] ?? "";
     expect(terms).toEqual(["Formula", "Notes", "Mood", "Chords it fits"]);
-    expect(entry("Formula")).toBe("1 b3 4 5 b7");
+    // The formula is the row of switches for the degrees: see "Explore, hiding a degree".
+    const formula = all(out, (t) => t.name === "dd")[0] as Tag;
+    expect(all(formula, (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined).map((b) => text(b).trim())).toEqual(["1", "b3", "4", "5", "b7"]);
     expect(entry("Notes")).toBe("A C D E G");
     expect(entry("Mood")).toBe("raw");
     expect(entry("Chords it fits")).toBe("Am, Am7, A5, A7");
@@ -123,6 +125,16 @@ describe("Explore, the chord lens", () => {
     expect(text(out)).toContain(`1 of ${n}`);
     // No position stepper for a chord.
     expect(has(out, ["button"], "Next position")).toBe(false);
+  });
+
+  it("shows Previous and Next as off where the list ends, as it does anywhere else", async () => {
+    const out1 = await patched((x) => must(x.explore.commands.setLens({ type: "chord", quality: "m7" })), { voicingIndex: 0 });
+    expect(button(out1, "Previous voicing").attrs["aria-disabled"]).toBe("true");
+    expect(button(out1, "Next voicing").attrs["aria-disabled"]).toBeUndefined();
+    const last = (await shown((x) => must(x.explore.commands.setLens({ type: "chord", quality: "m7" })))).session.explore.getState().voicings.length - 1;
+    const out2 = await patched((x) => must(x.explore.commands.setLens({ type: "chord", quality: "m7" })), { voicingIndex: last });
+    expect(button(out2, "Previous voicing").attrs["aria-disabled"]).toBeUndefined();
+    expect(button(out2, "Next voicing").attrs["aria-disabled"]).toBe("true");
   });
 
   it("says so when there is no playable voicing, and offers no carousel", async () => {
@@ -238,6 +250,53 @@ describe("Explore, intervals", () => {
   });
 });
 
+describe("Explore, hiding a degree", () => {
+  const toggles = (out: Tag): Tag[] => all(all(out, (t) => t.name === "dd")[0] as Tag, (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
+  const pressed = (out: Tag): string[] => toggles(out).filter((b) => b.attrs["aria-pressed"] === "true").map((b) => text(b).trim());
+
+  it("makes each degree of the formula a switch, all on at first, and a way back that waits until one is off", async () => {
+    const { out } = await shown();
+    expect(pressed(out)).toEqual(["1", "b3", "4", "5", "b7"]);
+    const all0 = button(out, "Show every degree");
+    expect(all0.attrs["aria-disabled"]).toBe("true");
+  });
+
+  it("says which degrees are off, and offers to show them all again", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.toggleDegree("b3")));
+    expect(pressed(out)).toEqual(["1", "4", "5", "b7"]);
+    expect(toggles(out).find((b) => text(b).trim() === "b3")?.attrs["aria-pressed"]).toBe("false");
+    expect(button(out, "Show every degree").attrs["aria-disabled"]).toBeUndefined();
+  });
+
+  it("names a switch by the degree and the note it is, so that it reads as more than a number", async () => {
+    const { out } = await shown();
+    const names = toggles(out).map((b) => nameOf(out, b));
+    expect(names).toEqual(["1, A", "b3, C", "4, D", "5, E", "b7, G"]);
+  });
+
+  it("is a row of twelve for an interval set, which are the chips it already has", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.setIntervalFilter("b3, 5, root")));
+    expect(all(out, (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined)).toHaveLength(12);
+  });
+});
+
+describe("Explore, saying a thing once", () => {
+  it("shows the reason for a wrong interval filter once, in the field", async () => {
+    const { out } = await shown((s) => {
+      must(s.explore.commands.setIntervalFilter("b3, 5"));
+      s.explore.commands.setIntervalFilter("b3, h9");
+    });
+    const said = text(out).split("is not an interval").length - 1;
+    expect(said).toBe(1);
+    expect(one(out, ["input"], "Type the intervals").attrs["aria-invalid"]).toBe("true");
+  });
+
+  it("leaves what is saved or copied to the toast of the shell: the screen has no line for it", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.saveLens()));
+    expect(status(out)).toBe("");
+  });
+});
+
 describe("Explore, overlay", () => {
   const over = (s: ScreenSession): void => must(s.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
 
@@ -275,6 +334,28 @@ describe("Explore, overlay", () => {
     expect(Object.values(membership)).toContain("both");
     expect(inks.size).toBeGreaterThanOrEqual(2);
     expect(inks.has("#228d00")).toBe(true);
+  });
+});
+
+describe("Explore, the position outline and moving along the neck", () => {
+  it("draws the outline of the position behind the markers, and none for the whole neck", async () => {
+    const { out, session } = await shown();
+    expect(all(neckOf(out), (t) => t.attrs["data-part"] === "position-outline").length).toBe(session.explore.getState().position.current?.outline.length);
+    const whole = await shown((s) => must(s.explore.commands.setPositionSystem("whole")));
+    expect(all(neckOf(whole.out), (t) => t.attrs["data-part"] === "position-outline")).toHaveLength(0);
+  });
+
+  it("gives the grid a surface to drag, and buttons for those who do not drag", async () => {
+    const { out } = await shown();
+    expect(all(neckOf(out), (t) => t.attrs["data-part"] === "pan")).toHaveLength(1);
+    expect(has(out, ["button"], "Lower frets")).toBe(true);
+    expect(has(out, ["button"], "Higher frets")).toBe(true);
+  });
+
+  it("turns the button off where the neck ends", async () => {
+    const out = await patched((s) => must(s.explore.commands.setPositionSystem("whole")), {});
+    expect(button(out, "Lower frets").attrs["aria-disabled"]).toBe("true");
+    expect(button(out, "Higher frets").attrs["aria-disabled"]).toBe("true");
   });
 });
 

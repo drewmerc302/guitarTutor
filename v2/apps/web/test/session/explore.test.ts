@@ -148,6 +148,35 @@ describe("explore: overlay, degrees and view", () => {
     expect(session.explore.commands.toggleDegree("2")).toMatchObject({ ok: false });
   });
 
+  it("says which degrees are hidden, and brings them all back", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    const hidden = (): readonly string[] => session.explore.getState().hiddenDegrees;
+    expect(hidden()).toEqual([]);
+    must(commands.toggleDegree("b3"));
+    must(commands.toggleDegree("5"));
+    expect(hidden()).toEqual(["b3", "5"]);
+    // The formula stays whole: the switches are made from it.
+    expect(session.explore.getState().detail.degrees).toEqual(["1", "b3", "4", "5", "b7"]);
+    must(commands.toggleDegree("b3"));
+    expect(hidden()).toEqual(["5"]);
+    commands.showAllDegrees();
+    expect(hidden()).toEqual([]);
+    must(commands.toggleDegree("b7"));
+    must(commands.setLens({ type: "scale", scale: "dorian" }));
+    expect(hidden()).toEqual([]);
+  });
+
+  it("hides the degrees of a chord, too", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    must(commands.setLens({ type: "chord", root: A, quality: "m7" }));
+    const n = session.explore.getState().markers.length;
+    must(commands.toggleDegree("b7"));
+    expect(session.explore.getState().hiddenDegrees).toEqual(["b7"]);
+    expect(session.explore.getState().markers.length).toBeLessThan(n);
+  });
+
   it("follows the key, tuning, capo and labels of the context bar", async () => {
     const { session } = await sessionRig();
     const { shell, explore } = session;
@@ -306,5 +335,29 @@ describe("explore: keeping and sharing", () => {
     expect(session.shell.getState().screen).toBe("practice");
     expect(session.practice.getState().exercise).toMatchObject({ lensTitle: "A minor pentatonic, box 1 (E shape)", error: null });
     expect(session.practice.getState().exercise.summary?.noteCount).toBeGreaterThan(8);
+  });
+});
+
+describe("explore: the roots of the chord pickers", () => {
+  const labels = (s: { roots: readonly { label: string }[] }): string[] => s.roots.map((r) => r.label);
+
+  it("go round the circle of fifths from the key note, the notes of the key spelled as the key spells them and the others the usual way", async () => {
+    const { session } = await sessionRig();
+    expect(labels(session.explore.getState())).toEqual(["A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D"]);
+    session.shell.commands.setKey({ letter: "E", accidental: 0 }, "ionian");
+    expect(labels(session.explore.getState())).toEqual(["E", "B", "F#", "C#", "G#", "D#", "Bb", "F", "C", "G", "D", "A"]);
+    session.shell.commands.setKey({ letter: "F", accidental: 0 }, "ionian");
+    expect(labels(session.explore.getState())).toEqual(["F", "C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb"]);
+  });
+
+  it("are twelve different notes whichever the key", async () => {
+    const { session } = await sessionRig();
+    for (const [tonic, mode] of [[{ letter: "B", accidental: -1 }, "dorian"], [{ letter: "F", accidental: 1 }, "ionian"], [{ letter: "C", accidental: 0 }, "locrian"]] as const) {
+      session.shell.commands.setKey(tonic, mode);
+      const { roots } = session.explore.getState();
+      expect(roots).toHaveLength(12);
+      expect(new Set(roots.map((r) => r.label)).size).toBe(12);
+      expect(roots[0]?.note).toEqual(tonic);
+    }
   });
 });

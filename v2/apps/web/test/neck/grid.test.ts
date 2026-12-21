@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { color, overlayInk } from "../../src/design";
 import { NeckView, neckSize, type NeckViewProps } from "../../src/neck";
-import { cellName, gridFrets, gridLayout, moveInGrid, startCell, type GridCell } from "../../src/neck/grid";
+import { cellName, edgePush, fretStep, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell } from "../../src/neck/grid";
 import { neckBox, toDrawing } from "../../src/neck/layout";
 import { markerLook } from "../../src/neck/look";
 import { bareNeck, scene } from "./support/frames";
@@ -241,10 +241,16 @@ describe("the overlay look", () => {
     expect(color[overlayInk("both")]).toBe(color.green);
   });
 
-  it("tells the three apart without colour, by ring and pattern", () => {
+  it("tells the three apart without colour, by the ring round the disc: none, a second ring, a second ring and a heavy edge", () => {
     for (const role of ["scaleTone", "chordTone", "root"] as const) {
       const looks = MEMBERS.map((m) => markerLook({ ...base, role, membership: m }, "explore"));
       expect(new Set(looks.map(shape)).size, role).toBe(3);
+    }
+  });
+
+  it("prints every ink flat: nothing is printed over a label", () => {
+    for (const role of ["scaleTone", "chordTone", "root"] as const) {
+      for (const m of MEMBERS) expect(markerLook({ ...base, role, membership: m }, "explore").pattern, `${role} ${m}`).toBe("solid");
     }
   });
 
@@ -285,6 +291,146 @@ describe("NeckView with an overlay", () => {
       expect(disc.attrs["fill"]?.toLowerCase(), g.attrs["data-key"]).toBe((root ? color.ink : color[overlayInk(m)]).toLowerCase());
       const spoken = g.attrs["aria-label"] ?? "";
       expect(spoken).toContain(m === "a" ? "in B minor pentatonic" : m === "b" ? "in Bm7" : "in B minor pentatonic and Bm7");
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Moving along the neck
+// ---------------------------------------------------------------------------
+
+const lie = (orientation: Orientation, handedness: Handedness, lo = 5, hi = 9): NeckVM => bareNeck(6, lo, hi, orientation, handedness);
+
+describe("which way a key goes along the neck", () => {
+  it("is toward the bridge for the arrow on that side of the screen, and nothing for the rest", () => {
+    expect(fretStep(lie("horizontal", "right"), "ArrowRight")).toBe(1);
+    expect(fretStep(lie("horizontal", "right"), "ArrowLeft")).toBe(-1);
+    expect(fretStep(lie("horizontal", "right"), "ArrowUp")).toBe(0);
+    expect(fretStep(lie("horizontal", "left"), "ArrowRight")).toBe(-1);
+    expect(fretStep(lie("horizontal", "left"), "ArrowLeft")).toBe(1);
+    expect(fretStep(lie("vertical", "right"), "ArrowDown")).toBe(1);
+    expect(fretStep(lie("vertical", "right"), "ArrowUp")).toBe(-1);
+    expect(fretStep(lie("vertical", "left"), "ArrowDown")).toBe(1);
+    expect(fretStep(lie("vertical", "right"), "ArrowRight")).toBe(0);
+    expect(fretStep(lie("horizontal", "right"), "Home")).toBe(0);
+    expect(fretStep(lie("horizontal", "right"), "a")).toBe(0);
+  });
+});
+
+describe("pushing the keyboard past the edge of the frets in view", () => {
+  const frets = (neck: NeckVM): number[] => gridFrets(neck, []);
+
+  it("slides the frets one along and puts the keyboard on the fret that came into view", () => {
+    for (const orientation of ["horizontal", "vertical"] as const) {
+      for (const handedness of ["right", "left"] as const) {
+        const neck = lie(orientation, handedness, 5, 9);
+        const forward = NAV.find((k) => fretStep(neck, k) === 1) as string;
+        const back = NAV.find((k) => fretStep(neck, k) === -1) as string;
+        const label = `${orientation} ${handedness}`;
+        expect(edgePush(neck, frets(neck), { string: 3, fret: 9 }, forward), label).toEqual({ loFret: 6, cell: { string: 3, fret: 10 } });
+        expect(edgePush(neck, frets(neck), { string: 3, fret: 6 }, forward), label).toBeNull();
+        expect(edgePush(neck, frets(neck), { string: 3, fret: 5 }, back), label).toEqual({ loFret: 4, cell: { string: 3, fret: 4 } });
+        expect(edgePush(neck, frets(neck), { string: 3, fret: 7 }, back), label).toBeNull();
+      }
+    }
+  });
+
+  it("shows the nut again when it is the next fret down", () => {
+    const neck = lie("horizontal", "right", 1, 6);
+    expect(edgePush(neck, frets(neck), { string: 2, fret: 1 }, "ArrowLeft")).toEqual({ loFret: 0, cell: { string: 2, fret: 0 } });
+  });
+
+  it("does nothing at the ends of the neck, or for a key that does not move along it", () => {
+    const low = lie("horizontal", "right", 0, 5);
+    expect(edgePush(low, frets(low), { string: 2, fret: 0 }, "ArrowLeft")).toBeNull();
+    const high = lie("horizontal", "right", 19, 24);
+    expect(edgePush(high, frets(high), { string: 2, fret: 24 }, "ArrowRight")).toBeNull();
+    expect(edgePush(high, frets(high), { string: 2, fret: 24 }, "ArrowRight", 30)).toEqual({ loFret: 20, cell: { string: 2, fret: 25 } });
+    const mid = lie("horizontal", "right", 5, 9);
+    expect(edgePush(mid, frets(mid), { string: 2, fret: 9 }, "ArrowUp")).toBeNull();
+    expect(edgePush(mid, frets(mid), { string: 2, fret: 9 }, "Home")).toBeNull();
+  });
+});
+
+describe("dragging the neck", () => {
+  it("moves the window by whole frets, and the neck follows the finger", () => {
+    const right = lie("horizontal", "right");
+    // Dragging the neck to the right pulls the lower frets into view.
+    expect(panTarget(right, 5, 100, 40)).toBe(3);
+    expect(panTarget(right, 5, -100, 40)).toBe(8);
+    expect(panTarget(right, 5, 19, 40)).toBe(5);
+    expect(panTarget(right, 5, 21, 40)).toBe(4);
+    // A left-handed neck runs the other way.
+    expect(panTarget(lie("horizontal", "left"), 5, 100, 40)).toBe(8);
+    // Upright, it is the drag down the screen that does it, with the nut on top.
+    expect(panTarget(lie("vertical", "right"), 5, 100, 40)).toBe(3);
+    expect(panTarget(lie("vertical", "left"), 5, 100, 40)).toBe(3);
+  });
+
+  it("does not move on a width of nothing", () => {
+    expect(panTarget(lie("horizontal", "right"), 5, 100, 0)).toBe(5);
+  });
+});
+
+describe("NeckView with a position outline and a way to drag", () => {
+  const square = [[{ x: 0.2, y: 0.1 }, { x: 0.6, y: 0.1 }, { x: 0.6, y: 0.9 }, { x: 0.2, y: 0.9 }]];
+
+  it("draws each polygon behind the strings and markers, in the pixels of the neck", () => {
+    const { svg } = draw({ outline: square });
+    const polys = part(svg, "position-outline");
+    expect(polys).toHaveLength(1);
+    const s = scene("blues-12bar-bm@15840", { labels: "degree", colorBy: "role" });
+    const size = neckSize(s.neck, 1180);
+    const box = neckBox(s.neck, size);
+    const at = toDrawing(s.neck, box, size, { x: 0.2, y: 0.1 });
+    expect((polys[0] as Tag).attrs["points"]?.split(" ")[0]).toBe(`${at.x},${at.y}`);
+    // Behind: before the first string line and the first marker in the markup.
+    const markup = renderToStaticMarkup(createElement(NeckView, { neck: s.neck, markers: s.markers, strings: s.strings, size, title: "t", mode: "explore", reducedMotion: false, outline: square }));
+    expect(markup.indexOf("position-outline")).toBeGreaterThan(-1);
+    expect(markup.indexOf("position-outline")).toBeLessThan(markup.indexOf("data-string-line"));
+    expect(markup.indexOf("position-outline")).toBeLessThan(markup.indexOf("data-marker"));
+  });
+
+  it("leaves a neck without one as it was", () => {
+    expect(part(draw().svg, "position-outline")).toHaveLength(0);
+    expect(part(draw({ outline: [] }).svg, "position-outline")).toHaveLength(0);
+  });
+
+  it("has a surface to drag from, under the cells, only when the grid is given a way to move", () => {
+    const grid = { onPlay: (): void => undefined };
+    expect(part(draw({ grid }).svg, "pan")).toHaveLength(0);
+    const { svg } = draw({ grid: { ...grid, pan: { loFret: 5, maxFret: 24, onPan: (): void => undefined } } });
+    expect(part(svg, "pan")).toHaveLength(1);
+  });
+});
+
+describe("a marker printed so that nothing crosses its label", () => {
+  const unit = { kind: "context", tier: "current", shape: "circle", role: "chordTone", colorKey: "role:chordTone" } as const;
+
+  it("puts the second ring round the disc, never inside it", () => {
+    const { markers } = draw();
+    const withRing = markers.map((m) => ({ ...m, role: "chordTone" as const, colorKey: "role:chordTone" as const }));
+    const { svg } = draw({ markers: withRing });
+    const drawn = all(svg, (t) => t.attrs["data-marker"] !== undefined && t.attrs["data-tier"] !== "dimmed");
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const g of drawn) {
+      const disc = part(g, "disc")[0] as Tag;
+      const ring = part(g, "ring")[0] as Tag;
+      expect(Number(ring.attrs["r"]), g.attrs["data-key"]).toBeGreaterThan(Number(disc.attrs["r"]));
+    }
+    expect(markerLook(unit, "explore").double).toBe(true);
+  });
+
+  it("keeps a halo of the ground round the letters where the ink is printed in a pattern", () => {
+    const { markers } = draw();
+    const striped = markers.map((m) => ({ ...m, colorKey: "inversion:2" as const }));
+    const { svg } = draw({ markers: striped });
+    const drawn = all(svg, (t) => t.attrs["data-marker"] !== undefined && t.attrs["data-tier"] !== "dimmed");
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const g of drawn) {
+      const label = part(g, "label")[0];
+      if (label === undefined) continue;
+      expect(label.attrs["stroke"]?.toLowerCase(), g.attrs["data-key"]).toBe(color.green.toLowerCase());
     }
   });
 });
