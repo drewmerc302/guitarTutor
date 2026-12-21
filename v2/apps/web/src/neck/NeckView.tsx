@@ -33,6 +33,11 @@ export interface NeckViewProps {
   vibrato?: readonly FretEventId[] | undefined;
   /** Overrides the `prefers-reduced-motion` setting. */
   reducedMotion?: boolean | undefined;
+  /**
+   * Any value that changes with every seek and with every other piece: a fret
+   * window that changes together with it is there at once instead of sliding in.
+   */
+  cut?: string | number | undefined;
 }
 
 const REDUCED = "(prefers-reduced-motion: reduce)";

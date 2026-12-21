@@ -1,4 +1,6 @@
 export { neckSize } from "./layout";
 export type { NeckMode } from "./look";
+export { useReducedMotion } from "./motion";
+export { bendName } from "./names";
 export { NeckView } from "./NeckView";
 export type { NeckViewProps } from "./NeckView";

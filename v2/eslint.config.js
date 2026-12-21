@@ -142,6 +142,14 @@ const webConfigs = jsxA11y
           "apps/web/src/design and src/neck may import only @gt/contracts and @gt/viewmodels (plus src/ files).",
         ),
       },
+      {
+        // The parts the screens share: the same rule as the design and the neck they are built on.
+        files: ["apps/web/src/parts/**/*.{ts,tsx}"],
+        rules: webRestricted(
+          [...new Set([...webBanned, ...webEngine, ...packages.filter((d) => !webThemedAllowed.includes(d))])],
+          "apps/web/src/parts may import only @gt/contracts and @gt/viewmodels (plus src/ files).",
+        ),
+      },
       { files: ["apps/web/src/**/*.tsx"], ...jsxA11y.flatConfigs.recommended },
     ]
   : [];

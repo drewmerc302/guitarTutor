@@ -33,6 +33,8 @@ export interface MountOptions {
   /** Left out, the `prefers-reduced-motion` setting decides. */
   reducedMotion?: boolean;
   nowMs?: number;
+  /** Changes with every seek: the neck then goes to its new window at once. */
+  cut?: number;
 }
 
 export interface Mounted {
@@ -77,6 +79,7 @@ export async function mountNeck(name: string, opts: MountOptions = {}): Promise<
         bends={frame.active.map(bendGaugeVM).filter((b) => b !== null)}
         vibrato={vibrato}
         nowMs={opts.nowMs}
+        cut={opts.cut}
         reducedMotion={opts.reducedMotion}
       />,
     ),
