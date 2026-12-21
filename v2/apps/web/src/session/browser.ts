@@ -115,7 +115,7 @@ function createWakeLock(): (on: boolean) => void {
 
 /** Tells the session about the window's size, key presses and the page going away. Returns the function that stops it. */
 export function connectPage(session: Session): () => void {
-  const onResize = (): void => session.setWindowSize(window.innerWidth, window.innerHeight);
+  const onResize = (): void => session.setWindowSize(window.innerWidth, window.innerHeight, (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16);
   const onKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented) return;
     const { key, repeat, ctrlKey, altKey, metaKey } = event;
@@ -127,11 +127,20 @@ export function connectPage(session: Session): () => void {
   };
   onResize();
   window.addEventListener("resize", onResize);
+  // The text size changes without a resize: a box 1 rem wide grows with it.
+  const probe = document.createElement("span");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = "position:absolute;top:0;left:0;width:1rem;height:0;visibility:hidden;pointer-events:none";
+  document.body.append(probe);
+  const text = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(onResize);
+  text?.observe(probe);
   window.addEventListener("keydown", onKey);
   window.addEventListener("pagehide", save);
   document.addEventListener("visibilitychange", onHide);
   return () => {
     window.removeEventListener("resize", onResize);
+    text?.disconnect();
+    probe.remove();
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("pagehide", save);
     document.removeEventListener("visibilitychange", onHide);

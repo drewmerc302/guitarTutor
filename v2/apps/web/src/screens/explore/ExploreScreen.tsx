@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useExplore, type LensChoice, type LensType } from "../../session";
+import { useExplore, useShell, type LensChoice, type LensType } from "../../session";
 import { Band } from "./Band";
 import { DetailStrip } from "./DetailStrip";
 import { ExploreNeck } from "./ExploreNeck";
@@ -20,6 +20,7 @@ interface Said {
  */
 export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
+  const desk = useShell((s) => s.layout === "desk");
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
   useEffect(() => {
@@ -49,22 +50,25 @@ export function ExploreScreen(): ReactNode {
     });
   };
 
+  const detail = <DetailStrip state={state} commands={commands} link={link !== null && link.title === state.title ? link.text : null} onCopy={copy} />;
+
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
-        <div className="explore">
+        <div className="explore" data-desk={desk ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
           <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />
           <ExploreNeck state={state} commands={commands} />
           <div className="explore-band">
             <Band state={state} commands={commands} />
-            <DetailStrip
-              state={state}
-              commands={commands}
-              link={link !== null && link.title === state.title ? link.text : null}
-              onCopy={copy}
-            />
+            {desk ? null : detail}
           </div>
+          {/* On a desk the lens in words stands on the right, under the neck; on a smaller window it is the second half of the band. */}
+          {desk ? (
+            <aside className="explore-inspector" aria-label="Inspector">
+              {detail}
+            </aside>
+          ) : null}
         </div>
       </div>
     </StatusProvider>

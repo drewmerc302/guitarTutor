@@ -179,9 +179,12 @@
   white-space: nowrap;
 }
 
-/* The title, where it is cut short: a button that shows all of it. */
+/* The title, where it is cut short: a button that shows all of it, as tall as a target. */
 .op .play-title-button {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-height: var(--op-target);
   max-width: 100%;
   margin: 0;
   padding: 0;
@@ -312,10 +315,81 @@
   }
 }
 
+/* ---- What a tall window has to spare: the tab, and on a desk the inspector beside it ---- */
+
+.op .play-top {
+  display: flex;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.op .play-top-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.op .play-inspector {
+  position: relative;
+  flex: 0 0 min(24rem, 30%);
+  margin-left: calc(4 * var(--op-space));
+  border-left: var(--op-rule-plain) solid var(--op-ink);
+}
+
+/* Its content scrolls inside it: it never makes the row of the tab taller, whatever it says. */
+.op .play-inspector-inner {
+  position: absolute;
+  inset: 0 0 0 calc(4 * var(--op-space));
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--op-space));
+  padding-block: calc(2 * var(--op-space));
+  overflow-y: auto;
+}
+
+.op .play-inspector .play-lens {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .play-inspector .play-lens-title {
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .play-inspector .play-lens-title p {
+  font-size: var(--op-type-24);
+}
+
+.op .play-inspector .play-lens-aside {
+  flex: 0 0 auto;
+}
+
+.op .play-inspector-heading {
+  margin: 0 0 calc(2 * var(--op-space));
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+}
+
+.op .play-inspector .play-report-trust dd {
+  font-size: var(--op-type-24);
+}
+
 /* ---- Ribbon ---- */
 
+/* It takes what the column has to spare, and the tab is drawn at the scale that fills it, in the middle of its height. */
 .op .play-ribbon {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
+  /* Its height is what the column gives it, and the tab is drawn to fit that: the tab drawn larger must not make the column taller, which would take the height from the neck. */
+  contain: size;
   /* Its rule is the top rule of the form grid. */
   margin-bottom: calc(-1 * var(--op-rule-fine));
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
@@ -425,6 +499,16 @@
   }
 }
 
+/*
+ * Lying down it takes the height that is left, up to the height of its shape
+ * (its max-height, set by the screen) and down to the least its markers need
+ * (its min-height): it grows far before the tab does, which takes what is
+ * left over past the shape.
+ */
+.op .play-neck[data-lying] {
+  flex-grow: 1000;
+}
+
 .op .play-lens,
 .op .play-form {
   position: relative;
@@ -487,6 +571,10 @@
   border-width: var(--op-rule-heavy);
   background: var(--op-ink);
   color: var(--op-paper);
+}
+
+.op .play-form-chord[data-long] {
+  font-size: var(--op-type-18);
 }
 
 .op .play-form-chord {
@@ -598,9 +686,10 @@
 /* The chords and the tab have places of their own, as wide and as tall whatever the chord is called: a long name is cut, a short one leaves room. */
 .op .play[data-stage] .play-stage-top {
   display: flex;
+  flex: 1 0 15rem;
   align-items: stretch;
   gap: calc(6 * var(--op-space));
-  height: 15rem;
+  min-height: 15rem;
   overflow: hidden;
 }
 

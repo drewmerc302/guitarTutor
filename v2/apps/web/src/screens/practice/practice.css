@@ -7,6 +7,9 @@
  */
 .op .practice {
   container-type: inline-size;
+  /* Text and forms keep to a measure on a wide window, as the Library does. */
+  max-width: 76rem;
+  margin-inline: auto;
 }
 
 .op .practice-top {
