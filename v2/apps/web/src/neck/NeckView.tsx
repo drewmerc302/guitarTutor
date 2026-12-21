@@ -5,7 +5,7 @@ import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../referen
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
+import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, nutLast, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
 import { markerLook, type MarkerLook, type NeckMode } from "./look";
 import { useReducedMotion } from "./motion";
 import { bendName, neckName } from "./names";
@@ -300,11 +300,11 @@ interface BoardProps {
 
 /** The open strings' part of the drawing: everything behind the nut or capo. */
 function openColumn(neck: NeckVM, box: Box, size: Size, nut: Point): { x: number; y: number; width: number; height: number } {
-  const mirrored = neck.handedness === "left";
   // Negative when a camera move has taken the nut out of the drawing.
   const deep = (d: number): number => Math.max(0, d);
-  if (neck.orientation === "horizontal") return { x: mirrored ? nut.x : 0, y: box.y, width: deep(mirrored ? size.width - nut.x : nut.x), height: box.h };
-  return { x: box.x, y: mirrored ? nut.y : 0, width: box.w, height: deep(mirrored ? size.height - nut.y : nut.y) };
+  if (neck.orientation === "vertical") return { x: box.x, y: 0, width: box.w, height: deep(nut.y) };
+  const last = nutLast(neck);
+  return { x: last ? nut.x : 0, y: box.y, width: deep(last ? size.width - nut.x : nut.x), height: box.h };
 }
 
 /** Open column, inlays, frets and the nut or capo: static while the neck and size are. */

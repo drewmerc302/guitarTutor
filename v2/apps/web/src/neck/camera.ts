@@ -1,7 +1,7 @@
 import type { MarkerVM, NeckVM, Point } from "@gt/contracts";
 import { neckVM } from "@gt/viewmodels";
 import { fmt, toPx, type Size } from "../reference/geometry";
-import { markerRadii, neckBox, OPEN_AT, type MarkerRadii } from "./layout";
+import { markerRadii, neckBox, nutLast, OPEN_AT, type MarkerRadii } from "./layout";
 
 /** Length of a camera move in wall-clock milliseconds. */
 export const CAMERA_MS = 400;
@@ -18,7 +18,7 @@ const LAST_WIRE = 40;
 
 const alongOf = (neck: NeckVM, p: Point): number => {
   const along = neck.orientation === "horizontal" ? p.x : p.y;
-  return neck.handedness === "left" ? 1 - along : along;
+  return nutLast(neck) ? 1 - along : along;
 };
 
 /** The wires of a neck as shares of its length, from the ones the view-model lists. */
@@ -40,7 +40,7 @@ function shares(neck: NeckVM): Wires {
 export function wiresOf(neck: NeckVM, size: Size): Wires {
   const box = neckBox(neck, size);
   const [start, length, total] = neck.orientation === "horizontal" ? [box.x, box.w, size.width] : [box.y, box.h, size.height];
-  const nutEnd = neck.handedness === "left" ? total - start - length : start;
+  const nutEnd = nutLast(neck) ? total - start - length : start;
   return shares(neck).map((s) => nutEnd + s * length);
 }
 
@@ -186,7 +186,7 @@ export function cameraMove(state: CameraState, view: CameraView, still: boolean)
   const { wires, radii, edge } = framingAt(slide, view, nowMs as number);
   const box = neckBox(neck, size);
   const horizontal = neck.orientation === "horizontal";
-  const mirrored = neck.handedness === "left";
+  const mirrored = nutLast(neck);
   const total = horizontal ? size.width : size.height;
   const end = pixelAt(wiresOf(neck, size), neck.frets.hiFret) + WIRE_HALF;
   const start = mirrored ? total - end : edge;

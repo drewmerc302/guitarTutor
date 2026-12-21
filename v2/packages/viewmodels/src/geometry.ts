@@ -10,8 +10,10 @@ import { nz } from "./util.js";
  * handedness are applied: `along` runs from the nut toward the bridge and
  * `across` from string 1 to the last string, both 0 to 1. A string `s` sits at
  * across `(s - 0.5) / strings`, so one string spacing is `1 / strings`.
- * `transform` then maps a neck coordinate pair into the unit box: handedness
- * `left` mirrors the along axis first, then `vertical` swaps the axes.
+ * `transform` then maps a neck coordinate pair into the unit box. A horizontal
+ * neck has string 1 on top, and its nut on the left, or on the right for
+ * handedness `left`. A vertical one reads like a chord box: nut on top, string 1
+ * on the right, or on the left for handedness `left`.
  */
 export interface Layout {
   strings: number;
@@ -84,8 +86,10 @@ export function acrossAt(l: Layout, stringPos: number): number {
 
 /** Maps neck coordinates into the unit box. */
 export function transform(l: Layout, along: number, across: number): Point {
-  const a = l.handedness === "left" ? 1 - along : along;
-  return l.orientation === "vertical" ? { x: nz(across), y: nz(a) } : { x: nz(a), y: nz(across) };
+  const left = l.handedness === "left";
+  return l.orientation === "vertical"
+    ? { x: nz(left ? across : 1 - across), y: nz(along) }
+    : { x: nz(left ? 1 - along : along), y: nz(across) };
 }
 
 export function segment(l: Layout, along0: number, across0: number, along1: number, across1: number): Segment {
