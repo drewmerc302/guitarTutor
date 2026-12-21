@@ -25,11 +25,11 @@ describe("the size of the neck in Explore", () => {
     }
   });
 
-  it("is a fretboard on a large window: the board at least 4 times as long as high", () => {
+  it("is a fretboard on a large window: the board at least 4 times as long as high, the whole drawing along", () => {
     const neck = bareNeck(6, 3, 15);
     const size = drawingSize(neck, 1585, 1449);
     const box = neckBox(neck, size);
-    expect(box.w / box.h).toBeGreaterThanOrEqual(4);
+    expect(size.width / box.h).toBeGreaterThanOrEqual(4);
   });
 
   it("says how many frets a neck has room for: 120 pixels each, after what the ends keep", () => {
