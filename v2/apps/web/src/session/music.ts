@@ -19,13 +19,6 @@ export function chordOf(text: string): ChordSymbol | undefined {
   return r.ok ? r.value : undefined;
 }
 
-/** Twelve roots from the key's own note upwards, spelled for the key. */
-export const rootsOf = (key: Key): { note: NoteName; label: string }[] =>
-  Array.from({ length: 12 }, (_, i) => {
-    const note = spell(key, mod12(pc(key.tonic) + i));
-    return { note, label: noteText(note) };
-  });
-
 /** The twelve keys round the circle of fifths, named the usual way. */
 export const TONICS: { note: NoteName; label: string }[] = (
   [["C"], ["G"], ["D"], ["A"], ["E"], ["B"], ["F", 1], ["D", -1], ["A", -1], ["E", -1], ["B", -1], ["F"]] as [NoteName["letter"], NoteName["accidental"]?][]
@@ -33,6 +26,29 @@ export const TONICS: { note: NoteName; label: string }[] = (
   const note: NoteName = { letter, accidental };
   return { note, label: noteText(note) };
 });
+
+/** The usual name of each pitch class: Bb, Eb, Ab, Db and F#, never A#, D#, G# or C#. */
+const USUAL: ReadonlyMap<number, { note: NoteName; label: string }> = new Map(TONICS.map((t) => [pc(t.note), t]));
+
+/**
+ * Twelve roots round the circle of fifths from the key's own note: the second
+ * is a fifth above it, the third a fifth above that. The notes of the key are
+ * spelled as the key spells them (D# in E major); any other note takes the
+ * usual name (Bb, Eb, Ab, Db, F#).
+ */
+export function rootsOf(key: Key): { note: NoteName; label: string }[] {
+  const tonic = pc(key.tonic);
+  const inKey = new Set(SCALES[key.mode].intervals.map((i) => mod12(tonic + i)));
+  return Array.from({ length: 12 }, (_, i) => {
+    const at = mod12(tonic + ((7 * i) % 12));
+    const usual = USUAL.get(at);
+    if (inKey.has(at) || usual === undefined) {
+      const note = spell(key, at);
+      return { note, label: noteText(note) };
+    }
+    return usual;
+  });
+}
 
 /** The modes a key can have: the seven-note scales, common ones first. */
 export const MODES: Option<KeyMode>[] = (Object.values(SCALES).filter((s) => s.intervals.length === 7) as { id: KeyMode; name: string }[])

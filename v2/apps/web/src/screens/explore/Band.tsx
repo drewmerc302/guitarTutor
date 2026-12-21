@@ -53,6 +53,9 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
       </section>
     );
   }
+  // The list has two ends here, even though the session would go round: a button that does nothing looks it.
+  const atStart = voicingIndex <= 0;
+  const atEnd = voicingIndex >= voicings.length - 1;
   return (
     <section className="explore-voicings" aria-label="Voicings">
       <div className="explore-carousel">
@@ -63,10 +66,10 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
           </p>
         </div>
         <div className="explore-carousel-buttons">
-          <Button onClick={() => commands.stepVoicing(-1)} aria-label="Previous voicing">
+          <Button aria-label="Previous voicing" aria-disabled={atStart ? true : undefined} onClick={() => !atStart && commands.stepVoicing(-1)}>
             Previous
           </Button>
-          <Button onClick={() => commands.stepVoicing(1)} aria-label="Next voicing">
+          <Button aria-label="Next voicing" aria-disabled={atEnd ? true : undefined} onClick={() => !atEnd && commands.stepVoicing(1)}>
             Next
           </Button>
         </div>

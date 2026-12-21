@@ -448,7 +448,10 @@ export function createExplorer(core: Core): Explorer {
         count,
       })),
       detail: memo("detail", [choice, key, inst, p, stringSet], detail),
-      hiddenDegrees: [],
+      hiddenDegrees: memo("hidden degrees", [hidden, choice], () => {
+        const own = detail().degrees;
+        return own.filter((d) => hidden.includes((semitonesOf(d) ?? -1) % 12));
+      }),
       parentScale: choice.type === "scale" ? parentScaleOf(key, choice.scale) : null,
       voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(v.chord, x, i + 1, v.list.length)))),
       voicingIndex: v === null ? 0 : at(v.list.length),
@@ -584,7 +587,8 @@ export function createExplorer(core: Core): Explorer {
       return done();
     },
     showAllDegrees() {
-      // Not yet.
+      hidden = [];
+      done();
     },
     auditionNote(string, fret) {
       const inst = core.instrument();
