@@ -191,6 +191,18 @@ describe("bend depiction", () => {
 });
 
 describe("labels", () => {
+  test("VM-5 a sounding open string is not named like the pattern's own marker under it", () => {
+    const capo = prepare("drop-d-capo2");
+    const frame = frameOf(capo, 4800);
+    const neck = neckVM({ instrument: capo.timeline.instrument, viewport: frame.camera, orientation: "horizontal", handedness: "right" });
+    const markers = markerVMs(frame, neck, across, { key: capo.key, instrument: capo.timeline.instrument });
+    const names = markers.map((m) => m.a11yLabel);
+    expect(new Set(names).size).toBe(names.length);
+    const active = markers.filter((m) => m.kind === "active");
+    expect(active.length).toBeGreaterThan(0);
+    for (const m of active) expect(m.a11yLabel).toMatch(/, open, .*, sounding$/);
+  });
+
   test("VM-5 a11yLabel reads 'E, string 3, fret 9, fourth of B minor, ring finger' and has no decimal numbers", () => {
     const markers = build(held);
     expect(kindOf(markers, "active").a11yLabel).toBe("E, string 3, fret 9, fourth of B minor, ring finger");
