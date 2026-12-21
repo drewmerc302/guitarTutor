@@ -6,7 +6,8 @@ import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkA
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
 import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
-import { markerLook, type MarkerLook, type NeckMode } from "./look";
+import type { NeckGridOptions } from "./grid";
+import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
 import { bendName, neckName } from "./names";
 
@@ -41,6 +42,15 @@ export interface NeckViewProps {
   vibrato?: readonly FretEventId[] | undefined;
   /** Overrides the `prefers-reduced-motion` setting. */
   reducedMotion?: boolean | undefined;
+  /**
+   * Explore: the neck is one tab stop and a grid of strings and frets. The
+   * arrow keys move, Enter or Space plays, a tap plays, and a screen reader is
+   * given a row for every string with each position's name; the markers are
+   * only drawn. Left out (Play), the markers are read out one by one.
+   */
+  grid?: NeckGridOptions | undefined;
+  /** Explore, with a second lens laid over the first: the ink of each marker says which lens it is in. */
+  overlay?: NeckOverlay | undefined;
 }
 
 /** Moves text down so that its capitals, 0.8 em high, are centred on its position. */

@@ -1,0 +1,324 @@
+import type { ChordDiagramVM } from "@gt/contracts";
+import { describe, expect, it } from "vitest";
+import type { ExploreState, ScreenSession } from "../../src/session";
+import { fakeSession } from "../session/fake";
+import { must, sessionRig } from "../session/rig";
+import { all, part, type Tag } from "../neck/support/markup";
+import { button, buttons, checked, controls, group, has, nameOf, one, options, render, text } from "./support/dom";
+
+const A = { letter: "A", accidental: 0 } as const;
+
+/** The real session, put into a state by its own commands. */
+async function shown(setup: (session: ScreenSession) => void = () => undefined): Promise<{ out: Tag; session: ScreenSession }> {
+  const { session } = await sessionRig();
+  setup(session);
+  return { out: render(session), session };
+}
+
+/** The same with fields of the Explore state replaced, for states that are hard to reach. */
+async function patched(setup: (session: ScreenSession) => void, patch: Partial<ExploreState>): Promise<Tag> {
+  const { session } = await sessionRig();
+  setup(session);
+  return render((await fakeSession({ from: session, state: { explore: patch } })).session);
+}
+
+const neckOf = (out: Tag): Tag => all(out, (t) => t.name === "svg" && t.attrs["data-neck"] === "overprint")[0] as Tag;
+const status = (out: Tag): string => text(all(out, (t) => t.attrs["role"] === "status")[0] as Tag).trim();
+
+describe("Explore, in its first state", () => {
+  it("has the five lenses in a rail, with the scale chosen", async () => {
+    const { out } = await shown();
+    const lens = group(out, "Lens");
+    const radios = controls(lens, ["input"]);
+    expect(radios.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]);
+    expect(radios.map((r) => checked(r.tag))).toEqual([true, false, false, false, false]);
+  });
+
+  it("gives the scale its own picker, with the scale chosen", async () => {
+    const { out, session } = await shown();
+    const select = one(out, ["select"], "Scale");
+    const list = options(select);
+    expect(list).toHaveLength(session.explore.getState().picker.scales.length);
+    expect(list.filter((o) => o.selected).map((o) => o.value)).toEqual(["minor-pentatonic"]);
+  });
+
+  it("makes the neck at least 55% of the height of the window, and the one thing named as a neck", async () => {
+    const { out, session } = await shown();
+    const neck = neckOf(out);
+    expect(neck.attrs["role"]).toBe("group");
+    expect(Number(neck.attrs["height"])).toBeGreaterThanOrEqual(0.55 * 820);
+    expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
+    // The title of the lens is the neck's name; the key and tuning are not set here.
+    expect(neck.attrs["aria-label"]).toContain(session.explore.getState().title);
+    expect(has(out, ["select", "input", "button"], /^(Key|Tuning|Capo)/)).toBe(false);
+  });
+
+  it("makes the neck one grid, entered at one place", async () => {
+    const { out } = await shown();
+    const neck = neckOf(out);
+    expect(all(neck, (t) => t.attrs["role"] === "grid")).toHaveLength(1);
+    expect(all(neck, (t) => t.attrs["role"] === "gridcell" && t.attrs["tabindex"] === "0")).toHaveLength(1);
+  });
+
+  it("has the position stepper: the system, the position, previous and next", async () => {
+    const { out } = await shown();
+    const system = one(out, ["select"], "Positions");
+    expect(options(system).map((o) => o.label)).toEqual(["CAGED", "Boxes", "Whole neck"]);
+    expect(options(system).filter((o) => o.selected).map((o) => o.label)).toEqual(["Boxes"]);
+    const line = text(out);
+    expect(line).toContain("Box 1");
+    expect(line).toContain("1 of 5");
+    expect(has(out, ["button"], "Previous position")).toBe(true);
+    expect(has(out, ["button"], "Next position")).toBe(true);
+  });
+
+  it("has the detail strip: the lens in words, formula, notes, mood and the chords it fits", async () => {
+    const { out } = await shown();
+    const headings = all(out, (t) => t.name === "h2").map(text);
+    expect(headings).toContain("A minor pentatonic, box 1 (E shape)");
+    const terms = all(out, (t) => t.name === "dt").map((t) => text(t).trim());
+    const defs = all(out, (t) => t.name === "dd").map((t) => text(t).trim());
+    const entry = (term: string): string => defs[terms.indexOf(term)] ?? "";
+    expect(terms).toEqual(["Formula", "Notes", "Mood", "Chords it fits"]);
+    expect(entry("Formula")).toBe("1 b3 4 5 b7");
+    expect(entry("Notes")).toBe("A C D E G");
+    expect(entry("Mood")).toBe("raw");
+    expect(entry("Chords it fits")).toBe("Am, Am7, A5, A7");
+  });
+
+  it("has the four actions, and no key line under the neck apart from what is on it", async () => {
+    const { out } = await shown();
+    for (const name of ["Hear it", "Practise this", "Save lens", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0];
+    expect(key).toBeDefined();
+    expect(all(key as Tag, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root", "Scale tone"]);
+  });
+
+  it("names the parent scale of a mode", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "scale", scale: "dorian" })));
+    const terms = all(out, (t) => t.name === "dt").map((t) => text(t).trim());
+    expect(terms).toContain("Parent scale");
+  });
+});
+
+describe("Explore, the chord lens", () => {
+  const chord = (s: ScreenSession): void => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "m7" }));
+
+  it("has a root, a chord type, and the chord designer switch", async () => {
+    const { out } = await shown(chord);
+    expect(checked(one(group(out, "Lens"), ["input"], "Chord"))).toBe(true);
+    expect(button(out, /^Root: A/)).toBeDefined();
+    const type = one(out, ["select"], "Chord type");
+    expect(options(type).find((o) => o.selected)?.label).toBe("m7");
+    expect(checked(one(out, ["input"], "Build a chord"))).toBe(false);
+  });
+
+  it("is a carousel of voicings, each \"n of N\", with the diagram", async () => {
+    const { out, session } = await shown(chord);
+    const n = session.explore.getState().voicings.length;
+    const diagram = all(out, (t) => t.attrs["data-chord"] !== undefined)[0] as Tag;
+    expect(diagram.attrs["aria-label"]).toContain(`1 of ${n}`);
+    expect(has(out, ["button"], "Previous voicing")).toBe(true);
+    expect(has(out, ["button"], "Next voicing")).toBe(true);
+    expect(text(out)).toContain(`1 of ${n}`);
+    // No position stepper for a chord.
+    expect(has(out, ["button"], "Next position")).toBe(false);
+  });
+
+  it("says so when there is no playable voicing, and offers no carousel", async () => {
+    const out = await patched(chord, { voicings: [], voicingIndex: 0 });
+    expect(text(out)).toMatch(/no playable shape/i);
+    expect(has(out, ["button"], "Next voicing")).toBe(false);
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(0);
+  });
+});
+
+describe("Explore, the chord designer", () => {
+  const chord = (s: ScreenSession): void => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "maj" }));
+  const diagram = (): ChordDiagramVM => ({ name: "C", strings: 6, baseFret: 1, rows: 4, dots: [], barres: [], open: [], muted: [], index: 1, count: 1 });
+  const design = (notes: number, name: string | null, alternatives: string[] = []) => ({
+    active: true,
+    notes: Array.from({ length: notes }, (_, i) => ({ string: i + 1, fret: 1 })),
+    name,
+    alternatives,
+    diagram: name === null ? null : diagram(),
+  });
+
+  it("is a switch, off at first", async () => {
+    const { out } = await shown(chord);
+    expect(checked(one(out, ["input"], "Build a chord"))).toBe(false);
+  });
+
+  it("asks for notes before there are any", async () => {
+    const out = await patched(chord, { designer: design(0, null) });
+    expect(checked(one(out, ["input"], "Build a chord"))).toBe(true);
+    expect(text(out)).toContain("Tap notes on the neck");
+    expect(has(out, ["button"], "Clear notes")).toBe(false);
+  });
+
+  it("names what was built, with its other names and a diagram", async () => {
+    const out = await patched(chord, { designer: design(4, "Am7", ["C6"]) });
+    expect(text(out)).toContain("Am7");
+    expect(text(out)).toContain("Also C6");
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(1);
+    expect(has(out, ["button"], "Clear notes")).toBe(true);
+    // The carousel gives way to the designer.
+    expect(has(out, ["button"], "Next voicing")).toBe(false);
+  });
+
+  it("says so when the notes make no chord, and what to do", async () => {
+    const out = await patched(chord, { designer: design(4, null) });
+    expect(text(out)).toContain("No chord matches");
+    expect(text(out)).toContain("Move a note or add one");
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(0);
+  });
+
+  it("marks the notes that were put down on the neck", async () => {
+    const out = await patched(chord, { designer: design(3, "C") });
+    expect(part(neckOf(out), "picked")).toHaveLength(3);
+  });
+});
+
+describe("Explore, arpeggio and triads", () => {
+  it("steps an arpeggio through its shapes", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "arpeggio", root: A, quality: "m7" })));
+    expect(text(out)).toContain("1 of 5");
+    expect(has(out, ["button"], "Next position")).toBe(true);
+    // CAGED is the only system, so it is not a choice.
+    expect(has(out, ["select"], "Positions")).toBe(false);
+  });
+
+  it("gives triads a string set and the compare switch", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "triads", root: A, quality: "maj" })));
+    const set = one(out, ["select"], "String set");
+    expect(options(set).map((o) => o.label)).toEqual(["strings 1 to 3", "strings 2 to 4", "strings 3 to 5", "strings 4 to 6"]);
+    expect(options(set).find((o) => o.selected)?.label).toBe("strings 1 to 3");
+    expect(checked(one(out, ["input"], "Compare inversions"))).toBe(true);
+    const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
+    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root position", "First inversion", "Second inversion"]);
+    expect(has(out, ["button"], "Next position")).toBe(false);
+  });
+});
+
+describe("Explore, intervals", () => {
+  const intervals = (s: ScreenSession): void => must(s.explore.commands.setIntervalFilter("b3, 5, root"));
+
+  it("is twelve chips, the ones that are on pressed, and a typed filter", async () => {
+    const { out } = await shown(intervals);
+    const chips = all(out, (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
+    expect(chips.map((c) => text(c).trim())).toEqual(["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]);
+    expect(chips.filter((c) => c.attrs["aria-pressed"] === "true").map((c) => text(c).trim())).toEqual(["1", "b3", "5"]);
+    const field = one(out, ["input"], "Type the intervals");
+    expect(field.attrs["value"]).toBe("1, b3, 5");
+  });
+
+  it("says what is wrong with an entry it cannot read", async () => {
+    const { out } = await shown((s) => {
+      intervals(s);
+      s.explore.commands.setIntervalFilter("b3, h9");
+    });
+    const field = one(out, ["input"], "Type the intervals");
+    expect(field.attrs["aria-invalid"]).toBe("true");
+    expect(text(out)).toContain('"h9" is not an interval. Write them like b3, 5, root.');
+  });
+
+  it("leaves out Practise this: an interval set cannot be sent", async () => {
+    const { out } = await shown(intervals);
+    expect(has(out, ["button"], "Practise this")).toBe(false);
+    for (const name of ["Hear it", "Save lens", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+  });
+
+  it("holds all twelve notes: every chip pressed, every cell of the whole neck marked", async () => {
+    const { out, session } = await shown((s) => must(s.explore.commands.setIntervalFilter("1 b2 2 b3 3 4 b5 5 b6 6 b7 7")));
+    const chips = all(out, (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
+    expect(chips.every((c) => c.attrs["aria-pressed"] === "true")).toBe(true);
+    expect(session.explore.getState().markers.length).toBeGreaterThan(100);
+    expect(all(neckOf(out), (t) => t.attrs["data-marker"] !== undefined)).toHaveLength(session.explore.getState().markers.length);
+  });
+});
+
+describe("Explore, overlay", () => {
+  const over = (s: ScreenSession): void => must(s.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
+
+  it("offers to lay a lens over the first, one at most", async () => {
+    const { out } = await shown();
+    expect(has(out, ["button"], "Add overlay")).toBe(true);
+    expect(has(out, ["button"], "Remove overlay")).toBe(false);
+  });
+
+  it("says what is laid over, with a way to take it away, and prints the key of the three inks", async () => {
+    const { out, session } = await shown(over);
+    expect(text(out)).toContain("Am7 chord");
+    expect(has(out, ["button"], "Remove overlay")).toBe(true);
+    expect(has(out, ["button"], "Change overlay")).toBe(true);
+    const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
+    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual([session.explore.getState().detail.title, "Am7 chord", "Both"]);
+  });
+
+  it("draws every note in the ink of its lens, green where the two meet", async () => {
+    const { out, session } = await shown(over);
+    const { membership } = session.explore.getState();
+    const drawn = all(neckOf(out), (t) => t.attrs["data-marker"] !== undefined);
+    const inks = new Set(drawn.map((g) => (part(g, "disc")[0] as Tag).attrs["fill"]?.toLowerCase()));
+    expect(Object.values(membership)).toContain("both");
+    expect(inks.size).toBeGreaterThanOrEqual(2);
+    expect(inks.has("#228d00")).toBe(true);
+  });
+});
+
+describe("Explore, states", () => {
+  it("says so for a lens that has no positions, and offers the whole neck", async () => {
+    const { session } = await sessionRig();
+    const s = session.explore.getState();
+    const out = await patched(() => undefined, { position: { ...s.position, current: null, index: 0, count: 0 }, markers: [], membership: {} });
+    expect(text(out)).toContain("No positions to show");
+    expect(has(out, ["button"], "Show the whole neck")).toBe(true);
+    expect(has(out, ["button"], "Next position")).toBe(false);
+    // The neck is still there to look at and to play.
+    expect(neckOf(out)).toBeDefined();
+  });
+
+  it("shows the whole neck, with no stepper", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.setPositionSystem("whole")));
+    expect(text(out)).toContain("Whole neck");
+    expect(has(out, ["button"], "Next position")).toBe(false);
+    expect(options(one(out, ["select"], "Positions")).find((o) => o.selected)?.label).toBe("Whole neck");
+    expect(neckOf(out).attrs["aria-label"]).toContain("frets 0 to 24");
+  });
+
+  it("says in plain words why the last action was refused", async () => {
+    const out = await patched(() => undefined, { message: "There are no arpeggio shapes for A13 yet." });
+    expect(status(out)).toBe("There are no arpeggio shapes for A13 yet.");
+  });
+});
+
+describe("Explore, words and names", () => {
+  const states: [string, (s: ScreenSession) => void][] = [
+    ["scale", () => undefined],
+    ["chord", (s) => must(s.explore.commands.setLens({ type: "chord", quality: "maj7" }))],
+    ["arpeggio", (s) => must(s.explore.commands.setLens({ type: "arpeggio", quality: "m7" }))],
+    ["triads", (s) => must(s.explore.commands.setLens({ type: "triads", quality: "m" }))],
+    ["intervals", (s) => must(s.explore.commands.setIntervalFilter("b3, 5"))],
+    ["overlay", (s) => must(s.explore.commands.setOverlay({ type: "scale", scale: "dorian" }))],
+  ];
+
+  it("names every control, and has no dash that reads as a machine's", async () => {
+    for (const [name, setup] of states) {
+      const { out } = await shown(setup);
+      for (const c of controls(out, ["button", "input", "select"])) expect(c.name, `${name}: ${c.tag.name} ${JSON.stringify(c.tag.attrs)}`).not.toBe("");
+      expect(text(out), name).not.toContain("\u2014");
+      expect(JSON.stringify(out), name).not.toContain("\u2014");
+    }
+  });
+
+  it("has one top heading, Explore, and one lens title under it", async () => {
+    const { out } = await shown();
+    expect(all(out, (t) => t.name === "h1").map(text)).toEqual(["Explore"]);
+    expect(all(out, (t) => t.name === "h2")).toHaveLength(1);
+  });
+
+  it("gives each label of a text field its own name", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.setIntervalFilter("b3, 5")));
+    for (const b of buttons(out)) expect(nameOf(out, b.tag)).toBe(b.name);
+  });
+});

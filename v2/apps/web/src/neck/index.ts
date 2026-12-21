@@ -1,5 +1,6 @@
+export type { NeckGridOptions } from "./grid";
 export { neckSize } from "./layout";
-export type { NeckMode } from "./look";
+export type { NeckMode, NeckOverlay } from "./look";
 export { useReducedMotion } from "./motion";
 export { bendName } from "./names";
 export { NeckView } from "./NeckView";
