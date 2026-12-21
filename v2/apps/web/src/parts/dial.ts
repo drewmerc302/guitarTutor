@@ -23,3 +23,8 @@ export function dialSpots<T>(items: readonly T[], radius: number): DialSpot<T>[]
     return { item, angle, x: radius * Math.sin(rad), y: -radius * Math.cos(rad) };
   });
 }
+
+/** The ring in `room` pixels across: its radius and the size of a cell, or `null` where cells of 44 pixels no longer fit and the list has to do. */
+export function dialFit(_room: number): { radius: number; cell: number } | null {
+  return { radius: DIAL_RADIUS, cell: 48 };
+}

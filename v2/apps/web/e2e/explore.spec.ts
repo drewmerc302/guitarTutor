@@ -454,6 +454,158 @@ test.describe("hiding a degree", () => {
   });
 });
 
+test.describe("what the screen says aloud, through one region", () => {
+  const region = (page: Page): Locator => screen(page).getByRole("status");
+  /** Starts writing down every change of the region's words. */
+  const watch = (page: Page): Promise<void> =>
+    region(page).evaluate((el) => {
+      const seen: string[] = [];
+      (window as unknown as { __said: string[] }).__said = seen;
+      new MutationObserver(() => seen.push(el.textContent ?? "")).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  const said = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+  const toasts = (page: Page): Promise<string> => page.evaluate(() => [...document.querySelectorAll(".op-toast")].map((t) => t.textContent ?? "").join(""));
+
+  async function chordBuilder(page: Page): Promise<void> {
+    await open(page);
+    await page.getByRole("radio", { name: "Chord", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Build a chord" }).check();
+  }
+
+  test("the chord builder says its result once after a burst of taps, and not its heading twice", async ({ page }) => {
+    await chordBuilder(page);
+    await expect(region(page)).toHaveText("Tap notes on the neck. One note on each string");
+    await watch(page);
+    // An open C: x32010, in one quick burst.
+    for (const [string, fret] of [[5, 3], [4, 2], [3, 0], [2, 1], [1, 0]] as const) await cell(page, string, fret).click();
+    await expect(region(page)).toHaveText("C");
+    expect(await said(page)).toEqual(["C"]);
+    // The heading is outside the region, and the shell says nothing of it.
+    expect(await region(page).locator("h3").count()).toBe(0);
+    await expect(page.getByRole("heading", { level: 3, name: "C" })).toBeVisible();
+    expect(await toasts(page)).toBe("");
+    // Two notes are a start; three that make nothing are said too.
+    await page.getByRole("button", { name: "Clear notes" }).click();
+    for (const [string, fret] of [[1, 1], [2, 1]] as const) await cell(page, string, fret).click();
+    await expect(region(page)).toHaveText("Add another note");
+    await cell(page, 3, 1).click();
+    await expect(region(page)).toHaveText(/^No chord matches/);
+  });
+
+  test("a note put down says so, and pressing it again takes it away", async ({ page }) => {
+    await chordBuilder(page);
+    const c = cell(page, 3, 2);
+    await expect(c).toHaveAttribute("aria-selected", "false");
+    await c.click();
+    await expect(c).toHaveAttribute("aria-selected", "true");
+    expect(await c.getAttribute("aria-label")).not.toMatch(/picked|selected/i);
+    await expect(page.getByRole("grid")).toHaveAttribute("aria-label", /again/i);
+    await c.click();
+    await expect(c).toHaveAttribute("aria-selected", "false");
+    // Other modes are as they were.
+    await page.getByRole("checkbox", { name: "Build a chord" }).uncheck();
+    await expect(cell(page, 3, 2)).not.toHaveAttribute("aria-selected", /.*/);
+  });
+
+  test("the overlay gives the focus back to a button, never to the page", async ({ page }) => {
+    await open(page);
+    const add = page.getByRole("button", { name: "Add overlay" });
+    await add.click();
+    const sheet = page.getByRole("dialog", { name: "Overlay" });
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(add).toBeFocused();
+    await add.click();
+    await sheet.getByRole("combobox", { name: "Chord type" }).selectOption({ label: "m7" });
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("button", { name: "Change overlay" })).toBeFocused();
+    await page.getByRole("button", { name: "Change overlay" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Change overlay" })).toBeFocused();
+    await page.getByRole("button", { name: "Remove overlay" }).click();
+    await expect(page.getByRole("button", { name: "Add overlay" })).toBeFocused();
+  });
+
+  test("Previous and Next say the new place and name once, not the whole strip", async ({ page }) => {
+    await open(page);
+    await watch(page);
+    await page.getByRole("button", { name: "Next position" }).click();
+    await expect(region(page)).toHaveText("Box 2, 2 of 5");
+    expect(await said(page)).toEqual(["Box 2, 2 of 5"]);
+    expect(await toasts(page)).toBe("");
+    await page.getByRole("radio", { name: "Chord", exact: true }).click();
+    await page.getByRole("button", { name: "Next voicing" }).click();
+    await expect(region(page)).toHaveText(/^\S+, 2 of \d+$/);
+    // Not what the region says when nothing was pressed: changing the lens does not read the stepper.
+    await page.getByRole("radio", { name: "Scale", exact: true }).click();
+    await page.waitForTimeout(700);
+    await expect(region(page)).not.toHaveText("");
+    expect((await said(page)).length).toBeLessThanOrEqual(3);
+  });
+
+  test("Lower and Higher say the frets in view, and which end they ran into; a key past the edge does not say the range twice", async ({ page }) => {
+    await open(page);
+    const frets = (): Promise<{ lo: number; hi: number }> => withSession(page, (s) => ({ lo: s.explore.getState().neck.frets.loFret, hi: s.explore.getState().neck.frets.hiFret }));
+    await page.getByRole("button", { name: "Higher frets" }).click();
+    const a = await frets();
+    await expect(region(page)).toHaveText(`Frets ${a.lo} to ${a.hi}`);
+    await withSession(page, (s) => s.explore.commands.dragViewport(0));
+    await watch(page);
+    await page.getByRole("button", { name: "Lower frets" }).click({ force: true });
+    await expect(region(page)).toHaveText("Open strings");
+    await withSession(page, (s) => s.explore.commands.dragViewport(40));
+    await page.getByRole("button", { name: "Higher frets" }).click({ force: true });
+    await expect(region(page)).toHaveText("Last fret");
+    // A key that moves the window lands on a cell whose name has the fret: the range is not said as well.
+    await withSession(page, (s) => s.explore.commands.dragViewport(5));
+    await page.waitForTimeout(700);
+    const before = (await said(page)).length;
+    await tabToNeck(page);
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(700);
+    expect((await said(page)).length).toBe(before);
+    expect(await toasts(page)).toBe("");
+  });
+
+  test("hiding degrees says how many are shown, and says it where it is seen when none are", async ({ page }) => {
+    await open(page);
+    const degrees = page.getByRole("group", { name: "Degrees shown" });
+    await degrees.getByRole("button", { name: /^b3/ }).click();
+    await expect(region(page)).toHaveText("4 of 5 degrees shown");
+    for (const name of [/^1,/, /^4/, /^5/, /^b7/]) await degrees.getByRole("button", { name }).click();
+    await expect(region(page)).toHaveText("No degrees shown");
+    await expect(region(page)).toBeVisible();
+    // It stays while the neck is empty.
+    await page.waitForTimeout(7000);
+    await expect(region(page)).toHaveText("No degrees shown");
+    await page.getByRole("button", { name: "Show every degree" }).click();
+    await expect(region(page)).toHaveText("All 5 degrees shown");
+    expect(await toasts(page)).toBe("");
+  });
+});
+
+test.describe("the root of the second pattern", () => {
+  test("has the double ring in ink, as the notes of that pattern do, and not only a thin yellow edge", async ({ page }) => {
+    await open(page);
+    await withSession(page, (s) => {
+      s.explore.commands.setOverlay({ type: "chord", root: { letter: "F", accidental: 1 }, quality: "maj" });
+    });
+    await expect(page.getByLabel("What the markers mean")).toBeVisible();
+    const onlyB = page.locator(`${NECK} [data-marker][data-color-key="role:root"]`).filter({ hasNot: page.locator("[data-never]") });
+    const rings = await onlyB.evaluateAll((markers) =>
+      markers
+        .filter((m) => !/pentatonic/i.test(m.getAttribute("aria-label") ?? ""))
+        .map((m) => ({ ring: m.querySelector("[data-part=ring]")?.getAttribute("stroke")?.toLowerCase() ?? null, edge: m.querySelector("[data-part=disc]")?.getAttribute("stroke")?.toLowerCase() ?? null })),
+    );
+    expect(rings.length).toBeGreaterThan(0);
+    for (const r of rings) {
+      expect(r.edge).toBe("#ffd800");
+      expect(r.ring).toBe("#121212");
+    }
+    await expect(page.locator(NECK)).toHaveScreenshot("explore-overlay-root-b.png", SNAPSHOT);
+  });
+});
+
 test.describe("hearing, practising, saving, sharing", () => {
   test("Hear it plays the lens", async ({ page }) => {
     await open(page);
@@ -562,6 +714,7 @@ test.describe("at other sizes", () => {
       await expectNoOverlap(page, [".explore-rail", ".explore-neck-area", ".explore-band"]);
       // The band's two halves do not run into each other either.
       await expectNoOverlap(page, [".explore-positions", ".explore-detail"]);
+      await expectNoTextOverflow(page);
     }
     await page.setViewportSize({ width: 1180, height: 820 });
     await open(page);
@@ -605,6 +758,20 @@ test("makes no errors in the console", async ({ page }) => {
   await page.getByRole("radio", { name: "Scale", exact: true }).click();
   expect(problems).toEqual([]);
 });
+
+/** No text runs out of the box it is in, anywhere on the screen but in the neck\x27s own scroller. */
+async function expectNoTextOverflow(page: Page): Promise<void> {
+  const over = await page.evaluate(() =>
+    [...document.querySelectorAll(".explore *")]
+      .filter((el) => el.closest(".explore-neck") === null && !(el instanceof SVGElement))
+      .filter((el) => {
+        const box = el as HTMLElement;
+        return box.clientWidth > 0 && box.scrollWidth > box.clientWidth + 1 && getComputedStyle(box).overflowX === "visible";
+      })
+      .map((el) => `${el.tagName}.${el.className} ${(el.textContent ?? "").slice(0, 24)} ${(el as HTMLElement).scrollWidth}>${(el as HTMLElement).clientWidth}`),
+  );
+  expect(over).toEqual([]);
+}
 
 /** No two of these boxes cover each other. */
 async function expectNoOverlap(page: Page, selectors: readonly string[]): Promise<void> {
