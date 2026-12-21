@@ -388,6 +388,179 @@ test.describe("a phone held upright", () => {
   });
 });
 
+/** Where the transport is, whether it can be seen, and whether anything in it can take the focus. */
+async function transportState(page: Page): Promise<{ seen: boolean; reachable: boolean }> {
+  return page.evaluate(() => {
+    const t = document.querySelector<HTMLElement>(".play-transport");
+    if (t === null) return { seen: false, reachable: false };
+    const style = getComputedStyle(t);
+    const seen = style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0.5;
+    const reachable = t.closest("[inert]") === null && style.visibility !== "hidden" && style.display !== "none";
+    return { seen, reachable };
+  });
+}
+
+/** Presses Tab `times` times and gives every element that had the focus, as a selector of where it is. */
+async function tabStops(page: Page, times: number): Promise<string[]> {
+  const stops: string[] = [];
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.press("Tab");
+    stops.push(
+      await page.evaluate(() => {
+        const el = document.activeElement;
+        if (el === null) return "none";
+        if (el.closest(".play-ribbon") !== null) return "ribbon";
+        if (el.closest(".play-transport") !== null) return "transport";
+        return el.tagName.toLowerCase();
+      }),
+    );
+  }
+  return stops;
+}
+
+test.describe("a phone on its side", () => {
+  for (const s of [size(844, 390), size(667, 375)]) {
+    test(`every screen at ${named(s)}`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(s);
+      await openApp(page);
+      await openPlay(page, await addPiece(page));
+      await expectSound(page, "Play");
+      // The neck runs the full width, and the transport lies over it: the neck is not made smaller for it.
+      const neck = await boxOf(page, "svg[data-neck]");
+      expect(neck?.width ?? 0, "the neck runs the full width").toBeGreaterThanOrEqual(s.width - 20);
+      expect(await inWindow(page, "svg[data-neck]"), "the neck is in the window").toBe(true);
+      const transport = await boxOf(page, ".play-transport");
+      expect(transport?.top ?? 0, "the transport lies over the neck").toBeLessThan(neck?.bottom ?? 0);
+      expect(await inWindow(page, ".play-transport")).toBe(true);
+      // The tab is out of sight until it is asked for, and a button asks for it.
+      await expect(page.locator(".op-ribbon")).toBeHidden();
+      await expect(page.getByRole("button", { name: "Show the tab" })).toBeVisible();
+      for (const screen of ["explore", "practice", "library"] as const) {
+        await openScreen(page, screen);
+        await expectSound(page, screen);
+      }
+    });
+  }
+
+  test("the tab comes when it is asked for, by the button or a swipe down, and goes again", async ({ page }) => {
+    await page.setViewportSize(size(844, 390));
+    await openApp(page);
+    await openPlay(page, await addPiece(page));
+    const neck = await boxOf(page, "svg[data-neck]");
+    await page.getByRole("button", { name: "Show the tab" }).click();
+    await expect(page.locator(".op-ribbon")).toBeVisible();
+    expect(await inWindow(page, ".op-ribbon")).toBe(true);
+    // Shown, it lies over the neck: nothing moves for it.
+    expect(await boxOf(page, "svg[data-neck]")).toEqual(neck);
+    await expect(page.getByRole("button", { name: "Hide the tab" })).toBeFocused();
+    await page.getByRole("button", { name: "Hide the tab" }).click();
+    await expect(page.locator(".op-ribbon")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Show the tab" })).toBeFocused();
+    // A swipe down over the neck brings it too.
+    const x = (neck?.left ?? 0) + (neck?.width ?? 0) / 2;
+    const y = (neck?.top ?? 0) + 30;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 40, { steps: 4 });
+    await page.mouse.move(x, y + 90, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.locator(".op-ribbon")).toBeVisible();
+  });
+
+  test("the transport goes after 3 seconds of playing, and comes back on a tap, a key or the focus; never while it has the focus", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize(size(844, 390));
+    await openApp(page);
+    await openPlay(page, await addPiece(page), 1);
+    const neck = await boxOf(page, "svg[data-neck]");
+    await withSession(page, (s) => s.play.commands.play());
+    await page.waitForTimeout(3500);
+    expect(await transportState(page), "gone after 3 s of playing").toEqual({ seen: false, reachable: false });
+    // Nothing moves when it goes.
+    expect(await boxOf(page, "svg[data-neck]")).toEqual(neck);
+    // While it is gone, Tab does not reach it, nor the tab that is out of sight.
+    expect((await tabStops(page, 1))[0], "the first Tab does not go into the hidden transport").not.toBe("transport");
+    // The focus came into the screen: the transport is back.
+    await expect.poll(async () => (await transportState(page)).seen).toBe(true);
+    // A tap on the neck brings it back.
+    await page.locator("body").evaluate((el) => (document.activeElement as HTMLElement | null)?.blur?.() ?? el);
+    await page.waitForTimeout(3500);
+    expect((await transportState(page)).seen).toBe(false);
+    await page.mouse.click((neck?.left ?? 0) + 200, (neck?.top ?? 0) + 60);
+    await expect.poll(async () => (await transportState(page)).seen).toBe(true);
+    // So does a key.
+    await page.locator("body").evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+    await page.waitForTimeout(3500);
+    expect((await transportState(page)).seen).toBe(false);
+    await page.keyboard.press("Shift");
+    await expect.poll(async () => (await transportState(page)).seen).toBe(true);
+    // With the focus in it, it stays.
+    await page.getByRole("button", { name: "Pause" }).focus();
+    await page.waitForTimeout(3500);
+    expect((await transportState(page)).seen, "it never goes while it has the focus").toBe(true);
+    await stopPlaying(page);
+  });
+
+  test("with reduced motion the transport does not go by itself", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize(size(844, 390));
+    await openApp(page);
+    await openPlay(page, await addPiece(page), 1);
+    await withSession(page, (s) => s.play.commands.play());
+    await page.waitForTimeout(3500);
+    expect((await transportState(page)).seen).toBe(true);
+    await stopPlaying(page);
+  });
+
+  test("nothing out of sight is reached with Tab", async ({ page }) => {
+    await page.setViewportSize(size(844, 390));
+    await openApp(page);
+    await openPlay(page, await addPiece(page));
+    const stops = await tabStops(page, 40);
+    expect(stops.filter((x) => x === "ribbon"), "the tab is out of sight, and so are its loop handles").toEqual([]);
+  });
+
+  test("the pictures at 844 by 390", async ({ page }) => {
+    await page.setViewportSize(size(844, 390));
+    await openApp(page);
+    await openPlay(page, await addPiece(page));
+    await expect(page).toHaveScreenshot("play-844x390.png", SNAPSHOT);
+    await openScreen(page, "explore");
+    await expect(page).toHaveScreenshot("explore-844x390.png", SNAPSHOT);
+  });
+});
+
+test.describe("turning the phone", () => {
+  test("keeps the place, the loop, the lens and the focus, and the sound does not stop", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize(size(390, 844));
+    await openApp(page);
+    await openPlay(page, await addPiece(page), 3);
+    await withSession(page, (s) => s.play.commands.loopCurrentBar());
+    await withSession(page, (s) => s.play.commands.play());
+    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: "Pause" }).focus();
+    const before = await withSession(page, (s) => ({ tick: s.play.frame.get()?.tick ?? 0, loop: s.play.getState().transport?.loop ?? null, playing: s.play.getState().transport?.playing ?? false }));
+    expect(before.playing).toBe(true);
+    for (const turned of [size(844, 390), size(390, 844)]) {
+      await page.setViewportSize(turned);
+      await page.waitForTimeout(300);
+      const after = await withSession(page, (s) => ({ tick: s.play.frame.get()?.tick ?? 0, loop: s.play.getState().transport?.loop ?? null, playing: s.play.getState().transport?.playing ?? false }));
+      expect(after.playing, `still playing at ${named(turned)}`).toBe(true);
+      expect(after.loop, `the same loop at ${named(turned)}`).toEqual(before.loop);
+      expect(await page.evaluate(() => document.activeElement?.textContent ?? ""), `the focus stays on Pause at ${named(turned)}`).toBe("Pause");
+    }
+    await stopPlaying(page);
+    // The lens on Explore is kept too.
+    await openScreen(page, "explore");
+    await page.getByRole("radio", { name: "Chord", exact: true }).click();
+    await page.setViewportSize(size(844, 390));
+    await page.waitForTimeout(200);
+    await expect(page.getByRole("radio", { name: "Chord", exact: true })).toBeChecked();
+  });
+});
+
 /** Animation frames a second, over two seconds. */
 async function framesPerSecond(page: Page): Promise<number> {
   return page.evaluate(
