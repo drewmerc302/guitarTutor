@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClickAudioEvent } from "@gt/contracts";
+import type { PracticeState } from "../../src/session/types";
 import { DAY_MS, must, sessionRig, type SessionRig } from "./rig";
 
 const clicksOf = (r: SessionRig): { start: number; level: string }[] =>
@@ -183,6 +184,201 @@ describe("practice: strumming", () => {
     expect(again.session.practice.getState().best).toEqual([]);
     again.session.practice.commands.toggleDone(id);
     expect(again.session.practice.getState().strumming.patterns.some((p) => p.done)).toBe(false);
+  });
+});
+
+const note = (letter: "A" | "B" | "C" | "D" | "E" | "F" | "G"): { letter: typeof letter; accidental: 0 } => ({ letter, accidental: 0 });
+
+/** The progression in a key, set up from the shell as a player would. */
+async function strummed(tonic: "A" | "E" | "G", mode: "ionian" | "aeolian", preset: string): Promise<SessionRig> {
+  const r = await sessionRig();
+  r.session.shell.commands.setKey(note(tonic), mode);
+  r.session.practice.commands.setStrumWhat("progression");
+  must(r.session.practice.commands.setStrumProgression(preset));
+  return r;
+}
+
+const progressionOf = (r: Pick<SessionRig, "session">): NonNullable<PracticeState["strumming"]["progression"]> => {
+  const { progression } = r.session.practice.getState().strumming;
+  if (progression === null) throw new Error("no progression is strummed");
+  return progression;
+};
+
+describe("practice: strumming a progression", () => {
+  it("strums one chord until a progression is chosen, and then the chord is still there", async () => {
+    const { session } = await sessionRig();
+    const { practice } = session;
+    expect(practice.getState().strumming).toMatchObject({ what: "chord", progression: null });
+    must(practice.commands.setStrumChord("Am7"));
+    practice.commands.setStrumWhat("progression");
+    expect(practice.getState().strumming.what).toBe("progression");
+    practice.commands.setStrumWhat("chord");
+    expect(practice.getState().strumming).toMatchObject({ what: "chord", progression: null, chordName: "Am7" });
+  });
+
+  it("offers every preset, with the first chosen, and refuses one it does not know", async () => {
+    const { session } = await sessionRig();
+    session.practice.commands.setStrumWhat("progression");
+    const { presets, presetId } = progressionOf({ session });
+    expect(presets.length).toBeGreaterThan(10);
+    expect(presets.map((p) => p.value)).toContain("twelve-bar-blues");
+    expect(presetId).toBe(presets[0]?.value);
+    expect(session.practice.commands.setStrumProgression("nope")).toMatchObject({ ok: false, reason: "no-such-progression" });
+    expect(progressionOf({ session }).presetId).toBe(presetId);
+  });
+
+  it("shows three-chord rock in G with the numerals of the key and a diagram for each chord", async () => {
+    const r = await strummed("G", "ionian", "three-chord");
+    const p = progressionOf(r);
+    expect(p.keyLabel).toBe("G major");
+    expect(p.title).toBe("Three-chord rock (I-IV-V) in G major");
+    expect(p.chords.map((c) => [c.name, c.numeral, c.bars])).toEqual([["G", "I", 1], ["C", "IV", 1], ["D", "V", 1]]);
+    expect(p.chords.every((c) => c.diagram?.name === c.name)).toBe(true);
+    expect(p.error).toBeNull();
+  });
+
+  it("shows the twelve-bar blues in A, the minor blues in E and the Andalusian cadence in A minor", async () => {
+    const blues = progressionOf(await strummed("A", "ionian", "twelve-bar-blues"));
+    expect(blues.chords.map((c) => c.name).join(" ")).toBe("A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7");
+    expect(blues.chords.map((c) => c.numeral).join(" ")).toBe("I7 I7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7");
+    const minor = progressionOf(await strummed("E", "aeolian", "minor-blues"));
+    expect(minor.chords.map((c) => c.name).join(" ")).toBe("Em7 Em7 Em7 Em7 Am7 Am7 Em7 Em7 C7 B7 Em7 B7");
+    expect(minor.chords.map((c) => c.numeral).slice(8, 10)).toEqual(["bVI7", "V7"]);
+    const cadence = progressionOf(await strummed("A", "aeolian", "andalusian"));
+    expect(cadence.chords.map((c) => [c.name, c.numeral])).toEqual([["Am", "i"], ["G", "bVII"], ["F", "bVI"], ["E", "V"]]);
+    for (const p of [blues, minor, cadence]) expect(p.chords.every((c) => c.diagram !== null)).toBe(true);
+  });
+
+  it("follows the key when it changes, and every preset can be played in every key and mode", { timeout: 60_000 }, async () => {
+    const r = await sessionRig();
+    const { practice, shell } = r.session;
+    practice.commands.setStrumWhat("progression");
+    must(practice.commands.setStrumProgression("three-chord"));
+    shell.commands.setKey(note("E"), "ionian");
+    expect(progressionOf(r).chords.map((c) => c.name)).toEqual(["E", "A", "B"]);
+    const tonics = shell.getState().context.tonics.map((t) => t.note);
+    for (const mode of ["ionian", "aeolian"] as const) {
+      for (const tonic of tonics) {
+        shell.commands.setKey(tonic, mode);
+        const { presets } = progressionOf(r);
+        for (const preset of presets) {
+          must(practice.commands.setStrumProgression(preset.value));
+          const p = progressionOf(r);
+          expect(p.error, `${preset.label} in ${p.keyLabel}`).toBeNull();
+          expect(p.chords.length, preset.label).toBeGreaterThan(1);
+          expect(p.chords.every((c) => c.diagram !== null && c.numeral !== ""), `${preset.label} in ${p.keyLabel}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("sounds it in the pattern, looping, with the chord and the slot that sound", async () => {
+    const r = await strummed("G", "ionian", "three-chord");
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    practice.commands.toggleStrumPreview();
+    expect(practice.getState().strumming.sounding).toBe(true);
+    const chords: (number | null)[] = [];
+    const slots: (number | null)[] = [];
+    for (let i = 0; i < 80; i++) {
+      r.world.seconds(0.25);
+      chords.push(practice.beat.get().strumChord);
+      slots.push(practice.beat.get().strumSlot);
+    }
+    // Three bars of two seconds, 20 seconds: more than three rounds.
+    const heard = chords.filter((c): c is number => c !== null);
+    expect(new Set(heard)).toEqual(new Set([0, 1, 2]));
+    const changes = heard.filter((c, i) => i > 0 && c !== heard[i - 1]);
+    expect(changes.length).toBeGreaterThanOrEqual(8);
+    heard.forEach((c, i) => i > 0 && expect(c === heard[i - 1] || c === ((heard[i - 1] ?? 0) + 1) % 3).toBe(true));
+    expect(new Set(slots.filter((s) => s !== null)).size).toBeGreaterThan(3);
+    const guitar = r.events().filter((e) => e.voice === "guitar");
+    expect(guitar.length).toBeGreaterThan(30);
+    practice.commands.toggleStrumPreview();
+    expect(practice.beat.get()).toMatchObject({ strumChord: null, strumSlot: null });
+  });
+
+  it("strums each chord's own notes, one bar each, in the order of the progression", async () => {
+    const r = await strummed("G", "ionian", "three-chord");
+    r.session.practice.commands.setTempo(120);
+    r.session.practice.commands.toggleStrumPreview();
+    r.world.seconds(7);
+    const guitar = r.sink.handedOver().flatMap((h) => (h.event.voice === "guitar" ? [{ start: h.start, midi: h.event.midi }] : []));
+    const pitches = (from: number, to: number): Set<number> => new Set(guitar.filter((h) => h.start >= from && h.start < to).map((h) => h.midi % 12));
+    const first = guitar[0]?.start ?? 0;
+    const g = pitches(first, first + 2);
+    const c = pitches(first + 2, first + 4);
+    const d = pitches(first + 4, first + 6);
+    expect([...g].sort((a, b) => a - b)).toEqual([2, 7, 11]);
+    expect(c.has(0) && c.has(4)).toBe(true);
+    expect(d.has(2) && d.has(6)).toBe(true);
+  });
+
+  it("changes pattern, tempo and key under a sounding preview without stopping it", async () => {
+    const r = await strummed("G", "ionian", "three-chord");
+    const { practice, shell } = r.session;
+    practice.commands.toggleStrumPreview();
+    r.world.seconds(3);
+    must(practice.commands.setPattern(practice.getState().strumming.patterns[3]?.id ?? ""));
+    practice.commands.setTempo(100);
+    r.world.seconds(1);
+    expect(practice.getState().strumming.sounding).toBe(true);
+    shell.commands.setKey(note("A"), "aeolian");
+    r.world.seconds(3);
+    expect(practice.getState().strumming.sounding).toBe(true);
+    expect(progressionOf(r).chords.map((c) => c.name)).toEqual(["Am", "Dm", "Em"]);
+    expect(practice.beat.get().strumChord).not.toBeNull();
+    practice.commands.setStrumWhat("chord");
+    r.world.seconds(1);
+    expect(practice.getState().strumming.sounding).toBe(true);
+    expect(practice.beat.get().strumChord).toBeNull();
+    practice.commands.toggleStrumPreview();
+    expect(r.world.pending().intervals).toBeLessThan(2);
+  });
+
+  it("opens in the player as a progression, in the pattern, at the tempo", async () => {
+    const r = await strummed("A", "ionian", "twelve-bar-blues");
+    const { practice, play } = r.session;
+    practice.commands.setTempo(110);
+    must(practice.commands.openInPlayer("strumming"));
+    expect(play.getState()).toMatchObject({ status: "ready", kind: "progression", itemId: null, chordName: "A7" });
+    expect(play.getState().nowPlaying?.title).toBe("Twelve-bar blues in A major");
+    expect(play.getState().nowPlaying?.barCount).toBe(12);
+    expect(play.getState().transport?.tempo).toBe(110);
+    play.commands.seekBar(5);
+    expect(play.getState().chordName).toBe("D7");
+  });
+
+  it("opens in the player with every pattern, in a meter of three and of six too", async () => {
+    const r = await strummed("G", "ionian", "three-chord");
+    const { practice, play } = r.session;
+    for (const p of practice.getState().strumming.patterns) {
+      must(practice.commands.setPattern(p.id));
+      must(practice.commands.openInPlayer("strumming"));
+      expect(play.getState().nowPlaying?.barCount, p.name).toBe(3);
+    }
+  });
+
+  it("is saved in the Library as a progression that opens again as it was", async () => {
+    const r = await strummed("E", "aeolian", "andalusian");
+    const { practice } = r.session;
+    practice.commands.setTempo(100);
+    must(practice.commands.saveStrumProgression());
+    await r.session.flush();
+    const again = await sessionRig({ storage: r.storage });
+    const row = again.session.library.getState().rows[0];
+    expect(row).toMatchObject({ kind: "progression", title: "Andalusian cadence (i-bVII-bVI-V) in E minor" });
+    must(await again.session.library.commands.openItem(row?.id ?? ""));
+    expect(again.session.play.getState()).toMatchObject({ kind: "progression", chordName: "Em", itemId: row?.id });
+    expect(again.session.play.getState().transport?.tempo).toBe(100);
+    must(practice.commands.saveStrumProgression("My cadence"));
+    await r.session.flush();
+    expect(r.session.library.getState().rows.map((x) => x.title)).toContain("My cadence");
+  });
+
+  it("saves only a progression", async () => {
+    const { session } = await sessionRig();
+    expect(session.practice.commands.saveStrumProgression()).toMatchObject({ ok: false, reason: "no-progression" });
   });
 });
 
