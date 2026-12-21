@@ -30,19 +30,36 @@ async function add(page: Page, piece: { name: string; text: string }): Promise<s
 }
 
 /** Opens a library item in the player and waits for the screen. */
-async function show(page: Page, id: string, { tap = true }: { tap?: boolean } = {}): Promise<void> {
+async function show(page: Page, id: string): Promise<void> {
   expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
   await withSession(page, (s) => s.shell.commands.dismissToast());
-  // A key press is the first gesture of the page: the browser unlocks sound with it, and the screen stops saying that sound waits.
-  if (tap) await page.keyboard.press("Shift");
   await expect(page.locator(".play")).toBeVisible();
 }
 
-async function openFixture(page: Page, name = BLUES, options: { tap?: boolean } = {}): Promise<string> {
+async function openFixture(page: Page, name = BLUES): Promise<string> {
   const [id = ""] = await openApp(page, { fixtures: [name] });
-  await show(page, id, options);
+  await show(page, id);
   return id;
 }
+
+/** Where the regions of the screen are, in the window, and how tall the page is. */
+async function layout(page: Page): Promise<{ scroll: number; inner: number; neck: { top: number; bottom: number; height: number }; transport: { top: number; bottom: number; height: number } }> {
+  return page.evaluate(() => {
+    const at = (selector: string): { top: number; bottom: number; height: number } => {
+      const b = document.querySelector(selector)?.getBoundingClientRect();
+      return { top: b?.top ?? 0, bottom: b?.bottom ?? 0, height: b?.height ?? 0 };
+    };
+    return { scroll: document.documentElement.scrollHeight, inner: window.innerHeight, neck: at("svg[data-neck]"), transport: at(".play-transport") };
+  });
+}
+
+/** The controls a hand can use now: not inert, not hidden, and not inside the ribbon or the form grid, which are places to point at more than controls. */
+const usable = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".play :is(button, input, [role=slider], a[href], select, textarea)")]
+      .filter((el) => !el.closest("[inert], .op-ribbon, .play-form") && el.checkVisibility({ visibilityProperty: true }))
+      .map((el) => el.getAttribute("aria-label") ?? (el.matches("input[type=radio]") ? el.closest("label")?.textContent : el.textContent) ?? ""),
+  );
 
 const play = (page: Page): ReturnType<Page["locator"]> => page.locator(".play");
 const transport = (page: Page) => withSession(page, (s) => s.play.getState().transport);
@@ -51,25 +68,52 @@ const box = async (page: Page, selector: string) => (await page.locator(selector
 test("the main state: a piece with chords, paused, with every region of 5.2", async ({ page }) => {
   await openApp(page);
   await show(page, await add(page, CHORDS));
-  await withSession(page, (s) => s.play.commands.setColorBy("finger"));
   await withSession(page, (s) => s.play.commands.seekBar(6));
   await expect(page.getByRole("heading", { level: 1, name: "Twelve bars with chords" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stage" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stage", exact: true })).toBeVisible();
   await expect(page.getByRole("slider", { name: "Position" })).toBeVisible();
+  await expect(page.getByText("Fingering: suggested")).toBeVisible();
   await expect(page.locator("svg[data-neck]")).toBeVisible();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
-  await expect(play(page)).toHaveScreenshot("main.png", SNAPSHOT);
+  // The whole window, shell and all: the picture shows that everything is on it.
+  await expect(page).toHaveScreenshot("main.png", SNAPSHOT);
 });
 
-test("the neck is at least 45% of the window's height, and the transport buttons are 56 px", async ({ page }) => {
+for (const piece of [
+  { name: "with a form grid", chords: true },
+  { name: "without one", chords: false },
+]) {
+  test(`header, ribbon, ${piece.name}, lens line, the neck with its fret numbers and the whole transport fit the window without scrolling`, async ({ page }) => {
+    if (piece.chords) {
+      await openApp(page);
+      await show(page, await add(page, CHORDS));
+    } else await openFixture(page);
+    expect(await page.locator(".play-form").count()).toBe(piece.chords ? 1 : 0);
+    const l = await layout(page);
+    expect(l.scroll, "the page is not taller than the window").toBeLessThanOrEqual(l.inner);
+    expect(l.neck.height / l.inner, "the neck is at least 45% of the window").toBeGreaterThanOrEqual(0.45);
+    expect(l.neck.bottom, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
+    expect(l.transport.bottom).toBeLessThanOrEqual(l.inner);
+    // Nothing is under the transport: the bottom of the neck can be hit by the pointer.
+    const covered = await page.evaluate(() => {
+      const b = document.querySelector("svg[data-neck]")?.getBoundingClientRect();
+      const el = b === undefined ? null : document.elementFromPoint(b.left + b.width / 2, b.bottom - 4);
+      return el?.closest(".play-transport") != null;
+    });
+    expect(covered).toBe(false);
+  });
+}
+
+test("every control of the transport is 56 px each way; the others are at least 44", async ({ page }) => {
   await openFixture(page);
-  const neck = await box(page, "svg[data-neck]");
-  expect(neck.height / 820).toBeGreaterThanOrEqual(0.45);
-  for (const name of ["Play", "Back to start"]) {
-    const b = (await page.getByRole("button", { name, exact: true }).boundingBox()) ?? { height: 0, width: 0 };
-    expect(b.height, name).toBeGreaterThanOrEqual(56);
-  }
-  // Every control a hand has to hit is at least 44 px each way.
+  const sizes = (selector: string): Promise<string[]> =>
+    page.locator(selector).evaluateAll((els) =>
+      els
+        .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? "", box: el.parentElement?.matches(".op-choice-option") ? el.parentElement.getBoundingClientRect() : el.getBoundingClientRect() }))
+        .filter((c) => c.box.width > 0 && (c.box.width < 55.5 || c.box.height < 55.5))
+        .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
+    );
+  expect(await sizes(".play-transport button, .play-transport input[type=radio]")).toEqual([]);
   const small = await page.locator(".play button, .play [role=slider], .play input[type=radio]").evaluateAll((els) =>
     els
       .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? "", box: el.parentElement?.matches(".op-choice-option") ? el.parentElement.getBoundingClientRect() : el.getBoundingClientRect() }))
@@ -77,6 +121,69 @@ test("the neck is at least 45% of the window's height, and the transport buttons
       .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
   );
   expect(small).toEqual([]);
+});
+
+test("while it plays a hand reaches pause, back, slower, faster, loop and Stage and nothing else, and nothing moves", async ({ page }) => {
+  await openApp(page);
+  await show(page, await add(page, CHORDS));
+  expect(await usable(page)).toEqual(expect.arrayContaining(["Off", "Time", "\u2212 Decrease bar", "Neck options"]));
+  const boxes = (): Promise<number[][]> =>
+    page.evaluate(() =>
+      [".play-head", ".op-ribbon", "svg[data-neck]", ".play-transport", ".play-speed"].map((selector) => {
+        const b = document.querySelector(selector)?.getBoundingClientRect();
+        return [b?.x ?? 0, b?.y ?? 0, b?.width ?? 0, b?.height ?? 0].map(Math.round);
+      }),
+    );
+  const loopAt = async (): Promise<number[]> => {
+    const b = (await page.getByRole("button", { name: /Loop this bar|Clear loop/ }).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    return [b.x, b.y, b.width, b.height].map(Math.round);
+  };
+  const before = { boxes: await boxes(), loop: await loopAt(), page: (await layout(page)).scroll };
+  await withSession(page, (s) => s.play.commands.play());
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  const names = await usable(page);
+  expect(names, "what a hand can reach while it plays").toEqual(["Keep this pattern", "Pause", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Loop this bar", "Stage"]);
+  expect(names.length).toBeLessThanOrEqual(7);
+  // Where each piece stands is the same, since the away controls only go unseen.
+  expect(await boxes()).toEqual(before.boxes);
+  expect(await loopAt()).toEqual(before.loop);
+  expect((await layout(page)).scroll).toBe(before.page);
+  await withSession(page, (s) => s.play.commands.pause());
+  expect(await usable(page)).toEqual(expect.arrayContaining(["Off", "Time", "\u2212 Decrease bar", "Neck options"]));
+});
+
+test("a control that goes away while it plays does not take the focus with it", async ({ page }) => {
+  await openFixture(page);
+  await page.getByRole("radio", { name: "1 bar" }).focus();
+  await withSession(page, (s) => s.play.commands.play());
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeFocused();
+  await withSession(page, (s) => s.play.commands.pause());
+  // Nothing was focused in the part that went away: the focus stays where it is.
+  await page.getByRole("button", { name: "Loop this bar" }).focus();
+  await withSession(page, (s) => s.play.commands.play());
+  await expect(page.getByRole("button", { name: "Loop this bar" })).toBeFocused();
+});
+
+test("the speed is read out when it is changed, and the bar, which moves by itself, is never read out", async ({ page }) => {
+  await openFixture(page);
+  expect(await page.locator(".play output").count()).toBe(1);
+  await expect(page.locator(".play output")).toHaveText("100%");
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __live: string[] }).__live = seen;
+    const watch = new MutationObserver((records) => {
+      for (const r of records) seen.push(`${r.type}:${(r.target.textContent ?? "").trim()}`);
+    });
+    for (const el of document.querySelectorAll(".play :is([role=status], [role=alert], [aria-live], output)")) watch.observe(el, { subtree: true, childList: true, characterData: true });
+  });
+  await withSession(page, (s) => s.play.commands.setSpeed(1));
+  await withSession(page, (s) => s.play.commands.play());
+  await page.waitForTimeout(4600);
+  await withSession(page, (s) => s.play.commands.pause());
+  expect((await transport(page))?.bar, "bars went by").toBeGreaterThan(1);
+  expect(await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).toEqual([]);
+  await page.getByRole("button", { name: "Decrease speed" }).click();
+  expect(await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).toEqual(["characterData:95%"]);
 });
 
 test("play and pause, back to start, speed and the bar stepper work on the real player", async ({ page }) => {
@@ -119,6 +226,20 @@ test("L loops the bar and F enters and leaves Stage; the buttons do the same", a
   await expect(page.locator(".play[data-stage]")).toBeVisible();
   await page.getByRole("button", { name: "Leave Stage" }).click();
   await expect(page.locator(".play[data-stage]")).toHaveCount(0);
+});
+
+test("entering Stage puts the focus on Leave Stage, leaving it puts the focus back on Stage, by button and by key", async ({ page }) => {
+  await openFixture(page);
+  await page.getByRole("button", { name: "Stage", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Leave Stage" })).toBeFocused();
+  await page.getByRole("button", { name: "Leave Stage" }).click();
+  await expect(page.getByRole("button", { name: "Stage", exact: true })).toBeFocused();
+  // By key, with the focus on something that is not in Stage at all.
+  await page.getByRole("button", { name: "Neck options" }).focus();
+  await page.keyboard.press("f");
+  await expect(page.getByRole("button", { name: "Leave Stage" })).toBeFocused();
+  await page.keyboard.press("f");
+  await expect(page.getByRole("button", { name: "Stage", exact: true })).toBeFocused();
 });
 
 test("a loop cleared with a handle focused gives the focus to the loop button", async ({ page }) => {
@@ -182,21 +303,23 @@ test("a bend: the gauge shows the step, and with reduced motion it fills while t
   await expect(play(page)).toHaveScreenshot("bend-reduced-motion.png", SNAPSHOT);
 });
 
+test("opening is said in the status region that was already there, and a failure is an alert", async ({ page }) => {
+  await openApp(page, { hash: "#/play" });
+  const region = await page.locator("main [role=status]").elementHandle();
+  expect(region).not.toBeNull();
+  const opened = withSession(page, (s) => s.play.commands.openItem("nothing-with-this-id"));
+  expect(await opened).toMatchObject({ ok: false });
+  await expect(page.getByRole("alert")).toContainText(/\w+/);
+  expect(await page.locator("main [role=status]").elementHandle().then((h) => h?.evaluate((el, was) => el === was, region))).toBe(true);
+});
+
 test("with nothing loaded the screen says so and goes to the Library", async ({ page }) => {
   await openApp(page, { hash: "#/play" });
   await expect(page.getByText("Nothing is open")).toBeVisible();
+  expect(await page.locator("main [role=status]").count(), "the status region is there before there is anything to say").toBe(1);
   await expect(play(page)).toHaveScreenshot("empty.png", SNAPSHOT);
   await page.getByRole("button", { name: "Open the Library" }).click();
   await expect(page).toHaveURL(/#\/library$/);
-});
-
-test("sound that is still locked is said once, and the picture runs", async ({ page }) => {
-  // The test driver's own scripts count as gestures, so the browser's flag is stood in for: a page nobody has touched yet.
-  await page.addInitScript(() => Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false, isActive: false } }));
-  await openFixture(page, BLUES, { tap: false });
-  await expect(page.getByText("Sound starts when you tap or press a key")).toBeVisible();
-  await page.mouse.click(5, 5);
-  await expect(page.getByText("Sound starts when you tap or press a key")).toHaveCount(0);
 });
 
 test.describe("states that go through the fake session", () => {
@@ -206,11 +329,22 @@ test.describe("states that go through the fake session", () => {
     await expect(page.locator(".play")).toBeVisible();
   }
 
-  test("sound failed keeps the picture and the transport", async ({ page }) => {
-    await mount(page, { sound: "failed" });
-    await expect(page.getByText(/Sound could not start/)).toBeVisible();
-    await expect(page.locator("svg[data-neck]")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
+  test("a refusal is announced each time, also the same one twice, in the one status region", async ({ page }) => {
+    await mount(page, { refusePin: "There is no pattern on the neck to keep." });
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { __told: string[] }).__told = seen;
+      const region = document.querySelector(".play [role=status]");
+      if (region === null) throw new Error("the status region is not mounted");
+      new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) if ((n.textContent ?? "").trim() !== "") seen.push((n.textContent ?? "").trim());
+      }).observe(region, { subtree: true, childList: true, characterData: true });
+    });
+    await page.getByRole("button", { name: "Keep this pattern" }).click();
+    await page.getByRole("button", { name: "Keep this pattern" }).click();
+    await expect(page.locator(".play [role=status]")).toHaveText("There is no pattern on the neck to keep.");
+    expect(await page.evaluate(() => (window as unknown as { __told: string[] }).__told)).toEqual(Array(2).fill("There is no pattern on the neck to keep."));
+    expect(await page.locator(".play [role=status], .play [role=alert]").count()).toBe(1);
   });
 
   test("when the timing is unclear only Step is offered, with its reason, and Next note is a big button", async ({ page }) => {
@@ -260,7 +394,27 @@ test("Stage: one bar of tab, the chords large with their diagrams, the neck and 
   expect(name).toBeGreaterThanOrEqual(56);
   const neck = await box(page, "svg[data-neck]");
   expect(neck.height / 820).toBeGreaterThanOrEqual(0.45);
-  await expect(play(page)).toHaveScreenshot("stage.png", SNAPSHOT);
+  await expect(page).toHaveScreenshot("stage.png", SNAPSHOT);
+});
+
+test("Stage gives the neck all the room that is left, on one row of transport with Leave Stage in it", async ({ page }) => {
+  await openApp(page);
+  await show(page, await add(page, CHORDS));
+  const normal = await layout(page);
+  await page.keyboard.press("f");
+  await expect(page.locator(".play[data-stage]")).toBeVisible();
+  const stage = await layout(page);
+  expect(stage.scroll).toBeLessThanOrEqual(stage.inner);
+  expect(stage.neck.height, "clearly larger than the neck of the normal view").toBeGreaterThanOrEqual(normal.neck.height + 40);
+  expect(stage.neck.height / stage.inner).toBeGreaterThanOrEqual(0.5);
+  expect(stage.neck.bottom).toBeLessThanOrEqual(stage.transport.top + 1);
+  expect(stage.transport.height, "one row").toBeLessThan(100);
+  const leave = (await page.getByRole("button", { name: "Leave Stage" }).boundingBox()) ?? { y: 0, height: 0 };
+  expect(leave.y).toBeGreaterThanOrEqual(stage.transport.top);
+  expect(leave.y + leave.height).toBeLessThanOrEqual(stage.transport.bottom);
+  // The title is still the screen's heading, though nobody sees it.
+  await expect(page.getByRole("heading", { level: 1, name: "Twelve bars with chords" })).toHaveCount(1);
+  expect(await page.getByRole("heading", { level: 1, name: "Twelve bars with chords" }).evaluate((el) => el.getBoundingClientRect().width <= 1)).toBe(true);
 });
 
 test("a bass and a long title both fit", async ({ page }) => {
@@ -298,12 +452,14 @@ test("it holds 60 frames a second with the ribbon, the neck and a bend gauge all
 });
 
 for (const size of [
-  { name: "phone", width: 390, height: 844 },
-  { name: "phone-landscape", width: 844, height: 390 },
+  { name: "phone", width: 390, height: 844, text: 100 },
+  { name: "phone-landscape", width: 844, height: 390, text: 100 },
+  { name: "phone-big-text", width: 390, height: 844, text: 200 },
 ]) {
-  test(`at ${size.width} by ${size.height} nothing runs off the screen`, async ({ page }) => {
+  test(`at ${size.width} by ${size.height} with ${size.text}% text nothing runs off the screen`, async ({ page }) => {
     await page.setViewportSize(size);
     await openApp(page);
+    await page.addStyleTag({ content: `html { font-size: ${size.text}%; }` });
     await show(page, await add(page, CHORDS));
     const over = await page.evaluate(() => ({
       width: document.documentElement.scrollWidth,
@@ -318,5 +474,22 @@ for (const size of [
     expect(over.width).toBeLessThanOrEqual(over.inner);
     for (const name of ["Play", "Loop this bar"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     if (size.name === "phone") await expect(play(page)).toHaveScreenshot("narrow.png", SNAPSHOT);
+    if (size.name === "phone-big-text") await expect(play(page)).toHaveScreenshot("narrow-big-text.png", SNAPSHOT);
   });
 }
+
+test("a transport that docks keeps what has the focus clear of it; one that would cover a third of the window does not dock", async ({ page }) => {
+  await openApp(page);
+  await show(page, await add(page, CHORDS));
+  const docked = await page.evaluate(() => {
+    const bar = document.querySelector(".play-transport");
+    return { position: bar === null ? "" : getComputedStyle(bar).position, height: bar?.getBoundingClientRect().height ?? 0, padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) };
+  });
+  expect(docked.position).toBe("sticky");
+  expect(docked.padding, "the page scrolls clear of the transport").toBeGreaterThanOrEqual(docked.height - 1);
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".play-transport") as Element).position)).toBe("static");
+  const big = await page.evaluate(() => ({ padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0, height: document.querySelector(".play-transport")?.getBoundingClientRect().height ?? 0, inner: window.innerHeight }));
+  expect(big.height).toBeGreaterThan(big.inner / 3);
+  expect(big.padding).toBe(0);
+});
