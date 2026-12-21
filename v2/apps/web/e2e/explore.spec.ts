@@ -74,7 +74,8 @@ async function shapeOfNeck(page: Page): Promise<{ ratio: number; spacing: number
   const board = neckBox(neck as NeckVM, { width: box.width, height: box.height });
   const horizontal = neck.orientation === "horizontal";
   return {
-    ratio: horizontal ? board.w / board.h : board.h / board.w,
+    // The whole length of the drawing, open column included (04 section 3, "or the edge of the drawing"), over the outer edges of the strings.
+    ratio: horizontal ? box.width / board.h : box.height / board.w,
     spacing: (horizontal ? board.h : board.w) / neck.strings,
     frets: neck.frets.hiFret - neck.frets.loFret,
     lo: neck.frets.loFret,
