@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { color } from "../../src/design";
 import { ChordDiagram, FingerLegend, NowNext, Sheet, StrumGrid, TabRibbon, Toast, type TabRibbonProps } from "../../src/parts";
-import { barsWords } from "../../src/parts/words";
+import { barsWords, toastMs } from "../../src/parts/words";
 import { all, parse, part, type Tag } from "../neck/support/markup";
 import { ribbonOf, spanOf } from "./support/piece";
 
@@ -41,12 +41,36 @@ describe("TabRibbon", () => {
     }
   });
 
-  it("names techniques and frets in words", () => {
-    const names = named(ribbon(), "img");
-    for (const name of ["string 3, fret 9", "string 3, full bend", "string 2, hammer-on", "string 1, pull-off", "string 3, slide up", "string 1, fret 12, harmonic", "string 3, fret 9, ghost note", "string 5, dead note"]) {
-      expect(names, name).toContain(name);
-    }
-    expect(names.every((n) => n !== undefined && n !== "")).toBe(true);
+  it("reads every technique with its note, in time order inside its bar", () => {
+    const bar = (index: number): (string | undefined)[] => named(all(ribbon(), (t) => t.attrs["data-bar"] === String(index))[0] as Tag, "img");
+    expect(bar(0)).toEqual(["string 3, fret 9, full bend, bend released", "string 2, fret 7", "string 2, fret 10, hammer-on", "string 1, fret 10", "string 1, fret 7, pull-off"]);
+    expect(bar(1).slice(0, 3)).toEqual(["string 3, fret 7, slide up", "string 3, fret 9", "string 4, fret 9, vibrato"]);
+    expect(bar(2)).toEqual([
+      "string 6, fret 7, palm muted",
+      "string 6, fret 7, palm muted",
+      "string 6, fret 10, palm muted",
+      "string 6, fret 7, palm muted",
+      "string 5, dead note",
+      "string 3, fret 9, ghost note",
+      "string 1, fret 12, harmonic",
+    ]);
+    expect(bar(3)[0]).toBe("string 1, fret 14, tapped");
+    expect(bar(3)[4]).toBe("string 6, fret 7, let ring");
+    expect(bar(4).slice(1, 3)).toEqual(["string 1, fret 10, full bend", "string 2, fret 10, full bend"]);
+  });
+
+  it("does not read a technique a second time from its drawing", () => {
+    const hidden = all(ribbon(), (t) => t.attrs["aria-hidden"] === "true");
+    const drawn = hidden.flatMap((t) => [t, ...all(t, () => true)]).filter((t) => t.attrs["data-glyph"] !== undefined);
+    expect(new Set(drawn).size).toBe(ribbonOf(span, 0).glyphs.length);
+    expect(all(ribbon(), (t) => t.attrs["data-glyph"] !== undefined && t.attrs["aria-label"] !== undefined)).toHaveLength(0);
+  });
+
+  it("hides the bars that are not in sight from a screen reader, and none of a preview", () => {
+    const heard = (out: Tag): string[] => all(out, (t) => t.attrs["data-bar"] !== undefined && t.attrs["aria-hidden"] !== "true").map((t) => t.attrs["data-bar"] as string);
+    // Two bars across, the playhead at 30%: at the start of bar 4, from late in bar 3 to early in bar 5.
+    expect(heard(ribbon({}, ribbonOf(span, 3 * BAR)))).toEqual(["2", "3", "4"]);
+    expect(heard(ribbon({ form: "still" }))).toHaveLength(7);
   });
 
   it("tells a held note from a ghost note, which are printed alike", () => {
@@ -76,6 +100,21 @@ describe("TabRibbon", () => {
       expect(min).toBeLessThanOrEqual(now);
       expect(now).toBeLessThanOrEqual(max);
     }
+  });
+
+  it("has a position in the whole piece when it knows how long that is", () => {
+    const position = (props: Partial<TabRibbonProps>): Tag | undefined => all(ribbon(props, ribbonOf(span, BAR)), (t) => t.attrs["aria-label"] === "Position")[0];
+    const { attrs } = position({ barCount: 43 }) as Tag;
+    expect([attrs["aria-valuemin"], attrs["aria-valuenow"], attrs["aria-valuemax"], attrs["aria-valuetext"]]).toEqual(["1", "2", "43", "bar 2 of 43"]);
+    expect(position({})?.attrs["aria-valuetext"]).toBe("bar 2");
+  });
+
+  it("keeps both loop ends when the whole loop is off the page", () => {
+    const later = spanOf(3, 4);
+    const loop = { fromTick: 0, toTick: BAR };
+    const out = draw(createElement(TabRibbon, { ribbon: ribbonOf(later, 4 * BAR, loop), span: later, width: 1180, loop, onSeek: noop, onLoop: noop, reducedMotion: false }));
+    expect(named(out, "slider")).toEqual(["Position", "Loop start", "Loop end"]);
+    expect(all(out, (t) => t.attrs.role === "slider").slice(1).map((s) => s.attrs["aria-valuetext"])).toEqual(["before bar 4", "before bar 4"]);
   });
 
   it("draws a loop with a repeat sign at each end that is on the page", () => {
@@ -129,9 +168,9 @@ describe("ChordDiagram", () => {
 
   it("says the whole shape in its name", () => {
     expect(svg(chord()).attrs["aria-label"]).toBe(
-      "Bm chord, 1 of 3: string 6 not played; string 5 fret 2, index finger; string 4 fret 4, ring finger; string 3 fret 4, little finger; string 2 fret 3, middle finger; string 1 fret 2, index finger; barre at fret 2 over strings 5 to 1, index finger",
+      "Bm chord, 1 of 3: string 6 (lowest) not played; string 5 fret 2, index finger; string 4 fret 4, ring finger; string 3 fret 4, little finger; string 2 fret 3, middle finger; string 1 fret 2, index finger; barre at fret 2 over strings 5 to 1, index finger",
     );
-    expect(svg(chord({ vm: OPEN })).attrs["aria-label"]).toContain("Em chord: string 6 open; string 5 fret 2, middle finger; string 3 open");
+    expect(svg(chord({ vm: OPEN })).attrs["aria-label"]).toContain("Em chord: string 6 (lowest) open; string 5 fret 2, middle finger; string 3 open");
   });
 
   it("draws the barre, the dots with fingers, the muted string and the base fret", () => {
@@ -238,6 +277,14 @@ describe("NowNext", () => {
     expect(words(out)).toContain("Next, in 2 bars");
   });
 
+  it("says each chord's name once", () => {
+    const out = draw(createElement(NowNext, { vm }));
+    const [now, next] = named(out, "img");
+    expect(now).toMatch(/^Shape, 1 of 3: string 6 \(lowest\) not played; /);
+    expect(next).toMatch(/^Shape: string 6 \(lowest\) open; /);
+    expect(words(out).match(/Bm/g)).toHaveLength(1);
+  });
+
   it("never prints a fraction of a bar", () => {
     expect([0, 0.25, 1, 1.01, 2, 3.5].map(barsWords)).toEqual(["within a bar", "within a bar", "within a bar", "in 2 bars", "in 2 bars", "in 4 bars"]);
   });
@@ -255,6 +302,14 @@ describe("Toast", () => {
     expect(empty?.attrs.role).toBe("status");
     expect(words(empty as Tag)).toBe("");
     expect(words(draw(createElement(Toast, { message: { id: 1, text: "95 bpm" } })))).toBe("95 bpm");
+  });
+});
+
+describe("toastMs", () => {
+  it("gives a longer message more time, and a short one a second and a half", () => {
+    expect(toastMs("95 bpm")).toBe(1500);
+    expect(toastMs("x".repeat(25))).toBe(1500);
+    expect(toastMs("x".repeat(50))).toBe(3000);
   });
 });
 

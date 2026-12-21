@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { tabStops } from "./focus";
 import { Button } from "./primitives";
 
 /** What every field has: a label over it, and a line of help or of what is wrong under it. */
@@ -11,19 +12,33 @@ interface FieldBase {
 
 type Native<T extends "input" | "select"> = Omit<ComponentProps<T>, "className" | "style" | "value" | "onChange" | "id" | "type" | "children">;
 
-/** The text under a field, and the attributes that tie the two together. */
-function useNote({ hint, error }: Omit<FieldBase, "label">): { note: ReactNode; tie: { id: string; "aria-describedby"?: string; "aria-invalid"?: true } } {
+/** The texts under a field, and the attributes that tie them to it. An error, and what the field `said` by itself, are put into a live region, which announces them. */
+function useNotes({ hint, error, said }: Omit<FieldBase, "label"> & { said?: string | undefined }): { notes: ReactNode; tie: { id: string; "aria-describedby"?: string; "aria-invalid"?: true } } {
   const id = useId();
-  const noteId = `${id}-note`;
-  const text = error ?? hint;
+  const by = [...(hint === undefined ? [] : [`${id}-hint`]), ...(said === undefined ? [] : [`${id}-said`]), ...(error === undefined ? [] : [`${id}-error`])];
   return {
-    note:
-      text === undefined ? null : (
-        <p id={noteId} className={error === undefined ? "op-field-hint" : "op-field-error"}>
-          {text}
-        </p>
-      ),
-    tie: { id, ...(text === undefined ? {} : { "aria-describedby": noteId }), ...(error === undefined ? {} : { "aria-invalid": true }) },
+    notes: (
+      <>
+        {hint === undefined ? null : (
+          <p id={`${id}-hint`} className="op-field-hint">
+            {hint}
+          </p>
+        )}
+        <div aria-live="polite">
+          {said === undefined ? null : (
+            <p id={`${id}-said`} className="op-field-hint">
+              {said}
+            </p>
+          )}
+          {error === undefined ? null : (
+            <p id={`${id}-error`} className="op-field-error">
+              {error}
+            </p>
+          )}
+        </div>
+      </>
+    ),
+    tie: { id, ...(by.length === 0 ? {} : { "aria-describedby": by.join(" ") }), ...(error === undefined ? {} : { "aria-invalid": true }) },
   };
 }
 
@@ -34,19 +49,19 @@ export interface TextFieldProps extends FieldBase, Native<"input"> {
 
 /** One line of text. */
 export function TextField({ label, hint, error, value, onChange, ...rest }: TextFieldProps): ReactNode {
-  const { note, tie } = useNote({ hint, error });
+  const { notes, tie } = useNotes({ hint, error });
   return (
     <div className="op-field">
       <label htmlFor={tie.id}>{label}</label>
       <input className="op-input" type="text" value={value} onChange={(e) => onChange(e.target.value)} {...rest} {...tie} />
-      {note}
+      {notes}
     </div>
   );
 }
 
 /** A search box with a button that empties it. */
 export function SearchField({ label, hint, error, value, onChange, ...rest }: TextFieldProps): ReactNode {
-  const { note, tie } = useNote({ hint, error });
+  const { notes, tie } = useNotes({ hint, error });
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="op-field" role="search">
@@ -55,6 +70,7 @@ export function SearchField({ label, hint, error, value, onChange, ...rest }: Te
         <input ref={input} className="op-input op-search" type="search" value={value} onChange={(e) => onChange(e.target.value)} {...rest} {...tie} />
         {value === "" ? null : (
           <Button
+            aria-label="Clear search"
             onClick={() => {
               onChange("");
               input.current?.focus();
@@ -64,7 +80,7 @@ export function SearchField({ label, hint, error, value, onChange, ...rest }: Te
           </Button>
         )}
       </div>
-      {note}
+      {notes}
     </div>
   );
 }
@@ -77,7 +93,7 @@ export interface SelectProps<T extends string | number> extends FieldBase, Nativ
 
 /** One of many options; for a few, `Choice` shows them all. */
 export function Select<T extends string | number>({ label, hint, error, options, value, onChange, ...rest }: SelectProps<T>): ReactNode {
-  const { note, tie } = useNote({ hint, error });
+  const { notes, tie } = useNotes({ hint, error });
   return (
     <div className="op-field">
       <label htmlFor={tie.id}>{label}</label>
@@ -97,23 +113,29 @@ export function Select<T extends string | number>({ label, hint, error, options,
           </option>
         ))}
       </select>
-      {note}
+      {notes}
     </div>
   );
 }
 
 export interface CheckboxProps extends Native<"input"> {
   label: string;
+  /** What is wrong with the choice, in words. */
+  error?: string | undefined;
   checked: boolean;
   onChange(checked: boolean): void;
 }
 
-export function Checkbox({ label, checked, onChange, ...rest }: CheckboxProps): ReactNode {
+export function Checkbox({ label, error, checked, onChange, ...rest }: CheckboxProps): ReactNode {
+  const { notes, tie } = useNotes({ error });
   return (
-    <label className="op-check">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} {...rest} />
-      <span>{label}</span>
-    </label>
+    <div className="op-check-field">
+      <label className="op-check">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} {...rest} {...tie} />
+        <span>{label}</span>
+      </label>
+      {notes}
+    </div>
   );
 }
 
@@ -125,6 +147,8 @@ export interface RangeProps {
   step?: number;
   /** Printed after the typed value and spoken with it, for example "%" or "ms". */
   unit?: string;
+  /** What is wrong with the value, in words. What the box does not accept it says by itself. */
+  error?: string | undefined;
   disabled?: boolean;
   onChange(value: number): void;
 }
@@ -136,16 +160,40 @@ function fit(value: number, { min, max, step = 1 }: Pick<RangeProps, "min" | "ma
   return Number(Math.min(max, Math.max(min, stepped)).toFixed(6));
 }
 
-/** A number on a scale: drag it, or type it. What is typed counts from Enter or on leaving the box, moved into the range. */
-export function Range({ label, value, min, max, step = 1, unit = "", disabled = false, onChange }: RangeProps): ReactNode {
-  const id = useId();
+/** What can be typed, in words. */
+function takes({ min, max, step = 1, unit = "" }: Pick<RangeProps, "min" | "max" | "step" | "unit">): string {
+  const whole = step === 1 && Number.isInteger(min);
+  return `a ${whole ? "whole " : ""}number from ${min} to ${max}${unit === "" ? "" : ` ${unit}`}${whole ? "" : `, in steps of ${step}`}`;
+}
+
+/**
+ * A number on a scale: drag it, or type it. What is typed counts from Enter or
+ * on leaving the box. A number the range does not have is moved to the nearest
+ * one, and what is not a number stays to be put right; the box says so.
+ */
+export function Range({ label, value, min, max, step = 1, unit = "", error, disabled = false, onChange }: RangeProps): ReactNode {
   const [typed, setTyped] = useState<string | null>(null);
+  /** What the box has to say about what was typed, for as long as the value is the one it was said about. */
+  const [said, setSaid] = useState<{ wrong: boolean; about: number } | null>(null);
+  const now = said?.about === value ? said : null;
+  /** What was typed and not taken over; gone once the value changes in another way. */
+  const open = said === null || now !== null ? typed : null;
+  const accepts = takes({ min, max, step, unit });
+  const { notes, tie } = useNotes({
+    error: now?.wrong === true ? `Type ${accepts}.` : error,
+    said: now?.wrong === false ? `This takes ${accepts}, so it is now ${value}.` : undefined,
+  });
+
   const commit = (): void => {
-    const number = typed === null || typed.trim() === "" ? Number.NaN : Number(typed.replace(",", ".").replace("\u2212", "-"));
+    if (open === null) return;
+    const number = open.trim() === "" ? Number.NaN : Number(open.replace(",", ".").replace("\u2212", "-"));
+    if (!Number.isFinite(number)) return setSaid({ wrong: true, about: value });
+    const to = fit(number, { min, max, step });
     setTyped(null);
-    if (Number.isFinite(number) && fit(number, { min, max, step }) !== value) onChange(fit(number, { min, max, step }));
+    setSaid(to === number ? null : { wrong: false, about: to });
+    if (to !== value) onChange(to);
   };
-  const spoken = `${label}${unit === "" ? "" : ` in ${unit}`}, typed`;
+  const { id, ...described } = tie;
   return (
     <div className="op-field">
       <label htmlFor={id}>{label}</label>
@@ -160,17 +208,26 @@ export function Range({ label, value, min, max, step = 1, unit = "", disabled = 
           value={value}
           disabled={disabled}
           aria-valuetext={`${value}${unit === "" ? "" : ` ${unit}`}`}
-          onChange={(e) => onChange(Number(e.target.value))}
+          {...(error === undefined || now?.wrong === true ? {} : described)}
+          onChange={(e) => {
+            setTyped(null);
+            setSaid(null);
+            onChange(Number(e.target.value));
+          }}
         />
         <input
           className="op-input op-range-typed"
           type="text"
           inputMode={min < 0 ? "text" : Number.isInteger(step) ? "numeric" : "decimal"}
           autoComplete="off"
-          aria-label={spoken}
-          value={typed ?? String(value)}
+          aria-label={`${label}${unit === "" ? "" : ` in ${unit}`}, typed`}
+          {...described}
+          value={open ?? String(value)}
           disabled={disabled}
-          onChange={(e) => setTyped(e.target.value)}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            setSaid(null);
+          }}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === "Enter") commit();
@@ -182,6 +239,7 @@ export function Range({ label, value, min, max, step = 1, unit = "", disabled = 
           </span>
         )}
       </div>
+      {notes}
     </div>
   );
 }
@@ -189,6 +247,8 @@ export function Range({ label, value, min, max, step = 1, unit = "", disabled = 
 export interface FilePickerProps {
   label: string;
   hint?: string;
+  /** What is wrong with the file, in words. */
+  error?: string | undefined;
   /** Endings and types the file dialog offers, for example ".gp5,.gpx". A dropped file is handed over whatever it is. */
   accept?: string;
   disabled?: boolean;
@@ -196,8 +256,8 @@ export interface FilePickerProps {
 }
 
 /** Chooses one file, from the file dialog or by dropping it on the box. */
-export function FilePicker({ label, hint, accept, disabled = false, onFile }: FilePickerProps): ReactNode {
-  const { note, tie } = useNote({ hint });
+export function FilePicker({ label, hint, error, accept, disabled = false, onFile }: FilePickerProps): ReactNode {
+  const { notes, tie } = useNotes({ hint, error });
   const [over, setOver] = useState(false);
   return (
     <div
@@ -229,7 +289,7 @@ export function FilePicker({ label, hint, accept, disabled = false, onFile }: Fi
         {...tie}
       />
       <label htmlFor={tie.id}>{label}</label>
-      {note}
+      {notes}
     </div>
   );
 }
@@ -263,7 +323,15 @@ export interface TabsProps<T extends string> {
 export function Tabs<T extends string>({ label, tabs, value, onChange, children }: TabsProps<T>): ReactNode {
   const id = useId();
   const row = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  /** With nothing in it to stop at, Tab stops at the panel itself, so that it can be read and scrolled. */
+  const [stop, setStop] = useState(false);
+  useLayoutEffect(() => {
+    if (panel.current !== null) setStop(tabStops(panel.current).length === 0);
+  }, [value, children]);
   const keys = (e: KeyboardEvent): void => {
+    // With a modifier the key belongs to the browser or to a screen reader.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const now = tabs.findIndex((t) => t.id === value);
     const to = { ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: tabs.length - 1 }[e.key];
     if (to === undefined) return;
@@ -277,7 +345,7 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
   };
   return (
     <div className="op-tabs">
-      <div ref={row} role="tablist" aria-label={label} tabIndex={-1} onKeyDown={keys}>
+      <div ref={row} role="tablist" aria-label={label}>
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -288,12 +356,13 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
             aria-controls={`${id}-panel`}
             tabIndex={t.id === value ? 0 : -1}
             onClick={() => onChange(t.id)}
+            onKeyDown={keys}
           >
             {t.label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${value}`}>
+      <div ref={panel} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${value}`} tabIndex={stop ? 0 : undefined}>
         {children}
       </div>
     </div>

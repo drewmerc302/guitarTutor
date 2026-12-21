@@ -144,14 +144,10 @@
   font: 900 22px / 1 var(--op-font-display);
 }
 
+/* Round the whole target and inside it: the edge of the ribbon would cut off an outline further out. */
 .op .op-ribbon-handle:focus-visible {
-  outline: 0;
-}
-
-/* Inside the ribbon, whose edge would cut off an outline further out. */
-.op .op-ribbon-handle:focus-visible span {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: 3px;
+  outline-offset: calc(-1 * var(--op-rule-plain));
+  background: var(--op-paper);
 }
 
 /* ---- Fingers ---- */
@@ -223,10 +219,17 @@
 
 /* ---- Toast ---- */
 
+/* A popover, for its place over everything else; what the browser draws round one is taken off. */
 .op .op-toast {
   position: fixed;
   inset: 0;
-  z-index: 10;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
   display: flex;
   align-items: center;
   justify-content: center;

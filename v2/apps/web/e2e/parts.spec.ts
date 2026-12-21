@@ -188,6 +188,104 @@ test.describe("tab ribbon", () => {
   });
 });
 
+test.describe("tab ribbon, from the accessibility review", () => {
+  const FAR: LoopTicks = { fromTick: 0, toTick: BAR };
+  const reports = (page: Page): Promise<ReturnType<Mounts["reports"]>> => call(page, "reports");
+
+  test("leaves keys pressed with a modifier to the browser and the screen reader", async ({ page }) => {
+    await call(page, "mountRibbon", { from: 1, tick: BAR + 960, loop: { fromTick: BAR, toTick: 2 * BAR } });
+    const taken = (name: string, init: Record<string, boolean>): Promise<boolean> =>
+      page.getByRole("slider", { name }).evaluate((el, i) => !el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", ...i, bubbles: true, cancelable: true })), init);
+    for (const name of ["Position", "Loop end"]) {
+      for (const held of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) expect(await taken(name, { [held]: true }), `${name}, ${held}`).toBe(false);
+    }
+    expect(await reports(page)).toMatchObject({ seeks: [], loops: [] });
+    expect(await taken("Position", {})).toBe(true);
+
+    await call(page, "mountPanels");
+    const tab = page.getByRole("tab", { name: "Words" });
+    for (const held of ["altKey", "ctrlKey", "metaKey"]) {
+      expect(await tab.evaluate((el, h) => !el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", [h]: true, bubbles: true, cancelable: true })), held), held).toBe(false);
+    }
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("the position slider goes through the whole piece", async ({ page }) => {
+    await call(page, "mountRibbon", { from: 2, tick: 3 * BAR + 960, barCount: 43 });
+    const position = page.getByRole("slider", { name: "Position" });
+    await expect(position).toHaveAttribute("aria-valuetext", "bar 4 of 43");
+    for (const key of ["Home", "End", "PageUp", "PageDown", "ArrowRight", "ArrowLeft"]) await position.press(key);
+    const { seeks, seekBars } = await reports(page);
+    // Bars 1, 43 and 8 are off the page, and so is bar 1 again, four bars back held at the start.
+    expect(seekBars).toEqual([0, 42, 7, 0]);
+    expect(seeks).toEqual([4 * BAR, 2 * BAR]);
+  });
+
+  test("without a way to ask for other bars the position slider stops at the ends of the page", async ({ page }) => {
+    await call(page, "mountRibbon", { from: 1, tick: 2 * BAR });
+    const position = page.getByRole("slider", { name: "Position" });
+    for (const key of ["Home", "PageUp"]) await position.press(key);
+    expect((await reports(page)).seeks).toEqual([BAR, 4 * BAR]);
+  });
+
+  test("a loop end keeps the focus when the loop leaves the page", async ({ page }) => {
+    await call(page, "mountRibbon", { from: 0, tick: 0, loop: FAR });
+    const start = page.getByRole("slider", { name: "Loop start" });
+    await start.focus();
+    await call(page, "mountRibbon", { from: 3, tick: 4 * BAR, loop: FAR });
+    await expect(start).toBeFocused();
+    await expect(start).toHaveAttribute("aria-valuetext", "before bar 4");
+    const [a, b] = [await box(start), await box(page.getByRole("slider", { name: "Loop end" }))];
+    expect(a.x).toBeGreaterThanOrEqual(0);
+    expect(b.x, "the two do not cover each other").toBeGreaterThanOrEqual(a.x + a.width);
+  });
+
+  test("the focus ring of every handle is inside the ribbon", async ({ page }) => {
+    await call(page, "mountRibbon", { from: 0, bars: 4, tick: 0, loop: { fromTick: 0, toTick: 6 * BAR } });
+    const edge = await box(ribbon(page));
+    for (const name of ["Position", "Loop start", "Loop end"]) {
+      const slider = page.getByRole("slider", { name });
+      await slider.press("Shift");
+      const ring = await slider.evaluate((el) => {
+        for (const e of [el, ...el.querySelectorAll("*")]) {
+          const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(e);
+          if (outlineStyle === "none" || parseFloat(outlineWidth) === 0) continue;
+          const out = parseFloat(outlineWidth) + parseFloat(outlineOffset);
+          const b = e.getBoundingClientRect();
+          return { left: b.left - out, top: b.top - out, right: b.right + out, bottom: b.bottom + out };
+        }
+        return null;
+      });
+      if (ring === null) throw new Error(`${name} has no focus ring`);
+      expect(ring.top, name).toBeGreaterThanOrEqual(edge.y);
+      expect(ring.left, name).toBeGreaterThanOrEqual(edge.x);
+      expect(ring.right, name).toBeLessThanOrEqual(edge.x + edge.width);
+      expect(ring.bottom, name).toBeLessThanOrEqual(edge.y + edge.height);
+    }
+  });
+
+  test("while paused nothing under a reader's cursor changes, and a new window keeps the notes both have", async ({ page }) => {
+    const at = { from: 0, tick: BAR + 960 };
+    await call(page, "mountRibbon", at);
+    const changes = await page.evaluateHandle(() => {
+      const seen: string[] = [];
+      const note = document.querySelector('[data-bar="1"] [data-part="fret"]') as Element & { mark?: string };
+      note.mark = "kept";
+      new MutationObserver((list) => list.forEach((m) => seen.push(m.attributeName ?? m.type))).observe(document.querySelector(".op-ribbon-print") as Element, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      return seen;
+    });
+    await call(page, "mountRibbon", at);
+    expect(await changes.jsonValue()).toEqual([]);
+    await call(page, "mountRibbon", { from: 1, tick: 2 * BAR });
+    expect(await page.locator('[data-bar="1"] [data-part="fret"]').first().evaluate((e: Element & { mark?: string }) => e.mark)).toBe("kept");
+  });
+});
+
 test("chord diagrams, small and large, with a barre", async ({ page }) => {
   await call(page, "mountChords");
   await expect(page.locator(".op")).toHaveScreenshot("chords.png", SNAPSHOT);
@@ -237,6 +335,55 @@ test.describe("toast", () => {
     await call(page, "mountToast", { id: 2, text: "95 bpm" }, 700);
     await expect(toast).toBeVisible();
     expect(await said()).toEqual(["95 bpm", "95 bpm"]);
+  });
+});
+
+test.describe("toast and sheet", () => {
+  const opened = async (page: Page): Promise<Locator> => {
+    await call(page, "mountSheet", "side");
+    await page.getByRole("button", { name: "Tuning and capo" }).click();
+    return page.getByRole("dialog", { name: "Tuning and capo" });
+  };
+
+  test("a toast shows over an open sheet, is said there once, and takes neither focus nor clicks", async ({ page }) => {
+    const sheet = await opened(page);
+    // Outside a modal dialog everything is inert, a live region too: it has to be inside, and waiting there.
+    const status = sheet.getByRole("status");
+    await expect(status).toHaveCount(1);
+    await status.evaluate((el) => {
+      const log: string[] = [];
+      new MutationObserver((list) => {
+        for (const m of list) for (const n of m.addedNodes) log.push(n.textContent ?? "");
+      }).observe(el, { subtree: true, childList: true, characterData: true });
+      (window as Window & { __said?: string[] }).__said = log;
+    });
+    const focused = sheet.getByRole("button", { name: "Close" });
+    await focused.focus();
+    await call(page, "mountSheet", "side", { id: 1, text: "95 bpm" });
+    await expect(page.getByText("95 bpm")).toHaveCount(1);
+    expect(await status.evaluate((el) => el.matches(":popover-open"))).toBe(true);
+    await expect(focused).toBeFocused();
+    expect(await page.evaluate(() => document.elementFromPoint(590, 410)?.closest('[role="status"]') ?? null)).toBeNull();
+    await focused.click();
+    await expect(sheet).toHaveCount(0);
+    expect(await page.evaluate(() => (window as Window & { __said?: string[] }).__said)).toEqual(["95 bpm"]);
+  });
+
+  test("a toast that is showing when the sheet closes stays, without being said again", async ({ page }) => {
+    await opened(page);
+    await call(page, "mountSheet", "side", { id: 1, text: "95 bpm" });
+    await page.keyboard.press("Escape");
+    const toast = page.getByText("95 bpm");
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveAttribute("aria-hidden", "true");
+    await expect(toast).toHaveCount(0);
+  });
+
+  test("a long message stays longer", async ({ page }) => {
+    await call(page, "mountToast", { id: 1, text: "The count-in is on. Say stop to end the loop." });
+    await page.waitForTimeout(1900);
+    await expect(page.getByText("The count-in is on.")).toBeVisible();
+    await expect(page.getByText("The count-in is on.")).toHaveCount(0);
   });
 });
 
@@ -318,14 +465,21 @@ test.describe("form pieces", () => {
     await typed.fill("-900");
     await typed.blur();
     await expect(typed).toHaveValue("-300");
+    await expect(typed).toHaveAccessibleDescription("This takes a number from -300 to 300 ms, in steps of 10, so it is now -300.");
+    await expect(typed).not.toHaveAttribute("aria-invalid", "true");
+    // What is not a number stays to be put right, and the box says what it takes.
     await typed.fill("soon");
     await typed.press("Enter");
-    await expect(typed).toHaveValue("-300");
+    await expect(typed).toHaveValue("soon");
+    await expect(typed).toHaveAttribute("aria-invalid", "true");
+    await expect(typed).toHaveAccessibleDescription("Type a number from -300 to 300 ms, in steps of 10.");
     expect((await call(page, "reports")).numbers).toEqual([120, -300]);
     const slider = page.getByRole("slider", { name: "Sound delay" });
     await slider.press("ArrowRight");
     await expect(typed).toHaveValue("-290");
     await expect(slider).toHaveAttribute("aria-valuetext", "-290 ms");
+    await expect(typed).not.toHaveAttribute("aria-invalid", "true");
+    await expect(typed).toHaveAccessibleDescription("");
   });
 
   test("the file picker takes a chosen file, the same one again, and a dropped one", async ({ page }) => {
@@ -365,6 +519,21 @@ test.describe("form pieces", () => {
     await expect(page.getByText("Two guitar tracks, 12 bars.")).toBeHidden();
     await page.getByText("What was found in the file").click();
     await expect(page.getByText("Two guitar tracks, 12 bars.")).toBeVisible();
+  });
+
+  test("a panel takes the focus only when nothing in it does", async ({ page }) => {
+    await call(page, "mountPanels");
+    await page.getByRole("tab", { name: "Words" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("tabpanel")).toBeFocused();
+    await page.getByRole("tab", { name: "With a button" }).click();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Inside" })).toBeFocused();
+    // Back past the chosen tab there is no other stop in the row.
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("tab", { name: "With a button" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    expect(await page.evaluate(() => document.activeElement?.closest(".op-tabs") ?? null)).toBeNull();
   });
 
   test("fit a narrow panel at twice the text size", async ({ page }) => {

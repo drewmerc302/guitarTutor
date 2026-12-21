@@ -35,11 +35,12 @@ function show(node: ReactNode, width?: number, pad = 0): void {
 /** What the parts reported, in order; read by the spec. */
 interface Told {
   seeks: number[];
+  seekBars: number[];
   loops: [number, number][];
   files: string[];
   numbers: number[];
 }
-const told: Told = { seeks: [], loops: [], files: [], numbers: [] };
+const told: Told = { seeks: [], seekBars: [], loops: [], files: [], numbers: [] };
 export const reports = (): Told => told;
 
 // ---------------------------------------------------------------------------
@@ -55,9 +56,11 @@ export interface RibbonOptions {
   form?: RibbonForm;
   width?: number;
   reducedMotion?: boolean;
+  /** Bars in the piece; with it the ribbon can also ask for bars off the page. */
+  barCount?: number;
 }
 
-function Ribbon({ from = 0, bars = 4, tick = 0, loop: first = null, form, width = 1180, reducedMotion }: RibbonOptions): ReactNode {
+function Ribbon({ from = 0, bars = 4, tick = 0, loop: first = null, form, width = 1180, reducedMotion, barCount }: RibbonOptions): ReactNode {
   const [loop, setLoop] = useState(first);
   const span = spanOf(from, bars);
   return (
@@ -68,6 +71,8 @@ function Ribbon({ from = 0, bars = 4, tick = 0, loop: first = null, form, width 
       loop={loop}
       reducedMotion={reducedMotion}
       {...(form === undefined ? {} : { form })}
+      barCount={barCount}
+      onSeekBar={barCount === undefined ? undefined : (index) => told.seekBars.push(index)}
       onSeek={(t) => told.seeks.push(t)}
       onLoop={(fromTick, toTick) => {
         told.loops.push([fromTick, toTick]);
@@ -144,7 +149,8 @@ export function mountLegend(): void {
 // Sheet, toast, form pieces
 // ---------------------------------------------------------------------------
 
-function SheetPage({ from }: { from: "side" | "bottom" }): ReactNode {
+/** A sheet, with the toast where an app has it: beside the page, outside the sheet. */
+function SheetPage({ from, toast = null }: { from: "side" | "bottom"; toast?: ToastMessage | null }): ReactNode {
   const [open, setOpen] = useState(false);
   const [capo, setCapo] = useState(2);
   return (
@@ -153,12 +159,13 @@ function SheetPage({ from }: { from: "side" | "bottom" }): ReactNode {
       <Sheet open={open} onClose={() => setOpen(false)} title="Tuning and capo" from={from}>
         <Range label="Capo" value={capo} min={0} max={12} onChange={setCapo} />
       </Sheet>
+      <Toast message={toast} ms={700} />
     </div>
   );
 }
 
-export function mountSheet(from: "side" | "bottom"): void {
-  show(<SheetPage from={from} />, 1180);
+export function mountSheet(from: "side" | "bottom", toast: ToastMessage | null = null): void {
+  show(<SheetPage from={from} toast={toast} />, 1180);
 }
 
 export function mountToast(message: ToastMessage | null, ms?: number): void {
@@ -219,6 +226,27 @@ function Forms(): ReactNode {
   );
 }
 
+function Panels(): ReactNode {
+  const [tab, setTab] = useState<"words" | "button">("words");
+  return (
+    <Tabs<"words" | "button">
+      label="Panels"
+      tabs={[
+        { id: "words", label: "Words" },
+        { id: "button", label: "With a button" },
+      ]}
+      value={tab}
+      onChange={setTab}
+    >
+      {tab === "words" ? <p>Only words.</p> : <Button>Inside</Button>}
+    </Tabs>
+  );
+}
+
+export function mountPanels(): void {
+  show(<Panels />, 560, 20);
+}
+
 export function mountForms(width: number): void {
   show(<Forms />, width, 20);
 }
@@ -249,7 +277,7 @@ export interface Pass {
   /** Longest time between two frames, and the 95th percentile of the time spent drawing one, in milliseconds. */
   longestGap: number;
   draw95: number;
-  /** Changes to the printed page other than a new window. */
+  /** Changes to the printed page other than a new window; `aria-hidden`, which follows the bars in sight, paints nothing. */
   repaints: number;
 }
 
@@ -312,7 +340,7 @@ export async function play(ms: number, moveCamera: boolean): Promise<Pass> {
 
   let repaints = 0;
   const observer = new MutationObserver((list) => {
-    for (const m of list) if (m.type === "attributes" || m.type === "characterData") repaints++;
+    for (const m of list) if ((m.type === "attributes" && m.attributeName !== "aria-hidden") || m.type === "characterData") repaints++;
   });
   const print = document.querySelector(".op-ribbon-print");
   if (print !== null) observer.observe(print, { subtree: true, attributes: true, characterData: true });

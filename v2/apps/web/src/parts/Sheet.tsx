@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button, Heading } from "../design";
+import { tabStops } from "../design/focus";
+import { sheetOpened } from "./openSheets";
 
 export interface SheetProps {
   open: boolean;
@@ -11,13 +13,10 @@ export interface SheetProps {
   children: ReactNode;
 }
 
-/** What Tab stops at. Of a set of radio buttons that is only the chosen one. */
-const STOPS = "a[href], button, input:not([type=radio]:not(:checked)), select, textarea, summary, [tabindex]";
-
 /** Tab on the last thing in the sheet goes to the first, and back; the browser would leave the page there. */
 function keepIn(e: KeyboardEvent<HTMLDialogElement>): void {
   if (e.key !== "Tab") return;
-  const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(STOPS)].filter((s) => s.tabIndex >= 0 && !s.matches(":disabled") && s.getClientRects().length > 0);
+  const stops = tabStops(e.currentTarget);
   const [first, last] = [stops[0], stops[stops.length - 1]];
   const at = document.activeElement;
   if (e.shiftKey ? at !== first && at !== e.currentTarget : at !== last) return;
@@ -41,7 +40,11 @@ export function Sheet({ open, onClose, title, from = "side", children }: SheetPr
     const el = dialog.current;
     if (!open || el === null) return undefined;
     el.showModal();
-    return () => el.close();
+    const closed = sheetOpened(el);
+    return () => {
+      closed();
+      el.close();
+    };
   }, [open]);
   return (
     <dialog
