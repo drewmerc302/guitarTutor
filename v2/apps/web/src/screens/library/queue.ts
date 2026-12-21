@@ -35,6 +35,7 @@ export function placeWords<T>(batch: Batch<T>): string | null {
 }
 
 /** The file in hand was given up for others the player chose in its place: it does not count in the run. */
-export function forgetOne<T>(_batch: Batch<T>): Batch<T> {
-  throw new Error("not built yet");
+export function forgetOne<T>(batch: Batch<T>): Batch<T> {
+  const total = batch.total - 1;
+  return total <= 0 && batch.waiting.length === 0 ? NO_BATCH : { ...batch, total: Math.max(total, 1) };
 }

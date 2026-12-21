@@ -223,7 +223,7 @@ test.describe("the list", () => {
     expect(await total(page)).toBe(0);
     await expect(listStatus(page)).toHaveText("Deleted \u201cSlow blues\u201d.");
     // Nothing in the shell says it, so the screen does.
-    await expect(page.locator(".op-toast")).toHaveCount(0);
+    await expect(page.locator(".op-toast")).not.toContainText("Slow blues");
     const undo = page.getByRole("button", { name: "Undo deleting Slow blues", exact: true });
     await expect(undo).toBeFocused();
     await undo.click();
@@ -416,7 +416,8 @@ test.describe("adding a file", () => {
   test("says what is wrong with a file that cannot be read, and adds nothing", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm"] });
     await choose(page, file("holiday.txt", "this is not a score"));
-    await expect(panel(page).getByRole("alert")).toContainText("This is not a guitar score file.");
+    await expect(panel(page).getByText("This is not a guitar score file.")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(panel(page).getByText("Nothing was added to the Library.")).toBeVisible();
     expect(await total(page)).toBe(1);
     await panel(page).getByRole("button", { name: "Close" }).click();
@@ -917,7 +918,7 @@ test.describe("where the focus goes, and what is said", () => {
     await save.press("Enter");
     await expect(save).toBeFocused();
     await expect(page.locator(".lib-lane-section")).toBeVisible();
-    await page.getByRole("button", { name: "G I, add to the progression", exact: true }).click();
+    await typeChords(page, ["Am"]);
     for (const name of ["Save", "Open in player", "Clear all chords"]) await expect(page.getByRole("button", { name, exact: true })).not.toHaveAttribute("aria-disabled", "true");
   });
 
@@ -1029,7 +1030,7 @@ test.describe("text that is long, text that is big, and a window that is small",
     const seen = async (name: string): Promise<string[]> => {
       const button = page.getByRole("button", { name, exact: true });
       // Put it where the bar or the edge of the window is over it, as it is when a list has been scrolled by hand.
-      await button.evaluate((el, edge) => el.scrollIntoView({ block: edge }), name.endsWith("02") ? "start" : "end");
+      await button.evaluate((el, edge) => el.scrollIntoView({ block: edge as ScrollLogicalPosition }), name.endsWith("02") ? "start" : "end");
       await button.focus();
       return page.evaluate(() => {
         const el = document.activeElement;

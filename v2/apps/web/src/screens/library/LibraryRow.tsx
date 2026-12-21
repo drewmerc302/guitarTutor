@@ -13,6 +13,8 @@ export interface RowActions {
   remove(id: string, name: string): void;
   /** The refusal shown in an open name box, `null` when there is none, and `""` while an answer is awaited: it is not said again above the list. */
   shown(error: string | null): void;
+  /** Tells the player something, politely. */
+  say(text: string): void;
 }
 
 const TITLE_CHARS = 120;
@@ -81,7 +83,11 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
     actions.shown("");
     void actions.rename(row.id, draft).then((r) => {
       if (r.ok) close();
-      else setError(r.message);
+      else {
+        // The box's own note is told when it changes; the same refusal again changes nothing in it, so it is told here.
+        if (r.message === error) actions.say(r.message);
+        setError(r.message);
+      }
     });
   };
   const escape = (e: KeyboardEvent): void => {

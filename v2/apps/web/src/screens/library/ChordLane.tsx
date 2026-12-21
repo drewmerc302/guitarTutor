@@ -63,10 +63,10 @@ const ChordCell = memo(function ChordCell({ chord, index, count, hintId, draggin
   const at = `${name}, chord ${String(index + 1)} of ${String(count)}`;
   return (
     <li className="lib-cell" data-cell={id} data-dragging={dragging ? "" : undefined}>
-      <div className="lib-cell-head">
-        <span className="lib-numeral" data-part="numeral">
-          {chord.numeral}
-        </span>
+      <span className="lib-numeral" data-part="numeral">
+        {chord.numeral}
+      </span>
+      <div className="lib-cell-actions">
         <Button
           aria-label={`Move ${at}`}
           aria-describedby={hintId}
@@ -80,11 +80,8 @@ const ChordCell = memo(function ChordCell({ chord, index, count, hintId, draggin
         >
           Move
         </Button>
-      </div>
-      {/* Right after Move in the reading order; the corner it sits in is the style's doing. */}
-      <div className="lib-remove">
         <Button aria-label={`Remove ${at}`} onClick={() => act.remove(id, name, index)}>
-          {"\u00d7"}
+          Remove
         </Button>
       </div>
       <div className="lib-shift">
@@ -100,11 +97,11 @@ const ChordCell = memo(function ChordCell({ chord, index, count, hintId, draggin
       </h3>
       {diagram === null ? <p className="lib-line">No voicing in this tuning.</p> : <ChordDiagram vm={diagram} />}
       <div className="lib-bars" role="group" aria-label={`Bars for ${at}`}>
-        <Button aria-label={`Fewer bars for ${at}`} aria-disabled={chord.bars <= MIN_BARS ? true : undefined} onClick={() => chord.bars > MIN_BARS && act.bars(id, name, chord.bars - 1)}>
+        <Button aria-label={`Minus, fewer bars for ${at}`} aria-disabled={chord.bars <= MIN_BARS ? true : undefined} onClick={() => chord.bars > MIN_BARS && act.bars(id, name, chord.bars - 1)}>
           {"\u2212"}
         </Button>
         <span data-part="bars">{barsWords(chord.bars)}</span>
-        <Button aria-label={`More bars for ${at}`} aria-disabled={chord.bars >= MAX_BARS ? true : undefined} onClick={() => chord.bars < MAX_BARS && act.bars(id, name, chord.bars + 1)}>
+        <Button aria-label={`Plus, more bars for ${at}`} aria-disabled={chord.bars >= MAX_BARS ? true : undefined} onClick={() => chord.bars < MAX_BARS && act.bars(id, name, chord.bars + 1)}>
           +
         </Button>
       </div>
@@ -294,7 +291,7 @@ export function ChordLane({ chords, commands, say, onEmptied }: ChordLaneProps):
   return (
     <div className="lib-lane-wrap">
       <p id={hint} className="op-hidden">
-        Drag it, or press the left and right arrow keys, to move this chord.
+        Drag it, or press the left and right arrow keys, Home or End, to move this chord.
       </p>
       <ol ref={list} className="lib-lane" aria-label="Chords in order">
         {chords.map((chord, i) => (
