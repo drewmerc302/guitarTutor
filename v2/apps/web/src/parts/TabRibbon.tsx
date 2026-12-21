@@ -24,6 +24,8 @@ export interface TabRibbonProps {
   /** Accessible name. */
   title?: string;
   form?: RibbonForm;
+  /** Drawn this many times larger (or smaller) as a whole; `width` is in its own pixels, before the scale. */
+  scale?: number;
   /** Ticks across the width, two bars of four beats unless given (one in the compact form). Not used by the still form. */
   ticksInView?: number;
   /** Overrides the `prefers-reduced-motion` setting. */

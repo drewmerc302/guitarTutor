@@ -51,6 +51,14 @@ export function pageWidth(span: RibbonSpan, width: number, form: RibbonForm, tic
   return round(((span.endTick - span.startTick) / (ticksInView ?? IN_VIEW[form])) * width);
 }
 
+/** The least room a sixteenth note has across, so that the fret numbers of two of them side by side never touch. */
+export const SIXTEENTH_PX = 24;
+
+/** Ticks across a ribbon `width` pixels wide in `form`. */
+export function ticksInViewFor(_width: number, form: Exclude<RibbonForm, "still">): number {
+  return IN_VIEW[form];
+}
+
 const EDGE = 1e-6;
 
 /** The bar a place on the page is in. */
