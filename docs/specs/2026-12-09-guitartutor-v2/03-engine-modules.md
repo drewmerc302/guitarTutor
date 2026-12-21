@@ -166,7 +166,7 @@ No shape table is authored by hand. Shapes are generated: for each CAGED window 
 
 API: `selectVoicings(chords, candidatesPerChord, {locks, overrides, loop})`.
 
-Algorithm: shortest path through a layered graph, one layer per chord and one node per candidate voicing, solved by dynamic programming: `cost[i][c] = base(c) + min over p of (cost[i-1][p] + move(p, c))`. Both terms are ours, built from what makes a chord change hard for a hand. `move(p, c)` = 1.0 x (distance in frets between the two hand positions) + 0.5 x (number of strings whose fretted note changes) - 1.0 x (number of strings that keep the same fret, the pivot fingers). `base(c)` is the finder's rank score for the voicing, scaled to 0..2. The weights are starting values; the tests below fix behaviour, not the weights. Locked slots pin a candidate. With `loop: true` add the cost of returning from the last chord to the first, because a looping progression is played as a cycle.
+Algorithm: shortest path through a layered graph, one layer per chord and one node per candidate voicing, solved by dynamic programming: `cost[i][c] = base(c) + min over p of (cost[i-1][p] + move(p, c))`. Both terms are ours, built from what makes a chord change hard for a hand. `move(p, c)` = 1.0 x (distance in frets between the two hand positions) + 0.5 x (number of strings whose fretted note changes) - 0.25 x (number of strings that keep the same fret, the pivot fingers), and 0 when the shape stays the same. `base(c)` is the voicing's place in the finder's list, scaled to 0..3.5. The weights are starting values; the tests below fix behaviour, not the weights. Locked slots pin a candidate. With `loop: true` add the cost of returning from the last chord to the first, because a looping progression is played as a cycle.
 
 | Id | Case |
 |---|---|
@@ -175,6 +175,7 @@ Algorithm: shortest path through a layered graph, one layer per chord and one no
 | NK-VL-3 | the result is optimal against brute force for 4 chords x 6 candidates (property) |
 | NK-VL-4 | a chord with no candidates returns a typed failure naming the chord |
 | NK-VL-5 | with `loop`, the last-to-first move is never the largest in the cycle when an alternative exists |
+| NK-VL-6 | on the finder's output, common progressions in open keys take the usual open shapes (G D Em C is 320003 xx0232 022000 x32010), and so does one chord alone |
 
 ---
 
@@ -517,7 +518,7 @@ Key rules: fret wire positions use the rule of 18 when 12 or more frets are visi
 | Id | Case |
 |---|---|
 | VM-1 | uniform spacing for a 6-fret viewport; proportional for a 15-fret viewport starting at the nut, with fret 12's wire at half the scale length |
-| VM-2 | left-handed mirrors x; vertical swaps axes; both compose |
+| VM-2 | horizontal: string 1 on top, left-handed mirrors x; vertical: nut on top, string 6 on the left, left-handed puts it on the right |
 | VM-3 | a full bend on string 3 in `across` mode displaces the marker by 1.0 string spacing toward string 4 |
 | VM-4 | the same bend in `along` mode displaces it by two fret spaces toward the bridge |
 | VM-5 | `a11yLabel` reads "E, string 3, fret 9, fourth of B minor, ring finger" and contains no decimal numbers |

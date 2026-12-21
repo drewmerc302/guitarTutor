@@ -1,0 +1,202 @@
+import type { ImportReport } from "@gt/contracts";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { Button, Disclosure } from "../../design";
+import { useLibrary } from "../../session";
+import { ChooseFiles } from "./ChooseFiles";
+import { barsWords, failureWords, formatWords, issueGroups, severityWords, timingNote, trackWords, trustLines } from "./report";
+import { safeText, sizeWords } from "./text";
+
+export interface ImportPanelProps {
+  /** "File 2 of 5" while several files are taken one after another; `null` for one. */
+  place: string | null;
+  /** Bytes of the file being read, when the page handed it over. */
+  size: number | null;
+  /** Files still to come after this one. */
+  waiting: number;
+  /** Forgets the files that have not started. */
+  onCancelRest(): void;
+  /** Files chosen in place of the one that failed. */
+  onFiles(files: readonly File[]): void;
+}
+
+/** How long a read takes before it says that it is still going, ms. */
+const SLOW_MS = 2500;
+const NAME_CHARS = 120;
+/** Bars listed before the rest are counted. */
+const SHOWN_BARS = 4;
+
+/** Three squares and the word: how far something can be trusted, never by colour alone. */
+function Meter({ level }: { level: number }): ReactNode {
+  return (
+    <span className="lib-meter" aria-hidden="true">
+      {[1, 2, 3].map((i) => (
+        <i key={i} data-on={i <= level ? "" : undefined} />
+      ))}
+    </span>
+  );
+}
+
+function Report({ report, trackId }: { report: ImportReport; trackId: string | null }): ReactNode {
+  const track = report.tracks.find((t) => t.id === trackId);
+  const confidence = track?.confidence ?? report.confidence;
+  const groups = issueGroups(report.issues, trackId);
+  const slow = timingNote(confidence);
+  return (
+    <div className="lib-report">
+      <dl className="lib-trust">
+        {trustLines(confidence).map((line) => (
+          <div key={line.key} data-trust={line.key} data-level={line.level}>
+            <dt>{line.label}</dt>
+            <dd>
+              <Meter level={line.level} /> {line.word}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {slow === null ? null : <p className="lib-line">{slow}</p>}
+      {groups.length === 0 ? (
+        <p className="lib-line">Nothing to warn about.</p>
+      ) : (
+        <ul className="lib-issues" aria-label="What was found">
+          {groups.map((g) => (
+            <li key={g.key} data-issue={g.key} data-severity={g.severity}>
+              <p>
+                <strong className="lib-severity">{severityWords(g.severity)}</strong> {g.title}
+              </p>
+              {g.detail === null ? null : <p className="lib-detail">{g.detail}</p>}
+              <p className="lib-where">
+                {g.count > 1 ? <span>{`${String(g.count)} places`}</span> : null}
+                {g.count > 1 && g.bars.length > 0 ? ": " : null}
+                {g.bars.length > 0 ? <span>{barsWords(g.bars, SHOWN_BARS)}</span> : null}
+              </p>
+              {g.bars.length > SHOWN_BARS + 1 ? <Disclosure summary={`All ${String(g.bars.length)} bars`}>{g.bars.join(", ")}</Disclosure> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The file being added: what it is, which track to play, how far to trust it, and Add or Cancel. */
+export function ImportPanel({ place, size, waiting, onCancelRest, onFiles }: ImportPanelProps): ReactNode {
+  const { state, commands } = useLibrary();
+  const group = useId();
+  const { importing } = state;
+  const { vm } = importing;
+  const reading = vm.status === "reading";
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    setSlow(false);
+    if (!reading) return undefined;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [reading, importing.fileName]);
+
+  if (importing.fileName === null) return null;
+  const name = safeText(importing.fileName, NAME_CHARS);
+  const report = vm.report;
+  const rest = waiting > 0 ? <Button onClick={onCancelRest}>{`Cancel the other ${String(waiting)}`}</Button> : null;
+  const heading = (
+    <>
+      {place === null ? null : <p className="lib-place">{place}</p>}
+      <h2 className="lib-import-name">
+        <bdi>{name}</bdi>
+      </h2>
+    </>
+  );
+
+  if (vm.status === "failed") {
+    const { what, next } = failureWords(vm.failure);
+    return (
+      <section className="lib-import" aria-label="Adding a file">
+        <div className="lib-import-head">
+          <div className="lib-import-title">{heading}</div>
+          <div className="lib-buttons">
+            <ChooseFiles label="Choose another file" kind="solid" onFiles={onFiles} />
+            <Button onClick={commands.cancelImport}>Close</Button>
+            {rest}
+          </div>
+        </div>
+        <div role="alert" className="lib-failure">
+          <p className="lib-what">{what}</p>
+          <p>{next}</p>
+        </div>
+        <p className="lib-line">Nothing was added to the Library.</p>
+      </section>
+    );
+  }
+
+  if (vm.status !== "done" || report === null) {
+    return (
+      <section className="lib-import" aria-label="Adding a file">
+        <div className="lib-import-head">
+          <div className="lib-import-title">{heading}</div>
+          <div className="lib-buttons">
+            <Button onClick={commands.cancelImport}>Cancel</Button>
+            {rest}
+          </div>
+        </div>
+        <p className="lib-line">{`Reading the file${size === null ? "" : `, ${sizeWords(size)}`}`}</p>
+        <progress className="lib-progress" aria-label="Reading the file" />
+        {slow ? (
+          <p className="lib-line" role="status">
+            Still reading. Large files take a while.
+          </p>
+        ) : null}
+      </section>
+    );
+  }
+
+  const chosen = vm.tracks.find((t) => t.selected)?.id ?? null;
+  const rows = vm.tracks.flatMap((t) => {
+    const found = report.tracks.find((x) => x.id === t.id);
+    return found === undefined ? [] : [{ id: t.id, selected: t.selected, ...trackWords(found) }];
+  });
+  const only = rows.length === 1 ? rows[0] : undefined;
+
+  return (
+    <section className="lib-import" aria-label="Adding a file">
+      <div className="lib-import-head">
+        <div className="lib-import-title">
+          {heading}
+          <p className="lib-format">{formatWords(report.format)}</p>
+        </div>
+        <div className="lib-buttons">
+          <Button kind="solid" large disabled={!importing.canAccept} onClick={() => void commands.acceptImport()}>
+            {importing.saving ? "Adding" : "Add to the Library"}
+          </Button>
+          <Button onClick={commands.cancelImport}>Cancel</Button>
+          {rest}
+        </div>
+      </div>
+      <div className="lib-import-body">
+        <div className="lib-tracks">
+          {only === undefined ? (
+            <fieldset className="lib-choice">
+              <legend>Track to play</legend>
+              {rows.map((t) => (
+                <label key={t.id} className="lib-track">
+                  <input type="radio" name={group} checked={t.selected} onChange={() => commands.chooseTrack(t.id)} />
+                  <bdi>
+                    <b className="lib-track-name">{t.name}</b>
+                    {', '}
+                    <span className="lib-track-detail">{t.detail}</span>
+                  </bdi>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <p className="lib-track-only">
+              <span className="lib-fact-label">Track</span> <bdi>
+                <b className="lib-track-name">{only.name}</b>, <span className="lib-track-detail">{only.detail}</span>
+              </bdi>
+            </p>
+          )}
+        </div>
+        <Report report={report} trackId={chosen} />
+      </div>
+    </section>
+  );
+}

@@ -26,6 +26,11 @@ export interface MarkerRadii {
 const NUT_AT = 98;
 const BRIDGE_END = 28;
 
+/** Whether the nut is at the far end of the drawing: on the right for a left-handed player. An upright neck always has it on top. */
+export function nutLast(neck: NeckVM): boolean {
+  return neck.handedness === "left" && neck.orientation === "horizontal";
+}
+
 /** The open column's share of the board's length. */
 function openShare(neck: NeckVM): number {
   if (neck.openColumn === null) return 0;
@@ -41,7 +46,7 @@ function openShare(neck: NeckVM): number {
 function margins(neck: NeckVM, length: number): Pad {
   const share = openShare(neck);
   const nutEnd = neck.nut === null ? 84 : (NUT_AT - share * (length - BRIDGE_END)) / (1 - share);
-  const [first, last] = neck.handedness === "left" ? [BRIDGE_END, nutEnd] : [nutEnd, BRIDGE_END];
+  const [first, last] = nutLast(neck) ? [BRIDGE_END, nutEnd] : [nutEnd, BRIDGE_END];
   return neck.orientation === "horizontal"
     ? { left: first, right: last, top: 20, bottom: 44 }
     : { left: 12, right: 44, top: first, bottom: last };
@@ -89,7 +94,7 @@ export const OPEN_AT = 50;
 export function toDrawing(neck: NeckVM, box: Box, size: Size, p: Point): Point {
   const at = toPx(p, box);
   const horizontal = neck.orientation === "horizontal";
-  const mirrored = neck.handedness === "left";
+  const mirrored = nutLast(neck);
   const length = horizontal ? size.width : size.height;
   const along = horizontal ? at.x : at.y;
   const fromNut = mirrored ? length - along : along;

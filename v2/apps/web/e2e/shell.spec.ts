@@ -439,6 +439,58 @@ test.describe("the screen's heading", () => {
   });
 });
 
+test.describe("Stage", () => {
+  const inMain = (page: Page): Promise<boolean> => page.evaluate(() => document.activeElement?.closest("main") != null);
+
+  test("hides the chrome on Stand, keeps the focus in the page, and brings it back on leaving", async ({ page }) => {
+    await onPlay(page);
+    await page.getByRole("button", { name: "Settings" }).focus();
+    await page.keyboard.press("f");
+    await expect(page.locator(".shell-top")).toHaveCount(0);
+    await expect(nav(page)).toHaveCount(0);
+    await expect(page.getByRole("main")).toHaveCount(1);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.locator(".op-toast")).toHaveCount(1);
+    expect(await inMain(page)).toBe(true);
+    expect((await page.getByRole("main").boundingBox())?.y).toBe(0);
+    await expect(page).toHaveScreenshot("stage-stand.png", SNAPSHOT);
+    await page.getByRole("button", { name: "Leave Stage" }).click();
+    await expect(nav(page)).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  });
+
+  test("hides the bottom bar on Hand", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await onPlay(page);
+    await page.keyboard.press("f");
+    await expect(page.locator(".shell-bottom")).toHaveCount(0);
+    await expect(nav(page)).toHaveCount(0);
+    await expect(page).toHaveScreenshot("stage-hand.png", SNAPSHOT);
+  });
+
+  test("another address ends the hiding", async ({ page }) => {
+    await onPlay(page);
+    await page.keyboard.press("f");
+    await expect(nav(page)).toHaveCount(0);
+    await page.evaluate(() => void (window.location.hash = "#/library"));
+    await expect(nav(page)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/play$/);
+    await expect(nav(page)).toBeVisible();
+  });
+
+  test("the toast sits at the top of the window, not over the neck", async ({ page }) => {
+    await onPlay(page);
+    await page.keyboard.press("ArrowUp");
+    const toast = page.locator(".op-toast p");
+    await expect(toast).toBeVisible();
+    const box = await toast.boundingBox();
+    expect(box?.y).toBeLessThan(40);
+    expect(box?.height).toBeGreaterThan(90);
+    await expect(page).toHaveScreenshot("toast-top.png", SNAPSHOT);
+  });
+});
+
 test.describe("sizes", () => {
   test("Hand: a labelled bottom bar and a one-line context bar", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

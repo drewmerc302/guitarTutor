@@ -55,7 +55,7 @@ describe("neckVM", () => {
     expect(neck.nut?.kind).toBe("capo");
   });
 
-  test("VM-2 left-handed mirrors x, vertical swaps axes, both compose", () => {
+  test("VM-2 left-handed mirrors x; an upright neck has the nut on top and string 6 on the left, or on the right for a left-handed player", () => {
     const flat = (n: NeckVM): Point[] => [
       ...n.fretWires.flatMap((w) => [w.line.from, w.line.to]),
       ...n.stringLines.flatMap((s) => [s.line.from, s.line.to]),
@@ -73,12 +73,12 @@ describe("neckVM", () => {
       expect(l.x).toBeCloseTo(1 - p.x, 9);
       expect(l.y).toBeCloseTo(p.y, 9);
       const v = vertical[i] as Point;
-      expect(v.x).toBeCloseTo(p.y, 9);
+      expect(v.x).toBeCloseTo(1 - p.y, 9);
       expect(v.y).toBeCloseTo(p.x, 9);
-      // Handedness mirrors the along-neck axis, then the axes swap.
+      // Upright, the hands differ in the side of the strings; the nut stays on top.
       const b = both[i] as Point;
       expect(b.x).toBeCloseTo(p.y, 9);
-      expect(b.y).toBeCloseTo(1 - p.x, 9);
+      expect(b.y).toBeCloseTo(p.x, 9);
     });
     const col = neckVM(input(0, 5)).openColumn;
     const colLeft = neckVM(input(0, 5, "horizontal", "left")).openColumn;
