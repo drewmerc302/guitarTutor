@@ -234,7 +234,7 @@ describe("the log", () => {
   it("says that the minutes and what was practised are needed, and leaves the saying of what is wrong to the session", async () => {
     const out = draw((await sessionRig()).session, Log);
     const form = byName(out, "form")[0] as Tag;
-    expect(form.attrs.novalidate).toBeDefined();
+    expect(form.attrs.noValidate).toBeDefined();
     const fields = byName(form, "input");
     expect(fields.map((i) => [i.attrs.required, all(out, (t) => t.name === "label" && t.attrs.for === i.attrs.id).map(words)[0]])).toEqual([
       ["", "Minutes"],

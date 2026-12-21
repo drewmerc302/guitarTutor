@@ -3,6 +3,7 @@ import { memo, useEffect, useId, useMemo, useState, type ReactNode } from "react
 import { Button, Checkbox, Heading, TextField } from "../../design";
 import { ChordDiagram, StrumGrid } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat, type PracticeState } from "../../session";
+import { useFieldError } from "./Status";
 import { useWidth } from "./useWidth";
 
 type Patterns = PracticeState["strumming"]["patterns"];
@@ -62,14 +63,18 @@ function LiveGrid({ grid, width }: { readonly grid: StrumGridVM; readonly width:
   return <StrumGrid vm={vm} width={width} />;
 }
 
-/** The chord to strum, typed. It counts from Enter or on leaving the box; what is wrong with it is said under the tabs. */
+/** The chord to strum, typed. It counts from Enter or on leaving the box; what is wrong with it is said under the box. */
 function ChordField({ name }: { readonly name: string }): ReactNode {
   const { practice } = useCommands();
   const [draft, setDraft] = useState(name);
+  const wrong = useFieldError();
   useEffect(() => setDraft(name), [name]);
   const commit = (): void => {
     const typed = draft.trim();
-    if (typed !== "" && typed !== name) practice.setStrumChord(typed);
+    if (typed === "" || typed === name) return;
+    const r = practice.setStrumChord(typed);
+    if (r.ok) wrong.clear();
+    else if (r.field === "chord") wrong.show(r.message);
   };
   return (
     <form
@@ -78,7 +83,20 @@ function ChordField({ name }: { readonly name: string }): ReactNode {
         commit();
       }}
     >
-      <TextField label="Chord" hint="Write it like Am7" value={draft} onChange={setDraft} onBlur={commit} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+      <TextField
+        label="Chord"
+        hint="Write it like Am7"
+        value={draft}
+        error={wrong.text}
+        onChange={(value) => {
+          setDraft(value);
+          wrong.clear();
+        }}
+        onBlur={commit}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+      />
     </form>
   );
 }

@@ -120,25 +120,46 @@ export function clickName(index: number, subdivision: number, level: ClickLevel)
   return `Beat ${String(beat)}${within === 0 ? "" : `, ${ORDINALS[within] ?? String(within + 1)} click`}: ${CLICK_WORDS[level]}`;
 }
 
-/** How long a started metronome may stand still before the page says the sound is locked, in milliseconds. */
-export const LOCKED_AFTER_MS = 1500;
-
-/**
- * The browser keeps sound locked until the page has had a touch or a key; then
- * the audio clock does not run and the metronome never gets to its first click.
- * The session does not say so, so the page infers it.
- */
-export function soundLocked(running: boolean, click: number | null, startedMsAgo: number): boolean {
-  return running && click === null && startedMsAgo >= LOCKED_AFTER_MS;
-}
-
 /** The key that `heatmapMove` answers: a week at a time, a day at a time, or the ends of a week. */
 export type HeatmapKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown";
 
 /** The day a key moves to from the day `at`, `null` where it does not move. Home and End: Monday and Sunday of the week; Page Up and Page Down: four weeks, as far as there are any. */
 export function heatmapMove(weeks: readonly (HeatmapCell | null)[][], at: IsoDate, key: HeatmapKey): IsoDate | null {
-  void weeks;
-  void at;
-  void key;
-  return null;
+  const w = weeks.findIndex((week) => week.some((c) => c?.date === at));
+  const row = weeks[w]?.findIndex((c) => c?.date === at) ?? -1;
+  if (w < 0 || row < 0) return null;
+  const cell = (week: number, r: number): HeatmapCell | null => weeks[week]?.[r] ?? null;
+  const present = (week: number): number[] => (weeks[week] ?? []).flatMap((c, r) => (c === null ? [] : [r]));
+  let found: HeatmapCell | null = null;
+  switch (key) {
+    case "ArrowLeft":
+      found = cell(w - 1, row);
+      break;
+    case "ArrowRight":
+      found = cell(w + 1, row);
+      break;
+    case "ArrowUp":
+      found = cell(w, row - 1);
+      break;
+    case "ArrowDown":
+      found = cell(w, row + 1);
+      break;
+    case "Home":
+      found = cell(w, present(w)[0] ?? row);
+      break;
+    case "End":
+      found = cell(w, present(w).at(-1) ?? row);
+      break;
+    case "PageUp":
+    case "PageDown": {
+      const toward = key === "PageUp" ? -1 : 1;
+      // Four weeks away, or the last week there is; then back to the nearest week that has this weekday.
+      for (let to = Math.min(Math.max(w + 4 * toward, 0), weeks.length - 1); to !== w; to -= toward) {
+        found = cell(to, row);
+        if (found !== null) break;
+      }
+      break;
+    }
+  }
+  return found === null || found.date === at ? null : found.date;
 }

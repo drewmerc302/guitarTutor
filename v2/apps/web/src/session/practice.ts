@@ -80,6 +80,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   const memo = createMemo();
   const beats = createEmitter();
   let message: string | null = null;
+  let messageField: string | null = null;
   let metronomeInput: MetronomeInput = { beatsPerBar: 4, subdivision: 1, swing: 50 };
   let taps: number[] = [];
   let exercise: ExerciseSettings = DEFAULT_EXERCISE;
@@ -271,7 +272,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const titles = deps.titles();
     return {
       message,
-      messageField: null,
+      messageField,
       tempo: core.tempo(),
       metronome: memo("metronome state", [cfg, metronomeInput, metronome.running], () => ({
         running: metronome.running,
@@ -309,14 +310,17 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   function done(): { ok: true } {
     message = null;
+    messageField = null;
     view.refresh();
     return OK;
   }
 
-  function refused(reason: string, text: string): Extract<Outcome, { ok: false }> {
+  /** A refusal; `field` names the input it is about, when it is about one. */
+  function refused(reason: string, text: string, field?: string): Extract<Outcome, { ok: false }> {
     message = text;
+    messageField = field ?? null;
     view.refresh();
-    return refuse(reason, text);
+    return field === undefined ? refuse(reason, text) : { ...refuse(reason, text), field };
   }
 
   /** A strumming change reaches a sounding preview. */
@@ -382,7 +386,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     setStrumChord(name) {
       const chord = chordOf(name);
-      if (chord === undefined) return refused("unknown-chord", `"${name.slice(0, 20)}" is not a chord the app knows. Write it like Am7.`);
+      if (chord === undefined) return refused("unknown-chord", `"${name.slice(0, 20)}" is not a chord the app knows. Write it like Am7.`, "chord");
       strumChord = chord;
       restrum();
       return done();
@@ -427,8 +431,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     logSession(minutes, focus) {
       const what = focus.trim();
-      if (!(minutes > 0) || minutes > DAY_MINUTES) return refused("no-minutes", "Say how many minutes you practised.");
-      if (what === "") return refused("no-focus", "Say what you practised.");
+      if (!(minutes > 0) || minutes > DAY_MINUTES) return refused("no-minutes", "Say how many minutes you practised.", "minutes");
+      if (what === "") return refused("no-focus", "Say what you practised.", "focus");
       const date = core.today();
       core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, date, minutes, what) }));
       core.showToast(`${String(Math.round(minutes))} minutes logged`);
@@ -454,6 +458,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (lens === null) return refused("no-scale", "The intervals in Explore cannot go in a link. Choose another lens there first.");
       const r = await copyLink(core, "practice", appState(lens));
       message = r.ok ? null : r.message;
+      messageField = null;
       view.refresh();
       return r;
     },
@@ -469,6 +474,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (state.bpm !== undefined) core.setTempo(state.bpm);
       restrum();
       message = r.note;
+      messageField = null;
       view.refresh();
       return OK;
     },
