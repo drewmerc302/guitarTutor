@@ -13,7 +13,7 @@ test.use({ viewport: { width: 1280, height: 960 }, deviceScaleFactor: 1 });
 
 const NECK = 'svg[data-neck="overprint"]';
 const WIREFRAME = 'svg[data-reference="neck"]';
-const SNAPSHOT = { animations: "disabled", maxDiffPixelRatio: 0.002 } as const;
+const SNAPSHOT = { animations: "disabled", maxDiffPixels: 100 } as const;
 
 /** Mounts a golden frame; the dev server may reload the page once while it finds dependencies, so retry then. */
 async function mount(page: Page, name: string, opts: MountOptions = {}): Promise<Mounted> {
