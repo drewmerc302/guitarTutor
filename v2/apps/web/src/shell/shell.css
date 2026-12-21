@@ -150,11 +150,26 @@ body:has(.shell) {
   gap: calc(2 * var(--op-space));
 }
 
-.shell .shell-sound {
+/* What the page says quietly. The container is always there, empty and no height, so that what is put into it is read out. */
+.shell .shell-notes {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  overflow: hidden;
+  height: 0;
+}
+
+.shell .shell-notes[data-on] {
+  height: auto;
+  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.shell .shell-says p {
+  margin: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
 }
 
 .shell .shell-line {
@@ -173,13 +188,6 @@ body:has(.shell) {
 
 /* ---- Notice, screen, failure ---- */
 
-.shell .shell-notice {
-  margin: 0;
-  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
-  border-bottom: var(--op-rule-fine) solid var(--op-ink);
-  font-size: var(--op-type-15);
-  font-weight: 600;
-}
 
 .shell .shell-main {
   flex: 1 1 auto;
@@ -187,8 +195,28 @@ body:has(.shell) {
   padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
 }
 
+/* The screen has the focus after a change that gave it no heading to take it: it shows where it is. */
 .shell .shell-main:focus {
-  outline: none;
+  outline: var(--op-rule-heavy) solid var(--op-ink);
+  outline-offset: calc(-1 * var(--op-rule-heavy));
+}
+
+.shell .shell-gone h1 {
+  margin: 0 0 calc(4 * var(--op-space));
+}
+
+.shell .shell-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.shell .shell-links a {
+  display: flex;
+  align-items: center;
+  min-height: var(--op-target);
+  color: var(--op-ink);
+  font-weight: 600;
 }
 
 .shell .shell-failed {
@@ -240,15 +268,20 @@ body:has(.shell) {
 }
 
 .shell .shell-bottom ul {
+  flex-wrap: wrap;
   gap: 0;
 }
 
 .shell .shell-bottom li {
   flex: 1 1 0;
+  min-width: 0;
 }
 
 .shell .shell-bottom a {
   width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
   min-height: 3.5rem;
   border-bottom: 0;
   font-size: var(--op-type-18);
@@ -330,6 +363,10 @@ body:has(.shell) {
   font-weight: 600;
 }
 
+.shell .shell-confirm p {
+  overflow-wrap: anywhere;
+}
+
 .shell .shell-measure,
 .shell .shell-confirm {
   padding: calc(3 * var(--op-space));
@@ -371,11 +408,13 @@ body:has(.shell) {
 }
 
 .shell .shell-keys dt {
-  flex: 0 0 10rem;
+  flex: 1 1 8rem;
+  min-width: 0;
   font-weight: 700;
 }
 
 .shell .shell-keys dd {
-  flex: 1 1 12rem;
+  flex: 1 1 8rem;
+  min-width: 0;
   margin: 0;
 }

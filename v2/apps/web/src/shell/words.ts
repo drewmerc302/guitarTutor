@@ -38,4 +38,10 @@ export function delayWords(ms: number): string {
 export const replaceWords = (): string => "will replace your settings, practice log, best tempos and saved lenses. Your songs stay as they are. This cannot be undone.";
 
 /** The count of a measurement, said after each tap: "3 taps, 5 to go". */
-export const tapWords = (taps: number, needed: number): string => (taps < 0 && needed < 0 ? "" : "");
+export function tapWords(taps: number, needed: number): string {
+  const count = `${String(taps)} ${taps === 1 ? "tap" : "taps"}`;
+  return needed > 0 ? `${count}, ${String(needed)} to go` : `${count}. That is enough.`;
+}
+
+/** What a string was tuned to, for a screen reader: "String 6 is now F". The octave is left off. */
+export const stringWords = (string: number, note: string): string => `String ${String(string)} is now ${note.replace(/-?\d+$/, "")}`;
