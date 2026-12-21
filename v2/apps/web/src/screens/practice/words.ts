@@ -1,0 +1,123 @@
+import type { AccentRule, ClickLevel, ExerciseDirection, ExercisePattern, ExerciseRhythm, HeatmapCell, IsoDate, Subdivision } from "@gt/contracts";
+
+/** What the Practice screen calls things, and the small rules for saying them. */
+
+export const PATTERN_LABELS: Readonly<Record<ExercisePattern, string>> = {
+  straight: "Straight",
+  "double-pick": "Double pick",
+  "groups-of-3": "Groups of 3",
+  "groups-of-4": "Groups of 4",
+  "groups-of-5": "Groups of 5",
+  "groups-of-6": "Groups of 6",
+  thirds: "Thirds",
+  fourths: "Fourths",
+  "diatonic-triads": "Triads up the scale",
+  "string-skip": "String skipping",
+  "one-per-string": "One note per string",
+  spider: "Spider",
+};
+
+export const RHYTHM_LABELS: Readonly<Record<ExerciseRhythm, string>> = {
+  eighths: "Eighths",
+  triplets: "Triplets",
+  sixteenths: "Sixteenths",
+  quintuplets: "Quintuplets",
+  sextuplets: "Sextuplets",
+};
+
+export const DIRECTION_LABELS: Readonly<Record<ExerciseDirection, string>> = {
+  up: "Up",
+  down: "Down",
+  "up-down": "Up and down",
+};
+
+export const ACCENT_LABELS: Readonly<Record<AccentRule, string>> = {
+  beat: "On the beat",
+  "group-start": "Start of each group",
+  "string-change": "On string changes",
+  backbeat: "On 2 and 4",
+  "chord-tones": "On chord tones",
+  none: "No accents",
+};
+
+export const SUBDIVISION_LABELS: Readonly<Record<Subdivision, string>> = {
+  1: "Beats only",
+  2: "Eighths",
+  3: "Triplets",
+  4: "Sixteenths",
+  5: "Quintuplets",
+  6: "Sextuplets",
+  8: "32nds",
+};
+
+/** What a click is called when it is read out; a tap goes to the next one down the list and round again. */
+export const CLICK_WORDS: Readonly<Record<ClickLevel, string>> = {
+  accent: "loud",
+  normal: "normal",
+  soft: "soft",
+  silent: "silent",
+};
+
+/** "3:05": minutes and seconds on a clock face. Anything that is not a time is 0:00. */
+export function clockWords(seconds: number): string {
+  void seconds;
+  return "";
+}
+
+/** "1 minute", "25 minutes". */
+export function minutesWords(minutes: number): string {
+  void minutes;
+  return "";
+}
+
+/** "1 day", "3 days". */
+export function daysWords(days: number): string {
+  void days;
+  return "";
+}
+
+/** "Monday 21 December". */
+export function dateWords(date: IsoDate): string {
+  void date;
+  return "";
+}
+
+/** A day of the heatmap in words: "Monday 21 December: 25 minutes", or "Monday 21 December: no practice". */
+export function dayWords(date: IsoDate, minutes: number): string {
+  void date;
+  void minutes;
+  return "";
+}
+
+/**
+ * The heatmap as weeks, Monday first. The days run on from the first to the
+ * last; the places in the first and the last week that lie outside them are
+ * `null`.
+ */
+export function heatmapWeeks(cells: readonly HeatmapCell[]): (HeatmapCell | null)[][] {
+  void cells;
+  return [];
+}
+
+/** One click of the bar in words: "Beat 2, second click: soft". */
+export function clickName(index: number, subdivision: number, level: ClickLevel): string {
+  void index;
+  void subdivision;
+  void level;
+  return "";
+}
+
+/** How long a started metronome may stand still before the page says the sound is locked, in milliseconds. */
+export const LOCKED_AFTER_MS = 1500;
+
+/**
+ * The browser keeps sound locked until the page has had a touch or a key; then
+ * the audio clock does not run and the metronome never gets to its first click.
+ * The session does not say so, so the page infers it.
+ */
+export function soundLocked(running: boolean, click: number | null, startedMsAgo: number): boolean {
+  void running;
+  void click;
+  void startedMsAgo;
+  return false;
+}
