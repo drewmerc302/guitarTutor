@@ -1,9 +1,8 @@
 import type { ChordQualityId, DegreeLabel, NoteName } from "@gt/contracts";
 import { useState, type ReactNode } from "react";
 import { Button, Checkbox, Select, TextField } from "../../design";
-import { Sheet } from "../../parts";
+import { NoteDial, Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState, LensChoice, LensType, OverlayChoice } from "../../session";
-import { RootDial } from "./RootDial";
 
 const LENSES: readonly { type: LensType; label: string }[] = [
   { type: "scale", label: "Scale" },
@@ -83,7 +82,7 @@ function ChordPicker({ state, commands, choice }: { state: ExploreState; command
     <div className="explore-picker">
       <Button aria-haspopup="dialog" onClick={() => setDial(true)}>{`Root: ${label}`}</Button>
       <Sheet open={dial} onClose={() => setDial(false)} title="Root">
-        <RootDial roots={state.roots} value={choice.root} onChange={(root) => show(root, choice.quality)} label="Root" />
+        <NoteDial notes={state.roots} value={choice.root} onChange={(root) => show(root, choice.quality)} label="Root" />
       </Sheet>
       <Select label="Chord type" options={state.qualities} value={choice.quality} onChange={(quality) => show(choice.root, quality)} />
       {choice.type === "chord" ? <Checkbox label="Build a chord" checked={state.designer.active} onChange={commands.setDesigner} /> : null}

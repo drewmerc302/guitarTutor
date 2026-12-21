@@ -21,7 +21,7 @@ const TILES: Record<Exclude<InkPattern, "solid">, { size: number; body: ReactNod
 export function Swatch({ colorKey, role, membership }: SwatchProps): ReactNode {
   const id = useId();
   const look = markerLook({ kind: "context", tier: "current", shape: "circle", role, colorKey, membership }, "explore");
-  const r = 12;
+  const r = 10.5;
   const tile = look.pattern === "solid" ? null : TILES[look.pattern];
   return (
     <svg data-part="swatch" width={32} height={32} viewBox="-16 -16 32 32" aria-hidden="true" focusable="false">
@@ -39,7 +39,7 @@ export function Swatch({ colorKey, role, membership }: SwatchProps): ReactNode {
           <circle r={r * 0.68} fill={look.ground} />
         </>
       )}
-      {look.double ? <circle r={r - look.edgeWidth - 2} fill="none" stroke={look.edge} strokeWidth={1.5} /> : null}
+      {look.double ? <circle r={r + look.edgeWidth / 2 + 3} fill="none" stroke={look.edge} strokeWidth={1.5} /> : null}
     </svg>
   );
 }

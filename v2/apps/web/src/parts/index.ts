@@ -2,6 +2,8 @@ import "./parts.css";
 
 export { ChordDiagram } from "./ChordDiagram";
 export type { ChordDiagramProps } from "./ChordDiagram";
+export { NoteDial } from "./NoteDial";
+export type { NoteDialProps } from "./NoteDial";
 export { FingerLegend } from "./FingerLegend";
 export type { FingerLegendProps } from "./FingerLegend";
 export { NowNext } from "./NowNext";

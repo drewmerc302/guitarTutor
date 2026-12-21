@@ -52,6 +52,8 @@ export interface NeckViewProps {
   grid?: NeckGridOptions | undefined;
   /** Explore, with a second lens laid over the first: the ink of each marker says which lens it is in. */
   overlay?: NeckOverlay | undefined;
+  /** Explore: the cells of the current position, in the unit box of the neck. Each polygon is drawn behind the markers. */
+  outline?: readonly (readonly Point[])[] | undefined;
 }
 
 /** Moves text down so that its capitals, 0.8 em high, are centred on its position. */
@@ -68,11 +70,13 @@ interface TypeProps {
   y?: number;
   /** Clears this many pixels of paper around the letters. */
   clear?: number;
+  /** The colour cleared round the letters, where it is not paper: a patterned ink keeps its pattern off them. */
+  halo?: Hex;
   children: string;
 }
 
 /** Text in the display face, centred on a point. */
-function WoodType({ part, spoken, px, fill, weight = 800, x, y, clear, children }: TypeProps): ReactNode {
+function WoodType({ part, spoken, px, fill, weight = 800, x, y, clear, halo, children }: TypeProps): ReactNode {
   return (
     <text
       data-part={part}
@@ -85,7 +89,7 @@ function WoodType({ part, spoken, px, fill, weight = 800, x, y, clear, children 
       fontSize={px}
       fontWeight={weight}
       fill={fill}
-      {...(clear === undefined ? {} : { stroke: color.paper, strokeWidth: 2 * clear, strokeLinejoin: "round", paintOrder: "stroke" })}
+      {...(clear === undefined ? {} : { stroke: halo ?? color.paper, strokeWidth: 2 * clear, strokeLinejoin: "round", paintOrder: "stroke" })}
     >
       {children}
     </text>
@@ -159,6 +163,11 @@ interface GlyphProps {
 
 /** How far the second print slips, to the right and down, in marker radii. */
 const SLIP = 0.22;
+/** Space between a marker's outline and its second ring, and the ground cleared round a label printed over a pattern. */
+const RING_GAP = 3;
+const LABEL_HALO = 3;
+/** Paper round dark letters on a dark ink (green), so that they read at a distance: the letters are ink, the edge of each is paper. */
+const DARK_HALO = 1.6;
 /** Radius of a small disc (dimmed, bend origin) when the context disc has radius `r`. */
 const smallRadius = (r: number): number => Math.max(14, r - 3);
 
@@ -173,7 +182,8 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
   const chars = p.label === null ? 1 : [...p.label].length;
   const plainPx = labelPx(r, chars);
   // Ink on magenta or green is 4.4:1, which needs 24 px.
-  const px = contrastRatio(look.label, look.ground) < 4.5 ? Math.max(24, plainPx) : plainPx;
+  const dark = contrastRatio(look.label, look.ground) < 4.5;
+  const px = dark ? Math.max(24, plainPx) : plainPx;
   // Notes are round; everything square beside one says something about it.
   const reach = look.landing || active ? p.activeRadius + 8 : r + 8;
   const corner = fmt(reach * Math.SQRT1_2);
@@ -215,9 +225,9 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
           )}
         </g>
         {slips ? <Body data-part="outline" shape={p.shape} r={r} fill="none" {...edge} /> : null}
-        {look.double ? <circle r={fmt(r - look.edgeWidth - 2)} fill="none" stroke={look.edge} strokeWidth={1.5} /> : null}
+        {look.double ? <circle data-part="ring" r={fmt(r + look.edgeWidth / 2 + RING_GAP)} fill="none" stroke={look.edge} strokeWidth={1.5} /> : null}
         {p.label === null ? null : (
-          <WoodType part="label" px={px} fill={look.label}>
+          <WoodType part="label" px={px} fill={look.label} weight={dark ? 900 : 800} {...(look.pattern !== "solid" ? { clear: LABEL_HALO, halo: look.ground } : dark ? { clear: DARK_HALO } : {})}>
             {p.label}
           </WoodType>
         )}
@@ -426,7 +436,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -500,6 +510,13 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
       <g clipPath={cropped}>
         <Board neck={board} box={box} size={size} place={onBoard} />
       </g>
+      {outline === undefined || outline.length === 0 ? null : (
+        <g data-layer="outline" aria-hidden="true">
+          {outline.map((poly, i) => (
+            <polygon key={i} data-part="position-outline" points={pointsAttr(poly.map(px))} fill={color.quiet} stroke={color.ink} strokeWidth={rule.plain} strokeLinejoin="round" />
+          ))}
+        </g>
+      )}
       {strings.map((s) => (
         <StringLine
           key={s.string}
@@ -570,7 +587,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
-      style={{ display: "block", background: color.paper }}
+      style={{ display: "block", background: color.paper, ...(grid?.pan !== undefined && neck.orientation === "horizontal" ? { touchAction: "pan-y" } : {}) }}
     >
       <Patterns prefix={patterns} />
       {grid === undefined ? (

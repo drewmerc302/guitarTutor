@@ -12,7 +12,7 @@ export interface MarkerLook {
   edge: Hex;
   edgeWidth: number;
   dash: "none" | "dashed" | "dotted";
-  /** A second ring inside the outline. */
+  /** A second ring round the outline, outside the disc so that it never touches the label. */
   double: boolean;
   /** An empty ring of the sounding size around the disc: where the next note lands. */
   landing: boolean;
@@ -75,9 +75,10 @@ function inColour(key: MarkerColorKey): MarkerLook {
 
 /**
  * A note of two lenses laid over each other: cyan for the first, yellow for
- * the second, green (what the two inks make) where it is in both. The ring and
- * the pattern say the same without colour: one ring, two rings, a heavy double
- * ring over stripes. The root stays solid ink and carries the ink in its ring.
+ * the second, green (what the two inks make) where it is in both. Every ink is
+ * flat, so that nothing is printed over the label. The ring says the same
+ * without colour, outside the label: one ring, two rings, a heavy edge and two
+ * rings. The root stays solid ink and carries the ink in its ring.
  */
 export function overlayLook(membership: OverlayMembership, role: MarkerRole): MarkerLook {
   const ink = color[overlayInk(membership)];
@@ -89,7 +90,6 @@ export function overlayLook(membership: OverlayMembership, role: MarkerRole): Ma
     edge: root ? ink : color.ink,
     edgeWidth: membership === "both" ? rule.heavy : rule.plain,
     double: membership !== "a",
-    pattern: membership === "both" && !root ? "stripes" : "solid",
   };
 }
 
