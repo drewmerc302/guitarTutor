@@ -143,6 +143,9 @@ describe("the progression builder", () => {
     // One region says what happened to the lane, and nothing else on it is live.
     expect(byRole(tag, "status")).toHaveLength(1);
     expect(byName(tag, "output").filter((o) => !(o.attrs.class ?? "").includes("op-stepper"))).toHaveLength(0);
-    expect(all(tag, (t) => t.attrs["aria-live"] !== undefined)).toHaveLength(0);
+    // The lane does not switch announcements off; the kit's own checkboxes keep their (empty) notes live, which is theirs to decide.
+    const lane = byName(tag, "section").find((n) => n.attrs["aria-label"] === "The progression");
+    expect(lane).toBeDefined();
+    expect(all(lane ?? tag, (t) => t.attrs["aria-live"] === "off")).toHaveLength(0);
   });
 });

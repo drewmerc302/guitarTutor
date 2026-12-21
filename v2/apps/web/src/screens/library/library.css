@@ -122,11 +122,14 @@
 
 /* ---- Undo ---- */
 
-.lib-undo:empty {
-  display: none;
+/* What was deleted since the page opened: each with its own Undo, close to the list. */
+.lib-removed {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
 }
 
-.lib-undo {
+.lib-removed li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -135,13 +138,19 @@
   padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
   font-weight: 600;
+}
+
+.lib-removed-name {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
 /* ---- The list ---- */
 
 /* Rows off the screen are not laid out or painted: 2,000 of them cost no more than a screenful. */
+/* The padding is room for the focus ring, which reaches 6px past a button: content-visibility cuts what is outside the padding box. */
 .lib-row {
+  padding: 8px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -167,6 +176,13 @@
 
 .lib-open:hover {
   background: var(--op-quiet);
+}
+
+/* Faded text on the hover paper is under 4.5:1: it takes the ink there. */
+.lib-open:hover .lib-artist,
+.lib-open:hover .lib-quiet,
+.lib-open:hover .lib-fact-label {
+  color: var(--op-ink);
 }
 
 .lib-name {
@@ -531,6 +547,37 @@
   border-top: var(--op-rule-heavy) solid var(--op-ink);
 }
 
+.lib-builder,
+.lib-contents {
+  display: contents;
+}
+
+.lib-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+}
+
+.lib-confirm-ask {
+  font-weight: 700;
+}
+
+/* Earlier and Later: two buttons side by side, never narrower than a finger. */
+.lib-shift {
+  display: flex;
+  gap: calc(2 * var(--op-space));
+}
+
+.lib-shift .op-button {
+  flex: 1 1 0;
+  min-width: var(--op-target);
+}
+
+.lib-reason {
+  font-weight: 600;
+}
+
 .lib-summary-row {
   display: flex;
   flex-wrap: wrap;
@@ -610,7 +657,7 @@
   gap: var(--op-space);
 }
 
-.lib-bars output {
+.lib-bars [data-part="bars"] {
   font-weight: 600;
   text-align: center;
 }

@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Heading } from "../../design";
+import { safeText } from "../../design/text";
 import { useLibrary, useShell } from "../../session";
 import { ImportPanel } from "./ImportPanel";
 import { LibraryList } from "./LibraryList";
 import { ProgressionBuilder } from "./ProgressionBuilder";
 import { usePageDrop } from "./drop";
+import { pick, useFocusSoon } from "./focus";
 import { enqueue, finishOne, NO_BATCH, placeWords, takeNext, type Batch } from "./queue";
+import { addedWords, cancelledWords, importSaid } from "./report";
 import "./library.css";
 
 type View = "list" | "builder";
+
+/** Something told to the player. A new `n` makes the same words be told again. */
+interface Said {
+  n: number;
+  text: string;
+}
 
 /**
  * The library: what has been added, adding a file (dropped anywhere on the page, or
@@ -18,11 +26,17 @@ type View = "list" | "builder";
 export function LibraryScreen(): ReactNode {
   const { state, commands } = useLibrary();
   const notice = useShell((s) => s.storageNotice);
+  const root = useRef<HTMLDivElement>(null);
+  const focusSoon = useFocusSoon(root);
   const [view, setView] = useState<View>("list");
   const [batch, setBatch] = useState<Batch<File>>(NO_BATCH);
   const [size, setSize] = useState<number | null>(null);
-  const [renaming, setRenaming] = useState(0);
-  const editing = useCallback((on: boolean): void => setRenaming((n) => n + (on ? 1 : -1)), []);
+  /** The refusal an open name box shows: it is not told again above the list. */
+  const [shownError, setShownError] = useState<string | null>(null);
+  const [said, setSaid] = useState<Said>({ n: 0, text: "" });
+  const say = useCallback((text: string): void => setSaid((s) => ({ n: s.n + 1, text })), []);
+  /** What became of the last file that is no longer in hand. */
+  const [after, setAfter] = useState("");
 
   // The file being read, and whether the session has shown it yet: it is finished when it goes away again.
   const inHand = useRef<File | null>(null);
@@ -73,28 +87,76 @@ export function LibraryScreen(): ReactNode {
 
   const cancelRest = (): void => setBatch({ waiting: [], total: 1, done: 0 });
 
+  const toBuilder = (): void => {
+    setView("builder");
+    focusSoon((box) => pick(box, "h1"));
+  };
+  const toList = (): void => {
+    setView("list");
+    focusSoon((box) => pick(box, "[data-builder-button]"));
+  };
+  const saved = (id: string | undefined, typed: string): void => {
+    setView("list");
+    const name = safeText(typed.trim(), 60);
+    if (name !== "") say(`Saved \u201c${name}\u201d.`);
+    focusSoon((box) => {
+      const open = id === undefined ? null : pick(box, `[data-row-id="${CSS.escape(id)}"] .lib-open`);
+      if (open === null) return null;
+      if (name === "") say(`Saved \u201c${open.closest("li")?.querySelector(".lib-title")?.textContent ?? ""}\u201d.`);
+      return open;
+    });
+  };
+
+  const told = fileName === null ? after : importSaid(fileName, state.importing.vm, placeWords(batch), size);
+  // An open name box that is awaiting its answer ("") or shows the same words takes them: they are not said twice.
+  const alert = state.message !== null && state.message !== shownError && shownError !== "" ? state.message : null;
+
   return (
-    <div className="lib" data-dropping={over ? "" : undefined}>
+    <div ref={root} className="lib" data-dropping={over ? "" : undefined}>
       {over ? (
         <div className="lib-drop" aria-hidden="true">
           <p>Drop to add</p>
         </div>
       ) : null}
+      <div role="status" className="op-hidden" data-import-status="">
+        <span key={told}>{told}</span>
+      </div>
+      <div role="status" className="op-hidden" data-list-status="">
+        <span key={said.n}>{said.text}</span>
+      </div>
       {view === "builder" ? (
-        <ProgressionBuilder onBack={() => setView("list")} />
+        <ProgressionBuilder onBack={toList} onSaved={saved} />
       ) : (
         <>
-          <Heading level={1} ruled>
+          <h1 tabIndex={-1} className="op-heading op-heading-36 op-heading-ruled">
             Library
-          </Heading>
-          {notice === null ? null : <p className="lib-notice">{notice}</p>}
-          {state.message === null || renaming > 0 ? null : (
-            <p role="alert" className="lib-alert">
-              {state.message}
+          </h1>
+          {notice === null ? null : (
+            <p role="status" className="lib-notice">
+              {notice}
             </p>
           )}
-          <ImportPanel place={placeWords(batch)} size={size} waiting={batch.waiting.length} onCancelRest={cancelRest} onFiles={add} />
-          <LibraryList onBuilder={() => setView("builder")} onFiles={add} onEditing={editing} />
+          {alert === null ? null : (
+            <p role="alert" className="lib-alert">
+              {alert}
+            </p>
+          )}
+          <ImportPanel
+            place={placeWords(batch)}
+            size={size}
+            waiting={batch.waiting.length}
+            onCancelRest={cancelRest}
+            onFiles={add}
+            onAdded={(name, id) => {
+              setAfter(addedWords(name));
+              focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(id)}"] .lib-open`)));
+            }}
+            onClosed={(name) => {
+              setAfter(cancelledWords(name));
+              focusSoon((box) => pick(box, "[data-add-file]"));
+            }}
+          />
+          <LibraryList onBuilder={toBuilder} onFiles={add} onShown={setShownError} say={say} />
         </>
       )}
     </div>

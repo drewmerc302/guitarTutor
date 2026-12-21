@@ -1,14 +1,20 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { KeyMode } from "@gt/contracts";
-import { Button, Heading, Select, Stepper, TextField } from "../../design";
+import { Button, Select, Stepper, TextField } from "../../design";
 import { useCommands, useLibrary, useShell } from "../../session";
+import { safeText } from "../../design/text";
 import { ChordLane } from "./ChordLane";
-import { safeText } from "./text";
+import { pick, useFocusSoon } from "./focus";
 
 export interface ProgressionBuilderProps {
   /** Back to the list. */
   onBack(): void;
+  /** The progression was saved as the item `id`, under the name the player typed (empty when the name was made from the chords). Without it, a save goes back to the list. */
+  onSaved?(id: string | undefined, typed: string): void;
 }
+
+/** What the next change of the chords is the result of, for the line that says so. */
+type Intent = { kind: "added" } | { kind: "preset"; label: string };
 
 /** The modes of the context bar are named for their scales; a guitarist says major and minor first. */
 const MODE_WORDS: Partial<Record<KeyMode, string>> = { ionian: "Major (Ionian)", aeolian: "Minor (Aeolian)" };
@@ -19,14 +25,19 @@ const tempoWords = (bpm: number): string => `${String(bpm)} bpm`;
 const plural = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? "" : "s"}`;
 
 /** Key and mode, the chords of the key, presets, and the lane of chords with their voicings. */
-export function ProgressionBuilder({ onBack }: ProgressionBuilderProps): ReactNode {
+export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps): ReactNode {
   const { state, commands } = useLibrary();
   const context = useShell((s) => s.context);
   const { setKey } = useCommands().shell;
   const { progression: p } = state;
   const [typed, setTyped] = useState("");
   const [name, setName] = useState("");
-  const [said, setSaid] = useState("");
+  const [said, setSaid] = useState({ n: 0, text: "" });
+  const say = useCallback((text: string): void => setSaid((s) => ({ n: s.n + 1, text })), []);
+  const [confirming, setConfirming] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const focusSoon = useFocusSoon(box);
+  const intent = useRef<Intent | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -35,28 +46,65 @@ export function ProgressionBuilder({ onBack }: ProgressionBuilderProps): ReactNo
   const keyLabel = safeText(p.vm.keyLabel, 40);
   const tonicLabel = context.tonics.find((t) => t.note.letter === context.tonic.letter && t.note.accidental === context.tonic.accidental)?.label ?? "";
 
+  // What a change of the chords came from, said once it has happened, with what the chords are then.
+  useEffect(() => {
+    const was = intent.current;
+    if (was === null) return;
+    intent.current = null;
+    const last = p.chords[p.chords.length - 1];
+    const count = plural(p.chords.length, "chord");
+    if (was.kind === "added") {
+      if (last !== undefined) say(`Added ${safeText(last.name, 40)}. ${count}.`);
+    } else say(`${was.label}: ${count}.`);
+  }, [p.chords, say]);
+
+  const addNamed = (text: string): boolean => {
+    const r = commands.addChord(text);
+    if (r.ok) intent.current = { kind: "added" };
+    return r.ok;
+  };
   const add = (e: FormEvent): void => {
     e.preventDefault();
     const text = typed.trim();
     if (text === "") return;
-    if (commands.addChord(text).ok) setTyped("");
+    if (addNamed(text)) setTyped("");
+  };
+  const clearAll = (): void => {
+    p.chords.forEach((c) => commands.removeChord(c.id));
+    setConfirming(false);
+    say("Cleared all chords.");
+    focusSoon((root) => pick(root, ".lib-palette-list button"));
+  };
+  const keep = (): void => {
+    setConfirming(false);
+    focusSoon((root) => pick(root, "[data-clear]"));
+  };
+  const askClear = (): void => {
+    setConfirming(true);
+    focusSoon((root) => pick(root, "[data-keep]"));
+  };
+  const escape = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    keep();
   };
   const save = (): void => {
     setSaving(true);
     setFailure(null);
     void commands.saveProgression(name.trim() === "" ? undefined : name).then((r) => {
       setSaving(false);
-      if (r.ok) onBack();
-      else setFailure(r.message);
+      if (!r.ok) setFailure(r.message);
+      else if (onSaved === undefined) onBack();
+      else onSaved(r.id, name);
     });
   };
 
   return (
-    <>
+    <div ref={box} className="lib-builder">
       <div className="lib-builder-head">
-        <Heading level={1} ruled>
+        <h1 tabIndex={-1} className="op-heading op-heading-36 op-heading-ruled">
           Progression builder
-        </Heading>
+        </h1>
         <Button onClick={onBack}>Back to the Library</Button>
       </div>
 
@@ -81,7 +129,11 @@ export function ProgressionBuilder({ onBack }: ProgressionBuilderProps): ReactNo
           value={PRESET_NONE}
           options={[{ value: PRESET_NONE, label: "Choose a preset" }, ...p.presets]}
           onChange={(id) => {
-            if (id !== PRESET_NONE) commands.applyPreset(id);
+            if (id === PRESET_NONE) return;
+            const label = p.presets.find((o) => o.value === id)?.label ?? "";
+            const r = commands.applyPreset(id);
+            if (r.ok) intent.current = { kind: "preset", label };
+            else say(r.message);
           }}
         />
       </div>
@@ -92,7 +144,7 @@ export function ProgressionBuilder({ onBack }: ProgressionBuilderProps): ReactNo
         <ul className="lib-palette-list" aria-label="Chords of this key">
           {p.palette.map((c) => (
             <li key={c.name}>
-              <Button aria-label={`Add ${c.name}, ${c.numeral}`} onClick={() => commands.addChord(c.name)}>
+              <Button aria-label={`${c.name} ${c.numeral}, add to the progression`} onClick={() => !addNamed(c.name) && say("That chord could not be added.")}>
                 <span className="lib-chip-name">{c.name}</span> <span className="lib-chip-numeral">{c.numeral}</span>
               </Button>
             </li>
@@ -107,14 +159,32 @@ export function ProgressionBuilder({ onBack }: ProgressionBuilderProps): ReactNo
 
       <section className="lib-lane-section" aria-label="The progression">
         <div className="lib-summary-row">
-          <h2 className="lib-sub">{empty ? keyLabel : `${keyLabel}, ${plural(bars, "bar")}, ${plural(p.chords.length, "chord")}`}</h2>
-          <Button onClick={() => p.chords.forEach((c) => commands.removeChord(c.id))} disabled={empty}>
-            Clear
-          </Button>
+          <h2 tabIndex={-1} data-lane-heading="" className="lib-sub">
+            {empty ? keyLabel : `${keyLabel}, ${plural(bars, "bar")}, ${plural(p.chords.length, "chord")}`}
+          </h2>
+          {confirming && !empty ? (
+            <div role="group" aria-label={`Clear all ${plural(p.chords.length, "chord")}?`} className="lib-confirm">
+              <span className="lib-confirm-ask">{`Clear all ${plural(p.chords.length, "chord")}?`}</span>
+              <Button data-keep="" onKeyDown={escape} onClick={keep}>
+                No, keep them
+              </Button>
+              <Button onKeyDown={escape} onClick={clearAll}>
+                {`Yes, clear all ${plural(p.chords.length, "chord")}`}
+              </Button>
+            </div>
+          ) : (
+            <Button data-clear="" onClick={askClear} disabled={empty}>
+              Clear all chords
+            </Button>
+          )}
         </div>
-        {empty ? <p className="lib-line">No chords yet. Choose a chord above, or start from a preset.</p> : <ChordLane chords={p.chords} commands={commands} onMoved={setSaid} />}
+        {empty ? (
+          <p className="lib-line">No chords yet. Choose a chord above, or start from a preset.</p>
+        ) : (
+          <ChordLane chords={p.chords} commands={commands} say={say} onEmptied={() => focusSoon((root) => pick(root, "[data-lane-heading]"))} />
+        )}
         <div role="status" className="op-hidden">
-          {said}
+          <span key={said.n}>{said.text}</span>
         </div>
       </section>
 
@@ -131,6 +201,6 @@ export function ProgressionBuilder({ onBack }: ProgressionBuilderProps): ReactNo
           </Button>
         </div>
       </section>
-    </>
+    </div>
   );
 }
