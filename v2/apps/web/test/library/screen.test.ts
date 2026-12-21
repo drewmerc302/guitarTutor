@@ -49,7 +49,7 @@ describe("the list", () => {
     const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Library items");
     expect(list).toBeDefined();
     const items = list === undefined ? [] : byName(list, "li");
-    expect(items.map((li) => byName(li, "button").map(nameOf)[0])).toEqual(["Open Minor blues in B", "Open Am F C G", "Open Morning box", "Open Bends and trouble"]);
+    expect(items.map((li) => byName(li, "button").map(nameOf)[0])).toEqual(["Open Minor blues in B by The Fixtures", "Open Am F C G", "Open Morning box", "Open Bends and trouble by Artist 4"]);
   });
 
   it("gives title, artist, last played and best tempo of each item", async () => {
@@ -94,7 +94,8 @@ describe("a search that finds nothing", () => {
   it("says so, and offers to clear it", async () => {
     const { text, tag } = await draw(screen, { state: { library: listed([], { total: 3, search: "zzz" }) } });
     expect(text).toContain("Nothing matches “zzz”.");
-    expect(buttons(tag)).toContain("Clear search");
+    // The search box has the one button that empties it; the line above it does not add another of the same name.
+    expect(buttons(tag).filter((n) => n === "Clear search")).toHaveLength(1);
   });
 
   it("says what to do when a kind has no items", async () => {
@@ -121,8 +122,10 @@ describe("what is wrong, said where it matters", () => {
 
   it("says when nothing can be saved, before anything is added", async () => {
     const note = "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page.";
-    const { text } = await draw(screen, { state: { library: listed([]), shell: { storageNotice: note } } });
+    const { text, tag } = await draw(screen, { state: { library: listed([]), shell: { storageNotice: note } } });
     expect(text).toContain(note);
+    const notice = all(tag, (t) => t.attrs.role === "status" && tagText(t).includes(note));
+    expect(notice).toHaveLength(1);
     const fine = await draw(screen, { state: { library: listed([]) } });
     expect(fine.text).not.toContain("not letting");
   });
@@ -203,7 +206,30 @@ describe("a file being added", () => {
     const done = rig.session.library.getState().importing;
     const { tag } = await draw(panel, { from: rig.session, state: { library: { importing: { ...done, canAccept: false, saving: true } } } });
     const add = byName(tag, "button").find((b) => nameOf(b) === "Adding");
-    expect(add?.attrs.disabled).toBeDefined();
+    // Not `disabled`: it keeps the focus, and says why it does nothing.
+    expect(add?.attrs.disabled).toBeUndefined();
+    expect(add?.attrs["aria-disabled"]).toBe("true");
+    const reason = byName(tag, "p").find((p) => p.attrs.id !== undefined && p.attrs.id === add?.attrs["aria-describedby"]);
+    expect(reason === undefined ? "" : tagText(reason)).toMatch(/adding/i);
+  });
+
+  it("says why Add cannot be used when no track can be chosen", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES)));
+    const done = rig.session.library.getState().importing;
+    const { tag } = await draw(panel, { from: rig.session, state: { library: { importing: { ...done, canAccept: false, saving: false } } } });
+    const add = byName(tag, "button").find((b) => nameOf(b) === "Add to the Library");
+    expect(add?.attrs.disabled).toBeUndefined();
+    expect(add?.attrs["aria-disabled"]).toBe("true");
+    expect(byName(tag, "p").some((p) => p.attrs.id !== undefined && p.attrs.id === add?.attrs["aria-describedby"] && tagText(p).length > 10)).toBe(true);
+  });
+
+  it("has a heading the focus can be put on when the report arrives", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES, "My blues.atex")));
+    const { tag } = await draw(panel, { from: rig.session });
+    const heading = byName(tag, "h2").find((h) => tagText(h).includes("My blues.atex"));
+    expect(heading?.attrs.tabindex).toBe("-1");
   });
 
   it("lists many tracks, with the chosen one marked, and none of the drums", async () => {
@@ -277,6 +303,62 @@ describe("a file being added", () => {
   it("shows nothing when no file is being added", async () => {
     const { markup } = await draw(panel, { state: { library: { importing: importing({ status: "idle" }, { fileName: null, canAccept: false }) } } });
     expect(markup).toBe("");
+  });
+});
+
+describe("what is told while a file is added", () => {
+  const statusOf = (tag: ReturnType<typeof parse>): string[] => byRole(tag, "status").map(tagText);
+
+  it("has the one status region mounted before anything is added, empty", async () => {
+    const { tag } = await draw(screen, { state: { library: listed([]) } });
+    const regions = byRole(tag, "status").filter((r) => r.attrs["data-import-status"] !== undefined);
+    expect(regions).toHaveLength(1);
+    expect(tagText(regions[0] ?? tag)).toBe("");
+  });
+
+  it("says what is being read", async () => {
+    const { tag } = await draw(screen, { state: { library: listed([row(1)], { importing: importing({ status: "reading" }, { fileName: "huge.gp" }) }) } });
+    expect(statusOf(tag).join(" ")).toContain("Reading huge.gp");
+  });
+
+  it("says that it was read, with the format, the tracks and the number of problems and warnings", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES, "My blues.atex")));
+    const { tag } = await draw(screen, { from: rig.session });
+    expect(statusOf(tag).join(" ")).toMatch(/Read My blues\.atex: alphaTex, 1 track, no problems or warnings\./);
+  });
+});
+
+describe("a deleted item", () => {
+  const gone = [row(7, { title: "Slow blues", artist: "Nobody" }), row(8, { title: "Old lens", kind: "lens", artist: null })];
+
+  it("has its own Undo, named for it, close to the list; the last deleted first", async () => {
+    const { tag } = await draw(screen, { state: { library: listed([row(1)], { total: 3, removed: gone }) } });
+    const undo = buttons(tag).filter((n) => n.startsWith("Undo"));
+    expect(undo).toEqual(["Undo deleting Slow blues", "Undo deleting Old lens"]);
+    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Deleted items");
+    expect(list === undefined ? 0 : byName(list, "li").length).toBe(2);
+  });
+
+  it("has no Undo when nothing was deleted, and no timer-driven message", async () => {
+    const { tag, text } = await draw(screen, { state: { library: listed([row(1)]) } });
+    expect(buttons(tag).filter((n) => n.startsWith("Undo"))).toEqual([]);
+    expect(text).not.toContain("Deleted");
+  });
+
+  it("keeps the Undo of the last item deleted from an empty library", async () => {
+    const { tag, text } = await draw(screen, { state: { library: listed([], { total: 0, removed: gone }) } });
+    expect(buttons(tag)).toContain("Undo deleting Slow blues");
+    expect(text).toContain("Drop a Guitar Pro");
+  });
+});
+
+describe("items that share a title", () => {
+  it("carry the artist in the names of their buttons, and others do not", async () => {
+    const rows = [row(1, { title: "Blues", artist: "A" }), row(2, { title: "Blues", artist: "B" }), row(3, { title: "Other", artist: "C" })];
+    const { tag } = await draw(screen, { state: { library: listed(rows) } });
+    const names = buttons(tag);
+    expect(names).toEqual(expect.arrayContaining(["More for Blues by A", "More for Blues by B", "More for Other", "Open Blues by A", "Open Other by C"]));
   });
 });
 

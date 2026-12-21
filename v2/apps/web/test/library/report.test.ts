@@ -1,6 +1,20 @@
-import type { ImportFailure, ImportIssue, ImportTrackSummary, ScoreFormat } from "@gt/contracts";
+import type { ImportFailure, ImportIssue, ImportReport, ImportTrackSummary, ImportVM, ScoreFormat } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
-import { barsWords, failureWords, formatWords, issueGroups, severityWords, timingNote, trackWords, trustLines } from "../../src/screens/library/report";
+import {
+  addedWords,
+  barsWords,
+  cancelledWords,
+  countsWords,
+  failureWords,
+  formatWords,
+  importSaid,
+  issueCounts,
+  issueGroups,
+  severityWords,
+  timingNote,
+  trackWords,
+  trustLines,
+} from "../../src/screens/library/report";
 
 const formats: ScoreFormat[] = ["gp3", "gp4", "gp5", "gpx", "gp", "musicxml", "alphatex", "pdf"];
 
@@ -93,6 +107,12 @@ describe("issueGroups", () => {
     expect(unknown?.detail).toBe("engine sentence about invented-code");
   });
 
+  it.each(["constructor", "__proto__", "toString", "hasOwnProperty"])("takes the code %s from stored data for an unknown kind, not for one of the object's own names", (code) => {
+    const [g] = issueGroups([issue(code as ImportIssue["code"], 1)], null);
+    expect(g?.title).toBe("Something in the file looks odd");
+    expect(g?.detail).toBe(`engine sentence about ${code}`);
+  });
+
   it("makes the importer's sentence safe to show", () => {
     const [g] = issueGroups([issue("invented-code" as ImportIssue["code"], 1, { message: `bad\u202E${"z".repeat(1000)}` })], null);
     expect(g?.detail).not.toContain("\u202E");
@@ -153,5 +173,68 @@ describe("failureWords", () => {
   it("tells a file without a guitar track from one that cannot be read", () => {
     expect(failureWords("no-tracks").what).toMatch(/guitar track/i);
     expect(failureWords("unrecognised-format").what).not.toMatch(/guitar track/i);
+  });
+});
+
+describe("issueCounts and countsWords", () => {
+  it("counts problems and warnings, each place once, notes not at all", () => {
+    const issues = [
+      issue("bar-overfilled", 1, { severity: "error" }),
+      issue("bar-overfilled", 1, { severity: "error" }),
+      issue("overlapping-notes", 2),
+      issue("overlapping-notes", 3),
+      issue("overlapping-notes", 4, { where: { track: "t2", bar: 4 } }),
+      issue("whammy-ignored", 5, { severity: "info" }),
+    ];
+    expect(issueCounts(issues, "t1")).toEqual({ problems: 1, warnings: 2 });
+    expect(issueCounts(issues, null)).toEqual({ problems: 1, warnings: 3 });
+  });
+
+  it("says them in words", () => {
+    expect(countsWords({ problems: 0, warnings: 0 })).toBe("no problems or warnings");
+    expect(countsWords({ problems: 1, warnings: 0 })).toBe("1 problem");
+    expect(countsWords({ problems: 0, warnings: 3 })).toBe("3 warnings");
+    expect(countsWords({ problems: 2, warnings: 1 })).toBe("2 problems and 1 warning");
+  });
+});
+
+describe("what is said about the file in hand", () => {
+  const trackOf = (id: string, selected = false): ImportVM["tracks"][number] => ({ id, label: id, isDefault: selected, selected });
+  const report = {
+    format: "gp5",
+    tracks: [],
+    capo: 0,
+    noteCount: 3,
+    confidence: { sequence: 1, timing: 1, articulation: 1 },
+    defaultTrackId: "t1",
+    issues: [issue("bend-on-open-string", 0, { severity: "warn" }), issue("bar-overfilled", 1, { severity: "error" })],
+  } as unknown as ImportReport;
+  const base: ImportVM = { status: "reading", report: null, failure: null, message: null, tracks: [] };
+
+  it("says what is being read, with the size and the place in a run", () => {
+    expect(importSaid("song.gp5", base, null, 12_400_000)).toBe("Reading song.gp5, 12.4 MB.");
+    expect(importSaid("song.gp5", base, "File 1 of 2", null)).toBe("File 1 of 2. Reading song.gp5.");
+  });
+
+  it("says that it was read: format, tracks, problems and warnings", () => {
+    const vm: ImportVM = { ...base, status: "done", report, tracks: [trackOf("t1", true), trackOf("t2")] };
+    expect(importSaid("song.gp5", vm, "File 1 of 2", null)).toBe("File 1 of 2. Read song.gp5: Guitar Pro 5, 2 tracks, 1 problem and 1 warning.");
+    expect(importSaid("song.gp5", { ...vm, tracks: [trackOf("t1", true)] }, null, null)).toContain("1 track,");
+  });
+
+  it("says that it could not be read, and why", () => {
+    const said = importSaid("x.txt", { ...base, status: "failed", failure: "unrecognised-format" }, null, null);
+    expect(said).toContain("x.txt could not be added.");
+    expect(said).toContain(failureWords("unrecognised-format").what);
+  });
+
+  it("says nothing when there is no file, and makes a hostile name safe", () => {
+    expect(importSaid(null, base, null, null)).toBe("");
+    expect(importSaid(`a‮${"w".repeat(500)}`, base, null, null)).not.toContain("‮");
+  });
+
+  it("says what was done with it", () => {
+    expect(addedWords("song.gp5")).toBe("Added song.gp5 to the Library.");
+    expect(cancelledWords("song.gp5")).toBe("Cancelled song.gp5. Nothing was added.");
   });
 });

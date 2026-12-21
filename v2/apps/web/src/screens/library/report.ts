@@ -1,6 +1,6 @@
 /** What an import found, in the words of a guitarist. */
 
-import type { Confidence, ImportFailure, ImportIssue, ImportIssueCode, ImportTrackSummary, IssueSeverity, ScoreFormat } from "@gt/contracts";
+import type { Confidence, ImportFailure, ImportIssue, ImportIssueCode, ImportTrackSummary, ImportVM, IssueSeverity, ScoreFormat } from "@gt/contracts";
 import { METRIC_CLOCK_MIN_CONFIDENCE } from "@gt/viewmodels";
 import { safeText } from "./text";
 
@@ -167,4 +167,29 @@ const UNREADABLE = { what: "The file could not be read.", next: "Try again." };
 /** What is wrong with a file that could not be read, and what to do. */
 export function failureWords(failure: ImportFailure | null): { what: string; next: string } {
   return failure === null ? UNREADABLE : FAILURES[failure];
+}
+
+/** How many problems and warnings the issues of one track (and of the whole file) hold, each place counted once. */
+export function issueCounts(_issues: readonly ImportIssue[], _trackId: string | null): { problems: number; warnings: number } {
+  throw new Error("not built yet");
+}
+
+/** The counts in words: "no problems or warnings", "1 problem", "3 warnings", "1 problem and 3 warnings". */
+export function countsWords(_counts: { problems: number; warnings: number }): string {
+  throw new Error("not built yet");
+}
+
+/** What is going on with the file in hand, for the status line: "File 1 of 2. Reading song.gp5, 12.4 MB." */
+export function importSaid(_fileName: string | null, _vm: ImportVM, _place: string | null, _size: number | null): string {
+  throw new Error("not built yet");
+}
+
+/** What was done with the file: "Added song.gp5 to the Library." */
+export function addedWords(_fileName: string): string {
+  throw new Error("not built yet");
+}
+
+/** What was done with the file: "Cancelled song.gp5. Nothing was added." */
+export function cancelledWords(_fileName: string): string {
+  throw new Error("not built yet");
 }

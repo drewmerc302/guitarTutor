@@ -50,6 +50,10 @@ const items = (page: Page): Locator => page.getByRole("list", { name: "Library i
 const open = (page: Page, title: string): Locator => page.getByRole("button", { name: `Open ${title}`, exact: true });
 const panel = (page: Page): Locator => page.getByRole("region", { name: "Adding a file" });
 const total = (page: Page): Promise<number> => withSession(page, (s) => s.library.getState().total);
+/** What the page says about the list: results, deleting, exporting, saving. */
+const listStatus = (page: Page): Locator => page.locator("[data-list-status]");
+/** What the page says about the file being added. */
+const importStatus = (page: Page): Locator => page.locator("[data-import-status]");
 
 /** Hands files to the page as the file dialog would. */
 async function choose(page: Page, ...files: { name: string; mimeType: string; buffer: Buffer }[]): Promise<void> {
@@ -170,6 +174,7 @@ test.describe("the list", () => {
     await more.click();
     await expect(more).toHaveAttribute("aria-expanded", "true");
     await page.getByRole("button", { name: "Rename Minor blues in B", exact: true }).click();
+    await expect(page.getByRole("form", { name: "Rename Minor blues in B" })).toBeVisible();
     const name = page.getByRole("textbox", { name: "Name" });
     await name.fill("Slow blues");
     await name.press("Enter");
@@ -178,27 +183,42 @@ test.describe("the list", () => {
     await page.getByRole("button", { name: "More for Slow blues", exact: true }).click();
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export Slow blues", exact: true }).click()]);
     expect(download.suggestedFilename()).toBe("blues-12bar-bm.atex");
+    await expect(listStatus(page)).toContainText("Exported");
 
     await page.getByRole("button", { name: "Delete Slow blues", exact: true }).click();
     await expect(items(page)).toHaveCount(0);
-    await expect(page.getByRole("status").getByText("Deleted \u201cSlow blues\u201d.")).toBeVisible();
-    await page.getByRole("button", { name: "Undo" }).click();
+    expect(await total(page)).toBe(0);
+    await expect(listStatus(page)).toHaveText("Deleted \u201cSlow blues\u201d.");
+    const undo = page.getByRole("button", { name: "Undo deleting Slow blues", exact: true });
+    await expect(undo).toBeFocused();
+    await undo.click();
     await expect(open(page, "Slow blues")).toBeVisible();
+    await expect(open(page, "Slow blues")).toBeFocused();
     expect(await total(page)).toBe(1);
-
-    await page.getByRole("button", { name: "More for Slow blues", exact: true }).click();
-    await page.getByRole("button", { name: "Delete Slow blues", exact: true }).click();
-    await expect.poll(() => total(page), { timeout: 15_000 }).toBe(0);
-    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Choose a file" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   });
 
-  test("a delete that is not undone is still made when the player leaves the Library", async ({ page }) => {
-    await openApp(page, { fixtures: ["blues-12bar-bm"] });
-    await page.getByRole("button", { name: "More for Minor blues in B", exact: true }).click();
-    await page.getByRole("button", { name: "Delete Minor blues in B", exact: true }).click();
+  test("a delete is made at once, and each deleted item keeps its own Undo, with no timer", async ({ page }) => {
+    await page.clock.install();
+    await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2"] });
+    for (const title of ["Minor blues in B", "Drop D capo 2"]) {
+      await page.getByRole("button", { name: `More for ${title}`, exact: true }).click();
+      await page.getByRole("button", { name: `Delete ${title}`, exact: true }).click();
+      await expect(page.getByRole("button", { name: `Undo deleting ${title}`, exact: true })).toBeFocused();
+    }
+    expect(await total(page)).toBe(0);
+    // Last deleted first.
+    const undo = page.getByRole("list", { name: "Deleted items" }).getByRole("button");
+    await expect(undo).toHaveText(["Undo", "Undo"]);
+    await expect(undo.first()).toHaveAccessibleName("Undo deleting Drop D capo 2");
+    // Nothing runs out: a minute on, and a trip to another screen and back, change nothing.
+    await page.clock.runFor(60_000);
     await page.getByRole("link", { name: "Explore" }).click();
-    await expect.poll(() => total(page)).toBe(0);
+    await page.getByRole("link", { name: "Library" }).click();
+    await expect(undo).toHaveCount(2);
+    await undo.first().click();
+    await expect(open(page, "Drop D capo 2")).toBeFocused();
+    await expect(undo).toHaveCount(1);
   });
 
   test("a rename that is refused says why, in the box", async ({ page }) => {
@@ -209,8 +229,102 @@ test.describe("the list", () => {
     await name.fill("   ");
     await name.press("Enter");
     await expect(page.getByText("Give it a name.")).toBeVisible();
+    // The same words are not said again above the list.
+    await expect(page.getByRole("alert")).toHaveCount(0);
     await name.press("Escape");
     await expect(open(page, "Minor blues in B")).toBeVisible();
+    await expect(page.getByRole("button", { name: "More for Minor blues in B", exact: true })).toBeFocused();
+  });
+
+  test("Escape in a row's actions closes them and goes back to More", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    const more = page.getByRole("button", { name: "More for Minor blues in B", exact: true });
+    await more.click();
+    await page.getByRole("button", { name: "Export Minor blues in B", exact: true }).focus();
+    await page.keyboard.press("Escape");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(more).toBeFocused();
+    await expect(page.getByRole("button", { name: "Export Minor blues in B", exact: true })).toHaveCount(0);
+  });
+
+  test("says how many items match, politely and after a short pause, when the search or the kind changes", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2"] });
+    await withSession(page, (s) => void s.explore.commands.saveLens("Morning box"));
+    await expect(listStatus(page)).toHaveText("");
+    const box = page.getByRole("searchbox", { name: "Search" });
+    await box.pressSequentially("morn", { delay: 40 });
+    // Not on each key: one line when the typing has paused.
+    await expect(listStatus(page)).toHaveText("1 result", { timeout: 4000 });
+    await box.fill("zzzz");
+    await expect(listStatus(page)).toHaveText("No results", { timeout: 4000 });
+    await box.fill("");
+    await page.getByRole("tab", { name: "Songs" }).click();
+    await expect(listStatus(page)).toHaveText("2 results", { timeout: 4000 });
+    await expect(listStatus(page)).toHaveAttribute("role", "status");
+  });
+
+  test("the focus ring of every button of a row is whole, although the rows are skipped off screen", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2", "seven-string"] });
+    await withSession(page, (s) => s.shell.commands.dismissToast());
+    await page.getByRole("button", { name: "More for Drop D capo 2", exact: true }).click();
+    await expect(items(page).first()).toHaveCSS("content-visibility", "auto");
+    const cut: string[] = [];
+    for (const name of ["Open Drop D capo 2", "More for Drop D capo 2", "Rename Drop D capo 2", "Export Drop D capo 2", "Delete Drop D capo 2", "Open Minor blues in B", "More for Seven-string"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      await button.focus();
+      // Arrive by the keyboard, so that the ring is the one a keyboard user sees.
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+      cut.push(
+        ...(await button.evaluate((el, label) => {
+          const style = getComputedStyle(el);
+          const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+          const row = el.closest("li");
+          if (row === null || style.outlineStyle === "none") return [`${label}: no ring`];
+          // What a row paints is its padding box: that is where content-visibility cuts.
+          const r = row.getBoundingClientRect();
+          const box = { top: r.top + row.clientTop, left: r.left + row.clientLeft, bottom: r.top + row.clientTop + row.clientHeight, right: r.left + row.clientLeft + row.clientWidth };
+          const b = el.getBoundingClientRect();
+          const sides: string[] = [];
+          if (b.top - reach < box.top - 0.5) sides.push("top");
+          if (b.left - reach < box.left - 0.5) sides.push("left");
+          if (b.bottom + reach > box.bottom + 0.5) sides.push("bottom");
+          if (b.right + reach > box.right + 0.5) sides.push("right");
+          return sides.map((side) => `${label}: ring cut at the ${side}`);
+        }, name)),
+      );
+    }
+    expect(cut).toEqual([]);
+  });
+
+  test("text on a row stays readable when the pointer is over it", async ({ page }) => {
+    await scenario(page, "list");
+    const contrast = async (): Promise<number> =>
+      page.evaluate(() => {
+        const channel = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        const luminance = (css: string): number => {
+          const m = /rgba?\(([^)]+)\)/.exec(css);
+          const [r = 0, g = 0, b = 0] = (m?.[1] ?? "0 0 0").split(/[ ,/]+/).map((x) => parseFloat(x) / 255);
+          return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+        };
+        const open = document.querySelector<HTMLElement>(".lib-row .lib-open");
+        if (open === null) return 0;
+        const bg = luminance(getComputedStyle(open).backgroundColor);
+        let worst = 21;
+        for (const el of open.querySelectorAll<HTMLElement>("*")) {
+          if ((el.textContent ?? "").trim() === "" || el.children.length > 0) continue;
+          const fg = luminance(getComputedStyle(el).color);
+          const [hi, lo] = fg > bg ? [fg, bg] : [bg, fg];
+          worst = Math.min(worst, (hi + 0.05) / (lo + 0.05));
+        }
+        return worst;
+      });
+    expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+    await page.locator(".lib-open").first().hover();
+    const hovered = await page.locator(".lib-open").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(hovered).not.toBe("rgba(0, 0, 0, 0)");
+    expect(await contrast()).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -341,6 +455,9 @@ test.describe("when nothing can be saved", () => {
 test.describe("the progression builder", () => {
   const builder = (page: Page): Locator => page.getByRole("button", { name: "Progression builder" });
   const lane = (page: Page): Locator => page.getByRole("list", { name: "Chords in order" }).getByRole("listitem");
+  /** What the lane says about what just happened. */
+  const laneStatus = (page: Page): Locator => page.locator(".lib-lane-section [role=status]");
+  const grip = (page: Page, chord: string): Locator => page.getByRole("button", { name: new RegExp(`^Move ${chord}, chord \\d+ of \\d+$`) });
   const names = async (page: Page): Promise<string[]> => lane(page).evaluateAll((els) => els.map((e) => e.querySelector("[data-part=chord-name]")?.textContent ?? ""));
 
   test("builds a line of chords from a preset, with voicings, bars and scales", async ({ page }) => {
@@ -349,22 +466,22 @@ test.describe("the progression builder", () => {
     await builder(page).click();
     await expect(page.getByRole("heading", { level: 1, name: "Progression builder" })).toBeVisible();
     await expect(page.getByText("No chords yet. Choose a chord above, or start from a preset.")).toBeVisible();
-    await page.getByRole("button", { name: "Add G, I" }).click();
+    await page.getByRole("button", { name: "G I, add to the progression", exact: true }).click();
     await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
     await expect(lane(page)).toHaveCount(4);
     expect(await names(page)).toEqual(["G", "D", "Em", "C"]);
     await expect(lane(page).first().locator("[data-part=count]")).toHaveText(/\d+ of \d+/);
     await expect(lane(page).first().locator("[data-part=scale]").first()).toBeVisible();
 
-    await lane(page).nth(1).getByRole("button", { name: "More bars for D" }).click();
-    await expect(lane(page).nth(1).locator("output")).toHaveText("2 bars");
+    await lane(page).nth(1).getByRole("button", { name: "More bars for D, chord 2 of 4" }).click();
+    await expect(lane(page).nth(1).locator("[data-part=bars]")).toHaveText("2 bars");
     await expect(page.getByText("5 bars, 4 chords")).toBeVisible();
 
-    const lock = lane(page).nth(2).getByRole("checkbox", { name: "Lock voicing for Em" });
+    const lock = lane(page).nth(2).getByRole("checkbox", { name: "Lock voicing for Em, chord 3 of 4" });
     await expect(lock).not.toBeChecked();
     const place = lane(page).nth(2).locator("[data-part=count]");
     const before = await place.textContent();
-    await lane(page).nth(2).getByRole("button", { name: "Next voicing for Em" }).click();
+    await lane(page).nth(2).getByRole("button", { name: "Next voicing for Em, chord 3 of 4" }).click();
     await expect(lock).toBeChecked();
     await expect(place).not.toHaveText(before ?? "");
     await expect(place).toHaveText(/\d+ of \d+/);
@@ -378,34 +495,39 @@ test.describe("the progression builder", () => {
     await builder(page).click();
     for (const chord of ["Am", "F", "C", "G"]) await page.getByRole("textbox", { name: "Add another chord" }).fill(chord).then(() => page.getByRole("button", { name: "Add", exact: true }).click());
     expect(await names(page)).toEqual(["Am", "F", "C", "G"]);
-    const grip = page.getByRole("button", { name: "Move Am", exact: true });
-    await grip.focus();
+    const am = grip(page, "Am");
+    await am.focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     expect(await names(page)).toEqual(["F", "C", "Am", "G"]);
-    await expect(grip).toBeFocused();
+    await expect(am).toBeFocused();
+    await expect(am).toHaveAccessibleName("Move Am, chord 3 of 4");
     // Not every <output> on the page: only the one that speaks of moves.
     await expect(page.locator("[role=status]", { hasText: "is now chord" })).toHaveText("Am is now chord 3 of 4.");
     await page.keyboard.press("Home");
     expect(await names(page)).toEqual(["Am", "F", "C", "G"]);
     await page.keyboard.press("ArrowLeft");
     expect(await names(page)).toEqual(["Am", "F", "C", "G"]);
+    await expect(laneStatus(page)).toHaveText("Am is already the first chord.");
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowRight");
+    await expect(laneStatus(page)).toHaveText("Am is already the last chord.");
   });
 
   test("reorders by dragging a chord", async ({ page }) => {
     await openApp(page);
     await builder(page).click();
     for (const chord of ["Am", "F", "C", "G"]) await page.getByRole("textbox", { name: "Add another chord" }).fill(chord).then(() => page.getByRole("button", { name: "Add", exact: true }).click());
-    const grip = await page.getByRole("button", { name: "Move Am", exact: true }).boundingBox();
+    const from = await grip(page, "Am").boundingBox();
     const last = await lane(page).nth(3).boundingBox();
-    if (grip === null || last === null) throw new Error("not drawn");
-    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    if (from === null || last === null) throw new Error("not drawn");
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(last.x + last.width * 0.8, last.y + last.height / 2, { steps: 12 });
     await page.mouse.up();
     expect(await names(page)).toEqual(["F", "C", "G", "Am"]);
     // Nothing moves when the chord is dropped where it was.
-    const again = await page.getByRole("button", { name: "Move F", exact: true }).boundingBox();
+    const again = await grip(page, "F").boundingBox();
     if (again === null) throw new Error("not drawn");
     await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
     await page.mouse.down();
@@ -433,8 +555,8 @@ test.describe("the progression builder", () => {
     await builder(page).click();
     await page.getByLabel("Key", { exact: true }).selectOption({ label: "D" });
     await page.getByLabel("Mode", { exact: true }).selectOption({ label: "Major (Ionian)" });
-    await expect(page.getByRole("button", { name: "Add D, I" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add A, V" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "D I, add to the progression", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "A V, add to the progression", exact: true })).toBeVisible();
   });
 
   test("saves under a name and shows it in the list; opens in the player", async ({ page }) => {
@@ -444,6 +566,8 @@ test.describe("the progression builder", () => {
     await page.getByRole("textbox", { name: "Name" }).fill("My pop line");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(open(page, "My pop line")).toBeVisible();
+    await expect(listStatus(page)).toHaveText("Saved \u201cMy pop line\u201d.");
+    await expect(open(page, "My pop line")).toBeFocused();
     await builder(page).click();
     await page.getByRole("button", { name: "Open in player" }).click();
     await expect(page).toHaveURL(/#\/play$/);
@@ -454,7 +578,8 @@ test.describe("the progression builder", () => {
     await builder(page).click();
     await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
     await expect(lane(page)).toHaveCount(4);
-    await page.getByRole("button", { name: "Clear" }).click();
+    await page.getByRole("button", { name: "Clear all chords" }).click();
+    await page.getByRole("button", { name: "Yes, clear all 4 chords" }).click();
     await expect(lane(page)).toHaveCount(0);
     await page.getByRole("button", { name: "Back to the Library" }).click();
     await expect(open(page, "Minor blues in B")).toBeVisible();
@@ -475,7 +600,175 @@ test.describe("the progression builder", () => {
     await expect(page.getByText("32 bars, 32 chords")).toBeVisible();
     await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
     await lane(page).nth(31).scrollIntoViewIfNeeded();
-    await expect(lane(page).nth(31).getByRole("button", { name: "Remove C" })).toBeVisible();
+    await expect(lane(page).nth(31).getByRole("button", { name: "Remove C, chord 32 of 32" })).toBeVisible();
+  });
+});
+
+test.describe("where the focus goes, and what is said", () => {
+  const builder = (page: Page): Locator => page.getByRole("button", { name: "Progression builder" });
+  const lane = (page: Page): Locator => page.getByRole("list", { name: "Chords in order" }).getByRole("listitem");
+  const laneStatus = (page: Page): Locator => page.locator(".lib-lane-section [role=status]");
+  const names = async (page: Page): Promise<string[]> => lane(page).evaluateAll((els) => els.map((e) => e.querySelector("[data-part=chord-name]")?.textContent ?? ""));
+  const typeChords = async (page: Page, chords: string[]): Promise<void> => {
+    for (const chord of chords) {
+      await page.getByRole("textbox", { name: "Add another chord" }).fill(chord);
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+    }
+  };
+
+  test("moving between the list and the builder puts the focus on the heading, and back on the button", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    await builder(page).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Progression builder" })).toBeFocused();
+    await page.getByRole("button", { name: "Back to the Library" }).click();
+    await expect(builder(page)).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  });
+
+  test("a saved progression is announced, and the focus is on its row", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(listStatus(page)).toHaveText(/^Saved \u201c.+\u201d\.$/);
+    await expect(items(page).first().getByRole("button", { name: /^Open / })).toBeFocused();
+  });
+
+  test("a chord is moved earlier or later with buttons, and each end says so", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    await typeChords(page, ["Am", "F", "C"]);
+    const button = (name: string): Locator => page.getByRole("button", { name, exact: true });
+    for (const target of [button("Earlier: Am, chord 1 of 3"), button("Later: C, chord 3 of 3")]) {
+      const box = await target.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(43.5);
+    }
+    await button("Earlier: Am, chord 1 of 3").click();
+    await expect(laneStatus(page)).toHaveText("Am is already the first chord.");
+    expect(await names(page)).toEqual(["Am", "F", "C"]);
+    await button("Later: Am, chord 1 of 3").click();
+    expect(await names(page)).toEqual(["F", "Am", "C"]);
+    await expect(laneStatus(page)).toHaveText("Am is now chord 2 of 3.");
+    await expect(button("Later: Am, chord 2 of 3")).toBeFocused();
+    await button("Later: Am, chord 2 of 3").click();
+    await button("Later: Am, chord 3 of 3").click();
+    await expect(laneStatus(page)).toHaveText("Am is already the last chord.");
+    expect(await names(page)).toEqual(["F", "C", "Am"]);
+  });
+
+  test("Remove goes on to the next chord, or the heading of the lane, and says what is left", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    await typeChords(page, ["Am", "F", "C"]);
+    await page.getByRole("button", { name: "Remove F, chord 2 of 3", exact: true }).click();
+    await expect(laneStatus(page)).toHaveText("Removed F. 2 chords left.");
+    expect(await names(page)).toEqual(["Am", "C"]);
+    await expect(page.getByRole("button", { name: "Move C, chord 2 of 2", exact: true })).toBeFocused();
+    await page.getByRole("button", { name: "Remove C, chord 2 of 2", exact: true }).click();
+    await expect(laneStatus(page)).toHaveText("Removed C. 1 chord left.");
+    await expect(page.getByRole("button", { name: "Move Am, chord 1 of 1", exact: true })).toBeFocused();
+    await page.getByRole("button", { name: "Remove Am, chord 1 of 1", exact: true }).click();
+    await expect(laneStatus(page)).toHaveText("Removed Am. No chords left.");
+    await expect(page.locator("[data-lane-heading]")).toBeFocused();
+  });
+
+  test("Clear asks first, in place, and then the focus is on the palette", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    await typeChords(page, ["Am", "F", "C", "G", "Em"]);
+    const clear = page.getByRole("button", { name: "Clear all chords", exact: true });
+    await clear.click();
+    await expect(page.getByRole("group", { name: "Clear all 5 chords?" })).toBeVisible();
+    await expect(lane(page)).toHaveCount(5);
+    await page.keyboard.press("Escape");
+    await expect(clear).toBeFocused();
+    await expect(lane(page)).toHaveCount(5);
+    await clear.click();
+    await page.getByRole("button", { name: "No, keep them" }).click();
+    await expect(clear).toBeFocused();
+    await clear.click();
+    await page.getByRole("button", { name: "Yes, clear all 5 chords" }).click();
+    await expect(lane(page)).toHaveCount(0);
+    await expect(laneStatus(page)).toHaveText("Cleared all chords.");
+    await expect(page.getByRole("list", { name: "Chords of this key" }).getByRole("button").first()).toBeFocused();
+  });
+
+  test("bars, voicings, locks, added chords and presets are said by the lane, once each", async ({ page }) => {
+    await openApp(page);
+    await withSession(page, (s) => s.shell.commands.setKey({ letter: "G", accidental: 0 }, "ionian"));
+    await builder(page).click();
+    // Count what the region is told: its text is replaced for each event.
+    await page.evaluate(() => {
+      const region = document.querySelector(".lib-lane-section [role=status]");
+      const log: string[] = [];
+      (window as unknown as { __said: string[] }).__said = log;
+      if (region === null) return;
+      new MutationObserver(() => {
+        const text = (region.textContent ?? "").trim();
+        if (text !== "") log.push(text);
+      }).observe(region, { childList: true, characterData: true, subtree: true });
+    });
+    const said = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+    await page.getByRole("button", { name: "G I, add to the progression", exact: true }).click();
+    await expect(laneStatus(page)).toHaveText("Added G. 1 chord.");
+    await page.getByRole("button", { name: "More bars for G, chord 1 of 1", exact: true }).click();
+    await expect(laneStatus(page)).toHaveText("G, 2 bars.");
+    await page.getByRole("button", { name: "Next voicing for G, chord 1 of 1", exact: true }).click();
+    await expect(laneStatus(page)).toHaveText(/^G, voicing \d+ of \d+, locked\.$/);
+    await page.getByRole("checkbox", { name: "Lock voicing for G, chord 1 of 1" }).uncheck();
+    await expect(laneStatus(page)).toHaveText("G, voicing unlocked.");
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await expect(laneStatus(page)).toHaveText("Four-chord pop (I-V-vi-IV): 4 chords.");
+    expect(await said()).toEqual(["Added G. 1 chord.", "G, 2 bars.", expect.stringMatching(/^G, voicing \d+ of \d+, locked\.$/), "G, voicing unlocked.", "Four-chord pop (I-V-vi-IV): 4 chords."]);
+  });
+
+  test("the file in hand has one status region, which says what is read, what was read, and what was added", async ({ page }) => {
+    await openApp(page);
+    await expect(importStatus(page)).toHaveAttribute("role", "status");
+    await expect(importStatus(page)).toHaveText("");
+    await choose(page, file("one.atex", fixture("blues-12bar-bm")), file("two.atex", TWO_TRACKS));
+    await expect(importStatus(page)).toHaveText(/^File 1 of 2\. Read one\.atex: alphaTex, 1 track, no problems or warnings\.$/);
+    await expect(panel(page).getByRole("heading", { name: "one.atex" })).toBeFocused();
+    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
+    await expect(panel(page).getByRole("heading", { name: "two.atex" })).toBeFocused();
+    await expect(importStatus(page)).toHaveText(/^File 2 of 2\. Read two\.atex: alphaTex, 2 tracks, no problems or warnings\.$/);
+    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
+    await expect(importStatus(page)).toHaveText("Added two.atex to the Library.");
+    await expect(open(page, "Two parts")).toBeFocused();
+  });
+
+  test("a file that is still being read is said to be, and a failure and a cancel are said", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    await withSession(page, (s) => void s.library.commands.importFile({ name: "Complete works.gp", size: 12_400_000, arrayBuffer: () => new Promise<ArrayBuffer>(() => undefined) }));
+    await expect(importStatus(page)).toHaveText("Reading Complete works.gp.");
+    await panel(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(importStatus(page)).toHaveText("Cancelled Complete works.gp. Nothing was added.");
+    await expect(page.getByRole("button", { name: "Add a file" })).toBeFocused();
+    await choose(page, file("holiday.txt", "this is not a score"));
+    await expect(importStatus(page)).toContainText("holiday.txt could not be added. This is not a guitar score file.");
+    await expect(panel(page).getByRole("heading", { name: "holiday.txt" })).toBeFocused();
+    await panel(page).getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("button", { name: "Add a file" })).toBeFocused();
+  });
+
+  test("the storage notice is a status", async ({ page }) => {
+    await scenario(page, "storage-notice");
+    await expect(page.locator("[role=status]", { hasText: "This browser is not letting Guitar Tutor save." })).toHaveCount(1);
+  });
+
+  test("two items with one title are told apart in the names of their buttons", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    await withSession(page, async (s, text) => {
+      for (const artist of ["Ann", "Bo"]) {
+        await s.library.commands.importFile(new File([`\\artist "${artist}"\n${text}`], "twin.atex"));
+        await s.library.commands.acceptImport();
+      }
+    }, fixture("blues-12bar-bm").toString("utf8"));
+    await expect(items(page)).toHaveCount(3);
+    await expect(page.getByRole("button", { name: /^Open Minor blues in B by (Ann|Bo)$/ })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: /^More for Minor blues in B by (Ann|Bo)$/ })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "More for Minor blues in B", exact: true })).toHaveCount(0);
   });
 });
 
