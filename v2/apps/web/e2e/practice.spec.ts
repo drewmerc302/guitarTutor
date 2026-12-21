@@ -32,6 +32,12 @@ async function call<K extends keyof Mounts & string>(page: Page, name: K, ...arg
   }
 }
 
+/** The real app on the metronome: Practice opens on Exercises. */
+async function openMetronome(page: Page): Promise<void> {
+  await openApp(page, { hash: "#/practice" });
+  await page.getByRole("tab", { name: "Metronome" }).click();
+}
+
 const scenario = (page: Page, name: Scenario): Promise<void> => call(page, "mountScenario", name);
 const screen = (page: Page): Locator => page.locator('[data-screen="practice"]');
 const told = async (page: Page): Promise<readonly { screen: string; command: string; args: readonly unknown[] }[]> => call(page, "calls");
@@ -234,6 +240,9 @@ test.describe("what the controls do", () => {
     await scenario(page, "first-visit");
     await tab(page, "Metronome").focus();
     await page.keyboard.press("ArrowRight");
+    await expect(tab(page, "Log")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Home");
     await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
     await expect(page.locator('[data-part="accent-grid"]')).toHaveCount(0);
     await expect(page.locator('[data-part="tempo"]')).toBeVisible();
@@ -504,7 +513,7 @@ const overlap = (a: Rect, b: Rect): boolean =>
 
 test.describe("text at 200 percent", () => {
   test("the tempo, its buttons and Start stay clear of the accent grid at 1180 by 820", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await bigText(page);
     const block = await box(page.getByRole("region", { name: "Tempo and start" }));
     const grid = await box(page.locator('[data-part="accent-grid"]'));
@@ -519,7 +528,7 @@ test.describe("text at 200 percent", () => {
 
   test("everything of the tempo is inside the window at 390 by 844", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await bigText(page);
     // The header of the shell is the shell's own; what is Practice's must stay inside the window.
     const out = await page.evaluate(() =>
@@ -541,7 +550,7 @@ test.describe("the bar that stays", () => {
 
   test("at 390 by 844 it stays, and a focused control is kept clear of it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     expect(await barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
     const bar = await box(barOf(page));
     const padding = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
@@ -556,7 +565,7 @@ test.describe("the bar that stays", () => {
 
   test("at 640 by 360 it stays only while it takes a third of the height or less, and leaves room for what is focused", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     const bar = await box(barOf(page));
     expect(bar.height).toBeLessThanOrEqual(0.3 * 360);
     expect(await barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
@@ -569,7 +578,7 @@ test.describe("the bar that stays", () => {
 
   test("at 640 by 360 with text at 200 percent the bar would take over a third, so it scrolls like the rest of the page", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await bigText(page);
     await expect.poll(() => barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("static");
     expect(await box(barOf(page)).then((b) => b.height)).toBeGreaterThan(0.3 * 360);
@@ -656,7 +665,7 @@ test.describe("what is said while the page is used", () => {
   });
 
   test("a tempo set by hand is said while the metronome is stopped, and never while it runs", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await page.getByRole("button", { name: "+1 bpm, faster" }).click();
     await expect(status(page)).toHaveText("Tempo 91 bpm");
     await page.getByRole("button", { name: "Start" }).click();
@@ -671,7 +680,7 @@ test.describe("what is said while the page is used", () => {
 
 test.describe("the accent grid by keyboard", () => {
   test("is one stop for Tab, takes the arrow keys, Home and End, and says that a press changes the loudness", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     const grid = page.getByRole("group", { name: "Loudness of each click" });
     await expect(grid).toBeVisible();
     await expect(grid).toHaveAccessibleDescription(/Press a click to make it louder or softer/);
@@ -732,7 +741,7 @@ test.describe("tidy", () => {
   });
 
   test("the timer's choices are a full row and an even two by two, not a ragged edge", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     const options = page.getByRole("group", { name: "Stop after" }).locator(".op-choice-option");
     const boxes: Rect[] = [];
     for (let i = 0; i < 5; i++) boxes.push(await box(options.nth(i)));
@@ -857,7 +866,7 @@ test.describe("choices", () => {
 
 test.describe("the real metronome", () => {
   test("shows the click as a change of ink on the beat, the bar and the time, and stops", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await withSession(page, (s) => s.practice.commands.setTempo(240));
     await page.getByRole("button", { name: "Start" }).click();
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
@@ -875,7 +884,7 @@ test.describe("the real metronome", () => {
   });
 
   test("the current click is not told by colour alone", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await page.getByRole("button", { name: "Start" }).click();
     const now = page.locator('[data-part="accent-grid"] [data-current]');
     await expect(now).toHaveCount(1, { timeout: 4000 });

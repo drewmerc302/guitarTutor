@@ -1,16 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Button, Range } from "../../design";
-import { useCommands, usePractice, usePracticeBeat } from "../../session";
+import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
+import type { Tool } from "./PracticeScreen";
 import { useSay } from "./Status";
 
 /**
  * The tempo and the start button, in view whichever tool is open: the tempo in
  * the largest type of the screen, the steps and the tap, and Start.
  */
-export function TempoPanel(): ReactNode {
+export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
   const tempo = usePractice((s) => s.tempo);
   const running = usePractice((s) => s.metronome.running);
+  // An exercise that cannot be made cannot be started; the reason is in the tool, and Start keeps the focus.
+  const held = usePractice((s) => tool === "exercises" && s.exercise.error !== null);
+  const wanted = usePractice((s) => s.startFocus);
   const { practice } = useCommands();
+  // The shell puts the focus on the heading of a screen it has moved to; Start takes it from there, once the shell has.
+  const arrived = useShell((s) => s.screen === "practice");
+  const start = useRef<HTMLButtonElement>(null);
+  // Explore sent an exercise: Start is where the focus goes, so that one press plays it.
+  useEffect(() => {
+    if (!wanted || !arrived) return;
+    start.current?.focus();
+    practice.startFocused();
+  }, [wanted, arrived, practice]);
   const side = useRef<HTMLDivElement>(null);
   const block = useRef<HTMLElement>(null);
   useKeptInView(side, block);
@@ -42,7 +55,16 @@ export function TempoPanel(): ReactNode {
           </Button>
           <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap tempo</Button>
         </div>
-        <Button kind="solid" large onClick={() => (running ? practice.stop() : practice.start())}>
+        <Button
+          ref={start}
+          kind="solid"
+          large
+          aria-disabled={held && !running ? true : undefined}
+          onClick={() => {
+            if (running) practice.stop();
+            else if (!held) practice.start();
+          }}
+        >
           {running ? "Stop" : "Start"}
         </Button>
       </section>
