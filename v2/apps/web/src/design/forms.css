@@ -1,0 +1,293 @@
+/* Fields and other form pieces, in the look of the primitives in overprint.css. */
+
+.op .op-field > label {
+  display: block;
+  margin-bottom: var(--op-space);
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .op-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .op-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--op-target);
+  margin: 0;
+  padding: 0 calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: 0;
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font: 400 var(--op-type-18) / 1.2 var(--op-font-text);
+  appearance: none;
+}
+
+.op .op-field-row .op-input {
+  flex: 1 1 12rem;
+  width: 0;
+}
+
+.op .op-input::placeholder {
+  color: var(--op-faded);
+  opacity: 1;
+}
+
+.op .op-input[aria-invalid="true"] {
+  border-width: var(--op-rule-heavy);
+}
+
+.op .op-field input:disabled,
+.op .op-field select:disabled {
+  border-style: dashed;
+  border-color: var(--op-faded);
+  color: var(--op-faded);
+}
+
+.op .op-field-hint,
+.op .op-field-error {
+  margin: var(--op-space) 0 0;
+  font-size: var(--op-type-15);
+}
+
+/* Reversed out, so that it is not only a darker line that says something is wrong. */
+.op .op-field-error {
+  padding: var(--op-space) calc(2 * var(--op-space));
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font-weight: 600;
+}
+
+/* The box has its own button to empty it. */
+.op .op-search::-webkit-search-cancel-button {
+  display: none;
+}
+
+.op .op-select {
+  padding-right: calc(10 * var(--op-space));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M0 0h16l-8 10z' fill='%23121212'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right calc(3 * var(--op-space)) center;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.op .op-check {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(3 * var(--op-space));
+  min-height: var(--op-target);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.op .op-check input {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: 0;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: 0;
+  background: var(--op-paper);
+  appearance: none;
+  cursor: pointer;
+}
+
+.op .op-check input:checked {
+  background: var(--op-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 10.5l5 5L17 4' fill='none' stroke='%23e5e2da' stroke-width='4'/%3E%3C/svg%3E") center / 90% no-repeat;
+}
+
+.op .op-check:has(input:disabled) {
+  color: var(--op-faded);
+  cursor: default;
+}
+
+.op .op-check input:disabled {
+  border-style: dashed;
+  border-color: var(--op-faded);
+}
+
+.op .op-range {
+  flex: 1 1 12rem;
+  width: 0;
+  min-width: 0;
+  height: var(--op-target);
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.op .op-range::-webkit-slider-runnable-track {
+  height: var(--op-rule-heavy);
+  background: var(--op-ink);
+}
+
+.op .op-range::-moz-range-track {
+  height: var(--op-rule-heavy);
+  background: var(--op-ink);
+}
+
+/* The paper edge keeps the thumb apart from the rule it runs on. */
+.op .op-range::-webkit-slider-thumb {
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 2.25rem;
+  margin-top: calc((var(--op-rule-heavy) - 2.25rem) / 2);
+  border: 0 solid var(--op-paper);
+  border-width: 0 var(--op-space);
+  border-radius: 0;
+  background: var(--op-ink);
+  appearance: none;
+}
+
+.op .op-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 2.25rem;
+  border: 0 solid var(--op-paper);
+  border-width: 0 var(--op-space);
+  border-radius: 0;
+  background: var(--op-ink);
+}
+
+/* Close in, clear of the label over it and the typed value beside it. */
+.op .op-range:focus-visible {
+  outline-offset: 0;
+}
+
+.op .op-range:disabled {
+  opacity: 0.6;
+}
+
+.op .op-field-row .op-range-typed {
+  flex: 0 0 5.5rem;
+  text-align: right;
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.op .op-range-unit {
+  font-weight: 600;
+}
+
+.op .op-file {
+  position: relative;
+  padding: calc(6 * var(--op-space));
+  border: var(--op-rule-plain) dashed var(--op-ink);
+  text-align: center;
+}
+
+.op .op-file:hover,
+.op .op-file[data-over] {
+  background: var(--op-quiet);
+}
+
+.op .op-file[data-over] {
+  border-style: solid;
+}
+
+/* The real file input covers the box: it takes the click, the keys and the focus. */
+.op .op-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.op .op-file input::file-selector-button {
+  cursor: pointer;
+}
+
+.op .op-file:focus-within:has(:focus-visible) {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: var(--op-rule-plain);
+}
+
+.op .op-file label {
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+}
+
+.op .op-file:has(input:disabled) {
+  border-color: var(--op-faded);
+  background: var(--op-paper);
+  color: var(--op-faded);
+}
+
+.op .op-disclosure {
+  border-top: var(--op-rule-fine) solid var(--op-ink);
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.op .op-disclosure summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space));
+  min-height: var(--op-target);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.op .op-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.op .op-disclosure summary::after {
+  content: "+";
+  min-width: 1.5rem;
+  text-align: center;
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.op .op-disclosure[open] summary::after {
+  content: "\2212";
+}
+
+.op .op-disclosure summary:hover {
+  background: var(--op-quiet);
+}
+
+.op .op-disclosure > div {
+  padding: var(--op-space) 0 calc(4 * var(--op-space));
+}
+
+.op .op-tabs [role="tablist"] {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .op-tabs [role="tab"] {
+  min-width: var(--op-target);
+  min-height: var(--op-target);
+  padding: 0 calc(5 * var(--op-space));
+  border: 0;
+  background: none;
+  color: var(--op-ink);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  cursor: pointer;
+}
+
+.op .op-tabs [role="tab"]:hover {
+  background: var(--op-quiet);
+}
+
+.op .op-tabs [role="tab"][aria-selected="true"] {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .op-tabs [role="tabpanel"] {
+  padding-top: calc(4 * var(--op-space));
+}
