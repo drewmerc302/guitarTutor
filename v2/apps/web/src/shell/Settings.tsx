@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Choice, FilePicker, Heading, Range } from "../design";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Button, Checkbox, Choice, FilePicker, Heading, Range } from "../design";
+import { safeText } from "../design/text";
 import type { Handedness } from "@gt/contracts";
 import { useCalibrationFlash, useShell } from "../session";
 import { KeyList } from "./KeyList";
 import { LabelPicker, TuningPicker } from "./Pickers";
-import { delayWords, replaceWords } from "./words";
+import { delayWords, replaceWords, stringWords, tapWords } from "./words";
 
 const HANDS: { value: Handedness; label: string }[] = [
   { value: "right", label: "Right-handed" },
@@ -26,12 +27,16 @@ function Section({ title, children }: { readonly title: string; readonly childre
 function Strings(): ReactNode {
   const { state, commands } = useShell();
   const [problem, setProblem] = useState<string | null>(null);
+  /** The string last changed, for the line that says what it is now. */
+  const [last, setLast] = useState<number | null>(null);
   const { instrumentLocked, strings } = state.context;
   if (instrumentLocked) return null;
   const tune = (string: number, by: number): void => {
     const outcome = commands.tuneString(string, by);
     setProblem(outcome.ok ? null : outcome.message);
+    setLast(outcome.ok ? string : null);
   };
+  const now = strings.find((s) => s.string === last);
   return (
     <fieldset className="shell-strings">
       <legend>Each string</legend>
@@ -40,13 +45,13 @@ function Strings(): ReactNode {
           .sort((a, b) => b.string - a.string)
           .map(({ string, note }) => (
             <div key={string} role="group" aria-label={`String ${String(string)}, ${note}`}>
-              <Button aria-label={`Raise string ${String(string)} by a semitone`} onClick={() => tune(string, 1)}>
+              <Button aria-label={`Plus, raise string ${String(string)} by a semitone`} onClick={() => tune(string, 1)}>
                 +
               </Button>
               <span className="shell-note" aria-hidden="true">
                 {note}
               </span>
-              <Button aria-label={`Lower string ${String(string)} by a semitone`} onClick={() => tune(string, -1)}>
+              <Button aria-label={`Minus, lower string ${String(string)} by a semitone`} onClick={() => tune(string, -1)}>
                 {"\u2212"}
               </Button>
               <span className="shell-string-number" aria-hidden="true">
@@ -55,6 +60,9 @@ function Strings(): ReactNode {
             </div>
           ))}
       </div>
+      <p role="status" className="shell-problem">
+        {now === undefined ? null : stringWords(now.string, now.note)}
+      </p>
       {problem === null ? null : (
         <p role="alert" className="shell-problem">
           {problem}
@@ -65,45 +73,62 @@ function Strings(): ReactNode {
 }
 
 /** The click to tap along with, and what the taps say. */
-function Measuring(): ReactNode {
+function Measuring({ onDone, onCancel }: { readonly onDone: () => void; readonly onCancel: () => void }): ReactNode {
   const { state, commands } = useShell();
   const flash = useCalibrationFlash();
   const { taps, tapsNeeded, message } = state.calibration;
+  const tap = useRef<HTMLButtonElement>(null);
+  /** A key press is counted when it goes down; the click that follows it is the same tap. */
+  const viaKey = useRef(false);
+  // A button that disappears when pressed would drop the focus: this one is where the measuring starts.
+  useEffect(() => tap.current?.focus(), []);
   return (
     <div className="shell-measure" role="group" aria-label="Measuring the sound delay">
       <p>Tap along with the click.</p>
       <div className="shell-measure-row">
         <span className="shell-flash" data-on={flash ? "" : undefined} aria-hidden="true" />
-        {/* The pointer's own time stamp is the exact one, so a press is not waited for until its release. */}
+        {/* The pointer's own time stamp is the exact one, so a press is not waited for until its release. A click with no
+            press and no key before it comes from a screen reader, and counts. */}
         <Button
+          ref={tap}
           kind="solid"
           large
           onPointerDown={(e) => commands.tapCalibration(e.timeStamp)}
           onKeyDown={(e) => {
             if (e.key !== " " && e.key !== "Enter") return;
             e.preventDefault();
-            if (!e.repeat) commands.tapCalibration(e.timeStamp);
+            if (e.repeat) return;
+            viaKey.current = true;
+            commands.tapCalibration(e.timeStamp);
           }}
-          onClick={(e) => e.preventDefault()}
+          onKeyUp={() => void setTimeout(() => void (viaKey.current = false), 0)}
+          onClick={(e) => {
+            e.preventDefault();
+            if (e.detail === 0 && !viaKey.current) commands.tapCalibration(e.timeStamp);
+            viaKey.current = false;
+          }}
         >
           Tap
         </Button>
       </div>
-      <p>{tapsNeeded > 0 ? `${String(taps)} taps so far, ${String(tapsNeeded)} more to go.` : `${String(taps)} taps. That is enough.`}</p>
+      <p role="status">{tapWords(taps, tapsNeeded)}</p>
       {message === null ? null : (
         <p role="status" className="shell-problem">
           {message}
         </p>
       )}
       <div className="shell-buttons">
-        <Button kind="solid" onClick={() => void commands.finishCalibration()}>
+        <Button kind="solid" onClick={onDone}>
           Done
         </Button>
-        <Button onClick={commands.cancelCalibration}>Cancel</Button>
+        <Button onClick={onCancel}>Cancel</Button>
       </div>
     </div>
   );
 }
+
+/** Where the focus goes when a step of the measurement is over and its button is gone. */
+type After = "start" | "slider" | "result";
 
 /** The sound delay: a number to set, and a way to measure it. */
 function Delay(): ReactNode {
@@ -111,33 +136,55 @@ function Delay(): ReactNode {
   const { calibration, settings } = state;
   // A measurement ends with the sheet, so that the click does not go on behind it.
   useEffect(() => commands.cancelCalibration, [commands]);
+  const box = useRef<HTMLDivElement>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  const after = useRef<After | null>(null);
+  /** Runs `then` and, once the screen has changed, puts the focus where `to` says. */
+  const go =
+    (to: After, then: () => void) =>
+    (): void => {
+      after.current = to;
+      then();
+    };
+  useEffect(() => {
+    const to = after.current;
+    if (to === null) return;
+    after.current = null;
+    const root = box.current;
+    const target = to === "start" ? start.current : to === "slider" ? root?.querySelector<HTMLElement>('input[type="range"]') : root?.querySelector<HTMLElement>("[data-result] button");
+    target?.focus();
+  }, [calibration.running, calibration.suggestedMs, calibration.message]);
   return (
     <Section title="Sound">
-      <Range label="Sound delay" value={settings.latencyMs} min={-300} max={300} unit="ms" disabled={calibration.running} onChange={commands.setLatency} />
-      {calibration.running ? (
-        <Measuring />
-      ) : calibration.suggestedMs !== null ? (
-        <div className="shell-measure" role="group" aria-label="Measured sound delay">
-          <p>
-            It measured <strong>{delayWords(calibration.suggestedMs)}</strong>.
-          </p>
-          <div className="shell-buttons">
-            <Button kind="solid" onClick={commands.applyCalibration}>
-              Use {delayWords(calibration.suggestedMs)}
-            </Button>
-            <Button onClick={commands.cancelCalibration}>Keep mine</Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          {calibration.message === null ? null : (
-            <p role="alert" className="shell-problem">
-              {calibration.message}
+      <div ref={box} className="shell-delay">
+        <Range label="Sound delay" value={settings.latencyMs} min={-300} max={300} unit="ms" disabled={calibration.running} onChange={commands.setLatency} />
+        {calibration.running ? (
+          <Measuring onDone={go("result", () => void commands.finishCalibration())} onCancel={go("start", commands.cancelCalibration)} />
+        ) : calibration.suggestedMs !== null ? (
+          <div className="shell-measure" role="group" aria-label="Measured sound delay" data-result="">
+            <p>
+              It measured <strong>{delayWords(calibration.suggestedMs)}</strong>.
             </p>
-          )}
-          <Button onClick={commands.startCalibration}>Measure it by tapping</Button>
-        </>
-      )}
+            <div className="shell-buttons">
+              <Button kind="solid" onClick={go("slider", commands.applyCalibration)}>
+                Use {delayWords(calibration.suggestedMs)}
+              </Button>
+              <Button onClick={go("start", commands.cancelCalibration)}>Keep mine</Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {calibration.message === null ? null : (
+              <p role="alert" className="shell-problem">
+                {calibration.message}
+              </p>
+            )}
+            <Button ref={start} onClick={commands.startCalibration}>
+              Measure it by tapping
+            </Button>
+          </>
+        )}
+      </div>
     </Section>
   );
 }
@@ -147,42 +194,70 @@ function Data(): ReactNode {
   const { commands } = useShell();
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  const [said, setSaid] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
   const keep = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  /** After the question is answered the focus goes back to the control that asked it. */
+  const back = useRef(false);
+  const sentence = useId();
   useEffect(() => {
     if (file !== null) keep.current?.focus();
-  }, [file]);
+    else if (back.current && !busy) {
+      back.current = false;
+      box.current?.querySelector<HTMLElement>('input[type="file"]')?.focus();
+    }
+  }, [file, busy]);
   return (
     <Section title="Your data">
       <Button onClick={() => void commands.exportProfile()}>Save a copy to a file</Button>
-      <FilePicker
-        label="Load a saved copy"
-        accept=".json,application/json"
-        error={problem}
-        disabled={busy || file !== null}
-        onFile={(chosen) => {
-          setProblem(undefined);
-          setFile(chosen);
-        }}
-      />
+      <div ref={box}>
+        <FilePicker
+          label="Load a saved copy"
+          accept=".json,application/json"
+          error={problem}
+          disabled={busy || file !== null}
+          onFile={(chosen) => {
+            setProblem(undefined);
+            setSaid(null);
+            setFile(chosen);
+          }}
+        />
+      </div>
+      <p role="status" className="shell-problem">
+        {said}
+      </p>
       {file === null ? null : (
         <div role="group" aria-label="Replace your data?" className="shell-confirm">
-          <p>{replaceWords(file.name)}</p>
+          <p id={sentence}>
+            <bdi>{safeText(file.name, 80)}</bdi> {replaceWords()}
+          </p>
           <div className="shell-buttons">
             <Button
               kind="solid"
+              aria-describedby={sentence}
               onClick={() => {
                 setBusy(true);
+                back.current = true;
                 void commands.importProfile(file).then((outcome) => {
                   setBusy(false);
                   setFile(null);
-                  if (!outcome.ok) setProblem(outcome.message);
+                  if (outcome.ok) setSaid(<>Your data was replaced with <bdi>{safeText(file.name, 80)}</bdi>.</>);
+                  else setProblem(outcome.message);
                 });
               }}
             >
               Replace my data
             </Button>
-            <Button ref={keep} onClick={() => setFile(null)}>
+            <Button
+              ref={keep}
+              aria-describedby={sentence}
+              onClick={() => {
+                back.current = true;
+                setSaid("Kept your data.");
+                setFile(null);
+              }}
+            >
               Keep my data
             </Button>
           </div>
@@ -195,6 +270,7 @@ function Data(): ReactNode {
 /** Everything of 04 section 5.5 that the session can do. */
 export function Settings(): ReactNode {
   const { state, commands } = useShell();
+  const keysNote = useId();
   return (
     <div className="shell-settings">
       <Section title="Tuning and capo">
@@ -210,7 +286,14 @@ export function Settings(): ReactNode {
       <Delay />
       <Data />
       <Section title="Hands-free keys">
-        <p>Press ? on any screen to see this list.</p>
+        <Checkbox
+          label="Letter and arrow keys"
+          checked={state.settings.shortcutKeys === "all"}
+          aria-describedby={keysNote}
+          onChange={(on) => commands.setShortcutKeys(on ? "all" : "pedal")}
+        />
+        <p id={keysNote}>Turn this off and only Space and the pedal keys (Page Up and Page Down) work. The list below shows what works now.</p>
+        {state.settings.shortcutKeys === "all" ? <p>Press ? on any screen to see this list.</p> : null}
         <KeyList map={state.keyMap} level={4} />
       </Section>
     </div>

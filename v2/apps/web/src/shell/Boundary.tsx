@@ -6,6 +6,8 @@ import { placeName } from "./words";
 interface Props {
   screen: Screen;
   children: ReactNode;
+  /** Called when a new try has drawn the screen, so that the frame can put the focus on it. */
+  onRecovered?: (() => void) | undefined;
 }
 
 interface State {
@@ -27,13 +29,19 @@ export class ScreenBoundary extends Component<Props, State> {
     return { failed: true };
   }
 
+  override componentDidUpdate(before: Props, was: State): void {
+    const { failed, attempt } = this.state;
+    if (before.screen === this.props.screen && was.attempt !== attempt && !failed) this.props.onRecovered?.();
+  }
+
   override render(): ReactNode {
     const { screen, children } = this.props;
     const { failed, attempt } = this.state;
     if (!failed) return <Fragment key={attempt}>{children}</Fragment>;
     return (
       <div role="alert" className="shell-failed">
-        <p>{placeName(screen)} stopped while it was being drawn.</p>
+        {/* Another try that fails is said in other words: an alert with the same text is not read out again. */}
+        <p>{attempt === 0 ? `${placeName(screen)} stopped while it was being drawn.` : `${placeName(screen)} stopped again (try ${String(attempt + 1)}).`}</p>
         <Button kind="solid" onClick={() => this.setState({ failed: false, attempt: attempt + 1 })}>
           Try again
         </Button>

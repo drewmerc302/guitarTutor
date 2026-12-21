@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { focusOf, type KeyPress } from "../../src/session";
+import { focusOf, toastMs, type KeyPress } from "../../src/session";
 import { BLUES, importFixture, must, sessionRig, type SessionRig } from "./rig";
 
 const press = (key: string, more: Partial<KeyPress> = {}): KeyPress => ({ key, repeat: false, modified: false, focus: "none", ...more });
@@ -113,7 +113,7 @@ describe("shell: the keys answer with a message", () => {
     expect(text(r)).toBeUndefined();
   });
 
-  it("says where the back key went, and says Stage on and off", async () => {
+  it("says where the back key went, and says Stage on and off quietly", async () => {
     const r = await open(BLUES);
     const { pressKey } = r.session.shell.commands;
     pressKey(press("PageUp"));
@@ -123,9 +123,14 @@ describe("shell: the keys answer with a message", () => {
     pressKey(press("PageUp"));
     expect(text(r)).toBe("Back to the loop's start");
     pressKey(press("f"));
-    expect(text(r)).toBe("Stage on");
+    // Stage is for the ear only: everyone who can see the screen sees it, so no large message covers the tab.
+    expect(text(r)).toBe("Back to the loop's start");
+    expect(r.session.shell.getState().said?.text).toBe("Stage on");
     pressKey(press("f"));
-    expect(text(r)).toBe("Stage off");
+    expect(r.session.shell.getState().said?.text).toBe("Stage off");
+    expect(text(r)).toBe("Back to the loop's start");
+    r.world.seconds(5);
+    expect(r.session.shell.getState().said).toBeNull();
   });
 
   it("does not answer a command given from the screen", async () => {
@@ -135,6 +140,23 @@ describe("shell: the keys answer with a message", () => {
     r.session.play.commands.backToStart();
     r.session.play.commands.toggleStage();
     expect(text(r)).toBeUndefined();
+  });
+});
+
+describe("shell: how long a message stays", () => {
+  it("is at least four seconds, and longer for a long text", async () => {
+    expect(toastMs("Paused")).toBeGreaterThanOrEqual(4000);
+    expect(toastMs("x".repeat(200))).toBeGreaterThan(toastMs("Paused"));
+    expect(toastMs("x".repeat(200))).toBeGreaterThanOrEqual(8000);
+  });
+
+  it("keeps a message on the session for the same time", async () => {
+    const r = await open(BLUES);
+    r.session.shell.commands.pressKey(press(" "));
+    r.world.seconds(3.9);
+    expect(r.session.shell.getState().toast?.text).toBe("Playing");
+    r.world.seconds(0.3);
+    expect(r.session.shell.getState().toast).toBeNull();
   });
 });
 

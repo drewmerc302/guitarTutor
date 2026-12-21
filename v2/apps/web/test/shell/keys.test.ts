@@ -40,6 +40,11 @@ describe("the question mark", () => {
     expect(wantsKeyList(press("?", { focus: "control" }))).toBe(true);
     expect(wantsKeyList(press("/"))).toBe(false);
   });
+
+  it("is not asked for while the letter and arrow keys are off", () => {
+    expect(wantsKeyList({ ...press("?"), letters: false })).toBe(false);
+    expect(wantsKeyList({ ...press("?"), letters: true })).toBe(true);
+  });
 });
 
 describe("behind a sheet", () => {
