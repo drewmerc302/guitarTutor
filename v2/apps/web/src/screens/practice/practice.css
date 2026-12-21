@@ -1,0 +1,690 @@
+/* The Practice screen, in the tokens of design/overprint.css. */
+
+.op .practice {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  column-gap: calc(6 * var(--op-space));
+  row-gap: calc(4 * var(--op-space));
+  align-items: start;
+}
+
+.op .practice-top {
+  grid-column: 1 / -1;
+}
+
+.op .practice-tools {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+}
+
+/* The tempo and Start stay where they are while a long tool scrolls past them. */
+.op .practice-side {
+  grid-column: 1;
+  grid-row: 2;
+  position: sticky;
+  top: calc(2 * var(--op-space));
+  display: grid;
+  gap: calc(4 * var(--op-space));
+}
+
+.op .practice-next-note {
+  margin: calc(3 * var(--op-space)) 0 0;
+  padding: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  font-weight: 600;
+}
+
+.op .practice-next-note-label {
+  display: block;
+  font-size: var(--op-type-15);
+  font-weight: 400;
+}
+
+/* ---- The tempo and Start ---- */
+
+.op .practice-tempo-block {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+  padding-top: calc(2 * var(--op-space));
+  border-top: var(--op-rule-block) solid var(--op-ink);
+}
+
+.op .practice-tempo-line {
+  display: flex;
+  align-items: baseline;
+  gap: calc(2 * var(--op-space));
+  margin: 0;
+}
+
+/* The largest type of the screen: it is read from across the room. */
+.op .practice-tempo {
+  font: 900 9rem / 0.85 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.op .practice-bpm {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.op .practice-tempo-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .practice-tempo-block > .op-button-large {
+  width: 100%;
+}
+
+.op .practice-tempo-block .op-field-error {
+  margin: 0;
+}
+
+/* ---- Metronome ---- */
+
+.op .practice-metronome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(5 * var(--op-space));
+}
+
+.op .practice-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(2 * var(--op-space)) calc(8 * var(--op-space));
+  min-height: 2.25rem;
+  margin: 0;
+  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.op .practice-readout-silent {
+  padding: 0 calc(2 * var(--op-space));
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .practice-accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(3 * var(--op-space)) calc(5 * var(--op-space));
+}
+
+.op .practice-beat {
+  display: flex;
+  gap: var(--op-space);
+}
+
+/* One click: a column whose ink stands as high as the click is loud. In reverse while it sounds, with a heavy rule under it. */
+.op .practice-click {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: 3rem;
+  height: 7.5rem;
+  padding: 0 calc(1.5 * var(--op-space)) calc(2 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-bottom-width: var(--op-rule-plain);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  cursor: pointer;
+}
+
+.op .practice-click:hover {
+  background: var(--op-quiet);
+}
+
+.op .practice-click-level {
+  display: block;
+  background: var(--op-ink);
+}
+
+.op .practice-click[data-level="accent"] .practice-click-level {
+  height: 4.5rem;
+}
+
+.op .practice-click[data-level="normal"] .practice-click-level {
+  height: 2.75rem;
+}
+
+.op .practice-click[data-level="soft"] .practice-click-level {
+  height: 1.25rem;
+}
+
+/* A silent click is only a dashed line where its ink would start. */
+.op .practice-click[data-level="silent"] .practice-click-level {
+  height: 0;
+  background: none;
+  border-top: var(--op-rule-plain) dashed var(--op-ink);
+}
+
+.op .practice-click-count {
+  display: block;
+  margin-top: var(--op-space);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  text-align: center;
+}
+
+.op .practice-click[data-current],
+.op .practice-click[data-current]:hover {
+  padding-bottom: 0;
+  border-bottom-width: calc(var(--op-rule-block) + var(--op-rule-plain));
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .practice-click[data-current] .practice-click-level {
+  background: var(--op-paper);
+}
+
+.op .practice-click[data-current][data-level="silent"] .practice-click-level {
+  background: none;
+  border-top-color: var(--op-paper);
+}
+
+.op .practice-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: calc(4 * var(--op-space)) calc(10 * var(--op-space));
+}
+
+.op .practice-count .op-field {
+  min-width: 14rem;
+}
+
+.op .practice-drills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: calc(4 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .practice-block {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+  align-content: start;
+  padding-top: calc(2 * var(--op-space));
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .practice-trainer-now {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* ---- Exercises ---- */
+
+.op .practice-exercises,
+.op .practice-strumming,
+.op .practice-log {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(4 * var(--op-space));
+}
+
+.op .practice-exercise-head,
+.op .practice-strum-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .practice-exercise-size,
+.op .practice-strum-level {
+  margin: calc(2 * var(--op-space)) 0 0;
+  font-weight: 600;
+}
+
+.op .practice-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--op-target);
+  color: var(--op-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: var(--op-rule-fine);
+  text-underline-offset: calc(1.5 * var(--op-space));
+}
+
+.op .practice-linkbutton {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
+.op .practice-problem {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .practice-problem .op-field-error {
+  margin: 0;
+}
+
+.op .practice-problem-actions,
+.op .practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .practice-preview {
+  min-height: 2rem;
+  border-top: var(--op-rule-plain) solid var(--op-ink);
+  border-bottom: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.op .practice-preview:empty {
+  min-height: 0;
+  border: 0;
+}
+
+.op .practice-exercise-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: calc(4 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .practice-exercise-picking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: calc(4 * var(--op-space)) calc(8 * var(--op-space));
+}
+
+/* ---- Strumming ---- */
+
+.op .practice-grid {
+  overflow-x: auto;
+  border-top: var(--op-rule-plain) solid var(--op-ink);
+  border-bottom: var(--op-rule-plain) solid var(--op-ink);
+  padding: calc(2 * var(--op-space)) 0;
+}
+
+.op .practice-strum-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: calc(6 * var(--op-space));
+  align-items: start;
+}
+
+.op .practice-strum-side {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+  justify-items: start;
+}
+
+.op .practice-strum-side form {
+  width: 100%;
+}
+
+.op .practice-patterns {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.op .practice-patterns legend {
+  padding: 0;
+  margin-bottom: var(--op-space);
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .practice-patterns-list {
+  max-height: 19rem;
+  overflow-y: auto;
+  border: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.op .practice-pattern {
+  position: relative;
+  display: block;
+  border-bottom: var(--op-rule-hair) solid var(--op-ink);
+  cursor: pointer;
+}
+
+.op .practice-pattern:last-child {
+  border-bottom: 0;
+}
+
+/* The real radio covers its row: it takes the click, the arrow keys and the focus. */
+.op .practice-pattern input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.op .practice-pattern-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(3 * var(--op-space));
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  padding: calc(1.5 * var(--op-space)) calc(3 * var(--op-space));
+}
+
+.op .practice-pattern:hover .practice-pattern-row {
+  background: var(--op-quiet);
+}
+
+.op .practice-pattern input:checked + .practice-pattern-row {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .practice-pattern input:focus-visible + .practice-pattern-row {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: calc(-2 * var(--op-rule-plain));
+}
+
+.op .practice-pattern input:checked:focus-visible + .practice-pattern-row {
+  outline-color: var(--op-paper);
+}
+
+.op .practice-pattern-name {
+  flex: 1 1 10rem;
+  font-weight: 600;
+}
+
+.op .practice-pattern-level {
+  font-size: var(--op-type-15);
+}
+
+.op .practice-pattern-tick {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+/* ---- Log ---- */
+
+.op .practice-empty {
+  margin: 0;
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+}
+
+.op .practice-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space)) calc(14 * var(--op-space));
+  padding-top: calc(2 * var(--op-space));
+}
+
+.op .practice-stat p {
+  margin: 0;
+}
+
+.op .practice-stat-label {
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .practice-stat-n {
+  font: 900 var(--op-type-56) / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.op .practice-stat-unit {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.op .practice-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .practice-add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .practice-add-minutes {
+  width: 7rem;
+}
+
+.op .practice-add-focus {
+  width: 17rem;
+}
+
+.op .practice-note .op-field {
+  max-width: 36rem;
+}
+
+.op .practice-heat-scroll {
+  overflow-x: auto;
+}
+
+.op .practice-heat-table {
+  border-collapse: collapse;
+}
+
+.op .practice-heat-table th {
+  padding: 0 calc(2 * var(--op-space)) 0 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.op .practice-heat-table thead th {
+  height: 1.5rem;
+  font-size: var(--op-type-13);
+}
+
+.op .practice-heat-table td {
+  padding: 0;
+}
+
+.op .practice-day {
+  display: block;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: calc(1.5 * var(--op-space));
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* The ink stands as high in the square as the day's minutes are many: 0, a quarter, a half, three quarters, full. */
+.op .practice-day-ink {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: var(--op-rule-hair) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.op .practice-day-ink::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 0;
+  background: var(--op-ink);
+}
+
+.op .practice-day[data-level="1"] .practice-day-ink::after {
+  height: 25%;
+}
+
+.op .practice-day[data-level="2"] .practice-day-ink::after {
+  height: 50%;
+}
+
+.op .practice-day[data-level="3"] .practice-day-ink::after {
+  height: 75%;
+}
+
+.op .practice-day[data-level="4"] .practice-day-ink::after {
+  height: 100%;
+}
+
+.op .practice-day[aria-current="date"] .practice-day-ink {
+  border-width: var(--op-rule-heavy);
+}
+
+.op .practice-heat-readout {
+  min-height: 1.5rem;
+  margin: calc(2 * var(--op-space)) 0 0;
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.op .practice-log-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: calc(4 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .practice-list ul {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+  margin: calc(2 * var(--op-space)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .practice-list li {
+  display: grid;
+  gap: calc(1.5 * var(--op-space));
+  overflow-wrap: anywhere;
+}
+
+.op .practice-list p {
+  margin: calc(2 * var(--op-space)) 0 0;
+}
+
+/* A title, its tempo and its date read as one line of words. */
+.op .practice-list .practice-best li {
+  display: block;
+}
+
+.op .practice-best-bpm {
+  font-weight: 600;
+}
+
+.op .practice-bar {
+  display: block;
+  height: calc(2.5 * var(--op-space));
+  background: var(--op-ink);
+}
+
+/* ---- Narrow and low windows ---- */
+
+/* One column. The tempo and Start are a bar that stays at the top while the tools scroll past. */
+@media (max-width: 699px) {
+  .op .practice {
+    display: block;
+  }
+
+  .op .practice-top {
+    margin-bottom: calc(3 * var(--op-space));
+  }
+
+  .op .practice-side {
+    display: contents;
+  }
+
+  /* Row one: the number, minus, plus. Row two: tap, and Start across the last two. */
+  .op .practice-tempo-block {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    grid-template-columns: 1fr var(--op-target) var(--op-target);
+    align-items: center;
+    gap: calc(2 * var(--op-space));
+    padding: calc(2 * var(--op-space)) 0;
+    border-top: 0;
+    border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+    background: var(--op-paper);
+  }
+
+  .op .practice-tempo {
+    font-size: 4.5rem;
+  }
+
+  .op .practice-tempo-line {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .op .practice-tempo-buttons {
+    display: contents;
+  }
+
+  .op .practice-tempo-buttons .op-button {
+    padding: 0;
+  }
+
+  .op .practice-tempo-buttons .op-button:nth-child(1) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .op .practice-tempo-buttons .op-button:nth-child(2) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .op .practice-tempo-buttons .op-button:nth-child(3) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .op .practice-tempo-block > .op-button-large {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    padding: 0;
+  }
+
+  .op .practice-tempo-range {
+    margin: calc(3 * var(--op-space)) 0;
+  }
+
+  .op .practice-tempo-block .op-field-error {
+    grid-column: 1 / -1;
+  }
+
+  .op .practice-strum-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Short and wide, as a phone lying down: the tempo takes less of the height. */
+@media (max-height: 520px) and (min-width: 700px) {
+  .op .practice-tempo {
+    font-size: 5rem;
+  }
+
+  .op .practice-tempo-block {
+    gap: calc(2 * var(--op-space));
+  }
+
+  .op .practice-side {
+    gap: calc(2 * var(--op-space));
+  }
+
+  .op .practice-tempo-range .op-field-row {
+    flex-wrap: nowrap;
+  }
+}

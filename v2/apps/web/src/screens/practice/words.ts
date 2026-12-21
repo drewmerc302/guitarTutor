@@ -58,35 +58,46 @@ export const CLICK_WORDS: Readonly<Record<ClickLevel, string>> = {
   silent: "silent",
 };
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"] as const;
+
 /** "3:05": minutes and seconds on a clock face. Anything that is not a time is 0:00. */
 export function clockWords(seconds: number): string {
-  void seconds;
-  return "";
+  const whole = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  return `${String(Math.floor(whole / 60))}:${String(whole % 60).padStart(2, "0")}`;
 }
 
 /** "1 minute", "25 minutes". */
 export function minutesWords(minutes: number): string {
-  void minutes;
-  return "";
+  const n = Math.round(minutes);
+  return `${String(n)} minute${n === 1 ? "" : "s"}`;
 }
 
 /** "1 day", "3 days". */
 export function daysWords(days: number): string {
-  void days;
-  return "";
+  return `${String(days)} day${days === 1 ? "" : "s"}`;
+}
+
+/** The day of the week of a date, Monday 0 to Sunday 6. */
+export function weekdayRow(date: IsoDate): number {
+  return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 }
 
 /** "Monday 21 December". */
 export function dateWords(date: IsoDate): string {
-  void date;
-  return "";
+  const d = new Date(`${date}T00:00:00Z`);
+  return `${WEEKDAYS[d.getUTCDay()] ?? ""} ${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()] ?? ""}`;
 }
 
 /** A day of the heatmap in words: "Monday 21 December: 25 minutes", or "Monday 21 December: no practice". */
 export function dayWords(date: IsoDate, minutes: number): string {
-  void date;
-  void minutes;
-  return "";
+  return `${dateWords(date)}: ${minutes > 0 ? minutesWords(minutes) : "no practice"}`;
+}
+
+/** The month of a date by its short name, for the head of a column. */
+export function monthWords(date: IsoDate): string {
+  return (MONTHS[new Date(`${date}T00:00:00Z`).getUTCMonth()] ?? "").slice(0, 3);
 }
 
 /**
@@ -95,16 +106,18 @@ export function dayWords(date: IsoDate, minutes: number): string {
  * `null`.
  */
 export function heatmapWeeks(cells: readonly HeatmapCell[]): (HeatmapCell | null)[][] {
-  void cells;
-  return [];
+  const first = cells[0];
+  if (first === undefined) return [];
+  const padded: (HeatmapCell | null)[] = [...Array<null>(weekdayRow(first.date)).fill(null), ...cells];
+  while (padded.length % 7 !== 0) padded.push(null);
+  return Array.from({ length: padded.length / 7 }, (_, w) => padded.slice(w * 7, w * 7 + 7));
 }
 
 /** One click of the bar in words: "Beat 2, second click: soft". */
 export function clickName(index: number, subdivision: number, level: ClickLevel): string {
-  void index;
-  void subdivision;
-  void level;
-  return "";
+  const beat = Math.floor(index / subdivision) + 1;
+  const within = index % subdivision;
+  return `Beat ${String(beat)}${within === 0 ? "" : `, ${ORDINALS[within] ?? String(within + 1)} click`}: ${CLICK_WORDS[level]}`;
 }
 
 /** How long a started metronome may stand still before the page says the sound is locked, in milliseconds. */
@@ -116,8 +129,5 @@ export const LOCKED_AFTER_MS = 1500;
  * The session does not say so, so the page infers it.
  */
 export function soundLocked(running: boolean, click: number | null, startedMsAgo: number): boolean {
-  void running;
-  void click;
-  void startedMsAgo;
-  return false;
+  return running && click === null && startedMsAgo >= LOCKED_AFTER_MS;
 }

@@ -22,7 +22,7 @@ test("Play with a song open", async ({ page }) => {
   await expect(page).toHaveScreenshot("play.png", SNAPSHOT);
 });
 
-for (const screen of ["explore", "practice"] as const) {
+for (const screen of ["explore"] as const) {
   test(screen, async ({ page }) => {
     await openApp(page, { hash: `#/${screen}` });
     await expect(page).toHaveScreenshot(`${screen}.png`, SNAPSHOT);
