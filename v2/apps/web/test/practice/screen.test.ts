@@ -240,7 +240,7 @@ const cell = (c: Tag): string => `${words(part(c, "numeral")[0] as Tag)} ${words
 describe("strumming a progression", () => {
   it("offers one chord or a progression, with the one chord chosen at first and its box and diagram as before", async () => {
     const out = draw((await sessionRig()).session, Strumming);
-    const choice = byName(out, "fieldset").find((f) => words(f).startsWith("Strum"));
+    const choice = byName(out, "fieldset").find((f) => words(f).startsWith("What to strum"));
     expect(byName(choice as Tag, "input").map((i) => i.attrs.checked !== undefined)).toEqual([true, false]);
     expect(words(choice as Tag)).toContain("One chord");
     expect(words(choice as Tag)).toContain("A progression");
@@ -254,7 +254,7 @@ describe("strumming a progression", () => {
     for (const name of ["Key", "Mode", "Progression"]) expect(labels).toContain(name);
     expect(byName(out, "select")).toHaveLength(3);
     expect(byName(out, "input").filter((i) => i.attrs.type === "text")).toHaveLength(0);
-    const choice = byName(out, "fieldset").find((f) => words(f).startsWith("Strum"));
+    const choice = byName(out, "fieldset").find((f) => words(f).startsWith("What to strum"));
     expect(byName(choice as Tag, "input").map((i) => i.attrs.checked !== undefined)).toEqual([false, true]);
   });
 

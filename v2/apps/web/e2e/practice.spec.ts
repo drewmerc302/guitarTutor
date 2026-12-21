@@ -467,6 +467,7 @@ test.describe("strumming a progression", () => {
       s.practice.commands.setStrumProgression("twelve-bar-blues");
       s.practice.commands.toggleStrumPreview();
     });
+    await tab(page, "Strumming").click();
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await page.waitForTimeout(500);
     const pass = (await call(page, "watch", 3000)) as Pass;

@@ -1,6 +1,6 @@
 /** Pieces the app makes itself: exercises, strumming patterns and progressions, from what is saved of them. */
 
-import type { ChordSymbol, ExerciseInput, Instrument, Result, Score, StrumPattern, Track, Voicing } from "@gt/contracts";
+import type { ChordSymbol, ExerciseInput, Instrument, Key, Result, Score, StrumPattern, Track, Voicing } from "@gt/contracts";
 import { assignFingers, selectVoicings, voicings } from "@gt/fretboard";
 import { STRUM_PATTERNS, exercise, parsePattern, strumScore, type StrumPreset } from "@gt/generators";
 import { instrumentOf } from "./core";
@@ -105,6 +105,25 @@ export function voiceChords(instrument: Instrument, chords: readonly { chord: Ch
   );
   const picks = new Map(playable.map((c, i) => [c, r.ok ? (r.value.picks[i] ?? 0) : (c.fixed ?? 0)]));
   return all.map((c) => ({ chord: c.chord, options: c.options, pick: picks.get(c) ?? -1 }));
+}
+
+/** What a progression is made from: the chords for their bars, each in the voicing that `picks` chose, strummed in a pattern at a tempo. */
+export function progressionRecipe(
+  key: Key,
+  chords: readonly { chord: ChordSymbol; bars: number }[],
+  picks: readonly VoicedChord[],
+  strum: { patternId: string; bpm: number },
+  { tuning, capo }: Instrument,
+): ProgressionRecipe {
+  return {
+    kind: "progression",
+    key,
+    chords: chords.map((c, i) => ({ name: chordText(c.chord), bars: c.bars, voicing: Math.max(0, picks[i]?.pick ?? 0) })),
+    patternId: strum.patternId,
+    bpm: strum.bpm,
+    tuning,
+    capo,
+  };
 }
 
 /** Joins one-chord scores of one track end to end. */
