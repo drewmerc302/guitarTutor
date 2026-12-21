@@ -746,6 +746,67 @@ test.describe("tidy", () => {
   });
 });
 
+test.describe("choices", () => {
+  type Spot = { x: number; y: number; right: number; bottom: number };
+  const spots = async (page: Page, group: string): Promise<Spot[]> => {
+    const options = page.getByRole("group", { name: group, exact: true }).locator(".op-choice-option");
+    const n = await options.count();
+    const out: Spot[] = [];
+    for (let i = 0; i < n; i++) {
+      const b = await box(options.nth(i));
+      out.push({ x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height });
+    }
+    return out;
+  };
+  const rows = (all: Spot[]): Spot[][] => {
+    const found: Spot[][] = [];
+    for (const s of all) {
+      const row = found.find((r) => Math.abs((r[0] as Spot).y - s.y) <= 2);
+      if (row === undefined) found.push([s]);
+      else row.push(s);
+    }
+    return found;
+  };
+
+  test("every option stands apart as a button of its own, with a gap to the next, in every choice of the kit", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await tab(page, "Exercises").click();
+    for (const group of ["Direction", "Rhythm", "Picking"]) {
+      for (const row of rows(await spots(page, group))) {
+        row.slice(1).forEach((s, i) => expect(s.x - (row[i] as Spot).right, `${group}: the gap between two options`).toBeGreaterThanOrEqual(4));
+      }
+    }
+    await tab(page, "Metronome").click();
+    for (const row of rows(await spots(page, "Stop after"))) {
+      row.slice(1).forEach((s, i) => expect(s.x - (row[i] as Spot).right, "Stop after: the gap between two options").toBeGreaterThanOrEqual(4));
+    }
+  });
+
+  test("a choice that wraps fills its width in every row: the second row is as wide as the first", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await tab(page, "Exercises").click();
+    const found = rows(await spots(page, "Rhythm"));
+    expect(found.length).toBeGreaterThanOrEqual(2);
+    const first = found[0] as Spot[];
+    const left = (first[0] as Spot).x;
+    const right = (first.at(-1) as Spot).right;
+    for (const row of found) {
+      expect(Math.abs((row[0] as Spot).x - left)).toBeLessThanOrEqual(1);
+      expect(Math.abs((row.at(-1) as Spot).right - right)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("a choice of two is two buttons that stay as wide as their words", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await tab(page, "Exercises").click();
+    const picking = await spots(page, "Picking");
+    expect(picking).toHaveLength(2);
+    const [a, b] = picking as [Spot, Spot];
+    expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+    expect(b.right - a.x).toBeLessThan(400);
+  });
+});
+
 test.describe("the real metronome", () => {
   test("shows the click as a change of ink on the beat, the bar and the time, and stops", async ({ page }) => {
     await openApp(page, { hash: "#/practice" });
