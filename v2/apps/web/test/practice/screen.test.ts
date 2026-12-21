@@ -154,6 +154,16 @@ describe("exercises", () => {
     expect(byName(out, "select").map((s) => byName(s, "option").length)).toEqual([12, 6]);
   });
 
+  it("shows the picking and the hammer-ons from the start, with what is in them named, in a fold that can still be closed", async () => {
+    const out = draw((await sessionRig()).session, Exercises);
+    const fold = all(out, (t) => t.name === "details")[0] as Tag;
+    expect(fold.attrs.open).toBeDefined();
+    expect(words(byName(fold, "summary")[0] as Tag)).toContain("Picking and hammer-ons");
+    expect(byName(fold, "input").map((i) => i.attrs.type)).toEqual(["radio", "radio", "checkbox"]);
+    expect(words(fold)).toContain("Alternate");
+    expect(words(fold)).toContain("Economy");
+  });
+
   it("says why an exercise cannot be made, offers the nearest one, and does not pretend to preview it", async () => {
     const message = "This pattern does not fit this lens. Try another pattern, or a lens with more notes.";
     const session = await shown((s) => ({ exercise: { ...s.exercise, choice: { ...s.exercise.choice, pattern: "thirds" }, summary: null, preview: null, error: message } }));
