@@ -73,10 +73,11 @@ describe("explore: the five lenses", () => {
     const s = session.explore.getState();
     expect(s.position).toMatchObject({ index: 1, count: 5 });
     expect(s.markers.length).toBeGreaterThan(4);
-    const lo = s.neck.frets.loFret;
+    const form = s.position.current?.id;
     commands.stepPosition(1);
     expect(session.explore.getState().position.index).toBe(2);
-    expect(session.explore.getState().neck.frets.loFret).not.toBe(lo);
+    expect(session.explore.getState().position.current?.id).not.toBe(form);
+    expect(session.explore.getState().markers).not.toEqual(s.markers);
     expect(commands.setLens({ type: "arpeggio", root: A, quality: "13" })).toMatchObject({ ok: false });
     expect(session.explore.getState().type).toBe("arpeggio");
   });

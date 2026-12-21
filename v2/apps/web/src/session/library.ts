@@ -1,0 +1,394 @@
+/** The library: imported songs, saved exercises, progressions and lenses, and the import and progression builder that fill it. */
+
+import type { ImportFailure, ImportReport, ScoreFormat } from "@gt/contracts";
+import { importVM } from "@gt/viewmodels";
+import { OK, refuse, type Core } from "./core";
+import type { Explorer } from "./explore";
+import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
+import { exercisePiece, progressionPiece } from "./make";
+import type { Loaded, OpenResult } from "./play";
+import { createProgression } from "./progression";
+import { createMemo, createView, type View } from "./store";
+import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
+import { storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
+import type { ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome } from "./types";
+
+const FORMAT_NAMES: Record<ScoreFormat, string> = {
+  gp3: "Guitar Pro 3",
+  gp4: "Guitar Pro 4",
+  gp5: "Guitar Pro 5",
+  gpx: "Guitar Pro 6",
+  gp: "Guitar Pro",
+  musicxml: "MusicXML",
+  alphatex: "alphaTex",
+  pdf: "PDF",
+};
+const KIND_NAMES: Record<Exclude<ItemKind, "song">, string> = { exercise: "Exercise", progression: "Progression", lens: "Lens" };
+
+type Refused = Extract<Outcome, { ok: false }>;
+const GONE = refuse("not-found", "That is no longer in the Library.");
+const REPLACED = refuse("replaced", "Another file was opened instead.");
+
+export interface LibraryDeps {
+  explorer: Explorer;
+  /** Loads a piece into the player and shows it. */
+  play(loaded: Loaded): void;
+  /** Opens an item in the player by id. */
+  openInPlayer(id: string): Promise<Outcome>;
+  /** An item was renamed (`title`) or removed (`null`). */
+  onItemChanged(id: string, title: string | null): void;
+}
+
+export interface Library extends View<LibraryState, LibraryCommands> {
+  load(): Promise<void>;
+  /** Reads an item for the player. */
+  open(id: string, trackId?: string): Promise<OpenResult>;
+  add(item: MadeItem): void;
+  /** Titles of everything that can be played, by id. */
+  titles(): ReadonlyMap<string, string>;
+  /** Resolves when every write so far is done. */
+  settled(): Promise<void>;
+}
+
+/** The file being imported. */
+interface Incoming {
+  fileName: string | null;
+  status: "idle" | "reading" | "done" | "failed";
+  failure: ImportFailure | null;
+  report: ImportReport | null;
+  title: string;
+  artist: string | null;
+  bytes: Uint8Array<ArrayBuffer> | null;
+  trackId: string | null;
+  saving: boolean;
+}
+
+const IDLE: Incoming = { fileName: null, status: "idle", failure: null, report: null, title: "", artist: null, bytes: null, trackId: null, saving: false };
+
+const titleOf = (item: StoredItem): string => (item.kind === "song" ? item.entry.title : item.title);
+/** A name a file system takes. */
+const fileNameOf = (title: string): string => title.replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 80) || "guitar-tutor";
+
+export function createLibrary(core: Core, deps: LibraryDeps): Library {
+  const { storage } = core;
+  const { importHost } = core.deps;
+  const memo = createMemo();
+  let status: LibraryState["status"] = "loading";
+  let items: readonly StoredItem[] = [];
+  let search = "";
+  let kind: ItemKind | null = null;
+  let message: string | null = null;
+  let incoming = IDLE;
+  /** The newest import; one that was replaced or cancelled is dropped when it finishes. */
+  let importing = 0;
+  /** The file the import worker holds right now. */
+  let held: Uint8Array | undefined;
+  let writes: Promise<unknown> = Promise.resolve();
+
+  const progression = createProgression(core, {
+    onChange: () => view.refresh(),
+    play: deps.play,
+    async add(item) {
+      items = [...items, item];
+      view.refresh();
+      await write(storage.putItem(item));
+    },
+  });
+
+  /** Remembers a write so that a flush can wait for it. */
+  function write(p: Promise<void>): Promise<void> {
+    writes = Promise.all([writes, p.catch(() => undefined)]);
+    return p;
+  }
+
+  // -------------------------------------------------------------------------
+  // Files
+
+  async function readFile(bytes: Uint8Array<ArrayBuffer>, fileName: string): ReturnType<typeof importHost.importFile> {
+    held = undefined;
+    // The worker takes the bytes it is given for good: it gets a copy.
+    const r = await importHost.importFile(new Uint8Array(bytes), fileName);
+    if (r.ok) held = bytes;
+    return r;
+  }
+
+  /** Prepares a track, reading the file again when the worker no longer has it. */
+  async function prepare(bytes: Uint8Array<ArrayBuffer>, fileName: string, trackId: string): Promise<{ ok: true; piece: PreparedPiece } | Refused> {
+    let r = held === bytes ? await importHost.prepare(trackId) : undefined;
+    if (r === undefined || (!r.ok && r.reason === "reload-needed")) {
+      const read = await readFile(bytes, fileName);
+      if (!read.ok) return read.reason === "cancelled" ? REPLACED : refuse(read.reason, importVM({ status: "failed", failure: read.reason, report: null, selectedTrackId: null }).message ?? "");
+      r = await importHost.prepare(trackId);
+    }
+    if (r.ok) return { ok: true, piece: r.prepared };
+    if (r.reason === "cancelled") return REPLACED;
+    return refuse(r.reason, r.reason === "import-timeout" ? "This track took too long to prepare." : "This track could not be prepared for playing. Try another one.");
+  }
+
+  async function openSong(item: SongItem, wanted: string | undefined): Promise<OpenResult> {
+    const { entry, report } = item;
+    const trackId = wanted ?? entry.trackId ?? report.defaultTrackId;
+    const track = report.tracks.find((t) => t.id === trackId && !t.isPercussion);
+    if (trackId === null || track === undefined) return refuse("no-such-track", "That track is not in this file.");
+    const loadedOf = (piece: PreparedPiece): OpenResult => ({
+      ok: true,
+      loaded: { itemId: entry.id, kind: "song", title: entry.title, artist: entry.artist ?? null, piece, song: { report, trackId } },
+    });
+    const saved = trackId === entry.trackId ? storedPieceOf(await storage.loadPiece(entry.id), trackId) : undefined;
+    if (saved !== undefined) return loadedOf(saved);
+    const bytes = storedFileOf(await storage.loadFile(entry.id));
+    if (bytes === undefined) return refuse("file-missing", "The file of this song is missing. Import it again.");
+    const r = await prepare(bytes, item.fileName, trackId);
+    if (!r.ok) return r;
+    const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === entry.id);
+    if (now === undefined) return GONE;
+    const next: SongItem = { ...now, entry: { ...now.entry, trackId } };
+    items = items.map((x) => (x === now ? next : x));
+    void write(storage.putItem(next, undefined, { version: PREPARED_VERSION, trackId, piece: r.piece }));
+    return loadedOf(r.piece);
+  }
+
+  async function open(id: string, trackId?: string): Promise<OpenResult> {
+    const item = items.find((x) => itemIdOf(x) === id);
+    if (item === undefined) return GONE;
+    if (item.kind === "song") return openSong(item, trackId);
+    const { recipe, title } = item;
+    const made = recipe.kind === "exercise" ? exercisePiece(recipe) : progressionPiece(recipe, title);
+    return made.ok ? { ok: true, loaded: { itemId: id, kind: item.kind, title, artist: null, piece: made.value, song: null } } : made;
+  }
+
+  // -------------------------------------------------------------------------
+  // State
+
+  const rows = (): readonly LibraryRow[] => {
+    const { savedLenses, items: stats } = core.profile();
+    return memo("rows", [items, savedLenses, stats], () => {
+      const all: LibraryRow[] = items.map((item) => {
+        const id = itemIdOf(item);
+        const s = Object.hasOwn(stats, id) ? stats[id] : undefined;
+        const shared = { id, kind: item.kind, title: titleOf(item), bestBpm: s?.bestBpm ?? null, lastPlayed: s?.lastPlayed ?? null };
+        return item.kind === "song"
+          ? {
+              ...shared,
+              artist: item.entry.artist ?? null,
+              source: FORMAT_NAMES[item.entry.format],
+              warning: item.report.issues.some((i) => i.severity !== "info"),
+            }
+          : { ...shared, artist: null, source: KIND_NAMES[item.kind], warning: false };
+      });
+      for (const l of savedLenses) {
+        all.push({ id: l.id, kind: "lens", title: l.name, artist: null, source: KIND_NAMES.lens, bestBpm: null, lastPlayed: null, warning: false });
+      }
+      // Ids carry the time they were made.
+      return all.sort((a, b) => b.id.localeCompare(a.id, "en", { numeric: true }));
+    });
+  };
+
+  function build(): LibraryState {
+    const all = rows();
+    const words = search.trim().toLowerCase();
+    return {
+      status,
+      rows: memo("found", [all, words, kind], () =>
+        all.filter((r) => (kind === null || r.kind === kind) && `${r.title} ${r.artist ?? ""}`.toLowerCase().includes(words)),
+      ),
+      total: all.length,
+      search,
+      kind,
+      message,
+      importing: memo("importing", [incoming], () => ({
+        fileName: incoming.fileName,
+        vm: importVM({ status: incoming.status, failure: incoming.failure, report: incoming.report, selectedTrackId: incoming.trackId }),
+        canAccept: incoming.status === "done" && incoming.trackId !== null && !incoming.saving,
+        saving: incoming.saving,
+      })),
+      progression: progression.state(),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Commands
+
+  function refused(outcome: Refused): Refused {
+    message = outcome.message;
+    view.refresh();
+    return outcome;
+  }
+
+  function done(): { ok: true } {
+    message = null;
+    view.refresh();
+    return OK;
+  }
+
+  function setIncoming(patch: Partial<Incoming>): void {
+    incoming = { ...incoming, ...patch };
+    view.refresh();
+  }
+
+  function failImport(failure: ImportFailure | null): Refused {
+    setIncoming({ status: "failed", failure, report: null, bytes: null, trackId: null, saving: false });
+    return refuse(failure ?? "unreadable", importVM({ status: "failed", failure, report: null, selectedTrackId: null }).message ?? "");
+  }
+
+  const lensById = (id: string) => core.profile().savedLenses.find((l) => l.id === id);
+
+  const commands: LibraryCommands = {
+    ...progression.commands,
+    setSearch(text) {
+      search = text;
+      view.refresh();
+    },
+    setKind(next) {
+      kind = next;
+      view.refresh();
+    },
+    async openItem(id) {
+      if (lensById(id) !== undefined) {
+        const r = deps.explorer.commands.openSavedLens(id);
+        if (r.ok) core.deps.navigate("explore");
+        return r;
+      }
+      if (!items.some((x) => itemIdOf(x) === id)) return refused(GONE);
+      message = null;
+      view.refresh();
+      return deps.openInPlayer(id);
+    },
+    async deleteItem(id) {
+      if (lensById(id) !== undefined) {
+        core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.filter((l) => l.id !== id) }));
+        return done();
+      }
+      if (!items.some((x) => itemIdOf(x) === id)) return refused(GONE);
+      items = items.filter((x) => itemIdOf(x) !== id);
+      deps.onItemChanged(id, null);
+      if (Object.hasOwn(core.profile().items, id)) {
+        core.updateProfile((p) => ({ ...p, items: Object.fromEntries(Object.entries(p.items).filter(([x]) => x !== id)) }));
+      }
+      done();
+      await write(storage.deleteItem(id));
+      return OK;
+    },
+    async renameItem(id, title) {
+      const name = clipText(title, NAME_MAX_CHARS).trim();
+      if (name === "") return refused(refuse("no-name", "Give it a name."));
+      if (lensById(id) !== undefined) {
+        core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.map((l) => (l.id === id ? { ...l, name } : l)) }));
+        return done();
+      }
+      const item = items.find((x) => itemIdOf(x) === id);
+      if (item === undefined) return refused(GONE);
+      const next: StoredItem = item.kind === "song" ? { ...item, entry: { ...item.entry, title: name } } : { ...item, title: name };
+      items = items.map((x) => (x === item ? next : x));
+      deps.onItemChanged(id, name);
+      done();
+      await write(storage.putItem(next));
+      return OK;
+    },
+    async exportItem(id) {
+      const { saveFile } = core.deps;
+      const lens = lensById(id);
+      const item = items.find((x) => itemIdOf(x) === id);
+      if (item?.kind === "song") {
+        const bytes = storedFileOf(await storage.loadFile(id));
+        if (bytes === undefined) return refused(refuse("file-missing", "The file of this song is missing. Import it again."));
+        saveFile(item.fileName, "application/octet-stream", bytes);
+        return done();
+      }
+      const content =
+        lens !== undefined
+          ? { kind: "lens", title: lens.name, lens: lens.lens }
+          : item !== undefined
+            ? { title: item.title, ...item.recipe }
+            : undefined;
+      if (content === undefined) return refused(GONE);
+      saveFile(`${fileNameOf(content.title)}.json`, "application/json", JSON.stringify({ app: "guitar-tutor", version: 1, ...content }, null, 2));
+      return done();
+    },
+    async importFile(file) {
+      const mine = ++importing;
+      message = null;
+      const fileName = clipText(file.name, NAME_MAX_CHARS);
+      incoming = { ...IDLE, fileName, status: "reading" };
+      view.refresh();
+      if (file.size > MAX_FILE_BYTES) return failImport("file-too-large");
+      let bytes: Uint8Array<ArrayBuffer>;
+      try {
+        bytes = new Uint8Array(await file.arrayBuffer());
+      } catch {
+        return mine === importing ? failImport(null) : REPLACED;
+      }
+      if (mine !== importing) return REPLACED;
+      const r = await readFile(bytes, file.name);
+      if (mine !== importing) return REPLACED;
+      if (!r.ok) return failImport(r.reason === "cancelled" ? null : r.reason);
+      const playable = r.report.tracks.filter((t) => !t.isPercussion);
+      const trackId = playable.find((t) => t.id === r.report.defaultTrackId)?.id ?? playable[0]?.id ?? null;
+      if (trackId === null) return failImport("no-tracks");
+      const plainName = fileName.replace(/\.[^.]+$/, "");
+      setIncoming({ status: "done", report: r.report, bytes, trackId, title: r.title ?? plainName, artist: r.artist ?? null });
+      return OK;
+    },
+    chooseTrack(trackId) {
+      if (incoming.report?.tracks.some((t) => t.id === trackId && !t.isPercussion) === true) setIncoming({ trackId });
+    },
+    async acceptImport() {
+      const { report, bytes, trackId, fileName } = incoming;
+      if (incoming.saving || report === null || bytes === null || trackId === null || fileName === null) return refused(refuse("nothing-to-add", "Choose a file first."));
+      const mine = importing;
+      setIncoming({ saving: true });
+      const r = await prepare(bytes, fileName, trackId);
+      if (mine !== importing) return REPLACED;
+      if (!r.ok) {
+        setIncoming({ saving: false });
+        return refused(r);
+      }
+      const { title, artist } = incoming;
+      const id = core.deps.newId();
+      const item: SongItem = {
+        kind: "song",
+        entry: { id, title, ...(artist === null ? {} : { artist }), format: report.format, size: bytes.length, addedOn: core.today(), trackId },
+        report,
+        fileName,
+      };
+      await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: r.piece }));
+      items = [...items, item];
+      if (mine === importing) incoming = IDLE;
+      core.showToast(`Added ${title}`);
+      done();
+      return { ok: true, id };
+    },
+    cancelImport() {
+      importing++;
+      if (incoming.status !== "idle") {
+        importHost.cancel();
+        held = undefined;
+      }
+      incoming = IDLE;
+      view.refresh();
+    },
+  };
+
+  const view = createView(build, commands);
+  core.onChange(() => view.refresh());
+
+  return {
+    ...view,
+    async load() {
+      const stored = (await storage.loadItems()).flatMap((v) => storedItemOf(v) ?? []);
+      // Anything added while the storage was opening stays.
+      const early = new Set(items.map(itemIdOf));
+      items = [...stored.filter((x) => !early.has(itemIdOf(x))), ...items];
+      status = "ready";
+      view.refresh();
+    },
+    open,
+    add(item) {
+      items = [...items, item];
+      view.refresh();
+      void write(storage.putItem(item));
+    },
+    titles: () => memo("titles", [items], () => new Map(items.map((x) => [itemIdOf(x), titleOf(x)]))),
+    settled: async () => void (await writes),
+  };
+}

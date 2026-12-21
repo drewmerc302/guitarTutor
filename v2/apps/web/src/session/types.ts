@@ -640,7 +640,7 @@ export interface KeyPress {
   repeat: boolean;
   /** True with Ctrl, Alt or Command held: those belong to the browser. */
   modified: boolean;
-  /** Where the focus is: `text` takes every key, `control` keeps the keys it uses itself, `none` anything else. */
+  /** Where the focus is: `text` is a field, list or slider and takes every key; `control` is a button or link and keeps Space and Enter; `none` anything else. */
   focus: "text" | "control" | "none";
 }
 
@@ -694,7 +694,7 @@ export interface ShellState {
 export interface ShellCommands {
   /** Goes to a destination. */
   openScreen(screen: Screen): void;
-  /** Sets the key for every screen; in Play it re-reads the piece in that key. */
+  /** Sets the key. While Play shows a piece it changes the key that piece is read in, and leaving gives yours back. */
   setKey(tonic: NoteName, mode: KeyMode): void;
   /** Sets the tuning to a preset. */
   setTuning(id: TuningId): Outcome;
