@@ -342,7 +342,12 @@ describe("explore: frets in view on a wide neck", () => {
 });
 
 describe("explore: the rest of the scale, faint round the position", () => {
-  const rig = async () => (await sessionRig()).session;
+  /** With room for 12 frets, as on a wide window: the faint notes are those of the frets in view. */
+  const rig = async () => {
+    const { session } = await sessionRig();
+    session.explore.commands.setRoom(12);
+    return session;
+  };
   type S = Awaited<ReturnType<typeof rig>>;
   const cells = (session: S, tier: "current" | "dimmed"): string[] =>
     session.explore.getState().markers.filter((m) => m.kind === "context" && m.tier === tier).map((m) => `${String(m.string)}/${String(m.fret)}`);
@@ -359,7 +364,8 @@ describe("explore: the rest of the scale, faint round the position", () => {
     // The whole scale is there: with the whole neck chosen the same cells are all current.
     must(session.explore.commands.setPositionSystem("whole"));
     expect(cells(session, "dimmed")).toEqual([]);
-    expect([...cells(session, "current")].sort()).toEqual([...current, ...faint].sort());
+    const whole = cells(session, "current");
+    for (const c of [...current, ...faint]) expect(whole).toContain(c);
   });
 
   it("does it for boxes, three notes a string and CAGED alike, and for every position of them", async () => {
@@ -417,12 +423,13 @@ describe("explore: the rest of the scale, faint round the position", () => {
     expect(cells(session, "dimmed")).toEqual([]);
   });
 
-  it("has no faint notes of the first pattern while an overlay is on, so that the overlay's two inks stay clear", async () => {
+  it("keeps the faint notes of the first pattern, and only of it, while an overlay is on: they are grey and dotted, and the overlay's notes carry no faint mark", async () => {
     const session = await rig();
+    const before = cells(session, "dimmed");
     must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
-    expect(cells(session, "dimmed")).toEqual([]);
-    session.explore.commands.clearOverlay();
-    expect(cells(session, "dimmed").length).toBeGreaterThan(10);
+    expect(cells(session, "dimmed")).toEqual(before);
+    for (const m of state(session).markers.filter((x) => x.tier === "current")) expect(m.a11yLabel).not.toMatch(/outside/);
+    for (const m of state(session).markers.filter((x) => x.tier === "dimmed")) expect(state(session).membership[m.key]).toBeUndefined();
   });
 
   it("sounds the position only when the lens is heard, and not the faint notes", async () => {

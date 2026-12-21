@@ -272,6 +272,18 @@ export function createExplorer(core: Core): Explorer {
     return null;
   }
 
+  /**
+   * What the faint notes round the position are outside of (its name), or `null`
+   * where there are none: a scale or an arpeggio with a position. With an
+   * overlay they are those of the first pattern only; they are grey and dotted
+   * and do not muddy the overlay's inks.
+   */
+  function faintWord(): string | null {
+    if (choice.type !== "scale" && choice.type !== "arpeggio") return null;
+    const p = place()?.position;
+    return p === undefined || (choice.type === "scale" && system === "whole") ? null : p.label;
+  }
+
   function markersOnNeck(): ContextMarker[] {
     const inst = core.instrument();
     if (choice.type === "intervals") {
@@ -296,9 +308,16 @@ export function createExplorer(core: Core): Explorer {
       return r.value.flatMap((m): ContextMarker[] => {
         const extra = cells.get(cellKey(m));
         if (extra !== undefined) return [{ ...m, ...extra }];
-        // Outside the shape only the overlay's own notes stay.
-        return m.inOverlay === "b" || m.inOverlay === "both" ? [{ ...m, inOverlay: "b" }] : [];
+        // Outside the shape the overlay's own notes stay as they are, and the arpeggio's other notes are faint.
+        if (m.inOverlay === "b" || m.inOverlay === "both") return [{ ...m, inOverlay: "b" }];
+        return faintWord() === null ? [] : [{ ...m, tier: "dimmed" }];
       });
+    }
+    if (choice.type === "scale" && l !== null && l.position !== undefined && faintWord() !== null) {
+      // The rest of the scale, beyond the position, faint: the same lens with no position and no hidden degree brought back.
+      const whole = resolveLens(inst, without(l, "position", "overlay"));
+      const have = new Set(r.value.map(cellKey));
+      return [...r.value, ...(whole.ok ? whole.value.filter((m) => !have.has(cellKey(m))).map((m): ContextMarker => ({ ...m, tier: "dimmed" })) : [])];
     }
     const v = chordVoicings();
     const voicing = v?.list[at(v.list.length)];
@@ -431,7 +450,12 @@ export function createExplorer(core: Core): Explorer {
       labels: settings.labels,
       colorBy: choice.type === "triads" && compare ? ("inversion" as const) : ("role" as const),
     }));
-    const markers = memo("markers", [onNeck, neck, look], () => markerVMs(onNeck.frame, neck, look, { key, instrument: inst }));
+    const outside = faintWord();
+    const markers = memo("markers", [onNeck, neck, look, outside], () => {
+      const all = markerVMs(onNeck.frame, neck, look, { key, instrument: inst });
+      // A faint note says so, as the grid and the neck name it.
+      return outside === null ? all : all.map((m) => (m.tier === "dimmed" ? { ...m, a11yLabel: `${m.a11yLabel}, outside ${outside}` } : m));
+    });
     const p = place()?.position;
     const v = chordVoicings();
     const systems = memo("systems", [choice, inst, key], () => {
