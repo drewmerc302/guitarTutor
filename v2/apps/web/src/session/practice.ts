@@ -270,7 +270,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     );
     const titles = deps.titles();
     return {
-      message,
+      message: message ?? core.borrowedNote(),
       tempo: core.tempo(),
       metronome: memo("metronome state", [cfg, metronomeInput, metronome.running], () => ({
         running: metronome.running,
@@ -458,10 +458,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     openLink(code) {
       const lens = explorer.lens() ?? { key: core.key(), degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false };
-      const r = readLink(code, appState(lens));
+      const r = readLink(core, code, appState(lens));
       if (!r.ok) return refused(r.reason, r.message);
       const { state } = r;
-      core.updateSettings({ tuning: state.tuning, capo: state.capo });
       explorer.showLens(state.lens);
       exercise = state.exercise ?? exercise;
       preset = PRESETS.find((p) => p.text === state.strumPattern) ?? preset;

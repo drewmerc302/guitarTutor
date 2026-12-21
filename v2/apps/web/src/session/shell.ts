@@ -6,7 +6,7 @@ import { MAX_PROFILE_CHARS, exportProfile, importProfile } from "@gt/persistence
 import { contextVM } from "@gt/viewmodels";
 import { clampLatencyOffsetMs } from "../audio";
 import type { Runtime } from "../transport";
-import { OK, instrumentOf, refuse, type Core } from "./core";
+import { OK, playableInstrument, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
 import { KEY_MAP, bindingFor } from "./keymap";
 import { MODES, TONICS } from "./music";
@@ -132,7 +132,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
 
   function setInstrument(tuning: readonly number[], capo: number): Outcome {
     if (player.adopted() !== null) return refuse("locked", "This piece brings its own tuning and capo. Yours come back when you leave Play.");
-    if (instrumentOf(tuning, capo) === undefined || tuning.some((m) => m < 12 || m > 100)) {
+    if (playableInstrument(tuning, capo) === undefined) {
       return refuse("no-such-tuning", "The strings cannot be tuned like that.");
     }
     core.updateSettings({ tuning: [...tuning], capo });
@@ -196,15 +196,15 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
         view.refresh();
       }
     },
-    setTuning: (id) => setInstrument(TUNINGS[id].tuning, core.settings().capo),
+    setTuning: (id) => setInstrument(TUNINGS[id].tuning, core.instrument().capo),
     tuneString: (string, semitones) =>
       setInstrument(
-        core.settings().tuning.map((m, i) => (i + 1 === string ? m + Math.round(semitones) : m)),
-        core.settings().capo,
+        core.instrument().tuning.map((m, i) => (i + 1 === string ? m + Math.round(semitones) : m)),
+        core.instrument().capo,
       ),
     setCapo(fret) {
       if (!Number.isInteger(fret) || fret < 0 || fret > MAX_CAPO) return refuse("no-such-capo", `The capo goes from fret 0 (none) to fret ${String(MAX_CAPO)}.`);
-      return setInstrument(core.settings().tuning, fret);
+      return setInstrument(core.instrument().tuning, fret);
     },
     setLabelMode: (labels) => core.updateSettings({ labels }),
     setHandedness: (handedness) => core.updateSettings({ handedness }),

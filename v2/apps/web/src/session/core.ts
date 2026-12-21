@@ -19,6 +19,9 @@ import type { Outcome, Screen } from "./types";
 const TOAST_MS = 2500;
 /** Frets from the nut to the end of the neck, as the importer counts them. */
 const NECK_FRETS = 24;
+/** The pitches an open string can be tuned to. */
+const LOWEST_STRING = 12;
+const HIGHEST_STRING = 100;
 
 export const OK: { ok: true } = { ok: true };
 export const refuse = (reason: string, message: string): Extract<Outcome, { ok: false }> => ({ ok: false, reason, message });
@@ -27,6 +30,11 @@ export const refuse = (reason: string, message: string): Extract<Outcome, { ok: 
 export function instrumentOf(tuning: readonly number[], capo: number): Instrument | undefined {
   const r = makeInstrument(tuning, capo, NECK_FRETS - capo);
   return r.ok ? r.value : undefined;
+}
+
+/** As `instrumentOf`, for strings that somebody could put on a guitar. */
+export function playableInstrument(tuning: readonly number[], capo: number): Instrument | undefined {
+  return tuning.some((m) => m < LOWEST_STRING || m > HIGHEST_STRING) ? undefined : instrumentOf(tuning, capo);
 }
 
 export interface Core {
@@ -44,8 +52,12 @@ export interface Core {
   /** The one practice tempo. */
   tempo(): number;
   setTempo(bpm: number): void;
-  /** The instrument of the settings. */
+  /** The instrument in use: the player's own, or the borrowed one. */
   instrument(): Instrument;
+  /** Uses another instrument until the Library or Play opens or the player changes theirs. The settings stay as they are. */
+  borrowInstrument(instrument: Instrument): void;
+  /** What to say while a borrowed instrument differs from the player's own, else `null`. */
+  borrowedNote(): string | null;
   screen(): Screen;
   /** Records the screen the app frame shows. */
   setScreen(screen: Screen): void;
@@ -78,6 +90,7 @@ export function createCore(deps: SessionDeps): Core {
   let toastTimer: unknown;
   let toasts = 0;
   let instrument: { tuning: readonly number[]; capo: number; value: Instrument } | undefined;
+  let borrowed: Instrument | null = null;
 
   const storage = createFallbackStorage({
     open: deps.openStorage,
@@ -114,7 +127,10 @@ export function createCore(deps: SessionDeps): Core {
       else early.push(change);
       changed.emit();
     },
-    updateSettings: (patch) => core.updateProfile((p) => ({ ...p, settings: { ...p.settings, ...patch } })),
+    updateSettings(patch) {
+      if (patch.tuning !== undefined || patch.capo !== undefined) borrowed = null;
+      core.updateProfile((p) => ({ ...p, settings: { ...p.settings, ...patch } }));
+    },
     updateStats: (id, change) =>
       core.updateProfile((p) => ({
         ...p,
@@ -132,6 +148,7 @@ export function createCore(deps: SessionDeps): Core {
       changed.emit();
     },
     instrument() {
+      if (borrowed !== null) return borrowed;
       const { tuning, capo } = profile.settings;
       if (instrument === undefined || instrument.tuning !== tuning || instrument.capo !== capo) {
         const fallback = newProfile().settings;
@@ -140,10 +157,20 @@ export function createCore(deps: SessionDeps): Core {
       }
       return instrument.value;
     },
+    borrowInstrument(next) {
+      borrowed = next;
+      changed.emit();
+    },
+    borrowedNote() {
+      const { tuning, capo } = profile.settings;
+      if (borrowed === null || (borrowed.capo === capo && borrowed.tuning.join() === tuning.join())) return null;
+      return "This link brings its own tuning and capo. Yours come back when you open the Library or Play.";
+    },
     screen: () => screen,
     setScreen(next) {
       if (screen === next) return;
       screen = next;
+      if (next === "library" || next === "play") borrowed = null;
       changed.emit();
     },
     upright: () => upright,
