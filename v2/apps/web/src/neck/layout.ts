@@ -78,7 +78,7 @@ export function neckBox(neck: NeckVM, size: Size): Box {
 }
 
 /** Centre of an open-string marker, in pixels from the nut end of the drawing. */
-const OPEN_AT = 50;
+export const OPEN_AT = 50;
 
 /**
  * A point of the unit box in pixels. Along the neck the view-model puts open
@@ -123,9 +123,17 @@ export function stringWeight(string: number, strings: number): number {
 /**
  * A string in pixels, through the deflection point when it is bent. It runs from
  * edge to edge of the drawing: past the last fret shown the neck goes on, and
- * past the nut there is the open column.
+ * past the nut there is the open column. While the camera moves, `moving` says
+ * where the nut (if there is one near) and the bent point are drawn.
  */
-export function stringPoints(neck: NeckVM, line: Segment, deflection: Point | undefined, box: Box, size: Size): Point[] {
+export function stringPoints(
+  neck: NeckVM,
+  line: Segment,
+  deflection: Point | undefined,
+  box: Box,
+  size: Size,
+  moving?: { nut: Point | null; place(p: Point): Point },
+): Point[] {
   const horizontal = neck.orientation === "horizontal";
   // A point of the string's line at the start or the end of the drawing.
   const edge = (p: Point): Point => {
@@ -135,8 +143,9 @@ export function stringPoints(neck: NeckVM, line: Segment, deflection: Point | un
   };
   if (deflection === undefined) return [edge(line.from), edge(line.to)];
   // A bent string pivots on the nut: what is behind it does not move.
-  const nut = neck.nut === null ? [] : [toPx(neck.nut.line.from, box)].map((n) => (horizontal ? { x: n.x, y: edge(line.from).y } : { x: edge(line.from).x, y: n.y }));
-  return [edge(line.from), ...nut, toDrawing(neck, box, size, deflection), edge(line.to)];
+  const nutAt = moving !== undefined ? moving.nut : neck.nut === null ? null : toPx(neck.nut.line.from, box);
+  const nut = nutAt === null ? [] : [horizontal ? { x: nutAt.x, y: edge(line.from).y } : { x: edge(line.from).x, y: nutAt.y }];
+  return [edge(line.from), ...nut, moving?.place(deflection) ?? toDrawing(neck, box, size, deflection), edge(line.to)];
 }
 
 /** Size of a label of `chars` characters in wood type on a disc of `radius`. */

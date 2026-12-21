@@ -1,11 +1,13 @@
 import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, Point, StringVM } from "@gt/contracts";
-import { memo, useId, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useId, useMemo, useRef, type ReactNode } from "react";
 import { color, contrastRatio, font, rule, type Hex, type InkPattern } from "../design";
 import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
+import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
 import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
 import { markerLook, type MarkerLook, type NeckMode } from "./look";
+import { useReducedMotion } from "./motion";
 import { bendName, neckName } from "./names";
 
 /**
@@ -23,29 +25,23 @@ export interface NeckViewProps {
   mode: NeckMode;
   /**
    * Wall-clock milliseconds, supplied each frame while playing: drives the
-   * note-on pulse and the 120 ms link cues. Left out (paused, static) there is
-   * no pulse and link cues are always drawn.
+   * note-on pulse, the 120 ms link cues and the camera move. Left out (paused,
+   * static) there is no pulse, link cues are always drawn and a new fret window
+   * is there at once.
    */
   nowMs?: number | undefined;
+  /**
+   * Any value that changes with every seek and with every other piece: a fret
+   * window that changes together with it is there at once instead of sliding in.
+   */
+  cut?: string | number | undefined;
   /** Gauges of the bends in progress: `MarkerVM` does not carry the amount ("full"), so it comes from here. */
   bends?: readonly BendGaugeVM[] | undefined;
   /** Events with vibrato: `MarkerVM` does not say so, and with reduced motion the wobble is replaced by a badge. */
   vibrato?: readonly FretEventId[] | undefined;
   /** Overrides the `prefers-reduced-motion` setting. */
   reducedMotion?: boolean | undefined;
-  /**
-   * Any value that changes with every seek and with every other piece: a fret
-   * window that changes together with it is there at once instead of sliding in.
-   */
-  cut?: string | number | undefined;
 }
-
-const REDUCED = "(prefers-reduced-motion: reduce)";
-const subscribeReduced = (onChange: () => void): (() => void) => {
-  const query = window.matchMedia(REDUCED);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
 
 /** Moves text down so that its capitals, 0.8 em high, are centred on its position. */
 const CENTRED = "0.4em";
@@ -298,29 +294,32 @@ interface BoardProps {
   neck: NeckVM;
   box: Box;
   size: Size;
+  /** Where a point of `neck` is drawn while the camera moves; left out, where the box puts it. */
+  place?: ((p: Point) => Point) | undefined;
 }
 
 /** The open strings' part of the drawing: everything behind the nut or capo. */
-function openColumn(neck: NeckVM, box: Box, size: Size): { x: number; y: number; width: number; height: number } {
-  const nut = toPx(neck.nut?.line.from ?? { x: 0, y: 0 }, box);
+function openColumn(neck: NeckVM, box: Box, size: Size, nut: Point): { x: number; y: number; width: number; height: number } {
   const mirrored = neck.handedness === "left";
-  if (neck.orientation === "horizontal") return { x: mirrored ? nut.x : 0, y: box.y, width: mirrored ? size.width - nut.x : nut.x, height: box.h };
-  return { x: box.x, y: mirrored ? nut.y : 0, width: box.w, height: mirrored ? size.height - nut.y : nut.y };
+  // Negative when a camera move has taken the nut out of the drawing.
+  const deep = (d: number): number => Math.max(0, d);
+  if (neck.orientation === "horizontal") return { x: mirrored ? nut.x : 0, y: box.y, width: deep(mirrored ? size.width - nut.x : nut.x), height: box.h };
+  return { x: box.x, y: mirrored ? nut.y : 0, width: box.w, height: deep(mirrored ? size.height - nut.y : nut.y) };
 }
 
 /** Open column, inlays, frets and the nut or capo: static while the neck and size are. */
-const Board = memo(function Board({ neck, box, size }: BoardProps) {
+const Board = memo(function Board({ neck, box, size, place = (p) => toPx(p, box) }: BoardProps) {
   const horizontal = neck.orientation === "horizontal";
   const wire = (line: NeckVM["fretWires"][number]["line"]): { x1: number; y1: number; x2: number; y2: number } => {
-    const [a, b] = [toPx(line.from, box), toPx(line.to, box)];
+    const [a, b] = [place(line.from), place(line.to)];
     return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
   };
   return (
     <>
-      {neck.nut === null ? null : <rect data-part="open-column" {...openColumn(neck, box, size)} fill={color.quiet} />}
+      {neck.nut === null ? null : <rect data-part="open-column" {...openColumn(neck, box, size, place(neck.nut.line.from))} fill={color.quiet} />}
       {neck.inlays.flatMap((inlay) =>
         inlay.at.map((at, i) => {
-          const c = toPx(at, box);
+          const c = place(at);
           return <circle key={`${inlay.fret}:${i}`} data-part="inlay" cx={c.x} cy={c.y} r={9} fill={color.quiet} />;
         }),
       )}
@@ -346,12 +345,12 @@ function Nut({ kind, at, horizontal }: { kind: "nut" | "capo"; at: { x1: number;
 }
 
 /** Fret numbers; the frets with an inlay are set heavier, as the dots are what a player counts by. */
-const FretNumbers = memo(function FretNumbers({ neck, box }: Omit<BoardProps, "size">) {
+const FretNumbers = memo(function FretNumbers({ neck, box, place = (p) => toPx(p, box) }: Omit<BoardProps, "size">) {
   const marked = new Set(neck.inlays.map((i) => i.fret));
   return (
     <>
       {neck.fretNumbers.map((n) => {
-        const p = toPx(n.at, box);
+        const p = place(n.at);
         const heavy = marked.has(n.fret);
         const at = neck.orientation === "horizontal" ? { x: p.x, y: fmt(p.y + 26) } : { x: fmt(p.x + 24), y: p.y };
         return (
@@ -415,16 +414,20 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, bends, vibrato, reducedMotion }: NeckViewProps): ReactNode {
-  const prefersReduced = useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => false);
-  const still = reducedMotion ?? prefersReduced;
+export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, cut, bends, vibrato, reducedMotion }: NeckViewProps): ReactNode {
+  const still = useReducedMotion(reducedMotion);
   const patterns = useId();
+  const clip = useId();
   const size = useMemo(() => ({ width, height }), [width, height]);
   const box = useMemo(() => neckBox(neck, size), [neck, size]);
-  const radii = useMemo(() => markerRadii(neck, box), [neck, box]);
+  const restRadii = useMemo(() => markerRadii(neck, box), [neck, box]);
   const spacing = stringSpacing(neck, box);
   const ordered = useMemo(() => inZOrder(markers), [markers]);
-  const px = (p: Point): Point => toDrawing(neck, box, size, p);
+  const camera = useRef<CameraState>({});
+  const move = cameraMove(camera.current, { neck, size, markers, title, nowMs, cut }, still);
+  const radii = move?.radii ?? restRadii;
+  /** Where a point of `neck` is drawn; while the camera moves, everything on the board goes through the same mapping. */
+  const px = (p: Point): Point => move?.place(neck, p) ?? toDrawing(neck, box, size, p);
 
   const active = ordered.filter((m) => m.kind === "active");
   // First wall-clock time each sounding note was seen: the pulse and the link cue both run from it.
@@ -433,8 +436,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
 
   /** Where a marker is drawn: with reduced motion it does not travel. */
   const place = (m: MarkerVM): Point => px(still ? m.rest : m.at);
-  const glyph = (m: MarkerVM): ReactNode => {
-    const at = place(m);
+  const glyph = (m: MarkerVM, at: Point = place(m)): ReactNode => {
     const sounding = m.kind === "active";
     const technique = !still || !sounding ? null : m.eventId !== undefined && vibrato?.includes(m.eventId) === true ? "vibrato" : m.link === undefined ? null : LINK_TECHNIQUE[m.link.via];
     return (
@@ -463,6 +465,14 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
     );
   };
 
+  const lens = ordered.filter((m) => LENS.has(m.kind));
+  // During a camera move the frets are cut off where the board ends; open strings, which stand outside it, are not.
+  const cropped = move === null ? undefined : `url(#${clip})`;
+  const board = move?.board ?? neck;
+  const onBoard = move === null ? undefined : (p: Point): Point => move.place(board, p);
+  const nutAt = board.nut === null || onBoard === undefined ? null : onBoard(board.nut.line.from);
+  const moving = move === null ? undefined : { nut: nutAt !== null && nutAt.x > 0 && nutAt.y > 0 && nutAt.x < width && nutAt.y < height ? nutAt : null, place: px };
+
   const origins = ordered.filter((m) => m.kind === "bend-origin");
   const ghosts = ordered.filter((m) => m.kind === "bend-ghost");
 
@@ -479,17 +489,32 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
       style={{ display: "block", background: color.paper }}
     >
       <Patterns prefix={patterns} />
-      <Board neck={neck} box={box} size={size} />
+      {move === null ? null : (
+        <clipPath id={clip}>
+          <rect {...move.shown} />
+        </clipPath>
+      )}
+      <g clipPath={cropped}>
+        <Board neck={board} box={box} size={size} place={onBoard} />
+      </g>
       {strings.map((s) => (
         <StringLine
           key={s.string}
           string={s.string}
           weight={stringWeight(s.string, neck.strings)}
-          points={pointsAttr(stringPoints(neck, s.line, still ? undefined : s.deflection, box, size))}
+          points={pointsAttr(stringPoints(neck, s.line, still ? undefined : s.deflection, box, size, moving))}
         />
       ))}
-      <FretNumbers neck={neck} box={box} />
-      {ordered.filter((m) => LENS.has(m.kind)).map(glyph)}
+      <g clipPath={cropped}>
+        <FretNumbers neck={board} box={box} place={onBoard} />
+        {move === null ? null : (
+          <g data-part="leaving" aria-hidden="true">
+            {move.leaving.markers.map((m) => glyph(m, move.place(move.leaving.neck, m.rest)))}
+          </g>
+        )}
+        {lens.filter((m) => move === null || m.fret > 0).map((m) => glyph(m))}
+      </g>
+      {move === null ? null : lens.filter((m) => m.fret === 0).map((m) => glyph(m))}
       {active.map((m) => {
         const at = place(m);
         // Clears the paper round a sounding note, so strings and frets stop short of its ring.
@@ -507,14 +532,14 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
           </WoodType>
         );
       })}
-      {ordered.filter((m) => BEND.has(m.kind)).map(glyph)}
+      {ordered.filter((m) => BEND.has(m.kind)).map((m) => glyph(m))}
       {active.map((m) => (m.progress === undefined ? null : <Duration key={m.key} at={place(m)} r={durationRadius(radii.active)} left={still ? undefined : 1 - m.progress} />))}
       {origins.map((o) => {
         const bent = active.find((m) => m.eventId === o.eventId);
         if (bent === undefined) return null;
         return <BendStem key={o.key} from={{ ...px(o.at), r: smallRadius(radii.context) }} to={{ ...place(bent), r: radii.active }} />;
       })}
-      {active.map(glyph)}
+      {active.map((m) => glyph(m))}
       {still
         ? null
         : active.map((m) =>
