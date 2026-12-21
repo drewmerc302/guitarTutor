@@ -52,7 +52,15 @@ describe("what the key under the neck lists", () => {
   it("names the roles that are on the neck, in the order root, chord tone, scale tone", async () => {
     const { session } = await sessionRig();
     const labels = (): string[] => keyItems(session.explore.getState()).map((i) => i.label);
+    // The rest of the scale, faint round the position, comes last (an earlier version of this test had no such note).
+    expect(labels()).toEqual(["Root", "Scale tone", "Rest of the scale"]);
+    expect(keyItems(session.explore.getState()).map((i) => i.faint === true)).toEqual([false, false, true]);
+    must(session.explore.commands.setPositionSystem("whole"));
     expect(labels()).toEqual(["Root", "Scale tone"]);
+    must(session.explore.commands.setPositionSystem("box"));
+    must(session.explore.commands.setLens({ type: "arpeggio", root: A, quality: "m7" }));
+    expect(labels().at(-1)).toBe("Rest of the arpeggio");
+    must(session.explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
     must(session.explore.commands.setLens({ type: "chord", root: A, quality: "m7" }));
     // Notes of the other voicings are dimmed and are not in the key.
     expect(labels()).toEqual(["Root", "Chord tone"]);
@@ -78,11 +86,20 @@ describe("what the key under the neck lists", () => {
     expect(items.map((i) => i.membership)).toEqual(["a", "b", "both"]);
   });
 
+  it("lists the rest of the scale last, in an overlay too, where the faint notes are the first pattern's", async () => {
+    const { session } = await sessionRig();
+    session.explore.commands.setRoom(12);
+    must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
+    const items = keyItems(session.explore.getState());
+    expect(items.at(-1)).toMatchObject({ label: "Rest of the scale", faint: true });
+    expect(items.slice(0, -1).every((i) => i.membership !== undefined)).toBe(true);
+  });
+
   it("leaves out a lens that has no note on the neck", async () => {
     const { session } = await sessionRig();
     must(session.explore.commands.setOverlay({ type: "scale", scale: "minor-pentatonic" }));
     const s = session.explore.getState();
-    // The same scale laid over itself: every note is in both.
-    expect(keyItems(s).map((i) => i.membership)).toEqual(["both"]);
+    // The same scale laid over itself: every note is in both (and the faint rest of it has no ink of its own).
+    expect(keyItems(s).filter((i) => i.faint !== true).map((i) => i.membership)).toEqual(["both"]);
   });
 });

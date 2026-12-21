@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Button } from "../../design";
+import { Button, color } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
-import type { ExploreCommands, ExploreState } from "../../session";
+import { useShell, type ExploreCommands, type ExploreState } from "../../session";
 import { endWords, heard, rangeWords } from "./say";
 import { drawingSize, fretRoom } from "./size";
 import { useSay } from "./Status";
@@ -16,6 +16,15 @@ const LAST_FRET = 24;
 /** How far the buttons move the frets in view. */
 const STEP = 3;
 
+/** A faint note as the key shows it: small, a dotted ring in the faded ink, no ground, as on the neck. */
+function FaintSwatch(): ReactNode {
+  return (
+    <svg data-part="swatch" width={32} height={32} viewBox="-16 -16 32 32" aria-hidden="true" focusable="false">
+      <circle r={9} fill="none" stroke={color.faded} strokeWidth={2} strokeDasharray="0.1 4.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /**
  * The neck, as tall as its share of the window and as long as the frets need
  * (it scrolls across when the whole neck is in view), with the key to its markers
@@ -25,7 +34,9 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
   const host = useRef<HTMLDivElement>(null);
   const width = useWidth(host, FIRST_WIDTH);
   const height = useWindowHeight();
-  const size = useMemo(() => drawingSize(state.neck, width, height), [state.neck, width, height]);
+  // On a desk the whole neck fits the width, with no scrolling sideways (04 section 3, "Shape"); a smaller window lets it run on.
+  const desk = useShell((s) => s.layout === "desk");
+  const size = useMemo(() => drawingSize(state.neck, width, height, desk), [state.neck, width, height, desk]);
   // The session frames more frets on a wide neck; it knows no pixels, so it is told how many there is room for. An upright neck keeps its own length.
   const room = state.neck.orientation === "horizontal" ? fretRoom(width) : 0;
   useEffect(() => {
@@ -68,7 +79,7 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
           <ul className="explore-key" aria-label="What the markers mean">
             {key.map((item) => (
               <li key={item.id}>
-                <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />
+                {item.faint === true ? <FaintSwatch /> : <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />}
                 <span>{item.label}</span>
               </li>
             ))}
