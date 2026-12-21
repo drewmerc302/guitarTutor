@@ -26,9 +26,12 @@ export function keyGroups(map: readonly KeyBinding[]): KeyGroup[] {
   return [...groups.values()];
 }
 
-/** True when a press asks for the key list: "?", with nothing held that belongs to the browser, and not while typing. */
-export const wantsKeyList = ({ key, modified, focus, repeat }: Pick<KeyPress, "key" | "modified" | "focus" | "repeat">): boolean =>
-  key === "?" && !modified && !repeat && focus !== "text";
+/**
+ * True when a press asks for the key list: "?", with nothing held that belongs to the browser, and not while
+ * typing. With the letter and arrow keys off (`letters: false`) the question mark is not one of the keys.
+ */
+export const wantsKeyList = ({ key, modified, focus, repeat, letters = true }: Pick<KeyPress, "key" | "modified" | "focus" | "repeat"> & { letters?: boolean }): boolean =>
+  key === "?" && !modified && !repeat && focus !== "text" && letters;
 
 /** True while a sheet is open: the hands-free keys must not reach the page behind it. */
 export const behindSheet = (doc: Pick<Document, "querySelector">): boolean => doc.querySelector("dialog[open]") !== null;

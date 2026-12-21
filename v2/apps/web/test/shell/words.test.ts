@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LABEL_WORDS, PLACES, capoWords, delayWords, pageTitle, replaceWords, tuningWords } from "../../src/shell/words";
+import { LABEL_WORDS, PLACES, capoWords, delayWords, pageTitle, replaceWords, tapWords, tuningWords } from "../../src/shell/words";
 
 describe("words of the shell", () => {
   it("names the four destinations in the order of the navigation", () => {
@@ -33,10 +33,16 @@ describe("words of the shell", () => {
     expect(delayWords(-120)).toBe("\u2212120 ms");
   });
 
-  it("says what a profile file replaces, naming the file", () => {
-    const text = replaceWords("my-profile.json");
-    expect(text).toContain("my-profile.json");
-    expect(text).toMatch(/replace/i);
+  it("says what a profile file replaces, to follow the file's name", () => {
+    const text = replaceWords();
+    expect(text).toMatch(/^will replace/);
     expect(text).toMatch(/practice log/);
+    expect(text).toMatch(/cannot be undone/);
+  });
+
+  it("counts the taps of a measurement in a few plain words", () => {
+    expect(tapWords(3, 5)).toBe("3 taps, 5 to go");
+    expect(tapWords(1, 7)).toBe("1 tap, 7 to go");
+    expect(tapWords(8, 0)).toBe("8 taps. That is enough.");
   });
 });

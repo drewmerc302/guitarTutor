@@ -167,7 +167,7 @@ function Data(): ReactNode {
       />
       {file === null ? null : (
         <div role="group" aria-label="Replace your data?" className="shell-confirm">
-          <p>{replaceWords(file.name)}</p>
+          <p>{file.name} {replaceWords()}</p>
           <div className="shell-buttons">
             <Button
               kind="solid"
