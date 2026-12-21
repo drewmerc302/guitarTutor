@@ -1032,7 +1032,20 @@ test.describe("text that is long, text that is big, and a window that is small",
       // Put it where the bar or the edge of the window is over it, as it is when a list has been scrolled by hand.
       await button.evaluate((el, edge) => el.scrollIntoView({ block: edge as ScrollLogicalPosition }), name.endsWith("02") ? "start" : "end");
       await button.focus();
-      return page.evaluate(() => {
+      return page.evaluate(async () => {
+        // Rows that are skipped off screen have a guessed height until they are drawn: when the page jumps into them it is not at rest
+        // until they have been drawn and the layout has moved. Measure what the player is left with, once nothing moves any more.
+        const place = (): string => {
+          const at = document.activeElement?.getBoundingClientRect();
+          return `${String(Math.round(window.scrollY))} ${String(Math.round(at?.top ?? 0))}`;
+        };
+        let last = place();
+        for (let still = 0, frames = 0; still < 15 && frames < 180; frames++) {
+          await new Promise((done) => requestAnimationFrame(done));
+          const now = place();
+          still = now === last ? still + 1 : 0;
+          last = now;
+        }
         const el = document.activeElement;
         const barTop = document.querySelector(".shell-bottom")?.getBoundingClientRect().top ?? window.innerHeight;
         if (el === null) return ["no focus"];
