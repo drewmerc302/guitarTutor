@@ -426,7 +426,7 @@ export function createExplorer(core: Core): Explorer {
     const current = p === undefined ? null : memo("position", [p, neck], () => positionVM(p, neck));
     const pickLens = lens();
     return {
-      message,
+      message: message ?? core.borrowedNote(),
       type: choice.type,
       choice,
       picker: memo("picker", [pickLens, inst, key], () =>
@@ -671,9 +671,8 @@ export function createExplorer(core: Core): Explorer {
     },
     openLink(code) {
       const l = lens() ?? { key: core.key(), degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false };
-      const r = readLink(code, appState(l));
+      const r = readLink(core, code, appState(l));
       if (!r.ok) return refused(r.reason, r.message);
-      core.updateSettings({ tuning: r.state.tuning, capo: r.state.capo });
       showLens(r.state.lens);
       message = r.note;
       view.refresh();
