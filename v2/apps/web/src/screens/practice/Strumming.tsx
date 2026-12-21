@@ -1,0 +1,111 @@
+import type { StrumGridVM } from "@gt/contracts";
+import { memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { Button, Checkbox, Heading, TextField } from "../../design";
+import { ChordDiagram, StrumGrid } from "../../parts";
+import { useCommands, usePractice, usePracticeBeat, type PracticeState } from "../../session";
+import { useWidth } from "./useWidth";
+
+type Patterns = PracticeState["strumming"]["patterns"];
+
+/**
+ * Strumming patterns: the list, the pattern as arrows and counts with the slot
+ * that sounds marked, the chord, and a preview to hear it.
+ */
+export function Strumming(): ReactNode {
+  const { patternId, patterns, grid, chordName, chord, sounding } = usePractice((s) => s.strumming);
+  const { practice } = useCommands();
+  const [host, width] = useWidth<HTMLDivElement>();
+  const current = patterns.find((p) => p.id === patternId);
+  const readable = grid.slots.length > 0;
+  return (
+    <div className="practice-strumming">
+      <div className="practice-strum-head">
+        <div>
+          <Heading level={2} size={36}>
+            {current?.name ?? "Pattern"}
+          </Heading>
+          {current === undefined ? null : <p className="practice-strum-level">{`Level ${String(current.level)} of ${String(Math.max(...patterns.map((p) => p.level)))}`}</p>}
+        </div>
+        <div className="practice-actions">
+          <Button kind="solid" large disabled={!readable} onClick={() => practice.toggleStrumPreview()}>
+            {sounding ? "Stop" : "Hear it"}
+          </Button>
+          <Button disabled={!readable} onClick={() => practice.openInPlayer("strumming")}>
+            Open in player
+          </Button>
+        </div>
+      </div>
+      {readable ? null : (
+        <p className="op-field-error" data-part="pattern-error">
+          This pattern could not be read. Choose another from the list.
+        </p>
+      )}
+      <div ref={host} className="practice-grid">
+        {readable ? <LiveGrid grid={grid} width={width} /> : null}
+      </div>
+      <div className="practice-strum-body">
+        <PatternList patterns={patterns} patternId={patternId} />
+        <div className="practice-strum-side">
+          <ChordField name={chordName} />
+          {chord === null ? <p>{`${chordName} cannot be played in this tuning.`}</p> : <ChordDiagram vm={chord} size="large" mode="play" />}
+          {current === undefined ? null : <Checkbox label="I can play this" checked={current.done} onChange={() => practice.toggleDone(current.id)} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The grid, with the slot that sounds. It is the one part of this tool that moves with the clicks. */
+function LiveGrid({ grid, width }: { readonly grid: StrumGridVM; readonly width: number }): ReactNode {
+  const slot = usePracticeBeat((b) => b.strumSlot);
+  const vm = useMemo(() => ({ ...grid, current: slot }), [grid, slot]);
+  return <StrumGrid vm={vm} width={width} />;
+}
+
+/** The chord to strum, typed. It counts from Enter or on leaving the box; what is wrong with it is said under the tabs. */
+function ChordField({ name }: { readonly name: string }): ReactNode {
+  const { practice } = useCommands();
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  const commit = (): void => {
+    const typed = draft.trim();
+    if (typed !== "" && typed !== name) practice.setStrumChord(typed);
+  };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        commit();
+      }}
+    >
+      <TextField label="Chord" hint="Write it like Am7" value={draft} onChange={setDraft} onBlur={commit} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+    </form>
+  );
+}
+
+/** Every pattern, easiest first: one radio each, so the arrow keys move through them. Memoised: the sounding slot does not touch it. */
+const PatternList = memo(function PatternList({ patterns, patternId }: { readonly patterns: Patterns; readonly patternId: string }): ReactNode {
+  const { practice } = useCommands();
+  const group = useId();
+  return (
+    <fieldset className="practice-patterns" data-part="patterns">
+      <legend>Pattern</legend>
+      <div className="practice-patterns-list">
+        {patterns.map((p) => (
+          <label key={p.id} className="practice-pattern">
+            <input type="radio" name={group} checked={p.id === patternId} onChange={() => practice.setPattern(p.id)} />
+            <span className="practice-pattern-row">
+              <span className="practice-pattern-name">{p.name}</span>
+              <span className="practice-pattern-level">{`Level ${String(p.level)}${p.done ? ", can play this" : ""}`}</span>
+              {p.done ? (
+                <span className="practice-pattern-tick" aria-hidden="true">
+                  {"\u2713"}
+                </span>
+              ) : null}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+});
