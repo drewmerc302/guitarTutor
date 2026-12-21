@@ -6,6 +6,7 @@ import { getAudio } from "./host/audioEngine";
 import { createImportHost, type WorkerLike } from "./host/importHost";
 import { openIndexedDb } from "./storage/indexedDb";
 import { focusOf } from "./focus";
+import { createIds } from "./ids";
 import type { Session } from "./types";
 
 /** What the app frame knows and the session does not: the addresses. */
@@ -61,8 +62,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
       // The download has read the address by then.
       globalThis.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     },
-    // The time comes first: the library sorts by it.
-    newId: () => `${String(Date.now())}-${String(crypto.getRandomValues(new Uint32Array(1))[0])}`,
+    newId: createIds(Date.now, () => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0),
   };
 }
 
