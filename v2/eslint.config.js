@@ -90,6 +90,7 @@ const apps = dirs("apps");
 const webBanned = ["theory", "fretboard", "score", "testkit"];
 const webEngine = ["audioplan", "timeline", "lens", "importers", "generators"];
 const webUiAllowed = ["contracts", "viewmodels", "persistence"];
+const webThemedAllowed = ["contracts", "viewmodels"];
 const webRestricted = (banned, message) => ({
   "no-restricted-imports": [
     "error",
@@ -131,6 +132,14 @@ const webConfigs = jsxA11y
         rules: webRestricted(
           [...new Set([...webBanned, ...webEngine, ...packages.filter((d) => !webUiAllowed.includes(d))])],
           webUiOnly,
+        ),
+      },
+      {
+        // The themed UI draws view models and nothing else: no persistence either.
+        files: ["apps/web/src/design/**/*.{ts,tsx}", "apps/web/src/neck/**/*.{ts,tsx}"],
+        rules: webRestricted(
+          [...new Set([...webBanned, ...webEngine, ...packages.filter((d) => !webThemedAllowed.includes(d))])],
+          "apps/web/src/design and src/neck may import only @gt/contracts and @gt/viewmodels (plus src/ files).",
         ),
       },
       { files: ["apps/web/src/**/*.tsx"], ...jsxA11y.flatConfigs.recommended },
