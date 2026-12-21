@@ -80,6 +80,30 @@ describe("library: items", () => {
     for (const c of [commands.openItem, commands.deleteItem, commands.exportItem]) expect(await c("gone")).toMatchObject({ ok: false });
   });
 
+  it.each([
+    ["..\\..\\etc/pass:wd*?\"<>|\u202Egp5.atex", "etcpasswdgp5.atex"],
+    ["Don't Stop (Live) & more.atex", "Don't Stop (Live) & more.atex"],
+    ["Cafe\u0301.atex", "Caf\u00E9.atex"],
+    ["???.atex", "guitar-tutor.atex"],
+    ["\u{1F3B8}".repeat(50) + ".atex", "\u{1F3B8}".repeat(50) + ".atex"],
+  ])("exports %j under a name a computer takes", async (given, expected) => {
+    const { session, saved } = await sessionRig();
+    const { commands } = session.library;
+    must(await commands.importFile(fixtureFile(BLUES, given)));
+    const added = await commands.acceptImport();
+    must(added);
+    must(await commands.exportItem(added.id ?? ""));
+    expect(saved[0]?.name).toBe(expected);
+  });
+
+  it("keeps a very long or hidden-looking lens name safe when it is exported", async () => {
+    const { session, saved } = await sessionRig();
+    must(session.explore.commands.saveLens(" ..." + "x".repeat(200)));
+    must(await session.library.commands.exportItem(session.library.getState().rows[0]?.id ?? ""));
+    expect(saved[0]?.name).toMatch(/^x+\.json$/);
+    expect(saved[0]?.name.length).toBeLessThanOrEqual(120);
+  });
+
   it("opens a saved lens in Explore, renames and deletes it", async () => {
     const { session } = await sessionRig();
     const { commands } = session.library;
