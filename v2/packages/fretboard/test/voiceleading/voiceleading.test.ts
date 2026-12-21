@@ -166,10 +166,10 @@ describe("selectVoicings", () => {
       else if (x !== null) same++;
     }
     // Playing the same shape again costs nothing, and earns nothing either.
-    return changed === 0 ? 0 : 1.0 * dist + 0.5 * changed - 0.5 * same;
+    return changed === 0 ? 0 : 1.0 * dist + 0.5 * changed - 0.25 * same;
   }
   function baseRef(layer: Voicing[]): number[] {
-    return layer.map((_, i) => (layer.length === 1 ? 0 : (6 * i) / (layer.length - 1)));
+    return layer.map((_, i) => (layer.length === 1 ? 0 : (3.5 * i) / (layer.length - 1)));
   }
   /** Reference minimum over every path, and the reference cost of a given path. */
   function refCosts(cands: Voicing[][], loop: boolean): { min: number; of: (picks: number[]) => number } {
@@ -230,7 +230,7 @@ describe("selectVoicings", () => {
       const pinned = selectVoicings(one, [layer], { locks: [{ chord: 0, candidate }] });
       return pinned.ok ? pinned.value.cost : NaN;
     });
-    expect(costs).toEqual([0, 3, 6]);
+    expect(costs).toEqual([0, 1.75, 3.5]);
   });
 
   test.each([
@@ -332,22 +332,23 @@ describe("selectVoicings", () => {
   }, 60_000);
 
   test("NK-VL-5 a looped progression of equal-cost cycles closes with a move that is not the largest", () => {
-    // One note on string 1. Chord 1 at fret 1 or 9, chord 2 at fret 4, chord 3
-    // at fret 6. Fret 1 gives hand moves 3, 2 and a closing 5 (the largest);
-    // fret 9 gives 5, 2 and a closing 3. Both cycles cost the same. Fret 1 is
-    // listed first, so a plain lowest-index tie-break would pick it.
+    // One note on string 1, chord 2 at fret 4, chord 3 at fret 6. Chord 1 at
+    // fret 1, first in its list, gives hand moves 3, 2 and a closing 5 (the
+    // largest). At fret 8 it gives 4, 2 and a closing 2, and its place in the
+    // list costs the 2 it saves: the cycles tie. The others are far off. A
+    // plain lowest-index tie-break would pick fret 1.
     const one = (f: number): Voicing => synthetic([f, null, null, null], 0);
     const chords = ["C", "G", "Am"].map(chord);
-    const cands = [[one(1), one(9)], [one(4)], [one(6)]];
+    const cands = [[1, 20, 20, 20, 8, 20, 20, 20].map(one), [one(4)], [one(6)]];
     const all = bruteForce(chords, cands, true);
-    expect(all).toHaveLength(2);
-    expect(all[0]?.cost).toBeCloseTo(all[1]?.cost ?? NaN, 9);
+    expect(all[0]?.cost).toBeCloseTo(all[4]?.cost ?? NaN, 9);
+    expect(Math.min(...all.map((p) => p.cost))).toBeCloseTo(all[0]?.cost ?? NaN, 9);
     expect(strictlyLargestClose(all[0]?.moves ?? [])).toBe(true);
 
     const r = selectVoicings(chords, cands, { loop: true });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value.picks).toEqual([1, 0, 0]);
+    expect(r.value.picks).toEqual([4, 0, 0]);
     expect(strictlyLargestClose(r.value.moves)).toBe(false);
   });
 });
