@@ -1,0 +1,34 @@
+import type { KeyBinding, KeyPress } from "../session";
+import { PLACES, placeName } from "./words";
+
+/** One block of the key list: the screens its keys work on, and the keys. */
+export interface KeyGroup {
+  title: string;
+  rows: { keys: string; what: string }[];
+}
+
+function screensWords(screens: readonly KeyBinding["screens"][number][]): string {
+  if (screens.length === PLACES.length) return "On every screen";
+  const names = PLACES.filter((p) => screens.includes(p.screen)).map((p) => placeName(p.screen));
+  const last = names.pop();
+  return `On ${names.length === 0 ? "" : `${names.join(", ")} and `}${last ?? ""}`;
+}
+
+/** The key map as the settings and the "?" sheet show it, one block per set of screens. */
+export function keyGroups(map: readonly KeyBinding[]): KeyGroup[] {
+  const groups = new Map<string, KeyGroup>();
+  for (const binding of map) {
+    const title = screensWords(binding.screens);
+    const group = groups.get(title) ?? { title, rows: [] };
+    group.rows.push({ keys: binding.keyLabel, what: binding.label });
+    groups.set(title, group);
+  }
+  return [...groups.values()];
+}
+
+/** True when a press asks for the key list: "?", with nothing held that belongs to the browser, and not while typing. */
+export const wantsKeyList = ({ key, modified, focus, repeat }: Pick<KeyPress, "key" | "modified" | "focus" | "repeat">): boolean =>
+  key === "?" && !modified && !repeat && focus !== "text";
+
+/** True while a sheet is open: the hands-free keys must not reach the page behind it. */
+export const behindSheet = (doc: Pick<Document, "querySelector">): boolean => doc.querySelector("dialog[open]") !== null;
