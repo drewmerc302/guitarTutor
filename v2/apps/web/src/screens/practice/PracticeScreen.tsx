@@ -1,23 +1,55 @@
-import type { ReactNode } from "react";
-import { Button, Heading, Stepper } from "../../design";
+import { useState, type ReactNode } from "react";
+import { Heading, Tabs } from "../../design";
 import { usePractice } from "../../session";
+import { Exercises } from "./Exercises";
+import { Log } from "./Log";
+import { Metronome } from "./Metronome";
+import { Strumming } from "./Strumming";
+import { TempoPanel } from "./TempoPanel";
+import "./practice.css";
 
-/** Placeholder: the metronome's tempo, start and stop. */
+type Tool = "metronome" | "exercises" | "strumming" | "log";
+
+const TOOLS: readonly { id: Tool; label: string }[] = [
+  { id: "metronome", label: "Metronome" },
+  { id: "exercises", label: "Exercises" },
+  { id: "strumming", label: "Strumming" },
+  { id: "log", label: "Log" },
+];
+
+/**
+ * Practice: four tools, one at a time, and the tempo and Start beside them
+ * whichever is open. Nothing here reads what moves with the clicks except the
+ * few small parts that draw it.
+ */
 export function PracticeScreen(): ReactNode {
-  const { state, commands } = usePractice();
-  const { running } = state.metronome;
+  const message = usePractice((s) => s.message);
+  const note = usePractice((s) => s.log.nextNote);
+  const [tool, setTool] = useState<Tool>("metronome");
   return (
-    <>
-      <Heading level={1} ruled>
-        Practice
-      </Heading>
-      {state.message === null ? null : <p>{state.message}</p>}
-      <Stepper label="Tempo" value={state.tempo} min={20} max={400} format={(bpm) => `${String(bpm)} bpm`} onChange={commands.setTempo} />
-      <p>
-        <Button kind="solid" large onClick={running ? commands.stop : commands.start}>
-          {running ? "Stop" : "Start"}
-        </Button>
-      </p>
-    </>
+    <div className="practice" data-screen="practice">
+      <div className="practice-top">
+        <Heading level={1} ruled>
+          Practice
+        </Heading>
+        {note === null ? null : (
+          <p className="practice-next-note" data-part="next-note">
+            <span className="practice-next-note-label">Your note from last time</span>
+            {note}
+          </p>
+        )}
+      </div>
+      <TempoPanel />
+      <div className="practice-tools">
+        {message === null ? null : (
+          <p className="op-field-error" role="alert">
+            {message}
+          </p>
+        )}
+        <Tabs<Tool> label="Practice tools" tabs={TOOLS} value={tool} onChange={setTool}>
+          {tool === "metronome" ? <Metronome /> : tool === "exercises" ? <Exercises /> : tool === "strumming" ? <Strumming /> : <Log />}
+        </Tabs>
+      </div>
+    </div>
   );
 }
