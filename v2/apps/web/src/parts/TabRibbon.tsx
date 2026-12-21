@@ -1,7 +1,7 @@
 import type { TabRibbonVM, Tick } from "@gt/contracts";
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useReducedMotion } from "../neck";
-import { barAt, LEAD, LINE_GAP, lineY, nearestStop, pagePlace, pageWidth, ribbonHeight, stepStop, stopName, stretchAt, stopsOf, type RibbonForm, type RibbonSpan } from "./ribbonLayout";
+import { barAt, barsInSight, LEAD, LINE_GAP, lineY, nearestStop, pagePlace, pageWidth, ribbonHeight, stepStop, stopName, stretchAt, stopsOf, type RibbonForm, type RibbonSpan } from "./ribbonLayout";
 import { RibbonPage } from "./RibbonPage";
 import { round } from "./type";
 
@@ -61,12 +61,13 @@ export interface LoopTicks {
 /** What the pointer is doing: drawing a loop from a stop on, or moving one end of the one there is; and the loop so far. */
 type Drag = { pointer: number; downX: number; draft?: LoopTicks } & ({ first: number } | { end: LoopEnd; grab: number });
 
-export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", ticksInView, reducedMotion, loop, onSeek, onLoop }: TabRibbonProps): ReactNode {
+export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", ticksInView, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
   const paged = useReducedMotion(reducedMotion);
   const { bars, glyphs, lines, playheadX } = ribbon;
   const wide = pageWidth(span, width, form, ticksInView);
   const place = pagePlace(ribbon, width, wide, form, paged);
   const height = ribbonHeight(lines);
+  const seen = form === "still" ? null : barsInSight(bars, place.page, wide, width);
   const { startTick, endTick } = span;
   const stops = useMemo(() => stopsOf(bars, { startTick, endTick }), [bars, startTick, endTick]);
 
@@ -120,7 +121,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
   const nudge = (end: LoopEnd, e: KeyboardEvent): void => {
     const step = { ArrowLeft: [-1, "note"], ArrowRight: [1, "note"], ArrowDown: [-1, "bar"], ArrowUp: [1, "bar"] } as const;
     const [direction, by] = step[e.key as keyof typeof step] ?? [];
-    if (direction === undefined || by === undefined || loop === null || loop === undefined) return;
+    if (direction === undefined || by === undefined || loop === null || loop === undefined || held(e)) return;
     // The ribbon's own keys: they must not also change the tempo or step through the piece.
     e.preventDefault();
     e.stopPropagation();
@@ -130,15 +131,23 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
   };
 
   const now = barAt(bars, playheadX);
-  /** Arrow keys on the playhead: by a bar, to its first beat. */
+  const [firstBar, lastBar] = [bars[0]?.index ?? 0, bars[bars.length - 1]?.index ?? 0];
+  /** Bars the Position slider goes through, the last one's `index`. Only those of the page when the length of the piece is not known. */
+  const pieceEnd = barCount === undefined ? lastBar : Math.max(barCount - 1, lastBar);
+  /** Keys on the playhead: by a bar or four, or to either end of the piece; always to a first beat. */
   const seekBar = (e: KeyboardEvent): void => {
-    const direction = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : 0;
-    if (direction === 0 || now === undefined) return;
+    if (now === undefined || held(e)) return;
+    const { index } = now;
+    const step = { ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1, PageDown: index - 4, PageUp: index + 4, Home: 0, End: pieceEnd }[e.key];
+    if (step === undefined) return;
     e.preventDefault();
     e.stopPropagation();
-    // Before the first bar of the page there is only its own start.
-    const to = bars[bars.indexOf(now) + direction] ?? (direction < 0 ? now : undefined);
-    const stop = to === undefined ? undefined : nearestStop(stops, to.x0);
+    if (step > pieceEnd && index === pieceEnd) return;
+    const [from, to] = onSeekBar === undefined ? [firstBar, lastBar] : [0, pieceEnd];
+    const target = Math.min(to, Math.max(from, step));
+    const bar = bars.find((b) => b.index === target);
+    if (bar === undefined) return onSeekBar?.(target);
+    const stop = nearestStop(stops, bar.x0);
     if (stop !== undefined) onSeek?.(stop.tick);
   };
 
@@ -162,8 +171,8 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
         tabIndex={0}
         aria-label={end === "start" ? "Loop start" : "Loop end"}
         aria-valuemin={0}
-        aria-valuemax={stops.length - 1}
-        aria-valuenow={stops.indexOf(stop)}
+        aria-valuemax={Math.max(endTick, tick)}
+        aria-valuenow={tick}
         aria-valuetext={away ?? stopName(stop, end)}
         style={{ transform: `translateX(${round(left)}px)` }}
         onKeyDown={(e) => nudge(end, e)}
@@ -189,7 +198,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
         {drawn === null || drawn.x2 <= drawn.x1 ? null : (
           <LoopRegion x1={drawn.x1} x2={drawn.x2} starts={ends === null || ends.fromTick >= startTick} stops={ends === null || ends.toTick <= endTick} wide={wide} lines={lines} />
         )}
-        <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} />
+        <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} firstSeen={seen?.first} lastSeen={seen?.last} />
       </div>
       {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)` }} />}
       {still || onSeek === undefined || now === undefined ? null : (
@@ -198,15 +207,15 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
           role="slider"
           tabIndex={0}
           aria-label="Position"
-          aria-valuemin={(bars[0]?.index ?? 0) + 1}
-          aria-valuemax={(bars[bars.length - 1]?.index ?? 0) + 1}
+          aria-valuemin={barCount === undefined ? firstBar + 1 : 1}
+          aria-valuemax={pieceEnd + 1}
           aria-valuenow={now.index + 1}
-          aria-valuetext={`bar ${now.index + 1}`}
+          aria-valuetext={`bar ${now.index + 1}${barCount === undefined ? "" : ` of ${pieceEnd + 1}`}`}
           style={{ transform: `translateX(${round(place.playhead - TARGET / 2)}px)` }}
           onKeyDown={seekBar}
         />
       )}
-      {loops && ends !== null && drawn !== null ? (
+      {loops && ends !== null ? (
         <>
           {handle("start", ends.fromTick)}
           {handle("end", ends.toTick)}
@@ -215,6 +224,9 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
     </div>
   );
 }
+
+/** A key pressed with a modifier belongs to the browser or to a screen reader. */
+const held = (e: KeyboardEvent): boolean => e.altKey || e.ctrlKey || e.metaKey || e.shiftKey;
 
 /** `loop` with one end moved to `tick`, or null when that would leave nothing in it. */
 function withEnd(loop: LoopTicks | null, end: LoopEnd, tick: Tick): LoopTicks | null {

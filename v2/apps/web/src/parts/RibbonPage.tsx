@@ -1,9 +1,9 @@
 import type { RibbonBar, RibbonGlyph } from "@gt/contracts";
-import { memo, type ReactNode } from "react";
+import { Fragment, memo, useMemo, type ReactNode } from "react";
 import { color, rule } from "../design";
 import { BAR_ROW, BEND_TOP, LEAD, lineY, MARK_ROW, ribbonHeight, spanRowY } from "./ribbonLayout";
 import { round, Wood } from "./type";
-import { fretWords, glyphWords } from "./words";
+import { noteWords } from "./words";
 
 /** Size of a fret number, and the width of one of its characters. */
 const NUMBER_PX = 22;
@@ -148,8 +148,10 @@ function Glyph({ glyph, wide, lines, bend, held }: GlyphProps): ReactNode {
   }
 }
 
-/** These say how a number is printed, and its own name says it already. */
-const SAID_BY_FRET: ReadonlySet<RibbonGlyph["kind"]> = new Set(["harmonic", "dead", "ghost"]);
+const barLineX = (x: number, wide: number): number => round(x * wide - LEAD);
+
+/** These change how the number itself is printed. */
+const ON_NUMBER: ReadonlySet<RibbonGlyph["kind"]> = new Set(["dead", "ghost"]);
 
 export interface RibbonPageProps {
   lines: number;
@@ -158,31 +160,71 @@ export interface RibbonPageProps {
   /** Pixels across the window. */
   wide: number;
   title: string;
+  /** The first and last bar in sight, by `RibbonBar.index`; the others are hidden from a screen reader. Left out, all are in sight. */
+  firstSeen?: number | undefined;
+  lastSeen?: number | undefined;
 }
 
 /**
  * The printed page: lines, bars, numbers and techniques. It is drawn once per
- * window and then only moved, so nothing here may depend on the playhead.
+ * window and then only moved, so nothing here may depend on the playhead but
+ * which bars are in sight. To a screen reader it is bars of notes, each named
+ * with its techniques; the drawings of those are hidden from it.
  */
-export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, title }: RibbonPageProps) {
+export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, title, firstSeen = -Infinity, lastSeen = Infinity }: RibbonPageProps) {
   const height = ribbonHeight(lines);
   const [top, bottom] = [lineY(1), lineY(lines)];
-  const bends = bendPlaces(glyphs, wide);
-  const marked = new Map<string, Set<RibbonGlyph["kind"]>>();
-  for (const g of glyphs) {
-    if (g.string === undefined || !SAID_BY_FRET.has(g.kind)) continue;
-    const key = at(g.string, g.x);
-    marked.set(key, (marked.get(key) ?? new Set()).add(g.kind));
-  }
-  /** The arrow a release continues: that of the last bend on its string. */
-  const heldAt = (release: RibbonGlyph): number | undefined => {
-    let found: number | undefined;
-    for (const g of glyphs) if (g.kind === "bend" && g.string === release.string && g.x <= release.x) found = bends.get(g)?.x;
-    return found;
-  };
   const first = bars[0]?.x0 ?? 0;
   const last = bars[bars.length - 1]?.x1 ?? 1;
-  const barLine = (x: number): number => round(x * wide - LEAD);
+  const barLine = (x: number): number => barLineX(x, wide);
+
+  const printed = useMemo(() => {
+    const names = noteWords(bars, glyphs);
+    const marked = new Map<string, Set<RibbonGlyph["kind"]>>();
+    for (const g of glyphs) {
+      if (g.string === undefined || !ON_NUMBER.has(g.kind)) continue;
+      const key = at(g.string, g.x);
+      marked.set(key, (marked.get(key) ?? new Set()).add(g.kind));
+    }
+    return bars.map((bar) => (
+      <Fragment key={bar.index}>
+        <Wood part="bar-number" x={barLineX(bar.x0, wide) + 7} y={BAR_ROW} px={24} weight={900} anchor="start">
+          {bar.label}
+        </Wood>
+        {bar.columns.flatMap((column) =>
+          column.frets.map((fret) => {
+            const how = marked.get(at(fret.string, column.x));
+            const [x, y] = [round(column.x * wide), lineY(fret.string)];
+            // A ghost note's brackets and a dead note's cross are drawn by their glyphs.
+            const text = how?.has("dead") === true ? "" : how?.has("ghost") === true ? fret.text.replace(/[()]/g, "") : fret.text;
+            const half = halfWidth(text);
+            return (
+              <g key={fret.eventId} data-part="fret" data-string={fret.string} role="img" aria-label={names.get(fret)}>
+                <rect x={round(x - half)} y={y - 9} width={round(2 * half)} height={18} fill={color.paper} />
+                <Wood x={x} y={y} px={NUMBER_PX}>
+                  {text}
+                </Wood>
+              </g>
+            );
+          }),
+        )}
+      </Fragment>
+    ));
+  }, [bars, glyphs, wide]);
+  const drawn = useMemo(() => {
+    const bends = bendPlaces(glyphs, wide);
+    /** The arrow a release continues: that of the last bend on its string. */
+    const heldAt = (release: RibbonGlyph): number | undefined => {
+      let found: number | undefined;
+      for (const g of glyphs) if (g.kind === "bend" && g.string === release.string && g.x <= release.x) found = bends.get(g)?.x;
+      return found;
+    };
+    return glyphs.map((g, i) => (
+      <g key={i} data-glyph={g.kind}>
+        <Glyph glyph={g} wide={wide} lines={lines} bend={bends.get(g)} held={g.kind === "release" ? heldAt(g) : undefined} />
+      </g>
+    ));
+  }, [glyphs, wide, lines]);
 
   return (
     <svg
@@ -201,35 +243,12 @@ export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, 
         <line key={bar.index} data-part="bar-line" x1={barLine(bar.x0)} y1={top} x2={barLine(bar.x0)} y2={bottom} stroke={color.ink} strokeWidth={rule.fine} />
       ))}
       <line data-part="bar-line" x1={barLine(last)} y1={top} x2={barLine(last)} y2={bottom} stroke={color.ink} strokeWidth={rule.fine} />
-      {bars.map((bar) => (
-        <g key={bar.index} role="group" aria-label={`Bar ${bar.label}`} data-bar={bar.index}>
-          <Wood part="bar-number" x={barLine(bar.x0) + 7} y={BAR_ROW} px={24} weight={900} anchor="start">
-            {bar.label}
-          </Wood>
-          {bar.columns.flatMap((column) =>
-            column.frets.map((fret) => {
-              const how = marked.get(at(fret.string, column.x));
-              const [x, y] = [round(column.x * wide), lineY(fret.string)];
-              // A ghost note's brackets and a dead note's cross are drawn by their glyphs.
-              const text = how?.has("dead") === true ? "" : how?.has("ghost") === true ? fret.text.replace(/[()]/g, "") : fret.text;
-              const half = halfWidth(text);
-              return (
-                <g key={fret.eventId} data-part="fret" data-string={fret.string} role="img" aria-label={fretWords(fret, how?.has("ghost") === true)}>
-                  <rect x={round(x - half)} y={y - 9} width={round(2 * half)} height={18} fill={color.paper} />
-                  <Wood x={x} y={y} px={NUMBER_PX}>
-                    {text}
-                  </Wood>
-                </g>
-              );
-            }),
-          )}
+      {bars.map((bar, i) => (
+        <g key={bar.index} role="group" aria-label={`Bar ${bar.label}`} aria-hidden={bar.index < firstSeen || bar.index > lastSeen ? true : undefined} data-bar={bar.index}>
+          {printed[i]}
         </g>
       ))}
-      {glyphs.map((g, i) => (
-        <g key={i} data-glyph={g.kind} {...(SAID_BY_FRET.has(g.kind) ? { "aria-hidden": true } : { role: "img", "aria-label": glyphWords(g) })}>
-          <Glyph glyph={g} wide={wide} lines={lines} bend={bends.get(g)} held={g.kind === "release" ? heldAt(g) : undefined} />
-        </g>
-      ))}
+      <g aria-hidden="true">{drawn}</g>
     </svg>
   );
 });

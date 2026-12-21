@@ -15,7 +15,7 @@ function Card({ kind, chord, when }: { kind: "now" | "next"; chord: ChordCardVM;
         <p className="op-card-when">{when}</p>
         <p className="op-card-name">{chord.name}</p>
       </div>
-      {chord.diagram === undefined ? null : <ChordDiagram vm={chord.diagram} size={kind === "now" ? "large" : "small"} mode="play" bare />}
+      {chord.diagram === undefined ? null : <ChordDiagram vm={chord.diagram} size={kind === "now" ? "large" : "small"} mode="play" bare nameBeside />}
     </div>
   );
 }
