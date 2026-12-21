@@ -52,6 +52,8 @@ export interface NeckViewProps {
   grid?: NeckGridOptions | undefined;
   /** Explore, with a second lens laid over the first: the ink of each marker says which lens it is in. */
   overlay?: NeckOverlay | undefined;
+  /** Explore: the cells of the current position, in the unit box of the neck. Each polygon is drawn behind the markers. */
+  outline?: readonly (readonly Point[])[] | undefined;
 }
 
 /** Moves text down so that its capitals, 0.8 em high, are centred on its position. */

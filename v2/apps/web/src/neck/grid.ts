@@ -21,6 +21,18 @@ export interface NeckGridOptions {
   onPlay(string: number, fret: number): void;
   /** Places the player has put down (a chord being built): each is framed on the neck. */
   picked?: readonly GridCell[] | undefined;
+  /** Moving along the neck: dragging it or pushing a key past the last fret in view. Left out, the neck stays where it is. */
+  pan?: NeckPan | undefined;
+}
+
+/** What moving along the neck needs to know and to do. */
+export interface NeckPan {
+  /** The first fret in view. */
+  loFret: number;
+  /** The last fret of the instrument: the window does not slide past it. */
+  maxFret: number;
+  /** Asks for the window to start at this fret. */
+  onPan(loFret: number): void;
 }
 
 /** A cell with the rectangle it answers a touch in, and its centre, in pixels of the drawing. */
@@ -168,4 +180,19 @@ export function startCell(rows: readonly GridRow[], markers: readonly MarkerVM[]
 export function cellName(cell: GridCell, marker: MarkerVM | undefined, lens?: string): string {
   if (marker !== undefined) return lens === undefined ? marker.a11yLabel : `${marker.a11yLabel}, ${lens}`;
   return `String ${cell.string}, ${cell.fret === 0 ? "open" : `fret ${cell.fret}`}`;
+}
+
+/** Which way along the neck a key goes: 1 toward the bridge, -1 toward the nut, 0 for a key that does not. */
+export function fretStep(_neck: NeckVM, _key: string): -1 | 0 | 1 {
+  return 0;
+}
+
+/** A key pressed on the last fret in view, or the first, slides the window one fret and lands on what came into view; `null` when it does not. */
+export function edgePush(_neck: NeckVM, _frets: readonly number[], _at: GridCell, _key: string, _maxFret = 24): { loFret: number; cell: GridCell } | null {
+  return null;
+}
+
+/** The first fret in view after a drag of `drag` pixels along the neck, on frets `fretPx` wide: the neck follows the finger. */
+export function panTarget(_neck: NeckVM, loFret: number, _drag: number, _fretPx: number): number {
+  return loFret;
 }
