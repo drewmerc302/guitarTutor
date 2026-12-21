@@ -39,10 +39,11 @@ describe("tokens", () => {
 
   it("are declared with the same values in the stylesheet", () => {
     for (const [name, hex] of Object.entries(color)) expect(cssVar(name), name).toBe(hex);
-    for (const px of typeScale) expect(cssVar(`type-${px}`), `type ${px}`).toBe(`${px}px`);
+    // Type and targets grow with the reader's text size; at the default root of 16 px they are the same pixels.
+    for (const px of typeScale) expect(cssVar(`type-${px}`), `type ${px}`).toBe(`${px / 16}rem`);
     for (const [name, px] of Object.entries(rule)) expect(cssVar(`rule-${name}`), name).toBe(`${px}px`);
     expect(cssVar("space")).toBe(`${spaceUnit}px`);
-    expect(cssVar("target")).toBe(`${minTarget}px`);
+    expect(cssVar("target")).toBe(`${minTarget / 16}rem`);
     expect(cssVar("font-display")).toBe(font.display);
     expect(cssVar("font-text")).toBe(font.text);
   });
@@ -59,6 +60,10 @@ describe("the stylesheet", () => {
     for (const selector of rules ?? []) {
       for (const part of selector.split(/,(?![^(]*\))/)) expect(part.trim(), selector).toMatch(/^\.op\b/);
     }
+  });
+
+  it("is light only, and says so to the browser's own controls and scrollbars", () => {
+    expect(/\.op\s*\{([^}]*)\}/.exec(withoutComments)?.[1]).toMatch(/color-scheme:\s*light;/);
   });
 
   it("loads fonts from the installed packages only", () => {
