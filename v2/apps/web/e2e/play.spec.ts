@@ -833,7 +833,7 @@ test.describe("round four", () => {
     await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ play: { status: "loading" } }))`);
     await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ play: { status: "failed", message: "That file could not be read." } }))`);
     await expect(page.getByRole("alert")).toHaveText("That file could not be read.");
-    await expect(page.getByRole("button", { name: "Add a file" })).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Open / }).first()).toBeFocused();
   });
 
   test("Opening is written a moment after its region is there, and once", async ({ page }) => {
@@ -1036,7 +1036,7 @@ test.describe("with nothing open the Library is listed on the screen", () => {
         const small = await page.locator(".play button").evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && (b.height < 43.5 || b.width < 43.5)).length);
         expect(small, `${label}: buttons under 44 px`).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${label}: no sideways scroll`).toBe(true);
-        await expect(page).toHaveScreenshot(`library-${label}-${name}.png`, { ...SNAPSHOT, fullPage: true });
+        await expect(play(page)).toHaveScreenshot(`library-${label}-${name}.png`, SNAPSHOT);
       }
     });
   }
@@ -1045,6 +1045,6 @@ test.describe("with nothing open the Library is listed on the screen", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mount(page, []);
     await expect(page.getByText("Your Library is empty")).toBeVisible();
-    await expect(page).toHaveScreenshot("library-empty-390x844.png", { ...SNAPSHOT, fullPage: true });
+    await expect(play(page)).toHaveScreenshot("library-empty-390x844.png", SNAPSHOT);
   });
 });
