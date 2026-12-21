@@ -1,0 +1,46 @@
+/** Sounds single notes, runs and strums outside the player, through the same audio engine. */
+
+import type { GuitarAudioEvent, Instrument } from "@gt/contracts";
+import { noteAt } from "@gt/fretboard";
+import { START_LEAD_SECONDS } from "../transport";
+import type { SessionDeps } from "./deps";
+
+export interface Cell {
+  string: number;
+  fret: number;
+}
+
+/** Seconds a note rings. */
+const RING_SECONDS = 1.6;
+/** Seconds between the strings of a strum. */
+const STRUM_GAP_SECONDS = 0.02;
+
+/** Plays groups of notes `every` seconds apart; the notes of one group are strummed from the lowest string. */
+export function sound(deps: SessionDeps, instrument: Instrument, groups: readonly (readonly Cell[])[], every = 0, cut = false): void {
+  const events: GuitarAudioEvent[] = [];
+  groups.forEach((group, g) => {
+    [...group]
+      .sort((a, b) => b.string - a.string)
+      .forEach((cell, i) => {
+        const midi = noteAt(instrument, cell.string, cell.fret);
+        if (!midi.ok) return;
+        const time = g * every + i * STRUM_GAP_SECONDS;
+        events.push({
+          voice: "guitar",
+          time,
+          duration: RING_SECONDS,
+          velocity: 0.8,
+          midi: midi.value,
+          string: cell.string,
+          eventId: `${g}/${cell.string}`,
+          harmonic: false,
+        });
+      });
+  });
+  if (events.length === 0) return;
+  const audio = deps.audio();
+  void audio.resume()?.catch(() => undefined);
+  const now = audio.runtime.clock.now();
+  if (cut) audio.runtime.sink.stopAll(now);
+  audio.runtime.sink.schedule(events, now + START_LEAD_SECONDS);
+}

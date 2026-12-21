@@ -15,7 +15,7 @@ describe("shell: context and settings", () => {
     const { session } = await sessionRig();
     const { commands } = session.shell;
     const ctx = () => session.shell.getState().context;
-    expect(ctx().vm).toMatchObject({ tuningLabel: "Standard", capo: 0, instrumentSource: "user" });
+    expect(ctx().vm).toMatchObject({ tuningLabel: "Standard (EADGBE)", capo: 0, instrumentSource: "user" });
     must(commands.setTuning("drop-d"));
     expect(ctx().tuningId).toBe("drop-d");
     must(commands.tuneString(6, 2));
