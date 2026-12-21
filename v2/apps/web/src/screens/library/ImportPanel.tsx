@@ -1,10 +1,11 @@
 import type { ImportReport } from "@gt/contracts";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Disclosure } from "../../design";
 import { useLibrary } from "../../session";
 import { ChooseFiles } from "./ChooseFiles";
 import { barsWords, failureWords, formatWords, issueGroups, severityWords, timingNote, trackWords, trustLines } from "./report";
-import { safeText, sizeWords } from "./text";
+import { safeText } from "../../design/text";
+import { sizeWords } from "./text";
 
 export interface ImportPanelProps {
   /** "File 2 of 5" while several files are taken one after another; `null` for one. */
@@ -17,6 +18,10 @@ export interface ImportPanelProps {
   onCancelRest(): void;
   /** Files chosen in place of the one that failed. */
   onFiles(files: readonly File[]): void;
+  /** The file was added to the Library; `id` is the new item. */
+  onAdded?(fileName: string, id: string | undefined): void;
+  /** The file was given up: cancelled before it was added, or closed after it failed. */
+  onClosed?(fileName: string, failed: boolean): void;
 }
 
 /** How long a read takes before it says that it is still going, ms. */
@@ -79,13 +84,24 @@ function Report({ report, trackId }: { report: ImportReport; trackId: string | n
 }
 
 /** The file being added: what it is, which track to play, how far to trust it, and Add or Cancel. */
-export function ImportPanel({ place, size, waiting, onCancelRest, onFiles }: ImportPanelProps): ReactNode {
+export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdded, onClosed }: ImportPanelProps): ReactNode {
   const { state, commands } = useLibrary();
   const group = useId();
   const { importing } = state;
   const { vm } = importing;
   const reading = vm.status === "reading";
   const [slow, setSlow] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const reasonId = useId();
+
+  // The report, or what went wrong, is the news: the heading that says which file it is about takes the focus.
+  const arrived = useRef<string | null>(null);
+  const answer = vm.status === "done" || vm.status === "failed" ? `${importing.fileName ?? ""}|${vm.status}` : null;
+  useEffect(() => {
+    if (answer === arrived.current) return;
+    arrived.current = answer;
+    if (answer !== null) title.current?.focus();
+  }, [answer]);
 
   useEffect(() => {
     setSlow(false);
@@ -97,11 +113,16 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles }: Imp
   if (importing.fileName === null) return null;
   const name = safeText(importing.fileName, NAME_CHARS);
   const report = vm.report;
+  const fileName = importing.fileName;
+  const close = (failed: boolean): void => {
+    commands.cancelImport();
+    onClosed?.(fileName, failed);
+  };
   const rest = waiting > 0 ? <Button onClick={onCancelRest}>{`Cancel the other ${String(waiting)}`}</Button> : null;
   const heading = (
     <>
       {place === null ? null : <p className="lib-place">{place}</p>}
-      <h2 className="lib-import-name">
+      <h2 ref={title} tabIndex={-1} className="lib-import-name">
         <bdi>{name}</bdi>
       </h2>
     </>
@@ -115,7 +136,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles }: Imp
           <div className="lib-import-title">{heading}</div>
           <div className="lib-buttons">
             <ChooseFiles label="Choose another file" kind="solid" onFiles={onFiles} />
-            <Button onClick={commands.cancelImport}>Close</Button>
+            <Button onClick={() => close(true)}>Close</Button>
             {rest}
           </div>
         </div>
@@ -134,17 +155,13 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles }: Imp
         <div className="lib-import-head">
           <div className="lib-import-title">{heading}</div>
           <div className="lib-buttons">
-            <Button onClick={commands.cancelImport}>Cancel</Button>
+            <Button onClick={() => close(false)}>Cancel</Button>
             {rest}
           </div>
         </div>
         <p className="lib-line">{`Reading the file${size === null ? "" : `, ${sizeWords(size)}`}`}</p>
         <progress className="lib-progress" aria-label="Reading the file" />
-        {slow ? (
-          <p className="lib-line" role="status">
-            Still reading. Large files take a while.
-          </p>
-        ) : null}
+        {slow ? <p className="lib-line">Still reading. Large files take a while.</p> : null}
       </section>
     );
   }
@@ -155,6 +172,8 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles }: Imp
     return found === undefined ? [] : [{ id: t.id, selected: t.selected, ...trackWords(found) }];
   });
   const only = rows.length === 1 ? rows[0] : undefined;
+  // Not `disabled`: the button keeps the focus, and says why it does nothing.
+  const reason = importing.saving ? "Adding the file. One moment." : importing.canAccept ? null : (vm.message ?? "Choose a track to play first.");
 
   return (
     <section className="lib-import" aria-label="Adding a file">
@@ -164,13 +183,29 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles }: Imp
           <p className="lib-format">{formatWords(report.format)}</p>
         </div>
         <div className="lib-buttons">
-          <Button kind="solid" large disabled={!importing.canAccept} onClick={() => void commands.acceptImport()}>
+          <Button
+            kind="solid"
+            large
+            aria-disabled={reason === null ? undefined : true}
+            aria-describedby={reason === null ? undefined : reasonId}
+            onClick={() => {
+              if (reason !== null) return;
+              void commands.acceptImport().then((r) => {
+                if (r.ok) onAdded?.(fileName, r.id);
+              });
+            }}
+          >
             {importing.saving ? "Adding" : "Add to the Library"}
           </Button>
-          <Button onClick={commands.cancelImport}>Cancel</Button>
+          <Button onClick={() => close(false)}>Cancel</Button>
           {rest}
         </div>
       </div>
+      {reason === null ? null : (
+        <p id={reasonId} className="lib-line lib-reason">
+          {reason}
+        </p>
+      )}
       <div className="lib-import-body">
         <div className="lib-tracks">
           {only === undefined ? (

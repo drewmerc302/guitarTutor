@@ -1,26 +1,28 @@
 import { memo, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, TextField } from "../../design";
+import { safeText } from "../../design/text";
 import type { LibraryRow as Row, Outcome } from "../../session";
-import { dayWords, safeText } from "./text";
+import type { RowLabel } from "./labels";
+import { dayWords } from "./text";
 
 /** What a row can ask for. The same object for as long as the list lives. */
 export interface RowActions {
   open(id: string): void;
   rename(id: string, title: string): Promise<Outcome>;
-  exportItem(id: string): void;
-  remove(row: Row): void;
-  /** A name is being edited: a refusal is told in its box and not again above the list. */
-  editing(on: boolean): void;
+  exportItem(id: string, name: string): void;
+  remove(id: string, name: string): void;
+  /** The refusal shown in an open name box, `null` when there is none, and `""` while an answer is awaited: it is not said again above the list. */
+  shown(error: string | null): void;
 }
 
-/** Longest title in an accessible name: the screen reader has no use for the rest. */
-const NAME_CHARS = 60;
 const TITLE_CHARS = 120;
 
 type Mode = "closed" | "actions" | "rename";
 
 /** Two rows say the same when everything they show is the same: a rename rebuilds every row object. */
-const same = (a: { row: Row }, b: { row: Row }): boolean =>
+const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }): boolean =>
+  a.label.name === b.label.name &&
+  a.label.open === b.label.open &&
   a.row.id === b.row.id &&
   a.row.kind === b.row.kind &&
   a.row.title === b.row.title &&
@@ -35,32 +37,39 @@ const same = (a: { row: Row }, b: { row: Row }): boolean =>
  * behind "More". Everything it prints from the item is untrusted text: it is cleaned,
  * cut to length, and set apart from the text around it for the direction it reads in.
  */
-export const LibraryRow = memo(function LibraryRow({ row, actions }: { row: Row; actions: RowActions }): ReactNode {
+export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { row: Row; label: RowLabel; actions: RowActions }): ReactNode {
   const meta = useId();
   const [mode, setMode] = useState<Mode>("closed");
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const wasRenaming = useRef(false);
+  /** The actions have just been closed from the inside: the focus goes back to More. */
+  const back = useRef(false);
 
   const title = safeText(row.title, TITLE_CHARS);
-  const name = safeText(row.title, NAME_CHARS);
   const artist = row.artist === null ? "" : safeText(row.artist, TITLE_CHARS);
   const played = dayWords(row.lastPlayed);
+  const { name } = label;
 
   useEffect(() => {
     if (mode === "rename") form.current?.querySelector("input")?.focus();
-    else if (wasRenaming.current) more.current?.focus();
-    wasRenaming.current = mode === "rename";
+    else if (back.current) more.current?.focus();
+    back.current = false;
   }, [mode]);
 
+  // A refusal that is shown in the box need not be said again above the list.
   useEffect(() => {
     if (mode !== "rename") return undefined;
-    actions.editing(true);
-    return () => actions.editing(false);
-  }, [mode, actions]);
+    actions.shown(error);
+    return () => actions.shown(null);
+  }, [mode, error, actions]);
 
+  const close = (): void => {
+    back.current = true;
+    setError(null);
+    setMode("closed");
+  };
   const startRename = (): void => {
     setDraft(title);
     setError(null);
@@ -68,20 +77,22 @@ export const LibraryRow = memo(function LibraryRow({ row, actions }: { row: Row;
   };
   const submit = (e: FormEvent): void => {
     e.preventDefault();
+    // The session says it first: the box must have the word before the list does.
+    actions.shown("");
     void actions.rename(row.id, draft).then((r) => {
-      if (r.ok) setMode("closed");
+      if (r.ok) close();
       else setError(r.message);
     });
   };
-  const keys = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape") return;
+  const escape = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape" || mode === "closed") return;
     e.stopPropagation();
-    setMode("actions");
+    close();
   };
 
   return (
-    <li className="lib-row" data-kind={row.kind}>
-      <button type="button" className="lib-open" aria-label={`Open ${name}`} aria-describedby={meta} onClick={() => actions.open(row.id)}>
+    <li className="lib-row" data-kind={row.kind} data-row-id={row.id}>
+      <button type="button" className="lib-open" aria-label={`Open ${label.open}`} aria-describedby={meta} onClick={() => actions.open(row.id)}>
         <span className="lib-name">
           <bdi className="lib-title">{title}</bdi>
           {artist === "" ? null : <bdi className="lib-artist">{artist}</bdi>}
@@ -112,36 +123,36 @@ export const LibraryRow = memo(function LibraryRow({ row, actions }: { row: Row;
         ref={more}
         aria-label={`More for ${name}`}
         aria-expanded={mode !== "closed"}
-        onClick={() => setMode((m) => (m === "closed" ? "actions" : "closed"))}
+        onKeyDown={escape}
+        onClick={() => {
+          back.current = false;
+          setMode((m) => (m === "closed" ? "actions" : "closed"));
+        }}
       >
         More
       </Button>
       {mode === "actions" ? (
         <div className="lib-extra">
-          <Button aria-label={`Rename ${name}`} onClick={startRename}>
+          <Button aria-label={`Rename ${name}`} onKeyDown={escape} onClick={startRename}>
             Rename
           </Button>
-          <Button aria-label={`Export ${name}`} onClick={() => actions.exportItem(row.id)}>
+          <Button aria-label={`Export ${name}`} onKeyDown={escape} onClick={() => actions.exportItem(row.id, name)}>
             Export
           </Button>
-          <Button
-            aria-label={`Delete ${name}`}
-            onClick={() => {
-              setMode("closed");
-              actions.remove(row);
-            }}
-          >
+          <Button aria-label={`Delete ${name}`} onKeyDown={escape} onClick={() => actions.remove(row.id, name)}>
             Delete
           </Button>
         </div>
       ) : null}
       {mode === "rename" ? (
-        <form ref={form} className="lib-extra lib-rename" onSubmit={submit}>
-          <TextField label="Name" value={draft} onChange={setDraft} maxLength={TITLE_CHARS} autoComplete="off" onKeyDown={keys} error={error ?? undefined} />
-          <Button kind="solid" type="submit">
+        <form ref={form} className="lib-extra lib-rename" aria-label={`Rename ${name}`} onSubmit={submit}>
+          <TextField label="Name" value={draft} onChange={setDraft} maxLength={TITLE_CHARS} autoComplete="off" onKeyDown={escape} error={error ?? undefined} />
+          <Button kind="solid" type="submit" onKeyDown={escape}>
             Save
           </Button>
-          <Button onClick={() => setMode("actions")}>Cancel</Button>
+          <Button onKeyDown={escape} onClick={close}>
+            Cancel
+          </Button>
         </form>
       ) : null}
     </li>

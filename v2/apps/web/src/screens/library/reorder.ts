@@ -61,3 +61,15 @@ export function dropIndex(point: { x: number; y: number }, cells: readonly Cell[
 export function movedWords(name: string, to: number, count: number): string {
   return `${name} is now chord ${String(to + 1)} of ${String(count)}.`;
 }
+
+/** What is said when a chord cannot move further. */
+export function edgeWords(name: string, side: "first" | "last"): string {
+  return `${name} is already the ${side} chord.`;
+}
+
+/** The end a key tried to push a chord past, `null` when the key is not a move or the chord can go that way. */
+export function keyEdge(key: string, index: number, count: number): "first" | "last" | null {
+  if ((key === "ArrowLeft" || key === "ArrowUp" || key === "Home") && index === 0) return "first";
+  if ((key === "ArrowRight" || key === "ArrowDown" || key === "End") && index === count - 1) return "last";
+  return null;
+}

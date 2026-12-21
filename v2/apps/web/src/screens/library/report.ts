@@ -1,8 +1,9 @@
 /** What an import found, in the words of a guitarist. */
 
-import type { Confidence, ImportFailure, ImportIssue, ImportIssueCode, ImportTrackSummary, IssueSeverity, ScoreFormat } from "@gt/contracts";
+import type { Confidence, ImportFailure, ImportIssue, ImportIssueCode, ImportTrackSummary, ImportVM, IssueSeverity, ScoreFormat } from "@gt/contracts";
 import { METRIC_CLOCK_MIN_CONFIDENCE } from "@gt/viewmodels";
-import { safeText } from "./text";
+import { safeText } from "../../design/text";
+import { sizeWords } from "./text";
 
 export type TrustKey = "notes" | "timing" | "techniques";
 
@@ -94,7 +95,8 @@ export function issueGroups(issues: readonly ImportIssue[], trackId: string | nu
   }
   return [...groups.entries()]
     .map(([key, g]): IssueGroup => {
-      const title = TITLES[g.code];
+      // The codes come from stored data: "constructor" is not a kind of issue the object knows by its own name.
+      const title = Object.hasOwn(TITLES, g.code) ? TITLES[g.code] : undefined;
       return {
         key,
         severity: g.severity,
@@ -167,4 +169,55 @@ const UNREADABLE = { what: "The file could not be read.", next: "Try again." };
 /** What is wrong with a file that could not be read, and what to do. */
 export function failureWords(failure: ImportFailure | null): { what: string; next: string } {
   return failure === null ? UNREADABLE : FAILURES[failure];
+}
+
+/** How many problems and warnings the issues of one track (and of the whole file) hold, each place counted once. */
+export function issueCounts(issues: readonly ImportIssue[], trackId: string | null): { problems: number; warnings: number } {
+  const seen = new Set<string>();
+  let problems = 0;
+  let warnings = 0;
+  for (const issue of issues) {
+    const track = issue.where?.track;
+    if (trackId !== null && track !== undefined && track !== trackId) continue;
+    const once = `${issue.severity}|${issue.code}|${track ?? ""}|${issue.where?.bar === undefined ? "" : String(issue.where.bar)}|${issue.message}`;
+    if (seen.has(once)) continue;
+    seen.add(once);
+    if (issue.severity === "error") problems++;
+    else if (issue.severity === "warn") warnings++;
+  }
+  return { problems, warnings };
+}
+
+/** The counts in words: "no problems or warnings", "1 problem", "3 warnings", "1 problem and 3 warnings". */
+export function countsWords({ problems, warnings }: { problems: number; warnings: number }): string {
+  const parts = [...(problems > 0 ? [plural(problems, "problem")] : []), ...(warnings > 0 ? [plural(warnings, "warning")] : [])];
+  return parts.length === 0 ? "no problems or warnings" : parts.join(" and ");
+}
+
+/** What is going on with the file in hand, for the status line: "File 1 of 2. Reading song.gp5, 12.4 MB." */
+export function importSaid(fileName: string | null, vm: ImportVM, place: string | null, size: number | null): string {
+  if (fileName === null) return "";
+  const name = safeText(fileName, NAME_CHARS);
+  const where = place === null ? "" : `${place}. `;
+  if (vm.status === "failed") {
+    const { what, next } = failureWords(vm.failure);
+    return `${where}${name} could not be added. ${what} ${next}`;
+  }
+  const report = vm.report;
+  if (vm.status === "done" && report !== null) {
+    const chosen = vm.tracks.find((t) => t.selected)?.id ?? null;
+    return `${where}Read ${name}: ${formatWords(report.format)}, ${plural(vm.tracks.length, "track")}, ${countsWords(issueCounts(report.issues, chosen))}.`;
+  }
+  const big = size === null ? "" : sizeWords(size);
+  return `${where}Reading ${name}${big === "" ? "" : `, ${big}`}.`;
+}
+
+/** What was done with the file: "Added song.gp5 to the Library." */
+export function addedWords(fileName: string): string {
+  return `Added ${safeText(fileName, NAME_CHARS)} to the Library.`;
+}
+
+/** What was done with the file: "Cancelled song.gp5. Nothing was added." */
+export function cancelledWords(fileName: string): string {
+  return `Cancelled ${safeText(fileName, NAME_CHARS)}. Nothing was added.`;
 }
