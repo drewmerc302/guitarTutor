@@ -271,6 +271,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const titles = deps.titles();
     return {
       message,
+      messageField: null,
       tempo: core.tempo(),
       metronome: memo("metronome state", [cfg, metronomeInput, metronome.running], () => ({
         running: metronome.running,

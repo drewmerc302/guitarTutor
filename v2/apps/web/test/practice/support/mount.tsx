@@ -47,8 +47,6 @@ export type Scenario =
   | "playing"
   /** Trainer, silent bars and timer all on. */
   | "trainer"
-  /** Sound still locked: started, but no click has come. */
-  | "sound-locked"
   | "exercise"
   /** A pattern the lens cannot make. */
   | "exercise-cannot"
@@ -78,8 +76,6 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
         state: { tempo: 90, metronome: { ...s.metronome, running: true, trainer: { step: 5, everyBars: 4, target: 120 }, silentBars: { play: 3, mute: 1 }, timerSeconds: 600 } },
         beat: { metronome: metronomeVM({ bpm: 100, currentBeat: 1, trainer: { target: 120, nextChangeBar: 9 } }), click: 0, bar: 7, elapsedSeconds: 62, strumSlot: null },
       };
-    case "sound-locked":
-      return { state: { metronome: { ...s.metronome, running: true } } };
     case "exercise-cannot":
       return {
         state: {

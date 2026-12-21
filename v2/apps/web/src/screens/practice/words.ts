@@ -131,3 +131,14 @@ export const LOCKED_AFTER_MS = 1500;
 export function soundLocked(running: boolean, click: number | null, startedMsAgo: number): boolean {
   return running && click === null && startedMsAgo >= LOCKED_AFTER_MS;
 }
+
+/** The key that `heatmapMove` answers: a week at a time, a day at a time, or the ends of a week. */
+export type HeatmapKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown";
+
+/** The day a key moves to from the day `at`, `null` where it does not move. Home and End: Monday and Sunday of the week; Page Up and Page Down: four weeks, as far as there are any. */
+export function heatmapMove(weeks: readonly (HeatmapCell | null)[][], at: IsoDate, key: HeatmapKey): IsoDate | null {
+  void weeks;
+  void at;
+  void key;
+  return null;
+}

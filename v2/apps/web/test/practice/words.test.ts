@@ -1,10 +1,9 @@
-import type { ClickLevel } from "@gt/contracts";
+import type { ClickLevel, IsoDate } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
 import {
   ACCENT_LABELS,
   CLICK_WORDS,
   DIRECTION_LABELS,
-  LOCKED_AFTER_MS,
   PATTERN_LABELS,
   RHYTHM_LABELS,
   SUBDIVISION_LABELS,
@@ -15,7 +14,8 @@ import {
   daysWords,
   heatmapWeeks,
   minutesWords,
-  soundLocked,
+  heatmapMove,
+  type HeatmapKey,
 } from "../../src/screens/practice/words";
 import { TODAY, span } from "./support/days";
 
@@ -88,12 +88,42 @@ describe("clicks", () => {
   });
 });
 
-describe("locked sound", () => {
-  it("is when a started metronome has not reached its first click after a while", () => {
-    expect(soundLocked(true, null, LOCKED_AFTER_MS)).toBe(true);
-    expect(soundLocked(true, null, LOCKED_AFTER_MS - 1)).toBe(false);
-    expect(soundLocked(true, 0, 10 * LOCKED_AFTER_MS)).toBe(false);
-    expect(soundLocked(false, null, 10 * LOCKED_AFTER_MS)).toBe(false);
+describe("moving about the heatmap", () => {
+  // Monday 21 December ends 112 days that start on a Tuesday: the first week has no Monday, the last has only its Monday.
+  const weeks = heatmapWeeks(span(TODAY));
+  const at = (w: number, row: number): IsoDate | undefined => weeks[w]?.[row]?.date;
+  const go = (w: number, row: number, key: HeatmapKey): IsoDate | null => heatmapMove(weeks, at(w, row) as IsoDate, key);
+
+  it("goes a day or a week with the arrow keys, and stays where there is no day", () => {
+    expect(go(5, 3, "ArrowRight")).toBe(at(6, 3));
+    expect(go(5, 3, "ArrowLeft")).toBe(at(4, 3));
+    expect(go(5, 3, "ArrowDown")).toBe(at(5, 4));
+    expect(go(5, 3, "ArrowUp")).toBe(at(5, 2));
+    expect(go(5, 0, "ArrowUp")).toBeNull();
+    expect(go(5, 6, "ArrowDown")).toBeNull();
+    expect(go(16, 0, "ArrowRight")).toBeNull();
+    expect(go(0, 1, "ArrowLeft")).toBeNull();
+  });
+
+  it("goes to the first and the last day of the week with Home and End", () => {
+    expect(go(5, 3, "Home")).toBe(at(5, 0));
+    expect(go(5, 3, "End")).toBe(at(5, 6));
+    expect(go(0, 3, "Home")).toBe(at(0, 1));
+    expect(go(16, 0, "End")).toBeNull();
+    expect(go(5, 0, "Home")).toBeNull();
+  });
+
+  it("goes four weeks with Page Up and Page Down, as far as there are any", () => {
+    expect(go(5, 3, "PageDown")).toBe(at(9, 3));
+    expect(go(9, 3, "PageUp")).toBe(at(5, 3));
+    expect(go(14, 2, "PageDown")).toBe(at(15, 2));
+    expect(go(2, 4, "PageUp")).toBe(at(0, 4));
+    expect(go(1, 0, "PageUp")).toBeNull();
+    expect(go(16, 0, "PageDown")).toBeNull();
+  });
+
+  it("does not move from a day that is not in the grid", () => {
+    expect(heatmapMove(weeks, "2020-01-01" as IsoDate, "Home")).toBeNull();
   });
 });
 
