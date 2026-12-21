@@ -24,9 +24,9 @@ function Segment({ label, value, onPick }: { label: string; value: string; onPic
 }
 
 /** A part of the bar that only tells: what cannot be changed here is not a button. */
-function Told({ label, value, note, name }: { label: string; value: string; note?: string; name?: string }): ReactNode {
+function Told({ label, value, note }: { label: string; value: string; note?: string }): ReactNode {
   return (
-    <div className="shell-seg shell-seg-told" role="group" aria-label={name}>
+    <div className="shell-seg shell-seg-told">
       <span className="shell-seg-top">
         <span className="shell-seg-label">{label}</span>
         <span className="shell-seg-value">{value}</span>
@@ -36,19 +36,10 @@ function Told({ label, value, note, name }: { label: string; value: string; note
   );
 }
 
-/** The song's own tuning: short words on show, the whole sentence in the name. */
+/** The song's own tuning, said once: what the session found the same (strings and capo) says nothing about yours. */
 function SongTuning({ context }: { context: ShellState["context"] }): ReactNode {
-  const song = tuningWords(context.vm);
-  const own = tuningWords(context.own);
-  const same = own === song;
-  return (
-    <Told
-      label="Tuning"
-      value={song}
-      note={same ? "From the song" : `From the song. Yours after: ${own}`}
-      name={`Tuning: ${song}. From the song.${same ? "" : ` Yours come back: ${own}.`}`}
-    />
-  );
+  const note = context.ownSame ? "From the song" : `From the song. Yours after: ${tuningWords(context.own)}`;
+  return <Told label="Tuning" value={tuningWords(context.vm)} note={note} />;
 }
 
 /** Key, tuning with capo, lens and label mode: what every screen shares, each part one tap from its choice. */

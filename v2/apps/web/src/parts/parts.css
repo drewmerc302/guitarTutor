@@ -286,10 +286,12 @@
 
 .op .op-sheet-body {
   padding: calc(6 * var(--op-space));
+  overflow-wrap: anywhere;
 }
 
 .op .op-sheet-body > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: calc(4 * var(--op-space));

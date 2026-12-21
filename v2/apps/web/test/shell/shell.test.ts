@@ -2,7 +2,7 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SessionProvider, type LayoutClass, type Screen, type ShellState } from "../../src/session";
-import { Shell } from "../../src/shell";
+import { NotFound, Shell } from "../../src/shell";
 import { all, parse, type Tag } from "../neck/support/markup";
 import { fakeSession, type FakeSession } from "../session/fake";
 
@@ -74,7 +74,7 @@ describe("the frame", () => {
 describe("Stage", () => {
   it("draws no navigation, context bar or Settings on Play, and leaves the heading, the main landmark and the toast", async () => {
     for (const layout of ["stand", "hand"] as const) {
-      const { page } = await draw({ screen: "play", layout, stage: true, shell: { toast: { id: 1, text: "Stage on" } } });
+      const { page } = await draw({ screen: "play", layout, stage: true, shell: { toast: { id: 1, text: "120 bpm" } } });
       expect(named(page, "nav")).toHaveLength(0);
       expect(named(page, "header")).toHaveLength(0);
       expect(named(page, "button").map(words)).not.toContain("Settings");
@@ -83,6 +83,13 @@ describe("Stage", () => {
       expect(named(named(page, "main")[0] as Tag, "h1").map(words)).toEqual(["The screen"]);
       expect(all(page, (t) => t.attrs.class?.split(" ").includes("op-toast") === true)).toHaveLength(1);
     }
+  });
+
+  it("announces Stage to a screen reader in the status line, without a toast", async () => {
+    const { page } = await draw({ screen: "play", stage: true, shell: { said: { id: 1, text: "Stage on" } } });
+    const box = all(page, (t) => t.attrs.class?.split(" ").includes("shell-says") === true)[0] as Tag;
+    expect(words(box)).toBe("Stage on");
+    expect(all(page, (t) => t.attrs.class?.split(" ").includes("op-toast") === true).map(words)).toEqual([""]);
   });
 
   it("may still show the sound line", async () => {
@@ -136,7 +143,7 @@ describe("the context bar", () => {
     expect(words((await draw({ screen: "explore", context: { lensTitle } })).page)).toContain(lensTitle);
   });
 
-  it("keeps the whole sentence about a song's own tuning in a name, however short the words on show", async () => {
+  it("says a song's own tuning once, in the words on show, and not again in a name of another wording", async () => {
     const base = (await fakeSession()).session.shell.getState().context;
     const { page } = await draw({
       screen: "play",
@@ -147,13 +154,56 @@ describe("the context bar", () => {
         ownSame: false,
       },
     });
-    const told = all(page, (t) => t.attrs["aria-label"]?.startsWith("Tuning") === true);
-    expect(told.map((t) => t.attrs["aria-label"])).toEqual(["Tuning: Drop D, capo 2. From the song. Yours come back: Standard (EADGBE)."]);
+    expect(all(page, (t) => (t.attrs["aria-label"] ?? "").includes("From the song"))).toHaveLength(0);
+    const text = words(page);
+    expect(text.split("From the song")).toHaveLength(2);
+    expect(text.split("Drop D, capo 2")).toHaveLength(2);
+    expect(text).toContain("Yours after: Standard (EADGBE)");
+  });
+
+  it("says nothing about yours when the song's strings and capo are the same as yours", async () => {
+    const base = (await fakeSession()).session.shell.getState().context;
+    const { page } = await draw({
+      screen: "play",
+      context: { instrumentLocked: true, vm: { ...base.vm, tuningLabel: "Standard (EADGBE)", instrumentSource: "track" }, ownSame: true },
+    });
+    const text = words(page);
+    expect(text).toContain("From the song");
+    expect(text).not.toMatch(/yours/i);
   });
 
   it("keeps a very long lens name whole", async () => {
     const long = "A very long name of a scale lens over a chord with many words in it, position 3, over Am7";
     const { page } = await draw({ context: { lensTitle: long } });
     expect(words(page)).toContain(long);
+  });
+});
+
+describe("what is said quietly", () => {
+  const says = (page: Tag): Tag[] => all(page, (t) => t.attrs.class?.split(" ").includes("shell-says") === true);
+
+  it("keeps one status container, empty when there is nothing to say, with the notice and the sound line put into it", async () => {
+    const quiet = (await draw()).page;
+    expect(says(quiet)).toHaveLength(1);
+    expect(says(quiet)[0]?.attrs.role).toBe("status");
+    expect(words(says(quiet)[0] as Tag)).toBe("");
+    const loud = (await draw({ shell: { sound: "locked", storageNotice: "Changes will not be kept." } })).page;
+    const box = says(loud)[0] as Tag;
+    expect(words(box)).toContain("Sound is off until you tap.");
+    expect(words(box)).toContain("Changes will not be kept.");
+    // The button is a control, not something to be read out with the news.
+    expect(named(box, "button")).toHaveLength(0);
+    expect(named(loud, "button").map(words)).toContain("Turn sound on");
+  });
+});
+
+describe("a page that is not there", () => {
+  it("is a page of its own: a heading, a way to Play and the Library, and nothing of the harness", () => {
+    const page = parse(renderToStaticMarkup(createElement(NotFound, { path: "#/nowhere" })));
+    expect(named(page, "main")).toHaveLength(1);
+    expect(named(page, "h1").map(words)).toEqual(["Page not found"]);
+    expect(named(page, "a").map((a) => a.attrs.href)).toEqual(["#/play", "#/library"]);
+    expect(words(page)).toContain("#/nowhere");
+    expect(JSON.stringify(page)).not.toMatch(/harness|reference/i);
   });
 });

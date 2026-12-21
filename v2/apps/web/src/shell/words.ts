@@ -34,6 +34,14 @@ export function delayWords(ms: number): string {
   return `${whole > 0 ? "+" : whole < 0 ? "\u2212" : ""}${String(Math.abs(whole))} ms`;
 }
 
-/** What an import of a saved profile will replace, to put before the question. */
-export const replaceWords = (fileName: string): string =>
-  `${fileName} will replace your settings, practice log, best tempos and saved lenses. Your songs stay as they are. This cannot be undone.`;
+/** What an import of a saved profile will replace, to put after the file's name. */
+export const replaceWords = (): string => "will replace your settings, practice log, best tempos and saved lenses. Your songs stay as they are. This cannot be undone.";
+
+/** The count of a measurement, said after each tap: "3 taps, 5 to go". */
+export function tapWords(taps: number, needed: number): string {
+  const count = `${String(taps)} ${taps === 1 ? "tap" : "taps"}`;
+  return needed > 0 ? `${count}, ${String(needed)} to go` : `${count}. That is enough.`;
+}
+
+/** What a string was tuned to, for a screen reader: "String 6 is now F". The octave is left off. */
+export const stringWords = (string: number, note: string): string => `String ${String(string)} is now ${note.replace(/-?\d+$/, "")}`;
