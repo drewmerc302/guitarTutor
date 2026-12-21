@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayWords, safeText, sizeWords } from "../../src/screens/library/text";
+import { safeText } from "../../src/design/text";
+import { dayWords, sizeWords } from "../../src/screens/library/text";
 
 describe("safeText", () => {
   it("leaves ordinary names alone", () => {

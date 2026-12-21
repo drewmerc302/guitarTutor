@@ -14,7 +14,7 @@ export function ChooseFiles({ label, kind = "plain", large = false, onFiles }: C
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <Button kind={kind} large={large} onClick={() => input.current?.click()}>
+      <Button kind={kind} large={large} data-add-file="" onClick={() => input.current?.click()}>
         {label}
       </Button>
       {/* Not `accept`: a score under an odd name must still get its turn, and a wrong file is told what is wrong. */}
