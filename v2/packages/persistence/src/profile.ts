@@ -62,6 +62,22 @@ const MAX_NOTE_CHARS = 5_000;
 const MAX_COUNT = 1_000_000_000;
 const MAX_MINUTES = 1_000_000;
 
+/**
+ * The limits that what a player types and saves can reach. A profile over one
+ * of them is refused as a whole when it is read, so whoever writes a profile
+ * has to stay within them.
+ * @public
+ */
+export const PROFILE_LIMITS = {
+  savedLenses: MAX_SAVED_LENSES,
+  /** Characters (UTF-16 units) in the name of a saved lens. */
+  nameChars: MAX_NAME_CHARS,
+  /** Characters in the note for the next session. */
+  noteChars: MAX_NOTE_CHARS,
+  /** Characters in the name of what was practised. */
+  focusChars: MAX_KEY_CHARS,
+} as const;
+
 function parseTuning(v: unknown): number[] | undefined {
   if (!Array.isArray(v) || v.length < MIN_STRINGS || v.length > MAX_STRINGS) return undefined;
   const out: number[] = [];
