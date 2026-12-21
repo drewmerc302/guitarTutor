@@ -2,7 +2,7 @@ import type { NeckVM } from "@gt/contracts";
 import { neckBox, neckSize } from "./layout";
 
 /** How many times longer than high the board of a neck is at the least (04 section 3, "Shape"). */
-export const NECK_SHAPE = { explore: 4, stage: 3 } as const;
+export const NECK_SHAPE = { screen: 4, stage: 3 } as const;
 
 /**
  * The largest size of a drawing across the neck (its height when it lies down,
