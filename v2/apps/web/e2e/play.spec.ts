@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
-import { CHORDS, BASS, LONG_TITLE, RING, RING_PLAIN } from "../test/play/support/pieces";
+import { CHORDS, BASS, LONG_TITLE, RING, RING_PLAIN, TORTURE, FOUR_TRACKS } from "../test/play/support/pieces";
 
 /**
  * The Play screen in a real browser, at the stand size, on the real session:
@@ -639,5 +639,220 @@ test.describe("in the shell, with its lines and a long title", () => {
     expect(h.scroll).toBeLessThanOrEqual(h.inner);
     expect(h.wide).toBe(false);
     await expect(play(page).locator(".play-head")).toHaveScreenshot("long-title.png", SNAPSHOT);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Round four: nothing moves while a piece plays
+// ---------------------------------------------------------------------------
+
+/** The boxes of the regions on every animation frame for `ms`, each as the set of different boxes seen. */
+const watch = (page: Page, ms: number, selectors: Record<string, string>): Promise<Record<string, string[]>> =>
+  page.evaluate(
+    ([time, named]) =>
+      new Promise<Record<string, string[]>>((resolve) => {
+        const seen: Record<string, Set<string>> = Object.fromEntries(Object.keys(named).map((k) => [k, new Set<string>()]));
+        const start = performance.now();
+        const frame = (): void => {
+          for (const [key, selector] of Object.entries(named)) {
+            const b = document.querySelector(selector)?.getBoundingClientRect();
+            seen[key]?.add(b === undefined ? "absent" : [b.left, b.top, b.width, b.height].map((n) => n.toFixed(2)).join(","));
+          }
+          if (performance.now() - start < (time as number)) requestAnimationFrame(frame);
+          else resolve(Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, [...v]])));
+        };
+        requestAnimationFrame(frame);
+      }),
+    [ms, selectors] as const,
+  );
+
+const REGIONS = { neck: "svg[data-neck]", ribbon: ".play-ribbon", transport: ".play-transport", head: ".play-head", lens: ".play-lens", form: ".play-form" };
+
+/** Plays from the start for `ms` and says which regions had more than one box. */
+async function moved(page: Page, ms: number, regions: Record<string, string> = REGIONS): Promise<Record<string, string[]>> {
+  await withSession(page, (s) => s.play.commands.seekBar(1));
+  await withSession(page, (s) => s.play.commands.play());
+  const seen = await watch(page, ms, regions);
+  await withSession(page, (s) => s.play.commands.pause());
+  return Object.fromEntries(Object.entries(seen).filter(([, boxes]) => boxes.length > 1));
+}
+
+test.describe("nothing around the neck changes while a piece plays", () => {
+  for (const [name, size] of [
+    ["1180x820", { width: 1180, height: 820 }],
+    ["1440x900", { width: 1440, height: 900 }],
+    ["1024x768", { width: 1024, height: 768 }],
+    ["390x844", { width: 390, height: 844 }],
+    ["844x390", { width: 844, height: 390 }],
+  ] as const) {
+    test(`a whole piece with bends, two bends at once, long chord names and two-digit bars, at ${name}`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(size);
+      await openApp(page);
+      await show(page, await add(page, TORTURE));
+      const wide = size.width >= 720;
+      expect(await moved(page, wide ? 13_000 : 8_000)).toEqual({});
+    });
+  }
+
+  test("in Stage", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openApp(page);
+    await show(page, await add(page, TORTURE));
+    await page.keyboard.press("f");
+    await withSession(page, (s) => s.shell.commands.dismissToast());
+    expect(await moved(page, 13_000, { ...REGIONS, stage: ".play-stage-top" })).toEqual({});
+  });
+
+  for (const fixture of ["blues-12bar-bm", "seven-string", "drop-d-capo2"]) {
+    test(`the fixture ${fixture}`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await openFixture(page, fixture);
+      expect(await moved(page, 12_000)).toEqual({});
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Round four: titles, focus, sheets, announcements
+// ---------------------------------------------------------------------------
+
+/** What is said in a live region while `act` runs: the text of every region that is not off, once for each change. */
+async function said(page: Page, act: () => Promise<void>): Promise<string[]> {
+  await page.evaluate(() => {
+    const heard: string[] = [];
+    (window as unknown as { __heard: string[] }).__heard = heard;
+    new MutationObserver((records) => {
+      const regions = new Set<Element>();
+      for (const r of records) {
+        const node = r.target instanceof Element ? r.target : r.target.parentElement;
+        const region = node?.closest("[aria-live], [role=status], [role=alert], output");
+        if (region === null || region === undefined) continue;
+        const live = region.getAttribute("aria-live") ?? (region.getAttribute("role") === "alert" ? "assertive" : "polite");
+        if (live !== "off") regions.add(region);
+      }
+      for (const region of regions) heard.push(`${region.tagName.toLowerCase()}: ${(region.textContent ?? "").trim()}`);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await act();
+  await page.waitForTimeout(500);
+  return page.evaluate(() => (window as unknown as { __heard: string[] }).__heard.filter((h) => !/^p: $|: $/.test(h)));
+}
+
+test.describe("round four", () => {
+  test("the speed is said once by the arrow keys (by the shell) and once by its own buttons (by the output)", async ({ page }) => {
+    await openFixture(page);
+    const keyed = await said(page, () => page.keyboard.press("ArrowDown"));
+    expect(keyed.filter((h) => h.startsWith("output")), "the output of the speed stays quiet for a key").toEqual([]);
+    expect(keyed, "and the key is said once").toHaveLength(1);
+    const clicked = await said(page, () => page.getByRole("button", { name: /Decrease speed/ }).click());
+    expect(clicked.filter((h) => h.startsWith("output")), "the buttons are said by the output, once").toHaveLength(1);
+    expect(clicked, "and by nothing else").toHaveLength(1);
+  });
+
+  test("Time or Step by keyboard: the focus stays on the option that was chosen", async ({ page }) => {
+    await openFixture(page);
+    await page.getByRole("radio", { name: "Time" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("radio", { name: "Step" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Next note" })).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("radio", { name: "Time" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Pause" }).or(page.getByRole("button", { name: "Play", exact: true }))).toBeVisible();
+  });
+
+  test("the track sheet: an arrow key does not choose and close; each of four tracks can be reached, and Enter chooses", async ({ page }) => {
+    await openApp(page);
+    await show(page, await add(page, FOUR_TRACKS));
+    await page.getByRole("button", { name: /^Track:/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Track" });
+    await expect(sheet).toBeVisible();
+    const items = sheet.getByRole("group", { name: "Play this track" }).locator("input, button");
+    expect(await items.count()).toBe(4);
+    await items.first().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(sheet, "an arrow key moves; it does not close the sheet").toBeVisible();
+    const chosen = (): Promise<string | undefined> => withSession(page, (s) => s.play.getState().tracks.find((t) => t.selected)?.label);
+    expect(await chosen()).toBe("Lead");
+    await items.first().focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+    await expect(items.nth(3)).toBeFocused();
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(sheet).toBeHidden();
+    expect(await chosen()).toBe("Keys");
+  });
+
+  test("a failed open puts the focus on the way out that is offered", async ({ page }) => {
+    await openFixture(page);
+    await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ play: { status: "loading" } }))`);
+    await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ play: { status: "failed", message: "That file could not be read." } }))`);
+    await expect(page.getByRole("alert")).toHaveText("That file could not be read.");
+    await expect(page.getByRole("button", { name: "Open the Library" })).toBeFocused();
+  });
+
+  test("Opening is written a moment after its region is there, and once", async ({ page }) => {
+    await openFixture(page);
+    const records = await page.evaluate(
+      `new Promise(async (resolve) => {
+        const log = [];
+        const t0 = performance.now();
+        new MutationObserver((rs) => {
+          for (const r of rs) for (const n of r.addedNodes) {
+            const el = n instanceof Element ? n : n.parentElement;
+            if (el?.matches?.(".play-status") || el?.querySelector?.(".play-status")) log.push(["region", Math.round(performance.now() - t0)]);
+            if ((n.textContent ?? "").trim() === "Opening.") log.push(["text", Math.round(performance.now() - t0)]);
+          }
+        }).observe(document, { subtree: true, childList: true });
+        const m = await import("/test/play/support/mount.tsx");
+        await m.mountPlay({ play: { status: "loading" } });
+        setTimeout(() => resolve(log), 800);
+      })`,
+    );
+    const log = records as [string, number][];
+    const region = log.find(([k]) => k === "region")?.[1] ?? Infinity;
+    const text = log.filter(([k]) => k === "text");
+    expect(text, "said once").toHaveLength(1);
+    expect((text[0]?.[1] ?? 0) - region, "a moment after the region").toBeGreaterThanOrEqual(50);
+  });
+
+  test("a title that is cut short can be read whole without a mouse, and it never shrinks to nothing", async ({ page }) => {
+    const LONG = "Comfortably Numb live at Earls Court 1980, remastered take 2";
+    const open = async (): Promise<void> => {
+      await openApp(page);
+      await show(page, await add(page, RING_PLAIN));
+      await page.evaluate(
+        `import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, names: { title: ${JSON.stringify(LONG)}, artist: "Pink Floyd" }, play: { warningCount: 2, tracks: [{ id: "0", label: "Lead Guitar", isDefault: true, selected: true }, { id: "1", label: "Rhythm", isDefault: false, selected: false }] } }))`,
+      );
+      await expect(page.locator(".play-head")).toBeVisible();
+    };
+    for (const [name, size, text] of [
+      ["844x390", { width: 844, height: 390 }, 100],
+      ["1180x820 at 150% text", { width: 1180, height: 820 }, 150],
+      ["1180x820 at 200% text", { width: 1180, height: 820 }, 200],
+    ] as const) {
+      await page.setViewportSize(size);
+      await open();
+      if (text !== 100) await page.addStyleTag({ content: `html { font-size: ${String(text)}%; }` });
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => ({
+        width: document.querySelector(".play-head h1")?.getBoundingClientRect().width ?? 0,
+        sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      }));
+      expect(m.width, `${name}: the title keeps a real width`).toBeGreaterThanOrEqual(120);
+      expect(m.sideways, `${name}: the page does not scroll sideways`).toBe(false);
+    }
+    // Where it is cut short, a control shows the whole of it, over the page, not in it.
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await open();
+    const before = await page.evaluate(() => document.querySelector("svg[data-neck]")?.getBoundingClientRect().top ?? 0);
+    const toggle = page.locator(".play-head h1 button");
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".play-title-full")).toHaveText(LONG);
+    expect(await page.evaluate(() => document.querySelector("svg[data-neck]")?.getBoundingClientRect().top ?? 0), "nothing moves for it").toBe(before);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".play-title-full")).toHaveCount(0);
+    await expect(toggle).toBeFocused();
   });
 });
