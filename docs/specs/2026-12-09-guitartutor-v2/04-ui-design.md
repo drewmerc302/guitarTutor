@@ -217,6 +217,7 @@ Notes:
 - The ribbon is drawn by us from `TabRibbonVM` (numbers on lines, bend arrows with amounts, vibrato, slurs, slides, palm-mute and let-ring spans, bar lines, optional stems). Full engraved pages are a v1.x feature using alphaTab's renderer.
 - Stage mode: ribbon collapses to one bar, `NowNextVM` shows the current chord at 56 px or more with its diagram and the next chord beside it.
 - The import report is reachable from the header whenever an item has warnings.
+- **Nothing open (decided 2026-12-21 by the owner).** Play is the first tab, so with nothing open it is not an instruction to go elsewhere: it lists the Library right there. Songs come first, the one played last at the top and then the newest added, each opened with one press; progressions and exercises follow under their own heading; saved lenses stay in Explore. "Add a file" sits under the list: a file chosen there is added to the Library and opened at once (the import notes are in the header as for any song). An empty Library says so, says what can be added (a Guitar Pro or MusicXML file, or an alphaTex text file) and has the file button there. The Library tab stays where renaming, deleting, exporting and building progressions happen; Play does not link to it. After a failed open the focus goes to the first way out in the list. Not decided yet: opening the last piece again on reload. The profile keeps `lastPlayed` only as a day, so which piece came last cannot be told when two were played on one day; it needs a contract change (requested).
 
 ### 5.3 Practice
 
