@@ -80,6 +80,58 @@ describe("library: items", () => {
     for (const c of [commands.openItem, commands.deleteItem, commands.exportItem]) expect(await c("gone")).toMatchObject({ ok: false });
   });
 
+  it("puts a deleted song back whole: its file, its figures and its place", async () => {
+    const r = await sessionRig();
+    const { session, storage } = r;
+    const { commands, getState } = session.library;
+    const id = await importFixture(r, BLUES);
+    must(session.explore.commands.saveLens("Later"));
+    must(await commands.openItem(id));
+    session.play.commands.play();
+    r.world.seconds(60);
+    session.play.commands.pause();
+    const before = getState().rows;
+    expect(before[1]?.lastPlayed).not.toBeNull();
+    must(await commands.deleteItem(id));
+    expect(getState().rows.map((x) => x.title)).toEqual(["Later"]);
+    expect(getState().removed).toEqual([before[1]]);
+    expect(await storage.loadFile(id)).toBeUndefined();
+    must(await commands.restoreItem(id));
+    expect(getState().rows).toEqual(before);
+    expect(getState().removed).toEqual([]);
+    await session.flush();
+    const again = await sessionRig({ storage });
+    expect(again.session.library.getState().rows).toEqual(before);
+    must(await again.session.library.commands.openItem(id));
+    expect(await commands.restoreItem(id)).toMatchObject({ ok: false });
+  });
+
+  it("puts it back also when asked before the deleting is done", async () => {
+    const r = await sessionRig();
+    const { commands, getState } = r.session.library;
+    const id = await importFixture(r, BLUES);
+    const deleting = commands.deleteItem(id);
+    const restoring = commands.restoreItem(id);
+    must(await deleting);
+    must(await restoring);
+    await r.session.flush();
+    expect(getState().rows).toHaveLength(1);
+    expect(await r.storage.loadFile(id)).toBeDefined();
+  });
+
+  it("puts a deleted lens back, and remembers the last ten things deleted, newest first", async () => {
+    const { session } = await sessionRig();
+    const { commands, getState } = session.library;
+    for (let i = 0; i < 12; i++) must(session.explore.commands.saveLens(`Lens ${String(i)}`));
+    for (const row of getState().rows) must(await commands.deleteItem(row.id));
+    expect(getState().rows).toEqual([]);
+    expect(getState().removed.map((x) => x.title)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `Lens ${String(i)}`));
+    must(await commands.restoreItem(getState().removed[3]?.id ?? ""));
+    expect(getState().rows.map((x) => x.title)).toEqual(["Lens 3"]);
+    expect(session.explore.getState().savedLenses.map((l) => l.name)).toEqual(["Lens 3"]);
+    expect(getState().removed).toHaveLength(9);
+  });
+
   it.each([
     ["..\\..\\etc/pass:wd*?\"<>|\u202Egp5.atex", "etcpasswdgp5.atex"],
     ["Don't Stop (Live) & more.atex", "Don't Stop (Live) & more.atex"],

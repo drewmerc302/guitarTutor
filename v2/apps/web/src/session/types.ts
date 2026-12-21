@@ -538,6 +538,8 @@ export interface LibraryState {
   rows: readonly LibraryRow[];
   /** Items in the library before searching. */
   total: number;
+  /** What was deleted since the page opened and can still be put back, last deleted first. */
+  removed: readonly LibraryRow[];
   search: string;
   /** The kind shown, `null` for all. */
   kind: ItemKind | null;
@@ -574,8 +576,10 @@ export interface LibraryCommands {
   setKind(kind: ItemKind | null): void;
   /** Opens an item: a lens in Explore, anything else in the player. */
   openItem(id: string): Promise<Outcome>;
-  /** Removes an item and its practice figures. */
+  /** Removes an item and its practice figures. Until the page closes it can be put back: see `removed`. */
   deleteItem(id: string): Promise<Outcome>;
+  /** Puts a deleted item back with its file, its practice figures and its place in the list. */
+  restoreItem(id: string): Promise<Outcome>;
   /** Renames an item. */
   renameItem(id: string, title: string): Promise<Outcome>;
   /** Saves an item as a file: a song as the file it came from, anything else as JSON. */
