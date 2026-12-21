@@ -1,0 +1,716 @@
+/* The Library: list, adding a file, and the progression builder, in the tokens of design/overprint.css. */
+
+.lib {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5 * var(--op-space));
+  max-width: 76rem;
+  margin: 0 auto;
+}
+
+.lib p,
+.lib h2,
+.lib h3,
+.lib ul,
+.lib ol,
+.lib dl,
+.lib dd {
+  margin: 0;
+}
+
+.lib ul,
+.lib ol {
+  padding: 0;
+  list-style: none;
+}
+
+.lib-sub {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.lib-line {
+  font-size: var(--op-type-18);
+}
+
+.lib-quiet,
+.lib-fact-label {
+  color: var(--op-faded);
+}
+
+.lib-fact-label {
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.lib-notice,
+.lib-alert {
+  padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lib-alert {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.lib-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+}
+
+/* ---- Where to let go of a file ---- */
+
+.lib-drop {
+  position: fixed;
+  inset: calc(3 * var(--op-space));
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  border: var(--op-rule-block) dashed var(--op-ink);
+  background: rgb(229 226 218 / 94%);
+  pointer-events: none;
+}
+
+.lib-drop p {
+  font: 850 var(--op-type-56) / 1 var(--op-font-display);
+}
+
+/* ---- Empty ---- */
+
+.lib-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(4 * var(--op-space));
+  padding: calc(10 * var(--op-space)) calc(6 * var(--op-space));
+  border: var(--op-rule-plain) dashed var(--op-ink);
+}
+
+.lib-empty .lib-line {
+  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+  text-wrap: balance;
+}
+
+.lib-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(3 * var(--op-space));
+  padding: calc(4 * var(--op-space)) 0;
+}
+
+.lib-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space));
+}
+
+.lib-bar-end {
+  justify-content: flex-end;
+}
+
+.lib-bar .op-field {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+/* ---- Undo ---- */
+
+.lib-undo:empty {
+  display: none;
+}
+
+.lib-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space));
+  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The list ---- */
+
+/* Rows off the screen are not laid out or painted: 2,000 of them cost no more than a screenful. */
+.lib-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: var(--op-rule-hair) solid var(--op-ink);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 4.5rem;
+}
+
+.lib-open {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+  align-items: center;
+  gap: calc(4 * var(--op-space));
+  min-height: calc(var(--op-target) + 2 * var(--op-space));
+  padding: calc(2 * var(--op-space)) calc(2 * var(--op-space));
+  border: 0;
+  background: transparent;
+  color: var(--op-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lib-open:hover {
+  background: var(--op-quiet);
+}
+
+.lib-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lib-title,
+.lib-artist,
+.lib-source bdi {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-title,
+.lib-artist {
+  text-align: left;
+}
+
+.lib-title {
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+}
+
+.lib-artist {
+  color: var(--op-faded);
+  font-size: var(--op-type-15);
+}
+
+.lib-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  font-size: var(--op-type-15);
+}
+
+.lib-source {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.lib-num {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-warn {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+  font-weight: 600;
+}
+
+.lib-warn-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font: 800 var(--op-type-15) / 1 var(--op-font-display);
+}
+
+.lib-extra {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(2 * var(--op-space));
+  padding: calc(2 * var(--op-space)) calc(2 * var(--op-space)) calc(3 * var(--op-space));
+}
+
+.lib-rename .op-field {
+  flex: 1 1 16rem;
+}
+
+/* ---- Adding a file ---- */
+
+.lib-import {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--op-space));
+  padding: 0 0 calc(5 * var(--op-space));
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.lib-import-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space));
+}
+
+.lib-import-title {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.lib-place,
+.lib-format {
+  color: var(--op-faded);
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+/* The whole name wraps, wherever it can: which file this is matters more than one line. */
+.lib-import-name {
+  font: 850 var(--op-type-36) / 1 var(--op-font-display);
+  overflow-wrap: anywhere;
+}
+
+.lib-progress {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(4 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: 0;
+  background-color: var(--op-paper);
+  appearance: none;
+}
+
+.lib-progress::-webkit-progress-bar {
+  background: var(--op-paper);
+}
+
+/* Hard stripes, not a gradient to shade with: they slide while the file is read. */
+.lib-progress:indeterminate {
+  background-image: repeating-linear-gradient(90deg, var(--op-ink) 0 1.25rem, var(--op-paper) 1.25rem 2.5rem);
+  background-size: 2.5rem 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lib-progress:indeterminate {
+    animation: lib-slide 900ms linear infinite;
+  }
+}
+
+@keyframes lib-slide {
+  to {
+    background-position-x: 2.5rem;
+  }
+}
+
+.lib-failure {
+  padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.lib-what {
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+}
+
+.lib-import-body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: calc(6 * var(--op-space));
+}
+
+.lib-choice {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lib-choice legend {
+  margin-bottom: calc(2 * var(--op-space));
+  padding: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.lib-track {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: calc(3 * var(--op-space));
+  min-height: var(--op-target);
+  padding: calc(2 * var(--op-space)) 0;
+  cursor: pointer;
+}
+
+.lib-track input {
+  grid-row: 1;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: calc(1 * var(--op-space)) 0 0;
+  accent-color: var(--op-ink);
+}
+
+.lib-track-name {
+  font-weight: 600;
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
+
+.lib-track-detail {
+  color: var(--op-faded);
+}
+
+.lib-report {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--op-space));
+  min-width: 0;
+}
+
+.lib-trust {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(3 * var(--op-space));
+}
+
+.lib-trust dt {
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.lib-trust dd {
+  font: 800 var(--op-type-18) / 1.2 var(--op-font-display);
+}
+
+.lib-meter {
+  display: flex;
+  gap: var(--op-space);
+  margin-bottom: var(--op-space);
+}
+
+.lib-meter i {
+  width: 1.25rem;
+  height: 0.75rem;
+  border: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.lib-meter i[data-on] {
+  background: var(--op-ink);
+}
+
+.lib-issues {
+  display: flex;
+  flex-direction: column;
+  border-top: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.lib-issues li {
+  padding: calc(2 * var(--op-space)) 0;
+  border-bottom: var(--op-rule-hair) solid var(--op-ink);
+}
+
+.lib-issues li[data-severity="error"] {
+  padding-left: calc(3 * var(--op-space));
+  border-left: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.lib-severity {
+  font: 800 var(--op-type-15) / 1 var(--op-font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The list of every bar is there when asked for; closed it is one quiet line, not another ruled block. */
+.lib-issues .op-disclosure {
+  border: 0;
+}
+
+.lib-issues .op-disclosure summary {
+  justify-content: flex-start;
+  min-height: var(--op-target);
+  font-size: var(--op-type-15);
+}
+
+.lib-issues .op-disclosure summary::after {
+  font-size: var(--op-type-18);
+}
+
+.lib-where,
+.lib-detail {
+  color: var(--op-faded);
+  font-size: var(--op-type-15);
+  overflow-wrap: anywhere;
+}
+
+/* ---- The progression builder ---- */
+
+.lib-builder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space));
+}
+
+.lib-builder-head .op-heading {
+  flex: 1 1 20rem;
+}
+
+.lib-key {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 16rem));
+  gap: calc(4 * var(--op-space));
+}
+
+.lib-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.lib-palette-main {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--op-space));
+}
+
+.lib-palette-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+}
+
+.lib-chip-name {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.lib-chip-numeral {
+  color: var(--op-faded);
+  font-size: var(--op-type-15);
+}
+
+.lib-typed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(2 * var(--op-space));
+}
+
+.lib-typed {
+  flex: 0 1 26rem;
+}
+
+.lib-typed .op-field {
+  flex: 1 1 12rem;
+}
+
+.lib-lane-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--op-space));
+  padding-top: calc(3 * var(--op-space));
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.lib-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space));
+}
+
+.lib-lane-wrap {
+  position: relative;
+}
+
+.lib-lane {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(4 * var(--op-space));
+}
+
+.lib-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+  box-sizing: border-box;
+  width: 14rem;
+  padding: calc(2 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.lib-cell[data-dragging] {
+  position: relative;
+  z-index: 5;
+  border-style: dashed;
+  cursor: grabbing;
+}
+
+.lib-cell-head {
+  padding-right: calc(var(--op-target) + var(--op-space));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(2 * var(--op-space));
+}
+
+.lib-cell-head .op-button {
+  touch-action: none;
+  cursor: grab;
+}
+
+/* Last in the reading order, first to the eye: it sits in the corner where it cannot be hit by mistake for Move. */
+.lib-remove {
+  position: absolute;
+  top: calc(2 * var(--op-space));
+  right: calc(2 * var(--op-space));
+}
+
+.lib-numeral {
+  font: 850 var(--op-type-36) / 1 var(--op-font-display);
+}
+
+.lib-chord-name {
+  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+  overflow-wrap: anywhere;
+}
+
+.lib-cell svg {
+  align-self: center;
+  max-width: 100%;
+  height: auto;
+}
+
+.lib-bars {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--op-space);
+}
+
+.lib-bars output {
+  font-weight: 600;
+  text-align: center;
+}
+
+.lib-voicing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--op-space) calc(3 * var(--op-space));
+}
+
+.lib-scales {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--op-faded);
+  font-size: var(--op-type-15);
+}
+
+.lib-drop-mark {
+  position: absolute;
+  width: var(--op-rule-block);
+  margin-left: calc(-0.5 * var(--op-rule-block));
+  background: var(--op-ink);
+  pointer-events: none;
+}
+
+.lib-drop-mark[hidden] {
+  display: none;
+}
+
+.lib-finish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(4 * var(--op-space)) calc(6 * var(--op-space));
+  padding-top: calc(3 * var(--op-space));
+  border-top: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.lib-finish .op-field {
+  flex: 0 1 16rem;
+}
+
+.lib-finish .lib-buttons {
+  align-self: flex-end;
+}
+
+/* ---- Small screens ---- */
+
+@media (max-width: 40rem) {
+  .lib-open {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(1 * var(--op-space));
+  }
+
+  .lib-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lib-import-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lib-trust {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lib-key {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lib-cell {
+    width: calc(50% - 2 * var(--op-space));
+    min-width: 9.5rem;
+  }
+
+  /* Two chords to a row leave no room for the numeral beside Move: it takes the line above. */
+  .lib-cell-head {
+    flex-wrap: wrap;
+  }
+
+  .lib-numeral {
+    flex-basis: 100%;
+    font-size: var(--op-type-24);
+  }
+
+  .lib-import-name,
+  .lib-empty .lib-line {
+    font-size: var(--op-type-24);
+  }
+
+  .lib-drop p {
+    font-size: var(--op-type-36);
+  }
+}
+
+/* Landscape on a phone: the height is what is short. */
+@media (max-height: 30rem) {
+  .lib-empty {
+    padding: calc(4 * var(--op-space));
+  }
+}

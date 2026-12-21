@@ -1,0 +1,292 @@
+import type { ImportIssue } from "@gt/contracts";
+import { createElement } from "react";
+import { describe, expect, it } from "vitest";
+import { LibraryScreen } from "../../src/screens/library";
+import { ImportPanel, type ImportPanelProps } from "../../src/screens/library/ImportPanel";
+import { all, parse } from "../neck/support/markup";
+import { BLUES, fixtureFile, must, sessionRig } from "../session/rig";
+import { buttons, byName, byRole, draw, importing, listed, nameOf, row, tagText } from "./support/draw";
+
+const screen = createElement(LibraryScreen);
+const noop = (): void => undefined;
+const panelProps: ImportPanelProps = { place: null, size: null, waiting: 0, onCancelRest: noop, onFiles: noop };
+const panel = createElement(ImportPanel, panelProps);
+
+describe("an empty library", () => {
+  it("says what to do in one line, with the button to do it", async () => {
+    const { text, tag } = await draw(screen, { state: { library: listed([]) } });
+    expect(text).toContain("Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.");
+    expect([...buttons(tag)].sort()).toEqual(["Choose a file", "Progression builder"]);
+    const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");
+    expect(input).toHaveLength(1);
+    expect(input[0]?.attrs.multiple).toBeDefined();
+  });
+
+  it("has no search, no kinds and no list to look at", async () => {
+    const { tag } = await draw(screen, { state: { library: listed([]) } });
+    expect(all(tag, (t) => t.attrs.type === "search")).toHaveLength(0);
+    expect(byRole(tag, "tablist")).toHaveLength(0);
+    expect(byName(tag, "ul").filter((u) => u.attrs["aria-label"] === "Library items")).toHaveLength(0);
+  });
+
+  it("shows nothing but the heading while the saved library is still being read", async () => {
+    const { text, tag } = await draw(screen, { state: { library: { status: "loading", rows: [], total: 0 } } });
+    expect(text).not.toContain("Drop a Guitar Pro");
+    expect(byName(tag, "h1").map((h) => h.text || h.children.map((c) => c.text).join(""))).toEqual(["Library"]);
+  });
+});
+
+describe("the list", () => {
+  const rows = [
+    row(1, { title: "Minor blues in B", artist: "The Fixtures", source: "alphaTex", bestBpm: 95, lastPlayed: "2026-12-20" }),
+    row(2, { kind: "progression", title: "Am F C G", artist: null, source: "Progression" }),
+    row(3, { kind: "lens", title: "Morning box", artist: null, source: "Lens", warning: false }),
+    row(4, { title: "Bends and trouble", warning: true }),
+  ];
+
+  it("has one row per item, opened by the whole row", async () => {
+    const { tag } = await draw(screen, { state: { library: listed(rows) } });
+    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Library items");
+    expect(list).toBeDefined();
+    const items = list === undefined ? [] : byName(list, "li");
+    expect(items.map((li) => byName(li, "button").map(nameOf)[0])).toEqual(["Open Minor blues in B", "Open Am F C G", "Open Morning box", "Open Bends and trouble"]);
+  });
+
+  it("gives title, artist, last played and best tempo of each item", async () => {
+    const { text } = await draw(screen, { state: { library: listed(rows) } });
+    for (const part of ["Minor blues in B", "The Fixtures", "alphaTex", "95", "bpm", "20 Dec 2026"]) expect(text, part).toContain(part);
+    expect(text).toContain("Not played yet");
+  });
+
+  it("marks an import that had warnings, in words as well as a sign", async () => {
+    const { tag, text } = await draw(screen, { state: { library: listed(rows) } });
+    const marked = all(tag, (t) => t.attrs["data-warning"] !== undefined);
+    expect(marked).toHaveLength(1);
+    expect(text).toContain("Import had warnings");
+  });
+
+  it("puts rename, export and delete one step away", async () => {
+    const { tag } = await draw(screen, { state: { library: listed(rows) } });
+    const names = buttons(tag);
+    expect(names.filter((n) => n.startsWith("More for"))).toHaveLength(4);
+    expect(names.filter((n) => /^(Rename|Export|Delete)/.test(n))).toHaveLength(0);
+    const more = byName(tag, "button").find((b) => nameOf(b) === "More for Minor blues in B");
+    expect(more?.attrs["aria-expanded"]).toBe("false");
+  });
+
+  it("offers a kind at a time, with a search", async () => {
+    const { tag } = await draw(screen, { state: { library: listed(rows) } });
+    const tabs = byName(tag, "button").filter((b) => b.attrs.role === "tab");
+    expect(tabs.map((t) => t.text)).toEqual(["All", "Songs", "Progressions", "Exercises", "Lenses"]);
+    expect(tabs.map((t) => t.attrs["aria-selected"])).toEqual(["true", "false", "false", "false", "false"]);
+    expect(all(tag, (t) => t.attrs.type === "search")).toHaveLength(1);
+    const chosen = await draw(screen, { state: { library: listed(rows, { kind: "lens" }) } });
+    expect(byName(chosen.tag, "button").filter((b) => b.attrs["aria-selected"] === "true").map((t) => t.text)).toEqual(["Lenses"]);
+  });
+
+  it("adds a file or builds a progression from the top of the list", async () => {
+    const { tag } = await draw(screen, { state: { library: listed(rows) } });
+    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Progression builder"]));
+  });
+});
+
+describe("a search that finds nothing", () => {
+  it("says so, and offers to clear it", async () => {
+    const { text, tag } = await draw(screen, { state: { library: listed([], { total: 3, search: "zzz" }) } });
+    expect(text).toContain("Nothing matches “zzz”.");
+    expect(buttons(tag)).toContain("Clear search");
+  });
+
+  it("says what to do when a kind has no items", async () => {
+    const lens = await draw(screen, { state: { library: listed([], { total: 3, kind: "lens" }) } });
+    expect(lens.text).toContain("No lenses yet. Save one from Explore.");
+    expect(buttons(lens.tag)).toContain("Go to Explore");
+    const exercise = await draw(screen, { state: { library: listed([], { total: 3, kind: "exercise" }) } });
+    expect(exercise.text).toContain("No exercises yet. Save one from Practice.");
+    expect(buttons(exercise.tag)).toContain("Go to Practice");
+    const song = await draw(screen, { state: { library: listed([], { total: 3, kind: "song" }) } });
+    expect(song.text).toContain("No songs yet.");
+    const progression = await draw(screen, { state: { library: listed([], { total: 3, kind: "progression" }) } });
+    expect(progression.text).toContain("No progressions yet.");
+  });
+});
+
+describe("what is wrong, said where it matters", () => {
+  it("shows why the last action was refused", async () => {
+    const { tag } = await draw(screen, { state: { library: listed([row(1)], { message: "That is no longer in the Library." }) } });
+    const alert = byRole(tag, "alert");
+    expect(alert).toHaveLength(1);
+    expect(alert[0] === undefined ? "" : tagText(alert[0])).toContain("That is no longer in the Library.");
+  });
+
+  it("says when nothing can be saved, before anything is added", async () => {
+    const note = "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page.";
+    const { text } = await draw(screen, { state: { library: listed([]), shell: { storageNotice: note } } });
+    expect(text).toContain(note);
+    const fine = await draw(screen, { state: { library: listed([]) } });
+    expect(fine.text).not.toContain("not letting");
+  });
+});
+
+describe("text from files is only ever text", () => {
+  const evil = `<script>alert(1)</script><img src=x onerror=alert(2)> \u202Eevil.gp5\u2066 ${"w".repeat(10_000)}`;
+  const hostile = [row(1, { title: evil, artist: `${evil}\u0000`, source: evil })];
+
+  it("renders no markup and no address from a title, an artist or a source", async () => {
+    const { markup } = await draw(screen, { state: { library: listed(hostile) } });
+    expect(markup).not.toMatch(/<script|<img/i);
+    expect(markup).not.toContain("javascript:");
+    expect(all(parse(markup), (t) => t.attrs.href !== undefined)).toHaveLength(0);
+    expect(markup).not.toContain("dangerouslySetInnerHTML");
+  });
+
+  it("takes out the control and direction characters and cuts the length", async () => {
+    const { markup, text } = await draw(screen, { state: { library: listed(hostile) } });
+    expect(markup).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
+    expect([...markup].filter((c) => c.charCodeAt(0) < 9)).toEqual([]);
+    expect(text.length).toBeLessThan(2000);
+  });
+
+  it("isolates the direction of what a file says from the page around it", async () => {
+    const { tag } = await draw(screen, { state: { library: listed([row(1, { title: "\u05E9\u05DC\u05D5\u05DD blues" })]) } });
+    expect(byName(tag, "bdi").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the buttons of a hostile row, named by the cleaned title", async () => {
+    const { tag } = await draw(screen, { state: { library: listed(hostile) } });
+    const names = buttons(tag);
+    expect(names.some((n) => n.startsWith("Open <script>"))).toBe(true);
+    expect(names.every((n) => [...n].length < 400)).toBe(true);
+    expect(names.some((n) => n.startsWith("More for"))).toBe(true);
+  });
+});
+
+describe("a file being added", () => {
+  it("says it is reading, with the size when the page knows it, and offers Cancel", async () => {
+    const { text, tag } = await draw(
+      createElement(ImportPanel, { ...panelProps, size: 12_400_000 }),
+      { state: { library: { importing: importing({ status: "reading" }, { fileName: "huge.gp" }) } } },
+    );
+    expect(text).toContain("huge.gp");
+    expect(text).toContain("Reading the file, 12.4 MB");
+    expect(byName(tag, "progress")).toHaveLength(1);
+    expect(buttons(tag)).toEqual(["Cancel"]);
+  });
+
+  it("says where it is in a run of files and offers to drop the rest", async () => {
+    const { text, tag } = await draw(
+      createElement(ImportPanel, { ...panelProps, place: "File 2 of 5", waiting: 3 }),
+      { state: { library: { importing: importing({ status: "reading" }) } } },
+    );
+    expect(text).toContain("File 2 of 5");
+    expect(buttons(tag)).toEqual(["Cancel", "Cancel the other 3"]);
+  });
+
+  it("shows the format, the tracks, how far to trust it, and Add or Cancel", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES, "My blues.atex")));
+    const { text, tag } = await draw(panel, { from: rig.session });
+    expect(text).toContain("My blues.atex");
+    expect(text).toContain("alphaTex");
+    expect(text).toMatch(/Guitar\W+6 strings, E A D G B E/);
+    expect(text).toMatch(/Notes\W+Reliable/);
+    expect(text).toMatch(/Timing\W+Reliable/);
+    expect(text).toMatch(/Techniques\W+Reliable/);
+    expect(buttons(tag)).toEqual(["Add to the Library", "Cancel"]);
+    const add = byName(tag, "button").find((b) => nameOf(b) === "Add to the Library");
+    expect(add?.attrs.disabled).toBeUndefined();
+  });
+
+  it("does not offer Add while the file is being saved", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES)));
+    const done = rig.session.library.getState().importing;
+    const { tag } = await draw(panel, { from: rig.session, state: { library: { importing: { ...done, canAccept: false, saving: true } } } });
+    const add = byName(tag, "button").find((b) => nameOf(b) === "Adding");
+    expect(add?.attrs.disabled).toBeDefined();
+  });
+
+  it("lists many tracks, with the chosen one marked, and none of the drums", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES)));
+    const done = rig.session.library.getState().importing;
+    const report = done.vm.report;
+    if (report === null) throw new Error("no report");
+    const track = report.tracks[0];
+    if (track === undefined) throw new Error("no track");
+    const tracks = [track, { ...track, id: "t2", name: "Rhythm" }, { ...track, id: "t3", name: "Bass", strings: 4, tuning: [43, 38, 33, 28] }];
+    const vm = {
+      ...done.vm,
+      report: { ...report, tracks },
+      tracks: tracks.map((t, i) => ({ id: t.id, label: `${t.name}, ${String(t.strings)} strings`, isDefault: i === 0, selected: i === 1 })),
+    };
+    const { tag, text } = await draw(panel, { from: rig.session, state: { library: { importing: { ...done, vm } } } });
+    const radios = all(tag, (t) => t.attrs.type === "radio");
+    expect(radios).toHaveLength(3);
+    expect(radios.map((r) => r.attrs.checked !== undefined)).toEqual([false, true, false]);
+    expect(text).toMatch(/Bass\W+4 strings, E A D G/);
+  });
+
+  it("groups hundreds of the same issue into one entry with its bars", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES)));
+    const done = rig.session.library.getState().importing;
+    const report = done.vm.report;
+    const trackId = report?.tracks[0]?.id;
+    if (report === null || trackId === undefined) throw new Error("no report");
+    const issues: ImportIssue[] = Array.from({ length: 400 }, (_, i) => ({
+      severity: "warn",
+      code: "bend-on-open-string",
+      where: { track: trackId, bar: i },
+      message: "bend on an open string",
+    }));
+    const vm = { ...done.vm, report: { ...report, issues }, message: "400 issues found" };
+    const { text, tag } = await draw(panel, { from: rig.session, state: { library: { importing: { ...done, vm } } } });
+    expect(all(tag, (t) => t.attrs["data-issue"] !== undefined)).toHaveLength(1);
+    expect(text).toContain("Warning");
+    expect(text).toContain("400 places");
+    expect(text).toContain("bars 1, 2, 3, 4 and 396 more");
+  });
+
+  it("says that nothing needs attention, in one line, when the file is clean", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES)));
+    const { text, tag } = await draw(panel, { from: rig.session });
+    expect(text).toContain("Nothing to warn about.");
+    expect(all(tag, (t) => t.attrs["data-issue"] !== undefined)).toHaveLength(0);
+  });
+
+  it("says what is wrong with a file that cannot be read, and that nothing was added", async () => {
+    const { text, tag } = await draw(panel, {
+      state: { library: { importing: importing({ status: "failed", failure: "unrecognised-format", message: "This file is not a score format we can read." }, { fileName: "holiday.jpg", canAccept: false }) } },
+    });
+    expect(text).toContain("holiday.jpg");
+    expect(text).toContain("This is not a guitar score file.");
+    expect(text).toContain("Nothing was added to the Library.");
+    expect(buttons(tag)).toEqual(["Choose another file", "Close"]);
+    expect(byRole(tag, "alert")).toHaveLength(1);
+  });
+
+  it("says a file has no guitar track in those words", async () => {
+    const { text } = await draw(panel, {
+      state: { library: { importing: importing({ status: "failed", failure: "no-tracks", message: "The file has no tracks." }, { fileName: "drums.gp5", canAccept: false }) } },
+    });
+    expect(text).toMatch(/no guitar track/i);
+  });
+
+  it("shows nothing when no file is being added", async () => {
+    const { markup } = await draw(panel, { state: { library: { importing: importing({ status: "idle" }, { fileName: null, canAccept: false }) } } });
+    expect(markup).toBe("");
+  });
+});
+
+describe("a file name that is hostile", () => {
+  it("is shown as text, cut short, and does not push the buttons away", async () => {
+    const name = `<b>x</b>\u202E${"n".repeat(5000)}.gp5`;
+    const { markup, text, tag } = await draw(panel, { state: { library: { importing: importing({ status: "failed", failure: "corrupt-file" }, { fileName: name, canAccept: false }) } } });
+    expect(markup).not.toContain("<b>x");
+    expect(markup).not.toContain("\u202E");
+    expect(text.length).toBeLessThan(1500);
+    expect(buttons(tag)).toEqual(["Choose another file", "Close"]);
+  });
+});

@@ -13,9 +13,9 @@ const W_DISTANCE = 1.0;
 /** Cost per string whose fretted note changes. */
 const W_CHANGE = 0.5;
 /** Credit per string that keeps the same fretted note (a pivot finger). */
-const W_PIVOT = 1.0;
-/** `base(c)` spans 0 (easiest candidate of its chord) to this (hardest). */
-const BASE_MAX = 2;
+const W_PIVOT = 0.25;
+/** `base(c)` spans 0 (first candidate of its chord) to this (last): enough that a stripped-down or far-off shape must save a real move. */
+const BASE_MAX = 3.5;
 /** Costs closer than this are equal; ties then break deterministically. */
 const EPS = 1e-9;
 
@@ -35,7 +35,9 @@ function handPosition(v: Voicing): number | null {
  * nothing, since open strings do not move the hand)
  * + 0.5 x strings whose fretted note changes (fretted on at least one side,
  * different fret or muted/open on the other)
- * - 1.0 x strings fretted at the same fret in both (pivot fingers).
+ * - 0.25 x strings fretted at the same fret in both (pivot fingers).
+ * The same shape again costs 0: with a credit for every finger that stays, a
+ * chord that follows itself would ask for as many fingers as possible.
  * Symmetric in `p` and `c`; can be negative.
  */
 function move(p: Voicing, c: Voicing): number {
@@ -53,28 +55,12 @@ function move(p: Voicing, c: Voicing): number {
     if (aFretted && bFretted && a === b) pivots++;
     else if ((aFretted || bFretted) && a !== b) changed++;
   }
-  return W_DISTANCE * distance + W_CHANGE * changed - W_PIVOT * pivots;
+  return changed === 0 ? 0 : W_DISTANCE * distance + W_CHANGE * changed - W_PIVOT * pivots;
 }
 
-/**
- * The finder's rank score of each candidate, scaled linearly within its chord
- * to 0..BASE_MAX (all 0 when they tie). A non-finite difficulty (NaN or
- * infinite) counts as the worst finite difficulty in the layer, or 0 when none
- * is finite, before scaling.
- */
+/** The place of each candidate in the finder's order, best first, scaled to 0..BASE_MAX. */
 function baseCosts(layer: readonly Voicing[]): number[] {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const v of layer) {
-    if (!Number.isFinite(v.difficulty)) continue;
-    if (v.difficulty < lo) lo = v.difficulty;
-    if (v.difficulty > hi) hi = v.difficulty;
-  }
-  if (hi === -Infinity) return layer.map(() => 0);
-  return layer.map((v) => {
-    const d = Number.isFinite(v.difficulty) ? v.difficulty : hi;
-    return hi > lo ? (BASE_MAX * (d - lo)) / (hi - lo) : 0;
-  });
+  return layer.map((_, i) => (layer.length > 1 ? (BASE_MAX * i) / (layer.length - 1) : 0));
 }
 
 function cloneVoicing(v: Voicing): Voicing {
@@ -196,11 +182,10 @@ function shortestPath(
  * chord, one node per candidate) by dynamic programming,
  * `cost[i][c] = base(c) + min over p of (cost[i-1][p] + move(p, c))`.
  *
- * `base(c)` is the candidate's `difficulty` (the finder's rank score) scaled
- * linearly within its chord to 0..2 (a non-finite difficulty counts as the
- * layer's worst finite one, or 0 if none is finite). `move(p, c)` = 1.0 x frets between the
- * two hand positions + 0.5 x strings whose fretted note changes - 1.0 x
- * strings that keep the same fret (pivot fingers). A voicing's hand position
+ * `base(c)` is the candidate's place in its list, which is best first as the
+ * finder returns it, scaled to 0..3.5. `move(p, c)` = 1.0 x frets between the two
+ * hand positions + 0.5 x strings whose fretted note changes - 0.25 x strings
+ * that keep the same fret (pivot fingers), and 0 for the same shape again. A voicing's hand position
  * is its lowest fretted fret; open strings do not place the hand, so a
  * voicing that frets nothing moves the hand 0 frets to or from anything.
  *

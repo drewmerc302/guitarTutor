@@ -50,8 +50,8 @@ export interface Rect {
 }
 
 /**
- * Neck orientation: `horizontal` runs the neck left to right, `vertical`
- * swaps the axes.
+ * Neck orientation: `horizontal` runs the neck left to right, `vertical` top
+ * to bottom like a chord box, with the nut on top.
  * @public
  */
 export type Orientation = "horizontal" | "vertical";

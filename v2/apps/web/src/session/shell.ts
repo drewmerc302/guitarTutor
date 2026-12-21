@@ -1,12 +1,12 @@
 /** The shell: context bar, settings, calibration, profile file, messages, hands-free keys and layout class. */
 
-import type { TuningId } from "@gt/contracts";
+import type { ContextVM, Instrument, TuningId } from "@gt/contracts";
 import { TUNINGS } from "@gt/fretboard";
 import { MAX_PROFILE_CHARS, exportProfile, importProfile } from "@gt/persistence";
 import { contextVM } from "@gt/viewmodels";
 import { clampLatencyOffsetMs } from "../audio";
 import type { Runtime } from "../transport";
-import { OK, instrumentOf, refuse, type Core } from "./core";
+import { OK, playableInstrument, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
 import { KEY_MAP, bindingFor } from "./keymap";
 import { MODES, TONICS } from "./music";
@@ -14,6 +14,7 @@ import type { Player } from "./play";
 import type { Practice } from "./practice";
 import { layoutOf } from "./responsive";
 import { createEmitter, createMemo, createView } from "./store";
+import { presetName, sameInstrument } from "./tuning";
 import type { KeyAction, LayoutClass, Option, Outcome, ShellCommands, ShellFacade, ShellState } from "./types";
 
 const MAX_CAPO = 12;
@@ -25,6 +26,12 @@ const LOCK_WAIT_MS = 600;
 const MIDI_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const TUNING_OPTIONS: Option<TuningId>[] = Object.values(TUNINGS).map((t) => ({ value: t.id, label: t.name }));
+
+/** The view-model with the preset's name where the strings are one, whatever the octave the file wrote them in. */
+const named = (vm: ContextVM, instrument: Instrument): ContextVM => {
+  const name = presetName(instrument.tuning);
+  return name === undefined || name === vm.tuningLabel ? vm : { ...vm, tuningLabel: name };
+};
 
 const noteName = (midi: number): string => `${MIDI_NAMES[midi % 12] ?? ""}${String(Math.floor(midi / 12) - 1)}`;
 
@@ -82,7 +89,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       screen: core.screen(),
       layout,
       context: memo("context", [key, instrument, locked, lensTitle, settings.labels, ownKey, own], () => ({
-        vm: contextVM(key, instrument, locked ? "track" : "user"),
+        vm: named(contextVM(key, instrument, locked ? "track" : "user"), instrument),
         lensTitle,
         labels: settings.labels,
         tonic: key.tonic,
@@ -94,7 +101,8 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
           Object.values(TUNINGS).find((t) => t.tuning.length === instrument.tuning.length && t.tuning.every((m, i) => m === instrument.tuning[i]))?.id ?? null,
         strings: instrument.tuning.map((midi, i) => ({ string: i + 1, note: noteName(midi) })),
         instrumentLocked: locked,
-        own: contextVM(ownKey, own, "user"),
+        own: named(contextVM(ownKey, own, "user"), own),
+        ownSame: sameInstrument(instrument, own),
       })),
       settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels], () => ({
         handedness: settings.handedness,
@@ -132,7 +140,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
 
   function setInstrument(tuning: readonly number[], capo: number): Outcome {
     if (player.adopted() !== null) return refuse("locked", "This piece brings its own tuning and capo. Yours come back when you leave Play.");
-    if (instrumentOf(tuning, capo) === undefined || tuning.some((m) => m < 12 || m > 100)) {
+    if (playableInstrument(tuning, capo) === undefined) {
       return refuse("no-such-tuning", "The strings cannot be tuned like that.");
     }
     core.updateSettings({ tuning: [...tuning], capo });
@@ -196,15 +204,15 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
         view.refresh();
       }
     },
-    setTuning: (id) => setInstrument(TUNINGS[id].tuning, core.settings().capo),
+    setTuning: (id) => setInstrument(TUNINGS[id].tuning, core.instrument().capo),
     tuneString: (string, semitones) =>
       setInstrument(
-        core.settings().tuning.map((m, i) => (i + 1 === string ? m + Math.round(semitones) : m)),
-        core.settings().capo,
+        core.instrument().tuning.map((m, i) => (i + 1 === string ? m + Math.round(semitones) : m)),
+        core.instrument().capo,
       ),
     setCapo(fret) {
       if (!Number.isInteger(fret) || fret < 0 || fret > MAX_CAPO) return refuse("no-such-capo", `The capo goes from fret 0 (none) to fret ${String(MAX_CAPO)}.`);
-      return setInstrument(core.settings().tuning, fret);
+      return setInstrument(core.instrument().tuning, fret);
     },
     setLabelMode: (labels) => core.updateSettings({ labels }),
     setHandedness: (handedness) => core.updateSettings({ handedness }),

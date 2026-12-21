@@ -154,17 +154,22 @@ function parsePractice(v: unknown): PracticeLog | undefined {
   const bestStreak = get(v, "bestStreak");
   if (focusMinutes === undefined || !isInt(bestStreak, 0, MAX_COUNT)) return undefined;
   const log: PracticeLog = { days, focusMinutes, bestStreak };
-  const nextNote = get(v, "nextNote");
-  if (nextNote !== undefined) {
-    if (!isSafeTextOrUnicode(nextNote, MAX_NOTE_CHARS)) return undefined;
+  const rawNote = get(v, "nextNote");
+  if (rawNote !== undefined) {
+    const nextNote = parseTyped(rawNote, MAX_NOTE_CHARS);
+    if (nextNote === undefined) return undefined;
     log.nextNote = nextNote;
   }
   return log;
 }
 
-/** Free text a person typed: any string up to `max` characters. */
-function isSafeTextOrUnicode(v: unknown, max: number): v is string {
-  return typeof v === "string" && v.length <= max;
+/** Control characters other than tab and line feed, and the marks that turn the direction of the text around them. */
+// eslint-disable-next-line no-control-regex -- taking them out is the point
+const MISLEADING = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+/** Free text a person typed: any string up to `max` characters, without what could make it read as something else. */
+function parseTyped(v: unknown, max: number): string | undefined {
+  return typeof v === "string" && v.length <= max ? v.replace(MISLEADING, "") : undefined;
 }
 
 function parseLoop(v: unknown): LoopRange | undefined {
@@ -222,11 +227,9 @@ function parseSavedLenses(v: unknown): SavedLens[] | undefined {
   for (const entry of v as unknown[]) {
     if (!isRecord(entry)) return undefined;
     const id = get(entry, "id");
-    const name = get(entry, "name");
+    const name = parseTyped(get(entry, "name"), MAX_NAME_CHARS);
     const lens = parseLens(get(entry, "lens"));
-    if (!isSafeText(id, MAX_KEY_CHARS) || !isSafeTextOrUnicode(name, MAX_NAME_CHARS)) {
-      return undefined;
-    }
+    if (!isSafeText(id, MAX_KEY_CHARS) || name === undefined) return undefined;
     if (lens === undefined) return undefined;
     out.push({ id, name, lens });
   }

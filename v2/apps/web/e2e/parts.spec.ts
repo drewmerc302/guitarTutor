@@ -311,7 +311,7 @@ test("the finger legend", async ({ page }) => {
 });
 
 test.describe("toast", () => {
-  test("shows large in the middle, lets taps through, says each message once and goes by itself", async ({ page }) => {
+  test("shows large at the top, centred across the window, lets taps through, says each message once and goes by itself", async ({ page }) => {
     await call(page, "mountToast", null, 700);
     await page.evaluate(() => {
       const log: string[] = [];
@@ -326,9 +326,9 @@ test.describe("toast", () => {
     const toast = page.getByText("95 bpm");
     const b = await box(toast);
     expect(b.x + b.width / 2).toBeCloseTo(590, 0);
-    expect(b.y + b.height / 2).toBeCloseTo(410, 0);
+    expect(b.y).toBeCloseTo(12, 0);
     expect(await toast.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(96);
-    expect(await page.evaluate(() => document.elementFromPoint(590, 410)?.textContent)).not.toBe("95 bpm");
+    expect(await page.evaluate(() => document.elementFromPoint(590, 60)?.textContent)).not.toBe("95 bpm");
     await call(page, "mountToast", { id: 1, text: "95 bpm" }, 700);
     await expect(toast).toHaveCount(0);
     expect(await said()).toEqual(["95 bpm"]);

@@ -1,0 +1,400 @@
+/* The Explore screen: a lens rail on the left, the neck at the top, the position and the lens in words under it. */
+
+.op .explore {
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  grid-template-areas:
+    "rail neck"
+    "rail band";
+  column-gap: calc(6 * var(--op-space));
+  row-gap: calc(3 * var(--op-space));
+  align-items: start;
+}
+
+/* The page heading is for the outline and screen readers: the context bar already says where the player is. */
+.op .explore-h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.op .explore-rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--op-space));
+  min-width: 0;
+}
+
+.op .explore fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.op .explore legend {
+  display: block;
+  padding: 0;
+  margin-bottom: var(--op-space);
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+/* One lens at a time: a stack of radio buttons, each with its own border laid over its neighbour's. */
+.op .explore-lens-option {
+  position: relative;
+  display: flex;
+  margin-top: calc(-1 * var(--op-rule-plain));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  cursor: pointer;
+}
+
+.op .explore-lens-option input,
+.op .explore-dial-note input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.op .explore-lens-option span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: var(--op-target);
+  box-sizing: border-box;
+  padding: 0 calc(3 * var(--op-space));
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.op .explore-lens-option:hover span {
+  background: var(--op-quiet);
+}
+
+.op .explore-lens-option input:checked + span {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .explore-lens-option input:focus-visible + span {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-rule-plain));
+}
+
+.op .explore-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .explore-picker .op-check {
+  align-self: flex-start;
+}
+
+.op .explore-hint {
+  margin: 0;
+  font-size: var(--op-type-15);
+}
+
+.op .explore-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(var(--op-target), 1fr));
+  gap: var(--op-space);
+}
+
+.op .explore-chip {
+  min-height: var(--op-target);
+  padding: 0;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  cursor: pointer;
+}
+
+.op .explore-chip:hover {
+  background: var(--op-quiet);
+}
+
+.op .explore-chip[aria-pressed="true"] {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .explore-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(2 * var(--op-space));
+  padding-top: calc(3 * var(--op-space));
+  border-top: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.op .explore-overlay-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.op .explore-overlay-title span {
+  display: block;
+  font-size: var(--op-type-15);
+  font-weight: 400;
+}
+
+.op .explore-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+}
+
+/* The neck and its key */
+
+.op .explore-neck-area {
+  grid-area: neck;
+  min-width: 0;
+}
+
+.op .explore-neck {
+  scrollbar-color: var(--op-ink) var(--op-quiet);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.op .explore-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 calc(6 * var(--op-space));
+}
+
+.op .explore-scroll {
+  margin: var(--op-space) 0 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .explore-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(6 * var(--op-space));
+  margin: var(--op-space) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .explore-key li {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+}
+
+/* Under the neck */
+
+.op .explore-band {
+  grid-area: band;
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: calc(6 * var(--op-space));
+  align-items: start;
+  min-width: 0;
+  padding-top: calc(3 * var(--op-space));
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .explore-positions,
+.op .explore-voicings,
+.op .explore-designer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(2 * var(--op-space));
+  min-width: 0;
+}
+
+.op .explore-stepper,
+.op .explore-carousel {
+  display: flex;
+  align-items: center;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .explore-carousel-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .explore-stepper-place {
+  margin: 0;
+  text-align: center;
+}
+
+.op .explore-stepper-place strong {
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.op .explore-stepper-place span {
+  margin-left: calc(2 * var(--op-space));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.op .explore-diagram {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--op-space);
+}
+
+.op .explore-empty {
+  margin: 0;
+}
+
+.op .explore-designer {
+  flex-direction: row;
+  align-items: center;
+  gap: calc(4 * var(--op-space));
+}
+
+.op .explore-designer-says {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .explore-designer-says p {
+  margin: 0;
+}
+
+.op .explore-designer-name {
+  margin: 0;
+  font: 850 var(--op-type-36) / 1 var(--op-font-display);
+}
+
+.op .explore-detail {
+  min-width: 0;
+}
+
+.op .explore-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--op-space) calc(6 * var(--op-space));
+  margin: calc(2 * var(--op-space)) 0 calc(3 * var(--op-space));
+}
+
+.op .explore-facts div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(2 * var(--op-space));
+  align-items: baseline;
+}
+
+.op .explore-facts dt {
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+.op .explore-facts dt::after {
+  content: ":";
+}
+
+.op .explore-facts dd {
+  margin: 0;
+}
+
+.op .explore-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .explore-status {
+  min-height: 1.35em;
+  margin: calc(2 * var(--op-space)) 0 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+}
+
+/* The circle of fifths */
+
+.op .explore-dial-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(4 * var(--op-space));
+}
+
+.op .explore-dial {
+  position: relative;
+  align-self: center;
+  max-width: 100%;
+}
+
+.op .explore-dial-note {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  cursor: pointer;
+}
+
+.op .explore-dial-note:hover {
+  background: var(--op-quiet);
+}
+
+.op .explore-dial-note:has(input:checked) {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .explore-dial-note:has(input:focus-visible) {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-rule-plain));
+}
+
+/* One column where there is no room for a rail beside the neck. */
+@media (max-width: 56rem) {
+  .op .explore {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "rail"
+      "neck"
+      "band";
+  }
+
+  .op .explore-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .op .explore-lens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--op-space);
+  }
+
+  .op .explore-lens legend {
+    flex-basis: 100%;
+  }
+
+  .op .explore-lens-option {
+    margin-top: 0;
+  }
+}

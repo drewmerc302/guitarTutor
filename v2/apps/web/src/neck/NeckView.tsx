@@ -1,14 +1,16 @@
-import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, Point, StringVM } from "@gt/contracts";
+import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, OverlayMembership, Point, StringVM } from "@gt/contracts";
 import { memo, useId, useMemo, useRef, type ReactNode } from "react";
 import { color, contrastRatio, font, rule, type Hex, type InkPattern } from "../design";
 import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
-import { markerLook, type MarkerLook, type NeckMode } from "./look";
+import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, nutLast, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
+import type { NeckGridOptions } from "./grid";
+import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
-import { bendName, neckName } from "./names";
+import { bendName, neckName, overlayWords } from "./names";
+import { NeckGrid } from "./NeckGrid";
 
 /**
  * The neck of direction B, Overprint. Draws the view-models it is given and
@@ -41,6 +43,15 @@ export interface NeckViewProps {
   vibrato?: readonly FretEventId[] | undefined;
   /** Overrides the `prefers-reduced-motion` setting. */
   reducedMotion?: boolean | undefined;
+  /**
+   * Explore: the neck is one tab stop and a grid of strings and frets. The
+   * arrow keys move, Enter or Space plays, a tap plays, and a screen reader is
+   * given a row for every string with each position's name; the markers are
+   * only drawn. Left out (Play), the markers are read out one by one.
+   */
+  grid?: NeckGridOptions | undefined;
+  /** Explore, with a second lens laid over the first: the ink of each marker says which lens it is in. */
+  overlay?: NeckOverlay | undefined;
 }
 
 /** Moves text down so that its capitals, 0.8 em high, are centred on its position. */
@@ -129,6 +140,7 @@ interface GlyphProps {
   shape: MarkerShape;
   role: MarkerRole;
   colorKey: MarkerColorKey;
+  membership: OverlayMembership | null;
   mode: NeckMode;
   label: string | null;
   trill: boolean;
@@ -300,11 +312,11 @@ interface BoardProps {
 
 /** The open strings' part of the drawing: everything behind the nut or capo. */
 function openColumn(neck: NeckVM, box: Box, size: Size, nut: Point): { x: number; y: number; width: number; height: number } {
-  const mirrored = neck.handedness === "left";
   // Negative when a camera move has taken the nut out of the drawing.
   const deep = (d: number): number => Math.max(0, d);
-  if (neck.orientation === "horizontal") return { x: mirrored ? nut.x : 0, y: box.y, width: deep(mirrored ? size.width - nut.x : nut.x), height: box.h };
-  return { x: box.x, y: mirrored ? nut.y : 0, width: box.w, height: deep(mirrored ? size.height - nut.y : nut.y) };
+  if (neck.orientation === "vertical") return { x: box.x, y: 0, width: box.w, height: deep(nut.y) };
+  const last = nutLast(neck);
+  return { x: last ? nut.x : 0, y: box.y, width: deep(last ? size.width - nut.x : nut.x), height: box.h };
 }
 
 /** Open column, inlays, frets and the nut or capo: static while the neck and size are. */
@@ -414,7 +426,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, cut, bends, vibrato, reducedMotion }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -438,6 +450,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
   const place = (m: MarkerVM): Point => px(still ? m.rest : m.at);
   const glyph = (m: MarkerVM, at: Point = place(m)): ReactNode => {
     const sounding = m.kind === "active";
+    const membership = overlay?.membership[m.key] ?? null;
     const technique = !still || !sounding ? null : m.eventId !== undefined && vibrato?.includes(m.eventId) === true ? "vibrato" : m.link === undefined ? null : LINK_TECHNIQUE[m.link.via];
     return (
       <Glyph
@@ -452,7 +465,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
         label={m.label}
         trill={m.badge === "tr"}
         technique={technique}
-        a11yLabel={m.a11yLabel}
+        membership={membership}
+        a11yLabel={membership === null || overlay === undefined ? m.a11yLabel : `${m.a11yLabel}, ${overlayWords(membership, overlay.names)}`}
         string={m.string}
         fret={m.fret}
         x={at.x}
@@ -476,19 +490,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
   const origins = ordered.filter((m) => m.kind === "bend-origin");
   const ghosts = ordered.filter((m) => m.kind === "bend-ghost");
 
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      role="group"
-      aria-label={neckName(title, neck)}
-      data-neck="overprint"
-      data-mode={mode}
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      style={{ display: "block", background: color.paper }}
-    >
-      <Patterns prefix={patterns} />
+  const layers = (
+    <>
       {move === null ? null : (
         <clipPath id={clip}>
           <rect {...move.shown} />
@@ -554,6 +557,32 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
               />
             ) : null,
           )}
+    </>
+  );
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      role="group"
+      aria-label={neckName(title, neck)}
+      data-neck="overprint"
+      data-mode={mode}
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ display: "block", background: color.paper }}
+    >
+      <Patterns prefix={patterns} />
+      {grid === undefined ? (
+        layers
+      ) : (
+        <>
+          <g aria-hidden="true" data-layer="board">
+            {layers}
+          </g>
+          <NeckGrid neck={neck} box={box} size={size} markers={markers} grid={grid} overlay={overlay} />
+        </>
+      )}
     </svg>
   );
 }

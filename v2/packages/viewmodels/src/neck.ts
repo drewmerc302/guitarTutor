@@ -9,9 +9,10 @@ import { deepFreeze } from "./util.js";
  * Fret wires are spaced by the equal-temperament rule (wire `n` at
  * `1 - 2^(-n/12)` of the scale length, the exact value the rule of 18
  * approximates) when 12 or more frets are visible, and uniformly otherwise;
- * either way the visible window is normalised to fill the box. String 1 is at
- * the start of the across axis. Handedness `left` mirrors the along-neck axis,
- * then `vertical` swaps the axes. The nut (or the capo, when one is set) and
+ * either way the visible window is normalised to fill the box. A horizontal neck
+ * has string 1 on top, and handedness `left` puts the nut on the right. A
+ * vertical one has the nut on top and string 1 on the right, or on the left for
+ * handedness `left`. The nut (or the capo, when one is set) and
  * the open-string column exist only when the window starts at fret 0; a window
  * starting at fret 1 shows the nut position as a plain wire on its edge.
  * @public

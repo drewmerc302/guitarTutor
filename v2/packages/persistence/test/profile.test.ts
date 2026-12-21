@@ -55,6 +55,17 @@ describe("importProfile and exportProfile", () => {
     expect(importProfile(exportProfile(v1))).toEqual({ ok: true, value: v1 });
   });
 
+  it("takes characters that turn or hide text out of what a person typed, and keeps the rest", () => {
+    const doc = JSON.parse(exportProfile(v1)) as Profile;
+    const lens = doc.savedLenses[0];
+    if (lens === undefined) throw new Error("the fixture has no saved lens");
+    doc.practice.nextNote = "Slow \u202Edown\u202C\u0000 \u00e9t\u00e9\nbar 5 \u05e9\u05dc\u05d5\u05dd";
+    doc.savedLenses = [{ ...lens, name: "\u2066A\u2069 minor\u0007" }];
+    const r = importProfile(JSON.stringify(doc));
+    expect(r.ok && r.value.practice.nextNote).toBe("Slow down \u00e9t\u00e9\nbar 5 \u05e9\u05dc\u05d5\u05dd");
+    expect(r.ok && r.value.savedLenses[0]?.name).toBe("A minor");
+  });
+
   it("PE-6 importProfile rejects a file over the size cap", () => {
     const r = importProfile(" ".repeat(MAX_PROFILE_CHARS + 1));
     expect(r).toMatchObject({ ok: false, reason: "too-large" });
