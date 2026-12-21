@@ -122,9 +122,9 @@ function isMinorish(def: ChordDef): boolean {
 
 /**
  * Parse a chord symbol: a root (letter plus accidentals, as `parseNote`), a
- * quality token from 03 section 1.3 (every `ChordQualityId` plus the aliases
- * `M`, `min`, `-`, `o`, `+`, `ø`; nothing means major), and an optional slash
- * bass. Tokens are case-sensitive (`M` is major, `m` minor). `6/9` is read as
+ * quality token from 03 section 1.3 (every `ChordQualityId` plus aliases such
+ * as `M`, `min`, `-`, `o`, `+`, `ø`, `7M`, `sus`, `7(#9)`; nothing means
+ * major), and an optional slash bass. Tokens are case-sensitive (`M` is major, `m` minor). `6/9` is read as
  * a quality before any slash is taken as a bass, so `C6/9` is C six-nine and
  * `C6/9/E` has bass E. The quality is kept exactly as parsed; an extended
  * chord is never folded down to its triad. Input is strict: whitespace

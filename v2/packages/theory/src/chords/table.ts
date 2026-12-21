@@ -75,7 +75,11 @@ export const NAMING_PRIORITY: readonly ChordQualityId[] = Object.freeze([
   "6/9", "11", "m11", "13", "mMaj7", "7b9", "7#9", "7#11", "7b13", "7alt",
 ]);
 
-/** Parse tokens that are not quality ids themselves (03 section 1.3). */
+/**
+ * Parse tokens that are not quality ids themselves (03 section 1.3). Every
+ * alias is another spelling of exactly that quality. A spelling with a tone no
+ * quality has (`m(b6)`, `add11`) does not belong here.
+ */
 export const QUALITY_ALIASES: Readonly<Record<string, ChordQualityId>> = Object.freeze({
   "": "maj",
   M: "maj",
@@ -84,4 +88,21 @@ export const QUALITY_ALIASES: Readonly<Record<string, ChordQualityId>> = Object.
   o: "dim",
   "+": "aug",
   "ø": "m7b5",
+  "7M": "maj7",
+  M7: "maj7",
+  M9: "maj9",
+  m7M: "mMaj7",
+  mM7: "mMaj7",
+  sus: "sus4",
+  "7sus": "7sus4",
+  add2: "add9",
+  madd2: "madd9",
+  "(add9)": "add9",
+  "m(add9)": "madd9",
+  "6(9)": "6/9",
+  "m7(b5)": "m7b5",
+  "7(b9)": "7b9",
+  "7(#9)": "7#9",
+  "7(#11)": "7#11",
+  "7(b13)": "7b13",
 });

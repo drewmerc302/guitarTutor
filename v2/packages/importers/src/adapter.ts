@@ -1437,12 +1437,13 @@ function convertBeat(atBeat: AtBeat, b: number, ctx: StaffContext): Beat {
   if (atBeat.hasWhammyBar && ctx.facts.whammyBar === undefined) ctx.facts.whammyBar = b;
   // Chord name: parsed into a ChordSymbol; a name the parser rejects raises a
   // `chord-unparsed` info issue and is kept as the beat's text when the beat has none. Beat
-  // text and chord names are sanitised first.
+  // text and chord names are sanitised first. Files carry names with stray spaces around them
+  // ("C "), which `parseChord` rejects, so the ends are trimmed here.
   const text = sanitiseText(atBeat.text);
   const chordName = sanitiseText(atBeat.chord?.name);
   let fallbackText: string | undefined;
   if (chordName) {
-    const parsed = parseChord(chordName);
+    const parsed = parseChord(chordName.trim());
     if (parsed.ok) beat.chord = parsed.value;
     else {
       fallbackText = chordName;
