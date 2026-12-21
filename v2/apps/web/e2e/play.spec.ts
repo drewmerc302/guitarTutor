@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
 import { clippedText } from "./support/layout";
-import { CHORDS, BASS, LONG_TITLE, RING, RING_PLAIN, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
+import { CHORDS, BASS, LONG_TITLE, ONE_BAR, RING, RING_PLAIN, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
 
 /**
  * The Play screen in a real browser, at the stand size, on the real session:
@@ -328,13 +328,33 @@ test("opening is said in the status region that was already there, and a failure
   expect(await page.locator(".play-status").elementHandle().then((h) => h?.evaluate((el, was) => el === was, region))).toBe(true);
 });
 
-test("with nothing loaded the screen says so and goes to the Library", async ({ page }) => {
+test("with nothing open and an empty Library the screen says how to add a song, with the file button there", async ({ page }) => {
   await openApp(page, { hash: "#/play" });
-  await expect(page.getByText("Nothing is open")).toBeVisible();
+  await expect(page.getByText("Your Library is empty")).toBeVisible();
   expect(await page.locator(".play-status").count(), "the status region is there before there is anything to say").toBe(1);
   await expect(play(page)).toHaveScreenshot("empty.png", SNAPSHOT);
-  await page.getByRole("button", { name: "Open the Library" }).click();
-  await expect(page).toHaveURL(/#\/library$/);
+  await expect(page.getByRole("button", { name: "Open the Library" })).toHaveCount(0);
+  // A file chosen there is added and opened in the player.
+  await page.locator("input[type=file]").setInputFiles({ name: "one-bar.atex", mimeType: "text/plain", buffer: Buffer.from(ONE_BAR.text) });
+  await expect(page.locator("svg[data-neck]")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "One bar" })).toBeVisible();
+});
+
+test("with nothing open the songs of the Library are there, the one played last first, and one press opens one", async ({ page }) => {
+  const [first = "", second = ""] = await openApp(page, { fixtures: ["blues-12bar-bm", "seven-string"] });
+  // Played first, though added first: it goes to the top.
+  await withSession(page, (s, id) => s.play.commands.openItem(id), first);
+  await withSession(page, (s) => s.play.commands.play());
+  await withSession(page, (s) => s.play.commands.pause());
+  await page.goto("/#/play");
+  await page.reload();
+  const opens = page.getByRole("button", { name: /^Open / });
+  await expect(opens).toHaveCount(2);
+  await expect(opens.first()).toHaveAccessibleName(/blues/i);
+  await expect(page.getByText("Your Library is empty")).toHaveCount(0);
+  expect(second).not.toBe("");
+  await opens.nth(1).click();
+  await expect(page.locator("svg[data-neck]")).toBeVisible();
 });
 
 test.describe("states that go through the fake session", () => {
@@ -808,12 +828,12 @@ test.describe("round four", () => {
     expect(await chosen()).toMatch(/^Keys/);
   });
 
-  test("a failed open puts the focus on the way out that is offered", async ({ page }) => {
+  test("a failed open puts the focus on the first way out that is offered", async ({ page }) => {
     await openFixture(page);
     await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ play: { status: "loading" } }))`);
     await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ play: { status: "failed", message: "That file could not be read." } }))`);
     await expect(page.getByRole("alert")).toHaveText("That file could not be read.");
-    await expect(page.getByRole("button", { name: "Open the Library" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Add a file" })).toBeFocused();
   });
 
   test("Opening is written a moment after its region is there, and once", async ({ page }) => {
@@ -975,4 +995,56 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
       expect(await moved(page, 13_000, { ...REGIONS, stage: ".play-stage-top" })).toEqual({});
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// Nothing open: the Library is the screen
+// ---------------------------------------------------------------------------
+
+test.describe("with nothing open the Library is listed on the screen", () => {
+  const row = (n: number, kind: "song" | "progression" | "exercise", title: string, artist: string | null, lastPlayed: string | null): Record<string, unknown> => ({
+    id: `item-${String(n).padStart(2, "0")}`,
+    kind,
+    title,
+    artist,
+    source: kind === "song" ? "Guitar Pro" : kind === "progression" ? "Progression" : "Exercise",
+    bestBpm: n % 3 === 0 ? 80 + n : null,
+    lastPlayed,
+    warning: n % 7 === 0,
+  });
+  const ONE = [row(1, "song", "Twelve bars with chords", "Anon", "2026-12-20")];
+  const TWENTY = [
+    ...Array.from({ length: 14 }, (_, i) => row(20 - i, "song", `Song number ${String(i + 1)} with a rather long title that has to wrap`, i % 2 === 0 ? `Artist ${String(i + 1)}` : null, i < 9 ? `2026-12-${String(20 - i).padStart(2, "0")}` : null)),
+    ...Array.from({ length: 4 }, (_, i) => row(6 - i, "progression", `Progression ${String(i + 1)}: I IV V`, null, null)),
+    ...Array.from({ length: 2 }, (_, i) => row(2 - i, "exercise", `Pick and hammer ${String(i + 1)}`, null, i === 0 ? "2026-12-15" : null)),
+  ];
+
+  async function mount(page: Page, rows: Record<string, unknown>[]): Promise<void> {
+    await openApp(page);
+    await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay(${JSON.stringify({ play: { status: "empty", nowPlaying: null }, library: { status: "ready", rows, total: rows.length } })}))`);
+    await expect(page.getByRole("heading", { level: 1, name: "Play" })).toBeVisible();
+  }
+
+  for (const [name, size] of [
+    ["1180x820", { width: 1180, height: 820 }],
+    ["390x844", { width: 390, height: 844 }],
+  ] as const) {
+    test(`one song, and twenty items, at ${name}: every button is 44 px, nothing runs off, and a picture`, async ({ page }) => {
+      await page.setViewportSize(size);
+      for (const [label, rows] of [["one", ONE], ["twenty", TWENTY]] as const) {
+        await mount(page, rows);
+        const small = await page.locator(".play button").evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && (b.height < 43.5 || b.width < 43.5)).length);
+        expect(small, `${label}: buttons under 44 px`).toBe(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${label}: no sideways scroll`).toBe(true);
+        await expect(page).toHaveScreenshot(`library-${label}-${name}.png`, { ...SNAPSHOT, fullPage: true });
+      }
+    });
+  }
+
+  test("an empty Library at 390x844 is one line, the file button and nothing else", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mount(page, []);
+    await expect(page.getByText("Your Library is empty")).toBeVisible();
+    await expect(page).toHaveScreenshot("library-empty-390x844.png", { ...SNAPSHOT, fullPage: true });
+  });
 });
