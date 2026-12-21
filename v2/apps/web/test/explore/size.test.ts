@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { largestAcross, NECK_SHAPE, neckSize } from "../../src/neck";
+import { fretsDrawn, largestAcross, neckSize } from "../../src/neck";
 import { neckBox } from "../../src/neck/layout";
 import { drawingSize, fretRoom, NECK_SHARE } from "../../src/screens/explore/size";
 import { bareNeck } from "../neck/support/frames";
@@ -13,7 +13,7 @@ describe("the size of the neck in Explore", () => {
           const neck = bareNeck(strings, 3, 9);
           const size = drawingSize(neck, width, height);
           const least = 46 * strings + 64;
-          const shape = largestAcross(neck, width, NECK_SHAPE.screen);
+          const shape = largestAcross(neck, width, "screen");
           const label = `${width} by ${height}, ${strings} strings`;
           expect(size.height, label).toBeGreaterThanOrEqual(least);
           expect(size.height, label).toBeLessThanOrEqual(Math.max(least, shape));
@@ -25,11 +25,36 @@ describe("the size of the neck in Explore", () => {
     }
   });
 
-  it("is a fretboard on a large window: the board at least 4 times as long as high", () => {
+  it("is a fretboard on a large window: the board at least 4 times as long as high, the whole drawing along", () => {
     const neck = bareNeck(6, 3, 15);
     const size = drawingSize(neck, 1585, 1449);
     const box = neckBox(neck, size);
-    expect(box.w / box.h).toBeGreaterThanOrEqual(4);
+    expect(size.width / box.h).toBeGreaterThanOrEqual(4);
+  });
+
+  it("keeps each fret at least twice as long as the strings are apart, for 6 frets, 12 and the whole neck, unless a marker needs the strings further apart", () => {
+    for (const [lo, hi] of [[3, 9], [0, 12], [0, 24]] as const) {
+      for (const width of [876, 1136, 1585, 1857, 2256]) {
+        const neck = bareNeck(6, lo, hi);
+        const size = drawingSize(neck, width, 1449);
+        const spacing = neckBox(neck, size).h / 6;
+        const label = `frets ${lo} to ${hi}, ${width} wide: ${spacing} apart`;
+        if (spacing > 46.5) expect(size.width / (fretsDrawn(neck) + 2) / spacing, label).toBeGreaterThanOrEqual(2);
+        expect(spacing, label).toBeGreaterThanOrEqual(46);
+      }
+    }
+  });
+
+  it("fits the whole neck to the width on a desk, the strings no closer than a marker needs, where a smaller window lets it run on and scroll", () => {
+    const whole = bareNeck(6, 0, 24);
+    for (const width of [1136, 1408, 1585, 1857, 2256]) {
+      const fitted = drawingSize(whole, width, 900, true);
+      expect(fitted.width, String(width)).toBe(width);
+      expect(neckBox(whole, fitted).h / 6, String(width)).toBeGreaterThanOrEqual(46);
+    }
+    expect(drawingSize(whole, 1136, 900).width).toBeGreaterThan(1136);
+    // A short stretch is drawn as it was: fitting changes nothing where the frets are wide enough.
+    expect(drawingSize(bareNeck(6, 0, 12), 1585, 1449, true)).toEqual(drawingSize(bareNeck(6, 0, 12), 1585, 1449));
   });
 
   it("says how many frets a neck has room for: 120 pixels each, after what the ends keep", () => {

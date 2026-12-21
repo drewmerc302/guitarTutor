@@ -1,0 +1,97 @@
+/**
+ * Checks of a laid-out page that more than one spec needs: text cut by a box
+ * that hides what overflows it, sideways scrolling, overlapping regions and
+ * targets too small to hit.
+ */
+
+import type { Page } from "@playwright/test";
+
+/**
+ * Text that a box with `overflow: hidden` (or `clip`) cuts: at the top or the
+ * bottom, which loses ascenders and descenders, or at a side without an
+ * ellipsis. A box cut with an ellipsis on purpose may run out at its end, and
+ * visually hidden text (a box a pixel or two across) is left out. Measured on
+ * the font's own height, so a descender that the box shaves is found too.
+ */
+export async function clippedText(page: Page, scope = "body"): Promise<string[]> {
+  return page.evaluate((selector) => {
+    const root = document.querySelector(selector);
+    if (root === null) return [];
+    const found: string[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const text = node.textContent?.trim() ?? "";
+      const parent = node.parentElement;
+      if (text === "" || parent === null || !parent.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      // Drawings place their own text.
+      if (parent.closest("svg") !== null) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      if (rects.length === 0) continue;
+      for (let box: Element | null = parent; box !== null && box !== document.body; box = box.parentElement) {
+        const style = getComputedStyle(box);
+        const hidesY = style.overflowY === "hidden" || style.overflowY === "clip";
+        const hidesX = style.overflowX === "hidden" || style.overflowX === "clip";
+        if (!hidesY && !hidesX) continue;
+        const outer = box.getBoundingClientRect();
+        if (outer.width <= 2 || outer.height <= 2) break;
+        const inner = {
+          top: outer.top + parseFloat(style.borderTopWidth),
+          bottom: outer.bottom - parseFloat(style.borderBottomWidth),
+          left: outer.left + parseFloat(style.borderLeftWidth),
+          right: outer.right - parseFloat(style.borderRightWidth),
+        };
+        const ellipsis = style.textOverflow === "ellipsis";
+        for (const r of rects) {
+          const name = `"${text.slice(0, 30)}" in ${box.tagName.toLowerCase()}.${[...box.classList].join(".")}`;
+          if (hidesY && (r.top < inner.top - 0.5 || r.bottom > inner.bottom + 0.5)) found.push(`${name}: cut ${Math.round(Math.max(inner.top - r.top, r.bottom - inner.bottom))} px at the top or bottom`);
+          else if (hidesX && !ellipsis && (r.left < inner.left - 0.5 || r.right > inner.right + 0.5)) found.push(`${name}: cut ${Math.round(Math.max(inner.left - r.left, r.right - inner.right))} px at a side`);
+        }
+      }
+    }
+    return [...new Set(found)];
+  }, scope);
+}
+
+/** How far the page scrolls sideways, in pixels: 0 when it does not. */
+export async function sideways(page: Page): Promise<number> {
+  return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
+}
+
+/** Pairs of the regions given that overlap by more than a pixel, among those drawn. */
+export async function overlaps(page: Page, selectors: readonly string[]): Promise<string[]> {
+  return page.evaluate((list) => {
+    const boxes = list
+      .map((s) => ({ s, el: document.querySelector(s) }))
+      .filter((b): b is { s: string; el: Element } => b.el !== null && b.el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+      .map(({ s, el }) => ({ s, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0 && r.height > 0);
+    const found: string[] = [];
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i]?.r as DOMRect;
+        const b = boxes[j]?.r as DOMRect;
+        const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (x > 1 && y > 1) found.push(`${boxes[i]?.s} and ${boxes[j]?.s} by ${Math.round(Math.min(x, y))} px`);
+      }
+    return found;
+  }, selectors);
+}
+
+/** Buttons and other targets in `scope` that are drawn smaller than `least` pixels across or down. */
+export async function smallTargets(page: Page, scope: string, least: number): Promise<string[]> {
+  return page.evaluate(
+    ({ selector, min }) => {
+      const root = document.querySelector(selector);
+      if (root === null) return [];
+      return [...root.querySelectorAll("button, select, input:not([type=radio]):not([type=checkbox]), [role=button], [role=radio], a[href]")]
+        .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.closest("[inert], svg") === null)
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 2 && r.height > 2 && (r.width < min - 0.5 || r.height < min - 0.5))
+        .map(({ el, r }) => `${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 24) ?? el.tagName}: ${Math.round(r.width)}x${Math.round(r.height)}`);
+    },
+    { selector: scope, min: least },
+  );
+}

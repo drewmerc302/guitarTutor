@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Button, color } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
-import type { ExploreCommands, ExploreState } from "../../session";
+import { useShell, type ExploreCommands, type ExploreState } from "../../session";
 import { endWords, heard, rangeWords } from "./say";
 import { drawingSize, fretRoom } from "./size";
 import { useSay } from "./Status";
@@ -34,7 +34,9 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
   const host = useRef<HTMLDivElement>(null);
   const width = useWidth(host, FIRST_WIDTH);
   const height = useWindowHeight();
-  const size = useMemo(() => drawingSize(state.neck, width, height), [state.neck, width, height]);
+  // On a desk the whole neck fits the width, with no scrolling sideways (04 section 3, "Shape"); a smaller window lets it run on.
+  const desk = useShell((s) => s.layout === "desk");
+  const size = useMemo(() => drawingSize(state.neck, width, height, desk), [state.neck, width, height, desk]);
   // The session frames more frets on a wide neck; it knows no pixels, so it is told how many there is room for. An upright neck keeps its own length.
   const room = state.neck.orientation === "horizontal" ? fretRoom(width) : 0;
   useEffect(() => {
