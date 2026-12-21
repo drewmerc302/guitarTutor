@@ -46,7 +46,7 @@ Catalogue: 41 entries to start, written by us from interval formulas: the seven 
 
 API: `CHORDS` (30 qualities, listed under `parseChord`), `parseChord(text)`, `chordPcs(symbol)`, `nameChord(pitchClasses, bass?)`, `harmonise(tonic, scaleId, level)`, `romanNumeral(key, symbol)`, `chordToneRole(symbol, pc)`.
 
-- `parseChord`: root with accidental; quality tokens (maj, M, m, min, -, dim, o, aug, +, sus2, sus4, 5, 6, m6, 6/9, 7, maj7, m7, m7b5, ø, dim7, mMaj7, 9, maj9, m9, 11, m11, 13, add9, madd9, 7sus4, 7b9, 7#9, 7#11, 7b13, 7alt); optional slash bass. It keeps the quality it parsed and never folds an extended chord down to its triad.
+- `parseChord`: root with accidental; quality tokens (maj, M, m, min, -, dim, o, aug, +, sus2, sus4, 5, 6, m6, 6/9, 7, maj7, m7, m7b5, ø, dim7, mMaj7, 9, maj9, m9, 11, m11, 13, add9, madd9, 7sus4, 7b9, 7#9, 7#11, 7b13, 7alt) plus other spellings of the same qualities (7M, M7, M9, m7M, mM7, sus, 7sus, add2, madd2, and a bracketed tone as in (add9), m(add9), 6(9), m7(b5), 7(b9), 7(#9), 7(#11), 7(b13)); optional slash bass. It keeps the quality it parsed and never folds an extended chord down to its triad.
 - `nameChord`: match a pitch-class set against templates for every possible root; score exact matches over no-fifth matches over inversions; return the best name plus alternatives, with slash notation when the bass is not the root.
 - `harmonise`: stack thirds on each degree of any seven-note scale to triads, sevenths, ninths, elevenths or thirteenths; name the result through `nameChord`'s table.
 - `romanNumeral`: lowercase for minor, `°` for diminished, `+` for augmented, accidentals for borrowed degrees (bVII).
