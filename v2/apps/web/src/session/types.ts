@@ -405,6 +405,17 @@ export interface ExerciseChoice {
   legato: boolean;
 }
 
+/** One chord of the progression that is strummed in Practice. */
+export interface StrumChordState {
+  name: string;
+  /** Its step in the key: I, IV, V7, or i, iv, bVI. */
+  numeral: string;
+  /** Bars it lasts. */
+  bars: number;
+  /** The way it is played in the preview, `null` when the chord cannot be played in this tuning. */
+  diagram: ChordDiagramVM | null;
+}
+
 export interface PracticeState {
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
@@ -446,6 +457,23 @@ export interface PracticeState {
     chord: ChordDiagramVM | null;
     /** True while the preview sounds. */
     sounding: boolean;
+    /** What is strummed: the one chord, or the chords of a progression in the key. */
+    what: "chord" | "progression";
+    /** The progression in the key, `null` while the one chord is strummed. */
+    progression: {
+      /** The preset in use, one of `presets`. */
+      presetId: string;
+      /** The presets, by name. */
+      presets: readonly Option[];
+      /** The key the chords are in, in words ("A major"). */
+      keyLabel: string;
+      /** What it is called in the player and in the library: the preset and its key. */
+      title: string;
+      /** The chords in order, one per step of the preset. */
+      chords: readonly StrumChordState[];
+      /** Why it cannot be played, in plain words; `null` when all is well. */
+      error: string | null;
+    } | null;
   };
   /** Today, streak, 16-week heatmap, focus split, next note. */
   log: PracticeLogVM;
@@ -465,6 +493,8 @@ export interface PracticeBeat {
   elapsedSeconds: number;
   /** Slot of the strumming pattern sounding now, `null` when silent. */
   strumSlot: number | null;
+  /** Index into the strummed progression's chords of the one sounding now, `null` when silent or when one chord is strummed. */
+  strumChord: number | null;
 }
 
 export interface PracticeCommands {
@@ -498,11 +528,17 @@ export interface PracticeCommands {
   setPattern(id: string): Outcome;
   /** Chooses the chord to strum, as typed ("Am7"). */
   setStrumChord(name: string): Outcome;
-  /** Starts or stops the sounding preview of the pattern. */
+  /** Chooses what to strum: one chord, or a progression in the key (the key is the shell's). A sounding preview carries on with it. */
+  setStrumWhat(what: "chord" | "progression"): void;
+  /** Chooses the progression by preset id. */
+  setStrumProgression(id: string): Outcome;
+  /** Saves the progression, strummed in the pattern at the tempo, in the Library. */
+  saveStrumProgression(name?: string): Outcome;
+  /** Starts or stops the sounding preview of the pattern, over the chord or the progression. */
   toggleStrumPreview(): void;
   /** Ticks or unticks "can play this" for a pattern. */
   toggleDone(patternId: string): void;
-  /** Opens the exercise or the strumming pattern in the player. */
+  /** Opens the exercise or the strumming (the chord, or the progression) in the player. */
   openInPlayer(what: "exercise" | "strumming"): Outcome;
   /** Adds minutes of practice to today. */
   logSession(minutes: number, focus: string): Outcome;

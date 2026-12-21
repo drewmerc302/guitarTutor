@@ -72,6 +72,19 @@ test.describe("pictures", () => {
     await expect(screen(page)).toHaveScreenshot("strumming.png", SNAPSHOT);
   });
 
+  for (const [name, picture] of [
+    ["strumming-rock", "strumming-rock.png"],
+    ["strumming-blues", "strumming-blues.png"],
+    ["strumming-minor-blues", "strumming-minor-blues.png"],
+    ["strumming-andalusian", "strumming-andalusian.png"],
+  ] as const) {
+    test(`strumming a progression: ${name}`, async ({ page }) => {
+      await scenario(page, name);
+      await tab(page, "Strumming").click();
+      await expect(screen(page)).toHaveScreenshot(picture, SNAPSHOT);
+    });
+  }
+
   test("the log", async ({ page }) => {
     await scenario(page, "log");
     await tab(page, "Log").click();
@@ -123,6 +136,7 @@ test.describe("size", () => {
         ["playing", "Metronome"],
         ["exercise", "Exercises"],
         ["strumming", "Strumming"],
+        ["strumming-blues", "Strumming"],
         ["log", "Log"],
       ] as const) {
         await scenario(page, name);
@@ -316,6 +330,169 @@ test.describe("what the controls do", () => {
     await page.keyboard.press("PageDown");
     expect(await at()).toBe("2026-12-16");
   });
+});
+
+test.describe("strumming a progression", () => {
+  const lane = (page: Page): Locator => page.getByRole("list", { name: "Chords of the progression" });
+  const cells = (page: Page): Locator => lane(page).getByRole("listitem");
+  const now = (page: Page): Locator => page.locator('[data-part="chord-now"]');
+  const status = (page: Page): Locator => page.locator('[data-part="status"]');
+
+  test("chooses what to strum, the progression and the key, and sends each choice to the session", async ({ page }) => {
+    await scenario(page, "first-visit");
+    await tab(page, "Strumming").click();
+    await page.getByRole("radio", { name: "A progression" }).click({ force: true });
+    expect(await lastCall(page)).toMatchObject({ screen: "practice", command: "setStrumWhat", args: ["progression"] });
+    await scenario(page, "strumming-blues");
+    await tab(page, "Strumming").click();
+    await page.getByLabel("Progression", { exact: true }).selectOption({ value: "fifties" });
+    expect(await lastCall(page)).toMatchObject({ screen: "practice", command: "setStrumProgression", args: ["fifties"] });
+    await page.getByLabel("Key", { exact: true }).selectOption({ label: "E" });
+    expect(await lastCall(page)).toMatchObject({ screen: "shell", command: "setKey", args: [{ letter: "E", accidental: 0 }, "ionian"] });
+    await page.getByLabel("Mode", { exact: true }).selectOption({ value: "aeolian" });
+    expect(await lastCall(page)).toMatchObject({ screen: "shell", command: "setKey", args: [{ letter: "A", accidental: 0 }, "aeolian"] });
+    await page.getByRole("button", { name: "Save to library" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "saveStrumProgression" });
+    await page.getByRole("button", { name: "Stop" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "toggleStrumPreview" });
+    await page.getByRole("button", { name: "Open in player" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "openInPlayer", args: ["strumming"] });
+    await page.getByRole("radio", { name: "One chord" }).click({ force: true });
+    expect(await lastCall(page)).toMatchObject({ command: "setStrumWhat", args: ["chord"] });
+  });
+
+  test("marks the chord that sounds and shows its diagram, and a chord looked at does not take that from it", async ({ page }) => {
+    await scenario(page, "strumming-blues");
+    await tab(page, "Strumming").click();
+    await expect(cells(page)).toHaveCount(12);
+    await expect(lane(page).locator('[aria-current="step"]')).toHaveCount(1);
+    await expect(cells(page).nth(4).locator('[aria-current="step"]')).toHaveCount(1);
+    await expect(now(page)).toContainText("Chord 5 of 12");
+    await expect(now(page)).toContainText("sounding now");
+    await expect(page.locator("[data-chord]")).toHaveAttribute("aria-label", /^D7/);
+    await cells(page).nth(0).getByRole("button").click();
+    await expect(page.locator("[data-chord]")).toHaveAttribute("aria-label", /^D7/);
+  });
+
+  test("at rest the first chord is shown, and a chord looked at is shown with its diagram", async ({ page }) => {
+    await scenario(page, "strumming-blues-quiet");
+    await tab(page, "Strumming").click();
+    await expect(lane(page).locator('[aria-current="step"]')).toHaveCount(0);
+    await expect(now(page)).toContainText("Chord 1 of 12");
+    await expect(page.locator("[data-chord]")).toHaveAttribute("aria-label", /^A7/);
+    await cells(page).nth(8).getByRole("button").click();
+    await expect(now(page)).toContainText("Chord 9 of 12");
+    await expect(now(page)).not.toContainText("sounding");
+    await expect(page.locator("[data-chord]")).toHaveAttribute("aria-label", /^E7/);
+    await expect(cells(page).nth(8).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("with the keyboard: the choice by arrows, a chord by Enter or Space, and the focus is to be seen", async ({ page }) => {
+    await scenario(page, "strumming-blues-quiet");
+    await tab(page, "Strumming").click();
+    await page.getByRole("radio", { name: "A progression" }).focus();
+    await page.keyboard.press("ArrowUp");
+    expect(await lastCall(page)).toMatchObject({ command: "setStrumWhat", args: ["chord"] });
+    await cells(page).nth(0).getByRole("button").focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(now(page)).toContainText("Chord 3 of 12");
+    const outline = await page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineWidth);
+    expect(parseFloat(outline)).toBeGreaterThanOrEqual(2);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await expect(now(page)).toContainText("Chord 4 of 12");
+  });
+
+  test("on the real session: the chord that sounds moves round the blues, and nothing is said unless it is asked", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await withSession(page, (s) => {
+      s.shell.commands.setKey({ letter: "A", accidental: 0 }, "ionian");
+      s.practice.commands.setTempo(240);
+    });
+    await tab(page, "Strumming").click();
+    await page.getByRole("radio", { name: "A progression" }).click({ force: true });
+    await page.getByLabel("Progression", { exact: true }).selectOption({ value: "twelve-bar-blues" });
+    await expect(cells(page)).toHaveCount(12);
+    await page.evaluate(() => {
+      const spoken: string[] = [];
+      (window as unknown as { spoken: string[] }).spoken = spoken;
+      const live = document.querySelector('[data-part="status"]');
+      if (live !== null) new MutationObserver(() => spoken.push(live.textContent ?? "")).observe(live, { childList: true, characterData: true, subtree: true });
+    });
+    await page.getByRole("button", { name: "Hear it" }).click();
+    const seen: number[] = [];
+    for (let i = 0; i < 70; i++) {
+      await page.waitForTimeout(100);
+      const at = await cells(page).evaluateAll((els) => els.findIndex((el) => el.querySelector('[aria-current="step"]') !== null));
+      if (at >= 0 && seen.at(-1) !== at) seen.push(at);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(5);
+    seen.forEach((at, i) => i > 0 && expect(at).toBe(((seen[i - 1] ?? 0) + 1) % 12));
+    await expect(page.locator("[data-chord]")).toHaveCount(1);
+    expect(await page.evaluate(() => (window as unknown as { spoken: string[] }).spoken)).toEqual([]);
+    await page.getByRole("checkbox", { name: /Say each chord/ }).click();
+    await page.evaluate(() => ((window as unknown as { spoken: string[] }).spoken.length = 0));
+    await page.waitForTimeout(3300);
+    const spoken = await page.evaluate(() => (window as unknown as { spoken: string[] }).spoken);
+    // Three bars at a bar a second: one thing said for each, and never twice for one chord.
+    expect(spoken.length).toBeGreaterThanOrEqual(2);
+    expect(spoken.length).toBeLessThanOrEqual(5);
+    expect(spoken.every((text) => /\b(A7|D7|E7)\b/.test(text))).toBe(true);
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(status(page)).toBeAttached();
+  });
+
+  test("on the real session: it opens in the player as the progression, and is saved in the Library", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await withSession(page, (s) => s.shell.commands.setKey({ letter: "G", accidental: 0 }, "ionian"));
+    await tab(page, "Strumming").click();
+    await page.getByRole("radio", { name: "A progression" }).click({ force: true });
+    await page.getByRole("button", { name: "Save to library" }).click();
+    const rows = await withSession(page, async (s) => s.library.getState().rows.map((r) => [r.kind, r.title]));
+    expect(rows).toEqual([["progression", "Three-chord rock (I-IV-V) in G major"]]);
+    await page.getByRole("button", { name: "Open in player" }).click();
+    await expect(page).toHaveURL(/#\/play/);
+    expect(await withSession(page, (s) => s.play.getState().chordName)).toBe("G");
+  });
+
+  test("the chords hold still in a profile of what draws again: bars, not frames", async ({ page }) => {
+    await page.goto("/#/harness");
+    await call(page, "mountLive");
+    await withSession(page, (s) => {
+      s.shell.commands.setKey({ letter: "A", accidental: 0 }, "ionian");
+      s.practice.commands.setTempo(240);
+      s.practice.commands.setStrumWhat("progression");
+      s.practice.commands.setStrumProgression("twelve-bar-blues");
+      s.practice.commands.toggleStrumPreview();
+    });
+    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await page.waitForTimeout(500);
+    const pass = (await call(page, "watch", 3000)) as Pass;
+    expect(pass.fps).toBeGreaterThan(55);
+    expect(pass.commits).toBeLessThan(pass.frames / 2);
+    expect(pass.renderMs).toBeLessThan(250);
+    await withSession(page, (s) => s.practice.commands.toggleStrumPreview());
+  });
+
+  for (const [width, height] of [
+    [1180, 820],
+    [390, 844],
+  ] as const) {
+    test(`at 200 percent text the chords stay inside the window and 44 px high, at ${String(width)} by ${String(height)}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await scenario(page, "strumming-blues");
+      await tab(page, "Strumming").click();
+      await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+      const out = await page.evaluate(
+        (w) => [...document.querySelectorAll<HTMLElement>('[data-screen="practice"] *')].filter((el) => el.getBoundingClientRect().right > w + 1 && el.getClientRects().length > 0).map((el) => `${el.tagName}.${el.className}`),
+        width,
+      );
+      expect(out).toEqual([]);
+      for (const b of await cells(page).getByRole("button").all()) expect((await box(b)).height).toBeGreaterThanOrEqual(43.5);
+    });
+  }
 });
 
 /** Makes the text 200 percent, as a player who sets it larger does; the window stays as it is. */
