@@ -47,3 +47,54 @@ const RING_TEXT = (chords: boolean): string =>
   RING_BARS.map((bar, i) => (chords ? `${bar} {ch "${["D", "G", "A", "D", "G"][i] ?? "A"}"}` : bar)).join(" | ");
 export const RING = { name: "rings", text: RING_TEXT(true) };
 export const RING_PLAIN = { name: "rings-plain", text: RING_TEXT(false) };
+
+/**
+ * Twelve bars at 240 beats a minute, so that a whole piece plays in twelve
+ * seconds: a bend in every bar, two at once in bar 2, chord names of two to
+ * eight characters, and bars 10 to 12, which have one digit more.
+ */
+const BEND = "{be bend (0 0 30 4 60 4)}";
+const TORTURE_BARS: readonly string[] = [
+  `7.2{ch "Bm"}.4 9.3.4 7.3.4 9.4${BEND}.4`,
+  `(9.2${BEND} 9.3${BEND}).2 {ch "F#m7b5/C"} 7.3.4 9.4.4`,
+  `7.2{ch "Cmaj7/G"}.4 9.3.4 7.3${BEND}.4 9.4.4`,
+  `7.2{ch "B"}.4 9.3${BEND}.4 7.3.4 9.4.4`,
+  `7.1{ch "Em"}.4 9.2.4 7.2.4 9.3${BEND}.4`,
+  `7.2{ch "Em7"}.4 9.3.4 7.3.4 9.4${BEND}.4`,
+  `7.2{ch "Bm"}.4 9.3${BEND}.4 7.3.4 9.4.4`,
+  `7.2{ch "Bm"}.4 9.3.4 7.3.4 9.4${BEND}.4`,
+  `7.2{ch "F#m"}.4 9.3${BEND}.4 7.3.4 9.4.4`,
+  `7.2{ch "Em"}.4 9.3.4 7.3${BEND}.4 9.4.4`,
+  `7.2{ch "Bm"}.4 9.3.4 7.3.4 9.4${BEND}.4`,
+  `7.2{ch "F#m"}.4 9.3${BEND}.4 7.3.4 9.4.4`,
+];
+export const TORTURE = { name: "torture", text: HEAD("Torture", SIX).replace("\\tempo 100", "\\tempo 240") + TORTURE_BARS.join("\n| ") };
+
+/** Four tracks of two bars, for a sheet that has to be gone through. */
+export const FOUR_TRACKS = {
+  name: "four-tracks",
+  text:
+    `\\title "Four tracks"\n\\tempo 100\n` +
+    ["Lead", "Rhythm", "Bass line", "Keys"].map((name) => `\\track "${name}"\n\\staff {tabs}\n\\tuning (${SIX})\n7.2.4 9.3.4 7.3.4 9.4.4 | 7.2.4 9.3.4 7.3.4 9.4.4\n`).join(""),
+};
+
+/**
+ * Twelve bars at 240 beats a minute that go from the open strings to the 15th
+ * fret and back, so that the camera moves between a window with the nut in view
+ * and one without it.
+ */
+const SWEEP_BARS: readonly string[] = [
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "12.2.4 14.3.4 15.1.4 12.4.4",
+  "12.2.4 14.3.4 15.1.4 12.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "15.1.4 14.2.4 12.3.4 14.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "12.2.4 14.3.4 15.1.4 12.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "15.1.4 14.2.4 12.3.4 14.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "12.2.4 14.3.4 15.1.4 12.4.4",
+];
+export const SWEEP = { name: "sweep", text: HEAD("Sweep", SIX).replace("\\tempo 100", "\\tempo 240") + SWEEP_BARS.join("\n| ") };

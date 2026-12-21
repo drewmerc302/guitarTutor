@@ -1,21 +1,21 @@
 import type { ReactNode } from "react";
 import { NeckView, neckSize } from "../../neck";
-import { usePlayFrame } from "../../session";
+import { usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
-
-/** Smallest neck in pixels across the strings: below it a marker would have to shrink. */
-const LEAST_HEIGHT = 280;
+import { neckHeight } from "./neckHeight";
 
 /**
- * The neck, as large as the room the screen leaves it. It reads the frame:
- * this and the ribbon are what is drawn again for every frame.
+ * The neck, as large as the room the screen leaves it and the shape of a
+ * fretboard allows: what is left over stays empty paper under it. It reads the
+ * frame: this and the ribbon are what is drawn again for every frame.
  */
 export function NeckRegion(): ReactNode {
   const [ref, room] = useMeasure<HTMLDivElement>({ width: 1180, height: 380 });
   const frame = usePlayFrame((f) => f);
+  const stage = usePlay((s) => s.stage);
   if (frame === null) return <div ref={ref} className="play-neck" />;
   const drawn = neckSize(frame.neck, room.width);
-  const size = { width: drawn.width, height: Math.max(LEAST_HEIGHT, room.height) };
+  const size = { width: drawn.width, height: neckHeight(frame.neck, room.width, room.height, stage) };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
   const wide = size.width > room.width;
   return (

@@ -62,10 +62,12 @@ describe("Play: when nothing is on the neck", () => {
     expect(all(out, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(0);
   });
 
-  it("says that it is opening while a piece loads", async () => {
+  it("has the screen and its status region while a piece loads, with Opening written a moment later (the browser spec watches that)", async () => {
     const { session } = await sessionRig();
     const fake = await fakeSession({ from: session, state: { play: { status: "loading" } } });
-    expect(words(draw(fake.session))).toMatch(/Opening/);
+    const out = draw(fake.session);
+    expect(words(out)).toMatch(/Play/);
+    expect(regions(out).filter((t) => t.attrs.role === "status")).toHaveLength(1);
   });
 
   it("gives the reason in plain words when a piece could not be opened, and a way out", async () => {
@@ -361,11 +363,11 @@ describe("Play: announcements", () => {
     for (const stage of [false, true]) expect(regions(await shown(r, { stage })).filter((t) => t.attrs.role === "status")).toHaveLength(1);
   });
 
-  it("announces that a piece is opening in the status region", async () => {
+  it("has the status region empty when a piece starts to load: Opening goes into it a moment after it is there", async () => {
     const { session } = await sessionRig();
     const fake = await fakeSession({ from: session, state: { play: { status: "loading" } } });
     const status = regions(draw(fake.session)).find((t) => t.attrs.role === "status") as Tag;
-    expect(words(status)).toMatch(/Opening/);
+    expect(words(status)).toBe("");
   });
 
   it("gives a failure as an alert, with the reason once, and the status region leaves it alone", async () => {

@@ -42,8 +42,8 @@ export function drawingSize(neck: NeckVM, width: number, windowHeight: number): 
     // Upright, the neck runs down the window and the strings across it: they are squeezed to fit the width, but not past what a marker needs.
     const length = Math.ceil(NECK_SHARE * windowHeight);
     const size = neckSize(neck, length);
-    return { width: Math.max(least, Math.min(size.width, width, largestAcross(neck, length, NECK_SHAPE.explore))), height: size.height };
+    return { width: Math.max(least, Math.min(size.width, width, largestAcross(neck, length, NECK_SHAPE.screen))), height: size.height };
   }
   const size = neckSize(neck, width);
-  return { width: size.width, height: Math.max(least, Math.min(Math.ceil(NECK_SHARE * windowHeight), largestAcross(neck, width, NECK_SHAPE.explore))) };
+  return { width: size.width, height: Math.max(least, Math.min(Math.ceil(NECK_SHARE * windowHeight), largestAcross(neck, width, NECK_SHAPE.screen))) };
 }

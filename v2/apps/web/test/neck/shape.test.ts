@@ -12,7 +12,7 @@ function shapeOf(neck: ReturnType<typeof bareNeck>, along: number, across: numbe
 
 describe("the shape of a neck", () => {
   it("is 4 to 1, and 3 to 1 in Stage", () => {
-    expect(NECK_SHAPE).toEqual({ explore: 4, stage: 3 });
+    expect(NECK_SHAPE).toEqual({ screen: 4, stage: 3 });
   });
 
   const necks = [6, 7].flatMap((strings) =>
@@ -25,7 +25,7 @@ describe("the shape of a neck", () => {
   );
 
   for (const [name, neck] of necks) {
-    for (const ratio of [NECK_SHAPE.explore, NECK_SHAPE.stage]) {
+    for (const ratio of [NECK_SHAPE.screen, NECK_SHAPE.stage]) {
       it(`gives the largest drawing across that keeps the board ${ratio} times as long as high: ${name}`, () => {
         for (const length of [900, 1200, 1585, 2256]) {
           const horizontal = neck.orientation === "horizontal";
