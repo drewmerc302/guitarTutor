@@ -1,7 +1,6 @@
 import type { ImportFailure, ImportIssue, ImportReport, ImportTrackSummary, ImportVM, ScoreFormat } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
 import {
-  addedWords,
   barsWords,
   cancelledWords,
   countsWords,
@@ -224,8 +223,11 @@ describe("what is said about the file in hand", () => {
 
   it("says that it could not be read, and why", () => {
     const said = importSaid("x.txt", { ...base, status: "failed", failure: "unrecognised-format" }, null, null);
-    expect(said).toContain("x.txt could not be added.");
+    // The heading that takes the focus says which file it was: the line says what is wrong, once.
+    expect(said).toMatch(/^Could not be added\. /);
+    expect(said).not.toContain("x.txt");
     expect(said).toContain(failureWords("unrecognised-format").what);
+    expect(importSaid("x.txt", { ...base, status: "failed", failure: "unrecognised-format" }, "File 2 of 3", null)).toMatch(/^File 2 of 3\. Could not be added\. /);
   });
 
   it("says nothing when there is no file, and makes a hostile name safe", () => {
@@ -233,8 +235,7 @@ describe("what is said about the file in hand", () => {
     expect(importSaid(`a‮${"w".repeat(500)}`, base, null, null)).not.toContain("‮");
   });
 
-  it("says what was done with it", () => {
-    expect(addedWords("song.gp5")).toBe("Added song.gp5 to the Library.");
+  it("says that it was cancelled; that it was added is the shell's toast to say", () => {
     expect(cancelledWords("song.gp5")).toBe("Cancelled song.gp5. Nothing was added.");
   });
 });

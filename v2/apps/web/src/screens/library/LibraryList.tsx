@@ -25,6 +25,9 @@ const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "expl
   lens: { line: "No lenses yet. Save one from Explore.", go: { label: "Go to Explore", screen: "explore" } },
 };
 
+/** How many deleted items can be put back: what the session keeps. */
+const REMOVED_KEPT = 10;
+
 /** How long the typing has to pause before the number of matches is said, ms. */
 const PAUSE_MS = 600;
 
@@ -85,6 +88,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
         });
       },
       shown: onShown,
+      say,
     }),
     [commands, say, focusSoon, onShown],
   );
@@ -99,6 +103,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
 
   const undo =
     removed.length === 0 ? null : (
+      <>
       <ul className="lib-removed" aria-label="Deleted items">
         {removed.map((row) => {
           const name = removedLabels.get(row.id)?.name ?? "";
@@ -114,6 +119,8 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
           );
         })}
       </ul>
+      {removed.length >= REMOVED_KEPT ? <p className="lib-line lib-limit">{`The last ${String(REMOVED_KEPT)} deleted items can be put back.`}</p> : null}
+      </>
     );
 
   const total = state.total;
