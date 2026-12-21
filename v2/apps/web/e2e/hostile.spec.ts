@@ -88,7 +88,7 @@ const REFUSED_WALL_CAP_MS = 4000;
 const MAIN_THREAD_CAP_MS = 1000;
 /** A shape that has not produced a result by now is recorded as wedged, and the run moves on. */
 const WEDGE_CAP_MS = 150_000;
-/** The worker's kill, ms (IMPORT_TIMEOUT_MS of src/harness/importHost.ts, the owner's 10 s). */
+/** The worker's kill, ms (IMPORT_TIMEOUT_MS of src/session/host/importHost.ts, the owner's 10 s). */
 const KILL_MS = 10_000;
 
 const ALLOC_CEILING_MB = Number(process.env.GT_ALLOC_CEILING_MB ?? 6144);

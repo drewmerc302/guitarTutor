@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useRuntimeSelector, type Runtime } from "../transport";
-import { getAudio } from "./audioEngine";
+import { getAudio } from "../session/host/audioEngine";
 import { devState } from "./devHooks";
 
 /** Click tempo of the calibration (the runtime's default). */

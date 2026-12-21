@@ -424,7 +424,7 @@ test.describe("import harness", () => {
       if (hook === undefined) throw new Error("no dev hook");
       // The real worker, with its prepare reply corrupted below the depth the host checks.
       hook.workerFactory = () => {
-        const real = new Worker("/src/harness/worker/importWorker.ts", { type: "module" });
+        const real = new Worker("/src/session/host/worker/importWorker.ts", { type: "module" });
         const w: { onmessage: ((e: { data: unknown }) => void) | null; [k: string]: unknown } = {
           onmessage: null,
           onerror: null,

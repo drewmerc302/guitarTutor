@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { DETAIL_MAX_CHARS, clipText } from "./protocol";
+import { DETAIL_MAX_CHARS, clipText } from "../session/host/protocol";
 
 interface Props {
   children: ReactNode;
