@@ -1,4 +1,4 @@
-import type { NeckVM, Orientation } from "@gt/contracts";
+import type { Handedness, NeckVM, Orientation } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
 import {
   MIN_ACTIVE_RADIUS,
@@ -9,10 +9,12 @@ import {
   markerRadii,
   neckBox,
   neckSize,
+  numberAt,
   stringPoints,
   stringSpacing,
   stringWeight,
 } from "../../src/neck/layout";
+import { toPx } from "../../src/reference/geometry";
 import { bareNeck } from "./support/frames";
 
 /** Fret spaces in pixels, in fret order. */
@@ -43,6 +45,24 @@ describe("neckSize", () => {
     const radii = markerRadii(whole, neckBox(whole, size));
     expect(radii.context).toBeGreaterThanOrEqual(MIN_CONTEXT_RADIUS);
     expect(radii.active).toBeGreaterThanOrEqual(MIN_ACTIVE_RADIUS);
+  });
+});
+
+describe("numberAt", () => {
+  const cases = (["horizontal", "vertical"] as Orientation[]).flatMap((o) => (["right", "left"] as Handedness[]).map((h) => [o, h] as const));
+  it.each(cases)("sets the fret numbers of a %s, %s-handed neck clear of every string and inside the drawing", (orientation, handedness) => {
+    const neck = bareNeck(6, 5, 12, orientation, handedness);
+    const size = neckSize(neck, 900);
+    const box = neckBox(neck, size);
+    for (const n of neck.fretNumbers) {
+      const at = numberAt(neck, toPx(n.at, box));
+      // Half the width of two digits, and half their height, at 24 px.
+      const [across, half, end] = orientation === "horizontal" ? [at.y, 10, size.height] : [at.x, 11, size.width];
+      const lines = neck.stringLines.map((s) => toPx(s.line.from, box)).map((p) => (orientation === "horizontal" ? p.y : p.x));
+      expect(Math.min(...lines.map((l) => Math.abs(l - across)))).toBeGreaterThan(half + 8);
+      expect(across - half).toBeGreaterThanOrEqual(0);
+      expect(across + half).toBeLessThanOrEqual(end);
+    }
   });
 });
 

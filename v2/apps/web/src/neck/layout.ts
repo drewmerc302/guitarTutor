@@ -52,6 +52,11 @@ function margins(neck: NeckVM, length: number): Pad {
     : { left: 12, right: 44, top: first, bottom: last };
 }
 
+/** Where a fret's number is centred, from its place at the edge of the board (`edge`, in pixels). */
+export function numberAt(neck: NeckVM, edge: Point): Point {
+  return neck.orientation === "horizontal" ? { x: edge.x, y: fmt(edge.y + 26) } : { x: fmt(edge.x + 24), y: edge.y };
+}
+
 /** The narrowest fret space as a fraction of the board's length. */
 function narrowestFret(neck: NeckVM): number {
   const at = neck.fretWires.map((w) => (neck.orientation === "horizontal" ? w.line.from.x : w.line.from.y)).sort((a, b) => a - b);
