@@ -95,7 +95,7 @@ describe("Explore, in its first state", () => {
     for (const name of ["Hear it", "Practise this", "Save lens", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0];
     expect(key).toBeDefined();
-    expect(all(key as Tag, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root", "Scale tone"]);
+    expect(all(key as Tag, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root", "Scale tone", "Rest of the scale"]);
   });
 
   it("names the parent scale of a mode", async () => {
@@ -360,7 +360,7 @@ describe("Explore, overlay", () => {
     expect(has(out, ["button"], "Change overlay")).toBe(true);
     // Am7 is inside the pentatonic: only the lens and where they meet have notes in this box, so only those are in the key.
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
-    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual([session.explore.getState().detail.title, "Both"]);
+    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual([session.explore.getState().detail.title, "Both", "Rest of the scale"]);
   });
 
   it("prints the key of all three inks when each has notes", async () => {
