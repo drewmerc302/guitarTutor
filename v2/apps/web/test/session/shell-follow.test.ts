@@ -83,7 +83,7 @@ describe("shell: the sound", () => {
   it("counts a running metronome as something meant to sound", async () => {
     const r = await sessionRig();
     r.sound.set(false);
-    r.session.practice.commands.start();
+    r.session.practice.commands.start("metronome");
     r.world.seconds(2);
     expect(r.session.shell.getState().sound).toBe("locked");
   });

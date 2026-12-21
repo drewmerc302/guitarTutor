@@ -62,7 +62,7 @@ export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
           aria-disabled={held && !running ? true : undefined}
           onClick={() => {
             if (running) practice.stop();
-            else if (!held) practice.start();
+            else if (!held) practice.start(tool);
           }}
         >
           {running ? "Stop" : "Start"}

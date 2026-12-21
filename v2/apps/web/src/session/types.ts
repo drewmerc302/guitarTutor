@@ -416,7 +416,12 @@ export interface StrumChordState {
   diagram: ChordDiagramVM | null;
 }
 
+/** The tools of Practice. */
+export type PracticeTool = "exercises" | "strumming" | "metronome" | "log";
+
 export interface PracticeState {
+  /** What sounds: the click, the strumming or the exercise; `null` when nothing does. One thing sounds at a time. */
+  playing: Exclude<PracticeTool, "log"> | null;
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
   /** The input that `message` is about (`minutes`, `focus` or `chord`), `null` when it is about no one input. */
@@ -497,6 +502,8 @@ export interface PracticeBeat {
   strumSlot: number | null;
   /** Index into the strummed progression's chords of the one sounding now, `null` when silent or when one chord is strummed. */
   strumChord: number | null;
+  /** The tempo in force for whatever sounds, bpm: the speed trainer's step, or the tempo when there is none or nothing sounds. */
+  tempo: number;
 }
 
 export interface PracticeCommands {
@@ -518,9 +525,13 @@ export interface PracticeCommands {
   setSilentBars(bars: SilentBars | null): void;
   /** Stops by itself after so many seconds, `null` turns it off. */
   setTimer(seconds: number | null): void;
-  /** Starts the metronome (a sounding strum preview and the player stop). */
-  start(): void;
-  /** Stops the metronome. */
+  /**
+   * Starts what `tool` is about: the strumming of the chord or the progression, the exercise with its click, or the
+   * click alone (also for the log, which has nothing of its own to play). Whatever else sounded, the player included,
+   * stops. The tempo, the speed trainer and the count-in apply to what plays.
+   */
+  start(tool: PracticeTool): Outcome;
+  /** Stops whatever sounds. */
   stop(): void;
   /** The screen has put the focus on Start, as `startFocus` asked. */
   startFocused(): void;
@@ -538,8 +549,6 @@ export interface PracticeCommands {
   setStrumProgression(id: string): Outcome;
   /** Saves the progression, strummed in the pattern at the tempo, in the Library. */
   saveStrumProgression(name?: string): Outcome;
-  /** Starts or stops the sounding preview of the pattern, over the chord or the progression. */
-  toggleStrumPreview(): void;
   /** Ticks or unticks "can play this" for a pattern. */
   toggleDone(patternId: string): void;
   /** Opens the exercise or the strumming (the chord, or the progression) in the player. */
