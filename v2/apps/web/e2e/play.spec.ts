@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
-import { CHORDS, BASS, LONG_TITLE, RING, RING_PLAIN, TORTURE, FOUR_TRACKS } from "../test/play/support/pieces";
+import { CHORDS, BASS, LONG_TITLE, RING, RING_PLAIN, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
 
 /**
  * The Play screen in a real browser, at the stand size, on the real session:
@@ -868,4 +868,89 @@ test.describe("round four", () => {
     await expect(page.locator(".play-title-full")).toHaveCount(0);
     await expect(toggle).toBeFocused();
   });
+});
+
+// ---------------------------------------------------------------------------
+// Round four, item ten: the neck keeps the shape of a fretboard
+// ---------------------------------------------------------------------------
+
+/** Waits until the drawing of the neck has taken up its room (entering Stage or resizing is a change of layout, not part of a piece). */
+async function settled(page: Page): Promise<void> {
+  const height = (): Promise<number> => page.evaluate(() => document.querySelector("svg[data-neck]")?.getBoundingClientRect().height ?? 0);
+  await expect
+    .poll(async () => {
+      const a = await height();
+      await page.waitForTimeout(250);
+      return a > 0 && a === (await height());
+    })
+    .toBe(true);
+}
+
+/** The drawing of the neck and the rest of the screen, in the window. */
+async function shapeOf(page: Page): Promise<{ ratio: number; neck: { top: number; height: number; width: number }; lensBottom: number | null; transportBottom: number; inner: number }> {
+  return page.evaluate(() => {
+    const box = (q: string): DOMRect | undefined => document.querySelector(q)?.getBoundingClientRect();
+    const neck = box("svg[data-neck]");
+    if (neck === undefined) throw new Error("no neck");
+    const lens = box(".play-lens");
+    // First wire to last along, the outer strings across: the drawing less its margins (nut end at most 98, bridge end 28; fret numbers 44 and 20).
+    return {
+      ratio: (neck.width - 126) / (neck.height - 64),
+      neck: { top: neck.top, height: neck.height, width: neck.width },
+      lensBottom: lens === undefined ? null : lens.bottom,
+      transportBottom: box(".play-transport")?.bottom ?? 0,
+      inner: window.innerHeight,
+    };
+  });
+}
+
+test.describe("the neck keeps the shape of a fretboard: at least 4 times as long as high, in Stage 3 times", () => {
+  const SIZES = [
+    { width: 1180, height: 820 },
+    { width: 1440, height: 900 },
+    { width: 1889, height: 1449 },
+    { width: 2560, height: 1440 },
+  ] as const;
+  for (const size of SIZES) {
+    for (const fixture of ["blues-12bar-bm", "seven-string"]) {
+      for (const stage of [false, true]) {
+        test(`${fixture} at ${String(size.width)}x${String(size.height)}${stage ? " in Stage" : ""}`, async ({ page }) => {
+          await page.setViewportSize(size);
+          await openFixture(page, fixture);
+          if (stage) {
+            await page.keyboard.press("f");
+            await withSession(page, (s) => s.shell.commands.dismissToast());
+          }
+          await settled(page);
+          const s = await shapeOf(page);
+          expect(s.ratio, "the board is long enough for its height").toBeGreaterThanOrEqual(stage ? 3 : 4);
+          // The transport stays at the bottom of the window, and the neck right under the row above it.
+          expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
+          if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row").toBeLessThanOrEqual(12);
+        });
+      }
+    }
+  }
+
+  test("1889 by 1449: the owner's window, in Play", async ({ page }) => {
+    await page.setViewportSize({ width: 1889, height: 1449 });
+    await openApp(page);
+    await show(page, await add(page, CHORDS));
+    await withSession(page, (s) => s.play.commands.seekBar(6));
+    await expect(play(page)).toHaveScreenshot("large.png", SNAPSHOT);
+  });
+
+  for (const size of [{ width: 2560, height: 1440 }, { width: 1889, height: 1449 }] as const) {
+    test(`one height for the whole piece when the camera goes from the open strings to the 15th fret, at ${String(size.width)}x${String(size.height)}, in Play and in Stage`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(size);
+      await openApp(page);
+      await show(page, await add(page, SWEEP));
+      expect(await moved(page, 13_000)).toEqual({});
+      await page.keyboard.press("f");
+      await withSession(page, (s) => s.shell.commands.dismissToast());
+      await settled(page);
+      expect(await moved(page, 13_000, { ...REGIONS, stage: ".play-stage-top" })).toEqual({});
+    });
+  }
 });

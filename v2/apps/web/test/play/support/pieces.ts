@@ -77,3 +77,24 @@ export const FOUR_TRACKS = {
     `\\title "Four tracks"\n\\tempo 100\n` +
     ["Lead", "Rhythm", "Bass line", "Keys"].map((name) => `\\track "${name}"\n\\staff {tabs}\n\\tuning (${SIX})\n7.2.4 9.3.4 7.3.4 9.4.4 | 7.2.4 9.3.4 7.3.4 9.4.4\n`).join(""),
 };
+
+/**
+ * Twelve bars at 240 beats a minute that go from the open strings to the 15th
+ * fret and back, so that the camera moves between a window with the nut in view
+ * and one without it.
+ */
+const SWEEP_BARS: readonly string[] = [
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "12.2.4 14.3.4 15.1.4 12.4.4",
+  "12.2.4 14.3.4 15.1.4 12.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "15.1.4 14.2.4 12.3.4 14.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "12.2.4 14.3.4 15.1.4 12.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "15.1.4 14.2.4 12.3.4 14.4.4",
+  "0.1.4 3.2.4 0.3.4 2.4.4",
+  "12.2.4 14.3.4 15.1.4 12.4.4",
+];
+export const SWEEP = { name: "sweep", text: HEAD("Sweep", SIX).replace("\\tempo 100", "\\tempo 240") + SWEEP_BARS.join("\n| ") };

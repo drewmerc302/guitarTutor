@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { largestAcross, NECK_SHAPE } from "../../src/neck";
+import { leastHeight, neckHeight } from "../../src/screens/play/neckHeight";
+import { bareNeck } from "../neck/support/frames";
+
+describe("the height of the neck on Play", () => {
+  it("is the room there is where that is less than the shape allows", () => {
+    expect(neckHeight(bareNeck(6, 0, 8), 1180, 349, false)).toBe(349);
+    expect(neckHeight(bareNeck(6, 0, 8), 1180, 349, true)).toBe(349);
+  });
+
+  it("is never higher than the board of a fretboard allows: 4 to 1, and 3 to 1 in Stage", () => {
+    const neck = bareNeck(6, 0, 8);
+    const room = { width: 1889, height: 1100 };
+    const screen = neckHeight(neck, room.width, room.height, false);
+    const stage = neckHeight(neck, room.width, room.height, true);
+    expect(screen).toBeLessThan(room.height);
+    expect(stage).toBeGreaterThan(screen);
+    expect(stage).toBeLessThan(room.height);
+    // The drawing is a little higher than its board over the ratio (the fret numbers and the paddings), never lower.
+    expect(screen).toBeGreaterThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.screen) - 30);
+    expect(stage).toBeGreaterThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.stage) - 30);
+    expect(screen).toBeLessThanOrEqual(largestAcross(neck, room.width, NECK_SHAPE.screen) + 30);
+  });
+
+  it("is the same whether the camera has the nut in view or not, and wherever the window of frets is: one height for the whole piece", () => {
+    const heights = new Set<number>();
+    for (const [lo, hi] of [[0, 8], [0, 5], [9, 17], [12, 20], [3, 11]] as const) {
+      for (const hand of ["right", "left"] as const) heights.add(neckHeight(bareNeck(6, lo, hi, "horizontal", hand), 2256, 1300, false));
+    }
+    expect([...heights]).toHaveLength(1);
+    const stage = new Set<number>();
+    for (const [lo, hi] of [[0, 8], [9, 17]] as const) stage.add(neckHeight(bareNeck(6, lo, hi), 1585, 1300, true));
+    expect([...stage]).toHaveLength(1);
+  });
+
+  it("keeps the markers their size where the shape would make the neck lower: a window too low or too narrow for it", () => {
+    for (const strings of [6, 7]) {
+      const neck = bareNeck(strings, 0, 8);
+      expect(neckHeight(neck, 1180, 100, false)).toBe(leastHeight(strings));
+      expect(neckHeight(neck, 600, 1000, false)).toBeGreaterThanOrEqual(leastHeight(strings));
+    }
+    expect(leastHeight(7)).toBeGreaterThan(leastHeight(6));
+    expect(leastHeight(6)).toBe(280);
+  });
+
+  it("is higher for seven strings than for six", () => {
+    expect(neckHeight(bareNeck(7, 0, 8), 1889, 1200, false)).toBeGreaterThan(neckHeight(bareNeck(6, 0, 8), 1889, 1200, false) - 1);
+  });
+});
