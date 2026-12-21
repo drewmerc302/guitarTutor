@@ -125,6 +125,28 @@ test.describe("context bar", () => {
     await expect(contextButton(page, "Key")).toBeFocused();
   });
 
+  test("the key picker fits a 320 pixel window: a smaller ring of cells of 44 pixels, or only the list", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openApp(page);
+    await contextButton(page, "Key").click();
+    const sheet = page.getByRole("dialog", { name: "Key" });
+    await expect(sheet.getByRole("combobox", { name: "Key note, from a list" })).toBeVisible();
+    await expect(sheet.getByRole("combobox", { name: "Mode" })).toBeVisible();
+    const cut = await sheet.evaluate((el) => {
+      const room = el.getBoundingClientRect();
+      const cells = [...el.querySelectorAll("[data-dial]")].map((c) => c.getBoundingClientRect());
+      return { sideways: el.scrollWidth - el.clientWidth, count: cells.length, least: Math.min(...cells.map((c) => Math.min(c.width, c.height))), outside: cells.filter((c) => c.left < room.left || c.right > room.right).length };
+    });
+    expect(cut.sideways).toBeLessThanOrEqual(0);
+    expect(cut.outside).toBe(0);
+    if (cut.count > 0) expect(cut.least).toBeGreaterThanOrEqual(44);
+    await expect(sheet).toHaveScreenshot("key-picker-320.png", SNAPSHOT);
+    // The list picks the key as the ring does.
+    await sheet.getByRole("combobox", { name: "Key note, from a list" }).selectOption({ label: "D" });
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(contextButton(page, "Key")).toContainText("D");
+  });
+
   test("a tap on Tuning opens the presets and the capo, a tap on Labels the label modes", async ({ page }) => {
     await openApp(page);
     await contextButton(page, "Tuning").click();

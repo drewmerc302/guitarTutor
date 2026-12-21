@@ -92,6 +92,8 @@ export function overlayLook(membership: OverlayMembership, role: MarkerRole): Ma
     edge: root ? ink : color.ink,
     edgeWidth: membership === "both" ? rule.heavy : rule.plain,
     double: membership !== "a",
+    // The ring of the second pattern is ink on every note of it: the root, whose edge is the lens ink, is told apart by more than that edge.
+    ring: color.ink,
   };
 }
 

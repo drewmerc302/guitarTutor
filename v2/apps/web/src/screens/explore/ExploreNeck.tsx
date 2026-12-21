@@ -2,7 +2,9 @@ import { useMemo, useRef, type ReactNode } from "react";
 import { Button } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
 import type { ExploreCommands, ExploreState } from "../../session";
+import { endWords, heard, rangeWords } from "./say";
 import { drawingSize } from "./size";
+import { useSay } from "./Status";
 import { useWidth, useWindowHeight } from "./useMeasure";
 import { keyItems } from "./words";
 
@@ -26,19 +28,31 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
   const size = useMemo(() => drawingSize(state.neck, width, height), [state.neck, width, height]);
   // Sounding a note is a command of its own each time, looked up when it is pressed.
   const { loFret, hiFret } = state.neck.frets;
+  const say = useSay();
   const grid = useMemo<NeckGridOptions>(
     () => ({
       onPlay: (string, fret) => commands.auditionNote(string, fret),
       picked: state.designer.active ? state.designer.notes : undefined,
-      pan: { loFret, maxFret: LAST_FRET, onPan: commands.dragViewport },
+      pan: { loFret, maxFret: LAST_FRET, onPan: commands.dragViewport, onEnd: (end) => say(() => heard(endWords(end))) },
     }),
-    [commands, state.designer.active, state.designer.notes, loFret],
+    [commands, say, state.designer.active, state.designer.notes, loFret],
   );
   const overlay = useMemo(
     () => (state.overlay === null ? undefined : { membership: state.membership, names: { a: state.detail.title, b: state.overlay.title } }),
     [state.overlay, state.membership, state.detail.title],
   );
   const key = keyItems(state);
+  /** The frets now in view, or the end of the neck when there is no further to go. */
+  const move = (by: -1 | 1): void => {
+    const width = hiFret - loFret;
+    const to = Math.min(Math.max(0, loFret + by * STEP), LAST_FRET - width);
+    if (to === loFret) {
+      say(() => heard(endWords(by > 0 ? "high" : "low")));
+      return;
+    }
+    commands.dragViewport(to);
+    say((s) => heard(rangeWords(s.neck.frets.loFret, s.neck.frets.hiFret, LAST_FRET)));
+  };
   return (
     <div className="explore-neck-area">
       <div ref={host} className="explore-neck">
@@ -56,10 +70,10 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
           </ul>
         )}
         <div className="explore-move" role="group" aria-label="Frets in view">
-          <Button aria-label="Lower frets" aria-disabled={loFret <= 0 ? true : undefined} onClick={() => loFret > 0 && commands.dragViewport(loFret - STEP)}>
+          <Button aria-label="Lower frets" aria-disabled={loFret <= 0 ? true : undefined} onClick={() => move(-1)}>
             Lower
           </Button>
-          <Button aria-label="Higher frets" aria-disabled={hiFret >= LAST_FRET ? true : undefined} onClick={() => hiFret < LAST_FRET && commands.dragViewport(loFret + STEP)}>
+          <Button aria-label="Higher frets" aria-disabled={hiFret >= LAST_FRET ? true : undefined} onClick={() => move(1)}>
             Higher
           </Button>
         </div>

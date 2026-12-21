@@ -225,7 +225,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
           )}
         </g>
         {slips ? <Body data-part="outline" shape={p.shape} r={r} fill="none" {...edge} /> : null}
-        {look.double ? <circle data-part="ring" r={fmt(r + look.edgeWidth / 2 + RING_GAP)} fill="none" stroke={look.edge} strokeWidth={1.5} /> : null}
+        {look.double ? <circle data-part="ring" r={fmt(r + look.edgeWidth / 2 + RING_GAP)} fill="none" stroke={look.ring ?? look.edge} strokeWidth={1.5} /> : null}
         {p.label === null ? null : (
           <WoodType part="label" px={px} fill={look.label} weight={dark ? 900 : 800} {...(look.pattern !== "solid" ? { clear: LABEL_HALO, halo: look.ground } : dark ? { clear: DARK_HALO } : {})}>
             {p.label}

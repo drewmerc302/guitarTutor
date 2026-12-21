@@ -235,8 +235,16 @@
 .op .explore-stepper,
 .op .explore-carousel {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: calc(3 * var(--op-space));
+}
+
+/* A button is as wide as its word, at any text size: the stepper wraps instead of squeezing it. */
+.op .explore-stepper > .op-button,
+.op .explore-carousel-buttons > .op-button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .op .explore-carousel-buttons {
