@@ -3,7 +3,6 @@ import { Button, Heading } from "../../design";
 import { NowNext } from "../../parts";
 import { useCommands, usePlay } from "../../session";
 import { Announcer } from "./Announce";
-import { BendGauge } from "./BendGauge";
 import { FormGrid } from "./FormGrid";
 import { Header } from "./Header";
 import { LensRow } from "./LensRow";
@@ -18,6 +17,11 @@ import "./play.css";
 function Idle({ status }: { status: "empty" | "loading" | "failed" }): ReactNode {
   const message = usePlay((s) => s.message);
   const { shell } = useCommands();
+  // A piece that would not open: the way out that is offered has the focus, not the page.
+  const way = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (status === "failed") way.current?.focus();
+  }, [status]);
   return (
     <div className="play play-idle">
       <Heading level={1} ruled>
@@ -33,7 +37,7 @@ function Idle({ status }: { status: "empty" | "loading" | "failed" }): ReactNode
             <p className="play-idle-line">Nothing is open. Choose a song in the Library.</p>
           )}
           <p>
-            <Button kind="solid" large onClick={() => shell.openScreen("library")}>
+            <Button kind="solid" large ref={way} onClick={() => shell.openScreen("library")}>
               Open the Library
             </Button>
           </p>
@@ -43,18 +47,21 @@ function Idle({ status }: { status: "empty" | "loading" | "failed" }): ReactNode
   );
 }
 
-/** Stage: the chords large beside one bar of tab; the bend gauge keeps its place under the tab. */
+/** Stage: the chords large beside one bar of tab. The bend gauge is in the transport. */
 function StageTop(): ReactNode {
   const nowNext = usePlay((s) => s.nowNext);
   const title = usePlay((s) => s.nowPlaying?.title ?? "");
+  // A piece that names chords keeps the place of the cards through a bar that names none, so that the tab does not change size.
+  const seen = useRef({ title: "", chords: false });
+  if (seen.current.title !== title) seen.current = { title, chords: false };
+  if (nowNext !== null) seen.current.chords = true;
   return (
     <div className="play-stage-top">
       {/* The screen keeps its heading in Stage, though nothing of the header is shown. */}
       <h1 className="play-hidden">{title}</h1>
-      {nowNext === null ? null : <NowNext vm={nowNext} />}
+      {seen.current.chords ? <div className="play-stage-cards">{nowNext === null ? null : <NowNext vm={nowNext} />}</div> : null}
       <div className="play-stage-ribbon">
         <RibbonRegion form="compact" />
-        <BendGauge />
       </div>
     </div>
   );
