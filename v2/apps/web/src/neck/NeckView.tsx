@@ -5,7 +5,7 @@ import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../referen
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, nutLast, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
+import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, numberAt, nutLast, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
 import type { NeckGridOptions } from "./grid";
 import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
@@ -372,9 +372,8 @@ const FretNumbers = memo(function FretNumbers({ neck, box, place = (p) => toPx(p
   return (
     <>
       {neck.fretNumbers.map((n) => {
-        const p = place(n.at);
         const heavy = marked.has(n.fret);
-        const at = neck.orientation === "horizontal" ? { x: p.x, y: fmt(p.y + 26) } : { x: fmt(p.x + 24), y: p.y };
+        const at = numberAt(neck, place(n.at));
         return (
           <WoodType key={n.fret} part="fret-number" spoken={null} px={24} fill={heavy ? color.ink : color.faded} weight={heavy ? 900 : 700} {...at}>
             {n.label}

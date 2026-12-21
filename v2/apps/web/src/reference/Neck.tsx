@@ -286,6 +286,8 @@ const Board = memo(function Board({ neck, box, radius, width, height }: BoardPro
 /** Fret numbers: static while the neck and size are. */
 const FretNumbers = memo(function FretNumbers({ neck, box }: { neck: NeckVM; box: Box }) {
   const horizontal = neck.orientation === "horizontal";
+  // Upright they stand beside the lowest string: on the left, for a left-handed player on the right.
+  const left = neck.handedness === "right";
   return (
     <>
       {neck.fretNumbers.map((n) => {
@@ -294,10 +296,10 @@ const FretNumbers = memo(function FretNumbers({ neck, box }: { neck: NeckVM; box
           <text
             key={n.fret}
             data-part="fret-number"
-            x={horizontal ? p.x : fmt(p.x + 8)}
+            x={horizontal ? p.x : fmt(p.x + (left ? -8 : 8))}
             y={horizontal ? fmt(p.y + 14) : p.y}
             dy={horizontal ? undefined : "0.35em"}
-            textAnchor={horizontal ? "middle" : "start"}
+            textAnchor={horizontal ? "middle" : left ? "end" : "start"}
             fontFamily="sans-serif"
             fontSize={11}
             fill="#424242"
