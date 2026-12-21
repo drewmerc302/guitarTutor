@@ -107,7 +107,7 @@ function Timer({ seconds }: { readonly seconds: number | null }): ReactNode {
   const { practice } = useCommands();
   const lengths = seconds === null || (TIMERS as readonly number[]).includes(seconds) ? TIMERS : [...TIMERS, seconds].sort((a, b) => a - b);
   return (
-    <div className="practice-block">
+    <div className="practice-block practice-timer">
       <Heading level={2} size={24}>
         Timer
       </Heading>

@@ -1,7 +1,8 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Heading, TextField } from "../../design";
 import { useCommands, usePractice, type PracticeState } from "../../session";
 import { Heatmap } from "./Heatmap";
+import { useFieldError, useSay } from "./Status";
 import { dateWords, minutesWords } from "./words";
 
 type LogState = PracticeState["log"];
@@ -64,28 +65,76 @@ function Stats({ log }: { readonly log: LogState }): ReactNode {
 /** A session by hand: minutes and what it was. Today can be taken out of the log again. */
 function AddSession({ focuses, todayMinutes, showUndo }: { readonly focuses: readonly string[]; readonly todayMinutes: number; readonly showUndo: boolean }): ReactNode {
   const { practice } = useCommands();
+  const say = useSay();
   const [minutes, setMinutes] = useState("");
   const [focus, setFocus] = useState("");
+  const minutesBox = useRef<HTMLInputElement>(null);
+  const focusBox = useRef<HTMLInputElement>(null);
+  const minutesWrong = useFieldError();
+  const focusWrong = useFieldError();
   const list = useId();
   const names = [...new Set([...focuses, ...FOCUSES])];
+  const submit = (): void => {
+    const n = Number(minutes.replace(",", "."));
+    const r = practice.logSession(n, focus);
+    // What was said before stays until the new words replace it, so that the same words twice are a change.
+    if (r.ok) {
+      minutesWrong.clear();
+      focusWrong.clear();
+      say(`${minutesWords(Math.round(n))} of ${focus.trim()} logged.`);
+      setMinutes("");
+      setFocus("");
+    } else if (r.field === "minutes") {
+      focusWrong.clear();
+      minutesWrong.show(r.message);
+      minutesBox.current?.focus();
+    } else if (r.field === "focus") {
+      minutesWrong.clear();
+      focusWrong.show(r.message);
+      focusBox.current?.focus();
+    }
+  };
   return (
     <div className="practice-add">
       <form
         className="practice-add-form"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          const r = practice.logSession(Number(minutes.replace(",", ".")), focus);
-          if (r.ok) {
-            setMinutes("");
-            setFocus("");
-          }
+          submit();
         }}
       >
         <div className="practice-add-minutes">
-          <TextField label="Minutes" inputMode="numeric" autoComplete="off" value={minutes} onChange={setMinutes} />
+          <TextField
+            ref={minutesBox}
+            label="Minutes"
+            hint="Required"
+            required
+            inputMode="numeric"
+            autoComplete="off"
+            value={minutes}
+            error={minutesWrong.text}
+            onChange={(value) => {
+              setMinutes(value);
+              minutesWrong.clear();
+            }}
+          />
         </div>
         <div className="practice-add-focus">
-          <TextField label="What you worked on" list={list} autoComplete="off" value={focus} onChange={setFocus} />
+          <TextField
+            ref={focusBox}
+            label="What you worked on"
+            hint="Required"
+            required
+            list={list}
+            autoComplete="off"
+            value={focus}
+            error={focusWrong.text}
+            onChange={(value) => {
+              setFocus(value);
+              focusWrong.clear();
+            }}
+          />
           <datalist id={list}>
             {names.map((name) => (
               <option key={name} value={name} />
@@ -97,7 +146,15 @@ function AddSession({ focuses, todayMinutes, showUndo }: { readonly focuses: rea
         </Button>
       </form>
       {showUndo ? (
-        <Button disabled={todayMinutes === 0} onClick={() => practice.undoToday()}>
+        <Button
+          disabled={todayMinutes === 0}
+          onClick={() => {
+            // The button goes dead once today is empty: the cursor goes to the first box, where the next session is typed.
+            minutesBox.current?.focus();
+            const r = practice.undoToday();
+            say(r.ok ? "Today is taken out of the log." : r.message);
+          }}
+        >
           Take today out of the log
         </Button>
       ) : null}

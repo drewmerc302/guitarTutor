@@ -1,6 +1,6 @@
 import type { HeatmapCell, IsoDate } from "@gt/contracts";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { dayWords, heatmapWeeks, monthWords } from "./words";
+import { dayWords, heatmapMove, heatmapWeeks, monthWords, type HeatmapKey } from "./words";
 
 export interface HeatmapProps {
   /** Every day of the span, oldest first, the last one today. */
@@ -9,9 +9,8 @@ export interface HeatmapProps {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
-/** What the arrow keys do: weeks across, days down. */
-const STEPS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-const NOWHERE = [0, 0] as const;
+/** The keys that move about the grid: weeks across, days down, the ends of a week, four weeks at a time. */
+const KEYS: ReadonlySet<string> = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
 
 /**
  * Sixteen weeks of practice, a column to a week and a row to a weekday. How
@@ -38,15 +37,11 @@ export function Heatmap({ cells }: HeatmapProps): ReactNode {
   }, []);
 
   const move = (e: KeyboardEvent<HTMLButtonElement>): void => {
-    const [dWeek, dDay] = STEPS[e.key] ?? NOWHERE;
-    if (dWeek === 0 && dDay === 0) return;
-    const at = e.currentTarget.dataset.date;
-    const week = weeks.findIndex((w) => w.some((c) => c?.date === at));
-    const day = weeks[week]?.findIndex((c) => c?.date === at) ?? -1;
-    const to = weeks[week + dWeek]?.[day + dDay];
-    if (to === undefined || to === null) return;
+    const at = e.currentTarget.dataset.date as IsoDate | undefined;
+    if (at === undefined || !KEYS.has(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    table.current?.querySelector<HTMLElement>(`[data-date="${to.date}"]`)?.focus();
+    const to = heatmapMove(weeks, at, e.key as HeatmapKey);
+    if (to !== null) table.current?.querySelector<HTMLElement>(`[data-date="${to}"]`)?.focus();
   };
 
   return (
