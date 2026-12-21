@@ -1,4 +1,4 @@
-import type { MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier } from "@gt/contracts";
+import type { MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, OverlayMembership } from "@gt/contracts";
 import { color, markerInk, rule, type Hex, type InkPattern } from "../design";
 
 /** Explore prints the lens in colour; Play prints it in ink only, so colour means "sounding now". */
@@ -30,6 +30,14 @@ export interface LookInput {
   shape: MarkerShape;
   role: MarkerRole;
   colorKey: MarkerColorKey;
+  /** In an overlay: which of the two lenses the marker belongs to, `a` the first, `b` the one laid over it. */
+  membership?: OverlayMembership | null | undefined;
+}
+
+/** Two lenses on one neck: which marker belongs to which, by `MarkerVM.key`, and what the lenses are called. */
+export interface NeckOverlay {
+  membership: Readonly<Record<string, OverlayMembership>>;
+  names: { a: string; b: string };
 }
 
 /** Ink on paper, the plain context disc; the others are written as differences from it. */
