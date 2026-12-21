@@ -351,6 +351,12 @@ export interface ExploreCommands {
   setPositionSystem(system: PositionChoice): Outcome;
   /** The next (1) or previous (-1) position, round again at the ends. */
   stepPosition(direction: 1 | -1): void;
+  /**
+   * How many frets the neck has room for at the width it is drawn: a wide neck
+   * shows that many frets, round the position, instead of stretching a few. The
+   * session knows no pixels; 0 (the first state) frames the position as it did.
+   */
+  setRoom(frets: number): void;
   /** Moves the frets in view so that they start at `loFret`. */
   dragViewport(loFret: FretNumber): void;
   /** Hides or shows one degree of the lens. */
