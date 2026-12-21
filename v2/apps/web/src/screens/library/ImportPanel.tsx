@@ -19,7 +19,7 @@ export interface ImportPanelProps {
   /** Files chosen in place of the one that failed. */
   onFiles(files: readonly File[]): void;
   /** The file was added to the Library; `id` is the new item. */
-  onAdded?(fileName: string, id: string | undefined): void;
+  onAdded?(id: string | undefined): void;
   /** The file was given up: cancelled before it was added, or closed after it failed. */
   onClosed?(fileName: string, failed: boolean): void;
 }
@@ -140,7 +140,8 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
             {rest}
           </div>
         </div>
-        <div role="alert" className="lib-failure">
+        {/* Not an alert: the line of the screen says it, and the heading has the focus. */}
+        <div className="lib-failure">
           <p className="lib-what">{what}</p>
           <p>{next}</p>
         </div>
@@ -191,7 +192,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
             onClick={() => {
               if (reason !== null) return;
               void commands.acceptImport().then((r) => {
-                if (r.ok) onAdded?.(fileName, r.id);
+                if (r.ok) onAdded?.(r.id);
               });
             }}
           >
