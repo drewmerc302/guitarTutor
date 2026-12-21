@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DIAL_RADIUS, dialSpots } from "../../src/parts/dial";
+import { DIAL_RADIUS, dialFit, dialSpots } from "../../src/parts/dial";
 import { NoteDial } from "../../src/parts/NoteDial";
 import { all, parse, type Tag } from "../neck/support/markup";
 
@@ -66,5 +66,36 @@ describe("NoteDial", () => {
     expect(all(select as Tag, (t) => t.name === "option").map(text)).toEqual(FIFTHS);
     const labelFor = all(out, (t) => t.name === "label" && t.attrs["for"] === select?.attrs["id"])[0];
     expect(labelFor === undefined ? "" : text(labelFor)).toBe("Root, from a list");
+  });
+});
+
+describe("the dial in the room it has", () => {
+  it("keeps its full size where there is room, and gives up the ring where there is not", () => {
+    expect(dialFit(328)).toEqual({ radius: DIAL_RADIUS, cell: 48 });
+    expect(dialFit(500)).toEqual({ radius: DIAL_RADIUS, cell: 48 });
+    // A 320 pixel window leaves a sheet about 262 pixels of room: only the list.
+    expect(dialFit(262)).toBeNull();
+    expect(dialFit(0)).toBeNull();
+  });
+
+  it("shrinks to the room, with cells of 44 pixels at least that never touch their neighbours", () => {
+    let seen = 0;
+    for (let room = 200; room <= 340; room++) {
+      const fit = dialFit(room);
+      if (fit === null) continue;
+      seen++;
+      expect(fit.cell, `room ${room}`).toBeGreaterThanOrEqual(44);
+      expect(2 * fit.radius + fit.cell, `room ${room}`).toBeLessThanOrEqual(room);
+      const spots = dialSpots(FIFTHS, fit.radius);
+      for (const [i, a] of spots.entries()) {
+        for (const b of spots.slice(i + 1)) {
+          const apart = Math.abs(a.x - b.x) >= fit.cell || Math.abs(a.y - b.y) >= fit.cell;
+          expect(apart, `room ${room}: ${a.item} and ${b.item} overlap`).toBe(true);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(40);
+    // Where it fits at all it fits from 286 pixels.
+    expect(dialFit(286)).not.toBeNull();
   });
 });

@@ -321,7 +321,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font: 800 6rem / 1 var(--op-font-display);
+  font: 800 min(6rem, var(--op-dial-middle, 6rem)) / 1 var(--op-font-display);
   pointer-events: none;
 }
 

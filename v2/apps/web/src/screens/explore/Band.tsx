@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Button, Select } from "../../design";
 import { ChordDiagram } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
+import { heard, placeWords } from "./say";
+import { useSay } from "./Status";
 import { designerWords, positionWords } from "./words";
 
 /** Where on the neck the lens is: the position system and the stepper, or the voicings of a chord. */
@@ -12,6 +14,12 @@ export function Band({ state, commands }: { state: ExploreState; commands: Explo
 function Positions({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const { position } = state;
   const words = positionWords(position);
+  const say = useSay();
+  /** Where the stepper is after the press: its name, then which of how many, and not the whole strip. */
+  const step = (by: -1 | 1): void => {
+    commands.stepPosition(by);
+    say((s) => heard(s.position.count < 2 ? "" : placeWords(s.position.current?.label ?? "Position", s.position.index, s.position.count)));
+  };
   return (
     <section className="explore-positions" aria-label="Position">
       {position.systems.length < 2 ? null : (
@@ -19,13 +27,13 @@ function Positions({ state, commands }: { state: ExploreState; commands: Explore
       )}
       {words.kind === "many" ? (
         <div className="explore-stepper">
-          <Button onClick={() => commands.stepPosition(-1)} aria-label="Previous position">
+          <Button onClick={() => step(-1)} aria-label="Previous position">
             Previous
           </Button>
           <p className="explore-stepper-place">
             <strong>{words.label}</strong> <span>{words.count}</span>
           </p>
-          <Button onClick={() => commands.stepPosition(1)} aria-label="Next position">
+          <Button onClick={() => step(1)} aria-label="Next position">
             Next
           </Button>
         </div>
@@ -42,6 +50,14 @@ function Positions({ state, commands }: { state: ExploreState; commands: Explore
 
 function Voicings({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const { designer, voicings, voicingIndex } = state;
+  const say = useSay();
+  const step = (by: -1 | 1): void => {
+    commands.stepVoicing(by);
+    say((s) => {
+      const now = s.voicings[s.voicingIndex];
+      return heard(now === undefined ? "" : placeWords(now.name, now.index, now.count));
+    });
+  };
   if (designer.active) return <Designer state={state} commands={commands} />;
   const voicing = voicings[voicingIndex];
   if (voicing === undefined) {
@@ -66,10 +82,10 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
           </p>
         </div>
         <div className="explore-carousel-buttons">
-          <Button aria-label="Previous voicing" aria-disabled={atStart ? true : undefined} onClick={() => !atStart && commands.stepVoicing(-1)}>
+          <Button aria-label="Previous voicing" aria-disabled={atStart ? true : undefined} onClick={() => !atStart && step(-1)}>
             Previous
           </Button>
-          <Button aria-label="Next voicing" aria-disabled={atEnd ? true : undefined} onClick={() => !atEnd && commands.stepVoicing(1)}>
+          <Button aria-label="Next voicing" aria-disabled={atEnd ? true : undefined} onClick={() => !atEnd && step(1)}>
             Next
           </Button>
         </div>

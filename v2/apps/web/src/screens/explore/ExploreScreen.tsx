@@ -4,6 +4,7 @@ import { Band } from "./Band";
 import { DetailStrip } from "./DetailStrip";
 import { ExploreNeck } from "./ExploreNeck";
 import { LensRail } from "./LensRail";
+import { StatusProvider } from "./Status";
 import "./explore.css";
 
 /** What a refused copy gave instead, so that it goes when the lens changes. */
@@ -49,21 +50,23 @@ export function ExploreScreen(): ReactNode {
   };
 
   return (
-    <div className="explore-host">
-      <div className="explore">
-        <h1 className="explore-h1">Explore</h1>
-        <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />
-        <ExploreNeck state={state} commands={commands} />
-        <div className="explore-band">
-          <Band state={state} commands={commands} />
-          <DetailStrip
-            state={state}
-            commands={commands}
-            link={link !== null && link.title === state.title ? link.text : null}
-            onCopy={copy}
-          />
+    <StatusProvider state={state}>
+      <div className="explore-host">
+        <div className="explore">
+          <h1 className="explore-h1">Explore</h1>
+          <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />
+          <ExploreNeck state={state} commands={commands} />
+          <div className="explore-band">
+            <Band state={state} commands={commands} />
+            <DetailStrip
+              state={state}
+              commands={commands}
+              link={link !== null && link.title === state.title ? link.text : null}
+              onCopy={copy}
+            />
+          </div>
         </div>
       </div>
-    </div>
+    </StatusProvider>
   );
 }

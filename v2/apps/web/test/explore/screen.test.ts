@@ -191,6 +191,51 @@ describe("Explore, the chord designer", () => {
   });
 });
 
+describe("Explore, one status region", () => {
+  const regions = (out: Tag): Tag[] => all(out, (t) => t.attrs["role"] === "status");
+  const chord = (s: ScreenSession): void => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "maj" }));
+  const design = (notes: number, name: string | null) => ({
+    active: true,
+    notes: Array.from({ length: notes }, (_, i) => ({ string: i + 1, fret: 1 })),
+    name,
+    alternatives: [],
+    diagram: null,
+  });
+
+  it("is one polite region for the whole screen, mounted all the time, with nothing else live", async () => {
+    for (const setup of [() => undefined, chord, (s: ScreenSession) => must(s.explore.commands.setLens({ type: "intervals", degrees: ["1", "3", "5"] }))]) {
+      const { out } = await shown(setup);
+      expect(regions(out)).toHaveLength(1);
+      expect(all(out, (t) => t.attrs["aria-live"] !== undefined && t.attrs["aria-live"] !== "polite")).toHaveLength(0);
+      expect(all(out, (t) => t.attrs["role"] === "alert")).toHaveLength(0);
+    }
+  });
+
+  it("says what the chord builder made, while its heading stays outside the region", async () => {
+    for (const [notes, name, words] of [[0, null, "Tap notes on the neck"], [2, null, "Add another note"], [4, null, "No chord matches"], [3, "C", "C"]] as const) {
+      const out = await patched(chord, { designer: design(notes, name) });
+      const [region] = regions(out) as [Tag];
+      expect(text(region), words).toContain(words);
+      expect(all(region, (t) => /^h\d$/.test(t.name)), words).toHaveLength(0);
+      const heading = all(out, (t) => t.attrs["class"]?.includes("explore-designer-name") === true)[0] as Tag;
+      expect(text(heading), words).toBe(words);
+    }
+  });
+
+  it("says in the region that no degree is shown, where it is seen as well", async () => {
+    const out = await patched(() => undefined, { hiddenDegrees: ["1", "b3", "4", "5", "b7"] });
+    const [region] = regions(out) as [Tag];
+    expect(text(region).trim()).toBe("No degrees shown");
+    expect(region.attrs["class"]).not.toContain("explore-quiet");
+  });
+
+  it("keeps the refusal of a command in the same region", async () => {
+    const out = await patched(() => undefined, { message: "There are no arpeggio shapes for A13 yet." });
+    expect(regions(out)).toHaveLength(1);
+    expect(text(regions(out)[0] as Tag).trim()).toBe("There are no arpeggio shapes for A13 yet.");
+  });
+});
+
 describe("Explore, arpeggio and triads", () => {
   it("steps an arpeggio through its shapes", async () => {
     const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "arpeggio", root: A, quality: "m7" })));
