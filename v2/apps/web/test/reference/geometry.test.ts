@@ -50,10 +50,12 @@ describe("innerBox and toPx", () => {
   });
 
   it("leaves room for fret numbers on the cross-neck edge that carries them", () => {
-    const h = neckPadding("horizontal");
-    const v = neckPadding("vertical");
+    const h = neckPadding("horizontal", "right");
+    const [right, left] = [neckPadding("vertical", "right"), neckPadding("vertical", "left")];
     expect(h.bottom).toBeGreaterThan(h.top);
-    expect(v.right).toBeGreaterThan(v.left);
+    // Beside the lowest string.
+    expect(right.left).toBeGreaterThan(right.right);
+    expect(left.right).toBeGreaterThan(left.left);
   });
 });
 
