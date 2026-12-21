@@ -101,9 +101,8 @@ describe("frameAt edge cases", () => {
     const f = frameOf(tl, 480);
     expect(f.seconds).toBe(0.25);
     expect(f.bar).toEqual({ index: 0, beat: 1.5 });
-    const v = viewportFor(tl, 0, "follow", { loFret: 0, hiFret: 3, sinceTick: 0 });
-    expect(v).toEqual({ loFret: 0, hiFret: 3, sinceTick: 0 });
-    expect(viewportFor(tl, 8 * 960, "follow", v)).toEqual({ loFret: 5, hiFret: 12, sinceTick: 8 * 960 });
+    // A stale viewport is replaced at once by the planned window.
+    expect(viewportFor(tl, 0, "follow", { loFret: 0, hiFret: 3, sinceTick: 0 })).toEqual({ loFret: 4, hiFret: 13, sinceTick: 0 });
   });
 
   test("curves: delayed bend, vertical step, late first point, empty curve, release dip", () => {
@@ -158,7 +157,7 @@ describe("frameAt edge cases", () => {
 });
 
 describe("viewportFor edge cases", () => {
-  test("a seek back changes at once; a hand past the neck shows the whole neck", () => {
+  test("a seek back changes at once; a hand change without notes moves nothing", () => {
     const tl = synth([{ tick: 0, duration: 960, string: 3, fret: 7 }], {
       bars: 4,
       hands: [
@@ -167,9 +166,9 @@ describe("viewportFor edge cases", () => {
       ],
     });
     const later = { loFret: 10, hiFret: 17, sinceTick: 3 * BAR };
-    expect(viewportFor(tl, 0, "follow", later)).toEqual({ loFret: 5, hiFret: 12, sinceTick: 0 });
-    expect(viewportFor(tl, BAR, "follow", undefined)).toEqual({ loFret: 5, hiFret: 12, sinceTick: 0 });
-    expect(viewportFor(tl, 3 * BAR, "follow", undefined)).toEqual({ loFret: 0, hiFret: 24, sinceTick: 2 * BAR });
+    expect(viewportFor(tl, 0, "follow", later)).toEqual({ loFret: 4, hiFret: 13, sinceTick: 0 });
+    expect(viewportFor(tl, BAR, "follow", undefined)).toEqual({ loFret: 4, hiFret: 13, sinceTick: 0 });
+    expect(viewportFor(tl, 3 * BAR, "follow", undefined)).toEqual({ loFret: 4, hiFret: 13, sinceTick: 0 });
     expect(viewportFor(tl, 0, "full", later)).toEqual({ loFret: 0, hiFret: 24, sinceTick: 0 });
   });
 });
