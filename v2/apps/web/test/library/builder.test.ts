@@ -62,8 +62,20 @@ describe("the progression builder", () => {
     const { text, tag } = await draw(builder, { from: await building([]) });
     expect(text).toContain("No chords yet. Choose a chord above, or start from a preset.");
     const find = (name: string) => byName(tag, "button").find((b) => nameOf(b) === name);
-    expect(find("Open in player")?.attrs.disabled).toBeDefined();
-    expect(find("Save")?.attrs.disabled).toBeDefined();
+    // Not `disabled`: the button keeps the focus, and a visible line says why it does nothing.
+    for (const name of ["Open in player", "Save", "Clear all chords"]) {
+      const button = find(name);
+      expect(button?.attrs.disabled, name).toBeUndefined();
+      expect(button?.attrs["aria-disabled"], name).toBe("true");
+      const reason = all(tag, (t) => t.attrs.id !== undefined && t.attrs.id === button?.attrs["aria-describedby"]);
+      expect(reason, name).toHaveLength(1);
+      expect(tagText(reason[0] ?? tag), name).toMatch(/chord/i);
+    }
+  });
+
+  it("names the keys of the Move hint", async () => {
+    const { text } = await lane(await building(["G", "C"]));
+    expect(text).toMatch(/left and right arrow keys, Home or End/);
   });
 
   it("shows each chord with its numeral, its voicing as n of N, and what to do with it", async () => {
@@ -78,11 +90,16 @@ describe("the progression builder", () => {
       "Remove G, chord 1 of 4",
       "Earlier: G, chord 1 of 4",
       "Later: G, chord 1 of 4",
-      "Fewer bars for G, chord 1 of 4",
-      "More bars for G, chord 1 of 4",
+      "Minus, fewer bars for G, chord 1 of 4",
+      "Plus, more bars for G, chord 1 of 4",
       "Next voicing for G, chord 1 of 4",
     ]);
     expect(buttons(cells[3] ?? first)).toContain("Remove D7, chord 4 of 4");
+    // A button that shows a word is called by it; one that shows a sign is called by what people say for it.
+    const shown = byName(first, "button").map((b) => [tagText(b), nameOf(b)]);
+    expect(shown).toContainEqual(["Remove", "Remove G, chord 1 of 4"]);
+    expect(shown).toContainEqual(["−", "Minus, fewer bars for G, chord 1 of 4"]);
+    expect(shown).toContainEqual(["+", "Plus, more bars for G, chord 1 of 4"]);
     expect(text).toMatch(/1 of \d+/);
     const numerals = cells.map((c) => all(c, (t) => t.attrs["data-part"] === "numeral").map((t) => t.text).join(""));
     expect(numerals).toEqual(["I", "vi", "IV", "V7"]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_BATCH, enqueue, finishOne, placeWords, takeNext, type Batch } from "../../src/screens/library/queue";
+import { NO_BATCH, enqueue, finishOne, forgetOne, placeWords, takeNext, type Batch } from "../../src/screens/library/queue";
 
 describe("a run of files", () => {
   it("takes files in the order they were dropped", () => {
@@ -43,6 +43,24 @@ describe("a run of files", () => {
   it("has nothing to take from an empty run, and ignores a finish that nothing waits for", () => {
     expect(takeNext(NO_BATCH)).toBeNull();
     expect(finishOne(NO_BATCH)).toEqual(NO_BATCH);
+  });
+
+  it("forgets a file that was given up for another, so that the other is not file 2 of 2", () => {
+    // One file in hand fails; the player chooses another file in its place.
+    let batch: Batch<string> = takeNext(enqueue(NO_BATCH, ["bad"]))?.batch ?? NO_BATCH;
+    batch = enqueue(batch, ["good"]);
+    expect(placeWords(batch)).toBe("File 1 of 2");
+    batch = forgetOne(batch);
+    expect(batch).toEqual({ waiting: ["good"], total: 1, done: 0 });
+    expect(placeWords(batch)).toBeNull();
+    // With nothing else, the run is over.
+    expect(forgetOne(takeNext(enqueue(NO_BATCH, ["bad"]))?.batch ?? NO_BATCH)).toEqual(NO_BATCH);
+    // With others done before it, the count goes on from there.
+    let run: Batch<string> = enqueue(NO_BATCH, ["a", "b", "c"]);
+    run = finishOne(takeNext(run)?.batch ?? run);
+    run = forgetOne(takeNext(run)?.batch ?? run);
+    expect(run).toEqual({ waiting: ["c"], total: 2, done: 1 });
+    expect(placeWords(run)).toBe("File 2 of 2");
   });
 
   it("can drop what has not started", () => {

@@ -55,6 +55,39 @@ const listStatus = (page: Page): Locator => page.locator("[data-list-status]");
 /** What the page says about the file being added. */
 const importStatus = (page: Page): Locator => page.locator("[data-import-status]");
 
+/**
+ * Records, from now on, every text a status region takes (empty ones too) and every
+ * alert that appears anywhere: what a screen reader would be told, in order.
+ */
+async function record(page: Page, selector: string): Promise<() => Promise<string[]>> {
+  await page.evaluate((sel) => {
+    const log: string[] = [];
+    (window as unknown as { __told: string[] }).__told = log;
+    const region = document.querySelector(sel);
+    if (region === null) throw new Error(`no ${sel}`);
+    new MutationObserver(() => log.push((region.textContent ?? "").trim())).observe(region, { childList: true, characterData: true, subtree: true });
+    new MutationObserver((muts) => {
+      for (const m of muts)
+        for (const n of m.addedNodes) if (n instanceof Element && (n.matches("[role=alert]") || n.querySelector("[role=alert]") !== null)) log.push(`alert: ${(n.textContent ?? "").trim()}`);
+    }).observe(document.body, { childList: true, subtree: true });
+  }, selector);
+  return () => page.evaluate(() => (window as unknown as { __told: string[] }).__told);
+}
+
+/** Text that is cut off: by an ellipsis, or by a box that hides what does not fit. */
+async function clipped(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(".lib *")) {
+      if (el.closest(".op-hidden") !== null || (el.textContent ?? "").trim() === "") continue;
+      const style = getComputedStyle(el);
+      const hides = style.textOverflow === "ellipsis" || style.overflowX === "hidden" || style.overflowX === "clip";
+      if (hides && el.scrollWidth > el.clientWidth + 1) out.push(`${el.tagName.toLowerCase()}.${el.className} "${(el.textContent ?? "").slice(0, 24)}" ${el.scrollWidth} > ${el.clientWidth}`);
+    }
+    return out.slice(0, 5);
+  });
+}
+
 /** Hands files to the page as the file dialog would. */
 async function choose(page: Page, ...files: { name: string; mimeType: string; buffer: Buffer }[]): Promise<void> {
   await page.locator('input[type="file"]').setInputFiles(files);
@@ -189,6 +222,8 @@ test.describe("the list", () => {
     await expect(items(page)).toHaveCount(0);
     expect(await total(page)).toBe(0);
     await expect(listStatus(page)).toHaveText("Deleted \u201cSlow blues\u201d.");
+    // Nothing in the shell says it, so the screen does.
+    await expect(page.locator(".op-toast")).not.toContainText("Slow blues");
     const undo = page.getByRole("button", { name: "Undo deleting Slow blues", exact: true });
     await expect(undo).toBeFocused();
     await undo.click();
@@ -381,7 +416,8 @@ test.describe("adding a file", () => {
   test("says what is wrong with a file that cannot be read, and adds nothing", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm"] });
     await choose(page, file("holiday.txt", "this is not a score"));
-    await expect(panel(page).getByRole("alert")).toContainText("This is not a guitar score file.");
+    await expect(panel(page).getByText("This is not a guitar score file.")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(panel(page).getByText("Nothing was added to the Library.")).toBeVisible();
     expect(await total(page)).toBe(1);
     await panel(page).getByRole("button", { name: "Close" }).click();
@@ -483,7 +519,7 @@ test.describe("the progression builder", () => {
     await expect(lane(page).first().locator("[data-part=count]")).toHaveText(/\d+ of \d+/);
     await expect(lane(page).first().locator("[data-part=scale]").first()).toBeVisible();
 
-    await lane(page).nth(1).getByRole("button", { name: "More bars for D, chord 2 of 4" }).click();
+    await lane(page).nth(1).getByRole("button", { name: "Plus, more bars for D, chord 2 of 4" }).click();
     await expect(lane(page).nth(1).locator("[data-part=bars]")).toHaveText("2 bars");
     await expect(page.getByText("5 bars, 4 chords")).toBeVisible();
 
@@ -576,7 +612,9 @@ test.describe("the progression builder", () => {
     await page.getByRole("textbox", { name: "Name" }).fill("My pop line");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(open(page, "My pop line")).toBeVisible();
-    await expect(listStatus(page)).toHaveText("Saved \u201cMy pop line\u201d.");
+    // The shell's notice says it; the screen does not say it a second time.
+    await expect(page.locator(".op-toast")).toContainText("Saved My pop line");
+    await expect(listStatus(page)).toHaveText("");
     await expect(open(page, "My pop line")).toBeFocused();
     await builder(page).click();
     await page.getByRole("button", { name: "Open in player" }).click();
@@ -640,7 +678,8 @@ test.describe("where the focus goes, and what is said", () => {
     await builder(page).click();
     await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(listStatus(page)).toHaveText(/^Saved \u201c.+\u201d\.$/);
+    await expect(page.locator(".op-toast")).toContainText("Saved ");
+    await expect(listStatus(page)).toHaveText("");
     await expect(items(page).first().getByRole("button", { name: /^Open / })).toBeFocused();
   });
 
@@ -723,7 +762,7 @@ test.describe("where the focus goes, and what is said", () => {
     const said = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
     await page.getByRole("button", { name: "G I, add to the progression", exact: true }).click();
     await expect(laneStatus(page)).toHaveText("Added G. 1 chord.");
-    await page.getByRole("button", { name: "More bars for G, chord 1 of 1", exact: true }).click();
+    await page.getByRole("button", { name: "Plus, more bars for G, chord 1 of 1", exact: true }).click();
     await expect(laneStatus(page)).toHaveText("G, 2 bars.");
     await page.getByRole("button", { name: "Next voicing for G, chord 1 of 1", exact: true }).click();
     await expect(laneStatus(page)).toHaveText(/^G, voicing \d+ of \d+, locked\.$/);
@@ -745,7 +784,9 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(panel(page).getByRole("heading", { name: "two.atex" })).toBeFocused();
     await expect(importStatus(page)).toHaveText(/^File 2 of 2\. Read two\.atex: alphaTex, 2 tracks, no problems or warnings\.$/);
     await panel(page).getByRole("button", { name: "Add to the Library" }).click();
-    await expect(importStatus(page)).toHaveText("Added two.atex to the Library.");
+    // The shell's notice says that it was added; the screen says nothing more.
+    await expect(page.locator(".op-toast")).toContainText("Added Two parts");
+    await expect(importStatus(page)).toHaveText("");
     await expect(open(page, "Two parts")).toBeFocused();
   });
 
@@ -757,12 +798,146 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(importStatus(page)).toHaveText("Cancelled Complete works.gp. Nothing was added.");
     await expect(page.getByRole("button", { name: "Add a file" })).toBeFocused();
     await choose(page, file("holiday.txt", "this is not a score"));
-    await expect(importStatus(page)).toContainText("holiday.txt could not be added. This is not a guitar score file.");
+    // The heading, which has the focus, says which file; the line says what is wrong.
+    await expect(importStatus(page)).toHaveText(/^Could not be added\. This is not a guitar score file\./);
     await expect(panel(page).getByRole("heading", { name: "holiday.txt" })).toBeFocused();
     await panel(page).getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("button", { name: "Add a file" })).toBeFocused();
+    // Closing a file that failed is not cancelling it.
+    await expect(importStatus(page)).toHaveText("");
   });
 
+  test("a file that cannot be read is told once: by the line, with the heading under the focus, and no alert", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    const told = await record(page, "[data-import-status]");
+    await choose(page, file("holiday.txt", "this is not a score"));
+    await expect(panel(page).getByRole("heading", { name: "holiday.txt" })).toBeFocused();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect((await told()).filter((t) => /not be added/i.test(t))).toHaveLength(1);
+  });
+
+  test("words about a file are never left over for the next one", async ({ page }) => {
+    await openApp(page);
+    await withSession(page, (s) => void s.library.commands.importFile({ name: "a.gp", size: 1000, arrayBuffer: () => new Promise<ArrayBuffer>(() => undefined) }));
+    await expect(importStatus(page)).toHaveText("Reading a.gp.");
+    const told = await record(page, "[data-import-status]");
+    await panel(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(importStatus(page)).toHaveText("Cancelled a.gp. Nothing was added.");
+    await choose(page, file("b.atex", fixture("blues-12bar-bm")));
+    await expect(importStatus(page)).toHaveText(/^Read b\.atex/);
+    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
+    await expect(open(page, "Minor blues in B")).toBeFocused();
+    await expect(importStatus(page)).toHaveText("");
+    const log = await told();
+    expect(log.filter((t) => t.includes("Cancelled"))).toHaveLength(1);
+    expect(log.indexOf("")).toBeGreaterThan(log.findIndex((t) => t.startsWith("Read b.atex")));
+  });
+
+  test("choosing another file after one failed does not make it file 2 of 2", async ({ page }) => {
+    await openApp(page);
+    await choose(page, file("holiday.txt", "this is not a score"));
+    await expect(panel(page).getByRole("button", { name: "Close" })).toBeVisible();
+    await panel(page).locator('input[type="file"]').setInputFiles(file("b.atex", fixture("blues-12bar-bm")));
+    await expect(importStatus(page)).toHaveText(/^Read b\.atex/);
+    await expect(panel(page).locator(".lib-place")).toHaveCount(0);
+  });
+
+  test("a rename that is refused twice with the same words says them again", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    await page.getByRole("button", { name: "More for Minor blues in B", exact: true }).click();
+    await page.getByRole("button", { name: "Rename Minor blues in B", exact: true }).click();
+    const name = page.getByRole("textbox", { name: "Name" });
+    await name.fill("   ");
+    await name.press("Enter");
+    await expect(page.getByText("Give it a name.")).toBeVisible();
+    // The first time, the box's own live note says it; the box does not change when it is refused again.
+    await expect(listStatus(page)).toHaveText("");
+    await name.press("Enter");
+    await expect(listStatus(page)).toHaveText("Give it a name.");
+  });
+
+  test("deleted items that share a title have Undo buttons that are told apart", async ({ page }) => {
+    await openApp(page);
+    await withSession(page, async (s) => {
+      for (let i = 0; i < 3; i++) s.explore.commands.saveLens("Same");
+      for (const row of s.library.getState().rows) await s.library.commands.deleteItem(row.id);
+    });
+    const undo = page.getByRole("list", { name: "Deleted items" }).getByRole("button");
+    await expect(undo).toHaveCount(3);
+    const names = await undo.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+    expect(new Set(names).size).toBe(3);
+    for (const n of names) expect(n.startsWith("Undo deleting Same")).toBe(true);
+  });
+
+  test("the list says that it holds ten deleted items once it does, as text and not as an announcement", async ({ page }) => {
+    await openApp(page);
+    await withSession(page, async (s) => {
+      for (let i = 0; i < 11; i++) s.explore.commands.saveLens(`Gone ${String(i)}`);
+      for (const row of s.library.getState().rows) await s.library.commands.deleteItem(row.id);
+    });
+    const line = page.getByText("The last 10 deleted items can be put back.");
+    await expect(line).toBeVisible();
+    await expect(line).not.toHaveAttribute("role", /.+/);
+    await expect(line.locator("xpath=ancestor-or-self::*[@role='status' or @role='alert' or @aria-live]")).toHaveCount(0);
+    await page.getByRole("list", { name: "Deleted items" }).getByRole("button").first().click();
+    await expect(line).toHaveCount(0);
+  });
+
+  test("Save keeps the focus while it saves and after it fails, and the reason is tied to it", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await withSession(page, (s) => {
+      s.library.commands.saveProgression = async () => {
+        await new Promise((done) => setTimeout(done, 400));
+        return { ok: false, reason: "storage", message: "The browser would not keep it. Try again." };
+      };
+    });
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    await save.focus();
+    await save.press("Enter");
+    await expect(save).toHaveAttribute("aria-disabled", "true");
+    await expect(save).toBeFocused();
+    await expect(page.getByText("The browser would not keep it. Try again.")).toBeVisible();
+    await expect(save).not.toHaveAttribute("aria-disabled", "true");
+    await expect(save).toBeFocused();
+    await expect(save).toHaveAccessibleDescription(/The browser would not keep it/);
+  });
+
+  test("Save, Open in player and Clear all chords say why not while there are no chords", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    for (const name of ["Save", "Open in player", "Clear all chords"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(button).toHaveAccessibleDescription(/chord/i);
+    }
+    // A press on one of them does nothing, and the focus stays.
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    await save.focus();
+    await save.press("Enter");
+    await expect(save).toBeFocused();
+    await expect(page.locator(".lib-lane-section")).toBeVisible();
+    await typeChords(page, ["Am"]);
+    for (const name of ["Save", "Open in player", "Clear all chords"]) await expect(page.getByRole("button", { name, exact: true })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("buttons that show a word or a sign are called by what a person says", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    await typeChords(page, ["Am", "F"]);
+    const cell = lane(page).first();
+    await expect(cell.getByRole("button", { name: "Remove Am, chord 1 of 2", exact: true })).toHaveText("Remove");
+    await expect(cell.getByRole("button", { name: "Plus, more bars for Am, chord 1 of 2", exact: true })).toHaveText("+");
+    await expect(cell.getByRole("button", { name: "Minus, fewer bars for Am, chord 1 of 2", exact: true })).toHaveText("\u2212");
+    // The order of the buttons in the page is the order they are seen in.
+    const boxes = await cell.getByRole("button").evaluateAll((els) => els.map((e) => ({ name: e.getAttribute("aria-label") ?? "", ...(({ top, left }) => ({ top, left }))(e.getBoundingClientRect()) })));
+    for (let i = 1; i < boxes.length; i++) {
+      const [before, now] = [boxes[i - 1], boxes[i]];
+      if (before === undefined || now === undefined) continue;
+      expect(now.top > before.top - 1 || now.left >= before.left, `${now.name} after ${before.name}`).toBe(true);
+    }
+  });
   test("the storage notice is a status", async ({ page }) => {
     await scenario(page, "storage-notice");
     await expect(page.locator("[role=status]", { hasText: "This browser is not letting Guitar Tutor save." })).toHaveCount(1);
@@ -781,6 +956,97 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(page.getByRole("button", { name: /^More for Minor blues in B by (Ann|Bo)$/ })).toHaveCount(2);
     // The one without an artist keeps the plain title: it is already told apart from the others.
     await expect(page.getByRole("button", { name: "More for Minor blues in B", exact: true })).toHaveCount(1);
+  });
+});
+
+test.describe("text that is long, text that is big, and a window that is small", () => {
+  const builder = (page: Page): Locator => page.getByRole("button", { name: "Progression builder" });
+  const LONG_ARTIST = "The Extraordinarily Long Named Fixtures and Friends of the Orchestra";
+  const LONG_TITLE = "A very long title that has to wrap onto several lines instead of ending in dots";
+
+  async function longRows(page: Page): Promise<void> {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    await withSession(
+      page,
+      async (s, [title, artist]) => {
+        await s.library.commands.importFile(new File([`\\title "${title}"\n\\artist "${artist}"\n\\tempo 100\n\\track "Guitar"\n\\staff {tabs}\n\\tuning (E4 B3 G3 D3 A2 E2)\n0.3.4 |`], "long.atex"));
+        await s.library.commands.acceptImport();
+        s.explore.commands.saveLens(`${title} (lens)`);
+        s.shell.commands.dismissToast();
+      },
+      [LONG_TITLE, LONG_ARTIST],
+    );
+    await expect(items(page)).toHaveCount(3);
+  }
+
+  for (const [label, size, text] of [
+    ["320 px at 200% text", { width: 320, height: 640 }, "200%"],
+    ["1180 px at 200% text", { width: 1180, height: 820 }, "200%"],
+    ["320 px", { width: 320, height: 640 }, "100%"],
+  ] as const) {
+    test(`titles, artists and the format of a row wrap and are not cut: ${label}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await longRows(page);
+      await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
+      await expect(page.locator(".lib-open").filter({ hasText: LONG_TITLE }).first()).toBeVisible();
+      expect(await clipped(page)).toEqual([]);
+      expect(await offenders(page)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+
+    test(`the builder fits the window: ${label}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openApp(page);
+      await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
+      await builder(page).click();
+      await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+      const heading = page.getByRole("heading", { level: 1, name: "Progression builder" });
+      await expect(heading).toBeVisible();
+      expect(await heading.evaluate((h) => h.scrollWidth <= h.clientWidth + 1 && h.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)).toBe(true);
+      expect(await clipped(page)).toEqual([]);
+      expect(await offenders(page)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  }
+
+  test("the format of a row is whole in the list scenario at 320 px and 200% text", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/#/harness");
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await scenario(page, "list", 320);
+    expect(await clipped(page)).toEqual([]);
+  });
+
+  test("a focused button is not left under the window's edge or the bar of places", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await openApp(page);
+    await withSession(page, (s) => {
+      for (let i = 0; i < 40; i++) s.explore.commands.saveLens(`Lens ${String(i).padStart(2, "0")}`);
+      s.shell.commands.dismissToast();
+    });
+    await expect(items(page)).toHaveCount(40);
+    const bar = page.locator(".shell-bottom");
+    await expect(bar).toBeVisible();
+    const seen = async (name: string): Promise<string[]> => {
+      const button = page.getByRole("button", { name, exact: true });
+      // Put it where the bar or the edge of the window is over it, as it is when a list has been scrolled by hand.
+      await button.evaluate((el, edge) => el.scrollIntoView({ block: edge as ScrollLogicalPosition }), name.endsWith("02") ? "start" : "end");
+      await button.focus();
+      return page.evaluate(() => {
+        const el = document.activeElement;
+        const barTop = document.querySelector(".shell-bottom")?.getBoundingClientRect().top ?? window.innerHeight;
+        if (el === null) return ["no focus"];
+        const r = el.getBoundingClientRect();
+        const ring = 6;
+        const out: string[] = [];
+        if (r.top - ring < 0) out.push(`ring above the window by ${String(Math.round(ring - r.top))}`);
+        if (r.bottom + ring > barTop) out.push(`ring under the bar by ${String(Math.round(r.bottom + ring - barTop))}`);
+        return out;
+      });
+    };
+    // Down the list, then up again: both edges.
+    const problems = [...(await seen("More for Lens 05")), ...(await seen("More for Lens 20")), ...(await seen("More for Lens 38")), ...(await seen("More for Lens 02"))];
+    expect(problems).toEqual([]);
   });
 });
 

@@ -290,7 +290,8 @@ describe("a file being added", () => {
     expect(text).toContain("This is not a guitar score file.");
     expect(text).toContain("Nothing was added to the Library.");
     expect(buttons(tag)).toEqual(["Choose another file", "Close"]);
-    expect(byRole(tag, "alert")).toHaveLength(1);
+    // The status line of the screen says it once, and the focus goes to the heading: the block is not a second alert.
+    expect(byRole(tag, "alert")).toHaveLength(0);
   });
 
   it("says a file has no guitar track in those words", async () => {
@@ -344,6 +345,26 @@ describe("a deleted item", () => {
     const { tag, text } = await draw(screen, { state: { library: listed([row(1)]) } });
     expect(buttons(tag).filter((n) => n.startsWith("Undo"))).toEqual([]);
     expect(text).not.toContain("Deleted");
+  });
+
+  it("says in the list that it holds ten, once it holds ten, and not before", async () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => row(20 + i, { title: `Gone ${String(i)}` }));
+    const full = await draw(screen, { state: { library: listed([row(1)], { total: 11, removed: many(10) }) } });
+    expect(full.text).toContain("The last 10 deleted items can be put back.");
+    // Visible to everyone, and not an announcement of its own.
+    const line = all(full.tag, (t) => t.name === "p" && tagText(t).includes("can be put back"));
+    expect(line).toHaveLength(1);
+    expect(line[0]?.attrs.role).toBeUndefined();
+    const few = await draw(screen, { state: { library: listed([row(1)], { total: 10, removed: many(9) }) } });
+    expect(few.text).not.toContain("can be put back");
+  });
+
+  it("tells deleted items with one title apart in the names of their Undo buttons", async () => {
+    const same = [row(30, { title: "Same", kind: "lens", artist: null }), row(31, { title: "Same", kind: "lens", artist: null }), row(32, { title: "Same", kind: "lens", artist: null })];
+    const { tag } = await draw(screen, { state: { library: listed([row(1)], { total: 4, removed: same }) } });
+    const undo = buttons(tag).filter((n) => n.startsWith("Undo"));
+    expect(undo).toHaveLength(3);
+    expect(new Set(undo).size).toBe(3);
   });
 
   it("keeps the Undo of the last item deleted from an empty library", async () => {

@@ -191,13 +191,13 @@
   min-width: 0;
 }
 
+/* A long title or artist wraps, and a row grows with it: nothing is cut off with dots. */
 .lib-title,
 .lib-artist,
 .lib-source bdi {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .lib-title,
@@ -486,7 +486,11 @@
 }
 
 .lib-builder-head .op-heading {
-  flex: 1 1 20rem;
+  flex: 1 1 min(20rem, 100%);
+  min-width: 0;
+  /* Big text must not make a word wider than the window: the size gives way before the word is broken. */
+  font-size: min(var(--op-type-36), 14vw);
+  overflow-wrap: anywhere;
 }
 
 .lib-key {
@@ -566,12 +570,14 @@
 /* Earlier and Later: two buttons side by side, never narrower than a finger. */
 .lib-shift {
   display: flex;
+  flex-wrap: wrap;
   gap: calc(2 * var(--op-space));
 }
 
 .lib-shift .op-button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: var(--op-target);
+  padding-inline: calc(2 * var(--op-space));
 }
 
 .lib-reason {
@@ -615,24 +621,20 @@
   cursor: grabbing;
 }
 
-.lib-cell-head {
-  padding-right: calc(var(--op-target) + var(--op-space));
+/* Move and Remove side by side, in the order they are read; where they do not fit, Remove takes the next line. */
+.lib-cell-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: calc(2 * var(--op-space));
 }
 
-.lib-cell-head .op-button {
-  touch-action: none;
-  cursor: grab;
+.lib-cell-actions .op-button {
+  flex: 1 1 auto;
 }
 
-/* Last in the reading order, first to the eye: it sits in the corner where it cannot be hit by mistake for Move. */
-.lib-remove {
-  position: absolute;
-  top: calc(2 * var(--op-space));
-  right: calc(2 * var(--op-space));
+.lib-cell-actions [data-grip] {
+  touch-action: none;
+  cursor: grab;
 }
 
 .lib-numeral {
@@ -714,8 +716,9 @@
     gap: calc(1 * var(--op-space));
   }
 
+  /* Two columns where they fit; one where big text leaves no room for two. */
   .lib-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
   }
 
   .lib-import-body {
@@ -732,16 +735,10 @@
 
   .lib-cell {
     width: calc(50% - 2 * var(--op-space));
-    min-width: 9.5rem;
-  }
-
-  /* Two chords to a row leave no room for the numeral beside Move: it takes the line above. */
-  .lib-cell-head {
-    flex-wrap: wrap;
+    min-width: min(9.5rem, 100%);
   }
 
   .lib-numeral {
-    flex-basis: 100%;
     font-size: var(--op-type-24);
   }
 
@@ -760,4 +757,14 @@
   .lib-empty {
     padding: calc(4 * var(--op-space));
   }
+}
+
+/* A focused thing is brought into view with room for its ring (6px) and for the bar of places that sticks to the window's foot. */
+.lib-row,
+.lib button,
+.lib input,
+.lib select,
+.lib summary,
+.lib [tabindex="-1"] {
+  scroll-margin-block: 1rem calc(5rem + env(safe-area-inset-bottom));
 }
