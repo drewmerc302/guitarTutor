@@ -2,6 +2,7 @@
 
 import type { AppState, ChordSymbol, ClickLevel, ExerciseSettings, IsoDate, MetronomeConfig, MetronomeInput, PracticeLog, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
 import { resolveMetronome, tempoFromTaps } from "@gt/generators";
+import { PROFILE_LIMITS } from "@gt/persistence";
 import { addSession, dayNumber, emptyItemStats, isIsoDate, streak } from "@gt/practice";
 import { secondsToTicks, ticksToSeconds } from "@gt/timeline";
 import { chordDiagramVM, exerciseVM, metronomeVM, practiceLogVM, strumGridVM, tabRibbonVM } from "@gt/viewmodels";
@@ -18,6 +19,7 @@ import { chordOf, chordText } from "./music";
 import type { Loaded } from "./play";
 import { createEmitter, createMemo, createView, sameFields } from "./store";
 import type { ExerciseRecipe, MadeItem } from "./storage/types";
+import { typed, typedFocus } from "./typed";
 import type { Outcome, PracticeBeat, PracticeCommands, PracticeFacade, PracticeState } from "./types";
 
 const HEATMAP_WEEKS = 16;
@@ -430,16 +432,17 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       return done();
     },
     logSession(minutes, focus) {
-      const what = focus.trim();
+      const what = typedFocus(focus);
       if (!(minutes > 0) || minutes > DAY_MINUTES) return refused("no-minutes", "Say how many minutes you practised.", "minutes");
       if (what === "") return refused("no-focus", "Say what you practised.", "focus");
+      if (what === null) return refused("no-focus", "That word cannot be used here. Say it another way.", "focus");
       const date = core.today();
       core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, date, minutes, what) }));
       core.showToast(`${String(Math.round(minutes))} minutes logged`);
       return done();
     },
     setNextSessionNote(note) {
-      const text = note.trim();
+      const text = typed(note, PROFILE_LIMITS.noteChars);
       core.updateProfile((p) => {
         const practice = { ...p.practice };
         if (text === "") delete practice.nextNote;

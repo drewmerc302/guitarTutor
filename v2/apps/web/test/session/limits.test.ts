@@ -16,6 +16,8 @@ const WORDS: [string, string][] = [
 ];
 
 async function stored(r: SessionRig): Promise<Profile> {
+  // A setting is changed too, so that there is a stored profile also when what was typed is refused.
+  r.session.shell.commands.setLatency(40);
   await r.session.flush();
   return (await r.storage.loadProfile()) as Profile;
 }

@@ -1,6 +1,7 @@
 /** The library: imported songs, saved exercises, progressions and lenses, and the import and progression builder that fill it. */
 
 import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
+import { PROFILE_LIMITS } from "@gt/persistence";
 import { importVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
@@ -11,6 +12,7 @@ import { createProgression } from "./progression";
 import { createMemo, createView, type View } from "./store";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
 import { storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
+import { LENSES_FULL, typed } from "./typed";
 import type { ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
@@ -311,6 +313,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     async restoreItem(id) {
       const back = removed.find((r) => r.row.id === id);
       if (back === undefined) return refused(refuse("not-found", "That can no longer be put back."));
+      if ("lens" in back && core.profile().savedLenses.length >= PROFILE_LIMITS.savedLenses) return refused(refuse("library-full", LENSES_FULL));
       removed = removed.filter((r) => r !== back);
       if ("lens" in back) {
         core.updateProfile((p) => {
@@ -331,7 +334,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const name = clipText(title, NAME_MAX_CHARS).trim();
       if (name === "") return refused(refuse("no-name", "Give it a name."));
       if (lensById(id) !== undefined) {
-        core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.map((l) => (l.id === id ? { ...l, name } : l)) }));
+        core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.map((l) => (l.id === id ? { ...l, name: typed(name, PROFILE_LIMITS.nameChars) } : l)) }));
         return done();
       }
       const item = items.find((x) => itemIdOf(x) === id);
