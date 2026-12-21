@@ -202,6 +202,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       bar,
       elapsedSeconds,
       strumSlot: strumSlot(),
+      strumChord: null,
     };
   }
 
@@ -294,6 +295,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         chordName: chordText(strumChord),
         chord,
         sounding,
+        what: "chord" as const,
+        progression: null,
       })),
       log: memo("log", [log, today], () => practiceLogVM(log, today, HEATMAP_WEEKS)),
       best: memo("best", [items, titles], () =>
@@ -393,6 +396,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       restrum();
       return done();
     },
+    setStrumWhat() {
+      // The signature only: the implementation follows its tests.
+    },
+    setStrumProgression: () => refused("not-built", "Not built yet."),
+    saveStrumProgression: () => refused("not-built", "Not built yet."),
     toggleStrumPreview() {
       if (strumming !== undefined) {
         stopStrum();

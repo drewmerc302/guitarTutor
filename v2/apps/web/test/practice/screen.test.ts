@@ -223,6 +223,114 @@ describe("strumming", () => {
   });
 });
 
+/** A session strumming a progression in a key, and the beat it shows. */
+async function progressionShown(preset: string, tonic: "A" | "E" | "G" = "G", mode: "ionian" | "aeolian" = "ionian", beat: { strumChord?: number; strumSlot?: number } = {}): Promise<ScreenSession> {
+  const rig = await sessionRig();
+  rig.session.shell.commands.setKey({ letter: tonic, accidental: 0 }, mode);
+  rig.session.practice.commands.setStrumWhat("progression");
+  must(rig.session.practice.commands.setStrumProgression(preset));
+  const at = rig.session.practice.beat.get();
+  const live = { ...at, strumChord: beat.strumChord ?? null, strumSlot: beat.strumSlot ?? null };
+  return { ...rig.session, practice: { ...rig.session.practice, beat: { get: () => live, subscribe: () => () => undefined } } };
+}
+
+const chordCells = (out: Tag): Tag[] => byName(labelled(out, "Chords of the progression") as Tag, "li");
+const cell = (c: Tag): string => `${words(part(c, "numeral")[0] as Tag)} ${words(part(c, "name")[0] as Tag)}`;
+
+describe("strumming a progression", () => {
+  it("offers one chord or a progression, with the one chord chosen at first and its box and diagram as before", async () => {
+    const out = draw((await sessionRig()).session, Strumming);
+    const choice = byName(out, "fieldset").find((f) => words(f).startsWith("Strum"));
+    expect(byName(choice as Tag, "input").map((i) => i.attrs.checked !== undefined)).toEqual([true, false]);
+    expect(words(choice as Tag)).toContain("One chord");
+    expect(words(choice as Tag)).toContain("A progression");
+    expect(byName(out, "input").find((i) => i.attrs.type === "text")?.attrs.value).toBe("Em");
+    expect(labelled(out, "Chords of the progression")).toBeUndefined();
+  });
+
+  it("shows the key, the mode and the progression to choose, and no box for a chord", async () => {
+    const out = draw(await progressionShown("three-chord"), Strumming);
+    const labels = byName(out, "label").map((l) => words(l));
+    for (const name of ["Key", "Mode", "Progression"]) expect(labels).toContain(name);
+    expect(byName(out, "select")).toHaveLength(3);
+    expect(byName(out, "input").filter((i) => i.attrs.type === "text")).toHaveLength(0);
+    const choice = byName(out, "fieldset").find((f) => words(f).startsWith("Strum"));
+    expect(byName(choice as Tag, "input").map((i) => i.attrs.checked !== undefined)).toEqual([false, true]);
+  });
+
+  it("lists the chords in order with their numerals", async () => {
+    const out = draw(await progressionShown("three-chord"), Strumming);
+    expect(chordCells(out).map(cell)).toEqual(["I G", "IV C", "V D"]);
+  });
+
+  it("writes flat steps and minor numerals as the key has them: the Andalusian cadence in A minor", async () => {
+    const out = draw(await progressionShown("andalusian", "A", "aeolian"), Strumming);
+    expect(chordCells(out).map(cell)).toEqual(["i Am", "bVII G", "bVI F", "V E"]);
+  });
+
+  it("lists twelve bars of blues, one chord to a bar", async () => {
+    const out = draw(await progressionShown("twelve-bar-blues", "A"), Strumming);
+    expect(chordCells(out).map(cell)).toEqual(["I7 A7", "I7 A7", "I7 A7", "I7 A7", "IV7 D7", "IV7 D7", "I7 A7", "I7 A7", "V7 E7", "IV7 D7", "I7 A7", "V7 E7"]);
+  });
+
+  it("marks no chord while silent, and shows the first chord's diagram", async () => {
+    const out = draw(await progressionShown("three-chord"), Strumming);
+    expect(chordCells(out).filter((c) => all(c, (t) => t.attrs["aria-current"] !== undefined).length > 0)).toHaveLength(0);
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(1);
+    expect(words(part(out, "chord-now")[0] as Tag)).toContain("Chord 1 of 3");
+  });
+
+  it("marks the chord that sounds with the step, in words as well as in ink, and shows its diagram", async () => {
+    const out = draw(await progressionShown("three-chord", "G", "ionian", { strumChord: 1, strumSlot: 2 }), Strumming);
+    const marked = chordCells(out).flatMap((c, i) => (all(c, (t) => t.attrs["aria-current"] === "step").length > 0 ? [i] : []));
+    expect(marked).toEqual([1]);
+    expect(words(chordCells(out)[1] as Tag)).toContain("sounding");
+    expect(words(part(out, "chord-now")[0] as Tag)).toContain("Chord 2 of 3");
+    expect(words(part(out, "chord-now")[0] as Tag)).toContain("sounding now");
+  });
+
+  it("has a real button for each chord, a name of words, and nothing live that follows the clicks", async () => {
+    const out = draw(await progressionShown("three-chord", "G", "ionian", { strumChord: 2, strumSlot: 1 }), Strumming);
+    const cells = chordCells(out);
+    expect(cells.every((c) => byName(c, "button").length === 1)).toBe(true);
+    expect(all(out, (t) => t.attrs["aria-live"] !== undefined || t.attrs.role === "status" || t.attrs.role === "alert")).toHaveLength(
+      all(draw(await progressionShown("three-chord"), Strumming), (t) => t.attrs["aria-live"] !== undefined || t.attrs.role === "status" || t.attrs.role === "alert").length,
+    );
+  });
+
+  it("keeps the pattern as the grid, the tick for it, and offers to save and to open it", async () => {
+    const out = draw(await progressionShown("three-chord"), Strumming);
+    expect(all(out, (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(1);
+    expect(byName(part(out, "patterns")[0] as Tag, "input").length).toBeGreaterThan(5);
+    expect(buttons(out)).toEqual(expect.arrayContaining(["Hear it", "Open in player", "Save to library"]));
+    expect(byName(out, "label").some((l) => words(l).includes("I can play this"))).toBe(true);
+    expect(byName(out, "label").some((l) => words(l).includes("Say each chord"))).toBe(true);
+  });
+
+  it("has no save button and no announcing box when one chord is strummed", async () => {
+    const out = draw((await sessionRig()).session, Strumming);
+    expect(buttons(out)).not.toContain("Save to library");
+    expect(byName(out, "label").some((l) => words(l).includes("Say each chord"))).toBe(false);
+  });
+
+  it("says why there is nothing to play, and leaves Hear it and Open in player off", async () => {
+    const session = await progressionShown("three-chord");
+    const patched = (await fakeSession({ from: session, state: { practice: { strumming: { ...session.practice.getState().strumming, progression: { ...(session.practice.getState().strumming.progression as NonNullable<PracticeState["strumming"]["progression"]>), chords: [], error: "This progression does not exist in this key." } } } } })).session;
+    const out = draw(patched, Strumming);
+    expect(words(part(out, "progression-error")[0] as Tag)).toContain("does not exist in this key");
+    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Hear it", "Open in player", "Save to library"]));
+  });
+
+  it("says when a chord of the progression cannot be played in this tuning", async () => {
+    const session = await progressionShown("three-chord");
+    const p = session.practice.getState().strumming.progression as NonNullable<PracticeState["strumming"]["progression"]>;
+    const patched = (await fakeSession({ from: session, state: { practice: { strumming: { ...session.practice.getState().strumming, progression: { ...p, chords: p.chords.map((c, i) => (i === 0 ? { ...c, diagram: null } : c)) } } } } })).session;
+    const out = draw(patched, Strumming);
+    expect(words(out)).toContain("G cannot be played in this tuning");
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(0);
+  });
+});
+
 describe("the log", () => {
   it("on a first visit says there is nothing yet, and has the button to add a session", async () => {
     const out = draw((await sessionRig()).session, Log);
