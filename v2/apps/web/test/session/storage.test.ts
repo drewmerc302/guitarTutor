@@ -57,6 +57,36 @@ describe("saving the profile", () => {
     expect(storage.writes.length).toBe(1);
   });
 
+  it("keeps the last change when the database drops the write of a page that is going away", async () => {
+    const unsaved = { text: null as string | null };
+    const storage = watched();
+    const first = await sessionRig({ storage, unsaved });
+    must(first.session.practice.commands.logSession(20, "Scales"));
+    await first.session.flush();
+    expect(unsaved.text).toBeNull();
+    storage.putProfile = () => new Promise<void>(() => undefined);
+    first.session.shell.commands.setLatency(-45);
+    void first.session.flush();
+
+    const next = watched();
+    next.loadProfile = storage.loadProfile;
+    const second = await sessionRig({ storage: next, unsaved });
+    expect(second.session.shell.getState().settings.latencyMs).toBe(-45);
+    expect(second.session.practice.getState().log.todayMinutes).toBe(20);
+    await second.session.flush();
+    expect(next.writes).toMatchObject([{ settings: { latencyMs: -45 } }]);
+    expect(unsaved.text).toBeNull();
+  });
+
+  it("goes by the database when what was left unsaved cannot be read", async () => {
+    const storage = createMemoryStorage();
+    const first = await sessionRig({ storage });
+    first.session.shell.commands.setLatency(33);
+    await first.session.flush();
+    const { session } = await sessionRig({ storage, unsaved: { text: "{broken" } });
+    expect(session.shell.getState().settings.latencyMs).toBe(33);
+  });
+
   it("keeps a change made before the profile was read, on top of what was saved", async () => {
     const storage = createMemoryStorage();
     const first = await sessionRig({ storage });

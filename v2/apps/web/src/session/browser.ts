@@ -23,6 +23,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     clearTimeout: (handle) => globalThis.clearTimeout(handle as number | undefined),
     // Reading `indexedDB` can throw by itself; here that is a rejection.
     openStorage: async () => openIndexedDb(indexedDB),
+    unsaved,
     audio() {
       if (audio === undefined) {
         const { ctx, sink } = getAudio();
@@ -48,6 +49,26 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     newId: () => `${String(Date.now())}-${String(crypto.getRandomValues(new Uint32Array(1))[0])}`,
   };
 }
+
+const UNSAVED_KEY = "guitar-tutor-unsaved";
+
+const unsaved: SessionDeps["unsaved"] = {
+  get() {
+    try {
+      return localStorage.getItem(UNSAVED_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(text) {
+    try {
+      if (text === null) localStorage.removeItem(UNSAVED_KEY);
+      else localStorage.setItem(UNSAVED_KEY, text);
+    } catch {
+      // Blocked or full: the database's own write is all there is.
+    }
+  },
+};
 
 /** Keeps the screen on while asked to. The browser drops the lock when the page is hidden, so it is taken again after that. */
 function createWakeLock(): (on: boolean) => void {

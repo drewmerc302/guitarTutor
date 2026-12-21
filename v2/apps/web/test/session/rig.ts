@@ -85,6 +85,8 @@ export interface RigOptions {
   storage?: AppStorage;
   openStorage?: () => Promise<AppStorage>;
   copyText?: (text: string) => Promise<void>;
+  /** What the last page left unsaved, and leaves now. */
+  unsaved?: { text: string | null };
 }
 
 /** A session that has read its storage, showing the Library. */
@@ -103,6 +105,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
   const saved: SessionRig["saved"] = [];
   const awake: boolean[] = [];
   const calendar = { shift: 0 };
+  const unsaved = options.unsaved ?? { text: null };
   let ids = 0;
   const start = world.perf;
   const audio = { runtime: world.deps(sink), resume: () => undefined };
@@ -121,6 +124,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
     },
     clearTimeout: (handle) => world.clearInterval(handle),
     openStorage: options.openStorage ?? ((): Promise<AppStorage> => Promise.resolve(storage)),
+    unsaved: { get: () => unsaved.text, set: (text) => void (unsaved.text = text) },
     audio: () => audio,
     importHost: inProcessImportHost(),
     keepAwake: (on) => awake.push(on),

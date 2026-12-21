@@ -31,6 +31,12 @@ export interface SessionDeps {
   clearTimeout(handle: unknown): void;
   /** Opens the storage; rejects when the browser does not allow it. */
   openStorage(): Promise<AppStorage>;
+  /**
+   * One text that is kept at once, without a promise: the profile as it was
+   * when the page went away. The database may drop a write made then. Never
+   * throws; where the browser allows none, nothing is kept.
+   */
+  unsaved: { get(): string | null; set(text: string | null): void };
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
   importHost: ImportHost;
