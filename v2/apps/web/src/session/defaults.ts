@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: "follow",
   depiction: "across",
   labels: "degree",
-  colorBy: "role",
+  colorBy: "finger",
   orientation: "horizontal",
   handedness: "right",
   latencyMs: 0,
