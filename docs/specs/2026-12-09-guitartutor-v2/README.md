@@ -53,7 +53,7 @@ Still open, none of which blocks the engine run:
 | Review of the `contracts` package (Gate C runs unattended; the summary is written for the owner) | any time after P0 |
 | Engine freeze (Gate E) | end of the engine run |
 | Play defaults chosen by eye: bend across or along the string, next-note rings, colour by finger or by role | when a renderer exists |
-| Design direction A, B, C or D | before UI work is scheduled |
+| Design direction A, B, C or D | **decided 2026-12-21: B, Overprint** |
 
 ---
 
