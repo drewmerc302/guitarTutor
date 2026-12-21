@@ -26,6 +26,8 @@ export interface KeyItem {
   role: MarkerRole;
   /** In an overlay: which lens the ink stands for. */
   membership?: OverlayMembership;
+  /** The faint notes round the position: drawn as they are on the neck, small and dotted. */
+  faint?: boolean;
 }
 
 const ROLES: readonly { role: MarkerRole; label: string }[] = [
@@ -36,16 +38,25 @@ const ROLES: readonly { role: MarkerRole; label: string }[] = [
 ];
 const INVERSIONS = ["Root position", "First inversion", "Second inversion"] as const;
 
+/** The rest of the scale or arpeggio, faint round the position (the other voicings of a chord are not in the key, as before). */
+function faintItem(markers: ExploreState["markers"], type: ExploreState["type"]): KeyItem | null {
+  const label = type === "scale" ? "Rest of the scale" : type === "arpeggio" ? "Rest of the arpeggio" : null;
+  const faint = markers.find((m) => m.kind === "context" && m.tier === "dimmed");
+  return label === null || faint === undefined ? null : { id: "faint", label, colorKey: faint.colorKey, role: faint.role, faint: true };
+}
+
 /** What the markers on the neck mean, from the ones that are there. */
-export function keyItems({ markers, membership, overlay, detail }: Pick<ExploreState, "markers" | "membership" | "overlay" | "detail">): KeyItem[] {
+export function keyItems({ markers, membership, overlay, detail, type }: Pick<ExploreState, "markers" | "membership" | "overlay" | "detail" | "type">): KeyItem[] {
   // The notes of the pattern just left are dimmed and are not in the key.
   const shown = markers.filter((m) => m.kind === "context" && m.tier !== "dimmed");
   if (overlay !== null) {
     const names: Record<OverlayMembership, string> = { a: detail.title, b: overlay.title, both: "Both" };
-    return (["a", "b", "both"] as const).flatMap((which): KeyItem[] => {
+    const inks = (["a", "b", "both"] as const).flatMap((which): KeyItem[] => {
       const m = shown.find((x) => membership[x.key] === which);
       return m === undefined ? [] : [{ id: which, label: names[which], colorKey: m.colorKey, role: m.role, membership: which }];
     });
+    const rest = faintItem(markers, type);
+    return rest === null ? inks : [...inks, rest];
   }
   const inversions = shown.filter((m) => m.colorKey.startsWith("inversion:"));
   if (inversions.length > 0) {
@@ -54,8 +65,10 @@ export function keyItems({ markers, membership, overlay, detail }: Pick<ExploreS
       return m === undefined ? [] : [{ id: `inversion:${i}`, label, colorKey: m.colorKey, role: m.role }];
     });
   }
-  return ROLES.flatMap(({ role, label }): KeyItem[] => {
+  const roles = ROLES.flatMap(({ role, label }): KeyItem[] => {
     const m: MarkerVM | undefined = shown.find((x) => x.role === role);
     return m === undefined ? [] : [{ id: role, label, colorKey: m.colorKey, role }];
   });
+  const rest = faintItem(markers, type);
+  return rest === null ? roles : [...roles, rest];
 }
