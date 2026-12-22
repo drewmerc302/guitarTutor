@@ -95,8 +95,14 @@ export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (sheet === null || box.current?.contains(document.activeElement) === true) setOver(id);
     };
-    // The note never lies over the control that has the focus: when the focus goes to one under it, the note goes (WCAG 2.4.11).
+    // The note never lies over the control that has the focus: when the person moves the focus to one under it, the note goes (WCAG 2.4.11).
+    // A focus move the page makes itself (the add that opens Play and puts the focus on its screen) is not theirs: only a key or a press after the note came counts.
+    let theirs = false;
+    const input = (): void => {
+      theirs = true;
+    };
     const cover = (event: FocusEvent): void => {
+      if (!theirs) return;
       const target = event.target;
       const note = box.current?.querySelector(".op-note")?.getBoundingClientRect();
       if (!(target instanceof Element) || note === undefined || box.current?.contains(target) === true) return;
@@ -105,7 +111,11 @@ export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
     };
     document.addEventListener("keydown", escape);
     document.addEventListener("focusin", cover);
+    document.addEventListener("keydown", input, true);
+    document.addEventListener("pointerdown", input, true);
     return () => {
+      document.removeEventListener("keydown", input, true);
+      document.removeEventListener("pointerdown", input, true);
       document.removeEventListener("keydown", escape);
       document.removeEventListener("focusin", cover);
     };
