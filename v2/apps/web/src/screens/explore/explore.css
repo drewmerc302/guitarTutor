@@ -459,30 +459,24 @@
   font-weight: 600;
 }
 
-/* A wide window (1400 px of page and up, at the UI scale 1): the result is a column beside the neck, level with it (CX-02, CX-09). */
-@container explore (min-width: 85rem) {
-  .op .explore-main {
-    grid-template-columns: minmax(0, 1fr) 23.75rem;
-    column-gap: calc(6 * var(--op-space));
-  }
+/* A wide window (1400 CSS px of window and up, whatever the UI scale): the result is a column beside the neck, level with it (CX-02, CX-09). */
+.op .explore[data-wide] .explore-main {
+  grid-template-columns: minmax(0, 1fr) 23.75rem;
+  column-gap: calc(6 * var(--op-space));
+}
 
-  .op .explore-main > :first-child {
-    grid-column: 1;
-    grid-row: 1;
-  }
+.op .explore[data-wide] .explore-main > :first-child {
+  grid-column: 1;
+  grid-row: 1;
+}
 
-  .op .explore-inspector {
-    grid-column: 2;
-    grid-row: 1;
-    display: flex;
-    flex-direction: column;
-    gap: calc(3 * var(--op-space));
-    min-width: 0;
-  }
-
-  .op .explore[data-chart] .explore-result {
-    order: 0;
-  }
+.op .explore[data-wide] .explore-inspector {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--op-space));
+  min-width: 0;
 }
 
 /* One column where there is no room for the panel beside the neck, at the text size in use. */

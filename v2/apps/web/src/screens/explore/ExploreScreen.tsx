@@ -19,6 +19,8 @@ interface Said {
 const FOOT = 12;
 /** Under this many pixels of window height Show is a list in the panel and not a row across the top. */
 const SHORT_PX = 420;
+/** From this many CSS px of window width the result is beside the neck and not under it. */
+const WIDE_PX = 1400;
 
 /**
  * Explore: look at a scale, chord, arpeggio, triads or a set of intervals on the
@@ -33,6 +35,8 @@ export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
   const scale = useScale();
   // Under about 420 px tall Show goes back to a list in the panel (CX-01a).
+  // 1400 CSS px of window and up: the result stands in a column beside the neck (CX-02); the chord chart keeps the whole width for its boxes.
+  const wide = useShell((s) => s.window.width >= WIDE_PX);
   const short = useShell((s) => s.window.height < SHORT_PX);
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
@@ -103,7 +107,7 @@ export function ExploreScreen(): ReactNode {
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
-        <div className="explore" data-chart={charted ? "" : undefined}>
+        <div className="explore" data-wide={wide && !charted ? "" : undefined} data-chart={charted ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
           {short ? null : (
             <div className="explore-show">

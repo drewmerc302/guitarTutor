@@ -161,6 +161,8 @@ test.describe("CX-02: the result's title and actions", () => {
 
   for (const { width, height } of [
     { width: 1470, height: 830 },
+    { width: 1889, height: 1449 },
+    { width: 1920, height: 1460 },
     { width: 2560, height: 1440 },
     { width: 3840, height: 1460 },
   ] as const) {
@@ -193,7 +195,7 @@ test.describe("CX-09: leftover width shows more frets", () => {
   for (const { width, height, least } of [
     { width: 1470, height: 830, least: 8 },
     { width: 1920, height: 1080, least: 8 },
-    { width: 1889, height: 1449, least: 12 },
+    { width: 1889, height: 1449, least: 5 },
     { width: 2560, height: 1440, least: 8 },
     { width: 3840, height: 1460, least: 12 },
   ] as const) {
