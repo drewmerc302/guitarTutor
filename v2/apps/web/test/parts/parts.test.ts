@@ -87,14 +87,18 @@ describe("TabRibbon", () => {
   });
 
   it("has a position and two loop ends to reach from the keyboard", () => {
-    const loop = { fromTick: BAR, toTick: 2 * BAR };
+    const loop = { fromBar: 2, toBar: 3 };
     const out = ribbon({ loop }, ribbonOf(span, 0, loop));
     const sliders = all(out, (t) => t.attrs.role === "slider");
     expect(sliders.map((s) => [s.attrs["aria-label"], s.attrs["aria-valuetext"], s.attrs.tabindex])).toEqual([
       ["Position", "bar 1", "0"],
       ["Loop start", "start of bar 2", "0"],
-      ["Loop end", "end of bar 2", "0"],
+      ["Loop end", "end of bar 3", "0"],
     ]);
+    // Each end counts in bars, and neither can go past the other: the start from the first bar to the end's, the end from the start's to the last.
+    const range = (name: string): string[] => ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((a) => (sliders.find((s) => s.attrs["aria-label"] === name) as Tag).attrs[a] as string);
+    expect(range("Loop start")).toEqual(["1", "2", "3"]);
+    expect(range("Loop end")).toEqual(["2", "3", "7"]);
     for (const s of sliders) {
       const [min, now, max] = ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((a) => Number(s.attrs[a])) as [number, number, number];
       expect(min).toBeLessThanOrEqual(now);
@@ -111,14 +115,14 @@ describe("TabRibbon", () => {
 
   it("keeps both loop ends when the whole loop is off the page", () => {
     const later = spanOf(3, 4);
-    const loop = { fromTick: 0, toTick: BAR };
+    const loop = { fromBar: 1, toBar: 1 };
     const out = draw(createElement(TabRibbon, { ribbon: ribbonOf(later, 4 * BAR, loop), span: later, width: 1180, loop, onSeek: noop, onLoop: noop, reducedMotion: false }));
     expect(named(out, "slider")).toEqual(["Position", "Loop start", "Loop end"]);
-    expect(all(out, (t) => t.attrs.role === "slider").slice(1).map((s) => s.attrs["aria-valuetext"])).toEqual(["before bar 4", "before bar 4"]);
+    expect(all(out, (t) => t.attrs.role === "slider").slice(1).map((s) => s.attrs["aria-valuetext"])).toEqual(["start of bar 1", "end of bar 1"]);
   });
 
   it("draws a loop with a repeat sign at each end that is on the page", () => {
-    const loop = { fromTick: BAR, toTick: 7 * BAR + 960 };
+    const loop = { fromBar: 2, toBar: 8 };
     const out = ribbon({ loop }, ribbonOf(span, 0, loop));
     expect(part(out, "loop")).toHaveLength(1);
     expect(part(out, "loop-start")).toHaveLength(1);
@@ -126,8 +130,21 @@ describe("TabRibbon", () => {
     expect(part(ribbon(), "loop")).toHaveLength(0);
   });
 
+  it("fades the tab outside the loop: before it and after it, and only where there is a loop", () => {
+    const loop = { fromBar: 3, toBar: 4 };
+    const fades = (out: Tag): (string | undefined)[] => part(out, "loop-fade").map((f) => f.attrs["data-side"]);
+    expect(fades(ribbon({ loop }, ribbonOf(span, 0, loop)))).toEqual(["before", "after"]);
+    // A loop that goes on past the page has nothing to fade after it.
+    const long = { fromBar: 3, toBar: 20 };
+    expect(fades(ribbon({ loop: long }, ribbonOf(span, 0, long)))).toEqual(["before"]);
+    expect(fades(ribbon())).toEqual([]);
+    expect(fades(ribbon({ form: "still", loop }, ribbonOf(span, 0, loop)))).toEqual([]);
+    // What is faded is still there for a screen reader, which is told of the loop by its ends.
+    expect(part(ribbon({ loop }, ribbonOf(span, 0, loop)), "loop-fade").every((f) => f.attrs["aria-hidden"] === "true")).toBe(true);
+  });
+
   it("asks for no loop in Stage and for nothing at all in a preview", () => {
-    const loop = { fromTick: BAR, toTick: 2 * BAR };
+    const loop = { fromBar: 2, toBar: 2 };
     const vm = ribbonOf(span, 0, loop);
     expect(named(ribbon({ form: "compact", loop }, vm), "slider")).toEqual(["Position"]);
     const still = ribbon({ form: "still", loop }, vm);

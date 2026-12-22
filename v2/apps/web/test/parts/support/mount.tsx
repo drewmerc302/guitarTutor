@@ -12,7 +12,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { Button, Choice, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField, Toggle } from "../../../src/design";
 import { NeckView, neckSize } from "../../../src/neck";
-import { ChordDiagram, FingerLegend, NowNext, Sheet, StrumGrid, TabRibbon, Toast, type LoopTicks, type RibbonForm, type ToastMessage } from "../../../src/parts";
+import { ChordDiagram, FingerLegend, NowNext, Sheet, StrumGrid, TabRibbon, Toast, type LoopBars, type RibbonForm, type ToastMessage } from "../../../src/parts";
 import { piece, ribbonOf, spanOf } from "./piece";
 
 let root: Root | null = null;
@@ -52,7 +52,7 @@ export interface RibbonOptions {
   from?: number;
   bars?: number;
   tick?: number;
-  loop?: LoopTicks | null;
+  loop?: LoopBars | null;
   form?: RibbonForm;
   width?: number;
   reducedMotion?: boolean;
@@ -74,9 +74,9 @@ function Ribbon({ from = 0, bars = 4, tick = 0, loop: first = null, form, width 
       barCount={barCount}
       onSeekBar={barCount === undefined ? undefined : (index) => told.seekBars.push(index)}
       onSeek={(t) => told.seeks.push(t)}
-      onLoop={(fromTick, toTick) => {
-        told.loops.push([fromTick, toTick]);
-        setLoop({ fromTick, toTick });
+      onLoop={(fromBar, toBar) => {
+        told.loops.push([fromBar, toBar]);
+        setLoop({ fromBar, toBar });
       }}
     />
   );
