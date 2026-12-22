@@ -102,7 +102,7 @@ export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
     shown === null ? null : (
       <p key={shown.id} aria-hidden={said.id === id && said.sheet !== sheet ? true : undefined}>
         {shown.text}
-        {isNote ? <span className="op-hidden"> Undo is offered.</span> : null}
+        {isNote ? <span className="op-hidden"> Undo is offered. Press Alt+Z to undo.</span> : null}
       </p>
     );
   const toast = (
@@ -122,7 +122,7 @@ export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
           }}
         >
           {words}
-          <Button aria-label={undoName(shown.text)} onClick={onUndo}>
+          <Button aria-label={undoName(shown.text)} aria-keyshortcuts="Alt+Z" onClick={onUndo}>
             Undo
           </Button>
         </div>

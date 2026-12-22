@@ -221,7 +221,7 @@ export function Toggle({ label, state, error, checked, onChange, disabled, ...re
           {...tie}
         />
         <span className="op-toggle-face">
-          <span className="op-toggle-name">{label}</span>
+          <span className="op-toggle-name">{label}</span>{" "}
           <span className="op-toggle-state">
             <Tick />
             {state ?? (checked ? "on" : "off")}

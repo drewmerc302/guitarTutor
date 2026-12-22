@@ -32,7 +32,7 @@ export function TuningReadout(): ReactNode {
   if (standard) return null;
   return (
     <p className="setup-tuning" data-part="tuning-readout">
-      <LinkButton aria-haspopup="dialog" onClick={shell.openSettings}>
+      <LinkButton aria-haspopup="dialog" aria-label={`${words}. Change in Settings`} onClick={shell.openSettings}>
         {words}
       </LinkButton>
     </p>

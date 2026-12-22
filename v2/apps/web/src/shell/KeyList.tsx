@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { Heading } from "../design";
 import type { KeyBinding } from "../session";
-import { keyGroups } from "./keys";
+import { UNDO_KEY, keyGroups } from "./keys";
 
-/** The hands-free keys, one block for each set of screens; `level` is the heading level of the blocks. */
+/** The hands-free keys, one block for each set of screens, and the one key of the Added note; `level` is the heading level of the blocks. */
 export function KeyList({ map, level }: { readonly map: readonly KeyBinding[]; readonly level: 3 | 4 }): ReactNode {
   return (
     <div className="shell-keys">
@@ -22,6 +22,17 @@ export function KeyList({ map, level }: { readonly map: readonly KeyBinding[]; r
           </dl>
         </section>
       ))}
+      <section>
+        <Heading level={level} size={24}>
+          After you add a file
+        </Heading>
+        <dl>
+          <div>
+            <dt>{UNDO_KEY.keys}</dt>
+            <dd>{UNDO_KEY.what}</dd>
+          </div>
+        </dl>
+      </section>
     </div>
   );
 }
