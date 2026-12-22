@@ -8,6 +8,8 @@ import { designerWords, positionWords } from "./words";
 
 /** Where on the neck the lens is: the position system and the stepper, or the voicings of a chord. */
 export function Band({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
+  // The chart has its own boxes for the shapes of a chord, and no position to step through.
+  if (state.type === "chord" && state.chordView === "chart") return null;
   return state.type === "chord" ? <Voicings state={state} commands={commands} /> : <Positions state={state} commands={commands} />;
 }
 

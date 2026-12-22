@@ -796,9 +796,9 @@ test.describe("opening Practice", () => {
     await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
   });
 
-  test("Practise this in Explore opens Exercises with the exercise ready and the focus on Start", async ({ page }) => {
+  test("Practice this in Explore opens Exercises with the exercise ready and the focus on Start", async ({ page }) => {
     await openApp(page, { hash: "#/explore" });
-    await page.getByRole("button", { name: "Practise this" }).click();
+    await page.getByRole("button", { name: "Practice this" }).click();
     await expect(page).toHaveURL(/#\/practice/);
     await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
     await expect(page.locator('[data-part="exercise-name"]')).toContainText("A minor pentatonic");
@@ -810,7 +810,7 @@ test.describe("opening Practice", () => {
     test(`a ${type} lens sent from Explore is an exercise that can be started`, async ({ page }) => {
       await openApp(page, { hash: "#/explore" });
       await withSession(page, (s, t) => s.explore.commands.setLens({ type: t, quality: "maj" }), type);
-      await page.getByRole("button", { name: "Practise this" }).click();
+      await page.getByRole("button", { name: "Practice this" }).click();
       await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
       await expect(page.locator('[data-part="exercise-name"]')).toBeVisible();
       await expect(page.getByRole("button", { name: /^Start/ })).toBeEnabled();
@@ -821,7 +821,7 @@ test.describe("opening Practice", () => {
   test("a chord that has no exercise says so, and what to choose, with the way to Explore, and Start is held back but keeps the focus", async ({ page }) => {
     await openApp(page, { hash: "#/explore" });
     await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "sus2" }));
-    await page.getByRole("button", { name: "Practise this" }).click();
+    await page.getByRole("button", { name: "Practice this" }).click();
     const problem = page.locator('[data-part="exercise-error"]');
     await expect(problem).toContainText("Asus2");
     await expect(problem).toContainText("a scale");
@@ -839,7 +839,7 @@ test.describe("the exercise on the neck", () => {
   const sent = async (page: Page, size: { width: number; height: number }): Promise<void> => {
     await page.setViewportSize(size);
     await openApp(page, { hash: "#/explore" });
-    await page.getByRole("button", { name: "Practise this" }).click();
+    await page.getByRole("button", { name: "Practice this" }).click();
     await expect(page.locator('[data-part="exercise-name"]')).toContainText("A minor pentatonic");
   };
   const place = async (at: Locator): Promise<string> => {
@@ -882,7 +882,7 @@ test.describe("the exercise on the neck", () => {
     test(`a ${type} lens sent from Explore plays on the neck`, async ({ page }) => {
       await openApp(page, { hash: "#/explore" });
       await withSession(page, (s, t) => s.explore.commands.setLens({ type: t, quality: "maj" }), type);
-      await page.getByRole("button", { name: "Practise this" }).click();
+      await page.getByRole("button", { name: "Practice this" }).click();
       await expect(neck(page)).toBeVisible();
       await page.getByRole("button", { name: "Start the exercise" }).click();
       await expect(active(page).first()).toBeVisible();

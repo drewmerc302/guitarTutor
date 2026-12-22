@@ -51,6 +51,8 @@ describe("Explore, the chord chart", () => {
   it("makes each box a button whose name says the chord, the shape and the fingers", async () => {
     const { out } = await shown(chart);
     expect(button(out, /^A major, open, frets x 0 2 2 2 0, fingers 1 2 3$/).attrs["aria-pressed"]).toBe("true");
+    expect(text(all(listOf(out), (t) => t.attrs["data-chord-type"] === "maj")[0] as Tag)).toContain("on the neck");
+    expect(text(all(listOf(out), (t) => t.attrs["data-chord-type"] === "m")[0] as Tag)).not.toContain("on the neck");
     expect(button(out, /^A minor, open, frets x 0 2 2 1 0, fingers 2 3 1$/).attrs["aria-pressed"]).toBe("false");
     // The chord names of the rest are in the buttons' names too.
     const names = buttons(out).map((b) => b.name);
@@ -103,7 +105,7 @@ describe("Explore, what is said of a chord shape", () => {
     expect(shapeWords(barre as never)).toBe("Barre at fret 5");
     expect(chartWords("A minor", barre as never)).toBe("A minor, barre at fret 5, frets 5 5 5 7 5 5, fingers 1 3");
     const up = { ...open, baseFret: 7, open: [], muted: [6, 5], dots: [{ string: 4, row: 1, role: "chordTone", isRoot: false }] } as const;
-    expect(shapeWords(up as never)).toBe("Up the neck, fret 7");
-    expect(chartWords("A major", up as never)).toBe("A major, up the neck at fret 7, frets x x 7 x x x");
+    expect(shapeWords(up as never)).toBe("At fret 7");
+    expect(chartWords("A major", up as never)).toBe("A major, at fret 7, frets x x 7 x x x");
   });
 });

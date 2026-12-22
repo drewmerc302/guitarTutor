@@ -1,7 +1,7 @@
 /**
  * Explore: one lens on a still neck. What the player chose is kept as a
  * {@link LensChoice} and a place on the neck; the engine's `Lens` is made from
- * it to draw, save, share and practise.
+ * it to draw, save, share and practice.
  */
 
 import type {
@@ -29,6 +29,7 @@ import { lensTitle, resolveLens } from "@gt/lens";
 import { SCALES, CHORDS, nameChord, pc, spell, spellChord } from "@gt/theory";
 import { PROFILE_LIMITS } from "@gt/persistence";
 import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
+import { chartOf, shapesOf } from "./chart";
 import { OK, refuse, type Core } from "./core";
 import { copyLink, readLink } from "./link";
 import {
@@ -53,6 +54,8 @@ import { sound, type Cell } from "./sound";
 import { createEmitter, createMemo, createView } from "./store";
 import { LENSES_FULL, typed } from "./typed";
 import type {
+  ChartChord,
+  ChordView,
   DesignerState,
   ExploreCommands,
   ExploreFacade,
@@ -100,6 +103,9 @@ interface Place {
   shape?: ArpeggioShape;
 }
 
+/** The chart when there is none: one array, so that the state does not change for nothing. */
+const NO_CHART: readonly ChartChord[] = [];
+
 const cellKey = (c: Cell): string => `${String(c.string)}/${String(c.fret)}`;
 
 export function createExplorer(core: Core): Explorer {
@@ -119,6 +125,8 @@ export function createExplorer(core: Core): Explorer {
   let stringSet: StringSet = [1, 2, 3];
   let compare = true;
   let designing = false;
+  /** How the chord lens is shown; the other lenses have the neck only. */
+  let chordMode: ChordView = "neck";
   let designed: readonly Cell[] = [];
   let filter: { text: string; error: string | null } = { text: "", error: null };
   let message: string | null = null;
@@ -182,6 +190,21 @@ export function createExplorer(core: Core): Explorer {
       const r = voicings(inst, chord);
       return { chord, list: r.ok ? r.value : [] };
     });
+  }
+
+  /** The chart of the chord lens when it is shown as one: every chord type of the root, the chosen shape marked. */
+  function chart(): readonly ChartChord[] {
+    if (choice.type !== "chord" || chordMode !== "chart") return NO_CHART;
+    const inst = core.instrument();
+    const root = chordIn(choice).root;
+    const text = noteText(root);
+    const all = memo("chart", [text, inst], () => chartOf(inst, root));
+    const v = chordVoicings();
+    const place = v === null ? 0 : at(v.list.length);
+    const { quality } = choice;
+    return memo("chart on the neck", [all, quality, place], () =>
+      all.map((c) => (c.quality === quality ? { ...c, current: Math.max(0, c.shapes.findIndex((x) => x.place === place)) } : c)),
+    );
   }
 
   function triads(): readonly TriadVoicing[] {
@@ -498,8 +521,8 @@ export function createExplorer(core: Core): Explorer {
       parentScale: choice.type === "scale" ? parentScaleOf(key, choice.scale) : null,
       voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(v.chord, x, i + 1, v.list.length)))),
       voicingIndex: v === null ? 0 : at(v.list.length),
-      chordView: "neck",
-      chart: [],
+      chordView: choice.type === "chord" ? chordMode : "neck",
+      chart: chart(),
       designer: memo("designer", [designing, designed, inst, key], designer),
       triads: memo("triad sets", [choice.type, stringSet, compare, inst], () =>
         choice.type !== "triads"
@@ -676,11 +699,22 @@ export function createExplorer(core: Core): Explorer {
       viewLo = null;
       done();
     },
-    setChordView() {
-      // Not made yet.
+    setChordView(view) {
+      chordMode = view;
+      if (view === "chart") designing = false;
+      done();
     },
-    showVoicing() {
-      return refused("not-made", "Not made yet.");
+    showVoicing(quality, place) {
+      if (choice.type !== "chord") return refused("not-chord", "Shapes of a chord belong to the chord lens.");
+      if (!QUALITIES.some((o) => o.value === quality)) return refused("no-such-chord", "That is not a chord type.");
+      const inst = core.instrument();
+      const shape = shapesOf(inst, { root: chordIn(choice).root, quality }).find((x) => x.place === place);
+      if (shape === undefined) return refused("no-such-shape", "That chord has no such shape.");
+      put({ type: "chord", ...(choice.root === undefined ? {} : { root: choice.root }), quality });
+      index = place;
+      const v = chordVoicings();
+      sound(deps, inst, [cellsOf(v?.list[at(v.list.length)])], 0, true);
+      return done();
     },
     setDesigner(on) {
       designing = on;

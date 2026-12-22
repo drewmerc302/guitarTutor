@@ -103,7 +103,7 @@ test.describe("at stand size", () => {
     await expect(page.getByRole("button", { name: "Next position" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("A minor pentatonic, box 1 (E shape)");
     await expect(page.getByRole("group", { name: "Degrees shown" }).getByRole("button", { pressed: true })).toHaveText(["1", "b3", "4", "5", "b7"]);
-    for (const name of ["Hear it", "Practise this", "Save lens", "Copy link"]) await expect(page.getByRole("button", { name })).toBeVisible();
+    for (const name of ["Hear it", "Practice this", "Save lens", "Copy link"]) await expect(page.getByRole("button", { name })).toBeVisible();
     await expect(screen(page)).toHaveScreenshot("explore-scale.png", SNAPSHOT);
   });
 
@@ -308,7 +308,7 @@ test.describe("the lenses", () => {
     await expect(page.getByText('"h9" is not an interval')).toHaveCount(1);
     // What was shown stays.
     await expect(page.getByRole("button", { name: "b3", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("button", { name: "Practise this" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Practice this" })).toHaveCount(0);
   });
 });
 
@@ -635,9 +635,9 @@ test.describe("hearing, practising, saving, sharing", () => {
     expect((await heard(page)).map((c) => c[0])).toEqual(["auditionLens"]);
   });
 
-  test("Practise this goes to Practice with the lens", async ({ page }) => {
+  test("Practice this goes to Practice with the lens", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: "Practise this" }).click();
+    await page.getByRole("button", { name: "Practice this" }).click();
     expect((await heard(page)).map((c) => c[0])).toEqual(["sendToPractice"]);
     await expect(page).toHaveURL(/#\/practice/);
   });

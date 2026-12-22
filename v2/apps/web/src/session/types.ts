@@ -395,7 +395,7 @@ export interface ExploreCommands {
   auditionLens(): void;
   /** Chooses the next (1) or previous (-1) voicing of a chord lens. */
   stepVoicing(direction: 1 | -1): void;
-  /** Shows the chord lens as the neck or as the chart; the chart takes the chord designer away. Nothing happens for the other lenses. */
+  /** Chooses how the chord lens is shown, the neck or the chart; it counts when the chord lens is on, and the chart takes the chord designer away. */
   setChordView(view: ChordView): void;
   /** Chart: chooses this shape (`ChartShape.place`) of the chord of this type, on the chart's root, and sounds it as a strum. */
   showVoicing(quality: ChordQualityId, place: number): Outcome;
