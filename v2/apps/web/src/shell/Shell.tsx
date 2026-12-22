@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button, TextLink } from "../design";
 import { Sheet, Toast } from "../parts";
-import { focusOf, toastMs, usePlay, useShell, type Screen } from "../session";
+import { focusOf, noteMs, toastMs, usePlay, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
 import { ContextBar, type Which } from "./ContextBar";
 import { KeyList } from "./KeyList";
@@ -221,7 +221,11 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
         </ScreenBoundary>
       </main>
       {hand && !bare ? <div className="shell-bottom">{places}</div> : null}
-      <Toast message={state.toast} ms={state.toast === null ? undefined : toastMs(state.toast.text)} />
+      <Toast
+        message={state.toast}
+        ms={state.toast === null ? undefined : state.toast.undo === true ? noteMs(state.toast.text) : toastMs(state.toast.text)}
+        onUndo={() => void commands.undoToast()}
+      />
       <Sheet open={picking !== null} onClose={close} title={picking === null ? "" : TITLES[picking]} from={sheetFrom}>
         {picking === "key" || picking === "context" ? <KeyPicker /> : null}
         {picking === "tuning" || picking === "context" ? <TuningPicker /> : null}

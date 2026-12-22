@@ -14,7 +14,7 @@ import { createMemo, createView, type View } from "./store";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
 import { storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
-import type { ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome } from "./types";
+import type { ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, Screen } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
   gp3: "Guitar Pro 3",
@@ -255,6 +255,20 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return OK;
   }
 
+  /** Undoes an add (UX-12b): the item goes for good, with nothing to put back, and the player goes back to the screen they added it from. */
+  async function takeOut(id: string, from: Screen): Promise<Outcome> {
+    if (!items.some((x) => itemIdOf(x) === id)) return refused(GONE);
+    items = items.filter((x) => itemIdOf(x) !== id);
+    deps.onItemChanged(id, null);
+    if (Object.hasOwn(core.profile().items, id)) {
+      core.updateProfile((p) => ({ ...p, items: Object.fromEntries(Object.entries(p.items).filter(([x]) => x !== id)) }));
+    }
+    if (core.screen() !== from) core.deps.navigate(from);
+    done();
+    await write(storage.deleteItem(id));
+    return OK;
+  }
+
   function setIncoming(patch: Partial<Incoming>): void {
     incoming = { ...incoming, ...patch };
     view.refresh();
@@ -416,7 +430,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: r.piece }));
       items = [...items, item];
       if (mine === importing) incoming = IDLE;
-      core.showToast(`Added ${title}`);
+      const from = core.screen();
+      core.showToast(`Added ${title}`, () => takeOut(id, from));
       done();
       return { ok: true, id };
     },

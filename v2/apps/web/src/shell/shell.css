@@ -38,6 +38,8 @@ body:has(.shell) {
 /* ---- Top: navigation, context bar, settings ---- */
 
 .shell .shell-top {
+  /* The note after an add is set under it. */
+  anchor-name: --shell-top;
   /* How tight the bar is set is decided by the width it has, in rem: enlarged text makes it narrower. */
   container: shell-top / inline-size;
   display: flex;

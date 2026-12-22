@@ -250,6 +250,39 @@
 }
 
 /* Large, but sized by the window as well as by the text: a short message is a band across the top that leaves the neck visible, and a longer one wraps and is never cut off. */
+/* The note after an add (UX-12b): under the top bar, at the end of the line, about 340 px wide. With no top bar (Stage) it is at the top of the window. */
+.op .op-toast .op-note {
+  position: fixed;
+  top: 4.5rem;
+  top: anchor(--shell-top bottom, var(--op-space));
+  /* The page's own margin: 8 px on a phone, 16 on a tablet. */
+  right: clamp(calc(2 * var(--op-space)), 2vw, calc(4 * var(--op-space)));
+  box-sizing: border-box;
+  width: min(21.25rem, 100vw - 8 * var(--op-space));
+  margin-top: var(--op-space);
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+  padding: calc(1.5 * var(--op-space)) calc(1.5 * var(--op-space)) calc(1.5 * var(--op-space)) calc(3 * var(--op-space));
+  outline: var(--op-rule-heavy) solid var(--op-paper);
+  background: var(--op-ink);
+  color: var(--op-paper);
+  pointer-events: auto;
+}
+
+.op .op-toast .op-note p {
+  flex: 1;
+  max-width: none;
+  padding: 0;
+  outline: 0;
+  font: 600 var(--op-type-18) / 1.25 var(--op-font-text);
+  text-align: start;
+}
+
+.op .op-toast .op-note .op-button {
+  flex: none;
+}
+
 .op .op-toast p {
   max-width: calc(100vw - 4 * var(--op-space));
   box-sizing: border-box;
