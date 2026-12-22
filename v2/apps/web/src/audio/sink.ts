@@ -50,6 +50,48 @@ export const DEAD_MAX_SECONDS = 0.06;
 export const MAX_LATE_SECONDS = 0.02;
 /** Longest a note is held, seconds; a longer duration is clamped to this. */
 export const MAX_NOTE_SECONDS = 30;
+/**
+ * The master limiter: a WaveShaper after the master gain that passes the
+ * signal unchanged up to {@link LIMITER_KNEE} and bends anything louder
+ * smoothly toward {@link LIMITER_CEILING}, so dense material (a groove with
+ * a lead on top, at full gain) never clips. It works sample by sample, so it
+ * adds no delay and catches every peak; Chromium's DynamicsCompressorNode
+ * delays its whole output by 6 ms of look-ahead, adds makeup gain under its
+ * threshold and lets the first milliseconds of an attack through. One note
+ * at full velocity and full gain peaks under the knee (samples are leveled to
+ * at most 0.89), so only overlapping peaks are ever shaped.
+ */
+export const LIMITER_KNEE = 0.9;
+/** The limiter's output never reaches this level (-0.26 dBFS). */
+export const LIMITER_CEILING = 0.97;
+/** Input level the limiter's curve covers (+12 dBFS); louder input gets the curve's end, just under the ceiling. */
+export const LIMITER_RANGE = 4;
+/** Points of the WaveShaper curve: odd, so that 0 maps to a point. */
+const LIMITER_POINTS = 2 ** 14 + 1;
+
+/** The limiter's transfer function: odd, unity up to the knee, then a tanh bend (slope 1 at the knee) toward the ceiling. */
+export function limit(x: number): number {
+  const a = Math.abs(x);
+  if (!(a > LIMITER_KNEE)) return x;
+  const span = LIMITER_CEILING - LIMITER_KNEE;
+  return Math.sign(x) * Math.min(LIMITER_CEILING, LIMITER_KNEE + span * Math.tanh((a - LIMITER_KNEE) / span));
+}
+
+/** The WaveShaper curve of {@link limit} over inputs -LIMITER_RANGE to LIMITER_RANGE (the shaper is fed the signal times 1 / LIMITER_RANGE). */
+export function limiterCurve(): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(LIMITER_POINTS);
+  const mid = (LIMITER_POINTS - 1) / 2;
+  // The largest float32 at or under the ceiling (0.97 itself rounds up in float32).
+  const top = new Float32Array([LIMITER_CEILING]);
+  if ((top[0] as number) > LIMITER_CEILING) new Uint32Array(top.buffer)[0] = (new Uint32Array(top.buffer)[0] as number) - 1;
+  for (let i = 1; i <= mid; i++) {
+    const y = Math.min(limit((LIMITER_RANGE * i) / mid), top[0] as number);
+    curve[mid + i] = y;
+    curve[mid - i] = -y;
+  }
+  return curve;
+}
+
 /** Master gain when `SinkOptions.gain` is missing or not a number. */
 const DEFAULT_GAIN = 0.8;
 /** Highest MIDI note an event may carry (events with a note outside 0 to 127 are skipped). */
@@ -61,7 +103,7 @@ const COMPING_LEVEL = 0.6;
 
 /** Options of {@link createSink}. */
 export interface SinkOptions {
-  /** Where the master gain goes; default `ctx.destination`. */
+  /** Where the master limiter goes; default `ctx.destination`. */
   destination?: AudioNode;
   /** Initial master gain, clamped to 0 to 1; default 0.8. */
   gain?: number;
@@ -80,7 +122,7 @@ export interface ScheduleOptions {
 
 /** A sink bound to one audio context. */
 export interface Sink {
-  /** The master gain node (connected to the destination). */
+  /** The master gain node (through the master limiter to the destination). */
   readonly output: GainNode;
   /**
    * Schedules events; an event sounds at context time `origin + event.time`
@@ -188,7 +230,13 @@ function sanitize(e: AudioEvent): AudioEvent | undefined {
 export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: SinkOptions = {}): Sink {
   const output = ctx.createGain();
   output.gain.value = Number.isFinite(opts.gain) ? unit(opts.gain as number) : DEFAULT_GAIN;
-  output.connect(opts.destination ?? ctx.destination);
+  const drive = ctx.createGain();
+  drive.gain.value = 1 / LIMITER_RANGE;
+  const limiter = ctx.createWaveShaper();
+  limiter.curve = limiterCurve();
+  output.connect(drive);
+  drive.connect(limiter);
+  limiter.connect(opts.destination ?? ctx.destination);
 
   let set = buffers;
   let voices: Voice[] = [];

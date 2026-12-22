@@ -14,9 +14,9 @@ one velocity layer, mixed to mono, resampled, trimmed, faded and level-matched.
 
 ## Recorded sets
 
-### Electric Guitar FSBS (clean), bridge pickup, small build
+### Electric Guitar FSBS (clean), bridge pickup
 
-- Source: https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html (FreePats; downloaded as `EGuitarFSBS-clean-bridge-small-SFZ+FLAC-20260807`)
+- Source: https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html (FreePats; downloaded as `EGuitarFSBS-clean-SFZ+FLAC-20260807`)
 - Made by: FreePats (direct sampling of a Fender electric guitar)
 - License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); the set's license text is in `licenses/electric-guitar-fsbs-LICENSE.txt`
 
@@ -58,19 +58,25 @@ Format: mono 16-bit PCM WAV at 32000 Hz. `manifest.json` lists the files for the
 
 | File | Sound | MIDI | From |
 |---|---|---|---|
-| guitar-electric-36.wav | electric guitar | 36 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-41.wav | electric guitar | 41 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-45.wav | electric guitar | 45 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-48.wav | electric guitar | 48 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-52.wav | electric guitar | 52 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-55.wav | electric guitar | 55 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-59.wav | electric guitar | 59 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-64.wav | electric guitar | 64 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-67.wav | electric guitar | 67 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-71.wav | electric guitar | 71 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-74.wav | electric guitar | 74 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-80.wav | electric guitar | 80 | Electric Guitar FSBS (clean), bridge pickup, small build |
-| guitar-electric-85.wav | electric guitar | 85 | Electric Guitar FSBS (clean), bridge pickup, small build |
+| guitar-electric-36.wav | electric guitar | 36 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-40.wav | electric guitar | 40 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-41.wav | electric guitar | 41 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-45.wav | electric guitar | 45 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-48.wav | electric guitar | 48 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-50.wav | electric guitar | 50 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-52.wav | electric guitar | 52 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-55.wav | electric guitar | 55 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-59.wav | electric guitar | 59 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-61.wav | electric guitar | 61 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-64.wav | electric guitar | 64 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-67.wav | electric guitar | 67 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-71.wav | electric guitar | 71 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-72.wav | electric guitar | 72 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-74.wav | electric guitar | 74 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-77.wav | electric guitar | 77 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-80.wav | electric guitar | 80 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-82.wav | electric guitar | 82 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-electric-85.wav | electric guitar | 85 | Electric Guitar FSBS (clean), bridge pickup |
 | guitar-nylon-31.wav | nylon guitar | 31 | Spanish classical guitar |
 | guitar-nylon-34.wav | nylon guitar | 34 | Spanish classical guitar |
 | guitar-nylon-37.wav | nylon guitar | 37 | Spanish classical guitar |
