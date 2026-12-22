@@ -13,6 +13,9 @@ interface Said {
   title: string;
 }
 
+/** Pixels of window height from which a desk sets the words and controls round the neck larger. */
+const TALL_PX = 1200;
+
 /**
  * Explore: look at a scale, chord, arpeggio, triads or a set of intervals on the
  * neck, hear it, keep it, or practise it. The key, tuning and capo are set in the
@@ -21,6 +24,8 @@ interface Said {
 export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
   const desk = useShell((s) => s.layout === "desk");
+  // A desk as tall as a large screen stood upright: the neck keeps its shape, and what is read round it is set larger, for reading from where the guitar is played.
+  const tall = useShell((s) => s.layout === "desk" && s.window.height >= TALL_PX);
   // A phone, upright or on its side: the neck and its positions first, in the window together; the choice of lens comes after them, for the page to scroll to.
   const upright = useShell((s) => s.layout === "hand" || s.layout === "hand-landscape");
   // Each kind of lens comes back as it was left.
@@ -59,7 +64,7 @@ export function ExploreScreen(): ReactNode {
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
-        <div className="explore" data-desk={desk ? "" : undefined} data-upright={upright ? "" : undefined}>
+        <div className="explore" data-desk={desk ? "" : undefined} data-tall={tall ? "" : undefined} data-upright={upright ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
           {upright ? null : rail}
           <ExploreNeck state={state} commands={commands} />
