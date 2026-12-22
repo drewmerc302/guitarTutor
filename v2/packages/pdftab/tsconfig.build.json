@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.src.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "composite": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": {
+      "@gt/*": [
+        "../*/dist/index.d.ts"
+      ]
+    }
+  },
+  "references": [
+    {
+      "path": "../contracts/tsconfig.build.json"
+    }
+  ]
+}
