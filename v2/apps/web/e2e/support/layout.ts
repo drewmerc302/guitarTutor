@@ -83,18 +83,25 @@ export async function overlaps(page: Page, selectors: readonly string[]): Promis
   }, selectors);
 }
 
-/** Buttons and other targets in `scope` that are drawn smaller than `least` pixels across or down. */
-export async function smallTargets(page: Page, scope: string, least: number): Promise<string[]> {
+/**
+ * Buttons and other targets in `scope` that are drawn smaller than `least` pixels across or down. Without `least`, as
+ * small as the density allows (DX-02, 6.1 rule 6): 44 px each way on touch; with a mouse 32 px tall (a list row 28) and
+ * 28 px across.
+ */
+export async function smallTargets(page: Page, scope: string, least?: number): Promise<string[]> {
   return page.evaluate(
     ({ selector, min }) => {
       const root = document.querySelector(selector);
       if (root === null) return [];
+      const forced = document.documentElement.getAttribute("data-density");
+      const touch = forced === "touch" || (forced !== "mouse" && window.matchMedia("(pointer: coarse)").matches);
+      const sizes = (el: Element): [number, number] => (min !== null ? [min, min] : touch ? [44, 44] : [28, el.closest("[data-row]") !== null ? 28 : 32]);
       return [...root.querySelectorAll("button, select, input:not([type=radio]):not([type=checkbox]), [role=button], [role=radio], a[href]")]
         .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.closest("[inert], svg") === null)
-        .map((el) => ({ el, r: el.getBoundingClientRect() }))
-        .filter(({ r }) => r.width > 2 && r.height > 2 && (r.width < min - 0.5 || r.height < min - 0.5))
+        .map((el) => ({ el, r: el.getBoundingClientRect(), least: sizes(el) }))
+        .filter(({ r, least: [across, down] }) => r.width > 2 && r.height > 2 && (r.width < across - 0.5 || r.height < down - 0.5))
         .map(({ el, r }) => `${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 24) ?? el.tagName}: ${Math.round(r.width)}x${Math.round(r.height)}`);
     },
-    { selector: scope, min: least },
+    { selector: scope, min: least ?? null },
   );
 }
