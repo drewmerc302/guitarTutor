@@ -65,8 +65,8 @@ test.describe("frame", () => {
       await expect(page).toHaveTitle(`${title} | Guitar Tutor`);
       await expect(nav(page).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
       await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
-      // A bar in ink under the current place, and nothing visible under the others.
-      expect(await bar(name)).toBe("rgb(18, 18, 18)");
+      // A tan bar under the current place on the charcoal top bar (DX-03), and nothing visible under the others.
+      expect(await bar(name)).toBe("rgb(216, 196, 154)");
       for (const other of ["Play", "Explore", "Practice", "Library"].filter((n) => n !== name)) expect(await bar(other)).toBe("rgba(0, 0, 0, 0)");
     }
   });
@@ -115,7 +115,7 @@ test.describe("top bar", () => {
     await expect(top(page)).not.toContainText(/Key|Tuning|Capo|Lens|Labels/);
   });
 
-  test("is one row of 60 px with the same places on every screen, and the bar never moves between them", async ({ page }) => {
+  test("is one row of 44 px with the same places on every screen, and the bar never moves between them", async ({ page }) => {
     await openApp(page);
     const shapes: string[] = [];
     for (const name of screens) {
@@ -126,7 +126,8 @@ test.describe("top bar", () => {
         return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height, text: el.textContent, links: [...el.querySelectorAll("a")].map((a) => Math.round(a.getBoundingClientRect().x)) });
       });
       shapes.push(shape);
-      expect((JSON.parse(shape) as { height: number }).height).toBe(60);
+      // 44 px with a mouse, the same on every window (DX-01, DX-02).
+      expect((JSON.parse(shape) as { height: number }).height).toBe(44);
     }
     // The current place is the only thing that differs, and it is a bar, not a different position.
     expect(new Set(shapes).size).toBe(1);

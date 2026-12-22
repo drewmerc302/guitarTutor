@@ -3,6 +3,7 @@ import type { MountOptions } from "../test/explore/support/mount";
 import type { NeckVM } from "@gt/contracts";
 import { neckBox } from "../src/neck/layout";
 import { openApp, withSession } from "./support/app";
+import { leastTarget } from "./support/layout";
 
 /**
  * Explore (WP-53) in a real browser: its regions at stand size, the keyboard
@@ -456,13 +457,15 @@ test.describe("the position outline, and moving along the neck", () => {
 test.describe("hiding a degree", () => {
   const degrees = (page: Page): Locator => page.getByRole("group", { name: "Degrees shown" });
 
-  test("is a switch for each degree of the formula, 44 pixels, off and struck through, with a way back", async ({ page }) => {
+  test("is a switch for each degree of the formula, as large as the density asks, off and struck through, with a way back", async ({ page }) => {
     await open(page);
     const n = await withSession(page, (s) => s.explore.getState().markers.length);
     const b3 = degrees(page).getByRole("button", { name: /^b3/ });
     const box = (await b3.boundingBox()) as { width: number; height: number };
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    // 44 px on touch; with a mouse 32 px tall and as wide as its words (6.1 rule 6, DX-02).
+    const least = await leastTarget(page);
+    expect(box.width).toBeGreaterThanOrEqual(least.across);
+    expect(box.height).toBeGreaterThanOrEqual(least.down);
     const all0 = page.getByRole("button", { name: "Show every degree" });
     await expect(all0).toHaveAttribute("aria-disabled", "true");
     await b3.click();
@@ -914,7 +917,7 @@ test.describe("at other sizes", () => {
     await expect(screen(page)).toHaveScreenshot("explore-200.png", SNAPSHOT);
   });
 
-  test("the twelve roots wrap to fit at every width, each a target of 44 pixels", async ({ page }) => {
+  test("the twelve roots wrap to fit at every width, each a target as large as the density asks", async ({ page }) => {
     for (const width of [600, 700, 1000]) {
       await page.setViewportSize({ width, height: 700 });
       await open(page);
@@ -926,13 +929,17 @@ test.describe("at other sizes", () => {
         return {
           sideways: el.scrollWidth - el.clientWidth,
           count: cells.length,
-          least: Math.min(...cells.map((c) => Math.min(c.width, c.height))),
+          across: Math.min(...cells.map((c) => c.width)),
+          down: Math.min(...cells.map((c) => c.height)),
           outside: cells.filter((c) => c.left < room.left - 1 || c.right > room.right + 1).length,
         };
       });
       expect(found.sideways, `${width}`).toBeLessThanOrEqual(0);
       expect(found.count, `${width}`).toBe(12);
-      expect(found.least, `${width}`).toBeGreaterThanOrEqual(44);
+      // 44 px each way on touch; with a mouse a key chip is 30 px wide and 32 tall (6.1 rule 6, DX-02).
+      const least = await leastTarget(page);
+      expect(found.across, `${width}`).toBeGreaterThanOrEqual(least.touch ? least.across : 29.5);
+      expect(found.down, `${width}`).toBeGreaterThanOrEqual(least.down);
       expect(found.outside, `${width}`).toBe(0);
     }
   });

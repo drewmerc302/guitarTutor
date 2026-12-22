@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { LoopBars } from "../src/parts";
 import type { Pass, RibbonOptions } from "../test/parts/support/mount";
+import { leastTarget } from "./support/layout";
 
 /**
  * The shared parts (src/parts and the form pieces of src/design) in a real
@@ -527,7 +528,7 @@ test.describe("form pieces", () => {
     await expect(page.locator(".op")).toHaveScreenshot("forms.png", SNAPSHOT);
   });
 
-  test("have names, notes and targets of 44 px", async ({ page }) => {
+  test("have names, notes and targets as tall as the density asks", async ({ page }) => {
     await call(page, "mountForms", 560);
     await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveAccessibleDescription("Shown in your library");
     const wrong = page.getByRole("textbox", { name: "Notes to show" });
@@ -544,7 +545,8 @@ test.describe("form pieces", () => {
       page.locator("summary"),
       page.getByRole("tab", { name: "Scale" }),
     ]) {
-      expect((await box(at)).height).toBeGreaterThanOrEqual(44);
+      // 44 px on touch, 32 px with a mouse (6.1 rule 6, DX-02).
+      expect((await box(at)).height).toBeGreaterThanOrEqual((await leastTarget(page)).down);
     }
   });
 

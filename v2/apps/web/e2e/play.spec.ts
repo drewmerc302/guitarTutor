@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
-import { clippedText } from "./support/layout";
+import { clippedText, leastTarget } from "./support/layout";
 import { CHORDS, BASS, LONG_TITLE, ONE_BAR, RING, RING_PLAIN, SONG, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
 
 /**
@@ -122,23 +122,22 @@ for (const piece of [
   });
 }
 
-test("every control of the transport is 56 px each way; the others are at least 44", async ({ page }) => {
+test("every control of the transport is 56 px tall; the others are as large as the density asks", async ({ page }) => {
   await openFixture(page);
-  const sizes = (selector: string): Promise<string[]> =>
-    page.locator(selector).evaluateAll((els) =>
-      els
-        .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? "", box: el.parentElement?.matches(".op-choice-option") ? el.parentElement.getBoundingClientRect() : el.getBoundingClientRect() }))
-        .filter((c) => c.box.width > 0 && (c.box.width < 55.5 || c.box.height < 55.5))
-        .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
+  // The transport keeps 56 px for the 3-foot rule (04 section 1); a control is as wide as its words and padding (DX-02), so across it only has the density's least.
+  const least = await leastTarget(page);
+  const sizes = (selector: string, across: number, down: number): Promise<string[]> =>
+    page.locator(selector).evaluateAll(
+      (els, [a, d]) =>
+        els
+          .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? "", box: el.parentElement?.matches(".op-choice-option") ? el.parentElement.getBoundingClientRect() : el.getBoundingClientRect() }))
+          .filter((c) => c.box.width > 0 && (c.box.width < (a ?? 0) || c.box.height < (d ?? 0)))
+          .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
+      [across, down],
     );
-  expect(await sizes(".play-transport button, .play-transport input[type=radio]")).toEqual([]);
-  const small = await page.locator(".play button, .play [role=slider], .play input[type=radio]").evaluateAll((els) =>
-    els
-      .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? "", box: el.parentElement?.matches(".op-choice-option") ? el.parentElement.getBoundingClientRect() : el.getBoundingClientRect() }))
-      .filter((c) => c.box.width > 0 && (c.box.width < 43.5 || c.box.height < 43.5))
-      .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
-  );
-  expect(small).toEqual([]);
+  expect(await sizes(".play-transport button, .play-transport input[type=radio]", least.across, 55.5)).toEqual([]);
+  // The others: 44 px each way on touch, 32 px tall with a mouse (6.1 rule 6, DX-02).
+  expect(await sizes(".play button, .play [role=slider], .play input[type=radio]", least.across, least.down)).toEqual([]);
 });
 
 test("while it plays a hand reaches pause, back, the speed, loop, More and Stand view and nothing else, and nothing moves", async ({ page }) => {
@@ -1550,7 +1549,7 @@ test.describe("the import notes beside the finger legend on a desk", () => {
   }
 });
 
-test("in a window 1889 wide every caption and second line of the transport is at least 16 px", async ({ page }) => {
+test("in a window 1889 wide every caption and second line of the transport is at least 14 px, the control text with a mouse", async ({ page }) => {
   await page.setViewportSize({ width: 1889, height: 1449 });
   await openApp(page);
   await show(page, await add(page, SONG));
@@ -1559,7 +1558,8 @@ test("in a window 1889 wide every caption and second line of the transport is at
     [...document.querySelectorAll<HTMLElement>(".play-transport *")]
       .filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "") && el.checkVisibility())
       .map((el) => ({ text: (el.textContent ?? "").trim().slice(0, 24), size: parseFloat(getComputedStyle(el).fontSize) }))
-      .filter((c) => c.size < 15.95)
+      // Chrome has one size on every window (DX-01): 14 px with a mouse (DX-02).
+      .filter((c) => c.size < 13.95)
       .map((c) => `${c.text}: ${c.size}px`),
   );
   expect(small).toEqual([]);

@@ -163,7 +163,8 @@ test.describe("primitives", () => {
         const span = panel.querySelector(".op-choice-option span") as HTMLElement;
         return [getComputedStyle(span).fontSize, panel.scrollWidth - panel.clientWidth];
       }, percent);
-      expect(text).toBe(`${(18 * percent) / 100}px`);
+      // Control text is 14 px with a mouse (DX-02), and grows with the reader's text size.
+      expect(text).toBe(`${(14 * percent) / 100}px`);
       expect(over).toBeLessThanOrEqual(0);
     }
   });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SONG } from "../test/play/support/pieces";
 import { openApp, withSession } from "./support/app";
+import { leastTarget } from "./support/layout";
 
 /**
  * The note after a file is added (UX-12b): about 340 px wide, under the top
@@ -49,7 +50,10 @@ for (const [width, height] of [
     expect(n.x).toBeGreaterThanOrEqual(0);
     const undo = note.getByRole("button", { name: "Undo" });
     const u = (await undo.boundingBox()) ?? { width: 0, height: 0 };
-    expect(Math.min(u.width, u.height), "Undo is a 44 px target").toBeGreaterThanOrEqual(44);
+    // As large as the density asks: 44 px on touch, 32 px tall with a mouse (6.1 rule 6, DX-02).
+    const least = await leastTarget(page);
+    expect(u.height, "Undo is as tall as a control").toBeGreaterThanOrEqual(least.down);
+    expect(u.width, "Undo is as wide as a target").toBeGreaterThanOrEqual(least.across);
     expect(await withSession(page, (s) => s.library.getState().total)).toBe(1);
     await undo.click();
     await expect(note).toHaveCount(0);

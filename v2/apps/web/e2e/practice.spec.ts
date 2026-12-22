@@ -832,7 +832,8 @@ test.describe("the pinned transport", () => {
   });
 
   test("at 200% text it is let go, so that it is not most of the window", async ({ page }) => {
-    await page.setViewportSize({ width: 700, height: 600 });
+    // The transport is compact (DX-02): at 200% text it passes a third of the window on a short one.
+    await page.setViewportSize({ width: 700, height: 380 });
     await openPractice(page);
     await expect(transport(page)).toHaveCSS("position", "sticky");
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
