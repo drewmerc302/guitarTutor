@@ -273,7 +273,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const barHeight = useHeightOf(root, ".play-transport", flow);
   const side = useHeightOf(root, ".play-inspector", wide);
   const underHeight = useHeightOf(root, ".play-below", flow);
-  const share = (): { tab: number; neck: number } | undefined => {
+  const share = (): { tab: number; neck: number; spare: number } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
     const upright_ = neckVM.orientation !== "horizontal";
     const own = Math.floor(body.width / k);
