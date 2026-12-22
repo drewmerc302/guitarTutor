@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClickAudioEvent } from "@gt/contracts";
 import { FIRST_TEMPO } from "../../src/session/practice";
+import { MAX_REMEMBERED } from "../../src/session/storage/drills";
 import { DAY_MS, must, sessionRig, type SessionRig } from "./rig";
 
 const A = { letter: "A", accidental: 0 } as const;
@@ -204,6 +205,12 @@ describe("practice: Practice this puts a drill on the page", () => {
     // Explore's view is not read again: a change there does not move the drill.
     must(explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
     expect(practice.getState().drill.title).toBe("A dorian, A shape");
+  });
+});
+
+describe("practice: how many drills are remembered", () => {
+  it("is 24", () => {
+    expect(MAX_REMEMBERED).toBe(24);
   });
 });
 

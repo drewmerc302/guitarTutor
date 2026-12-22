@@ -200,13 +200,13 @@ test.describe("the transport", () => {
   test("steps of 5 for a press, steps of 1 for a hold, and the number typed where it stands", async ({ page }) => {
     await openPractice(page);
     await expect(tempoBox(page)).toHaveValue("80");
-    await page.getByRole("button", { name: /^5 bpm faster/ }).click();
+    await page.getByRole("button", { name: /^\+5 bpm faster/ }).click();
     await expect(tempoBox(page)).toHaveValue("85");
-    await page.getByRole("button", { name: /^5 bpm slower/ }).click();
-    await page.getByRole("button", { name: /^5 bpm slower/ }).click();
+    await page.getByRole("button", { name: /^\u22125 bpm slower/ }).click();
+    await page.getByRole("button", { name: /^\u22125 bpm slower/ }).click();
     await expect(tempoBox(page)).toHaveValue("75");
     // A hold goes on in single steps and its release adds no step of 5.
-    const up = page.getByRole("button", { name: /^5 bpm faster/ });
+    const up = page.getByRole("button", { name: /^\+5 bpm faster/ });
     const b = await box(up);
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
@@ -225,7 +225,7 @@ test.describe("the transport", () => {
     await tempoBox(page).fill("60");
     await tempoBox(page).press("Escape");
     expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(400);
-    await expect(page.locator('[data-part="status"]')).toHaveText(/Tempo \d+ bpm/);
+    await expect(page.locator('[data-part="status"]')).toHaveText(/Tempo/);
   });
 
   test("Tap sets the tempo from two taps", async ({ page }) => {
@@ -605,19 +605,189 @@ test.describe("opening Practice", () => {
   });
 });
 
+/** Everything the status line says from now on, in order. */
+async function listen(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { said: string[] };
+    w.said = [];
+    const line = document.querySelector('[data-part="status"]');
+    if (line !== null) new MutationObserver(() => w.said.push((line.textContent ?? "").replace(/\u00a0/g, ""))).observe(line, { childList: true, characterData: true, subtree: true });
+  });
+}
+const said = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { said: string[] }).said);
+
 test.describe("what is said while the page is used", () => {
-  test("a tempo set by hand is said while nothing sounds, and never while it runs", async ({ page }) => {
+  test("a tempo is said once, a moment after the last step, whether or not a drill sounds", async ({ page }) => {
     await openPractice(page);
-    const status = page.locator('[data-part="status"]');
-    await page.getByRole("button", { name: /^5 bpm faster/ }).click();
-    await expect(status).toHaveText("Tempo 85 bpm");
+    await listen(page);
+    const faster = page.getByRole("button", { name: /^\+5 bpm faster/ });
+    for (let i = 0; i < 3; i++) await faster.click();
+    await expect.poll(() => said(page)).toEqual(["Tempo 95 bpm"]);
     await start(page).click();
     await expect(page.getByRole("button", { name: /^Stop / })).toBeVisible();
-    await page.getByRole("button", { name: /^5 bpm faster/ }).click();
-    await page.waitForTimeout(300);
-    await expect(status).toHaveText("Tempo 85 bpm");
+    await faster.click();
+    await faster.click();
+    await expect.poll(async () => (await said(page)).at(-1), { timeout: 3000 }).toBe("Tempo 105 bpm");
+    expect((await said(page)).filter((t) => t.startsWith("Tempo"))).toEqual(["Tempo 95 bpm", "Tempo 105 bpm"]);
     await page.getByRole("button", { name: /^Stop / }).click();
-    await expect(tempoBox(page)).toHaveValue("90");
+  });
+
+  test("starting and stopping are each said once", async ({ page }) => {
+    await openPractice(page);
+    await withSession(page, (s) => s.practice.commands.setTempo(90));
+    await page.waitForTimeout(700);
+    await listen(page);
+    await start(page).click();
+    await expect.poll(() => said(page)).toEqual(["Started A minor pentatonic, box 1 at 90 bpm"]);
+    await page.getByRole("button", { name: /^Stop / }).click();
+    await expect.poll(() => said(page)).toEqual(["Started A minor pentatonic, box 1 at 90 bpm", "Stopped"]);
+  });
+
+  test("a typed tempo says what became of it: kept, clamped, or not a number", async ({ page }) => {
+    await openPractice(page);
+    await listen(page);
+    await tempoBox(page).fill("999");
+    await tempoBox(page).press("Enter");
+    await expect.poll(() => said(page)).toEqual(["999 is too fast. Tempo set to 400 bpm."]);
+    await tempoBox(page).fill("5");
+    await tempoBox(page).press("Enter");
+    await expect.poll(async () => (await said(page)).at(-1)).toBe("5 is too slow. Tempo set to 20 bpm.");
+    await tempoBox(page).fill(".");
+    await tempoBox(page).press("Enter");
+    await expect.poll(async () => (await said(page)).at(-1)).toBe("That is not a tempo. Tempo stays 20 bpm.");
+    await expect(tempoBox(page)).toHaveValue("20");
+  });
+
+  test("changing the drill in the picker says what it is now", async ({ page }) => {
+    await openPractice(page);
+    await change(page).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("radio", { name: "Just a click", exact: true }).check({ force: true });
+    await expect(sheet.getByRole("status")).toHaveText("Now practicing Just a click");
+    await sheet.getByRole("button", { name: "Done" }).click();
+  });
+
+  test("picking a drill up again says it too, where the page can be heard", async ({ page }) => {
+    await openPractice(page);
+    await withSession(page, (s) => {
+      s.practice.commands.start("scale");
+    });
+    await page.waitForTimeout(300);
+    await withSession(page, (s) => s.practice.commands.stop());
+    await pick(page, "Just a click");
+    await listen(page);
+    await change(page).click();
+    await page.getByRole("dialog").getByRole("button", { name: /A minor pentatonic, box 1/ }).click();
+    await expect.poll(async () => (await said(page)).at(-1)).toMatch(/^Now practicing A minor pentatonic, box 1/);
+  });
+});
+
+test.describe("the tempo box, for a reader and a keyboard", () => {
+  test("names its range, and the arrow keys move it by 1 and, with Shift, by 5", async ({ page }) => {
+    await openPractice(page);
+    await expect(tempoBox(page)).toHaveAccessibleDescription(/20 to 400/);
+    await tempoBox(page).focus();
+    await page.keyboard.press("ArrowUp");
+    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(81);
+    await page.keyboard.press("Shift+ArrowUp");
+    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(86);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Shift+ArrowDown");
+    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(80);
+    await expect(tempoBox(page)).toHaveValue("80");
+    await expect(tempoBox(page)).toBeFocused();
+  });
+
+  test("the step buttons are named by what they show, and say how to hold them", async ({ page }) => {
+    await openPractice(page);
+    const faster = page.getByRole("button", { name: "+5 bpm faster", exact: true });
+    await expect(faster).toHaveAccessibleDescription(/Hold for steps of 1 bpm/);
+    await expect(page.getByRole("button", { name: "\u22125 bpm slower", exact: true })).toBeVisible();
+  });
+
+  test("a hold that ends outside the button does not swallow the next press", async ({ page }) => {
+    await openPractice(page);
+    const up = page.getByRole("button", { name: /^\+5 bpm faster/ });
+    const b = await box(up);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.move(b.x + b.width / 2, b.y - 120);
+    await page.mouse.up();
+    const after = await withSession(page, (s) => s.practice.getState().tempo);
+    expect(after).toBeGreaterThan(80);
+    await up.click();
+    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(after + 5);
+    for (const name of [/^\+5 bpm faster/, /^\u22125 bpm slower/]) {
+      const style = await page.getByRole("button", { name }).evaluate((el) => ({ touch: getComputedStyle(el).touchAction, callout: getComputedStyle(el).getPropertyValue("-webkit-touch-callout") }));
+      expect(style.touch).toBe("manipulation");
+      expect(["none", ""]).toContain(style.callout);
+    }
+  });
+});
+
+test.describe("the disabled controls give their reasons", () => {
+  test("the click drill: Count-in, Click and Open in Play say so on the page, and are not natively disabled", async ({ page }) => {
+    await openPractice(page);
+    await pick(page, "Just a click");
+    const count = page.getByRole("checkbox", { name: /Count-in/ });
+    await expect(count).toHaveAttribute("aria-disabled", "true");
+    expect(await count.evaluate((el) => (el as HTMLInputElement).disabled)).toBe(false);
+    for (const control of [count, page.getByRole("checkbox", { name: /^Click/ }), page.getByRole("button", { name: "Open in Play" })]) {
+      await expect(control).toHaveAccessibleDescription(/click drill/i);
+    }
+    const why = page.locator("#" + (await count.getAttribute("aria-describedby")));
+    await expect(why).toBeVisible();
+  });
+
+  test("a drill that cannot be made: Start and Open in Play say so", async ({ page }) => {
+    await openApp(page, { hash: "#/explore" });
+    await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "sus2" }));
+    await page.getByRole("button", { name: "Practice this" }).click();
+    await expect(start(page)).toHaveAccessibleDescription(/cannot be made/i);
+    await expect(page.getByRole("button", { name: "Open in Play" })).toHaveAccessibleDescription(/cannot be made/i);
+    await expect(page.locator("#" + (await start(page).getAttribute("aria-describedby")))).toBeVisible();
+  });
+});
+
+test.describe("moving between the drill and History", () => {
+  test("the focus goes to the History heading, and back to the History link", async ({ page }) => {
+    await openPractice(page);
+    await page.getByRole("button", { name: "History" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "History" })).toBeFocused();
+    await page.getByRole("button", { name: "Back to the drill" }).click();
+    await expect(page.getByRole("button", { name: "History" })).toBeFocused();
+  });
+});
+
+test.describe("the pinned transport", () => {
+  test("never covers the control that has the focus", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await openPractice(page);
+    await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
+    const covered: string[] = [];
+    await page.keyboard.press("Tab");
+    for (let i = 0; i < 40; i++) {
+      const hit = await page.evaluate(() => {
+        const el = document.activeElement;
+        const bar = document.querySelector('[data-part="transport"]');
+        if (el === null || bar === null || bar.contains(el)) return null;
+        const a = el.getBoundingClientRect();
+        const t = bar.getBoundingClientRect();
+        return a.bottom > t.top && a.top < t.bottom ? (el.getAttribute("aria-label") ?? el.textContent ?? "").slice(0, 30) : null;
+      });
+      if (hit !== null) covered.push(hit);
+      await page.keyboard.press("Tab");
+    }
+    expect(covered).toEqual([]);
+  });
+
+  test("at 200% text it is let go, so that it is not most of the window", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPractice(page);
+    await expect(transport(page)).toHaveCSS("position", "sticky");
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await expect(transport(page)).toHaveCSS("position", "static");
   });
 });
 
