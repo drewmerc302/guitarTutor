@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { FretEvent, NoteName } from "@gt/contracts";
-import { noteMap, positions } from "@gt/fretboard";
+import { TUNINGS, noteMap, positions } from "@gt/fretboard";
 import { frameAt } from "@gt/lens";
 import { pc } from "@gt/theory";
 import { NEXT_KEY_BEATS, drillKeys, drillMade, drillPiece, withNextKey, type Drilled } from "../../src/session/drill";
 import type { PreparedPiece } from "../../src/session/host/protocol";
+import { createMemoryStorage } from "../../src/session/storage/memory";
+import { must, sessionRig } from "./rig";
 import { instrumentOf } from "../../src/session/core";
 import type { DrillThing } from "../../src/session/types";
 import type { DrillRecipe } from "../../src/session/storage/types";
 import { storedItemOf } from "../../src/session/storage/validate";
 
-const STANDARD = [40, 45, 50, 55, 59, 64];
+const STANDARD = [...TUNINGS.standard.tuning];
 const note = (letter: NoteName["letter"], accidental: NoteName["accidental"] = 0): NoteName => ({ letter, accidental });
 const G = note("G");
 const A = note("A");
@@ -127,7 +129,7 @@ describe("drill: a kind of chord", () => {
   });
 
   it("refuses a chord this tuning cannot play, and says what to choose instead", () => {
-    const r = drillMade(recipeOf({ kind: "chord", quality: "13" }, { tuning: [40, 45, 50, 55] }));
+    const r = drillMade(recipeOf({ kind: "chord", quality: "13" }, { tuning: [55, 50, 45, 40] }));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.message).toMatch(/Choose another/);
   });
@@ -163,7 +165,7 @@ describe("drill: a position of a scale", () => {
     const d = made(recipeOf({ kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-1" }, { order: "half-steps", bars: 2, start: A, mode: "aeolian" }));
     expect(d.keys).toEqual(["A", "Bb", "B", "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab"]);
     expect(d.upAndBack).toBe(true);
-    expect(d.rhythm).toBe("sixteenths");
+    expect(d.rhythm).toBe("triplets");
     expect(d.title).toBe("Minor pentatonic, box 1, in half steps from A");
     d.piece.track.forEach((segment, i) => {
       const key = drillKeys("half-steps", A)[i] as NoteName;
@@ -252,6 +254,17 @@ describe("drill: kept in the library", () => {
       expect(storedItemOf({ kind: "exercise", id: "d1", title: "x", addedOn: "2026-12-21", recipe: bad })).toBeUndefined();
     }
     expect(storedItemOf({ kind: "progression", id: "d1", title: "x", addedOn: "2026-12-21", recipe })).toBeUndefined();
+  });
+
+  it("opens again from the library in the player, with its twelve keys, and is listed with the exercises", async () => {
+    const storage = createMemoryStorage();
+    const recipe = recipeOf({ kind: "note" }, { bars: 2, bpm: 90 });
+    await storage.putItem({ kind: "exercise", id: "drill-1", title: "Every note", addedOn: "2026-12-21", recipe });
+    const r = await sessionRig({ storage });
+    expect(r.session.library.getState().rows[0]).toMatchObject({ id: "drill-1", kind: "exercise", title: "Every note" });
+    must(await r.session.library.commands.openItem("drill-1"));
+    expect(r.session.play.getState()).toMatchObject({ status: "ready", kind: "exercise", itemId: "drill-1" });
+    expect(r.session.play.getState().transport?.tempo).toBe(90);
   });
 
   it("makes something of every kind of drill in every order and every bar count, or says why not", () => {
