@@ -68,6 +68,8 @@ export interface Core {
   /** Shows a message; with `undo`, it is the small note that offers to undo what it says (UX-12b). */
   showToast(text: string, undo?: () => Promise<Outcome>): void;
   dismissToast(): void;
+  /** Stops the message's timer while it is hovered or has focus, and starts it again, in full, when it is let go. */
+  holdToast(on: boolean): void;
   /** Runs the note's undo and takes the note away. */
   undoToast(): Promise<Outcome>;
   notice(): string | null;
@@ -190,6 +192,11 @@ export function createCore(deps: SessionDeps): Core {
       toastUndo = undo ?? null;
       toastTimer = deps.setTimeout(core.dismissToast, undo === undefined ? toastMs(text) : noteMs(text));
       changed.emit();
+    },
+    holdToast(on) {
+      deps.clearTimeout(toastTimer);
+      if (toast === null || on) return;
+      toastTimer = deps.setTimeout(core.dismissToast, toast.undo === true ? noteMs(toast.text) : toastMs(toast.text));
     },
     dismissToast() {
       deps.clearTimeout(toastTimer);

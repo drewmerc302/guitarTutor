@@ -329,12 +329,13 @@ body:has(.shell) {
   /* 56 px whatever the text size: the word grows inside it. */
   min-height: min(3.5rem, 56px);
   border-bottom: 0;
+  border-top: calc(2 * var(--op-space)) solid transparent;
   font-size: var(--op-type-18);
 }
 
 /* The current place has a heavy bar along its top, at the edge it shares with the screen: never a fill, which means chosen. */
 .shell .shell-bottom a[aria-current="page"] {
-  box-shadow: inset 0 calc(2 * var(--op-space)) 0 var(--op-ink);
+  border-top: calc(2 * var(--op-space)) solid var(--op-ink);
   font-weight: 900;
 }
 
