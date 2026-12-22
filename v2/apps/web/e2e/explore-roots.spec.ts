@@ -127,9 +127,9 @@ test("the rail's focus rings are whole inside its own scroll: 6 px of room on ev
 test("on a phone a focused control is scrolled clear of the bottom bar", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  const margin = await page.getByRole("group", { name: "Root" }).locator("button").first().evaluate((b) => parseFloat(getComputedStyle(b).scrollMarginBottom));
+  const margin = await page.getByRole("group", { name: "Key" }).locator("button").first().evaluate((b) => parseFloat(getComputedStyle(b).scrollMarginBottom));
   expect(margin).toBeGreaterThanOrEqual(80);
-  await page.getByRole("button", { name: "None", exact: true }).focus();
+  await page.getByRole("button", { name: "Copy link" }).focus();
   const clear = await page.evaluate(() => {
     const bar = document.querySelector("nav[aria-label=Main]")?.getBoundingClientRect();
     const at = document.activeElement?.getBoundingClientRect();

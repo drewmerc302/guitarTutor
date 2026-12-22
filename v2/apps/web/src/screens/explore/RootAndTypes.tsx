@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Button, ChoiceButton, Disclosure } from "../../design";
 import type { ExploreCommands, ExploreState, TypeList } from "../../session";
 
@@ -10,14 +10,48 @@ export function RootRow({ state, commands, legend }: { state: ExploreState; comm
   return (
     <fieldset className="explore-roots" data-roots="">
       <legend>{legend}</legend>
-      <div className="explore-pick-grid" data-twelve="">
+      <Roving className="explore-pick-grid" data-twelve="">
         {state.rootRow.map((r) => (
           <ChoiceButton key={r.label} pressed={r.on} onClick={() => commands.setRoot(r.note)}>
             {r.label}
           </ChoiceButton>
         ))}
-      </div>
+      </Roving>
     </fieldset>
+  );
+}
+
+/**
+ * A group of choices is one tab stop: the one chosen (or else the one last on), with the arrow keys, Home and End
+ * moving the focus along the group. A choice is made with Enter or Space, as ever.
+ */
+function Roving({ children, ...rest }: { children: ReactNode; className: string; "data-twelve"?: string }): ReactNode {
+  const box = useRef<HTMLDivElement>(null);
+  const place = (on: HTMLElement | null): void => {
+    const all = [...(box.current?.querySelectorAll("button") ?? [])];
+    const stop = on !== null && all.includes(on as HTMLButtonElement) ? on : (all.find((b) => b.getAttribute("aria-pressed") === "true") ?? all[0]);
+    for (const b of all) b.tabIndex = b === stop ? 0 : -1;
+  };
+  useLayoutEffect(() => {
+    place(box.current?.contains(document.activeElement) === true ? (document.activeElement as HTMLElement) : null);
+  });
+  const key = (e: KeyboardEvent<HTMLDivElement>): void => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const all = [...e.currentTarget.querySelectorAll("button")];
+    const at = all.findIndex((b) => b === document.activeElement);
+    if (at < 0) return;
+    const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? Math.min(at + 1, all.length - 1) : e.key === "ArrowLeft" || e.key === "ArrowUp" ? Math.max(at - 1, 0) : e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    place(all[to] ?? null);
+    all[to]?.focus();
+  };
+  return (
+    // The keys come up from the buttons inside; the box itself takes none.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div ref={box} onKeyDown={key} {...rest}>
+      {children}
+    </div>
   );
 }
 
@@ -41,13 +75,13 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
     <>
       <fieldset className="explore-types" data-types="">
         <legend>{legend}</legend>
-        <div className="explore-pick-grid">
+        <Roving className="explore-pick-grid">
           {everyday.map((o) => (
             <ChoiceButton key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
               <Words text={o.label} />
             </ChoiceButton>
           ))}
-        </div>
+        </Roving>
       </fieldset>
       {types.rest === "chart" ? (
         <Button data-all-types="" onClick={() => commands.setChordView(charted ? "neck" : "chart")}>
@@ -58,13 +92,13 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
           {types.groups.map((g) => (
             <fieldset key={g.heading} className="explore-types">
               <legend>{g.heading}</legend>
-              <div className="explore-pick-grid">
+              <Roving className="explore-pick-grid">
                 {g.options.map((o) => (
                   <ChoiceButton key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
                     <Words text={o.label} />
                   </ChoiceButton>
                 ))}
-              </div>
+              </Roving>
             </fieldset>
           ))}
         </Disclosure>

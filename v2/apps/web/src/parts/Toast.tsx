@@ -89,6 +89,28 @@ export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
     wasNote.current = isNote;
   }, [isNote]);
   useEffect(() => {
+    if (!isNote || id === null) return undefined;
+    // Escape puts the note away when the focus is in it, or when nothing else has claimed the key (an open sheet closes first).
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (sheet === null || box.current?.contains(document.activeElement) === true) setOver(id);
+    };
+    // The note never lies over the control that has the focus: when the focus goes to one under it, the note goes (WCAG 2.4.11).
+    const cover = (event: FocusEvent): void => {
+      const target = event.target;
+      const note = box.current?.querySelector(".op-note")?.getBoundingClientRect();
+      if (!(target instanceof Element) || note === undefined || box.current?.contains(target) === true) return;
+      const r = target.getBoundingClientRect();
+      if (r.width > 0 && r.right > note.left && r.left < note.right && r.bottom > note.top && r.top < note.bottom) setOver(id);
+    };
+    document.addEventListener("keydown", escape);
+    document.addEventListener("focusin", cover);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("focusin", cover);
+    };
+  }, [isNote, id, sheet]);
+  useEffect(() => {
     if (!isNote) return undefined;
     // A press somewhere else is a choice of where the focus is.
     const away = (event: PointerEvent): void => {
