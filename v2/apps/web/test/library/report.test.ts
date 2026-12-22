@@ -1,6 +1,8 @@
 import type { ImportFailure, ImportIssue, ImportReport, ImportTrackSummary, ImportVM, ScoreFormat } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
+import { PDF_NOTE_PREFIX } from "../../src/import/pdf";
 import {
+  PDF_NOTE,
   barsWords,
   cancelledWords,
   countsWords,
@@ -116,6 +118,37 @@ describe("issueGroups", () => {
     const [g] = issueGroups([issue("invented-code" as ImportIssue["code"], 1, { message: `bad\u202E${"z".repeat(1000)}` })], null);
     expect(g?.detail).not.toContain("\u202E");
     expect([...(g?.detail ?? "")].length).toBeLessThanOrEqual(160);
+  });
+});
+
+describe("issueGroups: what the PDF reader says", () => {
+  const pdfIssue = (text: string, bar?: number, severity: ImportIssue["severity"] = "warn"): ImportIssue => ({
+    severity,
+    code: "bar-underfilled",
+    ...(bar === undefined ? {} : { where: { bar } }),
+    message: `${PDF_NOTE_PREFIX}${text}`,
+  });
+
+  it("agrees with the importer side about what starts a note from the reader", () => {
+    expect(PDF_NOTE).toBe(PDF_NOTE_PREFIX);
+  });
+
+  it("shows the reader's sentence, minus its prefix, as the title; the same sentence in many bars is one group", () => {
+    const groups = issueGroups([pdfIssue("The rhythm of this bar did not add up.", 2), pdfIssue("The rhythm of this bar did not add up.", 8), pdfIssue("Only the first 60 of 90 pages were read.")], null);
+    expect(groups.map((g) => g.title)).toEqual(["The rhythm of this bar did not add up.", "Only the first 60 of 90 pages were read."]);
+    expect(groups[0]).toMatchObject({ count: 2, bars: [3, 9], detail: null });
+  });
+
+  it("does not fold a reader's note into the importer's own issue of the same code", () => {
+    const groups = issueGroups([pdfIssue("A PDF note.", 1), issue("bar-underfilled", 1)], null);
+    expect(groups).toHaveLength(2);
+    expect(groups.map((g) => g.title)).toContain("A bar has fewer beats than its time signature says");
+  });
+
+  it("makes the sentence safe to show", () => {
+    const [g] = issueGroups([pdfIssue(`bad\u202E${"z".repeat(1000)}`)], null);
+    expect(g?.title).not.toContain("\u202E");
+    expect([...(g?.title ?? "")].length).toBeLessThanOrEqual(160);
   });
 });
 
