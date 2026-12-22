@@ -5,7 +5,7 @@ import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../referen
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, badgeOffset, durationRadius, labelLeast, labelPx, markerLimit, markerRadii, SPACING_USUAL, neckBox, numberAt, nutLast, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
+import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, SPACING_USUAL, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
 import type { NeckGridOptions } from "./grid";
 import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
@@ -384,16 +384,15 @@ function Nut({ kind, at, horizontal }: { kind: "nut" | "capo"; at: { x1: number;
   );
 }
 
-/** Fret numbers; the frets with an inlay are set heavier, as the dots are what a player counts by. */
+/** Fret numbers; the frets with an inlay are set heavier, as the dots are what a player counts by. Where the frets are too narrow for every number, only the inlay frets are numbered (DX-07). */
 const FretNumbers = memo(function FretNumbers({ neck, box, place = (p) => toPx(p, box) }: Omit<BoardProps, "size">) {
-  const marked = new Set(neck.inlays.map((i) => i.fret));
+  const marked = new Set<number>(neck.inlays.map((i) => i.fret));
   return (
     <>
-      {neck.fretNumbers.map((n) => {
+      {shownFretNumbers(neck, box, place).map((n) => {
         const heavy = marked.has(n.fret);
-        const at = numberAt(neck, place(n.at));
         return (
-          <WoodType key={n.fret} part="fret-number" spoken={null} px={24} fill={heavy ? color.ink : color.faded} weight={heavy ? 900 : 700} {...at}>
+          <WoodType key={n.fret} part="fret-number" spoken={null} px={FRET_NUMBER_PX} fill={heavy ? color.ink : color.faded} weight={heavy ? 900 : 700} {...n.at}>
             {n.label}
           </WoodType>
         );

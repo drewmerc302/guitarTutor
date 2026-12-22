@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * The UI scale S (04 section 3.1, CX-09): one factor for everything that has a size, so that the app is never
- * smaller than it is on an iPad and never balloons on a large window. It is the smaller of width / 1200 and
+ * The UI scale S (04 section 3.1, CX-09): the factor the music grows by with the window, so that the neck, the tab
+ * and the chord charts are never smaller than on an iPad and never balloon. Only the music follows it (section 3.2,
+ * DX-01): the chrome has one size on every window, by its density (density.ts). It is the smaller of width / 1200 and
  * height / 830, kept between 1 and 1.8 and rounded down to 0.01; 1 at 1470 x 830 and below.
  */
 export const SCALE_MIN = 1;
@@ -24,9 +25,8 @@ const listeners = new Set<() => void>();
 export const currentScale = (): number => current;
 
 /**
- * Puts S on the page as `--op-s`. scale.css turns it into the root font size (a share of the reader's own, so their
- * text size still counts), which the rem-sized type and targets follow; what is sized in pixels reads `--op-s`
- * itself. Neither uses CSS `zoom`, which the browsers do not treat alike.
+ * Puts S on the page as `--op-s`, for the music's stylesheets and drawings to read. The root's font size does not
+ * follow it (DX-01): the rem-sized chrome stays one size. No CSS `zoom`, which the browsers do not treat alike.
  */
 export function applyScale(scale: number, root: HTMLElement = document.documentElement): void {
   root.style.setProperty("--op-s", String(scale));
@@ -48,7 +48,7 @@ const subscribe = (listener: () => void): (() => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** S, for the code that lays out in pixels (a neck's height, a width in the window); it draws again when S changes. */
+/** S, for the code that lays out the music in pixels (a neck's height, a tab's size); it draws again when S changes. Not for the chrome (DX-01). */
 export function useScale(): number {
   return useSyncExternalStore(subscribe, currentScale, () => 1);
 }

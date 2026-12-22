@@ -1,9 +1,65 @@
 /*
- * The UI scale S (04 section 3.1, CX-09): `--op-s` is set on the root by scale.ts. Everything the shared layer sizes
- * in rem (type, targets) follows the root's font size, which is the reader's own times S, so their text size still
- * counts. Without `--op-s` (the harness, the reference gallery) nothing changes. No CSS `zoom`: the browsers do not
- * treat it alike.
+ * Sizes on the root. The UI scale S (04 section 3.1, CX-09) is `--op-s`, set by
+ * scale.ts: only the music reads it (the neck, the tab, the chord charts; DX-01).
+ * The root's font size stays the reader's own, so the chrome has one size on
+ * every window and the reader's text size still counts.
+ *
+ * The chrome's density follows the pointer (04 section 3.2, DX-02): one set of
+ * sizes for a mouse or a trackpad, one for touch. `data-density="mouse"` or
+ * `"touch"` on the root wins over the pointer (density.ts holds the same values
+ * for code). In rem, so that enlarged text enlarges the chrome with it. No CSS
+ * `zoom`: the browsers do not treat it alike.
  */
-html {
-  font-size: calc(100% * var(--op-s, 1));
+:root {
+  --op-control-h: 2rem;
+  --op-row-h: 1.75rem;
+  --op-text: 0.875rem;
+  --op-command-text: 1rem;
+  --op-pad: 0.5625rem;
+  --op-gap: 0.375rem;
+  --op-top-h: 2.75rem;
+  --op-rail-w: 14.75rem;
+  --op-chip: 1.875rem;
+  --op-large-h: 2rem;
+}
+
+@media (pointer: coarse) {
+  :root:not([data-density="mouse"]) {
+    --op-control-h: 2.75rem;
+    --op-row-h: 2.75rem;
+    --op-text: 1rem;
+    --op-command-text: 1.125rem;
+    --op-pad: 0.75rem;
+    --op-gap: 0.5rem;
+    --op-top-h: 3.25rem;
+    --op-rail-w: 17rem;
+    --op-chip: 2.75rem;
+    --op-large-h: 3.5rem;
+  }
+}
+
+:root[data-density="touch"] {
+  --op-control-h: 2.75rem;
+  --op-row-h: 2.75rem;
+  --op-text: 1rem;
+  --op-command-text: 1.125rem;
+  --op-pad: 0.75rem;
+  --op-gap: 0.5rem;
+  --op-top-h: 3.25rem;
+  --op-rail-w: 17rem;
+  --op-chip: 2.75rem;
+  --op-large-h: 3.5rem;
+}
+
+:root[data-density="mouse"] {
+  --op-control-h: 2rem;
+  --op-row-h: 1.75rem;
+  --op-text: 0.875rem;
+  --op-command-text: 1rem;
+  --op-pad: 0.5625rem;
+  --op-gap: 0.375rem;
+  --op-top-h: 2.75rem;
+  --op-rail-w: 14.75rem;
+  --op-chip: 1.875rem;
+  --op-large-h: 2rem;
 }

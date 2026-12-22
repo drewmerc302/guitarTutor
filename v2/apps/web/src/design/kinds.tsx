@@ -16,7 +16,7 @@ export interface GoProps extends ButtonProps {
   glyph?: "play" | "pause" | "stop";
 }
 
-/** The one command of a screen that starts sound: yellow, with a play glyph, ink border and ink lettering. */
+/** The one command of a screen that starts sound: the palette's red with white lettering and a play glyph, never yellow (DX-04). */
 export function Go({ glyph = "play", large = false, type = "button", children, ...rest }: GoProps): ReactNode {
   return (
     <button type={type} className={large ? "op-button op-go op-button-large" : "op-button op-go"} data-control="go" {...rest}>
@@ -27,17 +27,69 @@ export function Go({ glyph = "play", large = false, type = "button", children, .
 }
 
 export interface ChoiceButtonProps extends Omit<ButtonProps, "large"> {
-  /** Chosen: ink, paper lettering and a check. */
+  /** Chosen: ink, cream lettering and a check. */
   pressed: boolean;
+  /** A key chip: compact and square, for a grid of short names such as the twelve keys (DX-02, DX-05). */
+  chip?: boolean | undefined;
 }
 
-/** One of a set that can be chosen more than one at a time (the degrees of a formula): flat, slab text, a check when chosen. */
-export function ChoiceButton({ pressed, type = "button", children, ...rest }: ChoiceButtonProps): ReactNode {
+/** One of a set that can be chosen more than one at a time (the degrees of a formula), or a chip of a grid: flat, slab text, a check when chosen. */
+export function ChoiceButton({ pressed, chip = false, type = "button", children, ...rest }: ChoiceButtonProps): ReactNode {
   return (
-    <button type={type} className="op-pick" data-control="choice" aria-pressed={pressed} {...rest}>
+    <button type={type} className={chip ? "op-pick op-chip" : "op-pick"} data-control="choice" aria-pressed={pressed} {...rest}>
       <Tick />
       {children}
     </button>
+  );
+}
+
+export interface ListRowProps extends Omit<ButtonProps, "large"> {
+  /** Chosen: ink, cream lettering and a check at the end. */
+  pressed: boolean;
+}
+
+/** One name in a list (a scale, a chord type): a choice as wide as its list, 28 px with a mouse and 44 on touch (DX-02, DX-05). */
+export function ListRow({ pressed, type = "button", children, ...rest }: ListRowProps): ReactNode {
+  return (
+    <button type={type} className="op-row" data-control="choice" data-row="" aria-pressed={pressed} {...rest}>
+      <span>{children}</span>
+      <Tick />
+    </button>
+  );
+}
+
+export interface ListRowsProps {
+  /** The accessible name of the list. */
+  label: string;
+  children?: ReactNode;
+}
+
+/** The box a list of rows sits in: an ink edge on paper, a hair rule between rows. */
+export function ListRows({ label, children }: ListRowsProps): ReactNode {
+  return (
+    <div className="op-list" role="group" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+export interface RailProps {
+  /** The accessible name of the rail, a landmark of its own. */
+  label: string;
+  children?: ReactNode;
+  /** A class of the screen's own, to place it. */
+  className?: string | undefined;
+}
+
+/**
+ * The dark column of pickers beside the music (DX-03, DX-05): the rail's surface, cream text, tan headers and rules,
+ * and chosen choices with a tan edge. The class `op-rail` does the same on an element of a screen's own.
+ */
+export function Rail({ label, children, className }: RailProps): ReactNode {
+  return (
+    <aside className={className === undefined ? "op-rail" : `op-rail ${className}`} aria-label={label}>
+      {children}
+    </aside>
   );
 }
 

@@ -86,6 +86,42 @@ export function numberAt(neck: NeckVM, edge: Point): Point {
   return neck.orientation === "horizontal" ? { x: edge.x, y: fmt(edge.y + 26) } : { x: fmt(edge.x + (numbersLeft(neck) ? -24 : 24)), y: edge.y };
 }
 
+/** Size of a fret number in pixels of the drawing (the drawing is scaled by S as a whole, DX-01). */
+export const FRET_NUMBER_PX = 24;
+/** Width of one digit of the display face at its heaviest, in em (measured: 0.49 to 0.5). */
+const DIGIT_WIDTH = 0.5;
+/** Paper kept between two fret numbers. */
+const NUMBER_GAP = 6;
+/** The frets with an inlay: the ones that keep their numbers where the frets are too narrow for all of them (DX-07). */
+export const INLAY_FRETS: readonly number[] = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
+/** Which inlay frets give way first where even they are too close: the octave and the ends of the board last. */
+const KEEP_FIRST = [12, 24, 5, 7, 9, 3, 15, 17, 19, 21];
+
+/** Width of a fret number as drawn, in pixels of the drawing. */
+export const fretNumberWidth = (label: string, px: number = FRET_NUMBER_PX): number => [...label].length * DIGIT_WIDTH * px;
+
+/**
+ * The fret numbers to draw, each where it is centered in the drawing (DX-07). Every fret is numbered where every number
+ * fits its place with some paper to the next; where the frets are too narrow for that, only the inlay frets are, and of
+ * those none that would touch another (the octave kept first). Along an upright neck a number takes its height, not its width.
+ */
+export function shownFretNumbers(neck: NeckVM, box: Box, place: (p: Point) => Point = (p) => toPx(p, box)): { fret: number; label: string; at: Point }[] {
+  const horizontal = neck.orientation === "horizontal";
+  const all = neck.fretNumbers.map((n) => ({ fret: n.fret as number, label: n.label, at: numberAt(neck, place(n.at)) }));
+  const along = (n: { at: Point }): number => (horizontal ? n.at.x : n.at.y);
+  const size = (label: string): number => (horizontal ? fretNumberWidth(label) : CAP_HEIGHT * FRET_NUMBER_PX);
+  const clear = (a: { label: string; at: Point }, b: { label: string; at: Point }): boolean => Math.abs(along(a) - along(b)) >= (size(a.label) + size(b.label)) / 2 + NUMBER_GAP;
+  const sorted = [...all].sort((a, b) => along(a) - along(b));
+  if (sorted.every((n, i) => i === 0 || clear(sorted[i - 1] as (typeof sorted)[number], n))) return all;
+  const kept: typeof all = [];
+  const rank = (fret: number): number => {
+    const at = KEEP_FIRST.indexOf(fret);
+    return at < 0 ? KEEP_FIRST.length : at;
+  };
+  for (const n of [...all].filter((m) => INLAY_FRETS.includes(m.fret)).sort((a, b) => rank(a.fret) - rank(b.fret))) if (kept.every((k) => clear(k, n))) kept.push(n);
+  return all.filter((n) => kept.includes(n));
+}
+
 /** The narrowest fret space as a fraction of the board's length. */
 function narrowestFret(neck: NeckVM): number {
   const at = neck.fretWires.map((w) => (neck.orientation === "horizontal" ? w.line.from.x : w.line.from.y)).sort((a, b) => a - b);
