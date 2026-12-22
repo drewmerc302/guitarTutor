@@ -3,15 +3,14 @@ import { neckBox, neckSize } from "./layout";
 
 /**
  * How many times longer than the strings are apart a fret drawn is on average,
- * at the least (04 section 3, "Shape"). Measured per fret, it holds for a short
- * stretch and for the whole neck alike.
+ * at the least, in Stage only (04 section 3, "Shape"). The normal view has no
+ * rule per fret since J82: it made a whole neck about 9 to 1 and too thin.
  */
-export const FRET_SHAPE = { screen: 2, stage: 1.5 } as const;
+export const FRET_SHAPE = { stage: 1.5 } as const;
 
 /**
- * How many times longer than high the board is at the least: what the rule per
- * fret gives for the 10 frets of Play, kept as a floor so that a short stretch
- * of neck (6 frets in Explore) is no higher than it was.
+ * How many times longer than high the board is at the least, for any number of
+ * frets (J82): a short stretch, the 10 frets of Play and a whole neck alike.
  */
 export const NECK_SHAPE = { screen: 4, stage: 3 } as const;
 
@@ -26,9 +25,9 @@ export function fretsDrawn(neck: NeckVM): number {
 /**
  * The largest size of a drawing across the neck (its height when it lies down,
  * its width when it is upright) for a drawing `length` pixels along the neck,
- * that keeps both rules of the shape: each fret drawn on average `FRET_SHAPE`
- * times as long as the strings are apart, and the board no less than
- * `NECK_SHAPE` times as long as high. Along, the board is the whole length of
+ * that keeps the board no less than `NECK_SHAPE` times as long as high, and in
+ * Stage also each fret drawn on average `FRET_SHAPE` times as long as the
+ * strings are apart. Along, the board is the whole length of
  * the drawing, open strings and nut included, so that the answer is the same
  * with the nut in view or not; across, it is the outer edges of the strings'
  * lanes. The fret numbers and the padding over the strings are added to what it
@@ -42,7 +41,8 @@ export function largestAcross(neck: NeckVM, length: number, kind: keyof typeof N
   const horizontal = neck.orientation === "horizontal";
   const along = grow ? (horizontal ? size.width : size.height) : length;
   const padding = horizontal ? size.height - box.h : size.width - box.w;
-  const perFret = Math.floor((along * neck.strings) / ((fretsDrawn(neck) + ENDS_AS_FRETS) * FRET_SHAPE[kind]));
   const whole = Math.floor(along / NECK_SHAPE[kind]);
+  if (kind === "screen") return whole + padding;
+  const perFret = Math.floor((along * neck.strings) / ((fretsDrawn(neck) + ENDS_AS_FRETS) * FRET_SHAPE.stage));
   return Math.min(perFret, whole) + padding;
 }
