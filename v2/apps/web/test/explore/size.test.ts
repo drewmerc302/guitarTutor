@@ -12,14 +12,15 @@ describe("the size of the neck in Explore", () => {
         for (const width of [880, 1136, 1585, 2256]) {
           const neck = bareNeck(strings, 3, 9);
           const size = drawingSize(neck, width, height);
-          const least = 46 * strings + 64;
+          const least = 26 * strings + 64;
+          const most = 46 * strings + 64;
           const shape = largestAcross(neck, width, "screen");
           const label = `${width} by ${height}, ${strings} strings`;
           expect(size.height, label).toBeGreaterThanOrEqual(least);
-          expect(size.height, label).toBeLessThanOrEqual(Math.max(least, shape));
+          expect(size.height, label).toBeLessThanOrEqual(Math.max(least, Math.min(most, shape)));
           expect(size.height, label).toBeLessThanOrEqual(Math.max(least, Math.ceil(0.55 * height)));
           // Where nothing stands in its way it takes its share.
-          if (Math.min(shape, Math.ceil(0.55 * height)) >= least) expect(size.height, label).toBe(Math.min(shape, Math.ceil(0.55 * height)));
+          if (Math.min(shape, Math.ceil(0.55 * height), most) >= least) expect(size.height, label).toBe(Math.min(shape, Math.ceil(0.55 * height), most));
         }
       }
     }
@@ -39,8 +40,9 @@ describe("the size of the neck in Explore", () => {
         const size = drawingSize(neck, width, 1449);
         const spacing = neckBox(neck, size).h / 6;
         const label = `frets ${lo} to ${hi}, ${width} wide: ${spacing} apart`;
-        if (spacing > 46.5) expect(size.width / (fretsDrawn(neck) + 2) / spacing, label).toBeGreaterThanOrEqual(2);
-        expect(spacing, label).toBeGreaterThanOrEqual(46);
+        if (spacing > 26.5) expect(size.width / (fretsDrawn(neck) + 2) / spacing, label).toBeGreaterThanOrEqual(2);
+        expect(spacing, label).toBeGreaterThanOrEqual(26);
+        expect(spacing, label).toBeLessThanOrEqual(46);
       }
     }
   });
@@ -50,7 +52,7 @@ describe("the size of the neck in Explore", () => {
     for (const width of [1136, 1408, 1585, 1857, 2256]) {
       const fitted = drawingSize(whole, width, 900, true);
       expect(fitted.width, String(width)).toBe(width);
-      expect(neckBox(whole, fitted).h / 6, String(width)).toBeGreaterThanOrEqual(46);
+      expect(neckBox(whole, fitted).h / 6, String(width)).toBeGreaterThanOrEqual(26);
     }
     expect(drawingSize(whole, 1136, 900).width).toBeGreaterThan(1136);
     // A short stretch is drawn as it was: fitting changes nothing where the frets are wide enough.
@@ -64,11 +66,12 @@ describe("the size of the neck in Explore", () => {
     expect(fretRoom(100)).toBe(0);
   });
 
-  it("never lets the strings come closer than a 28 pixel marker needs", () => {
+  it("never lets the strings come closer than 26 px (CX-03), nor wider than 46", () => {
     for (const height of [300, 390, 600, 820]) {
       const neck = bareNeck(6, 3, 9);
       const size = drawingSize(neck, 880, height);
-      expect((size.height - 64) / 6, `${height} high`).toBeGreaterThanOrEqual(46);
+      expect((size.height - 64) / 6, `${height} high`).toBeGreaterThanOrEqual(26);
+      expect((size.height - 64) / 6, `${height} high`).toBeLessThanOrEqual(46);
     }
   });
 

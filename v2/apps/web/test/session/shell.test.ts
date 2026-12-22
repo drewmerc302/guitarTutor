@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KeyPress, LayoutClass } from "../../src/session/types";
-import { BLUES, importFixture, must, sessionRig, textFile, type SessionRig } from "./rig";
+import { BLUES, importFixture, must, pendingRig, sessionRig, textFile, type SessionRig } from "./rig";
 
 const press = (key: string, more: Partial<KeyPress> = {}): KeyPress => ({ key, repeat: false, modified: false, focus: "none", ...more });
 
@@ -190,7 +190,9 @@ describe("shell: layout", () => {
     const cases: [number, number, LayoutClass][] = [
       [1180, 820, "stand"],
       [900, 600, "stand"],
-      [390, 844, "hand"],
+      [390, 844, "narrow"],
+      [599, 900, "narrow"],
+      [600, 900, "stand"],
       [844, 390, "hand-landscape"],
       [1280, 800, "desk"],
       [1920, 1080, "desk"],
@@ -201,8 +203,34 @@ describe("shell: layout", () => {
       session.setWindowSize(w, h);
       expect([w, h, session.shell.getState().layout]).toEqual([w, h, layout]);
     }
+    // Narrow is no reason for an upright neck any more (CX-07): the screen asks to be turned or widened instead.
     session.setWindowSize(390, 844);
-    expect(session.explore.getState().neck.orientation).toBe("vertical");
+    expect(session.explore.getState().neck.orientation).toBe("horizontal");
+  });
+
+  it("shows a short window's notice once per device (CX-08): under 450 px tall, not narrow, until it is dismissed", async () => {
+    const first = await sessionRig();
+    first.session.setWindowSize(844, 340);
+    expect(first.session.shell.getState().shortNotice).toBe(true);
+    first.session.setWindowSize(1000, 449);
+    expect(first.session.shell.getState().shortNotice).toBe(true);
+    first.session.setWindowSize(1000, 450);
+    expect(first.session.shell.getState().shortNotice).toBe(false);
+    first.session.setWindowSize(390, 340);
+    expect(first.session.shell.getState().layout).toBe("narrow");
+    expect(first.session.shell.getState().shortNotice).toBe(false);
+    first.session.setWindowSize(844, 340);
+    first.session.shell.commands.dismissShortNotice();
+    expect(first.session.shell.getState().shortNotice).toBe(false);
+    // The next visit on this device: the device keeps it.
+    const next = pendingRig({ subjects: first.subjects });
+    await next.session.ready;
+    next.session.setWindowSize(844, 340);
+    expect(next.session.shell.getState().shortNotice).toBe(false);
+    // Another device has not seen it.
+    const other = await sessionRig();
+    other.session.setWindowSize(844, 340);
+    expect(other.session.shell.getState().shortNotice).toBe(true);
   });
 
   it("has the window's size, for the screens: none of them measures the window itself", async () => {
@@ -214,11 +242,11 @@ describe("shell: layout", () => {
   it("takes a narrower class where the text is enlarged, by the width the text has; the neck, drawn in pixels, is upright only on a narrow window", async () => {
     const { session } = await sessionRig();
     const cases: [number, number, number, LayoutClass][] = [
-      [1180, 820, 2, "hand"],
+      [1180, 820, 2, "stand"],
       [1440, 900, 2, "stand"],
       [2560, 1440, 2, "desk"],
       [1889, 1449, 1.5, "stand"],
-      [390, 844, 2, "hand"],
+      [390, 844, 2, "narrow"],
       [844, 390, 2, "hand-landscape"],
       [1180, 820, 1, "stand"],
     ];
@@ -229,6 +257,6 @@ describe("shell: layout", () => {
     session.setWindowSize(1180, 820, 2);
     expect(session.explore.getState().neck.orientation).toBe("horizontal");
     session.setWindowSize(390, 844, 2);
-    expect(session.explore.getState().neck.orientation).toBe("vertical");
+    expect(session.explore.getState().neck.orientation).toBe("horizontal");
   });
 });
