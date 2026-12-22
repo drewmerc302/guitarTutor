@@ -15,6 +15,6 @@ export type { SheetProps } from "./Sheet";
 export { StrumGrid } from "./StrumGrid";
 export type { StrumGridProps } from "./StrumGrid";
 export { TabRibbon } from "./TabRibbon";
-export type { LoopTicks, TabRibbonProps } from "./TabRibbon";
+export type { LoopBars, TabRibbonProps } from "./TabRibbon";
 export { Toast } from "./Toast";
 export type { ToastMessage, ToastProps } from "./Toast";
