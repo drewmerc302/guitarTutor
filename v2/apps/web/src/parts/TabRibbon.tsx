@@ -30,6 +30,8 @@ export interface TabRibbonProps {
   ticksInView?: number;
   /** The share of the width the playhead stands at (0.3 unless given). */
   playheadAt?: number | undefined;
+  /** Pixels the bar numbers are moved down (a trimmed tab); the caller leaves the same off the top of the box. */
+  barLift?: number | undefined;
   /** Overrides the `prefers-reduced-motion` setting. */
   reducedMotion?: boolean | undefined;
   /**
@@ -80,7 +82,7 @@ interface Drag {
   draft?: LoopBars;
 }
 
-export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, playheadAt, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
+export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, playheadAt, barLift, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
   const paged = useReducedMotion(reducedMotion);
   const { bars, glyphs, lines, playheadX } = ribbon;
   const wide = pageWidth(span, width, form, ticksInView);
@@ -246,7 +248,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
     >
       <div className="op-ribbon-page" data-part="page" style={{ transform: `translate3d(${round(place.page)}px, 0, 0)` }}>
         {onPage ? <LoopRegion x1={drawn.x1} x2={drawn.x2} starts={starts} stops={stopsHere} wide={wide} lines={lines} /> : null}
-        <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} firstSeen={seen?.first} lastSeen={seen?.last} />
+        <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} firstSeen={seen?.first} lastSeen={seen?.last} barLift={barLift} />
         {fades}
       </div>
       {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)` }} />}

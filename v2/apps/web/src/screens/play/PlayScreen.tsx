@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, Heading, useScale } from "../../design";
-import { NowNext, ribbonHeight } from "../../parts";
+import { NO_TRIM, NowNext, trimmedHeight, type RibbonTrim } from "../../parts";
 import { fretsFor, leastHeight, neckHeight, uprightLength } from "../../neck";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
@@ -104,6 +104,8 @@ function findControl(root: Element, c: Control): HTMLElement | null {
 const WIDE = 1400;
 /** Pixels, at the UI scale 1, between the tab and the neck. */
 const GAP = 4;
+/** Windows shorter than this (pixels) have the tab trimmed to what its bars need (CX-05). */
+const SHORT = 720;
 /** Milliseconds of playing with no tap, key or focus before the transport over the neck goes. */
 const AWAY_AFTER = 3000;
 
@@ -273,6 +275,10 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const barHeight = useHeightOf(root, ".play-transport", flow);
   const side = useHeightOf(root, ".play-inspector", wide);
   const underHeight = useHeightOf(root, ".play-below", flow);
+  // CX-05: on a short window the tab is as tall as its bars need (the paper nothing is written on is left off), and says so here.
+  const [trim, setTrim] = useState<RibbonTrim>(NO_TRIM);
+  const short = fit !== undefined && window.innerHeight < SHORT;
+  const shown = short ? trim : NO_TRIM;
   const share = (): { tab: number; neck: number; spare: number } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
     const upright_ = neckVM.orientation !== "horizontal";
@@ -280,7 +286,8 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     const most = upright_ ? uprightLength() * k : neckHeight(neckVM, own, Number.MAX_SAFE_INTEGER, false, fretsFor(own)) * k;
     const least = upright_ ? most : leastHeight(neckVM.strings) * k;
     // The column beside the tab is as tall as it is: the tab keeps that much room, centered in it.
-    const tab = { full: Math.max(ribbonHeight(lines) * k, side), least: Math.max(ribbonHeight(lines) * k, side) };
+    const whole = trimmedHeight(lines, shown) * k;
+    const tab = { full: Math.max(whole, side), least: Math.max(whole, side) };
     const rest = fit - slim - barHeight;
     // On a large window (the UI scaled up by 30% or more) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
     const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + GAP * k) : rest;
@@ -299,7 +306,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           )}
           <div ref={bodyRef} className="play-body">
             <div className="play-top">
-              <RibbonRegion form="full" {...(given === undefined ? {} : { height: given.tab })} near={k > 1.005} />
+              <RibbonRegion form="full" fixed={given !== undefined} trimmed={short} onTrim={setTrim} near={k > 1.005} />
               {wide ? <Inspector onReport={() => setReport(true)} /> : null}
             </div>
             <NeckRegion {...(given === undefined ? {} : { height: Math.round(given.neck) })} />
