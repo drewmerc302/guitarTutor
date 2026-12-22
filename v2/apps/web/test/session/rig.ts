@@ -97,6 +97,8 @@ export interface RigOptions {
   place?: { text: string | null; refuses?: boolean };
   /** What each screen keeps of its own subject on the device: what the last visit left, and what this one leaves. */
   subjects?: Map<string, string>;
+  /** The demo piece ships with the app: on for a rig that is meant to have it. A deleted one is kept in `subjects` as the page keeps it. */
+  demo?: boolean;
 }
 
 /** A session that has read its storage, showing the Library. */
@@ -169,6 +171,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
         else subjects.set(name, text);
       },
     },
+    ...(options.demo === true ? { demo: { fileName: "minor-blues-in-b.atex", text: readFileSync(new URL("../../src/assets/minor-blues-in-b.atex", import.meta.url), "utf8") } } : {}),
     audio: () => audio,
     soundWatch: {
       running: () => sound.running,

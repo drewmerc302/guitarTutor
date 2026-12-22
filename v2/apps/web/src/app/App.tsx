@@ -69,6 +69,8 @@ function Workbench({ children }: { readonly children: ReactNode }) {
 export function App() {
   const route = useRoute();
   switch (route.kind) {
+    case "start":
+      return null;
     case "screen":
       return <ScreenView screen={route.screen} link={route.link} />;
     case "harness":

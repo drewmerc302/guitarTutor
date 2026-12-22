@@ -134,6 +134,7 @@ export function createShell(core: Core, deps: { player: Player; practice: Pick<P
       toast: core.toast(),
       said,
       storageNotice: core.notice(),
+      restored: null,
       sound: soundLocked ? "locked" : "ready",
       keyMap: keyMapOf(settings.shortcutKeys ?? "all"),
     };
@@ -306,6 +307,9 @@ export function createShell(core: Core, deps: { player: Player; practice: Pick<P
       core.updateProfile(() => r.value);
       return OK;
     },
+    openDoor: () => Promise.resolve(refuse("todo", "not built")),
+    startOver: () => undefined,
+    dismissRestored: () => undefined,
     dismissToast: () => core.dismissToast(),
     holdToast: (on) => core.holdToast(on),
     undoToast: () => core.undoToast(),
