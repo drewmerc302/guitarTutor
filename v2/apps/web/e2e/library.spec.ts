@@ -523,7 +523,7 @@ test.describe("the progression builder", () => {
     await expect(lane(page).nth(1).locator("[data-part=bars]")).toHaveText("2 bars");
     await expect(page.getByText("5 bars, 4 chords")).toBeVisible();
 
-    const lock = lane(page).nth(2).getByRole("checkbox", { name: "Lock voicing for Em, chord 3 of 4" });
+    const lock = lane(page).nth(2).getByRole("checkbox", { name: /^Lock voicing for Em, chord 3 of 4, (on|off)$/ });
     await expect(lock).not.toBeChecked();
     const place = lane(page).nth(2).locator("[data-part=count]");
     const before = await place.textContent();
@@ -766,7 +766,7 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(laneStatus(page)).toHaveText("G, 2 bars.");
     await page.getByRole("button", { name: "Next voicing for G, chord 1 of 1", exact: true }).click();
     await expect(laneStatus(page)).toHaveText(/^G, voicing \d+ of \d+, locked\.$/);
-    await page.getByRole("checkbox", { name: "Lock voicing for G, chord 1 of 1" }).uncheck();
+    await page.getByRole("checkbox", { name: /^Lock voicing for G, chord 1 of 1, (on|off)$/ }).uncheck();
     await expect(laneStatus(page)).toHaveText("G, voicing unlocked.");
     await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
     await expect(laneStatus(page)).toHaveText("Four-chord pop (I-V-vi-IV): 4 chords.");
