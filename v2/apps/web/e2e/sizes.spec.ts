@@ -102,6 +102,37 @@ async function playShape(page: Page): Promise<{ ratio: number; height: number; b
   });
 }
 
+/** The top bar (UX-02a): one row of 60 px at every width on every screen, also at 200% text, never wrapped and never cut. */
+test.describe("the top bar at every size", () => {
+  const WIDTHS = [320, 360, 390, 430, 568, 667, 768, 844, 1024, 1180, 1440, 1889, 2560];
+  for (const width of WIDTHS) {
+    for (const text of ["100%", "200%"] as const) {
+      test(`${String(width)} wide at ${text} text: one row, 60 px, on every screen, with every place reachable`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
+        await openApp(page);
+        if (text === "200%") await page.addStyleTag({ content: "html { font-size: 200%; }" });
+        for (const screen of ["explore", "practice", "play", "library"]) {
+          await page.evaluate((n) => void (window.location.hash = `#/${n}`), screen);
+          await expect(page).toHaveURL(new RegExp(`#/${screen}$`));
+          const bar = await page.locator(".shell-top").evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const kids = [...el.querySelectorAll<HTMLElement>("a, button, span")].map((k) => k.getBoundingClientRect());
+            return { height: r.height, top: r.top, outside: kids.filter((k) => k.width > 0 && (k.right > r.right + 1 || k.left < r.left - 1)).length, sideways: el.scrollWidth > el.clientWidth + 1, rows: new Set(kids.filter((k) => k.height > 0).map((k) => Math.round(k.top / 4))).size };
+          });
+          expect(bar.height, `${screen}: height`).toBe(60);
+          expect(bar.top, `${screen}: it does not shift`).toBe(0);
+          expect(bar.outside, `${screen}: nothing outside the bar`).toBe(0);
+          expect(bar.sideways, `${screen}: nothing sideways`).toBe(false);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${screen}: the page does not scroll sideways`).toBe(false);
+          // Every place and Settings can be reached: on a phone the places are the bottom bar.
+          for (const place of ["Explore", "Practice", "Play", "Library"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
+          await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+        }
+      });
+    }
+  }
+});
+
 test.describe("large windows: Stand, Desk and the tablets", () => {
   for (const s of LARGE) {
     test(`every screen at ${named(s)}`, async ({ page }) => {

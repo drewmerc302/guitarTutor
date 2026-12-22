@@ -1,4 +1,4 @@
-import type { ChordQualityId, DegreeLabel, NoteName } from "@gt/contracts";
+import type { ChordQualityId, DegreeLabel, KeyMode, NoteName } from "@gt/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Choice, ChoiceButton, FieldButton, Readout, Select, TextField, Toggle } from "../../design";
 import { NoteDial, Sheet } from "../../parts";
@@ -77,6 +77,7 @@ function KeyRoot({ state, commands }: { state: ExploreState; commands: ExploreCo
       <FieldButton caption="Key" value={key.label} aria-label={`Key: ${key.label}`} aria-haspopup="dialog" onClick={() => setDial(true)} />
       <Sheet open={dial} onClose={() => setDial(false)} title="Key">
         <NoteDial notes={state.roots} value={key.tonic} onChange={(root) => commands.setKey(root, key.mode)} label="Key" />
+        <Select<KeyMode> label="Mode" options={key.modes} value={key.mode} onChange={(mode) => commands.setKey(key.tonic, mode)} />
       </Sheet>
     </div>
   );

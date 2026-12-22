@@ -104,7 +104,6 @@ body:has(.shell) {
 
 .shell .shell-nav a[aria-current="page"] {
   border-bottom-color: var(--op-ink);
-  font-weight: 900;
 }
 
 /* Settings is a command at the right end. */
@@ -233,6 +232,11 @@ body:has(.shell) {
 .shell[data-layout="hand"] .shell-main,
 .shell[data-layout="hand-landscape"] .shell-main {
   padding: calc(2 * var(--op-space));
+}
+
+/* While the note after an add shows, the screen is held down by its height, so the note covers no heading. */
+.shell[data-noted] .shell-main {
+  margin-top: calc(var(--shell-note) + 3 * var(--op-space));
 }
 
 .shell[data-layout="hand-landscape"] .shell-nav ul {

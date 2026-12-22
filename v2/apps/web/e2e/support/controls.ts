@@ -124,7 +124,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           case "place": {
             const current = face.matches("[aria-current=page], [aria-selected=true]");
             if (bg === INK) out.misdrawn?.push(`${label}: a place is never filled`);
-            if (current && parseFloat(style.borderBottomWidth) < 5 && !/inset/.test(style.boxShadow)) out.misdrawn?.push(`${label}: the current place has a heavy bar`);
+            if (current && parseFloat(style.borderBottomWidth) < 5 && parseFloat(style.borderTopWidth) < 5 && !/inset/.test(style.boxShadow)) out.misdrawn?.push(`${label}: the current place has a heavy bar`);
             break;
           }
           case "link":

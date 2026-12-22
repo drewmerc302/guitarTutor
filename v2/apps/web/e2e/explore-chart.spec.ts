@@ -105,7 +105,7 @@ test.describe("the chord chart", () => {
   test("redraws for another key note: B flat and F sharp", async ({ page }) => {
     await openChart(page, null);
     for (const [letter, accidental, first] of [["B", -1, "Bb"], ["F", 1, "F#"]] as const) {
-      await withSession(page, (s, key) => s.shell.commands.setKey(key as never, "ionian"), { letter, accidental });
+      await withSession(page, (s, key) => s.explore.commands.setKey(key as never, "ionian"), { letter, accidental });
       await expect(cards(page).first().locator("h3")).toHaveText(first);
       await expect(cards(page).nth(1).locator("h3")).toHaveText(`${first}m`);
     }

@@ -17,6 +17,11 @@
   margin-block: calc(-1.5 * var(--op-space));
 }
 
+/* Lying down the bar is 60 px, 3 more than the strip it replaced: Play takes 2 more of the main's padding back at the top, which keeps the fret numbers clear of the transport and the first string's ring 8 px from the rule. */
+.shell[data-layout="hand-landscape"] .play {
+  margin-block-start: calc(-1.5 * var(--op-space) - 2px);
+}
+
 /* In Stage the shell has no bar above the screen: its 12 px of padding at the top stay, as a margin round the chord. */
 .shell .play[data-stage] {
   margin-top: 0;
@@ -1146,7 +1151,3 @@
   min-width: 0;
 }
 
-.op .play-tuning-note {
-  margin: 0;
-  font: 500 var(--op-type-16) / 1.4 var(--op-font-body);
-}

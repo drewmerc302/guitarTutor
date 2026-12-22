@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Button, TextLink } from "../design";
 import { Sheet, Toast } from "../parts";
 import { focusOf, noteMs, toastMs, usePlay, useShell, type Screen } from "../session";
@@ -70,6 +70,23 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   const close = (): void => setOpen(null);
   const showKeys = useCallback((): void => setOpen("keys"), []);
   const closeSettings = commands.closeSettings;
+  // The note after an add sits under the bar. On a phone it would cover the screen's own heading, so the screen is held down by its height while it shows.
+  const noted = state.toast?.undo === true && !bare && layout !== "stand" && layout !== "desk";
+  const [noteHeight, setNoteHeight] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!noted) {
+      setNoteHeight(0);
+      return;
+    }
+    const el = document.querySelector<HTMLElement>(".op-note");
+    if (el === null) return;
+    const measure = (): void => setNoteHeight(Math.ceil(el.getBoundingClientRect().height));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [noted, state.toast?.id]);
 
   useEffect(() => {
     document.title = pageTitle(screen, song);
@@ -152,7 +169,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   const sheetFrom = hand ? "bottom" : "side";
 
   return (
-    <div className="op shell" data-layout={layout}>
+    <div className="op shell" data-layout={layout} data-noted={noted && noteHeight > 0 ? "" : undefined} style={noted && noteHeight > 0 ? ({ "--shell-note": `${String(noteHeight)}px` } as CSSProperties) : undefined}>
       <div className="shell-skip">
         <TextLink href={`#/${screen}`} onClick={skip}>
           Skip to the screen

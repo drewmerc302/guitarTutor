@@ -721,9 +721,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       else drill.commands.setLens({ ...choice, root });
     },
     showInExplore() {
-      const r = drill.exerciseLens();
-      if (!r.ok) return refused(r.reason, r.message);
-      explorer.showLens(r.lens);
+      // The view as the drill has it, whether or not an exercise can be made of it: that is what going back to look at it is for.
+      const lens = drill.lens();
+      if (lens === null) return refused("nothing-to-show", "There is no view to show.");
+      explorer.showLens(lens);
       core.deps.navigate("explore");
       return OK;
     },

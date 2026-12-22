@@ -99,7 +99,7 @@ test("Explore: Show, Save this view, the frets, and the key sheet says minor", a
 
 test("Practice and the Library: saved views, Open in Play, and every tool", async ({ page }) => {
   await openApp(page, { hash: "#/practice" });
-  await expect(page.getByRole("link", { name: "Change the view in Explore" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to Explore" })).toBeVisible();
   await expectWords(page, "Practice, exercises");
   for (const tool of ["Strumming", "Metronome", "Log"]) {
     await page.getByRole("tab", { name: tool }).click();
