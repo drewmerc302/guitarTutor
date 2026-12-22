@@ -10,13 +10,10 @@
 import type { ColorBy, ImportReport, Instrument, Key, LoopRange } from "@gt/contracts";
 import {
   METRIC_CLOCK_MIN_CONFIDENCE,
-  bendGaugeVM,
   contextVM,
   importVM,
-  markerVMs,
   nowNextVM,
   nowPlayingVM,
-  stringVMs,
   transportVM,
 } from "@gt/viewmodels";
 import { recordAttempt } from "@gt/practice";
@@ -24,15 +21,11 @@ import { createRuntime, type Runtime, type RuntimeSnapshot } from "../transport"
 import { OK, refuse, type Core } from "./core";
 import type { PreparedPiece } from "./host/protocol";
 import { createStableVMs } from "./host/stableVMs";
+import { fingersOf, pictureOf } from "./picture";
 import { followingLenses, singleLens, type Lenses } from "./piece";
 import { createEmitter, createMemo, createView } from "./store";
 import type { Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState } from "./types";
 
-/** The tab shows the bar before the current one, the current one and the two after it. */
-const RIBBON_BEFORE = 1;
-const RIBBON_AFTER = 2;
-/** A suggested finger counts as known from this confidence on. */
-const FINGER_MIN_CONFIDENCE = 0.5;
 
 /** Something to play, with what the screen says about it. */
 export interface Loaded {
@@ -117,22 +110,6 @@ function placeIn(text: string | null): Place | null {
   if (typeof id !== "string" || id === "" || id.length > PLACE_ID_MAX) return null;
   if (typeof bar !== "number" || !Number.isSafeInteger(bar) || bar < 1) return null;
   return { id, bar };
-}
-
-function fingersOf(piece: PreparedPiece): { fingering: Fingering; fingersKnown: boolean } {
-  let known = 0;
-  let written = 0;
-  let suggested = 0;
-  for (const e of piece.timeline.events) {
-    if (e.finger === undefined) continue;
-    if (e.fingerSource === "inferred") suggested++;
-    else written++;
-    if (e.fingerSource !== "inferred" || (e.fingerConfidence ?? 0) >= FINGER_MIN_CONFIDENCE) known++;
-  }
-  return {
-    fingering: suggested > 0 ? "suggested" : written > 0 ? "written" : "none",
-    fingersKnown: known * 2 >= piece.timeline.events.length,
-  };
 }
 
 export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): Player {
@@ -271,43 +248,20 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   /** The picture of one published frame; each part is worked out when it is first read. */
   function frameOf(d: Deck, s: RuntimeSnapshot): PlayFrame {
     const settings = core.settings();
-    const { timeline } = d.piece;
-    const { bars } = timeline;
-    const last = bars.length - 1;
-    const current = Math.min(last, Math.max(0, s.position.bar));
-    const tick = Math.max(0, s.position.tick);
-    const startTick = bars[Math.max(0, current - RIBBON_BEFORE)]?.startTick ?? 0;
-    const endTick = bars[Math.min(last, current + RIBBON_AFTER)]?.endTick ?? timeline.endTick;
-    const look = { depiction: settings.depiction, labels: settings.labels, colorBy: colorByInForce() };
-    const parts = createMemo();
-    const frame: PlayFrame = {
-      get neck() {
-        const { loFret, hiFret } = s.camera;
-        return stable.neck(timeline.instrument, loFret, hiFret, core.upright() ? "vertical" : settings.orientation, settings.handedness);
+    return pictureOf(
+      { frame: s.frame, camera: s.camera, position: s.position, loop: s.transport.loop, playing: s.playing },
+      {
+        timeline: d.piece.timeline,
+        key: d.key,
+        stable,
+        memo: frameMemo,
+        look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorByInForce() },
+        orientation: core.upright() ? "vertical" : settings.orientation,
+        handedness: settings.handedness,
+        cut,
+        nowMs: s.playing ? deps.clock.perfNow() : undefined,
       },
-      get markers() {
-        return parts("markers", [], () => markerVMs(s.frame, frame.neck, look, { key: d.key, instrument: timeline.instrument }));
-      },
-      get strings() {
-        return parts("strings", [], () => stringVMs(s.frame, frame.neck, look));
-      },
-      get bends() {
-        return parts("bends", [], () => s.frame.active.map(bendGaugeVM).filter((b) => b !== null));
-      },
-      get vibrato() {
-        return parts("vibrato", [], () => s.frame.active.filter((a) => a.vibrato !== undefined).map((a) => a.eventId));
-      },
-      title: s.frame.title,
-      get ribbon() {
-        return parts("ribbon", [], () => stable.ribbon(timeline, startTick, endTick, s.transport.loop, tick));
-      },
-      tick,
-      span: frameMemo("span", [startTick, endTick], () => ({ startTick, endTick })),
-      cut,
-      place: s.position.inCountIn ? "count-in" : `bar ${String(current + 1)}, beat ${String(Math.max(1, Math.floor(s.position.beat)))}`,
-      nowMs: s.playing ? deps.clock.perfNow() : undefined,
-    };
-    return frame;
+    );
   }
 
   // -------------------------------------------------------------------------

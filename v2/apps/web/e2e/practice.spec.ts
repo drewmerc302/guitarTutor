@@ -32,6 +32,12 @@ async function call<K extends keyof Mounts & string>(page: Page, name: K, ...arg
   }
 }
 
+/** The real app on the metronome: Practice opens on Exercises. */
+async function openMetronome(page: Page): Promise<void> {
+  await openApp(page, { hash: "#/practice" });
+  await page.getByRole("tab", { name: "Metronome" }).click();
+}
+
 const scenario = (page: Page, name: Scenario): Promise<void> => call(page, "mountScenario", name);
 const screen = (page: Page): Locator => page.locator('[data-screen="practice"]');
 const told = async (page: Page): Promise<readonly { screen: string; command: string; args: readonly unknown[] }[]> => call(page, "calls");
@@ -182,8 +188,8 @@ test.describe("size", () => {
 test.describe("what the controls do", () => {
   test("Start, Stop, the steppers, the slider and tap tempo", async ({ page }) => {
     await scenario(page, "first-visit");
-    await page.getByRole("button", { name: "Start" }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "start" });
+    await page.getByRole("button", { name: "Start the click" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["metronome"] });
     await page.getByRole("button", { name: "+1 bpm, faster" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setTempo", args: [91] });
     await page.getByRole("button", { name: "\u22121 bpm, slower" }).click();
@@ -196,6 +202,33 @@ test.describe("what the controls do", () => {
     await typed.fill("132");
     await typed.press("Enter");
     expect(await lastCall(page)).toMatchObject({ command: "setTempo", args: [132] });
+  });
+
+  test("Start is about the open tool: the exercise, the strumming or the click, and says so", async ({ page }) => {
+    await scenario(page, "exercise");
+    await page.getByRole("button", { name: "Start the exercise" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["exercises"] });
+    await tab(page, "Strumming").click();
+    await page.getByRole("button", { name: "Start strumming" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["strumming"] });
+    await tab(page, "Metronome").click();
+    await page.getByRole("button", { name: "Start the click" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["metronome"] });
+    await tab(page, "Log").click();
+    await page.getByRole("button", { name: "Start the click" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["log"] });
+  });
+
+  test("another tool while something sounds stops it, once, and a tool changed at rest asks for nothing", async ({ page }) => {
+    await scenario(page, "strumming");
+    await tab(page, "Strumming").click();
+    const before = (await told(page)).length;
+    await tab(page, "Metronome").click();
+    expect((await told(page)).slice(before).map((c) => c.command)).toEqual(["stop"]);
+    await scenario(page, "first-visit");
+    await tab(page, "Strumming").click();
+    await tab(page, "Log").click();
+    expect((await told(page)).map((c) => c.command)).not.toContain("stop");
   });
 
   test("a running metronome offers Stop", async ({ page }) => {
@@ -234,6 +267,9 @@ test.describe("what the controls do", () => {
     await scenario(page, "first-visit");
     await tab(page, "Metronome").focus();
     await page.keyboard.press("ArrowRight");
+    await expect(tab(page, "Log")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Home");
     await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
     await expect(page.locator('[data-part="accent-grid"]')).toHaveCount(0);
     await expect(page.locator('[data-part="tempo"]')).toBeVisible();
@@ -272,8 +308,9 @@ test.describe("what the controls do", () => {
     await chord.fill("Am7");
     await chord.press("Enter");
     expect(await lastCall(page)).toMatchObject({ command: "setStrumChord", args: ["Am7"] });
-    await page.getByRole("button", { name: "Hear it" }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "toggleStrumPreview" });
+    await expect(page.getByRole("button", { name: "Hear it" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Start strumming" }).click();
+    expect(await lastCall(page)).toMatchObject({ command: "start", args: ["strumming"] });
     await page.getByRole("checkbox", { name: "I can play this" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "toggleDone", args: ["S01"] });
     await page.getByRole("button", { name: "Open in player" }).click();
@@ -354,7 +391,7 @@ test.describe("strumming a progression", () => {
     await page.getByRole("button", { name: "Save to library" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "saveStrumProgression" });
     await page.getByRole("button", { name: "Stop" }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "toggleStrumPreview" });
+    expect(await lastCall(page)).toMatchObject({ command: "stop" });
     await page.getByRole("button", { name: "Open in player" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "openInPlayer", args: ["strumming"] });
     await page.getByRole("radio", { name: "One chord" }).click({ force: true });
@@ -421,7 +458,7 @@ test.describe("strumming a progression", () => {
       const live = document.querySelector('[data-part="status"]');
       if (live !== null) new MutationObserver(() => spoken.push(live.textContent ?? "")).observe(live, { childList: true, characterData: true, subtree: true });
     });
-    await page.getByRole("button", { name: "Hear it" }).click();
+    await page.getByRole("button", { name: "Start strumming" }).click();
     const seen: number[] = [];
     for (let i = 0; i < 70; i++) {
       await page.waitForTimeout(100);
@@ -465,16 +502,16 @@ test.describe("strumming a progression", () => {
       s.practice.commands.setTempo(240);
       s.practice.commands.setStrumWhat("progression");
       s.practice.commands.setStrumProgression("twelve-bar-blues");
-      s.practice.commands.toggleStrumPreview();
     });
     await tab(page, "Strumming").click();
+    await page.getByRole("button", { name: "Start strumming" }).click();
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await page.waitForTimeout(500);
     const pass = (await call(page, "watch", 3000)) as Pass;
     expect(pass.fps).toBeGreaterThan(55);
     expect(pass.commits).toBeLessThan(pass.frames / 2);
     expect(pass.renderMs).toBeLessThan(250);
-    await withSession(page, (s) => s.practice.commands.toggleStrumPreview());
+    await withSession(page, (s) => s.practice.commands.stop());
   });
 
   for (const [width, height] of [
@@ -504,7 +541,7 @@ const overlap = (a: Rect, b: Rect): boolean =>
 
 test.describe("text at 200 percent", () => {
   test("the tempo, its buttons and Start stay clear of the accent grid at 1180 by 820", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await bigText(page);
     const block = await box(page.getByRole("region", { name: "Tempo and start" }));
     const grid = await box(page.locator('[data-part="accent-grid"]'));
@@ -519,7 +556,7 @@ test.describe("text at 200 percent", () => {
 
   test("everything of the tempo is inside the window at 390 by 844", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await bigText(page);
     // The header of the shell is the shell's own; what is Practice's must stay inside the window.
     const out = await page.evaluate(() =>
@@ -541,7 +578,7 @@ test.describe("the bar that stays", () => {
 
   test("at 390 by 844 it stays, and a focused control is kept clear of it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     expect(await barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
     const bar = await box(barOf(page));
     const padding = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
@@ -556,7 +593,7 @@ test.describe("the bar that stays", () => {
 
   test("at 640 by 360 it stays only while it takes a third of the height or less, and leaves room for what is focused", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     const bar = await box(barOf(page));
     expect(bar.height).toBeLessThanOrEqual(0.3 * 360);
     expect(await barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
@@ -569,7 +606,7 @@ test.describe("the bar that stays", () => {
 
   test("at 640 by 360 with text at 200 percent the bar would take over a third, so it scrolls like the rest of the page", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await bigText(page);
     await expect.poll(() => barOf(page).evaluate((el) => getComputedStyle(el).position)).toBe("static");
     expect(await box(barOf(page)).then((b) => b.height)).toBeGreaterThan(0.3 * 360);
@@ -656,7 +693,7 @@ test.describe("what is said while the page is used", () => {
   });
 
   test("a tempo set by hand is said while the metronome is stopped, and never while it runs", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await page.getByRole("button", { name: "+1 bpm, faster" }).click();
     await expect(status(page)).toHaveText("Tempo 91 bpm");
     await page.getByRole("button", { name: "Start" }).click();
@@ -671,7 +708,7 @@ test.describe("what is said while the page is used", () => {
 
 test.describe("the accent grid by keyboard", () => {
   test("is one stop for Tab, takes the arrow keys, Home and End, and says that a press changes the loudness", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     const grid = page.getByRole("group", { name: "Loudness of each click" });
     await expect(grid).toBeVisible();
     await expect(grid).toHaveAccessibleDescription(/Press a click to make it louder or softer/);
@@ -732,7 +769,7 @@ test.describe("tidy", () => {
   });
 
   test("the timer's choices are a full row and an even two by two, not a ragged edge", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     const options = page.getByRole("group", { name: "Stop after" }).locator(".op-choice-option");
     const boxes: Rect[] = [];
     for (let i = 0; i < 5; i++) boxes.push(await box(options.nth(i)));
@@ -746,9 +783,248 @@ test.describe("tidy", () => {
   });
 });
 
+test.describe("opening Practice", () => {
+  test("the tools run Exercises, Strumming, Metronome, Log, and Practice opens on Exercises", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await expect(page.getByRole("tab")).toHaveText(["Exercises", "Strumming", "Metronome", "Log"]);
+    await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('[data-part="exercise-name"]')).toBeVisible();
+    // Going to another tool and away again does not keep the tool: Practice opens on Exercises once more.
+    await tab(page, "Log").click();
+    await page.goto("/#/library");
+    await page.goto("/#/practice");
+    await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("Practise this in Explore opens Exercises with the exercise ready and the focus on Start", async ({ page }) => {
+    await openApp(page, { hash: "#/explore" });
+    await page.getByRole("button", { name: "Practise this" }).click();
+    await expect(page).toHaveURL(/#\/practice/);
+    await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('[data-part="exercise-name"]')).toContainText("A minor pentatonic");
+    await expect(page.getByRole("button", { name: /^Start/ })).toBeFocused();
+    expect(await withSession(page, (s) => s.practice.getState().startFocus)).toBe(false);
+  });
+
+  for (const type of ["chord", "arpeggio", "triads"] as const) {
+    test(`a ${type} lens sent from Explore is an exercise that can be started`, async ({ page }) => {
+      await openApp(page, { hash: "#/explore" });
+      await withSession(page, (s, t) => s.explore.commands.setLens({ type: t, quality: "maj" }), type);
+      await page.getByRole("button", { name: "Practise this" }).click();
+      await expect(tab(page, "Exercises")).toHaveAttribute("aria-selected", "true");
+      await expect(page.locator('[data-part="exercise-name"]')).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Start/ })).toBeEnabled();
+      await expect(page.getByRole("button", { name: /^Start/ })).toBeFocused();
+    });
+  }
+
+  test("a chord that has no exercise says so, and what to choose, with the way to Explore, and Start is held back but keeps the focus", async ({ page }) => {
+    await openApp(page, { hash: "#/explore" });
+    await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "sus2" }));
+    await page.getByRole("button", { name: "Practise this" }).click();
+    const problem = page.locator('[data-part="exercise-error"]');
+    await expect(problem).toContainText("Asus2");
+    await expect(problem).toContainText("a scale");
+    await expect(problem.getByRole("link", { name: "Choose another lens in Explore" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Start/ })).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Start/ })).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+test.describe("the exercise on the neck", () => {
+  const neck = (page: Page): Locator => page.locator('[data-screen="practice"] svg[data-neck]');
+  const active = (page: Page): Locator => neck(page).locator('[data-marker][data-kind="active"]');
+  // The playhead keeps its place on the page of tab, and the page goes by under it.
+  const tabPage = (page: Page): Locator => page.locator('[data-screen="practice"] [data-form="full"] [data-part="page"]');
+  const sent = async (page: Page, size: { width: number; height: number }): Promise<void> => {
+    await page.setViewportSize(size);
+    await openApp(page, { hash: "#/explore" });
+    await page.getByRole("button", { name: "Practise this" }).click();
+    await expect(page.locator('[data-part="exercise-name"]')).toContainText("A minor pentatonic");
+  };
+  const place = async (at: Locator): Promise<string> => {
+    const b = await box(at);
+    return [b.x, b.y, b.width, b.height].map((n) => n.toFixed(1)).join(",");
+  };
+
+  for (const size of [
+    { width: 1180, height: 820 },
+    { width: 1889, height: 1449 },
+  ]) {
+    test(`A minor pentatonic box 1 is on the neck above the tab, plays on it, and the neck holds its place and size, at ${String(size.width)} by ${String(size.height)}`, async ({ page }) => {
+      await sent(page, size);
+      await expect(neck(page)).toBeVisible();
+      await expect(active(page)).toHaveCount(0);
+      const ribbon = page.locator('[data-screen="practice"] [data-form="full"]');
+      await expect(ribbon).toBeVisible();
+      expect((await box(neck(page))).y + (await box(neck(page))).height).toBeLessThanOrEqual((await box(ribbon)).y + 1);
+      const at = await place(neck(page));
+      const tab0 = await place(ribbon);
+      await page.getByRole("button", { name: "Start the exercise" }).click();
+      const seen = new Set<string>();
+      const heads = new Set<string>();
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(100);
+        for (const key of await active(page).evaluateAll((els) => els.map((el) => el.getAttribute("data-key") ?? ""))) seen.add(key);
+        heads.add(await tabPage(page).evaluate((el) => (el as HTMLElement).style.transform));
+        expect(await place(neck(page)), `neck at ${String(i)}`).toBe(at);
+        expect(await place(ribbon), `tab at ${String(i)}`).toBe(tab0);
+      }
+      expect(seen.size).toBeGreaterThan(4);
+      expect(heads.size).toBeGreaterThan(5);
+      await page.getByRole("button", { name: "Stop" }).click();
+      await expect(active(page)).toHaveCount(0);
+      expect(await place(neck(page))).toBe(at);
+    });
+  }
+
+  for (const type of ["chord", "triads"] as const) {
+    test(`a ${type} lens sent from Explore plays on the neck`, async ({ page }) => {
+      await openApp(page, { hash: "#/explore" });
+      await withSession(page, (s, t) => s.explore.commands.setLens({ type: t, quality: "maj" }), type);
+      await page.getByRole("button", { name: "Practise this" }).click();
+      await expect(neck(page)).toBeVisible();
+      await page.getByRole("button", { name: "Start the exercise" }).click();
+      await expect(active(page).first()).toBeVisible();
+      await page.getByRole("button", { name: "Stop" }).click();
+    });
+  }
+
+  test("the neck plays at 60 frames a second", async ({ page }) => {
+    await sent(page, { width: 1180, height: 820 });
+    await withSession(page, (s) => {
+      s.practice.commands.setTempo(240);
+      (window as unknown as { told: number }).told = 0;
+      s.practice.frame.subscribe(() => ((window as unknown as { told: number }).told += 1));
+    });
+    await page.getByRole("button", { name: "Start the exercise" }).click();
+    await page.waitForTimeout(600);
+    // Frames the page drew, and of them the ones in which the neck changed.
+    const out = await page.evaluate(
+      (ms) =>
+        new Promise<{ frames: number; fps: number; changed: number; longest: number; told: number }>((resolve) => {
+          const svg = document.querySelector('[data-screen="practice"] svg[data-neck]');
+          let changed = 0;
+          let dirty = false;
+          if (svg !== null) new MutationObserver(() => (dirty = true)).observe(svg, { subtree: true, attributes: true, childList: true, characterData: true });
+          const stamps: number[] = [];
+          const told0 = (window as unknown as { told: number }).told;
+          const tick = (t: number): void => {
+            if (dirty) changed++;
+            dirty = false;
+            stamps.push(t);
+            if (t - (stamps[0] ?? t) < ms) requestAnimationFrame(tick);
+            else {
+              const gaps = stamps.slice(1).map((s, i) => s - (stamps[i] ?? s));
+              resolve({ frames: stamps.length, fps: (1000 * gaps.length) / ((stamps.at(-1) ?? 0) - (stamps[0] ?? 0)), changed, longest: Math.max(...gaps), told: (window as unknown as { told: number }).told - told0 });
+            }
+          };
+          requestAnimationFrame(tick);
+        }),
+      3000,
+    );
+    expect(out.fps).toBeGreaterThan(55);
+    expect(out.longest).toBeLessThan(60);
+    // The neck is drawn again in nearly every one of those frames, and the session published one picture for each.
+    expect(out.changed).toBeGreaterThan(out.frames * 0.9);
+    expect(out.told).toBeGreaterThan(out.frames * 0.9);
+    await page.getByRole("button", { name: "Stop" }).click();
+  });
+
+  test("the rest of the screen is not drawn again for every frame while the exercise plays", async ({ page }) => {
+    await page.goto("/#/harness");
+    await call(page, "mountLive");
+    await page.getByRole("button", { name: "Start the exercise" }).click();
+    await page.waitForTimeout(500);
+    const pass = (await call(page, "watch", 3000)) as Pass;
+    expect(pass.fps).toBeGreaterThan(55);
+    // The commits are the neck and the tab, one each frame at most: not the whole screen, which would be a good deal more.
+    expect(pass.commits).toBeLessThan(pass.frames * 1.2);
+    expect(pass.renderMs).toBeLessThan(900);
+    await page.getByRole("button", { name: "Stop" }).click();
+  });
+
+  test("the neck keeps the shape of a fretboard and scrolls sideways when the window is too narrow for its frets", async ({ page }) => {
+    for (const size of [
+      { width: 1889, height: 1449 },
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await sent(page, size);
+      const b = await box(neck(page));
+      const length = b.width;
+      expect(b.height, `${String(size.width)}`).toBeGreaterThanOrEqual(150);
+      expect(length / b.height, `${String(size.width)}`).toBeLessThanOrEqual(5);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${String(size.width)}`).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
+test.describe("choices", () => {
+  type Spot = { x: number; y: number; right: number; bottom: number };
+  const spots = async (page: Page, group: string): Promise<Spot[]> => {
+    const options = page.getByRole("group", { name: group, exact: true }).locator(".op-choice-option");
+    const n = await options.count();
+    const out: Spot[] = [];
+    for (let i = 0; i < n; i++) {
+      const b = await box(options.nth(i));
+      out.push({ x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height });
+    }
+    return out;
+  };
+  const rows = (all: Spot[]): Spot[][] => {
+    const found: Spot[][] = [];
+    for (const s of all) {
+      const row = found.find((r) => Math.abs((r[0] as Spot).y - s.y) <= 2);
+      if (row === undefined) found.push([s]);
+      else row.push(s);
+    }
+    return found;
+  };
+
+  test("every option stands apart as a button of its own, with a gap to the next, in every choice of the kit", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await tab(page, "Exercises").click();
+    for (const group of ["Direction", "Rhythm", "Picking"]) {
+      for (const row of rows(await spots(page, group))) {
+        row.slice(1).forEach((s, i) => expect(s.x - (row[i] as Spot).right, `${group}: the gap between two options`).toBeGreaterThanOrEqual(4));
+      }
+    }
+    await tab(page, "Metronome").click();
+    for (const row of rows(await spots(page, "Stop after"))) {
+      row.slice(1).forEach((s, i) => expect(s.x - (row[i] as Spot).right, "Stop after: the gap between two options").toBeGreaterThanOrEqual(4));
+    }
+  });
+
+  test("a choice that wraps fills its width in every row: the second row is as wide as the first", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await tab(page, "Exercises").click();
+    const found = rows(await spots(page, "Rhythm"));
+    expect(found.length).toBeGreaterThanOrEqual(2);
+    const first = found[0] as Spot[];
+    const left = (first[0] as Spot).x;
+    const right = (first.at(-1) as Spot).right;
+    for (const row of found) {
+      expect(Math.abs((row[0] as Spot).x - left)).toBeLessThanOrEqual(1);
+      expect(Math.abs((row.at(-1) as Spot).right - right)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("a choice of two is two buttons that stay as wide as their words", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
+    await tab(page, "Exercises").click();
+    const picking = await spots(page, "Picking");
+    expect(picking).toHaveLength(2);
+    const [a, b] = picking as [Spot, Spot];
+    expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+    expect(b.right - a.x).toBeLessThan(400);
+  });
+});
+
 test.describe("the real metronome", () => {
   test("shows the click as a change of ink on the beat, the bar and the time, and stops", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await withSession(page, (s) => s.practice.commands.setTempo(240));
     await page.getByRole("button", { name: "Start" }).click();
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
@@ -766,7 +1042,7 @@ test.describe("the real metronome", () => {
   });
 
   test("the current click is not told by colour alone", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openMetronome(page);
     await page.getByRole("button", { name: "Start" }).click();
     const now = page.locator('[data-part="accent-grid"] [data-current]');
     await expect(now).toHaveCount(1, { timeout: 4000 });
@@ -786,11 +1062,11 @@ test.describe("the real metronome", () => {
 
   test("holds 60 frames a second, and the page is not drawn again every frame", async ({ page }) => {
     await page.goto("/#/harness");
-    await call(page, "mountLive");
+    await call(page, "mountLive", "metronome");
     await withSession(page, (s) => {
       s.practice.commands.setTempo(240);
       s.practice.commands.setSubdivision(4);
-      s.practice.commands.start();
+      s.practice.commands.start("metronome");
     });
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await page.waitForTimeout(500);
@@ -807,7 +1083,7 @@ test.describe("the real metronome", () => {
 
   test("a stopped metronome draws nothing at all", async ({ page }) => {
     await page.goto("/#/harness");
-    await call(page, "mountLive");
+    await call(page, "mountLive", "metronome");
     await page.waitForTimeout(300);
     const pass = (await call(page, "watch", 1500)) as Pass;
     expect(pass.commits).toBe(0);

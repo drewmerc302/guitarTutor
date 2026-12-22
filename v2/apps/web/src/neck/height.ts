@@ -1,5 +1,5 @@
 import type { NeckVM } from "@gt/contracts";
-import { largestAcross } from "../../neck";
+import { largestAcross } from "./shape";
 
 /** Pixels between two strings below which a marker and its ring no longer fit (the least height of six strings is 280). */
 const LEAST_SPACING = 43;
@@ -23,7 +23,7 @@ function reference(neck: NeckVM): NeckVM {
 }
 
 /**
- * The height of the drawing of a neck on Play: as high as the room there is,
+ * The height of the drawing of a neck in Play and in Practice: as high as the room there is,
  * but never higher than the shape of a fretboard allows (each of the camera's
  * 10 frets twice as long as the strings are apart, 1.5 times in Stage: the
  * board 4 times as long as high, in Stage 3 times, 04 section 3), and never lower than the markers need.

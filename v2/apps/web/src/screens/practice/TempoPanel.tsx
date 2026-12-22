@@ -1,19 +1,37 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Button, Range } from "../../design";
-import { useCommands, usePractice, usePracticeBeat } from "../../session";
+import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
+import type { Tool } from "./PracticeScreen";
 import { useSay } from "./Status";
 
 /**
  * The tempo and the start button, in view whichever tool is open: the tempo in
  * the largest type of the screen, the steps and the tap, and Start.
  */
-export function TempoPanel(): ReactNode {
+export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
   const tempo = usePractice((s) => s.tempo);
-  const running = usePractice((s) => s.metronome.running);
+  const running = usePractice((s) => s.playing !== null);
+  // What cannot be made cannot be started; the reason is in the tool, and Start keeps the focus.
+  const held = usePractice((s) =>
+    tool === "exercises"
+      ? s.exercise.error !== null
+      : tool === "strumming" && (s.strumming.grid.slots.length === 0 || (s.strumming.what === "progression" && (s.strumming.progression === null || s.strumming.progression.error !== null))),
+  );
+  const wanted = usePractice((s) => s.startFocus);
   const { practice } = useCommands();
+  // The shell puts the focus on the heading of a screen it has moved to; Start takes it from there, once the shell has.
+  const arrived = useShell((s) => s.screen === "practice");
+  const start = useRef<HTMLButtonElement>(null);
+  // Explore sent an exercise: Start is where the focus goes, so that one press plays it.
+  useEffect(() => {
+    if (!wanted || !arrived) return;
+    start.current?.focus();
+    practice.startFocused();
+  }, [wanted, arrived, practice]);
   const side = useRef<HTMLDivElement>(null);
   const block = useRef<HTMLElement>(null);
-  useKeptInView(side, block);
+  const windowHeight = useShell((s) => s.window.height);
+  useKeptInView(side, block, windowHeight);
   useTempoSaid(tempo, running);
   const slower = tempo <= 20;
   const faster = tempo >= 400;
@@ -42,8 +60,17 @@ export function TempoPanel(): ReactNode {
           </Button>
           <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap tempo</Button>
         </div>
-        <Button kind="solid" large onClick={() => (running ? practice.stop() : practice.start())}>
-          {running ? "Stop" : "Start"}
+        <Button
+          ref={start}
+          kind="solid"
+          large
+          aria-disabled={held && !running ? true : undefined}
+          onClick={() => {
+            if (running) practice.stop();
+            else if (!held) practice.start(tool);
+          }}
+        >
+          {running ? "Stop" : STARTS[tool]}
         </Button>
       </section>
       <div className="practice-tempo-range">
@@ -53,9 +80,17 @@ export function TempoPanel(): ReactNode {
   );
 }
 
+/** What Start starts, in the words of the tool that is open. The log has nothing of its own to play, so it clicks. */
+const STARTS: Readonly<Record<Tool, string>> = {
+  exercises: "Start the exercise",
+  strumming: "Start strumming",
+  metronome: "Start the click",
+  log: "Start the click",
+};
+
 /** The number. While the speed trainer runs it is the tempo in force, and it changes when the trainer does. */
 function Tempo({ tempo, running }: { readonly tempo: number; readonly running: boolean }): ReactNode {
-  const inForce = usePracticeBeat((b) => b.metronome.bpm);
+  const inForce = usePracticeBeat((b) => b.tempo);
   return (
     <p className="practice-tempo-line">
       <span className="practice-tempo" data-part="tempo" data-live="">
@@ -66,7 +101,7 @@ function Tempo({ tempo, running }: { readonly tempo: number; readonly running: b
   );
 }
 
-/** A tempo changed while the metronome is stopped is said once; while it runs the player hears it, and a reader would only talk over the clicks. */
+/** A tempo changed while nothing sounds is said once; while something does the player hears it, and a reader would only talk over the clicks. */
 function useTempoSaid(tempo: number, running: boolean): void {
   const say = useSay();
   const was = useRef(tempo);
@@ -86,7 +121,7 @@ const COLUMN_SHARE = 0.9;
  * control to below the bar. One column is a bar (the column itself has no
  * box); two are a column beside the tool.
  */
-function useKeptInView(side: RefObject<HTMLElement | null>, block: RefObject<HTMLElement | null>): void {
+function useKeptInView(side: RefObject<HTMLElement | null>, block: RefObject<HTMLElement | null>, windowHeight: number): void {
   useLayoutEffect(() => {
     const column = side.current;
     const bar = block.current;
@@ -95,7 +130,7 @@ function useKeptInView(side: RefObject<HTMLElement | null>, block: RefObject<HTM
     const measure = (): void => {
       const asBar = getComputedStyle(column).display === "contents";
       const held = asBar ? bar : column;
-      const fits = held.offsetHeight <= (asBar ? BAR_SHARE : COLUMN_SHARE) * window.innerHeight;
+      const fits = held.offsetHeight <= (asBar ? BAR_SHARE : COLUMN_SHARE) * windowHeight;
       column.dataset.kept = fits ? "yes" : "no";
       page.style.scrollPaddingTop = asBar && fits ? `${String(held.offsetHeight)}px` : "";
     };
@@ -103,11 +138,9 @@ function useKeptInView(side: RefObject<HTMLElement | null>, block: RefObject<HTM
     const watcher = new ResizeObserver(measure);
     watcher.observe(column);
     watcher.observe(bar);
-    window.addEventListener("resize", measure);
     return () => {
       watcher.disconnect();
-      window.removeEventListener("resize", measure);
       page.style.scrollPaddingTop = "";
     };
-  }, [side, block]);
+  }, [side, block, windowHeight]);
 }

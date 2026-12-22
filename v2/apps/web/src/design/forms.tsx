@@ -297,12 +297,14 @@ export function FilePicker({ label, hint, error, accept, disabled = false, onFil
 export interface DisclosureProps {
   summary: string;
   children: ReactNode;
+  /** Open when it is first drawn, for what the screen should not hide; the fold can still be closed. */
+  defaultOpen?: boolean;
 }
 
 /** More on request, folded away until then. */
-export function Disclosure({ summary, children }: DisclosureProps): ReactNode {
+export function Disclosure({ summary, children, defaultOpen = false }: DisclosureProps): ReactNode {
   return (
-    <details className="op-disclosure">
+    <details className="op-disclosure" open={defaultOpen}>
       <summary>{summary}</summary>
       <div>{children}</div>
     </details>

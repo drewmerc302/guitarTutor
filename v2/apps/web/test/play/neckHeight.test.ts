@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { largestAcross } from "../../src/neck";
-import { leastHeight, neckHeight } from "../../src/screens/play/neckHeight";
+import { leastHeight, neckHeight } from "../../src/neck";
 import { bareNeck } from "../neck/support/frames";
 
 describe("the height of the neck on Play", () => {

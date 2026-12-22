@@ -1,9 +1,8 @@
 import type { ExerciseDirection, ExercisePattern, ExerciseRhythm, AccentRule, PickingStyle } from "@gt/contracts";
 import type { ReactNode } from "react";
 import { Button, Checkbox, Choice, Disclosure, Heading, Select } from "../../design";
-import { TabRibbon } from "../../parts";
 import { useCommands, usePractice } from "../../session";
-import { useWidth } from "./useWidth";
+import { ExerciseNeck } from "./ExerciseNeck";
 import { ACCENT_LABELS, DIRECTION_LABELS, PATTERN_LABELS, RHYTHM_LABELS } from "./words";
 
 /** The options of a picker, in the order of its label table. */
@@ -25,12 +24,12 @@ const bars = (n: number): string => `${String(n)} bar${n === 1 ? "" : "s"}`;
 
 /**
  * An exercise made from the lens and position of Explore: what it is called,
- * its first bars as tab, the settings that change it, and what to do with it.
+ * the exercise on a neck over its tab (it plays there), the settings that
+ * change it, and what to do with it.
  */
 export function Exercises(): ReactNode {
   const { lensTitle, choice, summary, preview, error } = usePractice((s) => s.exercise);
   const { practice } = useCommands();
-  const [host, width] = useWidth<HTMLDivElement>();
   const ready = summary !== null && preview !== null && error === null;
   return (
     <div className="practice-exercises">
@@ -64,16 +63,14 @@ export function Exercises(): ReactNode {
           </div>
         </div>
       )}
-      <div ref={host} className="practice-preview">
-        {preview === null ? null : <TabRibbon form="still" ribbon={preview.ribbon} span={preview.span} width={width} title="First bars of the exercise" />}
-      </div>
+      {ready ? <ExerciseNeck /> : null}
       <div className="practice-exercise-controls">
         <Select label="Pattern" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
         <Select label="Accents" options={ACCENTS} value={choice.accent} onChange={(accent) => practice.setExercise({ accent })} />
         <Choice legend="Rhythm" options={RHYTHMS} value={choice.rhythm} onChange={(rhythm) => practice.setExercise({ rhythm })} />
         <Choice legend="Direction" options={DIRECTIONS} value={choice.direction} onChange={(direction) => practice.setExercise({ direction })} />
       </div>
-      <Disclosure summary="Picking and hammer-ons">
+      <Disclosure summary="Picking and hammer-ons" defaultOpen>
         <div className="practice-exercise-picking">
           <Choice legend="Picking" options={PICKING} value={choice.picking} onChange={(picking) => practice.setExercise({ picking })} />
           <Checkbox label="Hammer-ons and pull-offs" checked={choice.legato} onChange={(legato) => practice.setExercise({ legato })} />

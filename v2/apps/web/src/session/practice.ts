@@ -1,14 +1,15 @@
 /** Practice: metronome, exercises over the lens in Explore, strumming patterns and the log. */
 
-import type { AppState, ChordSymbol, ClickLevel, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, PracticeLog, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
-import { resolveMetronome, tempoFromTaps } from "@gt/generators";
+import type { AppState, ChordSymbol, ClickLevel, FretboardFrame, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, PracticeLog, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
+import { resolveMetronome, tempoFromTaps, trainerTempo } from "@gt/generators";
+import { frameAt, viewportFor } from "@gt/lens";
 import { PROFILE_LIMITS } from "@gt/persistence";
 import { addSession, dayNumber, emptyItemStats, isIsoDate, streak } from "@gt/practice";
 import { secondsToTicks, ticksToSeconds } from "@gt/timeline";
 import { PROGRESSION_PRESETS, resolvePreset } from "@gt/theory";
 import { chordDiagramVM, exerciseVM, metronomeVM, practiceLogVM, progressionVM, strumGridVM, tabRibbonVM } from "@gt/viewmodels";
 import { visualAudioTime } from "../audio";
-import { START_LEAD_SECONDS, createScheduler } from "../transport";
+import { START_LEAD_SECONDS, createRuntime, createScheduler, type Runtime } from "../transport";
 import { OK, refuse, type Core } from "./core";
 import { DEFAULT_EXERCISE } from "./defaults";
 import type { Explorer } from "./explore";
@@ -19,9 +20,11 @@ import { createMetronome } from "./metronome";
 import { chordOf, chordText } from "./music";
 import type { Loaded } from "./play";
 import { createEmitter, createMemo, createView, sameFields } from "./store";
+import { createStableVMs } from "./host/stableVMs";
+import { colorByIn, fingersOf, pictureOf } from "./picture";
 import type { ExerciseRecipe, MadeItem, ProgressionRecipe } from "./storage/types";
 import { typed, typedFocus } from "./typed";
-import type { Outcome, PracticeBeat, PracticeCommands, PracticeFacade, PracticeState, StrumChordState } from "./types";
+import type { Outcome, PlayFrame, PracticeBeat, PracticeCommands, PracticeFacade, PracticeState, StrumChordState } from "./types";
 
 const HEATMAP_WEEKS = 16;
 const PREVIEW_BARS = 2;
@@ -30,6 +33,20 @@ const STRUM_BARS = 8;
 const MAX_TAPS = 8;
 const LEVELS: readonly ClickLevel[] = ["accent", "normal", "soft", "silent"];
 const DAY_MINUTES = 24 * 60;
+/** The slowest the transport plays a piece: a quarter of the speed it was made at. */
+const MIN_SPEED = 0.25;
+
+/**
+ * The speed trainer over a tempo, for what is played from a piece and not from clicks. The piece is made at `ref`,
+ * the fastest tempo of the run, and the transport slows it down: `at(bars)` is the tempo after `bars` bars played,
+ * never below a quarter of `ref`, which is as slow as the transport goes.
+ */
+interface Pace {
+  ref: number;
+  at(bars: number): number;
+  /** The speed that gives `at(bars)` on a piece made at `ref`. */
+  speedAt(bars: number): number;
+}
 
 /** Where "can play this" is kept among the practice figures. */
 const strumKey = (id: string): string => `strum:${id}`;
@@ -94,6 +111,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   const beats = createEmitter();
   let message: string | null = null;
   let messageField: string | null = null;
+  let startFocus = false;
   let metronomeInput: MetronomeInput = { beatsPerBar: 4, subdivision: 1, swing: 50 };
   let taps: number[] = [];
   let exercise: ExerciseSettings = DEFAULT_EXERCISE;
@@ -109,6 +127,18 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   // Metronome
 
   const config = (): MetronomeConfig => memo("config", [metronomeInput, core.tempo()], () => resolveMetronome({ ...metronomeInput, bpm: core.tempo() }));
+  /** The speed trainer of the metronome, over the practice tempo, for the strumming and the exercise. */
+  function paceOf(bpm: number): Pace {
+    const trainer = config().trainer;
+    const climbing = trainer !== undefined && trainer.step > 0 && trainer.target > bpm;
+    const ref = climbing ? trainer.target : bpm;
+    const at = (bars: number): number => {
+      const tempo = trainer === undefined ? bpm : trainerTempo({ ...config(), bpm }, Math.max(0, Math.floor(bars)) + 1);
+      return Math.max(Math.round(ref * MIN_SPEED), tempo);
+    };
+    return { ref, at, speedAt: (bars) => Math.min(1, at(bars) / ref) };
+  }
+
   let wasRunning = false;
   const metronome = createMetronome({
     audio,
@@ -141,13 +171,19 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   // -------------------------------------------------------------------------
   // The strum preview
 
-  /** `starts` is the tick each chord of a progression starts at, `null` for the one chord. */
-  let strumming: { piece: PreparedPiece; origin: number; seconds: number; starts: readonly number[] | null } | undefined;
+  /**
+   * What sounds of the strumming. `starts` is the tick each chord of a progression starts at, `null` for the one chord.
+   * The piece is made at the fastest tempo of the run and played at `speed` of it, so `loopSeconds` is one round as it
+   * sounds. `bars0` bars had been played at `at0` (context time): the bars since are counted on from there.
+   */
+  let strumming:
+    | { piece: PreparedPiece; origin: number; loopSeconds: number; speed: number; bars: number; starts: readonly number[] | null; bars0: number; at0: number }
+    | undefined;
   let strumScheduler: ReturnType<typeof createScheduler> | undefined;
 
-  /** One round of the pattern, for the preview. */
-  const round = (): Made =>
-    memo("round", [preset, strumChord, core.instrument(), core.tempo()], () => strumPiece(preset, strumChord, core.instrument(), core.tempo(), 1));
+  /** One round of the pattern, for the preview, made at `bpm`. */
+  const round = (bpm: number): Made =>
+    memo("round", [preset, strumChord, core.instrument(), bpm], () => strumPiece(preset, strumChord, core.instrument(), bpm, 1));
 
   /** The chords of the progression in the key, with what is shown of each. Nothing here depends on the tempo or the pattern. */
   interface StrumChords {
@@ -182,12 +218,13 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       return { found, key, chords, picks, shown, keyLabel: vm.keyLabel, title: `${found.name} in ${vm.keyLabel}`, error: null };
     });
 
-  /** The progression as one piece, strummed in the pattern at the tempo, the way the builder of the Library makes it. */
-  const strumProgression = (): { recipe: ProgressionRecipe | null; made: Made } => {
+  /** The progression as one piece, strummed in the pattern at `bpm`, the way the builder of the Library makes it. */
+  const strumProgression = (bpm: number = core.tempo()): { recipe: ProgressionRecipe | null; made: Made } => {
     const c = strumChords();
-    return memo("strum progression", [c, preset, core.tempo(), core.instrument()], () => {
+    // One memo for the piece as set, one for the piece as played under a trainer: they would only push each other out.
+    return memo(bpm === core.tempo() ? "strum progression" : "strum progression, trained", [c, preset, bpm, core.instrument()], () => {
       if (c.error !== null) return { recipe: null, made: { ok: false as const, reason: "no-such-progression", message: c.error } };
-      const recipe = progressionRecipe(c.key, c.chords, c.picks, { patternId: preset.id, bpm: core.tempo() }, core.instrument());
+      const recipe = progressionRecipe(c.key, c.chords, c.picks, { patternId: preset.id, bpm }, core.instrument());
       return { recipe, made: progressionPiece(recipe, c.title) };
     });
   };
@@ -208,15 +245,33 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }));
   }
 
-  /** Starts the preview, or carries on at the same place in a changed pattern. `fresh` starts at the beginning instead: it is another piece. */
+  /** Bars played since the start, counting what has sounded of the round now. 0 before the first bar. */
+  function strumBars(now: number): number {
+    if (strumming === undefined) return 0;
+    const barSeconds = strumming.loopSeconds / strumming.bars;
+    return strumming.bars0 + Math.max(0, now - strumming.at0) / barSeconds;
+  }
+
+  /** The speed the trainer asks for now, for a piece made at `ref`. */
+  const strumSpeed = (pace: Pace, bars: number): number => Math.max(MIN_SPEED, pace.speedAt(bars));
+
+  /**
+   * Starts the preview, or carries on at the same place in a changed pattern. `fresh` starts at the beginning
+   * instead: it is another piece, and it begins with the count-in of the app, if there is one. The speed trainer and
+   * the tempo move the speed of the same piece, or the piece when the fastest tempo of the run has moved.
+   */
   function strum(fresh = false): Outcome {
     const progression = strumWhat === "progression";
-    const made = progression ? strumProgression().made : round();
+    const a = audio();
+    const now = a.clock.now();
+    const carried = strumming !== undefined && !fresh;
+    const barsNow = carried ? strumBars(now) : 0;
+    const pace = paceOf(core.tempo());
+    const made = progression ? strumProgression(pace.ref).made : round(pace.ref);
     if (!made.ok) {
       stopStrum();
       return refuse(made.reason, made.message);
     }
-    const a = audio();
     strumScheduler ??= createScheduler({
       now: a.clock.now,
       setInterval: a.setInterval,
@@ -224,24 +279,53 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       isHidden: a.isHidden,
       ...(a.onVisibilityChange === undefined ? {} : { onVisibilityChange: a.onVisibilityChange }),
       sink: a.sink,
-      onTick: refreshBeat,
+      onTick() {
+        paceStrum();
+        refreshBeat();
+      },
     });
     const { timeline } = made.value;
+    const speed = strumSpeed(pace, barsNow);
     const seconds = ticksToSeconds(timeline.tempo, timeline.endTick);
-    const now = a.clock.now();
-    const carried = strumming !== undefined && !fresh;
-    const done = carried && strumming !== undefined ? ((now - strumming.origin) / strumming.seconds) % 1 : 0;
-    const from = Math.max(0, done) * seconds;
-    const origin = carried ? now - from : now + START_LEAD_SECONDS;
+    const loopSeconds = seconds / speed;
+    const bars = Math.max(1, timeline.bars.length);
+    const done = carried && strumming !== undefined ? (((now - strumming.origin) / strumming.loopSeconds) % 1 + 1) % 1 : 0;
+    const from = done * loopSeconds;
+    const barSeconds = (ticksToSeconds(timeline.tempo, timeline.bars[0]?.endTick ?? 0) - ticksToSeconds(timeline.tempo, timeline.bars[0]?.startTick ?? 0)) / speed;
+    // The app's count-in is a bar or two of clicks before the first round, and nothing but clicks.
+    const countIn = fresh ? core.settings().countIn : 0;
+    const lead = countIn * barSeconds;
+    const origin = carried ? now - from : now + START_LEAD_SECONDS + lead;
     const strums = new Map(timeline.events.flatMap((e) => (e.strum === undefined ? [] : [[e.id, e.strum.index] as const])));
     const cut = strumming === undefined ? "none" : "unstarted";
     const starts = progression ? chordStarts(timeline.bars, strumChords().chords.map((c) => c.bars)) : null;
-    strumming = { piece: made.value, origin, seconds, starts };
+    // The bars are counted on from here: from now when the round carries on, from its first bar when it is new.
+    strumming = { piece: made.value, origin, loopSeconds, speed, bars, starts, bars0: barsNow, at0: carried ? now : origin };
     strumScheduler.start(
-      { sources: { timeline, loop: { a: 0, b: timeline.endTick }, speed: 1 }, origin, from, strumIndexOf: (id) => strums.get(id) },
+      {
+        sources: {
+          timeline,
+          loop: { a: 0, b: timeline.endTick },
+          speed,
+          ...(lead > 0 ? { metronome: { ...resolveMetronome({ bpm: pace.ref, beatsPerBar: 4, subdivision: 1, swing: 50 }), countInBars: countIn } } : {}),
+        },
+        origin,
+        from: lead > 0 ? -lead : from,
+        strumIndexOf: (id) => strums.get(id),
+        // Only the count-in clicks: the strumming has no click of its own.
+        ...(lead > 0 ? { filter: (e) => e.voice !== "click" || e.time < 0 } : {}),
+      },
       cut,
     );
     return OK;
+  }
+
+  /** The trainer moves the tempo of a strumming that sounds, a step at a time. */
+  function paceStrum(): void {
+    if (strumming === undefined || config().trainer === undefined) return;
+    const pace = paceOf(core.tempo());
+    const speed = strumSpeed(pace, strumBars(audio().clock.now()));
+    if (Math.abs(speed - strumming.speed) > 1e-6) strum();
   }
 
   function stopStrum(): void {
@@ -250,13 +334,21 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     strumScheduler?.stop("all");
   }
 
+  /** The tempo in force for the strumming that sounds: the trainer's step, the tempo when there is none. */
+  function strumTempo(): number {
+    if (strumming === undefined) return core.tempo();
+    const pace = paceOf(core.tempo());
+    return pace.at(strumBars(audio().clock.now()));
+  }
+
   /** The slot of the pattern and the chord of the progression that sound now, each null when none does. */
   function strumPlace(): { slot: number | null; chord: number | null } {
     if (strumming === undefined) return { slot: null, chord: null };
     const { clock } = audio();
     const t = visualAudioTime(clock.now(), clock.outputLatency(), core.settings().latencyMs) - strumming.origin;
     if (t < 0) return { slot: null, chord: null };
-    const tick = secondsToTicks(strumming.piece.timeline.tempo, t % strumming.seconds);
+    // The round is one run of the piece at speed 1, stretched or squeezed to `loopSeconds`.
+    const tick = secondsToTicks(strumming.piece.timeline.tempo, (t % strumming.loopSeconds) * strumming.speed);
     const { starts } = strumming;
     if (starts === null) return { slot: strumGridVM(patternOf(preset), tick).current, chord: null };
     // The chord is the last one that has started; the pattern begins again with each.
@@ -267,7 +359,182 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   function silence(): void {
     stopStrum();
+    stopDeck();
     stopMetronome();
+  }
+
+  // -------------------------------------------------------------------------
+  // Playing the exercise
+
+  /**
+   * The exercise that sounds, on a transport of its own: the runtime the player uses, over the piece of the exercise,
+   * looping, with its click. Like the strumming it is made at the fastest tempo of the run and played at a speed of it.
+   */
+  interface Deck {
+    runtime: Runtime;
+    unsubscribe(): void;
+    /** The piece it plays, made at `ref`. */
+    piece: PreparedPiece;
+    /** What it was made from, the tempo apart. */
+    key: string;
+    /** The tempo its piece was made at, bpm. */
+    ref: number;
+    bars: number;
+    /** Rounds completed, and the tick last seen: time running back is a round done. */
+    loops: number;
+    last: number;
+    speed: number;
+    /** The tempo in force, bpm. */
+    tempo: number;
+  }
+  let deck: Deck | undefined;
+  const frames = createEmitter();
+  const frameMemo = createMemo();
+  const stable = createStableVMs();
+  /** Goes up whenever the picture jumps instead of moving on: a new run, and each return to the first bar. */
+  let cut = 0;
+
+  function stopDeck(): void {
+    if (deck === undefined) return;
+    deck.unsubscribe();
+    deck.runtime.dispose();
+    deck = undefined;
+    frames.emit();
+  }
+
+  const barsOf = (d: Deck): number => d.loops * d.bars + Math.max(0, d.runtime.getSnapshot().position.bar);
+
+  /**
+   * Starts the exercise from its first bar, after the count-in of the app. `carry` starts it where it was instead, with
+   * `bars` bars played, for a piece that is made again because the fastest tempo of the run has moved.
+   */
+  function startExercise(carry?: { tick: number; bars: number }): Outcome {
+    const made = currentExercise();
+    if ("error" in made) return refuse(made.error.reason, made.error.message);
+    const bpm = core.tempo();
+    const pace = paceOf(bpm);
+    let piece = made.piece;
+    if (pace.ref !== bpm) {
+      const again = exercisePiece({ ...made.recipe, bpm: pace.ref });
+      if (!again.ok) return refuse(again.reason, again.message);
+      piece = again.value;
+    }
+    stopDeck();
+    const settings = core.settings();
+    const bars = Math.max(1, piece.timeline.bars.length);
+    const bars0 = carry?.bars ?? 0;
+    const tempo = pace.at(bars0);
+    const speed = Math.max(MIN_SPEED, tempo / pace.ref);
+    const runtime = createRuntime(audio(), piece, {
+      mode: "metric",
+      countIn: carry === undefined ? settings.countIn : 0,
+      lookahead: settings.lookahead,
+      camera: settings.camera,
+      latencyOffsetMs: settings.latencyMs,
+      speed,
+      clicks: true,
+    });
+    runtime.setLoop({ fromBar: 0, toBar: bars - 1 });
+    if (carry !== undefined) runtime.seek({ kind: "tick", tick: carry.tick });
+    const d: Deck = { runtime, unsubscribe: () => undefined, piece, key: exerciseKey(made.recipe), ref: pace.ref, bars, loops: Math.floor(bars0 / bars), last: Number.NEGATIVE_INFINITY, speed, tempo };
+    deck = d;
+    cut++;
+    d.unsubscribe = runtime.subscribe(() => onDeck(d));
+    runtime.play();
+    frames.emit();
+    return OK;
+  }
+
+  function onDeck(d: Deck): void {
+    if (deck !== d) return;
+    const { tick } = d.runtime.getSnapshot().position;
+    // Time runs back only when the loop returns, and the picture jumps to the first bar.
+    if (tick < d.last) {
+      d.loops++;
+      cut++;
+    }
+    d.last = tick;
+    if (config().trainer !== undefined) tuneDeck(d);
+    frames.emit();
+  }
+
+  /** Brings the speed to what the tempo and the trainer ask for; the piece is made again where it must be faster or slower than the transport goes. */
+  function tuneDeck(d: Deck): void {
+    const bars = barsOf(d);
+    const tempo = paceOf(core.tempo()).at(bars);
+    if (tempo > d.ref || tempo < d.ref * MIN_SPEED - 1e-9) {
+      const { tick } = d.runtime.getSnapshot().position;
+        const r = startExercise({ tick: Math.max(0, tick), bars });
+      if (!r.ok) stopDeck();
+      view.refresh();
+      return;
+    }
+    const speed = tempo / d.ref;
+    if (Math.abs(speed - d.speed) > 1e-6) {
+      d.speed = speed;
+      d.runtime.setSpeed(speed);
+    }
+    if (tempo !== d.tempo) {
+      d.tempo = tempo;
+      refreshBeat();
+    }
+  }
+
+  /** What the exercise is made from, the tempo apart: the tempo only moves its speed. */
+  const exerciseKey = (recipe: ExerciseRecipe): string => JSON.stringify({ ...recipe, bpm: 0 });
+
+  /** The exercise changed under one that sounds: it starts again from its first bar, with no count-in. One that cannot be made any more stops. */
+  function restartExercise(): void {
+    if (deck === undefined) return;
+    const made = currentExercise();
+    if (!("error" in made) && exerciseKey(made.recipe) === deck.key) return;
+    if ("error" in made || !startExercise({ tick: 0, bars: 0 }).ok) stopDeck();
+    view.refresh();
+  }
+
+  /**
+   * The exercise as a picture: as it sounds while it plays, else as it opens, the first bars with nothing sounding.
+   * At rest it is worked out from the piece alone, with no runtime, so nothing of the audio is started to draw it.
+   */
+  function exerciseFrame(): PlayFrame | null {
+    const settings = core.settings();
+    const upright = core.upright();
+    const world = (piece: PreparedPiece, nowMs: number | undefined): Parameters<typeof pictureOf>[1] => ({
+      timeline: piece.timeline,
+      key: piece.key,
+      stable,
+      memo: frameMemo,
+      look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorByIn(settings.colorBy, fingersOf(piece).fingersKnown) },
+      orientation: upright ? "vertical" : settings.orientation,
+      handedness: settings.handedness,
+      cut,
+      nowMs,
+    });
+    // Before the first note and at rest nothing sounds: the picture of a moment just before it, where it is next.
+    const before = (piece: PreparedPiece): FretboardFrame =>
+      frameMemo("before", [piece, settings.lookahead], () => frameAt(piece.timeline, piece.track, piece.resolved, -1, { lookahead: settings.lookahead }));
+    if (deck !== undefined) {
+      const d = deck;
+      const s = d.runtime.getSnapshot();
+      return frameMemo("playing", [d, s, settings, upright, cut], () =>
+        pictureOf(
+          { frame: s.position.inCountIn ? before(d.piece) : s.frame, camera: s.camera, position: s.position, loop: s.transport.loop, playing: s.playing },
+          world(d.piece, s.playing ? core.deps.clock.perfNow() : undefined),
+        ),
+      );
+    }
+    const made = currentExercise();
+    if ("error" in made) return null;
+    return frameMemo("rest", [made.piece, settings, upright], () => {
+      const shown = {
+        frame: before(made.piece),
+        camera: viewportFor(made.piece.timeline, 0, settings.camera),
+        position: { tick: 0, bar: 0, beat: 1, inCountIn: false },
+        loop: undefined,
+        playing: false,
+      };
+      return pictureOf(shown, world(made.piece, undefined));
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -287,6 +554,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       elapsedSeconds,
       strumSlot: place.slot,
       strumChord: place.chord,
+      tempo: strumming !== undefined ? strumTempo() : deck !== undefined ? deck.tempo : core.tempo(),
     };
   }
 
@@ -359,8 +627,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const progression = strumWhat === "progression" ? progressionState() : null;
     const titles = deps.titles();
     return {
+      playing: metronome.running ? "metronome" : strumming !== undefined ? "strumming" : deck !== undefined ? "exercises" : null,
       message: message ?? core.borrowedNote(),
       messageField,
+      startFocus,
       tempo: core.tempo(),
       metronome: memo("metronome state", [cfg, metronomeInput, metronome.running], () => ({
         running: metronome.running,
@@ -445,18 +715,46 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     setTrainer: (trainer: SpeedTrainer | null) => setMetronome({ trainer: trainer ?? undefined }),
     setSilentBars: (bars: SilentBars | null) => setMetronome({ silentBars: bars ?? undefined }),
     setTimer: (seconds) => setMetronome({ timerSeconds: seconds === null || !(seconds > 0) ? undefined : seconds }),
-    start() {
+    start(tool) {
       deps.silencePlayer();
-      stopStrum();
       wake();
+      if (tool === "strumming") {
+        stopMetronome();
+        stopDeck();
+        const r = strum(true);
+        if (!r.ok) return refused(r.reason, r.message);
+        done();
+        refreshBeat();
+        return OK;
+      }
+      if (tool === "exercises") {
+        stopMetronome();
+        stopStrum();
+        const r = startExercise();
+        if (!r.ok) return refused(r.reason, r.message);
+        done();
+        refreshBeat();
+        return OK;
+      }
+      stopStrum();
+      stopDeck();
       metronome.start(config());
       wasRunning = true;
       view.refresh();
       refreshBeat();
+      return OK;
     },
-    stop: stopMetronome,
+    stop() {
+      silence();
+    },
+    startFocused() {
+      if (!startFocus) return;
+      startFocus = false;
+      view.refresh();
+    },
     setExercise(patch) {
       exercise = { ...exercise, ...patch };
+      restartExercise();
       done();
     },
     saveExercise(name) {
@@ -501,20 +799,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       deps.add({ kind: "progression", id: core.deps.newId(), title, addedOn: core.today(), recipe });
       core.showToast(`Saved ${title}`);
       return done();
-    },
-    toggleStrumPreview() {
-      if (strumming !== undefined) {
-        stopStrum();
-        done();
-      } else {
-        deps.silencePlayer();
-        stopMetronome();
-        wake();
-        const r = strum();
-        if (r.ok) done();
-        else refused(r.reason, r.message);
-      }
-      refreshBeat();
     },
     toggleDone(patternId) {
       if (!PRESETS.some((p) => p.id === patternId)) return;
@@ -604,20 +888,44 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   core.onChange(() => {
     const now = { tempo: core.tempo(), instrument: core.instrument(), key: core.key() };
     if (!sameFields(last, now)) {
-      if (now.tempo !== last.tempo) metronome.update(config());
+      const tempoMoved = now.tempo !== last.tempo;
+      const instrumentMoved = now.instrument !== last.instrument;
+      if (tempoMoved) metronome.update(config());
       // Another key is another progression, which starts from its first chord; for the one chord the key does not matter.
       const keyMoved = now.key !== last.key && strumWhat === "progression";
-      const other = now.tempo !== last.tempo || now.instrument !== last.instrument;
       last = now;
-      if (keyMoved || other) restrum(keyMoved);
+      if (keyMoved || tempoMoved || instrumentMoved) restrum(keyMoved);
+      // The exercise is made again for another instrument; for another tempo only its speed moves.
+      if (instrumentMoved) restartExercise();
+      if (tempoMoved && deck !== undefined) tuneDeck(deck);
     }
     view.refresh();
   });
-  explorer.onStale(() => view.refresh());
+  explorer.onStale(() => {
+    restartExercise();
+    view.refresh();
+  });
+  // Practise this in Explore: the exercise is ready, and Start is where the focus goes.
+  explorer.onSent(() => {
+    startFocus = true;
+    view.refresh();
+  });
 
   return {
     ...view,
     beat: { get: currentBeat, subscribe: beats.subscribe },
+    frame: {
+      get: exerciseFrame,
+      // What it shows changes with the frames while it plays, and with the exercise, which is what the state is told of.
+      subscribe(listener) {
+        const stopFrames = frames.subscribe(listener);
+        const stopState = view.subscribe(listener);
+        return () => {
+          stopFrames();
+          stopState();
+        };
+      },
+    },
     silence,
     dispose() {
       silence();

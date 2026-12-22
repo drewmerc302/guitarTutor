@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Heading, Tabs } from "../../design";
-import { usePractice } from "../../session";
+import { useCommands, usePractice, type PracticeTool } from "../../session";
 import { Exercises } from "./Exercises";
 import { Log } from "./Log";
 import { Metronome } from "./Metronome";
@@ -9,25 +9,33 @@ import { Strumming } from "./Strumming";
 import { TempoPanel } from "./TempoPanel";
 import "./practice.css";
 
-type Tool = "metronome" | "exercises" | "strumming" | "log";
+export type Tool = PracticeTool;
 
+/** What there is to practise comes first, the click that helps with all of it after, and the record last. */
 const TOOLS: readonly { id: Tool; label: string }[] = [
-  { id: "metronome", label: "Metronome" },
   { id: "exercises", label: "Exercises" },
   { id: "strumming", label: "Strumming" },
+  { id: "metronome", label: "Metronome" },
   { id: "log", label: "Log" },
 ];
 
 /**
  * Practice: four tools, one at a time, and the tempo and Start beside them
- * whichever is open. Nothing here reads what moves with the clicks except the
+ * whichever is open. It opens on Exercises, or on the tool it is asked for. Nothing here reads what moves with the clicks except the
  * few small parts that draw it.
  */
-export function PracticeScreen(): ReactNode {
+export function PracticeScreen({ opens = "exercises" }: { readonly opens?: Tool }): ReactNode {
   const message = usePractice((s) => s.message);
   const messageField = usePractice((s) => s.messageField);
   const note = usePractice((s) => s.log.nextNote);
-  const [tool, setTool] = useState<Tool>("metronome");
+  const { practice } = useCommands();
+  const sounding = usePractice((s) => s.playing !== null);
+  const [tool, setTool] = useState<Tool>(opens);
+  // Start is about the open tool, so another tool is not the one that was started: what sounds stops.
+  const change = (next: Tool): void => {
+    if (next !== tool && sounding) practice.stop();
+    setTool(next);
+  };
   return (
     <SaidProvider>
       <div className="practice" data-screen="practice">
@@ -43,7 +51,7 @@ export function PracticeScreen(): ReactNode {
               </p>
             )}
           </div>
-          <TempoPanel />
+          <TempoPanel tool={tool} />
           <div className="practice-tools">
             <StatusLine />
             {message === null || messageField !== null ? null : (
@@ -51,7 +59,7 @@ export function PracticeScreen(): ReactNode {
                 {message}
               </p>
             )}
-            <Tabs<Tool> label="Practice tools" tabs={TOOLS} value={tool} onChange={setTool}>
+            <Tabs<Tool> label="Practice tools" tabs={TOOLS} value={tool} onChange={change}>
               {tool === "metronome" ? <Metronome /> : tool === "exercises" ? <Exercises /> : tool === "strumming" ? <Strumming /> : <Log />}
             </Tabs>
           </div>
