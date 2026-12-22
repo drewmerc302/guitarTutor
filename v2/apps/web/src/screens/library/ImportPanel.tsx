@@ -6,7 +6,7 @@ import { ChooseFiles } from "./ChooseFiles";
 import { barsWords, failureWords, formatWords, issueGroups, severityWords, timingNote, trackWords, trustLines } from "./report";
 import { safeText } from "../../design/text";
 import { sizeWords } from "./text";
-import { howToAdd } from "./addFlow";
+import { howToAdd, needsConfirm } from "./addFlow";
 
 export interface ImportPanelProps {
   /** "File 2 of 5" while several files are taken one after another; `null` for one. */
@@ -96,7 +96,9 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
 
   // The report, or what went wrong, is the news: the heading that says which file it is about takes the focus.
   const arrived = useRef<string | null>(null);
-  const answer = vm.status === "done" || vm.status === "failed" ? `${importing.fileName ?? ""}|${vm.status}` : null;
+  // A file that is added without asking has no panel to take the focus to: the screen puts it on the new row.
+  const answered = vm.status === "failed" || (vm.status === "done" && vm.report !== null && needsConfirm(vm.report));
+  const answer = answered ? `${importing.fileName ?? ""}|${vm.status}` : null;
   useEffect(() => {
     if (answer === arrived.current) return;
     arrived.current = answer;
@@ -129,7 +131,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
   );
 
   if (vm.status === "failed") {
-    const { what, next } = failureWords(vm.failure);
+    const { what, next } = failureWords(vm.failure, vm.message);
     return (
       <section className="lib-import" aria-label="Adding a file">
         <div className="lib-import-head">

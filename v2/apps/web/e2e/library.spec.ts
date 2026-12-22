@@ -157,7 +157,7 @@ test.describe("an empty library", () => {
   test("says what to do in one line, with the drop zone", async ({ page }) => {
     await openApp(page);
     await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
-    await expect(page.getByText("Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.")).toBeVisible();
+    await expect(page.getByText("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Add a file" })).toBeVisible();
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(lib(page)).toHaveScreenshot("empty.png", SNAPSHOT);
@@ -696,6 +696,19 @@ test.describe("where the focus goes, and what is said", () => {
       await page.getByRole("button", { name: "Add", exact: true }).click();
     }
   };
+
+  test("files added without a confirm never leave the focus on the page body: it lands on a row's verb", async ({ page }) => {
+    await openApp(page);
+    await choose(page, file("a.atex", fixture("blues-12bar-bm")), file("b.atex", CLEAN_TWO));
+    await expect(items(page)).toHaveCount(2);
+    await expect(page.locator(".op-note")).toContainText("Added 2 files to your Library");
+    const where = async (): Promise<string> =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        return a === null || a === document.body ? "body" : a.hasAttribute("data-row-verb") ? "row verb" : (a.getAttribute("data-add-file") ?? "") === "" ? `other ${a.tagName}` : "add file";
+      });
+    await expect.poll(where).toMatch(/row verb|add file/);
+  });
 
   test("moving between the list and the builder puts the focus on the heading, and back on the button", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm"] });

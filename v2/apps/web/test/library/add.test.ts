@@ -65,6 +65,14 @@ describe("the add flow", () => {
     expect(needsConfirm(report(["info", "warning"]))).toBe(true);
   });
 
+  it("always confirms a PDF, even when the reader has no warning: it is a reading of a drawing, and the page should be checked", () => {
+    const pdf = (...severities: string[]): ImportReport => ({ format: "pdf", issues: severities.map((severity) => ({ severity })) }) as unknown as ImportReport;
+    expect(needsConfirm(pdf())).toBe(true);
+    expect(needsConfirm(pdf("info"))).toBe(true);
+    expect(needsConfirm(pdf("warn"))).toBe(true);
+    expect(needsConfirm({ format: "gp5", issues: [] } as unknown as ImportReport)).toBe(false);
+  });
+
   it("opens one file on its own and adds files that came together without opening any", () => {
     expect(howToAdd(true)).toBe("open");
     expect(howToAdd(false)).toBe("quiet");
