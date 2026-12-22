@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { readPdfTab, type PdfJsModule, type PdfJsPage } from "../src/index";
+import { convertPages } from "../src/convert";
+import { Budget, Refusal } from "../src/limits";
+import { readPages } from "../src/pdfjs";
+import { readText } from "../src/ascii";
+import type { PageData } from "../src/page";
 import { barsOf, makeHugeImagePdf, makePdf, type DrawBar } from "./makePdf";
-import { documentOptions, essence, fixtureScore, importTex, pdfjs, read } from "./helpers";
+import { documentOptions, essence, fixtureScore, importTex, pdfOfFixture, pdfjs, read } from "./helpers";
 
 /** A page that says it has `ops` operators, none of which the reader knows. */
 function page(ops: number, textItems = 0): PdfJsPage {
@@ -107,6 +112,8 @@ describe("what a hostile PDF may cost", () => {
     expect(source?.maxImageSize).toBeGreaterThan(0);
     expect(source?.maxImageSize).toBeLessThanOrEqual(16_777_216);
     expect(source?.canvasMaxAreaInBytes).toBeGreaterThan(0);
+    // pdf.js leaves a font's real name out without this, and the reader tells a music font by its name.
+    expect(source?.fontExtraProperties).toBe(true);
     expect(source?.isEvalSupported).toBe(false);
     expect(source?.useWasm).toBe(false);
   });
@@ -137,5 +144,45 @@ describe("a fret number", () => {
     if (!result.ok) throw new Error(result.message);
     const frets = essence(importTex(result.alphaTex).score).flatMap((b) => b.notes.map((n) => n.fret));
     expect(frets).toEqual([5, 30]);
+  });
+});
+
+describe("the font name", () => {
+  it("is needed: without fontExtraProperties the music font is not told, and the rhythm is guessed", async () => {
+    const bytes = await pdfOfFixture("eighth-triplets");
+    const withName = await read(bytes);
+    if (!withName.ok) throw new Error(withName.message);
+    expect(withName.report.guessedBars).toEqual([]);
+    const without = await readPdfTab(bytes, await pdfjs(), { documentOptions: { ...documentOptions(), fontExtraProperties: false } });
+    if (!without.ok) throw new Error(without.message);
+    expect(without.report.guessedBars.length).toBeGreaterThan(0);
+  });
+});
+
+describe("text length", () => {
+  it("is capped over all the text items of a page, not only their number", async () => {
+    const long = { str: "x".repeat(5000) };
+    const wide: PdfJsPage = { ...page(10), getTextContent: () => Promise.resolve({ items: [long, long, long] }) };
+    const result = await readPdfTab(BYTES, fake([wide]).module, { limits: { textChars: 10_000 } });
+    expect(result).toMatchObject({ ok: false, kind: "heavy" });
+  });
+});
+
+describe("the clock inside the glyph and column loops", () => {
+  it("stops a vector read that runs out of time while it sorts glyphs", async () => {
+    const bytes = await makePdf(barsOf(fixtureScore("blues-12bar-bm").score));
+    const { pages } = await readPages(await pdfjs(), bytes, documentOptions());
+    let calls = 0;
+    const budget = new Budget({}, () => ++calls, 3);
+    expect(() => convertPages(pages, { budget })).toThrow(Refusal);
+    expect(calls).toBeGreaterThan(5);
+  });
+
+  it("stops a typed-tab read that runs out of time while it walks the columns", () => {
+    const line = (name: string): string => `${name}|${"-5-".repeat(300)}|`;
+    const text = ["e", "B", "G", "D", "A", "E"].map(line).join("\n");
+    let calls = 0;
+    const budget = new Budget({}, () => ++calls, 3);
+    expect(() => readText([{ number: 1, text } as unknown as PageData], budget)).toThrow(Refusal);
   });
 });
