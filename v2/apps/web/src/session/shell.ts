@@ -309,6 +309,8 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       return OK;
     },
     dismissToast: () => core.dismissToast(),
+    // Stand-in until the note is built.
+    undoToast: () => Promise.resolve(refuse("nothing-to-undo", "There is nothing to undo.")),
     unlockSound() {
       void core.deps.audio().resume()?.catch(() => undefined);
     },

@@ -68,7 +68,7 @@ const ASYNC: { [S in ScreenName]: Record<AsyncKeys<CommandsOf<S>>, true> } = {
   explore: { copyLink: true },
   practice: { copyLink: true },
   library: { openItem: true, deleteItem: true, restoreItem: true, renameItem: true, exportItem: true, importFile: true, acceptImport: true, saveProgression: true },
-  shell: { importProfile: true },
+  shell: { importProfile: true, undoToast: true },
 };
 
 export async function fakeSession({ state = {}, results = {}, from }: FakeOptions = {}): Promise<FakeSession> {
