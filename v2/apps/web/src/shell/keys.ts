@@ -35,3 +35,9 @@ export const wantsKeyList = ({ key, modified, focus, repeat, letters = true }: P
 
 /** True while a sheet is open: the hands-free keys must not reach the page behind it. */
 export const behindSheet = (doc: Pick<Document, "querySelector">): boolean => doc.querySelector("dialog[open]") !== null;
+
+/** The key that takes back the file just added, while the Added note is up (not yet built). */
+export const UNDO_KEY = { keys: "", what: "" };
+
+/** True when a press is the undo key of the Added note (not yet built). */
+export const wantsUndo = (_event: Pick<KeyboardEvent, "code" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "repeat">): boolean => false;
