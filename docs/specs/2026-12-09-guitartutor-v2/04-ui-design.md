@@ -257,7 +257,7 @@ Tuning (presets plus per-string), capo 0 to 12, handedness, default label mode, 
 
 ## 6. Component inventory (independent of direction)
 
-`ContextBar`, `NeckView` (layers, back to front: board, inlays, strings, outline, context dimmed, context current, visiting, upcoming, bend ring and stem, ghost target, active), `Marker`, `FingerLegend`, `LensTitle`, `FormGrid`, `PositionOutline`, `TabRibbon`, `Playhead`, `LoopHandles`, `Transport`, `SpeedStepper`, `BendGauge`, `LensRail`, `PickerSheet`, `PositionStepper`, `ChordDiagram`, `VoicingCarousel`, `NowNext`, `StrumGrid`, `AccentGrid`, `TempoDial`, `Heatmap`, `ImportReport`, `LibraryRow`, `Toast` (large, at the top of the window, for hands-free feedback such as "95 bpm"; in the center it would cover the neck).
+`ContextBar`, `NeckView` (layers, back to front: board, inlays, strings, outline, context dimmed, context current, visiting, upcoming, bend ring and stem, ghost target, active), `Marker`, `FingerLegend`, `LensTitle`, `FormGrid`, `PositionOutline`, `TabRibbon`, `Playhead`, `LoopHandles`, `Transport`, `SpeedStepper`, `BendGauge`, `LensRail`, `PickerSheet`, `PositionStepper`, `ChordDiagram`, `VoicingCarousel`, `NowNext`, `StrumGrid`, `AccentGrid`, `TempoDial`, `Heatmap`, `ImportReport`, `LibraryRow`, `Toast` (large, at the top of the window, for hands-free feedback such as "95 bpm"; in the center it would cover the neck; after an add it is a small note with Undo, see 6.3).
 
 Each component takes one VM prop and emits commands. No component computes music.
 
@@ -303,6 +303,10 @@ This spec and the code keep "lens" and "Stage" as names of their own. What a per
 | Ionian, Aeolian as the key's mode | Major, Minor |
 
 Everything a person reads is in American English. `e2e/words.spec.ts` reads every screen for the old words and for British spelling.
+
+### 6.3 The note after an add (UX-12b, ledger J58)
+
+Adding a file says so in a note, not in the large message: about 340 px wide (21.25rem, less on a window narrower than that plus the margins), set under the top bar at the end of the line, in line with the page's own margin (at the top of the window when there is no top bar, as in Stage). It is ink with paper lettering, 18 px Zilla Slab, and carries Undo, a command of the full 44 px. Undo takes the file out of the Library for good (it is not among the deleted items to put back), closes it in Play if it was opened, and goes back to the screen the player added it from. The note goes by itself after eight seconds or more (`noteMs`: four seconds longer than a message that only tells). J58 stands for it otherwise: it is at the top of the window, never in the center or over the neck, and it covers no control of the top bar. Every other message stays large and offers nothing to tap.
 
 ---
 

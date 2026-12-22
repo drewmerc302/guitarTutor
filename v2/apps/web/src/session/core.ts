@@ -10,7 +10,7 @@ import { emptyItemStats, localDay } from "@gt/practice";
 import type { SessionDeps } from "./deps";
 import { DEFAULT_KEY, DEFAULT_TEMPO, newProfile } from "./defaults";
 import { createEmitter } from "./store";
-import { toastMs } from "./toast";
+import { noteMs, toastMs } from "./toast";
 import { createFallbackStorage } from "./storage/fallback";
 import { createSaver } from "./storage/saver";
 import type { AppStorage } from "./storage/types";
@@ -64,9 +64,12 @@ export interface Core {
   upright(): boolean;
   setUpright(on: boolean): void;
   today(): IsoDate;
-  toast(): { id: number; text: string } | null;
-  showToast(text: string): void;
+  toast(): { id: number; text: string; undo?: boolean } | null;
+  /** Shows a message; with `undo`, it is the small note that offers to undo what it says (UX-12b). */
+  showToast(text: string, undo?: () => Promise<Outcome>): void;
   dismissToast(): void;
+  /** Runs the note's undo and takes the note away. */
+  undoToast(): Promise<Outcome>;
   notice(): string | null;
   /** Reads the profile; changes made meanwhile are kept on top of it. */
   load(): Promise<void>;
@@ -85,7 +88,8 @@ export function createCore(deps: SessionDeps): Core {
   let screen: Screen = "library";
   let upright = false;
   let notice: string | null = null;
-  let toast: { id: number; text: string } | null = null;
+  let toast: { id: number; text: string; undo?: boolean } | null = null;
+  let toastUndo: (() => Promise<Outcome>) | null = null;
   let toastTimer: unknown;
   let toasts = 0;
   let instrument: { tuning: readonly number[]; capo: number; value: Instrument } | undefined;
@@ -180,17 +184,24 @@ export function createCore(deps: SessionDeps): Core {
     },
     today: () => localDay(deps.clock.epochMs(), deps.clock.utcOffsetMinutes()),
     toast: () => toast,
-    showToast(text) {
+    showToast(text, undo) {
       deps.clearTimeout(toastTimer);
-      toast = { id: ++toasts, text };
-      toastTimer = deps.setTimeout(core.dismissToast, toastMs(text));
+      toast = undo === undefined ? { id: ++toasts, text } : { id: ++toasts, text, undo: true };
+      toastUndo = undo ?? null;
+      toastTimer = deps.setTimeout(core.dismissToast, undo === undefined ? toastMs(text) : noteMs(text));
       changed.emit();
     },
     dismissToast() {
       deps.clearTimeout(toastTimer);
+      toastUndo = null;
       if (toast === null) return;
       toast = null;
       changed.emit();
+    },
+    undoToast() {
+      const undo = toastUndo;
+      core.dismissToast();
+      return undo === null ? Promise.resolve(refuse("nothing-to-undo", "There is nothing to undo.")) : undo();
     },
     notice: () => notice,
     async load() {

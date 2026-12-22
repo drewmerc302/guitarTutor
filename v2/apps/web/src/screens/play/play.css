@@ -770,7 +770,7 @@
 }
 
 /* Beside the rest of the transport its two words go on two lines, so that the row keeps to one line on a tablet. */
-.op .play:not([data-stage], [data-landscape]) .play-transport [data-part="stage-toggle"] {
+.shell:is([data-layout="stand"], [data-layout="desk"]) .play:not([data-stage], [data-landscape]) .play-transport [data-part="stage-toggle"] {
   max-width: min-content;
   line-height: 1;
 }
