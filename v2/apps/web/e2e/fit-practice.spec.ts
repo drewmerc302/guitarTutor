@@ -39,7 +39,7 @@ const RAIL_AT = 1250;
  */
 const SIZES = [
   { width: 1000, height: 510, scale: 1, share: 0.42 },
-  { width: 744, height: 1000, scale: 1, share: 0.25 },
+  { width: 744, height: 1000, scale: 1, share: 0.22 },
   { width: 1194, height: 690, scale: 1, share: 0.46 },
   { width: 1470, height: 830, scale: 1, share: 0.32 },
   { width: 1920, height: 1460, scale: 1.6, share: 0.29 },
@@ -108,8 +108,8 @@ async function oversized(page: Page, density: Density): Promise<string[]> {
 for (const density of DENSITIES) {
   for (const { width, height, scale, share } of SIZES) {
     const railed = width >= RAIL_AT;
-    // The bar holds Speed up by itself, Count-in, Click (and, without the rail, Open in Play) in its row where it has the room; else they are in More.
-    const inline = density === "mouse" ? width >= 1000 : railed;
+    // The bar holds Speed up by itself, Count-in, Click (and, without the rail, Open in Play) in its row where it has the room (from 1000 px wide, with either density); else they are in More.
+    const inline = width >= 1000;
     test.describe(`${String(width)}x${String(height)}, ${density}`, () => {
       test(`the neck, the tab and the transport are in the window${railed ? ", and so is the whole page" : ""}, with the music at 16 x S px and the chrome at its density's sizes`, async ({ page }) => {
         await open(page, width, height, density);
@@ -281,7 +281,7 @@ for (const density of DENSITIES) {
           // The rhythm field opens its choices, and a pick closes them.
           await rhythm.click();
           const sheet = page.getByRole("dialog", { name: "Rhythm" });
-          await sheet.getByText("Triplets", { exact: true }).click();
+          await sheet.getByRole("radio", { name: "Triplets" }).click();
           await expect(sheet).toBeHidden();
           await expect(r.getByRole("button", { name: "Rhythm: Triplets" })).toBeVisible();
           expect(await withSession(page, (s) => s.practice.getState().exercise.choice.rhythm)).toBe("triplets");

@@ -195,7 +195,7 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
         await openScreen(page, screen);
         await expectSound(page, screen);
         const widest = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".shell-main > * > *")].map((e) => e.getBoundingClientRect().width)));
-        // Practice with its settings column (CX-09) uses the window's width; every other screen keeps its measure.
+        // Practice with its rail (DX-08) uses the window's width; every other screen keeps its measure.
         if (screen === "practice") expect(widest, "practice: inside the window").toBeLessThanOrEqual(s.width + 0.5);
         else expect(widest, `${screen}: no wider than 80 rem`).toBeLessThanOrEqual(1280 * (await scaleOf(page)) + 0.5);
       }
