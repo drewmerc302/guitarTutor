@@ -166,7 +166,6 @@
   background: var(--op-paper);
   color: var(--op-ink);
   font: 800 var(--op-command-text) / 1 var(--op-font-display);
-  white-space: nowrap;
   box-shadow: var(--op-print);
   cursor: pointer;
 }
@@ -304,7 +303,6 @@
   padding: 0 var(--op-pad);
   font-size: var(--op-text);
   font-weight: 400;
-  white-space: nowrap;
 }
 
 /* A choice that is a button of its own, one of a set where more than one can be chosen. */
@@ -459,9 +457,11 @@
   font-weight: 400;
 }
 
+/* Cut short with an ellipsis at its end, never at its top or bottom: the line is as tall as the font's ascenders and descenders. */
 .op .op-field-value {
   min-width: 0;
   overflow: hidden;
+  line-height: 1.4;
   text-overflow: ellipsis;
 }
 
