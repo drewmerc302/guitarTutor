@@ -880,9 +880,13 @@ test.describe("narrow windows and large text", () => {
         await page.evaluate(() => window.scrollTo(0, 0));
         await check(screen, ".shell");
         if (screen === "play") {
-          // The neck is in the first screen, not under it.
+          // The neck is in the first screen, not under it: 100 px of it at the least, above the bar of places where that lies over the window.
           const neck = await page.locator("svg[data-neck]").boundingBox();
-          expect(neck?.y ?? Number.POSITIVE_INFINITY, "the neck starts in the first screen").toBeLessThanOrEqual(size.height * 0.75);
+          const foot = await page.evaluate(() => {
+            const bar = document.querySelector(".shell-bottom");
+            return bar !== null && getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().top : window.innerHeight;
+          });
+          expect(foot - (neck?.y ?? Number.POSITIVE_INFINITY), "100 px of the neck in the first screen").toBeGreaterThanOrEqual(100);
         }
       }
       const sheet = await settings(page);
