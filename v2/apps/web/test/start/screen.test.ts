@@ -34,7 +34,8 @@ describe("the start page", () => {
       const id = d.attrs["aria-describedby"] ?? "";
       const described = all(tag, (t) => t.attrs.id === id);
       expect(described, id).toHaveLength(1);
-      return tagText(described[0] as Tag);
+      // tagText puts a space between nodes, so a hidden full stop between two spans reads "Explore ." here.
+      return tagText(described[0] as Tag).replace(/\s+\./g, ".");
     });
     expect(said).toEqual([
       "Opens Explore. A minor pentatonic, box 1, on the neck.",

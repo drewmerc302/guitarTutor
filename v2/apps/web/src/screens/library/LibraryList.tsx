@@ -195,14 +195,29 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
       list = (
         <div className="lib-none">
           <p className="lib-line">Nothing matches {`\u201c${search}\u201d`}.</p>
-          <Button onClick={() => commands.setSearch("")}>Clear the search</Button>
+          <Button
+            onClick={() => {
+              commands.setSearch("");
+              // The button goes with the message: the focus is where the search is typed.
+              focusSoon((root) => pick(root, 'input[type="search"]'));
+            }}
+          >
+            Clear the search
+          </Button>
           {state.closest.length === 0 ? null : (
             <div className="lib-closest">
               <p className="lib-fact-label">Closest names</p>
               <ul>
                 {state.closest.map((c) => (
                   <li key={c.id}>
-                    <LinkButton onClick={() => commands.setSearch(c.title)}>{safeText(c.title, 60)}</LinkButton>
+                    <LinkButton
+                      onClick={() => {
+                        commands.setSearch(c.title);
+                        // The name goes with the message: the focus is on the first thing it found.
+                        focusSoon((root) => pick(root, ".lib-list [data-row-verb]"));
+                      }}
+                    >{safeText(c.title, 60)}
+                    </LinkButton>
                   </li>
                 ))}
               </ul>
