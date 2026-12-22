@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Button, Heading } from "../../design";
+import { Button, Go, Heading, TextLink } from "../../design";
 import { safeText } from "../../design/text";
+import { Example } from "../../parts";
 import { useLibrary, type LibraryRow } from "../../session";
 
 /** Longest title or artist on a row, characters; a longer one wraps, it is cut only here. */
@@ -66,6 +67,36 @@ function AddFile({ busy, onFile }: { busy: boolean; onFile: (file: File) => void
   );
 }
 
+/** A bar of tab, faded: what Play shows once a piece is open. Never real data. */
+function TabExample(): ReactNode {
+  const strings = [10, 24, 38, 52, 66, 80];
+  const notes: readonly [number, number, string][] = [
+    [30, 2, "7"],
+    [56, 3, "9"],
+    [82, 1, "10"],
+    [108, 4, "7"],
+    [134, 2, "10"],
+    [160, 3, "9"],
+    [186, 1, "7"],
+  ];
+  return (
+    <Example of="a tab">
+      <svg className="op-example-tab" viewBox="0 0 220 90" role="presentation" focusable="false">
+        {strings.map((y) => (
+          <line key={y} x1="0" x2="220" y1={y} y2={y} stroke="currentColor" strokeWidth="1" />
+        ))}
+        <line x1="1" x2="1" y1="10" y2="80" stroke="currentColor" strokeWidth="2" />
+        <line x1="219" x2="219" y1="10" y2="80" stroke="currentColor" strokeWidth="2" />
+        {notes.map(([x, string, fret]) => (
+          <text key={x} x={x} y={(strings[string] ?? 0) + 5} textAnchor="middle" fontSize="14" fontWeight="800" fill="currentColor" stroke="var(--op-paper)" strokeWidth="5" paintOrder="stroke">
+            {fret}
+          </text>
+        ))}
+      </svg>
+    </Example>
+  );
+}
+
 /**
  * What there is to play when nothing is open: the songs of the Library, the one
  * played last first, each opened with one press; progressions and exercises under
@@ -77,6 +108,8 @@ export function Pick(): ReactNode {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const rows = byPlayed(state.rows.filter((r) => r.kind !== "lens"));
+  /** With only the demo piece to play there is nothing of the player's own: the empty page, which offers the demo. */
+  const own = rows.filter((r) => r.demo !== true);
   const songs = rows.filter((r) => r.kind === "song");
   const made = rows.filter((r) => r.kind !== "song");
 
@@ -106,7 +139,8 @@ export function Pick(): ReactNode {
   };
 
   if (state.status === "loading") return null;
-  const empty = songs.length === 0 && made.length === 0;
+  const empty = own.length === 0;
+  const demo = state.demo;
   return (
     <div className="play-pick">
       {note === null ? null : (
@@ -116,11 +150,25 @@ export function Pick(): ReactNode {
       )}
       {empty ? (
         <div className="play-pick-empty">
-          <p className="play-idle-line">{state.total === 0 ? "Your Library is empty." : "There are no songs in your Library yet."}</p>
-          <p>Add a song to play: a Guitar Pro or MusicXML file, or a text file in alphaTex.</p>
-          <p>
-            <AddFile busy={busy} onFile={add} />
-          </p>
+          <div className="play-pick-empty-text">
+            <p className="play-idle-line">A tab scrolls past while the neck shows where your fingers go.</p>
+            <div className="play-pick-actions">
+              <AddFile busy={busy} onFile={add} />
+              {demo.here ? (
+                <Go large onClick={() => open(demo.id)}>
+                  Try the demo blues
+                </Go>
+              ) : (
+                <Button large onClick={() => void commands.bringBackDemo().then((r) => setNote(r.ok ? null : r.message))}>
+                  Bring back the demo piece
+                </Button>
+              )}
+            </div>
+            <p>
+              <TextLink href="#/library">Build a progression in the Library</TextLink>
+            </p>
+          </div>
+          <TabExample />
         </div>
       ) : (
         <>

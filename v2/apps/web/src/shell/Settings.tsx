@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { Button, Choice, FilePicker, Heading, Range, Toggle } from "../design";
 import { safeText } from "../design/text";
 import type { Handedness } from "@gt/contracts";
-import { useCalibrationFlash, useShell } from "../session";
+import { useCalibrationFlash, useCommands, useLibrary, useShell } from "../session";
 import { KeyList } from "./KeyList";
 import { LabelPicker, TuningPicker } from "./Pickers";
 import { delayWords, replaceWords, stringWords, tapWords } from "./words";
@@ -286,6 +286,37 @@ function Data(): ReactNode {
   );
 }
 
+/** What belongs to this device: where you left off (UX-07b), and the demo piece that comes with the app (UX-05a). */
+function Device(): ReactNode {
+  const { library } = useCommands();
+  const here = useLibrary((s) => s.demo.here);
+  const [problem, setProblem] = useState<string | null>(null);
+  const say = useContext(Say);
+  return (
+    <Section title="On this device">
+      <p>Where you left off is kept on this device only. A saved copy does not carry it to another.</p>
+      <Button
+        aria-disabled={here ? true : undefined}
+        onClick={() => {
+          if (here) return;
+          void library.bringBackDemo().then((r) => {
+            setProblem(r.ok ? null : r.message);
+            say(r.ok ? "The demo piece is back in your Library." : r.message);
+          });
+        }}
+      >
+        Bring back the demo piece
+      </Button>
+      <p>{here ? "The demo piece is in your Library." : "The demo piece was deleted. This puts it back."}</p>
+      {problem === null ? null : (
+        <p role="alert" className="shell-problem">
+          {problem}
+        </p>
+      )}
+    </Section>
+  );
+}
+
 /** Everything of 04 section 5.5 that the session can do. */
 export function Settings(): ReactNode {
   const { state, commands } = useShell();
@@ -310,6 +341,7 @@ export function Settings(): ReactNode {
       </Section>
       <Delay />
       <Data />
+      <Device />
       <Section title="Hands-free keys">
         <Toggle
           label="Letter and arrow keys"

@@ -540,7 +540,7 @@ test("opening is said in the status region that was already there, and a failure
 
 test("with nothing open and an empty Library the screen says how to add a song, with the file button there", async ({ page }) => {
   await openApp(page, { hash: "#/play" });
-  await expect(page.getByText("Your Library is empty")).toBeVisible();
+  await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toBeVisible();
   expect(await page.locator(".play-status").count(), "the status region is there before there is anything to say").toBe(1);
   await expect(play(page)).toHaveScreenshot("empty.png", SNAPSHOT);
   await expect(page.getByRole("button", { name: "Open the Library" })).toHaveCount(0);
@@ -563,7 +563,7 @@ test("with nothing open the songs of the Library are there, the one played last 
   const opens = page.getByRole("button", { name: /^Open / });
   await expect(opens).toHaveCount(2);
   await expect(opens.first()).toHaveAccessibleName(/blues/i);
-  await expect(page.getByText("Your Library is empty")).toHaveCount(0);
+  await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toHaveCount(0);
   expect(second).not.toBe("");
   await opens.nth(1).click();
   await expect(page.locator("svg[data-neck]")).toBeVisible();
@@ -1343,7 +1343,7 @@ test.describe("with nothing open the Library is listed on the screen", () => {
   test("an empty Library at 390x844 is one line, the file button and nothing else", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mount(page, []);
-    await expect(page.getByText("Your Library is empty")).toBeVisible();
+    await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toBeVisible();
     await expect(play(page)).toHaveScreenshot("library-empty-390x844.png", SNAPSHOT);
   });
 });

@@ -63,8 +63,7 @@ describe("Play: when nothing is on the neck", () => {
   it("says how to add a song, with the file button there, when the Library is empty", async () => {
     const { session } = await sessionRig();
     const out = draw(session);
-    expect(words(out)).toMatch(/Your Library is empty/);
-    expect(words(out)).toMatch(/Guitar Pro/);
+    expect(words(out)).toMatch(/A tab scrolls past while the neck shows where your fingers go/);
     expect(buttons(out)).toContain("Add a file");
     expect(buttons(out)).not.toContain("Open the Library");
     expect(all(out, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(0);
@@ -111,7 +110,7 @@ describe("Play: when nothing is on the neck", () => {
 
   it("shows no empty-Library line before the Library has been read", async () => {
     const out = await listed([], "loading");
-    expect(words(out)).not.toMatch(/Your Library is empty/);
+    expect(words(out)).not.toMatch(/A tab scrolls past/);
     expect(opens(out)).toEqual([]);
   });
 

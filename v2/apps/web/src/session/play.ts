@@ -89,7 +89,7 @@ interface Deck extends Loaded {
 const PLACE_ID_MAX = 200;
 
 /** Where the player was: a library item and a bar, counted from 1; the speed when it was not full, and the loop when there was one (bars from 1, both included). */
-interface Place {
+export interface Place {
   id: string;
   bar: number;
   /** Percent, 25 to 100, in steps of 5. */
@@ -120,7 +120,7 @@ function barIndexOf(bars: readonly { startTick: number; endTick: number }[], tic
 }
 
 /** What a note says, or `null` when it is not a place. */
-function placeIn(text: string | null): Place | null {
+export function placeIn(text: string | null): Place | null {
   if (text === null) return null;
   let read: unknown;
   try {

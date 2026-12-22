@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Button, SearchField, Tabs } from "../../design";
+import { Button, LinkButton, SearchField, Tabs } from "../../design";
 import { safeText } from "../../design/text";
+import { Example } from "../../parts";
 import { useCommands, useLibrary, type ItemKind } from "../../session";
 import { ChooseFiles } from "./ChooseFiles";
 import { LibraryRow, type RowActions } from "./LibraryRow";
@@ -22,8 +23,41 @@ const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "expl
   song: { line: "No songs yet." },
   progression: { line: "No progressions yet." },
   exercise: { line: "No exercises yet. Save one from Practice.", go: { label: "Go to Practice", screen: "practice" } },
-  lens: { line: "No saved views yet. Save one from Explore.", go: { label: "Go to Explore", screen: "explore" } },
+  lens: { line: "Save a view from Explore and it appears here.", go: { label: "Go to Explore", screen: "explore" } },
 };
+
+/** A faded list of three rows, for the empty Library: what it looks like once it holds something. */
+function ListExample(): ReactNode {
+  const rows: readonly [string, string, string][] = [
+    ["Song title", "Guitar Pro", "Played 20 Dec 2026, stopped at bar 9"],
+    ["A progression", "Progression", "Played 18 Dec 2026"],
+    ["An exercise", "Exercise", "Not played yet"],
+  ];
+  return (
+    <Example of="the Library">
+      {rows.map(([title, what, when]) => (
+        <div key={title} className="op-example-row">
+          <span className="op-example-title">{title}</span>
+          <span className="op-example-fact">{what}</span>
+          <span className="op-example-fact">{when}</span>
+        </div>
+      ))}
+    </Example>
+  );
+}
+
+/** A faded saved view, for the Saved views that are none. */
+function ViewExample(): ReactNode {
+  return (
+    <Example of="a saved view">
+      <div className="op-example-row">
+        <span className="op-example-title">Morning box</span>
+        <span className="op-example-fact">Saved view</span>
+        <span className="op-example-fact">A minor pentatonic, box 1</span>
+      </div>
+    </Example>
+  );
+}
 
 /** How many deleted items can be put back: what the session keeps. */
 const REMOVED_KEPT = 10;
@@ -132,8 +166,16 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
       <>
         {undo}
         <div className="lib-empty">
-          <p className="lib-line">Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.</p>
-          <ChooseFiles label="Add a file" large onFiles={onFiles} />
+          <div className="lib-empty-text">
+            <p className="lib-line">Songs, progressions, exercises and saved views live here.</p>
+            <div className="lib-empty-actions">
+              <ChooseFiles label="Add a file" large onFiles={onFiles} />
+              <Button large onClick={() => void commands.bringBackDemo().then((r) => say(r.ok ? "The demo piece is back." : r.message))}>
+                Bring back the demo piece
+              </Button>
+            </div>
+          </div>
+          <ListExample />
         </div>
       </>
     );
@@ -149,7 +191,24 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
       );
     } else if (search !== "") {
       // The search box has the one button that empties it.
-      list = <p className="lib-line">Nothing matches {`\u201c${search}\u201d`}.</p>;
+      list = (
+        <div className="lib-none">
+          <p className="lib-line">Nothing matches {`\u201c${search}\u201d`}.</p>
+          <Button onClick={() => commands.setSearch("")}>Clear the search</Button>
+          {state.closest.length === 0 ? null : (
+            <div className="lib-closest">
+              <p className="lib-fact-label">Closest names</p>
+              <ul>
+                {state.closest.map((c) => (
+                  <li key={c.id}>
+                    <LinkButton onClick={() => commands.setSearch(c.title)}>{safeText(c.title, 60)}</LinkButton>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      );
     } else {
       const none = state.kind === null ? undefined : NONE[state.kind];
       const go = none?.go;
@@ -157,6 +216,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
         <div className="lib-none">
           <p className="lib-line">{none?.line ?? "Nothing here."}</p>
           {go === undefined ? null : <Button onClick={() => shell.openScreen(go.screen)}>{go.label}</Button>}
+          {state.kind === "lens" ? <ViewExample /> : null}
         </div>
       );
     }

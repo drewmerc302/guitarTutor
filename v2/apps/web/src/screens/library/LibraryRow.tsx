@@ -35,6 +35,8 @@ const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }
   a.row.source === b.row.source &&
   a.row.bestBpm === b.row.bestBpm &&
   a.row.lastPlayed === b.row.lastPlayed &&
+  a.row.demo === b.row.demo &&
+  a.row.stoppedAt === b.row.stoppedAt &&
   a.row.warning === b.row.warning;
 
 /**
@@ -109,12 +111,14 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
         {artist === "" ? null : <bdi className="lib-artist">{artist}</bdi>}
         <span className="lib-line-under">
           <bdi>{safeText(row.source, 40)}</bdi>
+          {row.demo === true ? <span className="lib-demo">Demo</span> : null}
           {row.bestBpm === null ? null : (
             <span className="lib-best">
               <span className="lib-fact-label">Best</span> <span className="lib-num">{row.bestBpm}</span> bpm
             </span>
           )}
           <span className={played === "" ? "lib-played lib-quiet" : "lib-played"}>{played === "" ? "Not played yet" : `Played ${played}`}</span>
+          {row.stoppedAt === undefined ? null : <span className="lib-stopped">{`stopped at bar ${String(row.stoppedAt)}`}</span>}
           {row.warning ? (
             <span className="lib-warn" data-warning="">
               <span className="lib-warn-mark" aria-hidden="true">

@@ -422,7 +422,7 @@ describe("strumming a progression", () => {
 describe("the history", () => {
   it("on a first visit says there is nothing yet, and has the button to add a session", async () => {
     const out = draw((await sessionRig()).session, History);
-    expect(words(part(out, "empty-log")[0] as Tag)).toContain("Nothing logged yet");
+    expect(words(part(out, "empty-log")[0] as Tag)).toContain("Nothing to fill in");
     expect(buttons(out)).toContain("Log a session");
     expect(part(out, "heatmap")).toHaveLength(0);
   });

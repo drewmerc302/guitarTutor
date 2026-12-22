@@ -31,8 +31,9 @@ describe("Play with nothing open", () => {
   it("says what a tab does here, adds a file, and tries the demo blues as the one yellow button, with an example of a tab", async () => {
     const { tag, text } = await draw(play, { state: state([demoRow], true) });
     expect(text).toContain("A tab scrolls past while the neck shows where your fingers go.");
-    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Try the demo blues", "Build a progression"]));
+    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Try the demo blues"]));
     expect(yellow(tag)).toEqual(["Try the demo blues"]);
+    expect(text).toContain("Build a progression in the Library");
     expectExample(tag, "a tab");
   });
 
@@ -78,7 +79,7 @@ describe("the Library", () => {
 
   it("with a search that matches nothing says what was searched for, clears it, and offers the closest names", async () => {
     const rows = [row(1, { title: "Minor blues in B" }), row(2, { title: "Autumn leaves" })];
-    const { tag, text } = await draw(library, { state: { library: { ...listed(rows), rows: [] as never[], search: "mnor blus" } } });
+    const { tag, text } = await draw(library, { state: { library: { ...listed(rows), rows: [] as never[], search: "mnor blus", closest: [{ id: "item-1", title: "Minor blues in B" }] } } });
     expect(text).toContain("Nothing matches \u201cmnor blus\u201d.");
     expect(buttons(tag)).toContain("Clear the search");
     expect(buttons(tag)).toContain("Minor blues in B");

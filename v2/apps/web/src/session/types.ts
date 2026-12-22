@@ -830,6 +830,8 @@ export interface LibraryState {
   rows: readonly LibraryRow[];
   /** Items in the library before searching. */
   total: number;
+  /** When a search matches nothing: the names of the items nearest to what was typed, best first, at most three. Empty otherwise. */
+  closest: readonly { id: string; title: string }[];
   /** What was deleted since the page opened and can still be put back, last deleted first. */
   removed: readonly LibraryRow[];
   search: string;

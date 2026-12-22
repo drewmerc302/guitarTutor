@@ -15,8 +15,9 @@ const panel = createElement(ImportPanel, panelProps);
 describe("an empty library", () => {
   it("says what to do in one line, with the button to do it", async () => {
     const { text, tag } = await draw(screen, { state: { library: listed([]) } });
-    expect(text).toContain("Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.");
-    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Progression builder"]);
+    expect(text).toContain("Songs, progressions, exercises and saved views live here.");
+    // The demo piece is offered back, since the Library is empty only when it was deleted (UX-06a).
+    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Bring back the demo piece", "Progression builder"]);
     const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");
     expect(input).toHaveLength(1);
     expect(input[0]?.attrs.multiple).toBeDefined();
@@ -31,7 +32,7 @@ describe("an empty library", () => {
 
   it("shows nothing but the heading while the saved library is still being read", async () => {
     const { text, tag } = await draw(screen, { state: { library: { status: "loading", rows: [], total: 0 } } });
-    expect(text).not.toContain("Drop a Guitar Pro");
+    expect(text).not.toContain("live here");
     expect(byName(tag, "h1").map((h) => h.text || h.children.map((c) => c.text).join(""))).toEqual(["Library"]);
   });
 });
@@ -94,13 +95,14 @@ describe("a search that finds nothing", () => {
   it("says so, and offers to clear it", async () => {
     const { text, tag } = await draw(screen, { state: { library: listed([], { total: 3, search: "zzz" }) } });
     expect(text).toContain("Nothing matches “zzz”.");
-    // The search box has the one button that empties it; the line above it does not add another of the same name.
+    // The search box has its own button that empties it; the line adds the one that says so in words (UX-06a).
     expect(buttons(tag).filter((n) => n === "Clear search")).toHaveLength(1);
+    expect(buttons(tag)).toContain("Clear the search");
   });
 
   it("says what to do when a kind has no items", async () => {
     const lens = await draw(screen, { state: { library: listed([], { total: 3, kind: "lens" }) } });
-    expect(lens.text).toContain("No saved views yet. Save one from Explore.");
+    expect(lens.text).toContain("Save a view from Explore and it appears here.");
     expect(buttons(lens.tag)).toContain("Go to Explore");
     const exercise = await draw(screen, { state: { library: listed([], { total: 3, kind: "exercise" }) } });
     expect(exercise.text).toContain("No exercises yet. Save one from Practice.");
@@ -370,7 +372,7 @@ describe("a deleted item", () => {
   it("keeps the Undo of the last item deleted from an empty library", async () => {
     const { tag, text } = await draw(screen, { state: { library: listed([], { total: 0, removed: gone }) } });
     expect(buttons(tag)).toContain("Undo deleting Slow blues");
-    expect(text).toContain("Drop a Guitar Pro");
+    expect(text).toContain("live here");
   });
 });
 

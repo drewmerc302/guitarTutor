@@ -7,7 +7,7 @@ import { KeyList } from "./KeyList";
 import { Settings } from "./Settings";
 import { behindSheet, wantsKeyList, wantsUndo } from "./keys";
 import { Places, TopBar } from "./TopBar";
-import { pageTitle, placeName } from "./words";
+import { APP_NAME, pageTitle, placeName } from "./words";
 import "./shell.css";
 
 type Open = "keys";
@@ -70,6 +70,9 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   const { screen, layout } = state;
   /** The screen of the address: it is ahead of the session for a moment when the screen is changed. */
   const shown = route === "start" ? screen : (route ?? screen);
+  /** The start page marks no place as current, and has a screen's worth of its own. */
+  const start = route === "start";
+  const restored = state.restored !== null && !start && state.restored.screen === screen ? state.restored.text : null;
   const noticeLater = useLater(state.storageNotice);
   const bare = screen === "play" && stage;
   const hand = layout === "hand";
@@ -96,13 +99,13 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   }, [noted, state.toast?.id]);
 
   useEffect(() => {
-    document.title = pageTitle(screen, song);
-  }, [screen, song]);
+    document.title = start ? APP_NAME : pageTitle(screen, song);
+  }, [screen, song, start]);
 
   // Moving on puts the focus on the new screen's heading, or on the screen itself when it has none; an address typed in or a back button does the same.
   const main = useRef<HTMLElement>(null);
   const moved = useRef(navigated);
-  const lastScreen = useRef<Screen | null>(null);
+  const lastScreen = useRef<string | null>(null);
   const [heading, setHeading] = useState(false);
   useEffect(() => {
     const note = (): void => void (moved.current = true);
@@ -122,12 +125,13 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   }, []);
   useLayoutEffect(() => {
     // A change of address that leaves the screen as it is has done its work: it must not take the focus later.
-    const changed = lastScreen.current !== screen;
-    lastScreen.current = screen;
+    const place = start ? "start" : screen;
+    const changed = lastScreen.current !== place;
+    lastScreen.current = place;
     const go = changed && moved.current;
     moved.current = false;
     settle(go);
-  }, [screen, bare, settle]);
+  }, [screen, start, bare, settle]);
 
   const letters = state.settings.shortcutKeys === "all";
   const undoNote = state.toast?.undo === true;
@@ -174,13 +178,17 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
     event.preventDefault();
     main.current?.focus();
   };
-  const places = <Places screen={screen} onGo={() => void (moved.current = true)} />;
+  const current = start ? null : screen;
+  const places = <Places screen={current} onGo={() => void (moved.current = true)} />;
+  // What the app opened on after a bare address is said a moment after it is there, and the buttons that answer it hand the focus to the screen.
+  const restoredLater = useLater(restored);
+  const answered = (): void => main.current?.focus({ preventScroll: true });
   const sheetFrom = hand ? "bottom" : "side";
 
   return (
     <div className="op shell" data-layout={layout} data-noted={noted && noteHeight > 0 ? "" : undefined} style={noted && noteHeight > 0 ? ({ "--shell-note": `${String(noteHeight)}px` } as CSSProperties) : undefined}>
       <div className="shell-skip">
-        <TextLink href={`#/${screen}`} onClick={skip}>
+        <TextLink href={start ? "#/start" : `#/${screen}`} onClick={skip}>
           Skip to the screen
         </TextLink>
       </div>
@@ -192,7 +200,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
         onHold={commands.holdToast}
       />
       {bare ? null : (
-      <TopBar screen={screen} layout={layout} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} />
+      <TopBar screen={current} layout={layout} piece={song} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} />
       )}
       <div className={locked ? "shell-notes shell-sound" : "shell-notes"} data-on={locked || state.storageNotice !== null ? "" : undefined}>
         {/* Always on the page, so that what is put into it is read out; the button is a control and stays outside. */}
@@ -205,15 +213,37 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
         <div role="status" className="shell-says shell-hidden">
           {noticeLater === null ? null : <p>{noticeLater}</p>}
           {soundLater === null ? null : <p>{soundLater}</p>}
+          {restoredLater === null ? null : <p>{restoredLater}</p>}
         </div>
         <div role="status" className="shell-news shell-hidden">
           {state.said === null ? null : <span key={state.said.id}>{state.said.text}</span>}
         </div>
       </div>
+      {restored === null || bare ? null : (
+        <div className="shell-restored">
+          <p>{restored}</p>
+          <Button
+            onClick={() => {
+              commands.startOver();
+              answered();
+            }}
+          >
+            Start over
+          </Button>
+          <Button
+            onClick={() => {
+              commands.dismissRestored();
+              answered();
+            }}
+          >
+            Got it
+          </Button>
+        </div>
+      )}
       <main ref={main} tabIndex={-1} className="shell-main">
         {heading ? (
           <h1 data-shell-heading="" className="shell-hidden">
-            {placeName(screen)}
+            {start ? APP_NAME : placeName(screen)}
           </h1>
         ) : null}
         <ScreenBoundary key={shown} screen={shown} onRecovered={() => settle(true)}>

@@ -15,6 +15,8 @@ describe("the start page", () => {
     expect(byName(tag, "p").map(tagText)).toEqual([
       "Learn the notes, drill with a click, or play along with a tab. Choose one to begin.",
       "Nothing makes a sound until you press something.",
+      // The link's own line.
+      "Already have a file? Add it in the Library",
     ]);
     expect(byName(tag, "button")).toHaveLength(3);
     expect(byName(tag, "a")).toHaveLength(1);
@@ -24,7 +26,12 @@ describe("the start page", () => {
 
   it("names each door by its title and where it goes", async () => {
     const { tag } = await draw(screen, { state: demo(true) });
-    expect(buttons(tag)).toEqual(["Learn a scale or chord, opens Explore", "Practice with a click, opens Practice", "Play along with a tab, opens Play"]);
+    // The name is the card's own text: the title, where it goes, then what is on it (the visible words are the name).
+    expect(buttons(tag)).toEqual([
+      "Learn a scale or chord Opens Explore A minor pentatonic, box 1, on the neck.",
+      "Practice with a click Opens Practice A minor pentatonic, box 1, at 80 bpm, ready to start.",
+      "Play along with a tab Opens Play Minor blues in B, paused at bar 1, at full speed.",
+    ]);
   });
 
   it("says in each door what opens, in the words of what does open", async () => {
