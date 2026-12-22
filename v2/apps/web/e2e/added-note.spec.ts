@@ -191,6 +191,8 @@ for (const [width, height] of [[1180, 820]] as const) {
       return true;
     });
     expect(under, "something on the screen lies under the note").toBe(true);
+    // The person moves on (a key), then the focus goes under the note: it gives way. A move the page makes alone does not take it away.
+    await page.keyboard.press("Shift");
     await page.locator("[data-under-note]").focus();
     await expect(page.locator(".op-note")).toHaveCount(0);
   });
