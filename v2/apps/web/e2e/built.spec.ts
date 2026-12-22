@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { makePdf, type DrawBar } from "../../../packages/pdftab/test/makePdf";
 import { build, preview, type PreviewServer } from "vite";
 
 const web = fileURLToPath(new URL("../", import.meta.url));
@@ -69,6 +70,22 @@ test("imports, plays, saves a copy and shows every screen with nothing refused",
   expect((await saved).suggestedFilename()).toMatch(/\.json$/);
   // The type faces are the app's own, not a fallback.
   expect(await page.evaluate(async () => (await document.fonts.ready, [...document.fonts].filter((f) => f.status === "loaded").length))).toBeGreaterThan(0);
+  expect(heard).toEqual([]);
+});
+
+test("reads a PDF under the real policy: its reader runs in a worker of its own chunk, and nothing is refused", async ({ page }) => {
+  const heard = await watch(page);
+  const chunks: string[] = [];
+  page.on("request", (r) => /pdfWorker-.*\.js|pdf\.worker\.min-.*\.mjs/.test(r.url()) && chunks.push(r.url()));
+  await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) => console.error(`CSP ${e.effectiveDirective}`)));
+  const beat = (tick: number, fret: number) => ({ tick, duration: 960, rest: false, base: 4, dots: 0, tuplet: false, notes: [{ string: 3, fret, dead: false, vibrato: false, palmMute: false, letRing: false }] });
+  const bar: DrawBar = { length: 3840, beats: [beat(0, 5), beat(960, 7), beat(1920, 5), beat(2880, 0)] };
+  await page.goto(`${base}/#/library`);
+  await page.locator('input[type="file"]').first().setInputFiles({ name: "Riff.pdf", mimeType: "application/pdf", buffer: Buffer.from(await makePdf([bar, bar])) });
+  const panel = page.getByRole("region", { name: "Adding a file" });
+  await expect(panel.getByText(/Check it against the page/)).toBeVisible();
+  expect(chunks.some((u) => /pdfWorker-/.test(u))).toBe(true);
+  expect(chunks.some((u) => /pdf\.worker\.min-/.test(u))).toBe(true);
   expect(heard).toEqual([]);
 });
 

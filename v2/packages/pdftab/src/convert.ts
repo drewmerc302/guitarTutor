@@ -8,10 +8,10 @@ import { fitBars } from "./fit";
 import { readText } from "./ascii";
 import { STANDARD_TUNING, type Bar, type Song } from "./model";
 import type { PageData } from "./page";
+import { Budget, MAX_BARS } from "./limits";
 import { readVector } from "./vector";
 
-/** The most bars one PDF may hold: a file with more is not one song's tab. */
-export const MAX_BARS = 2000;
+export { MAX_BARS };
 
 /** Which reader made the song. */
 export type PdfTabReader = "vector" | "text";
@@ -34,7 +34,7 @@ export interface PdfTabReport {
 }
 
 /** Why a PDF could not be read. */
-export type PdfTabFailureKind = "pictures" | "scan" | "unreadable" | "no-tab" | "too-big";
+export type PdfTabFailureKind = "pictures" | "scan" | "unreadable" | "no-tab" | "too-big" | "heavy" | "timeout";
 
 export type PdfTabResult =
   | { ok: true; alphaTex: string; title: string; artist: string; report: PdfTabReport }
@@ -46,6 +46,8 @@ const FAILURES: Readonly<Record<PdfTabFailureKind, string>> = {
   unreadable: "This PDF could not be opened. It may be damaged or locked.",
   "no-tab": "GuitarTutor found no guitar tab in this PDF.",
   "too-big": "This PDF has too many bars to be one song's tab.",
+  heavy: "This PDF is too complicated to be one song's tab, so GuitarTutor did not read it.",
+  timeout: "Reading this PDF took too long, so GuitarTutor stopped.",
 };
 
 /** A failure with its words. */
@@ -107,6 +109,8 @@ export interface ConvertOptions {
   total?: number;
   /** The title to use when the PDF's own heading says none (a text tab has no heading to trust): usually the file's name. */
   title?: string;
+  /** What the read may cost; one that goes past it is refused. */
+  budget?: Budget;
 }
 
 /**
@@ -119,12 +123,13 @@ export function convertPages(pages: readonly PageData[], options: ConvertOptions
   let reader: PdfTabReader = "vector";
   let tempo: number | null = null;
   let tuning: number[] | null = header.tuning;
-  const drawn = readVector(pages);
+  const budget = options.budget ?? new Budget();
+  const drawn = readVector(pages, budget);
   let bars: Bar[] = drawn.bars;
   if (noteCount(bars) > 0) {
     tempo = drawn.tempo;
   } else {
-    const typed = readText(pages);
+    const typed = readText(pages, budget);
     bars = typed.bars;
     if (noteCount(bars) > 0) {
       reader = "text";

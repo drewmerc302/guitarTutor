@@ -18,10 +18,15 @@ export function pdfjs(): Promise<PdfJsModule> {
   return loaded;
 }
 
+/** The options that point pdf.js at its font files in Node. */
+export function documentOptions(): Record<string, unknown> {
+  return { standardFontDataUrl: `${pathToFileURL(join(root, "standard_fonts")).href}/` };
+}
+
 /** Reads PDF bytes with the package under test. */
 export async function read(bytes: Uint8Array, title?: string): Promise<PdfTabResult> {
   return readPdfTab(bytes, await pdfjs(), {
-    documentOptions: { standardFontDataUrl: `${pathToFileURL(join(root, "standard_fonts")).href}/` },
+    documentOptions: documentOptions(),
     ...(title === undefined ? {} : { title }),
   });
 }
