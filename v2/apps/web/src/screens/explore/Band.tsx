@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Select } from "../../design";
+import { Button, Disclosure, Heading, Select } from "../../design";
 import { ChordDiagram } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { heard, placeWords } from "./say";
@@ -74,13 +74,21 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
   // The list has two ends here, even though the session would go round: a button that does nothing looks it.
   const atStart = voicingIndex <= 0;
   const atEnd = voicingIndex >= voicings.length - 1;
+  const quality = state.choice.type === "chord" ? state.choice.quality : null;
+  const shapeAt = (i: number): void => {
+    if (quality !== null) commands.showVoicing(quality, i);
+  };
+  // The answer is the biggest thing here (UX-09a): the chord's name in wood type, one box about 180 px tall, "1 of 6", and the way to the others.
   return (
-    <section className="explore-voicings" aria-label="Voicings">
+    <section className="explore-voicings explore-answer" aria-label="Voicings">
+      <Heading level={3} size={56}>
+        {voicing.name}
+      </Heading>
       <div className="explore-carousel">
-        <div className="explore-diagram">
+        <div className="explore-diagram explore-answer-box">
           <ChordDiagram vm={voicing} bare />
           <p className="explore-stepper-place">
-            <strong>{voicing.name}</strong> <span>{`${voicing.index} of ${voicing.count}`}</span>
+            <span>{`${voicing.index} of ${voicing.count}`}</span>
           </p>
         </div>
         <div className="explore-carousel-buttons">
@@ -92,6 +100,19 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
           </Button>
         </div>
       </div>
+      {voicing.count < 2 ? null : (
+        <Disclosure summary={`See all ${String(voicing.count)} shapes`}>
+          <ul className="explore-shapes" aria-label="All shapes">
+            {voicings.map((v, i) => (
+              <li key={v.index}>
+                <button type="button" className="explore-chart-box" aria-pressed={i === voicingIndex} aria-label={`Shape ${String(v.index)} of ${String(v.count)}`} onClick={() => shapeAt(i)}>
+                  <ChordDiagram vm={v} bare />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      )}
     </section>
   );
 }

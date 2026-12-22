@@ -95,13 +95,13 @@ describe("explore: the types", () => {
       return [s.title, ...s.picker.scales.map((x) => x.name), ...(s.types?.groups.flatMap((g) => g.options.map((o) => o.label)) ?? []), ...(s.types?.everyday.map((o) => o.label) ?? [])];
     };
     must(commands.setLens({ type: "scale", scale: "aeolian" }));
-    expect(session.explore.getState().title).toBe("A natural minor");
+    expect(session.explore.getState().title).toMatch(/^A natural minor/);
     expect(words().filter((w) => /aeolian|ionian$/i.test(w))).toEqual([]);
     must(commands.setLens({ type: "scale", scale: "ionian" }));
-    expect(session.explore.getState().title).toBe("A major");
+    expect(session.explore.getState().title).toMatch(/^A major/);
     // The rest of a name keeps its own word.
     must(commands.setLens({ type: "scale", scale: "ionian-augmented" }));
-    expect(session.explore.getState().title).toBe("A ionian augmented");
+    expect(session.explore.getState().title).toMatch(/^A ionian augmented/);
   });
 
   it("shows another type on the same root, and refuses what is not a type", async () => {

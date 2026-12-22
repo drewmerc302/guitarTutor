@@ -1,0 +1,16 @@
+/**
+ * What happens to a file once it has been read (UX-10a). This is the one place that decides it, so that another kind of
+ * file (a PDF score, later) joins the add flow here: it is read into an `ImportReport` by the session, and these two
+ * answers say whether the player is asked before it is added and what adding it does.
+ */
+
+import type { ImportReport } from "@gt/contracts";
+
+/** A report holds something the player should know: anything above `info`. The same test the list uses to mark a row. */
+export const hasWarnings = (report: ImportReport): boolean => report.issues.some((i) => i.severity !== "info");
+
+/** A file with something to warn about stops at the confirm panel. One with nothing to warn about is added at once. */
+export const needsConfirm = (report: ImportReport): boolean => hasWarnings(report);
+
+/** What adding does. One file on its own opens in Play; files that came together are added and the Library stays (nothing opens, one note counts them). */
+export const howToAdd = (alone: boolean): "open" | "quiet" => (alone ? "open" : "quiet");

@@ -6,8 +6,8 @@ import { chordDiagramVM } from "@gt/viewmodels";
 import { QUALITIES, chordText, noteText } from "./music";
 import type { ChartChord, ChartShape } from "./types";
 
-/** The chords a guitarist learns first, in the order a chord poster prints them. */
-const USUAL: readonly ChordQualityId[] = ["maj", "m", "7", "m7", "maj7", "6", "m6", "sus2", "sus4", "dim", "aug"];
+/** The chords a guitarist learns first: the seven everyday types of the root row come first, in its order (UX-12n). */
+const USUAL: readonly ChordQualityId[] = ["maj", "m", "7", "m7", "maj7", "sus4", "dim", "6", "m6", "sus2", "aug"];
 
 /** What follows the note in the chord's name when said: "A minor 7". The rest are said as they are written. */
 const SAID: Partial<Record<ChordQualityId, string>> = {

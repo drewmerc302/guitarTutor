@@ -43,10 +43,10 @@ describe("explore: the chord chart", () => {
     expect(session.explore.getState().chart).toEqual([]);
   });
 
-  it("lists the chords of one root in a guitarist's order, the usual eleven first", async () => {
+  it("lists the chords of one root in a guitarist's order, the usual eleven first, the seven of the root row at the head", async () => {
     const rig = await charted();
     const all = symbols(rig);
-    expect(all.slice(0, 11)).toEqual(["A", "Am", "A7", "Am7", "Amaj7", "A6", "Am6", "Asus2", "Asus4", "Adim", "Aaug"]);
+    expect(all.slice(0, 11)).toEqual(["A", "Am", "A7", "Am7", "Amaj7", "Asus4", "Adim", "A6", "Am6", "Asus2", "Aaug"]);
     // The rest follows, each chord once.
     expect(new Set(all).size).toBe(all.length);
     expect(all).toContain("A9");

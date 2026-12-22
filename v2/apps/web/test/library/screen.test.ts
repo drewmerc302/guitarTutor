@@ -16,7 +16,7 @@ describe("an empty library", () => {
   it("says what to do in one line, with the button to do it", async () => {
     const { text, tag } = await draw(screen, { state: { library: listed([]) } });
     expect(text).toContain("Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.");
-    expect([...buttons(tag)].sort()).toEqual(["Choose a file", "Progression builder"]);
+    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Progression builder"]);
     const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");
     expect(input).toHaveLength(1);
     expect(input[0]?.attrs.multiple).toBeDefined();
@@ -44,12 +44,12 @@ describe("the list", () => {
     row(4, { title: "Bends and trouble", warning: true }),
   ];
 
-  it("has one row per item, opened by the whole row", async () => {
+  it("has one row per item, with a verb for where it goes", async () => {
     const { tag } = await draw(screen, { state: { library: listed(rows) } });
     const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Library items");
     expect(list).toBeDefined();
     const items = list === undefined ? [] : byName(list, "li");
-    expect(items.map((li) => byName(li, "button").map(nameOf)[0])).toEqual(["Open Minor blues in B by The Fixtures", "Open Am F C G", "Open Morning box", "Open Bends and trouble by Artist 4"]);
+    expect(items.map((li) => byName(li, "button").map(nameOf)[0])).toEqual(["Play Minor blues in B by The Fixtures", "Play Am F C G", "Open Morning box", "Play Bends and trouble by Artist 4"]);
   });
 
   it("gives title, artist, last played and best tempo of each item", async () => {
@@ -158,7 +158,7 @@ describe("text from files is only ever text", () => {
   it("keeps the buttons of a hostile row, named by the cleaned title", async () => {
     const { tag } = await draw(screen, { state: { library: listed(hostile) } });
     const names = buttons(tag);
-    expect(names.some((n) => n.startsWith("Open <script>"))).toBe(true);
+    expect(names.some((n) => n.startsWith("Play <script>"))).toBe(true);
     expect(names.every((n) => [...n].length < 400)).toBe(true);
     expect(names.some((n) => n.startsWith("More for"))).toBe(true);
   });
@@ -195,8 +195,8 @@ describe("a file being added", () => {
     expect(text).toMatch(/Notes\W+Reliable/);
     expect(text).toMatch(/Timing\W+Reliable/);
     expect(text).toMatch(/Techniques\W+Reliable/);
-    expect(buttons(tag)).toEqual(["Add to the Library", "Cancel"]);
-    const add = byName(tag, "button").find((b) => nameOf(b) === "Add to the Library");
+    expect(buttons(tag)).toEqual(["Add and play", "Cancel"]);
+    const add = byName(tag, "button").find((b) => nameOf(b) === "Add and play");
     expect(add?.attrs.disabled).toBeUndefined();
   });
 
@@ -218,7 +218,7 @@ describe("a file being added", () => {
     must(await rig.session.library.commands.importFile(fixtureFile(BLUES)));
     const done = rig.session.library.getState().importing;
     const { tag } = await draw(panel, { from: rig.session, state: { library: { importing: { ...done, canAccept: false, saving: false } } } });
-    const add = byName(tag, "button").find((b) => nameOf(b) === "Add to the Library");
+    const add = byName(tag, "button").find((b) => nameOf(b) === "Add and play");
     expect(add?.attrs.disabled).toBeUndefined();
     expect(add?.attrs["aria-disabled"]).toBe("true");
     expect(byName(tag, "p").some((p) => p.attrs.id !== undefined && p.attrs.id === add?.attrs["aria-describedby"] && tagText(p).length > 10)).toBe(true);
@@ -379,7 +379,7 @@ describe("items that share a title", () => {
     const rows = [row(1, { title: "Blues", artist: "A" }), row(2, { title: "Blues", artist: "B" }), row(3, { title: "Other", artist: "C" })];
     const { tag } = await draw(screen, { state: { library: listed(rows) } });
     const names = buttons(tag);
-    expect(names).toEqual(expect.arrayContaining(["More for Blues by A", "More for Blues by B", "More for Other", "Open Blues by A", "Open Other by C"]));
+    expect(names).toEqual(expect.arrayContaining(["More for Blues by A", "More for Blues by B", "More for Other", "Play Blues by A", "Play Other by C"]));
   });
 });
 
