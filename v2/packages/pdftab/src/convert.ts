@@ -87,7 +87,7 @@ function readHeader(first: PageData | undefined): Header {
   const t = /Tuning:\s*([A-G][#♯b♭]?(?:\s+[A-G][#♯b♭]?){5})/.exec(text);
   const tuning = t?.[1] === undefined ? null : parseTuning(t[1].split(/\s+/));
   const junk = ["Firefox", "http", " of ", "Tuning"];
-  // Some engravers print a heading twice, a hair apart, to make it bold: "Pink FloydPink Floyd".
+  // Some engravers print a heading twice, a hair apart, to make it bold: "Slow RiverSlow River".
   const once = (l: string): string => (l.length % 2 === 0 && l.length > 0 && l.slice(0, l.length / 2) === l.slice(l.length / 2) ? l.slice(0, l.length / 2) : l);
   const lines = text
     .split("\n")

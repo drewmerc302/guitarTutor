@@ -116,10 +116,10 @@ describe("a bar whose rhythm does not add up", () => {
 describe("the heading", () => {
   it("prints a title drawn twice (to look bold) once", async () => {
     const bars = barsOf(fixtureScore("hammer-pull").score);
-    const bytes = await makePdf(bars, { title: "Pink FloydPink Floyd", artist: "Someone" });
+    const bytes = await makePdf(bars, { title: "Slow RiverSlow River", artist: "Someone" });
     const result = await read(bytes);
     if (!result.ok) throw new Error(result.message);
-    expect(result.title).toBe("Pink Floyd");
+    expect(result.title).toBe("Slow River");
   });
 
   it("makes a title safe for alphaTex", async () => {
