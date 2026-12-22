@@ -43,7 +43,7 @@ export interface Shell extends ShellFacade {
   setRestored(restored: ShellState["restored"]): void;
   /** A screen is shown: a line about what was restored on another screen goes. */
   shown(screen: Screen): void;
-  setWindowSize(width: number, height: number, textScale?: number): void;
+  setWindowSize(width: number, height: number, textScale?: number, touch?: boolean): void;
   dispose(): void;
 }
 
@@ -391,10 +391,10 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
       restored = null;
       view.refresh();
     },
-    setWindowSize(width, height, textScale = 1) {
+    setWindowSize(width, height, textScale = 1, touch = true) {
       if (size.width !== width || size.height !== height) size = { width, height };
       // Enlarged text has less room across, and takes the class of a narrower window; a window under 600 px wide is narrow whatever the text.
-      layout = layoutOf(width, height, textScale);
+      layout = layoutOf(width, height, textScale, touch);
       view.refresh();
     },
     dispose() {

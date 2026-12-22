@@ -3,6 +3,13 @@ body:has(.shell) {
   margin: 0;
 }
 
+/* A window with a mouse is never shown the narrow screen, however far the browser is zoomed in (CX-07): it is laid out at 600 px at the least, and the page scrolls sideways. */
+@media not ((pointer: coarse) and (hover: none)) {
+  body:has(.shell) {
+    min-width: 600px;
+  }
+}
+
 .shell {
   display: flex;
   flex-direction: column;

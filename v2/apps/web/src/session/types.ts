@@ -1140,7 +1140,7 @@ export interface Session extends ScreenSession {
   /** The app frame shows a screen: leaving Play pauses it and gives the player's own instrument back. */
   enterScreen(screen: Screen): void;
   /** The window's size in CSS pixels, for the layout class, and how much larger than 16 px the text is (2 at 200%). */
-  setWindowSize(width: number, height: number, textScale?: number): void;
+  setWindowSize(width: number, height: number, textScale?: number, touch?: boolean): void;
   /** Writes what is waiting to be saved now (the page is going away). */
   flush(): Promise<void>;
   /** Stops all sound, timers and workers. */
