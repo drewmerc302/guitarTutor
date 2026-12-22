@@ -1,5 +1,6 @@
+import type { FretEventId, RibbonColumn, StringNumber } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
-import { barAt, nearestBarLine, nearestStop, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
+import { barAt, nearestBarLine, nearestStop, numberBoxes, numberSide, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
 import { ribbonOf, spanOf } from "./support/piece";
 
 const BAR = 3840;
@@ -95,9 +96,54 @@ describe("a tab trimmed to what its bars need (CX-05, short windows)", () => {
     expect(ribbonNeeds({ bars, glyphs: [{ kind: "palm-mute", x: 0.1, x2: 0.2 }] }, wide)).toMatchObject({ spans: true });
   });
 
-  it("finds the bar numbers crowded only where a mark stands near a bar line", () => {
+  it("finds the bar numbers crowded only where a mark stands on both sides of a bar line", () => {
     expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.25 }] }, wide).crowded).toBe(false);
-    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.5 }] }, wide).crowded).toBe(true);
+    // A bend right of the bar line: the number steps to the left of it, and the shared row is kept.
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.5 }] }, wide).crowded).toBe(false);
+    // A bend that runs across the bar line: both sides have a mark.
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.48, x2: 0.5 }] }, wide).crowded).toBe(true);
+  });
+
+  it("puts a bar number on the other side of its bar line from a mark beside it, in the shared row, and their boxes do not overlap", () => {
+    // A hammer-on on the first line, its label (H) just right of the second bar line.
+    const slur = { kind: "slur" as const, string: 1, x: 0.5, x2: 0.5 + 40 / wide, text: "H" };
+    const x0 = 0.5;
+    expect(numberSide(x0, [slur], wide)).toBe("left");
+    expect(ribbonNeeds({ bars, glyphs: [slur] }, wide).crowded).toBe(false);
+    expect(trimmedHeight(6, ribbonTrim(ribbonNeeds({ bars, glyphs: [slur] }, wide)))).toBe(159);
+    const number = numberBoxes(x0, wide).left;
+    const mid = ((slur.x + slur.x2) / 2) * wide;
+    // The label's box (16 px wide) and the number's box (up to two figures) share no pixel across.
+    expect(number[1]).toBeLessThanOrEqual(mid - 8);
+  });
+
+  it("keeps the number on the right where nothing is there, and never leaves the drawing on the left (the first bar)", () => {
+    expect(numberSide(0.5, [{ kind: "slur", string: 1, x: 0.7, x2: 0.8 }], wide)).toBe("right");
+    // The first bar's line is left of the drawing: a mark right of it cannot send its number there.
+    expect(numberSide(0, [{ kind: "slur", string: 1, x: 0.005, x2: 0.01 }], wide)).toBeNull();
+    // A slur on another line is not in the row of the numbers.
+    expect(numberSide(0.5, [{ kind: "slur", string: 3, x: 0.5, x2: 0.52 }], wide)).toBe("right");
+  });
+
+  it("keeps a left bar number off the last two-figure fret numbers of the bar before it", () => {
+    const fret = (x: number, text: string, string = 1): RibbonColumn => ({ tick: 0, x, frets: [{ string: string as StringNumber, text, eventId: "e" as FretEventId }] });
+    // Sixteenths of a dense bar: the last, at 14 px before the bar line (the line is 18 px before the next downbeat), has two figures.
+    const line = 0.5 - 18 / wide;
+    const dense = [
+      { index: 0, sourceBar: 0, label: "1", x0: 0, x1: 0.5, columns: [fret(line - 46 / wide, "10"), fret(line - 14 / wide, "12")] },
+      { index: 1, sourceBar: 1, label: "2", x0: 0.5, x1: 1, columns: [fret(0.5, "7")] },
+    ];
+    const bend = { kind: "bend" as const, string: 2, x: 0.5, text: "full" };
+    // Without the figures of the bar before, the number would step left of the line; with them it has no side: its row is its own.
+    expect(numberSide(0.5, [bend], wide)).toBe("left");
+    expect(numberSide(0.5, [bend], wide, dense)).toBeNull();
+    expect(ribbonNeeds({ bars: dense, glyphs: [bend] }, wide).crowded).toBe(true);
+    // A figure on another line is lower than the row of the numbers: it does not count.
+    const lower = dense.map((b) => ({ ...b, columns: b.columns.map((c) => fret(c.x, "12", 3)) }));
+    expect(numberSide(0.5, [bend], wide, lower)).toBe("left");
+    // Notes far from the line leave the left side free.
+    const sparse = [{ ...dense[0]!, columns: [fret(0.2, "12")] }, dense[1]!];
+    expect(numberSide(0.5, [bend], wide, sparse)).toBe("left");
   });
 
   it("is shorter than the whole tab with no marks: the bar numbers stand over the staff and the foot goes", () => {

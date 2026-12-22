@@ -66,7 +66,7 @@ export const both = (a: RibbonNeeds, b: RibbonNeeds): RibbonNeeds => ({ marks: a
 
 export const sameNeeds = (a: RibbonNeeds, b: RibbonNeeds): boolean => a.marks === b.marks && a.light === b.light && a.crowded === b.crowded && a.spans === b.spans;
 
-/** A bar number stands from 7 to 41 pixels right of its bar line (two figures). */
+/** A bar number stands from 7 to 41 pixels right of its bar line (two figures), or, where a mark is there, the same distance left of it. */
 const NUMBER_FROM = 7;
 const NUMBER_TO = 41;
 /** A mark over the notes reaches this far left of its fret number, and, past the end of its span, right of it (the arrow of a bend and its amount). */
@@ -75,15 +75,70 @@ const MARK_RIGHT = 41;
 /** How far outside the ribbon something still counts as in sight. */
 const MARK_REACH = 40;
 
+/** Which side of its bar line a bar number stands on in the row it shares with the marks over the notes. */
+export type NumberSide = "right" | "left";
+
+type Glyphs = readonly TabRibbonVM["glyphs"][number][];
+type Bars = readonly Pick<RibbonBar, "x0" | "x1" | "columns">[];
+/** A figure of a fret number is 10 px across; a left bar number must not stand on the figures of the last notes of the bar before. */
+const FIGURE = 10;
+
+/** Where the fret numbers on the first line stand across (the ones that reach up to the row of the bar numbers), in the pixels of the window. */
+function figureBoxes(bars: Bars, wide: number): [number, number][] {
+  const boxes: [number, number][] = [];
+  for (const bar of bars)
+    for (const column of bar.columns) {
+      const top = column.frets.filter((f) => f.string === 1);
+      const longest = Math.max(0, ...top.map((f) => f.text.length));
+      if (longest > 0) boxes.push([column.x * wide - (FIGURE * longest) / 2, column.x * wide + (FIGURE * longest) / 2]);
+    }
+  return boxes;
+}
+
+/**
+ * Where a mark stands in the shared row, across, in the pixels of the window, or null where it is not in that row:
+ * a bend, a release or a tap reach on both sides of their number; the label of a slur (H, P), a vibrato and a harmonic
+ * are written over the first line only, and so reach the row from there.
+ */
+function markBox(g: Glyphs[number], wide: number): [number, number] | null {
+  const [from, to] = [g.x * wide, Math.max(g.x, g.x2 ?? g.x) * wide];
+  if (g.kind === "bend" || g.kind === "release" || g.kind === "tap") return [from - MARK_LEFT, to + MARK_RIGHT];
+  if (g.string !== 1) return null;
+  if (g.kind === "slur") return [(from + to) / 2 - 8, (from + to) / 2 + 8];
+  if (g.kind === "vibrato") return [from + 11, Math.max(to - 14, from + 31)];
+  if (g.kind === "harmonic") return [from - 6, from + 6];
+  return null;
+}
+
+/** The two places a bar number can stand beside its bar line, across: right of it, and left of it. */
+export function numberBoxes(x0: number, wide: number): Record<NumberSide, [number, number]> {
+  const line = x0 * wide - LEAD;
+  return { right: [line + NUMBER_FROM, line + NUMBER_TO], left: [line - NUMBER_TO, line - NUMBER_FROM] };
+}
+
+/**
+ * The side of its bar line a bar number stands on, in the row shared with the marks: right (as ever) unless a mark is
+ * there, then left, where nothing is; null where both sides have a mark (the bar number then keeps a row of its own).
+ * Never left where that would be off the left of the drawing (the first bar).
+ */
+export function numberSide(x0: number, glyphs: Glyphs, wide: number, bars: Bars = []): NumberSide | null {
+  const boxes = glyphs.map((g) => markBox(g, wide)).filter((b): b is [number, number] => b !== null);
+  const free = (at: [number, number], among: readonly [number, number][]): boolean => !among.some(([from, to]) => from < at[1] && to > at[0]);
+  const { right, left } = numberBoxes(x0, wide);
+  if (free(right, boxes)) return "right";
+  // Left of the bar line are also the figures of the bar before it, on the first line.
+  const figures = figureBoxes(
+    bars.filter((b) => b.x1 <= x0 + 1e-6),
+    wide,
+  );
+  return left[0] >= 0 && free(left, [...boxes, ...figures]) ? "left" : null;
+}
+
 /** What the bars and glyphs of a ribbon window need, drawn `wide` pixels across; with `view`, only what is in sight: the page's left end and the pixels across the ribbon. */
 export function ribbonNeeds(all: Pick<TabRibbonVM, "bars" | "glyphs">, wide: number, view?: { page: number; width: number }): RibbonNeeds {
   const inSight = (from: number, to: number): boolean => view === undefined || (view.page + to * wide + MARK_REACH > 0 && view.page + from * wide - MARK_REACH < view.width);
   const ribbon = { bars: all.bars.filter((b) => inSight(b.x0, b.x0)), glyphs: all.glyphs.filter((g) => inSight(g.x, g.x2 ?? g.x)) };
-  const high = ribbon.glyphs.filter((g) => g.kind === "bend" || g.kind === "release" || g.kind === "tap" || g.kind === "slur" || g.kind === "vibrato" || g.kind === "harmonic");
-  const crowded = ribbon.bars.some((bar) => {
-    const [from, to] = [bar.x0 * wide - LEAD + NUMBER_FROM, bar.x0 * wide - LEAD + NUMBER_TO];
-    return high.some((g) => g.x * wide - MARK_LEFT < to && Math.max(g.x, g.x2 ?? g.x) * wide + MARK_RIGHT > from);
-  });
+  const crowded = ribbon.bars.some((bar) => numberSide(bar.x0, ribbon.glyphs, wide, ribbon.bars) === null);
   return {
     marks: ribbon.glyphs.some((g) => g.kind === "bend" || g.kind === "release" || g.kind === "tap"),
     light: ribbon.glyphs.some((g) => g.kind === "slur" || g.kind === "vibrato" || g.kind === "harmonic"),
