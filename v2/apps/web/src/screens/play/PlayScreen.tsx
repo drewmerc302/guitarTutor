@@ -286,7 +286,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     const upright_ = neckVM.orientation !== "horizontal";
     const own = Math.floor(body.width / k);
     const most = upright_ ? uprightLength() * k : neckHeight(neckVM, own, Number.MAX_SAFE_INTEGER, false, fretsFor(own)) * k;
-    const least = upright_ ? most : leastHeight(neckVM.strings) * k;
+    const least = upright_ ? most : leastHeight(neckVM.strings, short) * k;
     // The column beside the tab is as tall as it is: the tab keeps that much room, centered in it.
     const whole = trimmedHeight(lines, shown) * k;
     const tab = { full: Math.max(whole, side), least: Math.max(whole, side) };
