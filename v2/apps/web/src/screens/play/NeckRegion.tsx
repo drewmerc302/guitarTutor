@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { NeckView, neckSize } from "../../neck";
+import { NeckView, neckHeight, neckSize } from "../../neck";
 import { usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
-import { neckHeight } from "./neckHeight";
 
 /**
  * The neck, as large as the room the screen leaves it and the shape of a

@@ -1,7 +1,8 @@
 /** Practice: metronome, exercises over the lens in Explore, strumming patterns and the log. */
 
-import type { AppState, ChordSymbol, ClickLevel, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, PracticeLog, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
+import type { AppState, ChordSymbol, ClickLevel, FretboardFrame, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, PracticeLog, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
 import { resolveMetronome, tempoFromTaps, trainerTempo } from "@gt/generators";
+import { frameAt, viewportFor } from "@gt/lens";
 import { PROFILE_LIMITS } from "@gt/persistence";
 import { addSession, dayNumber, emptyItemStats, isIsoDate, streak } from "@gt/practice";
 import { secondsToTicks, ticksToSeconds } from "@gt/timeline";
@@ -19,9 +20,11 @@ import { createMetronome } from "./metronome";
 import { chordOf, chordText } from "./music";
 import type { Loaded } from "./play";
 import { createEmitter, createMemo, createView, sameFields } from "./store";
+import { createStableVMs } from "./host/stableVMs";
+import { colorByIn, fingersOf, pictureOf } from "./picture";
 import type { ExerciseRecipe, MadeItem, ProgressionRecipe } from "./storage/types";
 import { typed, typedFocus } from "./typed";
-import type { Outcome, PracticeBeat, PracticeCommands, PracticeFacade, PracticeState, StrumChordState } from "./types";
+import type { Outcome, PlayFrame, PracticeBeat, PracticeCommands, PracticeFacade, PracticeState, StrumChordState } from "./types";
 
 const HEATMAP_WEEKS = 16;
 const PREVIEW_BARS = 2;
@@ -370,6 +373,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   interface Deck {
     runtime: Runtime;
     unsubscribe(): void;
+    /** The piece it plays, made at `ref`. */
+    piece: PreparedPiece;
     /** What it was made from, the tempo apart. */
     key: string;
     /** The tempo its piece was made at, bpm. */
@@ -383,12 +388,18 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     tempo: number;
   }
   let deck: Deck | undefined;
+  const frames = createEmitter();
+  const frameMemo = createMemo();
+  const stable = createStableVMs();
+  /** Goes up whenever the picture jumps instead of moving on: a new run, and each return to the first bar. */
+  let cut = 0;
 
   function stopDeck(): void {
     if (deck === undefined) return;
     deck.unsubscribe();
     deck.runtime.dispose();
     deck = undefined;
+    frames.emit();
   }
 
   const barsOf = (d: Deck): number => d.loops * d.bars + Math.max(0, d.runtime.getSnapshot().position.bar);
@@ -425,19 +436,26 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     });
     runtime.setLoop({ fromBar: 0, toBar: bars - 1 });
     if (carry !== undefined) runtime.seek({ kind: "tick", tick: carry.tick });
-    const d: Deck = { runtime, unsubscribe: () => undefined, key: exerciseKey(made.recipe), ref: pace.ref, bars, loops: Math.floor(bars0 / bars), last: Number.NEGATIVE_INFINITY, speed, tempo };
+    const d: Deck = { runtime, unsubscribe: () => undefined, piece, key: exerciseKey(made.recipe), ref: pace.ref, bars, loops: Math.floor(bars0 / bars), last: Number.NEGATIVE_INFINITY, speed, tempo };
     deck = d;
+    cut++;
     d.unsubscribe = runtime.subscribe(() => onDeck(d));
     runtime.play();
+    frames.emit();
     return OK;
   }
 
   function onDeck(d: Deck): void {
     if (deck !== d) return;
     const { tick } = d.runtime.getSnapshot().position;
-    if (tick < d.last) d.loops++;
+    // Time runs back only when the loop returns, and the picture jumps to the first bar.
+    if (tick < d.last) {
+      d.loops++;
+      cut++;
+    }
     d.last = tick;
     if (config().trainer !== undefined) tuneDeck(d);
+    frames.emit();
   }
 
   /** Brings the speed to what the tempo and the trainer ask for; the piece is made again where it must be faster or slower than the transport goes. */
@@ -472,6 +490,51 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (!("error" in made) && exerciseKey(made.recipe) === deck.key) return;
     if ("error" in made || !startExercise({ tick: 0, bars: 0 }).ok) stopDeck();
     view.refresh();
+  }
+
+  /**
+   * The exercise as a picture: as it sounds while it plays, else as it opens, the first bars with nothing sounding.
+   * At rest it is worked out from the piece alone, with no runtime, so nothing of the audio is started to draw it.
+   */
+  function exerciseFrame(): PlayFrame | null {
+    const settings = core.settings();
+    const upright = core.upright();
+    const world = (piece: PreparedPiece, nowMs: number | undefined): Parameters<typeof pictureOf>[1] => ({
+      timeline: piece.timeline,
+      key: piece.key,
+      stable,
+      memo: frameMemo,
+      look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorByIn(settings.colorBy, fingersOf(piece).fingersKnown) },
+      orientation: upright ? "vertical" : settings.orientation,
+      handedness: settings.handedness,
+      cut,
+      nowMs,
+    });
+    // Before the first note and at rest nothing sounds: the picture of a moment just before it, where it is next.
+    const before = (piece: PreparedPiece): FretboardFrame =>
+      frameMemo("before", [piece, settings.lookahead], () => frameAt(piece.timeline, piece.track, piece.resolved, -1, { lookahead: settings.lookahead }));
+    if (deck !== undefined) {
+      const d = deck;
+      const s = d.runtime.getSnapshot();
+      return frameMemo("playing", [d, s, settings, upright, cut], () =>
+        pictureOf(
+          { frame: s.position.inCountIn ? before(d.piece) : s.frame, camera: s.camera, position: s.position, loop: s.transport.loop, playing: s.playing },
+          world(d.piece, s.playing ? core.deps.clock.perfNow() : undefined),
+        ),
+      );
+    }
+    const made = currentExercise();
+    if ("error" in made) return null;
+    return frameMemo("rest", [made.piece, settings, upright], () => {
+      const shown = {
+        frame: before(made.piece),
+        camera: viewportFor(made.piece.timeline, 0, settings.camera),
+        position: { tick: 0, bar: 0, beat: 1, inCountIn: false },
+        loop: undefined,
+        playing: false,
+      };
+      return pictureOf(shown, world(made.piece, undefined));
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -851,7 +914,18 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   return {
     ...view,
     beat: { get: currentBeat, subscribe: beats.subscribe },
-    frame: { get: () => null, subscribe: beats.subscribe },
+    frame: {
+      get: exerciseFrame,
+      // What it shows changes with the frames while it plays, and with the exercise, which is what the state is told of.
+      subscribe(listener) {
+        const stopFrames = frames.subscribe(listener);
+        const stopState = view.subscribe(listener);
+        return () => {
+          stopFrames();
+          stopState();
+        };
+      },
+    },
     silence,
     dispose() {
       silence();

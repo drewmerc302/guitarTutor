@@ -393,6 +393,26 @@
   gap: calc(3 * var(--op-space));
 }
 
+.op .practice-picture {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+  min-width: 0;
+}
+
+/* One height for the whole exercise, so nothing moves while it plays. */
+.op .practice-neck {
+  position: relative;
+  min-width: 0;
+}
+
+.op .practice-neck-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 .op .practice-preview {
   min-height: 2rem;
   border-top: var(--op-rule-plain) solid var(--op-ink);
