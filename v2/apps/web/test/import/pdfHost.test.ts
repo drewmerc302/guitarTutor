@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPdfHost, type PdfWorkerLike } from "../../src/import/pdfHost";
+import { createPdfHost, workerFailure, type PdfWorkerLike } from "../../src/import/pdfHost";
 import { isPdf } from "../../src/import/pdf";
 
 class FakeWorker implements PdfWorkerLike {
@@ -137,5 +137,41 @@ describe("telling a PDF", () => {
     const later = new Uint8Array([...new Array<number>(20).fill(1), ...pdf("%PDF-")]);
     expect(isPdf(later, "a.gp5")).toBe(false);
     expect(isPdf(later, "a.pdf")).toBe(true);
+  });
+});
+
+describe("a success the worker sends", () => {
+  const send = async (result: unknown) => {
+    const r = rig();
+    const read = r.host.read(BYTES, "Song");
+    r.workers[0]?.reply({ type: "result", result });
+    return read;
+  };
+  const good = (over: Record<string, unknown> = {}, report: Record<string, unknown> = {}) => ({ ...OK, ...over, report: { ...OK.report, ...report } });
+
+  it("is checked all through: the lists are lists, the counts are numbers, the reader is a known one", async () => {
+    expect(await send(good())).toMatchObject({ ok: true });
+    for (const bad of [{ guessedBars: "1" }, { skipped: [1] }, { guessedBars: ["a"] }, { bars: Number.NaN }, { pages: "1" }, { notes: Infinity }, { reader: "magic" }, { rhythmGuessed: 1 }]) {
+      expect(await send(good({}, bad))).toMatchObject({ ok: false, kind: "unreadable" });
+    }
+  });
+
+  it("keeps the alphaTex under a cap, and clips the title and the artist", async () => {
+    expect(await send(good({ alphaTex: "x".repeat(5_000_000) }))).toMatchObject({ ok: false, kind: "unreadable" });
+    const clipped = await send(good({ title: "t".repeat(5000), artist: "a".repeat(5000) }));
+    if (!clipped.ok) throw new Error("refused");
+    expect(clipped.title.length).toBeLessThanOrEqual(300);
+    expect(clipped.artist.length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("what a failed worker is called", () => {
+  it("is the network before pdf.js's worker has started, and the reader stopping after", () => {
+    const before = workerFailure(false);
+    const after = workerFailure(true);
+    expect(before).toMatchObject({ ok: false, kind: "unavailable" });
+    expect(before.ok ? "" : before.message).toMatch(/connection/i);
+    expect(after).toMatchObject({ ok: false, kind: "unreadable" });
+    expect(after.ok ? "" : after.message).not.toMatch(/connection|could not start/i);
   });
 });
