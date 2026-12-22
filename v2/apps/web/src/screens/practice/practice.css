@@ -60,7 +60,7 @@
   gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
 }
 
-/* One line: the label beside the title, the title cut with an ellipsis where the line is short. */
+/* The label beside the title; a title that is too long for the line goes on a second line (on a short window it is cut to one, and its whole name shows on hover and on focus). */
 .op .practice-head-title {
   display: flex;
   flex: 1 1 auto;
@@ -92,9 +92,15 @@
   /* The ellipsis box must not cut the descenders of the display type (a line of 0.95 does). */
   padding-block: 0.08em;
   line-height: 1.1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.op .practice-head-name {
+  position: relative;
+}
+
+.op .practice-head-full {
+  display: none;
 }
 
 .op .practice-head-name .op-button {
@@ -1083,8 +1089,8 @@
   grid-template-areas:
     "top top"
     "play side"
-    "bar side";
-  grid-template-rows: auto auto 1fr;
+    "bar bar";
+  grid-template-rows: auto auto auto;
   column-gap: calc(8 * var(--op-space));
   row-gap: calc(2.5 * var(--op-space));
 }
@@ -1107,11 +1113,15 @@
   align-self: start;
   padding: 0 0 0 calc(6 * var(--op-space));
   border-left: var(--op-rule-heavy) solid var(--op-ink);
-  gap: calc(2.5 * var(--op-space));
+  gap: calc(1.5 * var(--op-space));
+}
+
+.op .practice[data-columns] .practice-how {
+  gap: calc(2 * var(--op-space));
 }
 
 .op .practice[data-columns] .practice-form {
-  gap: calc(2.5 * var(--op-space));
+  gap: calc(2 * var(--op-space));
 }
 
 .op .practice[data-columns] .practice-transport {
@@ -1182,23 +1192,38 @@
     min-height: var(--op-target);
   }
 
-  /* The key of the keys drill stands in the title line, between Change and today, so that the neck and the tab keep the height. */
-  .op .practice[data-drill="keys"] .practice-keyname {
+  /* The title is cut to one line, and its whole name shows on hover and on focus (a screen reader has it from the Change button). */
+  .op .practice-head-name h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .op .practice-head-name:is(:hover, :focus-within) .practice-head-full {
+    display: block;
     position: absolute;
-    top: 0;
-    right: 13rem;
+    top: 100%;
+    left: 0;
+    z-index: 3;
+    max-width: min(100%, 60rem);
+    padding: calc(1 * var(--op-space)) calc(3 * var(--op-space));
+    background: var(--op-paper);
+    border: var(--op-rule-plain) solid var(--op-ink);
+    font-family: var(--op-font-display);
+    font-size: var(--op-type-24);
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  /* The key of the keys drill stands in the title line, as one of its parts: after the title, before today. */
+  .op .practice-head .practice-keyname {
+    flex: none;
     flex-wrap: nowrap;
     align-items: center;
-    height: var(--op-target);
     gap: calc(3 * var(--op-space));
-    z-index: 1;
   }
 
-  .op .practice[data-drill="keys"] .practice-keyname-now {
+  .op .practice-head .practice-keyname-now {
     font-size: 2.25rem;
-  }
-
-  .op .practice[data-drill="keys"] .practice-head-title {
-    padding-right: 11rem;
   }
 }

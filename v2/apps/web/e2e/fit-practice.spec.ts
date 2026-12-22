@@ -26,10 +26,10 @@ const SIZES = [
   { width: 1000, height: 510, scale: 1, inline: true, columns: false, wide: false },
   { width: 744, height: 1000, scale: 1, inline: false, columns: false, wide: false },
   { width: 1194, height: 690, scale: 1, inline: true, columns: false, wide: false },
-  { width: 1440, height: 900, scale: 1.08, inline: false, columns: true, wide: false },
-  { width: 1470, height: 830, scale: 1, inline: true, columns: false, wide: false },
-  { width: 1920, height: 1460, scale: 1.6, inline: false, columns: true, wide: false },
-  { width: 2560, height: 1440, scale: 1.73, inline: false, columns: true, wide: true },
+  { width: 1440, height: 900, scale: 1.08, inline: true, columns: true, wide: true },
+  { width: 1470, height: 830, scale: 1, inline: true, columns: true, wide: true },
+  { width: 1920, height: 1460, scale: 1.6, inline: true, columns: true, wide: false },
+  { width: 2560, height: 1440, scale: 1.73, inline: true, columns: true, wide: true },
   { width: 3840, height: 1460, scale: 1.75, inline: true, columns: true, wide: true },
 ] as const;
 
@@ -58,8 +58,8 @@ const middle = (b: { y: number; height: number }): number => b.y + b.height / 2;
 const transport = (page: Page): Locator => page.locator('[data-screen="practice"] [data-part="transport"]');
 
 for (const { width, height, scale, inline, columns, wide } of SIZES) {
-  // The three large windows show the whole page; the others may scroll to their settings.
-  const whole = width >= 1920;
+  // Where the settings are beside the neck, the whole page is in the window: no page scroll. The others scroll to their settings.
+  const whole = columns;
   test.describe(`${String(width)}x${String(height)}`, () => {
     test(`the neck, the tab and the control bar are in the window${whole ? " and so is the whole page" : ""}, with nothing under 16 x S px`, async ({ page }) => {
       await open(page, width, height);
@@ -67,7 +67,7 @@ for (const { width, height, scale, inline, columns, wide } of SIZES) {
       await page.evaluate(() => window.scrollTo(0, 0));
       const report: FitReport = await fitOf(page, PARTS);
       const found = misfits(report, ["neck", "tab", "controls"]).filter((m) => !isMarkerLabel(m));
-      // Settings and details may scroll below; what is played from may not. On the three large windows the whole page is in the window.
+      // Settings and details may scroll below; what is played from may not. Beside the neck, the whole page is in the window.
       expect(whole ? found : found.filter((m) => !m.startsWith("the page scrolls down"))).toEqual([]);
     });
 
@@ -161,7 +161,13 @@ for (const { width, height, scale, inline, columns, wide } of SIZES) {
         middles.push(middle(await box(at)));
       }
       expect(Math.max(...middles) - Math.min(...middles), "one line").toBeLessThanOrEqual(18 * scale);
-      expect((await box(page.locator(".practice-head"))).height, "the head is one line high").toBeLessThanOrEqual(60 * scale);
+      // A title that does not fit its line goes on a second line (on a window under 720 px high it is cut instead, and its whole name shows on hover and focus).
+      const head = (await box(page.locator(".practice-head"))).height;
+      expect(head, "the head is one line high, or two where the title would be cut").toBeLessThanOrEqual((width < 800 ? 100 : 60) * scale);
+      if (height >= 720) {
+        const cut = await page.locator('[data-part="drill-name"]').evaluate((e) => (e.closest("h1")?.scrollWidth ?? 0) > (e.closest("h1")?.clientWidth ?? 0) + 1);
+        expect(cut, "the title is not cut").toBe(false);
+      }
     });
 
     if (!columns) {
@@ -186,12 +192,23 @@ for (const { width, height, scale, inline, columns, wide } of SIZES) {
           const b = await box(at);
           expect(b.x, "beside the neck").toBeGreaterThanOrEqual(neck.x + neck.width - 0.5);
           expect(b.x, "beside the tab").toBeGreaterThanOrEqual(tab.x + tab.width - 0.5);
-          if (whole) expect(b.y + b.height, "in the window").toBeLessThanOrEqual(height + 0.5);
+          expect(b.y + b.height, "in the window").toBeLessThanOrEqual(height + 0.5);
           expect(b.x + b.width, "in the window").toBeLessThanOrEqual(width + 0.5);
+          // The column ends above the bar.
+          expect(b.y + b.height, "above the bar").toBeLessThanOrEqual((await box(transport(page))).y + 0.5);
         }
-        // The bar is under the neck and the tab, not under the settings.
+        // The bar is before the settings in the order of the page, as it is before them on the screen's left.
+        const barFirst = await page.evaluate(() => {
+          const [bar, side] = [document.querySelector('[data-part="transport"]'), document.querySelector(".practice-settings")];
+          return bar !== null && side !== null && (bar.compareDocumentPosition(side) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        });
+        expect(barFirst, "the bar comes before the settings in the DOM").toBe(true);
+        // The bar is under both: the neck and the tab, and the settings.
         const bar = await box(transport(page));
-        expect(bar.x + bar.width).toBeLessThanOrEqual(neck.x + neck.width + 3);
+        const side = await box(page.locator(".practice-settings"));
+        expect(bar.x, "the bar starts at the neck's side").toBeLessThanOrEqual(neck.x + 3);
+        expect(bar.x + bar.width, "and reaches the settings' side").toBeGreaterThanOrEqual(side.x + side.width - 3);
+        expect(bar.y, "under the settings").toBeGreaterThanOrEqual(side.y + side.height - 1);
         // On the widest windows the column is two columns: Pattern and Accents side by side.
         const pattern = await box(page.getByLabel("Pattern", { exact: true }));
         const accents = await box(page.getByLabel("Accents", { exact: true }));

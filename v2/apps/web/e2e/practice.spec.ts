@@ -739,6 +739,66 @@ test.describe("the disabled controls give their reasons", () => {
   });
 });
 
+test.describe("the bar and More, for a reader and a keyboard (the accessibility review)", () => {
+  test("More is named with Speed up by itself, and holds the reason a held drill gives, inside its sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 744, height: 1000 });
+    await openApp(page, { hash: "#/explore" });
+    await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "sus2" }));
+    await page.getByRole("button", { name: "Practice this" }).click();
+    const more = page.getByRole("button", { name: /^More/ });
+    await expect(more).toHaveAccessibleName(/speed up by itself off/i);
+    await more.click();
+    const sheet = page.getByRole("dialog", { name: "More" });
+    const open = sheet.getByRole("button", { name: "Open in Play" });
+    await expect(open).toHaveAccessibleDescription(/cannot be made/i);
+    await expect(sheet.locator("#" + (await open.getAttribute("aria-describedby")))).toBeAttached();
+  });
+
+  test("the focus stays with a control that moves from the bar to More, and a sheet that is open is not taken away", async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openPractice(page);
+    const speed = page.locator('[data-part="speed-up"]');
+    await expect(speed).toBeVisible();
+    await speed.focus();
+    await page.setViewportSize({ width: 700, height: 800 });
+    await expect(page.locator('[data-part="more"]')).toBeVisible();
+    await expect(page.locator('[data-part="more"]')).toBeFocused();
+    await page.locator('[data-part="more"]').click();
+    const sheet = page.getByRole("dialog", { name: "More" });
+    await expect(sheet).toBeVisible();
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.waitForTimeout(300);
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(speed).toBeVisible();
+  });
+
+  test("at 200 percent text the row does not run past the bar: what does not fit is in More", async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openPractice(page);
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await page.waitForTimeout(300);
+    const row = transport(page);
+    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("a title that is long goes on a second line, whole, and the keys' key name is a part of the title line", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 900 });
+    await openPractice(page);
+    const h1 = page.locator("h1").filter({ has: page.locator('[data-part="drill-name"]') });
+    expect(await h1.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1000, height: 510 });
+    await pick(page, "Through the keys");
+    const head = page.locator(".practice-head");
+    await expect(head.locator('[data-part="key-name"]')).toBeVisible();
+    const [k, h] = [await box(head.locator('[data-part="key-name"]')), await box(head)];
+    expect(k.y).toBeGreaterThanOrEqual(h.y - 1);
+    expect(k.y + k.height).toBeLessThanOrEqual(h.y + h.height + 1);
+  });
+});
+
 test.describe("moving between the drill and History", () => {
   test("the focus goes to the History heading, and back to the History link", async ({ page }) => {
     await openPractice(page);
