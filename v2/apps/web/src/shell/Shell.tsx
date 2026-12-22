@@ -5,7 +5,7 @@ import { focusOf, noteMs, toastMs, usePlay, useShell, type Screen } from "../ses
 import { ScreenBoundary } from "./Boundary";
 import { KeyList } from "./KeyList";
 import { Settings } from "./Settings";
-import { behindSheet, wantsKeyList } from "./keys";
+import { behindSheet, wantsKeyList, wantsUndo } from "./keys";
 import { Places, TopBar } from "./TopBar";
 import { pageTitle, placeName } from "./words";
 import "./shell.css";
@@ -19,11 +19,18 @@ const TITLES: Record<Open | "settings", string> = {
 
 /**
  * The hands-free keys belong to the session, which the app frame attaches to the
- * page. What this adds: nothing reaches them behind an open sheet, and "?" shows the list.
+ * page. What this adds: nothing reaches them behind an open sheet, "?" shows the list, and Alt+Z undoes the Added note while it shows.
  */
-function useKeyGuard(showKeys: () => void, letters: boolean): void {
+function useKeyGuard(showKeys: () => void, letters: boolean, undo: (() => void) | null): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
+      // The Added note's Undo from anywhere on the page, also behind a sheet, where the note is shown too.
+      if (undo !== null && wantsUndo(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+        undo();
+        return;
+      }
       if (behindSheet(document)) {
         // The page's own listener is further out: this one stops the key short of it.
         event.stopPropagation();
@@ -37,7 +44,7 @@ function useKeyGuard(showKeys: () => void, letters: boolean): void {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [showKeys, letters]);
+  }, [showKeys, letters, undo]);
 }
 
 /** Set by any change of address after the page was loaded: a shell that is mounted later has been moved to, so it takes the focus. */
@@ -123,7 +130,9 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   }, [screen, bare, settle]);
 
   const letters = state.settings.shortcutKeys === "all";
-  useKeyGuard(showKeys, letters);
+  const undoNote = state.toast?.undo === true;
+  const undo = useCallback((): void => void commands.undoToast(), [commands]);
+  useKeyGuard(showKeys, letters, undoNote ? undo : null);
 
   // The sound line goes when the sound comes: a focus that was on its button goes to Play's button, or to the screen.
   const locked = state.sound === "locked";

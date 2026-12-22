@@ -119,6 +119,13 @@ body:has(.shell) {
   }
 }
 
+/* A bar only about ten rem wide (a 320 px phone at 200% text): the screen's name is set smaller so that it is whole beside Settings. */
+@container shell-top (max-width: 11rem) {
+  .shell .shell-title {
+    font-size: calc(var(--op-type-24) * 0.75);
+  }
+}
+
 @container shell-top (max-width: 40rem) {
   .shell .shell-nav ul {
     gap: calc(2 * var(--op-space));
