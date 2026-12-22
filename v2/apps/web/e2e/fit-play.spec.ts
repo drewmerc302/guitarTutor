@@ -270,3 +270,44 @@ test("at 1000x510 Play fits in every bar, including one with a mark beside a bar
     expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
   }
 });
+
+test("at 1000x510, bars 2 and 6: no two markers' drawn circles (rings included) touch, and no finger badge covers another marker", async ({ page }) => {
+  for (const bar of [2, 6]) {
+    await openPlay(page, 1000, 510, bar);
+    const m = await page.evaluate(() => {
+      const circles: { id: string; x: number; y: number; r: number }[] = [];
+      const badges: { id: string; left: number; right: number; top: number; bottom: number }[] = [];
+      [...document.querySelectorAll("svg[data-neck] [data-marker]")].forEach((g, i) => {
+        const id = `${g.getAttribute("data-key") ?? ""}#${String(i)}`;
+        for (const c of g.querySelectorAll('[data-part="disc"], [data-part="ring"]')) {
+          const b = c.getBoundingClientRect();
+          circles.push({ id, x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, r: Math.max(b.width, b.height) / 2 });
+        }
+        const f = g.querySelector('[data-part="finger"]')?.getBoundingClientRect();
+        if (f !== undefined) badges.push({ id, left: f.left, right: f.right, top: f.top, bottom: f.bottom });
+      });
+      return { circles, badges };
+    });
+    // Each marker's drawn circle is the largest of its own (the disc and its ring): compare marker with marker.
+    const outer = new Map<string, { x: number; y: number; r: number }>();
+    for (const c of m.circles) if ((outer.get(c.id)?.r ?? 0) < c.r) outer.set(c.id, c);
+    const all = [...outer.entries()];
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const [a, b] = [all[i]?.[1], all[j]?.[1]];
+        if (a === undefined || b === undefined) continue;
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        // Two markers on one spot are one note drawn twice (a context ring under a sounding note): not neighbors.
+        if (d < 1) continue;
+        expect(d - a.r - b.r, `bar ${String(bar)}: ${all[i]?.[0] ?? ""} and ${all[j]?.[0] ?? ""}`).toBeGreaterThanOrEqual(1.5);
+      }
+    }
+    for (const badge of m.badges) {
+      for (const [id, c] of all) {
+        if (id === badge.id) continue;
+        const [nx, ny] = [Math.min(Math.max(c.x, badge.left), badge.right), Math.min(Math.max(c.y, badge.top), badge.bottom)];
+        expect(Math.hypot(nx - c.x, ny - c.y), `bar ${String(bar)}: the badge of ${badge.id} over ${id}`).toBeGreaterThanOrEqual(c.r - 0.5);
+      }
+    }
+  }
+});
