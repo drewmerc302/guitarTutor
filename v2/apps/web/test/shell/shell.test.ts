@@ -53,6 +53,17 @@ describe("the frame", () => {
     expect(words(page)).toContain("95 bpm");
   });
 
+  it("draws the note after an add small, with Undo, and a message that only tells large, without (UX-12b)", async () => {
+    const { page } = await draw({ screen: "library", shell: { toast: { id: 1, text: "Added Minor blues in B", undo: true } } });
+    const note = all(page, (t) => t.attrs.class?.split(" ").includes("op-note") === true);
+    expect(note).toHaveLength(1);
+    expect(words(note[0] as Tag)).toContain("Added Minor blues in B");
+    expect(named(note[0] as Tag, "button").map(words)).toEqual(["Undo"]);
+    const told = await draw({ screen: "play", shell: { toast: { id: 2, text: "95 bpm" } } });
+    expect(all(told.page, (t) => t.attrs.class?.split(" ").includes("op-note") === true)).toHaveLength(0);
+    expect(named(told.page, "button").map(words)).not.toContain("Undo");
+  });
+
   it("puts the navigation in a bar of its own at the bottom on Hand", async () => {
     const { page } = await draw({ layout: "hand" });
     expect(all(page, (t) => t.attrs["data-layout"] === "hand")).toHaveLength(1);
