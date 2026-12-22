@@ -28,6 +28,15 @@ describe("the height of the neck on Play", () => {
     expect(neckHeight(bareNeck(7, 0, 8), 2000, 5000, false)).toBe(386);
   });
 
+  it("does not cap Stage at 46 px between the strings: it keeps the height its own 3 to 1 shape gives (CX-03 is for the normal view)", () => {
+    const neck = bareNeck(6, 0, 8);
+    expect(neckHeight(neck, 1857, 5000, true)).toBeGreaterThan(mostHeight(6));
+    expect(neckHeight(neck, 1857, 5000, true)).toBeLessThanOrEqual(largestAcross(neck, 1857, "stage"));
+    // And never more than the room.
+    expect(neckHeight(neck, 1857, 400, true)).toBe(400);
+    expect(neckHeight(neck, 1857, 5000, false)).toBe(mostHeight(6));
+  });
+
   it("puts the strings at least 26 px apart (CX-03): 220 for six strings, 246 for seven", () => {
     expect(leastHeight(6)).toBe(220);
     expect(leastHeight(7)).toBe(246);

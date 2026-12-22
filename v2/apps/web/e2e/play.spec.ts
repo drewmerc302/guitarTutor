@@ -687,8 +687,7 @@ test("Stage: one bar of tab, the chords large with their diagrams, the neck and 
   const name = await page.locator(".op-card-now .op-card-name").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(name).toBeGreaterThanOrEqual(56);
   const neck = await box(page, "svg[data-neck]");
-  // The strings are 46 px apart at the most (CX-03), in Stage as well: 340 px of 820.
-  expect(neck.height / 820).toBeGreaterThanOrEqual(0.41);
+  expect(neck.height / 820).toBeGreaterThanOrEqual(0.45);
   await expect(page).toHaveScreenshot("stage.png", SNAPSHOT);
 });
 
@@ -698,12 +697,12 @@ test("Stage gives the neck all the room that is left, on one row of transport wi
   const normal = await layout(page);
   await page.keyboard.press("f");
   await expect(page.locator(".play[data-stage]")).toBeVisible();
-  await expect.poll(async () => (await layout(page)).neck.height, "no smaller than the neck of the normal view").toBeGreaterThanOrEqual(normal.neck.height);
+  await expect.poll(async () => (await layout(page)).neck.height, "clearly larger than the neck of the normal view").toBeGreaterThanOrEqual(normal.neck.height + 40);
   await settled(page);
   const stage = await layout(page);
   expect(stage.scroll).toBeLessThanOrEqual(stage.inner);
-  // In Stage the shape is 3 to 1, and the strings are 46 px apart at the most as everywhere (CX-03): 340 px at 1180 by 820, 41%.
-  expect(stage.neck.height / stage.inner).toBeGreaterThanOrEqual(0.4);
+  // In Stage the shape is 3 to 1: 404 px at 1180 by 820, 49%. The 46 px cap of the strings' spacing does not apply to Stage.
+  expect(stage.neck.height / stage.inner).toBeGreaterThanOrEqual(0.48);
   expect(stage.numbers).toBeLessThanOrEqual(stage.transport.top + 1);
   expect(stage.transport.height, "one row").toBeLessThan(100);
   const leave = (await page.getByRole("button", { name: "Leave stand view" }).boundingBox()) ?? { y: 0, height: 0 };
