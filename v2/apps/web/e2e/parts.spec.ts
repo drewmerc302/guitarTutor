@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { LoopTicks } from "../src/parts";
+import type { LoopBars } from "../src/parts";
 import type { Pass, RibbonOptions } from "../test/parts/support/mount";
 
 /**
@@ -41,7 +41,7 @@ const box = async (at: Locator): Promise<{ x: number; y: number; width: number; 
 
 test.describe("tab ribbon", () => {
   const draw = (page: Page, options: RibbonOptions): Promise<void> => call(page, "mountRibbon", options);
-  const LOOP: LoopTicks = { fromTick: BAR, toTick: 2 * BAR };
+  const LOOP: LoopBars = { fromBar: 2, toBar: 2 };
   /** Where a fret number is on the page. */
   const fret = (page: Page, bar: number, n: number): Promise<{ x: number; y: number; width: number; height: number }> =>
     box(page.locator(`[data-bar="${bar}"] [data-part="fret"]`).nth(n));
@@ -110,7 +110,7 @@ test.describe("tab ribbon", () => {
     expect((await call(page, "reports")).loops).toEqual([]);
   });
 
-  test("dragging over notes loops them, the first and the last one too", async ({ page }) => {
+  test("dragging over the tab loops nothing, with or without a loop: only the two ends make or change one", async ({ page }) => {
     await draw(page, { tick: 0 });
     const [a, b] = [await fret(page, 1, 0), await fret(page, 1, 2)];
     for (const [from, to] of [
@@ -120,29 +120,61 @@ test.describe("tab ribbon", () => {
       await page.mouse.move(middle(from), 100);
       await page.mouse.down();
       await page.mouse.move(middle(to), 110, { steps: 5 });
-      await expect(page.locator('[data-part="loop"]')).toBeVisible();
       await page.mouse.up();
     }
+    await expect(page.locator('[data-part="loop"]')).toHaveCount(0);
+    await draw(page, { tick: 0, loop: LOOP });
+    const inside = await fret(page, 1, 1);
+    await page.mouse.move(middle(inside), 100);
+    await page.mouse.down();
+    await page.mouse.move(middle(inside) + 300, 110, { steps: 5 });
+    await page.mouse.up();
     const { loops, seeks } = await call(page, "reports");
-    // Notes 1 to 3 of bar 2 end where its fourth begins.
-    expect(loops).toEqual([
-      [BAR, BAR + 1920],
-      [BAR, BAR + 1920],
-    ]);
+    expect(loops).toEqual([]);
     expect(seeks).toEqual([]);
   });
 
-  test("a loop end can be dragged", async ({ page }) => {
+  test("the two ends are 48 px targets that are dragged to bar lines, and snap to them", async ({ page }) => {
     await draw(page, { tick: 1920, loop: LOOP });
     const end = page.getByRole("slider", { name: "Loop end" });
     const b = await box(end);
-    expect(b.width).toBeGreaterThanOrEqual(44);
-    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(b.width).toBeGreaterThanOrEqual(48);
+    expect(b.height).toBeGreaterThanOrEqual(48);
+    // A bar is about 590 px across: a drag of a bar and a bit stops on the line of the next bar, not between.
     await page.mouse.move(b.x + 30, b.y + 12);
     await page.mouse.down();
-    await page.mouse.move(b.x + 30 - 295, b.y + 12, { steps: 6 });
+    await page.mouse.move(b.x + 30 + 640, b.y + 12, { steps: 6 });
+    await expect(page.locator('[data-part="loop-end"]')).toBeVisible();
     await page.mouse.up();
-    expect((await call(page, "reports")).loops).toEqual([[BAR, BAR + 1920]]);
+    expect((await call(page, "reports")).loops).toEqual([[2, 3]]);
+    await expect(end).toHaveAttribute("aria-valuetext", "end of bar 3");
+  });
+
+  test("the ends never pass each other: the start dragged past the end stops at the end's own bar", async ({ page }) => {
+    await draw(page, { tick: 1920, loop: LOOP });
+    const start = page.getByRole("slider", { name: "Loop start" });
+    const b = await box(start);
+    await page.mouse.move(b.x + 30, b.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 30 + 1000, b.y + 12, { steps: 8 });
+    await page.mouse.up();
+    for (const [from, to] of (await call(page, "reports")).loops) expect(from).toBeLessThanOrEqual(to);
+    await expect(start).toHaveAttribute("aria-valuetext", "start of bar 2");
+    const end = page.getByRole("slider", { name: "Loop end" });
+    const e = await box(end);
+    await page.mouse.move(e.x + 30, e.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(e.x + 30 - 1100, e.y + 12, { steps: 8 });
+    await page.mouse.up();
+    for (const [from, to] of (await call(page, "reports")).loops) expect(from).toBeLessThanOrEqual(to);
+    await expect(end).toHaveAttribute("aria-valuetext", "end of bar 2");
+  });
+
+  test("the rest of the tab fades while a loop is set, and nothing fades without one", async ({ page }) => {
+    await draw(page, { tick: 1920, loop: LOOP });
+    await expect(page.locator('[data-part="loop-fade"]')).toHaveCount(2);
+    await draw(page, { tick: 1920 });
+    await expect(page.locator('[data-part="loop-fade"]')).toHaveCount(0);
   });
 
   test("the loop ends and the position work from the keyboard, and keep their keys to themselves", async ({ page }) => {
@@ -163,37 +195,50 @@ test.describe("tab ribbon", () => {
 
     await page.keyboard.press("Tab");
     await expect(start).toBeFocused();
+    // By whole bars, either way round: left and down go back one bar, right and up go on one.
+    await page.keyboard.press("ArrowLeft");
+    await expect(start).toHaveAttribute("aria-valuetext", "start of bar 1");
     await page.keyboard.press("ArrowRight");
-    await expect(start).toHaveAttribute("aria-valuetext", "bar 2, note 2");
+    await expect(start).toHaveAttribute("aria-valuetext", "start of bar 2");
+    // The start stays at the end's own bar at the furthest.
+    await page.keyboard.press("ArrowUp");
+    await expect(start).toHaveAttribute("aria-valuetext", "start of bar 2");
     await page.keyboard.press("Tab");
     await expect(end).toBeFocused();
     await page.keyboard.press("ArrowUp");
     await expect(end).toHaveAttribute("aria-valuetext", "end of bar 3");
     await page.keyboard.press("ArrowLeft");
-    await expect(end).toHaveAttribute("aria-valuetext", /^just before bar 3, note \d$/);
-    expect((await call(page, "reports")).loops[0]).toEqual([BAR + 480, 2 * BAR]);
+    await expect(end).toHaveAttribute("aria-valuetext", "end of bar 2");
+    await page.keyboard.press("ArrowDown");
+    await expect(end).toHaveAttribute("aria-valuetext", "end of bar 2");
+    expect((await call(page, "reports")).loops).toEqual([
+      [1, 2],
+      [2, 2],
+      [2, 3],
+      [2, 2],
+    ]);
     expect(await page.evaluate(() => (window as Window & { __keys?: string[] }).__keys)).not.toContain("ArrowRight");
   });
 
   test("a loop end that is off the ribbon waits at its edge", async ({ page }) => {
-    await draw(page, { from: 0, bars: 4, tick: 0, loop: { fromTick: 0, toTick: 6 * BAR } });
+    await draw(page, { from: 0, bars: 4, tick: 0, loop: { fromBar: 1, toBar: 6 } });
     const end = page.getByRole("slider", { name: "Loop end" });
-    await expect(end).toHaveAttribute("aria-valuetext", "after bar 4");
+    await expect(end).toHaveAttribute("aria-valuetext", "end of bar 6");
     const b = await box(end);
     expect(b.x + b.width).toBeLessThanOrEqual(1180);
     // The end out of sight keeps its real place when the other one moves.
     await page.getByRole("slider", { name: "Loop start" }).focus();
-    await page.keyboard.press("ArrowUp");
-    expect((await call(page, "reports")).loops).toEqual([[BAR, 6 * BAR]]);
+    await page.keyboard.press("ArrowRight");
+    expect((await call(page, "reports")).loops).toEqual([[2, 6]]);
   });
 });
 
 test.describe("tab ribbon, from the accessibility review", () => {
-  const FAR: LoopTicks = { fromTick: 0, toTick: BAR };
+  const FAR: LoopBars = { fromBar: 1, toBar: 1 };
   const reports = (page: Page): Promise<ReturnType<Mounts["reports"]>> => call(page, "reports");
 
   test("leaves keys pressed with a modifier to the browser and the screen reader", async ({ page }) => {
-    await call(page, "mountRibbon", { from: 1, tick: BAR + 960, loop: { fromTick: BAR, toTick: 2 * BAR } });
+    await call(page, "mountRibbon", { from: 1, tick: BAR + 960, loop: { fromBar: 2, toBar: 2 } });
     const taken = (name: string, init: Record<string, boolean>): Promise<boolean> =>
       page.getByRole("slider", { name }).evaluate((el, i) => !el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", ...i, bubbles: true, cancelable: true })), init);
     for (const name of ["Position", "Loop end"]) {
@@ -234,14 +279,14 @@ test.describe("tab ribbon, from the accessibility review", () => {
     await start.focus();
     await call(page, "mountRibbon", { from: 3, tick: 4 * BAR, loop: FAR });
     await expect(start).toBeFocused();
-    await expect(start).toHaveAttribute("aria-valuetext", "before bar 4");
+    await expect(start).toHaveAttribute("aria-valuetext", "start of bar 1");
     const [a, b] = [await box(start), await box(page.getByRole("slider", { name: "Loop end" }))];
     expect(a.x).toBeGreaterThanOrEqual(0);
     expect(b.x, "the two do not cover each other").toBeGreaterThanOrEqual(a.x + a.width);
   });
 
   test("the focus ring of every handle is inside the ribbon", async ({ page }) => {
-    await call(page, "mountRibbon", { from: 0, bars: 4, tick: 0, loop: { fromTick: 0, toTick: 6 * BAR } });
+    await call(page, "mountRibbon", { from: 0, bars: 4, tick: 0, loop: { fromBar: 1, toBar: 6 } });
     const edge = await box(ribbon(page));
     for (const name of ["Position", "Loop start", "Loop end"]) {
       const slider = page.getByRole("slider", { name });
