@@ -65,7 +65,7 @@ const usable = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>(".play :is(button, input, [role=slider], a[href], select, textarea)")]
       .filter((el) => !el.closest("[inert], .op-ribbon, .play-form") && el.checkVisibility({ visibilityProperty: true }))
-      .map((el) => el.getAttribute("aria-label") ?? (el.matches("input[type=radio]") ? el.closest("label")?.textContent : el.matches("input[type=checkbox]") ? (el.closest("label")?.textContent ?? "").replace(/(on|off)$/, "") : el.textContent) ?? ""),
+      .map((el) => el.getAttribute("aria-label") ?? (el.matches("input[type=radio]") ? el.closest("label")?.textContent : el.matches("input[type=checkbox]") ? (el.closest("label")?.textContent ?? "").replace(/\s*(on|off)$/, "") : el.textContent) ?? ""),
   );
 
 const play = (page: Page): ReturnType<Page["locator"]> => page.locator(".play");
