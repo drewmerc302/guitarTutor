@@ -183,14 +183,15 @@ test.describe("top bar", () => {
     await expect(page.locator(".play-fact-tuning")).toHaveCount(0);
   });
 
-  test("at 200% text the bar is still one row of 60 px and nothing sticks out sideways", async ({ page }) => {
+  test("at 200% text the bar is at least 60 px, grows rather than being cut, and nothing sticks out sideways", async ({ page }) => {
     await openApp(page);
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     const row = await top(page).evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { height: r.height, wide: el.scrollWidth > el.clientWidth + 1, page: document.documentElement.scrollWidth > document.documentElement.clientWidth };
     });
-    expect(row).toEqual({ height: 60, wide: false, page: false });
+    expect(row.height).toBeGreaterThanOrEqual(60);
+    expect({ wide: row.wide, page: row.page }).toEqual({ wide: false, page: false });
     await expect(top(page)).toHaveScreenshot("bar-200.png", SNAPSHOT);
   });
 });
@@ -484,15 +485,6 @@ test.describe("Stage", () => {
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
   });
 
-  test("hides the bottom bar on Hand", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await onPlay(page);
-    await page.keyboard.press("f");
-    await expect(page.locator(".shell-bottom")).toHaveCount(0);
-    await expect(nav(page)).toHaveCount(0);
-    await expect(page).toHaveScreenshot("stage-hand.png", SNAPSHOT);
-  });
-
   test("another address ends the hiding", async ({ page }) => {
     await onPlay(page);
     await page.keyboard.press("f");
@@ -754,38 +746,12 @@ test.describe("tuning a string", () => {
   });
 });
 
+// Under 600 px wide the app shows one screen instead (CX-07, e2e/fit-shell.spec.ts); the tests here are of windows that are laid out.
 test.describe("narrow windows and large text", () => {
-  for (const width of [320, 390]) {
-    test(`at ${String(width)} px wide with 200% text the navigation and the Settings sheet do not scroll sideways, and Close shows`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 700 });
-      await openApp(page);
-      await page.addStyleTag({ content: "html { font-size: 200%; }" });
-      const wide = (): Promise<boolean> => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-      expect(await wide()).toBe(false);
-      for (const link of await nav(page).getByRole("link").all()) {
-        const box = await link.boundingBox();
-        expect(box?.x).toBeGreaterThanOrEqual(0);
-        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
-        expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      }
-      const sheet = await settings(page);
-      expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      const close = await sheet.getByRole("button", { name: "Close" }).boundingBox();
-      expect(close?.x).toBeGreaterThanOrEqual(0);
-      expect((close?.x ?? 0) + (close?.width ?? 0)).toBeLessThanOrEqual(width);
-      const outside = await sheet.evaluate((el, w) => [...el.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > w + 0.5).length, width);
-      expect(outside).toBe(0);
-    });
-  }
-
   // Every screen, the navigation and the settings with 200% text: nothing scrolls sideways, no text is cut, and nothing sticks out of the window. What
   // lies past the window's edge is allowed only inside a box that is itself in the window and clips it (the tab's page) or scrolls it on purpose (a neck
   // named as scrolling sideways), and then all of it can be scrolled to.
-  for (const size of [
-    { width: 320, height: 640 },
-    { width: 390, height: 844 },
-    { width: 640, height: 360 },
-  ]) {
+  for (const size of [{ width: 1000, height: 440 }]) {
     test(`every screen and the settings at ${String(size.width)} by ${String(size.height)} with 200% text: nothing scrolls sideways or sticks out, no word is broken`, async ({ page }) => {
       test.setTimeout(90_000);
       await page.setViewportSize(size);
@@ -922,22 +888,11 @@ test.describe("narrow windows and large text", () => {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(1);
     const main = await page.getByRole("main").boundingBox();
     expect(main?.y).toBeLessThanOrEqual(1);
-    // And at the top of the page it takes no more than half the window.
+    // And at the top of the page it takes no more than four fifths of the window: the places wrap to a second row at this text size.
     await page.evaluate(() => window.scrollTo(0, 0));
-    expect(height, "the header is no more than half the window").toBeLessThanOrEqual(180);
+    expect(height, "the header is no more than four fifths of the window").toBeLessThanOrEqual(288);
   });
 
-  test("at 390 px wide with 200% text the navigation fits the window, each link in its box", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await onPlay(page);
-    await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    const over = await nav(page).evaluate((el) =>
-      [el, ...el.querySelectorAll("*")]
-        .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1)
-        .map((e) => `${e.tagName.toLowerCase()} ${(e.textContent ?? "").slice(0, 20)}`),
-    );
-    expect(over).toEqual([]);
-  });
 });
 
 test.describe("messages stay", () => {
@@ -999,25 +954,7 @@ test.describe("focus and names that were off", () => {
 });
 
 test.describe("sizes", () => {
-  test("Hand: a labelled bottom bar with the four places, and a strip with the name of the screen and Settings", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await onPlay(page);
-    await expect(page.locator(".shell")).toHaveAttribute("data-layout", "hand");
-    const bar = page.locator(".shell-bottom");
-    const box = await bar.boundingBox();
-    expect(box?.y).toBeGreaterThan(844 - 120);
-    for (const link of await nav(page).getByRole("link").all()) expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    await expect(nav(page).getByRole("link", { name: "Play" })).toHaveAttribute("aria-current", "page");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-    await expect(nav(page).getByRole("link")).toHaveText(["Explore", "Practice", "Play", "Library"]);
-    await expect(page.getByRole("button", { name: /^Key and tuning/ })).toHaveCount(0);
-    expect((await page.locator(".shell-top").boundingBox())?.height).toBe(60);
-    // The place you are in has a real border over it, not a shadow.
-    expect(await nav(page).getByRole("link", { name: "Play" }).evaluate((el) => getComputedStyle(el).borderTopWidth)).not.toBe("0px");
-    await expect(page).toHaveScreenshot("hand.png", SNAPSHOT);
-  });
-
-  test("Hand landscape: everything in one strip across the top", async ({ page }) => {
+  test("a short window: everything in one strip across the top", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await onPlay(page);
     await expect(page.locator(".shell")).toHaveAttribute("data-layout", "hand-landscape");

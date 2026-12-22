@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Button, color } from "../../design";
+import { Button, color, useScale } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
 import { useShell, type ExploreCommands, type ExploreState } from "../../session";
 import { endWords, heard, rangeWords } from "./say";
@@ -32,9 +32,12 @@ function FaintSwatch(): ReactNode {
  */
 export function ExploreNeck({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const host = useRef<HTMLDivElement>(null);
-  const width = useWidth(host, FIRST_WIDTH);
+  const measured = useWidth(host, FIRST_WIDTH);
+  // Worked out in the pixels of a window at the UI scale 1 and shown S times larger (CX-09).
+  const scale = useScale();
+  const width = Math.floor(measured / scale);
   // The shell has the window's size and its class: the screen does not measure the window.
-  const height = useShell((s) => s.window.height);
+  const height = useShell((s) => Math.floor(s.window.height / scale));
   // On a desk the whole neck fits the width, with no scrolling sideways (04 section 3, "Shape"); a smaller window lets it run on.
   const desk = useShell((s) => s.layout === "desk");
   const size = useMemo(() => drawingSize(state.neck, width, height, desk), [state.neck, width, height, desk]);
@@ -74,7 +77,7 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
     <div className="explore-neck-area">
       {/* Wider than its room (an upright neck in a narrow window keeps its strings apart): it scrolls across, says so and can be scrolled from the keys. */}
       <div ref={host} className="explore-neck" {...(size.width > width ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
-        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} />
+        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} />
       </div>
       <div className="explore-under">
         {key.length === 0 ? null : (

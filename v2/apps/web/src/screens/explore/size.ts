@@ -10,8 +10,9 @@ export interface DrawingSize {
 /** The neck takes this much of the height of the window (04 section 1: aiming at 55%), unless that would break its shape. */
 export const NECK_SHARE = 0.55;
 
-/** Pixels between strings below which a marker and its ring no longer fit. */
-const LEAST_SPACING = 46;
+/** Pixels between strings: at least 26 and at most 46 (CX-03); an upright neck, a setting of its own, keeps them 46 apart as it always had. */
+const LEAST_SPACING = 26;
+const MOST_SPACING = 46;
 /** Pixels above and below the strings: numerals, and the neck running on. */
 const MARGINS = 64;
 
@@ -37,12 +38,14 @@ export function fretRoom(width: number): number {
  */
 export function drawingSize(neck: NeckVM, width: number, windowHeight: number, fit = false): DrawingSize {
   const least = LEAST_SPACING * neck.strings + MARGINS;
+  const most = MOST_SPACING * neck.strings + MARGINS;
   if (neck.orientation === "vertical") {
+    const upright = MOST_SPACING * neck.strings + MARGINS;
     // Upright, the neck runs down the window and the strings across it: they are squeezed to fit the width, but not past what a marker needs.
     const length = Math.ceil(NECK_SHARE * windowHeight);
     const size = neckSize(neck, length);
-    return { width: Math.max(least, Math.min(size.width, width, largestAcross(neck, length, "screen"))), height: size.height };
+    return { width: Math.max(upright, Math.min(size.width, width, largestAcross(neck, length, "screen"))), height: size.height };
   }
   const along = fit ? width : neckSize(neck, width).width;
-  return { width: along, height: Math.max(least, Math.min(Math.ceil(NECK_SHARE * windowHeight), largestAcross(neck, width, "screen", !fit))) };
+  return { width: along, height: Math.max(least, Math.min(Math.ceil(NECK_SHARE * windowHeight), largestAcross(neck, width, "screen", !fit), most)) };
 }

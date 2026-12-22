@@ -3,6 +3,13 @@ body:has(.shell) {
   margin: 0;
 }
 
+/* A window with a mouse is never shown the narrow screen, however far the browser is zoomed in (CX-07): it is laid out at 600 px at the least, and the page scrolls sideways. */
+@media not ((pointer: coarse) and (hover: none)) {
+  body:has(.shell) {
+    min-width: 600px;
+  }
+}
+
 .shell {
   display: flex;
   flex-direction: column;
@@ -35,7 +42,7 @@ body:has(.shell) {
   top: calc(2 * var(--op-space));
 }
 
-/* ---- Top: the places and Settings, one row of 60 px (UX-02a) ---- */
+/* ---- Top: the places and Settings, one row of 60 px times S (UX-02a, CX-09) ---- */
 
 .shell .shell-top {
   /* The note after an add is set under it. */
@@ -43,18 +50,17 @@ body:has(.shell) {
   /* What the bar leaves out is decided by the width it has, in rem: enlarged text makes it narrower. */
   container: shell-top / inline-size;
   display: flex;
-  flex-wrap: nowrap;
+  /* One row of 60 px times S wherever the places and Settings fit in one; where they do not (enlarged text), the row breaks and the bar grows, never cut and never wider than the window. */
+  flex-wrap: wrap;
   align-items: center;
   box-sizing: border-box;
-  /* The same on every screen and at every size: it is never taller, shorter or wrapped. */
-  height: 60px;
-  gap: calc(4 * var(--op-space));
+  min-height: calc(60px * var(--op-s, 1));
+  gap: 0 calc(4 * var(--op-space));
   padding: 0 calc(4 * var(--op-space));
   border-bottom: var(--op-rule-heavy) solid var(--op-ink);
 }
 
-.shell .shell-wordmark,
-.shell .shell-title {
+.shell .shell-wordmark {
   flex: none;
   color: var(--op-ink);
   font: 900 var(--op-type-24) / 1 var(--op-font-display);
@@ -73,14 +79,6 @@ body:has(.shell) {
   background: var(--op-quiet);
 }
 
-/* On a phone the strip names the screen; a long name gives way before Settings does. */
-.shell .shell-title {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .shell .shell-nav {
   flex: 1 1 auto;
   min-width: 0;
@@ -88,7 +86,8 @@ body:has(.shell) {
 
 .shell .shell-nav ul {
   display: flex;
-  gap: calc(6 * var(--op-space));
+  flex-wrap: wrap;
+  gap: 0 calc(6 * var(--op-space));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -131,16 +130,9 @@ body:has(.shell) {
   }
 }
 
-/* A bar only about ten rem wide (a 320 px phone at 200% text): the screen's name is set smaller so that it is whole beside Settings. */
-@container shell-top (max-width: 11rem) {
-  .shell .shell-title {
-    font-size: calc(var(--op-type-24) * 0.75);
-  }
-}
-
 @container shell-top (max-width: 40rem) {
   .shell .shell-nav ul {
-    gap: calc(2 * var(--op-space));
+    gap: 0 calc(2 * var(--op-space));
   }
 
   .shell .shell-nav a {
@@ -265,9 +257,8 @@ body:has(.shell) {
   font-weight: 600;
 }
 
-/* ---- Hand: the navigation is a labeled bar at the bottom ---- */
+/* ---- A short window (hand-landscape): the screen is set a little tighter ---- */
 
-.shell[data-layout="hand"] .shell-main,
 .shell[data-layout="hand-landscape"] .shell-main {
   padding: calc(2 * var(--op-space));
 }
@@ -281,42 +272,47 @@ body:has(.shell) {
   gap: calc(2 * var(--op-space));
 }
 
-.shell .shell-bottom {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  padding-bottom: env(safe-area-inset-bottom);
-  border-top: var(--op-rule-heavy) solid var(--op-ink);
-  background: var(--op-paper);
-}
-
-.shell .shell-bottom ul {
+/* CX-08: a short window says once that the app is better on a tablet or a computer. In the page's flow under the bar, so it covers nothing, and no dialog: it takes no focus. */
+.shell .shell-short {
+  display: flex;
   flex-wrap: wrap;
-  gap: 0;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  padding: var(--op-space) calc(4 * var(--op-space));
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
-/* Four equal places in a row; where enlarged text leaves no room for a word, they go onto two rows: a word is never broken. */
-.shell .shell-bottom li {
-  flex: 1 1 0;
-  min-width: max-content;
-}
-
-.shell .shell-bottom a {
-  width: 100%;
+.shell .shell-short p {
+  flex: 1 1 16rem;
   min-width: 0;
-  overflow-wrap: normal;
-  text-align: center;
-  /* 56 px whatever the text size: the word grows inside it. */
-  min-height: min(3.5rem, 56px);
-  border-bottom: 0;
-  border-top: calc(2 * var(--op-space)) solid transparent;
-  font-size: var(--op-type-18);
+  margin: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
 }
 
-/* The current place has a heavy bar along its top, at the edge it shares with the screen: never a fill, which means chosen. */
-.shell .shell-bottom a[aria-current="page"] {
-  border-top: calc(2 * var(--op-space)) solid var(--op-ink);
-  font-weight: 900;
+/* CX-07: a window under 600 px wide is not laid out; it asks to be turned or widened. Nothing on it scrolls. */
+.shell .shell-narrow {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(4 * var(--op-space));
+  min-height: 100dvh;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: calc(8 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.shell .shell-narrow-mark {
+  margin: 0;
+  padding-bottom: calc(3 * var(--op-space));
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+  font: 900 var(--op-type-24) / 1 var(--op-font-display);
+}
+
+.shell .shell-narrow h1,
+.shell .shell-narrow p {
+  margin: 0;
 }
 
 /* ---- Inside the sheets ---- */

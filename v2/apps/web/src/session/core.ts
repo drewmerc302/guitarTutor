@@ -63,9 +63,6 @@ export interface Core {
   screen(): Screen;
   /** Records the screen the app frame shows. */
   setScreen(screen: Screen): void;
-  /** True on a phone held upright: the neck is drawn upright. */
-  upright(): boolean;
-  setUpright(on: boolean): void;
   today(): IsoDate;
   toast(): { id: number; text: string; undo?: boolean } | null;
   /** Shows a message; with `undo`, it is the small note that offers to undo what it says (UX-12b). */
@@ -91,7 +88,6 @@ export function createCore(deps: SessionDeps): Core {
   let settingsOpen = false;
   let tempo = DEFAULT_TEMPO;
   let screen: Screen = "library";
-  let upright = false;
   let notice: string | null = null;
   let toast: { id: number; text: string; undo?: boolean } | null = null;
   let toastUndo: (() => Promise<Outcome>) | null = null;
@@ -196,12 +192,6 @@ export function createCore(deps: SessionDeps): Core {
       if (screen === next) return;
       screen = next;
       if (next === "library" || next === "play") borrowed = null;
-      changed.emit();
-    },
-    upright: () => upright,
-    setUpright(on) {
-      if (upright === on) return;
-      upright = on;
       changed.emit();
     },
     today: () => localDay(deps.clock.epochMs(), deps.clock.utcOffsetMinutes()),

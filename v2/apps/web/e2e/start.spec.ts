@@ -13,6 +13,8 @@ const PICTURES = "/private/tmp/claude-501/s/313627428786/scratchpad/ux4/after";
 
 /** The page at its bare address, once the session has read what the last visit left. */
 async function firstVisit(page: Page): Promise<void> {
+  // The short window's notice (CX-08) is answered, so that a test of a short window sees the screen alone.
+  await page.addInitScript(() => localStorage.getItem("guitar-tutor-subject-short-notice") ?? localStorage.setItem("guitar-tutor-subject-short-notice", "done"));
   await page.goto("/");
   await withSession(page, (s) => s.ready);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -43,44 +45,20 @@ test.describe("a first visit", () => {
   });
 
   for (const [width, height] of [
-    [390, 844],
-    [320, 640],
+    [1000, 700],
+    [600, 844],
   ] as const) {
-    test(`the three doors stack and all fit on the first screen at ${String(width)} by ${String(height)}`, async ({ page }) => {
+    test(`the page does not break at 200% text, at ${String(width)} wide: three doors, no scrolling sideways`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await firstVisit(page);
-      const fits = await page.evaluate(() => {
-        const doors = [...document.querySelectorAll<HTMLElement>(".start-door")].map((el) => el.getBoundingClientRect());
-        const bottom = document.querySelector<HTMLElement>(".shell-bottom")?.getBoundingClientRect().top ?? window.innerHeight;
-        const link = document.querySelector<HTMLElement>(".start-file")?.getBoundingClientRect();
-        return {
-          stacked: doors.every((r, i) => i === 0 || r.top >= (doors[i - 1]?.bottom ?? 0) - 1),
-          sameLeft: new Set(doors.map((r) => Math.round(r.left))).size === 1,
-          doorsBottom: Math.max(...doors.map((r) => r.bottom)),
-          lowest: Math.max(...doors.map((r) => r.bottom), link?.bottom ?? 0),
-          bottom,
-          across: document.documentElement.scrollWidth <= window.innerWidth,
-        };
-      });
-      expect(fits.stacked).toBe(true);
-      expect(fits.sameLeft).toBe(true);
-      // All three doors are on the first screen at both sizes; the link under them may be below the fold at 320 by 640.
-      expect(fits.doorsBottom).toBeLessThanOrEqual(fits.bottom);
-      if (height >= 800) expect(fits.lowest).toBeLessThanOrEqual(fits.bottom);
-      expect(fits.across).toBe(true);
-      await page.screenshot({ path: `${PICTURES}/start-${String(width)}x${String(height)}.png` });
-      if (width === 390) await expect(page.locator(".shell")).toHaveScreenshot("start-390x844.png", SNAPSHOT);
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      const across = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+      expect(across).toBe(true);
+      await expect(page.locator(".start-door")).toHaveCount(3);
+      const outside = await page.evaluate(() => [...document.querySelectorAll(".start-door")].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5).length);
+      expect(outside).toBe(0);
     });
   }
-
-  test("the page does not break at 200% text", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await firstVisit(page);
-    await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    const across = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-    expect(across).toBe(true);
-    await expect(page.locator(".start-door")).toHaveCount(3);
-  });
 
   test("the demo piece is in the Library, marked Demo", async ({ page }) => {
     await firstVisit(page);
@@ -291,8 +269,8 @@ test.describe("what a screen reader is told (a11y review of step 4)", () => {
     await expect(page.getByRole("button", { name: "Learn a scale or chord", exact: true })).toHaveAccessibleDescription("Opens Explore. A minor pentatonic, box 1, on the neck.");
   });
 
-  test("a long title on the phone can be read whole on Play, by a press on the title there", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test("a long title on a phone on its side can be read whole on Play, by a press on the title there", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
     await firstVisit(page);
     await door(page, /Play along/).click();
     const long = "A very long title for a piece of music that goes on and on and on and on and on, part two";
@@ -325,7 +303,7 @@ test.describe("the heading is whole after the restore line is answered, and on a
 
   for (const [width, height] of [
     [1180, 820],
-    [390, 844],
+    [844, 390],
   ] as const) {
     for (const answer of ["Start over", "Got it"] as const) {
       test(`${answer} at ${String(width)} by ${String(height)}`, async ({ page }) => {
@@ -411,13 +389,13 @@ test.describe("reopening as it was left", () => {
     await expect(page.locator(".shell-restored")).toHaveCount(0);
   });
 
-  test("the line fits at 390 by 844 and at 320 by 640", async ({ page }) => {
+  test("the line fits at 844 by 390 and at 640 by 360", async ({ page }) => {
     await firstVisit(page);
     await door(page, /Play along/).click();
     await withSession(page, (s) => s.play.commands.seekBar(9));
     for (const [width, height] of [
-      [390, 844],
-      [320, 640],
+      [844, 390],
+      [640, 360],
     ] as const) {
       await page.setViewportSize({ width, height });
       await page.goto("/");
@@ -425,56 +403,6 @@ test.describe("reopening as it was left", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.screenshot({ path: `${PICTURES}/restored-play-${String(width)}x${String(height)}.png` });
     }
-  });
-});
-
-test.describe("the phone strip names the open piece", () => {
-  const LONG = "A very long title for a piece of music that goes on and on and on and on and on, part two";
-
-  for (const [width, height] of [
-    [390, 844],
-    [320, 640],
-  ] as const) {
-    test(`at ${String(width)} by ${String(height)}, with a long title, and at 200% text`, async ({ page }) => {
-      await page.setViewportSize({ width, height });
-      await firstVisit(page);
-      await door(page, /Play along/).click();
-      const strip = page.locator(".shell-title");
-      await expect(strip).toHaveText("Minor blues in B");
-      await withSession(page, (s) => s.library.commands.renameItem(s.library.getState().demo.id, "A very long title for a piece of music that goes on and on and on and on and on, part two"));
-      await expect(strip).toHaveText(LONG);
-      for (const text of ["100%", "200%"] as const) {
-        if (text === "200%") await page.addStyleTag({ content: "html { font-size: 200%; }" });
-        const shape = await page.evaluate(() => {
-          const top = document.querySelector<HTMLElement>(".shell-top");
-          const title = document.querySelector<HTMLElement>(".shell-title");
-          const settings = top?.querySelector<HTMLElement>("button");
-          const t = title?.getBoundingClientRect();
-          const s = settings?.getBoundingClientRect();
-          return {
-            height: top?.getBoundingClientRect().height ?? 0,
-            across: document.documentElement.scrollWidth <= window.innerWidth,
-            beside: t !== undefined && s !== undefined && t.right <= s.left + 1,
-            ellipsis: title === null ? "" : getComputedStyle(title).textOverflow,
-            name: title?.textContent ?? "",
-          };
-        });
-        expect(shape.height, text).toBe(60);
-        expect(shape.across, text).toBe(true);
-        expect(shape.beside, text).toBe(true);
-        expect(shape.ellipsis, text).toBe("ellipsis");
-        expect(shape.name, text).toBe(LONG);
-      }
-      await page.screenshot({ path: `${PICTURES}/strip-title-${String(width)}x${String(height)}.png` });
-    });
-  }
-
-  test("with nothing open it still says Play, and on the other screens the name of the screen", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page, { hash: "#/play" });
-    await expect(page.locator(".shell-title")).toHaveText("Play");
-    await page.goto("/#/explore");
-    await expect(page.locator(".shell-title")).toHaveText("Explore");
   });
 });
 

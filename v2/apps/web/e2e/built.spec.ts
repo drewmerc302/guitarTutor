@@ -73,6 +73,23 @@ test("imports, plays, saves a copy and shows every screen with nothing refused",
   expect(heard).toEqual([]);
 });
 
+test("the Home Screen manifest and icons load under the policy (CX-06)", async ({ page }) => {
+  const heard = await watch(page);
+  await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) => console.error(`CSP ${e.effectiveDirective}`)));
+  await page.goto(`${base}/#/library`);
+  const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+  expect(href).not.toBeNull();
+  // Fetched by the page itself, which `connect-src` allows; the browser's own fetch of it is the one `manifest-src` governs.
+  const manifest = await page.evaluate(async (url) => (await fetch(url)).json() as Promise<{ display: string; icons: { src: string }[] }>, href ?? "");
+  expect(manifest.display).toBe("standalone");
+  for (const icon of manifest.icons) {
+    const answer = await page.request.get(new URL(icon.src, `${base}/`).toString());
+    expect(answer.ok(), icon.src).toBe(true);
+  }
+  expect(await page.locator('link[rel="apple-touch-icon"]').getAttribute("href")).toBe("/icon-180.png");
+  expect(heard).toEqual([]);
+});
+
 test("reads a PDF under the real policy: its reader runs in a worker of its own chunk, and nothing is refused", async ({ page }) => {
   const heard = await watch(page);
   const chunks: string[] = [];
