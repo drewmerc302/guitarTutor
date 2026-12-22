@@ -154,18 +154,24 @@
   font-weight: 600;
 }
 
-/* Each option has its own border, laid over its neighbours', so that the lines still meet when the row wraps. */
+/*
+ * Each option is a button of its own, with a gap to the next, so that a choice does not read as a label. A row that
+ * wraps is stretched to the width of its container, so that every row is as long as the first: the inline box stays as
+ * wide as its words until it has to wrap.
+ */
 .op .op-choice-row {
   display: inline-flex;
   flex-wrap: wrap;
-  padding: 0 0 var(--op-rule-plain) var(--op-rule-plain);
+  gap: calc(2 * var(--op-space));
+  max-width: 100%;
 }
 
 .op .op-choice-option {
   position: relative;
   display: flex;
-  margin: 0 0 calc(-1 * var(--op-rule-plain)) calc(-1 * var(--op-rule-plain));
+  flex: 1 1 auto;
   border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
   cursor: pointer;
 }
 
@@ -182,6 +188,7 @@
 
 .op .op-choice-option span {
   display: flex;
+  flex: 1;
   align-items: center;
   min-width: var(--op-target);
   min-height: var(--op-target);

@@ -11,10 +11,10 @@ type Patterns = PracticeState["strumming"]["patterns"];
 
 /**
  * Strumming patterns: the list, the pattern as arrows and counts with the slot
- * that sounds marked, the chord, and a preview to hear it.
+ * that sounds marked, the chord, and Open in player.
  */
 export function Strumming(): ReactNode {
-  const { patternId, patterns, grid, chordName, chord, sounding, what, progression } = usePractice((s) => s.strumming);
+  const { patternId, patterns, grid, chordName, chord, what, progression } = usePractice((s) => s.strumming);
   const { practice } = useCommands();
   const [host, width] = useWidth<HTMLDivElement>();
   const [looked, setLooked] = useState(0);
@@ -34,9 +34,6 @@ export function Strumming(): ReactNode {
           {current === undefined ? null : <p className="practice-strum-level">{`Level ${String(current.level)} of ${String(Math.max(...patterns.map((p) => p.level)))}`}</p>}
         </div>
         <div className="practice-actions">
-          <Button kind="solid" large disabled={!playable} onClick={() => practice.toggleStrumPreview()}>
-            {sounding ? "Stop" : "Hear it"}
-          </Button>
           <Button disabled={!playable} onClick={() => practice.openInPlayer("strumming")}>
             Open in player
           </Button>

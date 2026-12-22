@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { appSession } from "../../../src/app/session";
 import { PracticeScreen } from "../../../src/screens/practice";
+import type { Tool } from "../../../src/screens/practice/PracticeScreen";
 import { SessionProvider, type PracticeBeat, type PracticeState, type ScreenSession } from "../../../src/session";
 import { fakeSession, type FakeCall } from "../../session/fake";
 import { TODAY, span } from "./days";
@@ -94,20 +95,20 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
   if (progression !== undefined) {
     const sounding = progression.chord !== null;
     return {
-      state: { strumming: { ...s.strumming, sounding } },
-      beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: progression.slot, strumChord: progression.chord },
+      state: { playing: sounding ? "strumming" : null, strumming: { ...s.strumming, sounding } },
+      beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: progression.slot, strumChord: progression.chord, tempo: 90 },
     };
   }
   switch (name) {
     case "playing":
       return {
-        state: { metronome: { ...s.metronome, running: true } },
-        beat: { metronome: metronomeVM({ currentBeat: 3 }), click: 2, bar: 3, elapsedSeconds: 85, strumSlot: null, strumChord: null },
+        state: { playing: "metronome", metronome: { ...s.metronome, running: true } },
+        beat: { metronome: metronomeVM({ currentBeat: 3 }), click: 2, bar: 3, elapsedSeconds: 85, strumSlot: null, strumChord: null, tempo: 90 },
       };
     case "trainer":
       return {
-        state: { tempo: 90, metronome: { ...s.metronome, running: true, trainer: { step: 5, everyBars: 4, target: 120 }, silentBars: { play: 3, mute: 1 }, timerSeconds: 600 } },
-        beat: { metronome: metronomeVM({ bpm: 100, currentBeat: 1, trainer: { target: 120, nextChangeBar: 9 } }), click: 0, bar: 7, elapsedSeconds: 62, strumSlot: null, strumChord: null },
+        state: { tempo: 90, playing: "metronome", metronome: { ...s.metronome, running: true, trainer: { step: 5, everyBars: 4, target: 120 }, silentBars: { play: 3, mute: 1 }, timerSeconds: 600 } },
+        beat: { metronome: metronomeVM({ bpm: 100, currentBeat: 1, trainer: { target: 120, nextChangeBar: 9 } }), click: 0, bar: 7, elapsedSeconds: 62, strumSlot: null, strumChord: null, tempo: 90 },
       };
     case "exercise-cannot":
       return {
@@ -122,7 +123,7 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
         },
       };
     case "strumming":
-      return { state: { strumming: { ...s.strumming, sounding: true } }, beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: 2, strumChord: null } };
+      return { state: { playing: "strumming", strumming: { ...s.strumming, sounding: true } }, beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: 2, strumChord: null, tempo: 90 } };
     case "strumming-unparsed":
       return { state: { strumming: { ...s.strumming, grid: { ...s.strumming.grid, slots: [] } } } };
     case "strumming-no-chord":
@@ -170,6 +171,9 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
   }
 }
 
+/** The scenarios of the metronome open on it; the rest open as Practice does. */
+const ON_THE_METRONOME: readonly Scenario[] = ["first-visit", "playing", "trainer"];
+
 /** Shows Practice on a fake session in `name`'s state. */
 export async function mountScenario(name: Scenario): Promise<void> {
   const live = appSession();
@@ -187,7 +191,7 @@ export async function mountScenario(name: Scenario): Promise<void> {
   fake = { ...base, session };
   show(
     <SessionProvider session={session}>
-      <PracticeScreen />
+      <PracticeScreen opens={ON_THE_METRONOME.includes(name) ? "metronome" : "exercises"} />
     </SessionProvider>,
   );
 }
@@ -209,7 +213,7 @@ export function patch(change: Partial<PracticeState>): void {
 const commits = { count: 0, ms: 0 };
 
 /** Shows Practice on the page's own session, counting every commit of React below it. */
-export function mountLive(): void {
+export function mountLive(opens: Tool = "exercises"): void {
   commits.count = 0;
   commits.ms = 0;
   show(
@@ -221,7 +225,7 @@ export function mountLive(): void {
           commits.ms += actual;
         }}
       >
-        <PracticeScreen />
+        <PracticeScreen opens={opens} />
       </Profiler>
     </SessionProvider>,
   );

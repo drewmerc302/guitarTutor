@@ -50,7 +50,7 @@ import {
   without,
 } from "./music";
 import { sound, type Cell } from "./sound";
-import { createMemo, createView } from "./store";
+import { createEmitter, createMemo, createView } from "./store";
 import { LENSES_FULL, typed } from "./typed";
 import type {
   DesignerState,
@@ -82,6 +82,8 @@ const SYSTEMS: Option<PositionChoice>[] = [
 export interface Explorer extends ExploreFacade {
   refresh(): void;
   onStale(listener: () => void): () => void;
+  /** Called when the lens was sent to Practice, once it is known that there is an exercise to start. */
+  onSent(listener: () => void): () => void;
   /** The lens as the engine takes it, `null` for a set of intervals that no scale holds. */
   lens(): Lens | null;
   /** The lens an exercise can run over, or why there is none. */
@@ -103,6 +105,7 @@ const cellKey = (c: Cell): string => `${String(c.string)}/${String(c.fret)}`;
 export function createExplorer(core: Core): Explorer {
   const { deps } = core;
   const memo = createMemo();
+  const sent = createEmitter();
   let choice: LensChoice = { type: "scale", scale: "minor-pentatonic" };
   let overlay: OverlayChoice | null = null;
   let system: PositionChoice = "box";
@@ -736,6 +739,7 @@ export function createExplorer(core: Core): Explorer {
     sendToPractice() {
       const r = exerciseLens();
       if (!r.ok) return refused(r.reason, r.message);
+      sent.emit();
       deps.navigate("practice");
       return done();
     },
@@ -751,7 +755,7 @@ export function createExplorer(core: Core): Explorer {
   const view = createView(build, commands);
   core.onChange(() => view.refresh());
 
-  return { ...view, lens, exerciseLens, showLens, title };
+  return { ...view, onSent: sent.subscribe, lens, exerciseLens, showLens, title };
 }
 
 // ---------------------------------------------------------------------------

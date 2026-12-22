@@ -1,8 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
-import { NeckView, neckSize } from "../../neck";
+import { NeckView, leastHeight, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
 import { usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
-import { leastHeight, neckHeight, uprightLeast, uprightLength } from "./neckHeight";
 
 /**
  * The neck. Lying down it asks for the height the shape of a fretboard gives
