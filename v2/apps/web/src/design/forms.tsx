@@ -113,7 +113,15 @@ function Row<T extends string | number>({ name, options, value, onChange, hint, 
       <div className="op-choice-row">
         {options.map((o) => (
           <label key={String(o.value)} className="op-choice-option" data-control="choice">
-            <input type="radio" name={group} checked={o.value === value} disabled={disabled} onChange={() => onChange(o.value)} />
+            <input
+              type="radio"
+              name={group}
+              checked={o.value === value}
+              aria-disabled={disabled === true ? true : undefined}
+              onChange={() => {
+                if (disabled !== true) onChange(o.value);
+              }}
+            />
             <span>
               <Tick />
               {o.label}
@@ -197,15 +205,24 @@ export interface ToggleProps extends Native<"input"> {
  * On or off: a native box under a face of two lines, the name and the state in
  * words, so that the state is never only implied. On, it takes ink and a check.
  */
-export function Toggle({ label, state, error, checked, onChange, ...rest }: ToggleProps): ReactNode {
+export function Toggle({ label, state, error, checked, onChange, disabled, ...rest }: ToggleProps): ReactNode {
   const { notes, tie } = useNotes({ error });
   return (
     <div className="op-toggle-field">
       <label className="op-toggle" data-control="toggle">
-        <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} {...rest} {...tie} />
+        <input
+          type="checkbox"
+          checked={checked}
+          aria-disabled={disabled === true ? true : undefined}
+          onChange={(e) => {
+            if (disabled !== true) onChange(e.target.checked);
+          }}
+          {...rest}
+          {...tie}
+        />
         <span className="op-toggle-face">
           <span className="op-toggle-name">{label}</span>
-          <span className="op-toggle-state" aria-hidden="true">
+          <span className="op-toggle-state">
             <Tick />
             {state ?? (checked ? "on" : "off")}
           </span>

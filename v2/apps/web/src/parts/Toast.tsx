@@ -18,7 +18,12 @@ export interface ToastProps {
   ms?: number;
   /** What the note's Undo does. */
   onUndo?: () => void;
+  /** Told when the note is hovered or has focus inside, and when that ends: its timer waits meanwhile. */
+  onHold?: (held: boolean) => void;
 }
+
+/** What Undo undoes, in words: "Added Minor blues in B" is "Undo adding Minor blues in B". */
+const undoName = (text: string): string => (text.startsWith("Added ") ? `Undo adding ${text.slice(6)}` : "Undo");
 
 /**
  * Feedback for a player whose hands are full ("95 bpm"): large, at the top of
@@ -31,7 +36,7 @@ export interface ToastProps {
  * It is a popover, to lie over an open sheet, and moves into that sheet, since
  * nothing outside a modal dialog is read out.
  */
-export function Toast({ message, ms, onUndo }: ToastProps): ReactNode {
+export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
   const id = message?.id ?? null;
   const stay = ms ?? toastMs(message?.text ?? "");
   const [over, setOver] = useState<ToastMessage["id"] | null>(null);
@@ -53,18 +58,66 @@ export function Toast({ message, ms, onUndo }: ToastProps): ReactNode {
   if (said.id !== id) setSaid({ id, sheet });
 
   const shown = message === null || message.id === over ? null : message;
+  const isNote = shown?.undo === true;
+
+  // Where the focus was when the note came, and whether it is inside the note now: when the note goes the focus is
+  // given back there, or to the screen's main region, and never falls to the page (WCAG 2.4.3).
+  const trigger = useRef<HTMLElement | null>(null);
+  const focused = useRef(false);
+  const wasNote = useRef(false);
+  useLayoutEffect(() => {
+    if (isNote && !wasNote.current) {
+      const at = document.activeElement;
+      trigger.current = at instanceof HTMLElement && at !== document.body && !box.current?.contains(at) ? at : null;
+    }
+    if (!isNote && wasNote.current) {
+      setPointer(false);
+      setInside(false);
+      if (focused.current && (document.activeElement === null || document.activeElement === document.body)) {
+        const back = trigger.current !== null && trigger.current.isConnected ? trigger.current : document.querySelector<HTMLElement>("main");
+        back?.focus({ preventScroll: true });
+      }
+      focused.current = false;
+    }
+    wasNote.current = isNote;
+  }, [isNote]);
+  useEffect(() => {
+    if (!isNote) return undefined;
+    // A press somewhere else is a choice of where the focus is.
+    const away = (event: PointerEvent): void => {
+      if (!box.current?.contains(event.target as Node)) focused.current = false;
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [isNote]);
+
   const words =
     shown === null ? null : (
       <p key={shown.id} aria-hidden={said.id === id && said.sheet !== sheet ? true : undefined}>
         {shown.text}
+        {isNote ? <span className="op-hidden"> Undo is offered.</span> : null}
       </p>
     );
   const toast = (
     <div ref={box} className="op-toast" role="status" popover="manual">
-      {shown?.undo === true ? (
-        <div className="op-note">
+      {shown !== null && isNote ? (
+        <div
+          className="op-note"
+          onPointerEnter={() => setPointer(true)}
+          onPointerLeave={() => setPointer(false)}
+          onFocus={() => {
+            focused.current = true;
+            setInside(true);
+          }}
+          onBlur={(event) => {
+            if (event.relatedTarget !== null) focused.current = false;
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setInside(false);
+          }}
+        >
           {words}
-          <Button onClick={onUndo}>Undo</Button>
+          <Button aria-label={undoName(shown.text)} onClick={onUndo}>
+            Undo
+          </Button>
         </div>
       ) : (
         words

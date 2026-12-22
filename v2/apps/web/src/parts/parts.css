@@ -283,6 +283,12 @@
   flex: none;
 }
 
+/* The note is ink, so the ring is paper: ink on ink cannot be seen. The note's padding is wider than the ring and its offset, and it clips nothing. */
+.op .op-toast .op-note :focus-visible {
+  outline: var(--op-rule-plain) solid var(--op-paper);
+  outline-offset: var(--op-rule-plain);
+}
+
 .op .op-toast p {
   max-width: calc(100vw - 4 * var(--op-space));
   box-sizing: border-box;

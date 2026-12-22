@@ -187,6 +187,13 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
           Skip to the screen
         </TextLink>
       </div>
+      {/* Early in the page, so that Undo is one of the first things a keyboard reaches; it is drawn over everything whatever its place. */}
+      <Toast
+        message={state.toast}
+        ms={state.toast === null ? undefined : state.toast.undo === true ? noteMs(state.toast.text) : toastMs(state.toast.text)}
+        onUndo={() => void commands.undoToast()}
+        onHold={commands.holdToast}
+      />
       {bare ? null : (
       <header className="shell-top">
         {hand ? null : places}
@@ -221,11 +228,6 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
         </ScreenBoundary>
       </main>
       {hand && !bare ? <div className="shell-bottom">{places}</div> : null}
-      <Toast
-        message={state.toast}
-        ms={state.toast === null ? undefined : state.toast.undo === true ? noteMs(state.toast.text) : toastMs(state.toast.text)}
-        onUndo={() => void commands.undoToast()}
-      />
       <Sheet open={picking !== null} onClose={close} title={picking === null ? "" : TITLES[picking]} from={sheetFrom}>
         {picking === "key" || picking === "context" ? <KeyPicker /> : null}
         {picking === "tuning" || picking === "context" ? <TuningPicker /> : null}

@@ -298,7 +298,9 @@
 }
 
 .op .op-choice-option:has(input:disabled),
-.op .op-toggle:has(input:disabled) {
+.op .op-choice-option:has(input[aria-disabled="true"]),
+.op .op-toggle:has(input:disabled),
+.op .op-toggle:has(input[aria-disabled="true"]) {
   border-style: dashed;
   border-color: var(--op-faded);
   background: var(--op-paper);
