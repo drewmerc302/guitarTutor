@@ -1,64 +1,61 @@
 /**
- * Reading a PDF into the Library. pdf.js and `@gt/pdftab` are loaded the first time a PDF is opened, never before, so a
- * page that never sees a PDF pays nothing for them. pdf.js runs its parsing in its own worker, served from the app's own
- * origin (the page's policy allows no other), with no code built from the file (`isEvalSupported` off, no WebAssembly).
+ * Reading a PDF into the Library. pdf.js and `@gt/pdftab` run in a worker (`pdfWorker.ts`) the app can stop, and are
+ * loaded the first time a PDF is opened, never before, so a page that never sees a PDF pays nothing for them.
  */
 
 import type { Confidence, ImportFailure, ImportIssue, ImportReport } from "@gt/contracts";
-import type { PdfJsModule, PdfTabFailureKind, PdfTabResult } from "@gt/pdftab";
+import type { PdfTabFailureKind } from "@gt/pdftab";
+import { createPdfHost, type PdfHost, type PdfHostFailureKind, type PdfRead, type PdfWorkerLike } from "./pdfHost";
 
-/** What the reader makes of a PDF. */
-export type PdfRead = PdfTabResult;
+export type { PdfRead };
 
 /** A successful read. */
 export type PdfReadOk = Extract<PdfRead, { ok: true }>;
 
-/** A PDF opens with `%PDF-`, within the first kilobyte by the format's own rule. */
-export function isPdf(bytes: Uint8Array): boolean {
-  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
-  return head.includes("%PDF-");
+/**
+ * A PDF opens with `%PDF-`: at the very start, or within the first few bytes (a byte order mark or a stray newline).
+ * The format allows it up to a kilobyte in, and a file named `.pdf` is given that much; any other name is not
+ * taken for a PDF on a mark found anywhere in its first kilobyte, which a score file could easily hold.
+ */
+export function isPdf(bytes: Uint8Array, fileName: string): boolean {
+  const reach = /\.pdf$/iu.test(fileName) ? 1024 : 8;
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, reach + 5));
+  const at = head.indexOf("%PDF-");
+  return at >= 0 && at < reach;
 }
 
-/** How long reading a PDF may take, ms. */
-export const PDF_TIMEOUT_MS = 30_000;
-
 /** The failure code a refused PDF is filed under; the words come from the reader. */
-export const PDF_FAILURE: Readonly<Record<PdfTabFailureKind, ImportFailure>> = {
+export const PDF_FAILURE: Readonly<Record<PdfTabFailureKind | PdfHostFailureKind, ImportFailure>> = {
   pictures: "unsupported-format",
   scan: "unsupported-format",
   unreadable: "corrupt-file",
   "no-tab": "no-tracks",
   "too-big": "too-complex",
+  heavy: "too-complex",
+  timeout: "import-timeout",
+  "no-worker": "unsupported-format",
+  unavailable: "unsupported-format",
+  cancelled: "unsupported-format",
 };
 
-interface Loaded {
-  pdfjs: PdfJsModule;
-  readPdfTab: typeof import("@gt/pdftab").readPdfTab;
-}
+let host: PdfHost | undefined;
 
-let loading: Promise<Loaded> | undefined;
-
-/** Loads pdf.js and the reader once. A failed load is tried again the next time. */
-function load(): Promise<Loaded> {
-  loading ??= (async (): Promise<Loaded> => {
-    const [pdfjs, tab, worker] = await Promise.all([import("pdfjs-dist"), import("@gt/pdftab"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-    return { pdfjs: pdfjs as unknown as PdfJsModule, readPdfTab: tab.readPdfTab };
-  })().catch((error: unknown) => {
-    loading = undefined;
-    throw error;
+/**
+ * Reads a PDF's bytes in a worker of its own (pdf.js is loaded there, the first time a PDF is opened, never before).
+ * Never throws: a failed start or read comes back as a refusal. A read in progress is canceled by the next one.
+ */
+export function readPdf(bytes: Uint8Array, title: string): Promise<PdfRead> {
+  host ??= createPdfHost({
+    createWorker: () => new Worker(new URL("./pdfWorker.ts", import.meta.url), { type: "module" }) as unknown as PdfWorkerLike,
+    setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+    clearTimeout: (handle) => globalThis.clearTimeout(handle as number),
   });
-  return loading;
+  return host.read(bytes, title);
 }
 
-/** Reads a PDF's bytes. Never throws: a failed load or read comes back as a refusal. */
-export async function readPdf(bytes: Uint8Array, title: string): Promise<PdfRead> {
-  try {
-    const { pdfjs, readPdfTab } = await load();
-    return await readPdfTab(bytes, pdfjs, { title });
-  } catch {
-    return { ok: false, kind: "unreadable", message: "This PDF could not be read. Check your connection and try again." };
-  }
+/** Stops the read in progress, if any: its worker is terminated. */
+export function cancelPdf(): void {
+  host?.cancel();
 }
 
 /** Every issue the PDF reader raises starts with this, so a screen can show the rest as the heading of the issue. */

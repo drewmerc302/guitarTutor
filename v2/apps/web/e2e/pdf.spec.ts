@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { makePdf, type DrawBar, type DrawBeat } from "../../../packages/pdftab/test/makePdf";
+import { makeBombPdf, makePdf, type DrawBar, type DrawBeat } from "../../../packages/pdftab/test/makePdf";
 import { openApp, withSession } from "./support/app";
 
 /**
@@ -92,7 +92,7 @@ test("pdf.js is not loaded until a PDF is opened, and a file that is not a PDF n
   const loaded: string[] = [];
   page.on("request", (r) => {
     // pdf.js, its worker and the reader (not the worktree's own folder name, which can hold "pdf" too).
-    if (/pdfjs-dist|pdf\.worker|\/pdftab\/src\//.test(new URL(r.url()).pathname)) loaded.push(new URL(r.url()).pathname);
+    if (/pdfjs-dist|pdf\.worker|pdfWorker|\/pdftab\/src\//.test(new URL(r.url()).pathname)) loaded.push(new URL(r.url()).pathname);
   });
   await openApp(page);
   await page.locator('input[type="file"]').setInputFiles([{ name: "a.atex", mimeType: "text/plain", buffer: Buffer.from('\\title "A"\n\\tempo 100\n\\track "G"\n\\staff {tabs}\n\\tuning (E4 B3 G3 D3 A2 E2)\n3.3.4 5.3.4 3.3.4 5.3.4 |') }]);
@@ -103,7 +103,7 @@ test("pdf.js is not loaded until a PDF is opened, and a file that is not a PDF n
   await page.goto("/#/library");
   await page.locator('input[type="file"]').setInputFiles([await pdfFile()]);
   await expect(panel(page)).toBeVisible();
-  expect(loaded.length).toBeGreaterThan(0);
+  await expect.poll(() => loaded.length).toBeGreaterThan(0);
 });
 
 test("a PDF with nothing in it is refused in plain words and nothing is added", async ({ page }) => {
@@ -115,4 +115,56 @@ test("a PDF with nothing in it is refused in plain words and nothing is added", 
   await expect(panel(page).getByText("This PDF is a scan. GuitarTutor cannot read scanned tabs.")).toBeVisible();
   expect(await withSession(page, (s) => s.library.getState().total)).toBe(0);
   expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+});
+
+test("a PDF made to be heavy is refused within the time limit while the page keeps answering", async ({ page }) => {
+  test.setTimeout(75_000);
+  await openApp(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { gaps: number[] };
+    w.gaps = [];
+    let last = performance.now();
+    setInterval(() => {
+      const now = performance.now();
+      w.gaps.push(now - last);
+      last = now;
+    }, 20);
+  });
+  const started = Date.now();
+  await page.locator('input[type="file"]').setInputFiles([{ name: "heavy.pdf", mimeType: "application/pdf", buffer: Buffer.from(await makeBombPdf()) }]);
+  await expect(panel(page).getByText(/too complicated|took too long/)).toBeVisible({ timeout: 40_000 });
+  expect(Date.now() - started).toBeLessThan(40_000);
+  // The page answered all along: no gap between two ticks of a 20 ms timer was longer than a third of a second.
+  const longest = await page.evaluate(() => Math.max(...(window as unknown as { gaps: number[] }).gaps));
+  expect(longest).toBeLessThan(350);
+  expect(await withSession(page, (s) => s.library.getState().total)).toBe(0);
+});
+
+test("canceling while a PDF reads stops its worker, and a second PDF afterwards reads fine", async ({ page }) => {
+  test.setTimeout(75_000);
+  await page.addInitScript(() => {
+    const w = window as unknown as { workers: { made: number; ended: number } };
+    w.workers = { made: 0, ended: 0 };
+    const Native = window.Worker;
+    window.Worker = class extends Native {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        w.workers.made++;
+      }
+      override terminate(): void {
+        w.workers.ended++;
+        super.terminate();
+      }
+    };
+  });
+  await openApp(page);
+  await page.locator('input[type="file"]').setInputFiles([{ name: "heavy.pdf", mimeType: "application/pdf", buffer: Buffer.from(await makeBombPdf()) }]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { workers: { made: number } }).workers.made)).toBeGreaterThan(0);
+  const before = await page.evaluate(() => (window as unknown as { workers: { ended: number } }).workers.ended);
+  await withSession(page, (s) => s.library.commands.cancelImport());
+  // The worker that was reading is terminated at once, not left to run to its end.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { workers: { ended: number } }).workers.ended)).toBeGreaterThan(before);
+  await expect(panel(page)).toHaveCount(0);
+  await page.locator('input[type="file"]').setInputFiles([await pdfFile("real.pdf")]);
+  await expect(panel(page).getByText(/Check it against the page/)).toBeVisible({ timeout: 15_000 });
 });

@@ -101,6 +101,8 @@ export interface RigOptions {
   demo?: boolean;
   /** What reads a PDF (the real reader needs a browser): given, a PDF is read by it. */
   readPdf?: SessionDeps["readPdf"];
+  /** Called when a PDF read is canceled. */
+  cancelPdf?: () => void;
 }
 
 /** A session that has read its storage, showing the Library. */
@@ -183,6 +185,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
       },
     },
     importHost: inProcessImportHost(),
+    cancelPdf: options.cancelPdf ?? ((): void => undefined),
     readPdf: options.readPdf ?? ((): ReturnType<SessionDeps["readPdf"]> => Promise.resolve({ ok: false, kind: "unreadable", message: "This rig reads no PDF." })),
     keepAwake: (on) => awake.push(on),
     copyText:
