@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { StartScreen } from "../../src/screens/start";
-import { all } from "../neck/support/markup";
-import { buttons, byName, draw, tagText } from "../library/support/draw";
+import { all, type Tag } from "../neck/support/markup";
+import { byName, draw, tagText } from "../library/support/draw";
 
 /** The start page (UX-05a): the headline, one sentence, three doors, the line about sound, one link. Nothing else. */
 const screen = createElement(StartScreen);
@@ -26,11 +26,20 @@ describe("the start page", () => {
 
   it("names each door by its title and where it goes", async () => {
     const { tag } = await draw(screen, { state: demo(true) });
-    // The name is the card's own text: the title, where it goes, then what is on it (the visible words are the name).
-    expect(buttons(tag)).toEqual([
-      "Learn a scale or chord Opens Explore A minor pentatonic, box 1, on the neck.",
-      "Practice with a click Opens Practice A minor pentatonic, box 1, at 80 bpm, ready to start.",
-      "Play along with a tab Opens Play Minor blues in B, paused at bar 1, at full speed.",
+    // The name is the title; where it goes and what is on it are its description (a11y 6), so the three are not run together.
+    const doors = byName(tag, "button");
+    const byId = (id: string) => all(tag, (t) => t.attrs.id === id);
+    expect(doors.map((d) => tagText(byId(d.attrs["aria-labelledby"] ?? "")[0] as Tag))).toEqual(["Learn a scale or chord", "Practice with a click", "Play along with a tab"]);
+    const said = doors.map((d) => {
+      const id = d.attrs["aria-describedby"] ?? "";
+      const described = all(tag, (t) => t.attrs.id === id);
+      expect(described, id).toHaveLength(1);
+      return tagText(described[0] as Tag);
+    });
+    expect(said).toEqual([
+      "Opens Explore. A minor pentatonic, box 1, on the neck.",
+      "Opens Practice. A minor pentatonic, box 1, at 80 bpm, ready to start.",
+      "Opens Play. Minor blues in B, paused at bar 1, at full speed.",
     ]);
   });
 
