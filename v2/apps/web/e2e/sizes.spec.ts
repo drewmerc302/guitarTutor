@@ -211,6 +211,12 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
       const bottom = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".explore > *")].map((e) => e.getBoundingClientRect().bottom)));
       // The neck keeps the shape of a fretboard and gives the height back (04 section 3, 2026-12-21): on a tall desk what is under it is paper, but the screen still reaches past the middle of the window.
       expect(bottom, "the page is used: what is on it reaches past the middle of the window").toBeGreaterThanOrEqual(0.5 * s.height);
+      if (s.height >= 1200) {
+        // A tall desk sets what is read round the neck larger (WP-57 round 2): it reaches down two thirds of the window, and the neck is no higher for it.
+        expect(bottom, "a tall desk: two thirds of the window").toBeGreaterThanOrEqual(0.62 * s.height);
+        const neck = await boxOf(page, "svg[data-neck]");
+        expect((neck?.width ?? 0) / ((neck?.height ?? 1) - 64), "the neck keeps the shape of a fretboard").toBeGreaterThanOrEqual(4 - 0.05);
+      }
     });
   }
 
@@ -272,8 +278,8 @@ test.describe("Stage and the head at the sizes of a stand and a desk", () => {
       return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
     });
     expect(lines, "one line").toBe(1);
-    // The card is no wider than it was.
-    expect((await boxOf(page, ".op-card-next"))?.width ?? 0).toBeLessThanOrEqual(17 * 16 + 1);
+    // The card is no wider than it was: 17 rem, its padding and its rule.
+    expect((await boxOf(page, ".op-card-next"))?.width ?? 0).toBeLessThanOrEqual(17 * 16 + 24 + 5);
   });
 
   test("the head at 1440 by 900: the artist has room to be read, and chord names in the form and the track are whole", async ({ page }) => {
