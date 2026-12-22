@@ -95,12 +95,13 @@ describe("ticks in view", () => {
   it("is two bars, or one in Stage, where a sixteenth note has room", () => {
     expect(ticksInViewFor(1180, "full")).toBe(2 * BAR);
     expect(ticksInViewFor(1180, "compact")).toBe(BAR);
-    expect(ticksInViewFor(844, "full")).toBe(2 * BAR);
+    expect(ticksInViewFor(1024, "full")).toBe(2 * BAR);
   });
 
   it("is less on a narrow ribbon, round the playhead, so that the fret numbers of fast sixteenths never touch", () => {
-    expect(SIXTEENTH_PX).toBeGreaterThanOrEqual(24);
-    for (const width of [304, 358, 374, 560]) {
+    // Two figures are 20 px across: the line shows between them.
+    expect(SIXTEENTH_PX).toBeGreaterThanOrEqual(30);
+    for (const width of [304, 358, 374, 560, 844]) {
       const ticks = ticksInViewFor(width, "full");
       expect(ticks).toBeLessThan(2 * BAR);
       expect(width / (ticks / SIXTEENTH), String(width)).toBeGreaterThanOrEqual(SIXTEENTH_PX);
