@@ -30,7 +30,18 @@ function FaintSwatch(): ReactNode {
  * (it scrolls across when the whole neck is in view), with the key to its markers
  * under it.
  */
-export function ExploreNeck({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
+export function ExploreNeck({
+  state,
+  commands,
+  left,
+  between,
+}: {
+  state: ExploreState;
+  commands: ExploreCommands;
+  left?: number | undefined;
+  /** What is read straight after the neck, before its key and buttons (the result, on a window under about 420 px tall). */
+  between?: ReactNode;
+}): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   const measured = useWidth(host, FIRST_WIDTH);
   // Worked out in the pixels of a window at the UI scale 1 and shown S times larger (CX-09).
@@ -40,9 +51,11 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
   const height = useShell((s) => Math.floor(s.window.height / scale));
   // On a desk the whole neck fits the width, with no scrolling sideways (04 section 3, "Shape"); a smaller window lets it run on.
   const desk = useShell((s) => s.layout === "desk");
-  const size = useMemo(() => drawingSize(state.neck, width, height, desk), [state.neck, width, height, desk]);
+  // The strings are as far apart as the room left over after the rest of the first screen allows (CX-03).
+  const size = useMemo(() => drawingSize(state.neck, width, height, desk, left), [state.neck, width, height, desk, left]);
   // The session frames more frets on a wide neck; it knows no pixels, so it is told how many there is room for. An upright neck keeps its own length.
-  const room = state.neck.orientation === "horizontal" ? fretRoom(width) : 0;
+  const across = useShell((s) => s.window.width);
+  const room = state.neck.orientation === "horizontal" ? fretRoom(width, across) : 0;
   useEffect(() => {
     commands.setRoom(room);
   }, [commands, room]);
@@ -79,6 +92,7 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
       <div ref={host} className="explore-neck" {...(size.width > width ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
         <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} />
       </div>
+      {between}
       <div className="explore-under">
         {key.length === 0 ? null : (
           <ul className="explore-key" aria-label="What the markers mean">
