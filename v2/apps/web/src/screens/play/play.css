@@ -466,7 +466,7 @@
   gap: calc(2 * var(--op-space));
 }
 
-.op .play-inspector .play-lens-title p {
+.op .play-inspector .play-lens-title .play-lens-text {
   font-size: var(--op-type-24);
 }
 
@@ -533,9 +533,12 @@
 }
 
 /* Two lines at most, in a row that is as tall for one as for two: what the pattern is called is not cut where there is room for it. */
-.op .play-lens-title p {
-  display: -webkit-box;
+.op .play-lens-name {
   flex: 0 1 auto;
+}
+
+.op .play-lens-title .play-lens-text {
+  display: -webkit-box;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -544,9 +547,13 @@
   -webkit-line-clamp: 2;
 }
 
-.op .play-lens-title .op-button {
+.op .play-lens-title .op-toggle-field {
   flex: 0 0 auto;
   min-width: 11rem;
+}
+
+.op .play-lens-title .op-toggle {
+  width: 100%;
 }
 
 .op .play-lens-aside {
@@ -721,7 +728,8 @@
 }
 
 .op .play-transport .op-button,
-.op .play-transport .op-choice-option span {
+.op .play-transport .op-choice-option span,
+.op .play-transport .op-toggle-face {
   min-width: 3.5rem;
   min-height: 3.5rem;
 }
@@ -738,7 +746,7 @@
   line-height: 1.1;
 }
 
-.op .play-transport .op-button-solid {
+.op .play-transport .op-go {
   min-width: 6.5rem;
 }
 
@@ -747,7 +755,8 @@
   padding: 0 var(--op-space);
 }
 
-.op .play-transport .op-choice-option span {
+.op .play-transport .op-choice-option span,
+.op .play-transport .op-toggle-face {
   padding: 0 calc(1.5 * var(--op-space));
 }
 
@@ -790,7 +799,7 @@
   min-height: 4rem;
 }
 
-.op .play-transport[data-mode="step"] .op-button-solid {
+.op .play-transport[data-mode="step"] .op-go {
   min-width: 10rem;
 }
 
@@ -1069,6 +1078,16 @@
   min-height: 2.75rem;
 }
 
+/* The loop's state goes beside its name, so that the row keeps the height of one line. */
+.op .play[data-landscape] .play-transport .op-toggle-face {
+  flex-direction: row;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+  /* Its own border is outside it: the whole is as high as a button. */
+  min-height: calc(2.75rem - 2 * var(--op-rule-fine));
+  padding-block: 0;
+}
+
 .op .play[data-landscape] .play-transport[data-away] {
   visibility: hidden;
   opacity: 0;
@@ -1088,15 +1107,15 @@
   flex-wrap: wrap;
 }
 
-.op .play[data-upright] .play-lens-title p,
-.op .play[data-landscape] .play-lens-title p {
+.op .play[data-upright] .play-lens-title .play-lens-text,
+.op .play[data-landscape] .play-lens-title .play-lens-text {
   display: block;
   overflow: visible;
   -webkit-line-clamp: none;
 }
 
-.op .play[data-upright] .play-lens-title .op-button,
-.op .play[data-landscape] .play-lens-title .op-button {
+.op .play[data-upright] .play-lens-title .op-toggle-field,
+.op .play[data-landscape] .play-lens-title .op-toggle-field {
   min-width: min(11rem, 100%);
 }
 

@@ -1,6 +1,6 @@
 import type { SilentBars, SpeedTrainer, Subdivision } from "@gt/contracts";
 import type { ReactNode } from "react";
-import { Checkbox, Choice, Heading, Range, Stepper } from "../../design";
+import { Choice, Heading, Range, Stepper, Toggle } from "../../design";
 import { useCommands, usePractice, usePracticeBeat } from "../../session";
 import { AccentGrid } from "./AccentGrid";
 import { SUBDIVISION_LABELS, clockWords, minutesWords } from "./words";
@@ -60,7 +60,7 @@ function Trainer({ trainer, tempo }: { readonly trainer: SpeedTrainer | null; re
       <Heading level={2} size={24}>
         Speed trainer
       </Heading>
-      <Checkbox
+      <Toggle
         label="Speed up by itself"
         checked={trainer !== null}
         onChange={(on) => practice.setTrainer(on ? { step: 5, everyBars: 4, target: Math.min(400, tempo + 30) } : null)}
@@ -92,7 +92,7 @@ function Silent({ silentBars }: { readonly silentBars: SilentBars | null }): Rea
       <Heading level={2} size={24}>
         Silent bars
       </Heading>
-      <Checkbox label="Go silent for some bars" checked={silentBars !== null} onChange={(on) => practice.setSilentBars(on ? { play: 3, mute: 1 } : null)} />
+      <Toggle label="Go silent for some bars" checked={silentBars !== null} onChange={(on) => practice.setSilentBars(on ? { play: 3, mute: 1 } : null)} />
       {silentBars === null ? null : (
         <>
           <Stepper label="Play" value={silentBars.play} min={1} max={16} format={bars} onChange={(play) => practice.setSilentBars({ ...silentBars, play })} />

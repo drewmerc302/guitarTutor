@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { Button } from "../design";
+import { Button, TextLink } from "../design";
 import { Sheet, Toast } from "../parts";
 import { focusOf, toastMs, usePlay, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
@@ -22,14 +22,14 @@ const TITLES: Record<Open, string> = {
   keys: "Hands-free keys",
 };
 
-/** The four destinations as real links; the current one is marked by a bar and by `aria-current`, not by colour. */
+/** The four destinations as real links, each a place; the current one is marked by a bar and by `aria-current`, not by color. */
 function Places({ screen, onGo }: { screen: Screen; onGo(): void }): ReactNode {
   return (
     <nav aria-label="Main" className="shell-nav">
       <ul>
         {PLACES.map((place) => (
           <li key={place.screen}>
-            <a href={`#/${place.screen}`} aria-current={screen === place.screen ? "page" : undefined} onClick={onGo}>
+            <a href={`#/${place.screen}`} data-control="place" aria-current={screen === place.screen ? "page" : undefined} onClick={onGo}>
               {place.name}
             </a>
           </li>
@@ -182,9 +182,11 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
 
   return (
     <div className="op shell" data-layout={layout}>
-      <a className="shell-skip" href={`#/${screen}`} onClick={skip}>
-        Skip to the screen
-      </a>
+      <div className="shell-skip">
+        <TextLink href={`#/${screen}`} onClick={skip}>
+          Skip to the screen
+        </TextLink>
+      </div>
       {bare ? null : (
       <header className="shell-top">
         {hand ? null : places}

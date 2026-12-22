@@ -143,14 +143,14 @@ test("while it plays a hand reaches pause, back, slower, faster, loop and Stage 
       }),
     );
   const loopAt = async (): Promise<number[]> => {
-    const b = (await page.getByRole("button", { name: /Loop this bar|Clear loop/ }).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    const b = (await page.getByRole("checkbox", { name: "Loop" }).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     return [b.x, b.y, b.width, b.height].map(Math.round);
   };
   const before = { boxes: await boxes(), loop: await loopAt(), page: (await layout(page)).scroll };
   await withSession(page, (s) => s.play.commands.play());
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   const names = await usable(page);
-  expect(names, "what a hand can reach while it plays").toEqual(["Keep this pattern", "Pause", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Loop this bar", "Stage"]);
+  expect(names, "what a hand can reach while it plays").toEqual(["Keep this pattern", "Pause", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Loop", "Stage"]);
   expect(names.length).toBeLessThanOrEqual(7);
   // Where each piece stands is the same, since the away controls only go unseen.
   expect(await boxes()).toEqual(before.boxes);
@@ -167,9 +167,9 @@ test("a control that goes away while it plays does not take the focus with it", 
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeFocused();
   await withSession(page, (s) => s.play.commands.pause());
   // Nothing was focused in the part that went away: the focus stays where it is.
-  await page.getByRole("button", { name: "Loop this bar" }).focus();
+  await page.getByRole("checkbox", { name: "Loop" }).focus();
   await withSession(page, (s) => s.play.commands.play());
-  await expect(page.getByRole("button", { name: "Loop this bar" })).toBeFocused();
+  await expect(page.getByRole("checkbox", { name: "Loop" })).toBeFocused();
 });
 
 test("the speed is read out when it is changed, and the bar, which moves by itself, is never read out", async ({ page }) => {
@@ -219,10 +219,13 @@ test("L loops the bar and F enters and leaves Stage; the buttons do the same", a
   await openFixture(page);
   await page.keyboard.press("l");
   await expect.poll(async () => (await transport(page))?.loop?.fromBar).toBe(1);
-  await expect(page.getByRole("button", { name: "Clear loop" })).toBeVisible();
-  await page.getByRole("button", { name: "Clear loop" }).click();
+  // The loop is a toggle that says which bars it holds.
+  await expect(page.getByRole("checkbox", { name: "Loop" })).toBeChecked();
+  await expect(page.locator(".play-loop .op-toggle-state")).toHaveText("bar 1");
+  await page.getByRole("checkbox", { name: "Loop" }).click();
   expect((await transport(page))?.loop).toBeNull();
-  await page.getByRole("button", { name: "Loop this bar" }).click();
+  await expect(page.locator(".play-loop .op-toggle-state")).toHaveText("off");
+  await page.getByRole("checkbox", { name: "Loop" }).click();
   expect((await transport(page))?.loop?.fromBar).toBe(1);
 
   await page.keyboard.press("f");
@@ -256,7 +259,7 @@ test("a loop cleared with a handle focused gives the focus to the loop button", 
   const handle = page.getByRole("slider", { name: "Loop start" });
   await handle.focus();
   await withSession(page, (s) => s.play.commands.clearLoop());
-  await expect(page.getByRole("button", { name: "Loop this bar" })).toBeFocused();
+  await expect(page.getByRole("checkbox", { name: "Loop" })).toBeFocused();
 });
 
 test("tapping the ribbon seeks, and dragging along it makes a loop", async ({ page }) => {
@@ -422,8 +425,8 @@ test.describe("states that go through the fake session", () => {
         for (const r of records) for (const n of r.addedNodes) if ((n.textContent ?? "").trim() !== "") seen.push((n.textContent ?? "").trim());
       }).observe(region, { subtree: true, childList: true, characterData: true });
     });
-    await page.getByRole("button", { name: "Keep this pattern" }).click();
-    await page.getByRole("button", { name: "Keep this pattern" }).click();
+    await page.getByRole("checkbox", { name: "Keep this pattern" }).click();
+    await page.getByRole("checkbox", { name: "Keep this pattern" }).click();
     await expect(page.locator(".play-status")).toHaveText("There is no pattern on the neck to keep.");
     expect(await page.evaluate(() => (window as unknown as { __told: string[] }).__told)).toEqual(Array(2).fill("There is no pattern on the neck to keep."));
     expect(await page.locator(".play-status, [role=alert]").count()).toBe(1);
@@ -557,7 +560,8 @@ for (const size of [
     expect(over.outside).toEqual([]);
     // The shell's own links do not fit a phone at 200% text (not this screen's): the page is held to the width only where they do.
     if (size.text === 100) expect(over.width).toBeLessThanOrEqual(over.inner);
-    for (const name of ["Play", "Loop this bar"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "Loop", exact: true })).toBeVisible();
     if (size.name === "phone") await expect(play(page)).toHaveScreenshot("narrow.png", SNAPSHOT);
     if (size.name === "phone-big-text") await expect(play(page)).toHaveScreenshot("narrow-big-text.png", SNAPSHOT);
   });

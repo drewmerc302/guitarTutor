@@ -198,7 +198,7 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
         <Select label="Strumming pattern" value={p.patternId} options={p.patterns} onChange={(id) => commands.setProgressionPattern(id)} />
         <TextField label="Name" value={name} onChange={setName} maxLength={NAME_CHARS} autoComplete="off" hint="Leave empty to name it from its chords." />
         <div className="lib-buttons">
-          <Button kind="solid" large aria-disabled={empty ? true : undefined} aria-describedby={empty ? needWhy : undefined} onClick={() => !empty && commands.openInPlayer()}>
+          <Button large aria-disabled={empty ? true : undefined} aria-describedby={empty ? needWhy : undefined} onClick={() => !empty && commands.openInPlayer()}>
             Open in player
           </Button>
           <Button aria-disabled={empty || saving ? true : undefined} aria-describedby={saving ? savingWhy : empty ? needWhy : failure === null ? undefined : failWhy} onClick={save}>

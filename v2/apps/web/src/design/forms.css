@@ -1,5 +1,10 @@
 /* Fields and other form pieces, in the look of the primitives in overprint.css. */
 
+/* A field gives up width with its row: a long option in a list does not push it out of the window. */
+.op .op-field {
+  min-width: 0;
+}
+
 .op .op-field > label {
   display: block;
   margin-bottom: var(--op-space);
@@ -21,9 +26,9 @@
   min-height: var(--op-target);
   margin: 0;
   padding: 0 calc(3 * var(--op-space));
-  border: var(--op-rule-plain) solid var(--op-ink);
+  border: var(--op-rule-fine) solid var(--op-ink);
   border-radius: 0;
-  background: var(--op-paper);
+  background: var(--op-tint);
   color: var(--op-ink);
   font: 400 var(--op-type-18) / 1.2 var(--op-font-text);
   appearance: none;
@@ -46,6 +51,7 @@
 .op .op-field input:disabled,
 .op .op-field select:disabled {
   border-style: dashed;
+  background-color: var(--op-paper);
   border-color: var(--op-faded);
   color: var(--op-faded);
 }
@@ -64,6 +70,29 @@
   font-weight: 600;
 }
 
+/* The magnifier sits in the box, before what is typed. */
+.op .op-search-box {
+  position: relative;
+  display: flex;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.op .op-search-glyph {
+  position: absolute;
+  top: 50%;
+  left: calc(3 * var(--op-space));
+  width: 1rem;
+  height: 1rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.op .op-field-row .op-search-box .op-input {
+  flex: 1 1 auto;
+  padding-left: calc(10 * var(--op-space));
+}
+
 /* The box has its own button to empty it. */
 .op .op-search::-webkit-search-cancel-button {
   display: none;
@@ -77,49 +106,6 @@
   font-weight: 600;
   text-overflow: ellipsis;
   cursor: pointer;
-}
-
-.op .op-check {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(3 * var(--op-space));
-  min-height: var(--op-target);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.op .op-check input {
-  flex: none;
-  width: 1.75rem;
-  height: 1.75rem;
-  margin: 0;
-  border: var(--op-rule-plain) solid var(--op-ink);
-  border-radius: 0;
-  background: var(--op-paper);
-  appearance: none;
-  cursor: pointer;
-}
-
-.op .op-check input:checked {
-  background: var(--op-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 10.5l5 5L17 4' fill='none' stroke='%23e5e2da' stroke-width='4'/%3E%3C/svg%3E") center / 90% no-repeat;
-}
-
-.op .op-check-field {
-  display: inline-block;
-}
-
-.op .op-check input[aria-invalid="true"] {
-  border-width: var(--op-rule-heavy);
-}
-
-.op .op-check:has(input:disabled) {
-  color: var(--op-faded);
-  cursor: default;
-}
-
-.op .op-check input:disabled {
-  border-style: dashed;
-  border-color: var(--op-faded);
 }
 
 .op .op-range {
@@ -186,10 +172,13 @@
   font-weight: 600;
 }
 
+/* Choosing a file is a command: an ink box with the print shadow, a solid edge (a dashed one means disabled). */
 .op .op-file {
   position: relative;
   padding: calc(6 * var(--op-space));
-  border: var(--op-rule-plain) dashed var(--op-ink);
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  box-shadow: var(--op-print);
   text-align: center;
 }
 
@@ -199,7 +188,7 @@
 }
 
 .op .op-file[data-over] {
-  border-style: solid;
+  border-width: var(--op-rule-heavy);
 }
 
 /* The real file input covers the box: it takes the click, the keys and the focus. */
@@ -230,23 +219,33 @@
 }
 
 .op .op-file:has(input:disabled) {
+  border-style: dashed;
   border-color: var(--op-faded);
+  box-shadow: none;
   background: var(--op-paper);
   color: var(--op-faded);
 }
 
 .op .op-disclosure {
-  border-top: var(--op-rule-fine) solid var(--op-ink);
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
+/* What opens the fold is a command. */
 .op .op-disclosure summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: calc(3 * var(--op-space));
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
   min-height: var(--op-target);
-  font-weight: 600;
+  margin: calc(2 * var(--op-space)) 0;
+  padding: 0 calc(4 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  font: 800 var(--op-type-18) / 1 var(--op-font-display);
+  box-shadow: var(--op-print);
   list-style: none;
   cursor: pointer;
 }
@@ -277,7 +276,7 @@
 .op .op-tabs [role="tablist"] {
   display: flex;
   flex-wrap: wrap;
-  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
 .op .op-tabs [role="tab"] {
@@ -295,9 +294,15 @@
   background: var(--op-quiet);
 }
 
+/* A tab is a place: the current one is heavy, with a heavy bar under it, never filled. */
+.op .op-tabs [role="tab"] {
+  border-bottom: var(--op-rule-heavy) solid transparent;
+  margin-bottom: calc(-1 * var(--op-rule-fine));
+}
+
 .op .op-tabs [role="tab"][aria-selected="true"] {
-  background: var(--op-ink);
-  color: var(--op-paper);
+  border-bottom-color: var(--op-ink);
+  font-weight: 900;
 }
 
 .op .op-tabs [role="tabpanel"] {

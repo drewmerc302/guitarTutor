@@ -237,7 +237,7 @@ Decided 2026-12-21, after the owner used the app:
 - **One Start.** The large Start beside the tempo plays what the open tool is about: the click on Metronome, the chord or the progression on Strumming, the exercise with its click on Exercises. It says which ("Start the click", "Start strumming", "Start the exercise"; the Log has nothing of its own to play, so it clicks) and says "Stop" while anything sounds, whichever tool is open. There is no second play button inside a tool (the small "Hear it" of Strumming is gone). The tempo, the speed trainer and the count-in of the app apply to whatever plays; the big number is the tempo in force. Start is held back, but keeps the focus and says why in the tool, when there is nothing to start (an exercise or progression that cannot be made).
 - **One thing sounds.** What starts stops what was sounding, the player included. Changing tool while something sounds stops it: Start is about the open tool, so another tool is not the one that was started, and a click or strum that carries on under a different tool would be a surprise. Leaving Practice stops everything.
 - **The exercise on the neck.** Exercises draws the shared `NeckView` (frames from `src/session/picture.ts`, the same function the player uses) over a full `TabRibbon`. At rest it shows the first notes where they will be played with nothing lit; while it plays the notes light as they sound, the camera follows and the playhead moves, at the frame rate of the screen (measured 60.0 a second at 1180 x 820, the neck drawn again in every frame and nothing else on the screen). The neck keeps the shape rule of section 3 with one height for the whole exercise (`src/neck/height.ts`, shared with Play), so it does not move or change size while it plays; where the window is too narrow it scrolls sideways. The exercise loops. "Open in player" and "Save to library" stay.
-- **Choices look the same everywhere.** Every `Choice` is a row of separate buttons with a gap, as Rhythm is, and a row that wraps fills the width, so the second row is as wide as the first. Picking style is a two-button choice, not a joined bar. The picking and hammer-on settings are in a fold that is open by default and names what is in it: two controls do not earn a hidden fold, and the owner had not seen it.
+- **Choices look the same everywhere** (section 6.1, rule 4). A choice of up to five is a row of separate choices with a gap, as Rhythm is, and a row that wraps fills the width, so the second row is as wide as the first; a choice of six or more (Pattern, Accents, the divisions of a beat) is a list. Picking style is a two-button choice, not a joined bar. The picking and hammer-on settings are in a fold that is open by default and names what is in it: two controls do not earn a hidden fold, and the owner had not seen it.
 
 Every "open in player" lands on the Play screen with a generated timeline. There is one player.
 
@@ -260,6 +260,31 @@ Tuning (presets plus per-string), capo 0 to 12, handedness, default label mode, 
 `ContextBar`, `NeckView` (layers, back to front: board, inlays, strings, outline, context dimmed, context current, visiting, upcoming, bend ring and stem, ghost target, active), `Marker`, `FingerLegend`, `LensTitle`, `FormGrid`, `PositionOutline`, `TabRibbon`, `Playhead`, `LoopHandles`, `Transport`, `SpeedStepper`, `BendGauge`, `LensRail`, `PickerSheet`, `PositionStepper`, `ChordDiagram`, `VoicingCarousel`, `NowNext`, `StrumGrid`, `AccentGrid`, `TempoDial`, `Heatmap`, `ImportReport`, `LibraryRow`, `Toast` (large, at the top of the window, for hands-free feedback such as "95 bpm"; in the centre it would cover the neck).
 
 Each component takes one VM prop and emits commands. No component computes music.
+
+### 6.1 Control roles (UX-01a, ledger J74)
+
+Every control on every screen is one of seven kinds, drawn one way and only from `src/design/`. Each says its kind in a `data-control` attribute, which the stylesheet draws from and the browser test `e2e/controls.spec.ts` checks on every screen at 1180 by 820 and 390 by 844.
+
+| Kind | What it is for | How it is drawn | In the kit |
+|---|---|---|---|
+| Command | Does something now. | Wood type (Big Shoulders 800) on paper in a 3 px ink box with a hard 4 px print shadow; pressed, it moves into its shadow. | `Button`; also a `Stepper`'s two buttons, a `Disclosure`'s summary, a `FilePicker` |
+| Go | The one command of a screen that starts sound. | A command in yellow with a play glyph (pause or stop while it sounds). | `Go` |
+| Choice | One of a few, or a set where several can be chosen. | Flat, slab text, a 2 px ink edge; the chosen one takes ink, paper lettering and a check. | `Choice`, `Select` (five options or fewer), `ChoiceButton` |
+| Toggle | On or off. | A choice of two lines: the name, and the state in words ("off", "on", "bar 6"); on, it takes ink and a check. | `Toggle` |
+| Field | Takes typing, or opens a list. | Tinted (ink at a 7% screen, `--op-tint`), a 2 px ink edge, slab text; an arrow when it opens a list, a magnifier when it searches. | `TextField`, `SearchField`, `Select` (six or more), `Range`, `FieldButton` |
+| Place or link | Goes somewhere. | A place: wood type with no box, the current one heavier with a 5 px bar under it (on a phone's bottom bar, a bar along its top). A link: slab text, underlined, with an arrow. | `Tabs`, the shell's places, `TextLink`, `LinkButton` |
+| Readout | Tells, and is no control. | A small caption over its value; never boxed, never underlined. | `Readout` |
+
+The rules, each with a test:
+
+1. Ink fill means chosen, and nothing else: a chosen choice, a toggle that is on, the current cell of an instrument. A command, a place or a message band is never filled.
+2. One yellow control a screen at most, and only Go is yellow. Play: Play (Pause while it plays; Next note in Step). Stand view: the same Play. Explore: Hear it. Practice: Start (Stop while it runs). The Library, Settings, Play with nothing open and the progression builder have none.
+3. The spot inks (cyan, yellow, magenta, green) are never the edge or the text of a control, and cyan is on no control at all: they belong to the neck, the markers and the fingers.
+4. The same kind of choice is drawn the same way: up to five options are a row of choices, six or more a list (a field). `ROW_MAX` in `src/design/kinds.tsx` holds the five. Two are kept as they are and say so: the strumming patterns are a list of choices, each with its level (`data-list`), and the note dial is a dial.
+5. A disabled control keeps a dashed edge and stays where it is.
+6. Every target is at least 44 px each way.
+
+The instruments (the neck, the tab, the form, the chord diagrams and chart, the strum and accent grids, the heat map, the chords of a progression) draw their own inks and are not controls of the kit; the kit leaves them as they were.
 
 ---
 

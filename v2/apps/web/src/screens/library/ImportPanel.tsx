@@ -1,6 +1,6 @@
 import type { ImportReport } from "@gt/contracts";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, Disclosure } from "../../design";
+import { Button, Choice, Disclosure } from "../../design";
 import { useLibrary } from "../../session";
 import { ChooseFiles } from "./ChooseFiles";
 import { barsWords, failureWords, formatWords, issueGroups, severityWords, timingNote, trackWords, trustLines } from "./report";
@@ -86,7 +86,6 @@ function Report({ report, trackId }: { report: ImportReport; trackId: string | n
 /** The file being added: what it is, which track to play, how far to trust it, and Add or Cancel. */
 export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdded, onClosed }: ImportPanelProps): ReactNode {
   const { state, commands } = useLibrary();
-  const group = useId();
   const { importing } = state;
   const { vm } = importing;
   const reading = vm.status === "reading";
@@ -135,7 +134,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
         <div className="lib-import-head">
           <div className="lib-import-title">{heading}</div>
           <div className="lib-buttons">
-            <ChooseFiles label="Choose another file" kind="solid" onFiles={onFiles} />
+            <ChooseFiles label="Choose another file" onFiles={onFiles} />
             <Button onClick={() => close(true)}>Close</Button>
             {rest}
           </div>
@@ -185,7 +184,6 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
         </div>
         <div className="lib-buttons">
           <Button
-            kind="solid"
             large
             aria-disabled={reason === null ? undefined : true}
             aria-describedby={reason === null ? undefined : reasonId}
@@ -210,19 +208,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
       <div className="lib-import-body">
         <div className="lib-tracks">
           {only === undefined ? (
-            <fieldset className="lib-choice">
-              <legend>Track to play</legend>
-              {rows.map((t) => (
-                <label key={t.id} className="lib-track">
-                  <input type="radio" name={group} checked={t.selected} onChange={() => commands.chooseTrack(t.id)} />
-                  <bdi>
-                    <b className="lib-track-name">{t.name}</b>
-                    {', '}
-                    <span className="lib-track-detail">{t.detail}</span>
-                  </bdi>
-                </label>
-              ))}
-            </fieldset>
+            <Choice legend="Track to play" options={rows.map((t) => ({ value: t.id, label: `${t.name}, ${t.detail}` }))} value={chosen ?? rows[0]?.id ?? ""} onChange={(id) => commands.chooseTrack(id)} />
           ) : (
             <p className="lib-track-only">
               <span className="lib-fact-label">Track</span> <bdi>

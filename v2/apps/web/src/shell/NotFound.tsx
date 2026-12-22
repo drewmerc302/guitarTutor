@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { TextLink } from "../design";
 import { safeText } from "../design/text";
 import { APP_NAME } from "./words";
 import "./shell.css";
@@ -20,8 +21,8 @@ export function NotFound({ path }: { readonly path: string }): ReactNode {
           There is nothing at <bdi>{safeText(path, 80)}</bdi>.
         </p>
         <p className="shell-links">
-          <a href="#/play">Go to Play</a>
-          <a href="#/library">Go to the Library</a>
+          <TextLink href="#/play">Go to Play</TextLink>
+          <TextLink href="#/library">Go to the Library</TextLink>
         </p>
       </main>
     </div>

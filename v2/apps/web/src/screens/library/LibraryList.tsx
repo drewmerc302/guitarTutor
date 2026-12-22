@@ -133,7 +133,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
         {undo}
         <div className="lib-empty">
           <p className="lib-line">Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.</p>
-          <ChooseFiles label="Choose a file" kind="solid" large onFiles={onFiles} />
+          <ChooseFiles label="Choose a file" large onFiles={onFiles} />
         </div>
       </>
     );

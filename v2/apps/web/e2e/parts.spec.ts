@@ -486,7 +486,7 @@ test.describe("form pieces", () => {
       page.getByRole("searchbox", { name: "Search your library" }),
       page.getByRole("button", { name: "Clear" }),
       page.getByRole("combobox", { name: "Tuning" }),
-      page.locator("label.op-check").first(),
+      page.locator("label.op-toggle").first(),
       page.getByRole("slider", { name: "Sound delay" }),
       page.getByRole("textbox", { name: "Sound delay in ms, typed" }),
       page.getByLabel("Choose a song file, or drop it here"),

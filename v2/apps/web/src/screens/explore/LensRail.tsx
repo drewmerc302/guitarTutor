@@ -1,6 +1,6 @@
 import type { ChordQualityId, DegreeLabel, NoteName } from "@gt/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Checkbox, Choice, Select, TextField } from "../../design";
+import { Button, Choice, ChoiceButton, FieldButton, Readout, Select, TextField, Toggle } from "../../design";
 import { NoteDial, Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState, LensChoice, LensType, OverlayChoice } from "../../session";
 
@@ -33,15 +33,9 @@ interface RailProps {
 export function LensRail({ state, commands, onType }: RailProps): ReactNode {
   return (
     <div className="explore-rail">
-      <fieldset className="explore-lens">
-        <legend>Lens</legend>
-        {LENSES.map(({ type, label }) => (
-          <label key={type} className="explore-lens-option">
-            <input type="radio" name="explore-lens" checked={state.type === type} onChange={() => onType(type)} />
-            <span>{label}</span>
-          </label>
-        ))}
-      </fieldset>
+      <div className="explore-lens">
+        <Choice<LensType> legend="Lens" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />
+      </div>
       <Picker state={state} commands={commands} />
       <Overlay state={state} commands={commands} />
     </div>
@@ -80,7 +74,7 @@ function ChordPicker({ state, commands, choice }: { state: ExploreState; command
   };
   return (
     <div className="explore-picker">
-      <Button aria-haspopup="dialog" onClick={() => setDial(true)}>{`Root: ${label}`}</Button>
+      <FieldButton caption="Root" value={label} aria-label={`Root: ${label}`} aria-haspopup="dialog" onClick={() => setDial(true)} />
       <Sheet open={dial} onClose={() => setDial(false)} title="Root">
         <NoteDial notes={state.roots} value={choice.root} onChange={(root) => show(root, choice.quality)} label="Root" />
       </Sheet>
@@ -93,11 +87,11 @@ function ChordPicker({ state, commands, choice }: { state: ExploreState; command
           onChange={commands.setChordView}
         />
       ) : null}
-      {choice.type === "chord" && state.chordView === "neck" ? <Checkbox label="Build a chord" checked={state.designer.active} onChange={commands.setDesigner} /> : null}
+      {choice.type === "chord" && state.chordView === "neck" ? <Toggle label="Build a chord" checked={state.designer.active} onChange={commands.setDesigner} /> : null}
       {state.triads === null ? null : (
         <>
           <StringSets triads={state.triads} onChange={commands.setStringSet} />
-          <Checkbox label="Compare inversions" checked={state.triads.compareInversions} onChange={commands.setCompareInversions} />
+          <Toggle label="Compare inversions" checked={state.triads.compareInversions} onChange={commands.setCompareInversions} />
         </>
       )}
     </div>
@@ -139,9 +133,9 @@ function IntervalsPicker({ state, commands }: { state: ExploreState; commands: E
         <legend>Intervals</legend>
         <div className="explore-chip-grid">
           {chips.map((c) => (
-            <button key={c.degree} type="button" className="explore-chip" aria-pressed={c.on} onClick={() => toggle(c.degree)}>
+            <ChoiceButton key={c.degree} pressed={c.on} onClick={() => toggle(c.degree)}>
               {c.degree}
-            </button>
+            </ChoiceButton>
           ))}
         </div>
       </fieldset>
@@ -190,9 +184,9 @@ function Overlay({ state, commands }: { state: ExploreState; commands: ExploreCo
         </Button>
       ) : (
         <>
-          <p className="explore-overlay-title">
-            <span>Over it</span> {overlay.title}
-          </p>
+          <Readout caption="Over it" className="explore-overlay-title">
+            {overlay.title}
+          </Readout>
           <div className="explore-row">
             <Button data-overlay-open="" onClick={() => setOpen(true)}>
               Change overlay

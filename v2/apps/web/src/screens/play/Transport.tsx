@@ -1,6 +1,6 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { Button, Choice, Stepper } from "../../design";
+import { Button, Choice, Go, Stepper, Toggle } from "../../design";
 import { createPortal } from "react-dom";
 import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
@@ -19,7 +19,7 @@ const CLOCK: readonly { value: ClockMode; label: string }[] = [
 
 export interface TransportProps {
   /** Takes the focus when a loop is cleared while one of its ends has it. */
-  loopButton: RefObject<HTMLButtonElement | null>;
+  loopButton: RefObject<HTMLInputElement | null>;
   /** On a phone: where what goes away while it plays (count-in, Time or Step, the bar) and the bend gauge stand, under the window. */
   more?: HTMLElement | null;
   /** Put away, over the neck of a phone on its side: out of sight and out of the tab order. */
@@ -103,10 +103,12 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
       {looped ? "Back to loop start" : "Back to start"}
     </Button>
   );
+  // On or off, and which bars it holds: a toggle that says its state in words.
+  const loopState = t.loop === null ? "off" : t.loop.fromBar === t.loop.toBar ? `bar ${String(t.loop.fromBar)}` : `bars ${String(t.loop.fromBar)} to ${String(t.loop.toBar)}`;
   const loop = (
-    <Button key="loop" large ref={loopButton} aria-label={looped ? "Clear loop" : "Loop this bar"} onClick={looped ? play.clearLoop : play.loopCurrentBar}>
-      {looped ? "Clear loop" : "Loop"}
-    </Button>
+    <div key="loop" className="play-loop">
+      <Toggle ref={loopButton} label="Loop" state={loopState} checked={looped} onChange={(on) => (on ? play.loopCurrentBar() : play.clearLoop())} />
+    </div>
   );
   const toggle = (
     <Button key="toggle" large data-part="stage-toggle" onClick={play.toggleStage}>
@@ -139,9 +141,9 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         <Button key="step-back" large {...inertWhen(!t.enabled["step-back"], play.stepBack)}>
           Back one note
         </Button>,
-        <Button key="step-forward" kind="solid" large {...inertWhen(!t.enabled["step-forward"], play.stepForward)}>
+        <Go key="step-forward" large {...inertWhen(!t.enabled["step-forward"], play.stepForward)}>
           Next note
-        </Button>,
+        </Go>,
         back,
         loop,
         upright ? null : middle,
@@ -149,9 +151,9 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         toggle,
       ]
     : [
-        <Button key="play" kind="solid" large data-part="play" onClick={t.playing ? play.pause : play.play}>
+        <Go key="play" large glyph={t.playing ? "pause" : "play"} data-part="play" onClick={t.playing ? play.pause : play.play}>
           {t.playing ? "Pause" : "Play"}
-        </Button>,
+        </Go>,
         back,
         <div key="speed" className="play-speed">
           <Stepper label="Speed" value={Math.round(t.speed * 100)} min={25} max={100} step={5} format={(v) => `${String(v)}%`} onChange={(v) => play.setSpeed(v / 100)} />

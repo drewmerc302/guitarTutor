@@ -55,47 +55,16 @@
   font-weight: 600;
 }
 
-/* One lens at a time: a stack of radio buttons, each with its own border laid over its neighbour's. */
-.op .explore-lens-option {
-  position: relative;
+/* One lens at a time: the row of choices stands as a stack in the rail. */
+.op .explore-lens .op-choice-row {
   display: flex;
-  margin-top: calc(-1 * var(--op-rule-plain));
-  border: var(--op-rule-plain) solid var(--op-ink);
-  cursor: pointer;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--op-space);
 }
 
-.op .explore-lens-option input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.op .explore-lens-option span {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-height: var(--op-target);
-  box-sizing: border-box;
-  padding: 0 calc(3 * var(--op-space));
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-}
-
-.op .explore-lens-option:hover span {
-  background: var(--op-quiet);
-}
-
-.op .explore-lens-option input:checked + span {
-  background: var(--op-ink);
-  color: var(--op-paper);
-}
-
-.op .explore-lens-option input:focus-visible + span {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: calc(2 * var(--op-rule-plain));
+.op .explore-lens .op-choice-option > span {
+  justify-content: flex-start;
 }
 
 .op .explore-picker {
@@ -105,7 +74,8 @@
   gap: calc(3 * var(--op-space));
 }
 
-.op .explore-picker .op-check {
+.op .explore-picker .op-toggle-field,
+.op .explore-picker .op-field-button {
   align-self: flex-start;
 }
 
@@ -120,23 +90,8 @@
   gap: var(--op-space);
 }
 
-.op .explore-chip {
-  min-height: var(--op-target);
+.op .explore-chip-grid .op-pick {
   padding: 0;
-  border: var(--op-rule-plain) solid var(--op-ink);
-  background: var(--op-paper);
-  color: var(--op-ink);
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-  cursor: pointer;
-}
-
-.op .explore-chip:hover {
-  background: var(--op-quiet);
-}
-
-.op .explore-chip[aria-pressed="true"] {
-  background: var(--op-ink);
-  color: var(--op-paper);
 }
 
 .op .explore-overlay {
@@ -148,16 +103,7 @@
   border-top: var(--op-rule-fine) solid var(--op-ink);
 }
 
-.op .explore-overlay-title {
-  margin: 0;
-  font-weight: 600;
-}
 
-.op .explore-overlay-title span {
-  display: block;
-  font-size: var(--op-type-15);
-  font-weight: 400;
-}
 
 .op .explore-row {
   display: flex;
@@ -345,28 +291,10 @@
   gap: var(--op-space) calc(2 * var(--op-space));
 }
 
-.op .explore-degree {
-  min-width: var(--op-target);
-  min-height: var(--op-target);
-  padding: 0 calc(2 * var(--op-space));
-  border: var(--op-rule-plain) solid var(--op-ink);
-  background: var(--op-ink);
-  color: var(--op-paper);
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-  cursor: pointer;
-}
-
-/* Off is dashed and struck through, not only lighter. */
-.op .explore-degree[aria-pressed="false"] {
-  border-style: dashed;
-  background: var(--op-paper);
-  color: var(--op-ink);
+/* Off is struck through, not only without the ink and the check. */
+.op .explore-degrees .op-pick[aria-pressed="false"] {
   text-decoration: line-through;
   text-decoration-thickness: var(--op-rule-plain);
-}
-
-.op .explore-degree[aria-pressed="false"]:hover {
-  background: var(--op-quiet);
 }
 
 .op .explore-move {
@@ -444,18 +372,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .op .explore-lens {
-    display: flex;
+  /* Where the rail is a row across the window, the choice is a row too. */
+  .op .explore-lens .op-choice-row {
+    flex-direction: row;
     flex-wrap: wrap;
-    gap: 0 var(--op-space);
-  }
-
-  .op .explore-lens legend {
-    flex-basis: 100%;
-  }
-
-  .op .explore-lens-option {
-    margin-top: 0;
   }
 }
 

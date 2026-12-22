@@ -50,7 +50,6 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
   return page.evaluate(
     ({ selector, instruments, kinds }) => {
       const INK = "rgb(18, 18, 18)";
-      
       const TINT = "rgb(214, 211, 204)";
       const SPOTS = ["rgb(34, 167, 224)", "rgb(255, 216, 0)", "rgb(224, 51, 138)", "rgb(34, 141, 0)"];
       const CYAN = SPOTS[0];
@@ -69,7 +68,8 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
       const focusables = new Set<Element>();
       for (const s of scopes)
         for (const el of s.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary, [role=tab], [role=button], [tabindex]:not([tabindex='-1'])"))
-          if (!instrument(el) && shown(el) && !(el instanceof HTMLInputElement && el.type === "file" && el.closest("[data-control]") === null && el.hidden)) focusables.add(el);
+          // A region that scrolls takes the focus to be scrolled with the keys: it is a place on the page, not a control.
+          if (!instrument(el) && shown(el) && !el.matches("[role=region]") && !(el instanceof HTMLInputElement && el.type === "file" && el.closest("[data-control]") === null && el.hidden)) focusables.add(el);
       const faces = new Set<Element>();
       for (const el of focusables) {
         const face = el.closest("[data-control]");

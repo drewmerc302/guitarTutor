@@ -350,39 +350,18 @@
   gap: calc(6 * var(--op-space));
 }
 
-.lib-choice {
+/* The tracks are long names: the row of choices stands as a stack, each as wide as the panel. */
+.lib-tracks .op-choice-row {
   display: flex;
   flex-direction: column;
-  gap: calc(2 * var(--op-space));
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  align-items: stretch;
 }
 
-.lib-choice legend {
-  margin-bottom: calc(2 * var(--op-space));
-  padding: 0;
-  font-size: var(--op-type-15);
-  font-weight: 600;
-}
-
-.lib-track {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  column-gap: calc(3 * var(--op-space));
-  min-height: var(--op-target);
-  padding: calc(2 * var(--op-space)) 0;
-  cursor: pointer;
-}
-
-.lib-track input {
-  grid-row: 1;
-  width: 1.5rem;
-  height: 1.5rem;
-  margin: calc(1 * var(--op-space)) 0 0;
-  accent-color: var(--op-ink);
+.lib-tracks .op-choice-option > span {
+  justify-content: flex-start;
+  padding-top: calc(2 * var(--op-space));
+  padding-bottom: calc(2 * var(--op-space));
+  overflow-wrap: anywhere;
 }
 
 .lib-track-name {

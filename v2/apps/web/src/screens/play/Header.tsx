@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "../../design";
+import { Button, FieldButton } from "../../design";
 import { useCommands, usePlay } from "../../session";
 
 /** A title longer than this is set smaller, so that more of it shows. */
@@ -36,6 +36,7 @@ function Title({ text }: { text: string }): ReactNode {
         <button
           type="button"
           className="play-title-button"
+          data-control="readout"
           title={text}
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
@@ -105,7 +106,7 @@ export function Header({ onReport, onOptions }: { onReport: () => void; onOption
         )}
       </ul>
       <div className="play-head-actions play-away" inert={running}>
-        {tracks.length > 1 && track !== undefined ? <Button onClick={play.openTrackPicker}>{`Track: ${track.label}`}</Button> : null}
+        {tracks.length > 1 && track !== undefined ? <FieldButton caption="Track" value={track.label} aria-label={`Track: ${track.label}`} aria-haspopup="dialog" onClick={play.openTrackPicker} /> : null}
         {warnings > 0 ? <Button onClick={onReport}>{`Import notes (${String(warnings)})`}</Button> : null}
         <Button onClick={onOptions}>Neck options</Button>
       </div>

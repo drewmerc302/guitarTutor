@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { ChordDiagramVM } from "@gt/contracts";
-import { Button, Checkbox } from "../../design";
+import { Button, Toggle } from "../../design";
 import { ChordDiagram } from "../../parts";
 import type { LibraryCommands, ProgressionChordState } from "../../session";
 import { dropIndex, edgeWords, keyEdge, keyMove, movedWords, type Cell } from "./reorder";
@@ -109,7 +109,7 @@ const ChordCell = memo(function ChordCell({ chord, index, count, hintId, draggin
         <Button aria-label={`Next voicing for ${at}`} disabled={diagram === null} onClick={() => act.cycle(id)}>
           Next voicing
         </Button>
-        <Checkbox label="Lock" aria-label={`Lock voicing for ${at}`} checked={chord.locked} disabled={diagram === null} onChange={(on) => act.lock(id, name, diagram, on)} />
+        <Toggle label="Lock" aria-label={`Lock voicing for ${at}`} checked={chord.locked} disabled={diagram === null} onChange={(on) => act.lock(id, name, diagram, on)} />
       </div>
       {chord.scales.length === 0 ? null : (
         <p className="lib-scales">

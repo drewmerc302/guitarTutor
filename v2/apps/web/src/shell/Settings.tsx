@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, Checkbox, Choice, FilePicker, Heading, Range } from "../design";
+import { Button, Choice, FilePicker, Heading, Range, Toggle } from "../design";
 import { safeText } from "../design/text";
 import type { Handedness } from "@gt/contracts";
 import { useCalibrationFlash, useShell } from "../session";
@@ -106,7 +106,6 @@ function Measuring({ onDone, onCancel }: { readonly onDone: () => void; readonly
             press and no key before it comes from a screen reader, and counts. */}
         <Button
           ref={tap}
-          kind="solid"
           large
           onPointerDown={(e) => commands.tapCalibration(e.timeStamp)}
           onKeyDown={(e) => {
@@ -129,7 +128,7 @@ function Measuring({ onDone, onCancel }: { readonly onDone: () => void; readonly
       <p>{tapWords(taps, tapsNeeded)}</p>
       {message === null ? null : <p className="shell-problem">{message}</p>}
       <div className="shell-buttons">
-        <Button kind="solid" onClick={onDone}>
+        <Button onClick={onDone}>
           Done
         </Button>
         <Button onClick={onCancel}>Cancel</Button>
@@ -177,7 +176,7 @@ function Delay(): ReactNode {
               It measured <strong>{delayWords(calibration.suggestedMs)}</strong>.
             </p>
             <div className="shell-buttons">
-              <Button kind="solid" onClick={go("slider", commands.applyCalibration)}>
+              <Button onClick={go("slider", commands.applyCalibration)}>
                 Use {delayWords(calibration.suggestedMs)}
               </Button>
               <Button onClick={go("start", commands.cancelCalibration)}>Keep mine</Button>
@@ -245,7 +244,6 @@ function Data(): ReactNode {
           </p>
           <div className="shell-buttons">
             <Button
-              kind="solid"
               aria-describedby={sentence}
               onClick={() => {
                 setBusy(true);
@@ -313,7 +311,7 @@ export function Settings(): ReactNode {
       <Delay />
       <Data />
       <Section title="Hands-free keys">
-        <Checkbox
+        <Toggle
           label="Letter and arrow keys"
           checked={state.settings.shortcutKeys === "all"}
           aria-describedby={keysNote}

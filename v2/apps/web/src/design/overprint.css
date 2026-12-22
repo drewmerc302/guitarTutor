@@ -37,6 +37,7 @@
   --op-green: #228d00;
   --op-faded: #565552;
   --op-quiet: #c7c5be;
+  --op-tint: #d6d3cc;
 
   /* Type and targets grow with the reader's text size; the pixels are those of a 16 px root. */
   --op-type-13: 0.8125rem;
@@ -57,6 +58,9 @@
   --op-rule-plain: 3px;
   --op-rule-heavy: 5px;
   --op-rule-block: 10px;
+
+  /* The hard shadow of a command: offset, no blur, in ink. */
+  --op-print: var(--op-space) var(--op-space) 0 var(--op-ink);
 
   color-scheme: light;
   color: var(--op-ink);
@@ -100,14 +104,36 @@
   border-bottom: var(--op-rule-heavy) solid var(--op-ink);
 }
 
+
+/*
+ * The kinds of control (UX-01a, ledger J74). Each is drawn one way, and says
+ * which it is in `data-control`:
+ *   command   wood type on paper in an ink box, with a hard print shadow
+ *   go        a command in yellow with a play glyph; one on a screen, for sound
+ *   choice    flat, slab text; chosen takes ink, paper lettering and a check
+ *   toggle    a choice of two lines, the name and its state in words
+ *   field     tinted, an ink edge, an arrow when it opens a list
+ *   place     wood type with no box; the current one has a heavy bar
+ *   link      underlined, with an arrow
+ * and a readout, a small caption over a value, is no control. Ink fill means
+ * chosen and nothing else; spot inks are never the edge or text of a control.
+ */
+
+/* Safe: where a row squeezes a button below its words, they overflow to the end, never off the start of the window. */
 .op .op-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: safe center;
+  gap: calc(2 * var(--op-space));
+  box-sizing: border-box;
   min-width: var(--op-target);
   min-height: var(--op-target);
   padding: 0 calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
   background: var(--op-paper);
   color: var(--op-ink);
-  font: 600 var(--op-type-18) / 1 var(--op-font-text);
+  font: 800 var(--op-type-18) / 1 var(--op-font-display);
+  box-shadow: var(--op-print);
   cursor: pointer;
 }
 
@@ -115,26 +141,51 @@
   background: var(--op-quiet);
 }
 
-.op .op-button-solid,
-.op .op-button-solid:hover,
+/* Pressed into its shadow. */
 .op .op-button:active {
-  background: var(--op-ink);
-  color: var(--op-paper);
+  box-shadow: none;
+  transform: translate(var(--op-space), var(--op-space));
+}
+
+.op .op-go {
+  min-height: 3rem;
+  background: var(--op-yellow);
+  font-size: var(--op-type-24);
 }
 
 .op .op-button-large {
   min-height: 3.5rem;
   padding: 0 calc(6 * var(--op-space));
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font-size: var(--op-type-24);
 }
 
-/* `aria-disabled` is for a button that must keep the focus, such as a stepper's at its limit. */
+
+.op .op-go:hover {
+  background: var(--op-yellow);
+  text-decoration: underline var(--op-rule-fine);
+  text-underline-offset: var(--op-space);
+}
+
+.op .op-go .op-glyph {
+  width: 0.875rem;
+  height: 1rem;
+}
+
+.op .op-glyph {
+  flex: none;
+}
+
+/* `aria-disabled` is for a button that must keep the focus, such as a stepper's at its limit. It stays where it is, dashed. */
 .op .op-button:disabled,
-.op .op-button[aria-disabled="true"] {
+.op .op-button[aria-disabled="true"],
+.op .op-pick:disabled,
+.op .op-pick[aria-disabled="true"] {
   border-style: dashed;
   border-color: var(--op-faded);
   background: var(--op-paper);
   color: var(--op-faded);
+  box-shadow: none;
+  transform: none;
   cursor: default;
 }
 
@@ -155,7 +206,7 @@
 }
 
 /*
- * Each option is a button of its own, with a gap to the next, so that a choice does not read as a label. A row that
+ * Each option is a box of its own, with a gap to the next, so that a choice does not read as a label. A row that
  * wraps is stretched to the width of its container, so that every row is as long as the first: the inline box stays as
  * wide as its words until it has to wrap.
  */
@@ -166,17 +217,19 @@
   max-width: 100%;
 }
 
-.op .op-choice-option {
+.op .op-choice-option,
+.op .op-toggle {
   position: relative;
   display: flex;
   flex: 1 1 auto;
-  border: var(--op-rule-plain) solid var(--op-ink);
+  border: var(--op-rule-fine) solid var(--op-ink);
   background: var(--op-paper);
   cursor: pointer;
 }
 
-/* The real radio input covers its segment: it takes the click, the keys and the focus. */
-.op .op-choice-option input {
+/* The real input covers its box: it takes the click, the keys and the focus. */
+.op .op-choice-option input,
+.op .op-toggle input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -186,30 +239,208 @@
   cursor: pointer;
 }
 
-.op .op-choice-option span {
+.op .op-choice-option > span,
+.op .op-pick {
   display: flex;
   flex: 1;
   align-items: center;
-  min-width: var(--op-target);
-  min-height: var(--op-target);
-  box-sizing: border-box;
   justify-content: center;
+  gap: calc(2 * var(--op-space));
+  min-width: var(--op-target);
+  min-height: calc(var(--op-target) - 2 * var(--op-rule-fine));
+  box-sizing: border-box;
   padding: 0 calc(3 * var(--op-space));
   font-weight: 600;
 }
 
-.op .op-choice-option:hover span {
+/* A choice that is a button of its own, one of a set where more than one can be chosen. */
+.op .op-pick {
+  flex: none;
+  min-height: var(--op-target);
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font: 600 var(--op-type-18) / 1 var(--op-font-text);
+  cursor: pointer;
+}
+
+.op .op-choice-option:hover > span,
+.op .op-toggle:hover .op-toggle-face,
+.op .op-pick:hover {
   background: var(--op-quiet);
 }
 
-.op .op-choice-option input:checked + span {
+.op .op-choice-option:has(input:checked),
+.op .op-toggle:has(input:checked),
+.op .op-choice-option input:checked + span,
+.op .op-toggle input:checked + .op-toggle-face,
+.op .op-pick[aria-pressed="true"] {
   background: var(--op-ink);
   color: var(--op-paper);
 }
 
-.op .op-choice-option input:focus-visible + span {
+.op .op-tick {
+  display: none;
+  width: 1rem;
+  height: 0.875rem;
+}
+
+.op .op-choice-option input:checked + span .op-tick,
+.op .op-toggle input:checked + .op-toggle-face .op-tick,
+.op .op-pick[aria-pressed="true"] .op-tick {
+  display: block;
+}
+
+.op .op-choice-option input:focus-visible + span,
+.op .op-toggle input:focus-visible + .op-toggle-face {
   outline: var(--op-rule-plain) solid var(--op-ink);
   outline-offset: calc(2 * var(--op-rule-plain));
+}
+
+.op .op-choice-option:has(input:disabled),
+.op .op-toggle:has(input:disabled) {
+  border-style: dashed;
+  border-color: var(--op-faded);
+  background: var(--op-paper);
+  color: var(--op-faded);
+  cursor: default;
+}
+
+.op .op-toggle-field {
+  display: inline-block;
+}
+
+.op .op-toggle {
+  display: inline-flex;
+}
+
+.op .op-toggle-face {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: var(--op-target);
+  min-height: calc(var(--op-target) + 2 * var(--op-space));
+  box-sizing: border-box;
+  padding: var(--op-space) calc(3 * var(--op-space));
+}
+
+.op .op-toggle-name {
+  font-size: var(--op-type-15);
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.op .op-toggle-state {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+  font: 800 var(--op-type-18) / 1.1 var(--op-font-display);
+}
+
+.op .op-toggle input[aria-invalid="true"] + .op-toggle-face {
+  outline: var(--op-rule-heavy) solid var(--op-ink);
+  outline-offset: calc(-1 * var(--op-rule-heavy));
+}
+
+/* A field that opens a list in a sheet: its caption over its value, the arrow beside both. */
+.op .op-field-button {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 calc(3 * var(--op-space));
+  box-sizing: border-box;
+  min-width: var(--op-target);
+  min-height: var(--op-target);
+  padding: 0 calc(3 * var(--op-space));
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-tint);
+  color: var(--op-ink);
+  font: 600 var(--op-type-18) / 1.1 var(--op-font-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.op .op-field-button:hover {
+  background: var(--op-quiet);
+}
+
+.op .op-field-button:disabled,
+.op .op-field-button[aria-disabled="true"] {
+  border-style: dashed;
+  border-color: var(--op-faded);
+  color: var(--op-faded);
+  cursor: default;
+}
+
+.op .op-field-caption {
+  grid-column: 1;
+  font-size: var(--op-type-13);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.op .op-field-value {
+  grid-column: 1;
+  min-width: 0;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op .op-field-button .op-glyph {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 0.875rem;
+  height: 0.5625rem;
+}
+
+/* A link: plain text, underlined, with an arrow. */
+.op .op-link {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+  min-height: var(--op-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--op-ink);
+  font: 600 var(--op-type-18) / 1.2 var(--op-font-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.op .op-link-text {
+  text-decoration: underline var(--op-rule-fine);
+  text-underline-offset: var(--op-space);
+}
+
+.op .op-link:hover .op-link-text {
+  text-decoration-thickness: var(--op-rule-heavy);
+}
+
+.op .op-link .op-glyph {
+  width: 1.125rem;
+  height: 0.75rem;
+}
+
+/* A readout: information only, a small caption over its value. */
+.op .op-readout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.op .op-readout-caption {
+  color: var(--op-faded);
+  font-size: var(--op-type-13);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.op .op-readout-value {
+  font: 700 var(--op-type-24) / 1.1 var(--op-font-display);
 }
 
 .op .op-stepper-row {
@@ -227,5 +458,5 @@
 
 .op .op-stepper .op-button {
   padding: 0;
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font-size: var(--op-type-24);
 }

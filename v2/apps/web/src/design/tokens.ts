@@ -14,8 +14,6 @@ const yellow: Hex = "#ffd800";
  * values as custom properties; a test keeps the two equal. Light only.
  */
 export const color: Record<InkName | "faded" | "quiet" | "tint", Hex> = {
-  /** Stand-in. */
-  tint: paper,
   /** Newsprint, the ground of everything. */
   paper,
   ink,
@@ -29,6 +27,8 @@ export const color: Record<InkName | "faded" | "quiet" | "tint", Hex> = {
   faded: screenTint(ink, paper, 0.68),
   /** Ink at a 14% screen: inlays, the open column, hover. Never text. */
   quiet: screenTint(ink, paper, 0.14),
+  /** Ink at a 7% screen: the fill of a field, which opens a list or takes typing (UX-01a). Never text. */
+  tint: screenTint(ink, paper, 0.07),
 };
 
 /** Type scale in pixels. */

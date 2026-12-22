@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Heading, TextField } from "../../design";
+import { Button, ChoiceButton, Go, Heading, TextField } from "../../design";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { degreesNow } from "./say";
 import { StatusRegion, useSay } from "./Status";
@@ -36,9 +36,7 @@ export function DetailStrip({ state, commands, link, onCopy }: DetailProps): Rea
         ))}
       </dl>
       <div className="explore-actions">
-        <Button kind="solid" onClick={commands.auditionLens}>
-          Hear it
-        </Button>
+        <Go onClick={commands.auditionLens}>Hear it</Go>
         {state.type === "intervals" ? null : <Button onClick={commands.sendToPractice}>Practice this</Button>}
         <Button
           onClick={() => {
@@ -62,11 +60,9 @@ function Degrees({ state, commands }: { state: ExploreState; commands: ExploreCo
   return (
     <div className="explore-degrees" role="group" aria-label="Degrees shown">
       {detail.degrees.map((degree, i) => (
-        <button
+        <ChoiceButton
           key={degree}
-          type="button"
-          className="explore-degree"
-          aria-pressed={!hiddenDegrees.includes(degree)}
+          pressed={!hiddenDegrees.includes(degree)}
           aria-label={`${degree}, ${detail.notes[i] ?? ""}`.replace(/, $/, "")}
           onClick={() => {
             commands.toggleDegree(degree);
@@ -74,7 +70,7 @@ function Degrees({ state, commands }: { state: ExploreState; commands: ExploreCo
           }}
         >
           {degree}
-        </button>
+        </ChoiceButton>
       ))}
       <Button aria-disabled={hiddenDegrees.length === 0 ? true : undefined} onClick={() => {
           if (hiddenDegrees.length === 0) return;
