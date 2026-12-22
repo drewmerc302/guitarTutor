@@ -1,6 +1,6 @@
 /** The progression builder of the Library. */
 
-import type { ChordSymbol, Key } from "@gt/contracts";
+import type { ChordSymbol, Key, ProgressionPreset } from "@gt/contracts";
 import { PROGRESSION_PRESETS, SCALES, harmonise, resolvePreset, scalesForChord } from "@gt/theory";
 import { chordDiagramVM, progressionVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
@@ -19,6 +19,18 @@ const BEATS = 4;
 /** Scale suggestions per chord. */
 const MAX_SCALES = 4;
 const TITLE_CHORDS = 6;
+
+/**
+ * A preset's name with the steps in its brackets written as the key has them (UX-12h): "Three-chord rock (i, iv, v)"
+ * in a minor key, "(I, IV, V)" in a major one. A name with no steps in brackets stays as it is.
+ */
+export function presetLabel(preset: ProgressionPreset, key: Key): string {
+  const named = /^(.*?) \(([^)]*)\)$/.exec(preset.name);
+  const resolved = named === null ? undefined : resolvePreset(preset, key);
+  if (named === null || resolved === undefined || !resolved.ok) return preset.name;
+  const steps = progressionVM(key, resolved.value.map((chord) => ({ chord, beats: BEATS })), null).chords.map((c) => c.numeral);
+  return `${named[1] ?? preset.name} (${steps.join(", ")})`;
+}
 
 /** The strumming patterns in 4/4: the builder counts in bars of four. */
 const PATTERNS = PRESETS.filter((p) => p.meter[0] === 4 && p.meter[1] === 4);
@@ -180,7 +192,7 @@ export function createProgression(
         palette: memo("palette", [key], () =>
           harmonise(key.tonic, key.mode, "triad").flatMap((h) => (h.chord === null ? [] : [{ name: chordText(h.chord), numeral: h.numeral.text }])),
         ),
-        presets: memo("presets", [key], () => PROGRESSION_PRESETS.filter((p) => resolvePreset(p, key).ok).map((p) => ({ value: p.id, label: p.name }))),
+        presets: memo("presets", [key], () => PROGRESSION_PRESETS.filter((p) => resolvePreset(p, key).ok).map((p) => ({ value: p.id, label: presetLabel(p, key) }))),
         patterns: memo("patterns", [], () => PATTERNS.map((p) => ({ value: p.id, label: p.name }))),
         patternId,
         tempo,
