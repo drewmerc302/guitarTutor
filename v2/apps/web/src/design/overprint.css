@@ -50,7 +50,8 @@
   --op-font-display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
   --op-font-text: "Zilla Slab", Georgia, serif;
 
-  --op-space: 4px;
+  /* The spacing unit follows the UI scale S (04 section 3.1, CX-09); `--op-s` is set on the root by scale.ts. */
+  --op-space: calc(4px * var(--op-s, 1));
   --op-target: 2.75rem;
 
   --op-rule-hair: 1px;

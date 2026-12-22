@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openApp } from "./support/app";
+import { openApp, withSession } from "./support/app";
 import { fitOf, misfits, scaleOf } from "./support/fit";
 import { sideways } from "./support/layout";
 
@@ -106,7 +106,9 @@ test.describe("a narrow window (CX-07)", () => {
 test.describe("a short window (CX-08)", () => {
   test("844x340 shows the notice once, under the top bar and clear of the play controls, and OK keeps it away", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 340 });
-    await openApp(page, { hash: "#/play", demo: true });
+    await openApp(page, { hash: "#/play", demo: true, notice: true });
+    await withSession(page, (session) => session.shell.commands.openDoor("play"));
+    await expect(page.locator(".play-transport").first()).toBeVisible();
     const notice = page.locator('[data-part="short-notice"]');
     await expect(notice).toBeVisible();
     await expect(notice).toContainText("Best viewed on a tablet or computer. Everything works here too.");

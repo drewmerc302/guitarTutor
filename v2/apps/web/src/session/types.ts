@@ -926,8 +926,8 @@ export interface LibraryCommands {
 // Shell
 // ---------------------------------------------------------------------------
 
-/** The layout classes of 04 section 3. */
-export type LayoutClass = "stand" | "hand" | "hand-landscape" | "desk";
+/** The layout classes of 04 sections 3 and 3.1: `narrow` (under 600 px wide) is not laid out at all, the shell shows one screen asking to turn or widen the window (CX-07). */
+export type LayoutClass = "narrow" | "stand" | "hand-landscape" | "desk";
 
 /** What a key does. */
 export type KeyAction =
@@ -1019,6 +1019,8 @@ export interface ShellState {
   said: { id: number; text: string } | null;
   /** What to tell the player when nothing can be saved here; `null` when saving works. */
   storageNotice: string | null;
+  /** True while the short-window notice (CX-08) is to show: the window is under 450 px tall and not narrow, and this device has not had OK pressed. */
+  shortNotice: boolean;
   /** What the app opened on after a bare address (UX-07b), in one line, until the player starts over, dismisses it or goes to another screen; `null` when nothing was restored. */
   restored: { screen: Screen; text: string } | null;
   /**
@@ -1077,6 +1079,8 @@ export interface ShellCommands {
   startOver(): void;
   /** Takes the line about the restore away and leaves everything as it is. */
   dismissRestored(): void;
+  /** OK on the short-window notice (CX-08): it is gone and does not come back on this device. */
+  dismissShortNotice(): void;
   /** Takes the message away. */
   dismissToast(): void;
   /** Holds the message's timer while it is hovered or has focus inside, and starts it again, in full, when it is let go (WCAG 2.2.1). */

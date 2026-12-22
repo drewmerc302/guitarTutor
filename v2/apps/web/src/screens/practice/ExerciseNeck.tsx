@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useScale } from "../../design";
 import { NeckView, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
 import { TabRibbon } from "../../parts";
 import { usePracticeFrame, type PlayFrame } from "../../session";
@@ -25,7 +26,10 @@ export function ExerciseNeck(): ReactNode {
   );
 }
 
-function Drawn({ frame, width }: { readonly frame: PlayFrame; readonly width: number }): ReactNode {
+function Drawn({ frame, width: measured }: { readonly frame: PlayFrame; readonly width: number }): ReactNode {
+  // Worked out in the pixels of a window at the UI scale 1, and shown S times larger (CX-09); the tab below is given the real width.
+  const scale = useScale();
+  const width = Math.floor(measured / scale);
   const drawn = neckSize(frame.neck, width);
   // Upright (a narrow window held upright), as in Play: the strings spread across the width, no closer than a marker needs, and as long as 10 frets need for their markers, the same for the whole exercise.
   const upright = frame.neck.orientation !== "horizontal";
@@ -36,13 +40,14 @@ function Drawn({ frame, width }: { readonly frame: PlayFrame; readonly width: nu
   const wide = size.width > width;
   return (
     <>
-      <div className="practice-neck" style={{ height: size.height }}>
+      <div className="practice-neck" style={{ height: Math.round(size.height * scale) }}>
         <div className="practice-neck-scroll" {...(wide ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
           <NeckView
             neck={frame.neck}
             markers={frame.markers}
             strings={frame.strings}
             size={size}
+            scale={scale}
             title={frame.title}
             mode="play"
             nowMs={frame.nowMs}
@@ -53,7 +58,7 @@ function Drawn({ frame, width }: { readonly frame: PlayFrame; readonly width: nu
         </div>
       </div>
       <div className="practice-preview">
-        <TabRibbon form="full" ribbon={frame.ribbon} span={frame.span} width={width} title="The exercise as tab" />
+        <TabRibbon form="full" ribbon={frame.ribbon} span={frame.span} width={measured} title="The exercise as tab" />
       </div>
     </>
   );

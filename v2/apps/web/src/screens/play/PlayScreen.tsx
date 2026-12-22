@@ -157,7 +157,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const [root, fit, bar] = useRestOfWindow<HTMLDivElement>(windowHeight);
   const desk = layout === "desk";
   // A phone: upright where the neck stands up; on its side where it lies (also a short window with enlarged text, which takes the phone's class): the neck the full width, the transport over it, the tab when it is asked for.
-  const phone = (layout === "hand" || layout === "hand-landscape") && !stage;
+  const phone = layout === "hand-landscape" && !stage;
   const lying = usePlayFrame((f) => f === null || f.neck.orientation === "horizontal");
   const upright = phone && !lying;
   const landscape = phone && lying;

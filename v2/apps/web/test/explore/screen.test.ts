@@ -53,9 +53,9 @@ describe("Explore, in its first state", () => {
     const { out, session } = await shown();
     const neck = neckOf(out);
     expect(neck.attrs["role"]).toBe("group");
-    // 04 section 3: the shape comes before the share; here that leaves the least the markers need (46 pixels a string and 64 round them).
+    // 04 section 3: the shape comes before the share, and the strings are 26 to 46 pixels apart (CX-03; 64 pixels round them).
     expect(Number(neck.attrs["height"])).toBeLessThanOrEqual(0.55 * 820);
-    expect(Number(neck.attrs["height"])).toBeGreaterThanOrEqual(46 * 6 + 64);
+    expect(Number(neck.attrs["height"])).toBeGreaterThanOrEqual(26 * 6 + 64);
     expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
     // The title of the lens is the neck's name; the key is Explore's own, and the tuning and capo are Settings.
     expect(neck.attrs["aria-label"]).toContain(session.explore.getState().title);

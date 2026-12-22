@@ -141,33 +141,6 @@ test.describe("one page, and a transport that stays", () => {
     }
   });
 
-  test("at 390 by 844 it sits above the bottom bar in a short block, with the neck and Start on the screen together", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openPractice(page);
-    const t = await box(transport(page));
-    const bar = await box(page.locator(".shell-bottom"));
-    expect(t.y + t.height).toBeLessThanOrEqual(bar.y + 1);
-    expect(t.height).toBeLessThanOrEqual(190);
-    const go = await box(start(page));
-    expect(go.y).toBeGreaterThanOrEqual(0);
-    expect(go.y + go.height).toBeLessThanOrEqual(bar.y);
-    const neck = await box(page.locator("svg[data-neck]"));
-    expect(neck.y).toBeLessThan(go.y);
-    expect(neck.y + neck.height).toBeGreaterThan(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  });
-
-  test("at 320 wide nothing of the transport lies outside the window", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 700 });
-    await openPractice(page);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    for (const control of await transport(page).locator("button, input").all()) {
-      const b = await box(control);
-      expect(b.x, await control.innerText().catch(() => "")).toBeGreaterThanOrEqual(0);
-      expect(b.x + b.width).toBeLessThanOrEqual(320.5);
-    }
-  });
-
   test("lying down at 844 by 390 it is one row: Start, the tempo and More, which holds the rest", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await openPractice(page);
@@ -781,7 +754,7 @@ test.describe("moving between the drill and History", () => {
 
 test.describe("the pinned transport", () => {
   test("never covers the control that has the focus", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 600 });
+    await page.setViewportSize({ width: 700, height: 600 });
     await openPractice(page);
     await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
     const covered: string[] = [];
@@ -802,7 +775,7 @@ test.describe("the pinned transport", () => {
   });
 
   test("at 200% text it is let go, so that it is not most of the window", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 700, height: 600 });
     await openPractice(page);
     await expect(transport(page)).toHaveCSS("position", "sticky");
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
@@ -898,8 +871,7 @@ test.describe("the neck", () => {
   test("the neck keeps the shape of a fretboard and the page does not scroll sideways, at every size", async ({ page }) => {
     for (const size of [
       { width: 1889, height: 1449 },
-      { width: 390, height: 844 },
-      { width: 320, height: 700 },
+      { width: 1000, height: 510 },
       { width: 844, height: 390 },
     ]) {
       await page.setViewportSize(size);

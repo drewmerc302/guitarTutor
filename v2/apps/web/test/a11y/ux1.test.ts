@@ -75,15 +75,6 @@ describe("3. a toggle's state words are heard", () => {
   });
 });
 
-describe("5. the phone bar marks the place with a border", () => {
-  it("uses a border, which forced colors keep, and no box-shadow", () => {
-    const css = read("shell/shell.css");
-    const current = rules(css, ".shell-bottom a[aria-current").join("\n");
-    expect(current).toMatch(/border-top[^;]*solid/);
-    expect(current).not.toMatch(/box-shadow/);
-  });
-});
-
 describe("6. disabled choices and toggles keep the focus", () => {
   const FEW = [
     { value: "a", label: "A" },

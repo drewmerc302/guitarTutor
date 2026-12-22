@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useExplore, useShell, type LensChoice, type LensType } from "../../session";
+import { useScale } from "../../design";
 import { Band } from "./Band";
 import { DetailStrip } from "./DetailStrip";
 import { ExploreChart } from "./ExploreChart";
@@ -26,9 +27,11 @@ export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
   const desk = useShell((s) => s.layout === "desk");
   // A desk as tall as a large screen stood upright: the neck keeps its shape, and what is read round it is set larger, for reading from where the guitar is played.
-  const tall = useShell((s) => s.layout === "desk" && s.window.height >= TALL_PX);
+  // At the UI scale S (CX-09) the window is measured in the pixels of S = 1: a window that is tall because it is large has no more height than that, and the scale does what the zoom did.
+  const scale = useScale();
+  const tall = useShell((s) => s.layout === "desk" && s.window.height / scale >= TALL_PX);
   // A phone, upright or on its side: the neck and its positions first, in the window together; the choice of lens comes after them, for the page to scroll to.
-  const upright = useShell((s) => s.layout === "hand" || s.layout === "hand-landscape");
+  const upright = useShell((s) => s.layout === "hand-landscape");
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
   useEffect(() => {

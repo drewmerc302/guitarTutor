@@ -11,8 +11,7 @@
   min-width: 0;
   margin-block: calc(-3 * var(--op-space));
 }
-/* The hand layouts leave 8 px, and Play takes back 6 of them. */
-.shell[data-layout="hand"] .play,
+/* The short layout leaves 8 px, and Play takes back 6 of them. */
 .shell[data-layout="hand-landscape"] .play {
   margin-block: calc(-1.5 * var(--op-space));
 }

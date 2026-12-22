@@ -30,6 +30,7 @@ const POLICY = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' data:",
+  "manifest-src 'self'",
   "connect-src 'self'",
   "frame-src 'none'",
   "base-uri 'none'",

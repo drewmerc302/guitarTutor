@@ -69,8 +69,11 @@ async function tabToNeck(page: Page): Promise<void> {
 /** The board of the neck as drawn: how many times longer than high, how long a fret is on average against the strings' spacing, how far apart its strings are, and the frets in view. */
 async function shapeOfNeck(page: Page): Promise<{ ratio: number; perFret: number; spacing: number; frets: number; lo: number; hi: number }> {
   const neck = await withSession(page, (s) => s.explore.getState().neck);
-  const box = await page.locator(NECK).boundingBox();
-  if (box === null) throw new Error("no neck");
+  const drawn = await page.locator(NECK).boundingBox();
+  if (drawn === null) throw new Error("no neck");
+  // The neck is drawn S times larger than its measures (CX-09): all of them are taken at the UI scale 1.
+  const scale = await page.evaluate(() => Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1);
+  const box = { width: drawn.width / scale, height: drawn.height / scale };
   const board = neckBox(neck as NeckVM, { width: box.width, height: box.height });
   const horizontal = neck.orientation === "horizontal";
   return {
@@ -85,11 +88,12 @@ async function shapeOfNeck(page: Page): Promise<{ ratio: number; perFret: number
   };
 }
 
-/** Each fret at least twice as long as the strings are apart, and a short stretch at least 4 to 1, unless that would bring the strings closer than a marker needs (46 pixels): then the marker wins. */
+/** Each fret at least twice as long as the strings are apart, and a short stretch at least 4 to 1, unless that would bring the strings closer than 26 pixels (CX-03): then the marker wins. */
 async function expectFretboardShape(page: Page): Promise<void> {
   const shape = await shapeOfNeck(page);
-  expect((shape.ratio >= 4 - 0.02 && shape.perFret >= 2 - 0.02) || shape.spacing <= 46.5, JSON.stringify(shape)).toBe(true);
-  expect(shape.spacing).toBeGreaterThanOrEqual(46 - 0.5);
+  expect((shape.ratio >= 4 - 0.02 && shape.perFret >= 2 - 0.02) || shape.spacing <= 26.5, JSON.stringify(shape)).toBe(true);
+  expect(shape.spacing).toBeGreaterThanOrEqual(26 - 0.5);
+  expect(shape.spacing).toBeLessThanOrEqual(46 + 0.5);
 }
 
 test.describe("at stand size", () => {
@@ -728,8 +732,8 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
         await page.waitForTimeout(150);
         await expectFretboardShape(page);
         const shape = await shapeOfNeck(page);
-        // Where the neck is wide it shows more frets, not wider ones.
-        if (size.width >= 1889) expect(shape.frets, JSON.stringify(shape)).toBeGreaterThanOrEqual(12);
+        // Where the neck is wide it shows more frets, not wider ones: at the UI scale 1. Where the UI is scaled up (CX-09) the room is that of the window at S (C2 gives Explore its frets back there).
+        if (size.width >= 1889 && Math.min(size.width / 1200, size.height / 830) < 1.005) expect(shape.frets, JSON.stringify(shape)).toBeGreaterThanOrEqual(12);
         const stray = await page.evaluate((neckSelector) => {
           const svg = document.querySelector(neckSelector) as SVGElement;
           const room = svg.getBoundingClientRect();
@@ -789,8 +793,8 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     expect((await shapeOfNeck(page)).frets).toBeLessThanOrEqual(6);
   });
 
-  test("at 1889 by 1449 the position sits near the middle of 12 frets or more, with the outline, and the picture is taken", async ({ page }) => {
-    await page.setViewportSize({ width: 1889, height: 1449 });
+  test("at 1889 by 820 the position sits near the middle of 12 frets or more, with the outline, and the picture is taken", async ({ page }) => {
+    await page.setViewportSize({ width: 1889, height: 820 });
     await open(page);
     await page.waitForTimeout(150);
     const shape = await shapeOfNeck(page);
@@ -831,7 +835,7 @@ test.describe("the rest of the scale, faint round the position", () => {
   const faint = (page: Page): Locator => page.locator(`${NECK} [data-marker][data-tier="dimmed"]`);
 
   test("shows where the box leads, and the outline stays the first thing the eye finds", async ({ page }) => {
-    await page.setViewportSize({ width: 1889, height: 1449 });
+    await page.setViewportSize({ width: 1889, height: 820 });
     await open(page);
     await page.waitForTimeout(150);
     expect(await faint(page).count()).toBeGreaterThan(15);
@@ -863,7 +867,7 @@ test.describe("the rest of the scale, faint round the position", () => {
   });
 
   test("a hidden degree is gone from both tiers, and an overlay keeps the faint layer of the first pattern", async ({ page }) => {
-    await page.setViewportSize({ width: 1889, height: 1449 });
+    await page.setViewportSize({ width: 1889, height: 820 });
     await open(page);
     await page.waitForTimeout(150);
     const before = await faint(page).count();
@@ -881,16 +885,6 @@ test.describe("the rest of the scale, faint round the position", () => {
 });
 
 test.describe("at other sizes", () => {
-  test("narrow: nothing is cut off at 390 by 844", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page);
-    // The shell's bar along the bottom is fixed to the window: in a picture of the whole screen it would lie across the middle of it.
-    await page.addStyleTag({ content: ".shell-bottom { visibility: hidden; }" });
-    await expect(screen(page)).toHaveScreenshot("explore-narrow.png", SNAPSHOT);
-    await expectNothingCut(page);
-    await expectNoTextOverflow(page);
-  });
-
   test("a phone on its side: nothing is cut off at 844 by 390", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await open(page);
@@ -898,7 +892,7 @@ test.describe("at other sizes", () => {
   });
 
   test("at 200% text it keeps to one column where there is no room, and nothing overlaps or is cut", async ({ page }) => {
-    for (const size of [{ width: 1180, height: 820 }, { width: 390, height: 844 }]) {
+    for (const size of [{ width: 1180, height: 820 }, { width: 1000, height: 700 }]) {
       await page.setViewportSize(size);
       await open(page);
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
@@ -920,7 +914,7 @@ test.describe("at other sizes", () => {
   });
 
   test("the twelve roots wrap to fit at every width, each a target of 44 pixels", async ({ page }) => {
-    for (const width of [320, 360, 390, 600]) {
+    for (const width of [600, 700, 1000]) {
       await page.setViewportSize({ width, height: 700 });
       await open(page);
       await page.getByRole("radio", { name: "Chord", exact: true }).click();
@@ -943,7 +937,7 @@ test.describe("at other sizes", () => {
   });
 
   test("a chord is whole at the narrow size too", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 600, height: 700 });
     await open(page);
     await page.getByRole("radio", { name: "Chord", exact: true }).click();
     await expectNothingCut(page);

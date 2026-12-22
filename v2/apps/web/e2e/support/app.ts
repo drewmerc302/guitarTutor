@@ -17,6 +17,8 @@ export async function withSession<T, A = undefined>(page: Page, body: (session: 
 export interface OpenOptions {
   /** Address to end on, `#/library` when left out. */
   hash?: string;
+  /** Show the short window's notice (CX-08) where the window is short, as on a device's first visit. Left out, it has been answered, so that a test of a short window sees the screen alone. */
+  notice?: boolean;
   /** Keep the demo piece that ships with the app (UX-05a). Left out, it is as if it was deleted, so that a test starts from an empty Library. */
   demo?: boolean;
   /** Folders of v2/fixtures to import first; each goes through the real import worker and the browser's storage. */
@@ -24,9 +26,10 @@ export interface OpenOptions {
 }
 
 /** Opens the app and returns the library ids of the fixtures, in order. */
-export async function openApp(page: Page, { hash = "#/library", fixtures = [], demo = false }: OpenOptions = {}): Promise<string[]> {
+export async function openApp(page: Page, { hash = "#/library", fixtures = [], demo = false, notice = false }: OpenOptions = {}): Promise<string[]> {
   // Before the page's own scripts: the app reads it when it starts.
   if (!demo) await page.addInitScript(() => localStorage.getItem("guitar-tutor-subject-demo") ?? localStorage.setItem("guitar-tutor-subject-demo", "gone"));
+  if (!notice) await page.addInitScript(() => localStorage.getItem("guitar-tutor-subject-short-notice") ?? localStorage.setItem("guitar-tutor-subject-short-notice", "done"));
   await page.goto("/#/library");
   await settle(page);
   const ids: string[] = [];
