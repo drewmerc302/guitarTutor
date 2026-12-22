@@ -1,7 +1,7 @@
 import type { TabRibbonVM, Tick } from "@gt/contracts";
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useReducedMotion } from "../neck";
-import { barAt, barsInSight, LEAD, LINE_GAP, lineY, nearestBarLine, nearestStop, pagePlace, pageWidth, ribbonHeight, stopsOf, type RibbonForm, type RibbonSpan } from "./ribbonLayout";
+import { barAt, barsInSight, both, LEAD, LINE_GAP, lineY, nearestBarLine, nearestStop, NO_NEEDS, NO_TRIM, pagePlace, pageWidth, ribbonNeeds, ribbonTrim, sameNeeds, stopsOf, ribbonHeight, trimmedHeight, type RibbonForm, type RibbonNeeds, type RibbonSpan, type RibbonTrim } from "./ribbonLayout";
 import { RibbonPage } from "./RibbonPage";
 import { round } from "./type";
 
@@ -28,6 +28,18 @@ export interface TabRibbonProps {
   scale?: number;
   /** Ticks across the width, two bars of four beats unless given (one in the compact form). Not used by the still form. */
   ticksInView?: number;
+  /** The share of the width the playhead stands at (0.3 unless given). */
+  playheadAt?: number | undefined;
+  /**
+   * Trimmed to what the bars on the page hold (CX-05, for a short window): the row over the staff goes where no mark is
+   * written there, and the foot where nothing is written under the last line. Its digits and lines are never touched;
+   * the height is `trimmedHeight`, not `ribbonHeight`. Once a mark needed room it keeps it until `piece` changes.
+   */
+  trimmed?: boolean | undefined;
+  /** What the room is kept for: the trim is read again from nothing when it changes. */
+  piece?: string | undefined;
+  /** Told whenever the trim changes. */
+  onTrim?: ((trim: RibbonTrim) => void) | undefined;
   /** Overrides the `prefers-reduced-motion` setting. */
   reducedMotion?: boolean | undefined;
   /**
@@ -52,6 +64,9 @@ export interface TabRibbonProps {
   onLoop?: ((fromBar: number, toBar: number) => void) | undefined;
 }
 
+/** Where the playhead starts and how far it stops short of the foot, in the pixels of the whole tab; a trimmed tab takes what it leaves off from them. */
+const PLAYHEAD_TOP = 26;
+const PLAYHEAD_FOOT = 4;
 /** A press that moves less than this is a tap. */
 const TAP_PX = 8;
 /** Side of the smallest thing to touch, in pixels of the window. */
@@ -78,12 +93,24 @@ interface Drag {
   draft?: LoopBars;
 }
 
-export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
+export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, playheadAt, trimmed = false, piece = "", onTrim, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
   const paged = useReducedMotion(reducedMotion);
   const { bars, glyphs, lines, playheadX } = ribbon;
   const wide = pageWidth(span, width, form, ticksInView);
-  const place = pagePlace(ribbon, width, wide, form, paged);
-  const height = ribbonHeight(lines);
+  const place = pagePlace(ribbon, width, wide, form, paged, playheadAt);
+  // What the bars in sight hold; once something needed room, it keeps it (nothing moves back while a piece plays).
+  const needed = useRef<{ piece: string; needs: RibbonNeeds }>({ piece, needs: NO_NEEDS });
+  if (needed.current.piece !== piece) needed.current = { piece, needs: NO_NEEDS };
+  const read = trimmed ? ribbonNeeds(ribbon, wide, { page: place.page, width }) : NO_NEEDS;
+  if (!sameNeeds(both(needed.current.needs, read), needed.current.needs)) needed.current = { piece, needs: both(needed.current.needs, read) };
+  const trim = trimmed ? ribbonTrim(needed.current.needs) : NO_TRIM;
+  const height = trimmedHeight(lines, trim);
+  const told = useRef<RibbonTrim | null>(null);
+  useLayoutEffect(() => {
+    if (told.current !== null && told.current.lift === trim.lift && told.current.top === trim.top && told.current.bottom === trim.bottom) return;
+    told.current = trim;
+    onTrim?.(trim);
+  });
   const seen = form === "still" ? null : barsInSight(bars, place.page, wide, width);
   const { startTick, endTick } = span;
   const stops = useMemo(() => stopsOf(bars, { startTick, endTick }), [bars, startTick, endTick]);
@@ -242,12 +269,14 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
       style={scale === 1 ? { width, height } : { width, height, zoom: scale }}
       {...(live ? { onPointerDown: (e: PointerEvent) => down(e, null), onPointerMove: move, onPointerUp: up, onPointerCancel: up } : {})}
     >
-      <div className="op-ribbon-page" data-part="page" style={{ transform: `translate3d(${round(place.page)}px, 0, 0)` }}>
-        {onPage ? <LoopRegion x1={drawn.x1} x2={drawn.x2} starts={starts} stops={stopsHere} wide={wide} lines={lines} /> : null}
-        <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} firstSeen={seen?.first} lastSeen={seen?.last} />
-        {fades}
+      <div className="op-ribbon-sheet" style={{ top: -trim.top, height: ribbonHeight(lines) }}>
+        <div className="op-ribbon-page" data-part="page" style={{ transform: `translate3d(${round(place.page)}px, 0, 0)` }}>
+          {onPage ? <LoopRegion x1={drawn.x1} x2={drawn.x2} starts={starts} stops={stopsHere} wide={wide} lines={lines} /> : null}
+          <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} firstSeen={seen?.first} lastSeen={seen?.last} barLift={trim.lift} />
+          {fades}
+        </div>
       </div>
-      {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)` }} />}
+      {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)`, top: Math.max(0, PLAYHEAD_TOP - trim.top), bottom: Math.max(0, PLAYHEAD_FOOT - trim.bottom) }} />}
       {still || onSeek === undefined || now === undefined ? null : (
         <div
           className="op-ribbon-seek"
