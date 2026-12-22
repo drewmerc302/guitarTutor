@@ -47,8 +47,8 @@ const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
 export const RECORDED_SETS: readonly RecordedSet[] = Object.freeze([
   {
     id: "electric",
-    title: "Electric Guitar FSBS (clean), bridge pickup, small build",
-    folder: "EGuitarFSBS-clean-bridge-small-SFZ+FLAC-20260807/EGuitarFSBS-clean bridge small SFZ+FLAC-20260807",
+    title: "Electric Guitar FSBS (clean), bridge pickup",
+    folder: "EGuitarFSBS-clean-SFZ+FLAC-20260807/EGuitarFSBS-clean SFZ+FLAC-20260807",
     url: "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html",
     license: "CC0 1.0",
     licenseUrl: CC0,

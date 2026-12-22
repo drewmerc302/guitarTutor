@@ -1,6 +1,6 @@
 /**
  * Converts the recorded FreePats sample sets into v2/apps/web/public/samples:
- * the clean electric guitar (every sample of the small build), the nylon
+ * the clean electric guitar (every recorded pitch, its normal layer), the nylon
  * guitar (thinned to a sample every 2 to 3 semitones), the finger bass and
  * eight pieces of the Muldjord drum kit, plus the synthesized clicks and dead
  * note (src/audio/sampleFiles.ts), manifest.json, LICENSES.md and a copy of
@@ -216,7 +216,13 @@ const CAP = { electric: 4, nylon: 3.5, bass: 3 } as const;
 
 function pitched(id: "electric" | "nylon" | "bass", pick: (roots: number[]) => number[]): Take[] {
   const { dir, regions } = setFolder(id);
-  const byRoot = new Map(regions.map((r) => [rootOf(r), r.op.sample as string]));
+  // One sample per recorded pitch: from its loudest velocity layer (highest `lovel`; the full clean electric
+  // has a soft layer under the normal one up to E4 and only the normal one above), and its first take.
+  const byRoot = new Map<number, string>();
+  const vel = (r: Region): number => Number(r.op.lovel ?? 0);
+  const take = (r: Region): number => Number(r.op.lorand ?? 0);
+  const ranked = [...regions].sort((a, b) => vel(b) - vel(a) || take(a) - take(b));
+  for (const r of ranked) if (!byRoot.has(rootOf(r))) byRoot.set(rootOf(r), r.op.sample as string);
   const roots = pick([...byRoot.keys()].sort((a, b) => a - b));
   const takes = roots.map((midi) => {
     const source = byRoot.get(midi) as string;

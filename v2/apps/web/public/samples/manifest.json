@@ -9,6 +9,12 @@
       "midi": 36
     },
     {
+      "file": "guitar-electric-40.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 40
+    },
+    {
       "file": "guitar-electric-41.wav",
       "kind": "guitar",
       "sound": "electric",
@@ -25,6 +31,12 @@
       "kind": "guitar",
       "sound": "electric",
       "midi": 48
+    },
+    {
+      "file": "guitar-electric-50.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 50
     },
     {
       "file": "guitar-electric-52.wav",
@@ -45,6 +57,12 @@
       "midi": 59
     },
     {
+      "file": "guitar-electric-61.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 61
+    },
+    {
       "file": "guitar-electric-64.wav",
       "kind": "guitar",
       "sound": "electric",
@@ -63,16 +81,34 @@
       "midi": 71
     },
     {
+      "file": "guitar-electric-72.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 72
+    },
+    {
       "file": "guitar-electric-74.wav",
       "kind": "guitar",
       "sound": "electric",
       "midi": 74
     },
     {
+      "file": "guitar-electric-77.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 77
+    },
+    {
       "file": "guitar-electric-80.wav",
       "kind": "guitar",
       "sound": "electric",
       "midi": 80
+    },
+    {
+      "file": "guitar-electric-82.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 82
     },
     {
       "file": "guitar-electric-85.wav",
