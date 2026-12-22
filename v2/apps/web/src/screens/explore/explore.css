@@ -459,7 +459,7 @@
   font-weight: 600;
 }
 
-/* A wide window (1400 CSS px of window and up, whatever the UI scale): the result is a column beside the neck, level with it (CX-02, CX-09). */
+/* A wide window (1400 px of room after the UI scale and the text size): the result is a column beside the neck, level with it (CX-02, CX-09). */
 .op .explore[data-wide] .explore-main {
   grid-template-columns: minmax(0, 1fr) 23.75rem;
   column-gap: calc(6 * var(--op-space));

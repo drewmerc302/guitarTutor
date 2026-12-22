@@ -470,6 +470,7 @@ test.describe("hiding a degree", () => {
     expect(await b3.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("line-through");
     expect(await withSession(page, (s) => s.explore.getState().markers.length)).toBeLessThan(n);
     await expect(all0).not.toHaveAttribute("aria-disabled", "true");
+    await expect(screen(page).getByRole("status")).toHaveText(/4 of 5 degrees shown/);
     await expect(screen(page)).toHaveScreenshot("explore-degree-off.png", SNAPSHOT);
     await all0.click();
     await expect(b3).toHaveAttribute("aria-pressed", "true");
@@ -784,7 +785,7 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     const shape = await shapeOfNeck(page);
     expect(shape.frets).toBe(24);
     // The panel and the result beside the neck leave it 440 px at this size (CX-02, CX-09): 24 frets with the strings at the least a marker needs, 26 apart.
-    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(2.9);
+    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(5.5);
     await expect(screen(page)).toHaveScreenshot("explore-intervals.png", SNAPSHOT);
   });
 
