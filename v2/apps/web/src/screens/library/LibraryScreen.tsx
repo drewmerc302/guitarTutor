@@ -115,12 +115,14 @@ export function LibraryScreen(): ReactNode {
   const alert = state.message !== null && state.message !== shownError && shownError !== "" ? state.message : null;
 
   return (
+    <>
+    {/* Over the whole window: outside the list, whose box measures the room for its own rules and so would hold it. */}
+    {over ? (
+      <div className="lib-drop" aria-hidden="true">
+        <p>Drop to add</p>
+      </div>
+    ) : null}
     <div ref={root} className="lib" data-dropping={over ? "" : undefined}>
-      {over ? (
-        <div className="lib-drop" aria-hidden="true">
-          <p>Drop to add</p>
-        </div>
-      ) : null}
       <div role="status" className="op-hidden" data-import-status="">
         <span key={told}>{told}</span>
       </div>
@@ -165,5 +167,6 @@ export function LibraryScreen(): ReactNode {
         </>
       )}
     </div>
+    </>
   );
 }

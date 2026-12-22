@@ -41,6 +41,8 @@ body:has(.shell) {
 /* ---- Top: navigation, context bar, settings ---- */
 
 .shell .shell-top {
+  /* How tight the bar is set is decided by the width it has, in rem: enlarged text makes it narrower. */
+  container: shell-top / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -80,13 +82,18 @@ body:has(.shell) {
   border-bottom-color: var(--op-ink);
 }
 
+/*
+ * The context takes the room the places and Settings leave, and wraps inside
+ * it: a long lens makes it taller, never pushes Settings onto a row of its own.
+ * Where less than 30 rem is left (enlarged text) it takes a row of its own.
+ */
 .shell .shell-context {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 0;
   flex-wrap: wrap;
   align-items: stretch;
   gap: var(--op-space) calc(3 * var(--op-space));
-  min-width: 0;
+  min-width: min(30rem, 100%);
 }
 
 .shell[data-layout="stand"] .shell-top > .op-button,
@@ -122,8 +129,11 @@ body:has(.shell) {
   background: var(--op-quiet);
 }
 
+/* A word of its own: the value beside it wraps, the label never breaks. */
 .shell .shell-seg-label {
+  flex: none;
   font-weight: 600;
+  overflow-wrap: normal;
 }
 
 .shell .shell-seg-value {
@@ -148,6 +158,27 @@ body:has(.shell) {
   display: flex;
   align-items: center;
   gap: calc(2 * var(--op-space));
+}
+
+/* The lens says the most: it gives up width first, and its name goes onto more lines, whole. */
+.shell .shell-context > .shell-seg-told {
+  flex: 0 1 auto;
+  min-width: min(12rem, 100%);
+}
+
+/* A bar narrower than a laptop's (a tablet on its side): set tighter, so that the key, the tuning and the labels stay one row beside the places. */
+@container shell-top (max-width: 66rem) {
+  .shell:is([data-layout="stand"], [data-layout="desk"]) .shell-nav ul {
+    gap: calc(4 * var(--op-space));
+  }
+
+  .shell:is([data-layout="stand"], [data-layout="desk"]) .shell-top > .shell-context {
+    column-gap: calc(2 * var(--op-space));
+  }
+
+  .shell:is([data-layout="stand"], [data-layout="desk"]) .shell-context .shell-seg {
+    padding: 0 calc(2 * var(--op-space));
+  }
 }
 
 /* What the page says quietly. The container is always there, empty and no height, so that what is put into it is read out. */
@@ -202,6 +233,32 @@ body:has(.shell) {
 .shell .shell-line .shell-seg-value {
   font-size: var(--op-type-18);
   font-weight: 700;
+}
+
+/*
+ * A phone on its side has the height of one line for the bar, and a bar
+ * narrower than 20 rem (a small phone, or enlarged text) would give the label
+ * lines of its own: the key and the tuning say what they are, and the label is
+ * kept for screen readers.
+ */
+@container shell-top (max-width: 20rem) {
+  .shell .shell-line .shell-seg-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.shell[data-layout="hand-landscape"] .shell-line .shell-seg-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ---- Notice, screen, failure ---- */
@@ -290,17 +347,19 @@ body:has(.shell) {
   gap: 0;
 }
 
+/* Four equal places in a row; where enlarged text leaves no room for a word, they go onto two rows: a word is never broken. */
 .shell .shell-bottom li {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: max-content;
 }
 
 .shell .shell-bottom a {
   width: 100%;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
   text-align: center;
-  min-height: 3.5rem;
+  /* 56 px whatever the text size: the word grows inside it. */
+  min-height: min(3.5rem, 56px);
   border-bottom: 0;
   font-size: var(--op-type-18);
 }

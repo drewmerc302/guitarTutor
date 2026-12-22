@@ -12,7 +12,8 @@ import type { ExerciseRecipe, ProgressionRecipe } from "./storage/types";
 /** A piece, or why there is none in words for the player. */
 export type Made<T = PreparedPiece> = { ok: true; value: T } | { ok: false; reason: string; message: string };
 
-const no = (reason: string, message: string): Extract<Made, { ok: false }> => ({ ok: false, reason, message });
+/** A refusal in words for the player. */
+export const no = (reason: string, message: string): Extract<Made, { ok: false }> => ({ ok: false, reason, message });
 const fromResult = (r: Result<PreparedPiece, string>): Made =>
   r.ok ? r : no("not-playable", "This could not be made ready to play. Try other settings.");
 const NO_INSTRUMENT = no("no-instrument", "This was made for a tuning the app cannot use.");
@@ -156,6 +157,12 @@ function join(parts: readonly Score[], title: string): Score | undefined {
 }
 
 export function progressionPiece(recipe: ProgressionRecipe, title: string): Made {
+  const score = progressionScore(recipe, title);
+  return score.ok ? fromResult(preparePiece(score.value, TRACK, { key: recipe.key })) : score;
+}
+
+/** The chords of a progression strummed, one after the other, as one score; the drill through the keys is made of it too. */
+export function progressionScore(recipe: ProgressionRecipe, title: string): Made<Score> {
   const instrument = instrumentOf(recipe.tuning, recipe.capo);
   if (instrument === undefined) return NO_INSTRUMENT;
   const preset = PRESETS.find((p) => p.id === recipe.patternId) ?? PRESETS[0];
@@ -181,6 +188,6 @@ export function progressionPiece(recipe: ProgressionRecipe, title: string): Made
     parts.push(r.value);
   }
   const score = join(parts, title);
-  return score === undefined ? no("no-chords", "Add at least one chord first.") : fromResult(preparePiece(score, TRACK, { key: recipe.key }));
+  return score === undefined ? no("no-chords", "Add at least one chord first.") : { ok: true, value: score };
 }
 

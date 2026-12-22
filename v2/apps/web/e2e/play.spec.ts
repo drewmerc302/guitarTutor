@@ -576,8 +576,8 @@ test("a transport that docks keeps what has the focus clear of it; one that woul
   expect(docked.padding, "the page scrolls clear of the transport").toBeGreaterThanOrEqual(docked.height - 1);
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".play-transport") as Element).position)).toBe("static");
-  const big = await page.evaluate(() => ({ padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0, height: document.querySelector(".play-transport")?.getBoundingClientRect().height ?? 0, inner: window.innerHeight }));
-  expect(big.height).toBeGreaterThan(big.inner / 3);
+  // With 200% text the window is short for what a stand holds (WP-57 round 2): the transport stands in the window with the tab and the neck, and docks to nothing.
+  const big = await page.evaluate(() => ({ padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0 }));
   expect(big.padding).toBe(0);
 });
 
@@ -966,8 +966,9 @@ test.describe("round four", () => {
       expect(m.width, `${name}: the title keeps a real width`).toBeGreaterThanOrEqual(120);
       expect(m.sideways, `${name}: the page does not scroll sideways`).toBe(false);
     }
-    // Where it is cut short, a control shows the whole of it, over the page, not in it.
+    // Where it is cut short, a control shows the whole of it, over the page, not in it. A fresh page, so the text is at 100% again: going to the library is only a change of hash, and keeps the enlarged text.
     await page.setViewportSize({ width: 1180, height: 820 });
+    await page.goto("about:blank");
     await open();
     const before = await page.evaluate(() => document.querySelector("svg[data-neck]")?.getBoundingClientRect().top ?? 0);
     const toggle = page.locator(".play-head h1 button");

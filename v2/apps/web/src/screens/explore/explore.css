@@ -400,6 +400,27 @@
   .op .explore[data-desk] .explore-band {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /*
+   * A tall desk (a large screen, 1200 px down or more): the neck keeps its shape,
+   * its height and its width (the frets round a position), and what is read
+   * under it is set larger, for reading from where the guitar is played: the
+   * key half as large again, the position and the lens in words larger still,
+   * in a wider column. The lens choices beside the neck keep their size, as the
+   * neck keeps its width.
+   */
+  .op .explore[data-desk][data-tall] {
+    grid-template-columns: 15.5rem minmax(0, 1fr) minmax(0, 45rem);
+  }
+
+  .op .explore[data-tall] .explore-under {
+    zoom: 1.5;
+  }
+
+  /* The position and the lens in words, under the neck, where the height is: larger still. */
+  .op .explore[data-tall] :is(.explore-band, .explore-inspector) {
+    zoom: 1.75;
+  }
 }
 
 .op .explore-inspector {
