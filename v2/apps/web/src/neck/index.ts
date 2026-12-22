@@ -1,5 +1,5 @@
 export type { NeckGridOptions, NeckPan } from "./grid";
-export { leastHeight, neckHeight } from "./height";
+export { leastHeight, neckHeight, uprightLeast, uprightLength } from "./height";
 export { neckSize } from "./layout";
 export type { NeckMode, NeckOverlay } from "./look";
 export { useReducedMotion } from "./motion";

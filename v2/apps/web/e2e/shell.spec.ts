@@ -798,6 +798,49 @@ test.describe("narrow windows and large text", () => {
     });
   }
 
+  // Every screen, the navigation and the settings with 200% text: nothing scrolls sideways, no text is cut, nothing sticks out of the window (but what scrolls inside its own box: the neck and the tab).
+  for (const size of [
+    { width: 320, height: 640 },
+    { width: 390, height: 844 },
+    { width: 640, height: 360 },
+  ]) {
+    test(`every screen at ${String(size.width)} by ${String(size.height)} with 200% text: nothing scrolls sideways or sticks out`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(size);
+      await onPlay(page);
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      for (const screen of ["play", "explore", "practice", "library"] as const) {
+        await page.evaluate((name) => void (window.location.hash = `#/${name}`), screen);
+        await page.waitForTimeout(300);
+        const found = await page.evaluate(() => {
+          const width = window.innerWidth;
+          const scrolls = (el: Element): boolean => el.closest(".explore-neck, .play-neck, .op-ribbon, .op-sheet") !== null;
+          return {
+            sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            out: [...document.querySelectorAll(".shell *")]
+              .filter((el) => !scrolls(el) && !(el instanceof SVGElement))
+              .filter((el) => {
+                const b = el.getBoundingClientRect();
+                // Text for screen readers only is a box of one pixel, put where it is never seen.
+                return b.width > 1 && b.height > 1 && (b.right > width + 0.5 || b.left < -0.5);
+              })
+              .map((el) => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "")} ${(el.textContent ?? "").slice(0, 20)}`)
+              .slice(0, 6),
+            cut: [...document.querySelectorAll(".shell button, .shell a, .shell h1, .shell h2, .shell p, .shell output, .shell label")]
+              .filter((el) => !scrolls(el))
+              .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible")
+              .map((el) => `${el.tagName.toLowerCase()} ${(el.textContent ?? "").slice(0, 20)}`)
+              .slice(0, 6),
+          };
+        });
+        expect(found.sideways, `${screen}: no scrolling sideways`).toBeLessThanOrEqual(0);
+        expect(found.out, `${screen}: nothing sticks out of the window`).toEqual([]);
+        expect(found.cut, `${screen}: no text cut in its box`).toEqual([]);
+      }
+    });
+  }
+
   test("in a short window with 200% text the header scrolls away and leaves the height to the screen", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await onPlay(page);
@@ -810,6 +853,21 @@ test.describe("narrow windows and large text", () => {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(1);
     const main = await page.getByRole("main").boundingBox();
     expect(main?.y).toBeLessThanOrEqual(1);
+    // And at the top of the page it takes no more than half the window.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect(height, "the header is no more than half the window").toBeLessThanOrEqual(180);
+  });
+
+  test("at 390 px wide with 200% text the navigation fits the window, each link in its box", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await onPlay(page);
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    const over = await nav(page).evaluate((el) =>
+      [el, ...el.querySelectorAll("*")]
+        .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1)
+        .map((e) => `${e.tagName.toLowerCase()} ${(e.textContent ?? "").slice(0, 20)}`),
+    );
+    expect(over).toEqual([]);
   });
 });
 

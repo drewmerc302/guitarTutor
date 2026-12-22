@@ -140,6 +140,14 @@ describe("TabRibbon", () => {
     const empty: TabRibbonVM = { lines: 6, bars: [], glyphs: [], playheadX: 0, loop: null };
     expect(part(ribbon({}, empty), "line")).toHaveLength(6);
   });
+
+  it("is drawn larger or smaller as a whole at a scale: zoomed, in its own pixels across", () => {
+    const host = (props: Partial<TabRibbonProps>): Tag => all(ribbon(props), (t) => t.attrs["data-form"] === "full")[0] as Tag;
+    const big = host({ scale: 2, width: 590 });
+    expect(big.attrs.style).toMatch(/zoom:\s*2/);
+    expect(big.attrs.style).toMatch(/width:\s*590px/);
+    expect(host({}).attrs.style).not.toMatch(/zoom/);
+  });
 });
 
 const BARRE: ChordDiagramVM = {

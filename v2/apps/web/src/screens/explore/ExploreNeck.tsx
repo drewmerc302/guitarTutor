@@ -5,7 +5,7 @@ import { useShell, type ExploreCommands, type ExploreState } from "../../session
 import { endWords, heard, rangeWords } from "./say";
 import { drawingSize, fretRoom } from "./size";
 import { useSay } from "./Status";
-import { useWidth, useWindowHeight } from "./useMeasure";
+import { useWidth } from "./useMeasure";
 import { keyItems } from "./words";
 
 /** What was left of the width of the screen for the neck in the first state: the window less the rail and the margins. */
@@ -33,7 +33,8 @@ function FaintSwatch(): ReactNode {
 export function ExploreNeck({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   const width = useWidth(host, FIRST_WIDTH);
-  const height = useWindowHeight();
+  // The shell has the window's size and its class: the screen does not measure the window.
+  const height = useShell((s) => s.window.height);
   // On a desk the whole neck fits the width, with no scrolling sideways (04 section 3, "Shape"); a smaller window lets it run on.
   const desk = useShell((s) => s.layout === "desk");
   const size = useMemo(() => drawingSize(state.neck, width, height, desk), [state.neck, width, height, desk]);

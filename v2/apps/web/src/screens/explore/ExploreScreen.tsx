@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useExplore, type LensChoice, type LensType } from "../../session";
+import { useExplore, useShell, type LensChoice, type LensType } from "../../session";
 import { Band } from "./Band";
 import { DetailStrip } from "./DetailStrip";
 import { ExploreNeck } from "./ExploreNeck";
@@ -20,6 +20,9 @@ interface Said {
  */
 export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
+  const desk = useShell((s) => s.layout === "desk");
+  // A phone, upright or on its side: the neck and its positions first, in the window together; the choice of lens comes after them, for the page to scroll to.
+  const upright = useShell((s) => s.layout === "hand" || s.layout === "hand-landscape");
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
   useEffect(() => {
@@ -49,22 +52,33 @@ export function ExploreScreen(): ReactNode {
     });
   };
 
+  const detail = <DetailStrip state={state} commands={commands} link={link !== null && link.title === state.title ? link.text : null} onCopy={copy} />;
+
+  const rail = <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />;
+
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
-        <div className="explore">
+        <div className="explore" data-desk={desk ? "" : undefined} data-upright={upright ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
-          <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />
+          {upright ? null : rail}
           <ExploreNeck state={state} commands={commands} />
           <div className="explore-band">
             <Band state={state} commands={commands} />
-            <DetailStrip
-              state={state}
-              commands={commands}
-              link={link !== null && link.title === state.title ? link.text : null}
-              onCopy={copy}
-            />
+            {desk || upright ? null : detail}
           </div>
+          {upright ? (
+            <>
+              {rail}
+              <div className="explore-after">{detail}</div>
+            </>
+          ) : null}
+          {/* On a desk the lens in words stands on the right, under the neck; on a smaller window it is the second half of the band. */}
+          {desk ? (
+            <aside className="explore-inspector" aria-label="Inspector">
+              {detail}
+            </aside>
+          ) : null}
         </div>
       </div>
     </StatusProvider>

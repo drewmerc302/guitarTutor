@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { NeckView, neckHeight, neckSize } from "../../neck";
+import { NeckView, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
 import { TabRibbon } from "../../parts";
 import { usePracticeFrame, type PlayFrame } from "../../session";
 import { useWidth } from "./useWidth";
@@ -27,7 +27,11 @@ export function ExerciseNeck(): ReactNode {
 
 function Drawn({ frame, width }: { readonly frame: PlayFrame; readonly width: number }): ReactNode {
   const drawn = neckSize(frame.neck, width);
-  const size = { width: drawn.width, height: neckHeight(frame.neck, width, ROOM, false) };
+  // Upright (a narrow window held upright), as in Play: the strings spread across the width, no closer than a marker needs, and as long as 10 frets need for their markers, the same for the whole exercise.
+  const upright = frame.neck.orientation !== "horizontal";
+  const size = upright
+    ? { width: Math.max(width, uprightLeast(frame.neck.strings)), height: uprightLength() }
+    : { width: drawn.width, height: neckHeight(frame.neck, width, ROOM, false) };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
   const wide = size.width > width;
   return (

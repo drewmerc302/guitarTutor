@@ -166,6 +166,24 @@ body:has(.shell) {
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
+/*
+ * The sound line alone can come at any moment, also while a piece plays: it
+ * lies over the shell's bar at the top of the window, so that nothing of the
+ * screen moves for it. It goes with the first tap. A notice that lasts (the
+ * browser not saving) has its place in the page.
+ */
+.shell .shell-notes.shell-sound[data-on]:not(:has(.shell-notice)) {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 6;
+  box-sizing: border-box;
+  min-height: calc(var(--op-target) + 4 * var(--op-space));
+  background: var(--op-paper);
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
+
 .shell .shell-notes p {
   margin: 0;
   font-size: var(--op-type-15);
