@@ -81,8 +81,10 @@ for (const [width, height] of [
       const step = await expectKit(page, "Play, one note at a time", 1);
       expect(step.yellow[0]).toMatch(/Next note/);
       await withSession(page, (s) => s.play.commands.setClockMode("metric"));
+      await page.getByRole("button", { name: /^More/ }).click();
       await page.getByRole("button", { name: "Neck options" }).click();
       await expectKit(page, "Play, the neck options", 1);
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await withSession(page, (s) => s.play.commands.openTrackPicker());
       await page.waitForTimeout(150);

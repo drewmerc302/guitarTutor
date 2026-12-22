@@ -106,7 +106,7 @@ export function barsInSight(bars: readonly RibbonBar[], page: number, wide: numb
   return first === undefined || last === undefined ? null : { first: first.index, last: last.index };
 }
 
-/** A place a loop can start or end and a tap can seek to: a bar line or a note. */
+/** A place a tap can seek to: a bar line or a note. */
 export interface Stop {
   tick: Tick;
   x: number;
@@ -139,24 +139,14 @@ export function nearestStop(stops: readonly Stop[], x: number): Stop | undefined
   return best;
 }
 
-/** The number of the stop whose stretch of the page `x` is in: up to the next stop. The last stop has none. */
-export function stretchAt(stops: readonly Stop[], x: number): number {
-  let found = 0;
-  for (let i = 0; i < stops.length - 1; i++) if ((stops[i] as Stop).x <= x + EDGE) found = i;
-  return found;
-}
-
-/** The next stop after `tick`, or before it, going by notes or by whole bars. */
-export function stepStop(stops: readonly Stop[], tick: Tick, direction: 1 | -1, by: "note" | "bar"): Stop | undefined {
-  const ahead = stops.filter((s) => (by === "note" || s.note === null) && (direction > 0 ? s.tick > tick : s.tick < tick));
-  return direction > 0 ? ahead[0] : ahead[ahead.length - 1];
-}
-
 /**
- * Where a loop end is, in words. A loop runs up to its end, so on a bar line
- * that is the end of the bar before.
+ * The number (from 1) of the bar whose line is nearest to a place on the page,
+ * for an end of a loop: a start goes to the line that opens a bar, an end to the
+ * one that closes a bar. A start is never the line that closes the last bar.
  */
-export function stopName({ bar, note }: Stop, end: "start" | "end"): string {
-  if (end === "start") return note === null ? `start of bar ${bar}` : `bar ${bar}, note ${note}`;
-  return note === null ? `end of bar ${bar - 1}` : `just before bar ${bar}, note ${note}`;
+export function nearestBarLine(bars: readonly RibbonBar[], x: number, end: "start" | "end"): number | undefined {
+  let best: RibbonBar | undefined;
+  const line = (b: RibbonBar): number => (end === "start" ? b.x0 : b.x1);
+  for (const b of bars) if (best === undefined || Math.abs(line(b) - x) < Math.abs(line(best) - x)) best = b;
+  return best === undefined ? undefined : best.index + 1;
 }

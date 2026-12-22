@@ -208,13 +208,25 @@ Notes:
 
 | Region | VM | Content | Commands |
 |---|---|---|---|
-| Header | `NowPlayingVM` | title, section, bar n of N, current chord and key | `openTrackPicker`, `toggleStage` |
-| Tab ribbon | `TabRibbonVM` | proportional-time tab for the visible bars, playhead, technique glyphs, loop region | `seekToTick`, `setLoop(a, b)` by drag, `clearLoop` |
+| Header | `NowPlayingVM` | title, section, "Bar n of N" as a readout, current chord and key | `openTrackPicker`, `toggleStage` |
+| Tab ribbon | `TabRibbonVM` | proportional-time tab for the visible bars, playhead, technique glyphs, the loop (see Transport) | `seekToTick`, `setLoopBars(from, to)` by the two ends of the loop, `clearLoop` |
 | Lens title | `NowPlayingVM.title` | what the context layer is showing right now, in words ("B minor pentatonic, box 1 (E shape)"); tap to pin or change | `pinLens`, `unpinLens` |
 | Neck | `NeckVM` + `MarkerVM[]` + `StringVM[]` | context layer (current and dimmed tiers), visiting notes, active markers with bend ring, stem and ghost target, upcoming rings, bent strings | `setCameraPolicy`, `setColorBy`, `setLookahead`, `setBendDepiction` |
 | Form grid | `NowPlayingVM.form` | one cell per bar with its chord, current bar marked (only when the piece has 12 to 32 bars and chords) | `seekBar` |
 | Bend gauge | `BendGaugeVM` | current bend in steps against target (hidden when nothing bends); in the transport it takes the room of the controls that go away while playing (nothing moves), in Stage it is always there; paused in the normal view only the neck's full-bend ghost shows, and Step mode has none | none |
-| Transport | `TransportVM` | play or pause, back to loop start, speed 25 to 100%, tempo, count-in, loop, clock mode (Time or Step), bar stepper | `play`, `pause`, `setSpeed`, `setCountIn`, `setClockMode`, `stepForward`, `stepBack`, `seekBar` |
+| Transport | `TransportVM` | three groups, see "Transport" below | `play`, `pause`, `backToStart`, `setSpeed`, `setCountIn`, `setClockMode`, `stepForward`, `stepBack`, `seekBar`, `loopCurrentBar`, `setLoopBars`, `clearLoop` |
+
+**Transport (UX-08a, UX-12l, UX-12m).** One row at desk and stand widths, two rows on a phone. Nothing in it appears, goes away or changes size while a piece plays or when a loop is set or moved (J66); the loop toggle's face and the back button are as wide for their longer words as for their shorter ones.
+
+- **Play** is first and is the one yellow Go; it becomes Pause. Next to it is **Back to start**, which reads **To loop start** while a loop is set.
+- **Speed**: the presets 50, 75 and 100 (a Choice; the preset that is on is ink-filled), then minus and plus in steps of 5 with the percent between, 25 to 100. At a speed that is not a preset (70, say) no preset is filled and the number stands alone.
+- **Loop**: one Toggle whose second line names the bars ("off", "bar 9", "bars 9 to 12"), and **Clear** beside it (aria-disabled while there is no loop). Pressing Loop starts the loop on the current bar. The loop is drawn on the tab: the part of the page that is outside it fades to paper at 70%, and two ends of 48 px (on a phone as well, whatever scale the tab is drawn at) are dragged to bar lines and snap to them. The ends never pass each other. Dragging the tab itself only seeks; it never makes or resizes a loop. The session maps bars to ticks (`setLoopBars`). Each end is a slider by bars: the arrow keys move it one bar and the spoken value is "start of bar 9" or "end of bar 12". If the whole loop is off the page, the whole page fades.
+- **More** is a field button; its second line states what is set ("count-in: off", "count-in: 1 bar", "play by: step") and it opens a sheet with Count-in, Play by (Time or Step; inert while a piece plays, and replaced by its reason when the timing is unclear), the **Bar** stepper, and **Neck options**, which stays reachable while a piece plays (UX-12l). The sheet gives the focus back to the More button when it closes. More is not offered in Stage.
+- **Stand view** stays in the row on desk and stand widths.
+- **Bend gauge**: takes the room between the groups and Stand view while a bend plays.
+- **Phone** (UX-12m): the first row is Play and To loop start; the second is the speed stepper, Loop and More. The presets, Clear and the row's Stand view do not fit: Loop clears itself when it is turned off, and Stand view moves into More. The Position control on the tab is 44 px wide.
+- **Large windows**: captions of the transport are 16 px or more from 1600 px wide.
+- **Where the player was**: the place note also holds the speed (only when it is not 100) and the loop, `{ id, bar, speed?, loop?: { from, to } }`, so a return restores them with the bar.
 
 Notes:
 - **Bends.** Default depiction is `across`: the marker moves 0.5 string spacing per semitone toward the side that string is really bent to, and the string line bends with it. The label inside the moving marker is the degree of the pitch sounding at that instant, so a whole-step bend from the 4th reads 4, then b5, then 5 as it arrives at the ghost. `along` (marker glides up the string to the target fret) is offered as an alternative because the reference video uses both; pick one per user, not per note.

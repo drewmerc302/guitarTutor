@@ -218,6 +218,11 @@ export interface PlayCommands {
   backToStart(): void;
   /** Loops from tick `a` up to tick `b`; the ends move outward to the nearest note or bar line. */
   setLoop(a: Tick, b: Tick): void;
+  /**
+   * Loops from the start of bar `fromBar` to the end of bar `toBar`, both counted from 1 as the header counts and both included. Out-of-range
+   * ends are brought into the piece, and an end before the start becomes the start's own bar.
+   */
+  setLoopBars(fromBar: number, toBar: number): void;
   /** Loops the bar being played, or clears the loop when it is that bar already. */
   loopCurrentBar(): void;
   /** Removes the loop. */

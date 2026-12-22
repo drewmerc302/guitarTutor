@@ -1,7 +1,8 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
-import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { Button, Choice, Go, Stepper, Toggle } from "../../design";
+import { useEffect, useRef, useState, type RefObject, type ReactNode } from "react";
+import { Button, Choice, FieldButton, Go, Stepper, Toggle } from "../../design";
 import { createPortal } from "react-dom";
+import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
 import { BendGauge } from "./BendGauge";
@@ -16,17 +17,27 @@ const CLOCK: readonly { value: ClockMode; label: string }[] = [
   { value: "metric", label: "Time" },
   { value: "step", label: "Step" },
 ];
+/** The speeds that take one tap; the steps of 5 reach the rest. */
+const PRESETS: readonly { value: number; label: string }[] = [
+  { value: 50, label: "50%" },
+  { value: 75, label: "75%" },
+  { value: 100, label: "100%" },
+];
+/** The words of the count-in on More's second line. */
+const COUNT_IN_WORDS: Record<CountInBars, string> = { 0: "off", 1: "1 bar", 2: "2 bars" };
 
 export interface TransportProps {
   /** Takes the focus when a loop is cleared while one of its ends has it. */
   loopButton: RefObject<HTMLInputElement | null>;
-  /** On a phone: where what goes away while it plays (count-in, Time or Step, the bar) and the bend gauge stand, under the window. */
+  /** On a phone: where the bend gauge stands, under the window. */
   more?: HTMLElement | null;
   /** Put away, over the neck of a phone on its side: out of sight and out of the tab order. */
   away?: boolean;
   /** On a phone on its side, while the tab is out of sight: asks for it. */
   onShowTab?: () => void;
   showTab?: RefObject<HTMLButtonElement | null>;
+  /** Opens the neck options, from More. */
+  onOptions?: () => void;
 }
 
 /** Disabled the way a stepper's limit is: it keeps the focus and does nothing. */
@@ -38,20 +49,66 @@ const inertWhen = (off: boolean, act: () => void): { "aria-disabled": true | und
 });
 
 /**
- * Everything that moves the piece: play or pause, back, speed, loop, Stage and,
- * while it is paused, count-in, Time or Step and the bar. A hand that is
- * playing reaches six buttons; the rest keeps its place but is out of sight, out
- * of the tab order and out of the reading order until the piece stops. In Step
- * there is no clock to set, so the controls of the clock give way to two large
- * buttons to step with.
+ * What is set once and not touched while playing: count-in, Time or Step, the
+ * bar, and the way into the neck options. It is a sheet, so that it can be
+ * opened while the piece plays (the neck options stay within reach, UX-12l);
+ * what only makes sense paused is put out of reach while it plays.
  */
-export function Transport({ loopButton, more = null, away = false, onShowTab, showTab }: TransportProps): ReactNode {
+function MoreSheet({ open, onClose, onOptions }: { open: boolean; onClose: () => void; onOptions: (() => void) | undefined }): ReactNode {
+  const t = usePlay((s) => s.transport);
+  const { play } = useCommands();
+  const tell = useTell();
+  if (t === null) return null;
+  const stepping = t.clockMode === "step";
+  const last = Math.max(1, t.barCount);
+  return (
+    <Sheet open={open} onClose={onClose} title="More">
+      <div className="play-more">
+        {stepping ? null : <Choice<CountInBars> legend="Count-in" options={COUNT_IN} value={t.countIn} onChange={play.setCountIn} />}
+        {t.enabled["clock-metric"] ? (
+          <div className="play-more-clock" inert={t.playing}>
+            <Choice<ClockMode>
+              legend="Play by"
+              options={CLOCK}
+              value={t.clockMode}
+              onChange={(mode) => {
+                if (!play.setClockMode(mode).ok) tell();
+              }}
+            />
+          </div>
+        ) : (
+          <p className="play-reason">The timing in this file is unclear, so it plays one note at a time.</p>
+        )}
+        <div className="play-bar">
+          <Stepper label="Bar" quiet value={t.bar} min={1} max={last} format={(v) => `${String(v)} of ${String(last)}`} onChange={play.seekBar} />
+        </div>
+        {onOptions === undefined ? null : <Button onClick={onOptions}>Neck options</Button>}
+        {/* On a phone the row has no room for it: it is here instead, and the row's own is out of sight. */}
+        <div className="play-more-stand">
+          <Button data-part="stage-toggle" onClick={play.toggleStage}>
+            Stand view
+          </Button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/**
+ * Everything that moves the piece, in three groups (UX-08a): Play, with Back to
+ * start (or to the loop's start); Speed, three presets and steps of 5; and
+ * Loop, a toggle that names the bars, with Clear. Then More (count-in, Time or
+ * Step, the bar, the neck options) and Stand view. Nothing is put away while it
+ * plays: a hand reaches all of it, and nothing moves. In Step there is no clock
+ * to set, so Play and the speed give way to two large buttons to step with.
+ */
+export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
-  const tell = useTell();
   const bar = useRef<HTMLDivElement>(null);
-  // On a phone held upright the transport is one block of what a hand reaches; the rest stands under it.
+  const [moreOpen, setMoreOpen] = useState(false);
+  // On a phone held upright the transport is one block of what a hand reaches; the gauge stands under it.
   const upright = more !== null;
   const windowHeight = useShell((s) => s.window.height);
   useDock(bar, t !== null, windowHeight, upright);
@@ -74,42 +131,37 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   }, []);
   if (t === null) return null;
   const stepping = t.clockMode === "step";
-  const timed = t.enabled["clock-metric"];
   const looped = t.loop !== null;
-  const last = Math.max(1, t.barCount);
+  const percent = Math.round(t.speed * 100);
 
-  const stepper = (
-    <div key="bar" className="play-bar" style={{ "--bar-chars": String(`${String(last)} of ${String(last)}`.length) } as CSSProperties}>
-      <Stepper label="Bar" quiet value={t.bar} min={1} max={last} format={(v) => `${String(v)} of ${String(last)}`} onChange={play.seekBar} />
-    </div>
-  );
-  const clock = timed ? (
-    <Choice<ClockMode>
-      key="clock"
-      legend="Play by"
-      options={CLOCK}
-      value={t.clockMode}
-      onChange={(mode) => {
-        if (!play.setClockMode(mode).ok) tell();
-      }}
-    />
-  ) : (
-    <p key="clock" className="play-reason">
-      The timing in this file is unclear, so it plays one note at a time.
-    </p>
-  );
   const back = (
-    <Button key="back" large onClick={play.backToStart}>
-      {looped ? "Back to loop start" : "Back to start"}
+    <Button key="back" large data-part="back" onClick={play.backToStart}>
+      {looped ? "To loop start" : "Back to start"}
     </Button>
   );
-  // On or off, and which bars it holds: a toggle that says its state in words.
+  // On a phone the transport is two rows: Play and back, then the speed, Loop and More. This is where the first ends.
+  const rows = <span key="rows" className="play-rows" aria-hidden="true" />;
+  // The speed shows when it is not full: the preset that was chosen is filled, or, between presets, the number stands alone between the steps.
+  const speed = (
+    <div key="speed" className="play-speed">
+      <div className="play-presets">
+        <Choice<number> legend="Speed" options={PRESETS} value={percent} onChange={(v) => play.setSpeed(v / 100)} />
+      </div>
+      <Stepper label="Speed" value={percent} min={25} max={100} step={5} format={(v) => `${String(v)}%`} onChange={(v) => play.setSpeed(v / 100)} />
+    </div>
+  );
+  // On or off, and which bars it holds: a toggle that says its state in words. Clear keeps its place when there is nothing to clear.
   const loopState = t.loop === null ? "off" : t.loop.fromBar === t.loop.toBar ? `bar ${String(t.loop.fromBar)}` : `bars ${String(t.loop.fromBar)} to ${String(t.loop.toBar)}`;
   const loop = (
     <div key="loop" className="play-loop">
       <Toggle ref={loopButton} label="Loop" state={loopState} checked={looped} onChange={(on) => (on ? play.loopCurrentBar() : play.clearLoop())} />
+      <Button large aria-label="Clear loop" {...inertWhen(!looped, play.clearLoop)}>
+        Clear
+      </Button>
     </div>
   );
+  const moreState = stepping ? "play by: step" : `count-in: ${COUNT_IN_WORDS[t.countIn]}`;
+  const moreButton = stage ? null : <FieldButton key="more" caption="More" value={moreState} aria-label={`More, ${moreState}`} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} />;
   const toggle = (
     <Button key="toggle" large data-part="stage-toggle" onClick={play.toggleStage}>
       {stage ? "Leave stand view" : "Stand view"}
@@ -121,21 +173,14 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         Tab
       </Button>
     );
-  // What goes away while it plays keeps its place, and the bend gauges are drawn in it: there is nothing else to lay out round them.
+  // The bend gauges are drawn in the room that is left in the row, which is the same whether or not one is shown: nothing is laid out round them.
   const middle = (
     <div key="middle" className="play-middle" data-stage={stage ? "" : undefined}>
-      {stage ? null : (
-        <div key="away" className="play-away" inert={!stepping && t.playing}>
-          {stepping ? null : <Choice<CountInBars> key="count-in" legend="Count-in" options={COUNT_IN} value={t.countIn} onChange={play.setCountIn} />}
-          {clock}
-          {stepper}
-        </div>
-      )}
       {stage || t.playing ? <BendGauge /> : null}
     </div>
   );
 
-  // One list with a key on every part, so that going from Time to Step keeps what both have, the focus in the choice included.
+  // One list with a key on every part, so that going from Time to Step keeps what both have.
   const parts = stepping
     ? [
         <Button key="step-back" large {...inertWhen(!t.enabled["step-back"], play.stepBack)}>
@@ -145,7 +190,9 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
           Next note
         </Go>,
         back,
+        rows,
         loop,
+        moreButton,
         upright ? null : middle,
         tab,
         toggle,
@@ -155,10 +202,10 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
           {t.playing ? "Pause" : "Play"}
         </Go>,
         back,
-        <div key="speed" className="play-speed">
-          <Stepper label="Speed" value={Math.round(t.speed * 100)} min={25} max={100} step={5} format={(v) => `${String(v)}%`} onChange={(v) => play.setSpeed(v / 100)} />
-        </div>,
+        rows,
+        speed,
         loop,
+        moreButton,
         upright ? null : middle,
         tab,
         toggle,
@@ -169,6 +216,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
+      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} />}
     </>
   );
 }
