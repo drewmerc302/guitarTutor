@@ -56,7 +56,7 @@ describe("the tempo panel", () => {
   });
 
   it("holds Start back, with the focus still possible, when there is nothing to start", async () => {
-    const stuck = await shown((s) => ({ exercise: { ...s.exercise, summary: null, preview: null, error: "This lens has no notes to practise. Choose another position or scale." } }));
+    const stuck = await shown((s) => ({ exercise: { ...s.exercise, summary: null, preview: null, error: "This view has no notes to practice. Choose another position or scale." } }));
     const start = byName(draw(stuck, TempoPanel, { tool: "exercises" }), "button").find((b) => words(b) === "Start the exercise");
     expect(start?.attrs["aria-disabled"]).toBe("true");
     expect(start?.attrs.disabled).toBeUndefined();
@@ -183,7 +183,7 @@ describe("exercises", () => {
     const necks = all(out, (t) => t.attrs["data-neck"] !== undefined);
     expect(necks).toHaveLength(1);
     expect(all(necks[0] as Tag, (t) => t.attrs["data-marker"] !== undefined).length).toBeGreaterThan(0);
-    expect(buttons(out)).toEqual(expect.arrayContaining(["Open in player", "Save to library"]));
+    expect(buttons(out)).toEqual(expect.arrayContaining(["Open in Play", "Save to library"]));
   });
 
   it("has a control for the pattern, the rhythm, the direction and the accents", async () => {
@@ -204,7 +204,7 @@ describe("exercises", () => {
   });
 
   it("says why an exercise cannot be made, offers the nearest one, and does not pretend to preview it", async () => {
-    const message = "This pattern does not fit this lens. Try another pattern, or a lens with more notes.";
+    const message = "This pattern does not fit this view. Try another pattern, or a view with more notes.";
     const session = await shown((s) => ({ exercise: { ...s.exercise, choice: { ...s.exercise.choice, pattern: "thirds" }, summary: null, preview: null, error: message } }));
     const out = draw(session, Exercises);
     expect(words(part(out, "exercise-error")[0] as Tag)).toContain(message);
@@ -212,11 +212,11 @@ describe("exercises", () => {
     expect(all(out, (t) => t.name === "a" && t.attrs.href === "#/explore")).toHaveLength(1);
     expect(all(out, (t) => t.attrs["data-form"] !== undefined)).toHaveLength(0);
     expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(0);
-    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in player", "Save to library"]));
+    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in Play", "Save to library"]));
   });
 
   it("offers no nearer exercise when the plain one is the one that fails", async () => {
-    const session = await shown((s) => ({ exercise: { ...s.exercise, summary: null, preview: null, error: "This lens has no notes to practise. Choose another position or scale." } }));
+    const session = await shown((s) => ({ exercise: { ...s.exercise, summary: null, preview: null, error: "This view has no notes to practice. Choose another position or scale." } }));
     const out = draw(session, Exercises);
     expect(buttons(out)).not.toContain("Use straight notes");
     expect(all(out, (t) => t.name === "a" && t.attrs.href === "#/explore")).toHaveLength(1);
@@ -266,7 +266,7 @@ describe("strumming", () => {
     expect(words(part(out, "pattern-error")[0] as Tag)).toContain("This pattern could not be read");
     expect(all(out, (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(0);
     expect(byName(part(out, "patterns")[0] as Tag, "input").length).toBeGreaterThan(1);
-    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in player"]));
+    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in Play"]));
   });
 
   it("says when a chord cannot be played in this tuning", async () => {
@@ -356,7 +356,7 @@ describe("strumming a progression", () => {
     const out = draw(await progressionShown("three-chord"), Strumming);
     expect(all(out, (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(1);
     expect(byName(part(out, "patterns")[0] as Tag, "input").length).toBeGreaterThan(5);
-    expect(buttons(out)).toEqual(expect.arrayContaining(["Open in player", "Save to library"]));
+    expect(buttons(out)).toEqual(expect.arrayContaining(["Open in Play", "Save to library"]));
     expect(buttons(out)).not.toContain("Hear it");
     expect(byName(out, "label").some((l) => words(l).includes("I can play this"))).toBe(true);
     expect(byName(out, "label").some((l) => words(l).includes("Say each chord"))).toBe(true);
@@ -373,7 +373,7 @@ describe("strumming a progression", () => {
     const patched = (await fakeSession({ from: session, state: { practice: { strumming: { ...session.practice.getState().strumming, progression: { ...(session.practice.getState().strumming.progression as NonNullable<PracticeState["strumming"]["progression"]>), chords: [], error: "This progression does not exist in this key." } } } } })).session;
     const out = draw(patched, Strumming);
     expect(words(part(out, "progression-error")[0] as Tag)).toContain("does not exist in this key");
-    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in player", "Save to library"]));
+    expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in Play", "Save to library"]));
     const start = byName(draw(patched, TempoPanel, { tool: "strumming" }), "button").find((b) => words(b) === "Start strumming");
     expect(start?.attrs["aria-disabled"]).toBe("true");
   });
@@ -539,13 +539,13 @@ describe("the whole screen", () => {
   });
 
   it("shows what went wrong in a line that is announced", async () => {
-    const session = await shown(() => ({ message: "Say what you practised." }));
+    const session = await shown(() => ({ message: "Say what you practiced." }));
     const alert = all(draw(session, PracticeScreen), (t) => t.attrs.role === "alert");
-    expect(alert.map(words)).toEqual(["Say what you practised."]);
+    expect(alert.map(words)).toEqual(["Say what you practiced."]);
   });
 
   it("leaves what is about one input to that input, and does not say it twice", async () => {
-    const session = await shown(() => ({ message: "Say what you practised.", messageField: "focus" }));
+    const session = await shown(() => ({ message: "Say what you practiced.", messageField: "focus" }));
     expect(all(draw(session, PracticeScreen), (t) => t.attrs.role === "alert")).toHaveLength(0);
   });
 

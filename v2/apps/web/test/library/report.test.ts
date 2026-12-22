@@ -236,6 +236,6 @@ describe("what is said about the file in hand", () => {
   });
 
   it("says that it was cancelled; that it was added is the shell's toast to say", () => {
-    expect(cancelledWords("song.gp5")).toBe("Cancelled song.gp5. Nothing was added.");
+    expect(cancelledWords("song.gp5")).toBe("Canceled song.gp5. Nothing was added.");
   });
 });

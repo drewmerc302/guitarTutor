@@ -125,9 +125,9 @@ describe("shell: the keys answer with a message", () => {
     pressKey(press("f"));
     // Stage is for the ear only: everyone who can see the screen sees it, so no large message covers the tab.
     expect(text(r)).toBe("Back to the loop's start");
-    expect(r.session.shell.getState().said?.text).toBe("Stage on");
+    expect(r.session.shell.getState().said?.text).toBe("Stand view on");
     pressKey(press("f"));
-    expect(r.session.shell.getState().said?.text).toBe("Stage off");
+    expect(r.session.shell.getState().said?.text).toBe("Stand view off");
     expect(text(r)).toBe("Back to the loop's start");
     r.world.seconds(5);
     expect(r.session.shell.getState().said).toBeNull();
@@ -148,13 +148,13 @@ describe("shell: Stage is announced once, by the key or by the button", () => {
     const r = await open(BLUES);
     const said = (): string | undefined => r.session.shell.getState().said?.text;
     r.session.play.commands.toggleStage();
-    expect(said()).toBe("Stage on");
+    expect(said()).toBe("Stand view on");
     const id = r.session.shell.getState().said?.id;
     r.session.shell.commands.pressKey(press("f"));
-    expect(said()).toBe("Stage off");
+    expect(said()).toBe("Stand view off");
     expect(r.session.shell.getState().said?.id).toBe((id ?? 0) + 1);
     r.session.shell.commands.pressKey(press("f"));
-    expect(said()).toBe("Stage on");
+    expect(said()).toBe("Stand view on");
     expect(r.session.shell.getState().said?.id).toBe((id ?? 0) + 2);
   });
 });

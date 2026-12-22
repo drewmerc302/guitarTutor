@@ -118,7 +118,7 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
             choice: { ...s.exercise.choice, pattern: "diatonic-triads" },
             summary: null,
             preview: null,
-            error: "This pattern does not fit this lens. Try another pattern, or a lens with more notes.",
+            error: "This pattern does not fit this view. Try another pattern, or a view with more notes.",
           },
         },
       };

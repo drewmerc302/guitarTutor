@@ -782,7 +782,7 @@ describe("practice: which field was refused", () => {
     const { session } = await sessionRig();
     const { commands } = session.practice;
     expect(commands.logSession(0, "Scales")).toMatchObject({ ok: false, reason: "no-minutes", field: "minutes" });
-    expect(session.practice.getState()).toMatchObject({ message: "Say how many minutes you practised.", messageField: "minutes" });
+    expect(session.practice.getState()).toMatchObject({ message: "Say how many minutes you practiced.", messageField: "minutes" });
     expect(commands.logSession(10, " ")).toMatchObject({ ok: false, reason: "no-focus", field: "focus" });
     expect(session.practice.getState().messageField).toBe("focus");
     expect(commands.setStrumChord("H!")).toMatchObject({ ok: false, reason: "unknown-chord", field: "chord" });

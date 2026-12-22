@@ -103,7 +103,7 @@ test.describe("at stand size", () => {
     await expect(page.getByRole("button", { name: "Next position" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("A minor pentatonic, box 1 (E shape)");
     await expect(page.getByRole("group", { name: "Degrees shown" }).getByRole("button", { pressed: true })).toHaveText(["1", "b3", "4", "5", "b7"]);
-    for (const name of ["Hear it", "Practice this", "Save lens", "Copy link"]) await expect(page.getByRole("button", { name })).toBeVisible();
+    for (const name of ["Hear it", "Practice this", "Save this view", "Copy link"]) await expect(page.getByRole("button", { name })).toBeVisible();
     await expect(screen(page)).toHaveScreenshot("explore-scale.png", SNAPSHOT);
   });
 
@@ -645,7 +645,7 @@ test.describe("hearing, practising, saving, sharing", () => {
 
   test("saves the lens and says so", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: "Save lens" }).click();
+    await page.getByRole("button", { name: "Save this view" }).click();
     // Said once, by the shell: the screen has no line of its own for it.
     await expect(page.getByText(/^Saved A minor pentatonic/)).toHaveCount(1);
     await expect(screen(page).getByRole("status")).toHaveText("");
@@ -683,8 +683,8 @@ test.describe("states", () => {
     expect(n).toBeGreaterThan(100);
     await expect(page.locator(`${NECK} [data-marker]`)).toHaveCount(n);
     // A note on the far side of the neck can be reached by scrolling.
-    await expect(page.getByRole("button", { name: "Save lens" })).toBeVisible();
-    await page.getByRole("button", { name: "Save lens" }).click();
+    await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
+    await page.getByRole("button", { name: "Save this view" }).click();
     await expect(page.getByText("No scale holds all of these intervals")).toBeVisible();
   });
 

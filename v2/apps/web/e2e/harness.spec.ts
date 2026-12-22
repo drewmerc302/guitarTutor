@@ -198,9 +198,9 @@ test.describe("import harness", () => {
     await expect(page.locator('[data-readout="deflection"]')).toHaveText("0.25");
 
     // Sounding-note colour.
-    await group(page, "Sounding-note colour").getByLabel("finger").check();
+    await group(page, "Sounding-note color").getByLabel("finger").check();
     expect((await markers(page, "active"))[0]?.color).toMatch(/^finger:/);
-    await group(page, "Sounding-note colour").getByLabel("role").check();
+    await group(page, "Sounding-note color").getByLabel("role").check();
     expect((await markers(page, "active"))[0]?.color).toMatch(/^role:/);
 
     // Lookahead, at the start of the piece: next shows rings for the next note only, bar adds the dots of the rest of the bar.

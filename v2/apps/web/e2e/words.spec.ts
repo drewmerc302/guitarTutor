@@ -1,0 +1,120 @@
+import { expect, test, type Page } from "@playwright/test";
+import { SONG } from "../test/play/support/pieces";
+import { openApp, withSession } from "./support/app";
+
+/**
+ * The words a person reads (UX-11a, UX-12a, ledger J68): what is on the screen,
+ * the names a screen reader gives the controls, and the options of a list. Code
+ * and the specs keep "lens" and "stage" as names of their own; a person reads
+ * "Show", "saved view", "Shape on the neck" and "Stand view". Everything is in
+ * American English.
+ */
+test.use({ deviceScaleFactor: 1, viewport: { width: 1180, height: 820 } });
+
+const OLD_WORDS = /\b(lens|lenses|stage)\b|Keep this pattern|Open in player|^(Lower|Higher)$/i;
+const BRITISH = /\b(practis(e|ed|es|ing)|colour\w*|centre\w*|centred|behaviour\w*|recognis\w*|organis\w*|favourit\w*|grey\w*|metre\w*|licence\w*|cancelled|cancelling|labelled|labelling|catalogue\w*|honour\w*|neighbour\w*)\b/i;
+
+/** Every piece of text a person can read or hear in the window: the text, the names and descriptions given for screen readers, and the options of the lists. */
+async function readable(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out = new Set<string>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const text = (node.textContent ?? "").trim();
+      const parent = node.parentElement;
+      if (text === "" || parent === null || parent.closest("script, style, svg[data-neck]") !== null) continue;
+      out.add(text);
+    }
+    for (const el of document.querySelectorAll("[aria-label], [title], [placeholder], [aria-roledescription], [alt]")) {
+      for (const name of ["aria-label", "title", "placeholder", "aria-roledescription", "alt"]) {
+        const value = el.getAttribute(name);
+        if (value !== null && value.trim() !== "") out.add(value.trim());
+      }
+    }
+    return [...out];
+  });
+}
+
+async function expectWords(page: Page, where: string): Promise<void> {
+  await page.waitForTimeout(150);
+  const words = await readable(page);
+  expect(
+    words.filter((w) => OLD_WORDS.test(w)),
+    `${where}: the words of UX-11a`,
+  ).toEqual([]);
+  expect(
+    words.filter((w) => BRITISH.test(w)),
+    `${where}: American spelling`,
+  ).toEqual([]);
+}
+
+async function addSong(page: Page): Promise<string> {
+  return withSession(
+    page,
+    async (s, file) => {
+      const read = await s.library.commands.importFile(new File([file.text], `${file.name}.atex`));
+      if (!read.ok) throw new Error(read.message);
+      const added = await s.library.commands.acceptImport();
+      if (!added.ok || added.id === undefined) throw new Error("not added");
+      return added.id;
+    },
+    SONG,
+  );
+}
+
+test("Play: the shape on the neck, staying on it, the stand view and its keys, and the neck options", async ({ page }) => {
+  await openApp(page);
+  const id = await addSong(page);
+  expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
+  await expect(page.locator(".play-lens-name .op-readout-caption")).toHaveText("Shape on the neck");
+  await expect(page.getByRole("checkbox", { name: "Stay on this shape" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stand view", exact: true })).toBeVisible();
+  await expectWords(page, "Play");
+  await page.getByRole("button", { name: "Neck options" }).click();
+  await expect(page.getByRole("group", { name: "Color by" })).toBeVisible();
+  await expectWords(page, "the neck options");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Stand view", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Leave stand view" })).toBeFocused();
+  await expectWords(page, "the stand view");
+  await page.getByRole("button", { name: "Leave stand view" }).click();
+  await page.keyboard.press("?");
+  await expect(page.getByText("Stand view on or off.")).toBeVisible();
+  await expectWords(page, "the list of keys");
+});
+
+test("Explore: Show, Save this view, the frets, and the key sheet says minor", async ({ page }) => {
+  await openApp(page, { hash: "#/explore" });
+  await expect(page.getByRole("group", { name: "Show", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
+  for (const name of ["Lower frets", "Higher frets"]) await expect(page.getByRole("button", { name, exact: true })).toHaveText(name);
+  await expectWords(page, "Explore");
+  await page.getByRole("button", { name: /^Key/ }).click();
+  const mode = page.getByLabel("Mode", { exact: true });
+  const modes = await mode.locator("option").allTextContents();
+  expect(modes.slice(0, 2)).toEqual(["Major", "Minor"]);
+  expect(modes.filter((m) => /Ionian|Aeolian/.test(m))).toEqual([]);
+  await expectWords(page, "the key sheet");
+});
+
+test("Practice and the Library: saved views, Open in Play, and every tool", async ({ page }) => {
+  await openApp(page, { hash: "#/practice" });
+  await expect(page.getByRole("link", { name: "Change the view in Explore" })).toBeVisible();
+  await expectWords(page, "Practice, exercises");
+  for (const tool of ["Strumming", "Metronome", "Log"]) {
+    await page.getByRole("tab", { name: tool }).click();
+    await expectWords(page, `Practice, ${tool}`);
+  }
+  await page.getByRole("tab", { name: "Strumming" }).click();
+  await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();
+  await withSession(page, (s) => s.shell.commands.openScreen("library"));
+  await expect(page.getByRole("tab", { name: "Saved views" })).toBeVisible();
+  await page.getByRole("tab", { name: "Saved views" }).click();
+  await expect(page.getByText("No saved views yet. Save one from Explore.")).toBeVisible();
+  await expectWords(page, "the Library");
+  await page.getByRole("button", { name: "Progression builder" }).click();
+  await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();
+  await expectWords(page, "the progression builder");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expectWords(page, "Settings");
+});

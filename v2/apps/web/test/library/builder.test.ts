@@ -63,7 +63,7 @@ describe("the progression builder", () => {
     expect(text).toContain("No chords yet. Choose a chord above, or start from a preset.");
     const find = (name: string) => byName(tag, "button").find((b) => nameOf(b) === name);
     // Not `disabled`: the button keeps the focus, and a visible line says why it does nothing.
-    for (const name of ["Open in player", "Save", "Clear all chords"]) {
+    for (const name of ["Open in Play", "Save", "Clear all chords"]) {
       const button = find(name);
       expect(button?.attrs.disabled, name).toBeUndefined();
       expect(button?.attrs["aria-disabled"], name).toBe("true");
@@ -157,7 +157,7 @@ describe("the progression builder", () => {
 
   it("goes back to the list, and saves or plays what it holds", async () => {
     const { tag } = await draw(builder, { from: await building(["G", "C"]) });
-    expect(buttons(tag)).toEqual(expect.arrayContaining(["Back to the Library", "Open in player", "Save", "Clear all chords"]));
+    expect(buttons(tag)).toEqual(expect.arrayContaining(["Back to the Library", "Open in Play", "Save", "Clear all chords"]));
     // One region says what happened to the lane, and nothing else on it is live.
     expect(byRole(tag, "status")).toHaveLength(1);
     expect(byName(tag, "output").filter((o) => !(o.attrs.class ?? "").includes("op-stepper"))).toHaveLength(0);

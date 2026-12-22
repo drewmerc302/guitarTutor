@@ -86,10 +86,10 @@ describe("Stage", () => {
   });
 
   it("announces Stage to a screen reader in the status line, without a toast", async () => {
-    const { page } = await draw({ screen: "play", stage: true, shell: { said: { id: 1, text: "Stage on" } } });
+    const { page } = await draw({ screen: "play", stage: true, shell: { said: { id: 1, text: "Stand view on" } } });
     const box = all(page, (t) => t.attrs.class?.split(" ").includes("shell-news") === true)[0] as Tag;
     expect(box.attrs.role).toBe("status");
-    expect(words(box)).toBe("Stage on");
+    expect(words(box)).toBe("Stand view on");
     expect(all(page, (t) => t.attrs.class?.split(" ").includes("op-toast") === true).map(words)).toEqual([""]);
   });
 
