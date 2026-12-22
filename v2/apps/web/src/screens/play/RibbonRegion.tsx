@@ -1,11 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useScale } from "../../design";
-import { both, NO_NEEDS, NO_TRIM, PLAYHEAD_NEAR, ribbonHeight, pageWidth, ribbonNeeds, ribbonTrim, sameNeeds, TabRibbon, ticksInViewFor, trimmedHeight, type RibbonForm, type RibbonNeeds, type RibbonTrim } from "../../parts";
+import { PLAYHEAD_NEAR, ribbonHeight, TabRibbon, ticksInViewFor, type RibbonForm, type RibbonTrim } from "../../parts";
 import { useCommands, usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
-
-/** Pixels across the window of ticks the ribbon is built for, as the ribbon works them out. */
-const pageWide = (span: { startTick: number; endTick: number }, width: number, form: RibbonForm): number => pageWidth(span, width, form, ticksInViewFor(width, form as "full" | "compact"));
 
 /** The tab is drawn up to this many times larger where the window leaves it the room (a tall window gives it to the tab first). */
 const MOST = 2.5;
@@ -58,19 +55,7 @@ export function RibbonRegion({ form, least = 1, across = LEAST_ACROSS, fixed = f
   const lines = frame?.ribbon.lines ?? 6;
   const scale = fixed ? k : ribbonScale(room, lines, least, across);
   const width = Math.floor(room.width / scale);
-  // What the bars of this window hold: once something needed room, it keeps it (nothing moves back while a piece plays).
   const piece = usePlay((s) => s.nowPlaying?.title ?? "");
-  const needed = useRef<{ piece: string; needs: RibbonNeeds }>({ piece, needs: NO_NEEDS });
-  if (needed.current.piece !== piece) needed.current = { piece, needs: NO_NEEDS };
-  const read = useMemo(() => (frame === null ? NO_NEEDS : ribbonNeeds(frame.ribbon, pageWide(frame.span, width, form))), [frame?.ribbon.bars, frame?.ribbon.glyphs, frame?.span.startTick, frame?.span.endTick, width, form]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!sameNeeds(both(needed.current.needs, read), needed.current.needs)) needed.current = { piece, needs: both(needed.current.needs, read) };
-  const trim = fixed && trimmed ? ribbonTrim(needed.current.needs) : NO_TRIM;
-  const told = useRef<RibbonTrim | null>(null);
-  useLayoutEffect(() => {
-    if (told.current !== null && told.current.lift === trim.lift && told.current.top === trim.top && told.current.bottom === trim.bottom) return;
-    told.current = trim;
-    onTrim?.(trim);
-  });
   const ribbon =
     frame === null ? null : (
       <TabRibbon
@@ -80,7 +65,9 @@ export function RibbonRegion({ form, least = 1, across = LEAST_ACROSS, fixed = f
         scale={scale}
         ticksInView={ticksInViewFor(width, form)}
         playheadAt={near ? PLAYHEAD_NEAR : undefined}
-        barLift={trim.lift}
+        trimmed={fixed && trimmed}
+        piece={piece}
+        onTrim={onTrim}
         title="Tab"
         form={form}
         loop={loop}
@@ -92,13 +79,10 @@ export function RibbonRegion({ form, least = 1, across = LEAST_ACROSS, fixed = f
       />
     );
   if (fixed) {
-    // Its own box, as tall as the tab is once trimmed: what is left off is cut off the top and the foot, nothing is drawn smaller.
-    const own = Math.round(trimmedHeight(lines, trim) * k);
+    // As tall as the tab is, trimmed or whole, at the UI scale: nothing is drawn smaller.
     return (
-      <div ref={ref} className="play-ribbon" data-fixed="" style={{ height: own, minHeight: own }}>
-        <div className="play-ribbon-crop" style={{ marginTop: -Math.round(trim.top * k) }}>
-          {ribbon}
-        </div>
+      <div ref={ref} className="play-ribbon" data-fixed="">
+        {ribbon}
       </div>
     );
   }

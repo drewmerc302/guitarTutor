@@ -19,6 +19,13 @@
   background: var(--op-paper);
 }
 
+/* The whole drawing, moved up by what a trimmed tab leaves off its top. */
+.op .op-ribbon-sheet {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+
 .op .op-ribbon-live {
   cursor: pointer;
   touch-action: pan-y;
