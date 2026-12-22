@@ -241,6 +241,72 @@ test.describe("the empty screens", () => {
   });
 });
 
+test.describe("what a screen reader is told (a11y review of step 4)", () => {
+  test("the restore line is not announced in Stage, where it is not shown", async ({ page }) => {
+    await firstVisit(page);
+    await door(page, /Play along/).click();
+    await withSession(page, (s) => s.play.commands.seekBar(9));
+    await page.goto("/");
+    await expect(page.locator(".shell-restored")).toBeVisible();
+    await withSession(page, (s) => s.play.commands.toggleStage());
+    await expect(page.locator(".shell-restored")).toHaveCount(0);
+    await page.waitForTimeout(900);
+    expect(await page.locator('[role="status"]').allTextContents()).not.toContainEqual(expect.stringContaining("Back where you left off"));
+  });
+
+  test("the example pictures read at 4.5 to 1 or better", async ({ page }) => {
+    await firstVisit(page);
+    await page.goto("/#/play");
+    await page.getByRole("button", { name: "Try the demo blues" }).waitFor();
+    const ratio = await page.locator('[data-part="example"]').evaluate((el) => {
+      const channels = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
+      const lum = ([r, g, b]: number[]): number => {
+        const f = (v: number): number => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(r ?? 0) + 0.7152 * f(g ?? 0) + 0.0722 * f(b ?? 0);
+      };
+      let opacity = 1;
+      for (let n: Element | null = el; n !== null; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
+      const fg = channels(getComputedStyle(el).color);
+      const bg = channels(getComputedStyle(document.body).backgroundColor);
+      const mixed = [0, 1, 2].map((i) => (fg[i] ?? 0) * opacity + (bg[i] ?? 0) * (1 - opacity));
+      const [hi, lo] = [Math.max(lum(mixed), lum(bg)), Math.min(lum(mixed), lum(bg))];
+      return (hi + 0.05) / (lo + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("the wordmark is the current place on the start page, and nowhere else", async ({ page }) => {
+    await firstVisit(page);
+    await expect(page.getByRole("link", { name: "Guitar Tutor" })).toHaveAttribute("aria-current", "page");
+    await page.goto("/#/library");
+    await expect(page.getByRole("link", { name: "Guitar Tutor" })).not.toHaveAttribute("aria-current", "page");
+  });
+
+  test("a door's name is its title; where it goes is its description", async ({ page }) => {
+    await firstVisit(page);
+    await expect(page.getByRole("button", { name: "Learn a scale or chord", exact: true })).toHaveAccessibleDescription("Opens Explore. A minor pentatonic, box 1, on the neck.");
+  });
+
+  test("a long title on the phone strip can be read whole, on a press", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await firstVisit(page);
+    await door(page, /Play along/).click();
+    const long = "A very long title for a piece of music that goes on and on and on and on and on, part two";
+    await withSession(page, (s, t) => s.library.commands.renameItem(s.library.getState().demo.id, t), long);
+    const strip = page.getByRole("button", { name: long });
+    await expect(strip).toHaveAttribute("aria-expanded", "false");
+    await strip.click();
+    await expect(strip).toHaveAttribute("aria-expanded", "true");
+    const full = page.locator(".shell-title-full");
+    await expect(full).toHaveText(long);
+    const box = await full.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+    await page.keyboard.press("Escape");
+    await expect(strip).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
 test.describe("reopening as it was left", () => {
   test("Play: the song, the bar, the speed and the loop come back paused, with one line and a way to start over", async ({ page }) => {
     await firstVisit(page);

@@ -205,6 +205,19 @@ test.describe("the list", () => {
     await expect(page.getByText("No progressions yet.")).toBeVisible();
   });
 
+  test("after Clear the search the focus is in the search field, and after a closest name it is on the first result", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2"] });
+    const search = page.getByRole("searchbox", { name: "Search" });
+    await search.fill("zzzz");
+    await page.getByRole("button", { name: "Clear the search" }).click();
+    await expect(search).toBeFocused();
+    await search.fill("mnor blus");
+    await expect(page.getByText("Closest names")).toBeVisible();
+    await page.getByRole("button", { name: "Minor blues in B" }).click();
+    await expect(items(page)).toHaveCount(1);
+    await expect(items(page).first().getByRole("button").first()).toBeFocused();
+  });
+
   test("renames, exports and deletes one step from the row; delete can be undone", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm"] });
     await withSession(page, (s) => s.shell.commands.dismissToast());
