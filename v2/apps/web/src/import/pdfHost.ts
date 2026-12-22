@@ -2,7 +2,7 @@
  * The PDF host: reads a PDF in a dedicated Web Worker that the app can stop. The worker runs pdf.js and the reader
  * (`pdfWorker.ts`); this side owns it the way the import host owns the import worker: one fresh worker per file, a
  * wall-clock kill, and a worker that is slow, dies or answers wrongly is a refused PDF, never a crash. A new read, a
- * cancel or `dispose` terminates the worker that is reading, so reads never pile up and nothing keeps running for a
+ * cancel terminates the worker that is reading, so reads never pile up and nothing keeps running for a
  * file that was replaced or canceled.
  *
  * Nothing here loads pdf.js: the worker does, and only when a PDF is opened. Nothing here throws to the caller.
@@ -64,6 +64,17 @@ const WORDS = {
 
 const refused = (kind: PdfTabFailureKind | PdfHostFailureKind, message: string): PdfRead => ({ ok: false, kind, message });
 
+/** What a worker that failed is called: before pdf.js's worker has started its code did not arrive (the network); after, it stopped. */
+export function workerFailure(started: boolean): PdfRead {
+  return started ? refused("unreadable", WORDS.stopped) : refused("unavailable", WORDS.unavailable);
+}
+
+const ALPHATEX_MAX = 4_000_000;
+const TEXT_MAX = 300;
+const LIST_MAX = 5000;
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const isBool = (v: unknown): v is boolean => typeof v === "boolean";
+
 const KINDS: ReadonlySet<string> = new Set<PdfTabFailureKind | PdfHostFailureKind>(["pictures", "scan", "unreadable", "no-tab", "too-big", "heavy", "timeout", "no-worker", "unavailable", "cancelled"]);
 const MESSAGE_MAX = 300;
 
@@ -73,8 +84,31 @@ function validResult(value: unknown): PdfRead | undefined {
   const r = value as Record<string, unknown>;
   if (r.ok === true) {
     const { alphaTex, title, artist, report } = r;
-    if (typeof alphaTex !== "string" || typeof title !== "string" || typeof artist !== "string" || typeof report !== "object" || report === null) return undefined;
-    return value as PdfRead;
+    if (typeof alphaTex !== "string" || alphaTex.length > ALPHATEX_MAX || typeof title !== "string" || typeof artist !== "string" || typeof report !== "object" || report === null) return undefined;
+    const q = report as Record<string, unknown>;
+    const { guessedBars, skipped } = q;
+    if (!Array.isArray(guessedBars) || guessedBars.length > LIST_MAX || !guessedBars.every(isCount)) return undefined;
+    if (!Array.isArray(skipped) || skipped.length > LIST_MAX || !skipped.every((t) => typeof t === "string")) return undefined;
+    if (q.reader !== "vector" && q.reader !== "text") return undefined;
+    if (!isCount(q.pages) || !isCount(q.bars) || !isCount(q.notes)) return undefined;
+    if (!isBool(q.rhythmGuessed) || !isBool(q.tempoRead) || !isBool(q.tuningRead)) return undefined;
+    return {
+      ok: true,
+      alphaTex,
+      title: title.slice(0, TEXT_MAX),
+      artist: artist.slice(0, TEXT_MAX),
+      report: {
+        reader: q.reader,
+        pages: q.pages,
+        bars: q.bars,
+        notes: q.notes,
+        guessedBars: [...guessedBars] as number[],
+        rhythmGuessed: q.rhythmGuessed,
+        tempoRead: q.tempoRead,
+        tuningRead: q.tuningRead,
+        skipped: (skipped as string[]).map((t) => t.slice(0, TEXT_MAX)),
+      },
+    };
   }
   if (r.ok === false && typeof r.kind === "string" && KINDS.has(r.kind) && typeof r.message === "string") {
     return refused(r.kind as PdfTabFailureKind, r.message.slice(0, MESSAGE_MAX));
@@ -129,7 +163,7 @@ export function createPdfHost(deps: PdfHostDeps): PdfHost {
         me.end(result ?? refused("unreadable", WORDS.wrong));
       };
       // A worker that fails before it has said it is loaded never got its code: that is the network. After, it died.
-      const died = (): void => me.end(loaded ? refused("unreadable", WORDS.stopped) : refused("unavailable", WORDS.unavailable));
+      const died = (): void => me.end(workerFailure(loaded));
       worker.onerror = died;
       worker.onmessageerror = (): void => me.end(refused("unreadable", WORDS.wrong));
       timer = deps.setTimeout(() => me.end(refused("timeout", WORDS.timeout)), PDF_TIMEOUT_MS);

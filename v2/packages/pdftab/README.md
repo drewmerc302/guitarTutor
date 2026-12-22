@@ -30,6 +30,12 @@ An earlier study read pictures of a tab by matching digit shapes. Its shape temp
 which cannot ship, and a template set made from this repo's own material has not been built. Until it is, such a PDF is
 refused with a plain message.
 
+## Limits
+
+A file that asks for too much (operators, characters, path points, systems, bars, or time) is refused early, with a plain
+message. pdf.js building the lists of a single page is bounded only by the app's 30 second kill of the worker that
+reads it, not by these limits, which act once pdf.js hands a page over.
+
 ## Not read
 
 Repeat signs, codas and multi-bar rests (the bars are played once, as drawn; the report says when it saw a repeat

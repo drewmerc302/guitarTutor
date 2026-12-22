@@ -200,14 +200,14 @@ function readPage(page: PageData, budget: Budget): { bars: Bar[]; systems: numbe
     budget.checkTime();
     const above = nstaves.filter((n) => bottomOf(n) < topOf(tab) && topOf(tab) - bottomOf(n) < 90);
     const nst = above.length > 0 ? above.reduce((a, b) => (bottomOf(b) > bottomOf(a) ? b : a)) : undefined;
-    const read = readSystem(tab, nst, chars, drawn, page.number);
+    const read = readSystem(tab, nst, chars, drawn, page.number, budget);
     budget.addBars(read.length);
     out.push(...read);
   }
   return { bars: out, systems: tabs.length };
 }
 
-function readSystem(tab: Staff, nst: Staff | undefined, chars: readonly Glyph[], drawn: Drawn, pageNumber: number): Bar[] {
+function readSystem(tab: Staff, nst: Staff | undefined, chars: readonly Glyph[], drawn: Drawn, pageNumber: number, budget: Budget): Bar[] {
   const g = gapOf(tab);
   // bar lines
   const bx = [
@@ -233,13 +233,18 @@ function readSystem(tab: Staff, nst: Staff | undefined, chars: readonly Glyph[],
   if (main === undefined) return [];
   const bySpan = new Map<number, Glyph[]>();
   for (const c of onTab) {
-    if (isDigit(c.c) || "()<>Xx".includes(c.c)) bySpan.set(c.span, [...(bySpan.get(c.span) ?? []), c]);
+    budget.tick();
+    if (!isDigit(c.c) && !"()<>Xx".includes(c.c)) continue;
+    const run = bySpan.get(c.span);
+    if (run === undefined) bySpan.set(c.span, [c]);
+    else run.push(c);
   }
   const tokens: Token[] = [];
   for (const cs of bySpan.values()) {
     cs.sort((a, b) => a.x0 - b.x0);
     const groups: Glyph[][] = [];
     for (const c of cs) {
+      budget.tick();
       const lastGroup = groups[groups.length - 1];
       const prev = lastGroup?.[lastGroup.length - 1];
       const joins = prev !== undefined && c.x0 - prev.x1 < c.size * 0.05;
