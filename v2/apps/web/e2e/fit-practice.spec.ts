@@ -1,13 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
+import { audit, INSTRUMENTS } from "./support/controls";
 import { fitOf, misfits, scaleOf, type FitReport } from "./support/fit";
 
 /**
- * The fit rule on Practice (04 section 3.1, CX-04a and CX-09): the neck, the drill's tab and the control bar are in
- * the window together with no page scroll, and nothing in them is smaller than 16 x S px. The bar is one row: Start,
- * minus 5, the tempo, plus 5, Tap, then Speed up by itself, Count-in, Click and Open in Play (from 1000 px wide) or
- * More. The title block is one line. On large windows the settings are a column beside the neck and tab, the whole
- * page is in the window, and what is left of the height is shared above and below.
+ * The fit rule on Practice (04 section 3.1) in the dense layout (section 3.2, DX-01, DX-02, DX-08): the neck, the
+ * drill's tab and the transport are in the window together with no page scroll, at every size and for the mouse and
+ * the touch density alike. The music's labels are at least 16 x S px; the chrome has the fixed sizes of its density.
+ * From about 1250 px wide the picker and the settings are a rail on the left (Pattern and Accents share a row, Rhythm
+ * is a field, Open in Play is there), the neck comes first, the tab under it and the transport at the bottom in one
+ * row; under that the rail folds away and the settings are under the neck and the tab, as before, so that the iPads
+ * keep the neck's room. Content starts right under the top bar.
  */
 test.use({ deviceScaleFactor: 1 });
 
@@ -17,25 +20,40 @@ const PARTS = {
   controls: '[data-screen="practice"] [data-part="transport"]',
 };
 
+/** The sizes of the density (DX-02), in pixels: the top bar, the rail, a control, a list row, Go and control text. */
+const DENSITY = {
+  mouse: { top: 44, rail: 236, control: 32, row: 28, large: 32, text: 14 },
+  touch: { top: 52, rail: 272, control: 44, row: 44, large: 56, text: 16 },
+} as const;
+type Density = keyof typeof DENSITY;
+const DENSITIES = ["mouse", "touch"] as const;
+
+/** Under this width the rail folds away (DX-08). */
+const RAIL_AT = 1250;
+
 /**
- * `columns`: the settings beside the neck (S above 1: 1440 x 900 is 1.08); `wide`: and in two columns (1400 px or more
- * of the page at S); `inline`: the bar has 920 px of its own or more, so Speed up by itself to Open in Play are in its
- * row, else in More.
+ * The fit sizes of 3.1 and the scale S at each. `share` is the least share of the window the neck's drawing takes,
+ * with a mouse: at the iPad sizes, where the rail folds away, no less than the app had before the dense pass (44 and
+ * 48 percent, more than the mocks' 32 and 37); beside the rail the neck is as wide as the main column and as high as
+ * CX-03 lets it be (strings 46 x S apart at the most), which is what these are.
  */
 const SIZES = [
-  { width: 1000, height: 510, scale: 1, inline: true, columns: false, wide: false },
-  { width: 744, height: 1000, scale: 1, inline: false, columns: false, wide: false },
-  { width: 1194, height: 690, scale: 1, inline: true, columns: false, wide: false },
-  { width: 1440, height: 900, scale: 1.08, inline: true, columns: true, wide: true },
-  { width: 1470, height: 830, scale: 1, inline: true, columns: true, wide: true },
-  { width: 1920, height: 1460, scale: 1.6, inline: true, columns: true, wide: false },
-  { width: 2560, height: 1440, scale: 1.73, inline: true, columns: true, wide: true },
-  { width: 3840, height: 1460, scale: 1.75, inline: true, columns: true, wide: true },
+  { width: 1000, height: 510, scale: 1, share: 0.42 },
+  { width: 744, height: 1000, scale: 1, share: 0.25 },
+  { width: 1194, height: 690, scale: 1, share: 0.46 },
+  { width: 1470, height: 830, scale: 1, share: 0.32 },
+  { width: 1920, height: 1460, scale: 1.6, share: 0.29 },
+  { width: 2560, height: 1440, scale: 1.73, share: 0.27 },
+  { width: 3840, height: 1460, scale: 1.75, share: 0.36 },
 ] as const;
 
-async function open(page: Page, width: number, height: number): Promise<void> {
+async function open(page: Page, width: number, height: number, density: Density = "mouse"): Promise<void> {
   await page.setViewportSize({ width, height });
+  await page.addInitScript((d) => {
+    document.addEventListener("DOMContentLoaded", () => document.documentElement.setAttribute("data-density", d));
+  }, density);
   await openApp(page, { hash: "#/practice" });
+  await page.evaluate((d) => document.documentElement.setAttribute("data-density", d), density);
   await expect(page.locator('[data-part="drill-name"]')).toBeVisible();
   await expect(page.locator(PARTS.tab).first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -56,189 +74,330 @@ const box = async (at: Locator): Promise<{ x: number; y: number; width: number; 
 };
 const middle = (b: { y: number; height: number }): number => b.y + b.height / 2;
 const transport = (page: Page): Locator => page.locator('[data-screen="practice"] [data-part="transport"]');
+const rail = (page: Page): Locator => page.locator(".practice-rail");
+const topBar = async (page: Page): Promise<number> => {
+  const b = await box(page.locator(".shell-top"));
+  return b.y + b.height;
+};
 
-for (const { width, height, scale, inline, columns, wide } of SIZES) {
-  // Where the settings are beside the neck, the whole page is in the window: no page scroll. The others scroll to their settings.
-  const whole = columns;
-  test.describe(`${String(width)}x${String(height)}`, () => {
-    test(`the neck, the tab and the control bar are in the window${whole ? " and so is the whole page" : ""}, with nothing under 16 x S px`, async ({ page }) => {
-      await open(page, width, height);
-      expect(await scaleOf(page)).toBe(scale);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      const report: FitReport = await fitOf(page, PARTS);
-      const found = misfits(report, ["neck", "tab", "controls"]).filter((m) => !isMarkerLabel(m));
-      // Settings and details may scroll below; what is played from may not. Beside the neck, the whole page is in the window.
-      expect(whole ? found : found.filter((m) => !m.startsWith("the page scrolls down"))).toEqual([]);
-    });
-
-    test("the control bar is one row, with its own controls in it", async ({ page }) => {
-      await open(page, width, height);
-      const bar = transport(page);
-      const names: (string | RegExp)[] = [/^Start /, /^\u22125 bpm slower/, "Tempo in beats per minute", /^\+5 bpm faster/, "Tap"];
-      const row = [
-        bar.getByRole("button", { name: names[0] as RegExp }),
-        bar.getByRole("button", { name: names[1] as RegExp }),
-        bar.getByRole("textbox", { name: names[2] as string }),
-        bar.getByRole("button", { name: names[3] as RegExp }),
-        bar.getByRole("button", { name: "Tap", exact: true }),
-      ];
-      const rest = inline
-        ? [bar.getByRole("button", { name: /^Speed up by itself:/ }), bar.getByRole("checkbox", { name: /Count-in/ }), bar.getByRole("checkbox", { name: /^Click/ }), bar.getByRole("button", { name: "Open in Play" })]
-        : [bar.getByRole("button", { name: /^More/ })];
-      const middles: number[] = [];
-      let last = -1;
-      for (const at of [...row, ...rest]) {
-        const b = await box(at);
-        middles.push(middle(b));
-        // In order, left to right, none over another.
-        expect(b.x, "left to right").toBeGreaterThanOrEqual(last - 0.5);
-        last = b.x + b.width;
+/**
+ * Controls of the chrome taller than the density makes them (DX-02): a control is its density's height (Go its large
+ * height, a list row its row height) and its words are on one line. The instruments (the neck, the tab, the grids,
+ * the chords) are not chrome, and a box for typing a note is as tall as its lines.
+ */
+async function oversized(page: Page, density: Density): Promise<string[]> {
+  const d = DENSITY[density];
+  return page.evaluate(
+    ({ most, row, instruments }) => {
+      const out: string[] = [];
+      for (const el of document.querySelectorAll('[data-screen="practice"] [data-control], .practice-rail [data-control]')) {
+        if (instruments.some((q) => el.closest(q) !== null) || !el.checkVisibility() || el.matches("textarea, [data-control=readout]")) continue;
+        const kind = el.getAttribute("data-control") ?? "";
+        // A choice or a toggle is drawn on the face over its hidden input.
+        const face = el.matches("label") ? (el.querySelector(":scope > span, .op-toggle-face") ?? el) : el;
+        const h = face.getBoundingClientRect().height;
+        const least = el.matches("[data-row]") ? row : kind === "go" ? Math.max(most, 56) : most;
+        if (h > least + 1.5) out.push(`${kind} "${(el.textContent ?? "").trim().slice(0, 30)}": ${String(Math.round(h))} px`);
       }
-      // One row, at every size: the row's own controls share a line, and the bar is one row high.
-      expect(Math.max(...middles) - Math.min(...middles), "one row").toBeLessThanOrEqual(14 * scale);
-      expect((await box(bar)).height, "the bar is one row high").toBeLessThanOrEqual(84 * scale);
-      expect(last, "the row is inside the bar").toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width + 0.5);
-      expect(last, "the row is inside the window").toBeLessThanOrEqual(width + 0.5);
-    });
+      return out;
+    },
+    { most: Math.max(d.control, d.large), row: d.row, instruments: [...INSTRUMENTS] },
+  );
+}
 
-    test(`${inline ? "Speed up by itself, Count-in, Click and Open in Play are in the bar" : "they are in More, where the bar has under 920 px of its own"}`, async ({ page }) => {
-      await open(page, width, height);
-      const bar = transport(page);
-      if (inline) {
-        await expect(bar.getByRole("button", { name: /^More/ })).toHaveCount(0);
-        for (const name of [/^Speed up by itself:/, /^Open in Play$/]) await expect(bar.getByRole("button", { name })).toBeVisible();
-        await expect(bar.getByRole("checkbox", { name: /Count-in/ })).toBeVisible();
-        await expect(bar.getByRole("checkbox", { name: /^Click/ })).toBeVisible();
-      } else {
-        await expect(bar.getByRole("button", { name: /^Open in Play$/ })).toHaveCount(0);
-        await bar.getByRole("button", { name: /^More/ }).click();
-        const sheet = page.getByRole("dialog", { name: "More" });
-        await expect(sheet.getByRole("button", { name: /^Speed up by itself:/ })).toBeVisible();
-        await expect(sheet.getByRole("checkbox", { name: /Count-in/ })).toBeVisible();
-        await expect(sheet.getByRole("checkbox", { name: /^Click/ })).toBeVisible();
-        await expect(sheet.getByRole("button", { name: "Open in Play" })).toBeVisible();
-        await page.keyboard.press("Escape");
-      }
-    });
-
-    // Nothing of the three is under another: the bar numbers row and the six lines of the tab, with their digits, are above the bar, the neck is above the tab, and nothing is cut off the tab.
-    const parts = async (page: Page): Promise<{ neck: number; tabTop: number; tabBottom: number; barTop: number; clipped: string }> => {
-      const neck = await box(page.locator(PARTS.neck));
-      const tab = await box(page.locator(PARTS.tab));
-      const bar = await box(transport(page));
-      const clipped = await page.evaluate((sel) => {
-        for (let e: HTMLElement | null = document.querySelector<HTMLElement>(sel); e !== null && !e.classList.contains("practice"); e = e.parentElement) {
-          const o = getComputedStyle(e);
-          if (o.overflowY !== "visible" && e.classList.contains("practice-preview")) return "the tab's wrapper clips it";
-          if (e.classList.contains("practice-preview") && e.getBoundingClientRect().height < (document.querySelector(sel)?.getBoundingClientRect().height ?? 0) - 0.5) return "the tab's wrapper is lower than the tab";
-        }
-        return "";
-      }, PARTS.tab);
-      return { neck: neck.y + neck.height, tabTop: tab.y, tabBottom: tab.y + tab.height, barTop: bar.y, clipped };
-    };
-    test("nothing is under another: the neck is above the tab, and the tab (bar numbers, six lines, digits) is above the bar", async ({ page }) => {
-      await open(page, width, height);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      const p = await parts(page);
-      expect(p.clipped, "the tab is whole").toBe("");
-      expect(p.neck, "the neck ends above the tab").toBeLessThanOrEqual(p.tabTop + 1);
-      expect(p.tabBottom, "the tab ends above the bar").toBeLessThanOrEqual(p.barTop + 1);
-    });
-
-    test("the title block is one line: the label, the title, Change, the notes and bars, today and History", async ({ page }) => {
-      await open(page, width, height);
-      const parts = [
-        page.locator(".practice-caption"),
-        page.locator('[data-part="drill-name"]'),
-        page.getByRole("button", { name: /^Change drill/ }),
-        page.locator(".practice-exercise-size"),
-        page.locator('[data-part="today"]'),
-        page.locator('[data-part="history-link"]'),
-      ];
-      const middles: number[] = [];
-      for (const at of parts) {
-        await expect(at).toBeVisible();
-        middles.push(middle(await box(at)));
-      }
-      expect(Math.max(...middles) - Math.min(...middles), "one line").toBeLessThanOrEqual(18 * scale);
-      // A title that does not fit its line goes on a second line (on a window under 720 px high it is cut instead, and its whole name shows on hover and focus).
-      const head = (await box(page.locator(".practice-head"))).height;
-      expect(head, "the head is one line high, or two where the title would be cut").toBeLessThanOrEqual((width < 800 ? 100 : 60) * scale);
-      if (height >= 720) {
-        const cut = await page.locator('[data-part="drill-name"]').evaluate((e) => (e.closest("h1")?.scrollWidth ?? 0) > (e.closest("h1")?.clientWidth ?? 0) + 1);
-        expect(cut, "the title is not cut").toBe(false);
-      }
-    });
-
-    if (!columns) {
-      test("the settings keep room under them: nothing hides under the bar when the page is scrolled to its end", async ({ page }) => {
-        await open(page, width, height);
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        const bar = await box(transport(page));
-        for (const at of [page.getByText("Hammer-ons and pull-offs", { exact: true }), page.getByRole("button", { name: "Save to library" })]) {
-          const b = await box(at);
-          expect(b.y + b.height, "ends above the bar").toBeLessThanOrEqual(bar.y + 0.5);
-        }
-        await page.getByText("Hammer-ons and pull-offs", { exact: true }).scrollIntoViewIfNeeded();
-        const b = await box(page.getByText("Hammer-ons and pull-offs", { exact: true }));
-        expect(b.y + b.height).toBeLessThanOrEqual(bar.y + 0.5);
-      });
-    } else {
-      test("the settings are a column beside the neck and the tab, all in the window", async ({ page }) => {
-        await open(page, width, height);
-        const neck = await box(page.locator(PARTS.neck));
-        const tab = await box(page.locator(PARTS.tab));
-        for (const at of [page.getByText("Labels", { exact: true }), page.locator('[data-part="how-to-play"] h2'), page.getByRole("button", { name: "Save to library" }), page.getByText("Hammer-ons and pull-offs", { exact: true })]) {
-          const b = await box(at);
-          expect(b.x, "beside the neck").toBeGreaterThanOrEqual(neck.x + neck.width - 0.5);
-          expect(b.x, "beside the tab").toBeGreaterThanOrEqual(tab.x + tab.width - 0.5);
-          expect(b.y + b.height, "in the window").toBeLessThanOrEqual(height + 0.5);
-          expect(b.x + b.width, "in the window").toBeLessThanOrEqual(width + 0.5);
-          // The column ends above the bar.
-          expect(b.y + b.height, "above the bar").toBeLessThanOrEqual((await box(transport(page))).y + 0.5);
-        }
-        // The bar is before the settings in the order of the page, as it is before them on the screen's left.
-        const barFirst = await page.evaluate(() => {
-          const [bar, side] = [document.querySelector('[data-part="transport"]'), document.querySelector(".practice-settings")];
-          return bar !== null && side !== null && (bar.compareDocumentPosition(side) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-        });
-        expect(barFirst, "the bar comes before the settings in the DOM").toBe(true);
-        // The bar is under both: the neck and the tab, and the settings.
-        const bar = await box(transport(page));
-        const side = await box(page.locator(".practice-settings"));
-        expect(bar.x, "the bar starts at the neck's side").toBeLessThanOrEqual(neck.x + 3);
-        expect(bar.x + bar.width, "and reaches the settings' side").toBeGreaterThanOrEqual(side.x + side.width - 3);
-        expect(bar.y, "under the settings").toBeGreaterThanOrEqual(side.y + side.height - 1);
-        // On the widest windows the column is two columns: Pattern and Accents side by side.
-        const pattern = await box(page.getByLabel("Pattern", { exact: true }));
-        const accents = await box(page.getByLabel("Accents", { exact: true }));
-        if (wide) {
-          expect(Math.abs(pattern.y - accents.y), "side by side").toBeLessThanOrEqual(2);
-          expect(accents.x).toBeGreaterThan(pattern.x + pattern.width - 1);
-        } else {
-          expect(accents.y, "one under the other").toBeGreaterThan(pattern.y + pattern.height - 1);
-        }
+for (const density of DENSITIES) {
+  for (const { width, height, scale, share } of SIZES) {
+    const railed = width >= RAIL_AT;
+    // The bar holds Speed up by itself, Count-in, Click (and, without the rail, Open in Play) in its row where it has the room; else they are in More.
+    const inline = density === "mouse" ? width >= 1000 : railed;
+    test.describe(`${String(width)}x${String(height)}, ${density}`, () => {
+      test(`the neck, the tab and the transport are in the window${railed ? ", and so is the whole page" : ""}, with the music at 16 x S px and the chrome at its density's sizes`, async ({ page }) => {
+        await open(page, width, height, density);
+        expect(await scaleOf(page)).toBe(scale);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const parts = railed ? { ...PARTS, controls: `${PARTS.controls}, .practice-rail` } : PARTS;
+        const report: FitReport = await fitOf(page, parts);
+        expect(report.density).toBe(density);
+        const found = misfits(report, ["neck", "tab", "controls"]).filter((m) => !isMarkerLabel(m));
+        // Settings may scroll below where the rail folds away; what is played from may not. Beside the rail nothing scrolls the page.
+        expect(railed ? found : found.filter((m) => !m.startsWith("the page scrolls down"))).toEqual([]);
       });
 
-      test(whole ? "what is left of the height is shared above and below the head, the neck and the bar" : "the page scrolls to its settings, and the bar stays under the tab, in the window", async ({ page }) => {
-        if (!whole) {
-          await open(page, width, height);
-          const bar = await box(transport(page));
-          expect(bar.y + bar.height).toBeLessThanOrEqual(height + 0.5);
+      test(`content starts right under the top bar, and ${railed ? "the rail is on the left, from the top bar to the bottom of the window" : "the rail folds away: the settings are under the neck and the tab"}`, async ({ page }) => {
+        await open(page, width, height, density);
+        const top = await topBar(page);
+        const head = await box(page.locator(".practice-head"));
+        expect(head.y - top, "no vertical centering: the head is right under the top bar").toBeLessThanOrEqual(12);
+        if (!railed) {
+          await expect(rail(page)).toHaveCount(0);
+          const neck = await box(page.locator(PARTS.neck));
+          const settings = await box(page.locator(".practice-settings"));
+          expect(settings.y, "the settings are under the neck").toBeGreaterThanOrEqual(neck.y + neck.height - 1);
           return;
         }
-        await open(page, width, height);
-        const top = (await box(page.locator(".shell-top"))).y + (await box(page.locator(".shell-top"))).height;
-        const head = await box(page.locator(".practice-head"));
+        const r = await box(rail(page));
+        expect(r.x, "at the window's left").toBeLessThanOrEqual(0.5);
+        expect(Math.abs(r.width - DENSITY[density].rail), `the rail is ${String(DENSITY[density].rail)} px`).toBeLessThanOrEqual(1);
+        expect(Math.abs(r.y - top), "from the top bar").toBeLessThanOrEqual(1);
+        expect(Math.abs(r.y + r.height - height), "to the bottom of the window").toBeLessThanOrEqual(1);
+        expect(await rail(page).evaluate((el) => getComputedStyle(el).backgroundColor), "the rail's charcoal (DX-03)").toBe("rgb(46, 43, 40)");
+        // The main column is beside the rail: the head, the neck, the tab and the bar.
+        for (const at of [page.locator(".practice-head"), page.locator(PARTS.neck), page.locator(PARTS.tab), transport(page)]) expect((await box(at)).x, "beside the rail").toBeGreaterThanOrEqual(r.x + r.width - 0.5);
+      });
+
+      test(`the neck takes the room: at least ${String(Math.round(share * 100))} percent of the window${railed ? ", the main column's width and the most height CX-03 allows" : ""}`, async ({ page }) => {
+        test.skip(density === "touch" && !railed, "touch at the iPad sizes: the bar is taller, the neck gives way");
+        await open(page, width, height, density);
+        const neck = await box(page.locator(PARTS.neck));
+        const got = (neck.width * neck.height) / (width * height);
+        expect(got, `neck ${String(Math.round(neck.width))}x${String(Math.round(neck.height))}`).toBeGreaterThanOrEqual(density === "touch" ? share - 0.03 : share);
+        if (railed) {
+          const r = await box(rail(page));
+          expect(neck.x - (r.x + r.width), "the neck starts at the rail").toBeLessThanOrEqual(24);
+          expect(width - (neck.x + neck.width), "and goes to the window's right").toBeLessThanOrEqual(24);
+        }
+      });
+
+      test(`the transport is one row at the bottom${inline ? ", with its own controls in it" : ", with More for the rest"}${railed ? "; Open in Play is in the rail" : ""}`, async ({ page }) => {
+        await open(page, width, height, density);
+        const bar = transport(page);
+        const row = [
+          bar.getByRole("button", { name: /^Start / }),
+          bar.getByRole("button", { name: /^\u22125 bpm slower/ }),
+          bar.getByRole("textbox", { name: "Tempo in beats per minute" }),
+          bar.getByRole("button", { name: /^\+5 bpm faster/ }),
+          bar.getByRole("button", { name: "Tap", exact: true }),
+        ];
+        const rest = inline
+          ? [bar.getByRole("button", { name: /^Speed up by itself:/ }), bar.getByRole("checkbox", { name: /Count-in/ }), bar.getByRole("checkbox", { name: /^Click/ }), ...(railed ? [] : [bar.getByRole("button", { name: "Open in Play" })])]
+          : [bar.getByRole("button", { name: /^More/ })];
+        const middles: number[] = [];
+        let last = -1;
+        for (const at of [...row, ...rest]) {
+          const b = await box(at);
+          middles.push(middle(b));
+          expect(b.x, "left to right").toBeGreaterThanOrEqual(last - 0.5);
+          last = b.x + b.width;
+        }
+        const b = await box(bar);
+        expect(Math.max(...middles) - Math.min(...middles), "one row").toBeLessThanOrEqual(4);
+        // One row high: the chrome does not grow with S (DX-01).
+        expect(b.height, "the bar is one row high").toBeLessThanOrEqual(DENSITY[density].large + 20);
+        expect(last, "the row is inside the bar").toBeLessThanOrEqual(b.x + b.width + 0.5);
+        expect(last, "the row is inside the window").toBeLessThanOrEqual(width + 0.5);
+        if (railed) {
+          await expect(bar.getByRole("button", { name: "Open in Play" })).toHaveCount(0);
+          await expect(bar.getByRole("button", { name: /^More/ })).toHaveCount(0);
+          await expect(rail(page).getByRole("button", { name: "Open in Play" })).toBeVisible();
+          expect(height - (b.y + b.height), "at the bottom of the window").toBeLessThanOrEqual(12);
+        } else if (inline) {
+          await expect(bar.getByRole("button", { name: /^More/ })).toHaveCount(0);
+        } else {
+          await bar.getByRole("button", { name: /^More/ }).click();
+          const sheet = page.getByRole("dialog", { name: "More" });
+          await expect(sheet.getByRole("button", { name: /^Speed up by itself:/ })).toBeVisible();
+          await expect(sheet.getByRole("button", { name: "Open in Play" })).toBeVisible();
+          await page.keyboard.press("Escape");
+        }
+      });
+
+      test("nothing is under another: the neck is above the tab, and the tab (bar numbers, six lines, digits) is above the bar", async ({ page }) => {
+        await open(page, width, height, density);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const neck = await box(page.locator(PARTS.neck));
+        const tab = await box(page.locator(PARTS.tab));
         const bar = await box(transport(page));
-        const settings = await box(page.locator('[data-part="how-to-play"]'));
-        const above = head.y - top;
-        const below = height - Math.max(bar.y + bar.height, settings.y + settings.height);
-        expect(Math.abs(above - below), `above ${String(Math.round(above))}, below ${String(Math.round(below))}`).toBeLessThanOrEqual(8 * scale);
+        const clipped = await page.evaluate((sel) => {
+          const wrap = document.querySelector(sel)?.closest(".practice-preview");
+          if (wrap === null || wrap === undefined) return "no wrapper";
+          if (getComputedStyle(wrap).overflowY !== "visible") return "the tab's wrapper clips it";
+          return wrap.getBoundingClientRect().height < (document.querySelector(sel)?.getBoundingClientRect().height ?? 0) - 0.5 ? "the tab's wrapper is lower than the tab" : "";
+        }, PARTS.tab);
+        expect(clipped, "the tab is whole").toBe("");
+        expect(neck.y + neck.height, "the neck ends above the tab").toBeLessThanOrEqual(tab.y + 1);
+        expect(tab.y + tab.height, "the tab ends above the bar").toBeLessThanOrEqual(bar.y + 1);
+      });
+
+      test("the title block is one line: the label, the title, Change, the notes and bars, today and History", async ({ page }) => {
+        await open(page, width, height, density);
+        const parts = [
+          page.locator(".practice-caption"),
+          page.locator('[data-part="drill-name"]'),
+          page.getByRole("button", { name: /^Change drill/ }),
+          page.locator(".practice-exercise-size"),
+          page.locator('[data-part="today"]'),
+          page.locator('[data-part="history-link"]'),
+        ];
+        const middles: number[] = [];
+        for (const at of parts) {
+          await expect(at).toBeVisible();
+          middles.push(middle(await box(at)));
+        }
+        expect(Math.max(...middles) - Math.min(...middles), "one line").toBeLessThanOrEqual(18);
+        // Chrome has one size on every window (DX-01): the head is as high as a control and its readout, whatever S is.
+        const head = (await box(page.locator(".practice-head"))).height;
+        expect(head, "the head is one line high, or two where the title would be cut").toBeLessThanOrEqual(width < 800 ? 100 : DENSITY[density].control + 14);
+        if (height >= 720) {
+          const cut = await page.locator('[data-part="drill-name"]').evaluate((e) => (e.closest("h1")?.scrollWidth ?? 0) > (e.closest("h1")?.clientWidth ?? 0) + 1);
+          expect(cut, "the title is not cut").toBe(false);
+        }
+      });
+
+      test("the chrome takes the compact kit: every control at its density's size, none taller", async ({ page }) => {
+        await open(page, width, height, density);
+        const found = await audit(page);
+        expect(found.small, `as large as the ${density} density asks`).toEqual([]);
+        expect(await oversized(page, density), "no taller").toEqual([]);
+      });
+
+      if (!railed) {
+        test("the settings keep room under them: nothing hides under the bar when the page is scrolled to its end", async ({ page }) => {
+          await open(page, width, height, density);
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          const bar = await box(transport(page));
+          for (const at of [page.getByText("Hammer-ons and pull-offs", { exact: true }), page.getByRole("button", { name: "Save to library" })]) {
+            const b = await box(at);
+            expect(b.y + b.height, "ends above the bar").toBeLessThanOrEqual(bar.y + 0.5);
+          }
+        });
+      } else {
+        test("the rail holds the picker and the settings: Labels, Pattern and Accents in one row, Rhythm a field, Direction, Picking, the techniques, Save to library, Open in Play and Back to Explore", async ({ page }) => {
+          await open(page, width, height, density);
+          const r = rail(page);
+          await expect(r.getByRole("group", { name: "Labels" })).toBeVisible();
+          const pattern = await box(r.getByLabel("Pattern", { exact: true }));
+          const accents = await box(r.getByLabel("Accents", { exact: true }));
+          expect(Math.abs(pattern.y - accents.y), "Pattern and Accents share a row").toBeLessThanOrEqual(1);
+          expect(accents.x, "Accents beside Pattern").toBeGreaterThanOrEqual(pattern.x + pattern.width - 0.5);
+          const rhythm = r.getByRole("button", { name: /^Rhythm: / });
+          await expect(rhythm).toHaveAttribute("data-control", "field");
+          await expect(r.getByRole("group", { name: "Rhythm" })).toHaveCount(0);
+          for (const name of ["Direction", "Picking"]) await expect(r.getByRole("group", { name })).toBeVisible();
+          await expect(r.getByText("Hammer-ons and pull-offs", { exact: true })).toBeVisible();
+          for (const name of ["Save to library", "Open in Play", "Back to Explore"]) await expect(r.getByRole("button", { name })).toBeVisible();
+          // Everything in it is in the window without scrolling the rail, for the scale drill.
+          const back = await box(r.getByRole("button", { name: "Back to Explore" }));
+          expect(back.y + back.height, "the rail's last control is in the window").toBeLessThanOrEqual(height + 0.5);
+          // The rhythm field opens its choices, and a pick closes them.
+          await rhythm.click();
+          const sheet = page.getByRole("dialog", { name: "Rhythm" });
+          await sheet.getByText("Triplets", { exact: true }).click();
+          await expect(sheet).toBeHidden();
+          await expect(r.getByRole("button", { name: "Rhythm: Triplets" })).toBeVisible();
+          expect(await withSession(page, (s) => s.practice.getState().exercise.choice.rhythm)).toBe("triplets");
+        });
+      }
+    });
+  }
+}
+
+test.describe("the rail follows the window's width, not S (DX-01, DX-08)", () => {
+  // S is above 1 at 1240 x 1000 and the rail stays folded; S is 1 at 1280 x 700 and the rail is there.
+  for (const { width, height, railed } of [
+    { width: 1240, height: 1000, railed: false },
+    { width: 1280, height: 700, railed: true },
+  ]) {
+    test(`${String(width)}x${String(height)}: ${railed ? "the rail" : "no rail"}`, async ({ page }) => {
+      await open(page, width, height);
+      await expect(rail(page)).toHaveCount(railed ? 1 : 0);
+      const found = misfits(await fitOf(page, PARTS), ["neck", "tab", "controls"]).filter((m) => !isMarkerLabel(m));
+      expect(railed ? found : found.filter((m) => !m.startsWith("the page scrolls down"))).toEqual([]);
+    });
+  }
+});
+
+test.describe("every kind of drill takes the compact kit and the rail", () => {
+  const KINDS = [
+    { name: "the keys drill", set: (p: Page) => withSession(p, (s) => s.practice.commands.changeDrill("keys")), ready: ".practice-keyname-now" },
+    { name: "strumming", set: (p: Page) => withSession(p, (s) => s.practice.commands.changeDrill("strumming")), ready: '[data-part="patterns"]' },
+    {
+      name: "a progression",
+      set: async (p: Page) => {
+        await withSession(p, (s) => s.practice.commands.changeDrill("strumming"));
+        await withSession(p, (s) => s.practice.commands.setStrumWhat("progression"));
+      },
+      ready: ".practice-chords",
+    },
+    { name: "the click", set: (p: Page) => withSession(p, (s) => s.practice.commands.changeDrill("click")), ready: '[data-part="click-settings"]' },
+  ] as const;
+  for (const density of DENSITIES) {
+    for (const { width, height } of [
+      { width: 1470, height: 830 },
+      { width: 1000, height: 510 },
+    ]) {
+      const railed = width >= RAIL_AT;
+      for (const kind of KINDS) {
+        test(`${kind.name} at ${String(width)}x${String(height)}, ${density}: ${railed ? "its settings in the rail, " : ""}the transport in the window, every control at its density's size`, async ({ page }) => {
+          await open(page, width, height, density);
+          await kind.set(page);
+          await expect(page.locator(kind.ready).first()).toBeVisible();
+          await page.waitForTimeout(250);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          if (railed) {
+            await expect(rail(page).locator('[data-part="how-to-play"]')).toBeVisible();
+            await expect(rail(page).getByRole("button", { name: "Open in Play" })).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "the page does not scroll").toBeLessThanOrEqual(1);
+          }
+          const bar = await box(transport(page));
+          expect(bar.y + bar.height, "the transport is in the window").toBeLessThanOrEqual(height + 0.5);
+          const found = await audit(page);
+          expect(found.small, `as large as the ${density} density asks`).toEqual([]);
+          expect(await oversized(page, density), "no taller").toEqual([]);
+        });
+      }
+      test(`the history at ${String(width)}x${String(height)}, ${density}: right under the top bar, every control at its density's size`, async ({ page }) => {
+        await open(page, width, height, density);
+        await page.getByRole("button", { name: "History" }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "History" })).toBeVisible();
+        const head = await box(page.locator(".practice-head"));
+        expect(head.y - (await topBar(page)), "right under the top bar").toBeLessThanOrEqual(12);
+        const found = await audit(page);
+        expect(found.small).toEqual([]);
+        expect(await oversized(page, density)).toEqual([]);
       });
     }
+  }
+
+  test("on touch, a rail taller than the window scrolls by itself and the page stays put (DX-10)", async ({ page }) => {
+    await open(page, 1470, 830, "touch");
+    await withSession(page, (s) => s.practice.commands.changeDrill("click"));
+    await withSession(page, (s) => s.practice.commands.setSilentBars({ play: 3, mute: 1 }));
+    await expect(page.locator('[data-part="click-settings"]')).toBeVisible();
+    const r = rail(page);
+    expect(await r.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "the page does not scroll").toBeLessThanOrEqual(1);
+    const bar = await box(transport(page));
+    expect(bar.y + bar.height).toBeLessThanOrEqual(830.5);
   });
-}
+});
+
+test.describe("the pattern list", () => {
+  for (const density of DENSITIES) {
+    for (const { width, height } of [
+      { width: 1470, height: 830 },
+      { width: 1000, height: 510 },
+    ]) {
+      test(`at ${String(width)}x${String(height)}, ${density}: each pattern is one row, its level never wraps under its name`, async ({ page }) => {
+        await open(page, width, height, density);
+        await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
+        await expect(page.locator('[data-part="patterns"]')).toBeVisible();
+        const rows = await page.locator(".practice-pattern").evaluateAll((els) =>
+          els.map((el) => {
+            const name = el.querySelector(".practice-pattern-name")?.getBoundingClientRect();
+            return { height: el.getBoundingClientRect().height, name: name === undefined ? 0 : name.height, text: el.textContent ?? "" };
+          }),
+        );
+        expect(rows.length).toBeGreaterThan(10);
+        for (const r of rows) {
+          expect(r.height, `${r.text}: one row`).toBeLessThanOrEqual(DENSITY[density].row + 1);
+          expect(r.name, `${r.text}: the name is one line`).toBeLessThanOrEqual(DENSITY[density].text * 1.5);
+        }
+        // Each level is said once, over its patterns, and not on each row.
+        expect(await page.locator('[data-part="patterns"]').getByText(/^Level \d+$/).count()).toBeGreaterThanOrEqual(5);
+      });
+    }
+  }
+});
 
 test.describe("the tab keeps its size", () => {
   test("at 1920x1460 the tab shows fewer bars at full size, not the same bars smaller: its digits stay the size they are at S", async ({ page }) => {
@@ -266,7 +425,7 @@ test.describe("the keys drill", () => {
       await page.waitForTimeout(250);
       await page.evaluate(() => window.scrollTo(0, 0));
       const found = misfits(await fitOf(page, PARTS), ["neck", "tab", "controls"]);
-      expect(width > 1470 ? found.filter((m) => !isMarkerLabel(m)) : found.filter((m) => !m.startsWith("the page scrolls down") && !isMarkerLabel(m))).toEqual([]);
+      expect(width >= RAIL_AT ? found.filter((m) => !isMarkerLabel(m)) : found.filter((m) => !m.startsWith("the page scrolls down") && !isMarkerLabel(m))).toEqual([]);
     });
   }
 });
@@ -275,6 +434,11 @@ test("the picture at 1000x510: the neck, the whole tab and the one-row bar, no s
   await open(page, 1000, 510);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(page).toHaveScreenshot("practice-1000x510.png", { animations: "disabled" });
+});
+
+test("the picture at 1470x830: the rail, the neck, the tab and the one-row bar", async ({ page }) => {
+  await open(page, 1470, 830);
+  await expect(page).toHaveScreenshot("practice-1470x830.png", { animations: "disabled" });
 });
 
 test("the techniques drill (hammer-ons and pull-offs on) at 1000x510: the neck, the whole tab and the bar are in the window and none is under another", async ({ page }) => {
