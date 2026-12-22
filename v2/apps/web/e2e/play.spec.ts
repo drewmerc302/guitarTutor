@@ -564,6 +564,8 @@ for (const size of [
 }
 
 test("a transport that docks keeps what has the focus clear of it; one that would cover a third of the window does not dock", async ({ page }) => {
+  // 1280 wide, so that at 200% text the screen is still laid out as on a stand (640 across), not as on a phone held upright, where the transport is two short rows in the window.
+  await page.setViewportSize({ width: 1280, height: 820 });
   await openApp(page);
   await show(page, await add(page, CHORDS));
   const docked = await page.evaluate(() => {
@@ -651,6 +653,36 @@ test.describe("in the shell, with its lines and a long title", () => {
       expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
       expect(l.neck.height, "what the line leaves, and no less than the least a neck is drawn at").toBeGreaterThanOrEqual(280);
       expect(l.transport.bottom).toBeLessThanOrEqual(l.inner + 1);
+    });
+  }
+
+  // The sound line can come while a piece plays (the browser holds the sound back): it has a place of its own, over the shell's bar, and nothing of Play moves for it.
+  for (const size of [
+    { width: 1180, height: 820 },
+    { width: 1889, height: 1449 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the sound line coming moves nothing of Play, at ${size.width} by ${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const boxes = (): Promise<string[]> =>
+        page.evaluate(() =>
+          ["svg[data-neck]", ".play-ribbon", ".play-transport", ".play-head", ".play-form"].map((q) => {
+            const b = document.querySelector(q)?.getBoundingClientRect();
+            return b === undefined ? `${q} absent` : `${q} ${[b.left, b.top, b.width, b.height].map((n) => n.toFixed(1)).join(",")}`;
+          }),
+        );
+      await inShell(page, RING, { shell: { sound: "ready" } }, true);
+      const without = await boxes();
+      await inShell(page, RING, { shell: { sound: "locked" } }, true);
+      await expect(page.getByText("Sound is off until you tap.")).toBeVisible();
+      expect(await boxes()).toEqual(without);
+      // It lies over the shell's bar, not over the tab, the neck or the transport.
+      const line = await page.locator(".shell-sound").boundingBox();
+      for (const q of [".play-ribbon", "svg[data-neck]", ".play-transport"]) {
+        const b = await page.locator(q).boundingBox();
+        expect((line?.y ?? 0) + (line?.height ?? 0), `the sound line is above ${q}`).toBeLessThanOrEqual((b?.y ?? 0) + 1);
+      }
+      await expect(page.getByRole("button", { name: "Turn sound on" })).toBeVisible();
     });
   }
 
@@ -971,7 +1003,8 @@ async function shapeOf(page: Page, strings = 6): Promise<{ ratio: number; perFre
     const box = (q: string): DOMRect | undefined => document.querySelector(q)?.getBoundingClientRect();
     const neck = box("svg[data-neck]");
     if (neck === undefined) throw new Error("no neck");
-    const lens = box(".play-lens");
+    // On a desk the lens row stands in the inspector beside the tab: the neck is then right under the two of them.
+    const lens = document.querySelector(".play-inspector") === null ? box(".play-lens") : box(".play-top");
     // The whole length of the drawing along, open column included (04 section 3, "or the edge of the drawing"); the outer strings across: the drawing less the fret numbers (44) and the padding over the strings (20).
     return {
       ratio: neck.width / (neck.height - 64),
@@ -1015,7 +1048,7 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           expect(s.ratio <= (stage ? 3 : 4) + 0.06 || s.perFret <= (stage ? 1.5 : 2) + 0.03 || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
           // The transport stays at the bottom of the window, and the neck right under the row above it.
           expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
-          if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row").toBeLessThanOrEqual(12);
+          if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row (on a desk, under the tab and the inspector)").toBeLessThanOrEqual(12);
         });
       }
     }

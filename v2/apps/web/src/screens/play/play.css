@@ -280,9 +280,12 @@
   white-space: nowrap;
 }
 
-/* The title, where it is cut short: a button that shows all of it. */
+/* The title, where it is cut short: a button that shows all of it, as tall as a target. */
 .op .play-title-button {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-height: var(--op-target);
   max-width: 100%;
   margin: 0;
   padding: 0;
@@ -413,10 +416,81 @@
   }
 }
 
+/* ---- What a tall window has to spare: the tab, and on a desk the inspector beside it ---- */
+
+.op .play-top {
+  display: flex;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.op .play-top-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.op .play-inspector {
+  position: relative;
+  flex: 0 0 min(24rem, 30%);
+  margin-left: calc(4 * var(--op-space));
+  border-left: var(--op-rule-plain) solid var(--op-ink);
+}
+
+/* Its content scrolls inside it: it never makes the row of the tab taller, whatever it says. */
+.op .play-inspector-inner {
+  position: absolute;
+  inset: 0 0 0 calc(4 * var(--op-space));
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--op-space));
+  padding-block: calc(2 * var(--op-space));
+  overflow-y: auto;
+}
+
+.op .play-inspector .play-lens {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .play-inspector .play-lens-title {
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .play-inspector .play-lens-title p {
+  font-size: var(--op-type-24);
+}
+
+.op .play-inspector .play-lens-aside {
+  flex: 0 0 auto;
+}
+
+.op .play-inspector-heading {
+  margin: 0 0 calc(2 * var(--op-space));
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+}
+
+.op .play-inspector .play-report-trust dd {
+  font-size: var(--op-type-24);
+}
+
 /* ---- Ribbon ---- */
 
+/* It takes what the column has to spare, and the tab is drawn at the scale that fills it, in the middle of its height. */
 .op .play-ribbon {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
+  /* Its height is what the column gives it, and the tab is drawn to fit that: the tab drawn larger must not make the column taller, which would take the height from the neck. */
+  contain: size;
   /* Its rule is the top rule of the form grid. */
   margin-bottom: calc(-1 * var(--op-rule-fine));
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
@@ -526,6 +600,16 @@
   }
 }
 
+/*
+ * Lying down it takes the height that is left, up to the height of its shape
+ * (its max-height, set by the screen) and down to the least its markers need
+ * (its min-height): it grows far before the tab does, which takes what is
+ * left over past the shape.
+ */
+.op .play-neck[data-lying] {
+  flex-grow: 1000;
+}
+
 .op .play-lens,
 .op .play-form {
   position: relative;
@@ -588,6 +672,10 @@
   border-width: var(--op-rule-heavy);
   background: var(--op-ink);
   color: var(--op-paper);
+}
+
+.op .play-form-chord[data-long] {
+  font-size: var(--op-type-18);
 }
 
 .op .play-form-chord {
@@ -699,9 +787,10 @@
 /* The chords and the tab have places of their own, as wide and as tall whatever the chord is called: a long name is cut, a short one leaves room. */
 .op .play[data-stage] .play-stage-top {
   display: flex;
+  flex: 1 0 15rem;
   align-items: stretch;
   gap: calc(6 * var(--op-space));
-  height: 15rem;
+  min-height: 15rem;
   overflow: hidden;
 }
 
@@ -806,4 +895,167 @@
 .op .play-report-issues li {
   padding-left: calc(3 * var(--op-space));
   border-left: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+/* ---- A phone: the window holds the tab, the neck and the transport ---- */
+
+/* Elsewhere the window is no box of its own: what is in it is laid out as part of the screen. */
+.op .play-window {
+  display: contents;
+}
+
+.op .play[data-upright] .play-window,
+.op .play[data-landscape] .play-window {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Upright the tab takes what the neck and the transport leave: its boxes round it are no boxes of their own. */
+.op .play[data-upright] .play-top,
+.op .play[data-upright] .play-top-main {
+  display: contents;
+}
+
+.op .play[data-upright] .play-window > .play-neck {
+  flex: none;
+  /* As long as its 10 frets, whatever the text size: the window share above is for a neck lying down. */
+  min-height: 0;
+}
+
+.op .play[data-upright] .play-window > .play-transport {
+  position: static;
+}
+
+/* Upright the transport is two rows of 44-pixel targets, and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. */
+.op .play[data-upright] .play-transport .op-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.op .play[data-upright] .play-transport .op-stepper-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.op .play[data-upright] .play-transport .op-stepper-value {
+  font-size: var(--op-type-24);
+}
+
+.op .play-transport-more {
+  min-width: 0;
+  padding: calc(2 * var(--op-space)) 0;
+}
+
+.op .play-transport-more .play-away .op-stepper-value {
+  font-size: var(--op-type-24);
+}
+
+/* ---- A phone on its side ---- */
+
+/*
+ * The neck takes the window across and down. The transport lies over its foot
+ * and goes while it plays; the tab, when it is asked for, lies over its head.
+ * Neither moves the neck.
+ */
+.op .play[data-landscape] .play-window {
+  position: relative;
+}
+
+.op .play[data-landscape] .play-window > .play-neck {
+  flex: 1 1 auto;
+}
+
+.op .play[data-landscape] .play-top {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  height: 62%;
+  background: var(--op-paper);
+  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .play-top[hidden] {
+  display: none;
+}
+
+.op .play-tab-away {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  padding-bottom: var(--op-space);
+}
+
+.op .play[data-landscape] .play-window > .play-transport {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  transition: opacity 0.2s, visibility 0.2s;
+}
+
+.op .play[data-landscape] .play-transport .op-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.op .play[data-landscape] .play-transport[data-away] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op .play[data-landscape] .play-window > .play-transport {
+    transition: none;
+  }
+}
+
+/* ---- A phone with large text ---- */
+
+/* Under the window there is room down the page: the pattern's name wraps rather than being cut, and its button keeps to the width. */
+.op .play[data-upright] .play-lens-title,
+.op .play[data-landscape] .play-lens-title {
+  flex-wrap: wrap;
+}
+
+.op .play[data-upright] .play-lens-title p,
+.op .play[data-landscape] .play-lens-title p {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+}
+
+.op .play[data-upright] .play-lens-title .op-button,
+.op .play[data-landscape] .play-lens-title .op-button {
+  min-width: min(11rem, 100%);
+}
+
+/* The head under the window: its buttons a row of their own, each no wider than the window. */
+.op .play[data-upright] .play-head-actions,
+.op .play[data-landscape] .play-head-actions {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.op .play[data-upright] .play-head-actions .op-button,
+.op .play[data-landscape] .play-head-actions .op-button {
+  max-width: min(11rem, 100%);
+}
+
+/* The bar's stepper under the window: its buttons go under its figure where the width does not hold all three. */
+.op .play-transport-more .op-stepper-row {
+  flex-wrap: wrap;
+}
+
+.op .play-transport-more .play-bar .op-stepper-value {
+  min-width: 0;
 }

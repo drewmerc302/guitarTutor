@@ -31,11 +31,14 @@ export function useMeasure<T extends HTMLElement>(initial: Measure): [RefObject<
 /**
  * The height that takes up the rest of the window from the top of `ref` on,
  * whatever the shell puts above it: the screen's own minimum height, so that
- * the neck can take what is left. Undefined until measured.
+ * the neck can take what is left. Undefined until measured. The third value
+ * is the height of the shell's bar of places where it lies over the bottom of
+ * the window (on a phone), and 0 where it does not.
  */
-export function useRestOfWindow<T extends HTMLElement>(): [RefObject<T | null>, number | undefined] {
+export function useRestOfWindow<T extends HTMLElement>(): [RefObject<T | null>, number | undefined, number] {
   const ref = useRef<T>(null);
   const [height, setHeight] = useState<number | undefined>(undefined);
+  const [bar, setBar] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return undefined;
@@ -46,6 +49,10 @@ export function useRestOfWindow<T extends HTMLElement>(): [RefObject<T | null>, 
       const below = (parent === null ? 0 : parseFloat(parent.paddingBottom) || 0) + (parseFloat(own.marginBottom) || 0);
       const next = Math.max(0, Math.round(window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - below));
       setHeight((last) => (last === next ? last : next));
+      // The shell's bar of places, where it lies over the bottom of the window.
+      const bar = document.querySelector(".shell-bottom");
+      const over = bar === null || getComputedStyle(bar).position !== "sticky" ? 0 : Math.round(bar.getBoundingClientRect().height);
+      setBar((last) => (last === over ? last : over));
     };
     read();
     window.addEventListener("resize", read);
@@ -58,7 +65,7 @@ export function useRestOfWindow<T extends HTMLElement>(): [RefObject<T | null>, 
       watch.disconnect();
     };
   }, []);
-  return [ref, height];
+  return [ref, height, bar];
 }
 
 /** The transport docks to the bottom of the window only while it takes up no more than this share of it. */
@@ -69,16 +76,19 @@ const DOCK_SHARE = 1 / 3;
  * (`data-dock="sticky"`), and then has the page scroll clear of it, so that what
  * has the focus is never under it. Where text is enlarged and the transport
  * would cover a third of the window or more, it stays in the flow of the page.
- * It sets attributes and a style by itself: nothing is drawn again.
+ * It sets attributes and a style by itself: nothing is drawn again. `inWindow`:
+ * on a phone, where the transport has its place in the screen's window, it
+ * never docks.
  */
-export function useDock(ref: RefObject<HTMLElement | null>, present: boolean): void {
+export function useDock(ref: RefObject<HTMLElement | null>, present: boolean, inWindow = false): void {
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return undefined;
     const root = document.documentElement;
     const read = (): void => {
       const height = el.getBoundingClientRect().height;
-      const docks = height <= window.innerHeight * DOCK_SHARE;
+      // On a phone the transport has its place in the window of the screen, and nothing of the page goes under it.
+      const docks = !inWindow && height <= window.innerHeight * DOCK_SHARE;
       el.dataset.dock = docks ? "sticky" : "flow";
       root.style.scrollPaddingBottom = docks ? `${String(Math.ceil(height))}px` : "";
     };
@@ -91,5 +101,5 @@ export function useDock(ref: RefObject<HTMLElement | null>, present: boolean): v
       watch.disconnect();
       root.style.scrollPaddingBottom = "";
     };
-  }, [ref, present]);
+  }, [ref, present, inWindow]);
 }

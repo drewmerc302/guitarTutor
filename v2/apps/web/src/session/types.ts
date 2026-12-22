@@ -713,7 +713,10 @@ export interface KeyPress {
 export interface ShellState {
   /** The destination on screen. */
   screen: Screen;
+  /** Decided here and only here, from the window's width as the text has it (enlarged text takes a narrower class). */
   layout: LayoutClass;
+  /** The window's size in CSS pixels: the screens read it here and do not measure the window themselves. */
+  window: { width: number; height: number };
   context: {
     /** Key, tuning, capo, and whether they are the track's or yours. */
     vm: ContextVM;
@@ -847,8 +850,8 @@ export interface Session extends ScreenSession {
   readonly ready: Promise<void>;
   /** The app frame shows a screen: leaving Play pauses it and gives the player's own instrument back. */
   enterScreen(screen: Screen): void;
-  /** The window's size in CSS pixels, for the layout class. */
-  setWindowSize(width: number, height: number): void;
+  /** The window's size in CSS pixels, for the layout class, and how much larger than 16 px the text is (2 at 200%). */
+  setWindowSize(width: number, height: number, textScale?: number): void;
   /** Writes what is waiting to be saved now (the page is going away). */
   flush(): Promise<void>;
   /** Stops all sound, timers and workers. */
