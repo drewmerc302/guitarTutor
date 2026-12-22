@@ -62,6 +62,7 @@ export async function sideways(page: Page): Promise<number> {
 /** Pairs of the regions given that overlap by more than a rule, among those drawn: two regions may share the rule between them (4 px at most). */
 export async function overlaps(page: Page, selectors: readonly string[]): Promise<string[]> {
   return page.evaluate((list) => {
+    const scale = Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1;
     const boxes = list
       .map((s) => ({ s, el: document.querySelector(s) }))
       .filter((b): b is { s: string; el: Element } => b.el !== null && b.el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
@@ -76,7 +77,7 @@ export async function overlaps(page: Page, selectors: readonly string[]): Promis
         if (boxes[i]?.el.contains(boxes[j]?.el ?? null) === true || boxes[j]?.el.contains(boxes[i]?.el ?? null) === true) continue;
         const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-        if (x > 4 && y > 4) found.push(`${boxes[i]?.s} and ${boxes[j]?.s} by ${Math.round(Math.min(x, y))} px`);
+        if (x > 4 * scale && y > 4 * scale) found.push(`${boxes[i]?.s} and ${boxes[j]?.s} by ${Math.round(Math.min(x, y))} px`);
       }
     return found;
   }, selectors);

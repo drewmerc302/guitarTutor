@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { useScale } from "../../design";
 import { NeckView, leastHeight, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
 import { usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
@@ -10,11 +11,14 @@ const RING_ROOM = 8;
  * The neck. Lying down it asks for the height the shape of a fretboard gives
  * its width, and gives way down to the least its markers need where the window
  * is short; the screen gives what is left over to the tab, so that there is no
- * empty paper under it. It reads the frame: this and the ribbon are what is
+ * empty paper under it. The drawing is worked out in the pixels of a window at the UI scale 1 and shown S times larger (CX-09). It reads the frame: this and the ribbon are what is
  * drawn again for every frame.
  */
 export function NeckRegion(): ReactNode {
-  const [ref, room] = useMeasure<HTMLDivElement>({ width: 1180, height: 380 });
+  const [ref, measured] = useMeasure<HTMLDivElement>({ width: 1180, height: 380 });
+  const scale = useScale();
+  const room = { width: Math.floor(measured.width / scale), height: Math.floor(measured.height / scale) };
+  const px = (v: number): number => Math.round(v * scale);
   const frame = usePlayFrame((f) => f);
   const stage = usePlay((s) => s.stage);
   if (frame === null) return <div ref={ref} className="play-neck" />;
@@ -23,7 +27,7 @@ export function NeckRegion(): ReactNode {
   // Upright on Play (not in Stage, where the neck takes what the tab leaves): as long as 10 frets need for their markers.
   const fixed = !lying && !stage;
   const length = fixed ? uprightLength() : 0;
-  const asks: CSSProperties | undefined = lying ? { maxHeight: neckHeight(frame.neck, room.width, Number.MAX_SAFE_INTEGER, stage), minHeight: leastHeight(frame.neck.strings) } : fixed ? { height: length } : undefined;
+  const asks: CSSProperties | undefined = lying ? { maxHeight: px(neckHeight(frame.neck, room.width, Number.MAX_SAFE_INTEGER, stage)), minHeight: px(leastHeight(frame.neck.strings)) } : fixed ? { height: px(length) } : undefined;
   const drawn = neckSize(frame.neck, room.width);
   // Upright, the strings are spread across the width (no closer than a marker needs) and the frets are as long as a marker needs: the same length for the whole piece.
   // Beside its first string it keeps clear of the side of the window, for the rings of a note sounding there: on the right for a right hand, on the left for a left. Not where that would make it scroll.
@@ -36,7 +40,7 @@ export function NeckRegion(): ReactNode {
     <div ref={ref} className="play-neck" data-lying={lying ? "" : undefined} style={asks}>
       <div
         className="play-neck-scroll"
-        style={clear === 0 ? undefined : { [side]: clear }}
+        style={clear === 0 ? undefined : { [side]: px(clear) }}
         {...(wide ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}
       >
         <NeckView
@@ -44,6 +48,7 @@ export function NeckRegion(): ReactNode {
           markers={frame.markers}
           strings={frame.strings}
           size={size}
+          scale={scale}
           title={frame.title}
           mode="play"
           nowMs={frame.nowMs}

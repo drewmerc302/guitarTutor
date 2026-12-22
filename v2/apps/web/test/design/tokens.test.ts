@@ -47,7 +47,8 @@ describe("tokens", () => {
     // Type and targets grow with the reader's text size; at the default root of 16 px they are the same pixels.
     for (const px of typeScale) expect(cssVar(`type-${px}`), `type ${px}`).toBe(`${px / 16}rem`);
     for (const [name, px] of Object.entries(rule)) expect(cssVar(`rule-${name}`), name).toBe(`${px}px`);
-    expect(cssVar("space")).toBe(`${spaceUnit}px`);
+    // The spacing unit follows the UI scale S (CX-09); at S = 1 it is the same pixels.
+    expect(cssVar("space")).toBe(`calc(${spaceUnit}px * var(--op-s, 1))`);
     expect(cssVar("target")).toBe(`${minTarget / 16}rem`);
     expect(cssVar("font-display")).toBe(font.display);
     expect(cssVar("font-text")).toBe(font.text);

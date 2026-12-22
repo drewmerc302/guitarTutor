@@ -69,25 +69,6 @@ test("All 30 types opens the chart, and the rail has the one way back to the nec
   await expect(page.getByRole("list", { name: "Chord chart" })).toHaveCount(0);
 });
 
-test("on a phone the chart's first box is on the first screen, under one line of instruction", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await open(page);
-  await withSession(page, (s) => {
-    s.explore.commands.setLens({ type: "chord", quality: "maj" });
-    s.explore.commands.setChordView("chart");
-    s.shell.commands.dismissToast();
-  });
-  const first = page.locator("[data-box]").first();
-  await expect(first).toBeVisible();
-  const b = (await first.boundingBox()) ?? { y: 9999, height: 0 };
-  expect(b.y + b.height, "the whole first box is above the bar of places").toBeLessThanOrEqual(844 - 60);
-  await expect(page.locator(".explore-chart-lead")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Show on the neck" })).toHaveCount(1);
-  // The everyday chord types lead the chart.
-  const names = await page.locator(".explore-chart-name").allTextContents();
-  expect(names.slice(0, 7)).toEqual(["A", "Am", "A7", "Am7", "Amaj7", "Asus4", "Adim"]);
-});
-
 test("each group of roots and types is one tab stop, and the arrow keys move inside it", async ({ page }) => {
   await open(page);
   await page.getByRole("radio", { name: "Chord", exact: true }).check();
@@ -122,18 +103,4 @@ test("the rail's focus rings are whole inside its own scroll: 6 px of room on ev
   });
   expect(found.scrolls).toBe(true);
   for (const p of found.pad) expect(p).toBeGreaterThanOrEqual(6);
-});
-
-test("on a phone a focused control is scrolled clear of the bottom bar", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await open(page);
-  const margin = await page.getByRole("group", { name: "Key" }).locator("button").first().evaluate((b) => parseFloat(getComputedStyle(b).scrollMarginBottom));
-  expect(margin).toBeGreaterThanOrEqual(80);
-  await page.getByRole("button", { name: "Copy link" }).focus();
-  const clear = await page.evaluate(() => {
-    const bar = document.querySelector("nav[aria-label=Main]")?.getBoundingClientRect();
-    const at = document.activeElement?.getBoundingClientRect();
-    return bar !== undefined && at !== undefined ? bar.top - at.bottom : -1;
-  });
-  expect(clear).toBeGreaterThanOrEqual(0);
 });

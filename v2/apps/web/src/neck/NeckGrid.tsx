@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { color } from "../design";
 import { fmt, type Box, type Size } from "../reference/geometry";
 import { cellName, edgePush, fretStep, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell, type GridPlace, type NeckGridOptions } from "./grid";
-import { markerRadii } from "./layout";
+import { markerRadii, ringRadius, stringSpacing } from "./layout";
 import type { NeckOverlay } from "./look";
 import { overlayWords } from "./names";
 
@@ -44,6 +44,7 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
   const frets = useMemo(() => gridFrets(neck, markers), [neck, markers]);
   const rows = useMemo(() => gridLayout(neck, box, size, frets), [neck, box, size, frets]);
   const radius = markerRadii(neck, box).context;
+  const spacing = stringSpacing(neck, box);
   /** What stands on each place; a note that is in view beats one that is fading. */
   const onCell = useMemo(() => {
     const found = new Map<string, MarkerVM>();
@@ -184,9 +185,9 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
         </g>
       </g>
       {picked.map((c) => (
-        <Picked key={cellKey(c)} at={c} r={radius + 7} bare={!onCell.has(cellKey(c))} />
+        <Picked key={cellKey(c)} at={c} r={ringRadius(radius, spacing, 7)} bare={!onCell.has(cellKey(c))} />
       ))}
-      {focused === null ? null : <Focus at={focused} r={radius + 10} />}
+      {focused === null ? null : <Focus at={focused} r={ringRadius(radius, spacing, 10)} />}
     </>
   );
 }

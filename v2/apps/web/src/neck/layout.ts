@@ -121,12 +121,31 @@ export function stringSpacing(neck: NeckVM, box: Box): number {
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
+/** Spacing between strings, in pixels, at and above which the markers keep their sizes (CX-03). */
+export const FULL_MARKER_SPACING = 30;
+
+/** How much of its size a marker keeps where the strings are `spacing` pixels apart: all of it from 30 on, in proportion below that. */
+export const markerScale = (spacing: number): number => Math.min(1, spacing / FULL_MARKER_SPACING);
+
+/**
+ * Radius of a ring drawn `offset` outside a marker of `radius`, where the strings are `spacing` apart. From 30 px on it is
+ * the full offset; below that the offset closes in to 2 px at 26, so that the rings of neighboring strings do not run into
+ * each other (a11y 5).
+ */
+export function ringRadius(radius: number, spacing: number, offset: number): number {
+  const keep = clamp((spacing - 26) / (FULL_MARKER_SPACING - 26), 0, 1);
+  return radius + 2 + (offset - 2) * keep;
+}
+
 export function markerRadii(neck: NeckVM, box: Box): MarkerRadii {
   const fret = narrowestFret(neck) * (neck.orientation === "horizontal" ? box.w : box.h);
-  const room = Math.min(stringSpacing(neck, box), fret);
+  const spacing = stringSpacing(neck, box);
+  const room = Math.min(spacing, fret);
+  // Only a horizontal neck is ever drawn with its strings closer than a marker needs; an upright one keeps them 46 apart.
+  const keep = neck.orientation === "horizontal" ? markerScale(spacing) : 1;
   return {
-    context: fmt(clamp(0.3 * room, MIN_CONTEXT_RADIUS, MAX_CONTEXT_RADIUS)),
-    active: fmt(clamp(0.415 * room, MIN_ACTIVE_RADIUS, MAX_ACTIVE_RADIUS)),
+    context: fmt(clamp(0.3 * room, MIN_CONTEXT_RADIUS * keep, MAX_CONTEXT_RADIUS)),
+    active: fmt(clamp(0.415 * room, MIN_ACTIVE_RADIUS * keep, MAX_ACTIVE_RADIUS)),
   };
 }
 

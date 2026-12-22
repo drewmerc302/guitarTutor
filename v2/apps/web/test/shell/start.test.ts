@@ -55,24 +55,18 @@ describe("the wordmark", () => {
     expect(named(nav, "a").filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Explore"]);
   });
 
-  it("is not on the phone strip, which holds the name of the screen and Settings", async () => {
-    const { page } = await draw({ layout: "hand", screen: "explore" });
-    const top = named(page, "header")[0] as Tag;
-    expect(named(top, "a")).toHaveLength(0);
-    expect(withClass(top, "shell-title").map(words)).toEqual(["Explore"]);
-  });
 });
 
 describe("the start page's frame", () => {
-  it("marks no place as the current one, on a desk and on a phone", async () => {
-    for (const layout of ["stand", "hand"] as const) {
+  it("marks no place as the current one, on a desk and in a short window", async () => {
+    for (const layout of ["stand", "hand-landscape"] as const) {
       const { page } = await draw({ route: "start", screen: "explore", layout });
       const nav = named(page, "nav").filter((n) => n.attrs["aria-label"] === "Main");
       expect(nav, layout).toHaveLength(1);
       expect(named(nav[0] as Tag, "a").map(words), layout).toEqual(["Explore", "Practice", "Play", "Library"]);
-      // The places are none of them current; on a desk the wordmark is, because the page is the start page (a11y 8).
+      // The places are none of them current; the wordmark is, because the page is the start page (a11y 8).
       const current = all(page, (t) => t.attrs["aria-current"] !== undefined);
-      expect(current.map((t) => words(t)), layout).toEqual(layout === "stand" ? ["Guitar Tutor"] : []);
+      expect(current.map((t) => words(t)), layout).toEqual(["Guitar Tutor"]);
       expect(named(nav[0] as Tag, "a").filter((a) => a.attrs["aria-current"] !== undefined), layout).toEqual([]);
     }
   });
@@ -81,34 +75,10 @@ describe("the start page's frame", () => {
     const { page } = await draw({ screen: "explore" });
     expect(withClass(named(page, "header")[0] as Tag, "shell-wordmark")[0]?.attrs["aria-current"]).toBeUndefined();
   });
-
-  it("names the app, not a screen, on the phone strip", async () => {
-    const { page } = await draw({ route: "start", layout: "hand" });
-    expect(withClass(named(page, "header")[0] as Tag, "shell-title").map(words)).toEqual(["Guitar Tutor"]);
-  });
 });
 
-describe("the phone strip names the open piece (UX-12m)", () => {
-  it("shows the title of the piece open in Play instead of the word Play", async () => {
-    const { page } = await draw({ layout: "hand", screen: "play", title: "Minor blues in B" });
-    const top = named(page, "header")[0] as Tag;
-    expect(withClass(top, "shell-title").map(words)).toEqual(["Minor blues in B"]);
-  });
-
-  it("still says Play with nothing open, and the screen's own name on the other screens", async () => {
-    expect(withClass((await draw({ layout: "hand", screen: "play" })).page, "shell-title").map(words)).toEqual(["Play"]);
-    expect(withClass((await draw({ layout: "hand", screen: "practice", title: "Minor blues in B" })).page, "shell-title").map(words)).toEqual(["Practice"]);
-  });
-
-  it("keeps a long title whole in the markup, cut only by the style, and a title with markup in it as plain text", async () => {
-    const long = "A very long title for a piece of music that goes on and on and on and on and on and on, part two";
-    const { page } = await draw({ layout: "hand", screen: "play", title: long });
-    expect(withClass(named(page, "header")[0] as Tag, "shell-title").map(words)).toEqual([long]);
-    const hostile = await draw({ layout: "hand", screen: "play", title: "<b>x</b>" });
-    expect(all(hostile.page, (t) => t.name === "b")).toHaveLength(0);
-  });
-
-  it("does not take the place of the wordmark on a desk", async () => {
+describe("the top bar keeps the wordmark on a screen with a piece open", () => {
+  it("shows the wordmark, not the name of the piece", async () => {
     const { page } = await draw({ layout: "stand", screen: "play", title: "Minor blues in B" });
     expect(withClass(named(page, "header")[0] as Tag, "shell-wordmark").map(words)).toEqual(["Guitar Tutor"]);
   });

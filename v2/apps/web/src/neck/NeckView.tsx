@@ -20,8 +20,10 @@ export interface NeckViewProps {
   neck: NeckVM;
   markers: readonly MarkerVM[];
   strings: readonly StringVM[];
-  /** Pixel size of the drawing, normally `neckSize(neck, available)`. */
+  /** Size of the drawing in the pixels of a window at the UI scale 1, normally `neckSize(neck, available)`. */
   size: Size;
+  /** The UI scale S (CX-09): the drawing is shown this many times larger than `size`, everything in it with it. 1 when left out. */
+  scale?: number | undefined;
   /** What the drawing shows, normally the lens title. Its accessible name is this and the frets in view; the markers inside carry their own. */
   title: string;
   mode: NeckMode;
@@ -436,7 +438,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -584,8 +586,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, titl
       aria-label={neckName(title, neck)}
       data-neck="overprint"
       data-mode={mode}
-      width={width}
-      height={height}
+      width={fmt(width * scale)}
+      height={fmt(height * scale)}
       viewBox={`0 0 ${width} ${height}`}
       style={{ display: "block", background: color.paper, ...(grid?.pan !== undefined && neck.orientation === "horizontal" ? { touchAction: "pan-y" } : {}) }}
     >

@@ -64,15 +64,6 @@ describe("the frame", () => {
     expect(named(told.page, "button").map(words)).not.toContain("Undo");
   });
 
-  it("puts the navigation in a bar of its own at the bottom on Hand", async () => {
-    const { page } = await draw({ layout: "hand" });
-    expect(all(page, (t) => t.attrs["data-layout"] === "hand")).toHaveLength(1);
-    const order = [page, ...all(page, () => true)];
-    const at = (t: Tag | undefined): number => order.indexOf(t as Tag);
-    const nav = named(page, "nav").find((n) => n.attrs["aria-label"] === "Main");
-    expect(at(nav)).toBeGreaterThan(at(named(page, "main")[0]));
-  });
-
   it("says in one quiet line when nothing can be kept, and says nothing otherwise", async () => {
     const quiet = await draw();
     expect(words(quiet.page)).not.toContain("will not be kept");
@@ -84,7 +75,7 @@ describe("the frame", () => {
 
 describe("Stage", () => {
   it("draws no navigation, context bar or Settings on Play, and leaves the heading, the main landmark and the toast", async () => {
-    for (const layout of ["stand", "hand"] as const) {
+    for (const layout of ["stand", "hand-landscape"] as const) {
       const { page } = await draw({ screen: "play", layout, stage: true, shell: { toast: { id: 1, text: "120 bpm" } } });
       expect(named(page, "nav")).toHaveLength(0);
       expect(named(page, "header")).toHaveLength(0);
@@ -155,13 +146,6 @@ describe("the top bar", () => {
     }
   });
 
-  it("puts the places in the bottom bar on Hand, in the same order, and the screen's name at the top", async () => {
-    const { page } = await draw({ screen: "practice", layout: "hand" });
-    expect(named(bar(page), "a")).toHaveLength(0);
-    expect(words(bar(page))).toContain("Practice");
-    const bottom = all(page, (t) => t.attrs.class?.split(" ").includes("shell-bottom") === true)[0] as Tag;
-    expect(named(bottom, "a").map(words)).toEqual(["Explore", "Practice", "Play", "Library"]);
-  });
 });
 
 describe("what is said quietly", () => {

@@ -479,7 +479,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const inst = core.instrument();
     const inputs = [choice, overlay, system, index, hidden, stringSet, compare, inst, key, settings.labels] as const;
     const window = viewport();
-    const orientation = core.upright() ? "vertical" : settings.orientation;
+    const orientation = settings.orientation;
     const neck = memo("neck", [inst, window.loFret, window.hiFret, orientation, settings.handedness], () =>
       neckVM({ instrument: inst, viewport: window, orientation, handedness: settings.handedness }),
     );

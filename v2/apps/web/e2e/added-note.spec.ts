@@ -29,7 +29,7 @@ const box = async (page: Page, selector: string): Promise<{ x: number; y: number
 
 for (const [width, height] of [
   [1180, 820],
-  [390, 844],
+  [700, 600],
 ] as const) {
   test(`at ${String(width)} by ${String(height)} the note is small, under the top bar, and Undo takes the file out again`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -60,8 +60,8 @@ for (const [width, height] of [
 }
 
 for (const [width, height] of [
-  [390, 844],
-  [320, 640],
+  [844, 390],
+  [667, 375],
 ] as const) {
   test(`at ${String(width)} by ${String(height)} the note covers no part of the screen's own heading`, async ({ page }) => {
     await page.setViewportSize({ width, height });

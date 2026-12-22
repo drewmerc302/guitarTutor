@@ -698,9 +698,10 @@ test("Stage gives the neck all the room that is left, on one row of transport wi
   await page.keyboard.press("f");
   await expect(page.locator(".play[data-stage]")).toBeVisible();
   await expect.poll(async () => (await layout(page)).neck.height, "clearly larger than the neck of the normal view").toBeGreaterThanOrEqual(normal.neck.height + 40);
+  await settled(page);
   const stage = await layout(page);
   expect(stage.scroll).toBeLessThanOrEqual(stage.inner);
-  // In Stage the shape is 3 to 1: 404 px at 1180 by 820, 49%.
+  // In Stage the shape is 3 to 1: 404 px at 1180 by 820, 49%. The 46 px cap of the strings' spacing does not apply to Stage.
   expect(stage.neck.height / stage.inner).toBeGreaterThanOrEqual(0.48);
   expect(stage.numbers).toBeLessThanOrEqual(stage.transport.top + 1);
   expect(stage.transport.height, "one row").toBeLessThan(100);
@@ -747,9 +748,7 @@ test("it holds 60 frames a second with the ribbon, the neck and a bend gauge all
 });
 
 for (const size of [
-  { name: "phone", width: 390, height: 844, text: 100 },
   { name: "phone-landscape", width: 844, height: 390, text: 100 },
-  { name: "phone-big-text", width: 390, height: 844, text: 200 },
 ]) {
   test(`at ${size.width} by ${size.height} with ${size.text}% text nothing runs off the screen`, async ({ page }) => {
     await page.setViewportSize(size);
@@ -770,8 +769,6 @@ for (const size of [
     if (size.text === 100) expect(over.width).toBeLessThanOrEqual(over.inner);
     await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
     await expect(page.getByRole("checkbox", { name: /^Loop/ })).toBeVisible();
-    if (size.name === "phone") await expect(play(page)).toHaveScreenshot("narrow.png", SNAPSHOT);
-    if (size.name === "phone-big-text") await expect(play(page)).toHaveScreenshot("narrow-big-text.png", SNAPSHOT);
   });
 }
 
@@ -872,7 +869,6 @@ test.describe("in the shell, with its lines and a long title", () => {
   for (const size of [
     { width: 1180, height: 820 },
     { width: 1889, height: 1449 },
-    { width: 390, height: 844 },
   ]) {
     test(`the sound line coming moves nothing of Play, at ${size.width} by ${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
@@ -901,19 +897,19 @@ test.describe("in the shell, with its lines and a long title", () => {
   test("the sound line and a form grid: the neck is no less than its least, and what is still missing is for the page to scroll", async ({ page }) => {
     await inShell(page, RING, { shell: { sound: "locked" } });
     const l = await layout(page);
-    expect(l.neck.height, "the neck is not squeezed below its least").toBeGreaterThanOrEqual(279);
+    expect(l.neck.height, "the neck is not squeezed below its least").toBeGreaterThanOrEqual(219);
     expect(l.scroll, "at the stand size it all fits at the least").toBeLessThanOrEqual(l.inner);
     expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
     // Two lines of the shell are more than there is room for: the neck is at its least, and scrolling to the end brings the fret numbers clear.
     await page.evaluate(() => {
       const line = document.createElement("p");
       line.className = "shell-notice";
-      line.style.height = "60px";
+      line.style.height = "100px";
       document.querySelector(".shell-main")?.before(line);
     });
-    await expect.poll(async () => (await layout(page)).neck.height, "the neck gives way down to its least").toBeLessThanOrEqual(281);
+    await expect.poll(async () => (await layout(page)).neck.height, "the neck gives way down to its least").toBeLessThanOrEqual(221);
     const two = await layout(page);
-    expect(two.neck.height).toBeGreaterThanOrEqual(279);
+    expect(two.neck.height).toBeGreaterThanOrEqual(219);
     expect(two.scroll, "and the rest is for the page").toBeGreaterThan(two.inner);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const end = await layout(page);
@@ -1016,7 +1012,6 @@ test.describe("nothing around the neck changes while a piece plays", () => {
     ["1180x820", { width: 1180, height: 820 }],
     ["1440x900", { width: 1440, height: 900 }],
     ["1024x768", { width: 1024, height: 768 }],
-    ["390x844", { width: 390, height: 844 }],
     ["844x390", { width: 844, height: 390 }],
   ] as const) {
     test(`a whole piece with bends, two bends at once, long chord names and two-digit bars, at ${name}`, async ({ page }) => {
@@ -1225,11 +1220,12 @@ async function shapeOf(page: Page, strings = 6): Promise<{ ratio: number; perFre
     if (neck === undefined) throw new Error("no neck");
     // On a desk the lens row stands in the inspector beside the tab: the neck is then right under the two of them.
     const lens = document.querySelector(".play-inspector") === null ? box(".play-lens") : box(".play-top");
-    // The whole length of the drawing along, open column included (04 section 3, "or the edge of the drawing"); the outer strings across: the drawing less the fret numbers (44) and the padding over the strings (20).
+    // The whole length of the drawing along, open column included (04 section 3, "or the edge of the drawing"); the outer strings across: the drawing less the fret numbers (44) and the padding over the strings (20). In the pixels of a window at the UI scale 1.
+    const scale = Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1;
     return {
-      ratio: neck.width / (neck.height - 64),
+      ratio: neck.width / (neck.height - 64 * scale),
       // The camera's 10 frets and the two ends of the drawing as a fret each, against the strings' spacing (04 section 3, "Shape").
-      perFret: neck.width / 12 / ((neck.height - 64) / strings),
+      perFret: neck.width / 12 / ((neck.height - 64 * scale) / strings),
       neck: { top: neck.top, height: neck.height, width: neck.width },
       lensBottom: lens === undefined ? null : lens.bottom,
       transportTop: box(".play-transport")?.top ?? 0,
@@ -1258,8 +1254,9 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           }
           await settled(page);
           const s = await shapeOf(page, fixture === "seven-string" ? 7 : 6);
-          // Where the markers would get too small, their size wins: the least height of seven strings is 323 px.
-          const least = fixture === "seven-string" ? 323 : 280;
+          // Where the markers would get too small, their size wins: the least height is the strings 26 px apart (CX-03), times the UI scale.
+          const scale = await page.evaluate(() => Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1);
+          const least = (fixture === "seven-string" ? 26 * 7 + 64 : 26 * 6 + 64) * scale;
           if (s.neck.height > least + 1) expect(s.ratio, "the board is long enough for its height").toBeGreaterThanOrEqual(stage ? 3 : 4);
           if (s.neck.height > least + 1) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(stage ? 1.5 : 2);
           else expect(s.neck.height).toBeGreaterThanOrEqual(least);
@@ -1425,51 +1422,6 @@ test.describe("a loop is set on a real song", () => {
     );
     expect(new Set(tops).size, "the transport is one row").toBe(1);
   });
-
-  test("on a phone the ends are 48 px targets and the Position slider is 44 wide, though the tab is drawn smaller", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page);
-    await show(page, await add(page, SONG));
-    await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
-    for (const [name, least] of [
-      ["Loop start", 48],
-      ["Loop end", 48],
-      ["Position", 44],
-    ] as const) {
-      const b = (await page.getByRole("slider", { name }).boundingBox()) ?? { width: 0, height: 0 };
-      expect(b.width, `${name} wide`).toBeGreaterThanOrEqual(least - 0.5);
-      if (name !== "Position") expect(b.height, `${name} high`).toBeGreaterThanOrEqual(least - 0.5);
-    }
-  });
-
-  test("on a phone the transport is two rows: Play and To loop start, then the speed, Loop and More", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page);
-    await show(page, await add(page, SONG));
-    await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
-    const rows = await page.evaluate(() => {
-      const at = (el: Element | null): number => Math.round(el?.getBoundingClientRect().top ?? -1);
-      const bar = document.querySelector(".play-transport");
-      const by = (q: string): number => at(bar?.querySelector(q) ?? null);
-      return {
-        play: by('[data-part="play"]'),
-        back: [...(bar?.querySelectorAll("button") ?? [])].filter((b) => /loop start|Back to start/.test(b.textContent ?? "")).map(at)[0] ?? -1,
-        speed: by(".play-speed"),
-        speedBottom: Math.round(bar?.querySelector(".play-speed")?.getBoundingClientRect().bottom ?? -1),
-        loopBottom: Math.round(bar?.querySelector(".play-loop")?.getBoundingClientRect().bottom ?? -1),
-        moreBottom: Math.round(bar?.querySelector(".op-field-button")?.getBoundingClientRect().bottom ?? -1),
-      };
-    });
-    expect(rows.back).toBe(rows.play);
-    expect(rows.loopBottom).toBe(rows.speedBottom);
-    expect(rows.moreBottom, "More is in the second row").toBe(rows.speedBottom);
-    expect(rows.speed).toBeGreaterThan(rows.play + 40);
-    // Everything of them is within the width of the screen.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    // Stand view has no room in the row: it is in More.
-    const sheet = await openMore(page);
-    await expect(sheet.getByRole("button", { name: "Stand view" })).toBeVisible();
-  });
 });
 
 test.describe("the import notes beside the finger legend on a desk", () => {
@@ -1553,7 +1505,7 @@ test("in a window 1889 wide every caption and second line of the transport is at
 
 test.describe("accessibility: Play", () => {
   test("Stand view pressed in More closes it, and leaving stand view does not open More again", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 844, height: 390 });
     await openFixture(page);
     const sheet = await openMore(page);
     await sheet.getByRole("button", { name: "Stand view" }).click();
@@ -1567,7 +1519,7 @@ test.describe("accessibility: Play", () => {
 
   for (const size of [
     { width: 1180, height: 820 },
-    { width: 390, height: 844 },
+    { width: 844, height: 390 },
   ]) {
     test(`a pointer changes the loop's start and end by steppers in More, at ${String(size.width)} wide, and nothing around the neck moves`, async ({ page }) => {
       await page.setViewportSize(size);
