@@ -1,70 +1,95 @@
 import { useState, type ReactNode } from "react";
-import { Heading, Tabs } from "../../design";
-import { useCommands, usePractice, type PracticeTool } from "../../session";
-import { Exercises } from "./Exercises";
-import { Log } from "./Log";
-import { Metronome } from "./Metronome";
+import { Button, Heading, LinkButton, Readout } from "../../design";
+import { usePractice } from "../../session";
+import { History } from "./History";
+import { HowToPlay } from "./HowToPlay";
+import { Picker } from "./Picker";
 import { SaidProvider, StatusLine } from "./Status";
-import { Strumming } from "./Strumming";
-import { TempoPanel } from "./TempoPanel";
+import { Stage } from "./Stage";
+import { Transport } from "./Transport";
+import { minutesWords } from "./words";
 import "./practice.css";
 
-export type Tool = PracticeTool;
-
-/** What there is to practice comes first, the click that helps with all of it after, and the record last. */
-const TOOLS: readonly { id: Tool; label: string }[] = [
-  { id: "exercises", label: "Exercises" },
-  { id: "strumming", label: "Strumming" },
-  { id: "metronome", label: "Metronome" },
-  { id: "log", label: "Log" },
-];
+export type View = "drill" | "history";
 
 /**
- * Practice: four tools, one at a time, and the tempo and Start beside them
- * whichever is open. It opens on Exercises, or on the tool it is asked for. Nothing here reads what moves with the clicks except the
- * few small parts that draw it.
+ * Practice (UX-04a): one page. The drill's name as the title with Change beside it and today's minutes and History at
+ * the right; the neck and tab (or what the drill looks like); how to play it; and the transport, pinned under all of
+ * it and the same for every drill. `opens` is for a test that wants the History first.
  */
-export function PracticeScreen({ opens = "exercises" }: { readonly opens?: Tool }): ReactNode {
+export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): ReactNode {
+  const [view, setView] = useState<View>(opens);
+  const [picking, setPicking] = useState(false);
   const message = usePractice((s) => s.message);
   const messageField = usePractice((s) => s.messageField);
   const note = usePractice((s) => s.log.nextNote);
-  const { practice } = useCommands();
-  const sounding = usePractice((s) => s.playing !== null);
-  const [tool, setTool] = useState<Tool>(opens);
-  // Start is about the open tool, so another tool is not the one that was started: what sounds stops.
-  const change = (next: Tool): void => {
-    if (next !== tool && sounding) practice.stop();
-    setTool(next);
-  };
   return (
     <SaidProvider>
-      <div className="practice" data-screen="practice">
-        <div className="practice-layout">
-          <div className="practice-top">
-            <Heading level={1} ruled>
-              Practice
-            </Heading>
+      <div className="practice" data-screen="practice" data-view={view}>
+        {view === "history" ? (
+          <>
+            <div className="practice-head">
+              <div className="practice-head-title">
+                <p className="practice-caption">Practicing</p>
+                <Heading level={1} size={36}>
+                  History
+                </Heading>
+              </div>
+              <div className="practice-head-side">
+                <LinkButton onClick={() => setView("drill")}>Back to the drill</LinkButton>
+              </div>
+            </div>
+            <StatusLine />
+            <History />
+          </>
+        ) : (
+          <>
+            <Header onChange={() => setPicking(true)} onHistory={() => setView("history")} />
             {note === null ? null : (
               <p className="practice-next-note" data-part="next-note">
                 <span className="practice-next-note-label">Your note from last time</span>
                 <bdi>{note}</bdi>
               </p>
             )}
-          </div>
-          <TempoPanel tool={tool} />
-          <div className="practice-tools">
             <StatusLine />
             {message === null || messageField !== null ? null : (
               <p className="op-field-error" role="alert">
                 {message}
               </p>
             )}
-            <Tabs<Tool> label="Practice tools" tabs={TOOLS} value={tool} onChange={change}>
-              {tool === "metronome" ? <Metronome /> : tool === "exercises" ? <Exercises /> : tool === "strumming" ? <Strumming /> : <Log />}
-            </Tabs>
-          </div>
-        </div>
+            <Stage />
+            <HowToPlay />
+            <Transport />
+            <Picker open={picking} onClose={() => setPicking(false)} />
+          </>
+        )}
       </div>
     </SaidProvider>
+  );
+}
+
+function Header({ onChange, onHistory }: { readonly onChange: () => void; readonly onHistory: () => void }): ReactNode {
+  const title = usePractice((s) => s.drill.title);
+  const minutes = usePractice((s) => s.log.todayMinutes);
+  return (
+    <header className="practice-head">
+      <div className="practice-head-title">
+        <p className="practice-caption">Practicing</p>
+        <div className="practice-head-name">
+          <Heading level={1} size={36}>
+            <span data-part="drill-name">{title}</span>
+          </Heading>
+          <Button aria-haspopup="dialog" aria-label={`Change drill, now ${title}`} onClick={onChange}>
+            Change
+          </Button>
+        </div>
+      </div>
+      <div className="practice-head-side">
+        <Readout caption="Today" className="practice-today">
+          <span data-part="today">{minutesWords(minutes)}</span>
+        </Readout>
+        <LinkButton onClick={onHistory}>History</LinkButton>
+      </div>
+    </header>
   );
 }

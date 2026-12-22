@@ -1,62 +1,58 @@
-/* The Practice screen, in the tokens of design/overprint.css. */
+/* The Practice page (UX-04a), in the tokens of design/overprint.css. */
 
 /*
- * The screen asks how wide its own box is, in rem, and not how wide the window
- * is: at larger text the same window has room for less, and then the tempo goes
- * above the tools in one column instead of lying over them.
+ * The page asks how wide its own box is, in rem, and not how wide the window
+ * is: at larger text the same window has room for less.
  */
 .op .practice {
   container-type: inline-size;
   /* Text and forms keep to a measure on a wide window, as the Library does. */
   max-width: 76rem;
   margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--op-space));
 }
 
-.op .practice-top {
-  margin-bottom: calc(3 * var(--op-space));
-}
-
-.op .practice-tools {
+.op .practice > * {
   min-width: 0;
 }
 
-/* One column: the tempo and Start are a bar at the top while the tools scroll past, as long as the bar leaves room (TempoPanel says when it does not). */
-.op .practice-side {
-  display: contents;
+/* ---- The head: caption, the drill and Change; today and History ---- */
+
+.op .practice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
 }
 
-@container (min-width: 46rem) {
-  .op .practice-layout {
-    display: grid;
-    grid-template-columns: 19rem minmax(0, 1fr);
-    column-gap: calc(6 * var(--op-space));
-    row-gap: calc(4 * var(--op-space));
-    align-items: start;
-  }
+.op .practice-caption {
+  margin: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
 
-  .op .practice-top {
-    grid-column: 1 / -1;
-    margin-bottom: 0;
-  }
+.op .practice-head-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+}
 
-  .op .practice-tools {
-    grid-column: 2;
-    grid-row: 2;
-  }
+/* A long name of a scale in large text breaks inside a word rather than leave the window. */
+.op .practice-head-name h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 
-  /* Two columns: the tempo and Start stay where they are while a long tool scrolls past them. */
-  .op .practice-side {
-    grid-column: 1;
-    grid-row: 2;
-    position: sticky;
-    top: calc(2 * var(--op-space));
-    display: grid;
-    gap: calc(4 * var(--op-space));
-  }
-
-  .op .practice-side[data-kept="no"] {
-    position: static;
-  }
+.op .practice-head-side {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--op-space));
 }
 
 .op .practice-next-note {
@@ -73,110 +69,197 @@
   font-weight: 400;
 }
 
-/* ---- The tempo and Start ---- */
 
-/* One column: a bar. The number, then the steps; the tap and Start wrap under them, and at large text each takes a line. */
-.op .practice-tempo-block {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: calc(2 * var(--op-space));
-  padding: calc(2 * var(--op-space)) 0;
-  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
-  background: var(--op-paper);
-}
+/* ---- The stage: a neck and its tab, the strumming, the key name, the click ---- */
 
-.op .practice-side[data-kept="no"] .practice-tempo-block {
-  position: static;
-}
-
-.op .practice-tempo-line {
-  flex: 1 1 9rem;
+.op .practice-stage {
+  display: grid;
+  gap: calc(3 * var(--op-space));
   min-width: 0;
-  container-type: inline-size;
+}
+
+.op .practice-keyname {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+/* The key that sounds is the largest type of the page: it is read from across the room. */
+.op .practice-keyname-now {
+  margin: 0;
+  font-family: var(--op-font-display);
+  font-size: clamp(3rem, 14cqi, 7rem);
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* The next key is faint: it says what is coming and is not asking to be read. */
+.op .practice-keyname-next {
+  margin: 0;
   display: flex;
   align-items: baseline;
   gap: calc(2 * var(--op-space));
-  margin: 0;
-  --practice-tempo-max: 4.5rem;
+  font-size: var(--op-type-24);
+  font-weight: 600;
+  opacity: 0.45;
 }
 
-/* The largest type of the screen: it is read from across the room. Never wider than its box: three digits and "bpm" always fit. */
-.op .practice-tempo {
-  font: 900 min(var(--practice-tempo-max), calc((100cqw - 3.5rem) / 1.3)) / 0.85 var(--op-font-display);
+.op .practice-keyname-label {
+  font-size: var(--op-type-15);
+  font-weight: 400;
+}
+
+.op .practice-how {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .practice-how > h2 {
+  margin: 0;
+}
+
+.op .practice-form {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+  justify-items: start;
+  min-width: 0;
+}
+
+.op .practice-form > * {
+  max-width: 100%;
+}
+
+/* ---- The transport: pinned under the page, and the same for every drill ---- */
+
+.op .practice-transport {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: calc(2 * var(--op-space));
+  padding: calc(2 * var(--op-space)) 0 calc(2 * var(--op-space));
+  background: var(--op-paper);
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.op .practice-transport-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.op .practice-transport-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.op .practice-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.op .practice-tempo-control {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .practice-tempo-field {
+  display: flex;
+  align-items: baseline;
+  gap: calc(1 * var(--op-space));
+}
+
+/* The number is typed where it stands: three digits and nothing else, large. */
+.op .practice-tempo-input {
+  box-sizing: border-box;
+  width: 4.5rem;
+  min-height: var(--op-target);
+  text-align: center;
+  font-family: var(--op-font-display);
+  font-size: var(--op-type-24);
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
 
 .op .practice-bpm {
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font-size: var(--op-type-15);
 }
 
-.op .practice-tempo-buttons {
-  display: contents;
+.op .practice-speed {
+  display: grid;
+  gap: calc(4 * var(--op-space));
+  justify-items: start;
 }
 
-.op .practice-tempo-buttons .op-button {
-  flex: 0 0 auto;
-  min-width: var(--op-target);
+.op .practice-more {
+  display: grid;
+  gap: calc(4 * var(--op-space));
+  justify-items: start;
 }
 
-.op .practice-tempo-buttons .op-button:nth-child(3) {
-  flex: 1 1 7rem;
+/* ---- The picker: what was practiced, and what is new ---- */
+
+.op .practice-picker {
+  display: grid;
+  gap: calc(6 * var(--op-space));
 }
 
-.op .practice-tempo-block > .op-go {
-  flex: 2 1 9rem;
+.op .practice-picker section {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+  justify-items: start;
 }
 
-.op .practice-tempo-range {
-  margin: calc(3 * var(--op-space)) 0;
-}
-
-.op .practice-tempo-range .op-field-row {
-  flex-wrap: nowrap;
-}
-
-.op .practice-tempo-range .op-range {
-  flex: 1 1 3rem;
-  min-width: 0;
-}
-
-@container (min-width: 46rem) {
-  /* Two columns: a block in the column, the steps in a row of three, Start across. */
-  .op .practice-tempo-block {
-    position: static;
-    display: grid;
-    gap: calc(3 * var(--op-space));
-    padding: calc(2 * var(--op-space)) 0 0;
-    border-top: var(--op-rule-block) solid var(--op-ink);
-    border-bottom: 0;
-    background: none;
-  }
-
-  .op .practice-tempo-line {
-    --practice-tempo-max: 9rem;
-  }
-
-  .op .practice-tempo-buttons {
-    display: grid;
-    grid-template-columns: 1fr 1fr 2fr;
-    gap: calc(2 * var(--op-space));
-  }
-
-  .op .practice-tempo-buttons .op-button:nth-child(3) {
-    flex: none;
-  }
-
-  .op .practice-tempo-range {
-    margin: 0;
-  }
-}
-
-.op .practice-tempo-block .op-field-error {
+.op .practice-picker h3 {
   margin: 0;
+}
+
+.op .practice-picker-recent ul {
+  display: grid;
+  gap: calc(2 * var(--op-space));
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .practice-picker-recent .op-button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: calc(4 * var(--op-space));
+  text-align: left;
+}
+
+.op .practice-recent-tempo {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.op .practice-step-position {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.op .practice-entries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.op .practice-entry-title {
+  font-weight: 600;
 }
 
 /* ---- Metronome ---- */
@@ -839,21 +922,85 @@
 
 /* ---- Wide and low windows ---- */
 
-/* Strumming: the pattern list and the chord side by side only when there is room for both. */
+/* A wide page: the stage and how to play it side by side only when there is room for both. */
 @container (min-width: 60rem) {
   .op .practice-strum-body {
     grid-template-columns: minmax(0, 1fr) 16rem;
   }
 }
 
-/* Short and wide, as a phone lying down (the shell's layout class): the tempo takes less of the height. */
-@container (min-width: 46rem) {
-  .shell[data-layout="hand-landscape"] .practice-tempo-line {
-    --practice-tempo-max: 5rem;
-  }
+/* ---- Phones: the transport is above the bottom bar, two short rows, so that the neck and Start show together ---- */
 
-  .shell[data-layout="hand-landscape"] .practice-tempo-block,
-  .shell[data-layout="hand-landscape"] .practice-side {
-    gap: calc(2 * var(--op-space));
-  }
+.shell[data-layout="hand"] .practice-transport {
+  /* The bottom bar is a row of targets under a heavy rule, and the safe area. */
+  bottom: calc(min(3.5rem, 56px) + 2 * var(--op-space) + var(--op-rule-heavy) + env(safe-area-inset-bottom));
+}
+
+.shell[data-layout="hand"] .practice-transport {
+  gap: calc(1 * var(--op-space));
+  padding-block: calc(1 * var(--op-space));
+}
+
+.shell[data-layout="hand"] .practice-transport-main {
+  flex-wrap: nowrap;
+  gap: calc(2 * var(--op-space));
+}
+
+/* Five controls in 320 px: the steps and the tap are no wider than their words and a target. */
+.shell[data-layout="hand"] .practice-transport-main .op-button {
+  min-width: var(--op-target);
+  padding-inline: calc(2 * var(--op-space));
+}
+
+.shell[data-layout="hand"] .practice-transport-main .op-go {
+  min-height: var(--op-target);
+  padding-block: 0;
+  padding-inline: calc(3 * var(--op-space));
+}
+
+.shell[data-layout="hand"] .practice-tempo-control {
+  gap: calc(1 * var(--op-space));
+}
+
+.shell[data-layout="hand"] .practice-tempo-input {
+  width: 3.25rem;
+}
+
+.shell[data-layout="hand"] .practice-bpm {
+  display: none;
+}
+
+.shell[data-layout="hand"] .practice-transport-more .op-field-button,
+.shell[data-layout="hand"] .practice-switches .op-button {
+  width: 100%;
+  min-width: 0;
+}
+
+.shell[data-layout="hand"] .practice-transport-more,
+.shell[data-layout="hand"] .practice-switches {
+  flex-wrap: nowrap;
+  gap: calc(2 * var(--op-space));
+}
+
+.shell[data-layout="hand"] .practice-transport-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.shell[data-layout="hand"] .practice-switches > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* One row: Start, the tempo and More. */
+.shell[data-layout="hand-landscape"] .practice-transport,
+.shell[data-layout="hand-landscape"] .practice-transport-main {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: calc(3 * var(--op-space));
+}
+
+.shell[data-layout="hand-landscape"] .practice-transport {
+  padding-block: calc(1 * var(--op-space));
 }

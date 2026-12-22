@@ -475,8 +475,8 @@ describe("practice: one Start for what the open tool is about", () => {
   const click = (r: SessionRig): number[] => r.sink.handedOver().filter((h) => h.event.voice === "click").map((h) => h.start);
   const gaps = (times: readonly number[]): number[] => times.slice(1).map((t, i) => t - (times[i] ?? 0));
 
-  it("starts the metronome on Metronome, and on Log, where the click is all there is to start", async () => {
-    for (const tool of ["click", "log"] as const) {
+  it("starts the click drill, where the click is all there is to start", async () => {
+    for (const tool of ["click"] as const) {
       const r = await sessionRig();
       must(r.session.practice.commands.start(tool));
       r.world.seconds(2);

@@ -163,3 +163,8 @@ export function heatmapMove(weeks: readonly (HeatmapCell | null)[][], at: IsoDat
   }
   return found === null || found.date === at ? null : found.date;
 }
+
+/** "96 bpm". */
+export function bpmWords(bpm: number): string {
+  return `${String(Math.round(bpm))} bpm`;
+}
