@@ -91,6 +91,8 @@ test("refuses scripts, connections and frames that are not its own", async ({ pa
 });
 
 test("a Library of 2,000 items draws at once and searches while typing", async ({ page }) => {
+  // Start without the demo piece (UX-05a), as openApp does, so the Library holds exactly the 2,000 made here.
+  await page.addInitScript(() => localStorage.getItem("guitar-tutor-subject-demo") ?? localStorage.setItem("guitar-tutor-subject-demo", "gone"));
   await page.goto(`${base}/#/library`);
   await page.getByRole("button", { name: "Settings" }).click();
   const saved = page.waitForEvent("download");
