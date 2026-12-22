@@ -42,7 +42,7 @@ body:has(.shell) {
   top: calc(2 * var(--op-space));
 }
 
-/* ---- Top: the places and Settings, one row of 60 px times S (UX-02a, CX-09) ---- */
+/* ---- Top: the places and Settings, one charcoal row of 44 px with a mouse and 52 on touch (UX-02a, DX-02, DX-03) ---- */
 
 .shell .shell-top {
   /* The note after an add is set under it. */
@@ -50,20 +50,26 @@ body:has(.shell) {
   /* What the bar leaves out is decided by the width it has, in rem: enlarged text makes it narrower. */
   container: shell-top / inline-size;
   display: flex;
-  /* One row of 60 px times S wherever the places and Settings fit in one; where they do not (enlarged text), the row breaks and the bar grows, never cut and never wider than the window. */
+  /* One row wherever the places and Settings fit in one; where they do not (enlarged text), the row breaks and the bar grows, never cut and never wider than the window. */
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   box-sizing: border-box;
-  min-height: calc(60px * var(--op-s, 1));
-  gap: 0 calc(4 * var(--op-space));
-  padding: 0 calc(4 * var(--op-space));
-  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+  min-height: var(--op-top-h);
+  gap: 0 18px;
+  padding: 0 14px;
+  background: var(--op-bar);
+  color: var(--op-bar-ink);
+}
+
+.shell .shell-top :focus-visible {
+  outline-color: var(--op-bar-ink);
+  outline-offset: calc(-1 * var(--op-rule-fine));
 }
 
 .shell .shell-wordmark {
   flex: none;
-  color: var(--op-ink);
-  font: 900 var(--op-type-24) / 1 var(--op-font-display);
+  color: inherit;
+  font: 900 1.3125rem / 1 var(--op-font-display);
   white-space: nowrap;
 }
 
@@ -71,15 +77,17 @@ body:has(.shell) {
 .shell a.shell-wordmark {
   display: flex;
   align-items: center;
-  min-height: var(--op-target);
+  min-height: var(--op-top-h);
   text-decoration: none;
 }
 
-.shell a.shell-wordmark:hover {
-  background: var(--op-quiet);
+.shell a.shell-wordmark:hover,
+.shell .shell-nav a:hover {
+  background: var(--op-rail-bg);
 }
 
 .shell .shell-nav {
+  display: flex;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -87,57 +95,68 @@ body:has(.shell) {
 .shell .shell-nav ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 calc(6 * var(--op-space));
+  gap: 0 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* A place: wood type, no box. The one you are in is heavier, with a bar under it; on Hand a bar over it. Neither depends on color. */
+.shell .shell-nav li {
+  display: flex;
+}
+
+/* A place: wood type, no box, cream on the charcoal. The one you are in is heavier, with a 3 px tan bar under it; neither depends on color alone. */
 .shell .shell-nav a {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--op-target);
-  min-height: var(--op-target);
+  min-width: var(--op-control-h);
+  min-height: var(--op-top-h);
   box-sizing: border-box;
-  padding: 0 var(--op-space);
-  border-bottom: var(--op-rule-heavy) solid transparent;
-  color: var(--op-ink);
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  padding: 3px 10px 0;
+  border-bottom: var(--op-rule-plain) solid transparent;
+  color: inherit;
+  font: 600 1.0625rem / 1 var(--op-font-display);
   text-decoration: none;
   white-space: nowrap;
 }
 
-.shell .shell-nav a:hover {
-  background: var(--op-quiet);
-}
-
 .shell .shell-nav a[aria-current="page"] {
-  border-bottom-color: var(--op-ink);
+  border-bottom-color: var(--op-bar-mark);
+  font-weight: 850;
 }
 
-/* Settings is a command at the right end. */
+/* Settings is a compact command at the right end: cream on the charcoal, its edge and its print shadow in cream. */
 .shell .shell-top > .op-button {
   flex: none;
+  align-self: center;
+  min-height: min(var(--op-control-h), calc(var(--op-top-h) - 8px));
   margin-left: auto;
+  border-color: var(--op-bar-ink);
+  background: var(--op-bar);
+  color: var(--op-bar-ink);
+  box-shadow: 2px 2px 0 var(--op-bar-ink);
 }
 
-/* A bar narrower than a laptop's: the wordmark gives way first, then the places are set tighter. */
-@container shell-top (max-width: 56rem) {
+.shell .shell-top > .op-button:hover {
+  background: var(--op-rail-bg);
+}
+
+.shell .shell-top > .op-button:active {
+  box-shadow: none;
+}
+
+/* A bar narrower than a small laptop's: the wordmark gives way first, then the places are set tighter. */
+@container shell-top (max-width: 36rem) {
   .shell .shell-wordmark {
     display: none;
   }
 }
 
-@container shell-top (max-width: 40rem) {
-  .shell .shell-nav ul {
-    gap: 0 calc(2 * var(--op-space));
-  }
-
+@container shell-top (max-width: 28rem) {
   .shell .shell-nav a {
     min-width: 0;
-    padding: 0 calc(2 * var(--op-space));
+    padding: 3px 6px 0;
   }
 }
 
@@ -170,16 +189,16 @@ body:has(.shell) {
   left: 0;
   z-index: 6;
   box-sizing: border-box;
-  /* No taller than the bar at its lowest, a row of targets: it covers the bar and nothing under it. */
-  min-height: calc(var(--op-target) + 2 * var(--op-space));
+  /* No taller than the bar: it covers the bar and nothing under it. */
+  min-height: var(--op-top-h);
   padding-block: var(--op-space);
   background: var(--op-paper);
-  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
 .shell .shell-notes p {
   margin: 0;
-  font-size: var(--op-type-15);
+  font-size: var(--op-text);
   font-weight: 600;
 }
 
@@ -197,7 +216,7 @@ body:has(.shell) {
   flex: 1 1 16rem;
   min-width: 0;
   margin: 0;
-  font-size: var(--op-type-15);
+  font-size: var(--op-text);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -269,7 +288,7 @@ body:has(.shell) {
 }
 
 .shell[data-layout="hand-landscape"] .shell-nav ul {
-  gap: calc(2 * var(--op-space));
+  gap: 0 2px;
 }
 
 /* CX-08: a short window says once that the app is better on a tablet or a computer. In the page's flow under the bar, so it covers nothing, and no dialog: it takes no focus. */
@@ -286,7 +305,7 @@ body:has(.shell) {
   flex: 1 1 16rem;
   min-width: 0;
   margin: 0;
-  font-size: var(--op-type-15);
+  font-size: var(--op-text);
   font-weight: 600;
 }
 
@@ -359,8 +378,9 @@ body:has(.shell) {
 .shell .shell-strings legend {
   margin-bottom: var(--op-space);
   padding: 0;
-  font-size: var(--op-type-15);
-  font-weight: 600;
+  color: var(--op-header);
+  font: 700 0.8125rem / 1.2 var(--op-font-text);
+  font-variant-caps: all-small-caps;
 }
 
 .shell .shell-strings-row {
@@ -382,7 +402,7 @@ body:has(.shell) {
 
 .shell .shell-string-number {
   margin-top: var(--op-space);
-  font-size: var(--op-type-15);
+  font-size: var(--op-text);
   font-weight: 600;
 }
 

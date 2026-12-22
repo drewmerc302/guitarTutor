@@ -100,17 +100,19 @@ interface OneOfProps<T extends string | number> {
   hint?: string | undefined;
   error?: string | undefined;
   disabled?: boolean | undefined;
+  /** A row of chips, each option a box of its own with a gap to the next, that wraps; else one box of options side by side. */
+  chips?: boolean | undefined;
 }
 
 /** The row: radio inputs in a fieldset, each one under a flat box that takes ink and a check when it is chosen. */
-function Row<T extends string | number>({ name, options, value, onChange, hint, error, disabled }: OneOfProps<T>): ReactNode {
+function Row<T extends string | number>({ name, options, value, onChange, hint, error, disabled, chips = false }: OneOfProps<T>): ReactNode {
   const group = useId();
   const { notes, tie } = useNotes({ hint, error });
   const described = { "aria-describedby": tie["aria-describedby"], "aria-invalid": tie["aria-invalid"] };
   return (
     <fieldset className="op-choice" {...described}>
       <legend>{name}</legend>
-      <div className="op-choice-row">
+      <div className="op-choice-row" data-chips={chips ? "" : undefined}>
         {options.map((o) => (
           <label key={String(o.value)} className="op-choice-option" data-control="choice">
             <input
@@ -135,7 +137,7 @@ function Row<T extends string | number>({ name, options, value, onChange, hint, 
 }
 
 /** The list: a native select, tinted, with an arrow. */
-function List<T extends string | number>({ name, options, value, onChange, hint, error, ...rest }: OneOfProps<T> & Native<"select">): ReactNode {
+function List<T extends string | number>({ name, options, value, onChange, hint, error, ...rest }: Omit<OneOfProps<T>, "chips"> & Native<"select">): ReactNode {
   const { notes, tie } = useNotes({ hint, error });
   return (
     <div className="op-field">
@@ -167,6 +169,8 @@ export interface ChoiceProps<T extends string | number> {
   options: readonly Option<T>[];
   value: T;
   onChange(value: T): void;
+  /** Up to `ROW_MAX` options drawn as chips that wrap, rather than one box of options side by side. */
+  chips?: boolean | undefined;
 }
 
 /**
@@ -174,21 +178,23 @@ export interface ChoiceProps<T extends string | number> {
  * everywhere (UX-01a rule 4): up to `ROW_MAX` options are a row of choices,
  * flat, with ink and a check on the chosen one; more are a list.
  */
-export function Choice<T extends string | number>({ legend, ...rest }: ChoiceProps<T>): ReactNode {
-  return rest.options.length > ROW_MAX ? <List name={legend} {...rest} /> : <Row name={legend} {...rest} />;
+export function Choice<T extends string | number>({ legend, chips, ...rest }: ChoiceProps<T>): ReactNode {
+  return rest.options.length > ROW_MAX ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} {...rest} />;
 }
 
 export interface SelectProps<T extends string | number> extends FieldBase, Native<"select"> {
   options: readonly Option<T>[];
   value: T;
   onChange(value: T): void;
+  /** Up to `ROW_MAX` options drawn as chips that wrap, rather than one box of options side by side. */
+  chips?: boolean | undefined;
 }
 
 /** One of many options: a list. With `ROW_MAX` options or fewer it is the row of `Choice`, as every choice that short is. */
-export function Select<T extends string | number>({ label, ...rest }: SelectProps<T>): ReactNode {
+export function Select<T extends string | number>({ label, chips, ...rest }: SelectProps<T>): ReactNode {
   if (rest.options.length > ROW_MAX) return <List name={label} {...rest} />;
   const { options, value, onChange, hint, error, disabled } = rest;
-  return <Row name={label} options={options} value={value} onChange={onChange} hint={hint} error={error} disabled={disabled} />;
+  return <Row name={label} options={options} value={value} onChange={onChange} hint={hint} error={error} disabled={disabled} chips={chips} />;
 }
 
 export interface ToggleProps extends Native<"input"> {

@@ -5,11 +5,13 @@
   min-width: 0;
 }
 
+/* The label over a field is a section header: small capitals in the palette's header color (DX-03). */
 .op .op-field > label {
   display: block;
   margin-bottom: var(--op-space);
-  font-size: var(--op-type-15);
-  font-weight: 600;
+  color: var(--op-header);
+  font: 700 0.8125rem / 1.2 var(--op-font-text);
+  font-variant-caps: all-small-caps;
 }
 
 .op .op-field-row {
@@ -23,19 +25,19 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: var(--op-target);
+  min-height: var(--op-control-h);
   margin: 0;
-  padding: 0 calc(3 * var(--op-space));
-  border: var(--op-rule-fine) solid var(--op-ink);
+  padding: 0 8px;
+  border: var(--op-rule-edge) solid var(--op-ink);
   border-radius: 0;
   background: var(--op-tint);
   color: var(--op-ink);
-  font: 400 var(--op-type-18) / 1.2 var(--op-font-text);
+  font: 400 var(--op-text) / 1.2 var(--op-font-text);
   appearance: none;
 }
 
 .op .op-field-row .op-input {
-  flex: 1 1 12rem;
+  flex: 1 1 10rem;
   width: 0;
 }
 
@@ -45,7 +47,7 @@
 }
 
 .op .op-input[aria-invalid="true"] {
-  border-width: var(--op-rule-heavy);
+  border-width: var(--op-rule-plain);
 }
 
 .op .op-field input:disabled,
@@ -59,7 +61,11 @@
 .op .op-field-hint,
 .op .op-field-error {
   margin: var(--op-space) 0 0;
-  font-size: var(--op-type-15);
+  font-size: var(--op-type-13);
+}
+
+.op .op-field-hint {
+  color: var(--op-caption);
 }
 
 /* Reversed out, so that it is not only a darker line that says something is wrong. */
@@ -81,16 +87,16 @@
 .op .op-search-glyph {
   position: absolute;
   top: 50%;
-  left: calc(3 * var(--op-space));
-  width: 1rem;
-  height: 1rem;
+  left: 8px;
+  width: 0.9em;
+  height: 0.9em;
   transform: translateY(-50%);
   pointer-events: none;
 }
 
 .op .op-field-row .op-search-box .op-input {
   flex: 1 1 auto;
-  padding-left: calc(10 * var(--op-space));
+  padding-left: calc(8px + 1.4em);
 }
 
 /* The box has its own button to empty it. */
@@ -99,20 +105,20 @@
 }
 
 .op .op-select {
-  padding-right: calc(10 * var(--op-space));
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M0 0h16l-8 10z' fill='%23121212'/%3E%3C/svg%3E");
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10l-5 6z' fill='%23121212'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right calc(3 * var(--op-space)) center;
+  background-position: right 9px center;
   font-weight: 600;
   text-overflow: ellipsis;
   cursor: pointer;
 }
 
 .op .op-range {
-  flex: 1 1 12rem;
+  flex: 1 1 10rem;
   width: 0;
   min-width: 0;
-  height: var(--op-target);
+  height: var(--op-control-h);
   margin: 0;
   background: none;
   appearance: none;
@@ -120,21 +126,21 @@
 }
 
 .op .op-range::-webkit-slider-runnable-track {
-  height: var(--op-rule-heavy);
+  height: var(--op-rule-plain);
   background: var(--op-ink);
 }
 
 .op .op-range::-moz-range-track {
-  height: var(--op-rule-heavy);
+  height: var(--op-rule-plain);
   background: var(--op-ink);
 }
 
 /* The paper edge keeps the thumb apart from the rule it runs on. */
 .op .op-range::-webkit-slider-thumb {
   box-sizing: border-box;
-  width: 1.75rem;
-  height: 2.25rem;
-  margin-top: calc((var(--op-rule-heavy) - 2.25rem) / 2);
+  width: calc(0.5 * var(--op-control-h) + 4px);
+  height: calc(0.75 * var(--op-control-h));
+  margin-top: calc((var(--op-rule-plain) - 0.75 * var(--op-control-h)) / 2);
   border: 0 solid var(--op-paper);
   border-width: 0 var(--op-space);
   border-radius: 0;
@@ -144,8 +150,8 @@
 
 .op .op-range::-moz-range-thumb {
   box-sizing: border-box;
-  width: 1.75rem;
-  height: 2.25rem;
+  width: calc(0.5 * var(--op-control-h) + 4px);
+  height: calc(0.75 * var(--op-control-h));
   border: 0 solid var(--op-paper);
   border-width: 0 var(--op-space);
   border-radius: 0;
@@ -162,9 +168,9 @@
 }
 
 .op .op-field-row .op-range-typed {
-  flex: 0 0 5.5rem;
+  flex: 0 0 4rem;
   text-align: right;
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font: 800 calc(var(--op-command-text) + 2px) / 1 var(--op-font-display);
   font-variant-numeric: tabular-nums;
 }
 
@@ -175,8 +181,8 @@
 /* Choosing a file is a command: an ink box with the print shadow, a solid edge (a dashed one means disabled). */
 .op .op-file {
   position: relative;
-  padding: calc(6 * var(--op-space));
-  border: var(--op-rule-plain) solid var(--op-ink);
+  padding: calc(3 * var(--op-space));
+  border: var(--op-rule-edge) solid var(--op-ink);
   background: var(--op-paper);
   box-shadow: var(--op-print);
   text-align: center;
@@ -188,7 +194,7 @@
 }
 
 .op .op-file[data-over] {
-  border-width: var(--op-rule-heavy);
+  border-width: var(--op-rule-plain);
 }
 
 /* The real file input covers the box: it takes the click, the keys and the focus. */
@@ -211,11 +217,11 @@
 }
 
 .op .op-file label {
-  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+  font: 800 var(--op-type-18) / 1.1 var(--op-font-display);
 }
 
 .op .op-file:has([aria-invalid="true"]) {
-  border-width: var(--op-rule-heavy);
+  border-width: var(--op-rule-plain);
 }
 
 .op .op-file:has(input:disabled) {
@@ -227,7 +233,11 @@
 }
 
 .op .op-disclosure {
-  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+  border-bottom: var(--op-rule-hair) solid var(--op-ink);
+}
+
+.op .op-rail .op-disclosure {
+  border-bottom-color: var(--op-rail-rule);
 }
 
 /* What opens the fold is a command. */
@@ -235,16 +245,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(3 * var(--op-space));
+  gap: 6px;
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
-  min-height: var(--op-target);
-  margin: calc(2 * var(--op-space)) 0;
-  padding: 0 calc(4 * var(--op-space));
-  border: var(--op-rule-plain) solid var(--op-ink);
+  min-height: var(--op-control-h);
+  margin: var(--op-space) 0;
+  padding: 0 var(--op-pad);
+  border: var(--op-rule-edge) solid var(--op-ink);
   background: var(--op-paper);
-  font: 800 var(--op-type-18) / 1 var(--op-font-display);
+  color: var(--op-ink);
+  font: 800 var(--op-command-text) / 1 var(--op-font-display);
   box-shadow: var(--op-print);
   list-style: none;
   cursor: pointer;
@@ -256,9 +267,9 @@
 
 .op .op-disclosure summary::after {
   content: "+";
-  min-width: 1.5rem;
+  min-width: 1em;
   text-align: center;
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font: 800 calc(var(--op-command-text) + 2px) / 1 var(--op-font-display);
 }
 
 .op .op-disclosure[open] summary::after {
@@ -270,23 +281,23 @@
 }
 
 .op .op-disclosure > div {
-  padding: var(--op-space) 0 calc(4 * var(--op-space));
+  padding: var(--op-space) 0 calc(2 * var(--op-space));
 }
 
 .op .op-tabs [role="tablist"] {
   display: flex;
   flex-wrap: wrap;
-  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+  border-bottom: var(--op-rule-hair) solid var(--op-ink);
 }
 
 .op .op-tabs [role="tab"] {
-  min-width: var(--op-target);
-  min-height: var(--op-target);
-  padding: 0 calc(5 * var(--op-space));
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
+  padding: 0 10px;
   border: 0;
   background: none;
   color: var(--op-ink);
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font: 600 calc(var(--op-command-text) + 1px) / 1 var(--op-font-display);
   cursor: pointer;
 }
 
@@ -294,17 +305,17 @@
   background: var(--op-quiet);
 }
 
-/* A tab is a place: the current one is heavy, with a heavy bar under it, never filled. */
+/* A tab is a place: the current one is heavier, with a 3 px bar under it, never filled (DX-03). */
 .op .op-tabs [role="tab"] {
-  border-bottom: var(--op-rule-heavy) solid transparent;
-  margin-bottom: calc(-1 * var(--op-rule-fine));
+  border-bottom: var(--op-rule-plain) solid transparent;
+  margin-bottom: calc(-1 * var(--op-rule-hair));
 }
 
 .op .op-tabs [role="tab"][aria-selected="true"] {
   border-bottom-color: var(--op-ink);
-  font-weight: 900;
+  font-weight: 850;
 }
 
 .op .op-tabs [role="tabpanel"] {
-  padding-top: calc(4 * var(--op-space));
+  padding-top: calc(3 * var(--op-space));
 }
