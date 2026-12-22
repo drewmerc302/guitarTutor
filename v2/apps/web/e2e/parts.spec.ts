@@ -144,7 +144,8 @@ test.describe("tab ribbon", () => {
     await page.mouse.move(b.x + 30, b.y + 12);
     await page.mouse.down();
     await page.mouse.move(b.x + 30 + 640, b.y + 12, { steps: 6 });
-    await expect(page.locator('[data-part="loop-end"]')).toBeVisible();
+    // The loop is drawn as it will be while the end is held: two whole bars, on the lines, not as far as the pointer is.
+    expect((await box(page.locator('[data-part="loop"]'))).width).toBeCloseTo(1180, -1);
     await page.mouse.up();
     expect((await call(page, "reports")).loops).toEqual([[2, 3]]);
     await expect(end).toHaveAttribute("aria-valuetext", "end of bar 3");
@@ -170,11 +171,16 @@ test.describe("tab ribbon", () => {
     await expect(end).toHaveAttribute("aria-valuetext", "end of bar 2");
   });
 
-  test("the rest of the tab fades while a loop is set, and nothing fades without one", async ({ page }) => {
-    await draw(page, { tick: 1920, loop: LOOP });
-    await expect(page.locator('[data-part="loop-fade"]')).toHaveCount(2);
+  test("nothing fades without a loop", async ({ page }) => {
     await draw(page, { tick: 1920 });
     await expect(page.locator('[data-part="loop-fade"]')).toHaveCount(0);
+  });
+
+  test("the rest of the tab fades while a loop is set, before the loop and after it", async ({ page }) => {
+    await draw(page, { tick: 1920, loop: LOOP });
+    await expect(page.locator('[data-part="loop-fade"]')).toHaveCount(2);
+    await expect(page.locator('[data-part="loop-fade"][data-side="before"]')).toHaveCount(1);
+    await expect(page.locator('[data-part="loop-fade"][data-side="after"]')).toHaveCount(1);
   });
 
   test("the loop ends and the position work from the keyboard, and keep their keys to themselves", async ({ page }) => {

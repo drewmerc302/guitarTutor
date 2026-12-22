@@ -64,6 +64,16 @@
   background: var(--op-quiet);
 }
 
+/* The rest of the tab, outside the loop: paper over it, so that what repeats is what is easy to read. It is no target and not read. */
+.op .op-ribbon-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--op-paper);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
 .op .op-ribbon-repeat {
   position: absolute;
   top: 0;
@@ -139,8 +149,8 @@
   left: 0;
   display: flex;
   justify-content: flex-end;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   cursor: ew-resize;
   touch-action: none;
 }
