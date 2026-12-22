@@ -20,6 +20,7 @@ import type {
   MarkerVM,
   OverlayMembership,
   Position,
+  ScaleId,
   StringSet,
   TriadVoicing,
   Voicing,
@@ -46,7 +47,11 @@ import {
   noteText,
   parentScaleOf,
   parseIntervals,
+  ROOT_ROW,
+  chordTypes,
   rootsOf,
+  scaleTypes,
+  scaleWords,
   scaleHolding,
   semitonesOf,
   wholeNeck,
@@ -255,6 +260,14 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       : { ...shared, chord: chordIn(c), degreesRelativeTo: "chord" };
   }
 
+  /** A title with the words a person reads for a major or natural minor scale (UX-12e): "A natural minor", not "A aeolian". */
+  function readable(l: { key: Key; scale?: ScaleId; chord?: unknown }, text: string): string {
+    const id = l.scale ?? l.key.mode;
+    if (l.chord !== undefined && l.scale === undefined) return text;
+    const said = scaleWords(id);
+    return said === SCALES[id].name ? text : text.replace(`${noteText(l.key.tonic)} ${SCALES[id].name.toLowerCase()}`, `${noteText(l.key.tonic)} ${said.toLowerCase()}`);
+  }
+
   function lens(): Lens | null {
     const p = place()?.position;
     return memo("lens", [choice, overlay, hidden, key, core.instrument(), core.settings().labels, p, system], () => {
@@ -278,7 +291,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     if (choice.type === "triads") return `${chordText(chordIn(choice))} triads, ${setLabel(stringSet)}`;
     const base = lens();
     if (base === null) return "";
-    return lensTitle(without(base, "overlay"), inst);
+    return readable(base, lensTitle(without(base, "overlay"), inst));
   }
 
   // -------------------------------------------------------------------------
@@ -399,7 +412,10 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   // State
 
   function detail(): LensDetailVM {
-    if (choice.type === "scale") return lensDetailVM({ key, scale: choice.scale, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false });
+    if (choice.type === "scale") {
+      const vm = lensDetailVM({ key, scale: choice.scale, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false });
+      return { ...vm, title: readable({ key, scale: choice.scale }, vm.title) };
+    }
     if (choice.type === "intervals") {
       const root = pc(key.tonic);
       return {
@@ -501,13 +517,14 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       type: choice.type,
       key: memo("key", [key], () => keyChoice(key)),
       choice,
-      picker: memo("picker", [pickLens, inst, key], () =>
-        lensPickerVM(pickLens ?? { key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false }, inst),
-      ),
+      picker: memo("picker", [pickLens, inst, key], () => {
+        const vm = lensPickerVM(pickLens ?? { key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false }, inst);
+        return { ...vm, scales: vm.scales.map((x) => ({ ...x, name: scaleWords(x.id as ScaleId) })) };
+      }),
       roots: memo("roots", [key], () => rootsOf(key)),
       qualities: choice.type === "triads" ? TRIADS : choice.type === "arpeggio" ? ARPEGGIOS : QUALITIES,
       title: title(),
-      overlay: overlay === null ? null : memo("overlay", [overlay, key, inst], () => ({ choice: overlay as OverlayChoice, title: lensTitle(overlayBase(overlay as OverlayChoice), inst) })),
+      overlay: overlay === null ? null : memo("overlay", [overlay, key, inst], () => ({ choice: overlay as OverlayChoice, title: readable(overlayBase(overlay as OverlayChoice), lensTitle(overlayBase(overlay as OverlayChoice), inst)) })),
       neck,
       markers,
       membership: memo("membership", [markers], () => membershipOf(markers, onNeck.overlaid)),
@@ -527,8 +544,24 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       parentScale: choice.type === "scale" ? parentScaleOf(key, choice.scale) : null,
       voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(v.chord, x, i + 1, v.list.length)))),
       voicingIndex: v === null ? 0 : at(v.list.length),
-      rootRow: [],
-      types: null,
+      rootRow: memo("root row", [key, choice], () => {
+        const root = pc(choice.type === "scale" || choice.type === "intervals" ? key.tonic : (choice.root ?? key.tonic));
+        return ROOT_ROW.map((r) => ({ ...r, on: pc(r.note) === root }));
+      }),
+      types: memo("types", [choice], () => {
+        switch (choice.type) {
+          case "scale":
+            return scaleTypes(choice.scale);
+          case "intervals":
+            return null;
+          case "chord":
+            return chordTypes(QUALITIES, choice.quality, "chart");
+          case "arpeggio":
+            return chordTypes(ARPEGGIOS, choice.quality, "list");
+          case "triads":
+            return chordTypes(TRIADS, choice.quality, "list");
+        }
+      }),
       chordView: choice.type === "chord" ? chordMode : "neck",
       chart: chart(),
       designer: memo("designer", [designing, designed, inst, key], designer),
@@ -542,7 +575,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         return { chips: INTERVALS.map((degree) => ({ degree, on: on.includes(degree) })), ...filter };
       }),
       savedLenses: memo("saved", [core.profile().savedLenses, inst], () =>
-        core.profile().savedLenses.map((s) => ({ id: s.id, name: s.name, title: lensTitle(s.lens, inst) })).reverse(),
+        core.profile().savedLenses.map((s) => ({ id: s.id, name: s.name, title: readable(s.lens, lensTitle(s.lens, inst)) })).reverse(),
       ),
     };
   }
@@ -621,11 +654,24 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     refused("no-scale", "No scale holds all of these intervals, so this set can be shown but not kept or shared. Take one away.");
 
   const commands: ExploreCommands = {
-    setRoot() {
-      // Stand-in until the next commit.
+    setRoot(note) {
+      if (choice.type === "scale" || choice.type === "intervals") return commands.setKey(note, key.mode);
+      put({ type: choice.type, root: note, quality: choice.quality });
+      done();
     },
-    setType() {
-      return refused("not-built", "Not built yet.");
+    setType(type) {
+      switch (choice.type) {
+        case "scale":
+          if (!Object.hasOwn(SCALES, type)) return refused("no-such-scale", "That is not a scale.");
+          return commands.setLens({ type: "scale", scale: type as ScaleId });
+        case "intervals":
+          return refused("no-types", "A set of intervals has no types. Show a scale or a chord first.");
+        default: {
+          const quality = QUALITIES.find((o) => o.value === type)?.value;
+          if (quality === undefined) return refused("no-such-chord", "That is not a chord type.");
+          return commands.setLens({ type: choice.type, ...(choice.root === undefined ? {} : { root: choice.root }), quality });
+        }
+      }
     },
     setKey(tonic, mode) {
       key = { tonic, mode };

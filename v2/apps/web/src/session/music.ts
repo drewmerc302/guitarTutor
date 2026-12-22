@@ -2,7 +2,7 @@
 
 import type { ArpeggioQualityId, ChordQualityId, ChordSymbol, DegreeLabel, Instrument, Key, KeyMode, Lens, NoteName, PitchClass, ScaleId, TriadQualityId } from "@gt/contracts";
 import { CHORDS, SCALES, parentOf, parseChord, pc, spell } from "@gt/theory";
-import type { Option } from "./types";
+import type { Option, TypeList } from "./types";
 
 const mod12 = (n: number): PitchClass => (((n % 12) + 12) % 12) as PitchClass;
 
@@ -133,3 +133,60 @@ export function without(lens: Lens, ...fields: ("overlay" | "position" | "scale"
 
 /** Fret numbers the neck of an instrument covers. */
 export const wholeNeck = (inst: Instrument): { loFret: number; hiFret: number } => ({ loFret: 0, hiFret: inst.frets });
+
+// ---------------------------------------------------------------------------
+// The root row and the types (UX-09b)
+
+/** The twelve roots in one row, C to B, named the usual way (Eb, Ab and Bb; C# and F#). */
+export const ROOT_ROW: readonly { note: NoteName; label: string }[] = (
+  [["C"], ["C", 1], ["D"], ["E", -1], ["E"], ["F"], ["F", 1], ["G"], ["A", -1], ["A"], ["B", -1], ["B"]] as [NoteName["letter"], NoteName["accidental"]?][]
+).map(([letter, accidental = 0]) => {
+  const note: NoteName = { letter, accidental };
+  return { note, label: noteText(note) };
+});
+
+/** The words the app gives its scales where a catalogue name would read as theory: "Major" and "Natural minor" (UX-12e), and "Blues" for the one a guitarist means. */
+const SCALE_WORDS: Partial<Record<ScaleId, string>> = { ionian: "Major", aeolian: "Natural minor", "minor-blues": "Blues" };
+
+/** What a person reads for a scale. */
+export const scaleWords = (id: ScaleId): string => SCALE_WORDS[id] ?? SCALES[id].name;
+
+/** The chord types a guitarist reaches for first, one tap each. */
+const EVERYDAY_CHORDS: readonly ChordQualityId[] = ["maj", "m", "7", "m7", "maj7", "sus4", "dim"];
+const EVERYDAY_SCALES: readonly ScaleId[] = ["ionian", "aeolian", "minor-pentatonic", "major-pentatonic", "minor-blues"];
+
+/** Headings for the scales that are not everyday, by where they come from. */
+const SCALE_HEADINGS: readonly { heading: string; has(id: ScaleId): boolean }[] = [
+  { heading: "Modes of the major scale", has: (id) => SCALES[id].parent?.scale === "ionian" },
+  { heading: "Pentatonic and blues", has: (id) => /pentatonic|blues/.test(id) },
+  { heading: "Melodic minor and its modes", has: (id) => SCALES[id].parent?.scale === "melodic-minor" },
+  { heading: "Harmonic minor and its modes", has: (id) => SCALES[id].parent?.scale === "harmonic-minor" },
+  { heading: "Harmonic major and its modes", has: (id) => SCALES[id].parent?.scale === "harmonic-major" },
+  { heading: "Other scales", has: () => true },
+];
+
+/** The scales as everyday ones and groups. */
+export function scaleTypes(value: ScaleId): TypeList {
+  const all = Object.keys(SCALES) as ScaleId[];
+  const rest = all.filter((id) => !EVERYDAY_SCALES.includes(id));
+  const taken = new Set<ScaleId>();
+  const groups = SCALE_HEADINGS.flatMap(({ heading, has }) => {
+    const mine = rest.filter((id) => !taken.has(id) && has(id));
+    for (const id of mine) taken.add(id);
+    return mine.length === 0 ? [] : [{ heading, options: mine.map((id) => ({ value: id as string, label: scaleWords(id) })) }];
+  });
+  return { everyday: EVERYDAY_SCALES.map((id) => ({ value: id as string, label: scaleWords(id) })), groups, value, count: all.length, rest: "list" };
+}
+
+/** The chord types of a lens as everyday ones, and the rest as one group (a chord's rest is the chart). */
+export function chordTypes(options: readonly Option<ChordQualityId>[], value: ChordQualityId, rest: TypeList["rest"]): TypeList {
+  const everyday = EVERYDAY_CHORDS.flatMap((q) => options.filter((o) => o.value === q));
+  const others = options.filter((o) => !everyday.includes(o));
+  return {
+    everyday,
+    groups: rest === "list" && others.length > 0 ? [{ heading: "All types", options: others }] : [],
+    value,
+    count: options.length,
+    rest,
+  };
+}

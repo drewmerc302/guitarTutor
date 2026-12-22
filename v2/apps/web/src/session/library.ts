@@ -408,10 +408,19 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     chooseTrack(trackId) {
       if (incoming.report?.tracks.some((t) => t.id === trackId && !t.isPercussion) === true) setIncoming({ trackId });
     },
-    noteAdded() {
-      // Stand-in until the next commit.
+    noteAdded(ids) {
+      const found = items.filter((x) => ids.includes(itemIdOf(x)));
+      const added = found.map(itemIdOf);
+      const [only] = found;
+      if (only === undefined) return;
+      const from = core.screen();
+      const text = found.length === 1 ? `Added ${titleOf(only)} to your Library` : `Added ${String(found.length)} files to your Library`;
+      core.showToast(text, async () => {
+        for (const id of added) await takeOut(id, from);
+        return OK;
+      });
     },
-    async acceptImport() {
+    async acceptImport(how) {
       const { report, bytes, trackId, fileName } = incoming;
       if (incoming.saving || report === null || bytes === null || trackId === null || fileName === null) return refused(refuse("nothing-to-add", "Choose a file first."));
       const mine = importing;
@@ -434,8 +443,13 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       items = [...items, item];
       if (mine === importing) incoming = IDLE;
       const from = core.screen();
-      core.showToast(`Added ${title}`, () => takeOut(id, from));
+      if (how !== "quiet") core.showToast(`Added ${title} to your Library`, () => takeOut(id, from));
       done();
+      // Opened after the note: the note's Undo goes back to where the player was, not to the piece.
+      if (how === "open") {
+        const opened = await commands.openItem(id);
+        if (!opened.ok) return { ...opened, id };
+      }
       return { ok: true, id };
     },
     cancelImport() {
