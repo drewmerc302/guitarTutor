@@ -14,7 +14,7 @@ import type { Practice } from "./practice";
 import { layoutOf } from "./responsive";
 import { createEmitter, createMemo, createView } from "./store";
 import { presetName, sameInstrument } from "./tuning";
-import type { KeyAction, LayoutClass, Option, Outcome, ShellCommands, ShellFacade, ShellState } from "./types";
+import type { Door, KeyAction, LayoutClass, Option, Outcome, Screen, ShellCommands, ShellFacade, ShellState } from "./types";
 
 const MAX_CAPO = 12;
 /** Taps before a measurement counts. */
@@ -39,13 +39,28 @@ const noteName = (midi: number): string => `${MIDI_NAMES[midi % 12] ?? ""}${Stri
 
 export interface Shell extends ShellFacade {
   refresh(): void;
+  /** Says what the app opened on after a bare address, or takes the line away with `null`. */
+  setRestored(restored: ShellState["restored"]): void;
+  /** A screen is shown: a line about what was restored on another screen goes. */
+  shown(screen: Screen): void;
   setWindowSize(width: number, height: number, textScale?: number): void;
   dispose(): void;
 }
 
 const NOT_MEASURING: ShellState["calibration"] = { running: false, taps: 0, tapsNeeded: MIN_TAPS, suggestedMs: null, message: null };
 
-export function createShell(core: Core, deps: { player: Player; practice: Pick<Practice, "getState" | "subscribe">; silence(): void }): Shell {
+/** What the session does for the start page's doors and for starting over; the parts it needs are the session's. */
+export interface ShellDeps {
+  player: Player;
+  practice: Pick<Practice, "getState" | "subscribe">;
+  silence(): void;
+  /** Opens a door's screen already set up; nothing sounds. */
+  door(door: Door): Promise<Outcome>;
+  /** Puts a screen back to a beginning. */
+  startOver(screen: Screen): void;
+}
+
+export function createShell(core: Core, deps: ShellDeps): Shell {
   const { player } = deps;
   const memo = createMemo();
   const flashes = createEmitter();
@@ -59,6 +74,7 @@ export function createShell(core: Core, deps: { player: Player; practice: Pick<P
   let said: { id: number; text: string } | null = null;
   let saidCount = 0;
   let saidTimer: unknown;
+  let restored: ShellState["restored"] = null;
 
   /** Puts a line into the status line for screen readers; it is taken away again after a while. */
   function say(text: string): void {
@@ -134,6 +150,7 @@ export function createShell(core: Core, deps: { player: Player; practice: Pick<P
       toast: core.toast(),
       said,
       storageNotice: core.notice(),
+      restored,
       sound: soundLocked ? "locked" : "ready",
       keyMap: keyMapOf(settings.shortcutKeys ?? "all"),
     };
@@ -306,6 +323,22 @@ export function createShell(core: Core, deps: { player: Player; practice: Pick<P
       core.updateProfile(() => r.value);
       return OK;
     },
+    async openDoor(door) {
+      deps.silence();
+      restored = null;
+      return deps.door(door);
+    },
+    startOver() {
+      const screen = restored?.screen ?? core.screen();
+      restored = null;
+      deps.startOver(screen);
+      view.refresh();
+    },
+    dismissRestored() {
+      if (restored === null) return;
+      restored = null;
+      view.refresh();
+    },
     dismissToast: () => core.dismissToast(),
     holdToast: (on) => core.holdToast(on),
     undoToast: () => core.undoToast(),
@@ -339,6 +372,15 @@ export function createShell(core: Core, deps: { player: Player; practice: Pick<P
   return {
     ...view,
     flash: { get: () => flash, subscribe: flashes.subscribe },
+    setRestored(next) {
+      restored = next;
+      view.refresh();
+    },
+    shown(screen) {
+      if (restored === null || restored.screen === screen) return;
+      restored = null;
+      view.refresh();
+    },
     setWindowSize(width, height, textScale = 1) {
       if (size.width !== width || size.height !== height) size = { width, height };
       // Enlarged text has less room across, and takes the class of a narrower window; the neck is drawn in pixels, and is upright only on a narrow one.

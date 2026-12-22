@@ -157,6 +157,7 @@ test.describe("an empty library", () => {
   test("says what to do in one line, with the drop zone", async ({ page }) => {
     await openApp(page);
     await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+    await expect(page.getByText("Songs, progressions, exercises and saved views live here.")).toBeVisible();
     await expect(page.getByText("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Add a file" })).toBeVisible();
     await expect(page.getByRole("searchbox")).toHaveCount(0);

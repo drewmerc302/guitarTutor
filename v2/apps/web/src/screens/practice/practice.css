@@ -774,6 +774,25 @@
   font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
 }
 
+.op .practice-empty-log {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(5 * var(--op-space));
+}
+
+.op .practice-empty-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(4 * var(--op-space));
+}
+
+.op .practice-empty-log .op-example {
+  align-self: stretch;
+  max-width: 32rem;
+}
+
 .op .practice-stats {
   display: flex;
   flex-wrap: wrap;

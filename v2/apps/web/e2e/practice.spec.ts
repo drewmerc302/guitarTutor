@@ -478,7 +478,7 @@ test.describe("the history", () => {
     await openPractice(page);
     await page.getByRole("button", { name: "History" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("History");
-    await expect(page.locator('[data-part="empty-log"]')).toContainText("written here by itself");
+    await expect(page.locator('[data-part="empty-log"]')).toContainText("logged by itself");
     await page.getByRole("button", { name: "Back to the drill" }).click();
     await expect(page.locator('[data-part="drill-name"]')).toBeVisible();
   });

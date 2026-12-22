@@ -61,6 +61,11 @@ export interface SessionDeps {
    * never throws, and where the browser allows none, nothing is kept. Left out, nothing is.
    */
   subject?: { get(name: string): string | null; set(name: string, text: string | null): void };
+  /**
+   * The demo piece that ships with the app (UX-05a): an alphaTex file, put into the Library on the first visit. Whether it
+   * was deleted is kept on the device (`subject`, "demo"), so that a deleted one stays gone. Left out, there is no demo.
+   */
+  demo?: { fileName: string; text: string };
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
   importHost: ImportHost;

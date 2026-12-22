@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Heading, TextField } from "../../design";
+import { Example } from "../../parts";
 import { useCommands, usePractice, type PracticeState } from "../../session";
 import { Heatmap } from "./Heatmap";
 import { useFieldError, useSay } from "./Status";
@@ -11,7 +12,7 @@ type LogState = PracticeState["log"];
 const FOCUSES = ["Scales", "Songs", "Chords", "Strumming", "Exercises"] as const;
 
 /** The history: what the app logged by itself, today and the streaks, what was done in sixteen weeks, where the time went, and the notes to keep. */
-export function History(): ReactNode {
+export function History({ onStart }: { readonly onStart?: () => void }): ReactNode {
   const log = usePractice((s) => s.log);
   const best = usePractice((s) => s.best);
   const entries = usePractice((s) => s.history);
@@ -19,9 +20,23 @@ export function History(): ReactNode {
   return (
     <div className="practice-log">
       {empty ? (
-        <p className="practice-empty" data-part="empty-log">
-          Nothing logged yet. Practice for a minute and it is written here by itself, or add a session by hand.
-        </p>
+        <div className="practice-empty-log" data-part="empty-log">
+          <div className="practice-empty-text">
+            <p className="practice-empty">Nothing to fill in: start any drill and it is logged by itself.</p>
+            {onStart === undefined ? null : (
+              <Button large onClick={onStart}>
+                Start a drill
+              </Button>
+            )}
+          </div>
+          <Example of="an entry in the history">
+            <div className="op-example-row">
+              <span className="op-example-title">A minor pentatonic, box 1</span>
+              <span className="op-example-fact">12 minutes</span>
+              <span className="op-example-fact">80 to 92 bpm</span>
+            </div>
+          </Example>
+        </div>
       ) : (
         <Stats log={log} />
       )}

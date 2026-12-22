@@ -83,13 +83,41 @@
 
 /* ---- Empty ---- */
 
+/* The text and its example side by side; in a narrow room, one over the other. The example has the dashed frame. */
 .lib-empty {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: calc(5 * var(--op-space));
+  padding: calc(5 * var(--op-space)) 0;
+}
+
+.lib-empty-text {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: calc(4 * var(--op-space));
-  padding: calc(5 * var(--op-space)) calc(4 * var(--op-space));
-  border: var(--op-rule-plain) dashed var(--op-ink);
+}
+
+.lib-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(3 * var(--op-space));
+}
+
+@container lib (max-width: 40rem) {
+  .lib-empty {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lib-closest {
+  flex-basis: 100%;
+}
+
+.lib-closest ul {
+  display: flex;
+  flex-direction: column;
 }
 
 .lib-empty .lib-line {
@@ -185,6 +213,14 @@
   gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
   margin-top: calc(1 * var(--op-space));
   font-size: var(--op-type-15);
+}
+
+/* The demo piece that comes with the app: marked in words, in wood type, with a rule under it. */
+.lib-demo {
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+  font: 800 var(--op-type-15) / 1.1 var(--op-font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* A long title or artist wraps, and a row grows with it: nothing is cut off with dots. */
