@@ -108,6 +108,7 @@ body:has(.shell) {
 /* A place: wood type, no box, cream on the charcoal. The one you are in is heavier, with a 3 px tan bar under it; neither depends on color alone. */
 .shell .shell-nav a {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   min-width: var(--op-control-h);
@@ -124,6 +125,15 @@ body:has(.shell) {
 .shell .shell-nav a[aria-current="page"] {
   border-bottom-color: var(--op-bar-mark);
   font-weight: 850;
+}
+
+/* Each place is as wide as it is when current, so marking another one moves nothing on the bar. */
+.shell .shell-nav a::after {
+  content: attr(data-name);
+  height: 0;
+  overflow: hidden;
+  font-weight: 850;
+  visibility: hidden;
 }
 
 /* Settings is a compact command at the right end: cream on the charcoal, its edge and its print shadow in cream. */

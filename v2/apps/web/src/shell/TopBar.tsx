@@ -18,7 +18,7 @@ export function Places({ screen, onGo }: { screen: Screen | null; onGo(): void }
       <ul>
         {PLACES.map((place) => (
           <li key={place.screen}>
-            <a href={`#/${place.screen}`} data-control="place" aria-current={screen === place.screen ? "page" : undefined} onClick={onGo}>
+            <a href={`#/${place.screen}`} data-control="place" data-name={place.name} aria-current={screen === place.screen ? "page" : undefined} onClick={onGo}>
               {place.name}
             </a>
           </li>
