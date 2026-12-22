@@ -1,4 +1,4 @@
-import type { MarkerColorKey, MarkerRole, MarkerVM, OverlayMembership } from "@gt/contracts";
+import type { ChordDiagramVM, MarkerColorKey, MarkerRole, MarkerVM, OverlayMembership } from "@gt/contracts";
 import type { DesignerState, ExploreState } from "../../session";
 
 /** What the chord designer says about the notes put down. */
@@ -71,4 +71,39 @@ export function keyItems({ markers, membership, overlay, detail, type }: Pick<Ex
   });
   const rest = faintItem(markers, type);
   return rest === null ? roles : [...roles, rest];
+}
+
+/** Where a shape lies: a barre, an open shape, or fretted at its lowest fret. */
+type Place = { kind: "open" } | { kind: "barre"; fret: number } | { kind: "up"; fret: number };
+
+function placeOf(d: ChordDiagramVM): Place {
+  const fretOf = (row: number): number => d.baseFret + row - 1;
+  const barre = d.barres[0];
+  if (barre !== undefined) return { kind: "barre", fret: fretOf(barre.row) };
+  if (d.baseFret <= 1 && d.open.length > 0) return { kind: "open" };
+  return { kind: "up", fret: fretOf(Math.min(...d.dots.map((x) => x.row), d.rows)) };
+}
+
+/** What the chart says of the place of a shape: "Open shape", "Barre at fret 5". */
+export function shapeWords(diagram: ChordDiagramVM): string {
+  const place = placeOf(diagram);
+  return place.kind === "open" ? "Open shape" : place.kind === "barre" ? `Barre at fret ${place.fret}` : `At fret ${place.fret}`;
+}
+
+/** The name of a box on the chart: the chord, the shape, the frets from the lowest string (x for a string not played) and the fingers. */
+export function chartWords(chord: string, d: ChordDiagramVM): string {
+  const place = placeOf(d);
+  const where = place.kind === "open" ? "open" : place.kind === "barre" ? `barre at fret ${place.fret}` : `at fret ${place.fret}`;
+  const frets: string[] = [];
+  const fingers: number[] = [];
+  for (let string = d.strings; string >= 1; string--) {
+    const dot = d.dots.find((x) => x.string === string);
+    const barre = d.barres.find((b) => string >= b.fromString && string <= b.toString);
+    if (dot !== undefined) frets.push(String(d.baseFret + dot.row - 1));
+    else if (barre !== undefined) frets.push(String(d.baseFret + barre.row - 1));
+    else frets.push(d.open.includes(string) ? "0" : "x");
+    const finger = dot?.finger ?? (barre !== undefined && barre.toString === string ? barre.finger : undefined);
+    if (finger !== undefined) fingers.push(finger);
+  }
+  return `${chord}, ${where}, frets ${frets.join(" ")}${fingers.length === 0 ? "" : `, fingers ${fingers.join(" ")}`}`;
 }

@@ -39,7 +39,7 @@ export function DetailStrip({ state, commands, link, onCopy }: DetailProps): Rea
         <Button kind="solid" onClick={commands.auditionLens}>
           Hear it
         </Button>
-        {state.type === "intervals" ? null : <Button onClick={commands.sendToPractice}>Practise this</Button>}
+        {state.type === "intervals" ? null : <Button onClick={commands.sendToPractice}>Practice this</Button>}
         <Button
           onClick={() => {
             commands.saveLens();
