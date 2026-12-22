@@ -69,7 +69,32 @@ test("the scale follows a resize of the window", async ({ page }) => {
   await expect.poll(() => scaleOf(page)).toBe(1);
 });
 
-test.describe("a narrow window (CX-07)", () => {
+test.describe("a narrow desktop window (CX-07)", () => {
+  // A desktop browser never shows "Turn your phone sideways", however far it is zoomed in: the app is laid out at a minimum of 600 px and the page scrolls sideways.
+  for (const [width, height] of [
+    [500, 800],
+    [320, 700],
+  ] as const) {
+    test(`${String(width)}x${String(height)} with a mouse shows the app, not the message, with every place and Settings reachable`, async ({ page }) => {
+      await open(page, width, height);
+      await expect(page.getByRole("heading", { name: "Turn your phone sideways" })).toHaveCount(0);
+      await expect(page.locator(".shell-top")).toBeVisible();
+      for (const name of ["Explore", "Practice", "Play", "Library"]) {
+        const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
+        await link.scrollIntoViewIfNeeded();
+        await expect(link).toBeVisible();
+      }
+      await page.getByRole("button", { name: "Settings" }).click();
+      await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+      await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close" }).click();
+      // Nothing is hidden: what does not fit is for the page to scroll sideways to.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeGreaterThanOrEqual(600);
+    });
+  }
+});
+
+test.describe("a narrow touch window (CX-07)", () => {
+  test.use({ hasTouch: true, isMobile: true });
   for (const [width, height] of [
     [390, 750],
     [507, 690],
@@ -88,6 +113,11 @@ test.describe("a narrow window (CX-07)", () => {
     });
   }
 
+  test("is the message on a touch device at 390x844", async ({ page }) => {
+    await open(page, 390, 844);
+    await expect(page.getByRole("heading", { level: 1, name: "Turn your phone sideways" })).toBeVisible();
+  });
+
   test("goes away when the window is made wider, and comes back when it is made narrow", async ({ page }) => {
     await open(page, 390, 750);
     await expect(page.getByRole("heading", { name: "Turn your phone sideways" })).toBeVisible();
@@ -102,7 +132,8 @@ test.describe("a narrow window (CX-07)", () => {
 
   test("keeps the app, and what was in it, across a turn of the phone: sideways, upright, sideways", async ({ page }) => {
     test.setTimeout(60_000);
-    await open(page, 844, 390);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openApp(page, { hash: "#/play", demo: true });
     await withSession(page, (session) => session.shell.commands.openDoor("play"));
     await expect(page.locator(".play-transport").first()).toBeVisible();
     await withSession(page, (session) => session.play.commands.seekBar(3));

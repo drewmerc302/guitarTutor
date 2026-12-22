@@ -127,6 +127,16 @@ export const FULL_MARKER_SPACING = 30;
 /** How much of its size a marker keeps where the strings are `spacing` pixels apart: all of it from 30 on, in proportion below that. */
 export const markerScale = (spacing: number): number => Math.min(1, spacing / FULL_MARKER_SPACING);
 
+/**
+ * Radius of a ring drawn `offset` outside a marker of `radius`, where the strings are `spacing` apart. From 30 px on it is
+ * the full offset; below that the offset closes in to 2 px at 26, so that the rings of neighboring strings do not run into
+ * each other (a11y 5).
+ */
+export function ringRadius(radius: number, spacing: number, offset: number): number {
+  const keep = clamp((spacing - 26) / (FULL_MARKER_SPACING - 26), 0, 1);
+  return radius + 2 + (offset - 2) * keep;
+}
+
 export function markerRadii(neck: NeckVM, box: Box): MarkerRadii {
   const fret = narrowestFret(neck) * (neck.orientation === "horizontal" ? box.w : box.h);
   const spacing = stringSpacing(neck, box);
