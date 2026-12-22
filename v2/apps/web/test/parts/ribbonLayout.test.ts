@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barAt, nearestBarLine, nearestStop, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
+import { barAt, nearestBarLine, nearestStop, numberBoxes, numberSide, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
 import { ribbonOf, spanOf } from "./support/piece";
 
 const BAR = 3840;
@@ -95,9 +95,33 @@ describe("a tab trimmed to what its bars need (CX-05, short windows)", () => {
     expect(ribbonNeeds({ bars, glyphs: [{ kind: "palm-mute", x: 0.1, x2: 0.2 }] }, wide)).toMatchObject({ spans: true });
   });
 
-  it("finds the bar numbers crowded only where a mark stands near a bar line", () => {
+  it("finds the bar numbers crowded only where a mark stands on both sides of a bar line", () => {
     expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.25 }] }, wide).crowded).toBe(false);
-    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.5 }] }, wide).crowded).toBe(true);
+    // A bend right of the bar line: the number steps to the left of it, and the shared row is kept.
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.5 }] }, wide).crowded).toBe(false);
+    // A bend that runs across the bar line: both sides have a mark.
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.48, x2: 0.5 }] }, wide).crowded).toBe(true);
+  });
+
+  it("puts a bar number on the other side of its bar line from a mark beside it, in the shared row, and their boxes do not overlap", () => {
+    // A hammer-on on the first line, its label (H) just right of the second bar line.
+    const slur = { kind: "slur" as const, string: 1, x: 0.5, x2: 0.5 + 40 / wide, text: "H" };
+    const x0 = 0.5;
+    expect(numberSide(x0, [slur], wide)).toBe("left");
+    expect(ribbonNeeds({ bars, glyphs: [slur] }, wide).crowded).toBe(false);
+    expect(trimmedHeight(6, ribbonTrim(ribbonNeeds({ bars, glyphs: [slur] }, wide)))).toBe(159);
+    const number = numberBoxes(x0, wide).left;
+    const mid = ((slur.x + slur.x2) / 2) * wide;
+    // The label's box (16 px wide) and the number's box (up to two figures) share no pixel across.
+    expect(number[1]).toBeLessThanOrEqual(mid - 8);
+  });
+
+  it("keeps the number on the right where nothing is there, and never leaves the drawing on the left (the first bar)", () => {
+    expect(numberSide(0.5, [{ kind: "slur", string: 1, x: 0.7, x2: 0.8 }], wide)).toBe("right");
+    // The first bar's line is left of the drawing: a mark right of it cannot send its number there.
+    expect(numberSide(0, [{ kind: "slur", string: 1, x: 0.005, x2: 0.01 }], wide)).toBeNull();
+    // A slur on another line is not in the row of the numbers.
+    expect(numberSide(0.5, [{ kind: "slur", string: 3, x: 0.5, x2: 0.52 }], wide)).toBe("right");
   });
 
   it("is shorter than the whole tab with no marks: the bar numbers stand over the staff and the foot goes", () => {

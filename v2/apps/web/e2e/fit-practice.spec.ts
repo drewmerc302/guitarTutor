@@ -259,3 +259,19 @@ test("the picture at 1000x510: the neck, the whole tab and the one-row bar, no s
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(page).toHaveScreenshot("practice-1000x510.png", { animations: "disabled" });
 });
+
+test("the techniques drill (hammer-ons and pull-offs on) at 1000x510: the neck, the whole tab and the bar are in the window and none is under another", async ({ page }) => {
+  await open(page, 1000, 510);
+  await withSession(page, (s) => s.practice.commands.setExercise({ legato: true }));
+  await expect(page.locator(".op-ribbon text", { hasText: /^H$/ }).first()).toBeVisible();
+  await page.waitForTimeout(250);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const found = misfits(await fitOf(page, PARTS), ["neck", "tab", "controls"]).filter((m) => !m.startsWith("the page scrolls down") && !isMarkerLabel(m));
+  expect(found).toEqual([]);
+  const neck = await box(page.locator(PARTS.neck));
+  const tab = await box(page.locator(PARTS.tab));
+  const bar = await box(transport(page));
+  expect(neck.y + neck.height, "the neck ends above the tab").toBeLessThanOrEqual(tab.y + 1);
+  expect(tab.y + tab.height, "the tab ends above the bar").toBeLessThanOrEqual(bar.y + 1);
+  await expect(page).toHaveScreenshot("practice-1000x510-techniques.png", { animations: "disabled" });
+});

@@ -64,7 +64,7 @@ export interface TabRibbonProps {
   onLoop?: ((fromBar: number, toBar: number) => void) | undefined;
 }
 
-/** Where the playhead starts and how far it stops short of the foot, in the pixels of the whole tab; a trimmed tab takes what it leaves off from them. */
+/** Where the playhead starts and how far it stops short of the foot, in the pixels of the whole tab; a trimmed tab takes what it leaves off from them, and the playhead starts under the bar numbers where they have been moved down into its way. */
 const PLAYHEAD_TOP = 26;
 const PLAYHEAD_FOOT = 4;
 /** A press that moves less than this is a tap. */
@@ -276,7 +276,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
           {fades}
         </div>
       </div>
-      {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)`, top: Math.max(0, PLAYHEAD_TOP - trim.top), bottom: Math.max(0, PLAYHEAD_FOOT - trim.bottom) }} />}
+      {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)`, top: Math.max(0, PLAYHEAD_TOP - trim.top + trim.lift), bottom: Math.max(0, PLAYHEAD_FOOT - trim.bottom) }} />}
       {still || onSeek === undefined || now === undefined ? null : (
         <div
           className="op-ribbon-seek"
