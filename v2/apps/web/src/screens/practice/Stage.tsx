@@ -3,7 +3,6 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Button, LinkButton } from "../../design";
 import { ChordDiagram, StrumGrid } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat } from "../../session";
-import { NeckSetup } from "../setup";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { ChordNow, Chords } from "./Progression";
 import { clockWords } from "./words";
@@ -37,14 +36,11 @@ function Problem({ kind }: { readonly kind: "scale" | "keys" }): ReactNode {
 }
 
 function ScaleStage(): ReactNode {
-  const summary = usePractice((s) => s.exercise.summary);
   const problem = usePractice((s) => s.drill.problem);
   return (
     <>
-      {summary === null ? null : <p className="practice-exercise-size">{`${String(summary.noteCount)} notes in ${String(summary.bars)} bar${summary.bars === 1 ? "" : "s"}`}</p>}
       <Problem kind="scale" />
       {problem === null ? <ExerciseNeck /> : null}
-      <NeckSetup />
     </>
   );
 }
@@ -72,7 +68,6 @@ function KeysStage(): ReactNode {
       </div>
       <Problem kind="keys" />
       {problem === null ? <ExerciseNeck /> : null}
-      <NeckSetup />
     </>
   );
 }

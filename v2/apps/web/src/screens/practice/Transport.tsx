@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button, FieldButton, Go, Stepper, Toggle } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
@@ -85,48 +85,65 @@ export function Transport(): ReactNode {
     say(running ? `Started ${drill.title} at ${String(Math.round(tempo))} bpm` : "Stopped");
   }, [running]);
   useStayClear(bar);
-  // A phone lying down has no height to spare: Start, the tempo and More are one row.
-  const landscape = useShell((s) => s.layout === "hand-landscape");
   // Practice this in Explore: Start is where the focus goes, so that one press plays it.
   useEffect(() => {
     if (!wanted || !arrived) return;
     start.current?.focus();
     practice.startFocused();
   }, [wanted, arrived, practice]);
+  // From 1000 px of window the row holds Speed up by itself, Count-in, Click and Open in Play; below it they are in More.
+  const roomy = useWindowWide();
   return (
     <section ref={bar} className="practice-transport" aria-label="Transport" data-part="transport">
-      <div className="practice-transport-main">
-        <Go
-          ref={start}
-          large
-          glyph={running ? "stop" : "play"}
-          aria-label={running ? `Stop ${drill.title}` : `Start ${drill.title}`}
-          aria-disabled={held && !running ? true : undefined}
-          aria-describedby={held && !running ? HELD_WHY : undefined}
-          onClick={() => {
-            if (running) practice.stop();
-            else if (!held) practice.start(drill.kind);
-          }}
-        >
-          {running ? "Stop" : "Start"}
-        </Go>
-        <Tempo steps={!landscape} />
-        {landscape ? null : <TapButton />}
+      <div className="practice-transport-row">
+        <div className="practice-transport-main">
+          <Go
+            ref={start}
+            large
+            glyph={running ? "stop" : "play"}
+            aria-label={running ? `Stop ${drill.title}` : `Start ${drill.title}`}
+            aria-disabled={held && !running ? true : undefined}
+            aria-describedby={held && !running ? HELD_WHY : undefined}
+            onClick={() => {
+              if (running) practice.stop();
+              else if (!held) practice.start(drill.kind);
+            }}
+          >
+            {running ? "Stop" : "Start"}
+          </Go>
+          <Tempo steps />
+          <TapButton />
+        </div>
+        {roomy ? (
+          <div className="practice-transport-more">
+            <SpeedUp />
+            <Switches />
+          </div>
+        ) : (
+          <More />
+        )}
       </div>
       {held && !running ? (
         <p className="practice-why" id={HELD_WHY} data-part="why-held">
           This drill cannot be made yet. See the note above.
         </p>
       ) : null}
-      {landscape ? (
-        <More />
-      ) : (
-        <div className="practice-transport-more">
-          <SpeedUp />
-          <Switches />
-        </div>
-      )}
     </section>
+  );
+}
+
+/** Whether the window is 1000 px wide or more (the window's own pixels, not S's). */
+function useWindowWide(): boolean {
+  const query = "(min-width: 1000px)";
+  return useSyncExternalStore(
+    (listener) => {
+      if (typeof window.matchMedia !== "function") return () => undefined;
+      const list = window.matchMedia(query);
+      list.addEventListener("change", listener);
+      return () => list.removeEventListener("change", listener);
+    },
+    () => (typeof window.matchMedia === "function" ? window.matchMedia(query).matches : true),
+    () => true,
   );
 }
 
@@ -135,24 +152,18 @@ function TapButton(): ReactNode {
   return <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap</Button>;
 }
 
-/** The rest of the transport, in a sheet, where the window is too low for a second row. */
+/** Speed up by itself, Count-in, Click and Open in Play, in a sheet, where the window is under 1000 px wide. */
 function More(): ReactNode {
   const [open, setOpen] = useState(false);
+  const countIn = usePractice((s) => s.countIn);
+  const click = usePractice((s) => s.click);
+  const isClick = usePractice((s) => s.drill.kind === "click");
+  const words = isClick ? "the click drill" : `click ${click ? "on" : "off"}, count-in ${countIn ? "on" : "off"}`;
   return (
     <>
-      <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        More
-      </Button>
+      <FieldButton caption="More" value={words} aria-haspopup="dialog" aria-label={`More: ${words}`} data-part="more" onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title="More" from="bottom">
         <div className="practice-more">
-          <div className="practice-more-tempo" role="group" aria-label="Tempo steps">
-            <Step direction={-1} />
-            <Step direction={1} />
-            <TapButton />
-            <span className="op-hidden" id={HOLD_HINT}>
-              Hold for steps of 1 bpm.
-            </span>
-          </div>
           <SpeedUp />
           <Switches />
         </div>
