@@ -37,7 +37,9 @@ Settings (tuning, capo, handedness, labels, audio latency, theme) is a sheet rea
 
 The five tabs of the current app (Chords, Scales, Progressions, Arpeggios, Triads) are a taxonomy of theory objects. They become lens types inside Explore. Progressions move to Library plus Play, because a progression is a timeline of chords.
 
-**Context bar.** One persistent strip holds the state that every screen shares: Key, Tuning (with capo), Lens summary and Label mode. Tapping a segment opens a picker sheet. It exists on every destination so that changing key in Explore and then opening Practice does not reset anything. Losing context between tools is the commonest flaw in this category.
+**Superseded on 2026-12-21 by the owner (ledger J71 to J76, from the UX review in `docs/ux-review/2026-12-ux-review.md`):** there is no shared context bar and no shared key. The top bar holds the four places (Explore, Practice, Play, Library) and Settings; each screen owns its subject and hands it on only by an explicit copy; tuning and capo live in Settings; labels sit beside each neck. Controls follow the roles in section 6. The paragraph below is kept as the record of the first design, and the sections that build on it are being rewritten as each step lands.
+
+**Context bar (superseded).** One persistent strip holds the state that every screen shares: Key, Tuning (with capo), Lens summary and Label mode. Tapping a segment opens a picker sheet. It exists on every destination so that changing key in Explore and then opening Practice does not reset anything. Losing context between tools is the commonest flaw in this category.
 
 **Stage** is a mode of Play, entered with one tap or the F key: chrome hides, Now/Next grows, wake lock is requested.
 
