@@ -1381,6 +1381,26 @@
   width: auto;
 }
 
+/* With enlarged text (a container under 40 rem) the slim line takes the narrow rules of the head: the facts in two columns under the title. */
+@container play (max-width: 39.99rem) {
+  .op .play[data-flow] .play-slim .play-head {
+    flex-wrap: wrap;
+    min-height: 0;
+  }
+
+  .op .play[data-flow] .play-slim .play-head-title {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .op .play[data-flow] .play-slim .play-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 100%;
+    gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
+  }
+}
+
 /* Where the window is shorter than the whole tab, the neck at its least and the controls (a shortfall the page scrolls): the controls are not docked over the neck. */
 .op .play[data-over] .play-transport[data-dock] {
   position: static;
@@ -1427,10 +1447,17 @@
   align-self: center;
 }
 
+/* The column is as tall as what it holds; with the import notes in it, it keeps to a height of its own and they scroll inside it. */
+.op .play[data-flow] .play-inspector-inner:has(.play-inspector-report) {
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
 .op .play[data-flow] .play-inspector-inner {
   position: static;
   inset: auto;
-  max-height: 17.5rem;
+  max-height: none;
+  overflow-y: visible;
   gap: calc(2 * var(--op-space));
   padding-block: calc(1 * var(--op-space));
 }
@@ -1474,6 +1501,11 @@
   gap: calc(1.5 * var(--op-space));
   width: auto;
   min-width: 0;
+}
+
+/* The tuning is a phrase ("7-string standard"): it has the width of the column. */
+.op .play[data-flow] .play-inspector .play-fact-tuning {
+  grid-column: 1 / -1;
 }
 
 .op .play[data-flow] .play-inspector .play-fact-label {

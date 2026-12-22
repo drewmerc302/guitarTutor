@@ -282,8 +282,8 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     // The column beside the tab is as tall as it is: the tab keeps that much room, centered in it.
     const tab = { full: Math.max(ribbonHeight(lines) * k, side), least: Math.max(ribbonHeight(lines) * k, side) };
     const rest = fit - slim - barHeight;
-    // On a large window (the UI scaled up) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
-    const room = k > 1.005 ? Math.max(rest - underHeight, tab.full + 0.75 * most + GAP * k) : rest;
+    // On a large window (the UI scaled up by 30% or more) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
+    const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + GAP * k) : rest;
     return playBudget({ room, tab, neck: { least, most }, gap: GAP * k });
   };
   const given = share();

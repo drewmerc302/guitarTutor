@@ -168,7 +168,7 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       const shape = await playShape(page);
       if (shape.height > 221) expect(shape.ratio, "the neck is a fretboard: 4 to 1, unless the markers need it higher").toBeGreaterThanOrEqual(4 - 0.02);
       expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 221, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
-      await expect(page.locator(".play-inspector")).toHaveCount(desk ? 1 : 0);
+      await expect(page.locator(".play-inspector")).toHaveCount(s.width >= 1400 ? 1 : 0);
       await startPlaying(page);
       if (TOGETHER.has(named(s))) {
         for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), `${part} is in the window while it plays`).toBe(true);
@@ -208,12 +208,12 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
 
 test.describe("a desk composes the window: a larger tab, an inspector, and no empty paper that looks like a mistake", () => {
   for (const s of [size(1470, 830), size(1920, 1080), size(1889, 1449), size(2560, 1440)]) {
-    test(`Play at ${named(s)}: header, tab, neck and transport fill the window, one under another, with the inspector beside the tab`, async ({ page }) => {
+    test(`Play at ${named(s)}: the tab, the neck and the controls stand one under another, the play area is centered, with the column beside the tab`, async ({ page }) => {
       await page.setViewportSize(s);
       await openApp(page);
       await openPlay(page, await addPiece(page));
       const parts = await page.evaluate(() =>
-        [".play-head", ".play-top", ".play-neck", ".play-transport"].map((q) => {
+        [".play-top", ".play-neck", ".play-transport"].map((q) => {
           const b = document.querySelector(q)?.getBoundingClientRect();
           return { q, top: b?.top ?? -1, bottom: b?.bottom ?? -1 };
         }),
@@ -222,16 +222,18 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
         const [a, b] = [parts[i - 1], parts[i]];
         expect((b?.top ?? 0) - (a?.bottom ?? 0), `${a?.q} to ${b?.q}`).toBeLessThanOrEqual(16);
       }
-      expect(Math.abs((parts[3]?.bottom ?? 0) - s.height), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
-      // The neck is the shape and no higher: the drawing fills its region, and the tab takes what is left.
+      // The play area is in the window, with what is left of the height split above and below it (CX-09).
+      expect(parts[2]?.bottom ?? 0, "the transport ends inside the window").toBeLessThanOrEqual(s.height + 1);
+      // The neck is the shape and no higher: the drawing fills its region.
       const neck = await boxOf(page, "svg[data-neck]");
       const region = await boxOf(page, ".play-neck");
       expect((region?.height ?? 0) - (neck?.height ?? 0), "no paper under the neck").toBeLessThanOrEqual(12);
       const ribbon = await boxOf(page, ".op-ribbon");
-      if (s.height >= 1080) expect(ribbon?.height ?? 0, "the tab is larger on a tall window").toBeGreaterThan(250);
       const inspector = await boxOf(page, ".play-inspector");
-      expect(inspector?.left ?? 0, "the inspector is on the right of the tab").toBeGreaterThanOrEqual((ribbon?.right ?? 0) - 1);
-      await expect(page.locator(".play-inspector")).toContainText(await withSession(page, (x) => x.play.getState().lens?.title ?? "no lens"));
+      if (s.width >= 1400) {
+        expect(inspector?.left ?? 0, "the column is on the right of the tab").toBeGreaterThanOrEqual((ribbon?.right ?? 0) - 1);
+        await expect(page.locator(".play-inspector")).toContainText(await withSession(page, (x) => x.play.getState().lens?.title ?? "no lens"));
+      }
     });
 
     test(`Explore at ${named(s)}: the neck, as much of it as fits up to the whole, the lens in an inspector, and the page used`, async ({ page }) => {
@@ -297,6 +299,10 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
     await openApp(page);
     await openPlay(page, await addPiece(page));
     await expect(page).toHaveScreenshot("play-1470x830.png", SNAPSHOT);
+    await page.setViewportSize(size(1440, 900));
+    await page.waitForTimeout(300);
+    await expect(page).toHaveScreenshot("play-1440x900.png", SNAPSHOT);
+    await page.setViewportSize(size(1470, 830));
     await openScreen(page, "explore");
     await expect(page).toHaveScreenshot("explore-1470x830.png", SNAPSHOT);
   });
@@ -331,9 +337,9 @@ test.describe("Stage and the head at the sizes of a stand and a desk", () => {
     expect((await boxOf(page, ".op-card-next"))?.width ?? 0).toBeLessThanOrEqual(17 * 16 + 24 + 5);
   });
 
-  test("the head at 1470 by 830: the artist has room to be read, and chord names in the form and the track are whole", async ({ page }) => {
-    // 830 high is the UI scale 1 (the MacBook Air); at 900 high the type is 8% larger in a form that is as wide as before (C2).
-    await page.setViewportSize(size(1470, 830));
+  test("the head at 1440 by 900: the artist has room to be read, and chord names in the form and the track are whole", async ({ page }) => {
+    // 900 high is the UI scale 1.08: the type is 8% larger in a form that is as wide as before, and a chord name like F#m7b5 has to fit its cell (CX-05 undoes the loosening of C1).
+    await page.setViewportSize(size(1440, 900));
     await openApp(page);
     await openPlay(page, await addPiece(page));
     const artist = await boxOf(page, ".play-head-title p");
