@@ -24,13 +24,9 @@ function rootLabel(roots: ExploreState["roots"], root: NoteName | undefined): st
 interface RailProps {
   state: ExploreState;
   commands: ExploreCommands;
-  /** Shows the lens of this kind, as it was last chosen or else a first one. */
-  onType(type: LensType): void;
-  /** A window under about 420 px tall: Show is the list at the head of the panel and not the row across the top. */
-  short?: boolean;
 }
 
-/** Show: one of five lenses. Across the top of the screen (CX-01a), and again as a list in the panel on a window under about 420 px tall, where one of the two is shown. */
+/** Show: one of five lenses. Across the top of the screen (CX-01a); on a window under about 420 px tall the style sheet makes it a list at the head of the panel, the same group. */
 export function ShowChoice({ state, onType }: { state: ExploreState; onType(type: LensType): void }): ReactNode {
   return <Choice<LensType> legend="Show" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />;
 }
@@ -40,14 +36,9 @@ export function ShowChoice({ state, onType }: { state: ExploreState; onType(type
  * labels. It scrolls with the page, never inside itself. Show is across the top of the screen; on a window under
  * about 420 px tall it is the list at the head of the panel instead.
  */
-export function LensRail({ state, commands, onType, short }: RailProps): ReactNode {
+export function LensRail({ state, commands }: RailProps): ReactNode {
   return (
     <div className="explore-rail">
-      {short ? (
-        <div className="explore-lens">
-          <ShowChoice state={state} onType={onType} />
-        </div>
-      ) : null}
       <Picker state={state} commands={commands} />
       <Overlay state={state} commands={commands} />
       <NeckSetup />

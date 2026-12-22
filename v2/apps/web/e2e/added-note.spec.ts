@@ -171,11 +171,11 @@ test("Escape dismisses the note when it is the newest thing, with the focus else
   await expect(page.locator(".op-note")).toHaveCount(0);
 });
 
-// On a phone the note lies over nothing that can take the focus; on a window as narrow as this one the note lies over the end of the Show row of Explore (a wider one has empty paper at the top right).
-for (const [width, height] of [[700, 600]] as const) {
-  test(`the note never covers the control that has the focus, at ${String(width)} by ${String(height)}`, async ({ page }) => {
+// On a phone the note lies over nothing that can take the focus; on a window as narrow as this one the note lies over the end of the Show row of Explore (a wider one has empty paper at the top right, so at a desk size the Library and Practice, which have a control there, stand for the rule).
+for (const [width, height, hash] of [[700, 600, "#/explore"], [1180, 820, "#/library"], [1180, 820, "#/practice"], [1470, 830, "#/library"]] as const) {
+  test(`the note never covers the control that has the focus, at ${String(width)} by ${String(height)} on ${hash}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await openApp(page, { hash: "#/explore" });
+    await openApp(page, { hash });
     await addFromLibrary(page);
     await expect(page.locator(".op-note")).toBeVisible();
     // Whatever can take the focus under the note: the focus goes there, and the note gives way.

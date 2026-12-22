@@ -119,14 +119,29 @@ test.describe("CX-01a: Show across the top, Key in two rows of six", () => {
 
   test("under 420 px tall Show goes back to a list in the panel; every lens can still be chosen", async ({ page }) => {
     await open(page, 844, 390);
-    await expect(page.locator(".explore-show")).toBeHidden();
-    const list = page.locator(".explore-rail").getByRole("radio");
+    // The same group as across the top, moved by the grid: over the panel, in a column.
+    const list = page.locator(".explore-show").getByRole("radio");
     await expect(list.first()).toBeVisible();
+    const show = await page.locator(".explore-show").boundingBox();
+    const panel = await page.locator(".explore-rail").boundingBox();
+    expect(show?.x ?? 0, "in the panel's column").toBeLessThan((panel?.x ?? 0) + 4);
+    expect(show?.y ?? 0, "at the head of the panel").toBeLessThan(panel?.y ?? 0);
     expect(await list.count()).toBeGreaterThanOrEqual(5);
     const tops = await list.evaluateAll((els) => els.slice(0, 5).map((el) => Math.round((el.closest("label") ?? el).getBoundingClientRect().top)));
     expect(new Set(tops).size, "a list: one under another").toBe(5);
-    await page.locator(".explore-rail").getByRole("radio", { name: "Intervals", exact: true }).check();
+    await page.locator(".explore-show").getByRole("radio", { name: "Intervals", exact: true }).check();
     expect(await withSession(page, (x) => x.explore.getState().type)).toBe("intervals");
+  });
+
+  test("the focus stays on the checked Show radio when the window crosses 420 px tall", async ({ page }) => {
+    await open(page, 844, 500);
+    await page.locator(".explore-show").getByRole("radio", { name: "Triads", exact: true }).check();
+    await page.locator(".explore-show").getByRole("radio", { name: "Triads", exact: true }).focus();
+    for (const height of [390, 500, 390]) {
+      await page.setViewportSize({ width: 844, height });
+      await expect(page.locator(".explore-show").getByRole("radio", { name: "Triads", exact: true })).toBeFocused();
+      await expect(page.locator(".explore-show").getByRole("radio", { name: "Triads", exact: true })).toBeChecked();
+    }
   });
 });
 
