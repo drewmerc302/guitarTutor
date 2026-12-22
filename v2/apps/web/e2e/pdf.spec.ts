@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { makePdf, type DrawBar, type DrawBeat } from "../../../packages/pdftab/test/makePdf";
+import { makeBombPdf, makePdf, type DrawBar, type DrawBeat } from "../../../packages/pdftab/test/makePdf";
 import { openApp, withSession } from "./support/app";
 
 /**
@@ -115,4 +115,36 @@ test("a PDF with nothing in it is refused in plain words and nothing is added", 
   await expect(panel(page).getByText("This PDF is a scan. GuitarTutor cannot read scanned tabs.")).toBeVisible();
   expect(await withSession(page, (s) => s.library.getState().total)).toBe(0);
   expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+});
+
+test("a PDF made to be heavy is refused within the time limit while the page keeps answering", async ({ page }) => {
+  test.setTimeout(75_000);
+  await openApp(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { gaps: number[] };
+    w.gaps = [];
+    let last = performance.now();
+    setInterval(() => {
+      const now = performance.now();
+      w.gaps.push(now - last);
+      last = now;
+    }, 20);
+  });
+  const started = Date.now();
+  await page.locator('input[type="file"]').setInputFiles([{ name: "heavy.pdf", mimeType: "application/pdf", buffer: Buffer.from(await makeBombPdf()) }]);
+  await expect(panel(page).getByText(/too complicated|took too long/)).toBeVisible({ timeout: 40_000 });
+  expect(Date.now() - started).toBeLessThan(40_000);
+  // The page answered all along: no gap between two ticks of a 20 ms timer was longer than a third of a second.
+  const longest = await page.evaluate(() => Math.max(...(window as unknown as { gaps: number[] }).gaps));
+  expect(longest).toBeLessThan(350);
+  expect(await withSession(page, (s) => s.library.getState().total)).toBe(0);
+});
+
+test("dropping another file while one reads cancels the first read", async ({ page }) => {
+  test.setTimeout(75_000);
+  await openApp(page);
+  await page.locator('input[type="file"]').setInputFiles([{ name: "heavy.pdf", mimeType: "application/pdf", buffer: Buffer.from(await makeBombPdf()) }]);
+  await expect(page.locator("[data-import-status]")).toBeAttached();
+  await page.locator('input[type="file"]').setInputFiles([await pdfFile("real.pdf")]);
+  await expect(panel(page).getByText(/Check it against the page/)).toBeVisible({ timeout: 15_000 });
 });
