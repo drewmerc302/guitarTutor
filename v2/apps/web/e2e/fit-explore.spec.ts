@@ -208,6 +208,27 @@ test.describe("CX-09: leftover width shows more frets", () => {
   }
 });
 
+test.describe("CX-09: leftover height is split evenly above and below", () => {
+  for (const { width, height } of [
+    { width: 1470, height: 830 },
+    { width: 1920, height: 1460 },
+    { width: 2560, height: 1440 },
+    { width: 3840, height: 1460 },
+  ] as const) {
+    test(`${String(width)}x${String(height)}: as much paper above the screen as under it`, async ({ page }) => {
+      await open(page, width, height);
+      const gaps = await page.evaluate(() => {
+        const bar = document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0;
+        const all = document.querySelector(".explore")?.getBoundingClientRect();
+        return { above: (all?.top ?? 0) - bar, below: window.innerHeight - (all?.bottom ?? 0), scrolls: document.documentElement.scrollHeight - window.innerHeight };
+      });
+      expect(gaps.scrolls, "nothing to scroll").toBeLessThanOrEqual(0);
+      // The page keeps a margin under it that the bar's side does not: the two are level to within that margin.
+      expect(Math.abs(gaps.above - gaps.below), JSON.stringify(gaps)).toBeLessThanOrEqual(40);
+    });
+  }
+});
+
 test("844x390 (a sideways phone, best effort): reported, not required", async ({ page }) => {
   await open(page, 844, 390);
   const report = await fitOf(page, { neck: NECK, tab: undefined, controls: CONTROLS });
