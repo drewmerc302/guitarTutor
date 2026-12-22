@@ -408,6 +408,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     chooseTrack(trackId) {
       if (incoming.report?.tracks.some((t) => t.id === trackId && !t.isPercussion) === true) setIncoming({ trackId });
     },
+    noteAdded() {
+      // Stand-in until the next commit.
+    },
     async acceptImport() {
       const { report, bytes, trackId, fileName } = incoming;
       if (incoming.saving || report === null || bytes === null || trackId === null || fileName === null) return refused(refuse("nothing-to-add", "Choose a file first."));
