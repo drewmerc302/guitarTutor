@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, FieldButton, Go, Stepper, Toggle } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
@@ -29,6 +29,7 @@ export function trainerWords(trainer: { step: number; everyBars: number } | null
 
 const HELD_WHY = "practice-why-held";
 const CLICK_WHY = "practice-why-click";
+const HELD_WHY_SHEET = "practice-why-held-sheet";
 const HOLD_HINT = "practice-hold-hint";
 const RANGE_HINT = "practice-tempo-range";
 
@@ -85,49 +86,134 @@ export function Transport(): ReactNode {
     say(running ? `Started ${drill.title} at ${String(Math.round(tempo))} bpm` : "Stopped");
   }, [running]);
   useStayClear(bar);
-  // A phone lying down has no height to spare: Start, the tempo and More are one row.
-  const landscape = useShell((s) => s.layout === "hand-landscape");
   // Practice this in Explore: Start is where the focus goes, so that one press plays it.
   useEffect(() => {
     if (!wanted || !arrived) return;
     start.current?.focus();
     practice.startFocused();
   }, [wanted, arrived, practice]);
+  // Where the bar has the room (57.5 rem of its own, measured) the row holds Speed up by itself, Count-in, Click and Open in Play; else they are in More.
+  // A sheet that is open is never taken away: the row changes when it is closed.
+  const row = useRef<HTMLDivElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const inline = useRef(true);
+  const fits = useRoomy(bar, row, inline.current);
+  if (!moreOpen && !speedOpen) inline.current = fits;
+  const roomy = inline.current;
+  useKeepFocus(bar, roomy);
   return (
     <section ref={bar} className="practice-transport" aria-label="Transport" data-part="transport">
-      <div className="practice-transport-main">
-        <Go
-          ref={start}
-          large
-          glyph={running ? "stop" : "play"}
-          aria-label={running ? `Stop ${drill.title}` : `Start ${drill.title}`}
-          aria-disabled={held && !running ? true : undefined}
-          aria-describedby={held && !running ? HELD_WHY : undefined}
-          onClick={() => {
-            if (running) practice.stop();
-            else if (!held) practice.start(drill.kind);
-          }}
-        >
-          {running ? "Stop" : "Start"}
-        </Go>
-        <Tempo steps={!landscape} />
-        {landscape ? null : <TapButton />}
+      <div ref={row} className="practice-transport-row">
+        <div className="practice-transport-main">
+          <Go
+            ref={start}
+            large
+            glyph={running ? "stop" : "play"}
+            aria-label={running ? `Stop ${drill.title}` : `Start ${drill.title}`}
+            aria-disabled={held && !running ? true : undefined}
+            aria-describedby={held && !running ? HELD_WHY : undefined}
+            onClick={() => {
+              if (running) practice.stop();
+              else if (!held) practice.start(drill.kind);
+            }}
+          >
+            {running ? "Stop" : "Start"}
+          </Go>
+          <Tempo steps />
+          <TapButton />
+        </div>
+        {roomy ? (
+          <div className="practice-transport-more">
+            <SpeedUp onOpen={setSpeedOpen} />
+            <Switches />
+          </div>
+        ) : (
+          <More open={moreOpen} onOpen={setMoreOpen} />
+        )}
       </div>
+      {roomy && drill.kind === "click" ? <ClickWhy /> : null}
       {held && !running ? (
         <p className="practice-why" id={HELD_WHY} data-part="why-held">
           This drill cannot be made yet. See the note above.
         </p>
       ) : null}
-      {landscape ? (
-        <More />
-      ) : (
-        <div className="practice-transport-more">
-          <SpeedUp />
-          <Switches />
-        </div>
-      )}
     </section>
   );
+}
+
+/** How wide the bar must be, in rem, to hold Start to Open in Play in one row (920 px at the UI scale 1 and text of 100 percent). */
+const INLINE_REM = 57.5;
+
+/**
+ * Whether the bar has the room for the whole row: its own width in rem (so large text and the UI scale both count),
+ * and whether the row, once shown, did not fit anyway (it wrapped or overflowed), which keeps it in More until the bar
+ * is wider than it was then.
+ */
+function useRoomy(bar: RefObject<HTMLElement | null>, row: RefObject<HTMLElement | null>, inline: boolean): boolean {
+  const [rem, setRem] = useState(Number.POSITIVE_INFINITY);
+  const [cramped, setCramped] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (el === null) return;
+    const read = (): void => {
+      const font = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      setRem(el.getBoundingClientRect().width / (Number.isFinite(font) && font > 0 ? font : 16));
+    };
+    read();
+    window.addEventListener("resize", read);
+    if (typeof ResizeObserver === "undefined") return () => window.removeEventListener("resize", read);
+    const watcher = new ResizeObserver(read);
+    watcher.observe(el);
+    if (row.current !== null) for (const child of Array.from(row.current.children)) watcher.observe(child);
+    return () => {
+      window.removeEventListener("resize", read);
+      watcher.disconnect();
+    };
+  }, [bar, row, inline]);
+  // Shown in the row, it must fit there: one line, nothing past the bar's edge. Measured once the page has settled (a frame after a change), not in the middle of one.
+  useEffect(() => {
+    const at = row.current;
+    if (!inline || at === null || at.children.length < 2) return;
+    const frame = requestAnimationFrame(() => {
+      // The controls of the two groups (a note under them, the click drill's reason, may stand on a row of its own and does not count).
+      const [first, last] = [at.querySelector("button, input"), Array.from(at.querySelectorAll(".practice-transport-more button, .practice-transport-more input")).at(-1)];
+      const wrapped = first !== null && last !== undefined && last.getBoundingClientRect().top - first.getBoundingClientRect().top > 24;
+      if (wrapped || at.scrollWidth > at.clientWidth + 1) setCramped(rem);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  return rem >= INLINE_REM && (cramped === null || rem > cramped + 1);
+}
+
+/** Where a control that moves between the bar and More has the focus, it keeps it: it goes to the control's new place. */
+function useKeepFocus(bar: RefObject<HTMLElement | null>, roomy: boolean): void {
+  const moved = useRef(false);
+  useEffect(() => {
+    const el = bar.current;
+    if (el === null) return;
+    const inMoved = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.practice-transport-more, [data-part="more"]') !== null;
+    const into = (e: FocusEvent): void => {
+      moved.current = inMoved(e.target);
+    };
+    const out = (e: FocusEvent): void => {
+      if (e.relatedTarget !== null) moved.current = inMoved(e.relatedTarget);
+    };
+    el.addEventListener("focusin", into);
+    el.addEventListener("focusout", out);
+    return () => {
+      el.removeEventListener("focusin", into);
+      el.removeEventListener("focusout", out);
+    };
+  }, [bar]);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (moved.current && (document.activeElement === null || document.activeElement === document.body)) bar.current?.querySelector<HTMLElement>(roomy ? '[data-part="speed-up"]' : '[data-part="more"]')?.focus();
+  }, [roomy, bar]);
 }
 
 function TapButton(): ReactNode {
@@ -135,26 +221,20 @@ function TapButton(): ReactNode {
   return <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap</Button>;
 }
 
-/** The rest of the transport, in a sheet, where the window is too low for a second row. */
-function More(): ReactNode {
-  const [open, setOpen] = useState(false);
+/** Speed up by itself, Count-in, Click and Open in Play, in a sheet, where the bar has not the room for them. */
+function More({ open, onOpen }: { readonly open: boolean; readonly onOpen: (open: boolean) => void }): ReactNode {
+  const countIn = usePractice((s) => s.countIn);
+  const click = usePractice((s) => s.click);
+  const trainer = usePractice((s) => s.metronome.trainer);
+  const isClick = usePractice((s) => s.drill.kind === "click");
+  const words = isClick ? "the click drill" : `click ${click ? "on" : "off"}, count-in ${countIn ? "on" : "off"}`;
   return (
     <>
-      <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        More
-      </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="More" from="bottom">
+      <FieldButton caption="More" value={words} aria-haspopup="dialog" aria-label={`More: speed up by itself ${trainer === null ? "off" : "on"}, ${words}`} data-part="more" onClick={() => onOpen(true)} />
+      <Sheet open={open} onClose={() => onOpen(false)} title="More" from="bottom">
         <div className="practice-more">
-          <div className="practice-more-tempo" role="group" aria-label="Tempo steps">
-            <Step direction={-1} />
-            <Step direction={1} />
-            <TapButton />
-            <span className="op-hidden" id={HOLD_HINT}>
-              Hold for steps of 1 bpm.
-            </span>
-          </div>
           <SpeedUp />
-          <Switches />
+          <Switches sheet />
         </div>
       </Sheet>
     </>
@@ -162,7 +242,7 @@ function More(): ReactNode {
 }
 
 /** Count-in, Click and Open in Play: always there. Open in Play is the same control for every kind of drill (UX-12i). */
-function Switches(): ReactNode {
+function Switches({ sheet = false }: { readonly sheet?: boolean }): ReactNode {
   const { practice } = useCommands();
   const kind = usePractice((s) => s.drill.kind);
   const countIn = usePractice((s) => s.countIn);
@@ -183,18 +263,28 @@ function Switches(): ReactNode {
         />
         <Button
           aria-disabled={isClick || problem !== null ? true : undefined}
-          aria-describedby={isClick ? CLICK_WHY : problem !== null ? HELD_WHY : undefined}
+          aria-describedby={isClick ? CLICK_WHY : problem !== null ? (sheet ? HELD_WHY_SHEET : HELD_WHY) : undefined}
           onClick={() => (isClick || problem !== null ? undefined : practice.openInPlayer())}
         >
           Open in Play
         </Button>
       </div>
-      {isClick ? (
-        <p className="practice-why" id={CLICK_WHY} data-part="why-click">
-          Count-in and Click do not apply to the click drill, and the click drill has nothing to open in Play.
+      {sheet && problem !== null ? (
+        <p className="practice-why" id={HELD_WHY_SHEET} data-part="why-held-sheet">
+          This drill cannot be made yet. See the note above.
         </p>
       ) : null}
+      {isClick && sheet ? <ClickWhy /> : null}
     </>
+  );
+}
+
+/** Why Count-in, Click and Open in Play do not apply to the click drill: under the row of the bar, or in the sheet. */
+function ClickWhy(): ReactNode {
+  return (
+    <p className="practice-why" id={CLICK_WHY} data-part="why-click">
+      Count-in and Click do not apply to the click drill, and the click drill has nothing to open in Play.
+    </p>
   );
 }
 
@@ -372,12 +462,13 @@ function Step({ direction }: { readonly direction: 1 | -1 }): ReactNode {
 }
 
 /** Speed up by itself: its setting in words, and its numbers when it is pressed. */
-function SpeedUp(): ReactNode {
+function SpeedUp({ onOpen }: { readonly onOpen?: (open: boolean) => void }): ReactNode {
   const trainer = usePractice((s) => s.metronome.trainer);
   const drill = usePractice((s) => s.drill);
   const tempo = usePractice((s) => s.tempo);
   const { practice } = useCommands();
   const [open, setOpen] = useState(false);
+  useEffect(() => onOpen?.(open), [open, onOpen]);
   const unit = drill.kind === "click" ? "bars" : "laps";
   const lap = drill.kind === "click" ? 1 : Math.max(1, drill.lapBars);
   const per = unit === "bars" ? 1 : lap;

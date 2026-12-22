@@ -18,17 +18,59 @@
   min-width: 0;
 }
 
+/* The drill page: the title line, the play area, the settings and the transport, one under the other. */
+.op .practice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+  min-width: 0;
+}
+
+.op .practice-top {
+  display: grid;
+  gap: calc(2 * var(--op-space));
+  min-width: 0;
+}
+
+.op .practice-play {
+  min-width: 0;
+}
+
+/* Settings below the play area keep room under them, so that nothing hides under the pinned bar (CX-04a). */
+.op .practice-settings {
+  display: grid;
+  gap: calc(4 * var(--op-space));
+  align-content: start;
+  min-width: 0;
+  padding: calc(4 * var(--op-space)) 0 calc(8 * var(--op-space));
+}
+
+.op .practice-settings > .setup-neck:empty {
+  display: none;
+}
+
 /* ---- The head: caption, the drill and Change; today and History ---- */
 
 .op .practice-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: space-between;
-  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+  min-height: var(--op-target);
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+/* The label beside the title; a title that is too long for the line goes on a second line (on a short window it is cut to one, and its whole name shows on hover and on focus). */
+.op .practice-head-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: calc(3 * var(--op-space));
+  min-width: 0;
 }
 
 .op .practice-caption {
+  flex: none;
   margin: 0;
   font-size: var(--op-type-15);
   font-weight: 600;
@@ -38,22 +80,46 @@
 
 .op .practice-head-name {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  min-width: 0;
 }
 
-/* A long name of a scale in large text breaks inside a word rather than leave the window. */
 .op .practice-head-name h1 {
   margin: 0;
+  min-width: 0;
+  /* The ellipsis box must not cut the descenders of the display type (a line of 0.95 does). */
+  padding-block: 0.08em;
+  line-height: 1.1;
   overflow-wrap: anywhere;
+}
+
+.op .practice-head-name {
+  position: relative;
+}
+
+.op .practice-head-full {
+  display: none;
+}
+
+.op .practice-head-name .op-button {
+  flex: none;
 }
 
 .op .practice-head-side {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+  gap: calc(2 * var(--op-space)) calc(5 * var(--op-space));
+}
+
+/* A short line: the title a little smaller, so that Change and the right side stay in it. */
+@container (max-width: 62rem) {
+  .op .practice-head-name h1.op-heading-36 {
+    font-size: var(--op-type-24);
+  }
 }
 
 .op .practice-next-note {
@@ -90,7 +156,7 @@
 .op .practice-keyname-now {
   margin: 0;
   font-family: var(--op-font-display);
-  font-size: clamp(3rem, 14cqi, 7rem);
+  font-size: clamp(2.5rem, 6cqi, 4rem);
   font-weight: 900;
   line-height: 1;
 }
@@ -138,8 +204,8 @@
   bottom: 0;
   z-index: 2;
   display: grid;
-  gap: calc(2 * var(--op-space));
-  padding: calc(2 * var(--op-space)) 0 calc(2 * var(--op-space));
+  gap: calc(1 * var(--op-space));
+  padding: calc(1.5 * var(--op-space)) 0 calc(1.5 * var(--op-space));
   background: var(--op-paper);
   border-top: var(--op-rule-heavy) solid var(--op-ink);
 }
@@ -173,25 +239,48 @@
   user-select: none;
 }
 
-.op .practice-transport-main {
+/* One row (CX-04a): Start, the tempo and Tap, then the rest; only large text lets the row wrap, a group at a time. */
+.op .practice-transport-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  gap: calc(1.5 * var(--op-space)) calc(3 * var(--op-space));
+}
+
+.op .practice-transport-main {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
 }
 
 .op .practice-transport-more {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  gap: calc(2 * var(--op-space));
 }
 
 .op .practice-switches {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  gap: calc(2 * var(--op-space));
+}
+
+/* The bar's own controls are as low as a control can be, and their words are 16 x S px at the least. */
+.op .practice-transport .op-button-large {
+  min-height: 3rem;
+  padding: 0 calc(4 * var(--op-space));
+}
+
+.op .practice-transport .op-toggle-face {
+  min-height: var(--op-target);
+  padding-block: 1px;
+}
+
+.op .practice-transport :is(.op-toggle-name, .op-field-caption, .practice-bpm) {
+  font-size: 1rem;
 }
 
 .op .practice-tempo-control {
@@ -219,19 +308,13 @@
 }
 
 .op .practice-bpm {
-  font-size: var(--op-type-15);
+  font-size: 1rem;
 }
 
 .op .practice-speed {
   display: grid;
   gap: calc(4 * var(--op-space));
   justify-items: start;
-}
-
-.op .practice-more-tempo {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(2 * var(--op-space));
 }
 
 .op .practice-more {
@@ -443,7 +526,7 @@
   gap: calc(4 * var(--op-space)) calc(6 * var(--op-space));
 }
 
-.op .practice-block {
+.op .practice-drill {
   display: grid;
   gap: calc(3 * var(--op-space));
   align-content: start;
@@ -524,10 +607,10 @@
   overflow-y: hidden;
 }
 
+/* The transport's own heavy rule closes the tab at the bottom. */
 .op .practice-preview {
   min-height: 2rem;
   border-top: var(--op-rule-plain) solid var(--op-ink);
-  border-bottom: var(--op-rule-plain) solid var(--op-ink);
 }
 
 .op .practice-preview:empty {
@@ -984,15 +1067,163 @@
   }
 }
 
-/* One row: Start, the tempo and More. */
-.shell[data-layout="hand-landscape"] .practice-transport,
-.shell[data-layout="hand-landscape"] .practice-transport-main {
+/* ---- Large windows (S above 1, CX-09): the settings in a column beside the neck and the tab ---- */
+
+/* The page is as wide as the window and takes its height, so that what is left of the height is shared above and below. */
+.shell-main:has(> .practice[data-columns]) {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: calc(3 * var(--op-space));
+  flex-direction: column;
 }
 
-.shell[data-layout="hand-landscape"] .practice-transport {
-  padding-block: calc(1 * var(--op-space));
+.op .practice[data-columns] {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.op .practice[data-columns] .practice-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23.75rem;
+  grid-template-areas:
+    "top top"
+    "play side"
+    "bar bar";
+  grid-template-rows: auto auto auto;
+  column-gap: calc(8 * var(--op-space));
+  row-gap: calc(2.5 * var(--op-space));
+}
+
+.op .practice[data-columns="wide"] .practice-stack {
+  grid-template-columns: minmax(0, 1fr) 37.5rem;
+}
+
+.op .practice[data-columns] .practice-top {
+  grid-area: top;
+}
+
+.op .practice[data-columns] .practice-play {
+  grid-area: play;
+  align-self: start;
+}
+
+.op .practice[data-columns] .practice-settings {
+  grid-area: side;
+  align-self: start;
+  padding: 0 0 0 calc(6 * var(--op-space));
+  border-left: var(--op-rule-heavy) solid var(--op-ink);
+  gap: calc(1.5 * var(--op-space));
+}
+
+.op .practice[data-columns] .practice-how {
+  gap: calc(2 * var(--op-space));
+}
+
+.op .practice[data-columns] .practice-form {
+  gap: calc(2 * var(--op-space));
+}
+
+.op .practice[data-columns] .practice-transport {
+  grid-area: bar;
+  align-self: start;
+  position: static;
+}
+
+/* The widest windows: the form in two columns, as far as its parts allow. */
+.op .practice[data-columns="wide"] [data-part="scale-how"] {
+  grid-template-columns: 1fr 1fr;
+  gap: calc(2.5 * var(--op-space)) calc(5 * var(--op-space));
+  justify-items: stretch;
+  align-items: start;
+}
+
+.op .practice[data-columns="wide"] [data-part="scale-how"] > fieldset:nth-of-type(1),
+.op .practice[data-columns="wide"] [data-part="scale-how"] > .practice-actions {
+  grid-column: 1 / -1;
+}
+
+/* Under about 650 px (a narrow window, or large text, which makes the page few rems wide) there is no one line to keep: the parts wrap. */
+@container (max-width: 41rem) {
+  .op .practice-head,
+  .op .practice-head-title,
+  .op .practice-head-name,
+  .op .practice-head-side {
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .op .practice-head-name h1 {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .op .practice-transport-main,
+  .op .practice-transport-more,
+  .op .practice-switches {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---- A low window: the page's own chrome gives up its air, so that the neck, the tab and the bar have the height ---- */
+
+@media (max-height: 719px) {
+  .shell .shell-main:has(> .practice) {
+    padding-block: 0;
+  }
+
+  .op .practice-stack {
+    position: relative;
+    gap: 0;
+  }
+
+  .op .practice-picture {
+    gap: 0;
+  }
+
+  .op .practice-transport {
+    padding-block: 0;
+  }
+
+  .op .practice-transport .op-button-large {
+    min-height: var(--op-target);
+  }
+
+  /* The title is cut to one line, and its whole name shows on hover and on focus (a screen reader has it from the Change button). */
+  .op .practice-head-name h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .op .practice-head-name:is(:hover, :focus-within) .practice-head-full {
+    display: block;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 3;
+    max-width: min(100%, 60rem);
+    padding: calc(1 * var(--op-space)) calc(3 * var(--op-space));
+    background: var(--op-paper);
+    border: var(--op-rule-plain) solid var(--op-ink);
+    font-family: var(--op-font-display);
+    font-size: var(--op-type-24);
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  /* The key of the keys drill stands in the title line, as one of its parts: after the title, before today. */
+  .op .practice-head .practice-keyname {
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: calc(3 * var(--op-space));
+  }
+
+  .op .practice-head .practice-keyname-now {
+    font-size: 2.25rem;
+  }
 }
