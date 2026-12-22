@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePlay } from "../../session";
 
 /** Says again what the status region holds, for a refusal that has the same words as the one before. */
@@ -24,6 +24,32 @@ export function Announcer({ children }: { readonly children: ReactNode }): React
   const message = usePlay((s) => s.message);
   const [again, setAgain] = useState(0);
   const [opening, setOpening] = useState(false);
+  // What the player did (played, paused, a loop set or cleared) is said once, when it changes: never while it plays.
+  const playing = usePlay((s) => s.transport?.playing ?? null);
+  const loop = usePlay((s) => s.transport?.loop ?? null);
+  const loopWords = loop === null ? null : `Loop ${loop.fromBar === loop.toBar ? `bar ${String(loop.fromBar)}` : `bars ${String(loop.fromBar)} to ${String(loop.toBar)}`}`;
+  const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
+  const last = useRef<{ playing: boolean | null; loopWords: string | null } | null>(null);
+  useEffect(() => {
+    if (status !== "ready" || playing === null) {
+      last.current = null;
+      return undefined;
+    }
+    const before = last.current;
+    last.current = { playing, loopWords };
+    if (before === null) return undefined;
+    const now: string[] = [];
+    if (before.playing !== playing) now.push(playing ? "Playing" : "Paused");
+    if (before.loopWords !== loopWords) now.push(loopWords ?? "Loop cleared");
+    if (now.length === 0) return undefined;
+    setSaid((s) => ({ text: now.join(". "), n: (s?.n ?? 0) + 1 }));
+    return undefined;
+  }, [status, playing, loopWords]);
+  useEffect(() => {
+    if (said === null) return undefined;
+    const timer = window.setTimeout(() => setSaid(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [said]);
   useEffect(() => {
     if (status !== "loading") {
       setOpening(false);
@@ -38,6 +64,7 @@ export function Announcer({ children }: { readonly children: ReactNode }): React
     <Tell.Provider value={tell}>
       <div role="status" className="play-status">
         {text === null ? null : <p key={again}>{text}</p>}
+        {said === null ? null : <p key={`said-${String(said.n)}`}>{said.text}</p>}
       </div>
       {children}
     </Tell.Provider>

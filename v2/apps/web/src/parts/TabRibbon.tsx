@@ -142,15 +142,18 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
   /** Bars the Position slider goes through, the last one's `index`. Only those of the page when the length of the piece is not known. */
   const pieceEnd = barCount === undefined ? lastBar : Math.max(barCount - 1, lastBar);
 
-  /** Arrow keys on a loop end: a bar at a time, left and down back, right and up on. */
+  /** Keys on a loop end: a bar at a time (left and down back, right and up on), four bars with Page Up and Page Down, and Home and End to the limits of that end. */
   const nudge = (end: LoopEnd, e: KeyboardEvent): void => {
-    const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
-    if (by === undefined || loop === null || loop === undefined || held(e)) return;
+    if (loop === null || loop === undefined || held(e)) return;
+    const [min, max] = end === "start" ? [1, loop.toBar] : [loop.fromBar, pieceEnd + 1];
+    const at = end === "start" ? loop.fromBar : loop.toBar;
+    const to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, PageDown: at - 4, PageUp: at + 4, Home: min, End: max }[e.key];
+    if (to === undefined) return;
     // The ribbon's own keys: they must not also change the tempo or step through the piece.
     e.preventDefault();
     e.stopPropagation();
-    const next: LoopBars =
-      end === "start" ? { fromBar: Math.min(loop.toBar, Math.max(1, loop.fromBar + by)), toBar: loop.toBar } : { fromBar: loop.fromBar, toBar: Math.min(pieceEnd + 1, Math.max(loop.fromBar, loop.toBar + by)) };
+    const bar = Math.min(max, Math.max(min, to));
+    const next: LoopBars = end === "start" ? { fromBar: bar, toBar: loop.toBar } : { fromBar: loop.fromBar, toBar: bar };
     if (next.fromBar !== loop.fromBar || next.toBar !== loop.toBar) onLoop?.(next.fromBar, next.toBar);
   };
   /** Keys on the playhead: by a bar or four, or to either end of the piece; always to a first beat. */
@@ -184,12 +187,17 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
 
   // The ribbon may be drawn smaller as a whole: what is held or touched is as many pixels of the window as it should be, whatever the scale.
   const [side, target] = [round(HANDLE / scale), round(TARGET / scale)];
+  /** Where an end stands, by the line of its bar: an end that has run off the ribbon waits at the edge, so that it can always be reached. */
+  const lineLeft = (end: LoopEnd, loopBars: LoopBars): number => {
+    const line = place.page + lineOf(end, end === "start" ? loopBars.fromBar : loopBars.toBar) * wide - LEAD;
+    const room: [number, number] = end === "start" ? [0, width - 2 * side] : [side, width - side];
+    return Math.min(room[1], Math.max(room[0], line - side));
+  };
   const handle = (end: LoopEnd, loopBars: LoopBars): ReactNode => {
     const bar = end === "start" ? loopBars.fromBar : loopBars.toBar;
-    const line = place.page + lineOf(end, bar) * wide - LEAD;
-    // An end that has run off the ribbon waits at the edge, so that it can always be reached; the two never cover each other there.
-    const room: [number, number] = end === "start" ? [0, width - 2 * side] : [side, width - side];
-    const left = Math.min(room[1], Math.max(room[0], line - side));
+    const own = lineLeft(end, loopBars);
+    // On a loop narrower than an end the two would cover each other: the end of the loop is put beside the start, never over it.
+    const left = end === "end" ? Math.max(own, lineLeft("start", loopBars) + side) : own;
     // Each end counts in bars and cannot pass the other: the start from the first bar to the end's, the end from the start's to the last.
     const [min, max] = end === "start" ? [1, loopBars.toBar] : [loopBars.fromBar, pieceEnd + 1];
     return (
@@ -206,7 +214,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
         onKeyDown={(e) => nudge(end, e)}
         onPointerDown={(e) => {
           e.stopPropagation();
-          down(e, { end, grab: left + side - local(e.clientX) });
+          down(e, { end, grab: own + side - local(e.clientX) });
         }}
       >
         <span aria-hidden="true">{end === "start" ? "A" : "B"}</span>
