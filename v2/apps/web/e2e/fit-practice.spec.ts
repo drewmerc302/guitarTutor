@@ -20,17 +20,17 @@ const PARTS = {
 /**
  * `columns`: the settings beside the neck (S above 1: 1440 x 900 is 1.08); `wide`: and in two columns (1400 px or more
  * of the page at S); `inline`: the bar has 920 px of its own or more, so Speed up by itself to Open in Play are in its
- * row, else in More; `short`: the window cannot hold the neck at its least, the tab and the bar (see the test).
+ * row, else in More.
  */
 const SIZES = [
-  { width: 1000, height: 510, scale: 1, inline: true, columns: false, wide: false, short: true },
-  { width: 744, height: 1000, scale: 1, inline: false, columns: false, wide: false, short: false },
-  { width: 1194, height: 690, scale: 1, inline: true, columns: false, wide: false, short: false },
-  { width: 1440, height: 900, scale: 1.08, inline: false, columns: true, wide: false, short: false },
-  { width: 1470, height: 830, scale: 1, inline: true, columns: false, wide: false, short: false },
-  { width: 1920, height: 1460, scale: 1.6, inline: false, columns: true, wide: false, short: false },
-  { width: 2560, height: 1440, scale: 1.73, inline: false, columns: true, wide: true, short: false },
-  { width: 3840, height: 1460, scale: 1.75, inline: true, columns: true, wide: true, short: false },
+  { width: 1000, height: 510, scale: 1, inline: true, columns: false, wide: false },
+  { width: 744, height: 1000, scale: 1, inline: false, columns: false, wide: false },
+  { width: 1194, height: 690, scale: 1, inline: true, columns: false, wide: false },
+  { width: 1440, height: 900, scale: 1.08, inline: false, columns: true, wide: false },
+  { width: 1470, height: 830, scale: 1, inline: true, columns: false, wide: false },
+  { width: 1920, height: 1460, scale: 1.6, inline: false, columns: true, wide: false },
+  { width: 2560, height: 1440, scale: 1.73, inline: false, columns: true, wide: true },
+  { width: 3840, height: 1460, scale: 1.75, inline: true, columns: true, wide: true },
 ] as const;
 
 async function open(page: Page, width: number, height: number): Promise<void> {
@@ -44,10 +44,10 @@ async function open(page: Page, width: number, height: number): Promise<void> {
 }
 
 /**
- * The labels in the markers shrink with the strings below 30 px apart (CX-03, the neck's own rule), so at the least spacing
- * they are 15 px: the one text of the three parts that is allowed to be under 16 x S.
+ * The labels in the markers shrink with the strings below 30 px apart (CX-03, J78, the neck's own rule), so on a short window
+ * they are 11 px at the least: the one text of the three parts that is allowed to be under 16 x S.
  */
-const isMarkerLabel = (line: string): boolean => /^small text (b|#)?[1-7]: 1[45](\.\d)? \(least/.test(line);
+const isMarkerLabel = (line: string): boolean => /^small text (b|#)?[1-7]: 1[1-5](\.\d)? \(least/.test(line);
 
 const box = async (at: Locator): Promise<{ x: number; y: number; width: number; height: number }> => {
   const b = await at.boundingBox();
@@ -57,7 +57,7 @@ const box = async (at: Locator): Promise<{ x: number; y: number; width: number; 
 const middle = (b: { y: number; height: number }): number => b.y + b.height / 2;
 const transport = (page: Page): Locator => page.locator('[data-screen="practice"] [data-part="transport"]');
 
-for (const { width, height, scale, inline, columns, wide, short } of SIZES) {
+for (const { width, height, scale, inline, columns, wide } of SIZES) {
   // The three large windows show the whole page; the others may scroll to their settings.
   const whole = width >= 1920;
   test.describe(`${String(width)}x${String(height)}`, () => {
@@ -68,9 +68,7 @@ for (const { width, height, scale, inline, columns, wide, short } of SIZES) {
       const report: FitReport = await fitOf(page, PARTS);
       const found = misfits(report, ["neck", "tab", "controls"]).filter((m) => !isMarkerLabel(m));
       // Settings and details may scroll below; what is played from may not. On the three large windows the whole page is in the window.
-      const wanted = whole ? found : found.filter((m) => !m.startsWith("the page scrolls down"));
-      // 1000 x 510 cannot hold the three whole (the shortfall is pinned below): the tab ends 28 px under the window, and nothing else is out.
-      expect(wanted).toEqual(short ? ["tab: ends at 538 px of 510 (984 of 1000 across)"] : []);
+      expect(whole ? found : found.filter((m) => !m.startsWith("the page scrolls down"))).toEqual([]);
     });
 
     test("the control bar is one row, with its own controls in it", async ({ page }) => {
@@ -138,30 +136,14 @@ for (const { width, height, scale, inline, columns, wide, short } of SIZES) {
       }, PARTS.tab);
       return { neck: neck.y + neck.height, tabTop: tab.y, tabBottom: tab.y + tab.height, barTop: bar.y, clipped };
     };
-    if (!short) {
-      test("nothing is under another: the neck is above the tab, and the tab (bar numbers, six lines, digits) is above the bar", async ({ page }) => {
-        await open(page, width, height);
-        await page.evaluate(() => window.scrollTo(0, 0));
-        const p = await parts(page);
-        expect(p.clipped, "the tab is whole").toBe("");
-        expect(p.neck, "the neck ends above the tab").toBeLessThanOrEqual(p.tabTop + 1);
-        expect(p.tabBottom, "the tab ends above the bar").toBeLessThanOrEqual(p.barTop + 1);
-      });
-    } else {
-      // 1000 x 510: the shell's bar is 60 px, the neck at its least 220, the tab 203, the bar 57: 540 px at the least with no title line at all, in a window 510 high.
-      test(`the window is too low to hold them (the tab ends ${String(85)} px under the bar's top); nothing is cut, and the tab is above the bar once the page is scrolled by that much`, async ({ page }) => {
-        await open(page, width, height);
-        await page.evaluate(() => window.scrollTo(0, 0));
-        const p = await parts(page);
-        expect(p.clipped, "the tab is whole, not cropped").toBe("");
-        expect(p.neck, "the neck ends above the tab").toBeLessThanOrEqual(p.tabTop + 1);
-        const shortfall = Math.round(p.tabBottom - p.barTop);
-        expect(shortfall, "the shortfall").toBe(85);
-        await page.evaluate((by) => window.scrollTo(0, by), shortfall);
-        const after = await parts(page);
-        expect(after.tabBottom, "scrolled, the tab ends above the bar").toBeLessThanOrEqual(after.barTop + 1);
-      });
-    }
+    test("nothing is under another: the neck is above the tab, and the tab (bar numbers, six lines, digits) is above the bar", async ({ page }) => {
+      await open(page, width, height);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const p = await parts(page);
+      expect(p.clipped, "the tab is whole").toBe("");
+      expect(p.neck, "the neck ends above the tab").toBeLessThanOrEqual(p.tabTop + 1);
+      expect(p.tabBottom, "the tab ends above the bar").toBeLessThanOrEqual(p.barTop + 1);
+    });
 
     test("the title block is one line: the label, the title, Change, the notes and bars, today and History", async ({ page }) => {
       await open(page, width, height);
@@ -254,6 +236,7 @@ test.describe("the tab keeps its size", () => {
 
 test.describe("the keys drill", () => {
   for (const { width, height } of [
+    { width: 1000, height: 510 },
     { width: 1194, height: 690 },
     { width: 1470, height: 830 },
     { width: 1920, height: 1460 },
@@ -269,4 +252,10 @@ test.describe("the keys drill", () => {
       expect(width > 1470 ? found.filter((m) => !isMarkerLabel(m)) : found.filter((m) => !m.startsWith("the page scrolls down") && !isMarkerLabel(m))).toEqual([]);
     });
   }
+});
+
+test("the picture at 1000x510: the neck, the whole tab and the one-row bar, no scroll", async ({ page }) => {
+  await open(page, 1000, 510);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page).toHaveScreenshot("practice-1000x510.png", { animations: "disabled" });
 });
