@@ -370,6 +370,19 @@
   color: var(--op-paper);
 }
 
+/* The check of a chosen choice, small in the corner: the cell is no wider than a target. */
+.op .op-dial-note .op-tick {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 0.625rem;
+  height: 0.5rem;
+}
+
+.op .op-dial-note:has(input:checked) .op-tick {
+  display: block;
+}
+
 .op .op-dial-note:has(input:focus-visible) {
   outline: var(--op-rule-plain) solid var(--op-ink);
   outline-offset: calc(2 * var(--op-rule-plain));

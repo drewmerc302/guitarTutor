@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { hasTabStop } from "./focus";
+import { Glyph, Tick } from "./glyphs";
+import { ROW_MAX } from "./kinds";
 import { Button } from "./primitives";
 
 /** What every field has: a label over it, and a line of help or of what is wrong under it. */
@@ -47,19 +49,19 @@ export interface TextFieldProps extends FieldBase, Native<"input"> {
   onChange(value: string): void;
 }
 
-/** One line of text. */
+/** One line of text: a field, tinted, in an ink box. */
 export function TextField({ label, hint, error, value, onChange, ...rest }: TextFieldProps): ReactNode {
   const { notes, tie } = useNotes({ hint, error });
   return (
     <div className="op-field">
       <label htmlFor={tie.id}>{label}</label>
-      <input className="op-input" type="text" value={value} onChange={(e) => onChange(e.target.value)} {...rest} {...tie} />
+      <input className="op-input" data-control="field" type="text" value={value} onChange={(e) => onChange(e.target.value)} {...rest} {...tie} />
       {notes}
     </div>
   );
 }
 
-/** A search box with a button that empties it. */
+/** A search box, with a magnifier, and a button that empties it. */
 export function SearchField({ label, hint, error, value, onChange, ...rest }: TextFieldProps): ReactNode {
   const { notes, tie } = useNotes({ hint, error });
   const input = useRef<HTMLInputElement>(null);
@@ -67,7 +69,10 @@ export function SearchField({ label, hint, error, value, onChange, ...rest }: Te
     <div className="op-field" role="search">
       <label htmlFor={tie.id}>{label}</label>
       <div className="op-field-row">
-        <input ref={input} className="op-input op-search" type="search" value={value} onChange={(e) => onChange(e.target.value)} {...rest} {...tie} />
+        <span className="op-search-box">
+          <Glyph name="search" className="op-search-glyph" />
+          <input ref={input} className="op-input op-search" data-control="field" type="search" value={value} onChange={(e) => onChange(e.target.value)} {...rest} {...tie} />
+        </span>
         {value === "" ? null : (
           <Button
             aria-label="Clear search"
@@ -85,20 +90,51 @@ export function SearchField({ label, hint, error, value, onChange, ...rest }: Te
   );
 }
 
-export interface SelectProps<T extends string | number> extends FieldBase, Native<"select"> {
-  options: readonly { value: T; label: string }[];
+type Option<T> = { value: T; label: string };
+
+interface OneOfProps<T extends string | number> {
+  name: string;
+  options: readonly Option<T>[];
   value: T;
   onChange(value: T): void;
+  hint?: string | undefined;
+  error?: string | undefined;
+  disabled?: boolean | undefined;
 }
 
-/** One of many options; for a few, `Choice` shows them all. */
-export function Select<T extends string | number>({ label, hint, error, options, value, onChange, ...rest }: SelectProps<T>): ReactNode {
+/** The row: radio inputs in a fieldset, each one under a flat box that takes ink and a check when it is chosen. */
+function Row<T extends string | number>({ name, options, value, onChange, hint, error, disabled }: OneOfProps<T>): ReactNode {
+  const group = useId();
+  const { notes, tie } = useNotes({ hint, error });
+  const described = { "aria-describedby": tie["aria-describedby"], "aria-invalid": tie["aria-invalid"] };
+  return (
+    <fieldset className="op-choice" {...described}>
+      <legend>{name}</legend>
+      <div className="op-choice-row">
+        {options.map((o) => (
+          <label key={String(o.value)} className="op-choice-option" data-control="choice">
+            <input type="radio" name={group} checked={o.value === value} disabled={disabled} onChange={() => onChange(o.value)} />
+            <span>
+              <Tick />
+              {o.label}
+            </span>
+          </label>
+        ))}
+      </div>
+      {notes}
+    </fieldset>
+  );
+}
+
+/** The list: a native select, tinted, with an arrow. */
+function List<T extends string | number>({ name, options, value, onChange, hint, error, ...rest }: OneOfProps<T> & Native<"select">): ReactNode {
   const { notes, tie } = useNotes({ hint, error });
   return (
     <div className="op-field">
-      <label htmlFor={tie.id}>{label}</label>
+      <label htmlFor={tie.id}>{name}</label>
       <select
         className="op-input op-select"
+        data-control="field"
         value={value}
         onChange={(e) => {
           const chosen = options[e.target.selectedIndex];
@@ -118,31 +154,62 @@ export function Select<T extends string | number>({ label, hint, error, options,
   );
 }
 
-export interface CheckboxProps extends Native<"input"> {
+export interface ChoiceProps<T extends string | number> {
+  legend: string;
+  options: readonly Option<T>[];
+  value: T;
+  onChange(value: T): void;
+}
+
+/**
+ * One of a few options. The same kind of choice is drawn the same way
+ * everywhere (UX-01a rule 4): up to `ROW_MAX` options are a row of choices,
+ * flat, with ink and a check on the chosen one; more are a list.
+ */
+export function Choice<T extends string | number>({ legend, ...rest }: ChoiceProps<T>): ReactNode {
+  return rest.options.length > ROW_MAX ? <List name={legend} {...rest} /> : <Row name={legend} {...rest} />;
+}
+
+export interface SelectProps<T extends string | number> extends FieldBase, Native<"select"> {
+  options: readonly Option<T>[];
+  value: T;
+  onChange(value: T): void;
+}
+
+/** One of many options: a list. With `ROW_MAX` options or fewer it is the row of `Choice`, as every choice that short is. */
+export function Select<T extends string | number>({ label, ...rest }: SelectProps<T>): ReactNode {
+  if (rest.options.length > ROW_MAX) return <List name={label} {...rest} />;
+  const { options, value, onChange, hint, error, disabled } = rest;
+  return <Row name={label} options={options} value={value} onChange={onChange} hint={hint} error={error} disabled={disabled} />;
+}
+
+export interface ToggleProps extends Native<"input"> {
   label: string;
+  /** The state in words, as the screen says it ("1 bar", "bars 9 to 12"); "on" and "off" when left out. */
+  state?: string | undefined;
   /** What is wrong with the choice, in words. */
   error?: string | undefined;
   checked: boolean;
   onChange(checked: boolean): void;
 }
 
-export interface ToggleProps extends CheckboxProps {
-  state?: string;
-}
-
-/** Stand-in. */
-export function Toggle({ state, ...rest }: ToggleProps): ReactNode {
-  void state;
-  return <Checkbox {...rest} />;
-}
-
-export function Checkbox({ label, error, checked, onChange, ...rest }: CheckboxProps): ReactNode {
+/**
+ * On or off: a native box under a face of two lines, the name and the state in
+ * words, so that the state is never only implied. On, it takes ink and a check.
+ */
+export function Toggle({ label, state, error, checked, onChange, ...rest }: ToggleProps): ReactNode {
   const { notes, tie } = useNotes({ error });
   return (
-    <div className="op-check-field">
-      <label className="op-check">
-        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} {...rest} {...tie} />
-        <span>{label}</span>
+    <div className="op-toggle-field">
+      <label className="op-toggle" data-control="toggle">
+        <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} {...rest} {...tie} />
+        <span className="op-toggle-face">
+          <span className="op-toggle-name">{label}</span>
+          <span className="op-toggle-state" aria-hidden="true">
+            <Tick />
+            {state ?? (checked ? "on" : "off")}
+          </span>
+        </span>
       </label>
       {notes}
     </div>
@@ -211,6 +278,7 @@ export function Range({ label, value, min, max, step = 1, unit = "", error, disa
         <input
           id={id}
           className="op-range"
+          data-control="field"
           type="range"
           min={min}
           max={max}
@@ -227,6 +295,7 @@ export function Range({ label, value, min, max, step = 1, unit = "", error, disa
         />
         <input
           className="op-input op-range-typed"
+          data-control="field"
           type="text"
           inputMode={min < 0 ? "text" : Number.isInteger(step) ? "numeric" : "decimal"}
           autoComplete="off"
@@ -272,6 +341,7 @@ export function FilePicker({ label, hint, error, accept, disabled = false, onFil
   return (
     <div
       className="op-file"
+      data-control="command"
       data-over={over ? "" : undefined}
       onDragOver={(e) => {
         // Without this the browser would leave the page and open the file.
@@ -315,7 +385,7 @@ export interface DisclosureProps {
 export function Disclosure({ summary, children, defaultOpen = false }: DisclosureProps): ReactNode {
   return (
     <details className="op-disclosure" open={defaultOpen}>
-      <summary>{summary}</summary>
+      <summary data-control="command">{summary}</summary>
       <div>{children}</div>
     </details>
   );
@@ -363,6 +433,7 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
             key={t.id}
             type="button"
             role="tab"
+            data-control="place"
             id={`${id}-${t.id}`}
             aria-selected={t.id === value}
             aria-controls={`${id}-panel`}

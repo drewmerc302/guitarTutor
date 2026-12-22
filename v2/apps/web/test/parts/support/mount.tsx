@@ -10,7 +10,7 @@ import { bendGaugeVM, chordDiagramVM, markerVMs, neckVM, strumGridVM, stringVMs 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { Button, Checkbox, Choice, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField } from "../../../src/design";
+import { Button, Choice, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField, Toggle } from "../../../src/design";
 import { NeckView, neckSize } from "../../../src/neck";
 import { ChordDiagram, FingerLegend, NowNext, Sheet, StrumGrid, TabRibbon, Toast, type LoopTicks, type RibbonForm, type ToastMessage } from "../../../src/parts";
 import { piece, ribbonOf, spanOf } from "./piece";
@@ -172,7 +172,7 @@ export function mountToast(message: ToastMessage | null, ms?: number): void {
   show(<Toast message={message} {...(ms === undefined ? {} : { ms })} />, 1180);
 }
 
-const TUNINGS = ["Standard", "Drop D", "Half a step down", "Open G"].map((label) => ({ value: label, label }));
+const TUNINGS = ["Standard", "Drop D", "Half a step down", "Open G", "Open D", "DADGAD"].map((label) => ({ value: label, label }));
 
 function Forms(): ReactNode {
   const [name, setName] = useState("Slow blues");
@@ -192,7 +192,7 @@ function Forms(): ReactNode {
       <Select<string> label="Tuning" options={TUNINGS} value={tuning} onChange={setTuning} />
       <Choice<string> legend="Labels" options={["Degree", "Note", "Finger"].map((l) => ({ value: l, label: l }))} value={labels} onChange={setLabels} />
       <div>
-        <Checkbox label="Show the next notes" checked={ring} onChange={setRing} /> <Checkbox label="Count in" checked={count} onChange={setCount} />
+        <Toggle label="Show the next notes" checked={ring} onChange={setRing} /> <Toggle label="Count in" checked={count} onChange={setCount} />
       </div>
       <Range
         label="Sound delay"

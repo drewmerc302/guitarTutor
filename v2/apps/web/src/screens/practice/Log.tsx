@@ -141,7 +141,7 @@ function AddSession({ focuses, todayMinutes, showUndo }: { readonly focuses: rea
             ))}
           </datalist>
         </div>
-        <Button kind="solid" type="submit">
+        <Button type="submit">
           Log a session
         </Button>
       </form>

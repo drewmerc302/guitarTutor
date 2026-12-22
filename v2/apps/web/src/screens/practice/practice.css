@@ -127,7 +127,7 @@
   flex: 1 1 7rem;
 }
 
-.op .practice-tempo-block > .op-button-large {
+.op .practice-tempo-block > .op-go {
   flex: 2 1 9rem;
 }
 
@@ -315,7 +315,7 @@
 }
 
 .op .practice-count .op-field {
-  min-width: 14rem;
+  min-width: min(14rem, 100%);
 }
 
 .op .practice-drills {
@@ -368,23 +368,6 @@
   font-weight: 600;
 }
 
-.op .practice-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--op-target);
-  color: var(--op-ink);
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: var(--op-rule-fine);
-  text-underline-offset: calc(1.5 * var(--op-space));
-}
-
-.op .practice-linkbutton {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  text-decoration: none;
-}
 
 .op .practice-problem {
   display: grid;
@@ -635,9 +618,15 @@
   background: var(--op-quiet);
 }
 
+.op .practice-pattern:has(input:checked),
 .op .practice-pattern input:checked + .practice-pattern-row {
   background: var(--op-ink);
   color: var(--op-paper);
+}
+
+/* The check of the kit's choices marks the one chosen; whether a pattern can be played is said in words. */
+.op .practice-pattern input:checked + .practice-pattern-row .op-tick {
+  display: block;
 }
 
 .op .practice-pattern input:focus-visible + .practice-pattern-row {
@@ -658,9 +647,6 @@
   font-size: var(--op-type-15);
 }
 
-.op .practice-pattern-tick {
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-}
 
 /* ---- Log ---- */
 

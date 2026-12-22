@@ -123,8 +123,9 @@ test.describe("at stand size", () => {
     await page.getByRole("button", { name: "Previous position" }).click();
     await page.getByRole("button", { name: "Previous position" }).click();
     await expect(page.getByText("5 of 5")).toBeVisible();
-    await page.getByRole("combobox", { name: "Positions" }).selectOption({ label: "Whole neck" });
-    await expect(page.getByRole("combobox", { name: "Positions" })).toHaveValue("whole");
+    // Three systems are a row of choices (UX-01a rule 4).
+    await page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: "Whole neck" }).check();
+    await expect(page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: "Whole neck" })).toBeChecked();
     await expect(page.getByRole("button", { name: "Next position" })).toHaveCount(0);
     await expect(page.locator(NECK)).toHaveAttribute("aria-label", /open strings and frets 1 to 24/);
     // Twenty-four frets are wider than the screen: the neck scrolls across, and says so.
@@ -282,7 +283,7 @@ test.describe("the lenses", () => {
     await page.getByRole("radio", { name: "Triads", exact: true }).click();
     const key = page.getByLabel("What the markers mean");
     await expect(key).toContainText("First inversion");
-    await page.getByRole("combobox", { name: "String set" }).selectOption({ label: "strings 2 to 4" });
+    await page.getByRole("group", { name: "String set" }).getByRole("radio", { name: "strings 2 to 4" }).check();
     expect(await withSession(page, (s) => [...new Set(s.explore.getState().markers.map((m) => m.string))].sort())).toEqual([2, 3, 4]);
     await page.getByRole("checkbox", { name: "Compare inversions" }).uncheck();
     await expect(key).toContainText("Chord tone");
@@ -402,7 +403,7 @@ test.describe("the position outline, and moving along the neck", () => {
     });
     expect(order.outline).toBeGreaterThan(-1);
     expect(order.outline).toBeLessThan(order.marker);
-    await page.getByRole("combobox", { name: "Positions" }).selectOption({ label: "Whole neck" });
+    await page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: "Whole neck" }).check();
     await expect(polygons).toHaveCount(0);
   });
 

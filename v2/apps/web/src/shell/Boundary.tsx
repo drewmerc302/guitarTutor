@@ -1,5 +1,5 @@
 import { Component, Fragment, createRef, type ReactNode } from "react";
-import { Button } from "../design";
+import { Button, TextLink } from "../design";
 import type { Screen } from "../session";
 import { placeName } from "./words";
 
@@ -45,10 +45,10 @@ export class ScreenBoundary extends Component<Props, State> {
       <div role="alert" className="shell-failed">
         {/* Another try that fails is said in other words: an alert with the same text is not read out again. */}
         <p>{attempt === 0 ? `${placeName(screen)} stopped while it was being drawn.` : `${placeName(screen)} stopped again (try ${String(attempt + 1)}).`}</p>
-        <Button ref={this.retry} kind="solid" onClick={() => this.setState({ failed: false, attempt: attempt + 1 })}>
+        <Button ref={this.retry} onClick={() => this.setState({ failed: false, attempt: attempt + 1 })}>
           Try again
         </Button>
-        {screen === "library" ? null : <a href="#/library">Go to the Library</a>}
+        {screen === "library" ? null : <TextLink href="#/library">Go to the Library</TextLink>}
       </div>
     );
   }

@@ -243,7 +243,8 @@ test.describe("what the controls do", () => {
     expect(await lastCall(page)).toMatchObject({ command: "cycleAccent", args: [1] });
     await page.getByRole("button", { name: "Increase beats in a bar" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setBeats", args: [5] });
-    await page.getByRole("radio", { name: "Triplets" }).click({ force: true });
+    // Seven divisions are a list (UX-01a rule 4).
+    await page.getByLabel("Divide each beat into", { exact: true }).selectOption({ label: "Triplets" });
     expect(await lastCall(page)).toMatchObject({ command: "setSubdivision", args: [3] });
     await page.getByRole("checkbox", { name: "Speed up by itself" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setTrainer", args: [{ step: 5, everyBars: 4, target: 120 }] });

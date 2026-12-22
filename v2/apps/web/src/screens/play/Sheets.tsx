@@ -1,6 +1,6 @@
 import type { BendDepiction, CameraPolicy, ColorBy, Confidence, ImportIssue, LabelMode, Lookahead } from "@gt/contracts";
 import type { ReactNode } from "react";
-import { Button, Choice } from "../../design";
+import { Choice, ChoiceButton } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
 
@@ -69,9 +69,9 @@ export function TrackSheet(): ReactNode {
     <Sheet open={open} onClose={play.closeTrackPicker} title="Track">
       <div role="group" aria-label="Play this track" className="play-tracks">
         {tracks.map((t) => (
-          <Button key={t.id} large {...(t.id === chosen ? { kind: "solid" as const, "aria-current": true as const } : {})} onClick={() => void play.chooseTrack(t.id)}>
+          <ChoiceButton key={t.id} pressed={t.id === chosen} aria-current={t.id === chosen ? true : undefined} onClick={() => void play.chooseTrack(t.id)}>
             {t.label}
-          </Button>
+          </ChoiceButton>
         ))}
       </div>
     </Sheet>

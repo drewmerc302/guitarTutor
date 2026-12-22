@@ -1,6 +1,6 @@
 import type { ExerciseDirection, ExercisePattern, ExerciseRhythm, AccentRule, PickingStyle } from "@gt/contracts";
 import type { ReactNode } from "react";
-import { Button, Checkbox, Choice, Disclosure, Heading, Select } from "../../design";
+import { Button, Choice, Disclosure, Heading, Select, TextLink, Toggle } from "../../design";
 import { useCommands, usePractice } from "../../session";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { ACCENT_LABELS, DIRECTION_LABELS, PATTERN_LABELS, RHYTHM_LABELS } from "./words";
@@ -47,9 +47,7 @@ export function Exercises(): ReactNode {
           </>
         )}
         {ready ? (
-          <a className="practice-link" href="#/explore">
-            Change lens in Explore
-          </a>
+          <TextLink href="#/explore">Change lens in Explore</TextLink>
         ) : null}
       </div>
       {error === null ? null : (
@@ -57,9 +55,7 @@ export function Exercises(): ReactNode {
           <p className="op-field-error">{error}</p>
           <div className="practice-problem-actions">
             {choice.pattern === "straight" ? null : <Button onClick={() => practice.setExercise({ pattern: "straight" })}>Use straight notes</Button>}
-            <a className="op-button practice-linkbutton" href="#/explore">
-              Choose another lens in Explore
-            </a>
+            <TextLink href="#/explore">Choose another lens in Explore</TextLink>
           </div>
         </div>
       )}
@@ -73,11 +69,11 @@ export function Exercises(): ReactNode {
       <Disclosure summary="Picking and hammer-ons" defaultOpen>
         <div className="practice-exercise-picking">
           <Choice legend="Picking" options={PICKING} value={choice.picking} onChange={(picking) => practice.setExercise({ picking })} />
-          <Checkbox label="Hammer-ons and pull-offs" checked={choice.legato} onChange={(legato) => practice.setExercise({ legato })} />
+          <Toggle label="Hammer-ons and pull-offs" checked={choice.legato} onChange={(legato) => practice.setExercise({ legato })} />
         </div>
       </Disclosure>
       <div className="practice-actions">
-        <Button kind="solid" large disabled={!ready} onClick={() => practice.openInPlayer("exercise")}>
+        <Button large disabled={!ready} onClick={() => practice.openInPlayer("exercise")}>
           Open in player
         </Button>
         <Button disabled={!ready} onClick={() => practice.saveExercise()}>

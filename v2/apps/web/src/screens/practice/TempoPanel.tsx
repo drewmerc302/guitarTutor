@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { Button, Range } from "../../design";
+import { Button, Go, Range } from "../../design";
 import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
 import type { Tool } from "./PracticeScreen";
 import { useSay } from "./Status";
@@ -60,10 +60,10 @@ export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
           </Button>
           <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap tempo</Button>
         </div>
-        <Button
+        <Go
           ref={start}
-          kind="solid"
           large
+          glyph={running ? "stop" : "play"}
           aria-disabled={held && !running ? true : undefined}
           onClick={() => {
             if (running) practice.stop();
@@ -71,7 +71,7 @@ export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
           }}
         >
           {running ? "Stop" : STARTS[tool]}
-        </Button>
+        </Go>
       </section>
       <div className="practice-tempo-range">
         <Range label="Tempo" unit="bpm" min={20} max={400} value={tempo} onChange={practice.setTempo} />

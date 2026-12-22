@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button } from "../../design";
+import { Readout, Toggle } from "../../design";
 import { FingerLegend } from "../../parts";
 import { useCommands, usePlay } from "../../session";
 import { useTell } from "./Announce";
@@ -22,14 +22,21 @@ export function LensRow(): ReactNode {
   return (
     <div className="play-lens">
       <div className="play-lens-title">
-        <p title={lens?.title ?? undefined}>{lens?.title ?? ""}</p>
-        {lens === null ? null : lens.pinned ? <Button onClick={play.unpinLens}>Follow the music</Button> : <Button
-            onClick={() => {
-              if (!play.pinLens().ok) tell();
+        <Readout caption="Lens" className="play-lens-name">
+          <span className="play-lens-text" title={lens?.title ?? undefined}>
+            {lens?.title ?? ""}
+          </span>
+        </Readout>
+        {lens === null ? null : (
+          <Toggle
+            label="Keep this pattern"
+            checked={lens.pinned}
+            onChange={(on) => {
+              if (!on) play.unpinLens();
+              else if (!play.pinLens().ok) tell();
             }}
-          >
-            Keep this pattern
-          </Button>}
+          />
+        )}
       </div>
       <div className="play-lens-aside">
         {fingers ? <FingerLegend suggested={fingering === "suggested"} /> : null}

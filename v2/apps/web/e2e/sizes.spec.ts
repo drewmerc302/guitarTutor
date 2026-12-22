@@ -674,7 +674,7 @@ test.describe("turning the phone", () => {
       page.getByRole("button", { name: /^Track:/ }),
       page.getByRole("button", { name: "Neck options" }),
       page.getByRole("button", { name: /^Bar 3,/ }),
-      page.getByRole("button", { name: "Keep this pattern" }),
+      page.getByRole("checkbox", { name: "Keep this pattern" }),
     ];
     const lens = await withSession(page, (s) => s.play.getState().lens?.title ?? null);
     for (const control of controls) {

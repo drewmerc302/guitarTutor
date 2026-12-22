@@ -39,6 +39,9 @@ async function shown(rig: SessionRig, play: Partial<PlayState>, options: Omit<Fa
 const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
 const buttons = (tag: Tag): string[] => all(tag, (t) => t.name === "button").map((b) => (b.attrs["aria-label"] ?? words(b)).trim());
 const withName = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.attrs["aria-label"] === name);
+/** The toggles (UX-01a): a box with its name, and those that are on. */
+const toggles = (tag: Tag): string[] => all(tag, (t) => t.name === "input" && t.attrs.type === "checkbox").map((i) => i.attrs["aria-label"] ?? "");
+const onToggles = (tag: Tag): string[] => all(tag, (t) => t.name === "input" && t.attrs.type === "checkbox" && t.attrs.checked !== undefined).map((i) => i.attrs["aria-label"] ?? "");
 /** The options of the choice with this legend. */
 const optionsOf = (tag: Tag, legend: string): string[] =>
   all(tag, (t) => t.name === "fieldset" && t.children.some((c) => c.name === "legend" && words(c) === legend)).flatMap((f) =>
@@ -181,17 +184,19 @@ describe("Play: a piece is open", () => {
     const r = await playing();
     const out = draw(r.session);
     expect(words(out)).toContain("B minor pentatonic");
-    expect(buttons(out)).toContain("Keep this pattern");
+    expect(toggles(out)).toContain("Keep this pattern");
+    expect(onToggles(out)).not.toContain("Keep this pattern");
     const pinned = await shown(r, { lens: { title: "B minor pentatonic, box 1 (E shape)", pinned: true } });
-    expect(buttons(pinned)).toContain("Follow the music");
-    expect(buttons(pinned)).not.toContain("Keep this pattern");
+    expect(onToggles(pinned)).toContain("Keep this pattern");
   });
 
   it("has the transport, with 56 px buttons for play and back and the controls of 04 section 5.2", async () => {
     const r = await playing();
     const out = draw(r.session);
     const names = buttons(out);
-    for (const name of ["Play", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Loop this bar", "\u2212 Decrease bar", "+ Increase bar", "Stage", "Neck options"]) expect(names).toContain(name);
+    for (const name of ["Play", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "\u2212 Decrease bar", "+ Increase bar", "Stage", "Neck options"]) expect(names).toContain(name);
+    expect(toggles(out)).toContain("Loop");
+    expect(onToggles(out)).not.toContain("Loop");
     const big = all(out, (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
     expect(big).toEqual(expect.arrayContaining(["Play", "Back to start"]));
     // The speed says its new value when it is changed; the bar, which moves by itself while playing, says nothing.
@@ -209,7 +214,8 @@ describe("Play: a piece is open", () => {
     const out = await shown(r, { transport: { ...t, playing: true, loop: { fromBar: 2, toBar: 3, fromTick: 3840, toTick: 11520 } } });
     expect(buttons(out)).toContain("Pause");
     expect(buttons(out)).not.toContain("Play");
-    expect(buttons(out)).toContain("Clear loop");
+    expect(onToggles(out)).toContain("Loop");
+    expect(words(out)).toContain("bars 2 to 3");
     expect(buttons(out)).toContain("Back to loop start");
   });
 
@@ -232,9 +238,9 @@ describe("Play: a piece is open", () => {
       "Back to start",
       "\u2212 Decrease speed",
       "+ Increase speed",
-      "Loop this bar",
       "Stage",
     ]);
+    expect(toggles(transportOf(running))).toEqual(["Loop"]);
   });
 
   it("never writes an em-dash", async () => {
@@ -429,7 +435,8 @@ describe("Play: announcements", () => {
   it("puts what was refused into the status region, not into a second region", async () => {
     const r = await playing();
     const out = await shown(r, { message: "The timing in this file cannot be trusted, so it plays step by step only." });
-    const found = regions(out);
+    // The fields and toggles each keep an empty live region for an error of their own; none of them says anything here.
+    const found = regions(out).filter((t) => words(t).trim() !== "" || t.attrs.role !== undefined);
     expect(found.map((t) => t.attrs.role)).toEqual(["status"]);
     expect(words(found[0] as Tag)).toContain("cannot be trusted");
   });
@@ -527,10 +534,10 @@ describe("Play on a desk", () => {
     const side = inspector(out);
     expect(side).toBeDefined();
     expect(words(side as Tag)).toContain(r.session.play.getState().lens?.title ?? "no lens");
-    expect(buttons(side as Tag)).toContain("Keep this pattern");
+    expect(toggles(side as Tag)).toContain("Keep this pattern");
     expect(all(side as Tag, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
     // Not twice: the row above the neck is the inspector here.
-    expect(buttons(out).filter((b) => b === "Keep this pattern")).toHaveLength(1);
+    expect(toggles(out).filter((b) => b === "Keep this pattern")).toHaveLength(1);
   });
 
   it("shows what the import found in the inspector when there is something, and keeps the button to it in the header", async () => {

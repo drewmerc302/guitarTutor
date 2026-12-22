@@ -1,6 +1,6 @@
 import type { NoteName } from "@gt/contracts";
 import { useId, useRef, type CSSProperties, type ReactNode } from "react";
-import { Select } from "../design";
+import { Select, Tick } from "../design";
 import { DIAL_CELL, DIAL_RADIUS, dialFit, dialSpots } from "./dial";
 import { useRoom } from "./useRoom";
 
@@ -39,9 +39,10 @@ export function NoteDial({ notes, value, onChange, label }: NoteDialProps): Reac
             {chosen?.label}
           </span>
           {spots.map(({ item, x, y }) => (
-            <label key={item.label} data-dial="" className="op-dial-note" style={{ left: extent / 2 + x - cell / 2, top: extent / 2 + y - cell / 2, width: cell, height: cell } satisfies CSSProperties}>
+            <label key={item.label} data-dial="" data-control="choice" className="op-dial-note" style={{ left: extent / 2 + x - cell / 2, top: extent / 2 + y - cell / 2, width: cell, height: cell } satisfies CSSProperties}>
               <input type="radio" name={name} value={item.label} checked={item === chosen} onChange={() => onChange(item.note)} />
               <span>{item.label}</span>
+              <Tick />
             </label>
           ))}
         </div>

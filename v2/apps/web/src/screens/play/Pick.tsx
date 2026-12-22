@@ -27,9 +27,9 @@ function Row({ row, open }: { row: LibraryRow; open: (id: string) => void }): Re
   const played = dayWords(row.lastPlayed);
   return (
     <li>
-      <button type="button" className="play-pick-open" aria-label={`Open ${title}${artist === "" ? "" : `, ${artist}`}`} aria-describedby={facts} onClick={() => open(row.id)}>
+      <button type="button" className="play-pick-open" data-control="link" aria-label={`Open ${title}${artist === "" ? "" : `, ${artist}`}`} aria-describedby={facts} onClick={() => open(row.id)}>
         <span className="play-pick-name">
-          <bdi className="play-pick-title">{title}</bdi>
+          <bdi className="play-pick-title op-link-text">{title}</bdi>
           {artist === "" ? null : <bdi className="play-pick-artist">{artist}</bdi>}
         </span>
         <span className="play-pick-facts" id={facts}>
@@ -43,11 +43,11 @@ function Row({ row, open }: { row: LibraryRow; open: (id: string) => void }): Re
 }
 
 /** A button that opens the file dialog for one file. */
-function AddFile({ busy, kind, onFile }: { busy: boolean; kind: "plain" | "solid"; onFile: (file: File) => void }): ReactNode {
+function AddFile({ busy, onFile }: { busy: boolean; onFile: (file: File) => void }): ReactNode {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <Button kind={kind} large data-add-file="" aria-disabled={busy ? true : undefined} onClick={() => (busy ? undefined : input.current?.click())}>
+      <Button large data-add-file="" aria-disabled={busy ? true : undefined} onClick={() => (busy ? undefined : input.current?.click())}>
         Add a file
       </Button>
       {/* Not `accept`: a score under an odd name must still get its turn, and a wrong file is told what is wrong. */}
@@ -119,7 +119,7 @@ export function Pick(): ReactNode {
           <p className="play-idle-line">{state.total === 0 ? "Your Library is empty." : "There are no songs in your Library yet."}</p>
           <p>Add a song to play: a Guitar Pro or MusicXML file, or a text file in alphaTex.</p>
           <p>
-            <AddFile busy={busy} kind="solid" onFile={add} />
+            <AddFile busy={busy} onFile={add} />
           </p>
         </div>
       ) : (
@@ -149,7 +149,7 @@ export function Pick(): ReactNode {
             </div>
           )}
           <p>
-            <AddFile busy={busy} kind="plain" onFile={add} />
+            <AddFile busy={busy} onFile={add} />
           </p>
         </>
       )}

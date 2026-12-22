@@ -175,7 +175,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const looped = usePlay((s) => s.transport?.loop != null);
   const playing = usePlay((s) => s.transport?.playing ?? false);
-  const loopButton = useRef<HTMLButtonElement>(null);
+  const loopButton = useRef<HTMLInputElement>(null);
   const [options, setOptions] = useState(false);
   const [report, setReport] = useState(false);
   const away = useAway(landscape && playing, root);

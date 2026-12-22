@@ -134,10 +134,13 @@ describe("the metronome", () => {
   it("offers every subdivision, the beats in a bar, and swing only with eighths", async () => {
     const rig = await sessionRig();
     const out = draw(rig.session, Metronome);
-    const division = all(out, (t) => t.name === "fieldset" && byName(t, "legend").some((l) => words(l) === "Divide each beat into"))[0] as Tag;
-    const radios = byName(division, "input").filter((i) => i.attrs.type === "radio");
-    expect(radios).toHaveLength(7);
-    expect(radios.filter((r) => r.attrs.checked !== undefined)).toHaveLength(1);
+    // Seven ways to divide a beat: a list, not a row (UX-01a rule 4).
+    const label = byName(out, "label").find((l) => words(l) === "Divide each beat into");
+    const division = all(out, (t) => t.name === "select" && t.attrs.id === label?.attrs.for)[0] as Tag;
+    expect(division).toBeDefined();
+    const choices = byName(division, "option");
+    expect(choices).toHaveLength(7);
+    expect(choices.filter((r) => r.attrs.selected !== undefined)).toHaveLength(1);
     expect(labelled(out, "Swing in %, typed")).toBeUndefined();
     rig.session.practice.commands.setSubdivision(2);
     expect(labelled(draw(rig.session, Metronome), "Swing in %, typed")).toBeDefined();
@@ -147,7 +150,8 @@ describe("the metronome", () => {
     const rig = await sessionRig();
     const out = draw(rig.session, Metronome);
     const checks = byName(out, "label").filter((l) => byName(l, "input").some((i) => i.attrs.type === "checkbox"));
-    expect(checks.map((c) => words(c).trim())).toEqual(["Speed up by itself", "Go silent for some bars"]);
+    expect(checks.map((c) => byName(c, "input")[0]?.attrs["aria-label"])).toEqual(["Speed up by itself", "Go silent for some bars"]);
+    expect(checks.map((c) => words(c).trim())).toEqual(["Speed up by itselfoff", "Go silent for some barsoff"]);
     expect(checks.every((c) => byName(c, "input")[0]?.attrs.checked === undefined)).toBe(true);
     expect(words(out)).toContain("Stop after");
   });

@@ -98,9 +98,9 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
 
   return (
     <li className="lib-row" data-kind={row.kind} data-row-id={row.id}>
-      <button type="button" className="lib-open" aria-label={`Open ${label.open}`} aria-describedby={meta} onClick={() => actions.open(row.id)}>
+      <button type="button" className="lib-open" data-control="link" aria-label={`Open ${label.open}`} aria-describedby={meta} onClick={() => actions.open(row.id)}>
         <span className="lib-name">
-          <bdi className="lib-title">{title}</bdi>
+          <bdi className="lib-title op-link-text">{title}</bdi>
           {artist === "" ? null : <bdi className="lib-artist">{artist}</bdi>}
         </span>
         <span className="lib-facts" id={meta}>
@@ -153,7 +153,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
       {mode === "rename" ? (
         <form ref={form} className="lib-extra lib-rename" aria-label={`Rename ${name}`} onSubmit={submit}>
           <TextField label="Name" value={draft} onChange={setDraft} maxLength={TITLE_CHARS} autoComplete="off" onKeyDown={escape} error={error ?? undefined} />
-          <Button kind="solid" type="submit" onKeyDown={escape}>
+          <Button type="submit" onKeyDown={escape}>
             Save
           </Button>
           <Button onKeyDown={escape} onClick={close}>

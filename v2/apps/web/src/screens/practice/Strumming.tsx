@@ -1,6 +1,6 @@
 import type { StrumGridVM } from "@gt/contracts";
 import { memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Button, Checkbox, Choice, Heading, TextField } from "../../design";
+import { Button, Choice, Heading, TextField, Tick, Toggle } from "../../design";
 import { ChordDiagram, StrumGrid } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat, type PracticeState } from "../../session";
 import { ChordNow, ChordSaid, ProgressionLane } from "./Progression";
@@ -73,10 +73,10 @@ export function Strumming(): ReactNode {
           ) : (
             <ChordNow progression={progression} picked={picked} />
           )}
-          {current === undefined ? null : <Checkbox label="I can play this" checked={current.done} onChange={() => practice.toggleDone(current.id)} />}
+          {current === undefined ? null : <Toggle label="I can play this" checked={current.done} onChange={() => practice.toggleDone(current.id)} />}
           {progression === null ? null : (
             <>
-              <Checkbox label="Say each chord as it changes" checked={said} onChange={setSaid} />
+              <Toggle label="Say each chord as it changes" checked={said} onChange={setSaid} />
               <ChordSaid progression={progression} on={said} />
             </>
           )}
@@ -136,20 +136,17 @@ const PatternList = memo(function PatternList({ patterns, patternId }: { readonl
   const { practice } = useCommands();
   const group = useId();
   return (
-    <fieldset className="practice-patterns" data-part="patterns">
+    // A list of choices, not a row: each says its level and whether it can be played, which a list box could not (UX-01a rule 4, the one list kept).
+    <fieldset className="practice-patterns" data-part="patterns" data-list="">
       <legend>Pattern</legend>
       <div className="practice-patterns-list">
         {patterns.map((p) => (
-          <label key={p.id} className="practice-pattern">
+          <label key={p.id} className="practice-pattern" data-control="choice">
             <input type="radio" name={group} checked={p.id === patternId} onChange={() => practice.setPattern(p.id)} />
             <span className="practice-pattern-row">
+              <Tick />
               <span className="practice-pattern-name">{p.name}</span>
               <span className="practice-pattern-level">{`Level ${String(p.level)}${p.done ? ", can play this" : ""}`}</span>
-              {p.done ? (
-                <span className="practice-pattern-tick" aria-hidden="true">
-                  {"\u2713"}
-                </span>
-              ) : null}
             </span>
           </label>
         ))}

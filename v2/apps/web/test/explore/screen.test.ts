@@ -64,9 +64,10 @@ describe("Explore, in its first state", () => {
 
   it("has the position stepper: the system, the position, previous and next", async () => {
     const { out } = await shown();
-    const system = one(out, ["select"], "Positions");
-    expect(options(system).map((o) => o.label)).toEqual(["CAGED", "Boxes", "Whole neck"]);
-    expect(options(system).filter((o) => o.selected).map((o) => o.label)).toEqual(["Boxes"]);
+    // Three systems: a row of choices (UX-01a rule 4).
+    const system = controls(group(out, "Positions"), ["input"]);
+    expect(system.map((o) => o.name)).toEqual(["CAGED", "Boxes", "Whole neck"]);
+    expect(system.filter((o) => checked(o.tag)).map((o) => o.name)).toEqual(["Boxes"]);
     const line = text(out);
     expect(line).toContain("Box 1");
     expect(line).toContain("1 of 5");
@@ -244,14 +245,15 @@ describe("Explore, arpeggio and triads", () => {
     expect(text(out)).toContain("1 of 5");
     expect(has(out, ["button"], "Next position")).toBe(true);
     // CAGED is the only system, so it is not a choice.
-    expect(has(out, ["select"], "Positions")).toBe(false);
+    expect(all(out, (t) => t.name === "legend" && text(t) === "Positions")).toHaveLength(0);
   });
 
   it("gives triads a string set and the compare switch", async () => {
     const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "triads", root: A, quality: "maj" })));
-    const set = one(out, ["select"], "String set");
-    expect(options(set).map((o) => o.label)).toEqual(["strings 1 to 3", "strings 2 to 4", "strings 3 to 5", "strings 4 to 6"]);
-    expect(options(set).find((o) => o.selected)?.label).toBe("strings 1 to 3");
+    // Four string sets: a row of choices (UX-01a rule 4).
+    const set = controls(group(out, "String set"), ["input"]);
+    expect(set.map((o) => o.name)).toEqual(["strings 1 to 3", "strings 2 to 4", "strings 3 to 5", "strings 4 to 6"]);
+    expect(set.find((o) => checked(o.tag))?.name).toBe("strings 1 to 3");
     expect(checked(one(out, ["input"], "Compare inversions"))).toBe(true);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
     expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root position", "First inversion", "Second inversion"]);
@@ -422,7 +424,7 @@ describe("Explore, states", () => {
     const { out } = await shown((s) => must(s.explore.commands.setPositionSystem("whole")));
     expect(text(out)).toContain("Whole neck");
     expect(has(out, ["button"], "Next position")).toBe(false);
-    expect(options(one(out, ["select"], "Positions")).find((o) => o.selected)?.label).toBe("Whole neck");
+    expect(controls(group(out, "Positions"), ["input"]).find((o) => checked(o.tag))?.name).toBe("Whole neck");
     expect(neckOf(out).attrs["aria-label"]).toContain("open strings and frets 1 to 24");
   });
 

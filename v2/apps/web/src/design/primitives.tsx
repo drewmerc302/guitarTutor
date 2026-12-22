@@ -1,39 +1,16 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 
-/** A flat, square button. `solid` is the one main action of a group; `large` is the 56 px stand size. */
+/**
+ * A command: it does something now. Wood type on paper in an ink box with a
+ * hard print shadow, which it is pressed into. Never filled with ink: ink means
+ * chosen. `large` is the 56 px size of the transport and the stand.
+ */
 export interface ButtonProps extends Omit<ComponentProps<"button">, "className" | "style"> {
-  kind?: "plain" | "solid";
   large?: boolean;
 }
 
-export function Button({ kind = "plain", large = false, type = "button", ...rest }: ButtonProps): ReactNode {
-  const className = ["op-button", kind === "solid" ? "op-button-solid" : "", large ? "op-button-large" : ""].filter(Boolean).join(" ");
-  return <button type={type} className={className} {...rest} />;
-}
-
-export interface ChoiceProps<T extends string | number> {
-  legend: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  onChange(value: T): void;
-}
-
-/** One of a few options, side by side: radio inputs in a fieldset. Two options make a toggle. */
-export function Choice<T extends string | number>({ legend, options, value, onChange }: ChoiceProps<T>): ReactNode {
-  const name = useId();
-  return (
-    <fieldset className="op-choice">
-      <legend>{legend}</legend>
-      <div className="op-choice-row">
-        {options.map((o) => (
-          <label key={String(o.value)} className="op-choice-option">
-            <input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} />
-            <span>{o.label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
+export function Button({ large = false, type = "button", ...rest }: ButtonProps): ReactNode {
+  return <button type={type} className={large ? "op-button op-command op-button-large" : "op-button op-command"} data-control="command" {...rest} />;
 }
 
 export interface StepperProps {
@@ -52,9 +29,11 @@ export interface StepperProps {
 const MINUS = "\u2212";
 
 /**
- * A number changed one step at a time. At a limit the button that would pass it stays focusable and does nothing.
- * The sign a button shows is part of its name. The value is an output, which a screen reader announces when
- * it changes; `quiet` makes it plain text, for a value that moves by itself.
+ * A number changed one step at a time: two commands and the value between
+ * them. At a limit the button that would pass it stays focusable and does
+ * nothing. The sign a button shows is part of its name. The value is an
+ * output, which a screen reader announces when it changes; `quiet` makes it
+ * plain text, for a value that moves by itself.
  */
 export function Stepper({ label, value, min, max, step = 1, format = String, quiet = false, onChange }: StepperProps): ReactNode {
   const id = useId();
