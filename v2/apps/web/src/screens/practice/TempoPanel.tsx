@@ -30,7 +30,8 @@ export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
   }, [wanted, arrived, practice]);
   const side = useRef<HTMLDivElement>(null);
   const block = useRef<HTMLElement>(null);
-  useKeptInView(side, block);
+  const windowHeight = useShell((s) => s.window.height);
+  useKeptInView(side, block, windowHeight);
   useTempoSaid(tempo, running);
   const slower = tempo <= 20;
   const faster = tempo >= 400;
@@ -120,7 +121,7 @@ const COLUMN_SHARE = 0.9;
  * control to below the bar. One column is a bar (the column itself has no
  * box); two are a column beside the tool.
  */
-function useKeptInView(side: RefObject<HTMLElement | null>, block: RefObject<HTMLElement | null>): void {
+function useKeptInView(side: RefObject<HTMLElement | null>, block: RefObject<HTMLElement | null>, windowHeight: number): void {
   useLayoutEffect(() => {
     const column = side.current;
     const bar = block.current;
@@ -129,7 +130,7 @@ function useKeptInView(side: RefObject<HTMLElement | null>, block: RefObject<HTM
     const measure = (): void => {
       const asBar = getComputedStyle(column).display === "contents";
       const held = asBar ? bar : column;
-      const fits = held.offsetHeight <= (asBar ? BAR_SHARE : COLUMN_SHARE) * window.innerHeight;
+      const fits = held.offsetHeight <= (asBar ? BAR_SHARE : COLUMN_SHARE) * windowHeight;
       column.dataset.kept = fits ? "yes" : "no";
       page.style.scrollPaddingTop = asBar && fits ? `${String(held.offsetHeight)}px` : "";
     };
@@ -137,11 +138,9 @@ function useKeptInView(side: RefObject<HTMLElement | null>, block: RefObject<HTM
     const watcher = new ResizeObserver(measure);
     watcher.observe(column);
     watcher.observe(bar);
-    window.addEventListener("resize", measure);
     return () => {
       watcher.disconnect();
-      window.removeEventListener("resize", measure);
       page.style.scrollPaddingTop = "";
     };
-  }, [side, block]);
+  }, [side, block, windowHeight]);
 }

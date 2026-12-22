@@ -37,7 +37,7 @@ const noteName = (midi: number): string => `${MIDI_NAMES[midi % 12] ?? ""}${Stri
 
 export interface Shell extends ShellFacade {
   refresh(): void;
-  setWindowSize(width: number, height: number): void;
+  setWindowSize(width: number, height: number, textScale?: number): void;
   dispose(): void;
 }
 
@@ -48,6 +48,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
   const memo = createMemo();
   const flashes = createEmitter();
   let layout: LayoutClass = "stand";
+  let size = { width: 1180, height: 820 };
   let calibration = NOT_MEASURING;
   let lent: { runtime: Runtime; stop(): void } | undefined;
   let flash = false;
@@ -102,6 +103,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
     return {
       screen: core.screen(),
       layout,
+      window: size,
       context: memo("context", [key, instrument, locked, lensTitle, settings.labels, ownKey, own], () => ({
         vm: named(contextVM(key, instrument, locked ? "track" : "user"), instrument),
         lensTitle,
@@ -338,9 +340,11 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
   return {
     ...view,
     flash: { get: () => flash, subscribe: flashes.subscribe },
-    setWindowSize(width, height) {
-      layout = layoutOf(width, height);
-      core.setUpright(layout === "hand");
+    setWindowSize(width, height, textScale = 1) {
+      if (size.width !== width || size.height !== height) size = { width, height };
+      // Enlarged text has less room across, and takes the class of a narrower window; the neck is drawn in pixels, and is upright only on a narrow one.
+      layout = layoutOf(width / Math.max(1, textScale), height);
+      core.setUpright(layoutOf(width, height) === "hand");
       view.refresh();
     },
     dispose() {

@@ -24,6 +24,8 @@ export interface TabRibbonProps {
   /** Accessible name. */
   title?: string;
   form?: RibbonForm;
+  /** Drawn this many times larger (or smaller) as a whole; `width` is in its own pixels, before the scale. */
+  scale?: number;
   /** Ticks across the width, two bars of four beats unless given (one in the compact form). Not used by the still form. */
   ticksInView?: number;
   /** Overrides the `prefers-reduced-motion` setting. */
@@ -61,7 +63,7 @@ export interface LoopTicks {
 /** What the pointer is doing: drawing a loop from a stop on, or moving one end of the one there is; and the loop so far. */
 type Drag = { pointer: number; downX: number; draft?: LoopTicks } & ({ first: number } | { end: LoopEnd; grab: number });
 
-export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", ticksInView, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
+export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
   const paged = useReducedMotion(reducedMotion);
   const { bars, glyphs, lines, playheadX } = ribbon;
   const wide = pageWidth(span, width, form, ticksInView);
@@ -80,8 +82,14 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
   const live = !still && (loops || onSeek !== undefined);
   const ends = draft ?? loop ?? null;
 
-  /** The place on the page (0 to 1) under the pointer, as the page is now. */
-  const under = (clientX: number): number => (clientX - (host.current?.getBoundingClientRect().left ?? 0) - place.page) / wide;
+  /** Pixels of the ribbon's own from its left edge to a place in the window: the ribbon may be drawn at a scale. */
+  const local = (clientX: number): number => {
+    const box = host.current?.getBoundingClientRect();
+    if (box === undefined) return clientX;
+    return (clientX - box.left) * (box.width > 0 ? width / box.width : 1);
+  };
+  /** The place on the page (0 to 1) under a point of the ribbon's own, as the page is now. */
+  const under = (x: number): number => (x - place.page) / wide;
 
   const down = (e: PointerEvent, what: { first: number } | { end: LoopEnd; grab: number }): void => {
     if (e.button !== 0 || drag.current !== null || stops.length < 2) return;
@@ -93,11 +101,11 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
     if (d === null || d.pointer !== e.pointerId || !loops || (d.draft === undefined && Math.abs(e.clientX - d.downX) < TAP_PX)) return;
     let next: LoopTicks | null = null;
     if ("first" in d) {
-      const here = stretchAt(stops, under(e.clientX + LEAD));
+      const here = stretchAt(stops, under(local(e.clientX) + LEAD));
       const [from, to] = [stops[Math.min(d.first, here)], stops[Math.max(d.first, here) + 1]];
       if (from !== undefined && to !== undefined) next = { fromTick: from.tick, toTick: to.tick };
     } else {
-      const to = nearestStop(stops, under(e.clientX + d.grab + LEAD));
+      const to = nearestStop(stops, under(local(e.clientX) + d.grab + LEAD));
       if (to !== undefined) next = withEnd(d.draft ?? loop ?? null, d.end, to.tick);
     }
     if (next === null) return;
@@ -112,7 +120,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
     if (e.type === "pointercancel") return;
     if (d.draft !== undefined) onLoop?.(d.draft.fromTick, d.draft.toTick);
     else if ("first" in d && Math.abs(e.clientX - d.downX) < TAP_PX) {
-      const stop = nearestStop(stops, under(e.clientX));
+      const stop = nearestStop(stops, under(local(e.clientX)));
       if (stop !== undefined) onSeek?.(stop.tick);
     }
   };
@@ -178,7 +186,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
         onKeyDown={(e) => nudge(end, e)}
         onPointerDown={(e) => {
           e.stopPropagation();
-          down(e, { end, grab: left + TARGET - (e.clientX - (host.current?.getBoundingClientRect().left ?? 0)) });
+          down(e, { end, grab: left + TARGET - local(e.clientX) });
         }}
       >
         <span aria-hidden="true">{end === "start" ? "A" : "B"}</span>
@@ -191,8 +199,8 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", t
       ref={host}
       className={`op-ribbon${live ? " op-ribbon-live" : ""}`}
       data-form={form}
-      style={{ width, height }}
-      {...(live ? { onPointerDown: (e: PointerEvent) => down(e, { first: stretchAt(stops, under(e.clientX + LEAD)) }), onPointerMove: move, onPointerUp: up, onPointerCancel: up } : {})}
+      style={scale === 1 ? { width, height } : { width, height, zoom: scale }}
+      {...(live ? { onPointerDown: (e: PointerEvent) => down(e, { first: stretchAt(stops, under(local(e.clientX) + LEAD)) }), onPointerMove: move, onPointerUp: up, onPointerCancel: up } : {})}
     >
       <div className="op-ribbon-page" data-part="page" style={{ transform: `translate3d(${round(place.page)}px, 0, 0)` }}>
         {drawn === null || drawn.x2 <= drawn.x1 ? null : (

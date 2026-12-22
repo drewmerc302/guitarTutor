@@ -49,6 +49,11 @@ export interface PlayerDeps {
 }
 
 export interface Player extends PlayFacade {
+  /**
+   * Opens the piece the last visit was at, paused at its bar, once the Library has been read (`loaded`
+   * false when it could not be). Quietly does nothing, and forgets the note, when it cannot.
+   */
+  restore(loaded?: boolean): Promise<void>;
   refresh(): void;
   onStale(listener: () => void): () => void;
   /** Puts a piece into the player and shows it. */
@@ -82,6 +87,31 @@ interface Deck extends Loaded {
   timed: boolean;
 }
 
+/** The longest id of a note that is believed; real ones are far shorter. */
+const PLACE_ID_MAX = 200;
+
+/** Where the player was: a library item and a bar, counted from 1. */
+interface Place {
+  id: string;
+  bar: number;
+}
+
+/** What a note says, or `null` when it is not a place. */
+function placeIn(text: string | null): Place | null {
+  if (text === null) return null;
+  let read: unknown;
+  try {
+    read = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof read !== "object" || read === null) return null;
+  const { id, bar } = read as Record<string, unknown>;
+  if (typeof id !== "string" || id === "" || id.length > PLACE_ID_MAX) return null;
+  if (typeof bar !== "number" || !Number.isSafeInteger(bar) || bar < 1) return null;
+  return { id, bar };
+}
+
 export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): Player {
   const { deps } = core;
   const frames = createEmitter();
@@ -102,6 +132,39 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   /** Tick of the last published picture. */
   let shown = 0;
   let applied = core.settings();
+  /** The note of the last visit, until the piece it names is opened or given up. */
+  const left = readPlace();
+  let restoring: Place | null = placeIn(left);
+  if (restoring !== null) status = "loading";
+  /** The note as it stands now; the bar it was last written for. */
+  let noted: string | null = left;
+  let notedBar = -1;
+
+  function readPlace(): string | null {
+    try {
+      return deps.place?.get() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writePlace(text: string | null): void {
+    if (text === noted) return;
+    noted = text;
+    try {
+      deps.place?.set(text);
+    } catch {
+      // Refused: the next visit shows the Library.
+    }
+  }
+
+  /** Keeps where the player is: a library piece and its bar, or nothing when it shows something else. */
+  function remember(d: Deck): void {
+    const { bars } = d.piece.timeline;
+    const bar = Math.min(bars.length - 1, Math.max(0, d.runtime.getSnapshot().position.bar));
+    notedBar = bar;
+    writePlace(d.itemId === null || bars.length === 0 ? null : JSON.stringify({ id: d.itemId, bar: bar + 1 }));
+  }
 
   const colorByInForce = (): ColorBy => {
     const { colorBy } = core.settings();
@@ -223,6 +286,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     // Time runs back only when a loop returns: every other jump is a seek and has counted already.
     if (position.tick < shown) cut++;
     shown = position.tick;
+    if (position.bar !== notedBar) remember(d);
     if (run !== null && !transport.playing) {
       if (transport.tick >= d.piece.timeline.endTick && d.itemId !== null) record(d, d.itemId, run.speed);
       run = null;
@@ -271,8 +335,10 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     status = "ready";
     message = null;
     trackPickerOpen = false;
+    restoring = null;
     signature = signatureOf(d);
     d.unsubscribe = runtime.subscribe(() => onPublish(d));
+    remember(d);
     changed();
   }
 
@@ -301,6 +367,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   function seek(d: Deck, target: Parameters<Runtime["seek"]>[0]): void {
     cut++;
     d.runtime.seek(target);
+    remember(d);
   }
 
   function show(d: Deck, lenses: Lenses): void {
@@ -332,6 +399,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
 
   const commands: PlayCommands = {
     async openItem(id) {
+      restoring = null;
       const mine = ++request;
       pause();
       status = "loading";
@@ -498,6 +566,29 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       deck.following = lenses.value;
       show(deck, lenses.value);
     },
+    async restore(loaded = true) {
+      const want = restoring;
+      restoring = null;
+      if (want === null) return;
+      const mine = ++request;
+      const giveUp = (): void => {
+        if (mine !== request) return;
+        status = "empty";
+        writePlace(null);
+        view.refresh();
+      };
+      if (!loaded) return giveUp();
+      let r: OpenResult;
+      try {
+        r = await open(want.id);
+      } catch {
+        return giveUp();
+      }
+      if (mine !== request) return;
+      if (!r.ok || r.loaded.piece.timeline.bars.length < want.bar) return giveUp();
+      load(r.loaded);
+      if (want.bar > 1) commands.seekBar(want.bar);
+    },
     pause,
     leave() {
       pause();
@@ -510,6 +601,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         eject();
         status = "empty";
         message = null;
+        writePlace(null);
       } else deck.title = title;
       changed();
     },

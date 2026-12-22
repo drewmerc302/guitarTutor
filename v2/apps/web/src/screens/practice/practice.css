@@ -7,6 +7,9 @@
  */
 .op .practice {
   container-type: inline-size;
+  /* Text and forms keep to a measure on a wide window, as the Library does. */
+  max-width: 76rem;
+  margin-inline: auto;
 }
 
 .op .practice-top {
@@ -351,6 +354,12 @@
   align-items: end;
   justify-content: space-between;
   gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+/* A long scale name in large text breaks inside a word rather than leave the window. */
+.op .practice-exercise-head h2 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .op .practice-exercise-size,
@@ -710,7 +719,9 @@
 }
 
 .op .practice-add-focus {
-  width: 17rem;
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-width: 17rem;
 }
 
 .op .practice-note .op-field {
@@ -849,16 +860,14 @@
   }
 }
 
-/* Short and wide, as a phone lying down: the tempo takes less of the height. */
-@media (max-height: 520px) {
-  @container (min-width: 46rem) {
-    .op .practice-tempo-line {
-      --practice-tempo-max: 5rem;
-    }
+/* Short and wide, as a phone lying down (the shell's layout class): the tempo takes less of the height. */
+@container (min-width: 46rem) {
+  .shell[data-layout="hand-landscape"] .practice-tempo-line {
+    --practice-tempo-max: 5rem;
+  }
 
-    .op .practice-tempo-block,
-    .op .practice-side {
-      gap: calc(2 * var(--op-space));
-    }
+  .shell[data-layout="hand-landscape"] .practice-tempo-block,
+  .shell[data-layout="hand-landscape"] .practice-side {
+    gap: calc(2 * var(--op-space));
   }
 }

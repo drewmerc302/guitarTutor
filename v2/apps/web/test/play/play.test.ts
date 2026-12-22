@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlayScreen } from "../../src/screens/play";
-import { SessionProvider, usePlay, type PlayState, type ScreenSession } from "../../src/session";
+import { SessionProvider, usePlay, type LibraryRow, type PlayState, type ScreenSession } from "../../src/session";
 import { all, parse, part, type Tag } from "../neck/support/markup";
 import { fakeSession, type FakeOptions } from "../session/fake";
 import { BLUES, importFixture, must, sessionRig, textFile, type SessionRig } from "../session/rig";
@@ -54,12 +54,59 @@ const regions = (tag: Tag): Tag[] => all(tag, (t) => t.attrs.role === "status" |
 // ---------------------------------------------------------------------------
 
 describe("Play: when nothing is on the neck", () => {
-  it("says what to do and offers the Library when nothing is open", async () => {
+  it("says how to add a song, with the file button there, when the Library is empty", async () => {
     const { session } = await sessionRig();
     const out = draw(session);
-    expect(words(out)).toMatch(/Nothing is open/);
-    expect(buttons(out)).toContain("Open the Library");
+    expect(words(out)).toMatch(/Your Library is empty/);
+    expect(words(out)).toMatch(/Guitar Pro/);
+    expect(buttons(out)).toContain("Add a file");
+    expect(buttons(out)).not.toContain("Open the Library");
     expect(all(out, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(0);
+  });
+
+  /** A row of the Library as the session lists it, newest added first. */
+  const row = (id: string, title: string, kind: "song" | "progression" | "exercise" | "lens", lastPlayed: string | null, artist: string | null = null): LibraryRow => ({
+    id,
+    kind,
+    title,
+    artist,
+    source: kind === "song" ? "Guitar Pro" : "Progression",
+    bestBpm: null,
+    lastPlayed: lastPlayed as LibraryRow["lastPlayed"],
+    warning: false,
+  });
+  const listed = async (rows: LibraryRow[], status: "loading" | "ready" = "ready"): Promise<Tag> => {
+    const { session } = await sessionRig();
+    const fake = await fakeSession({ from: session, state: { library: { status, rows, total: rows.length } } });
+    return draw(fake.session);
+  };
+  const opens = (out: Tag): string[] => buttons(out).filter((b) => b.startsWith("Open "));
+
+  it("lists the songs of the Library, the one played last first, then the newest added, each opened with one press", async () => {
+    // The session gives them newest added first.
+    const out = await listed([
+      row("d", "Never played", "song", null),
+      row("c", "Played today, added later", "song", "2026-12-20", "Band C"),
+      row("b", "Long ago", "song", "2026-12-01"),
+      row("a", "Played today, added first", "song", "2026-12-20"),
+    ]);
+    expect(opens(out)).toEqual(["Open Played today, added later, Band C", "Open Played today, added first", "Open Long ago", "Open Never played"]);
+    expect(buttons(out)).toContain("Add a file");
+    expect(words(out)).toMatch(/Played 20 Dec 2026/);
+    expect(words(out)).toMatch(/Not played yet/);
+  });
+
+  it("lists progressions and exercises under their own heading, and leaves saved lenses to Explore", async () => {
+    const out = await listed([row("p", "I IV V in A", "progression", null), row("l", "My lens", "lens", null), row("s", "A song", "song", null), row("e", "Pick and hammer", "exercise", "2026-12-02")]);
+    const headings = all(out, (t) => t.name === "h2").map(words);
+    expect(headings).toEqual(["Songs", "Progressions and exercises"]);
+    expect(opens(out)).toEqual(["Open A song", "Open Pick and hammer", "Open I IV V in A"]);
+  });
+
+  it("shows no empty-Library line before the Library has been read", async () => {
+    const out = await listed([], "loading");
+    expect(words(out)).not.toMatch(/Your Library is empty/);
+    expect(opens(out)).toEqual([]);
   });
 
   it("has the screen and its status region while a piece loads, with Opening written a moment later (the browser spec watches that)", async () => {
@@ -75,7 +122,7 @@ describe("Play: when nothing is on the neck", () => {
     const fake = await fakeSession({ from: session, state: { play: { status: "failed", message: "That song is no longer in your Library." } } });
     const out = draw(fake.session);
     expect(words(out)).toContain("That song is no longer in your Library.");
-    expect(buttons(out)).toContain("Open the Library");
+    expect(buttons(out)).toContain("Add a file");
   });
 });
 
@@ -460,5 +507,44 @@ describe("Play: nothing per frame re-renders the screen", () => {
     expect(screen.renders(), "a setting that is not the screen's own").toBe(1);
     r.session.play.commands.toggleStage();
     expect(screen.renders()).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sizes
+// ---------------------------------------------------------------------------
+
+describe("Play on a desk", () => {
+  const onDesk = async (rig: SessionRig, play: Partial<PlayState> = {}): Promise<Tag> => {
+    const fake = await fakeSession({ from: rig.session, state: { play, shell: { layout: "desk" } } });
+    return draw(fake.session);
+  };
+  const inspector = (tag: Tag): Tag | undefined => all(tag, (t) => t.name === "aside" && t.attrs["aria-label"] === "Inspector")[0];
+
+  it("has an inspector on the right with the pattern, the choice to keep it and what the colours mean", async () => {
+    const r = await playing(CHORDS);
+    const out = await onDesk(r, { fingering: "suggested", colorByInForce: "finger" });
+    const side = inspector(out);
+    expect(side).toBeDefined();
+    expect(words(side as Tag)).toContain(r.session.play.getState().lens?.title ?? "no lens");
+    expect(buttons(side as Tag)).toContain("Keep this pattern");
+    expect(all(side as Tag, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
+    // Not twice: the row above the neck is the inspector here.
+    expect(buttons(out).filter((b) => b === "Keep this pattern")).toHaveLength(1);
+  });
+
+  it("shows what the import found in the inspector when there is something, and keeps the button to it in the header", async () => {
+    const r = await playing(CHORDS);
+    const warned = await onDesk(r, { warningCount: 2 });
+    expect(words(inspector(warned) as Tag)).toMatch(/Import notes/);
+    expect(buttons(warned)).toContain("Import notes (2)");
+    expect(words(inspector(await onDesk(r)) as Tag)).not.toMatch(/Import notes/);
+  });
+
+  it("has no inspector on a stand, nor in Stage", async () => {
+    const r = await playing(CHORDS);
+    expect(inspector(draw(r.session))).toBeUndefined();
+    const fake = await fakeSession({ from: r.session, state: { play: { stage: true }, shell: { layout: "desk" } } });
+    expect(inspector(draw(fake.session))).toBeUndefined();
   });
 });

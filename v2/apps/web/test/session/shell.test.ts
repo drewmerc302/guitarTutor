@@ -213,4 +213,31 @@ describe("shell: layout", () => {
     session.setWindowSize(390, 844);
     expect(session.explore.getState().neck.orientation).toBe("vertical");
   });
+
+  it("has the window's size, for the screens: none of them measures the window itself", async () => {
+    const { session } = await sessionRig();
+    session.setWindowSize(1889, 1449);
+    expect(session.shell.getState().window).toEqual({ width: 1889, height: 1449 });
+  });
+
+  it("takes a narrower class where the text is enlarged, by the width the text has; the neck, drawn in pixels, is upright only on a narrow window", async () => {
+    const { session } = await sessionRig();
+    const cases: [number, number, number, LayoutClass][] = [
+      [1180, 820, 2, "hand"],
+      [1440, 900, 2, "stand"],
+      [2560, 1440, 2, "desk"],
+      [1889, 1449, 1.5, "stand"],
+      [390, 844, 2, "hand"],
+      [844, 390, 2, "hand-landscape"],
+      [1180, 820, 1, "stand"],
+    ];
+    for (const [w, h, text, layout] of cases) {
+      session.setWindowSize(w, h, text);
+      expect([w, h, text, session.shell.getState().layout]).toEqual([w, h, text, layout]);
+    }
+    session.setWindowSize(1180, 820, 2);
+    expect(session.explore.getState().neck.orientation).toBe("horizontal");
+    session.setWindowSize(390, 844, 2);
+    expect(session.explore.getState().neck.orientation).toBe("vertical");
+  });
 });

@@ -1,29 +1,34 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, Heading } from "../../design";
 import { NowNext } from "../../parts";
-import { useCommands, usePlay } from "../../session";
+import { useLibrary, usePlay, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
 import { Header } from "./Header";
+import { Inspector } from "./Inspector";
 import { LensRow } from "./LensRow";
 import { useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
+import { Pick } from "./Pick";
 import { RibbonRegion } from "./RibbonRegion";
 import { NeckOptions, ReportSheet, TrackSheet } from "./Sheets";
 import { Transport } from "./Transport";
 import "./play.css";
 
-/** Nothing open, opening, or not opened: one line of what to do, and the way to do it. A failure is an alert; opening is said in the status region above. */
+/**
+ * Nothing open, opening, or not opened: what there is to play (the Library, right here) and how to add a song. A failure is an
+ * alert above it; opening is said in the status region above.
+ */
 function Idle({ status }: { status: "empty" | "loading" | "failed" }): ReactNode {
   const message = usePlay((s) => s.message);
-  const { shell } = useCommands();
-  // A piece that would not open: the way out that is offered has the focus, not the page.
-  const way = useRef<HTMLButtonElement>(null);
+  const library = useLibrary().state.status;
+  // A piece that would not open: the first way out that is offered has the focus, not the page.
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (status === "failed") way.current?.focus();
-  }, [status]);
+    if (status === "failed" && library === "ready") root.current?.querySelector<HTMLElement>(".play-pick-open, [data-add-file]")?.focus();
+  }, [status, library]);
   return (
-    <div className="play play-idle">
+    <div ref={root} className="play play-idle">
       <Heading level={1} ruled>
         Play
       </Heading>
@@ -33,14 +38,8 @@ function Idle({ status }: { status: "empty" | "loading" | "failed" }): ReactNode
             <p role="alert" className="play-idle-line">
               {message}
             </p>
-          ) : (
-            <p className="play-idle-line">Nothing is open. Choose a song in the Library.</p>
-          )}
-          <p>
-            <Button kind="solid" large ref={way} onClick={() => shell.openScreen("library")}>
-              Open the Library
-            </Button>
-          </p>
+          ) : null}
+          <Pick />
         </>
       )}
     </div>
@@ -67,13 +66,86 @@ function StageTop(): ReactNode {
   );
 }
 
+/** Upright the tab keeps one bar of sixteenths across at the least, not a bar and a half, so that it can be drawn larger. */
+const UPRIGHT_ACROSS = 384;
+/** Milliseconds of playing with no tap, key or focus before the transport over the neck goes. */
+const AWAY_AFTER = 3000;
+
+/**
+ * Whether the transport that lies over the neck is put away: after
+ * `AWAY_AFTER` of playing with no tap, key or focus, never while it has the
+ * focus, and never by itself where the player asks for reduced motion. A tap,
+ * a key (not Tab, which moves the focus and brings it back that way) or the
+ * focus anywhere brings it back.
+ */
+function useAway(on: boolean, root: RefObject<HTMLElement | null>): boolean {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    setAway(false);
+    if (!on) return undefined;
+    const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let timer: number | undefined;
+    const arm = (): void => {
+      window.clearTimeout(timer);
+      if (still) return;
+      timer = window.setTimeout(() => {
+        if (root.current?.querySelector(".play-transport")?.contains(document.activeElement) === true) arm();
+        else setAway(true);
+      }, AWAY_AFTER);
+    };
+    const wake = (): void => {
+      setAway(false);
+      arm();
+    };
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== "Tab") wake();
+    };
+    document.addEventListener("pointerdown", wake, true);
+    document.addEventListener("keydown", key, true);
+    document.addEventListener("focusin", wake, true);
+    arm();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", wake, true);
+      document.removeEventListener("keydown", key, true);
+      document.removeEventListener("focusin", wake, true);
+    };
+  }, [on, root]);
+  return away;
+}
+
 function Player({ stage }: { stage: boolean }): ReactNode {
-  const [root, fit] = useRestOfWindow<HTMLDivElement>();
+  const [root, fit, bar] = useRestOfWindow<HTMLDivElement>();
+  const layout = useShell((s) => s.layout);
+  const desk = layout === "desk";
+  const upright = layout === "hand" && !stage;
+  // A phone on its side: the neck the full width, the transport over it, the tab when it is asked for.
+  const landscape = layout === "hand-landscape" && !stage;
+  const hand = upright || landscape;
+  const [more, setMore] = useState<HTMLElement | null>(null);
+  const [tab, setTab] = useState(false);
+  const showTab = useRef<HTMLButtonElement>(null);
+  const hideTab = useRef<HTMLButtonElement>(null);
+  const askedBy = useRef<"button" | "swipe" | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const looped = usePlay((s) => s.transport?.loop != null);
   const playing = usePlay((s) => s.transport?.playing ?? false);
   const loopButton = useRef<HTMLButtonElement>(null);
   const [options, setOptions] = useState(false);
   const [report, setReport] = useState(false);
+  const away = useAway(landscape && playing, root);
+
+  // The tab asked for by its button gives the focus to the button that puts it away, and back.
+  useLayoutEffect(() => {
+    if (askedBy.current !== "button") return;
+    askedBy.current = null;
+    // The window is where it was: the focus does not scroll it.
+    (tab ? hideTab : showTab).current?.focus({ preventScroll: true });
+  }, [tab]);
+  const ask = (shown: boolean, by: "button" | "swipe"): void => {
+    askedBy.current = by;
+    setTab(shown);
+  };
 
   // Where the focus is, outside of React: a control that goes unseen or goes away takes it with it.
   const onHandle = useRef(false);
@@ -107,20 +179,70 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     root.current?.querySelector<HTMLElement>('[data-part="stage-toggle"]')?.focus();
   }, [stage, root]);
 
+  const header = <Header onReport={() => setReport(true)} onOptions={() => setOptions(true)} />;
+  // On a phone the tab may be drawn at half its size to share the window; not where the text is enlarged, which cannot share it anyway and wants the tab no smaller than it was. Read again whenever the page changes height, which enlarged text does.
+  const bigText = typeof document !== "undefined" && (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) > 20;
+  // On a phone the window holds the tab, the neck and the transport, at the height the window has; elsewhere it is no box of its own.
+  // At least the window: where large text makes what it holds taller, it grows, and the page scrolls.
+  const window_ = hand && fit !== undefined ? { minHeight: fit - bar } : undefined;
   return (
-    <div ref={root} className="play" data-stage={stage ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
-      {stage ? (
-        <StageTop />
-      ) : (
+    <div
+      ref={root}
+      className="play"
+      data-stage={stage ? "" : undefined}
+      data-upright={upright ? "" : undefined}
+      data-landscape={landscape ? "" : undefined}
+      style={fit === undefined || hand ? undefined : { minHeight: fit }}
+    >
+      {stage || hand ? null : header}
+      <div
+        className="play-window"
+        style={window_}
+        // A swipe down over the neck brings the tab.
+        onPointerDown={landscape ? (e) => void (swipe.current = { x: e.clientX, y: e.clientY }) : undefined}
+        onPointerUp={
+          landscape
+            ? (e) => {
+                const from = swipe.current;
+                swipe.current = null;
+                if (from === null) return;
+                const down = e.clientY - from.y;
+                if (down > 50 && down > Math.abs(e.clientX - from.x)) ask(true, "swipe");
+              }
+            : undefined
+        }
+      >
+        {stage ? (
+          <StageTop />
+        ) : (
+          // What a tall window has to spare goes here, to the tab first. On a desk the pattern and the import notes stand beside it. On a phone on its side the tab lies over the neck, when it is asked for.
+          <div className="play-top" hidden={landscape && !tab}>
+            <div className="play-top-main">
+              <RibbonRegion form="full" least={hand && !bigText ? 0.5 : 1} across={upright ? UPRIGHT_ACROSS : undefined} />
+              {hand ? null : <FormGrid />}
+              {desk || hand ? null : <LensRow />}
+              {landscape ? (
+                <p className="play-tab-away">
+                  <Button ref={hideTab} onClick={() => ask(false, "button")}>
+                    Hide the tab
+                  </Button>
+                </p>
+              ) : null}
+            </div>
+            {desk ? <Inspector /> : null}
+          </div>
+        )}
+        <NeckRegion />
+        <Transport loopButton={loopButton} more={hand ? more : null} away={away} onShowTab={landscape && !tab ? () => ask(true, "button") : undefined} showTab={showTab} />
+      </div>
+      {hand ? (
         <>
-          <Header onReport={() => setReport(true)} onOptions={() => setOptions(true)} />
-          <RibbonRegion form="full" />
+          {header}
+          <div ref={setMore} className="play-transport-more" role="group" aria-label="More of the transport" />
           <FormGrid />
           <LensRow />
         </>
-      )}
-      <NeckRegion />
-      <Transport loopButton={loopButton} />
+      ) : null}
       {stage ? null : (
         <>
           <NeckOptions open={options} onClose={() => setOptions(false)} />

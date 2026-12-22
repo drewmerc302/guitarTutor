@@ -91,14 +91,14 @@ const SEVERITY: Record<ImportIssue["severity"], string> = { error: "Problem", wa
 const ORDER: readonly ImportIssue["severity"][] = ["error", "warn", "info"];
 
 /** What the import found: how far to trust the notes, the timing and the techniques, and every issue. */
-export function ReportSheet({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
+export function ReportBody(): ReactNode {
   const report = usePlay((s) => s.report);
   const inner = report?.report ?? null;
   const selected = report?.tracks.find((t) => t.selected)?.id;
   const confidence: Confidence | undefined = inner?.tracks.find((t) => t.id === selected)?.confidence ?? inner?.confidence;
   const issues = [...(inner?.issues ?? [])].sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity));
   return (
-    <Sheet open={open} onClose={onClose} title="Import notes">
+    <>
       {confidence === undefined ? null : (
         <dl className="play-report-trust">
           <div>
@@ -127,6 +127,15 @@ export function ReportSheet({ open, onClose }: { open: boolean; onClose: () => v
           ))}
         </ul>
       )}
+    </>
+  );
+}
+
+/** The import notes in a sheet, from the header. */
+export function ReportSheet({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
+  return (
+    <Sheet open={open} onClose={onClose} title="Import notes">
+      <ReportBody />
     </Sheet>
   );
 }

@@ -47,6 +47,13 @@ export interface SessionDeps {
    * throws; where the browser allows none, nothing is kept.
    */
   unsaved: { get(): string | null; set(text: string | null): void };
+  /**
+   * One text that is kept on this device beside the profile, not in it: where the player was
+   * (a library item and a bar), so that a new visit can go back there. The same shape and the
+   * same promise as `unsaved`: never throws, and where the browser allows none, nothing is
+   * kept. Left out, nothing is remembered.
+   */
+  place?: { get(): string | null; set(text: string | null): void };
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
   importHost: ImportHost;
