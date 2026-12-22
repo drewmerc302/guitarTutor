@@ -1,9 +1,11 @@
 import type { AccentRule, ExerciseDirection, ExercisePattern, ExerciseRhythm, PickingStyle } from "@gt/contracts";
-import { memo, useId, useState, type ReactNode } from "react";
-import { Button, Choice, Heading, LinkButton, Select, Tick, Toggle } from "../../design";
+import { memo, useId, useRef, useState, type ReactNode } from "react";
+import { Button, Choice, FieldButton, Heading, LinkButton, Select, Tick, Toggle } from "../../design";
+import { Sheet } from "../../parts";
 import { useCommands, usePractice, type PracticeState } from "../../session";
 import { ClickSettings } from "./ClickSettings";
 import { ChordSaid } from "./Progression";
+import { OpenInPlay } from "./Transport";
 import { ACCENT_LABELS, DIRECTION_LABELS, PATTERN_LABELS, RHYTHM_LABELS } from "./words";
 
 /** The options of a picker, in the order of its label table. */
@@ -20,44 +22,93 @@ const PICKING: readonly { value: PickingStyle; label: string }[] = [
   { value: "economy", label: "Economy" },
 ];
 
-/** "How to play it": what changes how the drill is played, below the neck and above the transport. */
-export function HowToPlay(): ReactNode {
+/**
+ * "How to play it": what changes how the drill is played. Under the neck and above the transport, or in the rail
+ * beside the music (`rail`, DX-08), where Open in Play is too and the heading is for a reader only.
+ */
+export function HowToPlay({ rail = false }: { readonly rail?: boolean }): ReactNode {
   const kind = usePractice((s) => s.drill.kind);
   return (
     <section className="practice-how" aria-labelledby="practice-how" data-part="how-to-play">
       <Heading level={2} size={24}>
         <span id="practice-how">How to play it</span>
       </Heading>
-      {kind === "scale" ? <ScaleHow /> : kind === "strumming" ? <StrumHow /> : kind === "keys" ? <KeysHow /> : <ClickSettings />}
+      {kind === "scale" ? <ScaleHow rail={rail} /> : kind === "strumming" ? <StrumHow rail={rail} /> : kind === "keys" ? <KeysHow rail={rail} /> : <ClickHow rail={rail} />}
     </section>
   );
 }
 
-function ScaleHow(): ReactNode {
+function ScaleHow({ rail }: { readonly rail: boolean }): ReactNode {
   const { choice } = usePractice((s) => s.exercise);
   const ready = usePractice((s) => s.drill.problem === null);
   const { practice } = useCommands();
   return (
     <div className="practice-form" data-part="scale-how">
-      <Select label="Pattern" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
-      <Select label="Accents" options={ACCENTS} value={choice.accent} onChange={(accent) => practice.setExercise({ accent })} />
-      <Choice legend="Rhythm" options={RHYTHMS} value={choice.rhythm} onChange={(rhythm) => practice.setExercise({ rhythm })} />
+      {/* Pattern and Accents share a row (DX-08). */}
+      <div className="practice-pair">
+        <Select label="Pattern" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
+        <Select label="Accents" options={ACCENTS} value={choice.accent} onChange={(accent) => practice.setExercise({ accent })} />
+      </div>
+      <RhythmField value={choice.rhythm} onChange={(rhythm) => practice.setExercise({ rhythm })} />
       <Choice legend="Direction" options={DIRECTIONS} value={choice.direction} onChange={(direction) => practice.setExercise({ direction })} />
       <Choice legend="Picking" options={PICKING} value={choice.picking} onChange={(picking) => practice.setExercise({ picking })} />
       <Toggle label="Hammer-ons and pull-offs" checked={choice.legato} onChange={(legato) => practice.setExercise({ legato })} />
+      {rail ? <hr className="op-rule" /> : null}
       <div className="practice-actions">
         <Button disabled={!ready} onClick={() => practice.saveExercise()}>
           Save to library
         </Button>
-        <LinkButton onClick={() => void practice.showInExplore()}>Back to Explore</LinkButton>
+        {rail ? <OpenInPlay /> : null}
       </div>
+      <LinkButton onClick={() => void practice.showInExplore()}>Back to Explore</LinkButton>
+    </div>
+  );
+}
+
+/**
+ * Rhythm is a field (DX-08): its name and the rhythm chosen, which opens the five rhythms. A press on one picks it and
+ * closes them; the arrow keys move through them and leave them open, Escape or Close closes.
+ */
+function RhythmField({ value, onChange }: { readonly value: ExerciseRhythm; readonly onChange: (rhythm: ExerciseRhythm) => void }): ReactNode {
+  const [open, setOpen] = useState(false);
+  const pressed = useRef(false);
+  const label = RHYTHM_LABELS[value];
+  return (
+    <div className="op-field practice-rhythm">
+      <span className="op-header" aria-hidden="true">
+        Rhythm
+      </span>
+      <FieldButton value={label} aria-haspopup="dialog" aria-label={`Rhythm: ${label}`} data-part="rhythm" onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Rhythm" from="bottom">
+        <div
+          className="practice-more"
+          role="presentation"
+          onPointerDown={() => {
+            pressed.current = true;
+          }}
+          onKeyDown={() => {
+            pressed.current = false;
+          }}
+        >
+          <Choice
+            legend="Rhythm"
+            options={RHYTHMS}
+            value={value}
+            onChange={(rhythm) => {
+              onChange(rhythm);
+              if (pressed.current) setOpen(false);
+              pressed.current = false;
+            }}
+          />
+        </div>
+      </Sheet>
     </div>
   );
 }
 
 const ORDER_WORDS = { fourths: "fourths", fifths: "fifths", "half-steps": "half steps" } as const;
 
-function KeysHow(): ReactNode {
+function KeysHow({ rail }: { readonly rail: boolean }): ReactNode {
   const keys = usePractice((s) => s.keys);
   const ready = usePractice((s) => s.drill.problem === null);
   const { practice } = useCommands();
@@ -70,14 +121,28 @@ function KeysHow(): ReactNode {
         <Button disabled={!ready} onClick={() => practice.saveExercise()}>
           Save to library
         </Button>
+        {rail ? <OpenInPlay /> : null}
       </div>
     </div>
   );
 }
 
+function ClickHow({ rail }: { readonly rail: boolean }): ReactNode {
+  return (
+    <>
+      <ClickSettings grid={!rail} />
+      {rail ? (
+        <div className="practice-actions">
+          <OpenInPlay />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 type Patterns = PracticeState["strumming"]["patterns"];
 
-function StrumHow(): ReactNode {
+function StrumHow({ rail }: { readonly rail: boolean }): ReactNode {
   const { patternId, patterns, what, progression } = usePractice((s) => s.strumming);
   const playable = usePractice((s) => s.drill.problem === null);
   const { practice } = useCommands();
@@ -93,35 +158,49 @@ function StrumHow(): ReactNode {
           <ChordSaid progression={progression} on={said} />
         </>
       )}
-      {what === "progression" ? (
+      {what === "progression" || rail ? (
         <div className="practice-actions">
-          <Button disabled={!playable} onClick={() => practice.saveStrumProgression()}>
-            Save to library
-          </Button>
+          {what === "progression" ? (
+            <Button disabled={!playable} onClick={() => practice.saveStrumProgression()}>
+              Save to library
+            </Button>
+          ) : null}
+          {rail ? <OpenInPlay /> : null}
         </div>
       ) : null}
     </div>
   );
 }
 
-/** Every pattern, easiest first: one radio each, so the arrow keys move through them. Memoised: the sounding slot does not touch it. */
+/**
+ * Every pattern, easiest first, under the name of its level: one radio each, so the arrow keys move through them, and
+ * each one row with nothing under its name. Memoised: the sounding slot does not touch it.
+ */
 const PatternList = memo(function PatternList({ patterns, patternId }: { readonly patterns: Patterns; readonly patternId: string }): ReactNode {
   const { practice } = useCommands();
   const group = useId();
+  const levels = [...new Set(patterns.map((p) => p.level))];
   return (
-    // A list of choices, not a row: each says its level and whether it can be played, which a list box could not (UX-01a rule 4, the one list kept).
+    // A list of choices, not a row: each says whether it can be played, and the levels head their patterns, which a list box could not (UX-01a rule 4, the one list kept).
     <fieldset className="practice-patterns" data-part="patterns" data-list="">
       <legend>Pattern</legend>
       <div className="practice-patterns-list">
-        {patterns.map((p) => (
-          <label key={p.id} className="practice-pattern" data-control="choice">
-            <input type="radio" name={group} checked={p.id === patternId} onChange={() => practice.setPattern(p.id)} />
-            <span className="practice-pattern-row">
-              <Tick />
-              <span className="practice-pattern-name">{p.name}</span>
-              <span className="practice-pattern-level">{`Level ${String(p.level)}${p.done ? ", can play this" : ""}`}</span>
-            </span>
-          </label>
+        {levels.map((level) => (
+          <div key={level} className="practice-pattern-level-group" role="group" aria-labelledby={`${group}-level-${String(level)}`}>
+            <p className="practice-pattern-level" id={`${group}-level-${String(level)}`}>{`Level ${String(level)}`}</p>
+            {patterns
+              .filter((p) => p.level === level)
+              .map((p) => (
+                <label key={p.id} className="practice-pattern" data-control="choice" data-row="">
+                  <input type="radio" name={group} checked={p.id === patternId} onChange={() => practice.setPattern(p.id)} />
+                  <span className="practice-pattern-row" title={p.done ? `${p.name}, can play this` : p.name}>
+                    <Tick />
+                    <span className="practice-pattern-name">{p.name}</span>
+                    {p.done ? <span className="practice-pattern-done">can play this</span> : null}
+                  </span>
+                </label>
+              ))}
+          </div>
         ))}
       </div>
     </fieldset>

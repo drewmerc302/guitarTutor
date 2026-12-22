@@ -69,11 +69,12 @@
   min-width: 0;
 }
 
+/* A section header on paper: small capitals in oxblood (DX-03). */
 .op .practice-caption {
   flex: none;
   margin: 0;
-  font-size: var(--op-type-15);
-  font-weight: 600;
+  color: var(--op-head);
+  font: 700 0.8125rem / 1.2 var(--op-font-text);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -113,13 +114,6 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: calc(2 * var(--op-space)) calc(5 * var(--op-space));
-}
-
-/* A short line: the title a little smaller, so that Change and the right side stay in it. */
-@container (max-width: 62rem) {
-  .op .practice-head-name h1.op-heading-36 {
-    font-size: var(--op-type-24);
-  }
 }
 
 .op .practice-next-note {
@@ -197,6 +191,31 @@
   max-width: 100%;
 }
 
+/* Pattern and Accents share a row (DX-08). */
+.op .practice-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 14rem));
+  gap: var(--op-gap);
+}
+
+.op .practice-rail .practice-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Rhythm is a field (DX-08): a header over the field that opens the rhythms. */
+.op .practice-rhythm {
+  display: grid;
+  justify-items: start;
+}
+
+.op .practice-rhythm > .op-header {
+  margin-bottom: var(--op-space);
+}
+
+.op .practice-rail .practice-rhythm {
+  justify-items: stretch;
+}
+
 /* ---- The transport: pinned under the page, and the same for every drill ---- */
 
 .op .practice-transport {
@@ -205,9 +224,9 @@
   z-index: 2;
   display: grid;
   gap: calc(1 * var(--op-space));
-  padding: calc(1.5 * var(--op-space)) 0 calc(1.5 * var(--op-space));
+  padding: var(--op-gap) 0;
   background: var(--op-paper);
-  border-top: var(--op-rule-heavy) solid var(--op-ink);
+  border-top: var(--op-rule-plain) solid var(--op-head);
 }
 
 /* The transport is let go at large text, where it would be most of the window. */
@@ -244,49 +263,37 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(1.5 * var(--op-space)) calc(3 * var(--op-space));
+  gap: var(--op-gap) calc(2 * var(--op-gap));
 }
 
 .op .practice-transport-main {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: calc(2 * var(--op-space));
+  gap: var(--op-gap);
 }
 
+/* The quieter half of the row, after a rule: the speed trainer, Count-in, Click (and Open in Play where there is no rail). */
 .op .practice-transport-more {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: calc(2 * var(--op-space));
+  gap: var(--op-gap);
+  padding-left: calc(2 * var(--op-gap));
+  border-left: var(--op-rule-fine) solid var(--op-faded);
 }
 
 .op .practice-switches {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: calc(2 * var(--op-space));
-}
-
-/* The bar's own controls are as low as a control can be, and their words are 16 x S px at the least. */
-.op .practice-transport .op-button-large {
-  min-height: 3rem;
-  padding: 0 calc(4 * var(--op-space));
-}
-
-.op .practice-transport .op-toggle-face {
-  min-height: var(--op-target);
-  padding-block: 1px;
-}
-
-.op .practice-transport :is(.op-toggle-name, .op-field-caption, .practice-bpm) {
-  font-size: 1rem;
+  gap: var(--op-gap);
 }
 
 .op .practice-tempo-control {
   display: flex;
   align-items: center;
-  gap: calc(2 * var(--op-space));
+  gap: var(--op-gap);
 }
 
 .op .practice-tempo-field {
@@ -295,20 +302,21 @@
   gap: calc(1 * var(--op-space));
 }
 
-/* The number is typed where it stands: three digits and nothing else, large. */
+/* The number is typed where it stands: three digits and nothing else, in the display face of a command. */
 .op .practice-tempo-input {
   box-sizing: border-box;
-  width: 4.5rem;
-  min-height: var(--op-target);
+  width: 3.5em;
+  min-height: var(--op-control-h);
+  padding: 0 4px;
   text-align: center;
   font-family: var(--op-font-display);
-  font-size: var(--op-type-24);
+  font-size: calc(var(--op-command-text) * 1.125);
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
 
 .op .practice-bpm {
-  font-size: 1rem;
+  font-size: var(--op-text);
 }
 
 .op .practice-speed {
@@ -657,6 +665,26 @@
   width: 100%;
 }
 
+/* The chords of a progression take the width, six to a row; the diagram keeps its own size. */
+.op .practice-strum-side > .practice-chords {
+  justify-self: stretch;
+}
+
+/* Beside the rail the diagram stands beside the chords, so that the grid, the chords and the diagram are in the window together. */
+.op .practice[data-rail] .practice-strum-side:has(> .practice-chords) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: calc(4 * var(--op-gap));
+  align-items: start;
+}
+
+.op .practice[data-rail] .practice-strum-side:has(> .practice-chords) > .practice-chords {
+  grid-row: 1 / span 2;
+}
+
+.op .practice[data-rail] .practice-strum-side:has(> .practice-chords) > :not(.practice-chords) {
+  grid-column: 2;
+}
+
 /* A progression: the key, the mode and the choice, and under them the chords in order. */
 .op .practice-prog {
   display: grid;
@@ -774,25 +802,42 @@
 .op .practice-patterns legend {
   padding: 0;
   margin-bottom: var(--op-space);
-  font-size: var(--op-type-15);
-  font-weight: 600;
+  color: var(--op-header);
+  font: 700 0.8125rem / 1.2 var(--op-font-text);
+  font-variant-caps: all-small-caps;
 }
 
+/* A list of rows on paper, as the kit's lists are (DX-05): an ink edge, a hair rule between rows. */
 .op .practice-patterns-list {
   max-height: 19rem;
   overflow-y: auto;
-  border: var(--op-rule-plain) solid var(--op-ink);
+  border: var(--op-rule-edge) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+}
+
+/* Each level heads its patterns, once: the rows under it are the name alone. */
+.op .practice-pattern-level {
+  margin: 0;
+  padding: 3px 8px 2px;
+  border-bottom: var(--op-rule-hair) solid var(--op-quiet);
+  color: var(--op-head);
+  font: 700 0.8125rem / 1.2 var(--op-font-text);
+  font-variant-caps: all-small-caps;
+}
+
+.op .practice-pattern-level-group + .practice-pattern-level-group .practice-pattern-level {
+  border-top: var(--op-rule-hair) solid var(--op-ink);
 }
 
 .op .practice-pattern {
   position: relative;
   display: block;
-  border-bottom: var(--op-rule-hair) solid var(--op-ink);
   cursor: pointer;
 }
 
-.op .practice-pattern:last-child {
-  border-bottom: 0;
+.op .practice-pattern + .practice-pattern {
+  border-top: var(--op-rule-hair) solid var(--op-quiet);
 }
 
 /* The real radio covers its row: it takes the click, the arrow keys and the focus. */
@@ -806,24 +851,28 @@
   cursor: pointer;
 }
 
+/* One row of the list's height (DX-02): the check, the name and, for one that can be played, those words; never two lines. */
 .op .practice-pattern-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0 calc(3 * var(--op-space));
+  gap: 6px;
   box-sizing: border-box;
-  min-height: 3.5rem;
-  padding: calc(1.5 * var(--op-space)) calc(3 * var(--op-space));
+  min-height: var(--op-row-h);
+  padding: 0 8px;
+  font: 400 var(--op-text) / 1.15 var(--op-font-text);
 }
 
 .op .practice-pattern:hover .practice-pattern-row {
   background: var(--op-quiet);
 }
 
+/* Chosen: ink, cream lettering, a check, bold (DX-03). */
 .op .practice-pattern:has(input:checked),
 .op .practice-pattern input:checked + .practice-pattern-row {
-  background: var(--op-ink);
-  color: var(--op-paper);
+  background: var(--op-on);
+  color: var(--op-on-ink);
+  font-weight: 700;
 }
 
 /* The check of the kit's choices marks the one chosen; whether a pattern can be played is said in words. */
@@ -837,17 +886,24 @@
 }
 
 .op .practice-pattern input:checked:focus-visible + .practice-pattern-row {
-  outline-color: var(--op-paper);
+  outline-color: var(--op-on-ink);
 }
 
 .op .practice-pattern-name {
-  flex: 1 1 10rem;
-  font-weight: 600;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.op .practice-pattern-level {
-  font-size: var(--op-type-15);
+.op .practice-pattern-done {
+  flex: none;
+  font-size: var(--op-text);
+  font-weight: 400;
+  white-space: nowrap;
 }
+
 
 
 /* ---- Log ---- */
@@ -1039,6 +1095,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A control is as wide as its words (DX-02): Delete does not stretch across the list. */
+.op .practice-list li > .op-button {
+  justify-self: start;
+}
+
 .op .practice-list p {
   margin: calc(2 * var(--op-space)) 0 0;
 }
@@ -1067,80 +1128,119 @@
   }
 }
 
-/* ---- Large windows (S above 1, CX-09): the settings in a column beside the neck and the tab ---- */
+/* ---- From about 1250 px wide (DX-08): the settings in a rail on the left, the neck first, the tab, the transport at the bottom ---- */
 
-/* The page is as wide as the window and takes its height, so that what is left of the height is shared above and below. */
-.shell-main:has(> .practice[data-columns]) {
+/* The page is the window's height under the top bar: the shell is the window's height and its main area takes the rest, with no air of its own. */
+.shell:has(> .shell-main > .practice[data-rail]) {
+  height: 100dvh;
+}
+
+.shell .shell-main:has(> .practice[data-rail]) {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  padding: 0;
 }
 
-.op .practice[data-columns] {
+.op .practice[data-rail] {
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
   max-width: none;
-  margin-inline: 0;
-  flex: 1 1 auto;
-  justify-content: center;
+  margin: 0;
 }
 
-.op .practice[data-columns] .practice-stack {
+/* The rail spans the height; beside it the head, the music and the bar, one under the other. The order of the page stays the head, the music, the settings and the bar. */
+.op .practice[data-rail] .practice-stack {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 23.75rem;
+  box-sizing: border-box;
+  height: 100%;
+  grid-template-columns: var(--op-rail-w) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    "top top"
-    "play side"
-    "bar bar";
-  grid-template-rows: auto auto auto;
-  column-gap: calc(8 * var(--op-space));
-  row-gap: calc(2.5 * var(--op-space));
+    "rail top"
+    "rail play"
+    "rail bar";
+  column-gap: calc(2 * var(--op-gap) + 4px);
+  row-gap: var(--op-gap);
+  padding: var(--op-gap) calc(2 * var(--op-gap) + 4px) 0 0;
 }
 
-.op .practice[data-columns="wide"] .practice-stack {
-  grid-template-columns: minmax(0, 1fr) 37.5rem;
-}
-
-.op .practice[data-columns] .practice-top {
+.op .practice[data-rail] .practice-top {
   grid-area: top;
 }
 
-.op .practice[data-columns] .practice-play {
+.op .practice[data-rail] .practice-play {
   grid-area: play;
-  align-self: start;
+  min-height: 0;
 }
 
-.op .practice[data-columns] .practice-settings {
-  grid-area: side;
-  align-self: start;
-  padding: 0 0 0 calc(6 * var(--op-space));
-  border-left: var(--op-rule-heavy) solid var(--op-ink);
-  gap: calc(1.5 * var(--op-space));
-}
-
-.op .practice[data-columns] .practice-how {
-  gap: calc(2 * var(--op-space));
-}
-
-.op .practice[data-columns] .practice-form {
-  gap: calc(2 * var(--op-space));
-}
-
-.op .practice[data-columns] .practice-transport {
+.op .practice[data-rail] .practice-transport {
   grid-area: bar;
-  align-self: start;
   position: static;
 }
 
-/* The widest windows: the form in two columns, as far as its parts allow. */
-.op .practice[data-columns="wide"] [data-part="scale-how"] {
-  grid-template-columns: 1fr 1fr;
-  gap: calc(2.5 * var(--op-space)) calc(5 * var(--op-space));
-  justify-items: stretch;
-  align-items: start;
+/* The rail runs from the top bar to the bottom of the window; what does not fit its height scrolls in it, and the music stays put (DX-10). */
+.op .practice-rail {
+  grid-area: rail;
+  margin-top: calc(-1 * var(--op-gap));
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: calc(1.5 * var(--op-gap));
+  padding: var(--op-gap) var(--op-pad) calc(2 * var(--op-gap));
 }
 
-.op .practice[data-columns="wide"] [data-part="scale-how"] > fieldset:nth-of-type(1),
-.op .practice[data-columns="wide"] [data-part="scale-how"] > .practice-actions {
-  grid-column: 1 / -1;
+.op .practice-rail > *,
+.op .practice-rail .practice-form > * {
+  max-width: 100%;
+}
+
+/* The heading is for a reader: the rail's own headers name what is in it. */
+.op .practice-rail .practice-how > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.op .practice-rail .practice-how,
+.op .practice-rail .practice-form {
+  gap: calc(1.5 * var(--op-gap));
+}
+
+.op .practice-rail .practice-form {
+  justify-items: stretch;
+}
+
+.op .practice-rail .practice-form > :is(.op-toggle, .op-link, .practice-actions) {
+  justify-self: start;
+}
+
+.op .practice-rail .practice-hint {
+  margin: 0;
+  color: var(--op-rail-faded);
+}
+
+/* A heading of the click's settings is one of the rail's headers. */
+.op .practice-rail .practice-block :is(h3, .op-heading) {
+  margin: 0 0 var(--op-space);
+  color: var(--op-header);
+  font: 700 0.8125rem / 1.2 var(--op-font-text);
+  font-variant-caps: all-small-caps;
+}
+
+.op .practice-rail .op-rule {
+  width: 100%;
+}
+
+/* The timer's choices in the rail: "Never" has a row, the times are two and two (more than fit one row of the rail's width). */
+.op .practice-rail .practice-timer .op-choice-row:not([data-chips]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 /* Under about 650 px (a narrow window, or large text, which makes the page few rems wide) there is no one line to keep: the parts wrap. */
@@ -1186,10 +1286,6 @@
 
   .op .practice-transport {
     padding-block: 0;
-  }
-
-  .op .practice-transport .op-button-large {
-    min-height: var(--op-target);
   }
 
   /* The title is cut to one line, and its whole name shows on hover and on focus (a screen reader has it from the Change button). */
