@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { TextLink } from "../../design";
 import { useCommands, useLibrary, type Door } from "../../session";
 import "./start.css";
@@ -31,6 +31,7 @@ const doors = (demoHere: boolean): readonly DoorWords[] => [
  */
 export function StartScreen(): ReactNode {
   const { shell } = useCommands();
+  const base = useId();
   const demoHere = useLibrary((s) => s.demo.here);
   return (
     <div className="start">
@@ -40,10 +41,22 @@ export function StartScreen(): ReactNode {
       <p className="start-lead">Learn the notes, drill with a click, or play along with a tab. Choose one to begin.</p>
       <div className="start-doors">
         {doors(demoHere).map(({ door, title, goes, line }) => (
-          <button key={door} type="button" className="op-button op-command start-door" data-control="command" onClick={() => void shell.openDoor(door)}>
-            <span className="start-door-title">{title}</span>
-            <span className="start-door-goes">{`Opens ${goes}`}</span>
-            <span className="start-door-line">{line}</span>
+          <button
+            key={door}
+            type="button"
+            className="op-button op-command start-door"
+            data-control="command"
+            aria-labelledby={`${base}-${door}-name`}
+            aria-describedby={`${base}-${door}-more`}
+            onClick={() => void shell.openDoor(door)}
+          >
+            <span className="start-door-title" id={`${base}-${door}-name`}>
+              {title}
+            </span>
+            <span id={`${base}-${door}-more`} className="start-door-more">
+              <span className="start-door-goes">{`Opens ${goes}.`}</span>
+              <span className="start-door-line">{line}</span>
+            </span>
           </button>
         ))}
       </div>

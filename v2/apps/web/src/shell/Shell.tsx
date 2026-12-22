@@ -72,9 +72,10 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   const shown = route === "start" ? screen : (route ?? screen);
   /** The start page marks no place as current, and has a screen's worth of its own. */
   const start = route === "start";
-  const restored = state.restored !== null && !start && state.restored.screen === screen ? state.restored.text : null;
-  const noticeLater = useLater(state.storageNotice);
   const bare = screen === "play" && stage;
+  // One condition for the line and for what is said of it: Stage hides the line, so it is not announced there either.
+  const restored = state.restored !== null && !start && !bare && state.restored.screen === screen ? state.restored.text : null;
+  const noticeLater = useLater(state.storageNotice);
   const hand = layout === "hand";
   const [open, setOpen] = useState<Open | null>(null);
   const close = (): void => setOpen(null);
@@ -219,7 +220,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
           {state.said === null ? null : <span key={state.said.id}>{state.said.text}</span>}
         </div>
       </div>
-      {restored === null || bare ? null : (
+      {restored === null ? null : (
         <div className="shell-restored">
           <p>{restored}</p>
           <Button

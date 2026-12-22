@@ -35,7 +35,7 @@ test.describe("a first visit", () => {
     await expect(page.locator(".start-door .start-door-title")).toHaveText(["Learn a scale or chord", "Practice with a click", "Play along with a tab"]);
     await expect(page.getByText("Nothing makes a sound until you press something.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Already have a file? Add it in the Library" })).toHaveAttribute("href", "#/library");
-    await expect(page.locator('.shell-top [aria-current="page"]')).toHaveCount(0);
+    await expect(page.locator('.shell-top nav [aria-current="page"]')).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Guitar Tutor" })).toHaveAttribute("href", "#/start");
     await expectSilence(page);
     await expect(page.locator(".shell")).toHaveScreenshot("start-1180x820.png", SNAPSHOT);
@@ -56,6 +56,7 @@ test.describe("a first visit", () => {
         return {
           stacked: doors.every((r, i) => i === 0 || r.top >= (doors[i - 1]?.bottom ?? 0) - 1),
           sameLeft: new Set(doors.map((r) => Math.round(r.left))).size === 1,
+          doorsBottom: Math.max(...doors.map((r) => r.bottom)),
           lowest: Math.max(...doors.map((r) => r.bottom), link?.bottom ?? 0),
           bottom,
           across: document.documentElement.scrollWidth <= window.innerWidth,
@@ -63,7 +64,8 @@ test.describe("a first visit", () => {
       });
       expect(fits.stacked).toBe(true);
       expect(fits.sameLeft).toBe(true);
-      // All three doors and the link are on the first screen at 390 by 844; at 320 by 640 the page scrolls, and nothing is cut off.
+      // All three doors are on the first screen at both sizes; the link under them may be below the fold at 320 by 640.
+      expect(fits.doorsBottom).toBeLessThanOrEqual(fits.bottom);
       if (height >= 800) expect(fits.lowest).toBeLessThanOrEqual(fits.bottom);
       expect(fits.across).toBe(true);
       await page.screenshot({ path: `${PICTURES}/start-${String(width)}x${String(height)}.png` });
@@ -153,7 +155,7 @@ test.describe("a bare address and a link to a screen", () => {
     await page.getByRole("link", { name: "Guitar Tutor" }).click();
     await expect(page).toHaveURL(/#\/start$/);
     await expect(page.locator(".start-door")).toHaveCount(3);
-    await expect(page.locator('.shell-top [aria-current="page"]')).toHaveCount(0);
+    await expect(page.locator('.shell-top nav [aria-current="page"]')).toHaveCount(0);
     await page.goBack();
     await expect(page).toHaveURL(/#\/practice$/);
   });
@@ -238,6 +240,122 @@ test.describe("the empty screens", () => {
     await page.getByRole("button", { name: "Clear the search" }).click();
     await expect(page.getByRole("searchbox")).toHaveValue("");
     await page.screenshot({ path: `${PICTURES}/library-search-1180x820.png` });
+  });
+});
+
+test.describe("what a screen reader is told (a11y review of step 4)", () => {
+  test("the restore line is not announced in Stage, where it is not shown", async ({ page }) => {
+    await firstVisit(page);
+    await door(page, /Play along/).click();
+    await withSession(page, (s) => s.play.commands.seekBar(9));
+    await page.goto("/");
+    await expect(page.locator(".shell-restored")).toBeVisible();
+    await withSession(page, (s) => s.play.commands.toggleStage());
+    await expect(page.locator(".shell-restored")).toHaveCount(0);
+    await page.waitForTimeout(900);
+    expect(await page.locator('[role="status"]').allTextContents()).not.toContainEqual(expect.stringContaining("Back where you left off"));
+  });
+
+  test("the example pictures read at 4.5 to 1 or better", async ({ page }) => {
+    await firstVisit(page);
+    await page.goto("/#/play");
+    await page.getByRole("button", { name: "Try the demo blues" }).waitFor();
+    const ratio = await page.locator('[data-part="example"]').evaluate((el) => {
+      const channels = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
+      const lum = ([r, g, b]: number[]): number => {
+        const f = (v: number): number => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(r ?? 0) + 0.7152 * f(g ?? 0) + 0.0722 * f(b ?? 0);
+      };
+      let opacity = 1;
+      for (let n: Element | null = el; n !== null; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
+      const fg = channels(getComputedStyle(el).color);
+      let paper: Element | null = el;
+      while (paper !== null && channels(getComputedStyle(paper).backgroundColor).length > 3 && channels(getComputedStyle(paper).backgroundColor)[3] === 0) paper = paper.parentElement;
+      const bg = channels(getComputedStyle(paper ?? document.body).backgroundColor);
+      const mixed = [0, 1, 2].map((i) => (fg[i] ?? 0) * opacity + (bg[i] ?? 0) * (1 - opacity));
+      const [hi, lo] = [Math.max(lum(mixed), lum(bg)), Math.min(lum(mixed), lum(bg))];
+      return (hi + 0.05) / (lo + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("the wordmark is the current place on the start page, and nowhere else", async ({ page }) => {
+    await firstVisit(page);
+    await expect(page.getByRole("link", { name: "Guitar Tutor" })).toHaveAttribute("aria-current", "page");
+    await page.goto("/#/library");
+    await expect(page.getByRole("link", { name: "Guitar Tutor" })).not.toHaveAttribute("aria-current", "page");
+  });
+
+  test("a door's name is its title; where it goes is its description", async ({ page }) => {
+    await firstVisit(page);
+    await expect(page.getByRole("button", { name: "Learn a scale or chord", exact: true })).toHaveAccessibleDescription("Opens Explore. A minor pentatonic, box 1, on the neck.");
+  });
+
+  test("a long title on the phone can be read whole on Play, by a press on the title there", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await firstVisit(page);
+    await door(page, /Play along/).click();
+    const long = "A very long title for a piece of music that goes on and on and on and on and on, part two";
+    await withSession(page, (s, t) => s.library.commands.renameItem(s.library.getState().demo.id, t), long);
+    const title = page.locator(".play-title-button");
+    await expect(title).toBeVisible();
+    await title.click();
+    await expect(title).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(".play-title-full")).toBeVisible();
+    await expect(page.locator(".play-title-full")).toHaveText(long);
+  });
+});
+
+test.describe("the heading is whole after the restore line is answered, and on a direct load", () => {
+  /** The heading is under the bar, with nothing over it: the element at its top corner is the heading itself. */
+  async function expectWhole(page: Page, where: string): Promise<void> {
+    const h1 = page.getByRole("heading", { level: 1 });
+    await expect(h1, where).toBeVisible();
+    const shape = await h1.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const bar = document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0;
+      const hit = document.elementFromPoint(r.left + 4, r.top + 3);
+      const main = document.querySelector("main");
+      return { top: r.top, bar, covered: hit === null || !(el === hit || el.contains(hit)), ring: main === null ? "" : getComputedStyle(main).outlineStyle };
+    });
+    expect(shape.top, where).toBeGreaterThanOrEqual(shape.bar);
+    expect(shape.covered, `${where}: nothing over its top edge`).toBe(false);
+    expect(shape.ring, `${where}: no ring drawn over it after a press`).toBe("none");
+  }
+
+  for (const [width, height] of [
+    [1180, 820],
+    [390, 844],
+  ] as const) {
+    for (const answer of ["Start over", "Got it"] as const) {
+      test(`${answer} at ${String(width)} by ${String(height)}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await firstVisit(page);
+        await door(page, /Practice with a click/).click();
+        await withSession(page, (s) => s.practice.commands.setTempo(104));
+        await page.goto("/");
+        await expect(page.locator(".shell-restored")).toBeVisible();
+        await page.locator(".shell-restored").getByRole("button", { name: answer }).click();
+        await expect(page.locator(".shell-restored")).toHaveCount(0);
+        await expectWhole(page, `Practice, ${answer}`);
+      });
+    }
+  }
+
+  test("Play after Start over at 1180 by 820, and Play with nothing open on a direct load", async ({ page }) => {
+    await firstVisit(page);
+    await door(page, /Play along/).click();
+    await withSession(page, (s) => s.play.commands.seekBar(9));
+    await page.goto("/");
+    await page.locator(".shell-restored").getByRole("button", { name: "Start over" }).click();
+    await expectWhole(page, "Play, Start over");
+    await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
+    await page.goto("/#/library");
+    await page.goto("about:blank");
+    await page.goto("/#/play");
+    await withSession(page, (s) => s.ready);
+    await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toBeVisible();
+    await expectWhole(page, "Play, nothing open");
   });
 });
 

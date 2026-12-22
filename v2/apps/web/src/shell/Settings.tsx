@@ -292,11 +292,13 @@ function Device(): ReactNode {
   const here = useLibrary((s) => s.demo.here);
   const [problem, setProblem] = useState<string | null>(null);
   const say = useContext(Say);
+  const reason = useId();
   return (
     <Section title="On this device">
       <p>Where you left off is kept on this device only. A saved copy does not carry it to another.</p>
       <Button
         aria-disabled={here ? true : undefined}
+        aria-describedby={reason}
         onClick={() => {
           if (here) return;
           void library.bringBackDemo().then((r) => {
@@ -307,7 +309,7 @@ function Device(): ReactNode {
       >
         Bring back the demo piece
       </Button>
-      <p>{here ? "The demo piece is in your Library." : "The demo piece was deleted. This puts it back."}</p>
+      <p id={reason}>{here ? "The demo piece is in your Library." : "The demo piece was deleted. This puts it back."}</p>
       {problem === null ? null : (
         <p role="alert" className="shell-problem">
           {problem}

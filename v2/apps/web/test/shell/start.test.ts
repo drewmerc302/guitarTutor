@@ -70,8 +70,16 @@ describe("the start page's frame", () => {
       const nav = named(page, "nav").filter((n) => n.attrs["aria-label"] === "Main");
       expect(nav, layout).toHaveLength(1);
       expect(named(nav[0] as Tag, "a").map(words), layout).toEqual(["Explore", "Practice", "Play", "Library"]);
-      expect(all(page, (t) => t.attrs["aria-current"] !== undefined), layout).toEqual([]);
+      // The places are none of them current; on a desk the wordmark is, because the page is the start page (a11y 8).
+      const current = all(page, (t) => t.attrs["aria-current"] !== undefined);
+      expect(current.map((t) => words(t)), layout).toEqual(layout === "stand" ? ["Guitar Tutor"] : []);
+      expect(named(nav[0] as Tag, "a").filter((a) => a.attrs["aria-current"] !== undefined), layout).toEqual([]);
     }
+  });
+
+  it("does not mark the wordmark as current on a screen", async () => {
+    const { page } = await draw({ screen: "explore" });
+    expect(withClass(named(page, "header")[0] as Tag, "shell-wordmark")[0]?.attrs["aria-current"]).toBeUndefined();
   });
 
   it("names the app, not a screen, on the phone strip", async () => {
@@ -144,6 +152,16 @@ describe("Settings", () => {
     expect(same).toHaveLength(1);
     expect(same[0]?.attrs["aria-disabled"]).toBe("true");
     expect(words(here)).toContain("The demo piece is in your Library.");
+  });
+
+  it("ties the disabled Bring back button to its reason, which is on the page (a11y 7)", async () => {
+    const here = (await settings(true)).page;
+    const bring = named(here, "button").filter((b) => words(b) === "Bring back the demo piece")[0] as Tag;
+    const id = bring.attrs["aria-describedby"];
+    expect(id).toBeTruthy();
+    const reason = all(here, (t) => t.attrs.id === id);
+    expect(reason).toHaveLength(1);
+    expect(words(reason[0] as Tag)).toBe("The demo piece is in your Library.");
   });
 
   it("says that where you left off is kept on this device only", async () => {

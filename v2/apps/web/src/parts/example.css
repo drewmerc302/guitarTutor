@@ -4,13 +4,14 @@
   margin: 0;
   padding: calc(3 * var(--op-space));
   border: var(--op-rule-fine) dashed var(--op-faded);
-  color: var(--op-faded);
+  color: var(--op-ink);
   pointer-events: none;
   user-select: none;
 }
 
+/* Not set in a lighter ink or at less than full opacity: its words are as readable as any (4.5 to 1). It is an example by its dashed frame and its label. */
 .op .op-example-picture {
-  opacity: 0.7;
+  opacity: 1;
 }
 
 .op .op-example-label {
