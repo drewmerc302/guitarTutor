@@ -79,6 +79,8 @@ export interface SessionRig {
   calendar: { shift: number };
   /** The note of where the player was, as the page keeps it. */
   place: { text: string | null; refuses?: boolean };
+  /** The subject of each screen, as the page keeps it; give it to the next rig to start another visit. */
+  subjects: Map<string, string>;
   /** The audio context's own state, as the browser would report it; it starts running. */
   sound: { running: boolean; set(running: boolean): void; resumes: number };
   /** Every event handed to the sink. */
@@ -93,6 +95,8 @@ export interface RigOptions {
   unsaved?: { text: string | null };
   /** The note of where the player was: what the last visit left, and what this one leaves. With `refuses` the browser's storage throws. */
   place?: { text: string | null; refuses?: boolean };
+  /** What each screen keeps of its own subject on the device: what the last visit left, and what this one leaves. */
+  subjects?: Map<string, string>;
 }
 
 /** A session that has read its storage, showing the Library. */
@@ -113,6 +117,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
   const calendar = { shift: 0 };
   const unsaved = options.unsaved ?? { text: null };
   const place = options.place ?? { text: null };
+  const subjects = options.subjects ?? new Map<string, string>();
   let ids = 0;
   const start = world.perf;
   const sound: SessionRig["sound"] = {
@@ -157,6 +162,13 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
         place.text = text;
       },
     },
+    subject: {
+      get: (name) => subjects.get(name) ?? null,
+      set(name, text) {
+        if (text === null) subjects.delete(name);
+        else subjects.set(name, text);
+      },
+    },
     audio: () => audio,
     soundWatch: {
       running: () => sound.running,
@@ -179,7 +191,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
     newId: () => `id-${String(++ids)}`,
   };
   const session: Session = createSession(deps);
-  return { world, sink, storage, session, copied, saved, awake, calendar, place, sound, events: () => sink.handedOver().map((h) => h.event) };
+  return { world, sink, storage, session, copied, saved, awake, calendar, place, subjects, sound, events: () => sink.handedOver().map((h) => h.event) };
 }
 
 /** The id of a fixture imported into the library. */
