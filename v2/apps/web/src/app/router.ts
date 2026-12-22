@@ -5,6 +5,8 @@ import type { Screen } from "../session";
 export type NeckStyle = "wireframe" | "overprint";
 
 export type Route =
+  /** The start page: at a bare address it shows only while nothing has been saved, and after that the screen that was left opens. */
+  | { readonly kind: "start"; readonly bare: boolean }
   | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined }
   | { readonly kind: "harness"; readonly neck: NeckStyle }
   | { readonly kind: "reference"; readonly name: string | undefined }
@@ -25,7 +27,8 @@ const LINKED: readonly Screen[] = ["explore", "practice"];
 /** Pure hash router: never throws, whatever the input. */
 export function parseRoute(hash: string): Route {
   const path = hash.startsWith("#") ? hash.slice(1) : hash;
-  if (path === "" || path === "/") return { kind: "screen", screen: "library", link: undefined };
+  if (path === "" || path === "/") return { kind: "start", bare: true };
+  if (path === "/start") return { kind: "start", bare: false };
   // The harness alone takes a query: `#/harness?neck=overprint`. Anything else in it is ignored.
   if (path === "/harness" || path.startsWith("/harness?")) {
     return { kind: "harness", neck: new URLSearchParams(path.slice("/harness".length)).get("neck") === "overprint" ? "overprint" : "wireframe" };
@@ -44,6 +47,9 @@ export function parseRoute(hash: string): Route {
 
 /** The address of a screen, or of a shared state of it. */
 export const screenHash = (screen: Screen, link?: string): string => `#/${screen}${link === undefined ? "" : `/${link}`}`;
+
+/** The address of the start page: the wordmark links to it. */
+export const startHash = (): string => "#/start";
 
 /** The address of the harness with a neck style. */
 export const harnessHash = (neck: NeckStyle): string => (neck === "overprint" ? "#/harness?neck=overprint" : "#/harness");

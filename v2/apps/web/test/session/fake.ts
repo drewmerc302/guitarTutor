@@ -68,8 +68,8 @@ const ASYNC: { [S in ScreenName]: Record<AsyncKeys<CommandsOf<S>>, true> } = {
   play: { openItem: true, chooseTrack: true },
   explore: { copyLink: true },
   practice: { copyLink: true },
-  library: { openItem: true, deleteItem: true, restoreItem: true, renameItem: true, exportItem: true, importFile: true, acceptImport: true, saveProgression: true },
-  shell: { importProfile: true, undoToast: true },
+  library: { openItem: true, deleteItem: true, restoreItem: true, bringBackDemo: true, renameItem: true, exportItem: true, importFile: true, acceptImport: true, saveProgression: true },
+  shell: { importProfile: true, undoToast: true, openDoor: true },
 };
 
 export async function fakeSession({ state = {}, results = {}, from }: FakeOptions = {}): Promise<FakeSession> {

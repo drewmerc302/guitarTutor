@@ -1,0 +1,109 @@
+import { createElement } from "react";
+import { describe, expect, it } from "vitest";
+import { LibraryScreen } from "../../src/screens/library";
+import { PlayScreen } from "../../src/screens/play";
+import { PracticeScreen } from "../../src/screens/practice";
+import { part, all, type Tag } from "../neck/support/markup";
+import { buttons, byName, draw, listed, row, tagText } from "../library/support/draw";
+
+/**
+ * The empty screens (UX-06a): one sentence, the main action, something to try, and a faded, dashed, labeled example
+ * that cannot be focused or pressed. One yellow button at most, as on every screen.
+ */
+const yellow = (tag: Tag): string[] => all(tag, (t) => (t.attrs.class ?? "").split(" ").includes("op-go")).map(tagText);
+
+/** The example is a picture: hidden from a reader, inert, labeled, and made of nothing that could be pressed. */
+function expectExample(tag: Tag, of: string): void {
+  const [example, ...more] = part(tag, "example");
+  expect(more).toEqual([]);
+  expect(example?.attrs["aria-hidden"]).toBe("true");
+  expect(example?.attrs.inert).toBeDefined();
+  expect(tagText(example as Tag)).toContain(`Example of ${of}`);
+  expect(all(example as Tag, (t) => ["button", "a", "input", "select", "textarea"].includes(t.name) || t.attrs.tabindex !== undefined)).toEqual([]);
+}
+
+const demoRow = row(0, { id: "demo", title: "Minor blues in B", artist: null, source: "Demo", demo: true });
+
+describe("Play with nothing open", () => {
+  const play = createElement(PlayScreen);
+  const state = (rows: readonly ReturnType<typeof row>[], here: boolean) => ({ play: { status: "empty" as const }, library: { ...listed(rows), demo: { id: "demo", here } } });
+
+  it("says what a tab does here, adds a file, and tries the demo blues as the one yellow button, with an example of a tab", async () => {
+    const { tag, text } = await draw(play, { state: state([demoRow], true) });
+    expect(text).toContain("A tab scrolls past while the neck shows where your fingers go.");
+    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Try the demo blues"]));
+    expect(yellow(tag)).toEqual(["Try the demo blues"]);
+    expect(text).toContain("Build a progression in the Library");
+    expectExample(tag, "a tab");
+  });
+
+  it("offers to bring the demo piece back when it was deleted, and then has no yellow button", async () => {
+    const { tag } = await draw(play, { state: state([], false) });
+    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Bring back the demo piece"]));
+    expect(buttons(tag)).not.toContain("Try the demo blues");
+    expect(yellow(tag)).toEqual([]);
+    expectExample(tag, "a tab");
+  });
+
+  it("is the list of the Library, not this, when there are songs of the player's own", async () => {
+    const { tag, text } = await draw(play, { state: state([row(1), demoRow], true) });
+    expect(text).toContain("Song number 1");
+    expect(part(tag, "example")).toEqual([]);
+  });
+});
+
+describe("the Library", () => {
+  const library = createElement(LibraryScreen);
+
+  it("empty says what lives here, adds a file, brings the demo piece back, and shows an example of the list", async () => {
+    const { tag, text } = await draw(library, { state: { library: { ...listed([]), demo: { id: "demo", here: false } } } });
+    expect(text).toContain("Songs, progressions, exercises and saved views live here.");
+    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Bring back the demo piece"]));
+    expect(yellow(tag)).toEqual([]);
+    expectExample(tag, "the Library");
+  });
+
+  it("with only the demo piece in it is a list like any other", async () => {
+    const { tag, text } = await draw(library, { state: { library: { ...listed([demoRow]), demo: { id: "demo", here: true } } } });
+    expect(part(tag, "example")).toEqual([]);
+    expect(text).toContain("Minor blues in B");
+    expect(text).toContain("Demo");
+  });
+
+  it("with no saved views says to save one from Explore, goes there, and shows an example of a saved view", async () => {
+    const { tag, text } = await draw(library, { state: { library: { ...listed([row(1)]), kind: "lens" as const, rows: [] as never[], total: 1 } } });
+    expect(text).toContain("Save a view from Explore and it appears here.");
+    expect(buttons(tag)).toContain("Go to Explore");
+    expectExample(tag, "a saved view");
+  });
+
+  it("with a search that matches nothing says what was searched for, clears it, and offers the closest names", async () => {
+    const rows = [row(1, { title: "Minor blues in B" }), row(2, { title: "Autumn leaves" })];
+    const { tag, text } = await draw(library, { state: { library: { ...listed(rows), rows: [] as never[], search: "mnor blus", closest: [{ id: "item-1", title: "Minor blues in B" }] } } });
+    expect(text).toContain("Nothing matches \u201cmnor blus\u201d.");
+    expect(buttons(tag)).toContain("Clear the search");
+    expect(buttons(tag)).toContain("Minor blues in B");
+    expect(buttons(tag)).not.toContain("Autumn leaves");
+  });
+});
+
+describe("Practice's History with no sessions", () => {
+  it("says there is nothing to fill in, starts a drill, and shows an example of an entry", async () => {
+    const { tag, text } = await draw(createElement(PracticeScreen, { opens: "history" }));
+    expect(text).toContain("Nothing to fill in: start any drill and it is logged by itself.");
+    expect(buttons(tag)).toContain("Start a drill");
+    expectExample(tag, "an entry in the history");
+  });
+});
+
+describe("every empty screen", () => {
+  it("has the example once and no more than one yellow button", async () => {
+    const screens = [createElement(PlayScreen), createElement(LibraryScreen)];
+    for (const node of screens) {
+      const { tag } = await draw(node, { state: { play: { status: "empty" as const }, library: { ...listed([]), demo: { id: "demo", here: false } } } });
+      expect(part(tag, "example")).toHaveLength(1);
+      expect(yellow(tag).length).toBeLessThanOrEqual(1);
+      expect(byName(tag, "h1")).toHaveLength(1);
+    }
+  });
+});

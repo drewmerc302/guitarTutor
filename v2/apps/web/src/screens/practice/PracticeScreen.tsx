@@ -56,7 +56,7 @@ export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): 
               </div>
             </div>
             <StatusLine />
-            <History />
+            <History onStart={() => setView("drill")} />
           </>
         ) : (
           <>
