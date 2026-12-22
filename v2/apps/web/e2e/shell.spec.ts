@@ -798,45 +798,129 @@ test.describe("narrow windows and large text", () => {
     });
   }
 
-  // Every screen, the navigation and the settings with 200% text: nothing scrolls sideways, no text is cut, nothing sticks out of the window (but what scrolls inside its own box: the neck and the tab).
+  // Every screen, the navigation and the settings with 200% text: nothing scrolls sideways, no text is cut, and nothing sticks out of the window. What
+  // lies past the window's edge is allowed only inside a box that is itself in the window and clips it (the tab's page) or scrolls it on purpose (a neck
+  // named as scrolling sideways), and then all of it can be scrolled to.
   for (const size of [
     { width: 320, height: 640 },
     { width: 390, height: 844 },
     { width: 640, height: 360 },
   ]) {
-    test(`every screen at ${String(size.width)} by ${String(size.height)} with 200% text: nothing scrolls sideways or sticks out`, async ({ page }) => {
-      test.setTimeout(60_000);
+    test(`every screen and the settings at ${String(size.width)} by ${String(size.height)} with 200% text: nothing scrolls sideways or sticks out, no word is broken`, async ({ page }) => {
+      test.setTimeout(90_000);
       await page.setViewportSize(size);
       await onPlay(page);
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const check = async (where: string, within: string): Promise<void> => {
+        const found = await page.evaluate((root) => {
+          const width = window.innerWidth;
+          const name = (el: Element): string => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "")} ${(el.textContent ?? "").trim().slice(0, 20)}`;
+          const inWindow = (b: DOMRect): boolean => b.left >= -0.5 && b.right <= width + 0.5;
+          const out: string[] = [];
+          for (const el of document.querySelectorAll(`${root} *`)) {
+            const b = el.getBoundingClientRect();
+            // Text for screen readers only is a box of one pixel, put where it is never seen.
+            if (b.width <= 1 || b.height <= 1 || inWindow(b)) continue;
+            let ok = false;
+            for (let up = el.parentElement; up !== null && up !== document.body; up = up.parentElement) {
+              const style = getComputedStyle(up);
+              if (style.overflowX === "visible") continue;
+              const box = up.getBoundingClientRect();
+              if (!inWindow(box)) break;
+              if (style.overflowX === "hidden" || style.overflowX === "clip") ok = true;
+              else {
+                // A box that scrolls sideways says so, and all of what is in it can be reached.
+                const named = up.getAttribute("role") === "region" && (up.getAttribute("aria-label") ?? "") !== "";
+                const reach = b.left >= box.left - up.scrollLeft - 0.5 && b.right <= box.left - up.scrollLeft + up.scrollWidth + 0.5;
+                ok = named && reach;
+              }
+              break;
+            }
+            if (!ok) out.push(`${name(el)} ${String(Math.round(b.left))} to ${String(Math.round(b.right))}`);
+          }
+          const cut = [...document.querySelectorAll(`${root} button, ${root} a, ${root} h1, ${root} h2, ${root} p, ${root} output, ${root} label, ${root} legend`)]
+            .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible")
+            .map(name);
+          // A word is never broken across lines: each word of a link or a button is on one line.
+          const broken = [...document.querySelectorAll(`${root} a, ${root} button`)]
+            .filter((el) => el.getBoundingClientRect().width > 1)
+            .filter((el) =>
+              (el.textContent ?? "")
+                .split(/\s+/)
+                .filter((w) => w.length > 1)
+                .some((word) => {
+                  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+                    const text = node.textContent ?? "";
+                    const at = text.indexOf(word);
+                    if (at < 0) continue;
+                    const range = document.createRange();
+                    range.setStart(node, at);
+                    range.setEnd(node, at + word.length);
+                    const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+                    return tops.size > 1;
+                  }
+                  return false;
+                }),
+            )
+            .map(name);
+          return { sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth, out: out.slice(0, 6), cut: cut.slice(0, 6), broken: broken.slice(0, 6) };
+        }, within);
+        expect(found.sideways, `${where}: no scrolling sideways`).toBeLessThanOrEqual(0);
+        expect(found.out, `${where}: nothing sticks out of the window`).toEqual([]);
+        expect(found.cut, `${where}: no text cut in its box`).toEqual([]);
+        expect(found.broken, `${where}: no word broken across lines`).toEqual([]);
+      };
       for (const screen of ["play", "explore", "practice", "library"] as const) {
         await page.evaluate((name) => void (window.location.hash = `#/${name}`), screen);
         await page.waitForTimeout(300);
-        const found = await page.evaluate(() => {
-          const width = window.innerWidth;
-          const scrolls = (el: Element): boolean => el.closest(".explore-neck, .play-neck, .op-ribbon, .op-sheet") !== null;
-          return {
-            sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            out: [...document.querySelectorAll(".shell *")]
-              .filter((el) => !scrolls(el) && !(el instanceof SVGElement))
-              .filter((el) => {
-                const b = el.getBoundingClientRect();
-                // Text for screen readers only is a box of one pixel, put where it is never seen.
-                return b.width > 1 && b.height > 1 && (b.right > width + 0.5 || b.left < -0.5);
-              })
-              .map((el) => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "")} ${(el.textContent ?? "").slice(0, 20)}`)
-              .slice(0, 6),
-            cut: [...document.querySelectorAll(".shell button, .shell a, .shell h1, .shell h2, .shell p, .shell output, .shell label")]
-              .filter((el) => !scrolls(el))
-              .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible")
-              .map((el) => `${el.tagName.toLowerCase()} ${(el.textContent ?? "").slice(0, 20)}`)
-              .slice(0, 6),
-          };
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await check(screen, ".shell");
+        if (screen === "play") {
+          // The neck is in the first screen, not under it.
+          const neck = await page.locator("svg[data-neck]").boundingBox();
+          expect(neck?.y ?? Number.POSITIVE_INFINITY, "the neck starts in the first screen").toBeLessThanOrEqual(size.height * 0.75);
+        }
+      }
+      const sheet = await settings(page);
+      await expect(sheet).toBeVisible();
+      await check("settings", "dialog[open]");
+      await sheet.getByRole("button", { name: "Close" }).click();
+    });
+  }
+
+  // The screens' own rules for a narrow room follow the text size, as the shell's class does: no rule of a screen reads the window in pixels.
+  test("with 200% text a wide window takes the screens' narrow rules: Play's facts in two columns, the Library's rows stacked", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await onPlay(page);
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".play-facts") as Element).display)).toBe("grid");
+    await page.evaluate(() => void (window.location.hash = "#/library"));
+    await expect(page.locator(".lib-open").first()).toBeVisible();
+    const tracks = await page.locator(".lib-open").first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+    expect(tracks, "a Library row is one column").toBe(1);
+  });
+
+  // The header is one row where there is room for it: at 1440 and 1180 on every screen.
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1180, height: 820 },
+  ]) {
+    test(`the header is one row at ${String(size.width)} by ${String(size.height)} on every screen`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await onPlay(page);
+      for (const screen of ["play", "explore", "practice", "library"] as const) {
+        await page.evaluate((name) => void (window.location.hash = `#/${name}`), screen);
+        await page.waitForTimeout(200);
+        const rows = await page.evaluate(() => {
+          const top = document.querySelector(".shell-top");
+          if (top === null) return 0;
+          // One row: every part overlaps every other one up and down.
+          const boxes = [...top.children].map((c) => c.getBoundingClientRect()).filter((b) => b.height > 0);
+          return Math.max(...boxes.map((b) => b.top)) < Math.min(...boxes.map((b) => b.bottom)) ? 1 : 2;
         });
-        expect(found.sideways, `${screen}: no scrolling sideways`).toBeLessThanOrEqual(0);
-        expect(found.out, `${screen}: nothing sticks out of the window`).toEqual([]);
-        expect(found.cut, `${screen}: no text cut in its box`).toEqual([]);
+        expect(rows, `${screen}: the header's parts are in one row`).toBe(1);
       }
     });
   }
