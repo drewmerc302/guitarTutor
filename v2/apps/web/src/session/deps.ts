@@ -54,6 +54,12 @@ export interface SessionDeps {
    * kept. Left out, nothing is remembered.
    */
   place?: { get(): string | null; set(text: string | null): void };
+  /**
+   * What each screen keeps of its own subject on this device (UX-03a): Explore's view, Practice's
+   * drill, the progression builder's key. One text a screen, by name; the same promise as `place`:
+   * never throws, and where the browser allows none, nothing is kept. Left out, nothing is.
+   */
+  subject?: { get(name: string): string | null; set(name: string, text: string | null): void };
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
   importHost: ImportHost;
