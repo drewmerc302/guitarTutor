@@ -401,3 +401,26 @@ export async function makePdf(bars: readonly DrawBar[], options: PdfOptions = {}
   }
   return doc.save();
 }
+
+/** A PDF of a few kilobytes that makes pdf.js expand millions of operators: one small form, drawn thousands of times. */
+export async function makeBombPdf(draws = 2000, strokes = 500): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const ctx = doc.context;
+  const form = ctx.register(ctx.stream("0 0 m 10 10 l S\n".repeat(strokes), { Type: "XObject", Subtype: "Form", BBox: [0, 0, 100, 100] }));
+  const page = doc.addPage([595, 842]);
+  page.node.setXObject(PDFName.of("F"), form);
+  const call = PDFOperator.of(PDFOperatorNames.DrawObject, [PDFName.of("F")]);
+  page.pushOperators(...Array.from({ length: draws }, () => call));
+  return doc.save();
+}
+
+/** A one page PDF whose only content is a picture that says it is 30,000 by 30,000 pixels (and is a few bytes). */
+export async function makeHugeImagePdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const ctx = doc.context;
+  const image = ctx.register(ctx.stream(new Uint8Array(16), { Type: "XObject", Subtype: "Image", Width: 30000, Height: 30000, ColorSpace: "DeviceGray", BitsPerComponent: 8 }));
+  const page = doc.addPage([595, 842]);
+  page.node.setXObject(PDFName.of("I"), image);
+  page.pushOperators(PDFOperator.of(PDFOperatorNames.PushGraphicsState), PDFOperator.of(PDFOperatorNames.ConcatTransformationMatrix, [ctx.obj(500), ctx.obj(0), ctx.obj(0), ctx.obj(500), ctx.obj(20), ctx.obj(20)]), PDFOperator.of(PDFOperatorNames.DrawObject, [PDFName.of("I")]), PDFOperator.of(PDFOperatorNames.PopGraphicsState));
+  return doc.save();
+}

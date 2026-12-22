@@ -103,4 +103,31 @@ describe("library: a PDF", () => {
     must(await r.session.library.commands.importFile(textFile("song.atex", tex(BLUES))));
     expect(r.session.library.getState().importing.vm.report?.format).toBe("alphatex");
   });
+
+  it("cancels the read in progress when the import is canceled or another file replaces it", async () => {
+    let canceled = 0;
+    let release: (read: PdfRead) => void = () => undefined;
+    const r = await sessionRig({
+      cancelPdf: () => void canceled++,
+      readPdf: () => new Promise<PdfRead>((resolve) => (release = resolve)),
+    });
+    const first = r.session.library.commands.importFile(file());
+    r.session.library.commands.cancelImport();
+    expect(canceled).toBe(1);
+    release({ ok: false, kind: "timeout", message: "late" });
+    await first;
+    expect(r.session.library.getState().importing.fileName).toBeNull();
+    // A second file while the first reads: the first read is canceled before the second starts.
+    const slow = r.session.library.commands.importFile(file("a.pdf"));
+    const second = r.session.library.commands.importFile(file("b.pdf"));
+    expect(canceled).toBeGreaterThanOrEqual(2);
+    release(clean(tex(BLUES)));
+    await Promise.all([slow, second]);
+  });
+
+  it("takes a read that ran out of time as a timeout, in words", async () => {
+    const r = await sessionRig({ readPdf: () => Promise.resolve({ ok: false, kind: "timeout", message: "Reading this PDF took too long." }) });
+    expect(await r.session.library.commands.importFile(file())).toMatchObject({ ok: false, message: "Reading this PDF took too long." });
+    expect(r.session.library.getState().importing.vm).toMatchObject({ status: "failed", failure: "import-timeout" });
+  });
 });
