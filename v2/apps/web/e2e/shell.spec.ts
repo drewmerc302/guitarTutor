@@ -824,6 +824,8 @@ test.describe("narrow windows and large text", () => {
             if (b.width <= 1 || b.height <= 1 || inWindow(b)) continue;
             let ok = false;
             for (let up = el.parentElement; up !== null && up !== document.body; up = up.parentElement) {
+              // A drawing clips to its own box, which is checked as an element of its own.
+              if (up instanceof SVGElement) continue;
               const style = getComputedStyle(up);
               if (style.overflowX === "visible") continue;
               const box = up.getBoundingClientRect();
