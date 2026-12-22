@@ -8,7 +8,7 @@ import type { Explorer } from "./explore";
 import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
 import { drillPiece } from "./drill";
 import { exercisePiece, progressionPiece } from "./make";
-import type { Loaded, OpenResult } from "./play";
+import { placeIn, type Loaded, type OpenResult } from "./play";
 import { createProgression } from "./progression";
 import { createMemo, createView, type View } from "./store";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
@@ -83,6 +83,26 @@ type Removed = { row: LibraryRow } & (
 );
 /** How many deleted items are kept: a song keeps its whole file in memory. */
 const REMOVED_MAX = 10;
+
+/** The two-letter pieces of a text, with how often each comes: what two names share is how alike they are. */
+function pairs(text: string): Map<string, number> {
+  const letters = [...text.toLowerCase().replace(/\s+/g, " ").trim()];
+  const found = new Map<string, number>();
+  for (let i = 0; i + 1 < letters.length; i++) {
+    const pair = `${letters[i] ?? ""}${letters[i + 1] ?? ""}`;
+    found.set(pair, (found.get(pair) ?? 0) + 1);
+  }
+  return found;
+}
+
+/** 0 to 1: how much of two names is the same (the Dice coefficient of their letter pairs). */
+function likeness(a: string, b: string): number {
+  const [left, right] = [pairs(a), pairs(b)];
+  let shared = 0;
+  for (const [pair, n] of left) shared += Math.min(n, right.get(pair) ?? 0);
+  const total = [...left.values(), ...right.values()].reduce((sum, n) => sum + n, 0);
+  return total === 0 ? 0 : (2 * shared) / total;
+}
 
 /** Ids carry the time they were made. */
 const byAge = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
@@ -197,22 +217,36 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   // -------------------------------------------------------------------------
   // State
 
+  /** The note of where the player was, as the page keeps it: the piece and the bar (UX-10a, "stopped at bar 9"). */
+  const stopped = (): string | null => {
+    try {
+      return core.deps.place?.get() ?? null;
+    } catch {
+      return null;
+    }
+  };
+
   const rows = (): readonly LibraryRow[] => {
     const { savedLenses, items: stats } = core.profile();
-    return memo("rows", [items, savedLenses, stats], () => {
+    const note = stopped();
+    return memo("rows", [items, savedLenses, stats, note], () => {
+      const place = placeIn(note);
       const all: LibraryRow[] = items.map((item) => {
         const id = itemIdOf(item);
         const s = Object.hasOwn(stats, id) ? stats[id] : undefined;
         const shared = { id, kind: item.kind, title: titleOf(item), bestBpm: s?.bestBpm ?? null, lastPlayed: s?.lastPlayed ?? null };
+        // Past the first bar only: at the first there is nothing to say.
+        const at = place !== null && place.id === id && place.bar > 1 ? { stoppedAt: place.bar } : {};
         return item.kind === "song"
           ? {
               ...shared,
+              ...at,
               artist: item.entry.artist ?? null,
               source: FORMAT_NAMES[item.entry.format],
               warning: item.report.issues.some((i) => i.severity !== "info"),
-
+              ...(id === DEMO_ID ? { demo: true } : {}),
             }
-          : { ...shared, artist: null, source: KIND_NAMES[item.kind], warning: false };
+          : { ...shared, ...at, artist: null, source: KIND_NAMES[item.kind], warning: false };
       });
       for (const l of savedLenses) {
         all.push({ id: l.id, kind: "lens", title: l.name, artist: null, source: KIND_NAMES.lens, bestBpm: null, lastPlayed: null, warning: false });
@@ -226,11 +260,20 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     const words = search.trim().toLowerCase();
     return {
       status,
-      demo: { id: DEMO_ID, here: false },
+      demo: { id: DEMO_ID, here: items.some((x) => itemIdOf(x) === DEMO_ID) },
       rows: memo("found", [all, words, kind], () =>
         all.filter((r) => (kind === null || r.kind === kind) && `${r.title} ${r.artist ?? ""}`.toLowerCase().includes(words)),
       ),
       total: all.length,
+      closest: memo("closest", [all, words, kind], () => {
+        if (words === "" || all.some((r) => (kind === null || r.kind === kind) && `${r.title} ${r.artist ?? ""}`.toLowerCase().includes(words))) return [];
+        return all
+          .map((r) => ({ id: r.id, title: r.title, score: Math.max(likeness(words, r.title), likeness(words, `${r.title} ${r.artist ?? ""}`)) }))
+          .filter((r) => r.score >= 0.3)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3)
+          .map(({ id, title }) => ({ id, title }));
+      }),
       removed: memo("removed", [removed], () => removed.map((r) => r.row)),
       search,
       kind,
@@ -243,6 +286,36 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       })),
       progression: progression.state(),
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // The demo piece
+
+  /** Whether the demo piece was put into the Library before: "in" once it was, "gone" when it was deleted. Kept on the device. */
+  const keptDemo = core.kept("demo");
+
+  /** Reads the demo file that ships with the app into the Library, as any song is added. */
+  async function addDemo(): Promise<Outcome> {
+    const file = core.deps.demo;
+    if (file === undefined) return refuse("no-demo", "There is no demo piece in this copy of the app.");
+    const bytes = new TextEncoder().encode(file.text);
+    const read = await readFile(bytes, file.fileName);
+    if (!read.ok) return refuse(read.reason, "The demo piece could not be read.");
+    const playable = read.report.tracks.filter((t) => !t.isPercussion);
+    const trackId = playable.find((t) => t.id === read.report.defaultTrackId)?.id ?? playable[0]?.id;
+    if (trackId === undefined) return refuse("no-tracks", "The demo piece has no track to play.");
+    const prepared = await prepare(bytes, file.fileName, trackId);
+    if (!prepared.ok) return prepared;
+    const item: SongItem = {
+      kind: "song",
+      entry: { id: DEMO_ID, title: read.title ?? "Minor blues in B", format: read.report.format, size: bytes.length, addedOn: core.today(), trackId },
+      report: read.report,
+      fileName: file.fileName,
+    };
+    await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: prepared.piece }));
+    items = [...items.filter((x) => itemIdOf(x) !== DEMO_ID), item];
+    keptDemo.write("in");
+    return OK;
   }
 
   // -------------------------------------------------------------------------
@@ -317,6 +390,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       }
       const item = items.find((x) => itemIdOf(x) === id);
       if (row === undefined || item === undefined) return refused(GONE);
+      // A demo piece that was deleted stays gone, also at the next visit.
+      if (id === DEMO_ID) keptDemo.write("gone");
       const emptied = storage.loadFile(id).then(storedFileOf, () => undefined);
       const stats = Object.hasOwn(core.profile().items, id) ? core.profile().items[id] : undefined;
       const deleted = emptied.then(() => storage.deleteItem(id));
@@ -335,6 +410,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (back === undefined) return refused(refuse("not-found", "That can no longer be put back."));
       if ("lens" in back && core.profile().savedLenses.length >= PROFILE_LIMITS.savedLenses) return refused(refuse("library-full", LENSES_FULL));
       removed = removed.filter((r) => r !== back);
+      if (id === DEMO_ID) keptDemo.write("in");
       if ("lens" in back) {
         core.updateProfile((p) => {
           const others = p.savedLenses.filter((l) => l.id !== id);
@@ -351,7 +427,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return OK;
     },
     async bringBackDemo() {
-      return refuse("todo", "not built");
+      if (items.some((x) => itemIdOf(x) === DEMO_ID)) return OK;
+      const added = await addDemo();
+      if (!added.ok) return refused(added);
+      removed = removed.filter((r) => r.row.id !== DEMO_ID);
+      return done();
     },
     async renameItem(id, title) {
       const name = clipText(title, NAME_MAX_CHARS).trim();
@@ -481,6 +561,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       // Anything added while the storage was opening stays.
       const early = new Set(items.map(itemIdOf));
       items = [...stored.filter((x) => !early.has(itemIdOf(x))), ...items];
+      // The first visit puts the demo piece in; after it was in once, it comes back only from Settings.
+      if (core.deps.demo !== undefined && keptDemo.read() === null) {
+        if (items.some((x) => itemIdOf(x) === DEMO_ID)) keptDemo.write("in");
+        else await addDemo().catch(() => undefined);
+      }
       status = "ready";
       view.refresh();
     },

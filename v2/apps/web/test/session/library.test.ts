@@ -97,11 +97,13 @@ describe("library: items", () => {
     expect(getState().removed).toEqual([before[1]]);
     expect(await storage.loadFile(id)).toBeUndefined();
     must(await commands.restoreItem(id));
-    expect(getState().rows).toEqual(before);
+    // Where the player stopped is forgotten with the piece (the note of its place goes), so the row has no "stopped at" after.
+    const unstopped = before.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "stoppedAt")));
+    expect(getState().rows).toEqual(unstopped);
     expect(getState().removed).toEqual([]);
     await session.flush();
     const again = await sessionRig({ storage });
-    expect(again.session.library.getState().rows).toEqual(before);
+    expect(again.session.library.getState().rows).toEqual(unstopped);
     must(await again.session.library.commands.openItem(id));
     expect(await commands.restoreItem(id)).toMatchObject({ ok: false });
   });

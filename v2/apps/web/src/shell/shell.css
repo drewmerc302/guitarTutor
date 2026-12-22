@@ -61,6 +61,18 @@ body:has(.shell) {
   white-space: nowrap;
 }
 
+/* The wordmark is a place that is never the current one: it goes to the start page. */
+.shell a.shell-wordmark {
+  display: flex;
+  align-items: center;
+  min-height: var(--op-target);
+  text-decoration: none;
+}
+
+.shell a.shell-wordmark:hover {
+  background: var(--op-quiet);
+}
+
 /* On a phone the strip names the screen; a long name gives way before Settings does. */
 .shell .shell-title {
   flex: 1 1 0;
@@ -177,6 +189,25 @@ body:has(.shell) {
   margin: 0;
   font-size: var(--op-type-15);
   font-weight: 600;
+}
+
+/* What the app opened on (UX-07b): one line under the bar, with the two ways to answer it. It is not a toast: it stays until answered. */
+.shell .shell-restored {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.shell .shell-restored p {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* ---- Notice, screen, failure ---- */

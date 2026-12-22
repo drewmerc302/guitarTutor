@@ -5,6 +5,7 @@ import { ExploreScreen } from "../screens/explore";
 import { LibraryScreen } from "../screens/library";
 import { PlayScreen } from "../screens/play";
 import { PracticeScreen } from "../screens/practice";
+import { StartScreen } from "../screens/start";
 import { SessionProvider, type Screen } from "../session";
 import { connectPage } from "../session/browser";
 import { NotFound, Shell } from "../shell";
@@ -51,6 +52,45 @@ function ScreenView({ screen, link }: { readonly screen: Screen; readonly link: 
   );
 }
 
+/**
+ * The start page (UX-05a). A bare address shows it only while nothing has been saved on the device; after that the
+ * screen the last visit ended on opens, as it was left (UX-07b), and the page is reached by the wordmark.
+ */
+function StartView({ bare }: { readonly bare: boolean }) {
+  const session = appSession();
+  const reopen = bare && session.left !== null;
+
+  useEffect(() => {
+    const disconnect = connectPage(session);
+    return () => {
+      session.play.commands.pause();
+      session.practice.commands.stop();
+      disconnect();
+    };
+  }, [session]);
+
+  useEffect(() => {
+    if (!reopen) return undefined;
+    let live = true;
+    void session.restore().then((screen) => {
+      // Replaced, so that going back does not come to the bare address again.
+      if (live) navigate(screenHash(screen), "replace");
+    });
+    return () => {
+      live = false;
+    };
+  }, [session, reopen]);
+
+  if (reopen) return null;
+  return (
+    <SessionProvider session={session}>
+      <Shell route="start">
+        <StartScreen />
+      </Shell>
+    </SessionProvider>
+  );
+}
+
 /** The unstyled pages for developers. */
 function Workbench({ children }: { readonly children: ReactNode }) {
   return (
@@ -70,7 +110,7 @@ export function App() {
   const route = useRoute();
   switch (route.kind) {
     case "start":
-      return null;
+      return <StartView bare={route.bare} />;
     case "screen":
       return <ScreenView screen={route.screen} link={route.link} />;
     case "harness":

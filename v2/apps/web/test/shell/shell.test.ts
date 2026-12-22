@@ -132,7 +132,8 @@ describe("the top bar", () => {
   it("holds the four places and Settings, and nothing about key, tuning, lens or labels", async () => {
     const { page } = await draw({ screen: "explore", instrument: { words: "Drop D, capo 2", standard: false, labels: "note" } });
     const top = bar(page);
-    expect(named(top, "a").map(words)).toEqual(["Explore", "Practice", "Play", "Library"]);
+    // The wordmark is a link to the start page, ahead of the four places (UX-05a).
+    expect(named(top, "a").map(words)).toEqual(["Guitar Tutor", "Explore", "Practice", "Play", "Library"]);
     expect(named(top, "button").map(words)).toEqual(["Settings"]);
     expect(words(top)).not.toMatch(/Key|Tuning|Capo|Labels|Lens/);
   });
