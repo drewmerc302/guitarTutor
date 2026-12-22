@@ -58,9 +58,11 @@ export interface RibbonOptions {
   reducedMotion?: boolean;
   /** Bars in the piece; with it the ribbon can also ask for bars off the page. */
   barCount?: number;
+  /** Ticks across the width: more of them make every bar narrower. */
+  ticksInView?: number;
 }
 
-function Ribbon({ from = 0, bars = 4, tick = 0, loop: first = null, form, width = 1180, reducedMotion, barCount }: RibbonOptions): ReactNode {
+function Ribbon({ from = 0, bars = 4, tick = 0, loop: first = null, form, width = 1180, reducedMotion, barCount, ticksInView }: RibbonOptions): ReactNode {
   const [loop, setLoop] = useState(first);
   const span = spanOf(from, bars);
   return (
@@ -72,6 +74,7 @@ function Ribbon({ from = 0, bars = 4, tick = 0, loop: first = null, form, width 
       reducedMotion={reducedMotion}
       {...(form === undefined ? {} : { form })}
       barCount={barCount}
+      {...(ticksInView === undefined ? {} : { ticksInView })}
       onSeekBar={barCount === undefined ? undefined : (index) => told.seekBars.push(index)}
       onSeek={(t) => told.seeks.push(t)}
       onLoop={(fromBar, toBar) => {
