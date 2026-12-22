@@ -21,12 +21,12 @@ describe("the key list", () => {
           { keys: "L", what: "Loop this bar." },
         ],
       },
-      { title: "On Play and Practice", rows: [{ keys: "Up", what: "Faster." }] },
+      { title: "On Practice and Play", rows: [{ keys: "Up", what: "Faster." }] },
     ]);
   });
 
   it("names three or four screens as a list, and all four as every screen", () => {
-    expect(keyGroups([bind("faster", "Up", "Faster.", ["play", "explore", "practice"])])[0]?.title).toBe("On Play, Explore and Practice");
+    expect(keyGroups([bind("faster", "Up", "Faster.", ["play", "explore", "practice"])])[0]?.title).toBe("On Explore, Practice and Play");
     expect(keyGroups([bind("faster", "Up", "Faster.", ["play", "explore", "practice", "library"])])[0]?.title).toBe("On every screen");
   });
 });

@@ -11,7 +11,7 @@ const builder = createElement(ProgressionBuilder, { onBack: () => undefined });
 /** A session whose builder holds these chords, in G major. */
 async function building(chords: readonly string[], setup: (session: Session) => void = () => undefined): Promise<Session> {
   const { session } = await sessionRig();
-  session.shell.commands.setKey({ letter: "G", accidental: 0 }, "ionian");
+  session.library.commands.setProgressionKey({ letter: "G", accidental: 0 }, "ionian");
   for (const name of chords) must(session.library.commands.addChord(name));
   setup(session);
   return session;

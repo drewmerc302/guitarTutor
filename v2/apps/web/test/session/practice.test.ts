@@ -292,7 +292,7 @@ describe("practice: strumming a progression", () => {
 
   it("follows the key when it changes, and every preset can be played in every key and mode", { timeout: 60_000 }, async () => {
     const r = await sessionRig();
-    const { practice, shell } = r.session;
+    const { practice } = r.session;
     practice.commands.setStrumWhat("progression");
     must(practice.commands.setStrumProgression("three-chord"));
     practice.commands.setStrumKey(note("E"), "ionian");
@@ -357,7 +357,7 @@ describe("practice: strumming a progression", () => {
 
   it("changes pattern, tempo and key under a sounding preview without stopping it", async () => {
     const r = await strummed("G", "ionian", "three-chord");
-    const { practice, shell } = r.session;
+    const { practice } = r.session;
     practice.commands.start("strumming");
     r.world.seconds(3);
     must(practice.commands.setPattern(practice.getState().strumming.patterns[3]?.id ?? ""));

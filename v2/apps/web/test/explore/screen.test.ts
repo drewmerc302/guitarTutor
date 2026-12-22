@@ -50,9 +50,10 @@ describe("Explore, in its first state", () => {
     expect(Number(neck.attrs["height"])).toBeLessThanOrEqual(0.55 * 820);
     expect(Number(neck.attrs["height"])).toBeGreaterThanOrEqual(46 * 6 + 64);
     expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
-    // The title of the lens is the neck's name; the key and tuning are not set here.
+    // The title of the lens is the neck's name; the key is Explore's own, and the tuning and capo are Settings.
     expect(neck.attrs["aria-label"]).toContain(session.explore.getState().title);
-    expect(has(out, ["select", "input", "button"], /^(Key|Tuning|Capo)/)).toBe(false);
+    expect(has(out, ["select", "input", "button"], /^(Tuning|Capo)/)).toBe(false);
+    expect(has(out, ["button"], /^Key: /)).toBe(true);
   });
 
   it("makes the neck one grid, entered at one place", async () => {
@@ -115,7 +116,7 @@ describe("Explore, the chord lens", () => {
     expect(button(out, /^Root: A/)).toBeDefined();
     const type = one(out, ["select"], "Chord type");
     expect(options(type).find((o) => o.selected)?.label).toBe("m7");
-    expect(checked(one(out, ["input"], "Build a chord"))).toBe(false);
+    expect(checked(one(out, ["input"], /^Build a chord(on|off)$/))).toBe(false);
   });
 
   it("is a carousel of voicings, each \"n of N\", with the diagram", async () => {
@@ -161,12 +162,12 @@ describe("Explore, the chord designer", () => {
 
   it("is a switch, off at first", async () => {
     const { out } = await shown(chord);
-    expect(checked(one(out, ["input"], "Build a chord"))).toBe(false);
+    expect(checked(one(out, ["input"], /^Build a chord(on|off)$/))).toBe(false);
   });
 
   it("asks for notes before there are any", async () => {
     const out = await patched(chord, { designer: design(0, null) });
-    expect(checked(one(out, ["input"], "Build a chord"))).toBe(true);
+    expect(checked(one(out, ["input"], /^Build a chord(on|off)$/))).toBe(true);
     expect(text(out)).toContain("Tap notes on the neck");
     expect(has(out, ["button"], "Clear notes")).toBe(false);
   });
@@ -254,7 +255,7 @@ describe("Explore, arpeggio and triads", () => {
     const set = controls(group(out, "String set"), ["input"]);
     expect(set.map((o) => o.name)).toEqual(["strings 1 to 3", "strings 2 to 4", "strings 3 to 5", "strings 4 to 6"]);
     expect(set.find((o) => checked(o.tag))?.name).toBe("strings 1 to 3");
-    expect(checked(one(out, ["input"], "Compare inversions"))).toBe(true);
+    expect(checked(one(out, ["input"], /^Compare inversions(on|off)$/))).toBe(true);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
     expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root position", "First inversion", "Second inversion"]);
     expect(has(out, ["button"], "Next position")).toBe(false);

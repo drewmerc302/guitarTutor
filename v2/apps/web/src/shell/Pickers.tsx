@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { KeyMode, LabelMode, TuningId } from "@gt/contracts";
+import type { LabelMode, TuningId } from "@gt/contracts";
 import { Choice, Select, Stepper } from "../design";
-import { NoteDial } from "../parts";
 import { useShell, type Outcome } from "../session";
 import { LABEL_WORDS, capoWords } from "./words";
 
@@ -23,24 +22,12 @@ function useProblem(): { problem: ReactNode; check(outcome: Outcome): void } {
   };
 }
 
-/** The note and the mode of the key. */
-export function KeyPicker(): ReactNode {
-  const { state, commands } = useShell();
-  const { tonics, tonic, modes, mode } = state.context;
-  return (
-    <>
-      <NoteDial notes={tonics} value={tonic} onChange={(note) => commands.setKey(note, mode)} label="Key note" />
-      <Select<KeyMode> label="Mode" options={modes} value={mode} onChange={(next) => commands.setKey(tonic, next)} />
-    </>
-  );
-}
-
 /** The tuning presets and the capo; what Play has taken from a song is not here to change. */
 export function TuningPicker(): ReactNode {
   const { state, commands } = useShell();
-  const { context } = state;
+  const context = state.instrument;
   const { problem, check } = useProblem();
-  if (context.instrumentLocked) {
+  if (context.locked) {
     return <p>This song brings its own tuning and capo. Yours come back when you leave Play.</p>;
   }
   const options: { value: TuningId | typeof CUSTOM; label: string }[] = [...context.tunings];
@@ -55,7 +42,7 @@ export function TuningPicker(): ReactNode {
           if (id !== CUSTOM) check(commands.setTuning(id));
         }}
       />
-      <Stepper label="Capo" value={context.vm.capo} min={0} max={MAX_CAPO} format={capoWords} onChange={(fret) => check(commands.setCapo(fret))} />
+      <Stepper label="Capo" value={context.capo} min={0} max={MAX_CAPO} format={capoWords} onChange={(fret) => check(commands.setCapo(fret))} />
       {problem}
     </>
   );
@@ -64,5 +51,5 @@ export function TuningPicker(): ReactNode {
 /** What the markers say. */
 export function LabelPicker(): ReactNode {
   const { state, commands } = useShell();
-  return <Choice legend="Marker labels" options={LABEL_OPTIONS} value={state.context.labels} onChange={commands.setLabelMode} />;
+  return <Choice legend="Marker labels" options={LABEL_OPTIONS} value={state.instrument.labels} onChange={commands.setLabelMode} />;
 }

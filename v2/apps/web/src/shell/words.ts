@@ -1,11 +1,11 @@
-import type { ContextVM, LabelMode } from "@gt/contracts";
+import type { LabelMode } from "@gt/contracts";
 import type { Screen } from "../session";
 
-/** The four destinations, in the order of the navigation. */
+/** The four destinations, in the order you use them: look something up, drill it, play it (UX-02a). */
 export const PLACES: readonly { screen: Screen; name: string }[] = [
-  { screen: "play", name: "Play" },
   { screen: "explore", name: "Explore" },
   { screen: "practice", name: "Practice" },
+  { screen: "play", name: "Play" },
   { screen: "library", name: "Library" },
 ];
 
@@ -24,9 +24,6 @@ export function pageTitle(screen: Screen, song: string | null): string {
 
 /** The capo in words: "No capo", "Capo 2". */
 export const capoWords = (fret: number): string => (fret === 0 ? "No capo" : `Capo ${String(fret)}`);
-
-/** The tuning with its capo: "Drop D, capo 2". */
-export const tuningWords = ({ tuningLabel, capo }: Pick<ContextVM, "tuningLabel" | "capo">): string => (capo === 0 ? tuningLabel : `${tuningLabel}, capo ${String(capo)}`);
 
 /** The sound delay with its sign: "+80 ms", "0 ms". */
 export function delayWords(ms: number): string {

@@ -3,41 +3,19 @@ import { Button, TextLink } from "../design";
 import { Sheet, Toast } from "../parts";
 import { focusOf, noteMs, toastMs, usePlay, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
-import { ContextBar, type Which } from "./ContextBar";
 import { KeyList } from "./KeyList";
-import { KeyPicker, LabelPicker, TuningPicker } from "./Pickers";
 import { Settings } from "./Settings";
 import { behindSheet, wantsKeyList } from "./keys";
-import { PLACES, pageTitle, placeName } from "./words";
+import { Places, TopBar } from "./TopBar";
+import { pageTitle, placeName } from "./words";
 import "./shell.css";
 
-type Open = Which | "settings" | "keys";
+type Open = "keys";
 
-const TITLES: Record<Open, string> = {
-  key: "Key",
-  tuning: "Tuning and capo",
-  labels: "Labels",
-  context: "Key, tuning and labels",
+const TITLES: Record<Open | "settings", string> = {
   settings: "Settings",
   keys: "Hands-free keys",
 };
-
-/** The four destinations as real links, each a place; the current one is marked by a bar and by `aria-current`, not by color. */
-function Places({ screen, onGo }: { screen: Screen; onGo(): void }): ReactNode {
-  return (
-    <nav aria-label="Main" className="shell-nav">
-      <ul>
-        {PLACES.map((place) => (
-          <li key={place.screen}>
-            <a href={`#/${place.screen}`} data-control="place" aria-current={screen === place.screen ? "page" : undefined} onClick={onGo}>
-              {place.name}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
 
 /**
  * The hands-free keys belong to the session, which the app frame attaches to the
@@ -82,7 +60,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   const { state, commands } = useShell();
   const song = usePlay((s) => s.nowPlaying?.title ?? null);
   const stage = usePlay((s) => s.stage);
-  const { screen, layout, context } = state;
+  const { screen, layout } = state;
   /** The screen of the address: it is ahead of the session for a moment when the screen is changed. */
   const shown = route ?? screen;
   const noticeLater = useLater(state.storageNotice);
@@ -91,6 +69,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   const [open, setOpen] = useState<Open | null>(null);
   const close = (): void => setOpen(null);
   const showKeys = useCallback((): void => setOpen("keys"), []);
+  const closeSettings = commands.closeSettings;
 
   useEffect(() => {
     document.title = pageTitle(screen, song);
@@ -170,15 +149,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
     main.current?.focus();
   };
   const places = <Places screen={screen} onGo={() => void (moved.current = true)} />;
-  const oneLine = hand || layout === "hand-landscape";
-  const bar = <ContextBar context={context} oneLine={oneLine} showLens={screen !== "play"} onPick={setOpen} />;
-  const settings = (
-    <Button aria-haspopup="dialog" onClick={() => setOpen("settings")}>
-      Settings
-    </Button>
-  );
   const sheetFrom = hand ? "bottom" : "side";
-  const picking = open === "key" || open === "tuning" || open === "labels" || open === "context" ? open : null;
 
   return (
     <div className="op shell" data-layout={layout}>
@@ -195,11 +166,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
         onHold={commands.holdToast}
       />
       {bare ? null : (
-      <header className="shell-top">
-        {hand ? null : places}
-        {bar}
-        {settings}
-      </header>
+      <TopBar screen={screen} layout={layout} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} />
       )}
       <div className={locked ? "shell-notes shell-sound" : "shell-notes"} data-on={locked || state.storageNotice !== null ? "" : undefined}>
         {/* Always on the page, so that what is put into it is read out; the button is a control and stays outside. */}
@@ -228,12 +195,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
         </ScreenBoundary>
       </main>
       {hand && !bare ? <div className="shell-bottom">{places}</div> : null}
-      <Sheet open={picking !== null} onClose={close} title={picking === null ? "" : TITLES[picking]} from={sheetFrom}>
-        {picking === "key" || picking === "context" ? <KeyPicker /> : null}
-        {picking === "tuning" || picking === "context" ? <TuningPicker /> : null}
-        {picking === "labels" || picking === "context" ? <LabelPicker /> : null}
-      </Sheet>
-      <Sheet open={open === "settings"} onClose={close} title={TITLES.settings} from={sheetFrom}>
+      <Sheet open={state.settingsOpen} onClose={closeSettings} title={TITLES.settings} from={sheetFrom}>
         <Settings />
       </Sheet>
       <Sheet open={open === "keys"} onClose={close} title={TITLES.keys} from={sheetFrom}>

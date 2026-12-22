@@ -2,7 +2,7 @@ import type { KeyMode } from "@gt/contracts";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Select } from "../../design";
 import { ChordDiagram } from "../../parts";
-import { useCommands, usePracticeBeat, useShell, type PracticeState } from "../../session";
+import { useCommands, usePracticeBeat, type PracticeState } from "../../session";
 import { useSay } from "./Status";
 
 export type StrumProgression = NonNullable<PracticeState["strumming"]["progression"]>;
@@ -31,7 +31,7 @@ export function ProgressionLane({
   return (
     <div className="practice-prog" data-part="progression">
       <div className="practice-prog-pick">
-        <KeyPick />
+        <KeyPick own={progression.key} />
         <Select
           label="Progression"
           options={progression.presets}
@@ -49,28 +49,22 @@ export function ProgressionLane({
   );
 }
 
-/** The key note and the mode: the key is the app's own, as in the progression builder of the Library. */
-function KeyPick(): ReactNode {
-  const context = useShell((s) => s.context);
-  const { setKey } = useCommands().shell;
-  const label = context.tonics.find((t) => t.note.letter === context.tonic.letter && t.note.accidental === context.tonic.accidental)?.label ?? "";
+/** The key note and the mode: the strumming's own key, set here and nowhere else (UX-03a). */
+function KeyPick({ own }: { readonly own: StrumProgression["key"] }): ReactNode {
+  const { setStrumKey } = useCommands().practice;
+  const label = own.tonics.find((t) => t.note.letter === own.tonic.letter && t.note.accidental === own.tonic.accidental)?.label ?? "";
   return (
     <>
       <Select
         label="Key"
         value={label}
-        options={context.tonics.map((t) => ({ value: t.label, label: t.label }))}
+        options={own.tonics.map((t) => ({ value: t.label, label: t.label }))}
         onChange={(chosen) => {
-          const found = context.tonics.find((t) => t.label === chosen);
-          if (found !== undefined) setKey(found.note, context.mode);
+          const found = own.tonics.find((t) => t.label === chosen);
+          if (found !== undefined) setStrumKey(found.note, own.mode);
         }}
       />
-      <Select<KeyMode>
-        label="Mode"
-        value={context.mode}
-        options={context.modes}
-        onChange={(mode) => setKey(context.tonic, mode)}
-      />
+      <Select<KeyMode> label="Mode" value={own.mode} options={own.modes} onChange={(mode) => setStrumKey(own.tonic, mode)} />
     </>
   );
 }

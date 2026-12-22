@@ -1145,3 +1145,8 @@
 .op .play-transport-more .play-bar .op-stepper-value {
   min-width: 0;
 }
+
+.op .play-tuning-note {
+  margin: 0;
+  font: 500 var(--op-type-16) / 1.4 var(--op-font-body);
+}

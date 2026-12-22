@@ -22,7 +22,7 @@ import { OK, refuse, type Core } from "./core";
 import type { PreparedPiece } from "./host/protocol";
 import { createStableVMs } from "./host/stableVMs";
 import { fingersOf, pictureOf } from "./picture";
-import { followingLenses, singleLens, type Lenses } from "./piece";
+import { singleLens, type Lenses } from "./piece";
 import { createEmitter, createMemo, createView } from "./store";
 import type { Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState } from "./types";
 
