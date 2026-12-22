@@ -98,11 +98,11 @@ export function chartWords(chord: string, d: ChordDiagramVM): string {
   const fingers: number[] = [];
   for (let string = d.strings; string >= 1; string--) {
     const dot = d.dots.find((x) => x.string === string);
-    const barre = d.barres.find((b) => string >= b.toString && string <= b.fromString);
+    const barre = d.barres.find((b) => string >= b.fromString && string <= b.toString);
     if (dot !== undefined) frets.push(String(d.baseFret + dot.row - 1));
     else if (barre !== undefined) frets.push(String(d.baseFret + barre.row - 1));
     else frets.push(d.open.includes(string) ? "0" : "x");
-    const finger = dot?.finger ?? (barre !== undefined && barre.fromString === string ? barre.finger : undefined);
+    const finger = dot?.finger ?? (barre !== undefined && barre.toString === string ? barre.finger : undefined);
     if (finger !== undefined) fingers.push(finger);
   }
   return `${chord}, ${where}, frets ${frets.join(" ")}${fingers.length === 0 ? "" : `, fingers ${fingers.join(" ")}`}`;

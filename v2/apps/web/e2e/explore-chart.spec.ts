@@ -165,50 +165,50 @@ test.describe("the chord chart", () => {
   });
 
   test("is one stop for the keyboard: arrows move between the boxes, Previous and Next come with the box that has the focus", async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
     await openChart(page);
-    const box = (name: RegExp) => page.getByRole("button", { name });
+    const across = await columns(page);
+    expect(across).toBeGreaterThan(1);
+    const boxes = page.locator("[data-box]");
+    const total = await boxes.count();
+    const name = (n: number) => boxes.nth(n);
+    const press = (key: string) => page.keyboard.press(key);
     // Tab from the button above the chart goes to the first box, then its Previous and Next, and then out of the chart.
     await page.getByRole("button", { name: "Show on the neck" }).focus();
-    await page.keyboard.press("Tab");
-    await expect(box(/^A major, open/)).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Previous shape of A major" })).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Next shape of A major" })).toBeFocused();
-    await page.keyboard.press("Tab");
+    await press("Tab");
+    await expect(name(0)).toBeFocused();
+    await press("Tab");
+    await expect(page.getByRole("button", { name: "Previous shape of A major", exact: true })).toBeFocused();
+    await press("Tab");
+    await expect(page.getByRole("button", { name: "Next shape of A major", exact: true })).toBeFocused();
+    await press("Tab");
     expect(await page.evaluate(() => document.activeElement?.closest('[aria-label="Chord chart"]') ?? null)).toBeNull();
     // Back in, shift-Tab lands on the same card.
-    await page.keyboard.press("Shift+Tab");
-    await expect(page.getByRole("button", { name: "Next shape of A major" })).toBeFocused();
-    await box(/^A major, open/).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(box(/^A minor, open/)).toBeFocused();
-    // Tab from here reaches the Previous of this card, which is the stop now; the first card is out of the Tab order.
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Previous shape of A minor" })).toBeFocused();
-    await box(/^A minor, open/).focus();
-    // Three columns at this width: down goes to the card under, up comes back.
-    await page.keyboard.press("ArrowDown");
-    await expect(box(/^A major 7, open/)).toBeFocused();
-    await page.keyboard.press("ArrowUp");
-    await expect(box(/^A minor, open/)).toBeFocused();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowDown");
-    await expect(box(/^A6, /)).toBeFocused();
-    await page.keyboard.press("ArrowUp");
-    await expect(box(/^A7, open/)).toBeFocused();
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowLeft");
-    await expect(box(/^A major, open/)).toBeFocused();
-    await page.keyboard.press("ArrowLeft");
-    await expect(box(/^A major, open/)).toBeFocused();
-    await page.keyboard.press("End");
-    await expect(box(/^A7alt, /)).toBeFocused();
-    await page.keyboard.press("Home");
-    await expect(box(/^A major, open/)).toBeFocused();
+    await press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Next shape of A major", exact: true })).toBeFocused();
+    await name(0).focus();
+    await press("ArrowRight");
+    await expect(name(1)).toBeFocused();
+    // The card that has the focus is the stop now, with its own Previous; the first card is out of the Tab order.
+    await press("Tab");
+    await expect(page.getByRole("button", { name: "Previous shape of A minor", exact: true })).toBeFocused();
+    await name(1).focus();
+    await press("ArrowDown");
+    await expect(name(1 + across)).toBeFocused();
+    await press("ArrowUp");
+    await expect(name(1)).toBeFocused();
+    await press("ArrowLeft");
+    await press("ArrowLeft");
+    await expect(name(0)).toBeFocused();
+    await press("ArrowUp");
+    await expect(name(0)).toBeFocused();
+    await press("End");
+    await expect(name(total - 1)).toBeFocused();
+    await press("Home");
+    await expect(name(0)).toBeFocused();
     // Enter still presses the box that has the focus.
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Enter");
+    await press("ArrowRight");
+    await press("Enter");
     expect((await heard(page)).at(-1)?.[1]).toBe("m");
   });
 

@@ -26,6 +26,9 @@ const SIZES = {
   large: { string: 34, fret: 44, r: 15, finger: 24, name: 36, text: 24, mark: 7.5 },
 } as const;
 
+/** From this row down a shape drawn from the nut is no longer read by counting the frets. */
+const DEEP_ROW = 4;
+
 export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false, nameBeside = false }: ChordDiagramProps): ReactNode {
   const s = SIZES[size];
   // Beside the grid there is room for a base fret of two figures.
@@ -38,6 +41,9 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
   const stringX = (string: number): number => round(left + s.string * (vm.strings - string));
   const rowY = (row: number): number => round(top + s.fret * (row - 0.5));
   const markY = round(top - 1.7 * s.mark);
+  // A shape that is drawn from the nut but lies further down (the engine gives a base fret of 1 for it) is not counted by eye: each row that holds a finger is numbered.
+  const held = [...new Set([...vm.dots.map((d) => d.row), ...vm.barres.map((b) => b.row)])].sort((a, b) => a - b);
+  const numbered = vm.baseFret <= 1 && held.some((row) => row >= DEEP_ROW) ? held : [];
   const middle = left + w / 2;
 
   return (
@@ -80,6 +86,11 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
           {String(vm.baseFret)}
         </Wood>
       )}
+      {numbered.map((row) => (
+        <Wood key={row} part="fret-number" x={left - s.r - 5} y={rowY(row)} px={s.text} anchor="end">
+          {String(row)}
+        </Wood>
+      ))}
       {vm.barres.map((b) => (
         <line
           key={b.row}
