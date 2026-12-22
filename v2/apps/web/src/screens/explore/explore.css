@@ -388,6 +388,27 @@
   font-weight: 600;
 }
 
+/* A desk: the neck beside the rail, and under it the position on the left and the lens in words on the right. */
+@container explore (min-width: 70rem) {
+  .op .explore[data-desk] {
+    grid-template-columns: 15.5rem minmax(0, 1fr) minmax(0, 30rem);
+    grid-template-areas:
+      "rail neck neck"
+      "rail band inspector";
+  }
+
+  .op .explore[data-desk] .explore-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.op .explore-inspector {
+  grid-area: inspector;
+  min-width: 0;
+  padding-top: calc(3 * var(--op-space));
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
+}
+
 /* One column where there is no room for a rail beside the neck, at the text size in use. */
 @container explore (max-width: 56rem) {
   .op .explore {
@@ -415,4 +436,21 @@
   .op .explore-lens-option {
     margin-top: 0;
   }
+}
+
+/* A phone held upright: the neck at the top, its positions under it, then the lens to choose and the lens in words. */
+.op .explore[data-upright] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "neck"
+    "band"
+    "rail"
+    "after";
+}
+
+.op .explore-after {
+  grid-area: after;
+  min-width: 0;
+  padding-top: calc(3 * var(--op-space));
+  border-top: var(--op-rule-heavy) solid var(--op-ink);
 }

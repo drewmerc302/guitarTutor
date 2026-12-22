@@ -59,22 +59,24 @@ export async function sideways(page: Page): Promise<number> {
   return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
 }
 
-/** Pairs of the regions given that overlap by more than a pixel, among those drawn. */
+/** Pairs of the regions given that overlap by more than a rule, among those drawn: two regions may share the rule between them (4 px at most). */
 export async function overlaps(page: Page, selectors: readonly string[]): Promise<string[]> {
   return page.evaluate((list) => {
     const boxes = list
       .map((s) => ({ s, el: document.querySelector(s) }))
       .filter((b): b is { s: string; el: Element } => b.el !== null && b.el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
-      .map(({ s, el }) => ({ s, r: el.getBoundingClientRect() }))
+      .map(({ s, el }) => ({ s, el, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0);
     const found: string[] = [];
     for (let i = 0; i < boxes.length; i++)
       for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i]?.r as DOMRect;
         const b = boxes[j]?.r as DOMRect;
+        // A region inside another (the lens row in the inspector) is part of it, not over it.
+        if (boxes[i]?.el.contains(boxes[j]?.el ?? null) === true || boxes[j]?.el.contains(boxes[i]?.el ?? null) === true) continue;
         const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-        if (x > 1 && y > 1) found.push(`${boxes[i]?.s} and ${boxes[j]?.s} by ${Math.round(Math.min(x, y))} px`);
+        if (x > 4 && y > 4) found.push(`${boxes[i]?.s} and ${boxes[j]?.s} by ${Math.round(Math.min(x, y))} px`);
       }
     return found;
   }, selectors);

@@ -509,3 +509,42 @@ describe("Play: nothing per frame re-renders the screen", () => {
     expect(screen.renders()).toBe(2);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Sizes
+// ---------------------------------------------------------------------------
+
+describe("Play on a desk", () => {
+  const onDesk = async (rig: SessionRig, play: Partial<PlayState> = {}): Promise<Tag> => {
+    const fake = await fakeSession({ from: rig.session, state: { play, shell: { layout: "desk" } } });
+    return draw(fake.session);
+  };
+  const inspector = (tag: Tag): Tag | undefined => all(tag, (t) => t.name === "aside" && t.attrs["aria-label"] === "Inspector")[0];
+
+  it("has an inspector on the right with the pattern, the choice to keep it and what the colours mean", async () => {
+    const r = await playing(CHORDS);
+    const out = await onDesk(r, { fingering: "suggested", colorByInForce: "finger" });
+    const side = inspector(out);
+    expect(side).toBeDefined();
+    expect(words(side as Tag)).toContain(r.session.play.getState().lens?.title ?? "no lens");
+    expect(buttons(side as Tag)).toContain("Keep this pattern");
+    expect(all(side as Tag, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
+    // Not twice: the row above the neck is the inspector here.
+    expect(buttons(out).filter((b) => b === "Keep this pattern")).toHaveLength(1);
+  });
+
+  it("shows what the import found in the inspector when there is something, and keeps the button to it in the header", async () => {
+    const r = await playing(CHORDS);
+    const warned = await onDesk(r, { warningCount: 2 });
+    expect(words(inspector(warned) as Tag)).toMatch(/Import notes/);
+    expect(buttons(warned)).toContain("Import notes (2)");
+    expect(words(inspector(await onDesk(r)) as Tag)).not.toMatch(/Import notes/);
+  });
+
+  it("has no inspector on a stand, nor in Stage", async () => {
+    const r = await playing(CHORDS);
+    expect(inspector(draw(r.session))).toBeUndefined();
+    const fake = await fakeSession({ from: r.session, state: { play: { stage: true }, shell: { layout: "desk" } } });
+    expect(inspector(draw(fake.session))).toBeUndefined();
+  });
+});

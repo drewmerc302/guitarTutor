@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barAt, nearestStop, pagePlace, pageWidth, ribbonHeight, stepStop, stopName, stopsOf, stretchAt } from "../../src/parts/ribbonLayout";
+import { barAt, nearestStop, pagePlace, pageWidth, ribbonHeight, SIXTEENTH_PX, stepStop, stopName, stopsOf, stretchAt, ticksInViewFor } from "../../src/parts/ribbonLayout";
 import { ribbonOf, spanOf } from "./support/piece";
 
 const BAR = 3840;
@@ -87,5 +87,24 @@ describe("stops", () => {
     expect(stopName(at(BAR), "end")).toBe("end of bar 1");
     expect(stopName(at(BAR + 480), "start")).toBe("bar 2, note 2");
     expect(stopName(at(4 * BAR), "end")).toBe("end of bar 4");
+  });
+});
+
+describe("ticks in view", () => {
+  const SIXTEENTH = 240;
+  it("is two bars, or one in Stage, where a sixteenth note has room", () => {
+    expect(ticksInViewFor(1180, "full")).toBe(2 * BAR);
+    expect(ticksInViewFor(1180, "compact")).toBe(BAR);
+    expect(ticksInViewFor(844, "full")).toBe(2 * BAR);
+  });
+
+  it("is less on a narrow ribbon, round the playhead, so that the fret numbers of fast sixteenths never touch", () => {
+    expect(SIXTEENTH_PX).toBeGreaterThanOrEqual(24);
+    for (const width of [304, 358, 374, 560]) {
+      const ticks = ticksInViewFor(width, "full");
+      expect(ticks).toBeLessThan(2 * BAR);
+      expect(width / (ticks / SIXTEENTH), String(width)).toBeGreaterThanOrEqual(SIXTEENTH_PX);
+      expect(ticks, "never less than half a bar").toBeGreaterThanOrEqual(BAR / 2);
+    }
   });
 });
