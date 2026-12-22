@@ -520,7 +520,7 @@ export function Harness() {
               <>
                 <p id={hintId}>In step mode, the Left and Right arrow keys step; the Step buttons do the same.</p>
                 {/*
-                  The arrow keys step while this region has focus and step mode is on. A role of "group" labelled "Player"
+                  The arrow keys step while this region has focus and step mode is on. A role of "group" labeled "Player"
                   keeps the neck and ribbon readable in browse mode (role "application" would not), so the key handling
                   sits on a non-interactive role: the two rules flag exactly that (the handler, and the tab stop that lets
                   the keys reach it), and the group's key shortcuts and hint are declared with aria-keyshortcuts and

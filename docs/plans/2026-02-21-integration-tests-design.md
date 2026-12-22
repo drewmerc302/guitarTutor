@@ -69,7 +69,7 @@
 
 ### Bug 6 — SettingsScreen: Display SegmentedControl rows non-interactive
 
-**Root cause:** `SegmentedControl`'s container has `flexDirection: 'row'` with `flex: 1` per segment. When placed as the second child of a `justifyContent: 'space-between'` row alongside a text label, the container gets no defined width, causing segments to collapse to 0 width. The visible result is a thin grey bar (the border) — tappable area is effectively zero.
+**Root cause:** `SegmentedControl`'s container has `flexDirection: 'row'` with `flex: 1` per segment. When placed as the second child of a `justifyContent: 'space-between'` row alongside a text label, the container gets no defined width, causing segments to collapse to 0 width. The visible result is a thin gray bar (the border) — tappable area is effectively zero.
 
 **Test (fails before fix):** Render SettingsScreen → find the "♭" TouchableOpacity in the Note names SegmentedControl → press it → assert `toggleFlats` was called once. (Also: press "♯" — already active — assert `toggleFlats` NOT called again.)
 

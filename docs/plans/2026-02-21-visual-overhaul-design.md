@@ -227,7 +227,7 @@ Font family: system default (SF Pro on iOS) — no custom fonts.
 | Chip gap in ChipPicker | 6 pt |
 | Settings row height (min) | 44 pt |
 
-### Colour application
+### Color application
 
 | Element | Token | Modern iOS dark | Modern iOS light |
 |---|---|---|---|
@@ -239,7 +239,7 @@ Font family: system default (SF Pro on iOS) — no custom fonts.
 | Settings separator | `border` | `#38383a` | `#c6c6c8` |
 | Advanced row bg | `bgTertiary` | `#2c2c2e` | `#f2f2f7` |
 
-Fretboard note-dot colours are **unchanged** — they are perceptually tuned independently of the UI chrome.
+Fretboard note-dot colors are **unchanged** — they are perceptually tuned independently of the UI chrome.
 
 ---
 

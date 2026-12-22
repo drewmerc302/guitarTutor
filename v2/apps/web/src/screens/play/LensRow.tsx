@@ -6,9 +6,9 @@ import { useTell } from "./Announce";
 
 /**
  * What the neck is showing in words, with the choice to keep it for the whole
- * piece or let it follow the music; and what the colours mean. Each has a place
+ * piece or let it follow the music; and what the colors mean. Each has a place
  * of its own that is there whatever it says (a longer title is cut short, the
- * legend and the note about the colours are one place), so that the row is as
+ * legend and the note about the colors are one place), so that the row is as
  * tall as it was at every moment of the piece. The bend gauge is in the transport.
  */
 export function LensRow(): ReactNode {
@@ -22,14 +22,14 @@ export function LensRow(): ReactNode {
   return (
     <div className="play-lens">
       <div className="play-lens-title">
-        <Readout caption="Lens" className="play-lens-name">
+        <Readout caption="Shape on the neck" className="play-lens-name">
           <span className="play-lens-text" title={lens?.title ?? undefined}>
             {lens?.title ?? ""}
           </span>
         </Readout>
         {lens === null ? null : (
           <Toggle
-            label="Keep this pattern"
+            label="Stay on this shape"
             checked={lens.pinned}
             onChange={(on) => {
               if (!on) play.unpinLens();
@@ -40,7 +40,7 @@ export function LensRow(): ReactNode {
       </div>
       <div className="play-lens-aside">
         {fingers ? <FingerLegend suggested={fingering === "suggested"} /> : null}
-        {chosen === "finger" && inForce === "role" ? <p className="play-colour-note">Colours show each note's role: not sure of the fingering.</p> : null}
+        {chosen === "finger" && inForce === "role" ? <p className="play-colour-note">Colors show each note's role: not sure of the fingering.</p> : null}
       </div>
     </div>
   );

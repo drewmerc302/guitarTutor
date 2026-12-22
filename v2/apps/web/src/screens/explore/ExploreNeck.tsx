@@ -88,11 +88,11 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
           </ul>
         )}
         <div className="explore-move" role="group" aria-label="Frets in view">
-          <Button aria-label="Lower frets" aria-disabled={loFret <= 0 ? true : undefined} onClick={() => move(-1)}>
-            Lower
+          <Button aria-disabled={loFret <= 0 ? true : undefined} onClick={() => move(-1)}>
+            Lower frets
           </Button>
-          <Button aria-label="Higher frets" aria-disabled={hiFret >= LAST_FRET ? true : undefined} onClick={() => move(1)}>
-            Higher
+          <Button aria-disabled={hiFret >= LAST_FRET ? true : undefined} onClick={() => move(1)}>
+            Higher frets
           </Button>
         </div>
         {size.width > width ? <p className="explore-scroll">Scroll across for the rest of the neck.</p> : null}

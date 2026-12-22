@@ -1,15 +1,15 @@
 import type { MarkerColorKey, ToneRole } from "@gt/contracts";
 
 /*
- * HARNESS-ONLY DEBUG PALETTE. These colours exist so the reference renderers
- * are legible and so the owner can compare colour-by-finger with colour-by-role
+ * HARNESS-ONLY DEBUG PALETTE. These colors exist so the reference renderers
+ * are legible and so the owner can compare color-by-finger with color-by-role
  * at Gate H. They are not the design palette (04-ui-design.md owns that) and
  * nothing here should be carried into the product UI.
  *
  * The role keys are dark, saturated hues; the finger keys are light, warm-to-
- * cool tints. No colour is shared between the two families, so switching
+ * cool tints. No color is shared between the two families, so switching
  * `colorBy` between `role` and `finger` visibly changes every marker.
- * Information is never carried by colour alone: marker kind, tier and shape are
+ * Information is never carried by color alone: marker kind, tier and shape are
  * drawn as well (markerStyle.ts).
  */
 const PALETTE: Record<MarkerColorKey, string> = {
@@ -35,10 +35,10 @@ const PALETTE: Record<MarkerColorKey, string> = {
   "shape:D": "#d84315",
 };
 
-/** Colours for context that is out of the lens (dimmed, visiting, rest-of-bar dots). */
+/** Colors for context that is out of the lens (dimmed, visiting, rest-of-bar dots). */
 export const GREY = { fill: "#bdbdbd", stroke: "#757575", text: "#424242" } as const;
 
-/** Chord-diagram dot colours by tone role (harness-only, like the palette above). */
+/** Chord-diagram dot colors by tone role (harness-only, like the palette above). */
 const TONE_ROLES: Record<ToneRole, string> = {
   root: "#c62828",
   third: "#1565c0",
@@ -48,7 +48,7 @@ const TONE_ROLES: Record<ToneRole, string> = {
   doubling: "#546e7a",
 };
 
-/** The fill for a marker colour key. */
+/** The fill for a marker color key. */
 export function colorFor(key: MarkerColorKey): string {
   return PALETTE[key];
 }

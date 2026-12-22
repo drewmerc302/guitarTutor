@@ -1,14 +1,14 @@
 import type { MarkerKind, MarkerShape, MarkerTier } from "@gt/contracts";
 
 /**
- * How a marker is drawn, apart from its colour. Every kind and tier gets its
+ * How a marker is drawn, apart from its color. Every kind and tier gets its
  * own combination of fill, outline, weight and size, so nothing is told apart
- * by colour alone.
+ * by color alone.
  */
 export interface MarkerStyle {
-  /** Drawn in the neutral grey instead of the colour key (dimmed, visiting, rest-of-bar dots). */
+  /** Drawn in the neutral gray instead of the color key (dimmed, visiting, rest-of-bar dots). */
   grey: boolean;
-  /** `solid` colour fill, `faint` translucent fill, or `none` (a hollow ring). */
+  /** `solid` color fill, `faint` translucent fill, or `none` (a hollow ring). */
   fill: "solid" | "faint" | "none";
   outline: "solid" | "dashed" | "dotted" | "double" | "none";
   /** Outline weight as a multiple of the base stroke width. */
@@ -20,9 +20,9 @@ export interface MarkerStyle {
 
 /**
  * The style for a marker of `kind`: active is a big solid disc with a heavy
- * outline, context a smaller solid disc, the dimmed tier a faded dotted grey
- * disc, visiting a dashed translucent grey disc, upcoming (next) a hollow
- * ring, the rest-of-bar lookahead a small grey dot, the bend origin a double
+ * outline, context a smaller solid disc, the dimmed tier a faded dotted gray
+ * disc, visiting a dashed translucent gray disc, upcoming (next) a hollow
+ * ring, the rest-of-bar lookahead a small gray dot, the bend origin a double
  * ring and the bend ghost a dotted translucent disc.
  */
 export function markerStyle(kind: MarkerKind, tier: MarkerTier | undefined, shape: MarkerShape): MarkerStyle {

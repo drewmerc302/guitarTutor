@@ -28,7 +28,7 @@
 
 ### 3. Progression Display Section
 
-- A labelled section ("Progression") appears below the diatonic buttons.
+- A labeled section ("Progression") appears below the diatonic buttons.
 - Hidden when `progression` is empty; shown otherwise.
 - A horizontal `ScrollView` renders one `ChordDiagram` card per entry in `progression`, in click order.
 - Each card shows: chord name (e.g. `Am`) above the diagram.

@@ -223,7 +223,7 @@ export interface Runtime {
   step(direction: "forward" | "back"): void;
   /**
    * Changes the speed; the position does not jump. The sound changes at once:
-   * what has not started is cancelled and replanned at the new rate, which also
+   * what has not started is canceled and replanned at the new rate, which also
    * cancels the strum-delayed tail of a chord that is in progress (the strings
    * of the chord not yet struck are not played). The picture follows when the
    * visual clock reaches the change.

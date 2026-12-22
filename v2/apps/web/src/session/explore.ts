@@ -301,7 +301,7 @@ export function createExplorer(core: Core): Explorer {
   /**
    * What the faint notes round the position are outside of (its name), or `null`
    * where there are none: a scale or an arpeggio with a position. With an
-   * overlay they are those of the first pattern only; they are grey and dotted
+   * overlay they are those of the first pattern only; they are gray and dotted
    * and do not muddy the overlay's inks.
    */
   function faintWord(): string | null {
@@ -621,7 +621,7 @@ export function createExplorer(core: Core): Explorer {
     },
     setPositionSystem(next) {
       if (!systemsFor(choice, core.instrument(), core.key()).includes(next)) {
-        return refused("no-such-positions", `${SYSTEMS.find((s) => s.value === next)?.label ?? "That system"} does not fit this lens.`);
+        return refused("no-such-positions", `The choice ${SYSTEMS.find((s) => s.value === next)?.label ?? "of positions"} does not fit this view.`);
       }
       system = next;
       index = 0;
@@ -705,7 +705,7 @@ export function createExplorer(core: Core): Explorer {
       done();
     },
     showVoicing(quality, place) {
-      if (choice.type !== "chord") return refused("not-chord", "Shapes of a chord belong to the chord lens.");
+      if (choice.type !== "chord") return refused("not-chord", "Shapes are for a chord. Show a chord first.");
       if (!QUALITIES.some((o) => o.value === quality)) return refused("no-such-chord", "That is not a chord type.");
       const inst = core.instrument();
       const shape = shapesOf(inst, { root: chordIn(choice).root, quality }).find((x) => x.place === place);
@@ -725,7 +725,7 @@ export function createExplorer(core: Core): Explorer {
       done();
     },
     setStringSet(strings) {
-      if (choice.type !== "triads") return refused("not-triads", "String sets belong to the triads lens.");
+      if (choice.type !== "triads") return refused("not-triads", "String sets are for triads. Show triads first.");
       if (!setsOf(core.instrument()).some((s) => s.every((x, i) => x === strings[i]))) return refused("no-such-strings", "Triads sit on three strings next to each other.");
       stringSet = strings;
       viewLo = null;
@@ -757,7 +757,7 @@ export function createExplorer(core: Core): Explorer {
     },
     openSavedLens(id) {
       const saved = core.profile().savedLenses.find((s) => s.id === id);
-      if (saved === undefined) return refused("not-found", "That lens is no longer in the Library.");
+      if (saved === undefined) return refused("not-found", "That saved view is no longer in the Library.");
       showLens(saved.lens);
       return OK;
     },

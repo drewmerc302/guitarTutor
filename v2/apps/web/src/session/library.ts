@@ -26,7 +26,7 @@ const FORMAT_NAMES: Record<ScoreFormat, string> = {
   alphatex: "alphaTex",
   pdf: "PDF",
 };
-const KIND_NAMES: Record<Exclude<ItemKind, "song">, string> = { exercise: "Exercise", progression: "Progression", lens: "Lens" };
+const KIND_NAMES: Record<Exclude<ItemKind, "song">, string> = { exercise: "Exercise", progression: "Progression", lens: "Saved view" };
 
 type Refused = Extract<Outcome, { ok: false }>;
 const GONE = refuse("not-found", "That is no longer in the Library.");
@@ -112,7 +112,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let kind: ItemKind | null = null;
   let message: string | null = null;
   let incoming = IDLE;
-  /** The newest import; one that was replaced or cancelled is dropped when it finishes. */
+  /** The newest import; one that was replaced or canceled is dropped when it finishes. */
   let importing = 0;
   /** The file the import worker holds right now. */
   let held: Uint8Array | undefined;

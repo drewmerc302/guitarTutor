@@ -20,7 +20,7 @@ export interface ImportPanelProps {
   onFiles(files: readonly File[]): void;
   /** The file was added to the Library; `id` is the new item. */
   onAdded?(id: string | undefined): void;
-  /** The file was given up: cancelled before it was added, or closed after it failed. */
+  /** The file was given up: canceled before it was added, or closed after it failed. */
   onClosed?(fileName: string, failed: boolean): void;
 }
 
@@ -30,7 +30,7 @@ const NAME_CHARS = 120;
 /** Bars listed before the rest are counted. */
 const SHOWN_BARS = 4;
 
-/** Three squares and the word: how far something can be trusted, never by colour alone. */
+/** Three squares and the word: how far something can be trusted, never by color alone. */
 function Meter({ level }: { level: number }): ReactNode {
   return (
     <span className="lib-meter" aria-hidden="true">

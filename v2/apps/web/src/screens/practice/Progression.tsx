@@ -4,7 +4,6 @@ import { Select } from "../../design";
 import { ChordDiagram } from "../../parts";
 import { useCommands, usePracticeBeat, useShell, type PracticeState } from "../../session";
 import { useSay } from "./Status";
-import { MODE_WORDS } from "./words";
 
 export type StrumProgression = NonNullable<PracticeState["strumming"]["progression"]>;
 
@@ -69,7 +68,7 @@ function KeyPick(): ReactNode {
       <Select<KeyMode>
         label="Mode"
         value={context.mode}
-        options={context.modes.map((m) => ({ value: m.value, label: MODE_WORDS[m.value] ?? m.label }))}
+        options={context.modes}
         onChange={(mode) => setKey(context.tonic, mode)}
       />
     </>

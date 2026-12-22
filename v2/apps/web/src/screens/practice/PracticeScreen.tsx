@@ -11,7 +11,7 @@ import "./practice.css";
 
 export type Tool = PracticeTool;
 
-/** What there is to practise comes first, the click that helps with all of it after, and the record last. */
+/** What there is to practice comes first, the click that helps with all of it after, and the record last. */
 const TOOLS: readonly { id: Tool; label: string }[] = [
   { id: "exercises", label: "Exercises" },
   { id: "strumming", label: "Strumming" },

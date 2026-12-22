@@ -1,4 +1,4 @@
-/** Colour arithmetic for the ink set: overprint, screen tints and WCAG contrast. */
+/** Color arithmetic for the ink set: overprint, screen tints and WCAG contrast. */
 
 /** `#rrggbb`. */
 export type Hex = `#${string}`;
@@ -14,7 +14,7 @@ export function multiply(a: Hex, b: Hex): Hex {
   return hex(zip(rgb(a), rgb(b), (x, y) => (x * y) / 255));
 }
 
-/** An ink printed as a screen of `coverage` (0 to 1) on `paper`, as the flat colour the eye mixes. */
+/** An ink printed as a screen of `coverage` (0 to 1) on `paper`, as the flat color the eye mixes. */
 export function screenTint(ink: Hex, paper: Hex, coverage: number): Hex {
   return hex(zip(rgb(ink), rgb(paper), (i, p) => i * coverage + p * (1 - coverage)));
 }

@@ -3,14 +3,14 @@
  * fifths when the notes are given a fifth apart.
  */
 
-/** Pixels from the centre of the dial to the middle of a note: neighbours are then 72 pixels apart, room for a target of 44 with a gap. */
+/** Pixels from the center of the dial to the middle of a note: neighbors are then 72 pixels apart, room for a target of 44 with a gap. */
 export const DIAL_RADIUS = 140;
 
 export interface DialSpot<T> {
   item: T;
   /** Degrees clockwise from the top. */
   angle: number;
-  /** Pixels from the centre, right and down. */
+  /** Pixels from the center, right and down. */
   x: number;
   y: number;
 }
@@ -24,7 +24,7 @@ export function dialSpots<T>(items: readonly T[], radius: number): DialSpot<T>[]
   });
 }
 
-/** The biggest cell: 48 pixels clears a target of 44 and leaves neighbours apart. */
+/** The biggest cell: 48 pixels clears a target of 44 and leaves neighbors apart. */
 export const DIAL_CELL = 48;
 /** The smallest cell that is still a target. */
 export const DIAL_CELL_LEAST = 44;

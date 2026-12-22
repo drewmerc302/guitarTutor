@@ -40,7 +40,7 @@ export function NeckOptions({ open, onClose }: { open: boolean; onClose: () => v
   return (
     <Sheet open={open} onClose={onClose} title="Neck options">
       <div className="play-options">
-        <Choice<Extract<ColorBy, "finger" | "role">> legend="Colour by" options={COLOR} value={neck.colorBy === "finger" ? "finger" : "role"} onChange={play.setColorBy} />
+        <Choice<Extract<ColorBy, "finger" | "role">> legend="Color by" options={COLOR} value={neck.colorBy === "finger" ? "finger" : "role"} onChange={play.setColorBy} />
         <Choice<Lookahead> legend="Show what comes next" options={AHEAD} value={neck.lookahead} onChange={play.setLookahead} />
         <Choice<BendDepiction> legend="Bends" options={BENDS} value={neck.depiction} onChange={play.setBendDepiction} />
         <Choice<CameraPolicy> legend="Neck view" options={CAMERA} value={neck.camera} onChange={play.setCameraPolicy} />

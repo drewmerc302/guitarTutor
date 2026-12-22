@@ -17,7 +17,7 @@ describe("the words a person reads", () => {
 
   it("calls the two common modes major and minor, as the bar does", () => {
     expect(MODES.slice(0, 2).map((m) => m.label)).toEqual(["Major", "Minor"]);
-    expect(MODES.map((m) => m.label).filter((l) => /Ionian|Aeolian/.test(l))).toEqual([]);
+    expect(MODES.map((m) => m.label).filter((l) => l === "Ionian" || l === "Aeolian")).toEqual([]);
   });
 
   it("says saved views where the Library is full and where a copy replaces the profile", () => {

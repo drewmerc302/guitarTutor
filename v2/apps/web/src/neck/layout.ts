@@ -57,7 +57,7 @@ function margins(neck: NeckVM, length: number): Pad {
       : { left: 12, right: 44, top: first, bottom: last };
 }
 
-/** Where a fret's number is centred, from its place at the edge of the board (`edge`, in pixels). */
+/** Where a fret's number is centered, from its place at the edge of the board (`edge`, in pixels). */
 export function numberAt(neck: NeckVM, edge: Point): Point {
   return neck.orientation === "horizontal" ? { x: edge.x, y: fmt(edge.y + 26) } : { x: fmt(edge.x + (numbersLeft(neck) ? -24 : 24)), y: edge.y };
 }
@@ -92,7 +92,7 @@ export function neckBox(neck: NeckVM, size: Size): Box {
   return innerBox(size, margins(neck, neck.orientation === "horizontal" ? size.width : size.height));
 }
 
-/** Centre of an open-string marker, in pixels from the nut end of the drawing. */
+/** Center of an open-string marker, in pixels from the nut end of the drawing. */
 export const OPEN_AT = 50;
 
 /**

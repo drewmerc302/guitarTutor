@@ -10,7 +10,7 @@ export const KEY_MAP: readonly KeyBinding[] = [
   { action: "faster", keys: ["ArrowUp", "ArrowRight"], keyLabel: "Up or Right arrow", label: "Faster. In Step mode: the next note.", screens: ["play"] },
   { action: "slower", keys: ["ArrowDown", "ArrowLeft"], keyLabel: "Down or Left arrow", label: "Slower. In Step mode: the note before.", screens: ["play"] },
   { action: "loop-bar", keys: ["l"], keyLabel: "L", label: "Loop this bar, or stop looping it.", screens: ["play"] },
-  { action: "toggle-stage", keys: ["f"], keyLabel: "F", label: "Stage mode on or off.", screens: ["play"] },
+  { action: "toggle-stage", keys: ["f"], keyLabel: "F", label: "Stand view on or off.", screens: ["play"] },
 ];
 
 const PEDAL_MAP: readonly KeyBinding[] = KEY_MAP.filter((b) => b.keys.every((k) => k === " " || k.startsWith("Page")));

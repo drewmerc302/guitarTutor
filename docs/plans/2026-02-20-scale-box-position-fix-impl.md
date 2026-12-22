@@ -4,7 +4,7 @@
 
 **Goal:** Fix `computeScalePositions` so Box 1 always starts at the root note on the low E string, not at the nut.
 
-**Architecture:** Single character change in `src/engine/scales.ts` — the fret search upper bound changes from `3` to `TOTAL_FRETS`. No other logic changes. Two new tests are added to `src/engine/__tests__/scales.test.ts` to lock in the correct behaviour.
+**Architecture:** Single character change in `src/engine/scales.ts` — the fret search upper bound changes from `3` to `TOTAL_FRETS`. No other logic changes. Two new tests are added to `src/engine/__tests__/scales.test.ts` to lock in the correct behavior.
 
 **Tech Stack:** TypeScript, Jest
 

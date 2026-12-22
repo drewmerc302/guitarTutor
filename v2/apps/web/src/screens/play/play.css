@@ -508,7 +508,7 @@
 /* ---- The pattern on the neck ---- */
 
 /*
- * What the neck shows in words, and what the colours mean: one row, as tall as
+ * What the neck shows in words, and what the colors mean: one row, as tall as
  * its buttons, whatever the title or the legend say. Where there is room they
  * sit side by side, each in a place of its own; where there is not (the window
  * is narrow or the text is large) the legend goes under the title, in a row
@@ -767,6 +767,12 @@
 
 .op .play-transport [data-part="stage-toggle"] {
   margin-left: auto;
+}
+
+/* Beside the rest of the transport its two words go on two lines, so that the row keeps to one line on a tablet. */
+.op .play:not([data-stage], [data-landscape]) .play-transport [data-part="stage-toggle"] {
+  max-width: min-content;
+  line-height: 1;
 }
 
 /* The speed, and under a large text size the tempo with it, wrap instead of widening the page. */

@@ -50,9 +50,12 @@ export function rootsOf(key: Key): { note: NoteName; label: string }[] {
   });
 }
 
+/** The two common modes by the names the bar gives them ("A minor"), not as Ionian and Aeolian (UX-12e). */
+const MODE_NAMES: Partial<Record<KeyMode, string>> = { ionian: "Major", aeolian: "Minor" };
+
 /** The modes a key can have: the seven-note scales, common ones first. */
 export const MODES: Option<KeyMode>[] = (Object.values(SCALES).filter((s) => s.intervals.length === 7) as { id: KeyMode; name: string }[])
-  .map((s) => ({ value: s.id, label: s.name }))
+  .map((s) => ({ value: s.id, label: MODE_NAMES[s.id] ?? s.name }))
   .sort((a, b) => Number(b.value === "aeolian") - Number(a.value === "aeolian"))
   .sort((a, b) => Number(b.value === "ionian") - Number(a.value === "ionian"));
 

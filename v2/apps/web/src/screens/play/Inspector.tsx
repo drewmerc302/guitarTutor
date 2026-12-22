@@ -4,7 +4,7 @@ import { LensRow } from "./LensRow";
 import { ReportBody } from "./Sheets";
 
 /**
- * On a desk, beside the tab: the pattern on the neck and what the colours mean,
+ * On a desk, beside the tab: the pattern on the neck and what the colors mean,
  * and what the import found when it found something. Nothing is only here: on
  * a smaller window the same row stands over the neck, and the import notes are
  * behind the button in the header. Its content scrolls inside it, so that it

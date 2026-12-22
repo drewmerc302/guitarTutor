@@ -83,7 +83,7 @@ export function pictureOf(s: Shown, w: PictureWorld): PlayFrame {
   return frame;
 }
 
-/** How much of a piece has fingers to show as fact: colour by finger needs them. */
+/** How much of a piece has fingers to show as fact: color by finger needs them. */
 export function fingersOf(piece: PreparedPiece): { fingering: Fingering; fingersKnown: boolean } {
   let known = 0;
   let written = 0;
@@ -100,5 +100,5 @@ export function fingersOf(piece: PreparedPiece): { fingering: Fingering; fingers
   };
 }
 
-/** Colour by finger falls back to role when the fingers are too uncertain to show as fact. */
+/** Color by finger falls back to role when the fingers are too uncertain to show as fact. */
 export const colorByIn = (colorBy: ColorBy, fingersKnown: boolean): ColorBy => (colorBy === "finger" && !fingersKnown ? "role" : colorBy);

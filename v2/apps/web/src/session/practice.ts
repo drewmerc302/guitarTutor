@@ -833,8 +833,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     logSession(minutes, focus) {
       const what = typedFocus(focus);
-      if (!(minutes > 0) || minutes > DAY_MINUTES) return refused("no-minutes", "Say how many minutes you practised.", "minutes");
-      if (what === "") return refused("no-focus", "Say what you practised.", "focus");
+      if (!(minutes > 0) || minutes > DAY_MINUTES) return refused("no-minutes", "Say how many minutes you practiced.", "minutes");
+      if (what === "") return refused("no-focus", "Say what you practiced.", "focus");
       if (what === null) return refused("no-focus", "That word cannot be used here. Say it another way.", "focus");
       const date = core.today();
       core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, date, minutes, what) }));
@@ -858,7 +858,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     async copyLink() {
       const lens = explorer.lens();
-      if (lens === null) return refused("no-scale", "The intervals in Explore cannot go in a link. Choose another lens there first.");
+      if (lens === null) return refused("no-scale", "The intervals in Explore cannot go in a link. Choose another view there first.");
       const r = await copyLink(core, "practice", appState(lens));
       message = r.ok ? null : r.message;
       messageField = null;
@@ -905,7 +905,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     restartExercise();
     view.refresh();
   });
-  // Practise this in Explore: the exercise is ready, and Start is where the focus goes.
+  // Practice this in Explore: the exercise is ready, and Start is where the focus goes.
   explorer.onSent(() => {
     startFocus = true;
     view.refresh();

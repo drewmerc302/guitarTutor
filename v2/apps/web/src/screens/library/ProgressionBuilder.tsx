@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import type { KeyMode } from "@gt/contracts";
 import { Button, Select, Stepper, TextField } from "../../design";
 import { useCommands, useLibrary, useShell } from "../../session";
 import { safeText } from "../../design/text";
@@ -15,9 +14,6 @@ export interface ProgressionBuilderProps {
 
 /** What the next change of the chords is the result of, for the line that says so. */
 type Intent = { kind: "added" } | { kind: "preset"; label: string };
-
-/** The modes of the context bar are named for their scales; a guitarist says major and minor first. */
-const MODE_WORDS: Partial<Record<KeyMode, string>> = { ionian: "Major (Ionian)", aeolian: "Minor (Aeolian)" };
 
 const PRESET_NONE = "";
 const NAME_CHARS = 60;
@@ -124,7 +120,7 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
         <Select
           label="Mode"
           value={context.mode}
-          options={context.modes.map((m) => ({ value: m.value, label: MODE_WORDS[m.value] ?? m.label }))}
+          options={context.modes}
           onChange={(mode) => setKey(context.tonic, mode)}
         />
         <Select
@@ -199,7 +195,7 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
         <TextField label="Name" value={name} onChange={setName} maxLength={NAME_CHARS} autoComplete="off" hint="Leave empty to name it from its chords." />
         <div className="lib-buttons">
           <Button large aria-disabled={empty ? true : undefined} aria-describedby={empty ? needWhy : undefined} onClick={() => !empty && commands.openInPlayer()}>
-            Open in player
+            Open in Play
           </Button>
           <Button aria-disabled={empty || saving ? true : undefined} aria-describedby={saving ? savingWhy : empty ? needWhy : failure === null ? undefined : failWhy} onClick={save}>
             Save

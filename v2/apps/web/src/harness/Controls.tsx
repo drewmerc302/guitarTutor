@@ -13,7 +13,7 @@ interface RadioGroupProps<T extends string | number> {
   onChange(value: T): void;
 }
 
-/** A labelled radio group (a fieldset with a legend). */
+/** A labeled radio group (a fieldset with a legend). */
 export function RadioGroup<T extends string | number>({ legend, name, options, value, onChange }: RadioGroupProps<T>) {
   return (
     <fieldset>
@@ -255,7 +255,7 @@ export function GateHControls({ runtime, neckStyle, onNeckStyle, depiction, onDe
         onChange={(v: Lookahead) => runtime.setLookahead(v)}
       />
       <RadioGroup
-        legend="Sounding-note colour"
+        legend="Sounding-note color"
         name="color"
         options={[
           { value: "finger", label: "finger" },

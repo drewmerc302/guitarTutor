@@ -121,7 +121,7 @@ export function ChordDiagram({ vm, size = DEFAULT_SIZE }: ChordDiagramProps) {
             aria-label={chordDotDescription(d)}
           >
             {d.isRoot ? (
-              // The root is a square, so it is not told apart by colour alone.
+              // The root is a square, so it is not told apart by color alone.
               <rect x={fmt(colX(d.string) - r)} y={fmt(rowY(d.row) - r)} width={fmt(2 * r)} height={fmt(2 * r)} fill={fill} stroke={INK} strokeWidth={1.5} />
             ) : (
               <circle cx={colX(d.string)} cy={rowY(d.row)} r={r} fill={fill} stroke={INK} strokeWidth={1.5} />

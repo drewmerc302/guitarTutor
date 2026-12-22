@@ -104,7 +104,7 @@ export interface NeckSample {
   title: string;
 }
 
-/** The sample neck: the bend frame drawn across the strings, labelled by degree, coloured by finger. */
+/** The sample neck: the bend frame drawn across the strings, labeled by degree, colored by finger. */
 export function sampleNeck(): NeckSample {
   const settings: MarkerSettings = { depiction: "across", labels: "degree", colorBy: "finger" };
   const neck = neckVM({ instrument: INSTRUMENT, viewport: FRAME.camera, orientation: "horizontal", handedness: "right" });

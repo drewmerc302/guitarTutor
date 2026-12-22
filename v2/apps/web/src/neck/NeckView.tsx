@@ -56,7 +56,7 @@ export interface NeckViewProps {
   outline?: readonly (readonly Point[])[] | undefined;
 }
 
-/** Moves text down so that its capitals, 0.8 em high, are centred on its position. */
+/** Moves text down so that its capitals, 0.8 em high, are centered on its position. */
 const CENTRED = "0.4em";
 
 interface TypeProps {
@@ -70,12 +70,12 @@ interface TypeProps {
   y?: number;
   /** Clears this many pixels of paper around the letters. */
   clear?: number;
-  /** The colour cleared round the letters, where it is not paper: a patterned ink keeps its pattern off them. */
+  /** The color cleared round the letters, where it is not paper: a patterned ink keeps its pattern off them. */
   halo?: Hex;
   children: string;
 }
 
-/** Text in the display face, centred on a point. */
+/** Text in the display face, centered on a point. */
 function WoodType({ part, spoken, px, fill, weight = 800, x, y, clear, halo, children }: TypeProps): ReactNode {
   return (
     <text

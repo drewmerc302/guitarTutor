@@ -106,7 +106,7 @@ fix(screens): prefer open/closest-to-nut voicing in Progressions chord display
 - Modify: `src/screens/ProgressionsScreen.tsx`
 - Test: `src/screens/__tests__/ProgressionsScreen.test.tsx`
 
-**Background:** `renderCircleOfFifths` currently renders all 12 notes identically except the selected key (which uses `theme.accent`). The new behaviour: build a lookup map from each diatonic chord's root note to its `{ numeral, quality }`, then color each diatonic circle with `getChordQualityColor` and show a roman numeral subscript. The selected key circle additionally gets a white stroke ring.
+**Background:** `renderCircleOfFifths` currently renders all 12 notes identically except the selected key (which uses `theme.accent`). The new behavior: build a lookup map from each diatonic chord's root note to its `{ numeral, quality }`, then color each diatonic circle with `getChordQualityColor` and show a roman numeral subscript. The selected key circle additionally gets a white stroke ring.
 
 **Step 1: Write the failing tests**
 

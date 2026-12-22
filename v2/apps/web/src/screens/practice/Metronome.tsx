@@ -13,7 +13,7 @@ const TIMERS = [0, 300, 600, 1200, 1800] as const;
 const bars = (n: number): string => `${String(n)} bar${n === 1 ? "" : "s"}`;
 const bpm = (n: number): string => `${String(n)} bpm`;
 
-/** The metronome: where it is, the bar as buttons, how it is counted, and the three ways to practise with it. */
+/** The metronome: where it is, the bar as buttons, how it is counted, and the three ways to practice with it. */
 export function Metronome(): ReactNode {
   const metronome = usePractice((s) => s.metronome);
   const tempo = usePractice((s) => s.tempo);

@@ -33,12 +33,12 @@ export function exercisePiece(recipe: ExerciseRecipe): Made {
   if (instrument === undefined) return NO_INSTRUMENT;
   const r = exercise(exerciseInput(recipe, instrument));
   if (!r.ok) {
-    if (r.reason !== "empty-lens") return no(r.reason, "This pattern does not fit this lens. Try another pattern, or a lens with more notes.");
+    if (r.reason !== "empty-lens") return no(r.reason, "This pattern does not fit this view. Try another pattern, or a view with more notes.");
     const { chord } = recipe.lens;
     // A chord the arpeggio shapes do not have: say which one, and what is there to choose.
     return chord === undefined
-      ? no(r.reason, "This lens has no notes to practise. Choose another position or scale.")
-      : no(r.reason, `${chordText(chord)} has no shape to practise on yet. Choose a major, minor, diminished, augmented or seventh chord, or a scale.`);
+      ? no(r.reason, "This view has no notes to practice. Choose another position or scale.")
+      : no(r.reason, `${chordText(chord)} has no shape to practice on yet. Choose a major, minor, diminished, augmented or seventh chord, or a scale.`);
   }
   return fromResult(preparePiece(r.value, TRACK, { key: recipe.lens.key, lens: recipe.lens }));
 }

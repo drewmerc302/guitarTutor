@@ -11,7 +11,7 @@ type Patterns = PracticeState["strumming"]["patterns"];
 
 /**
  * Strumming patterns: the list, the pattern as arrows and counts with the slot
- * that sounds marked, the chord, and Open in player.
+ * that sounds marked, the chord, and Open in Play.
  */
 export function Strumming(): ReactNode {
   const { patternId, patterns, grid, chordName, chord, what, progression } = usePractice((s) => s.strumming);
@@ -35,7 +35,7 @@ export function Strumming(): ReactNode {
         </div>
         <div className="practice-actions">
           <Button disabled={!playable} onClick={() => practice.openInPlayer("strumming")}>
-            Open in player
+            Open in Play
           </Button>
           {what === "progression" ? (
             <Button disabled={!playable} onClick={() => practice.saveStrumProgression()}>

@@ -79,7 +79,7 @@ export function prepare(bytes: Uint8Array, filename: string, trackIndex: number 
   return { timeline, track, resolved, key: k };
 }
 
-/** The golden serialisation: 2-space JSON plus a final newline. */
+/** The golden serialization: 2-space JSON plus a final newline. */
 export function serialise(frame: unknown): string {
   return `${JSON.stringify(frame, null, 2)}\n`;
 }
