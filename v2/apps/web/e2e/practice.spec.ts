@@ -831,6 +831,135 @@ test.describe("opening Practice", () => {
   });
 });
 
+test.describe("the exercise on the neck", () => {
+  const neck = (page: Page): Locator => page.locator('[data-screen="practice"] svg[data-neck]');
+  const active = (page: Page): Locator => neck(page).locator('[data-marker][data-kind="active"]');
+  const playhead = (page: Page): Locator => page.locator('[data-screen="practice"] [data-part="playhead"]');
+  const sent = async (page: Page, size: { width: number; height: number }): Promise<void> => {
+    await page.setViewportSize(size);
+    await openApp(page, { hash: "#/explore" });
+    await page.getByRole("button", { name: "Practise this" }).click();
+    await expect(page.locator('[data-part="exercise-name"]')).toContainText("A minor pentatonic");
+  };
+  const place = async (at: Locator): Promise<string> => {
+    const b = await box(at);
+    return [b.x, b.y, b.width, b.height].map((n) => n.toFixed(1)).join(",");
+  };
+
+  for (const size of [
+    { width: 1180, height: 820 },
+    { width: 1889, height: 1449 },
+  ]) {
+    test(`A minor pentatonic box 1 is on the neck above the tab, plays on it, and the neck holds its place and size, at ${String(size.width)} by ${String(size.height)}`, async ({ page }) => {
+      await sent(page, size);
+      await expect(neck(page)).toBeVisible();
+      await expect(active(page)).toHaveCount(0);
+      const ribbon = page.locator('[data-screen="practice"] [data-form="full"]');
+      await expect(ribbon).toBeVisible();
+      expect((await box(neck(page))).y + (await box(neck(page))).height).toBeLessThanOrEqual((await box(ribbon)).y + 1);
+      const at = await place(neck(page));
+      const tab0 = await place(ribbon);
+      await page.getByRole("button", { name: "Start the exercise" }).click();
+      const seen = new Set<string>();
+      const heads = new Set<string>();
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(100);
+        for (const key of await active(page).evaluateAll((els) => els.map((el) => el.getAttribute("data-key") ?? ""))) seen.add(key);
+        heads.add(await playhead(page).evaluate((el) => (el as HTMLElement).style.transform));
+        expect(await place(neck(page)), `neck at ${String(i)}`).toBe(at);
+        expect(await place(ribbon), `tab at ${String(i)}`).toBe(tab0);
+      }
+      expect(seen.size).toBeGreaterThan(4);
+      expect(heads.size).toBeGreaterThan(5);
+      await page.getByRole("button", { name: "Stop" }).click();
+      await expect(active(page)).toHaveCount(0);
+      expect(await place(neck(page))).toBe(at);
+    });
+  }
+
+  for (const type of ["chord", "triads"] as const) {
+    test(`a ${type} lens sent from Explore plays on the neck`, async ({ page }) => {
+      await openApp(page, { hash: "#/explore" });
+      await withSession(page, (s, t) => s.explore.commands.setLens({ type: t, quality: "maj" }), type);
+      await page.getByRole("button", { name: "Practise this" }).click();
+      await expect(neck(page)).toBeVisible();
+      await page.getByRole("button", { name: "Start the exercise" }).click();
+      await expect(active(page).first()).toBeVisible();
+      await page.getByRole("button", { name: "Stop" }).click();
+    });
+  }
+
+  test("the neck plays at 60 frames a second", async ({ page }) => {
+    await sent(page, { width: 1180, height: 820 });
+    await withSession(page, (s) => {
+      s.practice.commands.setTempo(240);
+      (window as unknown as { told: number }).told = 0;
+      s.practice.frame.subscribe(() => ((window as unknown as { told: number }).told += 1));
+    });
+    await page.getByRole("button", { name: "Start the exercise" }).click();
+    await page.waitForTimeout(600);
+    // Frames the page drew, and of them the ones in which the neck changed.
+    const out = await page.evaluate(
+      (ms) =>
+        new Promise<{ frames: number; fps: number; changed: number; longest: number; told: number }>((resolve) => {
+          const svg = document.querySelector('[data-screen="practice"] svg[data-neck]');
+          let changed = 0;
+          let dirty = false;
+          if (svg !== null) new MutationObserver(() => (dirty = true)).observe(svg, { subtree: true, attributes: true, childList: true, characterData: true });
+          const stamps: number[] = [];
+          const told0 = (window as unknown as { told: number }).told;
+          const tick = (t: number): void => {
+            if (dirty) changed++;
+            dirty = false;
+            stamps.push(t);
+            if (t - (stamps[0] ?? t) < ms) requestAnimationFrame(tick);
+            else {
+              const gaps = stamps.slice(1).map((s, i) => s - (stamps[i] ?? s));
+              resolve({ frames: stamps.length, fps: (1000 * gaps.length) / ((stamps.at(-1) ?? 0) - (stamps[0] ?? 0)), changed, longest: Math.max(...gaps), told: (window as unknown as { told: number }).told - told0 });
+            }
+          };
+          requestAnimationFrame(tick);
+        }),
+      3000,
+    );
+    expect(out.fps).toBeGreaterThan(55);
+    expect(out.longest).toBeLessThan(60);
+    // The neck is drawn again in nearly every one of those frames, and the session published one picture for each.
+    expect(out.changed).toBeGreaterThan(out.frames * 0.9);
+    expect(out.told).toBeGreaterThan(out.frames * 0.9);
+    await page.getByRole("button", { name: "Stop" }).click();
+  });
+
+  test("the rest of the screen is not drawn again for every frame while the exercise plays", async ({ page }) => {
+    await page.goto("/#/harness");
+    await call(page, "mountLive");
+    await page.getByRole("button", { name: "Start the exercise" }).click();
+    await page.waitForTimeout(500);
+    const pass = (await call(page, "watch", 3000)) as Pass;
+    expect(pass.fps).toBeGreaterThan(55);
+    // The commits are the neck and the tab, one each frame at most: not the whole screen, which would be a good deal more.
+    expect(pass.commits).toBeLessThan(pass.frames * 1.2);
+    expect(pass.renderMs).toBeLessThan(900);
+    await page.getByRole("button", { name: "Stop" }).click();
+  });
+
+  test("the neck keeps the shape of a fretboard and scrolls sideways when the window is too narrow for its frets", async ({ page }) => {
+    for (const size of [
+      { width: 1889, height: 1449 },
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await sent(page, size);
+      const b = await box(neck(page));
+      const length = b.width;
+      expect(b.height, `${String(size.width)}`).toBeGreaterThanOrEqual(150);
+      expect(length / b.height, `${String(size.width)}`).toBeLessThanOrEqual(5);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${String(size.width)}`).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
 test.describe("choices", () => {
   type Spot = { x: number; y: number; right: number; bottom: number };
   const spots = async (page: Page, group: string): Promise<Spot[]> => {

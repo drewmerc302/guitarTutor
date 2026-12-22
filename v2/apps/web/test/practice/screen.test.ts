@@ -167,13 +167,18 @@ describe("the metronome", () => {
 });
 
 describe("exercises", () => {
-  it("names the exercise, shows its first bars as a still tab, and can open or save it", async () => {
+  it("names the exercise, shows it on a neck over its tab, and can open or save it", async () => {
     const rig = await sessionRig();
     const out = draw(rig.session, Exercises);
     const title = rig.session.practice.getState().exercise.summary?.title ?? "(none)";
     expect(words(part(out, "exercise-name")[0] as Tag)).toBe(title);
     expect(words(out)).toContain("A minor pentatonic");
-    expect(all(out, (t) => t.attrs["data-form"] === "still")).toHaveLength(1);
+    expect(all(out, (t) => t.attrs["data-form"] === "full")).toHaveLength(1);
+    expect(all(out, (t) => t.attrs["data-form"] === "still")).toHaveLength(0);
+    // One neck, the shared one, drawn for the exercise's own notes; it sits above the tab.
+    const necks = all(out, (t) => t.attrs["data-neck"] !== undefined);
+    expect(necks).toHaveLength(1);
+    expect(all(necks[0] as Tag, (t) => t.attrs["data-marker"] !== undefined).length).toBeGreaterThan(0);
     expect(buttons(out)).toEqual(expect.arrayContaining(["Open in player", "Save to library"]));
   });
 
@@ -201,7 +206,8 @@ describe("exercises", () => {
     expect(words(part(out, "exercise-error")[0] as Tag)).toContain(message);
     expect(buttons(out)).toContain("Use straight notes");
     expect(all(out, (t) => t.name === "a" && t.attrs.href === "#/explore")).toHaveLength(1);
-    expect(all(out, (t) => t.attrs["data-form"] === "still")).toHaveLength(0);
+    expect(all(out, (t) => t.attrs["data-form"] !== undefined)).toHaveLength(0);
+    expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(0);
     expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in player", "Save to library"]));
   });
 

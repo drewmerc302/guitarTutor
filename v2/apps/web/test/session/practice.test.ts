@@ -664,6 +664,119 @@ describe("practice: one Start for what the open tool is about", () => {
   });
 });
 
+describe("practice: the exercise on the neck", () => {
+  it("has the exercise as a picture at rest, the first bars with nothing sounding, and no sound made to draw it", async () => {
+    const r = await sessionRig();
+    const frame = r.session.practice.frame.get();
+    expect(frame).not.toBeNull();
+    expect(frame?.neck.strings).toBe(6);
+    expect(frame?.markers.length).toBeGreaterThan(0);
+    expect(frame?.markers.some((m) => m.kind === "active")).toBe(false);
+    expect(frame?.tick).toBe(0);
+    expect(frame?.nowMs).toBeUndefined();
+    expect(frame?.ribbon.bars.length).toBeGreaterThan(0);
+    expect(frame?.span.startTick).toBe(0);
+    expect(r.sink.handedOver()).toHaveLength(0);
+    expect(r.world.pending().intervals).toBe(0);
+    // The same picture again while nothing changed.
+    expect(r.session.practice.frame.get()).toBe(frame);
+  });
+
+  it("follows the exercise it is asked to practise, and says nothing for one that cannot be made", async () => {
+    const r = await sessionRig();
+    const a = r.session.practice.frame.get();
+    let told = 0;
+    r.session.practice.frame.subscribe(() => told++);
+    must(r.session.explore.commands.setLens({ type: "chord", quality: "sus2" }));
+    expect(r.session.practice.frame.get()).toBeNull();
+    must(r.session.explore.commands.setLens({ type: "scale", scale: "dorian" }));
+    const b = r.session.practice.frame.get();
+    expect(b).not.toBeNull();
+    expect(b).not.toBe(a);
+    expect(told).toBeGreaterThan(0);
+  });
+
+  it("moves the picture with the exercise as it plays: the notes sound on the neck, the tab follows, the neck stays one object", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    must(practice.commands.start("exercises"));
+    const before = practice.frame.get();
+    let told = 0;
+    practice.frame.subscribe(() => told++);
+    const lit = new Set<number>();
+    const ticks: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      r.world.advance(100);
+      const f = practice.frame.get();
+      ticks.push(f?.tick ?? -1);
+      for (const m of f?.markers ?? []) if (m.kind === "active" && m.eventId !== undefined) lit.add(m.eventId as unknown as number);
+    }
+    const now = practice.frame.get();
+    expect(told).toBeGreaterThan(100);
+    expect(lit.size).toBeGreaterThan(4);
+    expect(now?.nowMs).toBeDefined();
+    expect(now?.tick).toBeGreaterThan(0);
+    expect(now?.neck).toBe(before?.neck);
+    expect(now?.ribbon.bars).toBeDefined();
+    expect(now?.ribbon.playheadX).toBeGreaterThanOrEqual(0);
+    expect(new Set(ticks).size).toBeGreaterThan(10);
+  });
+
+  it("comes back to rest on Stop, and does not tell the neck again for every frame once at rest", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.start("exercises"));
+    r.world.seconds(2);
+    practice.commands.stop();
+    r.world.seconds(1);
+    const rest = practice.frame.get();
+    expect(rest?.tick).toBe(0);
+    expect(rest?.nowMs).toBeUndefined();
+    expect(rest?.markers.some((m) => m.kind === "active")).toBe(false);
+    let told = 0;
+    practice.frame.subscribe(() => told++);
+    r.world.seconds(2);
+    expect(told).toBe(0);
+  });
+
+  it("goes round with the exercise: the cut counts up each time it returns to its first bar", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(240);
+    must(practice.commands.start("exercises"));
+    r.world.seconds(0.5);
+    const first = practice.frame.get()?.cut ?? 0;
+    r.world.seconds(12);
+    expect(practice.frame.get()?.cut).toBeGreaterThan(first);
+  });
+
+  it("draws the exercise further on in the same time at a faster tempo", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(60);
+    must(practice.commands.start("exercises"));
+    r.world.seconds(2);
+    const slow = practice.frame.get()?.tick ?? 0;
+    practice.commands.stop();
+    practice.commands.setTempo(240);
+    must(practice.commands.start("exercises"));
+    r.world.seconds(2);
+    expect(practice.frame.get()?.tick ?? 0).toBeGreaterThan(slow);
+  });
+
+  it("counts in first when the app is set to: nothing is lit, the place says so", async () => {
+    const r = await sessionRig();
+    r.session.play.commands.setCountIn(1);
+    r.session.practice.commands.setTempo(120);
+    must(r.session.practice.commands.start("exercises"));
+    r.world.advance(700);
+    const f = r.session.practice.frame.get();
+    expect(f?.place).toBe("count-in");
+    expect(f?.markers.some((m) => m.kind === "active")).toBe(false);
+  });
+});
+
 describe("practice: which field was refused", () => {
   it("says which input a refused session or chord was about, and shows it in the state until the next change", async () => {
     const { session } = await sessionRig();

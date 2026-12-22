@@ -838,6 +838,11 @@ export type ExploreFacade = Facade<ExploreState, ExploreCommands>;
 export type PracticeFacade = Facade<PracticeState, PracticeCommands> & {
   /** What moves with the clicks. */
   readonly beat: Live<PracticeBeat>;
+  /**
+   * The exercise on the neck and in the tab: at rest as it opens (the first bars, nothing sounding), while it plays as
+   * it sounds, the same picture the player draws. `null` when the exercise cannot be made.
+   */
+  readonly frame: Live<PlayFrame | null>;
 };
 export type LibraryFacade = Facade<LibraryState, LibraryCommands>;
 export type ShellFacade = Facade<ShellState, ShellCommands> & {

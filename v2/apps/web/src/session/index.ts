@@ -14,6 +14,7 @@ export {
   usePlayFrame,
   usePractice,
   usePracticeBeat,
+  usePracticeFrame,
   useShell,
 } from "./react";
 export { focusOf } from "./focus";
