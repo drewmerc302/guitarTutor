@@ -113,8 +113,10 @@ export function LibraryScreen(): ReactNode {
       if (!r.ok) return;
       if (how === "quiet") keep(r.id);
       setAfter(null);
+      // The panel was never shown: the focus goes to the new row, as it does when the panel's own button adds it.
+      focusSoon((box) => (r.id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(r.id)}"] [data-row-verb]`)));
     });
-  }, [importing.fileName, importing.canAccept, importing.saving, readyReport, served, batch, commands]);
+  }, [importing.fileName, importing.canAccept, importing.saving, readyReport, served, batch, commands, focusSoon]);
   // The run is over: one note says what was added from it.
   useEffect(() => {
     if (batch.total !== 0 || added.length === 0) return;
