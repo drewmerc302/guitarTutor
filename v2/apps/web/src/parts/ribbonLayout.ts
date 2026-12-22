@@ -66,18 +66,23 @@ export const both = (a: RibbonNeeds, b: RibbonNeeds): RibbonNeeds => ({ marks: a
 
 export const sameNeeds = (a: RibbonNeeds, b: RibbonNeeds): boolean => a.marks === b.marks && a.light === b.light && a.crowded === b.crowded && a.spans === b.spans;
 
-/** Pixels from a bar line to the end of its number, with two figures, and the room kept clear round it. */
-const NUMBER_REACH = 7 + 34;
-const CLEAR = 30;
-/** How far a bend's arrow and its amount reach to the right of its number. */
+/** A bar number stands from 7 to 41 pixels right of its bar line (two figures). */
+const NUMBER_FROM = 7;
+const NUMBER_TO = 41;
+/** A mark over the notes reaches this far left of its fret number, and, past the end of its span, right of it (the arrow of a bend and its amount). */
+const MARK_LEFT = 4;
+const MARK_RIGHT = 41;
+/** How far outside the ribbon something still counts as in sight. */
 const MARK_REACH = 40;
 
-/** What the bars and glyphs of a ribbon window need, drawn `wide` pixels across. */
-export function ribbonNeeds(ribbon: Pick<TabRibbonVM, "bars" | "glyphs">, wide: number): RibbonNeeds {
+/** What the bars and glyphs of a ribbon window need, drawn `wide` pixels across; with `view`, only what is in sight: the page's left end and the pixels across the ribbon. */
+export function ribbonNeeds(all: Pick<TabRibbonVM, "bars" | "glyphs">, wide: number, view?: { page: number; width: number }): RibbonNeeds {
+  const inSight = (from: number, to: number): boolean => view === undefined || (view.page + to * wide + MARK_REACH > 0 && view.page + from * wide - MARK_REACH < view.width);
+  const ribbon = { bars: all.bars.filter((b) => inSight(b.x0, b.x0)), glyphs: all.glyphs.filter((g) => inSight(g.x, g.x2 ?? g.x)) };
   const high = ribbon.glyphs.filter((g) => g.kind === "bend" || g.kind === "release" || g.kind === "tap" || g.kind === "slur" || g.kind === "vibrato" || g.kind === "harmonic");
   const crowded = ribbon.bars.some((bar) => {
-    const [from, to] = [bar.x0 * wide - LEAD + 7 - CLEAR, bar.x0 * wide - LEAD + NUMBER_REACH + CLEAR];
-    return high.some((g) => (g.x * wide - 14 < to) && (Math.max(g.x, g.x2 ?? g.x) * wide + MARK_REACH > from));
+    const [from, to] = [bar.x0 * wide - LEAD + NUMBER_FROM, bar.x0 * wide - LEAD + NUMBER_TO];
+    return high.some((g) => g.x * wide - MARK_LEFT < to && Math.max(g.x, g.x2 ?? g.x) * wide + MARK_RIGHT > from);
   });
   return {
     marks: ribbon.glyphs.some((g) => g.kind === "bend" || g.kind === "release" || g.kind === "tap"),

@@ -290,13 +290,13 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     const tab = { full: Math.max(whole, side), least: Math.max(whole, side) };
     const rest = fit - slim - barHeight;
     // On a large window (the UI scaled up by 30% or more) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
-    const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + GAP * k) : rest;
-    return playBudget({ room, tab, neck: { least, most }, gap: GAP * k });
+    const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + (short ? 0 : GAP) * k) : rest;
+    return playBudget({ room, tab, neck: { least, most }, gap: (short ? 0 : GAP) * k });
   };
   const given = share();
   if (flow) {
     return (
-      <div ref={root} className="play" data-flow="" data-wide={wide ? "" : undefined} data-over={given !== undefined && given.spare < 0 ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
+      <div ref={root} className="play" data-flow="" data-short={short ? "" : undefined} data-wide={wide ? "" : undefined} data-over={given !== undefined && given.spare < 0 ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
         <div className="play-pad" aria-hidden="true" />
         <div className="play-first">
           {wide ? null : (

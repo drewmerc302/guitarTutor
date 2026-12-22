@@ -1419,19 +1419,20 @@
   margin-bottom: calc(1 * var(--op-space));
 }
 
+/* A short window (CX-05): the tab is trimmed to its bars and stands on the neck, whose own margin is the gap. */
+.op .play[data-flow][data-short] .play-top {
+  margin-bottom: 0;
+}
+
 /* The tab is the height it is given and as wide as the room: it is drawn at the UI scale and nothing else (what does not fit is cut off its top). */
 .op .play[data-flow] .play-ribbon {
   flex: 1 1 0;
-  justify-content: center;
+  justify-content: flex-start;
   margin-bottom: 0;
   border-bottom: 0;
   contain: none;
 }
 
-.op .play[data-flow] .play-ribbon-crop {
-  flex: none;
-  overflow: hidden;
-}
 
 /* The neck is the height it is given. */
 .op .play[data-flow] .play-neck {
