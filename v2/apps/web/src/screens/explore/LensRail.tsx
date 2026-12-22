@@ -2,6 +2,7 @@ import type { ChordQualityId, DegreeLabel, NoteName } from "@gt/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Choice, ChoiceButton, FieldButton, Readout, Select, TextField, Toggle } from "../../design";
 import { NoteDial, Sheet } from "../../parts";
+import { NeckSetup } from "../setup";
 import type { ExploreCommands, ExploreState, LensChoice, LensType, OverlayChoice } from "../../session";
 
 const LENSES: readonly { type: LensType; label: string }[] = [
@@ -28,7 +29,7 @@ interface RailProps {
 
 /**
  * The lens rail: the kind of lens, its own picker, and the one lens that can be
- * laid over it. Key, tuning and capo are set in the context bar, not here.
+ * laid over it. The key note of a scale is first; tuning and capo are Settings.
  */
 export function LensRail({ state, commands, onType }: RailProps): ReactNode {
   return (
@@ -38,6 +39,7 @@ export function LensRail({ state, commands, onType }: RailProps): ReactNode {
       </div>
       <Picker state={state} commands={commands} />
       <Overlay state={state} commands={commands} />
+      <NeckSetup />
     </div>
   );
 }
@@ -47,12 +49,15 @@ function Picker({ state, commands }: { state: ExploreState; commands: ExploreCom
   switch (choice.type) {
     case "scale":
       return (
-        <Select
-          label="Scale"
-          options={state.picker.scales.map((s) => ({ value: s.id, label: s.name }))}
-          value={choice.scale}
-          onChange={(scale) => commands.setLens({ type: "scale", scale })}
-        />
+        <>
+          <KeyRoot state={state} commands={commands} />
+          <Select
+            label="Scale"
+            options={state.picker.scales.map((s) => ({ value: s.id, label: s.name }))}
+            value={choice.scale}
+            onChange={(scale) => commands.setLens({ type: "scale", scale })}
+          />
+        </>
       );
     case "chord":
     case "arpeggio":
@@ -61,6 +66,20 @@ function Picker({ state, commands }: { state: ExploreState; commands: ExploreCom
     case "intervals":
       return <IntervalsPicker state={state} commands={commands} />;
   }
+}
+
+/** The key note of the scale: Explore's own, kept on this device, and shared with no other screen. */
+function KeyRoot({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
+  const [dial, setDial] = useState(false);
+  const { key } = state;
+  return (
+    <div className="explore-picker">
+      <FieldButton caption="Key" value={key.label} aria-label={`Key: ${key.label}`} aria-haspopup="dialog" onClick={() => setDial(true)} />
+      <Sheet open={dial} onClose={() => setDial(false)} title="Key">
+        <NoteDial notes={state.roots} value={key.tonic} onChange={(root) => commands.setKey(root, key.mode)} label="Key" />
+      </Sheet>
+    </div>
+  );
 }
 
 type ChordChoice = Extract<LensChoice, { type: "chord" | "arpeggio" | "triads" }>;

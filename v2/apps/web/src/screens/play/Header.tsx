@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, FieldButton } from "../../design";
-import { useCommands, usePlay } from "../../session";
+import { LabelsRow } from "../setup";
+import { useCommands, usePlay, useShell } from "../../session";
 
 /** A title longer than this is set smaller, so that more of it shows. */
 const LONG_TITLE = 40;
@@ -63,6 +64,7 @@ export function Header({ onReport, onOptions }: { onReport: () => void; onOption
   const playing = usePlay((s) => s.nowPlaying);
   const chord = usePlay((s) => s.chordName);
   const key = usePlay((s) => s.keyLabel);
+  const instrument = useShell((s) => s.instrument);
   const tracks = usePlay((s) => s.tracks);
   const warnings = usePlay((s) => s.warningCount);
   const tempo = usePlay((s) => s.transport?.tempo ?? null);
@@ -98,6 +100,12 @@ export function Header({ onReport, onOptions }: { onReport: () => void; onOption
             <span className="play-fact-value">{key}</span>
           </li>
         )}
+        {instrument.standard ? null : (
+          <li className="play-fact play-fact-tuning">
+            <span className="play-fact-label">Tuning</span>
+            <span className="play-fact-value">{instrument.words}</span>
+          </li>
+        )}
         {tempo === null ? null : (
           <li className="play-fact play-fact-tempo">
             <span className="play-fact-label">Tempo</span>
@@ -105,9 +113,15 @@ export function Header({ onReport, onOptions }: { onReport: () => void; onOption
           </li>
         )}
       </ul>
+      {instrument.locked && !instrument.ownSame ? (
+        <p className="play-tuning-note" data-part="tuning-differs">
+          {`This song is in ${instrument.words}; your tuning in Settings is ${instrument.ownWords}. The song's is used while it plays.`}
+        </p>
+      ) : null}
       <div className="play-head-actions play-away" inert={running}>
         {tracks.length > 1 && track !== undefined ? <FieldButton caption="Track" value={track.label} aria-label={`Track: ${track.label}`} aria-haspopup="dialog" onClick={play.openTrackPicker} /> : null}
         {warnings > 0 ? <Button onClick={onReport}>{`Import notes (${String(warnings)})`}</Button> : null}
+        <LabelsRow />
         <Button onClick={onOptions}>Neck options</Button>
       </div>
     </header>

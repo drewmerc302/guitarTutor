@@ -1,0 +1,50 @@
+import type { LabelMode } from "@gt/contracts";
+import type { ReactNode } from "react";
+import { Choice, LinkButton } from "../../design";
+import { useCommands, useShell } from "../../session";
+import "./setup.css";
+
+const LABELS: readonly { value: LabelMode; label: string }[] = [
+  { value: "degree", label: "Degrees" },
+  { value: "note", label: "Notes" },
+  { value: "finger", label: "Fingers" },
+  { value: "none", label: "None" },
+];
+
+/** What the markers say: one preference for every neck, the same choice as in Settings (UX-02a). */
+export function LabelsRow(): ReactNode {
+  const labels = useShell((s) => s.instrument.labels);
+  const { shell } = useCommands();
+  return (
+    <div className="setup-labels">
+      <Choice<LabelMode> legend="Labels" options={LABELS} value={labels} onChange={shell.setLabelMode} />
+    </div>
+  );
+}
+
+/**
+ * A small readout beside a neck that is not in standard tuning with no capo ("Drop D, capo 2"); it opens Settings,
+ * where tuning and capo are set. Nothing at all for a standard neck.
+ */
+export function TuningReadout(): ReactNode {
+  const { words, standard } = useShell((s) => s.instrument);
+  const { shell } = useCommands();
+  if (standard) return null;
+  return (
+    <p className="setup-tuning" data-part="tuning-readout">
+      <LinkButton aria-haspopup="dialog" onClick={shell.openSettings}>
+        {words}
+      </LinkButton>
+    </p>
+  );
+}
+
+/** What sits beside every neck: the labels row, and the tuning readout when it is not the standard one. */
+export function NeckSetup(): ReactNode {
+  return (
+    <div className="setup-neck">
+      <LabelsRow />
+      <TuningReadout />
+    </div>
+  );
+}

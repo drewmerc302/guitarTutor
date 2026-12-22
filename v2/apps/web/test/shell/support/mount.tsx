@@ -15,7 +15,7 @@ export interface MountOptions {
   screen?: Screen;
   layout?: LayoutClass;
   shell?: Partial<ShellState>;
-  context?: Partial<ShellState["context"]>;
+  instrument?: Partial<ShellState["instrument"]>;
   /** Whether the stand-in screen brings an `h1` of its own; it does when left out. */
   heading?: boolean;
   /** Whether the stand-in screen has a button called Play, as Play's transport has. */
@@ -52,14 +52,14 @@ function Stand(): ReactNode {
 }
 
 export async function mountShell(options: MountOptions = {}): Promise<void> {
-  const { screen = "play", layout = "stand", shell = {}, context = {} } = options;
+  const { screen = "play", layout = "stand", shell = {}, instrument = {} } = options;
   crashing = false;
   heading = options.heading ?? true;
   playButton = options.playButton ?? false;
   route = options.route;
   fake = await fakeSession();
   const base = fake.session.shell.getState();
-  fake.set("shell", { screen, layout, ...shell, context: { ...base.context, ...context } });
+  fake.set("shell", { screen, layout, ...shell, instrument: { ...base.instrument, ...instrument } });
   document.body.replaceChildren();
   const host = document.createElement("div");
   document.body.append(host);

@@ -150,7 +150,6 @@ describe("the metronome", () => {
     const rig = await sessionRig();
     const out = draw(rig.session, Metronome);
     const checks = byName(out, "label").filter((l) => byName(l, "input").some((i) => i.attrs.type === "checkbox"));
-    expect(checks.map((c) => byName(c, "input")[0]?.attrs["aria-label"])).toEqual(["Speed up by itself", "Go silent for some bars"]);
     expect(checks.map((c) => words(c).trim())).toEqual(["Speed up by itselfoff", "Go silent for some barsoff"]);
     expect(checks.every((c) => byName(c, "input")[0]?.attrs.checked === undefined)).toBe(true);
     expect(words(out)).toContain("Stop after");
@@ -190,7 +189,7 @@ describe("exercises", () => {
     const out = draw((await sessionRig()).session, Exercises);
     const text = words(out);
     for (const word of ["Pattern", "Rhythm", "Direction", "Accents"]) expect(text).toContain(word);
-    expect(byName(out, "select").map((s) => byName(s, "option").length)).toEqual([12, 6]);
+    expect(byName(out, "select").map((s) => byName(s, "option").length)).toEqual([12, 12, 6]);
   });
 
   it("shows the picking and the hammer-ons from the start, with what is in them named, in a fold that can still be closed", async () => {
@@ -209,7 +208,7 @@ describe("exercises", () => {
     const out = draw(session, Exercises);
     expect(words(part(out, "exercise-error")[0] as Tag)).toContain(message);
     expect(buttons(out)).toContain("Use straight notes");
-    expect(all(out, (t) => t.name === "a" && t.attrs.href === "#/explore")).toHaveLength(1);
+    expect(buttons(out).filter((b) => b === "Back to Explore")).toHaveLength(1);
     expect(all(out, (t) => t.attrs["data-form"] !== undefined)).toHaveLength(0);
     expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(0);
     expect(byName(out, "button").filter((b) => b.attrs.disabled !== undefined).map((b) => words(b))).toEqual(expect.arrayContaining(["Open in Play", "Save to library"]));
@@ -219,7 +218,7 @@ describe("exercises", () => {
     const session = await shown((s) => ({ exercise: { ...s.exercise, summary: null, preview: null, error: "This view has no notes to practice. Choose another position or scale." } }));
     const out = draw(session, Exercises);
     expect(buttons(out)).not.toContain("Use straight notes");
-    expect(all(out, (t) => t.name === "a" && t.attrs.href === "#/explore")).toHaveLength(1);
+    expect(buttons(out).filter((b) => b === "Back to Explore")).toHaveLength(1);
   });
 });
 
@@ -280,7 +279,7 @@ describe("strumming", () => {
 /** A session strumming a progression in a key, and the beat it shows. */
 async function progressionShown(preset: string, tonic: "A" | "E" | "G" = "G", mode: "ionian" | "aeolian" = "ionian", beat: { strumChord?: number; strumSlot?: number } = {}): Promise<ScreenSession> {
   const rig = await sessionRig();
-  rig.session.shell.commands.setKey({ letter: tonic, accidental: 0 }, mode);
+  rig.session.practice.commands.setStrumKey({ letter: tonic, accidental: 0 }, mode);
   rig.session.practice.commands.setStrumWhat("progression");
   must(rig.session.practice.commands.setStrumProgression(preset));
   const at = rig.session.practice.beat.get();

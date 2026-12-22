@@ -1,0 +1,10 @@
+.op .setup-neck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .setup-tuning {
+  margin: 0;
+}

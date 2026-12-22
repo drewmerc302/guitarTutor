@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, ChoiceButton, Go, Heading, TextField } from "../../design";
+import { Button, ChoiceButton, Go, Heading, LinkButton, TextField } from "../../design";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { degreesNow } from "./say";
 import { StatusRegion, useSay } from "./Status";
@@ -15,12 +15,22 @@ interface DetailProps {
 /** The lens in words: what it is made of, what it sounds like, what fits it; and what can be done with it. */
 export function DetailStrip({ state, commands, link, onCopy }: DetailProps): ReactNode {
   const { detail, parentScale } = state;
+  const fits = (
+    <>
+      {detail.fitsChords.map((name, i) => (
+        <span key={name}>
+          {i === 0 ? null : ", "}
+          <LinkButton onClick={() => void commands.showChord(name)}>{name}</LinkButton>
+        </span>
+      ))}
+    </>
+  );
   const facts: [string, ReactNode][] = [
     ["Formula", state.type === "intervals" ? detail.degrees.join(" ") : <Degrees state={state} commands={commands} />],
     ["Notes", detail.notes.join(" ")],
     ...(detail.mood === null ? [] : ([["Mood", detail.mood]] as [string, string][])),
     ...(parentScale === null ? [] : ([["Parent scale", parentScale]] as [string, string][])),
-    ...(detail.fitsChords.length === 0 ? [] : ([["Chords it fits", detail.fitsChords.join(", ")]] as [string, string][])),
+    ...(detail.fitsChords.length === 0 ? [] : ([["Chords it fits", fits]] as [string, ReactNode][])),
   ];
   return (
     <section className="explore-detail" aria-labelledby="explore-lens-title">

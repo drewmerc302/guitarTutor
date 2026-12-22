@@ -13,14 +13,14 @@ interface Setup {
   screen?: Screen;
   layout?: LayoutClass;
   shell?: Partial<ShellState>;
-  context?: Partial<ShellState["context"]>;
+  instrument?: Partial<ShellState["instrument"]>;
   stage?: boolean;
 }
 
-async function draw({ screen = "library", layout = "stand", shell = {}, context = {}, stage = false }: Setup = {}): Promise<{ page: Tag; fake: FakeSession }> {
+async function draw({ screen = "library", layout = "stand", shell = {}, instrument = {}, stage = false }: Setup = {}): Promise<{ page: Tag; fake: FakeSession }> {
   const fake = await fakeSession();
   const base = fake.session.shell.getState();
-  fake.set("shell", { screen, layout, ...shell, context: { ...base.context, ...context } });
+  fake.set("shell", { screen, layout, ...shell, instrument: { ...base.instrument, ...instrument } });
   fake.set("play", { stage });
   const child: ReactElement = createElement("h1", null, "The screen");
   const markup = renderToStaticMarkup(createElement(SessionProvider, { session: fake.session }, createElement(Shell, null, child)));
@@ -34,9 +34,9 @@ describe("the frame", () => {
     expect(nav).toHaveLength(1);
     const links = named(nav[0] as Tag, "a");
     expect(links.map((a) => [words(a), a.attrs.href])).toEqual([
-      ["Play", "#/play"],
       ["Explore", "#/explore"],
       ["Practice", "#/practice"],
+      ["Play", "#/play"],
       ["Library", "#/library"],
     ]);
     expect(links.filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Explore"]);
@@ -126,68 +126,40 @@ describe("the sound", () => {
   });
 });
 
-describe("the context bar", () => {
-  it("shows key, tuning with capo, lens and labels, and each of the first, second and last is a button of its own", async () => {
-    const { page, fake } = await draw({ context: { lensTitle: "B minor pentatonic, position 1", labels: "note" } });
-    const buttons = named(page, "button").map(words);
-    expect(buttons).toContain(`Key${fake.session.shell.getState().context.vm.keyLabel}`);
-    expect(buttons.some((b) => b.startsWith("Tuning") && b.includes("Standard (EADGBE)"))).toBe(true);
-    expect(buttons).toContain("LabelsNote names");
-    expect(words(page)).toContain("B minor pentatonic, position 1");
-    expect(buttons.some((b) => b.includes("B minor pentatonic"))).toBe(false);
+describe("the top bar", () => {
+  const bar = (page: Tag): Tag => named(page, "header")[0] as Tag;
+
+  it("holds the four places and Settings, and nothing about key, tuning, lens or labels", async () => {
+    const { page } = await draw({ screen: "explore", instrument: { words: "Drop D, capo 2", standard: false, labels: "note" } });
+    const top = bar(page);
+    expect(named(top, "a").map(words)).toEqual(["Explore", "Practice", "Play", "Library"]);
+    expect(named(top, "button").map(words)).toEqual(["Settings"]);
+    expect(words(top)).not.toMatch(/Key|Tuning|Capo|Labels|Lens/);
   });
 
-  it("says when Play has the song's own tuning, and that it is not the player's to change here", async () => {
-    const base = (await fakeSession()).session.shell.getState().context;
-    const { page } = await draw({
-      screen: "play",
-      context: { instrumentLocked: true, vm: { ...base.vm, tuningLabel: "Drop D", capo: 2, instrumentSource: "track" } },
-    });
-    const text = words(page);
-    expect(text).toContain("From the song");
-    expect(text).toContain("Drop D, capo 2");
-    expect(named(page, "button").map(words).some((b) => b.startsWith("Tuning"))).toBe(false);
+  it("is the same row on every screen: the same places, the same Settings, the same classes", async () => {
+    const shapes: string[] = [];
+    for (const screen of ["explore", "practice", "play", "library"] as const) {
+      const top = bar((await draw({ screen })).page);
+      shapes.push(JSON.stringify([top.attrs.class, named(top, "a").map((a) => [words(a), a.attrs.href, a.attrs.class]), named(top, "button").map(words), named(top, "span").map(words)]));
+    }
+    expect(new Set(shapes).size).toBe(1);
   });
 
-  it("leaves the lens out on Play, which has its own, and keeps it elsewhere", async () => {
-    const lensTitle = "B minor pentatonic, box 1";
-    expect(words((await draw({ screen: "play", context: { lensTitle } })).page)).not.toContain(lensTitle);
-    expect(words((await draw({ screen: "explore", context: { lensTitle } })).page)).toContain(lensTitle);
+  it("marks the current place for a screen reader, on every screen", async () => {
+    for (const screen of ["explore", "practice", "play", "library"] as const) {
+      const { page } = await draw({ screen });
+      const current = named(bar(page), "a").filter((a) => a.attrs["aria-current"] === "page").map((a) => a.attrs.href);
+      expect(current).toEqual([`#/${screen}`]);
+    }
   });
 
-  it("says a song's own tuning once, in the words on show, and not again in a name of another wording", async () => {
-    const base = (await fakeSession()).session.shell.getState().context;
-    const { page } = await draw({
-      screen: "play",
-      context: {
-        instrumentLocked: true,
-        vm: { ...base.vm, tuningLabel: "Drop D", capo: 2, instrumentSource: "track" },
-        own: { ...base.vm, tuningLabel: "Standard (EADGBE)", capo: 0 },
-        ownSame: false,
-      },
-    });
-    expect(all(page, (t) => (t.attrs["aria-label"] ?? "").includes("From the song"))).toHaveLength(0);
-    const text = words(page);
-    expect(text.split("From the song")).toHaveLength(2);
-    expect(text.split("Drop D, capo 2")).toHaveLength(2);
-    expect(text).toContain("Yours after: Standard (EADGBE)");
-  });
-
-  it("says nothing about yours when the song's strings and capo are the same as yours", async () => {
-    const base = (await fakeSession()).session.shell.getState().context;
-    const { page } = await draw({
-      screen: "play",
-      context: { instrumentLocked: true, vm: { ...base.vm, tuningLabel: "Standard (EADGBE)", instrumentSource: "track" }, ownSame: true },
-    });
-    const text = words(page);
-    expect(text).toContain("From the song");
-    expect(text).not.toMatch(/yours/i);
-  });
-
-  it("keeps a very long lens name whole", async () => {
-    const long = "A very long name of a scale lens over a chord with many words in it, position 3, over Am7";
-    const { page } = await draw({ context: { lensTitle: long } });
-    expect(words(page)).toContain(long);
+  it("puts the places in the bottom bar on Hand, in the same order, and the screen's name at the top", async () => {
+    const { page } = await draw({ screen: "practice", layout: "hand" });
+    expect(named(bar(page), "a")).toHaveLength(0);
+    expect(words(bar(page))).toContain("Practice");
+    const bottom = all(page, (t) => t.attrs.class?.split(" ").includes("shell-bottom") === true)[0] as Tag;
+    expect(named(bottom, "a").map(words)).toEqual(["Explore", "Practice", "Play", "Library"]);
   });
 });
 

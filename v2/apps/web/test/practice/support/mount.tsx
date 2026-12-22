@@ -180,7 +180,7 @@ export async function mountScenario(name: Scenario): Promise<void> {
   const progression = PROGRESSIONS[name];
   if (progression === undefined) live.practice.commands.setStrumWhat("chord");
   else {
-    live.shell.commands.setKey({ letter: progression.tonic, accidental: 0 }, progression.mode);
+    live.practice.commands.setStrumKey({ letter: progression.tonic, accidental: 0 }, progression.mode);
     live.practice.commands.setStrumWhat("progression");
     live.practice.commands.setStrumProgression(progression.preset);
   }

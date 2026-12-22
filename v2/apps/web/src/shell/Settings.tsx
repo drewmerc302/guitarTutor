@@ -32,8 +32,8 @@ function Strings(): ReactNode {
   const [problem, setProblem] = useState<string | null>(null);
   /** The string last changed, for the line that says what it is now. */
   const [last, setLast] = useState<number | null>(null);
-  const { instrumentLocked, strings } = state.context;
-  if (instrumentLocked) return null;
+  const { locked, strings } = state.instrument;
+  if (locked) return null;
   const tune = (string: number, by: number): void => {
     const outcome = commands.tuneString(string, by);
     setProblem(outcome.ok ? null : outcome.message);

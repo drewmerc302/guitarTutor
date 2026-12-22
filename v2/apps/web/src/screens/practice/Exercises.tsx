@@ -1,7 +1,8 @@
 import type { ExerciseDirection, ExercisePattern, ExerciseRhythm, AccentRule, PickingStyle } from "@gt/contracts";
 import type { ReactNode } from "react";
-import { Button, Choice, Disclosure, Heading, Select, TextLink, Toggle } from "../../design";
+import { Button, Choice, Disclosure, Heading, LinkButton, Select, Toggle } from "../../design";
 import { useCommands, usePractice } from "../../session";
+import { NeckSetup } from "../setup";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { ACCENT_LABELS, DIRECTION_LABELS, PATTERN_LABELS, RHYTHM_LABELS } from "./words";
 
@@ -28,7 +29,7 @@ const bars = (n: number): string => `${String(n)} bar${n === 1 ? "" : "s"}`;
  * change it, and what to do with it.
  */
 export function Exercises(): ReactNode {
-  const { lensTitle, choice, summary, preview, error } = usePractice((s) => s.exercise);
+  const { lensTitle, root, choice, summary, preview, error } = usePractice((s) => s.exercise);
   const { practice } = useCommands();
   const ready = summary !== null && preview !== null && error === null;
   return (
@@ -46,21 +47,29 @@ export function Exercises(): ReactNode {
             <p className="practice-exercise-size">{`${notes(summary.noteCount)} in ${bars(summary.bars)} at ${String(summary.bpm)} bpm`}</p>
           </>
         )}
-        {ready ? (
-          <TextLink href="#/explore">Change the view in Explore</TextLink>
-        ) : null}
+        {ready ? <LinkButton onClick={() => void practice.showInExplore()}>Back to Explore</LinkButton> : null}
       </div>
       {error === null ? null : (
         <div className="practice-problem" data-part="exercise-error" role="alert">
           <p className="op-field-error">{error}</p>
           <div className="practice-problem-actions">
             {choice.pattern === "straight" ? null : <Button onClick={() => practice.setExercise({ pattern: "straight" })}>Use straight notes</Button>}
-            <TextLink href="#/explore">Choose another view in Explore</TextLink>
+            <LinkButton onClick={() => void practice.showInExplore()}>Back to Explore</LinkButton>
           </div>
         </div>
       )}
       {ready ? <ExerciseNeck /> : null}
+      <NeckSetup />
       <div className="practice-exercise-controls">
+        <Select
+          label="Root"
+          options={root.notes.map((n) => ({ value: n.label, label: n.label }))}
+          value={root.label}
+          onChange={(label) => {
+            const found = root.notes.find((n) => n.label === label);
+            if (found !== undefined) practice.setExerciseRoot(found.note);
+          }}
+        />
         <Select label="Pattern" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
         <Select label="Accents" options={ACCENTS} value={choice.accent} onChange={(accent) => practice.setExercise({ accent })} />
         <Choice legend="Rhythm" options={RHYTHMS} value={choice.rhythm} onChange={(rhythm) => practice.setExercise({ rhythm })} />

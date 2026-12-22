@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Select, Stepper, TextField } from "../../design";
-import { useCommands, useLibrary, useShell } from "../../session";
+import { useLibrary } from "../../session";
 import { safeText } from "../../design/text";
 import { ChordLane } from "./ChordLane";
 import { pick, useFocusSoon } from "./focus";
@@ -23,8 +23,6 @@ const plural = (n: number, noun: string): string => `${String(n)} ${noun}${n ===
 /** Key and mode, the chords of the key, presets, and the lane of chords with their voicings. */
 export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps): ReactNode {
   const { state, commands } = useLibrary();
-  const context = useShell((s) => s.context);
-  const { setKey } = useCommands().shell;
   const { progression: p } = state;
   const [typed, setTyped] = useState("");
   const [name, setName] = useState("");
@@ -42,7 +40,8 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
   const empty = p.chords.length === 0;
   const bars = p.chords.reduce((sum, c) => sum + c.bars, 0);
   const keyLabel = safeText(p.vm.keyLabel, 40);
-  const tonicLabel = context.tonics.find((t) => t.note.letter === context.tonic.letter && t.note.accidental === context.tonic.accidental)?.label ?? "";
+  const own = p.key;
+  const tonicLabel = own.tonics.find((t) => t.note.letter === own.tonic.letter && t.note.accidental === own.tonic.accidental)?.label ?? "";
 
   // What a change of the chords came from, said once it has happened, with what the chords are then.
   useEffect(() => {
@@ -111,17 +110,17 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
         <Select
           label="Key"
           value={tonicLabel}
-          options={context.tonics.map((t) => ({ value: t.label, label: t.label }))}
+          options={own.tonics.map((t) => ({ value: t.label, label: t.label }))}
           onChange={(label) => {
-            const found = context.tonics.find((t) => t.label === label);
-            if (found !== undefined) setKey(found.note, context.mode);
+            const found = own.tonics.find((t) => t.label === label);
+            if (found !== undefined) commands.setProgressionKey(found.note, own.mode);
           }}
         />
         <Select
           label="Mode"
-          value={context.mode}
-          options={context.modes}
-          onChange={(mode) => setKey(context.tonic, mode)}
+          value={own.mode}
+          options={own.modes}
+          onChange={(mode) => commands.setProgressionKey(own.tonic, mode)}
         />
         <Select
           label="Start from a preset"

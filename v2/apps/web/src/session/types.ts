@@ -24,7 +24,6 @@ import type {
   ClickLevel,
   ClockMode,
   ColorBy,
-  ContextVM,
   CountInBars,
   DegreeLabel,
   ExerciseDirection,

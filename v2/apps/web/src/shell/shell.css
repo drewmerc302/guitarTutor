@@ -35,19 +35,43 @@ body:has(.shell) {
   top: calc(2 * var(--op-space));
 }
 
-/* ---- Top: navigation, context bar, settings ---- */
+/* ---- Top: the places and Settings, one row of 60 px (UX-02a) ---- */
 
 .shell .shell-top {
   /* The note after an add is set under it. */
   anchor-name: --shell-top;
-  /* How tight the bar is set is decided by the width it has, in rem: enlarged text makes it narrower. */
+  /* What the bar leaves out is decided by the width it has, in rem: enlarged text makes it narrower. */
   container: shell-top / inline-size;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--op-space) calc(4 * var(--op-space));
-  padding: var(--op-space) calc(4 * var(--op-space));
+  box-sizing: border-box;
+  /* The same on every screen and at every size: it is never taller, shorter or wrapped. */
+  height: 60px;
+  gap: calc(4 * var(--op-space));
+  padding: 0 calc(4 * var(--op-space));
   border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+.shell .shell-wordmark,
+.shell .shell-title {
+  flex: none;
+  color: var(--op-ink);
+  font: 900 var(--op-type-24) / 1 var(--op-font-display);
+  white-space: nowrap;
+}
+
+/* On a phone the strip names the screen; a long name gives way before Settings does. */
+.shell .shell-title {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell .shell-nav {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .shell .shell-nav ul {
@@ -71,6 +95,7 @@ body:has(.shell) {
   color: var(--op-ink);
   font: 800 var(--op-type-24) / 1 var(--op-font-display);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .shell .shell-nav a:hover {
@@ -82,70 +107,26 @@ body:has(.shell) {
   font-weight: 900;
 }
 
-/*
- * The context takes the room the places and Settings leave, and wraps inside
- * it: a long lens makes it taller, never pushes Settings onto a row of its own.
- * Where less than 30 rem is left (enlarged text) it takes a row of its own.
- */
-.shell .shell-context {
-  display: flex;
-  flex: 1 1 0;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: var(--op-space) calc(3 * var(--op-space));
-  min-width: min(30rem, 100%);
-}
-
-.shell[data-layout="stand"] .shell-top > .op-button,
-.shell[data-layout="desk"] .shell-top > .op-button {
+/* Settings is a command at the right end. */
+.shell .shell-top > .op-button {
+  flex: none;
   margin-left: auto;
 }
 
-/* A field of the bar keeps its caption whole: the value beside it gives up width first. */
-.shell .shell-context .op-field-caption {
-  flex: none;
+/* A bar narrower than a laptop's: the wordmark gives way first, then the places are set tighter. */
+@container shell-top (max-width: 56rem) {
+  .shell .shell-wordmark {
+    display: none;
+  }
 }
 
-.shell .shell-context .op-field-value,
-.shell .shell-line .op-field-value {
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* The one line on a phone is set in wood type, as the facts of the screens are: narrow, so that a tuning keeps to two lines. */
-.shell .shell-line .op-field-value {
-  font: 700 var(--op-type-18) / 1.15 var(--op-font-display);
-}
-
-/* What only tells: a readout, and a small note under it. */
-.shell .shell-told {
-  display: flex;
-  flex: 1 1 12rem;
-  flex-direction: column;
-  justify-content: center;
-  min-width: min(12rem, 100%);
-  padding: 0 calc(2 * var(--op-space));
-  overflow-wrap: anywhere;
-}
-
-.shell .shell-told-note {
-  font-size: var(--op-type-13);
-  font-weight: 600;
-  line-height: 1.15;
-}
-
-/* A bar narrower than a laptop's (a tablet on its side): set tighter, so that the key, the tuning and the labels stay one row beside the places. */
-@container shell-top (max-width: 66rem) {
-  .shell:is([data-layout="stand"], [data-layout="desk"]) .shell-nav ul {
-    gap: calc(4 * var(--op-space));
+@container shell-top (max-width: 40rem) {
+  .shell .shell-nav ul {
+    gap: calc(2 * var(--op-space));
   }
 
-  .shell:is([data-layout="stand"], [data-layout="desk"]) .shell-top > .shell-context {
-    column-gap: calc(2 * var(--op-space));
-  }
-
-  .shell:is([data-layout="stand"], [data-layout="desk"]) .shell-context .op-field-button {
+  .shell .shell-nav a {
+    min-width: 0;
     padding: 0 calc(2 * var(--op-space));
   }
 }
@@ -190,43 +171,6 @@ body:has(.shell) {
   margin: 0;
   font-size: var(--op-type-15);
   font-weight: 600;
-}
-
-.shell .shell-line {
-  display: flex;
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
-.shell .shell-line .op-field-button {
-  flex: 1;
-  min-width: 0;
-}
-
-/*
- * A phone on its side has the height of one line for the bar, and a bar
- * narrower than 20 rem (a small phone, or enlarged text) would give the caption
- * lines of its own: the key and the tuning say what they are, and the caption is
- * kept for screen readers.
- */
-@container shell-top (max-width: 20rem) {
-  .shell .shell-line .op-field-caption {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-.shell[data-layout="hand-landscape"] .shell-line .op-field-caption {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* ---- Notice, screen, failure ---- */
@@ -285,12 +229,6 @@ body:has(.shell) {
 }
 
 /* ---- Hand: the navigation is a labeled bar at the bottom ---- */
-
-.shell[data-layout="hand"] .shell-top,
-.shell[data-layout="hand-landscape"] .shell-top {
-  gap: var(--op-space) calc(2 * var(--op-space));
-  padding: var(--op-space) calc(2 * var(--op-space));
-}
 
 .shell[data-layout="hand"] .shell-main,
 .shell[data-layout="hand-landscape"] .shell-main {

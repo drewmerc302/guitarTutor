@@ -40,8 +40,11 @@ const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
 const buttons = (tag: Tag): string[] => all(tag, (t) => t.name === "button").map((b) => (b.attrs["aria-label"] ?? words(b)).trim());
 const withName = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.attrs["aria-label"] === name);
 /** The toggles (UX-01a): a box with its name, and those that are on. */
-const toggles = (tag: Tag): string[] => all(tag, (t) => t.name === "input" && t.attrs.type === "checkbox").map((i) => i.attrs["aria-label"] ?? "");
-const onToggles = (tag: Tag): string[] => all(tag, (t) => t.name === "input" && t.attrs.type === "checkbox" && t.attrs.checked !== undefined).map((i) => i.attrs["aria-label"] ?? "");
+const toggleLabels = (tag: Tag): Tag[] => all(tag, (t) => t.name === "label" && t.children.some((c) => c.name === "input" && c.attrs.type === "checkbox"));
+/** The name a toggle is heard by: its words, then its state ("Loopoff"); the state is cut off here. */
+const nameOf = (label: Tag): string => words(label).replace(/(on|off)$/, "").trim();
+const toggles = (tag: Tag): string[] => toggleLabels(tag).map(nameOf);
+const onToggles = (tag: Tag): string[] => toggleLabels(tag).filter((l) => l.children.some((c) => c.name === "input" && c.attrs.checked !== undefined)).map(nameOf);
 /** The options of the choice with this legend. */
 const optionsOf = (tag: Tag, legend: string): string[] =>
   all(tag, (t) => t.name === "fieldset" && t.children.some((c) => c.name === "legend" && words(c) === legend)).flatMap((f) =>
@@ -215,7 +218,7 @@ describe("Play: a piece is open", () => {
     const out = await shown(r, { transport: { ...t, playing: true, loop: { fromBar: 2, toBar: 3, fromTick: 3840, toTick: 11520 } } });
     expect(buttons(out)).toContain("Pause");
     expect(buttons(out)).not.toContain("Play");
-    expect(onToggles(out)).toContain("Loop");
+    expect(onToggles(out)).toContain("Loopbars 2 to 3");
     expect(words(out)).toContain("bars 2 to 3");
     expect(buttons(out)).toContain("Back to loop start");
   });
