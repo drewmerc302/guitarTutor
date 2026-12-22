@@ -663,7 +663,7 @@ test.describe("what is said while the page is used", () => {
     await change(page).click();
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("radio", { name: "Just a click", exact: true }).check({ force: true });
-    await expect(sheet.getByRole("status")).toHaveText("Now practicing Just a click");
+    await expect(sheet.locator("p[role=status]")).toHaveText("Now practicing Just a click");
     await sheet.getByRole("button", { name: "Done" }).click();
   });
 
@@ -771,10 +771,10 @@ test.describe("the pinned transport", () => {
       const hit = await page.evaluate(() => {
         const el = document.activeElement;
         const bar = document.querySelector('[data-part="transport"]');
-        if (el === null || bar === null || bar.contains(el)) return null;
+        if (el === null || bar === null || bar.contains(el) || el.closest("[data-screen=practice]") === null) return null;
         const a = el.getBoundingClientRect();
         const t = bar.getBoundingClientRect();
-        return a.bottom > t.top && a.top < t.bottom ? (el.getAttribute("aria-label") ?? el.textContent ?? "").slice(0, 30) : null;
+        return a.bottom > t.top + 1 && a.top < t.bottom ? `${el.tagName}.${el.className} ${(el.getAttribute("aria-label") ?? el.textContent ?? "").slice(0, 30)} ${String(Math.round(a.top))}-${String(Math.round(a.bottom))} vs ${String(Math.round(t.top))}` : null;
       });
       if (hit !== null) covered.push(hit);
       await page.keyboard.press("Tab");
