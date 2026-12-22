@@ -851,6 +851,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   return {
     ...view,
     beat: { get: currentBeat, subscribe: beats.subscribe },
+    frame: { get: () => null, subscribe: beats.subscribe },
     silence,
     dispose() {
       silence();

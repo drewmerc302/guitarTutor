@@ -102,6 +102,12 @@ export function usePracticeBeat<T>(selector: (beat: PracticeBeat) => T, isEqual:
   return useSlice(beat.subscribe, beat.get, selector, isEqual);
 }
 
+/** A slice of the moving picture of the exercise in Practice: read it in the one component that draws it, never in a whole screen. */
+export function usePracticeFrame<T>(selector: (frame: PlayFrame | null) => T, isEqual: Equal<T> = Object.is): T {
+  const { frame } = useSession().practice;
+  return useSlice(frame.subscribe, frame.get, selector, isEqual);
+}
+
 /** True for a moment at each calibration click. */
 export function useCalibrationFlash(): boolean {
   const { flash } = useSession().shell;
