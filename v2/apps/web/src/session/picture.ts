@@ -7,6 +7,7 @@
 
 import type { ColorBy, FretboardFrame, Key, LoopRange, Timeline, TransportPosition, Viewport } from "@gt/contracts";
 import { bendGaugeVM, markerVMs, stringVMs } from "@gt/viewmodels";
+import { widen } from "../neck/window";
 import { createMemo } from "./store";
 import type { StableVMs } from "./host/stableVMs";
 import type { PreparedPiece } from "./host/protocol";
@@ -41,6 +42,8 @@ export interface PictureWorld {
   cut: number;
   /** Wall-clock milliseconds while playing, `undefined` while still. */
   nowMs: number | undefined;
+  /** How many frets the neck is asked to show (CX-09): the camera's window is widened to it, never narrowed. Left out, the camera's own. */
+  frets?: number | undefined;
 }
 
 /** The picture of one frame; each part is worked out when it is first read. */
@@ -55,7 +58,8 @@ export function pictureOf(s: Shown, w: PictureWorld): PlayFrame {
   const parts = createMemo();
   const frame: PlayFrame = {
     get neck() {
-      const { loFret, hiFret } = s.camera;
+      // Widened round the camera's window: every fretted note it keeps in view stays in view, and it moves exactly when the camera does.
+      const { loFret, hiFret } = w.frets === undefined ? s.camera : widen(s.camera, w.frets, timeline.instrument.frets);
       return w.stable.neck(timeline.instrument, loFret, hiFret, w.orientation, w.handedness);
     },
     get markers() {
