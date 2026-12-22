@@ -252,10 +252,11 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   useLayoutEffect(() => {
     if (was.current === stage) return;
     was.current = stage;
-    root.current?.querySelector<HTMLElement>('[data-part="stage-toggle"]')?.focus();
+    // The button of the row, or on a phone, where the row has none in sight, the one in More's sheet.
+    [...(root.current?.querySelectorAll<HTMLElement>('[data-part="stage-toggle"]') ?? [])].find((el) => el.checkVisibility())?.focus();
   }, [stage, root]);
 
-  const header = <Header onReport={() => setReport(true)} onOptions={() => setOptions(true)} />;
+  const header = <Header onReport={() => setReport(true)} />;
   // On a phone the tab may be drawn at half its size to share the window; not where the text is enlarged, which cannot share it anyway and wants the tab no smaller than it was. Read again whenever the page changes height, which enlarged text does.
   const bigText = rootFont > 20;
   // On a phone the window holds the tab, the neck and the transport, at the height the window has; elsewhere it is no box of its own.
@@ -311,7 +312,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           </div>
         )}
         <NeckRegion />
-        <Transport loopButton={loopButton} more={under ? more : null} away={away} onShowTab={landscape && !tab ? () => ask(true, "button") : undefined} showTab={showTab} />
+        <Transport loopButton={loopButton} more={under ? more : null} away={away} onShowTab={landscape && !tab ? () => ask(true, "button") : undefined} showTab={showTab} onOptions={() => setOptions(true)} />
       </div>
       {under ? (
         <>

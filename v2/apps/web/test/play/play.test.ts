@@ -133,7 +133,7 @@ describe("Play: when nothing is on the neck", () => {
 });
 
 describe("Play: a piece is open", () => {
-  it("shows the title, the bar and the key in the header, with the neck options", async () => {
+  it("shows the title, the bar and the key in the header, and the neck options are behind More", async () => {
     const r = await playing();
     const out = draw(r.session);
     const title = all(out, (t) => t.name === "h1");
@@ -141,7 +141,8 @@ describe("Play: a piece is open", () => {
     const header = all(out, (t) => t.name === "header")[0] as Tag;
     expect(words(header)).toMatch(/Bar 1 of 12/);
     expect(words(header)).toContain(r.session.play.getState().keyLabel ?? "no key");
-    expect(buttons(header)).toContain("Neck options");
+    expect(buttons(header)).not.toContain("Neck options");
+    expect(buttons(transportOf(out))).toContain("More, count-in: off");
     expect(buttons(header)).not.toContain("Stand view");
   });
 
@@ -194,24 +195,30 @@ describe("Play: a piece is open", () => {
     expect(onToggles(pinned)).toContain("Stay on this shape");
   });
 
-  it("has the transport, with 56 px buttons for play and back and the controls of 04 section 5.2", async () => {
+  it("has the transport in three groups, with 56 px buttons for play and back: Play and back, Speed, Loop, then More and Stand view", async () => {
     const r = await playing();
     const out = draw(r.session);
-    const names = buttons(out);
-    for (const name of ["Play", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "\u2212 Decrease bar", "+ Increase bar", "Stand view", "Neck options"]) expect(names).toContain(name);
+    const names = buttons(transportOf(out));
+    // In this order: the yellow Play first, back second; the speed steps; Clear for the loop; More; Stand view.
+    expect(names).toEqual(["Play", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Clear loop", "More, count-in: off", "Stand view"]);
     expect(toggles(out)).toContain("Loop");
     expect(onToggles(out)).not.toContain("Loop");
     const big = all(out, (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
     expect(big).toEqual(expect.arrayContaining(["Play", "Back to start"]));
     // The speed says its new value when it is changed; the bar, which moves by itself while playing, says nothing.
     expect(outputs(out)).toEqual(["100%"]);
-    expect(words(out)).toContain("1 of 12");
+    expect(optionsOf(out, "Speed")).toEqual(["50%", "75%", "100%"]);
+    expect(words(out)).toContain("Bar 1 of 12");
     expect(words(out)).toMatch(/120 bpm/);
-    expect(optionsOf(out, "Count-in")).toEqual(["Off", "1 bar", "2 bars"]);
-    expect(optionsOf(out, "Play by")).toEqual(["Time", "Step"]);
+    // What is behind More is not drawn until More is open.
+    for (const legend of ["Count-in", "Play by"]) expect(optionsOf(out, legend)).toEqual([]);
+    expect(buttons(out)).not.toContain("\u2212 Decrease bar");
+    // Clear has nothing to clear: it keeps its place and does nothing.
+    const clear = all(transportOf(out), (t) => t.name === "button" && t.attrs["aria-label"] === "Clear loop")[0] as Tag;
+    expect(clear.attrs["aria-disabled"]).toBe("true");
   });
 
-  it("says Pause while playing, and offers to clear a loop that is set", async () => {
+  it("says Pause while playing, names the loop's bars on the toggle, and reads back to the loop's start", async () => {
     const r = await playing();
     const t = r.session.play.getState().transport;
     if (t === null) throw new Error("no transport");
@@ -220,31 +227,45 @@ describe("Play: a piece is open", () => {
     expect(buttons(out)).not.toContain("Play");
     expect(onToggles(out)).toContain("Loopbars 2 to 3");
     expect(words(out)).toContain("bars 2 to 3");
-    expect(buttons(out)).toContain("Back to loop start");
+    expect(buttons(out)).toContain("To loop start");
+    expect(buttons(out)).not.toContain("Back to start");
+    const clear = all(transportOf(out), (x) => x.name === "button" && x.attrs["aria-label"] === "Clear loop")[0] as Tag;
+    expect(clear.attrs["aria-disabled"]).toBeUndefined();
   });
 
-  it("puts count-in, Time or Step and the bar stepper away while it plays, and brings them back when it stops", async () => {
+  it("shows the speed when it is not full: the preset that is chosen is checked, and any other speed stands alone between the steps", async () => {
     const r = await playing();
     const t = r.session.play.getState().transport;
     if (t === null) throw new Error("no transport");
-    const away = (tag: Tag): Tag => all(transportOf(tag), (x) => /\bplay-away\b/.test(x.attrs.class ?? ""))[0] as Tag;
-    const resting = away(draw(r.session));
-    expect(resting.attrs.inert).toBeUndefined();
-    expect(optionsOf(resting, "Count-in")).toEqual(["Off", "1 bar", "2 bars"]);
-    expect(optionsOf(resting, "Play by")).toEqual(["Time", "Step"]);
-    expect(buttons(resting)).toEqual(expect.arrayContaining(["\u2212 Decrease bar", "+ Increase bar"]));
+    const checked = (tag: Tag): string[] =>
+      all(tag, (x) => x.name === "label" && x.children.some((c) => c.name === "input" && c.attrs.type === "radio" && c.attrs.checked !== undefined && /^(50|75|100)%$/.test(words(x)))).map(words);
+    expect(checked(draw(r.session))).toEqual(["100%"]);
+    const slow = await shown(r, { transport: { ...t, speed: 0.75 } });
+    expect(checked(slow)).toEqual(["75%"]);
+    expect(outputs(slow)).toEqual(["75%"]);
+    const between = await shown(r, { transport: { ...t, speed: 0.6 } });
+    expect(checked(between)).toEqual([]);
+    expect(outputs(between)).toEqual(["60%"]);
+  });
+
+  it("keeps everything that moves the piece within reach while it plays, and the neck options with it: nothing in the transport is put away", async () => {
+    const r = await playing();
+    const t = r.session.play.getState().transport;
+    if (t === null) throw new Error("no transport");
     const running = await shown(r, { transport: { ...t, playing: true } });
-    // Inert: out of the tab order and the reading order, with its place kept so that nothing moves.
-    expect(away(running).attrs.inert).toBeDefined();
-    const kept = buttons(away(running));
-    expect(buttons(transportOf(running)).filter((name) => !kept.includes(name))).toEqual([
-      "Pause",
-      "Back to start",
-      "\u2212 Decrease speed",
-      "+ Increase speed",
-      "Stand view",
-    ]);
+    expect(all(transportOf(running), (x) => x.attrs.inert !== undefined)).toEqual([]);
+    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Clear loop", "More, count-in: off", "Stand view"]);
     expect(toggles(transportOf(running))).toEqual(["Loop"]);
+  });
+
+  it("says the count-in on More's second line, so that it is never out of sight", async () => {
+    const r = await playing();
+    const t = r.session.play.getState().transport;
+    if (t === null) throw new Error("no transport");
+    const more = (tag: Tag): Tag => all(transportOf(tag), (x) => x.name === "button" && (x.attrs["aria-label"] ?? "").startsWith("More"))[0] as Tag;
+    expect(words(more(draw(r.session)))).toMatch(/More\s*count-in: off/);
+    expect(words(more(await shown(r, { transport: { ...t, countIn: 1 } })))).toMatch(/count-in: 1 bar/);
+    expect(words(more(await shown(r, { transport: { ...t, countIn: 2 } })))).toMatch(/count-in: 2 bars/);
   });
 
   it("never writes an em-dash", async () => {
@@ -262,8 +283,6 @@ describe("Play: a piece is open", () => {
     const r = await playing(ONE_BAR);
     const out = draw(r.session);
     expect(words(all(out, (t) => t.name === "header")[0] as Tag)).toMatch(/Bar 1 of 1/);
-    const more = all(out, (t) => t.name === "button" && t.attrs["aria-label"] === "+ Increase bar")[0] as Tag;
-    expect(more.attrs["aria-disabled"]).toBe("true");
     expect(part(out, "form-cell")).toHaveLength(0);
     expect(withName(out, "Position")[0]?.attrs["aria-valuetext"]).toBe("bar 1 of 1");
   });
@@ -337,7 +356,6 @@ describe("Play: Time and Step", () => {
     const t = r.session.play.getState().transport;
     if (t === null) throw new Error("no transport");
     const timed = draw(r.session);
-    expect(optionsOf(timed, "Play by")).toEqual(["Time", "Step"]);
     expect(buttons(timed)).not.toContain("Next note");
     const stepping = await shown(r, { transport: { ...t, clockMode: "step", enabled: { ...t.enabled, speed: false, "count-in": false } } });
     expect(buttons(stepping)).toEqual(expect.arrayContaining(["Next note", "Back one note"]));
@@ -351,8 +369,6 @@ describe("Play: Time and Step", () => {
     const t = r.session.play.getState().transport;
     if (t === null) throw new Error("no transport");
     const out = await shown(r, { transport: { ...t, clockMode: "step", enabled: { ...t.enabled, speed: false, "count-in": false, "clock-metric": false } } });
-    expect(words(out)).toMatch(/timing in this file is unclear/i);
-    expect(optionsOf(out, "Play by")).toEqual([]);
     expect(buttons(out)).toContain("Next note");
     expect(buttons(out)).not.toContain("Play");
   });
@@ -372,6 +388,8 @@ describe("Play: Stage", () => {
     expect(withName(out, "Next chord")).toHaveLength(1);
     expect(all(out, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(1);
     expect(buttons(transportOf(out))).toEqual(expect.arrayContaining(["Play", "Back to start", "Leave stand view"]));
+    // Stage has its own few controls: no More there.
+    expect(buttons(transportOf(out)).filter((b) => b.startsWith("More"))).toEqual([]);
   });
 
   it("keeps the title as a heading nobody sees, so that the screen has one, and the way out is the Stage button turned round", async () => {

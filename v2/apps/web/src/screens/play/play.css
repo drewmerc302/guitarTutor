@@ -72,31 +72,21 @@
   gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
 }
 
-/* What goes away while it plays, and the bend gauges drawn over its place; in Stage, where nothing goes away, the room that is left. */
+/* The room that is left in the row, whatever it holds: the bend gauges are drawn in it. It is the same size whether or not one is shown. */
 .op .play-middle {
   position: relative;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.op .play-middle[data-stage] {
   flex: 1 1 0;
   align-self: stretch;
+  min-width: 0;
 }
 
 .op .play-middle .play-gauges {
   position: absolute;
   inset: 0;
-  align-content: flex-end;
-  padding-bottom: calc(0.5 * var(--op-space));
-}
-
-.op .play-middle[data-stage] .play-gauges {
   align-content: center;
-  padding-bottom: 0;
 }
 
-/* The bar and the speed keep the width of the longest they will say, so that nothing beside them moves as the numbers change. */
+/* The speed keeps the width of the longest it will say, so that nothing beside it moves as the numbers change; the bar, in More, the same. */
 .op .play-bar .op-stepper-value {
   min-width: calc(var(--bar-chars, 8) * 1ch);
   text-align: center;
@@ -457,6 +447,11 @@
   overflow-y: auto;
 }
 
+/* Each part is as tall as what it holds, and the inside scrolls: nothing shrinks to draw over what is under it (the finger legend over the import notes). */
+.op .play-inspector-inner > * {
+  flex: 0 0 auto;
+}
+
 .op .play-inspector .play-lens {
   flex-direction: column;
   flex-wrap: nowrap;
@@ -734,6 +729,7 @@
 
 .op .play-transport .op-button,
 .op .play-transport .op-choice-option span,
+.op .play-transport .op-field-button,
 .op .play-transport .op-toggle-face {
   min-width: 3.5rem;
   min-height: 3.5rem;
@@ -761,6 +757,7 @@
 }
 
 .op .play-transport .op-choice-option span,
+.op .play-transport .op-field-button,
 .op .play-transport .op-toggle-face {
   padding: 0 calc(1.5 * var(--op-space));
 }
@@ -780,13 +777,61 @@
   line-height: 1;
 }
 
-/* The speed, and under a large text size the tempo with it, wrap instead of widening the page. */
+/* The speed: three presets and the steps, one caption over them; the steps' own caption is for a screen reader. Under a large text size they wrap instead of widening the page. */
 .op .play-speed {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
   min-width: 0;
+}
+
+.op .play-speed .op-stepper-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Back to start and To loop start are the same width: setting a loop moves nothing. */
+.op .play-transport [data-part="back"] {
+  min-width: 8.5rem;
+}
+
+/* The loop: the toggle that names its bars, and Clear beside it. Its face is as wide for "bars 10 to 12" as for "off", so setting or moving the loop moves nothing (J66). */
+.op .play-loop .op-toggle-face {
+  min-width: 8rem;
+}
+
+.op .play[data-upright] .play-loop .op-toggle-face {
+  min-width: 6.5rem;
+}
+
+.op .play-loop {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(1 * var(--op-space));
+}
+
+/* More: what is set once, a column in a sheet. */
+.op .play-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(4 * var(--op-space));
+}
+
+/* Large windows: the captions of the transport are no smaller than 16 px (UX-08a rule 7). */
+@media (min-width: 1600px) {
+  .op .play-transport .op-choice legend,
+  .op .play-transport .op-stepper-label,
+  .op .play-transport .op-field-caption,
+  .op .play-transport .op-toggle-name,
+  .op .play-transport .op-toggle-state {
+    font-size: 1rem;
+  }
 }
 
 .op .play-tempo {
@@ -1151,3 +1196,79 @@
   min-width: 0;
 }
 
+
+/* ---- Transport on a phone: two rows (Play and back; the speed, Loop and More) ---- */
+
+.op .play-rows {
+  display: none;
+}
+
+.op .play-more-stand {
+  display: none;
+}
+
+/* The presets, Clear and Stand view have no room here: the steps and the toggle (which clears) do the same, and Stand view is in More. */
+.op .play[data-upright] .play-presets,
+.op .play[data-upright] .play-loop .op-button,
+.op .play[data-upright] .play-transport [data-part="stage-toggle"],
+.op .play[data-landscape] .play-transport [data-part="stage-toggle"],
+.op .play[data-landscape] .play-presets,
+.op .play[data-landscape] .play-loop .op-button {
+  display: none;
+}
+
+.op .play[data-upright] .play-more-stand,
+.op .play[data-landscape] .play-more-stand {
+  display: block;
+}
+
+.op .play[data-upright] .play-rows {
+  display: block;
+  flex: 0 0 100%;
+  height: 0;
+  margin: 0;
+}
+
+.op .play[data-upright] .play-transport {
+  gap: calc(1.5 * var(--op-space)) calc(1.5 * var(--op-space));
+}
+
+.op .play[data-upright] .play-transport .op-field-button {
+  min-width: 0;
+  padding-inline: calc(1.5 * var(--op-space));
+}
+
+.op .play[data-upright] .play-transport .op-field-value {
+  font-size: var(--op-type-13);
+}
+
+/* On a phone on its side the row is as tight as it gets: what is on the loop's face and on Back to start is as wide as its words. */
+.op .play[data-landscape] .play-loop .op-toggle-face,
+.op .play[data-landscape] .play-transport [data-part="back"] {
+  min-width: 0;
+}
+
+.op .play[data-landscape] .play-transport .op-field-button {
+  min-height: 2.75rem;
+}
+
+/* A tablet on its side (a window under 1100 px wide that is not a phone): one row, so Clear and the row's Stand view go (the toggle clears; Stand view is in More). */
+@media (max-width: 1099px) {
+  .op .play:not([data-upright], [data-landscape], [data-stage]) .play-loop .op-button,
+  .op .play:not([data-upright], [data-landscape], [data-stage]) .play-transport [data-part="stage-toggle"] {
+    display: none;
+  }
+
+  .op .play:not([data-upright], [data-landscape], [data-stage]) .play-more-stand {
+    display: block;
+  }
+}
+
+/* The second row of a phone is the speed, Loop and More in one line, also for "bars 10 to 12" and "count-in: 2 bars": the arrow of More and the width kept for the loop words are given up. */
+.op .play[data-upright] .play-transport .op-field-button .op-glyph {
+  display: none;
+}
+
+.op .play[data-upright] .play-loop .op-toggle-face {
+  min-width: 0;
+}

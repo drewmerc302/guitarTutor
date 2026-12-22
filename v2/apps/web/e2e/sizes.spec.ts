@@ -700,10 +700,8 @@ test.describe("turning the phone", () => {
       page.getByRole("slider", { name: "Position" }),
       page.getByRole("button", { name: "Play", exact: true }),
       page.getByRole("button", { name: "Increase speed" }),
-      page.getByRole("radio", { name: "1 bar" }),
-      page.getByRole("button", { name: "Decrease bar" }),
+      page.getByRole("button", { name: /^More/ }),
       page.getByRole("button", { name: /^Track:/ }),
-      page.getByRole("button", { name: "Neck options" }),
       page.getByRole("button", { name: /^Bar 3,/ }),
       page.getByRole("checkbox", { name: "Stay on this shape" }),
     ];

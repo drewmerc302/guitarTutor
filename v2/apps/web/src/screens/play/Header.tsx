@@ -58,8 +58,8 @@ function Title({ text }: { text: string }): ReactNode {
   );
 }
 
-/** What is playing, where in it, the chord and the key, and the ways into the track picker, the import notes and the neck options, which go unseen while it plays. */
-export function Header({ onReport, onOptions }: { onReport: () => void; onOptions: () => void }): ReactNode {
+/** What is playing, where in it, the chord and the key, and the ways into the track picker and the import notes, which go unseen while it plays. The neck options are behind More in the transport. */
+export function Header({ onReport }: { onReport: () => void }): ReactNode {
   const playing = usePlay((s) => s.nowPlaying);
   const chord = usePlay((s) => s.chordName);
   const key = usePlay((s) => s.keyLabel);
@@ -118,11 +118,12 @@ export function Header({ onReport, onOptions }: { onReport: () => void; onOption
           </li>
         )}
       </ul>
-      <div className="play-head-actions play-away" inert={running}>
-        {tracks.length > 1 && track !== undefined ? <FieldButton caption="Track" value={track.label} aria-label={`Track: ${track.label}`} aria-haspopup="dialog" onClick={play.openTrackPicker} /> : null}
-        {warnings > 0 ? <Button onClick={onReport}>{`Import notes (${String(warnings)})`}</Button> : null}
-        <Button onClick={onOptions}>Neck options</Button>
-      </div>
+      {tracks.length > 1 || warnings > 0 ? (
+        <div className="play-head-actions play-away" inert={running}>
+          {tracks.length > 1 && track !== undefined ? <FieldButton caption="Track" value={track.label} aria-label={`Track: ${track.label}`} aria-haspopup="dialog" onClick={play.openTrackPicker} /> : null}
+          {warnings > 0 ? <Button onClick={onReport}>{`Import notes (${String(warnings)})`}</Button> : null}
+        </div>
+      ) : null}
     </header>
   );
 }
