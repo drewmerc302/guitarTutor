@@ -147,6 +147,8 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   let message: string | null = null;
   let trackPickerOpen = false;
   let stage = false;
+  /** The frets the screen asks the neck to show; 0 for the camera's own window. */
+  let wantedFrets = 0;
   /** The newest request to open something; an older one that finishes later is dropped. */
   let request = 0;
   /** A play-through under way since the start of the piece: its slowest speed. `null` when it does not count. */
@@ -290,6 +292,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         handedness: settings.handedness,
         cut,
         nowMs: s.playing ? deps.clock.perfNow() : undefined,
+        frets: wantedFrets > 0 ? wantedFrets : undefined,
       },
     );
   }
@@ -466,6 +469,12 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       return OK;
     },
     toggleStage: () => setStage(!stage),
+    setFrets(frets) {
+      const next = Number.isFinite(frets) ? Math.max(0, Math.floor(frets)) : 0;
+      if (next === wantedFrets) return;
+      wantedFrets = next;
+      frames.emit();
+    },
     seekToTick: (tick) =>
       withDeck((d) => {
         run = null;
@@ -597,7 +606,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         const d = deck;
         if (d === undefined) return null;
         const s = d.runtime.getSnapshot();
-        return frameMemo("frame", [d, d.key, s, core.settings()], () => frameOf(d, s));
+        return frameMemo("frame", [d, d.key, s, core.settings(), wantedFrets], () => frameOf(d, s));
       },
       subscribe: frames.subscribe,
     },

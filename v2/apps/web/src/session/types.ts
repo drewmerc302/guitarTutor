@@ -213,6 +213,11 @@ export interface PlayCommands {
   chooseTrack(trackId: string): Promise<Outcome>;
   /** Enters or leaves Stage mode; the screen is kept awake while in it. */
   toggleStage(): void;
+  /**
+   * How many frets the neck should show, from the screen's width (CX-09): the camera's 10-fret window is widened to it
+   * round its own, so every note the camera keeps in view stays in view; 0 or no more than the camera has leaves it as it is.
+   */
+  setFrets(frets: number): void;
   /** Jumps to a tick of the ribbon. */
   seekToTick(tick: Tick): void;
   /** Jumps to the start of a bar (1-based). */

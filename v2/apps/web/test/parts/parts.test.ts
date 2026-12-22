@@ -30,6 +30,15 @@ describe("TabRibbon", () => {
     expect(part(out, "line")).toHaveLength(6);
   });
 
+  it("is as tall as its bars need when it is trimmed (a short window), and whole otherwise", () => {
+    const heightOf = (out: Tag): string | undefined => /height:\s*(\d+)px/.exec(all(out, (t) => t.attrs["data-form"] === "full")[0]?.attrs.style ?? "")?.[1];
+    expect(heightOf(ribbon())).toBe("203");
+    const plain: TabRibbonVM = { ...ribbonOf(span, 0), glyphs: [] };
+    expect(heightOf(ribbon({ trimmed: true }, plain))).toBe("155");
+    // Every kind of mark in the piece: the row over the staff and the foot under it are kept.
+    expect(Number(heightOf(ribbon({ trimmed: true })))).toBeGreaterThan(155);
+  });
+
   it("draws every kind of glyph, as often as the view-model has it", () => {
     const vm = ribbonOf(span, 0);
     const kinds: RibbonGlyphKind[] = ["bend", "release", "vibrato", "slur", "slide", "palm-mute", "let-ring", "harmonic", "dead", "ghost", "tap"];

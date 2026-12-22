@@ -1,11 +1,14 @@
-import type { Handedness, NeckVM, Orientation } from "@gt/contracts";
+import type { Handedness, NeckVM, Orientation, Point } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
 import {
   MIN_ACTIVE_RADIUS,
   MIN_CONTEXT_RADIUS,
   amountPlace,
   durationRadius,
+  badgeOffset,
+  labelLeast,
   labelPx,
+  markerLimit,
   markerRadii,
   markerScale,
   neckBox,
@@ -17,6 +20,7 @@ import {
   stringWeight,
 } from "../../src/neck/layout";
 import { toPx } from "../../src/reference/geometry";
+import { leastHeight } from "../../src/neck/height";
 import { bareNeck } from "./support/frames";
 
 /** Fret spaces in pixels, in fret order. */
@@ -145,6 +149,10 @@ describe("labelPx", () => {
     for (const chars of [1, 2, 3]) expect(labelPx(MIN_ACTIVE_RADIUS, chars)).toBeGreaterThanOrEqual(24);
   });
 
+  it("never sets a label of one or two characters below 16 px, the least the fit rule allows (04 section 3.1), even on the smallest marker at 26 px between the strings", () => {
+    for (const radius of [MIN_CONTEXT_RADIUS * 0.867, MIN_CONTEXT_RADIUS, 17]) for (const chars of [1, 2]) expect(labelPx(radius, chars), `${String(radius)} ${String(chars)}`).toBeGreaterThanOrEqual(16);
+  });
+
   it("sets longer labels smaller on the same disc", () => {
     expect(labelPx(25, 1)).toBeGreaterThanOrEqual(labelPx(25, 2));
     expect(labelPx(25, 2)).toBeGreaterThan(labelPx(25, 4));
@@ -265,5 +273,98 @@ describe("the rings round a marker with the strings close together (CX-03, a11y 
       expect(labelPx(r.context, chars), `context, ${chars}`).toBeGreaterThanOrEqual(11);
       expect(labelPx(r.active, chars), `active, ${chars}`).toBeGreaterThanOrEqual(11);
     }
+  });
+});
+
+describe("tighter strings on a short window (J78, CX-03)", () => {
+  const spacingAt = (strings: number, height: number): number => {
+    const neck = bareNeck(strings, 0, 8);
+    return stringSpacing(neck, neckBox(neck, { width: 1000, height }));
+  };
+
+  it("has a least height of 20 px between the strings for short windows, 26 otherwise", () => {
+    expect(leastHeight(6)).toBe(220);
+    expect(leastHeight(6, true)).toBe(172);
+    expect(leastHeight(7, true)).toBe(192);
+    expect(spacingAt(6, leastHeight(6, true))).toBeCloseTo(20, 5);
+    expect(spacingAt(6, leastHeight(6))).toBeCloseTo(26, 5);
+    expect(spacingAt(7, leastHeight(7, true))).toBeCloseTo(20, 5);
+  });
+
+  it("closes the margins round the strings with the height, evenly, so the spacing never jumps and is never under 20", () => {
+    let last = spacingAt(6, leastHeight(6, true));
+    for (let h = leastHeight(6, true) + 1; h <= 340; h++) {
+      const s = spacingAt(6, h);
+      expect(s, String(h)).toBeGreaterThanOrEqual(20 - 1e-9);
+      expect(s, String(h)).toBeGreaterThanOrEqual(last - 1e-9);
+      expect(s - last, String(h)).toBeLessThan(0.5);
+      last = s;
+    }
+  });
+
+  it("keeps the markers on their scale below 26 (capped so that they never touch), with labels of at least 11 px", () => {
+    const neck = bareNeck(6, 0, 8);
+    const box = neckBox(neck, { width: 1000, height: leastHeight(6, true) });
+    const radii = markerRadii(neck, box);
+    expect(radii.active).toBeLessThanOrEqual(markerLimit(20));
+    expect(labelPx(radii.active, 2, labelLeast(20))).toBeGreaterThanOrEqual(11);
+    expect(ringRadius(radii.active, 20, 10)).toBe(radii.active + 2);
+  });
+});
+
+describe("markers that never touch on a short window (J78 round 5)", () => {
+  const boxAt = (strings: number, height: number): ReturnType<typeof neckBox> => neckBox(bareNeck(strings, 0, 8), { width: 1000, height });
+
+  it("keeps the radius of every marker at most (spacing - 2) / 2 where the strings are closer than 26 px, so 2 px of paper stay between neighbors", () => {
+    const neck = bareNeck(6, 0, 8);
+    for (let h = leastHeight(6, true); h < leastHeight(6); h += 4) {
+      const box = boxAt(6, h);
+      const spacing = stringSpacing(neck, box);
+      const r = markerRadii(neck, box);
+      expect(markerLimit(spacing), String(h)).toBeCloseTo((spacing - 2) / 2, 9);
+      expect(r.active, `active at ${String(h)}`).toBeLessThanOrEqual(markerLimit(spacing) + 1e-9);
+      expect(r.context, `context at ${String(h)}`).toBeLessThanOrEqual(markerLimit(spacing) + 1e-9);
+    }
+  });
+
+  it("leaves the markers as they were from 26 px on", () => {
+    const neck = bareNeck(6, 0, 8);
+    for (const h of [leastHeight(6), 260, 300, 340]) {
+      const box = boxAt(6, h);
+      const spacing = stringSpacing(neck, box);
+      expect(markerRadii(neck, box).active, String(h)).toBeCloseTo(Math.max(0.415 * Math.min(spacing, 1e9), MIN_ACTIVE_RADIUS * markerScale(spacing)), 0);
+    }
+  });
+
+  it("sets a label no smaller than the least it is given: 11 px on a short window, 16 otherwise", () => {
+    expect(labelPx(6, 2, 11)).toBeGreaterThanOrEqual(11);
+    expect(labelPx(9.1, 2, 11)).toBeGreaterThanOrEqual(11);
+    expect(labelPx(9.1, 2, 11)).toBeLessThan(16);
+    expect(labelPx(9.1, 2)).toBe(16);
+    expect(labelLeast(20.25)).toBe(11);
+    expect(labelLeast(26)).toBe(16);
+  });
+
+  it("puts the finger badge where it covers no marker, on the left, and on the side away from a neighbor", () => {
+    const at = { x: 100, y: 100 };
+    const covers = (o: Point, d: { x: number; y: number; r: number }, w = 26): boolean => {
+      const [cx, cy] = [at.x + o.x, at.y + o.y];
+      return Math.hypot(Math.min(Math.max(d.x, cx - w / 2), cx + w / 2) - d.x, Math.min(Math.max(d.y, cy - 11), cy + 11) - d.y) < d.r;
+    };
+    const own = { ...at, r: 9 };
+    const free = badgeOffset(at, 9, [], 14, 26);
+    expect(free.x).toBeLessThan(0);
+    expect(covers(free, own)).toBe(false);
+    const below = { x: 100, y: 120.25, r: 9 };
+    const away = badgeOffset(at, 9, [below], 14, 26);
+    expect(away.y).toBeLessThanOrEqual(0);
+    expect(covers(away, below)).toBe(false);
+    expect(covers(away, own)).toBe(false);
+    const above = { x: 100, y: 79.75, r: 9 };
+    const side = badgeOffset(at, 9, [below, above], 14, 26);
+    expect(side.y).toBe(0);
+    expect(covers(side, below)).toBe(false);
+    expect(covers(side, above)).toBe(false);
+    expect(covers(side, own)).toBe(false);
   });
 });
