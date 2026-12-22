@@ -40,18 +40,42 @@ function openShare(neck: NeckVM): number {
   return neck.orientation === "horizontal" ? neck.openColumn.w : neck.openColumn.h;
 }
 
+/** Pixels between the strings at the least on a window of the usual height, and at the least on a short one (J78, CX-03). */
+export const SPACING_USUAL = 26;
+export const SPACING_SHORT = 20;
+/** Pixels above and below the strings in a drawing as high as the usual least, and in one as high as the short least, where the rings of the outer strings and the fret numbers are given only what they need. */
+const ACROSS_USUAL = { top: 20, bottom: 44 };
+const ACROSS_SHORT = { top: 14, bottom: 38 };
+
+/** The height of a horizontal neck of `strings` strings with the strings `spacing` apart at its margins `m`. */
+export const heightWith = (strings: number, spacing: number, m: { top: number; bottom: number }): number => spacing * strings + m.top + m.bottom;
+
+/**
+ * Above and below the strings: the usual margins, which close to the short ones as the drawing is lower than the usual
+ * least, evenly, so that the spacing never jumps. Without a height, the usual.
+ */
+function acrossMargins(strings: number, height: number | undefined): { top: number; bottom: number } {
+  if (height === undefined) return ACROSS_USUAL;
+  const [low, high] = [heightWith(strings, SPACING_SHORT, ACROSS_SHORT), heightWith(strings, SPACING_USUAL, ACROSS_USUAL)];
+  const t = clamp((height - low) / (high - low), 0, 1);
+  return { top: ACROSS_SHORT.top + (ACROSS_USUAL.top - ACROSS_SHORT.top) * t, bottom: ACROSS_SHORT.bottom + (ACROSS_USUAL.bottom - ACROSS_SHORT.bottom) * t };
+}
+
+/** The least height of a neck of `strings` strings, with the strings `SPACING_USUAL` apart, or `SPACING_SHORT` on a short window. */
+export const leastAcross = (strings: number, short: boolean): number => (short ? heightWith(strings, SPACING_SHORT, ACROSS_SHORT) : heightWith(strings, SPACING_USUAL, ACROSS_USUAL));
+
 /**
  * Margins of a drawing `length` pixels long: fret numbers below, open strings
  * and the neck running on at the ends. With the nut in view the margin takes up
  * whatever the view-model's open column, which grows with the board, does not
  * fill (it is negative for a very long one), so the nut never moves.
  */
-function margins(neck: NeckVM, length: number): Pad {
+function margins(neck: NeckVM, length: number, height?: number): Pad {
   const share = openShare(neck);
   const nutEnd = neck.nut === null ? 84 : (NUT_AT - share * (length - BRIDGE_END)) / (1 - share);
   const [first, last] = nutLast(neck) ? [BRIDGE_END, nutEnd] : [nutEnd, BRIDGE_END];
   return neck.orientation === "horizontal"
-    ? { left: first, right: last, top: 20, bottom: 44 }
+    ? { left: first, right: last, ...acrossMargins(neck.strings, height) }
     : numbersLeft(neck)
       ? { left: 44, right: 12, top: first, bottom: last }
       : { left: 12, right: 44, top: first, bottom: last };
@@ -89,7 +113,8 @@ export function neckSize(neck: NeckVM, length: number): Size {
 
 /** The board inside the drawing: what is left after the margins for numerals, open strings and the neck running on. */
 export function neckBox(neck: NeckVM, size: Size): Box {
-  return innerBox(size, margins(neck, neck.orientation === "horizontal" ? size.width : size.height));
+  const horizontal = neck.orientation === "horizontal";
+  return innerBox(size, margins(neck, horizontal ? size.width : size.height, horizontal ? size.height : undefined));
 }
 
 /** Center of an open-string marker, in pixels from the nut end of the drawing. */

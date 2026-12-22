@@ -289,8 +289,8 @@ describe("tighter strings on a short window (J78, CX-03)", () => {
   });
 
   it("closes the margins round the strings with the height, evenly, so the spacing never jumps and is never under 20", () => {
-    let last = 0;
-    for (let h = leastHeight(6, true); h <= 340; h++) {
+    let last = spacingAt(6, leastHeight(6, true));
+    for (let h = leastHeight(6, true) + 1; h <= 340; h++) {
       const s = spacingAt(6, h);
       expect(s, String(h)).toBeGreaterThanOrEqual(20 - 1e-9);
       expect(s, String(h)).toBeGreaterThanOrEqual(last - 1e-9);
