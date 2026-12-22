@@ -30,7 +30,18 @@ function FaintSwatch(): ReactNode {
  * (it scrolls across when the whole neck is in view), with the key to its markers
  * under it.
  */
-export function ExploreNeck({ state, commands, left }: { state: ExploreState; commands: ExploreCommands; left?: number | undefined }): ReactNode {
+export function ExploreNeck({
+  state,
+  commands,
+  left,
+  between,
+}: {
+  state: ExploreState;
+  commands: ExploreCommands;
+  left?: number | undefined;
+  /** What is read straight after the neck, before its key and buttons (the result, on a window under about 420 px tall). */
+  between?: ReactNode;
+}): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   const measured = useWidth(host, FIRST_WIDTH);
   // Worked out in the pixels of a window at the UI scale 1 and shown S times larger (CX-09).
@@ -81,6 +92,7 @@ export function ExploreNeck({ state, commands, left }: { state: ExploreState; co
       <div ref={host} className="explore-neck" {...(size.width > width ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
         <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} />
       </div>
+      {between}
       <div className="explore-under">
         {key.length === 0 ? null : (
           <ul className="explore-key" aria-label="What the markers mean">

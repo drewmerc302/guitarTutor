@@ -17,7 +17,7 @@ interface Said {
 
 /** Pixels of the window, at the UI scale 1, kept under the neck's own part of the page: the foot of the page and the gap before what follows. */
 const FOOT = 12;
-/** Under this many pixels of window height Show is a list in the panel and not a row across the top. */
+/** Under this many pixels of window height Show is a list in the panel and not a row across the top (the style sheet), and the result is read right after the neck. */
 const SHORT_PX = 420;
 /** From this many px of room after the UI scale and the text size the result is beside the neck and not under it. */
 const WIDE_PX = 1400;
@@ -40,6 +40,7 @@ export function ExploreScreen(): ReactNode {
   const across = useShell((s) => s.window.width);
   const rootFont = typeof document !== "undefined" ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 16;
   const wide = across >= WIDE_PX * (rootFont / 16);
+  // The result comes straight after the neck, before its key and buttons, where it is drawn there (DOM order is reading order).
   const short = useShell((s) => s.window.height < SHORT_PX);
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
@@ -116,29 +117,48 @@ export function ExploreScreen(): ReactNode {
     };
   });
 
+  const result = <ResultStrip state={state} commands={commands} link={shownLink} onCopy={copy} />;
+  const band = (
+    <div className="explore-band">
+      <Band state={state} commands={commands} />
+    </div>
+  );
+  const facts = <FactsStrip state={state} commands={commands} />;
+
   return (
     <StatusProvider state={state}>
       <div className="explore-host" style={lift > 0 ? { paddingTop: lift } : undefined}>
         <div className="explore" ref={root} data-wide={wide && !charted ? "" : undefined} data-chart={charted ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
-          {short ? null : (
-            <div className="explore-show">
-              <ShowChoice state={state} onType={onType} />
-            </div>
-          )}
-          <LensRail state={state} commands={commands} onType={onType} short={short} />
+          <div className="explore-show">
+            <ShowChoice state={state} onType={onType} />
+          </div>
+          <LensRail state={state} commands={commands} />
           <div className="explore-main" ref={main}>
-            {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} left={room} />}
-            {/* The lens in words and what can be done with it: under the neck, or beside it on a wide window. */}
-            <aside className="explore-inspector" aria-label="Inspector">
-              <ResultStrip state={state} commands={commands} link={shownLink} onCopy={copy} />
-              {charted ? null : (
-                <div className="explore-band">
-                  <Band state={state} commands={commands} />
-                </div>
-              )}
-              <FactsStrip state={state} commands={commands} />
-            </aside>
+            {charted ? (
+              <>
+                {result}
+                <ExploreChart state={state} commands={commands} />
+                {facts}
+              </>
+            ) : wide ? (
+              <>
+                <ExploreNeck state={state} commands={commands} left={room} />
+                {/* The lens in words and what can be done with it, in a column beside the neck. */}
+                <aside className="explore-inspector" aria-label="Result and details">
+                  {result}
+                  {band}
+                  {facts}
+                </aside>
+              </>
+            ) : (
+              <>
+                <ExploreNeck state={state} commands={commands} left={room} between={short ? result : null} />
+                {short ? null : result}
+                {band}
+                {facts}
+              </>
+            )}
           </div>
         </div>
       </div>

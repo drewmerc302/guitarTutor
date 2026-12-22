@@ -57,7 +57,7 @@ export function FactsStrip({ state, commands }: Pick<DetailProps, "state" | "com
     ...(detail.fitsChords.length === 0 ? [] : ([["Chords it fits", fits]] as [string, ReactNode][])),
   ];
   return (
-    <section className="explore-facts-part" aria-labelledby="explore-lens-title">
+    <div className="explore-facts-part">
       <dl className="explore-facts">
         {facts.map(([term, value]) => (
           <div key={term}>
@@ -67,7 +67,7 @@ export function FactsStrip({ state, commands }: Pick<DetailProps, "state" | "com
         ))}
       </dl>
       <StatusRegion />
-    </section>
+    </div>
   );
 }
 

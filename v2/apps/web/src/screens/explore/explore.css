@@ -66,27 +66,34 @@
   min-width: 0;
 }
 
-/* Under about 420 px tall Show goes back to a list in the panel (the screen leaves the row out). */
+/* Under about 420 px tall Show is a list at the head of the panel: the same one group, moved by the grid and not rebuilt, so the focus stays on it. */
 @media (max-height: 419px) {
-  /* The actions come straight after the neck; its key and buttons after them. */
-  .op .explore-neck-area {
+  .op .explore {
+    grid-template-areas:
+      "show main"
+      "rail main";
+  }
+
+  /* The neck, the actions and then the key and the buttons are parts of the main column, in the order they are read. */
+  .op .explore:not([data-wide]) .explore-neck-area {
     display: contents;
   }
 
-  .op .explore-neck {
-    order: -1;
+  .op .explore-show legend {
+    float: none;
+    margin: 0 0 var(--op-space);
+    line-height: normal;
   }
 
-  .op .explore-under {
-    order: 1;
+  .op .explore-show .op-choice-row {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--op-space);
   }
 
-  .op .explore-band {
-    order: 2;
-  }
-
-  .op .explore-facts-part {
-    order: 3;
+  .op .explore-show .op-choice-option > span {
+    justify-content: flex-start;
   }
 }
 
@@ -103,18 +110,6 @@
   margin-bottom: var(--op-space);
   font-size: var(--op-type-15);
   font-weight: 600;
-}
-
-/* One lens at a time: the row of choices stands as a stack in the rail. */
-.op .explore-lens .op-choice-row {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--op-space);
-}
-
-.op .explore-lens .op-choice-option > span {
-  justify-content: flex-start;
 }
 
 .op .explore-picker {
@@ -213,16 +208,6 @@
   row-gap: calc(2 * var(--op-space));
   align-items: start;
   min-width: 0;
-}
-
-/* The result, the position and the lens in words are rows of the main column; beside the neck they are one column of their own. */
-.op .explore-inspector {
-  display: contents;
-}
-
-/* The chord chart has no neck: the result, with its actions, comes first, and the poster under it. */
-.op .explore[data-chart] .explore-result {
-  order: -1;
 }
 
 .op .explore-result {
@@ -459,6 +444,12 @@
   font-weight: 600;
 }
 
+/* Nothing to be seen in it: it takes no room, so the page is no taller for it (it is the last thing on the screen, so a message does not move anything). */
+.op .explore-status:has(> .op-hidden) {
+  min-height: 0;
+  margin: 0;
+}
+
 /* A wide window (1400 px of room after the UI scale and the text size): the result is a column beside the neck, level with it (CX-02, CX-09). */
 .op .explore[data-wide] .explore-main {
   grid-template-columns: minmax(0, 1fr) 23.75rem;
@@ -489,8 +480,8 @@
       "main";
   }
 
-  /* Where the panel is a row across the window, the lens list is a row too. */
-  .op .explore-lens .op-choice-row {
+  /* Where the panel is a row across the window, Show is a row too. */
+  .op .explore-show .op-choice-row {
     flex-direction: row;
     flex-wrap: wrap;
   }
