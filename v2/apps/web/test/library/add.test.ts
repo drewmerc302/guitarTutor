@@ -1,0 +1,82 @@
+import type { ImportReport } from "@gt/contracts";
+import { createElement } from "react";
+import { describe, expect, it } from "vitest";
+import { LibraryScreen } from "../../src/screens/library";
+import { howToAdd, needsConfirm } from "../../src/screens/library/addFlow";
+import { ImportPanel } from "../../src/screens/library/ImportPanel";
+import { all } from "../neck/support/markup";
+import { BLUES, fixtureFile, must, sessionRig } from "../session/rig";
+import { buttons, byName, draw, listed, nameOf, row } from "./support/draw";
+
+const screen = createElement(LibraryScreen);
+const noop = (): void => undefined;
+
+/** Rows and adding a file (UX-10a). */
+describe("a row", () => {
+  const rows = [
+    row(1, { title: "Minor blues in B", artist: null }),
+    row(2, { kind: "progression", title: "Am F C G", artist: null, source: "Progression" }),
+    row(3, { kind: "exercise", title: "Pentatonic climb", artist: null, source: "Exercise" }),
+    row(4, { kind: "lens", title: "Morning box", artist: null, source: "Saved view" }),
+  ];
+
+  it("starts with the verb that says where it goes: Play, Play, Practice, Open", async () => {
+    const { tag } = await draw(screen, { state: { library: listed(rows) } });
+    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Library items");
+    const items = list === undefined ? [] : byName(list, "li");
+    expect(items.map((li) => byName(li, "button")[0]?.text)).toEqual(["Play", "Play", "Practice", "Open"]);
+  });
+
+  it("has two controls and no more: the verb and More; the title is text", async () => {
+    const { tag } = await draw(screen, { state: { library: listed(rows) } });
+    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Library items");
+    const items = list === undefined ? [] : byName(list, "li");
+    for (const li of items) {
+      expect(byName(li, "button").map((b) => nameOf(b).split(" ")[0])).toEqual([expect.stringMatching(/^(Play|Practice|Open)$/) as unknown, "More"]);
+      expect(all(li, (t) => t.name === "a" || t.attrs.role === "link" || t.attrs.tabindex === "0")).toHaveLength(0);
+    }
+  });
+
+  it("tells what it is and how it went on one line under the title", async () => {
+    const { tag, text } = await draw(screen, { state: { library: listed([row(1, { title: "Minor blues in B", artist: null, bestBpm: 95, lastPlayed: "2026-12-20" })]) } });
+    const under = all(tag, (t) => t.attrs.class === "lib-line-under");
+    expect(under).toHaveLength(1);
+    expect(text).toMatch(/Guitar Pro 5.*Best.*95.*bpm.*Played 20 Dec 2026/);
+  });
+});
+
+describe("the page", () => {
+  it("has one Add a file, and a quiet dashed strip for dropping, with items and without", async () => {
+    const full = await draw(screen, { state: { library: listed([row(1)]) } });
+    expect(buttons(full.tag).filter((n) => /add a file|choose a file/i.test(n))).toEqual(["Add a file"]);
+    expect(all(full.tag, (t) => t.attrs.class === "lib-strip")).toHaveLength(1);
+    const empty = await draw(screen, { state: { library: listed([]) } });
+    expect(buttons(empty.tag).filter((n) => /add a file|choose a file/i.test(n))).toEqual(["Add a file"]);
+    expect(all(empty.tag, (t) => t.attrs.class === "lib-empty")).toHaveLength(1);
+  });
+});
+
+describe("the add flow", () => {
+  const report = (severities: readonly string[]): ImportReport => ({ issues: severities.map((severity) => ({ severity })) }) as unknown as ImportReport;
+
+  it("confirms only what has a warning; notes are not warnings", () => {
+    expect(needsConfirm(report([]))).toBe(false);
+    expect(needsConfirm(report(["info", "info"]))).toBe(false);
+    expect(needsConfirm(report(["info", "warning"]))).toBe(true);
+  });
+
+  it("opens one file on its own and adds files that came together without opening any", () => {
+    expect(howToAdd(true)).toBe("open");
+    expect(howToAdd(false)).toBe("quiet");
+  });
+
+  it("names the confirm panel's main button for what it does: Add and play for one file, Add to the Library for one of several", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(fixtureFile(BLUES)));
+    const props = { size: null, waiting: 0, onCancelRest: noop, onFiles: noop };
+    const alone = await draw(createElement(ImportPanel, { ...props, place: null }), { from: rig.session });
+    expect(buttons(alone.tag)).toEqual(["Add and play", "Cancel"]);
+    const among = await draw(createElement(ImportPanel, { ...props, place: "File 1 of 3", waiting: 2 }), { from: rig.session });
+    expect(buttons(among.tag)).toEqual(["Add to the Library", "Cancel", "Cancel the other 2"]);
+  });
+});

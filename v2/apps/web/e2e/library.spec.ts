@@ -31,23 +31,27 @@ const OPEN_BENDS = [
   "0.3{be bend (0 0 30 4 60 4)}.2 0.2.2 | 0.3{be bend (0 0 30 4 60 4)}.2 3.2.2 | 0.1{be bend (0 0 30 4 60 4)}.1 |",
 ].join("\n");
 
-/** Two tracks: a six-string lead and a four-string bass. */
+/** Two tracks: a six-string lead and a four-string bass. A bend in the lead gives the importer something to warn about, so the file stops at the confirm panel. */
 const TWO_TRACKS = [
   '\\title "Two parts"',
   "\\tempo 100",
   '\\track "Lead"',
   "\\staff {tabs}",
   "\\tuning (E4 B3 G3 D3 A2 E2)",
-  "3.3.4 5.3.4 3.3.4 5.3.4 |",
+  "0.3{be bend (0 0 30 4 60 4)}.2 5.3.4 3.3.4 5.3.4 |",
   '\\track "Bass"',
   "\\staff {tabs}",
   "\\tuning (G2 D2 A1 E1)",
   "3.3.4 5.3.4 3.3.4 5.3.4 |",
 ].join("\n");
 
+/** The same two parts with nothing to warn about: added at once. */
+const CLEAN_TWO = TWO_TRACKS.replace("0.3{be bend (0 0 30 4 60 4)}.2", "3.3.4");
+
 const lib = (page: Page): Locator => page.locator(".lib");
 const items = (page: Page): Locator => page.getByRole("list", { name: "Library items" }).getByRole("listitem");
-const open = (page: Page, title: string): Locator => page.getByRole("button", { name: `Open ${title}`, exact: true });
+/** The verb button of a row: Play, Practice or Open, then the title. */
+const open = (page: Page, title: string): Locator => page.getByRole("button", { name: new RegExp(`^(Play|Practice|Open) ${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });
 const panel = (page: Page): Locator => page.getByRole("region", { name: "Adding a file" });
 const total = (page: Page): Promise<number> => withSession(page, (s) => s.library.getState().total);
 /** What the page says about the list: results, deleting, exporting, saving. */
@@ -154,14 +158,14 @@ test.describe("an empty library", () => {
     await openApp(page);
     await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
     await expect(page.getByText("Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Choose a file" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add a file" })).toBeVisible();
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(lib(page)).toHaveScreenshot("empty.png", SNAPSHOT);
   });
 
   test("takes a file from the file dialog", async ({ page }) => {
     await openApp(page);
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Choose a file" }).click()]);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Add a file" }).click()]);
     expect(chooser.isMultiple()).toBe(true);
     await chooser.setFiles(file("blues.atex", fixture("blues-12bar-bm")));
     await expect(panel(page)).toBeVisible();
@@ -169,7 +173,7 @@ test.describe("an empty library", () => {
 });
 
 test.describe("the list", () => {
-  test("shows songs, progressions and lenses; the whole row opens it", async ({ page }) => {
+  test("shows songs, progressions and lenses; the verb opens it", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2", "seven-string"] });
     await withSession(page, (s) => {
       s.library.commands.setProgressionKey({ letter: "A", accidental: 0 }, "aeolian");
@@ -304,7 +308,7 @@ test.describe("the list", () => {
     await page.getByRole("button", { name: "More for Drop D capo 2", exact: true }).click();
     await expect(items(page).first()).toHaveCSS("content-visibility", "auto");
     const cut: string[] = [];
-    for (const name of ["Open Drop D capo 2", "More for Drop D capo 2", "Rename Drop D capo 2", "Export Drop D capo 2", "Delete Drop D capo 2", "Open Minor blues in B", "More for Seven-string"]) {
+    for (const name of ["Play Drop D capo 2", "More for Drop D capo 2", "Rename Drop D capo 2", "Export Drop D capo 2", "Delete Drop D capo 2", "Play Minor blues in B", "More for Seven-string"]) {
       const button = page.getByRole("button", { name, exact: true });
       await button.focus();
       // Arrive by the keyboard, so that the ring is the one a keyboard user sees.
@@ -343,7 +347,7 @@ test.describe("the list", () => {
           const [r = 0, g = 0, b = 0] = (m?.[1] ?? "0 0 0").split(/[ ,/]+/).map((x) => parseFloat(x) / 255);
           return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
         };
-        const open = document.querySelector<HTMLElement>(".lib-row .lib-open");
+        const open = document.querySelector<HTMLElement>(".lib-row .lib-name");
         if (open === null) return 0;
         // What is behind the text: the first background that is not clear, up the page.
         let behind: Element | null = open;
@@ -366,9 +370,8 @@ test.describe("the list", () => {
         return worst;
       });
     expect(await contrast()).toBeGreaterThanOrEqual(4.5);
-    await page.locator(".lib-open").first().hover();
-    const hovered = await page.locator(".lib-open").first().evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(hovered).not.toBe("rgba(0, 0, 0, 0)");
+    // The title is text now: the pointer over its verb leaves it as readable as before.
+    await page.locator("[data-row-verb]").first().hover();
     expect(await contrast()).toBeGreaterThanOrEqual(4.5);
   });
 });
@@ -386,8 +389,12 @@ test.describe("adding a file", () => {
     await expect(panel(page).getByText("bars 1, 2 and 3")).toBeVisible();
     await expect(lib(page)).toHaveScreenshot("import.png", SNAPSHOT);
     expect(await total(page)).toBe(1);
-    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
-    await expect(items(page)).toHaveCount(2);
+    await panel(page).getByRole("button", { name: "Add and play" }).click();
+    await expect(page).toHaveURL(/#\/play$/);
+    expect(await total(page)).toBe(2);
+    await expect(page.locator(".op-note")).toContainText("Added Bends and trouble to your Library");
+    await withSession(page, (s) => s.shell.commands.dismissToast());
+    await page.goto("/#/library");
     await expect(open(page, "Bends and trouble")).toBeVisible();
     await expect(page.locator("[data-warning]")).toHaveCount(1);
   });
@@ -401,8 +408,9 @@ test.describe("adding a file", () => {
     await bass.check();
     await expect(bass).toBeChecked();
     await expect(panel(page).getByText(/Bass\W+4 strings, E A D G/)).toBeVisible();
-    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
-    await expect(open(page, "Two parts")).toBeVisible();
+    await panel(page).getByRole("button", { name: "Add and play" }).click();
+    await expect(page).toHaveURL(/#\/play$/);
+    expect(await total(page)).toBe(1);
   });
 
   test("cancels and leaves the library as it was", async ({ page }) => {
@@ -427,25 +435,50 @@ test.describe("adding a file", () => {
   test("takes several files one after another", async ({ page }) => {
     await openApp(page);
     await choose(page, file("one.atex", fixture("blues-12bar-bm")), file("two.txt", "not a score"), file("three.atex", TWO_TRACKS));
-    await expect(panel(page).getByText("File 1 of 3")).toBeVisible();
-    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
+    // The first has nothing to warn about: it is added at once, and the Library stays.
     await expect(panel(page).getByText("File 2 of 3")).toBeVisible();
+    await expect(page).toHaveURL(/#\/library$/);
     await expect(panel(page).getByText("Nothing was added to the Library.")).toBeVisible();
     await panel(page).getByRole("button", { name: "Close" }).click();
+    // The third has a warning: it stops at the panel, whose button does not open it, because it is one of several.
     await expect(panel(page).getByText("File 3 of 3")).toBeVisible();
     await panel(page).getByRole("button", { name: "Add to the Library" }).click();
     await expect(panel(page)).toHaveCount(0);
     await expect(items(page)).toHaveCount(2);
+    await expect(page).toHaveURL(/#\/library$/);
+    await expect(page.locator(".op-note")).toContainText("Added 2 files to your Library");
+  });
+
+  test("a single file with nothing to warn about is added and opened in Play; Undo takes it out and comes back", async ({ page }) => {
+    await openApp(page);
+    await choose(page, file("Clean.atex", CLEAN_TWO));
+    await expect(page).toHaveURL(/#\/play$/);
+    await expect(page.locator(".op-note")).toContainText("Added Two parts to your Library");
+    expect(await total(page)).toBe(1);
+    await page.locator(".op-note").getByRole("button", { name: /^Undo/ }).click();
+    await expect(page).toHaveURL(/#\/library$/);
+    expect(await total(page)).toBe(0);
+  });
+
+  test("several files with nothing to warn about are added together, nothing opens, and one note counts them", async ({ page }) => {
+    await openApp(page);
+    await choose(page, file("a.atex", fixture("blues-12bar-bm")), file("b.atex", CLEAN_TWO));
+    await expect(items(page)).toHaveCount(2);
+    await expect(page).toHaveURL(/#\/library$/);
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page.locator(".op-note")).toContainText("Added 2 files to your Library");
+    await page.locator(".op-note").getByRole("button", { name: /^Undo/ }).click();
+    expect(await total(page)).toBe(0);
   });
 
   test("lets the rest of a run be dropped", async ({ page }) => {
     await openApp(page);
-    await choose(page, file("one.atex", fixture("blues-12bar-bm")), file("two.atex", TWO_TRACKS), file("three.atex", OPEN_BENDS));
+    await choose(page, file("one.atex", OPEN_BENDS), file("two.atex", TWO_TRACKS), file("three.atex", OPEN_BENDS));
     await panel(page).getByRole("button", { name: "Cancel the other 2" }).click();
     await expect(panel(page).getByText("File 1 of 3")).toHaveCount(0);
-    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
-    await expect(panel(page)).toHaveCount(0);
-    await expect(items(page)).toHaveCount(1);
+    await panel(page).getByRole("button", { name: "Add and play" }).click();
+    await expect(page).toHaveURL(/#\/play$/);
+    expect(await total(page)).toBe(1);
   });
 
   test("takes a file dropped anywhere on the page, and says so while it is over", async ({ page }) => {
@@ -523,7 +556,7 @@ test.describe("the progression builder", () => {
     await expect(lane(page).nth(1).locator("[data-part=bars]")).toHaveText("2 bars");
     await expect(page.getByText("5 bars, 4 chords")).toBeVisible();
 
-    const lock = lane(page).nth(2).getByRole("checkbox", { name: "Lock voicing for Em, chord 3 of 4" });
+    const lock = lane(page).nth(2).getByRole("checkbox", { name: /^Lock voicing for Em, chord 3 of 4, (on|off)$/ });
     await expect(lock).not.toBeChecked();
     const place = lane(page).nth(2).locator("[data-part=count]");
     const before = await place.textContent();
@@ -680,7 +713,7 @@ test.describe("where the focus goes, and what is said", () => {
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.locator(".op-toast")).toContainText("Saved ");
     await expect(listStatus(page)).toHaveText("");
-    await expect(items(page).first().getByRole("button", { name: /^Open / })).toBeFocused();
+    await expect(items(page).first().getByRole("button", { name: /^(Play|Practice|Open) / })).toBeFocused();
   });
 
   test("a chord is moved earlier or later with buttons, and each end says so", async ({ page }) => {
@@ -766,7 +799,7 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(laneStatus(page)).toHaveText("G, 2 bars.");
     await page.getByRole("button", { name: "Next voicing for G, chord 1 of 1", exact: true }).click();
     await expect(laneStatus(page)).toHaveText(/^G, voicing \d+ of \d+, locked\.$/);
-    await page.getByRole("checkbox", { name: "Lock voicing for G, chord 1 of 1" }).uncheck();
+    await page.getByRole("checkbox", { name: /^Lock voicing for G, chord 1 of 1, (on|off)$/ }).uncheck();
     await expect(laneStatus(page)).toHaveText("G, voicing unlocked.");
     await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
     await expect(laneStatus(page)).toHaveText("Four-chord pop (I-V-vi-IV): 4 chords.");
@@ -777,15 +810,15 @@ test.describe("where the focus goes, and what is said", () => {
     await openApp(page);
     await expect(importStatus(page)).toHaveAttribute("role", "status");
     await expect(importStatus(page)).toHaveText("");
-    await choose(page, file("one.atex", fixture("blues-12bar-bm")), file("two.atex", TWO_TRACKS));
-    await expect(importStatus(page)).toHaveText(/^File 1 of 2\. Read one\.atex: alphaTex, 1 track, no problems or warnings\.$/);
+    await choose(page, file("one.atex", OPEN_BENDS), file("two.atex", TWO_TRACKS));
+    await expect(importStatus(page)).toHaveText(/^File 1 of 2\. Read one\.atex: alphaTex, 1 track, /);
     await expect(panel(page).getByRole("heading", { name: "one.atex" })).toBeFocused();
     await panel(page).getByRole("button", { name: "Add to the Library" }).click();
     await expect(panel(page).getByRole("heading", { name: "two.atex" })).toBeFocused();
-    await expect(importStatus(page)).toHaveText(/^File 2 of 2\. Read two\.atex: alphaTex, 2 tracks, no problems or warnings\.$/);
+    await expect(importStatus(page)).toHaveText(/^File 2 of 2\. Read two\.atex: alphaTex, 2 tracks, /);
     await panel(page).getByRole("button", { name: "Add to the Library" }).click();
-    // The shell's notice says that it was added; the screen says nothing more.
-    await expect(page.locator(".op-toast")).toContainText("Added Two parts");
+    // The note from the session says that they were added; the screen says nothing more.
+    await expect(page.locator(".op-note")).toContainText("Added 2 files to your Library");
     await expect(importStatus(page)).toHaveText("");
     await expect(open(page, "Two parts")).toBeFocused();
   });
@@ -823,21 +856,20 @@ test.describe("where the focus goes, and what is said", () => {
     const told = await record(page, "[data-import-status]");
     await panel(page).getByRole("button", { name: "Cancel" }).click();
     await expect(importStatus(page)).toHaveText("Canceled a.gp. Nothing was added.");
-    await choose(page, file("b.atex", fixture("blues-12bar-bm")));
+    await choose(page, file("b.atex", OPEN_BENDS));
     await expect(importStatus(page)).toHaveText(/^Read b\.atex/);
-    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
-    await expect(open(page, "Minor blues in B")).toBeFocused();
-    await expect(importStatus(page)).toHaveText("");
+    await panel(page).getByRole("button", { name: "Add and play" }).click();
+    await expect(page).toHaveURL(/#\/play$/);
     const log = await told();
     expect(log.filter((t) => t.includes("Canceled"))).toHaveLength(1);
-    expect(log.indexOf("")).toBeGreaterThan(log.findIndex((t) => t.startsWith("Read b.atex")));
+    expect(log.findIndex((t) => t.startsWith("Read b.atex"))).toBeGreaterThan(log.findIndex((t) => t.includes("Canceled")));
   });
 
   test("choosing another file after one failed does not make it file 2 of 2", async ({ page }) => {
     await openApp(page);
     await choose(page, file("holiday.txt", "this is not a score"));
     await expect(panel(page).getByRole("button", { name: "Close" })).toBeVisible();
-    await panel(page).locator('input[type="file"]').setInputFiles(file("b.atex", fixture("blues-12bar-bm")));
+    await panel(page).locator('input[type="file"]').setInputFiles(file("b.atex", OPEN_BENDS));
     await expect(importStatus(page)).toHaveText(/^Read b\.atex/);
     await expect(panel(page).locator(".lib-place")).toHaveCount(0);
   });
@@ -952,7 +984,7 @@ test.describe("where the focus goes, and what is said", () => {
       }
     }, fixture("blues-12bar-bm").toString("utf8"));
     await expect(items(page)).toHaveCount(3);
-    await expect(page.getByRole("button", { name: /^Open Minor blues in B by (Ann|Bo)$/ })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: /^Play Minor blues in B by (Ann|Bo)$/ })).toHaveCount(2);
     await expect(page.getByRole("button", { name: /^More for Minor blues in B by (Ann|Bo)$/ })).toHaveCount(2);
     // The one without an artist keeps the plain title: it is already told apart from the others.
     await expect(page.getByRole("button", { name: "More for Minor blues in B", exact: true })).toHaveCount(1);
@@ -988,7 +1020,7 @@ test.describe("text that is long, text that is big, and a window that is small",
       await page.setViewportSize(size);
       await longRows(page);
       await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
-      await expect(page.locator(".lib-open").filter({ hasText: LONG_TITLE }).first()).toBeVisible();
+      await expect(page.locator(".lib-name").filter({ hasText: LONG_TITLE }).first()).toBeVisible();
       expect(await clipped(page)).toEqual([]);
       expect(await offenders(page)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -1109,7 +1141,9 @@ test.describe("text from files", () => {
     await openApp(page);
     const hostileName = `..\\..\\etc/pass:wd*?"<>|\u202Egp5.atex`;
     await choose(page, file(hostileName, TWO_TRACKS));
-    await panel(page).getByRole("button", { name: "Add to the Library" }).click();
+    await panel(page).getByRole("button", { name: "Add and play" }).click();
+    await expect(page).toHaveURL(/#\/play$/);
+    await page.goto("/#/library");
     await withSession(page, (s) => s.explore.commands.saveLens("../../up/and\\away: *?.json"));
     // The browser tidies a download name itself: what counts is the name the app asks for.
     await page.evaluate(() => {

@@ -1,7 +1,8 @@
-import type { ChordQualityId, DegreeLabel, KeyMode, NoteName } from "@gt/contracts";
+import type { DegreeLabel, NoteName } from "@gt/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Choice, ChoiceButton, FieldButton, Readout, Select, TextField, Toggle } from "../../design";
-import { NoteDial, Sheet } from "../../parts";
+import { Button, Choice, ChoiceButton, Readout, Select, TextField, Toggle } from "../../design";
+import { Sheet } from "../../parts";
+import { RootRow, TypeRows } from "./RootAndTypes";
 import { NeckSetup } from "../setup";
 import type { ExploreCommands, ExploreState, LensChoice, LensType, OverlayChoice } from "../../session";
 
@@ -25,21 +26,43 @@ interface RailProps {
   commands: ExploreCommands;
   /** Shows the lens of this kind, as it was last chosen or else a first one. */
   onType(type: LensType): void;
+  /** On a phone under the chart, the rail comes in two parts: the root and the way back to the neck above the chart, the rest below it, so that the first box is on the first screen (UX-12n). On a tablet the overlay and the labels ("bottom") come under the neck and its position, so that the neck and the position are in the window together ("top" is the rest). */
+  split?: "head" | "tail" | "top" | "bottom";
 }
 
 /**
  * The lens rail: the kind of lens, its own picker, and the one lens that can be
  * laid over it. The key note of a scale is first; tuning and capo are Settings.
  */
-export function LensRail({ state, commands, onType }: RailProps): ReactNode {
+export function LensRail({ state, commands, onType, split }: RailProps): ReactNode {
+  if (split === "head") {
+    return (
+      <div className="explore-rail explore-rail-head">
+        <RootRow state={state} commands={commands} legend="Root" />
+        <Button onClick={() => commands.setChordView("neck")}>Show on the neck</Button>
+      </div>
+    );
+  }
+  if (split === "bottom") {
+    return (
+      <div className="explore-rail explore-rail-bottom">
+        <Overlay state={state} commands={commands} />
+        <NeckSetup />
+      </div>
+    );
+  }
   return (
     <div className="explore-rail">
       <div className="explore-lens">
         <Choice<LensType> legend="Show" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />
       </div>
-      <Picker state={state} commands={commands} />
-      <Overlay state={state} commands={commands} />
-      <NeckSetup />
+      {split === "tail" ? null : <Picker state={state} commands={commands} />}
+      {split === "top" ? null : (
+        <>
+          <Overlay state={state} commands={commands} />
+          <NeckSetup />
+        </>
+      )}
     </div>
   );
 }
@@ -49,64 +72,33 @@ function Picker({ state, commands }: { state: ExploreState; commands: ExploreCom
   switch (choice.type) {
     case "scale":
       return (
-        <>
-          <KeyRoot state={state} commands={commands} />
-          <Select
-            label="Scale"
-            options={state.picker.scales.map((s) => ({ value: s.id, label: s.name }))}
-            value={choice.scale}
-            onChange={(scale) => commands.setLens({ type: "scale", scale })}
-          />
-        </>
+        <div className="explore-picker">
+          <RootRow state={state} commands={commands} legend="Key" />
+          <TypeRows state={state} commands={commands} legend="Scale" allNoun="scales" />
+        </div>
       );
     case "chord":
     case "arpeggio":
     case "triads":
       return <ChordPicker state={state} commands={commands} choice={choice} />;
     case "intervals":
-      return <IntervalsPicker state={state} commands={commands} />;
+      return (
+        <div className="explore-picker">
+          <RootRow state={state} commands={commands} legend="Key" />
+          <IntervalsPicker state={state} commands={commands} />
+        </div>
+      );
   }
-}
-
-/** The key note of the scale: Explore's own, kept on this device, and shared with no other screen. */
-function KeyRoot({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
-  const [dial, setDial] = useState(false);
-  const { key } = state;
-  return (
-    <div className="explore-picker">
-      <FieldButton caption="Key" value={key.label} aria-label={`Key: ${key.label}`} aria-haspopup="dialog" onClick={() => setDial(true)} />
-      <Sheet open={dial} onClose={() => setDial(false)} title="Key">
-        <NoteDial notes={state.roots} value={key.tonic} onChange={(root) => commands.setKey(root, key.mode)} label="Key" />
-        <Select<KeyMode> label="Mode" options={key.modes} value={key.mode} onChange={(mode) => commands.setKey(key.tonic, mode)} />
-      </Sheet>
-    </div>
-  );
 }
 
 type ChordChoice = Extract<LensChoice, { type: "chord" | "arpeggio" | "triads" }>;
 
-/** Chord, arpeggio and triads share a root and a quality; each adds its own settings. */
+/** Chord, arpeggio and triads share a root row and the types; each adds its own settings. */
 function ChordPicker({ state, commands, choice }: { state: ExploreState; commands: ExploreCommands; choice: ChordChoice }): ReactNode {
-  const [dial, setDial] = useState(false);
-  const label = rootLabel(state.roots, choice.root);
-  const show = (root: NoteName | undefined, quality: ChordQualityId): void => {
-    commands.setLens(root === undefined ? { type: choice.type, quality } : { type: choice.type, root, quality });
-  };
   return (
     <div className="explore-picker">
-      <FieldButton caption="Root" value={label} aria-label={`Root: ${label}`} aria-haspopup="dialog" onClick={() => setDial(true)} />
-      <Sheet open={dial} onClose={() => setDial(false)} title="Root">
-        <NoteDial notes={state.roots} value={choice.root} onChange={(root) => show(root, choice.quality)} label="Root" />
-      </Sheet>
-      <Select label="Chord type" options={state.qualities} value={choice.quality} onChange={(quality) => show(choice.root, quality)} />
-      {choice.type === "chord" ? (
-        <Choice
-          legend="Show as"
-          options={[{ value: "neck", label: "Neck" }, { value: "chart", label: "Chart" }]}
-          value={state.chordView}
-          onChange={commands.setChordView}
-        />
-      ) : null}
+      <RootRow state={state} commands={commands} legend="Root" />
+      <TypeRows state={state} commands={commands} legend="Type" allNoun="types" />
       {choice.type === "chord" && state.chordView === "neck" ? <Toggle label="Build a chord" checked={state.designer.active} onChange={commands.setDesigner} /> : null}
       {state.triads === null ? null : (
         <>

@@ -126,11 +126,6 @@ for (const [width, height] of [
         s.explore.commands.setOverlay({ type: "chord", quality: "m7" });
       });
       await expectKit(page, "Explore, an overlay", 1);
-      if (width > 700) {
-        await page.getByRole("button", { name: /^Key/ }).click();
-        await expectKit(page, "the key sheet", 1);
-        await page.keyboard.press("Escape");
-      }
       await page.getByRole("button", { name: "Settings" }).click();
       await expectKit(page, "Settings over Explore", 1);
     });

@@ -3,7 +3,7 @@ import type { ScreenSession } from "../../src/session";
 import { chartWords, shapeWords } from "../../src/screens/explore/words";
 import { must, sessionRig } from "../session/rig";
 import { all, type Tag } from "../neck/support/markup";
-import { button, buttons, checked, controls, group, has, render, text } from "./support/dom";
+import { button, buttons, group, has, render, text } from "./support/dom";
 
 const A = { letter: "A", accidental: 0 } as const;
 
@@ -21,11 +21,12 @@ const chart = (s: ScreenSession): void => {
 const listOf = (out: Tag): Tag => all(out, (t) => t.name === "ul" && t.attrs["aria-label"] === "Chord chart")[0] as Tag;
 
 describe("Explore, the chord chart", () => {
-  it("is a choice of the chord lens between the neck and a chart, the neck first", async () => {
-    const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "maj" })));
-    const radios = controls(group(out, "Show as"), ["input"]);
-    expect(radios.map((r) => r.name)).toEqual(["Neck", "Chart"]);
-    expect(radios.map((r) => checked(r.tag))).toEqual([true, false]);
+  it("is behind All 30 types in the rail, the neck first; there is no second choice of Neck or Chart", async () => {
+    const { out, session } = await shown((s) => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "maj" })));
+    expect(has(out, ["button"], `All ${String(session.explore.getState().qualities.length)} types`)).toBe(true);
+    expect(() => group(out, "Show as")).toThrow();
+    expect(has(out, ["button"], "Show on the neck")).toBe(false);
+    expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
   });
 
   it("is not offered to the other lenses", async () => {
@@ -37,7 +38,8 @@ describe("Explore, the chord chart", () => {
 
   it("takes the neck's place when it is chosen: a list of chords, and no neck, voicing stepper or chord builder", async () => {
     const { out, session } = await shown(chart);
-    expect(checked(controls(group(out, "Show as"), ["input"])[1]?.tag as Tag)).toBe(true);
+    // One way back to the neck, in the rail: the chart has no second one of its own.
+    expect(buttons(out).filter((b) => b.name === "Show on the neck")).toHaveLength(1);
     expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(0);
     expect(has(out, ["button"], "Next voicing")).toBe(false);
     expect(has(out, ["input"], "Build a chord")).toBe(false);
@@ -102,7 +104,9 @@ describe("Explore, the chart is one stop for the keyboard", () => {
     expect(stops(items[0] as Tag)).toHaveLength(3);
     for (const li of items.slice(1)) expect(stops(li)).toEqual([]);
     expect(all(listOf(out), (t) => t.attrs["data-box"] !== undefined)).toHaveLength(items.length);
-    expect(text(out)).toContain("Arrow keys move between the boxes");
+    // One line of instruction, no more.
+    expect(text(out)).toContain("Press a box to hear the chord and put it on the neck.");
+    expect(all(out, (t) => t.attrs.class === "explore-chart-lead")).toHaveLength(1);
   });
 });
 

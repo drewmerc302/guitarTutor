@@ -5,17 +5,8 @@
   min-width: 0;
 }
 
-.op .explore-chart-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
-  margin-bottom: calc(3 * var(--op-space));
-}
-
 .op .explore-chart-lead {
-  margin: 0;
+  margin: 0 0 calc(3 * var(--op-space));
   min-width: 0;
 }
 
@@ -110,7 +101,7 @@
   white-space: nowrap;
 }
 
-/* A tall desk sets what is read round the neck larger; here that is the line above the chart and its way back. The boxes are the kit's large size already, and larger would leave three columns. */
-.op .explore[data-tall] .explore-chart-head {
+/* A tall desk sets what is read round the neck larger; here that is the line above the chart. The boxes are the kit's large size already, and larger would leave three columns. */
+.op .explore[data-tall] .explore-chart-lead {
   zoom: 1.5;
 }

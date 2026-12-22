@@ -53,8 +53,8 @@ test("imports, plays, saves a copy and shows every screen with nothing refused",
   page.on("response", (r) => r.ok() && r.url().includes("/samples/") && samples.push(r.url()));
   await page.goto(`${base}/#/library`);
   await page.locator('input[type="file"]').first().setInputFiles({ name: "Minor blues.atex", mimeType: "text/plain", buffer: song("blues-12bar-bm") });
-  await page.getByRole("button", { name: "Add to the Library" }).click();
-  await page.getByRole("button", { name: /^Open / }).first().click();
+  // Nothing to warn about: the file is added and opened in Play at once.
+  await expect(page).toHaveURL(/#\/play$/);
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await expect(page.locator('[data-marker][data-kind="active"]').first()).toBeAttached();

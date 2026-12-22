@@ -36,10 +36,7 @@ export function ExploreChart({ state, commands }: { state: ExploreState; command
   };
   return (
     <div className="explore-chart-area">
-      <div className="explore-chart-head">
-        <p className="explore-chart-lead">Press a box to hear the chord. The box you press is the shape the neck shows. Arrow keys move between the boxes.</p>
-        <Button onClick={() => commands.setChordView("neck")}>Show on the neck</Button>
-      </div>
+      <p className="explore-chart-lead">Press a box to hear the chord and put it on the neck.</p>
       <ul ref={list} className="explore-chart" aria-label="Chord chart">
         {state.chart.map((chord, i) => (
           <Card key={chord.symbol} chord={chord} commands={commands} stop={i === Math.min(active, last)} onKey={move} onFocus={() => setActive(i)} />

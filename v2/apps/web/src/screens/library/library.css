@@ -88,13 +88,21 @@
   flex-direction: column;
   align-items: flex-start;
   gap: calc(4 * var(--op-space));
-  padding: calc(10 * var(--op-space)) calc(6 * var(--op-space));
+  padding: calc(5 * var(--op-space)) calc(4 * var(--op-space));
   border: var(--op-rule-plain) dashed var(--op-ink);
 }
 
 .lib-empty .lib-line {
-  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
   text-wrap: balance;
+}
+
+/* The drop zone when there are items: a quiet dashed strip of one line. */
+.lib-strip {
+  margin: 0;
+  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  border: var(--op-rule-hair) dashed var(--op-ink);
+  font-size: var(--op-type-15);
 }
 
 .lib-none {
@@ -154,49 +162,35 @@
 .lib-row {
   padding: 8px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
   align-items: center;
+  gap: calc(4 * var(--op-space));
   border-bottom: var(--op-rule-hair) solid var(--op-ink);
   content-visibility: auto;
   contain-intrinsic-size: auto 4.5rem;
-}
-
-.lib-open {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
-  align-items: center;
-  gap: calc(4 * var(--op-space));
-  min-height: calc(var(--op-target) + 2 * var(--op-space));
-  padding: calc(2 * var(--op-space)) calc(2 * var(--op-space));
-  border: 0;
-  background: transparent;
-  color: var(--op-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.lib-open:hover {
-  background: var(--op-quiet);
-}
-
-/* Faded text on the hover paper is under 4.5:1: it takes the ink there. */
-.lib-open:hover .lib-artist,
-.lib-open:hover .lib-quiet,
-.lib-open:hover .lib-fact-label {
-  color: var(--op-ink);
 }
 
 .lib-name {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  padding-block: calc(2 * var(--op-space));
+}
+
+/* The one line under a title: what it is, how it went, in text. */
+.lib-line-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
+  margin-top: calc(1 * var(--op-space));
+  font-size: var(--op-type-15);
 }
 
 /* A long title or artist wraps, and a row grows with it: nothing is cut off with dots. */
 .lib-title,
 .lib-artist,
-.lib-source bdi {
+.lib-line-under bdi {
   display: block;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -216,26 +210,12 @@
   font-size: var(--op-type-15);
 }
 
-.lib-facts {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
-  align-items: center;
-  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
-  font-size: var(--op-type-15);
-}
-
-.lib-source {
-  min-width: 0;
-  font-weight: 600;
-}
-
 .lib-num {
   font: 800 var(--op-type-24) / 1 var(--op-font-display);
   font-variant-numeric: tabular-nums;
 }
 
 .lib-warn {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: calc(2 * var(--op-space));
@@ -697,14 +677,10 @@
     contain-intrinsic-size: auto 7rem;
   }
 
-  .lib-open {
-    grid-template-columns: minmax(0, 1fr);
-    gap: calc(1 * var(--op-space));
-  }
-
-  /* Two columns where they fit; one where big text leaves no room for two. */
-  .lib-facts {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  /* The verb and More take their own width; the title gets the rest. */
+  .lib-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: calc(2 * var(--op-space));
   }
 
   .lib-import-body {
