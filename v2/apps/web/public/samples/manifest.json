@@ -1,56 +1,319 @@
 {
-  "version": 1,
+  "version": 2,
   "sampleRate": 32000,
   "samples": [
     {
-      "file": "pluck-31.wav",
-      "kind": "pluck",
-      "midi": 31
+      "file": "guitar-electric-36.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 36
     },
     {
-      "file": "pluck-37.wav",
-      "kind": "pluck",
-      "midi": 37
+      "file": "guitar-electric-41.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 41
     },
     {
-      "file": "pluck-43.wav",
-      "kind": "pluck",
-      "midi": 43
+      "file": "guitar-electric-45.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 45
     },
     {
-      "file": "pluck-49.wav",
-      "kind": "pluck",
-      "midi": 49
+      "file": "guitar-electric-48.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 48
     },
     {
-      "file": "pluck-55.wav",
-      "kind": "pluck",
+      "file": "guitar-electric-52.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 52
+    },
+    {
+      "file": "guitar-electric-55.wav",
+      "kind": "guitar",
+      "sound": "electric",
       "midi": 55
     },
     {
-      "file": "pluck-61.wav",
-      "kind": "pluck",
-      "midi": 61
+      "file": "guitar-electric-59.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 59
     },
     {
-      "file": "pluck-67.wav",
-      "kind": "pluck",
+      "file": "guitar-electric-64.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 64
+    },
+    {
+      "file": "guitar-electric-67.wav",
+      "kind": "guitar",
+      "sound": "electric",
       "midi": 67
     },
     {
-      "file": "pluck-73.wav",
-      "kind": "pluck",
+      "file": "guitar-electric-71.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 71
+    },
+    {
+      "file": "guitar-electric-74.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 74
+    },
+    {
+      "file": "guitar-electric-80.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 80
+    },
+    {
+      "file": "guitar-electric-85.wav",
+      "kind": "guitar",
+      "sound": "electric",
+      "midi": 85
+    },
+    {
+      "file": "guitar-nylon-31.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 31
+    },
+    {
+      "file": "guitar-nylon-34.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 34
+    },
+    {
+      "file": "guitar-nylon-37.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 37
+    },
+    {
+      "file": "guitar-nylon-40.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 40
+    },
+    {
+      "file": "guitar-nylon-43.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 43
+    },
+    {
+      "file": "guitar-nylon-45.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 45
+    },
+    {
+      "file": "guitar-nylon-48.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 48
+    },
+    {
+      "file": "guitar-nylon-50.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 50
+    },
+    {
+      "file": "guitar-nylon-53.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 53
+    },
+    {
+      "file": "guitar-nylon-56.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 56
+    },
+    {
+      "file": "guitar-nylon-59.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 59
+    },
+    {
+      "file": "guitar-nylon-62.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 62
+    },
+    {
+      "file": "guitar-nylon-65.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 65
+    },
+    {
+      "file": "guitar-nylon-67.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 67
+    },
+    {
+      "file": "guitar-nylon-70.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 70
+    },
+    {
+      "file": "guitar-nylon-73.wav",
+      "kind": "guitar",
+      "sound": "nylon",
       "midi": 73
     },
     {
-      "file": "pluck-79.wav",
-      "kind": "pluck",
+      "file": "guitar-nylon-76.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 76
+    },
+    {
+      "file": "guitar-nylon-79.wav",
+      "kind": "guitar",
+      "sound": "nylon",
       "midi": 79
     },
     {
-      "file": "pluck-85.wav",
-      "kind": "pluck",
-      "midi": 85
+      "file": "guitar-nylon-82.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 82
+    },
+    {
+      "file": "guitar-nylon-84.wav",
+      "kind": "guitar",
+      "sound": "nylon",
+      "midi": 84
+    },
+    {
+      "file": "bass-28.wav",
+      "kind": "bass",
+      "midi": 28
+    },
+    {
+      "file": "bass-29.wav",
+      "kind": "bass",
+      "midi": 29
+    },
+    {
+      "file": "bass-30.wav",
+      "kind": "bass",
+      "midi": 30
+    },
+    {
+      "file": "bass-31.wav",
+      "kind": "bass",
+      "midi": 31
+    },
+    {
+      "file": "bass-32.wav",
+      "kind": "bass",
+      "midi": 32
+    },
+    {
+      "file": "bass-33.wav",
+      "kind": "bass",
+      "midi": 33
+    },
+    {
+      "file": "bass-34.wav",
+      "kind": "bass",
+      "midi": 34
+    },
+    {
+      "file": "bass-35.wav",
+      "kind": "bass",
+      "midi": 35
+    },
+    {
+      "file": "bass-36.wav",
+      "kind": "bass",
+      "midi": 36
+    },
+    {
+      "file": "bass-37.wav",
+      "kind": "bass",
+      "midi": 37
+    },
+    {
+      "file": "bass-38.wav",
+      "kind": "bass",
+      "midi": 38
+    },
+    {
+      "file": "bass-39.wav",
+      "kind": "bass",
+      "midi": 39
+    },
+    {
+      "file": "drum-kick-1.wav",
+      "kind": "drum",
+      "piece": "kick"
+    },
+    {
+      "file": "drum-kick-2.wav",
+      "kind": "drum",
+      "piece": "kick"
+    },
+    {
+      "file": "drum-snare-1.wav",
+      "kind": "drum",
+      "piece": "snare"
+    },
+    {
+      "file": "drum-snare-2.wav",
+      "kind": "drum",
+      "piece": "snare"
+    },
+    {
+      "file": "drum-hat-closed-1.wav",
+      "kind": "drum",
+      "piece": "hat-closed"
+    },
+    {
+      "file": "drum-hat-closed-2.wav",
+      "kind": "drum",
+      "piece": "hat-closed"
+    },
+    {
+      "file": "drum-hat-open-1.wav",
+      "kind": "drum",
+      "piece": "hat-open"
+    },
+    {
+      "file": "drum-ride-1.wav",
+      "kind": "drum",
+      "piece": "ride"
+    },
+    {
+      "file": "drum-crash-1.wav",
+      "kind": "drum",
+      "piece": "crash"
+    },
+    {
+      "file": "drum-tom-high-1.wav",
+      "kind": "drum",
+      "piece": "tom-high"
+    },
+    {
+      "file": "drum-tom-low-1.wav",
+      "kind": "drum",
+      "piece": "tom-low"
     },
     {
       "file": "click-accent.wav",
@@ -59,18 +322,6 @@
     {
       "file": "click-normal.wav",
       "kind": "click-normal"
-    },
-    {
-      "file": "kick.wav",
-      "kind": "kick"
-    },
-    {
-      "file": "snare.wav",
-      "kind": "snare"
-    },
-    {
-      "file": "hat.wav",
-      "kind": "hat"
     },
     {
       "file": "dead.wav",

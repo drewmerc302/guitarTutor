@@ -1,0 +1,352 @@
+/**
+ * Converts the recorded FreePats sample sets into v2/apps/web/public/samples:
+ * the clean electric guitar (every sample of the small build), the nylon
+ * guitar (thinned to a sample every 2 to 3 semitones), the finger bass and
+ * eight pieces of the Muldjord drum kit, plus the synthesized clicks and dead
+ * note (src/audio/sampleFiles.ts), manifest.json, LICENSES.md and a copy of
+ * each set's license in licenses/. Rerunnable: it removes the WAVs and
+ * license copies it did not just write, nothing else.
+ *
+ *   pnpm --dir v2 exec tsx apps/web/scripts/samples/convert.ts [sets-folder]
+ *
+ * `sets-folder` holds the sets as downloaded (default: guitarTutor-samples/sets
+ * beside the repository). Needs ffmpeg on the PATH. For every recording: the
+ * note mapping comes from the set's .sfz; ffmpeg mixes it to mono and
+ * resamples it to the app's rate; then it is cut to start 2 ms before its
+ * attack (with a 2 ms fade-in), ended where it falls 60 dB under its peak or
+ * at the instrument's length cap, faded out, and level-matched within its
+ * instrument. Drums keep one velocity layer, the loudest but one, and one or
+ * two takes per piece.
+ */
+
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { RECORDED_SETS, licensesMarkdown, manifestBytes, manifestFor, synthSampleFiles, type RecordedSet } from "../../src/audio/sampleFiles";
+import type { KitPiece, SampleEntry } from "../../src/audio/samples";
+import { SAMPLE_RATE } from "../../src/audio/synth";
+import { encodeWav } from "../../src/audio/wav";
+
+const outDir = fileURLToPath(new URL("../../public/samples/", import.meta.url));
+const setsDir = process.argv[2] ?? fileURLToPath(new URL("../../../../../../guitarTutor-samples/sets/", import.meta.url));
+
+// ---------------------------------------------------------------------------
+// SFZ
+
+interface Region {
+  /** Opcodes in force: global, then group, then the region's own. */
+  op: Record<string, string>;
+  /** The `//` comment line that last preceded the region's group (the kit names its pieces this way). */
+  section: string;
+  /** Index of the region's group in the file. */
+  group: number;
+}
+
+/** The regions of an .sfz file (headers <global>, <group>, <region>; `//` comments; `sample=` runs to the end of its line). */
+function parseSfz(text: string): Region[] {
+  const regions: Region[] = [];
+  let global: Record<string, string> = {};
+  let group: Record<string, string> = {};
+  let current: Record<string, string> | undefined;
+  let header = "";
+  let section = "";
+  let groupSection = "";
+  let groupIndex = -1;
+  const flush = (): void => {
+    if (header === "region" && current !== undefined) regions.push({ op: { ...global, ...group, ...current }, section: groupSection, group: groupIndex });
+  };
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (line.startsWith("//")) {
+      const note = line.replace(/^\/\/\+?/, "").trim();
+      if (!raw.trim().startsWith("//+") && note !== "") section = note;
+      continue;
+    }
+    const cut = line.indexOf("//");
+    if (cut >= 0) line = line.slice(0, cut).trim();
+    while (line !== "") {
+      const h = /^<(\w+)>\s*/.exec(line);
+      if (h !== null) {
+        flush();
+        header = h[1] as string;
+        current = {};
+        if (header === "global") global = current;
+        if (header === "group") {
+          group = current;
+          groupIndex++;
+          groupSection = section;
+        }
+        line = line.slice(h[0].length);
+        continue;
+      }
+      const s = /^sample=(.*)$/.exec(line);
+      if (s !== null) {
+        (current ??= {}).sample = (s[1] as string).trim();
+        break;
+      }
+      const o = /^(\w+)=(\S*)\s*/.exec(line);
+      if (o === null) throw new Error(`cannot read sfz line: ${raw}`);
+      (current ??= {})[o[1] as string] = o[2] as string;
+      line = line.slice(o[0].length);
+    }
+  }
+  flush();
+  return regions;
+}
+
+/** The note a region's sample sounds: pitch_keycenter, else key. */
+const rootOf = (r: Region): number => Number(r.op.pitch_keycenter ?? r.op.key);
+
+function setFolder(id: RecordedSet["id"]): { dir: string; regions: Region[] } {
+  const set = RECORDED_SETS.find((s) => s.id === id) as RecordedSet;
+  const dir = join(setsDir, set.folder);
+  const sfz = readdirSync(dir).find((n) => n.endsWith(".sfz"));
+  if (sfz === undefined) throw new Error(`no .sfz in ${dir}`);
+  return { dir, regions: parseSfz(readFileSync(join(dir, sfz), "utf8")) };
+}
+
+// ---------------------------------------------------------------------------
+// Audio
+
+/** The file as mono float PCM at the app's rate: ffmpeg averages the channels (stereo to mono) and resamples. */
+function decode(path: string): Float32Array {
+  const channels = Number(
+    execFileSync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", path], {
+      encoding: "utf8",
+    }).trim(),
+  );
+  const mix = channels === 1 ? "anull" : `pan=mono|c0=${Array.from({ length: channels }, (_, i) => `${1 / channels}*c${i}`).join("+")}`;
+  const raw = execFileSync(
+    "ffmpeg",
+    ["-v", "error", "-i", path, "-af", `${mix},aresample=${SAMPLE_RATE}:filter_size=64:cutoff=0.95`, "-f", "f32le", "-acodec", "pcm_f32le", "-"],
+    { maxBuffer: 1 << 30 },
+  );
+  return new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+}
+
+const peakOf = (x: Float32Array): number => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+
+function rms(x: Float32Array, from: number, to: number): number {
+  let s = 0;
+  const end = Math.min(to, x.length);
+  for (let i = from; i < end; i++) s += (x[i] as number) ** 2;
+  return Math.sqrt(s / Math.max(1, end - from));
+}
+
+const ms = (t: number): number => Math.round((t / 1000) * SAMPLE_RATE);
+
+/**
+ * Cuts `x` to start 2 ms before the first sample within 12 dB of its peak
+ * (fading in over those 2 ms: the quieter pick, finger or fret noise some notes
+ * have up to 40 ms ahead of the attack goes, so the attack is at the start), and
+ * to end where its 20 ms RMS last reaches
+ * 60 dB under the loudest 20 ms, or at `capSeconds`, whichever is first; the
+ * last quarter (at most 250 ms) fades to 0 with a raised cosine.
+ */
+function trim(x: Float32Array, capSeconds: number): Float32Array<ArrayBuffer> {
+  const peak = peakOf(x);
+  let onset = 0;
+  while (onset < x.length && Math.abs(x[onset] as number) < 0.25 * peak) onset++;
+  const start = Math.max(0, onset - ms(2));
+  const win = ms(20);
+  let loudest = 0;
+  const levels: number[] = [];
+  for (let i = start; i < x.length; i += win) {
+    const l = rms(x, i, i + win);
+    levels.push(l);
+    loudest = Math.max(loudest, l);
+  }
+  let last = levels.length - 1;
+  while (last > 0 && (levels[last] as number) < loudest * 1e-3) last--;
+  const end = Math.min(x.length, start + (last + 1) * win, start + Math.round(capSeconds * SAMPLE_RATE));
+  const out = new Float32Array(end - start);
+  out.set(x.subarray(start, end));
+  const fadeIn = onset - start;
+  for (let i = 0; i < fadeIn; i++) out[i] = (out[i] as number) * 0.5 * (1 - Math.cos((Math.PI * i) / fadeIn));
+  const fade = Math.min(ms(250), Math.floor(out.length / 4));
+  for (let i = 0; i < fade; i++) {
+    const j = out.length - fade + i;
+    out[j] = (out[j] as number) * 0.5 * (1 + Math.cos((Math.PI * (i + 1)) / fade));
+  }
+  return out;
+}
+
+/** Highest peak a written sample may have (headroom under full scale). */
+const PEAK = 0.89;
+
+interface Take {
+  entry: SampleEntry;
+  pcm: Float32Array<ArrayBuffer>;
+  source: string;
+}
+
+/**
+ * Scales every take by `gain(take)`; with `fit`, then all of them by one
+ * factor so the loudest peak is {@link PEAK}, else only as far down as
+ * needed to keep every peak at or under it.
+ */
+function level(takes: Take[], gain: (t: Take) => number, fit: boolean): void {
+  const gains = takes.map(gain);
+  const top = Math.max(...takes.map((t, i) => peakOf(t.pcm) * (gains[i] as number)));
+  const all = fit || top > PEAK ? PEAK / top : 1;
+  takes.forEach((t, i) => {
+    const k = (gains[i] as number) * all;
+    for (let j = 0; j < t.pcm.length; j++) t.pcm[j] = (t.pcm[j] as number) * k;
+  });
+}
+
+/**
+ * RMS of a pitched note's first 400 ms, dBFS: the guitars at about the
+ * loudness of the old synthesized pluck (a solo played at the default master
+ * gain measures as it did), the bass 2 dB under them, so the backing (kick,
+ * bass and a six-string comping strum on one beat) keeps its peaks under full
+ * scale.
+ */
+const NOTE_RMS_DB = { electric: -17.5, nylon: -17.5, bass: -19.5 } as const;
+
+/** Pitched takes: every note's first 400 ms at `rmsDb`, lowered together if a peak would pass {@link PEAK}. */
+const matchLoudness = (takes: Take[], rmsDb: number): void => level(takes, (t) => 10 ** (rmsDb / 20) / rms(t.pcm, 0, ms(400)), false);
+
+// ---------------------------------------------------------------------------
+// The sets
+
+/** Length caps in seconds. */
+const CAP = { electric: 4, nylon: 3.5, bass: 3 } as const;
+
+function pitched(id: "electric" | "nylon" | "bass", pick: (roots: number[]) => number[]): Take[] {
+  const { dir, regions } = setFolder(id);
+  const byRoot = new Map(regions.map((r) => [rootOf(r), r.op.sample as string]));
+  const roots = pick([...byRoot.keys()].sort((a, b) => a - b));
+  const takes = roots.map((midi) => {
+    const source = byRoot.get(midi) as string;
+    const entry: SampleEntry =
+      id === "bass" ? { file: `bass-${midi}.wav`, kind: "bass", midi } : { file: `guitar-${id}-${midi}.wav`, kind: "guitar", sound: id, midi };
+    return { entry, pcm: trim(decode(join(dir, source)), CAP[id]), source };
+  });
+  matchLoudness(takes, NOTE_RMS_DB[id]);
+  return takes;
+}
+
+/** Thins ascending `roots` to a sample at most `step` semitones after the last, always keeping the lowest and highest. */
+function thin(roots: number[], step: number): number[] {
+  const out = [roots[0] as number];
+  const top = roots[roots.length - 1] as number;
+  while ((out[out.length - 1] as number) < top) {
+    const last = out[out.length - 1] as number;
+    const next = roots.filter((r) => r > last && r - last <= step).pop() ?? roots.find((r) => r > last);
+    if (next === undefined) break;
+    out.push(next);
+  }
+  return out;
+}
+
+/**
+ * The kit pieces kept: the .sfz section each comes from, its takes and its
+ * length cap. The kick, snare and closed hat the backing plays are cut to
+ * about half a second (silent by 0.55 s, as the synthesized drums were by
+ * 0.45 s), so a hit does not smear into the next one; the room tail of the
+ * recording beyond that is 30 dB or more down.
+ */
+const KIT: readonly { piece: KitPiece; section: string; takes: number; cap: number }[] = [
+  { piece: "kick", section: "Kick drum left", takes: 2, cap: 0.55 },
+  { piece: "snare", section: "Snare 1", takes: 2, cap: 0.55 },
+  { piece: "hat-closed", section: "Hi-hat closed", takes: 2, cap: 0.5 },
+  { piece: "hat-open", section: "Hi-hat open", takes: 1, cap: 1.5 },
+  { piece: "ride", section: "Ride right", takes: 1, cap: 3 },
+  { piece: "crash", section: "Crash left", takes: 1, cap: 3.5 },
+  { piece: "tom-high", section: "Tom 1", takes: 1, cap: 1.5 },
+  { piece: "tom-low", section: "Tom 4", takes: 1, cap: 1.5 },
+];
+
+/**
+ * The kit: per piece, the velocity layer second from the top (the group
+ * with the second-highest `lovel` of its section) and its first takes. The
+ * takes of a piece get equal peaks; the pieces keep the balance they were
+ * recorded with, the loudest at {@link PEAK}.
+ */
+function kit(): { takes: Take[]; layers: string[] } {
+  const { dir, regions } = setFolder("kit");
+  const takes: Take[] = [];
+  const layers: string[] = [];
+  const pieceLevel = new Map<KitPiece, number>();
+  for (const k of KIT) {
+    const mine = regions.filter((r) => r.section === k.section);
+    if (mine.length === 0) throw new Error(`no "${k.section}" in the kit's .sfz`);
+    const groups = [...new Set(mine.map((r) => r.group))].sort((a, b) => Number(mine.find((r) => r.group === a)?.op.lovel) - Number(mine.find((r) => r.group === b)?.op.lovel));
+    const layer = groups[Math.max(0, groups.length - 2)] as number;
+    const inLayer = mine.filter((r) => r.group === layer);
+    const files = [...new Set(inLayer.map((r) => r.op.sample as string))].slice(0, k.takes);
+    layers.push(`${k.piece}: layer ${groups.indexOf(layer) + 1} of ${groups.length} (vel ${inLayer[0]?.op.lovel}-${inLayer[0]?.op.hivel}), ${files.join(", ")}`);
+    const mineTakes = files.map((source, i) => ({
+      entry: { file: `drum-${k.piece}-${i + 1}.wav`, kind: "drum" as const, piece: k.piece },
+      pcm: trim(decode(join(dir, source)), k.cap),
+      source,
+    }));
+    pieceLevel.set(k.piece, mineTakes.reduce((s, t) => s + peakOf(t.pcm), 0) / mineTakes.length);
+    takes.push(...mineTakes);
+  }
+  level(takes, (t) => (pieceLevel.get(t.entry.piece as KitPiece) as number) / peakOf(t.pcm), true);
+  return { takes, layers };
+}
+
+// ---------------------------------------------------------------------------
+// Write
+
+if (!existsSync(setsDir)) throw new Error(`no sample sets at ${setsDir} (pass the folder as the first argument)`);
+mkdirSync(join(outDir, "licenses"), { recursive: true });
+
+const electric = pitched("electric", (r) => r);
+const nylon = pitched("nylon", (r) => thin(r, 3));
+const bass = pitched("bass", (r) => r);
+const drums = kit();
+const recorded = [...electric, ...nylon, ...bass, ...drums.takes];
+
+const manifest = manifestFor(recorded.map((t) => t.entry));
+const files: { name: string; bytes: Uint8Array; seconds?: number; peak?: number; rmsDb?: number; source?: string }[] = [
+  ...recorded.map((t) => ({
+    name: t.entry.file,
+    bytes: encodeWav(t.pcm, SAMPLE_RATE),
+    seconds: t.pcm.length / SAMPLE_RATE,
+    peak: peakOf(t.pcm),
+    rmsDb: 20 * Math.log10(rms(t.pcm, 0, ms(400))),
+    source: t.source,
+  })),
+  ...synthSampleFiles(),
+  { name: "manifest.json", bytes: manifestBytes(manifest) },
+  { name: "LICENSES.md", bytes: new TextEncoder().encode(licensesMarkdown(manifest)) },
+];
+
+const written = new Set(files.map((f) => f.name));
+for (const old of readdirSync(outDir, { withFileTypes: true })) {
+  if (old.isFile() && old.name.endsWith(".wav") && !written.has(old.name)) {
+    rmSync(join(outDir, old.name));
+    console.log(`removed ${old.name}`);
+  }
+}
+for (const f of files) writeFileSync(join(outDir, f.name), f.bytes);
+
+const copies = new Set(RECORDED_SETS.map((s) => s.licenseCopy));
+for (const old of readdirSync(join(outDir, "licenses"))) if (!copies.has(`licenses/${old}`)) rmSync(join(outDir, "licenses", old));
+for (const s of RECORDED_SETS) copyFileSync(join(setsDir, s.folder, s.licenseFile), join(outDir, s.licenseCopy));
+
+const kb = (n: number): string => `${(n / 1024).toFixed(0).padStart(5)} KB`;
+const group = (name: string): string =>
+  name.startsWith("guitar-electric") ? "electric guitar" : name.startsWith("guitar-nylon") ? "nylon guitar" : name.startsWith("bass") ? "bass" : name.startsWith("drum") ? "drums" : "other";
+const totals = new Map<string, { count: number; bytes: number }>();
+for (const f of files) {
+  const t = totals.get(group(f.name)) ?? { count: 0, bytes: 0 };
+  totals.set(group(f.name), { count: t.count + 1, bytes: t.bytes + f.bytes.byteLength });
+  const detail =
+    f.seconds === undefined
+      ? ""
+      : `${f.seconds.toFixed(2).padStart(5)} s  peak ${(20 * Math.log10(f.peak as number)).toFixed(1).padStart(5)} dBFS  rms(400 ms) ${(f.rmsDb as number).toFixed(1).padStart(6)} dB  from ${f.source}`;
+  console.log(`${f.name.padEnd(26)} ${kb(f.bytes.byteLength)}  ${detail}`);
+}
+for (const s of RECORDED_SETS) console.log(`copied ${s.licenseCopy}`);
+console.log("\nDrum velocity layers kept:");
+for (const l of drums.layers) console.log(`  ${l}`);
+console.log(`\nMono 16-bit PCM WAV at ${SAMPLE_RATE} Hz in ${outDir}`);
+for (const [g, t] of totals) console.log(`  ${g.padEnd(16)} ${String(t.count).padStart(3)} files ${kb(t.bytes)}`);
+const total = files.reduce((n, f) => n + f.bytes.byteLength, 0);
+console.log(`  ${"total".padEnd(16)} ${String(files.length).padStart(3)} files ${kb(total)}`);
