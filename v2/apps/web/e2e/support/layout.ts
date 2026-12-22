@@ -88,6 +88,20 @@ export async function overlaps(page: Page, selectors: readonly string[]): Promis
  * small as the density allows (DX-02, 6.1 rule 6): 44 px each way on touch; with a mouse 32 px tall (a list row 28) and
  * 28 px across.
  */
+/**
+ * The least size of a target at the page's density (6.1 rule 6, DX-02): 44 px
+ * each way on touch; with a mouse 32 px tall (28 for a list row) and 28 wide,
+ * since a control is as wide as its words and padding. Less half a pixel, for
+ * rounding.
+ */
+export async function leastTarget(page: Page): Promise<{ touch: boolean; across: number; down: number; row: number }> {
+  const touch = await page.evaluate(() => {
+    const forced = document.documentElement.getAttribute("data-density");
+    return forced === "touch" || (forced !== "mouse" && window.matchMedia("(pointer: coarse)").matches);
+  });
+  return touch ? { touch, across: 43.5, down: 43.5, row: 43.5 } : { touch, across: 27.5, down: 31.5, row: 27.5 };
+}
+
 export async function smallTargets(page: Page, scope: string, least?: number): Promise<string[]> {
   return page.evaluate(
     ({ selector, min }) => {
