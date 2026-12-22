@@ -4,13 +4,11 @@ import { leastHeight, NeckView, neckHeight, neckSize, uprightLeast, uprightLengt
 import { TabRibbon } from "../../parts";
 import { usePracticeFrame, type PlayFrame } from "../../session";
 import { ticksAcross } from "./ticksAcross";
-import { useWidth } from "./useWidth";
+import { SHORT, useWidth } from "./useWidth";
 
 /** The most a neck is drawn high until the room it has has been measured. */
 const ROOM = 360;
 
-/** Windows lower than this (pixels) have the tab trimmed to what its bars need and the strings closer, so that the page does not scroll (CX-03, CX-05, J78). */
-const SHORT = 720;
 
 /**
  * The pixels of the window that the neck may have: what is left of the window after everything else of the play area
@@ -44,6 +42,9 @@ function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): { room
         const from = main === null ? 0 : main.getBoundingClientRect().top + window.scrollY;
         const others = top.offsetHeight + play.offsetHeight - own + bar.offsetHeight + 2 * gap;
         next = window.innerHeight - from - space - others;
+        // The row of the neck and the tab is as high as the settings beside it at the least: the neck may take that height without moving the bar.
+        const side = page.querySelector<HTMLElement>(".practice-settings");
+        if (side !== null) next = Math.max(next, side.offsetHeight - (play.offsetHeight - own));
       } else {
         // The bar is pinned to the bottom of the window: the neck has the window from its own top to the bar.
         const bottom = Number.parseFloat(getComputedStyle(bar).bottom);
@@ -56,7 +57,7 @@ function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): { room
     };
     read();
     const watcher = new ResizeObserver(read);
-    for (const target of [page, page.querySelector(".practice-top"), page.querySelector('[data-part="transport"]')]) if (target !== null) watcher.observe(target);
+    for (const target of [page, page.querySelector(".practice-top"), page.querySelector(".practice-settings"), page.querySelector('[data-part="transport"]')]) if (target !== null) watcher.observe(target);
     window.addEventListener("resize", read);
     return () => {
       watcher.disconnect();

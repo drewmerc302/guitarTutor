@@ -6,7 +6,7 @@ import { useCommands, usePractice, usePracticeBeat } from "../../session";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { ChordNow, Chords } from "./Progression";
 import { clockWords } from "./words";
-import { useWidth } from "./useWidth";
+import { useShort, useWidth } from "./useWidth";
 
 /** What the drill looks like while it is practiced: a neck and its tab, the strumming pattern, or the click. */
 export function Stage(): ReactNode {
@@ -45,27 +45,34 @@ function ScaleStage(): ReactNode {
   );
 }
 
-/** The key that sounds, large, and the one that comes next, faint (J70). */
-function KeysStage(): ReactNode {
+/** The key that sounds, large, and the one that comes next, faint (J70). On a short window it stands in the title line (the header draws it there). */
+export function KeyName(): ReactNode {
   const names = usePractice((s) => s.keys.names);
   const at = usePracticeBeat((b) => b.keyIndex);
-  const problem = usePractice((s) => s.drill.problem);
   const here = at ?? 0;
   const now = names[here];
   const next = names.length === 0 ? undefined : names[(here + 1) % names.length];
   return (
-    <>
-      <div className="practice-keyname" data-part="key-name" data-live="">
-        <p className="practice-keyname-now" aria-label={now === undefined ? undefined : `Key ${now}`}>
-          {now ?? ""}
+    <div className="practice-keyname" data-part="key-name" data-live="">
+      <p className="practice-keyname-now" aria-label={now === undefined ? undefined : `Key ${now}`}>
+        {now ?? ""}
+      </p>
+      {next === undefined ? null : (
+        <p className="practice-keyname-next" data-part="next-key">
+          <span className="practice-keyname-label">Next</span>
+          {next}
         </p>
-        {next === undefined ? null : (
-          <p className="practice-keyname-next" data-part="next-key">
-            <span className="practice-keyname-label">Next</span>
-            {next}
-          </p>
-        )}
-      </div>
+      )}
+    </div>
+  );
+}
+
+function KeysStage(): ReactNode {
+  const problem = usePractice((s) => s.drill.problem);
+  const short = useShort();
+  return (
+    <>
+      {short ? null : <KeyName />}
       <Problem kind="keys" />
       {problem === null ? <ExerciseNeck /> : null}
     </>

@@ -180,7 +180,7 @@ export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, 
   const last = bars[bars.length - 1]?.x1 ?? 1;
   const barLine = (x: number): number => barLineX(x, wide);
   // In the row it shares with the marks, a bar number steps to the other side of its bar line where a mark is (a trimmed tab).
-  const side = (x0: number): "left" | "right" => (barLift === 0 ? "right" : (numberSide(x0, glyphs, wide) ?? "right"));
+  const side = (x0: number): "left" | "right" => (barLift === 0 ? "right" : (numberSide(x0, glyphs, wide, bars) ?? "right"));
 
   const printed = useMemo(() => {
     const names = noteWords(bars, glyphs);
