@@ -24,6 +24,9 @@ const SIZES = [
 /** The first screen of choices (Show across the top, the key in the panel) and the actions of the result, one part. */
 const CONTROLS = ".explore-show, .explore-roots, .explore-under, .explore-actions";
 
+/** The neck as the window sees it: the box that scrolls across where the drawing is longer than the room, and not the drawing inside it. */
+const NECK = ".explore-neck";
+
 type Mode = "scale" | "chord" | "arpeggio" | "triads" | "intervals" | "chart";
 const MODES: readonly Mode[] = ["scale", "chord", "arpeggio", "triads", "intervals", "chart"];
 
@@ -66,7 +69,7 @@ for (const { width, height } of SIZES) {
       test(`${mode}: the neck, the first choices and the result's actions end inside the window, and no text is smaller than 16 x S`, async ({ page }) => {
         await open(page, width, height);
         await show(page, mode);
-        const report = await fitOf(page, { neck: 'svg[data-neck="overprint"]', tab: undefined, controls: CONTROLS });
+        const report = await fitOf(page, { neck: NECK, tab: undefined, controls: CONTROLS });
         const found = problems(report, mode);
         if (mode === "chart") {
           // The chart is a poster: it scrolls. The actions are what is judged.
@@ -176,7 +179,7 @@ test.describe("CX-02: the result's title and actions", () => {
     await open(page, 1194, 690);
     const rail = page.locator(".explore-rail");
     await expect(rail.getByRole("button", { name: "Add overlay" })).toBeAttached();
-    await expect(rail.getByRole("group", { name: /label/i }).or(rail.getByText("Labels"))).toBeAttached();
+    await expect(rail.getByRole("group", { name: "Labels" })).toBeAttached();
     await page.locator(".explore-show").getByRole("radio", { name: "Chord", exact: true }).check();
     await expect(rail.getByRole("button", { name: /Build a chord/ }).or(rail.getByText("Build a chord"))).toBeAttached();
     await page.locator(".explore-show").getByRole("radio", { name: "Triads", exact: true }).check();
@@ -205,7 +208,7 @@ test.describe("CX-09: leftover width shows more frets", () => {
 
 test("844x390 (a sideways phone, best effort): reported, not required", async ({ page }) => {
   await open(page, 844, 390);
-  const report = await fitOf(page, { neck: 'svg[data-neck="overprint"]', tab: undefined, controls: CONTROLS });
+  const report = await fitOf(page, { neck: NECK, tab: undefined, controls: CONTROLS });
   const found = misfits(report, ["neck", "controls"]);
   test.info().annotations.push({ type: "844x390", description: found.length === 0 ? "pass" : `fail: ${found.join("; ")}` });
   expect(report.scrollsAcross, "no scrolling sideways").toBe(false);

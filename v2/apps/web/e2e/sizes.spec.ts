@@ -250,10 +250,17 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
       expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth), "the whole neck without scrolling sideways").toBeLessThanOrEqual(0);
       await page.getByRole("radio", { name: "Scale", exact: true }).check();
       await page.waitForTimeout(150);
-      const inspector = await boxOf(page, ".explore-inspector");
       const area = await boxOf(page, ".explore-neck-area");
-      expect(inspector, "an inspector").not.toBeNull();
-      expect(inspector?.left ?? 0, "on the right").toBeGreaterThan((area?.left ?? 0) + (area?.width ?? 0) / 2);
+      if (s.width / (await scaleOf(page)) >= 1400) {
+        // A wide page (1400 px at the UI scale 1, CX-09): the result is a column on the right of the neck (CX-02).
+        const inspector = await boxOf(page, ".explore-inspector");
+        expect(inspector, "an inspector").not.toBeNull();
+        expect(inspector?.left ?? 0, "on the right").toBeGreaterThan((area?.left ?? 0) + (area?.width ?? 0) / 2);
+      } else {
+        // A page under 1400 px at S = 1 (1889 x 1449 is 1203 px at S = 1.57): the neck keeps the frets and the result is directly under it.
+        const result = await boxOf(page, ".explore-result");
+        expect(result?.top ?? 0, "under the neck").toBeGreaterThanOrEqual(area?.bottom ?? Number.POSITIVE_INFINITY);
+      }
       await expect(page.locator(".explore-inspector").getByRole("heading", { level: 2 })).toHaveText(await withSession(page, (x) => x.explore.getState().title));
       const bottom = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".explore > *")].map((e) => e.getBoundingClientRect().bottom)));
       // The neck keeps the shape of a fretboard and gives the height back (04 section 3, 2026-12-21): on a tall desk what is under it is paper, but the screen still reaches past the middle of the window.

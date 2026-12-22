@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useExplore, useShell, type LensChoice, type LensType } from "../../session";
 import { useScale } from "../../design";
 import { Band } from "./Band";
-import { DetailStrip } from "./DetailStrip";
+import { FactsStrip, ResultStrip } from "./DetailStrip";
 import { ExploreChart } from "./ExploreChart";
 import { ExploreNeck } from "./ExploreNeck";
-import { LensRail } from "./LensRail";
+import { LensRail, ShowChoice } from "./LensRail";
 import { StatusProvider } from "./Status";
 import "./explore.css";
 
@@ -15,23 +15,25 @@ interface Said {
   title: string;
 }
 
-/** Pixels of window height from which a desk sets the words and controls round the neck larger. */
-const TALL_PX = 1200;
+/** Pixels of the window, at the UI scale 1, kept under the neck's own part of the page: the foot of the page and the gap before what follows. */
+const FOOT = 12;
+/** Under this many pixels of window height Show is a list in the panel and not a row across the top. */
+const SHORT_PX = 420;
 
 /**
  * Explore: look at a scale, chord, arpeggio, triads or a set of intervals on the
  * neck, hear it, keep it, or practice it. The key, tuning and capo are set in the
  * context bar; the neck here is a keyboard grid (04 section 8).
+ *
+ * Show is a row across the top; under it the panel (key, types, overlay, labels) is on the left and the neck on the
+ * right, with the result's title and actions directly under the neck, or in a column beside it on a wide window
+ * (CX-01a, CX-02, CX-09). One layout at every size: the style sheet moves the parts by the width the screen has.
  */
 export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
-  const desk = useShell((s) => s.layout === "desk");
-  // A desk as tall as a large screen stood upright: the neck keeps its shape, and what is read round it is set larger, for reading from where the guitar is played.
-  // At the UI scale S (CX-09) the window is measured in the pixels of S = 1: a window that is tall because it is large has no more height than that, and the scale does what the zoom did.
   const scale = useScale();
-  const tall = useShell((s) => s.layout === "desk" && s.window.height / scale >= TALL_PX);
-  // A phone, upright or on its side: the neck and its positions first, in the window together; the choice of lens comes after them, for the page to scroll to.
-  const upright = useShell((s) => s.layout === "hand-landscape");
+  // Under about 420 px tall Show goes back to a list in the panel (CX-01a).
+  const short = useShell((s) => s.window.height < SHORT_PX);
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
   useEffect(() => {
@@ -61,46 +63,67 @@ export function ExploreScreen(): ReactNode {
     });
   };
 
-  const detail = <DetailStrip state={state} commands={commands} link={link !== null && link.title === state.title ? link.text : null} onCopy={copy} />;
-
-  // The chord lens as a chart: a long page of boxes in place of the neck.
+  // The lens chart: a long page of boxes in place of the neck.
   const charted = state.type === "chord" && state.chordView === "chart";
-  // A phone has the rail under the neck; under a chart that is a long way down from the root and the way back to the neck.
-  const railFirst = !upright || charted;
-
   const onType = (type: LensType): void => void commands.setLens(left.current[type] ?? first(type));
-  const split = upright && charted;
-  // A tablet: the lens and its picker above the neck; the overlay and the labels under the position.
-  const narrow = useShell((s) => s.window.width < 900);
-  const stand = !desk && !upright && !charted && narrow;
-  const rail = <LensRail state={state} commands={commands} onType={onType} {...(split ? { split: "tail" as const } : stand ? { split: "top" as const } : {})} />;
+  const shownLink = link !== null && link.title === state.title ? link.text : null;
+
+  // The height of the window the neck may have: what is left of it after everything else that is on the first screen (CX-03), in the pixels of S = 1.
+  const main = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const measure = (): void => {
+      const el = main.current;
+      const neck = el?.querySelector(".explore-neck");
+      if (el === null || neck === null || neck === undefined) {
+        setRoom((was) => (was === undefined ? was : undefined));
+        return;
+      }
+      const drawn = neck.getBoundingClientRect();
+      // Above the neck: the bar, Show, whatever the page has scrolled. Under it: its key and buttons, and the result where it stands under the neck and not beside it.
+      const above = drawn.top + window.scrollY;
+      let end = drawn.bottom;
+      for (const part of el.querySelectorAll(".explore-under, .explore-result")) {
+        const box = part.getBoundingClientRect();
+        if (box.height > 0 && box.top >= drawn.bottom - 1) end = Math.max(end, box.bottom);
+      }
+      const next = Math.floor((window.innerHeight - above - (end - drawn.bottom) - FOOT * scale) / scale);
+      setRoom((was) => (was === next ? was : next));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    if (main.current !== null) watch.observe(main.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  });
 
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
-        <div className="explore" data-desk={desk ? "" : undefined} data-tall={tall ? "" : undefined} data-upright={upright ? "" : undefined} data-chart={charted ? "" : undefined}>
+        <div className="explore" data-chart={charted ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
-          {split ? <LensRail state={state} commands={commands} onType={onType} split="head" /> : railFirst ? rail : null}
-          {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} />}
-          {charted && (desk || upright) ? null : (
-            <div className="explore-band">
-              <Band state={state} commands={commands} />
-              {desk || upright ? null : detail}
+          {short ? null : (
+            <div className="explore-show">
+              <ShowChoice state={state} onType={onType} />
             </div>
           )}
-          {stand ? <LensRail state={state} commands={commands} onType={onType} split="bottom" /> : null}
-          {upright ? (
-            <>
-              {railFirst && !split ? null : rail}
-              <div className="explore-after">{detail}</div>
-            </>
-          ) : null}
-          {/* On a desk the lens in words stands on the right, under the neck; on a smaller window it is the second half of the band. */}
-          {desk ? (
+          <LensRail state={state} commands={commands} onType={onType} short={short} />
+          <div className="explore-main" ref={main}>
+            {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} left={room} />}
+            {/* The lens in words and what can be done with it: under the neck, or beside it on a wide window. */}
             <aside className="explore-inspector" aria-label="Inspector">
-              {detail}
+              <ResultStrip state={state} commands={commands} link={shownLink} onCopy={copy} />
+              {charted ? null : (
+                <div className="explore-band">
+                  <Band state={state} commands={commands} />
+                </div>
+              )}
+              <FactsStrip state={state} commands={commands} />
             </aside>
-          ) : null}
+          </div>
         </div>
       </div>
     </StatusProvider>

@@ -26,43 +26,31 @@ interface RailProps {
   commands: ExploreCommands;
   /** Shows the lens of this kind, as it was last chosen or else a first one. */
   onType(type: LensType): void;
-  /** On a phone under the chart, the rail comes in two parts: the root and the way back to the neck above the chart, the rest below it, so that the first box is on the first screen (UX-12n). On a tablet the overlay and the labels ("bottom") come under the neck and its position, so that the neck and the position are in the window together ("top" is the rest). */
-  split?: "head" | "tail" | "top" | "bottom";
+  /** A window under about 420 px tall: Show is the list at the head of the panel and not the row across the top. */
+  short?: boolean;
+}
+
+/** Show: one of five lenses. Across the top of the screen (CX-01a), and again as a list in the panel on a window under about 420 px tall, where one of the two is shown. */
+export function ShowChoice({ state, onType }: { state: ExploreState; onType(type: LensType): void }): ReactNode {
+  return <Choice<LensType> legend="Show" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />;
 }
 
 /**
- * The lens rail: the kind of lens, its own picker, and the one lens that can be
- * laid over it. The key note of a scale is first; tuning and capo are Settings.
+ * The panel: the key (two rows of six) and the lens's own picker, the one lens that can be laid over it, and the
+ * labels. It scrolls with the page, never inside itself. Show is across the top of the screen; on a window under
+ * about 420 px tall it is the list at the head of the panel instead.
  */
-export function LensRail({ state, commands, onType, split }: RailProps): ReactNode {
-  if (split === "head") {
-    return (
-      <div className="explore-rail explore-rail-head">
-        <RootRow state={state} commands={commands} legend="Root" />
-        <Button onClick={() => commands.setChordView("neck")}>Show on the neck</Button>
-      </div>
-    );
-  }
-  if (split === "bottom") {
-    return (
-      <div className="explore-rail explore-rail-bottom">
-        <Overlay state={state} commands={commands} />
-        <NeckSetup />
-      </div>
-    );
-  }
+export function LensRail({ state, commands, onType, short }: RailProps): ReactNode {
   return (
     <div className="explore-rail">
-      <div className="explore-lens">
-        <Choice<LensType> legend="Show" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />
-      </div>
-      {split === "tail" ? null : <Picker state={state} commands={commands} />}
-      {split === "top" ? null : (
-        <>
-          <Overlay state={state} commands={commands} />
-          <NeckSetup />
-        </>
-      )}
+      {short ? (
+        <div className="explore-lens">
+          <ShowChoice state={state} onType={onType} />
+        </div>
+      ) : null}
+      <Picker state={state} commands={commands} />
+      <Overlay state={state} commands={commands} />
+      <NeckSetup />
     </div>
   );
 }
