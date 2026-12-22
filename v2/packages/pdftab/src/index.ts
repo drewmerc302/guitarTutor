@@ -11,9 +11,11 @@
  */
 
 import { convertPages, failure, type PdfTabResult } from "./convert";
+import { Budget, Refusal, type PdfTabLimits } from "./limits";
 import { readPages, type PdfJsModule } from "./pdfjs";
 
-export { MAX_BARS } from "./convert";
+export { DEFAULT_LIMITS, DEFAULT_TIME_LIMIT_MS, MAX_BARS, MAX_FRET } from "./limits";
+export type { PdfTabLimits } from "./limits";
 export type { PdfTabFailureKind, PdfTabReader, PdfTabReport, PdfTabResult } from "./convert";
 export { MAX_PAGES } from "./pdfjs";
 export type { PdfJsDocument, PdfJsModule, PdfJsPage } from "./pdfjs";
@@ -24,6 +26,12 @@ export interface ReadPdfTabOptions {
   documentOptions?: Record<string, unknown>;
   /** The title to use when the PDF says none it can be trusted for (usually the file's name without its extension). */
   title?: string;
+  /** What a file may cost before it is refused as too heavy (each is a count; the defaults suit any real tab). */
+  limits?: Partial<PdfTabLimits>;
+  /** A clock, in ms. With one, a read that runs past `timeLimitMs` stops where it is (checked inside the loops). The package reads no clock of its own. */
+  now?: () => number;
+  /** How long a read may take when `now` is given, ms. */
+  timeLimitMs?: number;
 }
 
 /**
@@ -31,15 +39,16 @@ export interface ReadPdfTabOptions {
  * @param pdfjs - the pdf.js module (`import("pdfjs-dist")`), loaded by the caller
  */
 export async function readPdfTab(bytes: Uint8Array, pdfjs: PdfJsModule, options: ReadPdfTabOptions = {}): Promise<PdfTabResult> {
+  const budget = new Budget(options.limits, options.now, options.timeLimitMs);
   let read: Awaited<ReturnType<typeof readPages>>;
   try {
-    read = await readPages(pdfjs, bytes, options.documentOptions);
-  } catch {
-    return failure("unreadable");
+    read = await readPages(pdfjs, bytes, options.documentOptions, budget);
+  } catch (error) {
+    return failure(error instanceof Refusal ? error.kind : "unreadable");
   }
   try {
-    return convertPages(read.pages, { total: read.total, ...(options.title === undefined ? {} : { title: options.title }) });
-  } catch {
-    return failure("unreadable");
+    return convertPages(read.pages, { total: read.total, budget, ...(options.title === undefined ? {} : { title: options.title }) });
+  } catch (error) {
+    return failure(error instanceof Refusal ? error.kind : "unreadable");
   }
 }

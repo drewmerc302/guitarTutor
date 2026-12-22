@@ -6,7 +6,7 @@ import { importVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
 import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
-import { PDF_FAILURE, PDF_NOTE_PREFIX, PDF_TIMEOUT_MS, isPdf, pdfReport } from "../import/pdf";
+import { PDF_FAILURE, PDF_NOTE_PREFIX, isPdf, pdfReport } from "../import/pdf";
 import { drillPiece } from "./drill";
 import { exercisePiece, progressionPiece } from "./make";
 import type { Loaded, OpenResult } from "./play";
@@ -123,6 +123,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let incoming = IDLE;
   /** The newest import; one that was replaced or canceled is dropped when it finishes. */
   let importing = 0;
+  /** A PDF is being read in its worker. */
+  let pdfReads = 0;
   /** The file the import worker holds right now. */
   let held: Uint8Array | undefined;
   let writes: Promise<unknown> = Promise.resolve();
@@ -152,7 +154,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
 
   async function readFile(bytes: Uint8Array<ArrayBuffer>, fileName: string): Promise<FileRead> {
     held = undefined;
-    if (isPdf(bytes)) return readPdfFile(bytes, fileName);
+    if (isPdf(bytes, fileName)) return readPdfFile(bytes, fileName);
     // The worker takes the bytes it is given for good: it gets a copy.
     const r = await importHost.importFile(new Uint8Array(bytes), fileName);
     if (r.ok) held = bytes;
@@ -166,14 +168,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   async function readPdfFile(bytes: Uint8Array<ArrayBuffer>, fileName: string): Promise<FileRead> {
     const started = core.deps.clock.perfNow();
     const title = fileName.replace(/\.[^.]*$/u, "");
-    let timer: unknown;
-    const slow = new Promise<"slow">((resolve) => {
-      timer = core.deps.setTimeout(() => resolve("slow"), PDF_TIMEOUT_MS);
-    });
-    const tab = await Promise.race([core.deps.readPdf(bytes, title), slow]);
-    core.deps.clearTimeout(timer);
+    // The read runs in a worker that is stopped on its time limit, on cancel and when another file replaces it.
+    pdfReads++;
+    const tab = await core.deps.readPdf(bytes, title).finally(() => pdfReads--);
     const ms = (): number => core.deps.clock.perfNow() - started;
-    if (tab === "slow") return { ok: false, reason: "import-timeout", detail: "the PDF took too long to read", ms: ms() };
+    if (!tab.ok && tab.kind === "cancelled") return { ok: false, reason: "cancelled", detail: tab.message, ms: ms() };
     if (!tab.ok) return { ok: false, reason: PDF_FAILURE[tab.kind], detail: tab.message, ms: ms(), words: tab.message };
     const r = await importHost.importFile(new TextEncoder().encode(tab.alphaTex), `${title}.atex`);
     if (!r.ok) return r;
@@ -418,6 +417,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     },
     async importFile(file) {
       const mine = ++importing;
+      // A PDF still being read for the file this one replaces is stopped, not waited for.
+      if (pdfReads > 0) core.deps.cancelPdf();
       message = null;
       const fileName = clipText(file.name, NAME_MAX_CHARS);
       incoming = { ...IDLE, fileName, status: "reading" };
@@ -489,6 +490,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     },
     cancelImport() {
       importing++;
+      if (pdfReads > 0) core.deps.cancelPdf();
       if (incoming.status !== "idle") {
         importHost.cancel();
         held = undefined;

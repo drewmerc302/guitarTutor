@@ -4,8 +4,17 @@
 
 ```ts
 
+// @public (undocumented)
+export const DEFAULT_LIMITS: Readonly<PdfTabLimits>;
+
+// @public
+export const DEFAULT_TIME_LIMIT_MS = 25000;
+
 // @public
 export const MAX_BARS = 2000;
+
+// @public
+export const MAX_FRET = 30;
 
 // @public
 export const MAX_PAGES = 60;
@@ -59,7 +68,17 @@ export interface PdfJsPage {
 }
 
 // @public
-export type PdfTabFailureKind = "pictures" | "scan" | "unreadable" | "no-tab" | "too-big";
+export type PdfTabFailureKind = "pictures" | "scan" | "unreadable" | "no-tab" | "too-big" | "heavy" | "timeout";
+
+// @public
+export interface PdfTabLimits {
+    bars: number;
+    glyphs: number;
+    ops: number;
+    opsPerPage: number;
+    points: number;
+    systems: number;
+}
 
 // @public
 export type PdfTabReader = "vector" | "text";
@@ -101,6 +120,9 @@ export function readPdfTab(bytes: Uint8Array, pdfjs: PdfJsModule, options?: Read
 // @public
 export interface ReadPdfTabOptions {
     documentOptions?: Record<string, unknown>;
+    limits?: Partial<PdfTabLimits>;
+    now?: () => number;
+    timeLimitMs?: number;
     title?: string;
 }
 

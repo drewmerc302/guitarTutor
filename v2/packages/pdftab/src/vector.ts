@@ -14,6 +14,7 @@
  *     curves and slide lines, and from the wiggle glyphs.
  */
 
+import { Budget, MAX_FRET } from "./limits";
 import { makeBar, makeBeat, makeNote, type Bar, type Beat, type Note } from "./model";
 import type { Beam, Drawn, Glyph, HLine, PageData, VLine } from "./page";
 
@@ -174,11 +175,11 @@ export interface ReadNotes {
 }
 
 /** Reads the tab of every page into bars. */
-export function readVector(pages: readonly PageData[]): { bars: Bar[]; tempo: number | null; notes: ReadNotes } {
+export function readVector(pages: readonly PageData[], budget: Budget = new Budget()): { bars: Bar[]; tempo: number | null; notes: ReadNotes } {
   const bars: Bar[] = [];
   let systems = 0;
   for (const page of pages) {
-    const read = readPage(page);
+    const read = readPage(page, budget);
     systems += read.systems;
     bars.push(...read.bars);
   }
@@ -187,17 +188,21 @@ export function readVector(pages: readonly PageData[]): { bars: Bar[]; tempo: nu
   return { bars, tempo: tempo === undefined ? null : Number(tempo), notes: { systems } };
 }
 
-function readPage(page: PageData): { bars: Bar[]; systems: number } {
+function readPage(page: PageData, budget: Budget): { bars: Bar[]; systems: number } {
   const { chars, drawn } = page;
   const { tabs, notes: nstaves } = findStaves(
     drawn.hs,
     chars.filter((c) => isDigit(c.c)).map((c) => ({ x: c.cx, y: c.cy })),
   );
+  budget.addSystems(tabs.length);
   const out: Bar[] = [];
   for (const tab of [...tabs].sort((a, b) => topOf(a) - topOf(b))) {
+    budget.checkTime();
     const above = nstaves.filter((n) => bottomOf(n) < topOf(tab) && topOf(tab) - bottomOf(n) < 90);
     const nst = above.length > 0 ? above.reduce((a, b) => (bottomOf(b) > bottomOf(a) ? b : a)) : undefined;
-    out.push(...readSystem(tab, nst, chars, drawn, page.number));
+    const read = readSystem(tab, nst, chars, drawn, page.number);
+    budget.addBars(read.length);
+    out.push(...read);
   }
   return { bars: out, systems: tabs.length };
 }
@@ -246,6 +251,8 @@ function readSystem(tab: Staff, nst: Staff | undefined, chars: readonly Glyph[],
       const text = grp.map((c) => c.c).join("");
       const digits = text.replace(/[^0-9Xx]/g, "");
       if (digits === "") continue;
+      // A long run of digits is no fret.
+      if (!isDead(digits) && !(Number(digits) <= MAX_FRET)) continue;
       const st = stringAt(tab, mean(grp.map((c) => c.cy)));
       const first = grp[0];
       const last = grp[grp.length - 1];

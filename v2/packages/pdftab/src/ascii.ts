@@ -11,6 +11,7 @@
  * report says so.
  */
 
+import { Budget, MAX_FRET } from "./limits";
 import { makeBar, makeBeat, makeNote, type Bar, type Note } from "./model";
 import type { PageData } from "./page";
 
@@ -81,6 +82,10 @@ function readSystem(block: readonly string[], page: number): { names: string[]; 
           c = j;
           continue;
         }
+        if (!dead && Number(txt) > MAX_FRET) {
+          c = j;
+          continue;
+        }
         const n = makeNote(s + 1, dead ? 0 : Number(txt), { dead, ghost: paren, harmonic });
         if (pending !== null && pending !== "bend" && prev !== undefined) prev.link = pending;
         pending = null;
@@ -119,13 +124,15 @@ function readSystem(block: readonly string[], page: number): { names: string[]; 
 }
 
 /** Reads the text tabs of every page. `names` are the string names of the first system, top string first. */
-export function readText(pages: readonly PageData[]): { bars: Bar[]; names: string[] | null } {
+export function readText(pages: readonly PageData[], budget: Budget = new Budget()): { bars: Bar[]; names: string[] | null } {
   const bars: Bar[] = [];
   let names: string[] | null = null;
   for (const page of pages) {
     for (const block of textSystems(page.text)) {
+      budget.checkTime();
       const read = readSystem(block, page.number);
       names = names ?? read.names;
+      budget.addBars(read.bars.length);
       bars.push(...read.bars);
     }
   }

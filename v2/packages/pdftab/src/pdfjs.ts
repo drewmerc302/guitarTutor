@@ -3,6 +3,7 @@
  * it only when a PDF is opened), so this package carries no copy of it and names only the few parts it calls.
  */
 
+import { Budget } from "./limits";
 import { isMusicFont, makeGlyph, type Beam, type Drawn, type Glyph, type PageData, type Seg } from "./page";
 
 /** Font box of an ordinary font, in em: what the text layer of other readers reports for most fonts. */
@@ -72,13 +73,14 @@ interface Sub {
 }
 
 /** Splits path data into subpaths of points, in page space (`m` is the matrix to page space). */
-function subpaths(data: ArrayLike<number>, m: Matrix): Sub[] {
+function subpaths(data: ArrayLike<number>, m: Matrix, budget: Budget): Sub[] {
   const out: Sub[] = [];
   let cur: Sub | undefined;
   const at = (x: number, y: number): Pt => ({ x: x * m[0] + y * m[2] + m[4], y: x * m[1] + y * m[3] + m[5] });
   let i = 0;
   while (i < data.length) {
     const op = data[i++];
+    budget.addPoints(1);
     if (op === MOVE) {
       cur = { pts: [at(data[i] ?? 0, data[i + 1] ?? 0)], curveFrom: [], closed: false };
       out.push(cur);
@@ -154,7 +156,7 @@ interface OpGlyph {
 const isGlyph = (v: unknown): v is OpGlyph => typeof v === "object" && v !== null;
 
 /** What one pass over a page's operators found: the drawing, the characters, and the number of pictures. */
-function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, args: ArrayLike<unknown>, view: Matrix, names: ReadonlyMap<string, string>): { drawn: Drawn; images: number; chars: Glyph[] } {
+function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, args: ArrayLike<unknown>, view: Matrix, names: ReadonlyMap<string, string>, budget: Budget): { drawn: Drawn; images: number; chars: Glyph[] } {
   const drawn: Drawn = { hs: [], vs: [], beams: [], curves: [], diag: [] };
   const chars: Glyph[] = [];
   let images = 0;
@@ -167,6 +169,7 @@ function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, a
   const imageOps = new Set([ops.paintImageXObject, ops.paintInlineImageXObject, ops.paintImageMaskXObject, ops.paintImageXObjectRepeat].filter((v): v is number => v !== undefined));
   const num = (a: unknown, i = 0): number | undefined => (Array.isArray(a) && isNum(a[i]) ? a[i] : undefined);
   for (let k = 0; k < fn.length; k++) {
+    budget.tick();
     const op = fn[k];
     const a = args[k];
     if (op === undefined) continue;
@@ -192,7 +195,7 @@ function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, a
       const data = Array.isArray(a[1]) ? (a[1][0] as ArrayLike<number> | undefined) : undefined;
       if (paint === undefined || data === undefined || typeof data !== "object") continue;
       const scale = Math.sqrt(Math.abs(st.ctm[0] * st.ctm[3] - st.ctm[1] * st.ctm[2]));
-      collect(subpaths(data, st.ctm), drawn, paint, paint === "f" ? 0 : st.lineWidth * scale);
+      collect(subpaths(data, st.ctm, budget), drawn, paint, paint === "f" ? 0 : st.lineWidth * scale);
     } else if (op === ops.beginText) {
       tm = [1, 0, 0, 1, 0, 0];
       tlm = tm;
@@ -243,6 +246,7 @@ function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, a
         const adv = ((width / 1000) * st.size + st.charSpace + (item.isSpace === true ? st.wordSpace : 0)) * st.hScale;
         const reach = (width / 1000) * st.size * st.hScale * Math.hypot(full[0], full[1]);
         const text = typeof item.unicode === "string" ? item.unicode : "";
+        budget.addGlyphs(1);
         if (text.trim() !== "" && item.isSpace !== true) {
           // Characters that follow one another on one baseline, in one font and size, are one run (a word, a number).
           const prev = chars[chars.length - 1];
@@ -319,8 +323,19 @@ function textOf(items: readonly unknown[]): string {
   return text;
 }
 
-/** Reads the PDF's first `MAX_PAGES` pages into `PageData`. */
-export async function readPages(pdfjs: PdfJsModule, bytes: Uint8Array, documentOptions: Record<string, unknown> = {}): Promise<{ pages: PageData[]; total: number }> {
+/** The biggest picture pdf.js may decode, in pixels (width times height): a tab has none that matter. */
+export const MAX_IMAGE_PIXELS = 4_194_304;
+
+/** The most memory pdf.js may spend on one canvas, bytes (it draws none here; a picture is never decoded this large). */
+export const MAX_CANVAS_BYTES = 16_777_216;
+
+/** Reads the PDF's first `MAX_PAGES` pages into `PageData`; `budget` stops it when the file asks for too much. */
+export async function readPages(
+  pdfjs: PdfJsModule,
+  bytes: Uint8Array,
+  documentOptions: Record<string, unknown> = {},
+  budget: Budget = new Budget(),
+): Promise<{ pages: PageData[]; total: number }> {
   const loading = pdfjs.getDocument({
     // A copy: pdf.js takes the buffer it is given.
     data: bytes.slice(),
@@ -330,22 +345,30 @@ export async function readPages(pdfjs: PdfJsModule, bytes: Uint8Array, documentO
     disableFontFace: true,
     useWasm: false,
     enableXfa: false,
+    // A picture bigger than this is dropped, never decoded (a tab has none that large; a bomb would fill the memory).
+    maxImageSize: MAX_IMAGE_PIXELS,
+    canvasMaxAreaInBytes: MAX_CANVAS_BYTES,
     fontExtraProperties: true,
     verbosity: 0,
     ...documentOptions,
   });
-  const doc = await loading.promise;
   try {
+    const doc = await loading.promise;
     const pages: PageData[] = [];
     for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES); n++) {
+      budget.checkTime();
       const page = await doc.getPage(n);
       const viewport = page.getViewport({ scale: 1 });
       const view = matrixOf(viewport.transform) ?? [1, 0, 0, -1, 0, viewport.height];
       const ol = await page.getOperatorList();
+      // Counted before any of it is read: a page with more than a tab page can hold is not read at all.
+      budget.addOps(ol.fnArray.length);
       const content = await page.getTextContent({ disableNormalization: true });
+      budget.addGlyphs(content.items.length);
       // The real name of each font: only known once the operator list has loaded them.
       const names = new Map<string, string>();
       for (let k = 0; k < ol.fnArray.length; k++) {
+        budget.tick();
         const a = ol.argsArray[k];
         if (ol.fnArray[k] !== pdfjs.OPS.setFont || !Array.isArray(a) || typeof a[0] !== "string" || names.has(a[0])) continue;
         try {
@@ -356,13 +379,18 @@ export async function readPages(pdfjs: PdfJsModule, bytes: Uint8Array, documentO
           // a font that did not load keeps its id
         }
       }
-      const { chars, drawn, images } = readOps(pdfjs.OPS, ol.fnArray, ol.argsArray, view, names);
+      const { chars, drawn, images } = readOps(pdfjs.OPS, ol.fnArray, ol.argsArray, view, names, budget);
       const text = textOf(content.items);
       pages.push({ number: n, width: viewport.width, height: viewport.height, chars, drawn, images, text });
       page.cleanup?.();
     }
     return { pages, total: doc.numPages };
   } finally {
-    await loading.destroy();
+    // On every path, a refusal and a file that did not open as well: pdf.js lets go of the file and stops its worker's work.
+    try {
+      await loading.destroy();
+    } catch {
+      // already gone
+    }
   }
 }
