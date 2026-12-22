@@ -77,7 +77,7 @@ test("the main state: a piece with chords, paused, with every region of 5.2", as
   await show(page, await add(page, CHORDS));
   await withSession(page, (s) => s.play.commands.seekBar(6));
   await expect(page.getByRole("heading", { level: 1, name: "Twelve bars with chords" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stage", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stand view", exact: true })).toBeVisible();
   await expect(page.getByRole("slider", { name: "Position" })).toBeVisible();
   await expect(page.getByText("Fingering: suggested")).toBeVisible();
   await expect(page.locator("svg[data-neck]")).toBeVisible();
@@ -150,7 +150,7 @@ test("while it plays a hand reaches pause, back, slower, faster, loop and Stage 
   await withSession(page, (s) => s.play.commands.play());
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   const names = await usable(page);
-  expect(names, "what a hand can reach while it plays").toEqual(["Keep this pattern", "Pause", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Loop", "Stage"]);
+  expect(names, "what a hand can reach while it plays").toEqual(["Stay on this shape", "Pause", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Loop", "Stand view"]);
   expect(names.length).toBeLessThanOrEqual(7);
   // Where each piece stands is the same, since the away controls only go unseen.
   expect(await boxes()).toEqual(before.boxes);
@@ -230,27 +230,27 @@ test("L loops the bar and F enters and leaves Stage; the buttons do the same", a
 
   await page.keyboard.press("f");
   await expect(page.locator(".play[data-stage]")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Leave Stage" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Leave stand view" })).toBeVisible();
   await page.keyboard.press("f");
   await expect(page.locator(".play[data-stage]")).toHaveCount(0);
-  await page.getByRole("button", { name: "Stage", exact: true }).click();
+  await page.getByRole("button", { name: "Stand view", exact: true }).click();
   await expect(page.locator(".play[data-stage]")).toBeVisible();
-  await page.getByRole("button", { name: "Leave Stage" }).click();
+  await page.getByRole("button", { name: "Leave stand view" }).click();
   await expect(page.locator(".play[data-stage]")).toHaveCount(0);
 });
 
 test("entering Stage puts the focus on Leave Stage, leaving it puts the focus back on Stage, by button and by key", async ({ page }) => {
   await openFixture(page);
-  await page.getByRole("button", { name: "Stage", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Leave Stage" })).toBeFocused();
-  await page.getByRole("button", { name: "Leave Stage" }).click();
-  await expect(page.getByRole("button", { name: "Stage", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Stand view", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Leave stand view" })).toBeFocused();
+  await page.getByRole("button", { name: "Leave stand view" }).click();
+  await expect(page.getByRole("button", { name: "Stand view", exact: true })).toBeFocused();
   // By key, with the focus on something that is not in Stage at all.
   await page.getByRole("button", { name: "Neck options" }).focus();
   await page.keyboard.press("f");
-  await expect(page.getByRole("button", { name: "Leave Stage" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Leave stand view" })).toBeFocused();
   await page.keyboard.press("f");
-  await expect(page.getByRole("button", { name: "Stage", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Stand view", exact: true })).toBeFocused();
 });
 
 test("a loop cleared with a handle focused gives the focus to the loop button", async ({ page }) => {
@@ -284,7 +284,7 @@ test("the neck options are out of the way until asked for, and show what the ses
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("radio", { name: "Across the strings" })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: "Next notes" })).toBeChecked();
-  await dialog.getByRole("group", { name: "Colour by" }).getByRole("radio", { name: "Finger" }).check();
+  await dialog.getByRole("group", { name: "Color by" }).getByRole("radio", { name: "Finger" }).check();
   expect(await withSession(page, (s) => s.play.getState().neck.colorBy)).toBe("finger");
   await dialog.getByRole("radio", { name: "Whole neck" }).check();
   expect(await withSession(page, (s) => s.play.getState().neck.camera)).toBe("full");
@@ -415,7 +415,7 @@ test.describe("states that go through the fake session", () => {
   }
 
   test("a refusal is announced each time, also the same one twice, in the one status region", async ({ page }) => {
-    await mount(page, { refusePin: "There is no pattern on the neck to keep." });
+    await mount(page, { refusePin: "There is no shape on the neck to stay on." });
     await page.evaluate(() => {
       const seen: string[] = [];
       (window as unknown as { __told: string[] }).__told = seen;
@@ -425,10 +425,10 @@ test.describe("states that go through the fake session", () => {
         for (const r of records) for (const n of r.addedNodes) if ((n.textContent ?? "").trim() !== "") seen.push((n.textContent ?? "").trim());
       }).observe(region, { subtree: true, childList: true, characterData: true });
     });
-    await page.getByRole("checkbox", { name: "Keep this pattern" }).click();
-    await page.getByRole("checkbox", { name: "Keep this pattern" }).click();
-    await expect(page.locator(".play-status")).toHaveText("There is no pattern on the neck to keep.");
-    expect(await page.evaluate(() => (window as unknown as { __told: string[] }).__told)).toEqual(Array(2).fill("There is no pattern on the neck to keep."));
+    await page.getByRole("checkbox", { name: "Stay on this shape" }).click();
+    await page.getByRole("checkbox", { name: "Stay on this shape" }).click();
+    await expect(page.locator(".play-status")).toHaveText("There is no shape on the neck to stay on.");
+    expect(await page.evaluate(() => (window as unknown as { __told: string[] }).__told)).toEqual(Array(2).fill("There is no shape on the neck to stay on."));
     expect(await page.locator(".play-status, [role=alert]").count()).toBe(1);
   });
 
@@ -496,7 +496,7 @@ test("Stage gives the neck all the room that is left, on one row of transport wi
   expect(stage.neck.height / stage.inner).toBeGreaterThanOrEqual(0.48);
   expect(stage.numbers).toBeLessThanOrEqual(stage.transport.top + 1);
   expect(stage.transport.height, "one row").toBeLessThan(100);
-  const leave = (await page.getByRole("button", { name: "Leave Stage" }).boundingBox()) ?? { y: 0, height: 0 };
+  const leave = (await page.getByRole("button", { name: "Leave stand view" }).boundingBox()) ?? { y: 0, height: 0 };
   expect(leave.y).toBeGreaterThanOrEqual(stage.transport.top);
   expect(leave.y + leave.height).toBeLessThanOrEqual(stage.transport.bottom);
   // The title is still the screen's heading, though nobody sees it.

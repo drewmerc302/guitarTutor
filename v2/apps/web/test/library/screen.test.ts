@@ -40,7 +40,7 @@ describe("the list", () => {
   const rows = [
     row(1, { title: "Minor blues in B", artist: "The Fixtures", source: "alphaTex", bestBpm: 95, lastPlayed: "2026-12-20" }),
     row(2, { kind: "progression", title: "Am F C G", artist: null, source: "Progression" }),
-    row(3, { kind: "lens", title: "Morning box", artist: null, source: "Lens", warning: false }),
+    row(3, { kind: "lens", title: "Morning box", artist: null, source: "Saved view", warning: false }),
     row(4, { title: "Bends and trouble", warning: true }),
   ];
 
@@ -77,11 +77,11 @@ describe("the list", () => {
   it("offers a kind at a time, with a search", async () => {
     const { tag } = await draw(screen, { state: { library: listed(rows) } });
     const tabs = byName(tag, "button").filter((b) => b.attrs.role === "tab");
-    expect(tabs.map((t) => t.text)).toEqual(["All", "Songs", "Progressions", "Exercises", "Lenses"]);
+    expect(tabs.map((t) => t.text)).toEqual(["All", "Songs", "Progressions", "Exercises", "Saved views"]);
     expect(tabs.map((t) => t.attrs["aria-selected"])).toEqual(["true", "false", "false", "false", "false"]);
     expect(all(tag, (t) => t.attrs.type === "search")).toHaveLength(1);
     const chosen = await draw(screen, { state: { library: listed(rows, { kind: "lens" }) } });
-    expect(byName(chosen.tag, "button").filter((b) => b.attrs["aria-selected"] === "true").map((t) => t.text)).toEqual(["Lenses"]);
+    expect(byName(chosen.tag, "button").filter((b) => b.attrs["aria-selected"] === "true").map((t) => t.text)).toEqual(["Saved views"]);
   });
 
   it("adds a file or builds a progression from the top of the list", async () => {
@@ -100,7 +100,7 @@ describe("a search that finds nothing", () => {
 
   it("says what to do when a kind has no items", async () => {
     const lens = await draw(screen, { state: { library: listed([], { total: 3, kind: "lens" }) } });
-    expect(lens.text).toContain("No lenses yet. Save one from Explore.");
+    expect(lens.text).toContain("No saved views yet. Save one from Explore.");
     expect(buttons(lens.tag)).toContain("Go to Explore");
     const exercise = await draw(screen, { state: { library: listed([], { total: 3, kind: "exercise" }) } });
     expect(exercise.text).toContain("No exercises yet. Save one from Practice.");

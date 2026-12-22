@@ -28,7 +28,7 @@ const status = (out: Tag): string => text(all(out, (t) => t.attrs["role"] === "s
 describe("Explore, in its first state", () => {
   it("has the five lenses in a rail, with the scale chosen", async () => {
     const { out } = await shown();
-    const lens = group(out, "Lens");
+    const lens = group(out, "Show");
     const radios = controls(lens, ["input"]);
     expect(radios.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]);
     expect(radios.map((r) => checked(r.tag))).toEqual([true, false, false, false, false]);
@@ -93,7 +93,7 @@ describe("Explore, in its first state", () => {
 
   it("has the four actions, and no key line under the neck apart from what is on it", async () => {
     const { out } = await shown();
-    for (const name of ["Hear it", "Practice this", "Save lens", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    for (const name of ["Hear it", "Practice this", "Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0];
     expect(key).toBeDefined();
     expect(all(key as Tag, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root", "Scale tone", "Rest of the scale"]);
@@ -111,7 +111,7 @@ describe("Explore, the chord lens", () => {
 
   it("has a root, a chord type, and the chord designer switch", async () => {
     const { out } = await shown(chord);
-    expect(checked(one(group(out, "Lens"), ["input"], "Chord"))).toBe(true);
+    expect(checked(one(group(out, "Show"), ["input"], "Chord"))).toBe(true);
     expect(button(out, /^Root: A/)).toBeDefined();
     const type = one(out, ["select"], "Chord type");
     expect(options(type).find((o) => o.selected)?.label).toBe("m7");
@@ -287,7 +287,7 @@ describe("Explore, intervals", () => {
   it("leaves out Practice this: an interval set cannot be sent", async () => {
     const { out } = await shown(intervals);
     expect(has(out, ["button"], "Practice this")).toBe(false);
-    for (const name of ["Hear it", "Save lens", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    for (const name of ["Hear it", "Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
   });
 
   it("holds all twelve notes: every chip pressed, every cell of the whole neck marked", async () => {
@@ -399,6 +399,9 @@ describe("Explore, the position outline and moving along the neck", () => {
     expect(all(neckOf(out), (t) => t.attrs["data-part"] === "pan")).toHaveLength(1);
     expect(has(out, ["button"], "Lower frets")).toBe(true);
     expect(has(out, ["button"], "Higher frets")).toBe(true);
+    // What the buttons say is what they are called (UX-11a): "frets", not only "Lower" and "Higher".
+    expect(text(button(out, "Lower frets")).trim()).toBe("Lower frets");
+    expect(text(button(out, "Higher frets")).trim()).toBe("Higher frets");
   });
 
   it("turns the button off where the neck ends", async () => {

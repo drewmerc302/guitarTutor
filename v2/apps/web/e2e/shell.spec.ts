@@ -263,7 +263,7 @@ test.describe("settings", () => {
     await sheet.getByRole("radio", { name: "Right-handed" }).check();
     await sheet.locator('input[type="file"]').setInputFiles(path);
     const ask = sheet.getByRole("group", { name: "Replace your data?" });
-    await expect(ask).toContainText("profile.json will replace your settings, practice log, best tempos and saved lenses.");
+    await expect(ask).toContainText("profile.json will replace your settings, practice log, best tempos and saved views.");
     await expect(ask.getByRole("button", { name: "Keep my data" })).toBeFocused();
     await expect(sheet).toHaveScreenshot("settings-replace.png", SNAPSHOT);
     await ask.getByRole("button", { name: "Keep my data" }).click();
@@ -309,10 +309,10 @@ test.describe("hands-free keys", () => {
     await expect(page.locator(".op-toast")).toContainText("Back to the loop's start");
     expect(await playing(page)).toBe(false);
     await page.keyboard.press("f");
-    await expect(page.locator(".shell-news")).toHaveText("Stage on");
+    await expect(page.locator(".shell-news")).toHaveText("Stand view on");
     await expect(page.locator(".op-toast p")).toHaveCount(0);
     await page.keyboard.press("f");
-    await expect(page.locator(".shell-news")).toHaveText("Stage off");
+    await expect(page.locator(".shell-news")).toHaveText("Stand view off");
     await expect(page.locator(".op-toast p")).toHaveCount(0);
   });
 
@@ -423,7 +423,7 @@ test.describe("header", () => {
 
   test("on Play the lens is not in the bar", async ({ page }) => {
     await onPlay(page);
-    await expect(page.getByRole("group", { name: "Key, tuning and labels" })).not.toContainText("Lens");
+    await expect(page.getByRole("group", { name: "Key, tuning and labels" })).not.toContainText("Showing");
   });
 
   test("a long lens name wraps the bar onto more rows and nothing is clipped", async ({ page }) => {
@@ -477,7 +477,7 @@ test.describe("the screen's heading", () => {
     await page.keyboard.press("f");
     await expect(page.locator(".shell-top")).toHaveCount(0);
     // Play puts the focus on its own Leave Stage button; the stale address change must not pull it to the heading.
-    await expect(page.getByRole("button", { name: "Leave Stage" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Leave stand view" })).toBeFocused();
     await expect(page.locator("h1:focus")).toHaveCount(0);
   });
 });
@@ -499,7 +499,7 @@ test.describe("Stage", () => {
     // The outline that shows where the focus went is not part of the picture of Stage.
     await page.getByRole("main").evaluate((el) => el.blur());
     await expect(page).toHaveScreenshot("stage-stand.png", SNAPSHOT);
-    await page.getByRole("button", { name: "Leave Stage" }).click();
+    await page.getByRole("button", { name: "Leave stand view" }).click();
     await expect(nav(page)).toBeVisible();
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
   });
@@ -602,8 +602,8 @@ test.describe("quiet news", () => {
       new MutationObserver((list) => void list.forEach((m) => log.push(m.target.nodeName))).observe(document.querySelector(".shell-says") as Element, { subtree: true, childList: true, characterData: true });
       (window as unknown as { __log: string[] }).__log = log;
     });
-    await call(page, "patchShell", { said: { id: 1, text: "Stage on" } });
-    await expect(page.locator(".shell-news")).toHaveText("Stage on");
+    await call(page, "patchShell", { said: { id: 1, text: "Stand view on" } });
+    await expect(page.locator(".shell-news")).toHaveText("Stand view on");
     expect(await page.evaluate(() => (window as unknown as { __log: string[] }).__log.length)).toBe(0);
   });
 
@@ -701,7 +701,7 @@ test.describe("replacing your data", () => {
   test("the sentence belongs to both buttons, and the sheet says what happened and puts the focus back on Load a saved copy", async ({ page }, info) => {
     await openApp(page);
     const sheet = await settings(page);
-    await expect(sheet.getByText("The copy holds your settings, practice log, best tempos and saved lenses, not your songs.")).toBeVisible();
+    await expect(sheet.getByText("The copy holds your settings, practice log, best tempos and saved views, not your songs.")).toBeVisible();
     const path = await profile(page, sheet, info);
     await picker(sheet).setInputFiles(path);
     const ask = sheet.getByRole("group", { name: "Replace your data?" });

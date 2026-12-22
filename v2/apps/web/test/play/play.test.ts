@@ -139,13 +139,13 @@ describe("Play: a piece is open", () => {
     expect(words(header)).toMatch(/Bar 1 of 12/);
     expect(words(header)).toContain(r.session.play.getState().keyLabel ?? "no key");
     expect(buttons(header)).toContain("Neck options");
-    expect(buttons(header)).not.toContain("Stage");
+    expect(buttons(header)).not.toContain("Stand view");
   });
 
   it("puts Stage in the transport, where a hand that has pressed play can reach it", async () => {
     const r = await playing();
     const bar = transportOf(draw(r.session));
-    expect(buttons(bar)).toContain("Stage");
+    expect(buttons(bar)).toContain("Stand view");
   });
 
   it("names the chord and shows the form grid when the piece has chords and 12 to 32 bars", async () => {
@@ -184,17 +184,18 @@ describe("Play: a piece is open", () => {
     const r = await playing();
     const out = draw(r.session);
     expect(words(out)).toContain("B minor pentatonic");
-    expect(toggles(out)).toContain("Keep this pattern");
-    expect(onToggles(out)).not.toContain("Keep this pattern");
+    expect(words(out)).toContain("Shape on the neck");
+    expect(toggles(out)).toContain("Stay on this shape");
+    expect(onToggles(out)).not.toContain("Stay on this shape");
     const pinned = await shown(r, { lens: { title: "B minor pentatonic, box 1 (E shape)", pinned: true } });
-    expect(onToggles(pinned)).toContain("Keep this pattern");
+    expect(onToggles(pinned)).toContain("Stay on this shape");
   });
 
   it("has the transport, with 56 px buttons for play and back and the controls of 04 section 5.2", async () => {
     const r = await playing();
     const out = draw(r.session);
     const names = buttons(out);
-    for (const name of ["Play", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "\u2212 Decrease bar", "+ Increase bar", "Stage", "Neck options"]) expect(names).toContain(name);
+    for (const name of ["Play", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "\u2212 Decrease bar", "+ Increase bar", "Stand view", "Neck options"]) expect(names).toContain(name);
     expect(toggles(out)).toContain("Loop");
     expect(onToggles(out)).not.toContain("Loop");
     const big = all(out, (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
@@ -238,7 +239,7 @@ describe("Play: a piece is open", () => {
       "Back to start",
       "\u2212 Decrease speed",
       "+ Increase speed",
-      "Stage",
+      "Stand view",
     ]);
     expect(toggles(transportOf(running))).toEqual(["Loop"]);
   });
@@ -367,7 +368,7 @@ describe("Play: Stage", () => {
     expect(withName(out, "Chord now")).toHaveLength(1);
     expect(withName(out, "Next chord")).toHaveLength(1);
     expect(all(out, (t) => t.name === "svg" && t.attrs["data-neck"] !== undefined)).toHaveLength(1);
-    expect(buttons(transportOf(out))).toEqual(expect.arrayContaining(["Play", "Back to start", "Leave Stage"]));
+    expect(buttons(transportOf(out))).toEqual(expect.arrayContaining(["Play", "Back to start", "Leave stand view"]));
   });
 
   it("keeps the title as a heading nobody sees, so that the screen has one, and the way out is the Stage button turned round", async () => {
@@ -376,7 +377,7 @@ describe("Play: Stage", () => {
     const heading = all(out, (t) => t.name === "h1");
     expect(heading.map(words)).toEqual(["Twelve bars with chords"]);
     expect(heading[0]?.attrs.class).toMatch(/\bplay-hidden\b/);
-    expect(buttons(transportOf(out)).filter((b) => /Stage/.test(b))).toEqual(["Leave Stage"]);
+    expect(buttons(transportOf(out)).filter((b) => /stand view/i.test(b))).toEqual(["Leave stand view"]);
   });
 
   it("drops the header, the lens line, the form grid and the options", async () => {
@@ -385,8 +386,8 @@ describe("Play: Stage", () => {
     expect(all(out, (t) => t.name === "header")).toHaveLength(0);
     expect(part(out, "form-cell")).toHaveLength(0);
     expect(buttons(out)).not.toContain("Neck options");
-    expect(buttons(out)).not.toContain("Keep this pattern");
-    expect(buttons(out)).not.toContain("Stage");
+    expect(buttons(out)).not.toContain("Stay on this shape");
+    expect(buttons(out)).not.toContain("Stand view");
   });
 
   it("is still a neck, a bar and a transport for a piece without chords", async () => {
@@ -534,10 +535,10 @@ describe("Play on a desk", () => {
     const side = inspector(out);
     expect(side).toBeDefined();
     expect(words(side as Tag)).toContain(r.session.play.getState().lens?.title ?? "no lens");
-    expect(toggles(side as Tag)).toContain("Keep this pattern");
+    expect(toggles(side as Tag)).toContain("Stay on this shape");
     expect(all(side as Tag, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
     // Not twice: the row above the neck is the inspector here.
-    expect(toggles(out).filter((b) => b === "Keep this pattern")).toHaveLength(1);
+    expect(toggles(out).filter((b) => b === "Stay on this shape")).toHaveLength(1);
   });
 
   it("shows what the import found in the inspector when there is something, and keeps the button to it in the header", async () => {

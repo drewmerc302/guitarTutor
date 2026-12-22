@@ -291,13 +291,13 @@ test.describe("what the controls do", () => {
     expect(await lastCall(page)).toMatchObject({ command: "setExercise", args: [{ accent: "backbeat" }] });
     await page.getByRole("button", { name: "Save to library" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "saveExercise" });
-    await page.getByRole("button", { name: "Open in player" }).click();
+    await page.getByRole("button", { name: "Open in Play" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "openInPlayer", args: ["exercise"] });
     await scenario(page, "exercise-cannot");
     await tab(page, "Exercises").click();
     await page.getByRole("button", { name: "Use straight notes" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setExercise", args: [{ pattern: "straight" }] });
-    await expect(page.getByRole("link", { name: "Choose another lens in Explore" })).toHaveAttribute("href", "#/explore");
+    await expect(page.getByRole("link", { name: "Choose another view in Explore" })).toHaveAttribute("href", "#/explore");
   });
 
   test("strumming: the pattern, the chord, the preview, the tick and the player", async ({ page }) => {
@@ -314,7 +314,7 @@ test.describe("what the controls do", () => {
     expect(await lastCall(page)).toMatchObject({ command: "start", args: ["strumming"] });
     await page.getByRole("checkbox", { name: "I can play this" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "toggleDone", args: ["S01"] });
-    await page.getByRole("button", { name: "Open in player" }).click();
+    await page.getByRole("button", { name: "Open in Play" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "openInPlayer", args: ["strumming"] });
   });
 
@@ -393,7 +393,7 @@ test.describe("strumming a progression", () => {
     expect(await lastCall(page)).toMatchObject({ command: "saveStrumProgression" });
     await page.getByRole("button", { name: "Stop" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "stop" });
-    await page.getByRole("button", { name: "Open in player" }).click();
+    await page.getByRole("button", { name: "Open in Play" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "openInPlayer", args: ["strumming"] });
     await page.getByRole("radio", { name: "One chord" }).click({ force: true });
     expect(await lastCall(page)).toMatchObject({ command: "setStrumWhat", args: ["chord"] });
@@ -490,7 +490,7 @@ test.describe("strumming a progression", () => {
     await page.getByRole("button", { name: "Save to library" }).click();
     const rows = await withSession(page, async (s) => s.library.getState().rows.map((r) => [r.kind, r.title]));
     expect(rows).toEqual([["progression", "Three-chord rock (I-IV-V) in G major"]]);
-    await page.getByRole("button", { name: "Open in player" }).click();
+    await page.getByRole("button", { name: "Open in Play" }).click();
     await expect(page).toHaveURL(/#\/play/);
     expect(await withSession(page, (s) => s.play.getState().chordName)).toBe("G");
   });
@@ -641,7 +641,7 @@ test.describe("what is wrong stands under its field", () => {
     await page.getByRole("button", { name: "Log a session" }).click();
     await expect(minutes(page)).toBeFocused();
     await expect(minutes(page)).toHaveAttribute("aria-invalid", "true");
-    expect((await said(minutes(page))).trim()).toBe("Say how many minutes you practised.");
+    expect((await said(minutes(page))).trim()).toBe("Say how many minutes you practiced.");
     await expect(page.getByRole("alert")).toHaveCount(0);
     // The same words again must still be announced: the live region has to change.
     const first = await said(minutes(page));
@@ -653,7 +653,7 @@ test.describe("what is wrong stands under its field", () => {
     await expect(minutes(page)).not.toHaveAttribute("aria-invalid", "true");
     await minutes(page).press("Enter");
     await expect(worked(page)).toBeFocused();
-    expect((await said(worked(page))).trim()).toBe("Say what you practised.");
+    expect((await said(worked(page))).trim()).toBe("Say what you practiced.");
     await worked(page).fill("Scales");
     await worked(page).press("Enter");
     await expect(minutes(page)).toHaveValue("");
@@ -826,7 +826,7 @@ test.describe("opening Practice", () => {
     const problem = page.locator('[data-part="exercise-error"]');
     await expect(problem).toContainText("Asus2");
     await expect(problem).toContainText("a scale");
-    await expect(problem.getByRole("link", { name: "Choose another lens in Explore" })).toBeVisible();
+    await expect(problem.getByRole("link", { name: "Choose another view in Explore" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Start/ })).toBeFocused();
     await expect(page.getByRole("button", { name: /^Start/ })).toHaveAttribute("aria-disabled", "true");
   });

@@ -194,7 +194,7 @@ test.describe("the list", () => {
     await expect(page.getByText("Nothing matches \u201czzzz\u201d.")).toBeVisible();
     await page.getByRole("button", { name: "Clear search" }).click();
     await expect(items(page)).toHaveCount(3);
-    await page.getByRole("tab", { name: "Lenses" }).click();
+    await page.getByRole("tab", { name: "Saved views" }).click();
     await expect(items(page)).toHaveCount(1);
     await page.getByRole("tab", { name: "Progressions" }).click();
     await expect(page.getByText("No progressions yet.")).toBeVisible();
@@ -600,7 +600,7 @@ test.describe("the progression builder", () => {
     await openApp(page);
     await builder(page).click();
     await page.getByLabel("Key", { exact: true }).selectOption({ label: "D" });
-    await page.getByLabel("Mode", { exact: true }).selectOption({ label: "Major (Ionian)" });
+    await page.getByLabel("Mode", { exact: true }).selectOption({ label: "Major" });
     await expect(page.getByRole("button", { name: "D I, add to the progression", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "A V, add to the progression", exact: true })).toBeVisible();
   });
@@ -617,7 +617,7 @@ test.describe("the progression builder", () => {
     await expect(listStatus(page)).toHaveText("");
     await expect(open(page, "My pop line")).toBeFocused();
     await builder(page).click();
-    await page.getByRole("button", { name: "Open in player" }).click();
+    await page.getByRole("button", { name: "Open in Play" }).click();
     await expect(page).toHaveURL(/#\/play$/);
   });
 
@@ -795,7 +795,7 @@ test.describe("where the focus goes, and what is said", () => {
     await withSession(page, (s) => void s.library.commands.importFile({ name: "Complete works.gp", size: 12_400_000, arrayBuffer: () => new Promise<ArrayBuffer>(() => undefined) }));
     await expect(importStatus(page)).toHaveText("Reading Complete works.gp.");
     await panel(page).getByRole("button", { name: "Cancel" }).click();
-    await expect(importStatus(page)).toHaveText("Cancelled Complete works.gp. Nothing was added.");
+    await expect(importStatus(page)).toHaveText("Canceled Complete works.gp. Nothing was added.");
     await expect(page.getByRole("button", { name: "Add a file" })).toBeFocused();
     await choose(page, file("holiday.txt", "this is not a score"));
     // The heading, which has the focus, says which file; the line says what is wrong.
@@ -822,14 +822,14 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(importStatus(page)).toHaveText("Reading a.gp.");
     const told = await record(page, "[data-import-status]");
     await panel(page).getByRole("button", { name: "Cancel" }).click();
-    await expect(importStatus(page)).toHaveText("Cancelled a.gp. Nothing was added.");
+    await expect(importStatus(page)).toHaveText("Canceled a.gp. Nothing was added.");
     await choose(page, file("b.atex", fixture("blues-12bar-bm")));
     await expect(importStatus(page)).toHaveText(/^Read b\.atex/);
     await panel(page).getByRole("button", { name: "Add to the Library" }).click();
     await expect(open(page, "Minor blues in B")).toBeFocused();
     await expect(importStatus(page)).toHaveText("");
     const log = await told();
-    expect(log.filter((t) => t.includes("Cancelled"))).toHaveLength(1);
+    expect(log.filter((t) => t.includes("Canceled"))).toHaveLength(1);
     expect(log.indexOf("")).toBeGreaterThan(log.findIndex((t) => t.startsWith("Read b.atex")));
   });
 
@@ -907,7 +907,7 @@ test.describe("where the focus goes, and what is said", () => {
   test("Save, Open in player and Clear all chords say why not while there are no chords", async ({ page }) => {
     await openApp(page);
     await builder(page).click();
-    for (const name of ["Save", "Open in player", "Clear all chords"]) {
+    for (const name of ["Save", "Open in Play", "Clear all chords"]) {
       const button = page.getByRole("button", { name, exact: true });
       await expect(button).toHaveAttribute("aria-disabled", "true");
       await expect(button).toHaveAccessibleDescription(/chord/i);
@@ -919,7 +919,7 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(save).toBeFocused();
     await expect(page.locator(".lib-lane-section")).toBeVisible();
     await typeChords(page, ["Am"]);
-    for (const name of ["Save", "Open in player", "Clear all chords"]) await expect(page.getByRole("button", { name, exact: true })).not.toHaveAttribute("aria-disabled", "true");
+    for (const name of ["Save", "Open in Play", "Clear all chords"]) await expect(page.getByRole("button", { name, exact: true })).not.toHaveAttribute("aria-disabled", "true");
   });
 
   test("buttons that show a word or a sign are called by what a person says", async ({ page }) => {
