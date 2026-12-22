@@ -10,20 +10,22 @@ type LogState = PracticeState["log"];
 /** Names offered while typing what was practiced, besides the ones already in the log. */
 const FOCUSES = ["Scales", "Songs", "Chords", "Strumming", "Exercises"] as const;
 
-/** The practice log: today and the streaks, what was done in sixteen weeks, where the time went, and the notes to keep. */
-export function Log(): ReactNode {
+/** The history: what the app logged by itself, today and the streaks, what was done in sixteen weeks, where the time went, and the notes to keep. */
+export function History(): ReactNode {
   const log = usePractice((s) => s.log);
   const best = usePractice((s) => s.best);
-  const empty = log.todayMinutes === 0 && log.bestStreak === 0 && log.focus.length === 0 && log.heatmap.every((c) => c.minutes === 0);
+  const entries = usePractice((s) => s.history);
+  const empty = log.todayMinutes === 0 && log.bestStreak === 0 && log.focus.length === 0 && log.heatmap.every((c) => c.minutes === 0) && entries.length === 0;
   return (
     <div className="practice-log">
       {empty ? (
         <p className="practice-empty" data-part="empty-log">
-          Nothing logged yet. Add the minutes you practiced and what you worked on.
+          Nothing logged yet. Practice for a minute and it is written here by itself, or add a session by hand.
         </p>
       ) : (
         <Stats log={log} />
       )}
+      {entries.length === 0 ? null : <Entries entries={entries} />}
       <AddSession focuses={log.focus.map((f) => f.focus)} todayMinutes={log.todayMinutes} showUndo={!empty} />
       <NextNote note={log.nextNote} />
       {empty ? null : (
@@ -180,6 +182,40 @@ function NextNote({ note }: { readonly note: string | null }): ReactNode {
     >
       <TextField label="Note for next time" hint="It is shown at the top when you come back." autoComplete="off" value={draft} onChange={setDraft} onBlur={commit} />
     </form>
+  );
+}
+
+/** What was practiced, newest first. The app writes each of these by itself; any of them can be taken out. */
+function Entries({ entries }: { readonly entries: PracticeState["history"] }): ReactNode {
+  const { practice } = useCommands();
+  const say = useSay();
+  return (
+    <section className="practice-list practice-entries" data-part="entries">
+      <Heading level={2} size={24}>
+        Sessions
+      </Heading>
+      <ul>
+        {entries.map((e) => (
+          <li key={e.id} data-part="entry">
+            <span className="practice-entry-words">
+              <bdi className="practice-entry-title">{e.title}</bdi>
+              <span>{`, ${dateWords(e.date)}, ${minutesWords(e.minutes)}`}</span>
+              {e.from === null || e.to === null ? null : <span>{e.from === e.to ? `, at ${String(e.from)} bpm` : `, ${String(e.from)} to ${String(e.to)} bpm`}</span>}
+              {e.byHand ? <span>, added by hand</span> : null}
+            </span>
+            <Button
+              aria-label={`Delete: ${e.title}, ${dateWords(e.date)}, ${minutesWords(e.minutes)}`}
+              onClick={() => {
+                const r = practice.deleteEntry(e.id);
+                say(r.ok ? `Deleted ${e.title}.` : r.message);
+              }}
+            >
+              Delete
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

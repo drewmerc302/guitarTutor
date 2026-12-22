@@ -75,7 +75,7 @@ function perRow(count: number): number | undefined {
 }
 
 /** The chords as a row of buttons that wraps: the one that sounds in reverse, the one looked at with a heavy rule. */
-function Chords({ progression, picked, onPick }: { readonly progression: StrumProgression; readonly picked: number; readonly onPick: (index: number) => void }): ReactNode {
+export function Chords({ progression, picked, onPick }: { readonly progression: StrumProgression; readonly picked: number; readonly onPick: (index: number) => void }): ReactNode {
   const sounding = useSoundingChord();
   return (
     <ol className="practice-chords" aria-label="Chords of the progression" data-part="chords" data-cols={perRow(progression.chords.length)}>
