@@ -379,9 +379,31 @@ export interface ExploreState {
   intervals: { chips: readonly { degree: DegreeLabel; on: boolean }[]; text: string; error: string | null };
   /** Saved lenses, newest first. */
   savedLenses: readonly { id: string; name: string; title: string }[];
+  /** The twelve roots in one row, C to B, the usual names, with the one the lens on view is on marked. */
+  rootRow: readonly { note: NoteName; label: string; on: boolean }[];
+  /** The types of the lens on view: everyday ones first, then the rest; `null` for intervals, which have no types. */
+  types: TypeList | null;
+}
+
+/** The types of a lens in the order a guitarist reaches for them (UX-09b). Types are scales for a scale lens and chord types for the others. */
+export interface TypeList {
+  /** One tap each. */
+  everyday: readonly Option[];
+  /** The rest under plain headings; never one of the everyday types again. */
+  groups: readonly { heading: string; options: readonly Option[] }[];
+  /** The type in use. */
+  value: string;
+  /** How many types there are in all: "All 30 types". */
+  count: number;
+  /** Where the rest is: a chord's types are a chart of boxes, the others a list. */
+  rest: "chart" | "list";
 }
 
 export interface ExploreCommands {
+  /** Moves the lens on view to another root and keeps its type: C sharp m7, then D, gives D m7. A scale or a set of intervals takes the note as Explore's key. */
+  setRoot(note: NoteName): void;
+  /** Shows another type (a scale id, or a chord type) of the lens on view, on the same root. Refused for intervals. */
+  setType(type: string): Outcome;
   /** Sets Explore's own key. Another screen's key is not touched. */
   setKey(tonic: NoteName, mode: KeyMode): void;
   /** Shows a chord by its name ("Am7") as the chord lens: what a chord under "Chords it fits" opens. Refused when the name is not a chord. */
@@ -745,8 +767,14 @@ export interface LibraryCommands {
   importFile(file: FileLike): Promise<Outcome>;
   /** Chooses the track to play. */
   chooseTrack(trackId: string): void;
-  /** Adds the file that was read to the library. */
-  acceptImport(): Promise<Outcome & { id?: string }>;
+  /**
+   * Adds the file that was read to the library, and says so in a note with Undo ("Added X to your Library").
+   * `open` also opens it in Play, and Undo goes back to where the player was; `quiet` says nothing, for a run of files that
+   * are told about once with `noteAdded`.
+   */
+  acceptImport(how?: "open" | "quiet"): Promise<Outcome & { id?: string }>;
+  /** The one note for files added quietly: "Added 3 files to your Library", with an Undo that takes them all out. */
+  noteAdded(ids: readonly string[]): void;
   /** Forgets the file that was read. */
   cancelImport(): void;
   /** Adds a chord by name ("Am7", or one from the palette) for one bar. */

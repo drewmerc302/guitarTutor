@@ -527,6 +527,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       parentScale: choice.type === "scale" ? parentScaleOf(key, choice.scale) : null,
       voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(v.chord, x, i + 1, v.list.length)))),
       voicingIndex: v === null ? 0 : at(v.list.length),
+      rootRow: [],
+      types: null,
       chordView: choice.type === "chord" ? chordMode : "neck",
       chart: chart(),
       designer: memo("designer", [designing, designed, inst, key], designer),
@@ -619,6 +621,12 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     refused("no-scale", "No scale holds all of these intervals, so this set can be shown but not kept or shared. Take one away.");
 
   const commands: ExploreCommands = {
+    setRoot() {
+      // Stand-in until the next commit.
+    },
+    setType() {
+      return refused("not-built", "Not built yet.");
+    },
     setKey(tonic, mode) {
       key = { tonic, mode };
       // The place the neck was at may not exist in the new key: it goes to the first one that does.
