@@ -31,6 +31,13 @@ describe("library: a PDF", () => {
     expect(issues.every((i) => i.severity !== "error")).toBe(true);
   });
 
+  it("is never called reliable: a reading of a drawing is at best mostly right", async () => {
+    const r = await sessionRig({ readPdf: () => Promise.resolve(clean(tex(BLUES))) });
+    must(await r.session.library.commands.importFile(file()));
+    const track = r.session.library.getState().importing.vm.report?.tracks[0];
+    expect(Math.max(track?.confidence.sequence ?? 1, track?.confidence.timing ?? 1, track?.confidence.articulation ?? 1)).toBeLessThan(0.9);
+  });
+
   it("is added with its own bytes, listed as a PDF, and opens in Play", async () => {
     const r = await sessionRig({ readPdf: () => Promise.resolve(clean(tex(BLUES))) });
     must(await r.session.library.commands.importFile(file()));
@@ -65,6 +72,8 @@ describe("library: a PDF", () => {
     must(await r.session.library.commands.importFile(file()));
     const report = r.session.library.getState().importing.vm.report;
     expect(report?.confidence.timing).toBeLessThan(0.5);
+    // The panel shows the chosen track's own confidence.
+    expect(report?.tracks[0]?.confidence.timing).toBeLessThan(0.5);
     expect(report?.issues.some((i) => /no rhythm/.test(i.message) && i.severity === "warn")).toBe(true);
   });
 
@@ -73,7 +82,8 @@ describe("library: a PDF", () => {
     const r = await sessionRig({ readPdf: () => Promise.resolve({ ok: false, kind: "scan", message }) });
     expect(await r.session.library.commands.importFile(file("scan.pdf"))).toMatchObject({ ok: false, message });
     const { importing, total } = r.session.library.getState();
-    expect(importing.vm).toMatchObject({ status: "failed", message });
+    // The panel tells the reader's sentence from the code's by this mark.
+    expect(importing.vm).toMatchObject({ status: "failed", message: `PDF: ${message}` });
     expect(importing.canAccept).toBe(false);
     expect(total).toBe(0);
   });

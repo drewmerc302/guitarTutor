@@ -15,7 +15,7 @@ const panel = createElement(ImportPanel, panelProps);
 describe("an empty library", () => {
   it("says what to do in one line, with the button to do it", async () => {
     const { text, tag } = await draw(screen, { state: { library: listed([]) } });
-    expect(text).toContain("Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.");
+    expect(text).toContain("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.");
     expect([...buttons(tag)].sort()).toEqual(["Add a file", "Progression builder"]);
     const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");
     expect(input).toHaveLength(1);

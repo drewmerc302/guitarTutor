@@ -152,6 +152,18 @@ describe("issueGroups: what the PDF reader says", () => {
   });
 });
 
+describe("failureWords: the PDF reader's own sentence", () => {
+  it("is shown in place of the code's, with a next step that fits a PDF", () => {
+    const words = failureWords("unsupported-format", `${PDF_NOTE}This PDF is a scan. GuitarTutor cannot read scanned tabs.`);
+    expect(words.what).toBe("This PDF is a scan. GuitarTutor cannot read scanned tabs.");
+    expect(words.next).toMatch(/PDF exported from Guitar Pro/);
+  });
+
+  it("is ignored when the message is just the code's own", () => {
+    expect(failureWords("unsupported-format", "This format is recognised but not supported yet.")).toEqual(failureWords("unsupported-format"));
+  });
+});
+
 describe("severityWords", () => {
   it("names the three kinds", () => {
     expect([severityWords("error"), severityWords("warn"), severityWords("info")]).toEqual(["Problem", "Warning", "Note"]);
