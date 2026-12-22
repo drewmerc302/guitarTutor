@@ -1446,6 +1446,8 @@
   position: static;
   flex: 0 0 22rem;
   align-self: center;
+  /* After the tab, though it comes before it in the page (the title is the first heading). */
+  order: 2;
 }
 
 /* The column is as tall as what it holds; with the import notes in it, it keeps to a height of its own and they scroll inside it. */
@@ -1630,11 +1632,16 @@
   display: none;
 }
 
-.op .play-speed-pop .op-choice legend {
-  font-size: 1rem;
-  white-space: nowrap;
+.op .play-speed-pop {
+  display: flex;
+  gap: calc(2 * var(--op-space));
 }
 
-.op .play-speed-pop .op-choice-option span {
+.op .play-speed-pop .op-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(1 * var(--op-space));
+  min-width: 4.5rem;
   min-height: 3.5rem;
 }

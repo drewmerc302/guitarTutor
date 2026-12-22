@@ -169,7 +169,9 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const under = hand;
   // The layout of CX-05 and CX-09: a slim line, the tab, the neck and one row of controls fit the window; the rest scrolls.
   const flow = !stage && !hand;
-  const wide = flow && windowWidth >= WIDE;
+  // The column is 22 rem: where the reader enlarges the text it takes more of the window, so the window has to be that much wider (1400 px at 100% text).
+  const textSize = rootFont / (16 * useScale());
+  const wide = flow && windowWidth >= WIDE * Math.max(1, textSize);
   const [more, setMore] = useState<HTMLElement | null>(null);
   const [tab, setTab] = useState(false);
   const showTab = useRef<HTMLButtonElement>(null);
@@ -306,8 +308,9 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           )}
           <div ref={bodyRef} className="play-body">
             <div className="play-top">
-              <RibbonRegion form="full" fixed={given !== undefined} trimmed={short} onTrim={setTrim} near={k > 1.005} />
+              {/* First in the page, so that the title is the first heading; the column stands beside the tab by its order. */}
               {wide ? <Inspector onReport={() => setReport(true)} /> : null}
+              <RibbonRegion form="full" fixed={given !== undefined} trimmed={short} onTrim={setTrim} near={k > 1.005} />
             </div>
             <NeckRegion {...(given === undefined ? {} : { height: Math.round(given.neck) })} />
           </div>

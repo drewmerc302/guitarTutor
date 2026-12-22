@@ -164,7 +164,7 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
     "Pause",
     "Back to start",
     "\u2212 Decrease speed",
-    "Speed 100%, choose 50, 75 or 100",
+    "Speed 100%",
     "+ Increase speed",
     "Loop",
     "Clear loop",
@@ -247,30 +247,84 @@ test("the neck options are reached from More, also while the piece plays", async
 /** A speed preset: the pop-up of the speed field is opened first, if it is not. */
 async function presetOf(page: Page, name: string): Promise<ReturnType<Page["locator"]>> {
   if (!(await page.locator(".play-speed-pop").isVisible())) await page.getByRole("button", { name: /^Speed \d+%/ }).click();
-  return page.getByRole("radio", { name, exact: true });
+  return page.locator(".play-speed-pop").getByRole("button", { name, exact: true });
 }
 
 test("the speed has three presets and steps of 5 from 25 to 100: the preset that is chosen is filled, and another speed stands alone", async ({ page }) => {
   await openFixture(page);
   // The presets are in the pop-up of the speed field (CX-05): it is opened to read or to choose one, and a choice closes it.
   const preset = (name: string): Promise<ReturnType<Page["locator"]>> => presetOf(page, name);
-  await expect(await preset("100%")).toBeChecked();
-  await (await preset("50%")).check();
+  await expect(await preset("100%")).toHaveAttribute("aria-pressed", "true");
+  await (await preset("50%")).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.5, 2);
   await expect(page.locator("output", { hasText: "50%" })).toBeVisible();
-  await expect(await preset("50%")).toBeChecked();
-  await (await preset("75%")).check();
+  await expect(await preset("50%")).toHaveAttribute("aria-pressed", "true");
+  await (await preset("75%")).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.75, 2);
   await page.getByRole("button", { name: "Decrease speed" }).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.7, 2);
-  for (const name of ["50%", "75%", "100%"]) await expect(await preset(name)).not.toBeChecked();
+  for (const name of ["50%", "75%", "100%"]) await expect(await preset(name)).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("output", { hasText: "70%" })).toBeVisible();
   for (let i = 0; i < 9; i++) await page.getByRole("button", { name: "Decrease speed" }).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.25, 2);
   await expect(page.locator("output")).toHaveText("25%");
-  await (await preset("100%")).check();
+  await (await preset("100%")).click();
   expect((await transport(page))?.speed).toBe(1);
-  await expect(await preset("100%")).toBeChecked();
+  await expect(await preset("100%")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the speed pop-up: opening puts the focus on the chosen preset, Tab only browses, a press chooses and closes (also the speed it already has), Escape goes back to the field", async ({ page }) => {
+  await openFixture(page);
+  const field = page.getByRole("button", { name: "Speed 100%" });
+  await expect(field).toHaveAccessibleDescription("Choose 50, 75 or 100 percent");
+  await field.click();
+  const pop = page.locator(".play-speed-pop");
+  await expect(pop.getByRole("button", { name: "100%", exact: true })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(pop.getByRole("button", { name: "75%", exact: true })).toBeFocused();
+  expect((await transport(page))?.speed, "browsing chooses nothing").toBe(1);
+  await expect(pop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pop).toBeHidden();
+  await expect(field).toBeFocused();
+  // The speed it already has closes it too.
+  await field.click();
+  await pop.getByRole("button", { name: "100%", exact: true }).click();
+  await expect(pop).toBeHidden();
+  await expect(field).toBeFocused();
+  await field.click();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  expect((await transport(page))?.speed).toBeCloseTo(0.75, 2);
+  await expect(pop).toBeHidden();
+  await expect(page.getByRole("button", { name: "Speed 75%" })).toBeFocused();
+});
+
+test("with 200% text the column drops under the tab (the window has to be 22 rem of it wider), and no caption or toggle label in the controls is cut", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openFixture(page);
+  await expect(page.locator(".play-inspector")).toBeVisible();
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  await page.waitForTimeout(400);
+  await expect(page.locator(".play-inspector")).toHaveCount(0);
+  const cut = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".play-transport .op-field-caption, .play-transport .op-field-value, .play-transport .op-toggle-name, .play-transport .op-toggle-state, .play-transport button")]
+      .filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1)
+      .map((el) => (el.textContent ?? "").trim().slice(0, 24)),
+  );
+  expect(cut, "text wider than its box").toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("on a wide window the title is the first heading in the page and the column is named for what it holds", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1100 });
+  await openFixture(page);
+  await expect(page.getByRole("complementary", { name: "Song details and fingering" })).toBeVisible();
+  const first = await page.evaluate(() => document.querySelector(".play h1, .play h2, .play h3")?.tagName);
+  expect(first).toBe("H1");
+  // The column stands beside the tab: after it, on the right.
+  const [column, tab] = await Promise.all([page.locator(".play-inspector").boundingBox(), page.locator(".op-ribbon").boundingBox()]);
+  expect(column?.x ?? 0).toBeGreaterThan((tab?.x ?? 0) + (tab?.width ?? 0) - 1);
 });
 
 test("Loop starts on the current bar and names the bars; Clear takes it away; Back to start reads To loop start while it is set", async ({ page }) => {
@@ -384,7 +438,7 @@ test("the speed and the loop come back with the bar when the page is opened agai
   await expect.poll(async () => (await transport(page))?.speed).toBeCloseTo(0.75, 2);
   expect((await transport(page))?.loop).toMatchObject({ fromBar: 2, toBar: 4 });
   expect((await transport(page))?.playing).toBe(false);
-  await expect(await presetOf(page, "75%")).toBeChecked();
+  await expect(await presetOf(page, "75%")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the speed is read out when it is changed, and the bar, which moves by itself, is never read out", async ({ page }) => {
@@ -1197,6 +1251,8 @@ test.describe("round four", () => {
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(page.locator(".play-title-full")).toHaveText(LONG);
+    await expect(page.locator(".play-title-full")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.getByRole("heading", { level: 1 }), "the title is in the heading once, not twice").toHaveAccessibleName(LONG);
     expect(await page.evaluate(() => document.querySelector("svg[data-neck]")?.getBoundingClientRect().top ?? 0), "nothing moves for it").toBe(before);
     await page.keyboard.press("Escape");
     await expect(page.locator(".play-title-full")).toHaveCount(0);
@@ -1682,4 +1738,42 @@ test.describe("the import notes in the inspector", () => {
     await expect(hint).toHaveCount(0);
     expect(await tops(), "nothing around the neck moved").toEqual(before);
   });
+});
+
+test.describe("the import notes under 1400 px, where there is no column", () => {
+  const REPORT = {
+    status: "done",
+    report: {
+      format: "alphatex",
+      tracks: [],
+      defaultTrackId: "0",
+      confidence: { sequence: 1, timing: 0.9, articulation: 0.6 },
+      issues: [1, 2, 3, 4, 5].map((i) => ({ severity: "warn", code: `w${String(i)}`, message: `The whammy bar was left out here, number ${String(i)}.` })),
+    },
+    failure: null,
+    message: null,
+    tracks: [],
+  };
+
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 1300, height: 900 },
+    { width: 1349, height: 1007 },
+  ]) {
+    test(`at ${String(size.width)} by ${String(size.height)} the notes are one button under the controls, and it opens them to be read`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openApp(page);
+      await show(page, await add(page, SONG));
+      await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 5, report: ${JSON.stringify(REPORT)} } }))`);
+      await withSession(page, (s) => s.shell.commands.dismissToast());
+      await page.waitForTimeout(300);
+      await expect(page.locator(".play-inspector")).toHaveCount(0);
+      const button = page.getByRole("button", { name: "Import notes (5)" });
+      await expect(button).toBeVisible();
+      const [controls, notes] = await Promise.all([page.locator(".play-transport").boundingBox(), button.boundingBox()]);
+      expect(notes?.y ?? 0, "under the controls").toBeGreaterThanOrEqual((controls?.y ?? 0) + (controls?.height ?? 0) - 1);
+      await button.click();
+      await expect(page.getByText("The whammy bar was left out here, number 5.")).toBeVisible();
+    });
+  }
 });

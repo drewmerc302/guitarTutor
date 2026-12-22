@@ -1,6 +1,6 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
 import { useEffect, useId, useRef, useState, type RefObject, type ReactNode } from "react";
-import { Button, Choice, FieldButton, Go, Select, Stepper, Toggle } from "../../design";
+import { Button, Choice, ChoiceButton, FieldButton, Go, Select, Stepper, Toggle } from "../../design";
 import { createPortal } from "react-dom";
 import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
@@ -56,7 +56,15 @@ function SpeedField({ percent }: { percent: number }): ReactNode {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const hint = useId();
   const id = useId();
+  // Opened, the focus goes to the preset that is chosen (or the first), so that Tab and the arrows start there.
+  useEffect(() => {
+    if (!open) return;
+    const at = pop.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? pop.current?.querySelector<HTMLElement>("button");
+    at?.focus();
+  }, [open]);
   useEffect(() => {
     if (!open) return undefined;
     const away = (e: PointerEvent): void => {
@@ -88,23 +96,28 @@ function SpeedField({ percent }: { percent: number }): ReactNode {
       <Button large aria-label={`${MINUS} Decrease speed`} {...step(percent <= 25, percent - 5)}>
         {MINUS}
       </Button>
-      <FieldButton ref={field} caption="Speed" value={`${String(percent)}%`} aria-label={`Speed ${String(percent)}%, choose 50, 75 or 100`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} />
+      <FieldButton ref={field} caption="Speed" value={`${String(percent)}%`} aria-label={`Speed ${String(percent)}%`} aria-describedby={hint} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} />
       <Button large aria-label="+ Increase speed" {...step(percent >= 100, percent + 5)}>
         +
       </Button>
+      <span id={hint} className="play-hidden">Choose 50, 75 or 100 percent</span>
       <output className="play-hidden">{`${String(percent)}%`}</output>
       {/* Always drawn, out of sight until it is opened: what is in it is there to be read in the page as the presets are. */}
-      <div id={id} className="play-speed-pop" role="group" aria-label="Speed presets" hidden={!open}>
-        <Choice<number>
-          legend="Speed"
-          options={PRESETS}
-          value={percent}
-          onChange={(v) => {
-            play.setSpeed(v / 100);
-            setOpen(false);
-            field.current?.focus();
-          }}
-        />
+      <div ref={pop} id={id} className="play-speed-pop" role="group" aria-label="Speed presets" hidden={!open}>
+        {PRESETS.map((p) => (
+          <ChoiceButton
+            key={p.value}
+            pressed={p.value === percent}
+            onClick={() => {
+              // Choosing the speed it already has closes the pop-up too.
+              if (p.value !== percent) play.setSpeed(p.value / 100);
+              setOpen(false);
+              field.current?.focus();
+            }}
+          >
+            {p.label}
+          </ChoiceButton>
+        ))}
       </div>
     </div>
   );

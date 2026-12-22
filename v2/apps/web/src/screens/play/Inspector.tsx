@@ -31,7 +31,7 @@ export function Inspector({ onReport }: { onReport: () => void }): ReactNode {
     return () => seen.disconnect();
   }, [warnings > 0]);
   return (
-    <aside className="play-inspector play-side" aria-label="Inspector">
+    <aside className="play-inspector play-side" aria-label="Song details and fingering">
       <div ref={inner} className="play-inspector-inner">
         <Header column actions={false} onReport={onReport} />
         <LensRow />

@@ -53,7 +53,7 @@ function Title({ text }: { text: string }): ReactNode {
       ) : (
         label
       )}
-      {cut && open ? <span className="play-title-full">{text}</span> : null}
+      {cut && open ? <span className="play-title-full" aria-hidden="true">{text}</span> : null}
     </h1>
   );
 }
