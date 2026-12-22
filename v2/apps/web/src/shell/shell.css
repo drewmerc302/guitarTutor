@@ -219,8 +219,8 @@ body:has(.shell) {
   padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
 }
 
-/* The screen has the focus after a change that gave it no heading to take it: it shows where it is. */
-.shell .shell-main:focus {
+/* The screen has the focus after a change that gave it no heading to take it: for a keyboard it shows where it is. After a press of a button (Start over, Got it) it draws nothing, where it would cover the top of the heading. */
+.shell .shell-main:focus-visible {
   outline: var(--op-rule-heavy) solid var(--op-ink);
   outline-offset: calc(-1 * var(--op-rule-heavy));
 }
