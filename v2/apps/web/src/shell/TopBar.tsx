@@ -50,7 +50,7 @@ export function TopBar({ screen, layout, piece, onGo, onSettings }: Props): Reac
           <bdi>{stripName(screen, piece)}</bdi>
         </span>
       ) : (
-        <a className="shell-wordmark" data-control="place" href="#/start" onClick={onGo}>
+        <a className="shell-wordmark" data-control="place" href="#/start" aria-current={screen === null ? "page" : undefined} onClick={onGo}>
           {APP_NAME}
         </a>
       )}

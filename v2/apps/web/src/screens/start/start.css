@@ -87,3 +87,40 @@
     font-size: var(--op-type-15);
   }
 }
+
+.start-door-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(2 * var(--op-space));
+}
+
+/* A 320 px phone (20 rem): all three doors are in view above the bottom bar at 640 px high. The window decides, not the container, because the page itself is the container. Wider than 22 rem nothing changes. */
+@media (max-width: 22rem) {
+  .start {
+    gap: calc(2 * var(--op-space));
+    padding-top: 0;
+  }
+
+  .start-title {
+    font-size: var(--op-type-36);
+  }
+
+  .start-lead {
+    font-size: var(--op-type-15);
+  }
+
+  .start-doors {
+    gap: calc(2 * var(--op-space));
+    margin-top: 0;
+  }
+
+  .op .start-door {
+    gap: var(--op-space);
+    padding: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  }
+
+  .start-door-more {
+    gap: 0;
+  }
+}

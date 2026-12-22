@@ -104,6 +104,8 @@
 /* ---- Nothing open ---- */
 
 .op .play-idle {
+  /* The player takes back the screen's padding; the empty page does not, or its heading sits tight under the bar. */
+  margin-block: 0;
   gap: calc(6 * var(--op-space));
 }
 
