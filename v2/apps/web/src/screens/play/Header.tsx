@@ -119,9 +119,33 @@ export function Header({ onReport }: { onReport: () => void }): ReactNode {
         )}
       </ul>
       {tracks.length > 1 || warnings > 0 ? (
-        <div className="play-head-actions play-away" inert={running}>
-          {tracks.length > 1 && track !== undefined ? <FieldButton caption="Track" value={track.label} aria-label={`Track: ${track.label}`} aria-haspopup="dialog" onClick={play.openTrackPicker} /> : null}
-          {warnings > 0 ? <Button onClick={onReport}>{`Import notes (${String(warnings)})`}</Button> : null}
+        <div className="play-head-actions play-away">
+          {/* They stay in place while it plays, disabled, and the reason is read with them. */}
+          {tracks.length > 1 && track !== undefined ? (
+            <FieldButton
+              caption="Track"
+              value={track.label}
+              aria-label={`Track: ${track.label}`}
+              aria-haspopup="dialog"
+              aria-disabled={running ? true : undefined}
+              aria-describedby={running ? "play-away-reason" : undefined}
+              onClick={() => {
+                if (!running) play.openTrackPicker();
+              }}
+            />
+          ) : null}
+          {warnings > 0 ? (
+            <Button
+              aria-disabled={running ? true : undefined}
+              aria-describedby={running ? "play-away-reason" : undefined}
+              onClick={() => {
+                if (!running) onReport();
+              }}
+            >{`Import notes (${String(warnings)})`}</Button>
+          ) : null}
+          <span id="play-away-reason" className="play-hidden">
+            Pause to change this
+          </span>
         </div>
       ) : null}
     </header>

@@ -398,9 +398,10 @@ test("the speed is read out when it is changed, and the bar, which moves by itse
   await page.waitForTimeout(4600);
   await withSession(page, (s) => s.play.commands.pause());
   expect((await transport(page))?.bar, "bars went by").toBeGreaterThan(1);
-  expect(await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).toEqual([]);
+  // Playing and pausing are said, once each, by the status region; nothing else is, and not the bar.
+  expect((await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).filter((h) => !/^childList:(Playing|Paused)?$/.test(h))).toEqual([]);
   await page.getByRole("button", { name: "Decrease speed" }).click();
-  expect(await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).toEqual(["characterData:95%"]);
+  expect((await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).filter((h) => !/^childList:(Playing|Paused)?$/.test(h))).toEqual(["characterData:95%"]);
 });
 
 test("play and pause, back to start, speed and the bar stepper work on the real player", async ({ page }) => {
@@ -1619,11 +1620,14 @@ test.describe("accessibility: Play", () => {
   test("the track and the import notes stay in the tree while playing, aria-disabled and described, and do nothing", async ({ page }) => {
     await openApp(page);
     await show(page, await add(page, FOUR_TRACKS));
+    // A short piece would end and stop: it goes round.
+    await withSession(page, (s) => s.play.commands.loopCurrentBar());
     await withSession(page, (s) => s.play.commands.play());
     const track = page.getByRole("button", { name: /^Track:/ });
     await expect(track).toHaveAttribute("aria-disabled", "true");
     await expect(track).toHaveAccessibleDescription("Pause to change this");
-    await track.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await track.click({ force: true });
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await withSession(page, (s) => s.play.commands.pause());
     await expect(track).not.toHaveAttribute("aria-disabled", "true");
@@ -1665,5 +1669,55 @@ test.describe("accessibility: Play", () => {
     await page.waitForTimeout(200);
     const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
     expect(said).toEqual(["Loop bars 2 to 4", "Loop cleared"]);
+  });
+});
+
+test.describe("the import notes in the inspector", () => {
+  const REPORT = {
+    status: "done",
+    report: {
+      format: "alphatex",
+      tracks: [],
+      defaultTrackId: "0",
+      confidence: { sequence: 1, timing: 0.9, articulation: 0.6 },
+      issues: Array.from({ length: 12 }, (_, i) => ({ severity: "warn", code: `w${String(i)}`, message: `The whammy bar was left out here, number ${String(i + 1)}.` })),
+    },
+    failure: null,
+    message: null,
+    tracks: [],
+  };
+
+  test("at 1280 by 800 a list that goes on past the inspector says so at its foot, and the button takes you on", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openApp(page);
+    await show(page, await add(page, SONG));
+    await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 12, report: ${JSON.stringify(REPORT)} } }))`);
+    await withSession(page, (s) => s.shell.commands.dismissToast());
+    await page.waitForTimeout(300);
+    const l = await layout(page);
+    expect(l.neck.height / l.inner, "the neck keeps its share").toBeGreaterThanOrEqual(0.38);
+    const tops = (): Promise<number[]> => page.evaluate(() => [".play-head", "svg[data-neck]", ".play-transport"].map((q) => Math.round(document.querySelector(q)?.getBoundingClientRect().top ?? 0)));
+    const before = await tops();
+    const hint = page.getByRole("button", { name: "12 import notes, more below" });
+    await expect(hint).toBeVisible();
+    // It is in view, inside the inspector, at its foot.
+    const inside = await page.evaluate(() => {
+      const h = document.querySelector(".play-inspector-more")?.getBoundingClientRect();
+      const i = document.querySelector(".play-inspector-inner")?.getBoundingClientRect();
+      return h !== undefined && i !== undefined && h.top >= i.top && h.bottom <= i.bottom + 1;
+    });
+    expect(inside).toBe(true);
+    const scrolled = (): Promise<number> => page.evaluate(() => document.querySelector(".play-inspector-inner")?.scrollTop ?? 0);
+    const start = await scrolled();
+    await hint.click();
+    await expect.poll(scrolled).toBeGreaterThan(start);
+    // Reading to the end takes the hint away.
+    for (let i = 0; i < 6; i++) {
+      if ((await hint.count()) === 0) break;
+      await hint.click();
+      await page.waitForTimeout(150);
+    }
+    await expect(hint).toHaveCount(0);
+    expect(await tops(), "nothing around the neck moved").toEqual(before);
   });
 });

@@ -1,6 +1,6 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
 import { useEffect, useRef, useState, type RefObject, type ReactNode } from "react";
-import { Button, Choice, FieldButton, Go, Stepper, Toggle } from "../../design";
+import { Button, Choice, FieldButton, Go, Select, Stepper, Toggle } from "../../design";
 import { createPortal } from "react-dom";
 import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
@@ -23,6 +23,8 @@ const PRESETS: readonly { value: number; label: string }[] = [
   { value: 75, label: "75%" },
   { value: 100, label: "100%" },
 ];
+/** What a control that waits for the pause says. */
+const PAUSE_FIRST = "Pause to change this";
 /** The words of the count-in on More's second line. */
 const COUNT_IN_WORDS: Record<CountInBars, string> = { 0: "off", 1: "1 bar", 2: "2 bars" };
 
@@ -61,16 +63,20 @@ function MoreSheet({ open, onClose, onOptions }: { open: boolean; onClose: () =>
   if (t === null) return null;
   const stepping = t.clockMode === "step";
   const last = Math.max(1, t.barCount);
+  const loop = t.loop;
   return (
     <Sheet open={open} onClose={onClose} title="More">
       <div className="play-more">
         {stepping ? null : <Choice<CountInBars> legend="Count-in" options={COUNT_IN} value={t.countIn} onChange={play.setCountIn} />}
         {t.enabled["clock-metric"] ? (
-          <div className="play-more-clock" inert={t.playing}>
-            <Choice<ClockMode>
-              legend="Play by"
+          <div className="play-more-clock">
+            {/* While it plays it stays here, disabled in place, and says why. */}
+            <Select<ClockMode>
+              label="Play by"
               options={CLOCK}
               value={t.clockMode}
+              disabled={t.playing}
+              hint={t.playing ? PAUSE_FIRST : undefined}
               onChange={(mode) => {
                 if (!play.setClockMode(mode).ok) tell();
               }}
@@ -79,13 +85,27 @@ function MoreSheet({ open, onClose, onOptions }: { open: boolean; onClose: () =>
         ) : (
           <p className="play-reason">The timing in this file is unclear, so it plays one note at a time.</p>
         )}
+        {/* The ends of the loop by steps, for a hand that cannot drag them (and the same bars as the arrow keys on the ends). */}
+        {loop === null ? null : (
+          <div className="play-loop-ends">
+            <Stepper label="Loop start" quiet value={loop.fromBar} min={1} max={loop.toBar} format={(v) => `bar ${String(v)}`} onChange={(v) => play.setLoopBars(v, loop.toBar)} />
+            <Stepper label="Loop end" quiet value={loop.toBar} min={loop.fromBar} max={last} format={(v) => `bar ${String(v)}`} onChange={(v) => play.setLoopBars(loop.fromBar, v)} />
+          </div>
+        )}
         <div className="play-bar">
           <Stepper label="Bar" quiet value={t.bar} min={1} max={last} format={(v) => `${String(v)} of ${String(last)}`} onChange={play.seekBar} />
         </div>
         {onOptions === undefined ? null : <Button onClick={onOptions}>Neck options</Button>}
         {/* On a phone the row has no room for it: it is here instead, and the row's own is out of sight. */}
         <div className="play-more-stand">
-          <Button data-part="stage-toggle" onClick={play.toggleStage}>
+          <Button
+            data-part="stage-toggle"
+            onClick={() => {
+              // The sheet goes with it: leaving stand view must not bring it back.
+              onClose();
+              play.toggleStage();
+            }}
+          >
             Stand view
           </Button>
         </div>
