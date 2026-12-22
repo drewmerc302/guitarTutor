@@ -90,8 +90,8 @@ for (const { width, height } of SIZES) {
           docked: getComputedStyle(document.querySelector(".play-transport") as Element).position,
         };
       });
-      // Nothing is cropped off the tab: it is as tall as it is whole (203 x S for six lines).
-      expect(box.tab.height, "the tab is whole").toBeGreaterThanOrEqual(203 * k - 1);
+      // Nothing is cropped off the staff: the tab is 203 x S for six lines, and on a short window (CX-05) as tall as its bars need, never under 155 x S (the staff, its digits and the bar numbers).
+      expect(box.tab.height, "the tab is whole").toBeGreaterThanOrEqual((height < 720 ? 155 : 203) * k - 1);
       expect(box.drawnTop, "the bar numbers are inside the tab's box").toBeGreaterThanOrEqual(box.tab.top - 2);
       expect(box.drawnBottom, "the tab's drawing ends inside its box").toBeLessThanOrEqual(box.tab.bottom + 2);
       expect(box.tab.bottom, "the tab ends above the neck").toBeLessThanOrEqual(box.neck.top + 1);
