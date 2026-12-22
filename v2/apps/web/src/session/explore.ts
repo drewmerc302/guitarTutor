@@ -498,6 +498,8 @@ export function createExplorer(core: Core): Explorer {
       parentScale: choice.type === "scale" ? parentScaleOf(key, choice.scale) : null,
       voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(v.chord, x, i + 1, v.list.length)))),
       voicingIndex: v === null ? 0 : at(v.list.length),
+      chordView: "neck",
+      chart: [],
       designer: memo("designer", [designing, designed, inst, key], designer),
       triads: memo("triad sets", [choice.type, stringSet, compare, inst], () =>
         choice.type !== "triads"
@@ -673,6 +675,12 @@ export function createExplorer(core: Core): Explorer {
       index = (at(n) + direction + n) % n;
       viewLo = null;
       done();
+    },
+    setChordView() {
+      // Not made yet.
+    },
+    showVoicing() {
+      return refused("not-made", "Not made yet.");
     },
     setDesigner(on) {
       designing = on;

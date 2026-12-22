@@ -1,4 +1,4 @@
-import type { MarkerColorKey, MarkerRole, MarkerVM, OverlayMembership } from "@gt/contracts";
+import type { ChordDiagramVM, MarkerColorKey, MarkerRole, MarkerVM, OverlayMembership } from "@gt/contracts";
 import type { DesignerState, ExploreState } from "../../session";
 
 /** What the chord designer says about the notes put down. */
@@ -71,4 +71,14 @@ export function keyItems({ markers, membership, overlay, detail, type }: Pick<Ex
   });
   const rest = faintItem(markers, type);
   return rest === null ? roles : [...roles, rest];
+}
+
+/** What the chart says of the place of a shape: "Open shape", "Barre at fret 5". */
+export function shapeWords(_diagram: ChordDiagramVM): string {
+  return "";
+}
+
+/** The name of a box on the chart: the chord, the shape, the frets and the fingers. */
+export function chartWords(_chord: string, _diagram: ChordDiagramVM): string {
+  return "";
 }

@@ -286,6 +286,28 @@ export interface DesignerState {
   diagram: ChordDiagramVM | null;
 }
 
+/** How the chord lens is shown: on the neck, or as a chart of upright boxes. */
+export type ChordView = "neck" | "chart";
+
+/** One way to play a chord of the chart. */
+export interface ChartShape {
+  diagram: ChordDiagramVM;
+  /** Its place in `ExploreState.voicings` once the chord is chosen: what the neck view steps through, and what `showVoicing` takes. */
+  place: number;
+}
+
+/** One chord type of the chart: its name and its shapes, from the open position up the neck. */
+export interface ChartChord {
+  quality: ChordQualityId;
+  /** As written on a chart: "Am7". */
+  symbol: string;
+  /** In words, for a name: "A minor 7". */
+  words: string;
+  shapes: readonly ChartShape[];
+  /** The shape (index in `shapes`) that is on the neck, `null` when this is not the chord that is chosen. */
+  current: number | null;
+}
+
 export interface ExploreState {
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
@@ -330,6 +352,10 @@ export interface ExploreState {
   voicings: readonly ChordDiagramVM[];
   /** Index of the chosen voicing. */
   voicingIndex: number;
+  /** The chord lens as the player asked to see it; always `neck` for the other lenses. */
+  chordView: ChordView;
+  /** The chart: every chord type of the root with its shapes, in a guitarist's order. Empty unless the chord lens is shown as a chart. */
+  chart: readonly ChartChord[];
   /** The chord designer. */
   designer: DesignerState;
   /** Triads lens: the string set, the sets to choose from, and the compare switch; `null` for other lenses. */
@@ -369,6 +395,10 @@ export interface ExploreCommands {
   auditionLens(): void;
   /** Chooses the next (1) or previous (-1) voicing of a chord lens. */
   stepVoicing(direction: 1 | -1): void;
+  /** Shows the chord lens as the neck or as the chart; the chart takes the chord designer away. Nothing happens for the other lenses. */
+  setChordView(view: ChordView): void;
+  /** Chart: chooses this shape (`ChartShape.place`) of the chord of this type, on the chart's root, and sounds it as a strum. */
+  showVoicing(quality: ChordQualityId, place: number): Outcome;
   /** Turns the chord designer on or off. */
   setDesigner(on: boolean): void;
   /** Clears the notes of the designer. */
