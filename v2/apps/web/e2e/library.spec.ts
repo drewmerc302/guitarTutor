@@ -697,6 +697,19 @@ test.describe("where the focus goes, and what is said", () => {
     }
   };
 
+  test("files added without a confirm never leave the focus on the page body: it lands on a row's verb", async ({ page }) => {
+    await openApp(page);
+    await choose(page, file("a.atex", fixture("blues-12bar-bm")), file("b.atex", CLEAN_TWO));
+    await expect(items(page)).toHaveCount(2);
+    await expect(page.locator(".op-note")).toContainText("Added 2 files to your Library");
+    const where = async (): Promise<string> =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        return a === null || a === document.body ? "body" : a.hasAttribute("data-row-verb") ? "row verb" : (a.getAttribute("data-add-file") ?? "") === "" ? `other ${a.tagName}` : "add file";
+      });
+    await expect.poll(where).toMatch(/row verb|add file/);
+  });
+
   test("moving between the list and the builder puts the focus on the heading, and back on the button", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm"] });
     await builder(page).click();
