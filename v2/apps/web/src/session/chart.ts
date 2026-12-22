@@ -1,0 +1,56 @@
+/** The chord chart of Explore: every chord type of one root with the ways to play it. */
+
+import type { ChordDiagramVM, ChordQualityId, ChordSymbol, Instrument, NoteName } from "@gt/contracts";
+import { voicings } from "@gt/fretboard";
+import { chordDiagramVM } from "@gt/viewmodels";
+import { QUALITIES, chordText, noteText } from "./music";
+import type { ChartChord, ChartShape } from "./types";
+
+/** The chords a guitarist learns first, in the order a chord poster prints them. */
+const USUAL: readonly ChordQualityId[] = ["maj", "m", "7", "m7", "maj7", "6", "m6", "sus2", "sus4", "dim", "aug"];
+
+/** What follows the note in the chord's name when said: "A minor 7". The rest are said as they are written. */
+const SAID: Partial<Record<ChordQualityId, string>> = {
+  maj: "major",
+  m: "minor",
+  m7: "minor 7",
+  maj7: "major 7",
+  m6: "minor 6",
+  sus2: "sus 2",
+  sus4: "sus 4",
+  dim: "diminished",
+  aug: "augmented",
+  m7b5: "minor 7 flat 5",
+  dim7: "diminished 7",
+  mMaj7: "minor major 7",
+};
+
+/** Every chord type there is: the usual ones first, then the rest as the table lists them. */
+export const CHART_ORDER: readonly ChordQualityId[] = [...USUAL, ...QUALITIES.map((o) => o.value).filter((q) => !USUAL.includes(q))];
+
+/** Where a shape lies on the neck: its lowest fretted note, an open shape counting from the first fret it uses. */
+function lowest(d: ChordDiagramVM): number {
+  const rows = [...d.dots.map((x) => x.row), ...d.barres.map((b) => b.row)];
+  return d.baseFret + (rows.length === 0 ? 0 : Math.min(...rows)) - 1;
+}
+
+/** The ways to play one chord, from the open position up the neck. `place` is the place in the engine's own list. */
+export function shapesOf(inst: Instrument, chord: ChordSymbol): ChartShape[] {
+  const r = voicings(inst, chord);
+  if (!r.ok) return [];
+  const n = r.value.length;
+  return r.value
+    .map((v, i): ChartShape => ({ diagram: chordDiagramVM(chord, v, i + 1, n), place: i }))
+    .sort((a, b) => lowest(a.diagram) - lowest(b.diagram) || a.place - b.place);
+}
+
+/** The chart for a root: a chord for each type that has a shape on this instrument. None of it is marked as chosen. */
+export function chartOf(inst: Instrument, root: NoteName): ChartChord[] {
+  return CHART_ORDER.flatMap((quality): ChartChord[] => {
+    const chord: ChordSymbol = { root, quality };
+    const shapes = shapesOf(inst, chord);
+    if (shapes.length === 0) return [];
+    const said = SAID[quality];
+    return [{ quality, symbol: chordText(chord), words: said === undefined ? chordText(chord) : `${noteText(root)} ${said}`, shapes, current: null }];
+  });
+}

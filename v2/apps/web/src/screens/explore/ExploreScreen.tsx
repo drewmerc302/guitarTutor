@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useExplore, useShell, type LensChoice, type LensType } from "../../session";
 import { Band } from "./Band";
 import { DetailStrip } from "./DetailStrip";
+import { ExploreChart } from "./ExploreChart";
 import { ExploreNeck } from "./ExploreNeck";
 import { LensRail } from "./LensRail";
 import { StatusProvider } from "./Status";
@@ -18,7 +19,7 @@ const TALL_PX = 1200;
 
 /**
  * Explore: look at a scale, chord, arpeggio, triads or a set of intervals on the
- * neck, hear it, keep it, or practise it. The key, tuning and capo are set in the
+ * neck, hear it, keep it, or practice it. The key, tuning and capo are set in the
  * context bar; the neck here is a keyboard grid (04 section 8).
  */
 export function ExploreScreen(): ReactNode {
@@ -59,22 +60,29 @@ export function ExploreScreen(): ReactNode {
 
   const detail = <DetailStrip state={state} commands={commands} link={link !== null && link.title === state.title ? link.text : null} onCopy={copy} />;
 
+  // The chord lens as a chart: a long page of boxes in place of the neck.
+  const charted = state.type === "chord" && state.chordView === "chart";
+  // A phone has the rail under the neck; under a chart that is a long way down from the root and the way back to the neck.
+  const railFirst = !upright || charted;
+
   const rail = <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />;
 
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
-        <div className="explore" data-desk={desk ? "" : undefined} data-tall={tall ? "" : undefined} data-upright={upright ? "" : undefined}>
+        <div className="explore" data-desk={desk ? "" : undefined} data-tall={tall ? "" : undefined} data-upright={upright ? "" : undefined} data-chart={charted ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
-          {upright ? null : rail}
-          <ExploreNeck state={state} commands={commands} />
-          <div className="explore-band">
-            <Band state={state} commands={commands} />
-            {desk || upright ? null : detail}
-          </div>
+          {railFirst ? rail : null}
+          {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} />}
+          {charted && (desk || upright) ? null : (
+            <div className="explore-band">
+              <Band state={state} commands={commands} />
+              {desk || upright ? null : detail}
+            </div>
+          )}
           {upright ? (
             <>
-              {rail}
+              {railFirst ? null : rail}
               <div className="explore-after">{detail}</div>
             </>
           ) : null}

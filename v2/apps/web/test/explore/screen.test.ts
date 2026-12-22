@@ -92,7 +92,7 @@ describe("Explore, in its first state", () => {
 
   it("has the four actions, and no key line under the neck apart from what is on it", async () => {
     const { out } = await shown();
-    for (const name of ["Hear it", "Practise this", "Save lens", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    for (const name of ["Hear it", "Practice this", "Save lens", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0];
     expect(key).toBeDefined();
     expect(all(key as Tag, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root", "Scale tone", "Rest of the scale"]);
@@ -282,9 +282,9 @@ describe("Explore, intervals", () => {
     expect(text(out)).toContain('"h9" is not an interval. Write them like b3, 5, root.');
   });
 
-  it("leaves out Practise this: an interval set cannot be sent", async () => {
+  it("leaves out Practice this: an interval set cannot be sent", async () => {
     const { out } = await shown(intervals);
-    expect(has(out, ["button"], "Practise this")).toBe(false);
+    expect(has(out, ["button"], "Practice this")).toBe(false);
     for (const name of ["Hear it", "Save lens", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
   });
 

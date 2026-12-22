@@ -1,6 +1,6 @@
 import type { ChordQualityId, DegreeLabel, NoteName } from "@gt/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Checkbox, Select, TextField } from "../../design";
+import { Button, Checkbox, Choice, Select, TextField } from "../../design";
 import { NoteDial, Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState, LensChoice, LensType, OverlayChoice } from "../../session";
 
@@ -85,7 +85,15 @@ function ChordPicker({ state, commands, choice }: { state: ExploreState; command
         <NoteDial notes={state.roots} value={choice.root} onChange={(root) => show(root, choice.quality)} label="Root" />
       </Sheet>
       <Select label="Chord type" options={state.qualities} value={choice.quality} onChange={(quality) => show(choice.root, quality)} />
-      {choice.type === "chord" ? <Checkbox label="Build a chord" checked={state.designer.active} onChange={commands.setDesigner} /> : null}
+      {choice.type === "chord" ? (
+        <Choice
+          legend="Show as"
+          options={[{ value: "neck", label: "Neck" }, { value: "chart", label: "Chart" }]}
+          value={state.chordView}
+          onChange={commands.setChordView}
+        />
+      ) : null}
+      {choice.type === "chord" && state.chordView === "neck" ? <Checkbox label="Build a chord" checked={state.designer.active} onChange={commands.setDesigner} /> : null}
       {state.triads === null ? null : (
         <>
           <StringSets triads={state.triads} onChange={commands.setStringSet} />
