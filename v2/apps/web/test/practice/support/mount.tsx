@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { appSession } from "../../../src/app/session";
 import { PracticeScreen } from "../../../src/screens/practice";
-import type { Tool } from "../../../src/screens/practice/PracticeScreen";
+import type { View } from "../../../src/screens/practice/PracticeScreen";
 import { SessionProvider, type PracticeBeat, type PracticeState, type ScreenSession } from "../../../src/session";
 import { fakeSession, type FakeCall } from "../../session/fake";
 import { TODAY, span } from "./days";
@@ -77,6 +77,12 @@ const BEST = [
   { id: "c", title: "Minor pentatonic, box 1", bestBpm: 140, lastPlayed: null },
 ];
 
+const ENTRIES: PracticeState["history"] = [
+  { id: "e1", date: "2026-12-21", title: "A minor pentatonic, box 1", minutes: 12, from: 80, to: 96, byHand: false },
+  { id: "e2", date: "2026-12-21", title: "Strumming Em", minutes: 8, from: 72, to: 72, byHand: false },
+  { id: "e3", date: "2026-12-20", title: "Songs", minutes: 25, from: null, to: null, byHand: true },
+];
+
 /** Hebrew, which runs right to left, and a name of 200 letters that has nowhere to break. */
 const HOSTILE_RTL = "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd";
 const HOSTILE_LONG = "x".repeat(200);
@@ -96,23 +102,24 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
     const sounding = progression.chord !== null;
     return {
       state: { playing: sounding ? "strumming" : null, strumming: { ...s.strumming, sounding } },
-      beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: progression.slot, strumChord: progression.chord, tempo: 90 },
+      beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: progression.slot, strumChord: progression.chord, keyIndex: null, tempo: 90 },
     };
   }
   switch (name) {
     case "playing":
       return {
-        state: { playing: "metronome", metronome: { ...s.metronome, running: true } },
-        beat: { metronome: metronomeVM({ currentBeat: 3 }), click: 2, bar: 3, elapsedSeconds: 85, strumSlot: null, strumChord: null, tempo: 90 },
+        state: { playing: "click", metronome: { ...s.metronome, running: true } },
+        beat: { metronome: metronomeVM({ currentBeat: 3 }), click: 2, bar: 3, elapsedSeconds: 85, strumSlot: null, strumChord: null, keyIndex: null, tempo: 90 },
       };
     case "trainer":
       return {
-        state: { tempo: 90, playing: "metronome", metronome: { ...s.metronome, running: true, trainer: { step: 5, everyBars: 4, target: 120 }, silentBars: { play: 3, mute: 1 }, timerSeconds: 600 } },
-        beat: { metronome: metronomeVM({ bpm: 100, currentBeat: 1, trainer: { target: 120, nextChangeBar: 9 } }), click: 0, bar: 7, elapsedSeconds: 62, strumSlot: null, strumChord: null, tempo: 90 },
+        state: { tempo: 90, playing: "click", metronome: { ...s.metronome, running: true, trainer: { step: 5, everyBars: 4, target: 120 }, silentBars: { play: 3, mute: 1 }, timerSeconds: 600 } },
+        beat: { metronome: metronomeVM({ bpm: 100, currentBeat: 1, trainer: { target: 120, nextChangeBar: 9 } }), click: 0, bar: 7, elapsedSeconds: 62, strumSlot: null, strumChord: null, keyIndex: null, tempo: 90 },
       };
     case "exercise-cannot":
       return {
         state: {
+          drill: { ...s.drill, problem: "This pattern does not fit this view. Try another pattern, or a view with more notes." },
           exercise: {
             ...s.exercise,
             choice: { ...s.exercise.choice, pattern: "diatonic-triads" },
@@ -123,7 +130,7 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
         },
       };
     case "strumming":
-      return { state: { playing: "strumming", strumming: { ...s.strumming, sounding: true } }, beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: 2, strumChord: null, tempo: 90 } };
+      return { state: { playing: "strumming", strumming: { ...s.strumming, sounding: true } }, beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: 2, strumChord: null, keyIndex: null, tempo: 90 } };
     case "strumming-unparsed":
       return { state: { strumming: { ...s.strumming, grid: { ...s.strumming.grid, slots: [] } } } };
     case "strumming-no-chord":
@@ -132,6 +139,7 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
       return {
         state: {
           best: BEST,
+          history: ENTRIES,
           log: {
             todayMinutes: 25,
             streak: 5,
@@ -151,6 +159,7 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
       return {
         state: {
           best: [{ id: "h", title: HOSTILE_RTL, bestBpm: 100, lastPlayed: "2026-12-20" as const }],
+          history: [{ id: "x", date: "2026-12-20" as const, title: HOSTILE_LONG, minutes: 12, from: 60, to: 80, byHand: false }],
           log: {
             todayMinutes: 25,
             streak: 5,
@@ -171,12 +180,18 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
   }
 }
 
-/** The scenarios of the metronome open on it; the rest open as Practice does. */
-const ON_THE_METRONOME: readonly Scenario[] = ["first-visit", "playing", "trainer"];
+/** Which drill is on the page for a scenario, and what its page opens on. */
+function kindOf(name: Scenario): "scale" | "strumming" | "click" {
+  if (PROGRESSIONS[name] !== undefined || name.startsWith("strumming")) return "strumming";
+  return name === "first-visit" || name === "playing" || name === "trainer" ? "click" : "scale";
+}
 
-/** Shows Practice on a fake session in `name`'s state. */
+const ON_THE_HISTORY: readonly Scenario[] = ["log", "log-hostile", "log-empty"];
+
+/** Shows Practice on a fake session in 's state. */
 export async function mountScenario(name: Scenario): Promise<void> {
   const live = appSession();
+  live.practice.commands.changeDrill(kindOf(name));
   const progression = PROGRESSIONS[name];
   if (progression === undefined) live.practice.commands.setStrumWhat("chord");
   else {
@@ -191,7 +206,7 @@ export async function mountScenario(name: Scenario): Promise<void> {
   fake = { ...base, session };
   show(
     <SessionProvider session={session}>
-      <PracticeScreen opens={ON_THE_METRONOME.includes(name) ? "metronome" : "exercises"} />
+      <PracticeScreen opens={ON_THE_HISTORY.includes(name) ? "history" : "drill"} />
     </SessionProvider>,
   );
 }
@@ -213,7 +228,7 @@ export function patch(change: Partial<PracticeState>): void {
 const commits = { count: 0, ms: 0 };
 
 /** Shows Practice on the page's own session, counting every commit of React below it. */
-export function mountLive(opens: Tool = "exercises"): void {
+export function mountLive(opens: View = "drill"): void {
   commits.count = 0;
   commits.ms = 0;
   show(

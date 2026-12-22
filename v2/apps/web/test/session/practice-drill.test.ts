@@ -202,7 +202,7 @@ describe("practice: Practice this puts a drill on the page", () => {
     expect(s.drill).toMatchObject({ kind: "scale", title: "A dorian, A shape", problem: null });
     expect(s.startFocus).toBe(true);
     // Explore's view is not read again: a change there does not move the drill.
-    must(explore.commands.setLens({ type: "scale", scale: "blues" }));
+    must(explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
     expect(practice.getState().drill.title).toBe("A dorian, A shape");
   });
 });
