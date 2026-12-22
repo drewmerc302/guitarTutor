@@ -24,8 +24,6 @@ const SIZES = [
   { width: 3840, height: 1460 },
 ] as const;
 
-/** The pixels by which the page has to scroll to the controls at the worst, where the window is too short for the tab (trimmed to what its bars need: 159 where marks and bar numbers share a row, 183 where a mark stands by a bar number, 155 with no marks), the least of the neck and the controls (measured; reported to the lead). 22 with no mark by a bar number, 46 with one. */
-const SHORTFALL: Record<string, number> = { "1000x510": 46 };
 
 const PARTS = { neck: 'svg[data-neck="overprint"]', tab: ".op-ribbon", controls: ".play-transport" } as const;
 
@@ -53,20 +51,14 @@ async function openPlay(page: Page, width: number, height: number, bar = 6): Pro
 }
 
 /** What the rule asks: the three parts inside the window from the first screen, no text under 16 x S, nothing sideways. The page may go on below (settings and details scroll). */
-const unmet = (report: FitReport, allow = 0): string[] =>
-  misfits(report, ["neck", "tab", "controls"]).filter((m) => {
-    if (m.startsWith("the page scrolls down")) return false;
-    // A window too short for the whole tab (203 x S), the neck at its least (220 x S) and the controls: the page scrolls by the shortfall, which is measured here and reported, not hidden by cropping the tab.
-    const ends = /ends at (\d+) px of (\d+)/.exec(m);
-    return !(ends !== null && Number(ends[1]) - Number(ends[2]) <= allow);
-  });
+const unmet = (report: FitReport): string[] => misfits(report, ["neck", "tab", "controls"]).filter((m) => !m.startsWith("the page scrolls down"));
 
 for (const { width, height } of SIZES) {
   test.describe(`${String(width)}x${String(height)}`, () => {
     test("the neck, the tab and the controls end inside the window, and no text in them is under 16 x S", async ({ page }) => {
       await openPlay(page, width, height);
       const report = await fitOf(page, PARTS);
-      expect(unmet(report, SHORTFALL[`${String(width)}x${String(height)}`] ?? 0), JSON.stringify(report.parts)).toEqual([]);
+      expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
       expect(await sideways(page)).toBeLessThanOrEqual(0);
     });
 
@@ -106,7 +98,7 @@ for (const { width, height } of SIZES) {
       await withSession(page, (s) => s.shell.commands.dismissToast());
       await page.waitForTimeout(400);
       const report = await fitOf(page, PARTS);
-      expect(unmet(report, SHORTFALL[`${String(width)}x${String(height)}`] ?? 0), JSON.stringify(report.parts)).toEqual([]);
+      expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
       await withSession(page, (s) => s.play.commands.pause());
     });
 
@@ -236,7 +228,6 @@ const WHOLE = new Set(["744x1000", "1920x1460", "2560x1440", "3840x1460"]);
 test("Play never page-scrolls for the tab, the neck or the controls: where the window holds the whole page it does not scroll, and elsewhere the page goes on only as far as the form grid under the controls", async ({ page }) => {
   for (const { width, height } of SIZES) {
     const size = `${String(width)}x${String(height)}`;
-    if (size in SHORTFALL) continue;
     await openPlay(page, width, height);
     const m = await page.evaluate(() => ({
       page: document.documentElement.scrollHeight,
@@ -259,4 +250,23 @@ test("bigger on big screens: at 1920x1460 the tab and the neck are at least 1.4 
   const big = await heights(1920, 1460);
   expect(big.tab / small.tab, JSON.stringify({ small, big })).toBeGreaterThanOrEqual(1.4);
   expect(big.neck / small.neck, JSON.stringify({ small, big })).toBeGreaterThanOrEqual(1.4);
+});
+
+test("at 1000x510 Play fits in every bar, including one with a mark beside a bar number: the strings are between 20 and 26 px apart and the controls are in the first screen", async ({ page }) => {
+  for (const bar of [1, 2, 6, 11]) {
+    await openPlay(page, 1000, 510, bar);
+    const m = await page.evaluate(() => {
+      const y = (n: number): number => {
+        const b = document.querySelector(`svg[data-neck] [data-string-line="${String(n)}"]`)?.getBoundingClientRect();
+        return b === undefined ? 0 : (b.top + b.bottom) / 2;
+      };
+      return { spacing: (y(6) - y(1)) / 5, controls: document.querySelector(".play-transport")?.getBoundingClientRect().bottom ?? 0, tab: document.querySelector(".op-ribbon")?.getBoundingClientRect().height ?? 0 };
+    });
+    expect(m.spacing, `bar ${String(bar)}: strings between 20 and 26 px apart`).toBeGreaterThanOrEqual(19.9);
+    expect(m.spacing, `bar ${String(bar)}`).toBeLessThanOrEqual(26.1);
+    expect(m.controls, `bar ${String(bar)}: the controls end in the window`).toBeLessThanOrEqual(510.5);
+    expect(m.tab, `bar ${String(bar)}: the tab keeps its digits and is never squeezed`).toBeGreaterThanOrEqual(155);
+    const report = await fitOf(page, PARTS);
+    expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
+  }
 });
