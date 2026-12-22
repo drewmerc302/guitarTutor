@@ -86,6 +86,24 @@ Decided 2026-12-22 by the owner from the compact-layout mocks (`docs/ux-compact/
 
 ---
 
+### 3.2 The neck first: compact chrome and color (DX-01 to DX-10, ledger J80, J81)
+
+Decided 2026-12-22 by the owner from the dense mocks (`docs/ux-dense/mocks/`, palette D). The owner's words: the controls were "enormous", "crowding the fretboard into a tiny box in the middle of a 38" wide screen"; "focus on what's important, the fretboard, the notes, the scales, the guitar information. the UI should get out of the way of that." Where this section and section 3.1 disagree, this section wins; the fit rule of 3.1 stands.
+
+- **DX-01 Only the music scales.** The neck (its spacing, markers, rings, fret numbers), the tab and the chord charts grow with the window by the scale S of 3.1 (CX-09). Chrome does not: type, controls, the top bar, the rail and their gaps have one size on every window. This replaces the CX-09 rule that type, controls and the top bar scale by S. The 3.1 text-size floor of 16 x S px applies to the music's own labels (fret numbers, tab digits, marker labels); chrome text has the fixed sizes below.
+- **DX-02 Density follows the pointer.** With a mouse or trackpad (`pointer: fine`): controls 32 px tall, list rows 28 px, control text 14 px (commands 16 px in the display face), side padding 9 px, gaps 6 px, top bar 44 px, rail 236 px, key chips 30 px. On touch (`pointer: coarse`): controls and list rows 44 px, text 16 px (commands 18 px), padding 12 px, gaps 8 px, top bar 52 px, rail 272 px, key chips 44 px. A control is as wide as its words plus padding; no control stretches to fill a column except a list row.
+- **DX-03 Palette D, amp tolex.** The top bar is charcoal `#1e1c1a` with cream lettering `#efe4cc`; the current place is marked by a 3 px tan bar `#d8c49a`. The rail is `#2e2b28` with cream text, tan headers and tan rules, faded text `#bdb3a0`. Section headers on paper are oxblood `#8e1c16`. A chosen choice is ink `#121212` with cream lettering and a check; on the rail it has a tan edge. Go is red `#b3261e` with white lettering. The play area stays paper. All text meets WCAG AA (contrast numbers on the mocks' index page). Neck colors, marker kinds, rings and the finger colors never change, and the finger legend keeps the finger colors.
+- **DX-04 Go is the palette's red, not yellow.** Yellow is chord tone and the index finger on the neck, so no control is yellow. Section 6.1 rule 2 now reads "one red Go control a screen at most".
+- **DX-05 Explore.** A rail on the left (Show as two rows of choices, Key as twelve chips in two rows, the type or scale as a list of 28 px rows with "All N ..." at the end, Labels as one row). Over the neck, one toolbar row: the result title, Hear it, Practice this, Save this view, Copy link, the position control (CAGED, Boxes, Whole neck and the box stepper) and Add overlay. Under the neck, one info row: the legend, the formula, notes and facts. Below about 1250 px of main column the toolbar and the info row each take two rows; on touch below 1250 px the quieter actions (Practice this, Save this view, Copy link, Add overlay) fold into More. Content starts right under the top bar: no vertical centering.
+- **DX-06 One neck frame in Explore.** Scale, Chord, Arpeggio, Triads and Intervals all draw the neck in the same box at the same position for a given window; the rows above and below take a height set by the window width alone, so switching modes changes markers and the result line, never the neck's box. The whole neck (0 to 24) shows whenever a fret can be at least 44 px wide on average (from about 1400 px wide); below that the neck shows frets 0 to 12 with a "Frets 0 to 12 | 12 to 24" pager, which replaces Lower frets and Higher frets.
+- **DX-07 Fret numbers never collide.** When the frets are too narrow for every number at the label size, only the inlay frets are numbered (3, 5, 7, 9, 12, 15, 17, 19, 21, 24), on every screen.
+- **DX-08 Practice.** The rail holds the picker and settings (Pattern and Accents share a row, Rhythm is a field, Open in Play is here); the neck comes first, the tab under it, the transport at the bottom in one row from 1000 px wide. Under about 1250 px wide the rail folds away as today, so the neck keeps its room on the iPads.
+- **DX-09 Play.** No rail. One info row (title, bar, key, tempo, the shape on the neck, Stay on this shape, the finger legend), then the tab, then the neck, then the transport. The playhead sits at a quarter of the tab's width. Under about 1400 px wide the neck keeps its 10-fret window that follows the music; wider, it shows the whole neck.
+- **DX-10 Touch rails scroll by themselves.** On touch, where a rail's 44 px controls do not fit the window's height, the rail scrolls on its own and the neck stays put. This reverses CX-01a's "the panel scrolls with the page" for touch only.
+- **Hear it stops.** While Explore's Hear it sounds it reads Stop, and pressing it stops the sound at once; pressing it again starts from the beginning.
+
+Left open for the next pass: what fills the empty height under the neck on tall windows (1920 x 1460, 3840 x 1460); a chrome size setting (S, M, L) for the ultrawide; the touch Play tab at 1000 x 510 (94 px tall, small digits).
+
 ## 4. Design language: four directions
 
 All four use the same layout skeleton, the same components and the same view-models. They differ in material, typography and how marker roles are drawn. Pick one; the tokens below are enough for an implementation agent to build it.
@@ -367,11 +385,11 @@ Every control on every screen is one of seven kinds, drawn one way and only from
 The rules, each with a test:
 
 1. Ink fill means chosen, and nothing else: a chosen choice, a toggle that is on, the current cell of an instrument. A command or a place is never filled. (A message is no control: it is ink with paper lettering, as J58 has it.)
-2. One yellow control a screen at most, and only Go is yellow. Play: Play (Pause while it plays; Next note in Step). Stand view: the same Play. Explore: Hear it. Practice: Start (Stop while it runs). The Library, Settings, Play with nothing open and the progression builder have none.
+2. One Go control a screen at most, drawn in the palette red (section 3.2 DX-04; it was yellow until J81). Play: Play (Pause while it plays; Next note in Step). Stand view: the same Play. Explore: Hear it. Practice: Start (Stop while it runs). The Library, Settings, Play with nothing open and the progression builder have none.
 3. The spot inks (cyan, yellow, magenta, green) are never the edge or the text of a control, and cyan is on no control at all: they belong to the neck, the markers and the fingers.
 4. The same kind of choice is drawn the same way: up to five options are a row of choices, six or more a list (a field). `ROW_MAX` in `src/design/kinds.tsx` holds the five. Two are kept as they are and say so: the strumming patterns are a list of choices, each with its level (`data-list`), and the note dial is a dial.
 5. A disabled control keeps a dashed edge and stays where it is.
-6. Every target is at least 44 px each way.
+6. Every target is at least 44 px each way on touch; with a mouse or trackpad controls are 32 px tall and list rows 28 px (section 3.2 DX-02).
 
 The instruments (the neck, the tab, the form, the chord diagrams and chart, the strum and accent grids, the heat map, the chords of a progression) draw their own inks and are not controls of the kit; the kit leaves them as they were.
 
