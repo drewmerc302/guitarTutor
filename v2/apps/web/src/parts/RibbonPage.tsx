@@ -163,6 +163,8 @@ export interface RibbonPageProps {
   /** The first and last bar in sight, by `RibbonBar.index`; the others are hidden from a screen reader. Left out, all are in sight. */
   firstSeen?: number | undefined;
   lastSeen?: number | undefined;
+  /** Pixels the bar numbers are moved down, to share the row of the marks over the notes (a trimmed tab, CX-05). */
+  barLift?: number | undefined;
 }
 
 /**
@@ -171,7 +173,7 @@ export interface RibbonPageProps {
  * which bars are in sight. To a screen reader it is bars of notes, each named
  * with its techniques; the drawings of those are hidden from it.
  */
-export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, title, firstSeen = -Infinity, lastSeen = Infinity }: RibbonPageProps) {
+export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, title, firstSeen = -Infinity, lastSeen = Infinity, barLift = 0 }: RibbonPageProps) {
   const height = ribbonHeight(lines);
   const [top, bottom] = [lineY(1), lineY(lines)];
   const first = bars[0]?.x0 ?? 0;
@@ -188,7 +190,7 @@ export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, 
     }
     return bars.map((bar) => (
       <Fragment key={bar.index}>
-        <Wood part="bar-number" x={barLineX(bar.x0, wide) + 7} y={BAR_ROW} px={24} weight={900} anchor="start">
+        <Wood part="bar-number" x={barLineX(bar.x0, wide) + 7} y={BAR_ROW + barLift} px={24} weight={900} anchor="start">
           {bar.label}
         </Wood>
         {bar.columns.flatMap((column) =>
@@ -210,7 +212,7 @@ export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, 
         )}
       </Fragment>
     ));
-  }, [bars, glyphs, wide]);
+  }, [bars, glyphs, wide, barLift]);
   const drawn = useMemo(() => {
     const bends = bendPlaces(glyphs, wide);
     /** The arrow a release continues: that of the last bend on its string. */

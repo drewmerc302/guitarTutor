@@ -53,35 +53,75 @@ function Title({ text }: { text: string }): ReactNode {
       ) : (
         label
       )}
-      {cut && open ? <span className="play-title-full">{text}</span> : null}
+      {cut && open ? <span className="play-title-full" aria-hidden="true">{text}</span> : null}
     </h1>
   );
 }
 
-/** What is playing, where in it, the chord and the key, and the ways into the track picker and the import notes, which go unseen while it plays. The neck options are behind More in the transport. */
-export function Header({ onReport }: { onReport: () => void }): ReactNode {
+/** The ways into the track picker and the import notes, which go unseen while it plays: they keep their place, disabled, and the reason is read with them. */
+export function HeadActions({ onReport }: { onReport: () => void }): ReactNode {
+  const tracks = usePlay((s) => s.tracks);
+  const warnings = usePlay((s) => s.warningCount);
+  const running = usePlay((s) => s.transport?.playing ?? false);
+  const { play } = useCommands();
+  const track = tracks.find((t) => t.selected);
+  if (tracks.length <= 1 && warnings === 0) return null;
+  return (
+    <div className="play-head-actions play-away">
+      {tracks.length > 1 && track !== undefined ? (
+        <FieldButton
+          caption="Track"
+          value={track.label}
+          aria-label={`Track: ${track.label}`}
+          aria-haspopup="dialog"
+          aria-disabled={running ? true : undefined}
+          aria-describedby={running ? "play-away-reason" : undefined}
+          onClick={() => {
+            if (!running) play.openTrackPicker();
+          }}
+        />
+      ) : null}
+      {warnings > 0 ? (
+        <Button
+          aria-disabled={running ? true : undefined}
+          aria-describedby={running ? "play-away-reason" : undefined}
+          onClick={() => {
+            if (!running) onReport();
+          }}
+        >{`Import notes (${String(warnings)})`}</Button>
+      ) : null}
+      <span id="play-away-reason" className="play-hidden">
+        Pause to change this
+      </span>
+    </div>
+  );
+}
+
+/**
+ * What is playing, where in it, the chord, the key and the tempo: one slim line
+ * above the tab (CX-05); in the column beside the tab on a wide window (`column`)
+ * the same facts stand one under another. The ways into the track picker and the
+ * import notes are with it (`actions`) where the screen has no place of its own
+ * for them. The neck options are behind More in the transport.
+ */
+export function Header({ onReport, column = false, actions = true }: { onReport: () => void; column?: boolean; actions?: boolean }): ReactNode {
   const playing = usePlay((s) => s.nowPlaying);
   const chord = usePlay((s) => s.chordName);
   const key = usePlay((s) => s.keyLabel);
   const instrument = useShell((s) => s.instrument);
-  const tracks = usePlay((s) => s.tracks);
-  const warnings = usePlay((s) => s.warningCount);
   const tempo = usePlay((s) => s.transport?.tempo ?? null);
-  const running = usePlay((s) => s.transport?.playing ?? false);
-  const { play } = useCommands();
   // A piece that names chords keeps the place of the chord through a bar that names none.
   const seen = useRef({ title: "", chord: false });
   if (playing !== null && seen.current.title !== playing.title) seen.current = { title: playing.title, chord: false };
   if (chord !== null) seen.current.chord = true;
   if (playing === null) return null;
-  const track = tracks.find((t) => t.selected);
   const aside = [playing.artist, playing.section].filter((t): t is string => t !== null && t !== "").join(", ");
   // The song's own strings and capo are not the ones in Settings: said on the line under the title, which is one line either way.
   const differs = instrument.locked && !instrument.ownSame;
   const said = differs ? `Tuning differs from Settings (yours: ${instrument.ownWords})` : null;
   const line = [aside, said].filter((t): t is string => t !== null && t !== "").join(". ");
   return (
-    <header className="play-head">
+    <header className="play-head" data-column={column ? "" : undefined}>
       <div className="play-head-title">
         <Title text={playing.title} />
         <p data-part={differs ? "tuning-differs" : undefined} title={differs ? line : undefined}>
@@ -118,36 +158,7 @@ export function Header({ onReport }: { onReport: () => void }): ReactNode {
           </li>
         )}
       </ul>
-      {tracks.length > 1 || warnings > 0 ? (
-        <div className="play-head-actions play-away">
-          {/* They stay in place while it plays, disabled, and the reason is read with them. */}
-          {tracks.length > 1 && track !== undefined ? (
-            <FieldButton
-              caption="Track"
-              value={track.label}
-              aria-label={`Track: ${track.label}`}
-              aria-haspopup="dialog"
-              aria-disabled={running ? true : undefined}
-              aria-describedby={running ? "play-away-reason" : undefined}
-              onClick={() => {
-                if (!running) play.openTrackPicker();
-              }}
-            />
-          ) : null}
-          {warnings > 0 ? (
-            <Button
-              aria-disabled={running ? true : undefined}
-              aria-describedby={running ? "play-away-reason" : undefined}
-              onClick={() => {
-                if (!running) onReport();
-              }}
-            >{`Import notes (${String(warnings)})`}</Button>
-          ) : null}
-          <span id="play-away-reason" className="play-hidden">
-            Pause to change this
-          </span>
-        </div>
-      ) : null}
+      {actions ? <HeadActions onReport={onReport} /> : null}
     </header>
   );
 }

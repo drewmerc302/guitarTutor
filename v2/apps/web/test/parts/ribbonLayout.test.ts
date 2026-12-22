@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barAt, nearestBarLine, nearestStop, pagePlace, pageWidth, ribbonHeight, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
+import { barAt, nearestBarLine, nearestStop, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
 import { ribbonOf, spanOf } from "./support/piece";
 
 const BAR = 3840;
@@ -55,6 +55,84 @@ describe("page", () => {
     expect(barAt(vm.bars, 0.2499)?.index).toBe(0);
     expect(barAt(vm.bars, 0.25)?.index).toBe(1);
     expect(barAt(vm.bars, 1)?.index).toBe(3);
+  });
+});
+
+describe("the playhead near the left (CX-09)", () => {
+  it("stands 30 percent across unless asked otherwise, and where it is asked to stand when it is", () => {
+    const ribbon = ribbonOf(span, 1000);
+    expect(pagePlace(ribbon, 1000, 2000, "full", false).playhead).toBe(300);
+    expect(pagePlace(ribbon, 1000, 2000, "full", false, PLAYHEAD_NEAR).playhead).toBe(Math.round(1000 * PLAYHEAD_NEAR));
+    expect(PLAYHEAD_NEAR).toBe(0.08);
+  });
+
+  it("puts the note that sounds under it, wherever it stands: more of what is ahead is on the page", () => {
+    const ribbon = ribbonOf(span, BAR + 960);
+    const wide = pageWidth(span, 1180, "full");
+    const near = pagePlace(ribbon, 1180, wide, "full", false, PLAYHEAD_NEAR);
+    const far = pagePlace(ribbon, 1180, wide, "full", false);
+    const note = ribbon.bars.flatMap((b) => b.columns).find((c) => c.tick === BAR + 960);
+    expect(near.page + (note?.x ?? Number.NaN) * wide).toBeCloseTo(near.playhead, 6);
+    expect(1180 - near.playhead).toBeGreaterThan(1180 - far.playhead);
+  });
+});
+
+describe("a tab trimmed to what its bars need (CX-05, short windows)", () => {
+  const bars = [
+    { index: 0, sourceBar: 0, label: "1", x0: 0, x1: 0.5, columns: [] },
+    { index: 1, sourceBar: 1, label: "2", x0: 0.5, x1: 1, columns: [] },
+  ];
+  const plain = { bars, glyphs: [] };
+  const wide = 2000;
+
+  it("needs nothing over the staff or under it where the bars hold only fret numbers", () => {
+    expect(ribbonNeeds(plain, wide)).toEqual({ marks: false, light: false, crowded: false, spans: false });
+  });
+
+  it("sees a bend as a mark over the notes, a slur as a light one, palm muting as a mark under the staff", () => {
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.25, text: "full" }] }, wide)).toMatchObject({ marks: true, light: false, spans: false });
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "slur", string: 2, x: 0.2, x2: 0.3 }] }, wide)).toMatchObject({ marks: false, light: true });
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "palm-mute", x: 0.1, x2: 0.2 }] }, wide)).toMatchObject({ spans: true });
+  });
+
+  it("finds the bar numbers crowded only where a mark stands near a bar line", () => {
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.25 }] }, wide).crowded).toBe(false);
+    expect(ribbonNeeds({ bars, glyphs: [{ kind: "bend", string: 2, x: 0.5 }] }, wide).crowded).toBe(true);
+  });
+
+  it("is shorter than the whole tab with no marks: the bar numbers stand over the staff and the foot goes", () => {
+    const trim = ribbonTrim(NO_NEEDS);
+    expect(trim).toEqual({ lift: 29, top: 28, bottom: 20 });
+    expect(trimmedHeight(6, trim)).toBe(155);
+    expect(ribbonHeight(6)).toBe(203);
+  });
+
+  it("puts the bar numbers on the row of the marks where they never meet one, and leaves the row of the marks whole", () => {
+    const trim = ribbonTrim({ marks: true, light: false, crowded: false, spans: false });
+    expect(trim).toEqual({ lift: 23, top: 24, bottom: 20 });
+    expect(trimmedHeight(6, trim)).toBe(159);
+  });
+
+  it("keeps both rows where a mark is near a bar number, and the foot where something is written under the staff", () => {
+    expect(trimmedHeight(6, ribbonTrim({ marks: true, light: false, crowded: true, spans: false }))).toBe(183);
+    expect(trimmedHeight(6, ribbonTrim({ marks: false, light: false, crowded: false, spans: true }))).toBe(171);
+  });
+
+  it("never cuts into the staff or its digits: the trimmed tab keeps the first line's digits and the last line's, whole", () => {
+    for (const needs of [NO_NEEDS, { marks: true, light: true, crowded: false, spans: true }, { marks: true, light: false, crowded: true, spans: false }]) {
+      const trim = ribbonTrim(needs);
+      // The first line's digits start 10 above it, the last line's end 11 under it.
+      expect(trim.top).toBeLessThanOrEqual(66 - 10 - 2);
+      expect(ribbonHeight(6) - trim.bottom).toBeGreaterThanOrEqual(171 + 11);
+    }
+  });
+
+  it("combines what two views need, and tells one set from another", () => {
+    const a = { marks: true, light: false, crowded: false, spans: false };
+    const b = { marks: false, light: false, crowded: true, spans: true };
+    expect(both(a, b)).toEqual({ marks: true, light: false, crowded: true, spans: true });
+    expect(sameNeeds(a, a)).toBe(true);
+    expect(sameNeeds(a, b)).toBe(false);
   });
 });
 
