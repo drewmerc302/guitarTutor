@@ -40,18 +40,42 @@ function openShare(neck: NeckVM): number {
   return neck.orientation === "horizontal" ? neck.openColumn.w : neck.openColumn.h;
 }
 
+/** Pixels between the strings at the least on a window of the usual height, and at the least on a short one (J78, CX-03). */
+export const SPACING_USUAL = 26;
+export const SPACING_SHORT = 20;
+/** Pixels above and below the strings in a drawing as high as the usual least, and in one as high as the short least, where the rings of the outer strings and the fret numbers are given only what they need. */
+const ACROSS_USUAL = { top: 20, bottom: 44 };
+const ACROSS_SHORT = { top: 14, bottom: 38 };
+
+/** The height of a horizontal neck of `strings` strings with the strings `spacing` apart at its margins `m`. */
+export const heightWith = (strings: number, spacing: number, m: { top: number; bottom: number }): number => spacing * strings + m.top + m.bottom;
+
+/**
+ * Above and below the strings: the usual margins, which close to the short ones as the drawing is lower than the usual
+ * least, evenly, so that the spacing never jumps. Without a height, the usual.
+ */
+function acrossMargins(strings: number, height: number | undefined): { top: number; bottom: number } {
+  if (height === undefined) return ACROSS_USUAL;
+  const [low, high] = [heightWith(strings, SPACING_SHORT, ACROSS_SHORT), heightWith(strings, SPACING_USUAL, ACROSS_USUAL)];
+  const t = clamp((height - low) / (high - low), 0, 1);
+  return { top: ACROSS_SHORT.top + (ACROSS_USUAL.top - ACROSS_SHORT.top) * t, bottom: ACROSS_SHORT.bottom + (ACROSS_USUAL.bottom - ACROSS_SHORT.bottom) * t };
+}
+
+/** The least height of a neck of `strings` strings, with the strings `SPACING_USUAL` apart, or `SPACING_SHORT` on a short window. */
+export const leastAcross = (strings: number, short: boolean): number => (short ? heightWith(strings, SPACING_SHORT, ACROSS_SHORT) : heightWith(strings, SPACING_USUAL, ACROSS_USUAL));
+
 /**
  * Margins of a drawing `length` pixels long: fret numbers below, open strings
  * and the neck running on at the ends. With the nut in view the margin takes up
  * whatever the view-model's open column, which grows with the board, does not
  * fill (it is negative for a very long one), so the nut never moves.
  */
-function margins(neck: NeckVM, length: number): Pad {
+function margins(neck: NeckVM, length: number, height?: number): Pad {
   const share = openShare(neck);
   const nutEnd = neck.nut === null ? 84 : (NUT_AT - share * (length - BRIDGE_END)) / (1 - share);
   const [first, last] = nutLast(neck) ? [BRIDGE_END, nutEnd] : [nutEnd, BRIDGE_END];
   return neck.orientation === "horizontal"
-    ? { left: first, right: last, top: 20, bottom: 44 }
+    ? { left: first, right: last, ...acrossMargins(neck.strings, height) }
     : numbersLeft(neck)
       ? { left: 44, right: 12, top: first, bottom: last }
       : { left: 12, right: 44, top: first, bottom: last };
@@ -89,7 +113,8 @@ export function neckSize(neck: NeckVM, length: number): Size {
 
 /** The board inside the drawing: what is left after the margins for numerals, open strings and the neck running on. */
 export function neckBox(neck: NeckVM, size: Size): Box {
-  return innerBox(size, margins(neck, neck.orientation === "horizontal" ? size.width : size.height));
+  const horizontal = neck.orientation === "horizontal";
+  return innerBox(size, margins(neck, horizontal ? size.width : size.height, horizontal ? size.height : undefined));
 }
 
 /** Center of an open-string marker, in pixels from the nut end of the drawing. */
@@ -143,9 +168,11 @@ export function markerRadii(neck: NeckVM, box: Box): MarkerRadii {
   const room = Math.min(spacing, fret);
   // Only a horizontal neck is ever drawn with its strings closer than a marker needs; an upright one keeps them 46 apart.
   const keep = neck.orientation === "horizontal" ? markerScale(spacing) : 1;
+  // Where the strings are closer than the usual least (a short window, J78), no marker is as wide as the strings are apart.
+  const cap = neck.orientation === "horizontal" && spacing < SPACING_USUAL ? markerLimit(spacing) : Number.POSITIVE_INFINITY;
   return {
-    context: fmt(clamp(0.3 * room, MIN_CONTEXT_RADIUS * keep, MAX_CONTEXT_RADIUS)),
-    active: fmt(clamp(0.415 * room, MIN_ACTIVE_RADIUS * keep, MAX_ACTIVE_RADIUS)),
+    context: fmt(Math.min(cap, clamp(0.3 * room, MIN_CONTEXT_RADIUS * keep, MAX_CONTEXT_RADIUS))),
+    active: fmt(Math.min(cap, clamp(0.415 * room, MIN_ACTIVE_RADIUS * keep, MAX_ACTIVE_RADIUS))),
   };
 }
 
@@ -182,15 +209,72 @@ export function stringPoints(
   return [edge(line.from), ...nut, moving?.place(deflection) ?? toDrawing(neck, box, size, deflection), edge(line.to)];
 }
 
+/** The least a label of one or two characters is set at, whatever the disc: no text is under 16 px (04 section 3.1, the fit rule). */
+const LABEL_LEAST = 16;
+/** Where the strings are closer than the usual least a marker's label may go down to this (J78): it scales with its marker. */
+const LABEL_LEAST_TIGHT = 11;
+
+/** The least size of a marker's label where the strings are `spacing` apart. */
+export const labelLeast = (spacing: number): number => (spacing < SPACING_USUAL ? LABEL_LEAST_TIGHT : LABEL_LEAST);
+
+/** The largest radius of a marker, rings included, where the strings are `spacing` apart: 2 px of paper stay between neighbors. */
+export const markerLimit = (spacing: number): number => (spacing - 2) / 2;
+
 /** Size of a label of `chars` characters in wood type on a disc of `radius`. */
-export function labelPx(radius: number, chars: number): number {
-  const plain = Math.max(radius * 1.24, radius >= MIN_ACTIVE_RADIUS ? 24 : 0);
+export function labelPx(radius: number, chars: number, least: number = LABEL_LEAST): number {
+  const plain = Math.max(radius * 1.24, radius >= MIN_ACTIVE_RADIUS ? 24 : 0, least);
   const fits = (1.8 * radius) / (CHAR_WIDTH * Math.max(1, chars));
-  return fmt(Math.min(plain, fits));
+  return fmt(Math.min(plain, chars <= 2 ? Math.max(fits, least) : fits));
 }
 
 /** Radius of the duration ring round a sounding marker of radius `r`: it clears the second print. */
 export const durationRadius = (r: number): number => r + 12;
+
+/** A disc already on the neck, in pixels of the drawing. */
+export interface Disc {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Height of a finger badge. */
+const BADGE_HEIGHT = 22;
+
+/** How far a finger badge centered at (cx, cy) and w wide is from the nearest part of the disc, less the disc's radius: negative where it covers it. */
+const badgeRoom = (cx: number, cy: number, w: number, d: Disc): number =>
+  Math.hypot(Math.min(Math.max(d.x, cx - w / 2), cx + w / 2) - d.x, Math.min(Math.max(d.y, cy - BADGE_HEIGHT / 2), cy + BADGE_HEIGHT / 2) - d.y) - d.r;
+
+/**
+ * Where a finger badge (w wide) stands from the marker at `at` (radius `own`), as an offset: under it and to the left as
+ * always, unless it would cover a disc there, the marker's own or a neighbor's; then above, then to the right, then straight
+ * out to the side, and each of them again a little further out. The first place that covers nothing; else the one that covers least.
+ */
+export function badgeOffset(at: Point, own: number, others: readonly Disc[], reach: number, w: number): Point {
+  const d = Math.SQRT1_2;
+  const ways: Point[] = [
+    { x: -d, y: d },
+    { x: -d, y: -d },
+    { x: d, y: d },
+    { x: d, y: -d },
+    { x: -1, y: 0 },
+    { x: 1, y: 0 },
+  ];
+  const discs: Disc[] = [{ ...at, r: own }, ...others.filter((o) => Math.abs(o.x - at.x) >= 0.5 || Math.abs(o.y - at.y) >= 0.5)];
+  let best: Point = { x: (ways[0] as Point).x * reach, y: (ways[0] as Point).y * reach };
+  let least = Number.NEGATIVE_INFINITY;
+  for (const extra of [0, 5, 10, 15]) {
+    for (const way of ways) {
+      const offset = { x: way.x * (reach + extra), y: way.y * (reach + extra) };
+      const room = Math.min(...discs.map((o) => badgeRoom(at.x + offset.x, at.y + offset.y, w, o)));
+      if (room >= 0) return { x: fmt(offset.x), y: fmt(offset.y) };
+      if (room > least) {
+        least = room;
+        best = offset;
+      }
+    }
+  }
+  return { x: fmt(best.x), y: fmt(best.y) };
+}
 
 /** Largest and smallest size of a bend's amount, in pixels: it moves to where it fits rather than going below the smallest. */
 const AMOUNT_PX = { most: 44, least: 24 };

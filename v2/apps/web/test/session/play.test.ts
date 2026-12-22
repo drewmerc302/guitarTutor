@@ -463,3 +463,58 @@ describe("play: where the player was", () => {
     expect(r.place.text).toBeNull();
   });
 });
+
+describe("play: a wider window of frets (CX-09)", () => {
+  const width = (frame: { neck: { frets: { loFret: number; hiFret: number } } } | null): number => (frame === null ? 0 : frame.neck.frets.hiFret - frame.neck.frets.loFret + 1);
+
+  it("shows the camera's 10 frets until the screen asks for more", async () => {
+    const { session } = await playing();
+    expect(width(session.play.frame.get())).toBe(10);
+  });
+
+  it("is made wider by setFrets, around the camera's window, and is told to every listener", async () => {
+    const { session } = await playing();
+    const before = session.play.frame.get()?.neck.frets;
+    let told = 0;
+    const off = session.play.frame.subscribe(() => told++);
+    session.play.commands.setFrets(14);
+    off();
+    expect(told).toBeGreaterThan(0);
+    const frame = session.play.frame.get();
+    expect(width(frame)).toBe(14);
+    const wide = frame?.neck.frets;
+    expect(wide?.loFret ?? 99).toBeLessThanOrEqual(before?.loFret ?? 0);
+    expect(wide?.hiFret ?? 0).toBeGreaterThanOrEqual(before?.hiFret ?? 99);
+    // Asking for the same again, or for no more than the camera has, changes nothing.
+    const same = session.play.frame.get();
+    session.play.commands.setFrets(14);
+    expect(session.play.frame.get()).toBe(same);
+    session.play.commands.setFrets(10);
+    expect(width(session.play.frame.get())).toBe(10);
+  });
+
+  it("keeps every fretted note in view and moves no more often than the camera does", async () => {
+    const plain = await playing();
+    const wide = await playing();
+    wide.session.play.commands.setFrets(16);
+    const bars = plain.session.play.getState().nowPlaying?.barCount ?? 0;
+    const windows = (r: SessionRig): string[] => {
+      const out: string[] = [];
+      for (let bar = 1; bar <= bars; bar++) {
+        r.session.play.commands.seekBar(bar);
+        const n = r.session.play.frame.get()?.neck.frets;
+        out.push(`${String(n?.loFret)}-${String(n?.hiFret)}`);
+      }
+      return out;
+    };
+    const [a, b] = [windows(plain), windows(wide)];
+    const moves = (w: string[]): number => w.filter((x, i) => i > 0 && x !== w[i - 1]).length;
+    expect(moves(b)).toBeLessThanOrEqual(moves(a));
+    a.forEach((x, i) => {
+      const [lo, hi] = x.split("-").map(Number) as [number, number];
+      const [wl, wh] = (b[i] as string).split("-").map(Number) as [number, number];
+      expect(wl, `bar ${String(i + 1)}`).toBeLessThanOrEqual(lo);
+      expect(wh, `bar ${String(i + 1)}`).toBeGreaterThanOrEqual(hi);
+    });
+  });
+});

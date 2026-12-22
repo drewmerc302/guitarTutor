@@ -8,7 +8,7 @@ export { FingerLegend } from "./FingerLegend";
 export type { FingerLegendProps } from "./FingerLegend";
 export { NowNext } from "./NowNext";
 export type { NowNextProps } from "./NowNext";
-export { ribbonHeight, ticksInViewFor } from "./ribbonLayout";
+export { both, NO_NEEDS, NO_TRIM, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, sameNeeds, ticksInViewFor, trimmedHeight, type RibbonNeeds, type RibbonTrim } from "./ribbonLayout";
 export type { RibbonForm, RibbonSpan } from "./ribbonLayout";
 export { Sheet } from "./Sheet";
 export type { SheetProps } from "./Sheet";

@@ -36,12 +36,93 @@ export const spanRowY = (lines: number): number => lineY(lines) + SPAN_ROW;
 /** Height of the drawing in pixels, for a number of tab lines. */
 export const ribbonHeight = (lines: number): number => lineY(Math.max(1, lines)) + FOOT;
 
+/** The bar numbers move down this far to share the row of the marks over the notes (the row's middle is `MARK_ROW`). */
+const SHARED_LIFT = MARK_ROW - BAR_ROW;
+/** Or this far, to stand just over the first line where there is nothing over the notes. */
+const ALONE_LIFT = 29;
+/** What is cut off the top of the tab where its bar numbers share the row of the marks, and where they stand alone over the staff. */
+const SHARED_TOP = 24;
+const ALONE_TOP = 28;
+/** What is cut off the foot (it is `FOOT` less what is under the last line): everything where there is no span (palm mute, let ring), the least of it where there is. */
+const BARE_FOOT = 20;
+const SPAN_FOOT = 4;
+
+/** What the bars on the page hold that needs room over the staff and under it. */
+export interface RibbonNeeds {
+  /** Marks over the notes: a bend with its amount, a release, a tap. */
+  marks: boolean;
+  /** Lighter marks over the first line: a slur, a vibrato, a harmonic. */
+  light: boolean;
+  /** A bar number would stand under or over one of the marks if it shared their row. */
+  crowded: boolean;
+  /** Palm muting or let ring, written under the last line. */
+  spans: boolean;
+}
+
+export const NO_NEEDS: RibbonNeeds = { marks: false, light: false, crowded: false, spans: false };
+
+/** The needs of both, so that a layout that has had to give room once keeps it (nothing moves back while a piece plays). */
+export const both = (a: RibbonNeeds, b: RibbonNeeds): RibbonNeeds => ({ marks: a.marks || b.marks, light: a.light || b.light, crowded: a.crowded || b.crowded, spans: a.spans || b.spans });
+
+export const sameNeeds = (a: RibbonNeeds, b: RibbonNeeds): boolean => a.marks === b.marks && a.light === b.light && a.crowded === b.crowded && a.spans === b.spans;
+
+/** A bar number stands from 7 to 41 pixels right of its bar line (two figures). */
+const NUMBER_FROM = 7;
+const NUMBER_TO = 41;
+/** A mark over the notes reaches this far left of its fret number, and, past the end of its span, right of it (the arrow of a bend and its amount). */
+const MARK_LEFT = 4;
+const MARK_RIGHT = 41;
+/** How far outside the ribbon something still counts as in sight. */
+const MARK_REACH = 40;
+
+/** What the bars and glyphs of a ribbon window need, drawn `wide` pixels across; with `view`, only what is in sight: the page's left end and the pixels across the ribbon. */
+export function ribbonNeeds(all: Pick<TabRibbonVM, "bars" | "glyphs">, wide: number, view?: { page: number; width: number }): RibbonNeeds {
+  const inSight = (from: number, to: number): boolean => view === undefined || (view.page + to * wide + MARK_REACH > 0 && view.page + from * wide - MARK_REACH < view.width);
+  const ribbon = { bars: all.bars.filter((b) => inSight(b.x0, b.x0)), glyphs: all.glyphs.filter((g) => inSight(g.x, g.x2 ?? g.x)) };
+  const high = ribbon.glyphs.filter((g) => g.kind === "bend" || g.kind === "release" || g.kind === "tap" || g.kind === "slur" || g.kind === "vibrato" || g.kind === "harmonic");
+  const crowded = ribbon.bars.some((bar) => {
+    const [from, to] = [bar.x0 * wide - LEAD + NUMBER_FROM, bar.x0 * wide - LEAD + NUMBER_TO];
+    return high.some((g) => g.x * wide - MARK_LEFT < to && Math.max(g.x, g.x2 ?? g.x) * wide + MARK_RIGHT > from);
+  });
+  return {
+    marks: ribbon.glyphs.some((g) => g.kind === "bend" || g.kind === "release" || g.kind === "tap"),
+    light: ribbon.glyphs.some((g) => g.kind === "slur" || g.kind === "vibrato" || g.kind === "harmonic"),
+    crowded,
+    spans: ribbon.glyphs.some((g) => g.kind === "palm-mute" || g.kind === "let-ring"),
+  };
+}
+
+/** How the tab is trimmed: the bar numbers move down `lift`, and `top` and `bottom` of the drawing are left off, all in its own pixels. The staff and the digits are never touched. */
+export interface RibbonTrim {
+  lift: number;
+  top: number;
+  bottom: number;
+}
+
+export const NO_TRIM: RibbonTrim = { lift: 0, top: 0, bottom: 0 };
+
+/**
+ * The tab trimmed to what its bars need (CX-05, on a short window): its bar numbers share the row of the marks over the
+ * notes where they never meet one, and stand just over the staff where there are no marks; and the foot goes where
+ * nothing is written under the last line. The tab is never drawn smaller: the dead paper goes.
+ */
+export function ribbonTrim(needs: RibbonNeeds): RibbonTrim {
+  const bottom = needs.spans ? SPAN_FOOT : BARE_FOOT;
+  if (needs.marks || needs.light) return needs.crowded ? { lift: 0, top: 0, bottom } : { lift: SHARED_LIFT, top: SHARED_TOP, bottom };
+  return { lift: ALONE_LIFT, top: ALONE_TOP, bottom };
+}
+
+/** The height of the tab once trimmed, in its own pixels. */
+export const trimmedHeight = (lines: number, trim: RibbonTrim): number => ribbonHeight(lines) - trim.top - trim.bottom;
+
 /** Ticks shown across the width: two bars of four beats, or one in Stage. */
 const IN_VIEW: Record<Exclude<RibbonForm, "still">, Tick> = { full: 7680, compact: 3840 };
 /** Room at the ends of a still page: the first bar line, and half a fret number. */
 const STILL_PAD = { left: LEAD + 6, right: 6 };
 /** Where the playhead stands, as a share of the width: more of the page is still to come than has gone. */
 const PLAYHEAD_AT = 0.3;
+/** Where it stands on a large window (CX-09): near the left, so that more of the music ahead is on the page. */
+export const PLAYHEAD_NEAR = 0.08;
 /** Where the bar being played starts when the page turns bar by bar. */
 const PAGED_AT = LEAD + 34;
 
@@ -86,15 +167,15 @@ export interface PagePlace {
 /**
  * The page moves and the playhead stands still; when the page is `paged`, the
  * bar being played stands still, the playhead crosses it, and the page turns to
- * the next bar at once.
+ * the next bar at once. `at` is the share of the width the playhead stands at.
  */
-export function pagePlace(ribbon: Pick<TabRibbonVM, "bars" | "playheadX">, width: number, wide: number, form: RibbonForm, paged: boolean): PagePlace {
+export function pagePlace(ribbon: Pick<TabRibbonVM, "bars" | "playheadX">, width: number, wide: number, form: RibbonForm, paged: boolean, at: number = PLAYHEAD_AT): PagePlace {
   if (form === "still") return { page: STILL_PAD.left, playhead: STILL_PAD.left + ribbon.playheadX * wide };
   if (paged) {
     const page = PAGED_AT - (barAt(ribbon.bars, ribbon.playheadX)?.x0 ?? 0) * wide;
     return { page, playhead: page + ribbon.playheadX * wide };
   }
-  const playhead = Math.round(width * PLAYHEAD_AT);
+  const playhead = Math.round(width * at);
   return { page: playhead - ribbon.playheadX * wide, playhead };
 }
 
