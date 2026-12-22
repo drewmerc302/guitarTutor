@@ -126,6 +126,16 @@ export interface CheckboxProps extends Native<"input"> {
   onChange(checked: boolean): void;
 }
 
+export interface ToggleProps extends CheckboxProps {
+  state?: string;
+}
+
+/** Stand-in. */
+export function Toggle({ state, ...rest }: ToggleProps): ReactNode {
+  void state;
+  return <Checkbox {...rest} />;
+}
+
 export function Checkbox({ label, error, checked, onChange, ...rest }: CheckboxProps): ReactNode {
   const { notes, tie } = useNotes({ error });
   return (

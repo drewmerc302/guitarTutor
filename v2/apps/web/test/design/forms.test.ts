@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Checkbox, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField } from "../../src/design";
+import { Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField, Toggle } from "../../src/design";
 import { all, parse, type Tag } from "../neck/support/markup";
 
 const noop = (): void => undefined;
@@ -18,6 +18,8 @@ const noteOf = (tag: Tag, field: Tag): string | undefined =>
     .split(" ")
     .flatMap((id) => all(tag, (t) => t.attrs.id === id).map((t) => t.text))
     .join("; ");
+/** Six options: a list. Five or fewer are drawn as a row of choices. */
+const SIX = ["x", "y", "z", "u", "v", "w"].map((value) => ({ value, label: value.toUpperCase() }));
 /** The texts inside a live region. */
 const announced = (tag: Tag): string[] => all(tag, (t) => t.attrs["aria-live"] === "polite").flatMap((t) => all(t, (c) => c.text !== "").map((c) => c.text));
 
@@ -25,7 +27,7 @@ describe("text, search and select", () => {
   const FIELDS: [string, string, ReactElement][] = [
     ["TextField", "input", createElement(TextField, { label: "Name", value: "x", onChange: noop, hint: "Shown in your library" })],
     ["SearchField", "input", createElement(SearchField, { label: "Name", value: "x", onChange: noop, hint: "Shown in your library" })],
-    ["Select", "select", createElement(Select, { label: "Name", options: [{ value: "x", label: "X" }], value: "x", onChange: noop, hint: "Shown in your library" })],
+    ["Select", "select", createElement(Select, { label: "Name", options: SIX, value: "x", onChange: noop, hint: "Shown in your library" })],
   ];
 
   it.each(FIELDS)("%s is a native field with a label and a described hint", (_, element, node) => {
@@ -56,8 +58,8 @@ describe("errors", () => {
   const PIECES: WithError[] = [
     ["TextField", (error) => createElement(TextField, { label: "A", value: "", onChange: noop, error })],
     ["SearchField", (error) => createElement(SearchField, { label: "A", value: "", onChange: noop, error })],
-    ["Select", (error) => createElement(Select, { label: "A", options: [{ value: "x", label: "X" }], value: "x", onChange: noop, error })],
-    ["Checkbox", (error) => createElement(Checkbox, { label: "A", checked: false, onChange: noop, error })],
+    ["Select", (error) => createElement(Select, { label: "A", options: SIX, value: "x", onChange: noop, error })],
+    ["Toggle", (error) => createElement(Toggle, { label: "A", checked: false, onChange: noop, error })],
     ["Range", (error) => createElement(Range, { label: "A", value: 1, min: 0, max: 2, onChange: noop, error })],
     ["FilePicker", (error) => createElement(FilePicker, { label: "A", onFile: noop, error })],
   ];
@@ -76,11 +78,11 @@ describe("errors", () => {
   });
 });
 
-describe("Checkbox", () => {
+describe("Toggle", () => {
   it("is a native box inside its label", () => {
-    const label = first(draw(createElement(Checkbox, { label: "Count in", checked: true, onChange: noop })), "label");
+    const label = first(draw(createElement(Toggle, { label: "Count in", checked: true, onChange: noop })), "label");
     expect(first(label, "input").attrs.type).toBe("checkbox");
-    expect(first(label, "span").text).toBe("Count in");
+    expect(all(label, (t) => (t.attrs.class ?? "").includes("op-toggle-name"))[0]?.text).toBe("Count in");
   });
 });
 
