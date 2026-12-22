@@ -54,9 +54,9 @@ export interface TabRibbonProps {
 
 /** A press that moves less than this is a tap. */
 const TAP_PX = 8;
-/** Side of the smallest thing to touch. */
+/** Side of the smallest thing to touch, in pixels of the window. */
 const TARGET = 44;
-/** Side of a loop end, which is held and dragged. */
+/** Side of a loop end, which is held and dragged, in pixels of the window. */
 const HANDLE = 48;
 /** How far a fade goes past the page on either side, so that no edge of it shows. */
 const FADE_REACH = 4000;
@@ -182,12 +182,14 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
   const starts = ends === null || ends.fromBar - 1 >= firstBar;
   const stopsHere = ends === null || ends.toBar - 1 <= lastBar;
 
+  // The ribbon may be drawn smaller as a whole: what is held or touched is as many pixels of the window as it should be, whatever the scale.
+  const [side, target] = [round(HANDLE / scale), round(TARGET / scale)];
   const handle = (end: LoopEnd, loopBars: LoopBars): ReactNode => {
     const bar = end === "start" ? loopBars.fromBar : loopBars.toBar;
     const line = place.page + lineOf(end, bar) * wide - LEAD;
     // An end that has run off the ribbon waits at the edge, so that it can always be reached; the two never cover each other there.
-    const room: [number, number] = end === "start" ? [0, width - 2 * HANDLE] : [HANDLE, width - HANDLE];
-    const left = Math.min(room[1], Math.max(room[0], line - HANDLE));
+    const room: [number, number] = end === "start" ? [0, width - 2 * side] : [side, width - side];
+    const left = Math.min(room[1], Math.max(room[0], line - side));
     // Each end counts in bars and cannot pass the other: the start from the first bar to the end's, the end from the start's to the last.
     const [min, max] = end === "start" ? [1, loopBars.toBar] : [loopBars.fromBar, pieceEnd + 1];
     return (
@@ -200,11 +202,11 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
         aria-valuemax={Math.max(min, max)}
         aria-valuenow={bar}
         aria-valuetext={`${end === "start" ? "start" : "end"} of bar ${bar}`}
-        style={{ transform: `translateX(${round(left)}px)` }}
+        style={{ transform: `translateX(${round(left)}px)`, width: side, height: side }}
         onKeyDown={(e) => nudge(end, e)}
         onPointerDown={(e) => {
           e.stopPropagation();
-          down(e, { end, grab: left + HANDLE - local(e.clientX) });
+          down(e, { end, grab: left + side - local(e.clientX) });
         }}
       >
         <span aria-hidden="true">{end === "start" ? "A" : "B"}</span>
@@ -248,7 +250,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
           aria-valuemax={pieceEnd + 1}
           aria-valuenow={now.index + 1}
           aria-valuetext={`bar ${now.index + 1}${barCount === undefined ? "" : ` of ${pieceEnd + 1}`}`}
-          style={{ transform: `translateX(${round(place.playhead - TARGET / 2)}px)` }}
+          style={{ transform: `translateX(${round(place.playhead - target / 2)}px)`, width: target }}
           onKeyDown={seekBar}
         />
       )}

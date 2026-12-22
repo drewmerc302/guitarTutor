@@ -70,9 +70,11 @@ test("Play: the shape on the neck, staying on it, the stand view and its keys, a
   await expect(page.getByRole("checkbox", { name: "Stay on this shape" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stand view", exact: true })).toBeVisible();
   await expectWords(page, "Play");
+  await page.getByRole("button", { name: /^More/ }).click();
   await page.getByRole("button", { name: "Neck options" }).click();
   await expect(page.getByRole("group", { name: "Color by" })).toBeVisible();
   await expectWords(page, "the neck options");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Stand view", exact: true }).click();
   await expect(page.getByRole("button", { name: "Leave stand view" })).toBeFocused();
