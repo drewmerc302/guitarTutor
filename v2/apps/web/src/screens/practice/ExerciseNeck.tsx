@@ -1,20 +1,13 @@
 import { useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { useScale } from "../../design";
-import { leastHeight, NeckView, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
-import { ribbonHeight, TabRibbon } from "../../parts";
+import { NeckView, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
+import { TabRibbon } from "../../parts";
 import { usePracticeFrame, type PlayFrame } from "../../session";
 import { ticksAcross } from "./ticksAcross";
 import { useWidth } from "./useWidth";
 
 /** The most a neck is drawn high until the room it has has been measured. */
 const ROOM = 360;
-
-/**
- * The most of the tab's top that is not shown, in its own pixels, where the window is too low for the neck at its
- * least and the tab whole (1000 x 510): the row of bar numbers and the marks over the notes. The lines and the
- * digits are never cut and never drawn smaller (04 section 3.1).
- */
-const CROP_MAX = 50;
 
 /**
  * The pixels of the window that the neck may have: what is left of the window after everything else of the play area
@@ -37,9 +30,6 @@ function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): number
       const drill = page.querySelector<HTMLElement>(".practice-stack");
       if (bar === null || neck === null || top === null || play === null || drill === null) return;
       const own = neck.offsetHeight;
-      // The room is worked out for the whole tab; what the tab gives up of its top is the neck's (see Drawn).
-      const preview = el.querySelector<HTMLElement>(".practice-preview");
-      const cropped = preview === null ? 0 : Number(preview.dataset.crop ?? 0) * scale;
       let next: number;
       if (page.dataset.columns !== undefined) {
         // The column of the play area: the title line, the play area and the bar, one under the other, in the main area's height.
@@ -48,13 +38,13 @@ function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): number
         const style = main === null ? null : getComputedStyle(main);
         const space = main === null || style === null ? 0 : Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
         const from = main === null ? 0 : main.getBoundingClientRect().top + window.scrollY;
-        const others = top.offsetHeight + play.offsetHeight + cropped - own + bar.offsetHeight + 2 * gap;
+        const others = top.offsetHeight + play.offsetHeight - own + bar.offsetHeight + 2 * gap;
         next = window.innerHeight - from - space - others;
       } else {
         // The bar is pinned to the bottom of the window: the neck has the window from its own top to the bar.
         const bottom = Number.parseFloat(getComputedStyle(bar).bottom);
         const above = el.getBoundingClientRect().top + window.scrollY;
-        const under = el.offsetHeight + cropped - own;
+        const under = el.offsetHeight - own;
         next = window.innerHeight - above - under - bar.offsetHeight - (Number.isFinite(bottom) ? bottom : 0);
       }
       setRoom(Math.max(0, Math.floor(next)));
@@ -98,12 +88,9 @@ function Drawn({ frame, width: measured, room }: { readonly frame: PlayFrame; re
   const drawn = neckSize(frame.neck, width);
   // Upright (a narrow window held upright), as in Play: the strings spread across the width, no closer than a marker needs, and as long as 10 frets need for their markers, the same for the whole exercise.
   const upright = frame.neck.orientation !== "horizontal";
-  // Where the window cannot hold the tab whole and the neck at its least, the tab gives up the top of it, which the neck gets.
-  const deficit = Math.max(0, leastHeight(frame.neck.strings) - room / scale);
-  const crop = upright ? 0 : Math.min(CROP_MAX, Math.ceil(deficit));
   const size = upright
     ? { width: Math.max(width, uprightLeast(frame.neck.strings)), height: uprightLength() }
-    : { width: drawn.width, height: neckHeight(frame.neck, width, room / scale + crop, false) };
+    : { width: drawn.width, height: neckHeight(frame.neck, width, room / scale, false) };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
   const wide = size.width > width;
   // The tab is drawn again for every frame, its window of bars only when the bars change.
@@ -128,10 +115,8 @@ function Drawn({ frame, width: measured, room }: { readonly frame: PlayFrame; re
           />
         </div>
       </div>
-      <div className="practice-preview" data-crop={crop} style={crop === 0 ? undefined : { height: Math.round((ribbonHeight(ribbon.lines) - crop) * scale), overflow: "hidden" }}>
-        <div style={crop === 0 ? undefined : { marginTop: -Math.round(crop * scale) }}>
-          <TabRibbon form="full" ribbon={ribbon} span={span} width={width} scale={scale} ticksInView={across} title="The exercise as tab" />
-        </div>
+      <div className="practice-preview">
+        <TabRibbon form="full" ribbon={ribbon} span={span} width={width} scale={scale} ticksInView={across} title="The exercise as tab" />
       </div>
     </>
   );

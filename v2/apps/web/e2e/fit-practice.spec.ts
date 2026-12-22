@@ -17,16 +17,20 @@ const PARTS = {
   controls: '[data-screen="practice"] [data-part="transport"]',
 };
 
-/** `columns`: the settings beside the neck (S above 1: 1440 x 900 is 1.08); `wide`: and in two columns (1400 px or more of the page at S). */
+/**
+ * `columns`: the settings beside the neck (S above 1: 1440 x 900 is 1.08); `wide`: and in two columns (1400 px or more
+ * of the page at S); `inline`: the bar has 920 px of its own or more, so Speed up by itself to Open in Play are in its
+ * row, else in More; `short`: the window cannot hold the neck at its least, the tab and the bar (see the test).
+ */
 const SIZES = [
-  { width: 1000, height: 510, scale: 1, inline: true, columns: false, wide: false },
-  { width: 744, height: 1000, scale: 1, inline: false, columns: false, wide: false },
-  { width: 1194, height: 690, scale: 1, inline: true, columns: false, wide: false },
-  { width: 1440, height: 900, scale: 1.08, inline: true, columns: true, wide: false },
-  { width: 1470, height: 830, scale: 1, inline: true, columns: false, wide: false },
-  { width: 1920, height: 1460, scale: 1.6, inline: true, columns: true, wide: false },
-  { width: 2560, height: 1440, scale: 1.73, inline: true, columns: true, wide: true },
-  { width: 3840, height: 1460, scale: 1.75, inline: true, columns: true, wide: true },
+  { width: 1000, height: 510, scale: 1, inline: true, columns: false, wide: false, short: true },
+  { width: 744, height: 1000, scale: 1, inline: false, columns: false, wide: false, short: false },
+  { width: 1194, height: 690, scale: 1, inline: true, columns: false, wide: false, short: false },
+  { width: 1440, height: 900, scale: 1.08, inline: false, columns: true, wide: false, short: false },
+  { width: 1470, height: 830, scale: 1, inline: true, columns: false, wide: false, short: false },
+  { width: 1920, height: 1460, scale: 1.6, inline: false, columns: true, wide: false, short: false },
+  { width: 2560, height: 1440, scale: 1.73, inline: false, columns: true, wide: true, short: false },
+  { width: 3840, height: 1460, scale: 1.75, inline: true, columns: true, wide: true, short: false },
 ] as const;
 
 async function open(page: Page, width: number, height: number): Promise<void> {
@@ -53,7 +57,7 @@ const box = async (at: Locator): Promise<{ x: number; y: number; width: number; 
 const middle = (b: { y: number; height: number }): number => b.y + b.height / 2;
 const transport = (page: Page): Locator => page.locator('[data-screen="practice"] [data-part="transport"]');
 
-for (const { width, height, scale, inline, columns, wide } of SIZES) {
+for (const { width, height, scale, inline, columns, wide, short } of SIZES) {
   // The three large windows show the whole page; the others may scroll to their settings.
   const whole = width >= 1920;
   test.describe(`${String(width)}x${String(height)}`, () => {
@@ -64,7 +68,9 @@ for (const { width, height, scale, inline, columns, wide } of SIZES) {
       const report: FitReport = await fitOf(page, PARTS);
       const found = misfits(report, ["neck", "tab", "controls"]).filter((m) => !isMarkerLabel(m));
       // Settings and details may scroll below; what is played from may not. On the three large windows the whole page is in the window.
-      expect(whole ? found : found.filter((m) => !m.startsWith("the page scrolls down"))).toEqual([]);
+      const wanted = whole ? found : found.filter((m) => !m.startsWith("the page scrolls down"));
+      // 1000 x 510 cannot hold the three whole (the shortfall is pinned below): the tab ends 28 px under the window, and nothing else is out.
+      expect(wanted).toEqual(short ? ["tab: ends at 538 px of 510 (984 of 1000 across)"] : []);
     });
 
     test("the control bar is one row, with its own controls in it", async ({ page }) => {
@@ -81,29 +87,23 @@ for (const { width, height, scale, inline, columns, wide } of SIZES) {
       const rest = inline
         ? [bar.getByRole("button", { name: /^Speed up by itself:/ }), bar.getByRole("checkbox", { name: /Count-in/ }), bar.getByRole("checkbox", { name: /^Click/ }), bar.getByRole("button", { name: "Open in Play" })]
         : [bar.getByRole("button", { name: /^More/ })];
-      const narrow = columns && width / scale - 64 - (wide ? 600 : 380) < 910;
       const middles: number[] = [];
       let last = -1;
-      let rightmost = 0;
-      for (const [i, at] of [...row, ...rest].entries()) {
+      for (const at of [...row, ...rest]) {
         const b = await box(at);
         middles.push(middle(b));
-        // In order, left to right, none over another (the second row of a narrow bar starts again at the left).
-        if (!(narrow && i === row.length)) expect(b.x, "left to right").toBeGreaterThanOrEqual(last - 0.5);
+        // In order, left to right, none over another.
+        expect(b.x, "left to right").toBeGreaterThanOrEqual(last - 0.5);
         last = b.x + b.width;
-        rightmost = Math.max(rightmost, last);
       }
-      // One row; only where the settings take a column and what is left for the neck and tab is under 904 px of its own, the four after Tap are a second row (as in the mock).
-      const first = middles.slice(0, 5);
-      expect(Math.max(...first) - Math.min(...first), "Start to Tap are one row").toBeLessThanOrEqual(14 * scale);
-      if (!narrow) {
-        expect(Math.max(...middles) - Math.min(...middles), "one row").toBeLessThanOrEqual(14 * scale);
-        expect((await box(bar)).height, "the bar is one row high").toBeLessThanOrEqual(84 * scale);
-      }
-      expect(rightmost, "the row is inside the window").toBeLessThanOrEqual(width + 0.5);
+      // One row, at every size: the row's own controls share a line, and the bar is one row high.
+      expect(Math.max(...middles) - Math.min(...middles), "one row").toBeLessThanOrEqual(14 * scale);
+      expect((await box(bar)).height, "the bar is one row high").toBeLessThanOrEqual(84 * scale);
+      expect(last, "the row is inside the bar").toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width + 0.5);
+      expect(last, "the row is inside the window").toBeLessThanOrEqual(width + 0.5);
     });
 
-    test(`${inline ? "Speed up by itself, Count-in, Click and Open in Play are in the bar" : "they are in More, below 1000 px"}`, async ({ page }) => {
+    test(`${inline ? "Speed up by itself, Count-in, Click and Open in Play are in the bar" : "they are in More, where the bar has under 920 px of its own"}`, async ({ page }) => {
       await open(page, width, height);
       const bar = transport(page);
       if (inline) {
@@ -122,6 +122,46 @@ for (const { width, height, scale, inline, columns, wide } of SIZES) {
         await page.keyboard.press("Escape");
       }
     });
+
+    // Nothing of the three is under another: the bar numbers row and the six lines of the tab, with their digits, are above the bar, the neck is above the tab, and nothing is cut off the tab.
+    const parts = async (page: Page): Promise<{ neck: number; tabTop: number; tabBottom: number; barTop: number; clipped: string }> => {
+      const neck = await box(page.locator(PARTS.neck));
+      const tab = await box(page.locator(PARTS.tab));
+      const bar = await box(transport(page));
+      const clipped = await page.evaluate((sel) => {
+        for (let e: HTMLElement | null = document.querySelector<HTMLElement>(sel); e !== null && !e.classList.contains("practice"); e = e.parentElement) {
+          const o = getComputedStyle(e);
+          if (o.overflowY !== "visible" && e.classList.contains("practice-preview")) return "the tab's wrapper clips it";
+          if (e.classList.contains("practice-preview") && e.getBoundingClientRect().height < (document.querySelector(sel)?.getBoundingClientRect().height ?? 0) - 0.5) return "the tab's wrapper is lower than the tab";
+        }
+        return "";
+      }, PARTS.tab);
+      return { neck: neck.y + neck.height, tabTop: tab.y, tabBottom: tab.y + tab.height, barTop: bar.y, clipped };
+    };
+    if (!short) {
+      test("nothing is under another: the neck is above the tab, and the tab (bar numbers, six lines, digits) is above the bar", async ({ page }) => {
+        await open(page, width, height);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const p = await parts(page);
+        expect(p.clipped, "the tab is whole").toBe("");
+        expect(p.neck, "the neck ends above the tab").toBeLessThanOrEqual(p.tabTop + 1);
+        expect(p.tabBottom, "the tab ends above the bar").toBeLessThanOrEqual(p.barTop + 1);
+      });
+    } else {
+      // 1000 x 510: the shell's bar is 60 px, the neck at its least 220, the tab 203, the bar 57: 540 px at the least with no title line at all, in a window 510 high.
+      test(`the window is too low to hold them (the tab ends ${String(85)} px under the bar's top); nothing is cut, and the tab is above the bar once the page is scrolled by that much`, async ({ page }) => {
+        await open(page, width, height);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const p = await parts(page);
+        expect(p.clipped, "the tab is whole, not cropped").toBe("");
+        expect(p.neck, "the neck ends above the tab").toBeLessThanOrEqual(p.tabTop + 1);
+        const shortfall = Math.round(p.tabBottom - p.barTop);
+        expect(shortfall, "the shortfall").toBe(85);
+        await page.evaluate((by) => window.scrollTo(0, by), shortfall);
+        const after = await parts(page);
+        expect(after.tabBottom, "scrolled, the tab ends above the bar").toBeLessThanOrEqual(after.barTop + 1);
+      });
+    }
 
     test("the title block is one line: the label, the title, Change, the notes and bars, today and History", async ({ page }) => {
       await open(page, width, height);
