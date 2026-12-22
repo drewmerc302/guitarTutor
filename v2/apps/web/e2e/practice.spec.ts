@@ -113,7 +113,7 @@ test.describe("pictures", () => {
 });
 
 test.describe("one page, and a transport that stays", () => {
-  test("the head, the neck, how to play it and the transport, in that order, and one yellow Start", async ({ page }) => {
+  test("the head, the neck, how to play it and the transport, in that order, and one red Start", async ({ page }) => {
     await openPractice(page);
     const parts = ["practice-head", "practice-stage", "practice-how", "practice-transport"];
     // In the order of the page (the transport is pinned, so it is not in the order of the screen).
@@ -126,7 +126,8 @@ test.describe("one page, and a transport that stays", () => {
     await expect(page.locator(".practice-caption")).toHaveText("Practicing");
     await expect(page.getByRole("tab")).toHaveCount(0);
     await expect(page.locator('[data-control="go"]')).toHaveCount(1);
-    expect((await box(start(page))).height).toBeGreaterThanOrEqual(44);
+    // Go is the transport's large control: 32 px with a mouse, 56 on touch (DX-02); the window has a mouse here.
+    expect((await box(start(page))).height).toBeGreaterThanOrEqual(32);
   });
 
   test("at 1180 by 820 it stays at the bottom of the window while the page scrolls under it", async ({ page }) => {
