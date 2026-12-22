@@ -57,14 +57,30 @@ const mostCommon = <T>(items: readonly T[], key: (t: T) => string): T | undefine
  */
 export function findStaves(hs: readonly HLine[], digits: readonly { x: number; y: number }[] = []): { tabs: Staff[]; notes: Staff[] } {
   const segs = hs.filter((h) => h.x1 - h.x0 > 1.5 && h.w <= 0.8).sort((a, b) => a.y - b.y || a.x0 - b.x0 || a.x1 - b.x1 || a.w - b.w);
-  let rows: { y: number; x0: number; x1: number }[] = [];
+  interface Row {
+    y: number;
+    x0: number;
+    x1: number;
+    /** How much of the row is drawn: the lengths of its segments, overlaps counted once. */
+    drawn: number;
+    segs: [number, number][];
+  }
+  let rows: Row[] = [];
   for (const h of segs) {
     const last = rows[rows.length - 1];
     if (last !== undefined && h.y - last.y <= 0.3) {
       last.x0 = Math.min(last.x0, h.x0);
       last.x1 = Math.max(last.x1, h.x1);
+      last.segs.push([h.x0, h.x1]);
     } else {
-      rows.push({ y: h.y, x0: h.x0, x1: h.x1 });
+      rows.push({ y: h.y, x0: h.x0, x1: h.x1, drawn: 0, segs: [[h.x0, h.x1]] });
+    }
+  }
+  for (const r of rows) {
+    let end = -Infinity;
+    for (const [a, b] of r.segs.sort((p, q) => p[0] - q[0])) {
+      r.drawn += Math.max(0, b - Math.max(a, end));
+      end = Math.max(end, b);
     }
   }
   const widest = Math.max(0, ...rows.map((r) => r.x1 - r.x0));
@@ -77,7 +93,10 @@ export function findStaves(hs: readonly HLine[], digits: readonly { x: number; y
       const d = run.slice(1).map((q, k) => q.y - (run[k]?.y ?? 0));
       const ext = run.map((r) => r.x1 - r.x0);
       const first = d[0] ?? 0;
-      if (Math.max(...d) - Math.min(...d) < 0.35 && first > 2.5 && first < 12 && Math.min(...ext) > 0.6 * Math.max(...ext)) out.push({ i, run, gap: mean(d) });
+      // Ledger lines of a notation staff can sit at one height in every bar, so they look as wide as a staff when merged: a
+      // row that is mostly empty is one of those, not a string.
+      const solid = run.every((r) => r.drawn >= (r.x1 - r.x0) * 0.25);
+      if (Math.max(...d) - Math.min(...d) < 0.35 && first > 2.5 && first < 12 && Math.min(...ext) > 0.6 * Math.max(...ext) && solid) out.push({ i, run, gap: mean(d) });
     }
     return out;
   };
