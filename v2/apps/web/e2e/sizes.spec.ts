@@ -83,11 +83,11 @@ async function inWindow(page: Page, selector: string): Promise<boolean> {
   return b !== null && b.width > 0 && b.top >= -0.5 && b.left >= -0.5 && b.bottom <= h + 0.5 && b.right <= w + 0.5;
 }
 
-/** What every screen must be at every size. */
-async function expectSound(page: Page, where: string, least = 44): Promise<void> {
+/** What every screen must be at every size: targets as large as the density asks (DX-02: 32 px controls and 28 px list rows with a mouse, 44 px on touch). */
+async function expectSound(page: Page, where: string): Promise<void> {
   expect(await sideways(page), `${where}: no scrolling sideways`).toBeLessThanOrEqual(0);
   expect(await clippedText(page, ".shell-main"), `${where}: no text cut`).toEqual([]);
-  expect(await smallTargets(page, ".shell-main", least), `${where}: targets of ${String(least)} px`).toEqual([]);
+  expect(await smallTargets(page, ".shell-main"), `${where}: targets as large as the density asks`).toEqual([]);
 }
 
 const PLAY_REGIONS = [".play-head", ".play-ribbon", ".play-form", ".play-lens", ".play-neck", ".play-transport", ".play-inspector"];
@@ -105,16 +105,15 @@ async function playShape(page: Page): Promise<{ ratio: number; height: number; b
   });
 }
 
-/** The top bar (UX-02a): one row of 60 px times the UI scale at every width from 600 up on every screen, also at 200% text, never wrapped and never cut. */
+/** The top bar (UX-02a, DX-02): one row of 44 px with a mouse at every width from 600 up on every screen, whatever the UI scale (DX-01), also at 200% text, never cut. */
 test.describe("the top bar at every size", () => {
   // 800 to 1000 and 1280 to 2000 are where 200% text once left the bar short of room (a11y-ux2 finding 3): measured, nothing clips.
   const WIDTHS = [600, 667, 768, 800, 844, 900, 960, 1000, 1024, 1180, 1280, 1440, 1600, 1889, 2000, 2560];
   for (const width of WIDTHS) {
     for (const text of ["100%", "200%"] as const) {
-      test(`${String(width)} wide at ${text} text: one row, 60 px, on every screen, with every place reachable`, async ({ page }) => {
+      test(`${String(width)} wide at ${text} text: one row, 44 px, on every screen, with every place reachable`, async ({ page }) => {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
         await openApp(page);
-        const scale = await scaleOf(page);
         if (text === "200%") await page.addStyleTag({ content: "html { font-size: 200%; }" });
         for (const screen of ["explore", "practice", "play", "library"]) {
           await page.evaluate((n) => void (window.location.hash = `#/${n}`), screen);
@@ -125,8 +124,8 @@ test.describe("the top bar at every size", () => {
             return { height: r.height, top: r.top, outside: kids.filter((k) => k.width > 0 && (k.right > r.right + 1 || k.left < r.left - 1)).length, sideways: el.scrollWidth > el.clientWidth + 1, rows: new Set(kids.filter((k) => k.height > 0).map((k) => Math.round(k.top / 4))).size };
           });
           // At 200% text the places wrap to a second row where one row does not hold them: the bar is then taller, never cut.
-          if (text === "100%") expect(bar.height, `${screen}: height`).toBeCloseTo(60 * scale, 0);
-          else expect(bar.height, `${screen}: height`).toBeGreaterThanOrEqual(60 * scale - 0.5);
+          if (text === "100%") expect(bar.height, `${screen}: height`).toBeCloseTo(44, 0);
+          else expect(bar.height, `${screen}: height`).toBeGreaterThanOrEqual(44 - 0.5);
           expect(bar.top, `${screen}: it does not shift`).toBe(0);
           expect(bar.outside, `${screen}: nothing outside the bar`).toBe(0);
           expect(bar.sideways, `${screen}: nothing sideways`).toBe(false);
@@ -159,7 +158,8 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       // Play, paused and playing.
       await openPlay(page, id);
       await expectSound(page, "Play");
-      expect(await smallTargets(page, ".play-transport", 56), "the transport is for a hand off the strings: 56 px").toEqual([]);
+      // DX-02: with a mouse the transport's controls are the 32 px of every control (56 px is for a hand off the strings, on touch).
+      expect(await smallTargets(page, ".play-transport"), "the transport: 32 px with a mouse").toEqual([]);
       // Where the window is too low for all of Play the page scrolls, and the transport docked to the bottom of the window lies over what is scrolled under it: it is looked at where the transport is in its own place.
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       expect(await overlaps(page, PLAY_REGIONS), "Play: nothing over anything else").toEqual([]);
@@ -188,7 +188,7 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       // The lens in words and its actions are one column (CX-02): under the neck on a smaller window, beside it on a wide one.
       await expect(page.locator(".explore-result")).toHaveCount(1);
       // Only the wide column is a landmark of its own (J78): under the neck the result is a part of the screen.
-      await expect(page.locator(".explore-inspector")).toHaveCount(s.width / (await scaleOf(page)) >= 1400 ? 1 : 0);
+      await expect(page.locator(".explore-inspector")).toHaveCount(s.width >= 1400 ? 1 : 0);
 
       // Practice and Library: text and forms keep to a measure that can be read.
       for (const screen of ["practice", "library"] as const) {
@@ -277,7 +277,8 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
       const area = await boxOf(page, ".explore-neck-area");
       expect(inspector, "an inspector").not.toBeNull();
       // J78: with 1400 px of room after the scale the result is in a column on the right; under that it is under the neck.
-      if (s.width / (await scaleOf(page)) >= 1400) expect(inspector?.left ?? 0, "on the right").toBeGreaterThan((area?.left ?? 0) + (area?.width ?? 0) / 2);
+      // DX-01: the chrome no longer scales, so "1400 px of room" is 1400 px of window (at the reader's text size).
+      if (s.width >= 1400) expect(inspector?.left ?? 0, "on the right").toBeGreaterThan((area?.left ?? 0) + (area?.width ?? 0) / 2);
       else expect(inspector?.top ?? 0, "under the neck").toBeGreaterThanOrEqual((area?.top ?? 0) + 0.5 * (area?.height ?? 0));
       await expect(page.locator(".explore-result").getByRole("heading", { level: 2 })).toHaveText(await withSession(page, (x) => x.explore.getState().title));
       const bottom = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".explore > *")].map((e) => e.getBoundingClientRect().bottom)));

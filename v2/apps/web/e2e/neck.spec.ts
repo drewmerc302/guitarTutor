@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import type { MountOptions, Mounted } from "../test/neck/support/mount";
+import { SONG } from "../test/play/support/pieces";
+import { openApp, withSession } from "./support/app";
 
 /**
  * The themed neck (WP-51): committed screenshots of chosen golden frames, and
@@ -165,6 +167,64 @@ test.describe("primitives", () => {
       expect(over).toBeLessThanOrEqual(0);
     }
   });
+});
+
+/** Pairs of fret numbers on the app's neck whose boxes, as drawn in the window, overlap; and how many numbers there are. */
+async function fretNumberClashes(page: Page): Promise<{ count: number; clashes: string[] }> {
+  return page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('svg[data-neck="overprint"] [data-part="fret-number"]')]
+      .filter((t) => t.checkVisibility())
+      .map((t) => ({ n: t.textContent ?? "", r: t.getBoundingClientRect() }))
+      .filter((b) => b.r.width > 0);
+    const clashes: string[] = [];
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i]?.r as DOMRect;
+        const b = boxes[j]?.r as DOMRect;
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) clashes.push(`${boxes[i]?.n ?? ""} and ${boxes[j]?.n ?? ""}`);
+      }
+    return { count: boxes.length, clashes };
+  });
+}
+
+test.describe("fret numbers never collide (DX-07)", () => {
+  for (const [width, height] of [
+    [3840, 1460],
+    [1920, 1460],
+    [1000, 510],
+  ] as const) {
+    test(`${String(width)}x${String(height)}: Explore with the whole neck, and Play`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width, height });
+      await openApp(page, { hash: "#/explore" });
+      await withSession(page, (s) => s.explore.commands.setPositionSystem("whole"));
+      await page.waitForTimeout(250);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const explore = await fretNumberClashes(page);
+      expect(explore.count, "Explore numbers its frets").toBeGreaterThan(0);
+      expect(explore.clashes, "Explore, the whole neck").toEqual([]);
+
+      const id = await withSession(
+        page,
+        async (s, file) => {
+          const read = await s.library.commands.importFile(new File([file.text], `${file.name}.atex`));
+          if (!read.ok) throw new Error(read.message);
+          const added = await s.library.commands.acceptImport();
+          if (!added.ok || added.id === undefined) throw new Error("not added");
+          return added.id;
+        },
+        SONG,
+      );
+      await withSession(page, (s) => s.shell.commands.openScreen("play"));
+      expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
+      await withSession(page, (s) => s.play.commands.seekBar(6));
+      await withSession(page, (s) => s.shell.commands.dismissToast());
+      await page.waitForTimeout(500);
+      const play = await fretNumberClashes(page);
+      expect(play.count, "Play numbers its frets").toBeGreaterThan(0);
+      expect(play.clashes, "Play").toEqual([]);
+    });
+  }
 });
 
 const fixtureFile = (name: string): { name: string; mimeType: string; buffer: Buffer } => ({

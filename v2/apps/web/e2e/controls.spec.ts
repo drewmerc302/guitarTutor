@@ -4,12 +4,13 @@ import { openApp, withSession } from "./support/app";
 import { audit, type Audit } from "./support/controls";
 
 /**
- * The control kit on every screen (UX-01a, ledger J74): shape says what a
- * control is, ink fill means chosen, one yellow Go button per screen and only
- * Go is yellow, no spot ink on a control, a disabled control keeps a dashed
- * edge, every target is 44 px, and a choice of up to five is a row while more
- * is a list. Each screen is looked at in its states, at stand size and on a
- * phone.
+ * The control kit on every screen (UX-01a, ledger J74; 04 section 3.2): shape
+ * says what a control is, ink fill means chosen, one red Go button per screen
+ * and no yellow control (DX-04), no spot ink on a control, a disabled control
+ * keeps a dashed edge, every target is as large as the density asks (DX-02: 44
+ * px on touch; 32 px controls and 28 px list rows with a mouse), and a choice
+ * of up to five is a row while more is a list. Each screen is looked at in its
+ * states, at stand size with a mouse and on touch, and on a phone.
  */
 test.use({ deviceScaleFactor: 1 });
 
@@ -32,33 +33,41 @@ async function go(page: Page, screen: "play" | "explore" | "practice" | "library
   await page.waitForTimeout(150);
 }
 
-/** Every rule, with the yellow control the screen should have: its kind is Go, and there is that one or none. */
+/** Every rule, with the Go control the screen should have: red, and that one or none. */
 async function expectKit(page: Page, where: string, goes: number): Promise<Audit> {
   await withSession(page, (s) => s.shell.commands.dismissToast());
   const found = await audit(page);
   expect(found.unkinded, `${where}: every control is one of the kinds`).toEqual([]);
   expect(found.inkNotChosen, `${where}: ink fill means chosen`).toEqual([]);
   expect(found.chosenWithoutCheck, `${where}: what is chosen has a check`).toEqual([]);
-  expect(found.yellow.length, `${where}: one yellow control at most: ${found.yellow.join(", ")}`).toBe(goes);
-  for (const y of found.yellow) expect(y, `${where}: only Go is yellow`).toMatch(/^go: /);
+  expect(found.goes.length, `${where}: one red Go at most: ${found.goes.join(", ")}`).toBe(goes);
+  expect(found.yellow, `${where}: no control is yellow, Go included (DX-04)`).toEqual([]);
   expect(found.spotInk, `${where}: no spot ink on a control`).toEqual([]);
   expect(found.disabledNotDashed, `${where}: disabled keeps the dashed edge`).toEqual([]);
-  expect(found.small, `${where}: targets of 44 px`).toEqual([]);
+  expect(found.small, `${where}: targets as large as the ${found.density} density asks (DX-02)`).toEqual([]);
   expect(found.misdrawn, `${where}: each kind drawn as it is`).toEqual([]);
   expect(found.rowsAndLists, `${where}: up to five is a row, more is a list`).toEqual([]);
   return found;
 }
 
-for (const [width, height] of [
-  [1180, 820],
-  [844, 390],
+/** Opens the app at the density asked for: the root's `data-density` wins over the pointer (DX-02). */
+async function openIn(page: Page, density: "mouse" | "touch", hash?: string): Promise<void> {
+  await openApp(page, hash === undefined ? {} : { hash });
+  await page.evaluate((d) => document.documentElement.setAttribute("data-density", d), density);
+  await page.waitForTimeout(100);
+}
+
+for (const [width, height, density] of [
+  [1180, 820, "mouse"],
+  [1180, 820, "touch"],
+  [844, 390, "mouse"],
 ] as const) {
-  test.describe(`at ${String(width)} by ${String(height)}`, () => {
+  test.describe(`at ${String(width)} by ${String(height)}, ${density}`, () => {
     test.use({ viewport: { width, height } });
 
     test("Library and Play, empty and with a song; Stage; the sheets of Play", async ({ page }) => {
       test.setTimeout(90_000);
-      await openApp(page);
+      await openIn(page, density);
       await expectKit(page, "Library, empty", 0);
       await page.getByRole("button", { name: "Progression builder" }).click();
       await expectKit(page, "the progression builder", 0);
@@ -74,12 +83,12 @@ for (const [width, height] of [
       await withSession(page, (s) => s.play.commands.seekBar(6));
       await page.waitForTimeout(200);
       const play = await expectKit(page, "Play with a song", 1);
-      expect(play.yellow[0]).toMatch(/"(Play|Pause)/);
+      expect(play.goes[0]).toMatch(/"(Play|Pause)/);
       await withSession(page, (s) => s.play.commands.loopCurrentBar());
       await expectKit(page, "Play with a loop", 1);
       await withSession(page, (s) => s.play.commands.setClockMode("step"));
       const step = await expectKit(page, "Play, one note at a time", 1);
-      expect(step.yellow[0]).toMatch(/Next note/);
+      expect(step.goes[0]).toMatch(/Next note/);
       await withSession(page, (s) => s.play.commands.setClockMode("metric"));
       await page.getByRole("button", { name: /^More/ }).click();
       await page.getByRole("button", { name: "Neck options" }).click();
@@ -98,10 +107,10 @@ for (const [width, height] of [
 
     test("Explore: every kind of view, the chart, an overlay and the chord designer", async ({ page }) => {
       test.setTimeout(90_000);
-      await openApp(page, { hash: "#/explore" });
+      await openIn(page, density, "#/explore");
       await page.waitForTimeout(200);
       const scale = await expectKit(page, "Explore, a scale", 1);
-      expect(scale.yellow[0]).toMatch(/Hear it/);
+      expect(scale.goes[0]).toMatch(/Hear it/);
       for (const choice of [
         { type: "chord", quality: "maj" },
         { type: "arpeggio", quality: "m7" },
@@ -134,10 +143,10 @@ for (const [width, height] of [
 
     test("Practice: each kind of drill, the picker, the speed trainer and the history", async ({ page }) => {
       test.setTimeout(90_000);
-      await openApp(page, { hash: "#/practice" });
+      await openIn(page, density, "#/practice");
       await page.waitForTimeout(200);
       const start = await expectKit(page, "Practice, a scale", 1);
-      expect(start.yellow[0]).toMatch(/Start/);
+      expect(start.goes[0]).toMatch(/Start/);
       await page.getByRole("button", { name: /^Change drill/ }).click();
       await expectKit(page, "Practice, the picker on a scale", 1);
       for (const kind of ["Strumming", "Through the keys", "Just a click"]) {

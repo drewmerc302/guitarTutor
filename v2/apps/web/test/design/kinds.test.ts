@@ -10,6 +10,9 @@ import {
   FilePicker,
   Go,
   LinkButton,
+  ListRow,
+  ListRows,
+  Rail,
   Range,
   Readout,
   ROW_MAX,
@@ -98,6 +101,49 @@ describe("Choice", () => {
     expect(button.attrs["aria-pressed"]).toBe("true");
     expect(all(button, (t) => (t.attrs.class ?? "").includes("op-tick"))).toHaveLength(1);
     expect(first(draw(createElement(ChoiceButton, { pressed: false, onClick: noop }, "b3")), (t) => t.name === "button").attrs["aria-pressed"]).toBe("false");
+  });
+
+  it("as a key chip is the same choice, compact and square (DX-02)", () => {
+    const chip = first(draw(createElement(ChoiceButton, { pressed: true, chip: true, onClick: noop }, "A")), (t) => t.name === "button");
+    expect(chip.attrs["data-control"]).toBe("choice");
+    expect(chip.attrs.class?.split(" ")).toEqual(expect.arrayContaining(["op-pick", "op-chip"]));
+    expect(chip.attrs["aria-pressed"]).toBe("true");
+    expect(first(draw(createElement(ChoiceButton, { pressed: false, onClick: noop }, "A")), (t) => t.name === "button").attrs.class).not.toContain("op-chip");
+  });
+});
+
+describe("List rows (DX-02, DX-05)", () => {
+  it("are choices in a list box: each a full-width row, the chosen one pressed, its check after the name", () => {
+    const out = draw(
+      createElement(
+        ListRows,
+        { label: "Scale" },
+        createElement(ListRow, { pressed: false, onClick: noop }, "Major"),
+        createElement(ListRow, { pressed: true, onClick: noop }, "Minor pentatonic"),
+      ),
+    );
+    const box = first(out, (t) => (t.attrs.class ?? "").split(" ").includes("op-list"));
+    expect(box.attrs.role).toBe("group");
+    expect(box.attrs["aria-label"]).toBe("Scale");
+    const rows = all(out, (t) => t.name === "button");
+    expect(rows.map((r) => r.attrs["data-control"])).toEqual(["choice", "choice"]);
+    expect(rows.map((r) => r.attrs["data-row"])).toEqual(["", ""]);
+    expect(rows.map((r) => r.attrs["aria-pressed"])).toEqual(["false", "true"]);
+    expect(rows.map(textOf)).toEqual(["Major", "Minor pentatonic"]);
+    // The check comes after the words.
+    const chosen = rows[1] as Tag;
+    const last = chosen.children[chosen.children.length - 1];
+    expect(last?.attrs.class).toContain("op-tick");
+  });
+});
+
+describe("the rail (DX-03)", () => {
+  it("is a landmark of its own that sets the rail's surface for what is in it", () => {
+    const out = draw(createElement(Rail, { label: "What to show" }, createElement(Button, { onClick: noop }, "Save")));
+    const rail = first(out, (t) => t.name === "aside");
+    expect(rail.attrs.class?.split(" ")).toContain("op-rail");
+    expect(rail.attrs["aria-label"]).toBe("What to show");
+    expect(kindOf(rail)).toEqual(["command"]);
   });
 });
 
