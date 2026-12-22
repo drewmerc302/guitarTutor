@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { SONG } from "../test/play/support/pieces";
 import { openApp, withSession } from "./support/app";
 import { audit, type Audit } from "./support/controls";
+import { textOutOfControls } from "./support/layout";
 
 /**
  * The control kit on every screen (UX-01a, ledger J74; 04 section 3.2): shape
@@ -45,6 +46,8 @@ async function expectKit(page: Page, where: string, goes: number): Promise<Audit
   expect(found.spotInk, `${where}: no spot ink on a control`).toEqual([]);
   expect(found.disabledNotDashed, `${where}: disabled keeps the dashed edge`).toEqual([]);
   expect(found.small, `${where}: targets as large as the ${found.density} density asks (DX-02)`).toEqual([]);
+  // Soft: a control too tall is a screen's to mend, and the rules after it are still looked at.
+  expect.soft(found.large, `${where}: and no larger: controls as tall as the ${found.density} density's (DX-02)`).toEqual([]);
   expect(found.misdrawn, `${where}: each kind drawn as it is`).toEqual([]);
   expect(found.rowsAndLists, `${where}: up to five is a row, more is a list`).toEqual([]);
   return found;
@@ -179,6 +182,43 @@ for (const [width, height, density] of [
       await page.getByRole("button", { name: "History" }).click();
       await expectKit(page, "Practice, the history", 0);
     });
+  });
+}
+
+// a11y-dense-d1 finding 6: at 200% text the names on the rail's rows of choices, on toggles and on field buttons wrap or the control grows; none runs out of its face.
+for (const density of ["mouse", "touch"] as const) {
+  test(`200% text, ${density}: no name runs out of its control on any screen`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await openIn(page, density, "#/explore");
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await page.waitForTimeout(200);
+    const expectNoSpill = async (where: string): Promise<void> => {
+      await withSession(page, (s) => s.shell.commands.dismissToast());
+      await page.waitForTimeout(150);
+      expect(await textOutOfControls(page), `${where}: no name runs out of its control`).toEqual([]);
+    };
+    await expectNoSpill("Explore, a scale");
+    for (const choice of [
+      { type: "chord", quality: "maj" },
+      { type: "intervals", degrees: ["1", "b3", "5"] },
+    ] as const) {
+      await withSession(page, (s, c) => s.explore.commands.setLens(c as never), choice);
+      await expectNoSpill(`Explore, ${choice.type}`);
+    }
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expectNoSpill("Settings");
+    await page.keyboard.press("Escape");
+    await go(page, "practice");
+    await expectNoSpill("Practice, a scale");
+    await withSession(page, (s) => s.practice.commands.changeDrill("click"));
+    await expectNoSpill("Practice, the click");
+    const id = await addSong(page);
+    await go(page, "library");
+    await expectNoSpill("Library, with a song");
+    await go(page, "play");
+    expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
+    await expectNoSpill("Play with a song");
   });
 }
 
