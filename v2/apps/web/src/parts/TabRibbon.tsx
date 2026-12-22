@@ -64,6 +64,9 @@ export interface TabRibbonProps {
   onLoop?: ((fromBar: number, toBar: number) => void) | undefined;
 }
 
+/** Where the playhead starts and how far it stops short of the foot, in the pixels of the whole tab; a trimmed tab takes what it leaves off from them. */
+const PLAYHEAD_TOP = 26;
+const PLAYHEAD_FOOT = 4;
 /** A press that moves less than this is a tap. */
 const TAP_PX = 8;
 /** Side of the smallest thing to touch, in pixels of the window. */
@@ -267,12 +270,13 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
       {...(live ? { onPointerDown: (e: PointerEvent) => down(e, null), onPointerMove: move, onPointerUp: up, onPointerCancel: up } : {})}
     >
       <div className="op-ribbon-sheet" style={{ top: -trim.top, height: ribbonHeight(lines) }}>
-      <div className="op-ribbon-page" data-part="page" style={{ transform: `translate3d(${round(place.page)}px, 0, 0)` }}>
-        {onPage ? <LoopRegion x1={drawn.x1} x2={drawn.x2} starts={starts} stops={stopsHere} wide={wide} lines={lines} /> : null}
-        <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} firstSeen={seen?.first} lastSeen={seen?.last} barLift={trim.lift} />
-        {fades}
+        <div className="op-ribbon-page" data-part="page" style={{ transform: `translate3d(${round(place.page)}px, 0, 0)` }}>
+          {onPage ? <LoopRegion x1={drawn.x1} x2={drawn.x2} starts={starts} stops={stopsHere} wide={wide} lines={lines} /> : null}
+          <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} firstSeen={seen?.first} lastSeen={seen?.last} barLift={trim.lift} />
+          {fades}
+        </div>
       </div>
-      {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)` }} />}
+      {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)`, top: Math.max(0, PLAYHEAD_TOP - trim.top), bottom: Math.max(0, PLAYHEAD_FOOT - trim.bottom) }} />}
       {still || onSeek === undefined || now === undefined ? null : (
         <div
           className="op-ribbon-seek"
@@ -293,7 +297,6 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
           {handle("end", ends)}
         </>
       ) : null}
-      </div>
     </div>
   );
 }
