@@ -21,7 +21,7 @@ const named = (s: Size): string => `${String(s.width)}x${String(s.height)}`;
 /** Stand and Desk, the tablets and half a laptop screen between them, and the owner's window. */
 const LARGE = [size(768, 1024), size(820, 1180), size(1024, 600), size(1180, 820), size(1440, 900), size(1920, 1080), size(1889, 1449), size(2560, 1440)];
 /** The sizes at which neck, tab and transport are in the window together while it plays. */
-const TOGETHER = new Set(["768x1024", "820x1180", "1180x820", "1440x900", "1920x1080", "1889x1449", "2560x1440"]);
+const TOGETHER = new Set(["768x1024", "820x1180", "1024x600", "1180x820", "1440x900", "1920x1080", "1889x1449", "2560x1440"]);
 
 /** Imports a piece and returns its id; the app is open on the Library. */
 async function addPiece(page: Page, piece: { name: string; text: string } = SONG): Promise<string> {
@@ -127,6 +127,8 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       if (TOGETHER.has(named(s))) {
         for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), `${part} is in the window while it plays`).toBe(true);
       }
+      // A window as low as a tablet on its side: the transport is one row, with nothing kept in it for what is put away while it plays.
+      if (s.height <= 720) expect((await boxOf(page, ".play-transport"))?.height ?? 0, "the transport is one row").toBeLessThanOrEqual(90);
       expect(await clippedText(page, ".play"), "Play, playing: no text cut").toEqual([]);
       await stopPlaying(page);
 
@@ -256,6 +258,37 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
   });
 });
 
+test.describe("Stage and the head at the sizes of a stand and a desk", () => {
+  test("Stage at 1180 by 820: when the next chord comes is said on one line", async ({ page }) => {
+    await page.setViewportSize(size(1180, 820));
+    await openApp(page);
+    await openPlay(page, await addPiece(page));
+    await withSession(page, (s) => s.play.commands.toggleStage());
+    const when = page.locator(".op-card-next .op-card-when");
+    await expect(when).toContainText("Next,");
+    const lines = await when.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    });
+    expect(lines, "one line").toBe(1);
+    // The card is no wider than it was.
+    expect((await boxOf(page, ".op-card-next"))?.width ?? 0).toBeLessThanOrEqual(17 * 16 + 1);
+  });
+
+  test("the head at 1440 by 900: the artist has room to be read, and chord names in the form and the track are whole", async ({ page }) => {
+    await page.setViewportSize(size(1440, 900));
+    await openApp(page);
+    await openPlay(page, await addPiece(page));
+    const artist = await boxOf(page, ".play-head-title p");
+    expect(artist?.width ?? 0, "the artist keeps 8 rem at the least").toBeGreaterThanOrEqual(8 * 16 - 1);
+    const cut = await page.evaluate(() =>
+      [...document.querySelectorAll(".play-form-chord, .play-head-actions .op-button")].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent ?? ""),
+    );
+    expect(cut, "nothing in the form or the head's buttons is cut").toEqual([]);
+  });
+});
+
 test.describe("seven strings and a left hand on a large window", () => {
   for (const s of [size(1180, 820), size(1920, 1080)]) {
     for (const hand of ["right", "left"] as const) {
@@ -277,7 +310,7 @@ test.describe("seven strings and a left hand on a large window", () => {
   }
 });
 
-/** Fret numbers of the tab on the same string that touch or overlap, as they are drawn now (the figures, not the paper cut out round them). */
+/** Fret numbers of the tab on the same string closer than 4 px, as they are drawn now (the figures, not the paper cut out round them): the line shows between two that do not touch. */
 async function touchingGlyphs(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const glyphs = [...document.querySelectorAll('.op-ribbon [data-part="fret"]')].map((g) => ({ s: g.getAttribute("data-string"), b: (g.querySelector("text") ?? g).getBoundingClientRect() })).filter((g) => g.b.width > 0);
@@ -288,9 +321,37 @@ async function touchingGlyphs(page: Page): Promise<string[]> {
         const b = glyphs[j];
         if (a === undefined || b === undefined || a.s !== b.s) continue;
         const x = Math.min(a.b.right, b.b.right) - Math.max(a.b.left, b.b.left);
-        if (x > 0) found.push(`string ${a.s ?? ""}: ${Math.round(a.b.left)} and ${Math.round(b.b.left)}`);
+        if (x > -4) found.push(`string ${a.s ?? ""}: ${Math.round(a.b.left)} and ${Math.round(b.b.left)}`);
       }
     return found;
+  });
+}
+
+/** Fret numbers of the tab cut by its ends: one that runs past an end must lie in the paper that fades the page out there. */
+async function cutAtEnds(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const ribbon = document.querySelector(".op-ribbon");
+    if (ribbon === null) return ["no tab"];
+    const box = ribbon.getBoundingClientRect();
+    const scale = box.width / Math.max(1, (ribbon as HTMLElement).offsetWidth);
+    const fade = getComputedStyle(ribbon, "::after").backgroundImage.includes("gradient") ? 28 * scale : 0;
+    return [...ribbon.querySelectorAll('[data-part="fret"] text')]
+      .map((t) => ({ text: t.textContent ?? "", b: t.getBoundingClientRect() }))
+      .filter(({ b }) => b.width > 0 && b.right > box.left && b.left < box.right)
+      .filter(({ b }) => (b.right > box.right + 0.5 && b.left < box.right - fade) || (b.left < box.left - 0.5 && b.right > box.left + fade))
+      .map(({ text, b }) => `${text} at ${String(Math.round(b.left))} to ${String(Math.round(b.right))}`);
+  });
+}
+
+/** The circles of the neck (markers, their rings, what is left of a note) and how near each comes to a line: the window's sides and the foot of the shell's bar. */
+async function ringRoom(page: Page): Promise<{ sides: number; rule: number }> {
+  return page.evaluate(() => {
+    const circles = [...document.querySelectorAll("svg[data-neck] circle")].map((c) => c.getBoundingClientRect()).filter((b) => b.width > 0);
+    const rule = document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0;
+    return {
+      sides: Math.min(...circles.map((b) => Math.min(b.left, window.innerWidth - b.right))),
+      rule: Math.min(...circles.map((b) => b.top - rule)),
+    };
   });
 }
 
@@ -334,9 +395,14 @@ test.describe("a phone held upright", () => {
       expect(neck.fret, "each fret is long enough for a marker").toBeGreaterThanOrEqual(34);
       expect(neck.spacing, "the strings are far enough apart for a marker").toBeGreaterThanOrEqual(46);
       expect(await touchingGlyphs(page), "fast sixteenths never touch in the tab").toEqual([]);
+      expect(await cutAtEnds(page), "no fret number cut by an end of the tab").toEqual([]);
       expect(await smallTargets(page, ".play-transport", 44)).toEqual([]);
       await stopPlaying(page);
       await expectSound(page, "Play, paused");
+      // Paused at bar 6 a note sounds on the first string: its rings keep clear of the side of the window.
+      expect(await touchingGlyphs(page), "paused: fast sixteenths never touch in the tab").toEqual([]);
+      expect(await cutAtEnds(page), "paused: no fret number cut by an end of the tab").toEqual([]);
+      expect((await ringRoom(page)).sides, "the rings of the neck keep 16 px from the side of the window").toBeGreaterThanOrEqual(16);
 
       // Explore: the neck and the position buttons together; the lens choices may fold.
       await openScreen(page, "explore");
@@ -433,6 +499,12 @@ test.describe("a phone on its side", () => {
       const transport = await boxOf(page, ".play-transport");
       expect(transport?.top ?? 0, "the transport lies over the neck").toBeLessThan(neck?.bottom ?? 0);
       expect(await inWindow(page, ".play-transport")).toBe(true);
+      if (s.width === 844) {
+        // It lies over the foot of the drawing, not over the fret numbers; and the ring of a note sounding on the first string keeps clear of the rule above.
+        const numbers = await page.evaluate(() => Math.max(...[...document.querySelectorAll('svg[data-neck] [data-part="fret-number"]')].map((t) => t.getBoundingClientRect().bottom)));
+        expect(numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(transport?.top ?? 0);
+        expect((await ringRoom(page)).rule, "the rings of the neck keep 8 px from the shell's rule").toBeGreaterThanOrEqual(8);
+      }
       // The tab is out of sight until it is asked for, and a button asks for it.
       await expect(page.locator(".op-ribbon")).toBeHidden();
       await expect(page.getByRole("button", { name: "Show the tab" })).toBeVisible();
@@ -586,6 +658,31 @@ test.describe("turning the phone", () => {
       expect(await page.evaluate(() => document.activeElement?.textContent ?? ""), `the focus stays on Pause at ${named(turned)}`).toBe("Pause");
     }
     await stopPlaying(page);
+    // Every kind of control keeps the focus across a turn and back, wherever the turn puts it: the tab's place, a button, a stepper's button, a choice, the head, the form and the lens.
+    const controls = [
+      page.getByRole("slider", { name: "Position" }),
+      page.getByRole("button", { name: "Play", exact: true }),
+      page.getByRole("button", { name: "Increase speed" }),
+      page.getByRole("radio", { name: "1 bar" }),
+      page.getByRole("button", { name: "Decrease bar" }),
+      page.getByRole("button", { name: /^Track:/ }),
+      page.getByRole("button", { name: "Neck options" }),
+      page.getByRole("button", { name: /^Bar 3,/ }),
+      page.getByRole("button", { name: "Keep this pattern" }),
+    ];
+    const lens = await withSession(page, (s) => s.play.getState().lens?.title ?? null);
+    for (const control of controls) {
+      await page.setViewportSize(size(390, 844));
+      await page.waitForTimeout(200);
+      await control.focus();
+      await expect(control).toBeFocused();
+      for (const turned of [size(844, 390), size(390, 844)]) {
+        await page.setViewportSize(turned);
+        await page.waitForTimeout(300);
+        await expect(control, `${String(control)} keeps the focus at ${named(turned)}`).toBeFocused();
+      }
+    }
+    expect(await withSession(page, (s) => s.play.getState().lens?.title ?? null), "the lens on Play is kept").toBe(lens);
     // The lens on Explore is kept too.
     await openScreen(page, "explore");
     await page.getByRole("radio", { name: "Chord", exact: true }).click();
