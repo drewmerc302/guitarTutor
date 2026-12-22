@@ -1,4 +1,5 @@
 import type { NeckVM } from "@gt/contracts";
+import { leastAcross } from "./layout";
 import { largestAcross } from "./shape";
 
 /**
@@ -11,8 +12,11 @@ export const MOST_SPACING = 46;
 /** Pixels above and below the strings: the fret numbers, and the room for a ring on the outer strings. */
 const MARGINS = 64;
 
-/** The least height of a neck of `strings` strings: the strings 26 apart. */
-export const leastHeight = (strings: number): number => LEAST_SPACING * strings + MARGINS;
+/**
+ * The least height of a neck of `strings` strings: the strings 26 apart; on a short window (`short`, under 720 px tall,
+ * J78) 20 apart, with the room round them closed to what the rings and the fret numbers need.
+ */
+export const leastHeight = (strings: number, short = false): number => (short ? leastAcross(strings, true) : LEAST_SPACING * strings + MARGINS);
 
 /** The most height of a neck of `strings` strings: the strings 46 apart, however much room there is. */
 export const mostHeight = (strings: number): number => MOST_SPACING * strings + MARGINS;
