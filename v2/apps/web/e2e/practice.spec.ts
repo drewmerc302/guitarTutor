@@ -177,8 +177,19 @@ test.describe("one page, and a transport that stays", () => {
     await expect(start(page)).toBeVisible();
     await expect(tempoBox(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Count-in" })).toHaveCount(0);
+    // The row holds nothing else: the steps and Tap are in More.
+    const row = await transport(page).locator("button, input").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""));
+    expect(row).toEqual([expect.stringMatching(/^Start /), "Tempo in beats per minute", "More"]);
+    await tempoBox(page).fill("100");
+    await tempoBox(page).press("Enter");
+    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(100);
     await page.getByRole("button", { name: "More", exact: true }).click();
     const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("button", { name: /^\+5 bpm faster/ })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: /^\u22125 bpm slower/ })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Tap", exact: true })).toBeVisible();
+    await sheet.getByRole("button", { name: /^\+5 bpm faster/ }).click();
+    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(105);
     await expect(sheet.getByText("Count-in")).toBeVisible();
     await expect(sheet.getByText("Click", { exact: true })).toBeVisible();
     await expect(sheet.getByRole("button", { name: "Open in Play" })).toBeVisible();
