@@ -155,7 +155,6 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       await page.setViewportSize(s);
       await openApp(page);
       const id = await addPiece(page);
-      const desk = s.width >= 1280;
 
       // Play, paused and playing.
       await openPlay(page, id);
@@ -243,7 +242,7 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
       await page.waitForTimeout(200);
       // A position shows the frets round it at about 120 pixels each, as the owner saw them (12 at 1889 by 1449); a lens across the neck shows all of it, without scrolling sideways (04 section 3, "Shape", 2026-12-21).
       const box = await withSession(page, (x) => x.explore.getState().neck.frets);
-      expect(box.hiFret - box.loFret, "more frets than the position").toBeGreaterThanOrEqual(s.width === 1889 ? 5 : 8);
+      expect(box.hiFret - box.loFret, "more frets than the position").toBeGreaterThanOrEqual(s.width === 1889 ? 12 : 8);
       expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth), "without scrolling sideways").toBeLessThanOrEqual(0);
       await page.getByRole("radio", { name: "Intervals", exact: true }).check();
       await page.waitForTimeout(150);
@@ -252,10 +251,12 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
       expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth), "the whole neck without scrolling sideways").toBeLessThanOrEqual(0);
       await page.getByRole("radio", { name: "Scale", exact: true }).check();
       await page.waitForTimeout(150);
-      const inspector = await boxOf(page, ".explore-inspector");
+      const inspector = await boxOf(page, ".explore-result");
       const area = await boxOf(page, ".explore-neck-area");
       expect(inspector, "an inspector").not.toBeNull();
-      expect(inspector?.left ?? 0, "on the right").toBeGreaterThan((area?.left ?? 0) + (area?.width ?? 0) / 2);
+      // J78: with 1400 px of room after the scale the result is in a column on the right; under that it is under the neck.
+      if (s.width / (await scaleOf(page)) >= 1400) expect(inspector?.left ?? 0, "on the right").toBeGreaterThan((area?.left ?? 0) + (area?.width ?? 0) / 2);
+      else expect(inspector?.top ?? 0, "under the neck").toBeGreaterThanOrEqual((area?.top ?? 0) + 0.5 * (area?.height ?? 0));
       await expect(page.locator(".explore-inspector").getByRole("heading", { level: 2 })).toHaveText(await withSession(page, (x) => x.explore.getState().title));
       const bottom = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".explore > *")].map((e) => e.getBoundingClientRect().bottom)));
       // The neck keeps the shape of a fretboard and gives the height back (04 section 3, 2026-12-21): on a tall desk what is under it is paper, but the screen still reaches past the middle of the window.
@@ -266,7 +267,7 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
         const neck = await boxOf(page, "svg[data-neck]");
         const k = await scaleOf(page);
         // At 1889 x 1449 the panel and the result beside the neck leave it 440 px (CX-02, CX-09): the shape rule gives what that width allows.
-        expect((neck?.width ?? 0) / ((neck?.height ?? 1) - 64 * k), "the neck keeps the shape of a fretboard").toBeGreaterThanOrEqual((s.width === 1889 ? 2.9 : 4) - 0.05);
+        expect((neck?.width ?? 0) / ((neck?.height ?? 1) - 64 * k), "the neck keeps the shape of a fretboard").toBeGreaterThanOrEqual(4 - 0.05);
       }
     });
   }

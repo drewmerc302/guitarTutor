@@ -161,8 +161,6 @@ test.describe("CX-02: the result's title and actions", () => {
 
   for (const { width, height } of [
     { width: 1470, height: 830 },
-    { width: 1889, height: 1449 },
-    { width: 1920, height: 1460 },
     { width: 2560, height: 1440 },
     { width: 3840, height: 1460 },
   ] as const) {
@@ -174,6 +172,21 @@ test.describe("CX-02: the result's title and actions", () => {
       expect(title?.x ?? 0, "right of the neck").toBeGreaterThanOrEqual((neck?.x ?? 0) + (neck?.width ?? 0) - 1);
       expect(actions?.x ?? 0, "its actions too").toBeGreaterThanOrEqual((neck?.x ?? 0) + (neck?.width ?? 0) - 1);
       expect(Math.abs((title?.y ?? 0) - (neck?.y ?? 0)), "at the height of the neck").toBeLessThanOrEqual(24);
+    });
+  }
+
+  // J78: the half ultrawide has less than 1400 px of room after the scale, so the result is under a neck that has the whole width.
+  for (const { width, height } of [
+    { width: 1889, height: 1449 },
+    { width: 1920, height: 1460 },
+  ] as const) {
+    test(`${String(width)}x${String(height)}: the result is under the neck, which has the width of the window`, async ({ page }) => {
+      await open(page, width, height);
+      const neck = await page.locator(".explore-neck").boundingBox();
+      const under = await page.locator(".explore-under").boundingBox();
+      const title = await page.locator(".explore-result").getByRole("heading", { level: 2 }).boundingBox();
+      expect(title?.y ?? 0, "under the neck").toBeGreaterThanOrEqual((under?.y ?? 0) + (under?.height ?? 0) - 1);
+      expect(neck?.width ?? 0, "the neck takes what the panel leaves").toBeGreaterThanOrEqual(0.6 * width);
     });
   }
 
@@ -195,7 +208,7 @@ test.describe("CX-09: leftover width shows more frets", () => {
   for (const { width, height, least } of [
     { width: 1470, height: 830, least: 8 },
     { width: 1920, height: 1080, least: 8 },
-    { width: 1889, height: 1449, least: 5 },
+    { width: 1889, height: 1449, least: 12 },
     { width: 2560, height: 1440, least: 8 },
     { width: 3840, height: 1460, least: 12 },
   ] as const) {

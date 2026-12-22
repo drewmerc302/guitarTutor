@@ -19,7 +19,7 @@ interface Said {
 const FOOT = 12;
 /** Under this many pixels of window height Show is a list in the panel and not a row across the top. */
 const SHORT_PX = 420;
-/** From this many CSS px of window width the result is beside the neck and not under it. */
+/** From this many px of room after the UI scale and the text size the result is beside the neck and not under it. */
 const WIDE_PX = 1400;
 
 /**
@@ -35,8 +35,11 @@ export function ExploreScreen(): ReactNode {
   const { state, commands } = useExplore();
   const scale = useScale();
   // Under about 420 px tall Show goes back to a list in the panel (CX-01a).
-  // 1400 CSS px of window and up: the result stands in a column beside the neck (CX-02); the chord chart keeps the whole width for its boxes.
-  const wide = useShell((s) => s.window.width >= WIDE_PX);
+  // 1400 px of room after scaling (the window's width over the UI scale and the text size, which is what a rem is) and up: the result stands in a
+  // column beside the neck (CX-02, J78). Narrower, it is under a neck that has the whole width.
+  const across = useShell((s) => s.window.width);
+  const rootFont = typeof document !== "undefined" ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 16;
+  const wide = across >= WIDE_PX * (rootFont / 16);
   const short = useShell((s) => s.window.height < SHORT_PX);
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
