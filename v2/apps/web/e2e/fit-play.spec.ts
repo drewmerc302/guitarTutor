@@ -1,0 +1,163 @@
+import { expect, test, type Page } from "@playwright/test";
+import { SONG } from "../test/play/support/pieces";
+import { openApp, withSession } from "./support/app";
+import { fitOf, misfits, scaleOf, type FitReport } from "./support/fit";
+import { sideways } from "./support/layout";
+
+/**
+ * What Play owes the fit rule of 04 section 3.1 (CX-05, CX-09): at every size
+ * the neck, the tab and the play controls end inside the window with no page
+ * scroll needed, and no text in them is smaller than 16 x S px. Play is put in
+ * the state a player judges it in (a real song, paused at a bar) and then
+ * measured with `support/fit.ts`.
+ */
+test.use({ deviceScaleFactor: 1 });
+
+const SIZES = [
+  { width: 1000, height: 510 },
+  { width: 744, height: 1000 },
+  { width: 1194, height: 690 },
+  { width: 1440, height: 900 },
+  { width: 1470, height: 830 },
+  { width: 1920, height: 1460 },
+  { width: 2560, height: 1440 },
+  { width: 3840, height: 1460 },
+] as const;
+
+const PARTS = { neck: 'svg[data-neck="overprint"]', tab: ".op-ribbon", controls: ".play-transport" } as const;
+
+async function openPlay(page: Page, width: number, height: number, bar = 6): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await openApp(page);
+  const id = await withSession(
+    page,
+    async (s, file) => {
+      const read = await s.library.commands.importFile(new File([file.text], `${file.name}.atex`));
+      if (!read.ok) throw new Error(read.message);
+      const added = await s.library.commands.acceptImport();
+      if (!added.ok || added.id === undefined) throw new Error("not added");
+      return added.id;
+    },
+    SONG,
+  );
+  await withSession(page, (s) => s.shell.commands.openScreen("play"));
+  expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
+  await withSession(page, (s, b) => s.play.commands.seekBar(b), bar);
+  await withSession(page, (s) => s.shell.commands.dismissToast());
+  await expect(page.locator(".play:not(.play-idle)")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForTimeout(250);
+}
+
+/** What the rule asks: the three parts inside the window from the first screen, no text under 16 x S, nothing sideways. The page may go on below (settings and details scroll). */
+const unmet = (report: FitReport): string[] => misfits(report, ["neck", "tab", "controls"]).filter((m) => !m.startsWith("the page scrolls down"));
+
+for (const { width, height } of SIZES) {
+  test.describe(`${String(width)}x${String(height)}`, () => {
+    test("the neck, the tab and the controls end inside the window, and no text in them is under 16 x S", async ({ page }) => {
+      await openPlay(page, width, height);
+      const report = await fitOf(page, PARTS);
+      expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
+    });
+
+    test("they still do while it plays (the bend gauge is in the row)", async ({ page }) => {
+      await openPlay(page, width, height, 2);
+      await withSession(page, (s) => s.play.commands.play());
+      await withSession(page, (s) => s.shell.commands.dismissToast());
+      await page.waitForTimeout(400);
+      const report = await fitOf(page, PARTS);
+      expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
+      await withSession(page, (s) => s.play.commands.pause());
+    });
+
+    test("one control row: no control wraps its own label, the speed is an ordinary field, Stand view goes into More under 1000 px", async ({ page }) => {
+      await openPlay(page, width, height);
+      const row = await page.locator(".play-transport").evaluate((el) => {
+        const own = (e: Element): boolean => e.closest(".play-more-stand") === null;
+        const controls = [...el.querySelectorAll<HTMLElement>("button, label.op-toggle, .op-field-button")].filter((c) => own(c) && c.checkVisibility() && c.getBoundingClientRect().width > 0);
+        const tops = new Set(controls.map((c) => Math.round(c.getBoundingClientRect().top / 8)));
+        // Each text node of a control is one line.
+        const wrapped: string[] = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+          const host = n.parentElement;
+          const text = n.textContent?.trim() ?? "";
+          if (host === null || text === "" || !host.checkVisibility() || host.closest("[aria-hidden='true']") !== null) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 4)));
+          if (lines.size > 1) wrapped.push(text);
+        }
+        const speed = el.querySelector(".play-speed .op-field-value");
+        return { rows: tops.size, wrapped, speedPx: speed === null ? 0 : Number.parseFloat(getComputedStyle(speed).fontSize), stand: [...el.querySelectorAll("[data-part='stage-toggle']")].filter((b) => b.checkVisibility()).length };
+      });
+      const k = await scaleOf(page);
+      expect(row.wrapped, "no label on two lines").toEqual([]);
+      expect(row.speedPx, "the speed readout is ordinary size").toBeGreaterThan(0);
+      expect(row.speedPx).toBeLessThanOrEqual(20 * k + 0.5);
+      // One row from 1000 px; at 744 it may wrap to two, if the rule above still holds.
+      expect(row.rows, `rows of controls: ${String(row.rows)}`).toBeLessThanOrEqual(width >= 1000 ? 1 : 2);
+      expect(row.stand, "Stand view in the row").toBe(width >= 1000 ? 1 : 0);
+      if (width < 1000) {
+        await page.getByRole("button", { name: /^More/ }).click();
+        await expect(page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Stand view" })).toBeVisible();
+      }
+    });
+
+    test("the tab keeps its digits at S, and shows the playhead near the left where S is more than 1", async ({ page }) => {
+      await openPlay(page, width, height);
+      const k = await scaleOf(page);
+      const tab = await page.locator(".op-ribbon").evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const head = document.querySelector(".op-ribbon-playhead")?.getBoundingClientRect();
+        return { zoom: Number.parseFloat(getComputedStyle(el).zoom) || 1, share: head === undefined ? -1 : (head.left - r.left) / r.width };
+      });
+      expect(tab.zoom, "the tab is drawn at S, never smaller").toBeCloseTo(k, 2);
+      if (k > 1.005) expect(tab.share, "the playhead stands near the left").toBeLessThan(0.14);
+      else expect(tab.share, "the playhead stands where it did").toBeGreaterThan(0.25);
+    });
+
+    test(`${width >= 1400 ? "a column beside the tab holds the song details, the shape and the finger legend" : "the shape and the finger legend are under the controls"}`, async ({ page }) => {
+      await openPlay(page, width, height);
+      const place = await page.evaluate(() => {
+        const box = (q: string): { left: number; right: number; top: number; bottom: number } | null => {
+          const el = document.querySelector(q);
+          if (el === null || !el.checkVisibility()) return null;
+          const b = el.getBoundingClientRect();
+          return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+        };
+        return { side: box(".play-side"), tab: box(".op-ribbon"), lens: box(".play-lens"), bar: box(".play-transport"), title: box(".play-side .play-title"), legend: box(".play-side .op-legend"), neck: box("svg[data-neck]") };
+      });
+      if (width >= 1400) {
+        expect(place.side, "the column").not.toBeNull();
+        expect(place.side?.left ?? 0, "beside the tab, on its right").toBeGreaterThanOrEqual((place.tab?.right ?? 0) - 1);
+        expect(place.title, "with the title").not.toBeNull();
+        expect(place.legend, "and the finger legend").not.toBeNull();
+        const count = await withSession(page, (s) => s.play.getState().nowPlaying?.barCount ?? 0);
+        await expect(page.locator(".play-side")).toContainText(`Bar 6 of ${String(count)}`);
+        await expect(page.locator(".play-side")).toContainText("Key");
+        await expect(page.locator(".play-side")).toContainText("Tempo");
+        await expect(page.locator(".play-side")).toContainText("Shape on the neck");
+      } else {
+        expect(place.side, "no column").toBeNull();
+        expect(place.lens, "the shape is on the page").not.toBeNull();
+        expect(place.lens?.top ?? 0, "under the controls").toBeGreaterThanOrEqual((place.bar?.bottom ?? 0) - 1);
+      }
+    });
+  });
+}
+
+test("on a tall window the play area is centered: what is left of the height is split evenly above and below", async ({ page }) => {
+  await openPlay(page, 3840, 1460);
+  const gaps = await page.evaluate(() => {
+    const first = document.querySelector(".play-first")?.getBoundingClientRect();
+    const top = document.querySelector(".shell-top")?.getBoundingClientRect();
+    const last = [...document.querySelectorAll(".play-transport, .play-below")].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom);
+    if (first === undefined || top === undefined) throw new Error("no play area");
+    return { above: first.top - top.bottom, below: window.innerHeight - Math.max(...last), scrolls: document.documentElement.scrollHeight > window.innerHeight + 1 };
+  });
+  expect(gaps.scrolls).toBe(false);
+  expect(gaps.above, "paper above the play area").toBeGreaterThan(20);
+  expect(Math.abs(gaps.above - gaps.below), `above ${String(gaps.above)}, below ${String(gaps.below)}`).toBeLessThanOrEqual(3);
+});
