@@ -834,7 +834,8 @@ test.describe("opening Practice", () => {
 test.describe("the exercise on the neck", () => {
   const neck = (page: Page): Locator => page.locator('[data-screen="practice"] svg[data-neck]');
   const active = (page: Page): Locator => neck(page).locator('[data-marker][data-kind="active"]');
-  const playhead = (page: Page): Locator => page.locator('[data-screen="practice"] [data-part="playhead"]');
+  // The playhead keeps its place on the page of tab, and the page goes by under it.
+  const tabPage = (page: Page): Locator => page.locator('[data-screen="practice"] [data-form="full"] [data-part="page"]');
   const sent = async (page: Page, size: { width: number; height: number }): Promise<void> => {
     await page.setViewportSize(size);
     await openApp(page, { hash: "#/explore" });
@@ -865,7 +866,7 @@ test.describe("the exercise on the neck", () => {
       for (let i = 0; i < 40; i++) {
         await page.waitForTimeout(100);
         for (const key of await active(page).evaluateAll((els) => els.map((el) => el.getAttribute("data-key") ?? ""))) seen.add(key);
-        heads.add(await playhead(page).evaluate((el) => (el as HTMLElement).style.transform));
+        heads.add(await tabPage(page).evaluate((el) => (el as HTMLElement).style.transform));
         expect(await place(neck(page)), `neck at ${String(i)}`).toBe(at);
         expect(await place(ribbon), `tab at ${String(i)}`).toBe(tab0);
       }
