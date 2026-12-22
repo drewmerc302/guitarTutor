@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { color, overlayInk } from "../../src/design";
-import { NeckView, neckSize, type NeckViewProps } from "../../src/neck";
+import { NeckView, leastHeight, neckSize, type NeckViewProps } from "../../src/neck";
 import { cellName, edgePush, fretStep, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell } from "../../src/neck/grid";
 import { neckBox, toDrawing } from "../../src/neck/layout";
 import { markerLook } from "../../src/neck/look";
@@ -36,6 +36,15 @@ describe("the layout of the grid", () => {
       const { rows } = rowsOf(neck);
       expect(rows.map((r) => r.string)).toEqual(Array.from({ length: strings }, (_, i) => i + 1));
       for (const r of rows) expect(r.cells.map((c) => c.fret)).toEqual([3, 4, 5, 6, 7, 8, 9]);
+    }
+  });
+
+  it("is a target of 24 px or more across at the least height of the neck (WCAG 2.5.8), for six and seven strings", () => {
+    for (const strings of [6, 7]) {
+      const neck = bareNeck(strings, 3, 9);
+      const size = { width: 900, height: leastHeight(strings) };
+      const rows = gridLayout(neck, neckBox(neck, size), size, gridFrets(neck, []));
+      for (const r of rows) for (const c of r.cells) expect(c.height, `${strings} strings, string ${r.string}`).toBeGreaterThanOrEqual(24);
     }
   });
 

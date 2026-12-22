@@ -44,14 +44,21 @@ test.describe("a first visit", () => {
     await page.screenshot({ path: `${PICTURES}/start-1180x820.png` });
   });
 
-  test("the page does not break at 200% text", async ({ page }) => {
-    await page.setViewportSize({ width: 1000, height: 700 });
-    await firstVisit(page);
-    await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    const across = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-    expect(across).toBe(true);
-    await expect(page.locator(".start-door")).toHaveCount(3);
-  });
+  for (const [width, height] of [
+    [1000, 700],
+    [600, 844],
+  ] as const) {
+    test(`the page does not break at 200% text, at ${String(width)} wide: three doors, no scrolling sideways`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await firstVisit(page);
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      const across = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+      expect(across).toBe(true);
+      await expect(page.locator(".start-door")).toHaveCount(3);
+      const outside = await page.evaluate(() => [...document.querySelectorAll(".start-door")].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5).length);
+      expect(outside).toBe(0);
+    });
+  }
 
   test("the demo piece is in the Library, marked Demo", async ({ page }) => {
     await firstVisit(page);

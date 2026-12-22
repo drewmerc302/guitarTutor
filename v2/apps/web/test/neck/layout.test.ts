@@ -11,6 +11,7 @@ import {
   neckBox,
   neckSize,
   numberAt,
+  ringRadius,
   stringPoints,
   stringSpacing,
   stringWeight,
@@ -232,5 +233,37 @@ describe("markerRadii with the strings closer than 30 px (CX-03)", () => {
     // Still a gap between the discs of neighboring strings.
     expect(26 - 2 * r.context).toBeGreaterThan(0);
     expect(markerRadii(neck, boxOf(28)).context).toBeGreaterThan(r.context);
+  });
+});
+
+describe("the rings round a marker with the strings close together (CX-03, a11y 5)", () => {
+  it("keep their full offsets from 30 px between the strings, as they were", () => {
+    for (const spacing of [30, 36, 46, 60]) {
+      expect(ringRadius(21, spacing, 10), `${spacing}`).toBe(31);
+      expect(ringRadius(21, spacing, 7), `${spacing}`).toBe(28);
+    }
+  });
+
+  it("close in with the spacing below that, to 2 px from the marker at the 26 px floor, and never jump", () => {
+    const radius = markerRadii(bareNeck(6, 3, 9), { x: 98, y: 20, w: 1000, h: 6 * 26 }).context;
+    expect(ringRadius(radius, 26, 10) - radius).toBeCloseTo(2, 5);
+    expect(ringRadius(radius, 26, 7) - radius).toBeCloseTo(2, 5);
+    let last = ringRadius(radius, 26, 10);
+    for (let spacing = 26; spacing <= 30; spacing += 0.5) {
+      const now = ringRadius(radius, spacing, 10);
+      expect(now, `${spacing}`).toBeGreaterThanOrEqual(last);
+      expect(now - last, `${spacing}`).toBeLessThan(2.5);
+      last = now;
+    }
+    expect(ringRadius(radius, 30, 10)).toBe(radius + 10);
+  });
+
+  it("keep the print of a label at 11 px or more on the smallest markers, at 26 px between the strings", () => {
+    const neck = bareNeck(6, 3, 9);
+    const r = markerRadii(neck, { x: 98, y: 20, w: 1000, h: 6 * 26 });
+    for (const chars of [1, 2]) {
+      expect(labelPx(r.context, chars), `context, ${chars}`).toBeGreaterThanOrEqual(11);
+      expect(labelPx(r.active, chars), `active, ${chars}`).toBeGreaterThanOrEqual(11);
+    }
   });
 });

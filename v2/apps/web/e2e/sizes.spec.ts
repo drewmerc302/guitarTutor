@@ -111,8 +111,6 @@ test.describe("the top bar at every size", () => {
   const WIDTHS = [600, 667, 768, 800, 844, 900, 960, 1000, 1024, 1180, 1280, 1440, 1600, 1889, 2000, 2560];
   for (const width of WIDTHS) {
     for (const text of ["100%", "200%"] as const) {
-      // Under 900 wide at 200% text the window has under 450 px of text: the bar has no room for five places there, and under 600 the app asks to turn the phone (CX-07).
-      if (width < 900 && text === "200%") continue;
       test(`${String(width)} wide at ${text} text: one row, 60 px, on every screen, with every place reachable`, async ({ page }) => {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
         await openApp(page);
@@ -126,10 +124,14 @@ test.describe("the top bar at every size", () => {
             const kids = [...el.querySelectorAll<HTMLElement>("a, button, span")].map((k) => k.getBoundingClientRect());
             return { height: r.height, top: r.top, outside: kids.filter((k) => k.width > 0 && (k.right > r.right + 1 || k.left < r.left - 1)).length, sideways: el.scrollWidth > el.clientWidth + 1, rows: new Set(kids.filter((k) => k.height > 0).map((k) => Math.round(k.top / 4))).size };
           });
-          expect(bar.height, `${screen}: height`).toBeCloseTo(60 * scale, 0);
+          // At 200% text the places wrap to a second row where one row does not hold them: the bar is then taller, never cut.
+          if (text === "100%") expect(bar.height, `${screen}: height`).toBeCloseTo(60 * scale, 0);
+          else expect(bar.height, `${screen}: height`).toBeGreaterThanOrEqual(60 * scale - 0.5);
           expect(bar.top, `${screen}: it does not shift`).toBe(0);
           expect(bar.outside, `${screen}: nothing outside the bar`).toBe(0);
           expect(bar.sideways, `${screen}: nothing sideways`).toBe(false);
+          if (text === "200%") for (const place of ["Explore", "Practice", "Play", "Library"]) expect(await inWindow(page, `.shell-nav a:has-text("${place}")`), `${screen}: ${place} is in the window`).toBe(true);
+          if (text === "200%") expect(await inWindow(page, ".shell-top > .op-button"), `${screen}: Settings is in the window`).toBe(true);
           expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${screen}: the page does not scroll sideways`).toBe(false);
           // Every place and Settings can be reached.
           for (const place of ["Explore", "Practice", "Play", "Library"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
@@ -355,6 +357,56 @@ test.describe("seven strings and a left hand on a large window", () => {
         expect(await overlaps(page, EXPLORE_REGIONS)).toEqual([]);
       });
     }
+  }
+});
+
+/** Fret numbers of the tab on the same string closer than 4 px, as they are drawn now (the figures, not the paper cut out round them): the line shows between two that do not touch. */
+async function touchingGlyphs(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const glyphs = [...document.querySelectorAll('.op-ribbon [data-part="fret"]')].map((g) => ({ s: g.getAttribute("data-string"), b: (g.querySelector("text") ?? g).getBoundingClientRect() })).filter((g) => g.b.width > 0);
+    const found: string[] = [];
+    for (let i = 0; i < glyphs.length; i++)
+      for (let j = i + 1; j < glyphs.length; j++) {
+        const a = glyphs[i];
+        const b = glyphs[j];
+        if (a === undefined || b === undefined || a.s !== b.s) continue;
+        const x = Math.min(a.b.right, b.b.right) - Math.max(a.b.left, b.b.left);
+        if (x > -4) found.push(`string ${a.s ?? ""}: ${Math.round(a.b.left)} and ${Math.round(b.b.left)}`);
+      }
+    return found;
+  });
+}
+
+/** Fret numbers of the tab cut by its ends: one that runs past an end must lie in the paper that fades the page out there. */
+async function cutAtEnds(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const ribbon = document.querySelector(".op-ribbon");
+    if (ribbon === null) return ["no tab"];
+    const box = ribbon.getBoundingClientRect();
+    const scale = box.width / Math.max(1, (ribbon as HTMLElement).offsetWidth);
+    const fade = getComputedStyle(ribbon, "::after").backgroundImage.includes("gradient") ? 28 * scale : 0;
+    return [...ribbon.querySelectorAll('[data-part="fret"] text')]
+      .map((t) => ({ text: t.textContent ?? "", b: t.getBoundingClientRect() }))
+      .filter(({ b }) => b.width > 0 && b.right > box.left && b.left < box.right)
+      .filter(({ b }) => (b.right > box.right + 0.5 && b.left < box.right - fade) || (b.left < box.left - 0.5 && b.right > box.left + fade))
+      .map(({ text, b }) => `${text} at ${String(Math.round(b.left))} to ${String(Math.round(b.right))}`);
+  });
+}
+
+test.describe("the tab at the smallest laid-out windows", () => {
+  for (const s of [size(1000, 510), size(844, 390)]) {
+    test(`fast sixteenths never touch and no fret number is cut by an end, playing and paused, at ${named(s)}`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(s);
+      await openApp(page);
+      await openPlay(page, await addPiece(page));
+      await startPlaying(page);
+      expect(await touchingGlyphs(page), "playing: fast sixteenths never touch in the tab").toEqual([]);
+      expect(await cutAtEnds(page), "playing: no fret number cut by an end of the tab").toEqual([]);
+      await stopPlaying(page);
+      expect(await touchingGlyphs(page), "paused: fast sixteenths never touch in the tab").toEqual([]);
+      expect(await cutAtEnds(page), "paused: no fret number cut by an end of the tab").toEqual([]);
+    });
   }
 });
 
