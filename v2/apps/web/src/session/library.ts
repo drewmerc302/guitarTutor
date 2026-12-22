@@ -1,11 +1,12 @@
 /** The library: imported songs, saved exercises, progressions and lenses, and the import and progression builder that fill it. */
 
-import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
+import type { ImportFailure, ImportReport, ImportVM, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
 import { PROFILE_LIMITS } from "@gt/persistence";
 import { importVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
 import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
+import { PDF_FAILURE, PDF_NOTE_PREFIX, PDF_TIMEOUT_MS, isPdf, pdfReport } from "../import/pdf";
 import { drillPiece } from "./drill";
 import { exercisePiece, progressionPiece } from "./make";
 import { placeIn, type Loaded, type OpenResult } from "./play";
@@ -61,6 +62,8 @@ interface Incoming {
   fileName: string | null;
   status: "idle" | "reading" | "done" | "failed";
   failure: ImportFailure | null;
+  /** What to say of the failure when the reader of the file has words of its own (a PDF). */
+  words: string | null;
   report: ImportReport | null;
   title: string;
   artist: string | null;
@@ -69,7 +72,7 @@ interface Incoming {
   saving: boolean;
 }
 
-const IDLE: Incoming = { fileName: null, status: "idle", failure: null, report: null, title: "", artist: null, bytes: null, trackId: null, saving: false };
+const IDLE: Incoming = { fileName: null, status: "idle", failure: null, words: null, report: null, title: "", artist: null, bytes: null, trackId: null, saving: false };
 
 /** A deleted item with what it takes to put it back. */
 type Removed = { row: LibraryRow } & (
@@ -120,6 +123,12 @@ function fileNameOf(stem: string, extension: string): string {
 }
 
 /** The name a song leaves with: the one its file came with, made safe. */
+/** What the import panel shows of the file in hand: the view model, with the reader's own words (marked as the PDF reader's) for a refusal that has them. */
+function importVMOf(incoming: Incoming): ImportVM {
+  const vm = importVM({ status: incoming.status, failure: incoming.failure, report: incoming.report, selectedTrackId: incoming.trackId });
+  return incoming.status === "failed" && incoming.words !== null ? { ...vm, message: `${PDF_NOTE_PREFIX}${incoming.words}` } : vm;
+}
+
 function songFileName(fileName: string): string {
   const extension = /\.[a-z0-9]{1,10}$/iu.exec(fileName)?.[0] ?? "";
   return fileNameOf(fileName.slice(0, fileName.length - extension.length), extension);
@@ -161,12 +170,38 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   // -------------------------------------------------------------------------
   // Files
 
-  async function readFile(bytes: Uint8Array<ArrayBuffer>, fileName: string): ReturnType<typeof importHost.importFile> {
+  /** What reading a file comes to; `words` is the reader's own sentence for a refusal. */
+  type FileRead = Awaited<ReturnType<typeof importHost.importFile>> & { words?: string };
+
+  async function readFile(bytes: Uint8Array<ArrayBuffer>, fileName: string): Promise<FileRead> {
     held = undefined;
+    if (isPdf(bytes)) return readPdfFile(bytes, fileName);
     // The worker takes the bytes it is given for good: it gets a copy.
     const r = await importHost.importFile(new Uint8Array(bytes), fileName);
     if (r.ok) held = bytes;
     return r;
+  }
+
+  /**
+   * A PDF: the reader makes alphaTex of the drawing of its tab, the import worker imports that like any file, and the
+   * report is told what it came from and what the reader was unsure of. The PDF itself is what the Library keeps.
+   */
+  async function readPdfFile(bytes: Uint8Array<ArrayBuffer>, fileName: string): Promise<FileRead> {
+    const started = core.deps.clock.perfNow();
+    const title = fileName.replace(/\.[^.]*$/u, "");
+    let timer: unknown;
+    const slow = new Promise<"slow">((resolve) => {
+      timer = core.deps.setTimeout(() => resolve("slow"), PDF_TIMEOUT_MS);
+    });
+    const tab = await Promise.race([core.deps.readPdf(bytes, title), slow]);
+    core.deps.clearTimeout(timer);
+    const ms = (): number => core.deps.clock.perfNow() - started;
+    if (tab === "slow") return { ok: false, reason: "import-timeout", detail: "the PDF took too long to read", ms: ms() };
+    if (!tab.ok) return { ok: false, reason: PDF_FAILURE[tab.kind], detail: tab.message, ms: ms(), words: tab.message };
+    const r = await importHost.importFile(new TextEncoder().encode(tab.alphaTex), `${title}.atex`);
+    if (!r.ok) return r;
+    held = bytes;
+    return { ...r, report: pdfReport(r.report, tab) };
   }
 
   /** Prepares a track, reading the file again when the worker no longer has it. */
@@ -174,7 +209,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     let r = held === bytes ? await importHost.prepare(trackId) : undefined;
     if (r === undefined || (!r.ok && r.reason === "reload-needed")) {
       const read = await readFile(bytes, fileName);
-      if (!read.ok) return read.reason === "cancelled" ? REPLACED : refuse(read.reason, importVM({ status: "failed", failure: read.reason, report: null, selectedTrackId: null }).message ?? "");
+      if (!read.ok) return read.reason === "cancelled" ? REPLACED : refuse(read.reason, read.words ?? importVM({ status: "failed", failure: read.reason, report: null, selectedTrackId: null }).message ?? "");
       r = await importHost.prepare(trackId);
     }
     if (r.ok) return { ok: true, piece: r.prepared };
@@ -280,7 +315,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       message,
       importing: memo("importing", [incoming], () => ({
         fileName: incoming.fileName,
-        vm: importVM({ status: incoming.status, failure: incoming.failure, report: incoming.report, selectedTrackId: incoming.trackId }),
+        vm: importVMOf(incoming),
         canAccept: incoming.status === "done" && incoming.trackId !== null && !incoming.saving,
         saving: incoming.saving,
       })),
@@ -352,9 +387,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     view.refresh();
   }
 
-  function failImport(failure: ImportFailure | null): Refused {
-    setIncoming({ status: "failed", failure, report: null, bytes: null, trackId: null, saving: false });
-    return refuse(failure ?? "unreadable", importVM({ status: "failed", failure, report: null, selectedTrackId: null }).message ?? "");
+  function failImport(failure: ImportFailure | null, words?: string): Refused {
+    setIncoming({ status: "failed", failure, words: words ?? null, report: null, bytes: null, trackId: null, saving: false });
+    return refuse(failure ?? "unreadable", words ?? importVM({ status: "failed", failure, report: null, selectedTrackId: null }).message ?? "");
   }
 
   const lensById = (id: string) => core.profile().savedLenses.find((l) => l.id === id);
@@ -485,7 +520,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (mine !== importing) return REPLACED;
       const r = await readFile(bytes, file.name);
       if (mine !== importing) return REPLACED;
-      if (!r.ok) return failImport(r.reason === "cancelled" ? null : r.reason);
+      if (!r.ok) return failImport(r.reason === "cancelled" ? null : r.reason, r.words);
       const playable = r.report.tracks.filter((t) => !t.isPercussion);
       const trackId = playable.find((t) => t.id === r.report.defaultTrackId)?.id ?? playable[0]?.id ?? null;
       if (trackId === null) return failImport("no-tracks");

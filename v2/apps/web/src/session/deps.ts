@@ -4,6 +4,7 @@
  * the real ones.
  */
 
+import type { PdfRead } from "../import/pdf";
 import type { RuntimeDeps } from "../transport";
 import type { ImportHost } from "./host/importHost";
 import type { AppStorage } from "./storage/types";
@@ -68,6 +69,8 @@ export interface SessionDeps {
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
   importHost: ImportHost;
+  /** Reads a PDF into alphaTex and a report of what it was unsure of; `title` is the file's name without its extension. Never rejects. */
+  readPdf(bytes: Uint8Array, title: string): Promise<PdfRead>;
   /** Keeps the screen awake while `on`; does nothing where the browser cannot. */
   keepAwake(on: boolean): void;
   /** Puts text on the clipboard; rejects when it is not allowed to. */

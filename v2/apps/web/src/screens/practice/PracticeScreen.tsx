@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Heading, LinkButton, Readout } from "../../design";
 import { usePractice } from "../../session";
 import { History } from "./History";
@@ -20,12 +20,28 @@ export type View = "drill" | "history";
 export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): ReactNode {
   const [view, setView] = useState<View>(opens);
   const [picking, setPicking] = useState(false);
+  const page = useRef<HTMLDivElement>(null);
+  const shownFirst = useRef(true);
+  // Moving between the drill and History moves the focus with it: to the heading of the new view, and back to the link that was pressed.
+  useEffect(() => {
+    if (shownFirst.current) {
+      shownFirst.current = false;
+      return;
+    }
+    const at = page.current;
+    if (at === null) return;
+    if (view === "history") {
+      const heading = at.querySelector("h1");
+      heading?.setAttribute("tabindex", "-1");
+      heading?.focus();
+    } else at.querySelector<HTMLElement>('[data-part="history-link"]')?.focus();
+  }, [view]);
   const message = usePractice((s) => s.message);
   const messageField = usePractice((s) => s.messageField);
   const note = usePractice((s) => s.log.nextNote);
   return (
     <SaidProvider>
-      <div className="practice" data-screen="practice" data-view={view}>
+      <div ref={page} className="practice" data-screen="practice" data-view={view}>
         {view === "history" ? (
           <>
             <div className="practice-head">
@@ -88,7 +104,9 @@ function Header({ onChange, onHistory }: { readonly onChange: () => void; readon
         <Readout caption="Today" className="practice-today">
           <span data-part="today">{minutesWords(minutes)}</span>
         </Readout>
-        <LinkButton onClick={onHistory}>History</LinkButton>
+        <LinkButton data-part="history-link" onClick={onHistory}>
+          History
+        </LinkButton>
       </div>
     </header>
   );

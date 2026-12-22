@@ -53,6 +53,7 @@ const stillDeps = (): SessionDeps => ({
   unsaved: { get: () => null, set: () => undefined },
   audio: unused,
   importHost: { importFile: unused, prepare: unused, cancel: () => undefined, dispose: () => undefined },
+  readPdf: unused,
   keepAwake: () => undefined,
   copyText: () => Promise.resolve(),
   saveFile: () => undefined,

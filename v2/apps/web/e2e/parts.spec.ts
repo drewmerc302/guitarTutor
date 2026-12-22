@@ -720,3 +720,68 @@ test.describe("frame rate", () => {
     expect(pass.draw95).toBeLessThan(11);
   });
 });
+
+test.describe("tab ribbon, the loop ends for the keyboard and for the eye", () => {
+  const draw = (page: Page, options: RibbonOptions): Promise<void> => call(page, "mountRibbon", options);
+
+  test("Home, End, PageUp and PageDown move an end: to its limits, and by four bars", async ({ page }) => {
+    await draw(page, { tick: 0, loop: { fromBar: 5, toBar: 6 }, barCount: 12 });
+    const start = page.getByRole("slider", { name: "Loop start" });
+    const end = page.getByRole("slider", { name: "Loop end" });
+    await start.focus();
+    await page.keyboard.press("PageDown");
+    await expect(start).toHaveAttribute("aria-valuenow", "1");
+    await page.keyboard.press("End");
+    await expect(start).toHaveAttribute("aria-valuenow", "6");
+    await page.keyboard.press("Home");
+    await expect(start).toHaveAttribute("aria-valuenow", "1");
+    await end.focus();
+    await page.keyboard.press("Home");
+    await expect(end).toHaveAttribute("aria-valuenow", "1");
+    await page.keyboard.press("PageUp");
+    await expect(end).toHaveAttribute("aria-valuenow", "5");
+    await page.keyboard.press("End");
+    await expect(end).toHaveAttribute("aria-valuenow", "12");
+    await page.keyboard.press("PageDown");
+    await expect(end).toHaveAttribute("aria-valuenow", "8");
+  });
+
+  test("on a loop of one narrow bar the two ends do not cover each other", async ({ page }) => {
+    // 16 bars across 400 px: a bar is 25 px, narrower than one end.
+    await draw(page, { from: 0, bars: 4, tick: 0, width: 400, ticksInView: 16 * BAR, loop: { fromBar: 2, toBar: 2 } });
+    const start = await box(page.getByRole("slider", { name: "Loop start" }));
+    const end = await box(page.getByRole("slider", { name: "Loop end" }));
+    expect(end.x).toBeGreaterThanOrEqual(start.x + start.width - 0.5);
+  });
+
+  test("outside the loop the tab is veiled, but its numbers keep 4.5 to 1 against the paper", async ({ page }) => {
+    await draw(page, { tick: 1920, loop: { fromBar: 2, toBar: 2 } });
+    const ratio = await page.evaluate(() => {
+      const panel = document.querySelector(".op") as HTMLElement;
+      const style = getComputedStyle(panel);
+      const read = (name: string): [number, number, number] => {
+        const probe = document.createElement("i");
+        probe.style.color = style.getPropertyValue(name);
+        panel.append(probe);
+        const m = /(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)/.exec(getComputedStyle(probe).color);
+        probe.remove();
+        return [Number(m?.[1]), Number(m?.[2]), Number(m?.[3])];
+      };
+      const [ink, paper] = [read("--op-ink"), read("--op-paper")];
+      const fade = document.querySelector('[data-part="loop-fade"]') as HTMLElement;
+      const veil = Number(getComputedStyle(fade).opacity);
+      const lum = (c: number[]): number => {
+        const [r = 0, g = 0, b = 0] = c.map((v) => {
+          const x = v / 255;
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      // Ink under a veil of paper at this opacity.
+      const seen = ink.map((v, i) => v * (1 - veil) + (paper[i] ?? 0) * veil);
+      const [a, b] = [lum(seen), lum(paper)];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+});
