@@ -1,7 +1,7 @@
 import type { RibbonBar, RibbonGlyph } from "@gt/contracts";
 import { Fragment, memo, useMemo, type ReactNode } from "react";
 import { color, rule } from "../design";
-import { BAR_ROW, BEND_TOP, LEAD, lineY, MARK_ROW, ribbonHeight, spanRowY } from "./ribbonLayout";
+import { BAR_ROW, BEND_TOP, LEAD, lineY, MARK_ROW, numberSide, ribbonHeight, spanRowY } from "./ribbonLayout";
 import { round, Wood } from "./type";
 import { noteWords } from "./words";
 
@@ -179,6 +179,8 @@ export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, 
   const first = bars[0]?.x0 ?? 0;
   const last = bars[bars.length - 1]?.x1 ?? 1;
   const barLine = (x: number): number => barLineX(x, wide);
+  // In the row it shares with the marks, a bar number steps to the other side of its bar line where a mark is (a trimmed tab).
+  const side = (x0: number): "left" | "right" => (barLift === 0 ? "right" : (numberSide(x0, glyphs, wide) ?? "right"));
 
   const printed = useMemo(() => {
     const names = noteWords(bars, glyphs);
@@ -190,7 +192,7 @@ export const RibbonPage = memo(function RibbonPage({ lines, bars, glyphs, wide, 
     }
     return bars.map((bar) => (
       <Fragment key={bar.index}>
-        <Wood part="bar-number" x={barLineX(bar.x0, wide) + 7} y={BAR_ROW + barLift} px={24} weight={900} anchor="start">
+        <Wood part="bar-number" x={barLineX(bar.x0, wide) + (side(bar.x0) === "left" ? -7 : 7)} y={BAR_ROW + barLift} px={24} weight={900} anchor={side(bar.x0) === "left" ? "end" : "start"}>
           {bar.label}
         </Wood>
         {bar.columns.flatMap((column) =>
