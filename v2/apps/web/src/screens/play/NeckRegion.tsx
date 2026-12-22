@@ -1,7 +1,7 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { useScale } from "../../design";
-import { NeckView, leastHeight, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
-import { usePlay, usePlayFrame } from "../../session";
+import { NeckView, fretsFor, leastHeight, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
+import { useCommands, usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
 
 /** Pixels an upright neck leaves beside its first string, so that the rings of a note sounding there do not run to the side of the window. */
@@ -21,6 +21,13 @@ export function NeckRegion({ height }: { height?: number } = {}): ReactNode {
   const px = (v: number): number => Math.round(v * scale);
   const frame = usePlayFrame((f) => f);
   const stage = usePlay((s) => s.stage);
+  const { play } = useCommands();
+  // A wider window shows more of the neck, not longer frets (CX-09): the session widens the camera's window to what this width holds. Lying, and not in Stage, which keeps the camera's own.
+  const lyingDown = frame === null || frame.neck.orientation === "horizontal";
+  const wanted = stage || !lyingDown ? 0 : fretsFor(room.width);
+  useEffect(() => {
+    play.setFrets(wanted);
+  }, [play, wanted]);
   if (frame === null) return <div ref={ref} className="play-neck" />;
   const lying = frame.neck.orientation === "horizontal";
   // What it asks for does not depend on its own height, only on its width: the height is the same for the whole piece.
