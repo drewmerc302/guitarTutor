@@ -1160,13 +1160,14 @@
 
 /* ---- A low window: the page's own chrome gives up its air, so that the neck, the tab and the bar have the height ---- */
 
-@media (max-height: 720px) {
+@media (max-height: 719px) {
   .shell .shell-main:has(> .practice) {
-    padding-block: calc(1 * var(--op-space)) 0;
+    padding-block: 0;
   }
 
   .op .practice-stack {
-    gap: calc(1 * var(--op-space));
+    position: relative;
+    gap: 0;
   }
 
   .op .practice-picture {
@@ -1174,6 +1175,30 @@
   }
 
   .op .practice-transport {
-    padding-block: calc(0.5 * var(--op-space));
+    padding-block: 0;
+  }
+
+  .op .practice-transport .op-button-large {
+    min-height: var(--op-target);
+  }
+
+  /* The key of the keys drill stands in the title line, between Change and today, so that the neck and the tab keep the height. */
+  .op .practice[data-drill="keys"] .practice-keyname {
+    position: absolute;
+    top: 0;
+    right: 13rem;
+    flex-wrap: nowrap;
+    align-items: center;
+    height: var(--op-target);
+    gap: calc(3 * var(--op-space));
+    z-index: 1;
+  }
+
+  .op .practice[data-drill="keys"] .practice-keyname-now {
+    font-size: 2.25rem;
+  }
+
+  .op .practice[data-drill="keys"] .practice-head-title {
+    padding-right: 11rem;
   }
 }

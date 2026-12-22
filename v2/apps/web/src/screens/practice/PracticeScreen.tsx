@@ -49,9 +49,10 @@ export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): 
   const messageField = usePractice((s) => s.messageField);
   const note = usePractice((s) => s.log.nextNote);
   const necked = usePractice((s) => s.drill.kind === "scale" || s.drill.kind === "keys");
+  const kind = usePractice((s) => s.drill.kind);
   return (
     <SaidProvider>
-      <div ref={page} className="practice" data-screen="practice" data-view={view} {...(columns && view === "drill" ? { "data-columns": wide ? "wide" : "one" } : {})}>
+      <div ref={page} className="practice" data-screen="practice" data-view={view} data-drill={kind} {...(columns && view === "drill" ? { "data-columns": wide ? "wide" : "one" } : {})}>
         {view === "history" ? (
           <>
             <div className="practice-head">
