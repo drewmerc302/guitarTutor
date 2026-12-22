@@ -110,10 +110,8 @@ export function Transport(): ReactNode {
         >
           {running ? "Stop" : "Start"}
         </Go>
-        <Tempo />
-        <Button onClick={(e) => practice.tap(e.timeStamp)}>
-          Tap
-        </Button>
+        <Tempo steps={!landscape} />
+        {landscape ? null : <TapButton />}
       </div>
       {held && !running ? (
         <p className="practice-why" id={HELD_WHY} data-part="why-held">
@@ -132,6 +130,11 @@ export function Transport(): ReactNode {
   );
 }
 
+function TapButton(): ReactNode {
+  const { practice } = useCommands();
+  return <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap</Button>;
+}
+
 /** The rest of the transport, in a sheet, where the window is too low for a second row. */
 function More(): ReactNode {
   const [open, setOpen] = useState(false);
@@ -142,6 +145,14 @@ function More(): ReactNode {
       </Button>
       <Sheet open={open} onClose={() => setOpen(false)} title="More" from="bottom">
         <div className="practice-more">
+          <div className="practice-more-tempo" role="group" aria-label="Tempo steps">
+            <Step direction={-1} />
+            <Step direction={1} />
+            <TapButton />
+            <span className="op-hidden" id={HOLD_HINT}>
+              Hold for steps of 1 bpm.
+            </span>
+          </div>
           <SpeedUp />
           <Switches />
         </div>
@@ -188,7 +199,7 @@ function Switches(): ReactNode {
 }
 
 /** The step buttons and the number: steps of 5, held for steps of 1, and the number can be typed. */
-function Tempo(): ReactNode {
+function Tempo({ steps }: { readonly steps: boolean }): ReactNode {
   const tempo = usePractice((s) => s.tempo);
   const running = usePractice((s) => s.playing !== null);
   const inForce = usePracticeBeat((b) => b.tempo);
@@ -248,7 +259,7 @@ function Tempo(): ReactNode {
   };
   return (
     <div className="practice-tempo-control" role="group" aria-label="Tempo">
-      <Step direction={-1} />
+      {steps ? <Step direction={-1} /> : null}
       <label className="practice-tempo-field">
         <input
           className="op-input practice-tempo-input"
@@ -284,13 +295,15 @@ function Tempo(): ReactNode {
         />
         <span className="practice-bpm">bpm</span>
       </label>
-      <Step direction={1} />
+      {steps ? <Step direction={1} /> : null}
       <span className="op-hidden" id={RANGE_HINT}>
         20 to 400 beats per minute
       </span>
-      <span className="op-hidden" id={HOLD_HINT}>
-        Hold for steps of 1 bpm.
-      </span>
+      {steps ? (
+        <span className="op-hidden" id={HOLD_HINT}>
+          Hold for steps of 1 bpm.
+        </span>
+      ) : null}
     </div>
   );
 }
