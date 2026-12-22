@@ -1,11 +1,11 @@
-import type { Handedness, NeckVM, Orientation } from "@gt/contracts";
+import type { Handedness, NeckVM, Orientation, Point } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
 import {
   MIN_ACTIVE_RADIUS,
   MIN_CONTEXT_RADIUS,
   amountPlace,
   durationRadius,
-  badgeDirection,
+  badgeOffset,
   labelLeast,
   labelPx,
   markerLimit,
@@ -345,20 +345,26 @@ describe("markers that never touch on a short window (J78 round 5)", () => {
     expect(labelLeast(26)).toBe(16);
   });
 
-  it("puts the finger badge on the side away from a neighbor that it would cover", () => {
+  it("puts the finger badge where it covers no marker, on the left, and on the side away from a neighbor", () => {
     const at = { x: 100, y: 100 };
-    const below = [{ x: 100, y: 120.25, r: 9 }];
-    const free = badgeDirection(at, [], 15, 18);
-    expect(free).toEqual({ dx: -Math.SQRT1_2, dy: Math.SQRT1_2 });
-    const away = badgeDirection(at, below, 15, 18);
-    const centre = { x: 100 + away.dx * 15, y: 100 + away.dy * 15 };
-    const near = { x: Math.min(Math.max(below[0]?.x ?? 0, centre.x - 9), centre.x + 9), y: Math.min(Math.max(below[0]?.y ?? 0, centre.y - 11), centre.y + 11) };
-    expect(Math.hypot(near.x - (below[0]?.x ?? 0), near.y - (below[0]?.y ?? 0))).toBeGreaterThanOrEqual(9);
-    const hemmed = [
-      { x: 100, y: 120.25, r: 9 },
-      { x: 100, y: 79.75, r: 9 },
-    ];
-    const side = badgeDirection(at, hemmed, 15, 18);
-    expect(Math.abs(side.dx)).toBe(1);
+    const covers = (o: Point, d: { x: number; y: number; r: number }, w = 26): boolean => {
+      const [cx, cy] = [at.x + o.x, at.y + o.y];
+      return Math.hypot(Math.min(Math.max(d.x, cx - w / 2), cx + w / 2) - d.x, Math.min(Math.max(d.y, cy - 11), cy + 11) - d.y) < d.r;
+    };
+    const own = { ...at, r: 9 };
+    const free = badgeOffset(at, 9, [], 14, 26);
+    expect(free.x).toBeLessThan(0);
+    expect(covers(free, own)).toBe(false);
+    const below = { x: 100, y: 120.25, r: 9 };
+    const away = badgeOffset(at, 9, [below], 14, 26);
+    expect(away.y).toBeLessThanOrEqual(0);
+    expect(covers(away, below)).toBe(false);
+    expect(covers(away, own)).toBe(false);
+    const above = { x: 100, y: 79.75, r: 9 };
+    const side = badgeOffset(at, 9, [below, above], 14, 26);
+    expect(side.y).toBe(0);
+    expect(covers(side, below)).toBe(false);
+    expect(covers(side, above)).toBe(false);
+    expect(covers(side, own)).toBe(false);
   });
 });

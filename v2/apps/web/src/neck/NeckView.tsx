@@ -5,7 +5,7 @@ import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../referen
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, durationRadius, labelPx, markerRadii, neckBox, numberAt, nutLast, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
+import { amountPlace, badgeOffset, durationRadius, labelLeast, labelPx, markerLimit, markerRadii, SPACING_USUAL, neckBox, numberAt, nutLast, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
 import type { NeckGridOptions } from "./grid";
 import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
@@ -159,6 +159,10 @@ interface GlyphProps {
   y: number;
   contextRadius: number;
   activeRadius: number;
+  /** Where the strings are closer than the usual least (J78): the most a marker and its ring may be, in radius; left out, no limit. */
+  limit?: number | undefined;
+  /** Where the finger badge stands from the marker; left out, under it and to the left. */
+  badge?: Point | undefined;
   /** The note-on pulse, 1 when over. */
   scale: number;
   patterns: string;
@@ -171,24 +175,35 @@ const RING_GAP = 3;
 const LABEL_HALO = 3;
 /** Paper round dark letters on a dark ink (green), so that they read at a distance: the letters are ink, the edge of each is paper. */
 const DARK_HALO = 1.6;
+/** The duration ring's width where the strings are close (J78): it and the sounding note inside it fit in the room one string has. */
+const TIGHT_RING = 2.5;
 /** Radius of a small disc (dimmed, bend origin) when the context disc has radius `r`. */
 const smallRadius = (r: number): number => Math.max(14, r - 3);
 
 const Glyph = memo(function Glyph(p: GlyphProps) {
   const look = markerLook(p, p.mode);
   const active = look.size === "active";
-  const r = active ? p.activeRadius : look.size === "dot" ? 5 : look.size === "small" ? smallRadius(p.contextRadius) : p.contextRadius;
+  const tight = p.limit !== undefined;
+  const ringGap = tight ? 1 : RING_GAP;
+  const whole = active ? p.activeRadius : look.size === "dot" ? 5 : look.size === "small" ? smallRadius(p.contextRadius) : p.contextRadius;
+  // Where the strings are close, everything drawn of a marker (its edge, its ring, the second print that slips) is inside `limit`: 2 px of paper stay between neighbors.
+  // A sounding note's heavy edge goes thin there: its duration ring is the outer edge, and the print is not slipped.
+  const edgeW = tight && active ? Math.min(look.edgeWidth, 1.5) : look.edgeWidth;
+  const outside = edgeW / 2 + (look.double ? ringGap + 0.75 : 0);
+  // A sounding note has its duration ring round it, inside the same room.
+  const room = p.limit === undefined ? 0 : active ? p.limit - TIGHT_RING - 0.5 : p.limit;
+  const r = p.limit === undefined ? whole : Math.min(whole, (room - outside) / (look.plate === null || (tight && active) ? 1 : 1 + SLIP));
   // A spot ink is printed out of register with its own outline. Ink and paper stay in register over a second print that slips.
-  const slip = `translate(${fmt(r * SLIP)} ${fmt(r * SLIP)})`;
+  const slip = tight && active ? undefined : `translate(${fmt(r * SLIP)} ${fmt(r * SLIP)})`;
   const slips = look.plate !== null && look.plate === look.ground;
-  const edge = { stroke: look.edge, strokeWidth: look.edgeWidth, ...dashOf(look.dash) };
+  const edge = { stroke: look.edge, strokeWidth: edgeW, ...dashOf(look.dash) };
   const chars = p.label === null ? 1 : [...p.label].length;
-  const plainPx = labelPx(r, chars);
-  // Ink on magenta or green is 4.4:1, which needs 24 px.
+  const plainPx = labelPx(r, chars, tight ? labelLeast(0) : undefined);
+  // Ink on magenta or green is 4.4:1, which needs 24 px (where the strings are close, the label goes with its marker).
   const dark = contrastRatio(look.label, look.ground) < 4.5;
-  const px = dark ? Math.max(24, plainPx) : plainPx;
+  const px = dark && !tight ? Math.max(24, plainPx) : plainPx;
   // Notes are round; everything square beside one says something about it.
-  const reach = look.landing || active ? p.activeRadius + 8 : r + 8;
+  const reach = look.landing || active ? (tight ? r : p.activeRadius) + 8 : r + 8;
   const corner = fmt(reach * Math.SQRT1_2);
   // The finger sits just under the string, clear of a ring on the next one; where the frets are too narrow for that, on the diagonal.
   const fingerAngle = p.activeRadius >= 26 ? Math.PI / 9 : Math.PI / 4;
@@ -222,13 +237,13 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
           <Body data-part="disc" shape={p.shape} r={r} fill={look.ground} {...(slips ? {} : edge)} />
           {look.pattern === "solid" ? null : (
             <>
-              <circle r={fmt(r - look.edgeWidth / 2)} fill={`url(#${patternId(p.patterns, look.pattern)})`} />
+              <circle r={fmt(r - edgeW / 2)} fill={`url(#${patternId(p.patterns, look.pattern)})`} />
               <circle r={fmt(r * 0.68)} fill={look.ground} />
             </>
           )}
         </g>
         {slips ? <Body data-part="outline" shape={p.shape} r={r} fill="none" {...edge} /> : null}
-        {look.double ? <circle data-part="ring" r={fmt(r + look.edgeWidth / 2 + RING_GAP)} fill="none" stroke={look.ring ?? look.edge} strokeWidth={1.5} /> : null}
+        {look.double ? <circle data-part="ring" r={fmt(r + edgeW / 2 + ringGap)} fill="none" stroke={look.ring ?? look.edge} strokeWidth={1.5} /> : null}
         {p.label === null ? null : (
           <WoodType part="label" px={px} fill={look.label} weight={dark ? 900 : 800} {...(look.pattern !== "solid" ? { clear: LABEL_HALO, halo: look.ground } : dark ? { clear: DARK_HALO } : {})}>
             {p.label}
@@ -237,7 +252,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
       </g>
       {p.shape === "bracket" ? <Brackets x={fmt(durationRadius(r) + 6)} h={fmt(r * 0.8)} /> : null}
       {look.numeral === null ? null : (
-        <g data-part="finger" transform={`translate(${fmt(-reach * Math.cos(fingerAngle))} ${fmt(reach * Math.sin(fingerAngle))})`}>
+        <g data-part="finger" transform={`translate(${fmt(p.badge === undefined ? -reach * Math.cos(fingerAngle) : p.badge.x)} ${fmt(p.badge === undefined ? reach * Math.sin(fingerAngle) : p.badge.y)})`}>
           <Tab text={look.numeral} />
         </g>
       )}
@@ -256,7 +271,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
 });
 
 /** What is left of a note: an arc that empties clockwise from the top over a hairline track. Without `left` it is a full ring that stays. */
-function Duration({ at, r, left }: { at: Point; r: number; left: number | undefined }): ReactNode {
+function Duration({ at, r, stroke, left }: { at: Point; r: number; stroke: number; left: number | undefined }): ReactNode {
   return (
     <g transform={`translate(${at.x} ${at.y})`}>
       <circle r={fmt(r)} fill="none" stroke={color.faded} strokeWidth={1} />
@@ -266,7 +281,7 @@ function Duration({ at, r, left }: { at: Point; r: number; left: number | undefi
           r={fmt(r)}
           fill="none"
           stroke={color.ink}
-          strokeWidth={4}
+          strokeWidth={stroke}
           {...(left === undefined ? {} : { pathLength: 1, strokeDasharray: `${fmt(left)} 2` })}
           transform="rotate(-90)"
         />
@@ -460,6 +475,9 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
 
   /** Where a marker is drawn: with reduced motion it does not travel. */
   const place = (m: MarkerVM): Point => px(still ? m.rest : m.at);
+  // Where the strings are closer than the usual least (J78, a short window): markers keep paper between them, and a finger badge steps aside for a neighbor.
+  const limit = neck.orientation === "horizontal" && spacing < SPACING_USUAL ? markerLimit(spacing) : undefined;
+  const discs = limit === undefined ? [] : ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
   const glyph = (m: MarkerVM, at: Point = place(m)): ReactNode => {
     const sounding = m.kind === "active";
     const membership = overlay?.membership[m.key] ?? null;
@@ -485,6 +503,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         y={at.y}
         contextRadius={radii.context}
         activeRadius={radii.active}
+        limit={limit}
+        badge={limit === undefined ? undefined : badgeOffset(at, Math.min(limit, sounding ? radii.active : radii.context), discs, 14, 26)}
         scale={sounding && !still ? pulseScale(firstSeen.current.get(m.key), nowMs) : 1}
         patterns={patterns}
       />
@@ -540,7 +560,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
       {active.map((m) => {
         const at = place(m);
         // Clears the paper round a sounding note, so strings and frets stop short of its ring.
-        return <circle key={m.key} cx={at.x} cy={at.y} r={fmt(durationRadius(radii.active) + 4)} fill={color.paper} />;
+        return <circle key={m.key} cx={at.x} cy={at.y} r={fmt(limit === undefined ? durationRadius(radii.active) + 4 : limit)} fill={color.paper} />;
       })}
       {ghosts.map((g) => {
         const gauge = bends?.find((b) => b.eventId === g.eventId);
@@ -555,7 +575,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         );
       })}
       {ordered.filter((m) => BEND.has(m.kind)).map((m) => glyph(m))}
-      {active.map((m) => (m.progress === undefined ? null : <Duration key={m.key} at={place(m)} r={durationRadius(radii.active)} left={still ? undefined : 1 - m.progress} />))}
+      {active.map((m) => (m.progress === undefined ? null : <Duration key={m.key} at={place(m)} r={limit === undefined ? durationRadius(radii.active) : limit - TIGHT_RING / 2} stroke={limit === undefined ? 4 : TIGHT_RING} left={still ? undefined : 1 - m.progress} />))}
       {origins.map((o) => {
         const bent = active.find((m) => m.eventId === o.eventId);
         if (bent === undefined) return null;

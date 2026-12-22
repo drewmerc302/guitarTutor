@@ -168,9 +168,11 @@ export function markerRadii(neck: NeckVM, box: Box): MarkerRadii {
   const room = Math.min(spacing, fret);
   // Only a horizontal neck is ever drawn with its strings closer than a marker needs; an upright one keeps them 46 apart.
   const keep = neck.orientation === "horizontal" ? markerScale(spacing) : 1;
+  // Where the strings are closer than the usual least (a short window, J78), no marker is as wide as the strings are apart.
+  const cap = neck.orientation === "horizontal" && spacing < SPACING_USUAL ? markerLimit(spacing) : Number.POSITIVE_INFINITY;
   return {
-    context: fmt(clamp(0.3 * room, MIN_CONTEXT_RADIUS * keep, MAX_CONTEXT_RADIUS)),
-    active: fmt(clamp(0.415 * room, MIN_ACTIVE_RADIUS * keep, MAX_ACTIVE_RADIUS)),
+    context: fmt(Math.min(cap, clamp(0.3 * room, MIN_CONTEXT_RADIUS * keep, MAX_CONTEXT_RADIUS))),
+    active: fmt(Math.min(cap, clamp(0.415 * room, MIN_ACTIVE_RADIUS * keep, MAX_ACTIVE_RADIUS))),
   };
 }
 
@@ -209,16 +211,70 @@ export function stringPoints(
 
 /** The least a label of one or two characters is set at, whatever the disc: no text is under 16 px (04 section 3.1, the fit rule). */
 const LABEL_LEAST = 16;
+/** Where the strings are closer than the usual least a marker's label may go down to this (J78): it scales with its marker. */
+const LABEL_LEAST_TIGHT = 11;
+
+/** The least size of a marker's label where the strings are `spacing` apart. */
+export const labelLeast = (spacing: number): number => (spacing < SPACING_USUAL ? LABEL_LEAST_TIGHT : LABEL_LEAST);
+
+/** The largest radius of a marker, rings included, where the strings are `spacing` apart: 2 px of paper stay between neighbors. */
+export const markerLimit = (spacing: number): number => (spacing - 2) / 2;
 
 /** Size of a label of `chars` characters in wood type on a disc of `radius`. */
-export function labelPx(radius: number, chars: number): number {
-  const plain = Math.max(radius * 1.24, radius >= MIN_ACTIVE_RADIUS ? 24 : 0, LABEL_LEAST);
+export function labelPx(radius: number, chars: number, least: number = LABEL_LEAST): number {
+  const plain = Math.max(radius * 1.24, radius >= MIN_ACTIVE_RADIUS ? 24 : 0, least);
   const fits = (1.8 * radius) / (CHAR_WIDTH * Math.max(1, chars));
-  return fmt(Math.min(plain, chars <= 2 ? Math.max(fits, LABEL_LEAST) : fits));
+  return fmt(Math.min(plain, chars <= 2 ? Math.max(fits, least) : fits));
 }
 
 /** Radius of the duration ring round a sounding marker of radius `r`: it clears the second print. */
 export const durationRadius = (r: number): number => r + 12;
+
+/** A disc already on the neck, in pixels of the drawing. */
+export interface Disc {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Height of a finger badge. */
+const BADGE_HEIGHT = 22;
+
+/** How far a finger badge centered at (cx, cy) and w wide is from the nearest part of the disc, less the disc's radius: negative where it covers it. */
+const badgeRoom = (cx: number, cy: number, w: number, d: Disc): number =>
+  Math.hypot(Math.min(Math.max(d.x, cx - w / 2), cx + w / 2) - d.x, Math.min(Math.max(d.y, cy - BADGE_HEIGHT / 2), cy + BADGE_HEIGHT / 2) - d.y) - d.r;
+
+/**
+ * Where a finger badge (w wide) stands from the marker at `at` (radius `own`), as an offset: under it and to the left as
+ * always, unless it would cover a disc there, the marker's own or a neighbor's; then above, then to the right, then straight
+ * out to the side, and each of them again a little further out. The first place that covers nothing; else the one that covers least.
+ */
+export function badgeOffset(at: Point, own: number, others: readonly Disc[], reach: number, w: number): Point {
+  const d = Math.SQRT1_2;
+  const ways: Point[] = [
+    { x: -d, y: d },
+    { x: -d, y: -d },
+    { x: d, y: d },
+    { x: d, y: -d },
+    { x: -1, y: 0 },
+    { x: 1, y: 0 },
+  ];
+  const discs: Disc[] = [{ ...at, r: own }, ...others.filter((o) => Math.abs(o.x - at.x) >= 0.5 || Math.abs(o.y - at.y) >= 0.5)];
+  let best: Point = { x: (ways[0] as Point).x * reach, y: (ways[0] as Point).y * reach };
+  let least = Number.NEGATIVE_INFINITY;
+  for (const extra of [0, 5, 10, 15]) {
+    for (const way of ways) {
+      const offset = { x: way.x * (reach + extra), y: way.y * (reach + extra) };
+      const room = Math.min(...discs.map((o) => badgeRoom(at.x + offset.x, at.y + offset.y, w, o)));
+      if (room >= 0) return { x: fmt(offset.x), y: fmt(offset.y) };
+      if (room > least) {
+        least = room;
+        best = offset;
+      }
+    }
+  }
+  return { x: fmt(best.x), y: fmt(best.y) };
+}
 
 /** Largest and smallest size of a bend's amount, in pixels: it moves to where it fits rather than going below the smallest. */
 const AMOUNT_PX = { most: 44, least: 24 };
