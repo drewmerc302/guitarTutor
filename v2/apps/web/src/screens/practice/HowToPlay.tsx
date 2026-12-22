@@ -1,0 +1,129 @@
+import type { AccentRule, ExerciseDirection, ExercisePattern, ExerciseRhythm, PickingStyle } from "@gt/contracts";
+import { memo, useId, useState, type ReactNode } from "react";
+import { Button, Choice, Heading, LinkButton, Select, Tick, Toggle } from "../../design";
+import { useCommands, usePractice, type PracticeState } from "../../session";
+import { ClickSettings } from "./ClickSettings";
+import { ChordSaid } from "./Progression";
+import { ACCENT_LABELS, DIRECTION_LABELS, PATTERN_LABELS, RHYTHM_LABELS } from "./words";
+
+/** The options of a picker, in the order of its label table. */
+function optionsOf<T extends string>(labels: Readonly<Record<T, string>>): { value: T; label: string }[] {
+  return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
+}
+
+const PATTERNS = optionsOf<ExercisePattern>(PATTERN_LABELS);
+const RHYTHMS = optionsOf<ExerciseRhythm>(RHYTHM_LABELS);
+const DIRECTIONS = optionsOf<ExerciseDirection>(DIRECTION_LABELS);
+const ACCENTS = optionsOf<AccentRule>(ACCENT_LABELS);
+const PICKING: readonly { value: PickingStyle; label: string }[] = [
+  { value: "alternate", label: "Alternate" },
+  { value: "economy", label: "Economy" },
+];
+
+/** "How to play it": what changes how the drill is played, below the neck and above the transport. */
+export function HowToPlay(): ReactNode {
+  const kind = usePractice((s) => s.drill.kind);
+  return (
+    <section className="practice-how" aria-labelledby="practice-how" data-part="how-to-play">
+      <Heading level={2} size={24}>
+        <span id="practice-how">How to play it</span>
+      </Heading>
+      {kind === "scale" ? <ScaleHow /> : kind === "strumming" ? <StrumHow /> : kind === "keys" ? <KeysHow /> : <ClickSettings />}
+    </section>
+  );
+}
+
+function ScaleHow(): ReactNode {
+  const { choice } = usePractice((s) => s.exercise);
+  const ready = usePractice((s) => s.drill.problem === null);
+  const { practice } = useCommands();
+  return (
+    <div className="practice-form" data-part="scale-how">
+      <Select label="Pattern" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
+      <Select label="Accents" options={ACCENTS} value={choice.accent} onChange={(accent) => practice.setExercise({ accent })} />
+      <Choice legend="Rhythm" options={RHYTHMS} value={choice.rhythm} onChange={(rhythm) => practice.setExercise({ rhythm })} />
+      <Choice legend="Direction" options={DIRECTIONS} value={choice.direction} onChange={(direction) => practice.setExercise({ direction })} />
+      <Choice legend="Picking" options={PICKING} value={choice.picking} onChange={(picking) => practice.setExercise({ picking })} />
+      <Toggle label="Hammer-ons and pull-offs" checked={choice.legato} onChange={(legato) => practice.setExercise({ legato })} />
+      <div className="practice-actions">
+        <Button disabled={!ready} onClick={() => practice.saveExercise()}>
+          Save to library
+        </Button>
+        <LinkButton onClick={() => void practice.showInExplore()}>Back to Explore</LinkButton>
+      </div>
+    </div>
+  );
+}
+
+const ORDER_WORDS = { fourths: "fourths", fifths: "fifths", "half-steps": "half steps" } as const;
+
+function KeysHow(): ReactNode {
+  const keys = usePractice((s) => s.keys);
+  const ready = usePractice((s) => s.drill.problem === null);
+  const { practice } = useCommands();
+  const { order, bars, start } = keys.choice;
+  const startName = keys.names[0] ?? "";
+  return (
+    <div className="practice-form" data-part="keys-how">
+      <p className="practice-hint">{`Twelve keys in ${ORDER_WORDS[order]}, ${String(bars)} bar${bars === 1 ? "" : "s"} in each, starting on ${startName === "" ? start.letter : startName}. Change what goes round with Change.`}</p>
+      <div className="practice-actions">
+        <Button disabled={!ready} onClick={() => practice.saveExercise()}>
+          Save to library
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+type Patterns = PracticeState["strumming"]["patterns"];
+
+function StrumHow(): ReactNode {
+  const { patternId, patterns, what, progression } = usePractice((s) => s.strumming);
+  const playable = usePractice((s) => s.drill.problem === null);
+  const { practice } = useCommands();
+  const [said, setSaid] = useState(false);
+  const current = patterns.find((p) => p.id === patternId);
+  return (
+    <div className="practice-form" data-part="strum-how">
+      <PatternList patterns={patterns} patternId={patternId} />
+      {current === undefined ? null : <Toggle label="I can play this" checked={current.done} onChange={() => practice.toggleDone(current.id)} />}
+      {progression === null ? null : (
+        <>
+          <Toggle label="Say each chord as it changes" checked={said} onChange={setSaid} />
+          <ChordSaid progression={progression} on={said} />
+        </>
+      )}
+      {what === "progression" ? (
+        <div className="practice-actions">
+          <Button disabled={!playable} onClick={() => practice.saveStrumProgression()}>
+            Save to library
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Every pattern, easiest first: one radio each, so the arrow keys move through them. Memoised: the sounding slot does not touch it. */
+const PatternList = memo(function PatternList({ patterns, patternId }: { readonly patterns: Patterns; readonly patternId: string }): ReactNode {
+  const { practice } = useCommands();
+  const group = useId();
+  return (
+    // A list of choices, not a row: each says its level and whether it can be played, which a list box could not (UX-01a rule 4, the one list kept).
+    <fieldset className="practice-patterns" data-part="patterns" data-list="">
+      <legend>Pattern</legend>
+      <div className="practice-patterns-list">
+        {patterns.map((p) => (
+          <label key={p.id} className="practice-pattern" data-control="choice">
+            <input type="radio" name={group} checked={p.id === patternId} onChange={() => practice.setPattern(p.id)} />
+            <span className="practice-pattern-row">
+              <Tick />
+              <span className="practice-pattern-name">{p.name}</span>
+              <span className="practice-pattern-level">{`Level ${String(p.level)}${p.done ? ", can play this" : ""}`}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+});
