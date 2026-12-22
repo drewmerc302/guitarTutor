@@ -109,3 +109,8 @@
   flex: none;
   white-space: nowrap;
 }
+
+/* A tall desk sets what is read round the neck larger; here that is the line above the chart and its way back. The boxes are the kit's large size already, and larger would leave three columns. */
+.op .explore[data-tall] .explore-chart-head {
+  zoom: 1.5;
+}

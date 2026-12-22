@@ -435,6 +435,35 @@ export interface ExerciseChoice {
   legato: boolean;
 }
 
+/** What a drill through the keys moves from key to key. */
+export type DrillThing =
+  /** One note, in every place it has on the neck. The note is the key. */
+  | { kind: "note" }
+  /** One kind of chord, a voicing in each key, each chosen to stay near the one before. */
+  | { kind: "chord"; quality: ChordQualityId }
+  /** One kind of arpeggio, the shape in each key that lies nearest the one before. */
+  | { kind: "arpeggio"; quality: ChordQualityId }
+  /** One position of one scale: the same system and the same number in every key. */
+  | { kind: "scale"; scale: ScaleId; system: DrillSystem; position: string };
+
+/** How the neck is cut into the positions of a scale: five boxes, three notes a string, or the CAGED shapes. */
+export type DrillSystem = "box" | "3nps" | "caged";
+
+/** The order the keys come in: each a fourth above the last, each a fifth above, or each a half step above. */
+export type DrillOrder = "fourths" | "fifths" | "half-steps";
+
+/** Bars spent in each key. */
+export type DrillBars = 1 | 2 | 4;
+
+/** What the player chose of a drill through the keys. */
+export interface DrillChoice {
+  thing: DrillThing;
+  order: DrillOrder;
+  bars: DrillBars;
+  /** The first key; `null` is the key of the app, wherever it is set. */
+  start: NoteName | null;
+}
+
 /** One chord of the progression that is strummed in Practice. */
 export interface StrumChordState {
   name: string;

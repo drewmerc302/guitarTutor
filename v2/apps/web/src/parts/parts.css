@@ -25,6 +25,16 @@
   user-select: none;
 }
 
+/* The page runs on past both ends of a moving tab: a number there comes in and goes out of the paper rather than being cut by the edge. */
+.op .op-ribbon-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, var(--op-paper), transparent var(--op-ribbon-fade), transparent calc(100% - var(--op-ribbon-fade)), var(--op-paper));
+  pointer-events: none;
+  --op-ribbon-fade: 28px;
+}
+
 /* Its own layer: while playing the page is moved and never painted again. */
 .op .op-ribbon-page {
   position: absolute;
@@ -123,6 +133,8 @@
 
 .op .op-ribbon-handle {
   position: absolute;
+  /* Over the paper at the ends of the tab. */
+  z-index: 1;
   top: 0;
   left: 0;
   display: flex;

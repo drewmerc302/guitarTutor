@@ -49,13 +49,22 @@ export const followingLenses = (timeline: Timeline, key: Key): Result<Lenses, st
 export const singleLens = (timeline: Timeline, lens: Lens, pinned: boolean): Result<Lenses, string> =>
   resolveTrack(timeline, [{ startTick: 0, endTick: timeline.endTick, lens, title: lensTitle(lens, timeline.instrument), pinned }]);
 
-/** Makes a track of a score ready to play, in the given key or the one the music is in, under one lens or patterns that follow it. */
-export function preparePiece(score: Score, trackId: string, options: { key?: Key; lens?: Lens } = {}): Result<PreparedPiece, string> {
+/** Makes a track of a score ready to play, in the given key or the one the music is in, under one lens, patterns that follow it, or the lens track `track` makes of the timeline. */
+export function preparePiece(
+  score: Score,
+  trackId: string,
+  options: { key?: Key; lens?: Lens; track?: (timeline: Timeline) => LensTrack } = {},
+): Result<PreparedPiece, string> {
   const compiled = compile(score, trackId);
   if (!compiled.ok) return { ok: false, reason: `compile failed: ${compiled.reason}` };
   const hands = handPositions(compiled.value);
   const timeline = inferFingers({ ...compiled.value, hands }, hands);
   const key = options.key ?? keyOf(timeline);
-  const lenses = options.lens === undefined ? followingLenses(timeline, key) : singleLens(timeline, options.lens, false);
+  const lenses =
+    options.track !== undefined
+      ? resolveTrack(timeline, options.track(timeline))
+      : options.lens === undefined
+        ? followingLenses(timeline, key)
+        : singleLens(timeline, options.lens, false);
   return lenses.ok ? { ok: true, value: { timeline, ...lenses.value, key } } : lenses;
 }

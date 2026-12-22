@@ -2,7 +2,7 @@ import type { ClockMode, CountInBars } from "@gt/contracts";
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Button, Choice, Stepper } from "../../design";
 import { createPortal } from "react-dom";
-import { useCommands, usePlay } from "../../session";
+import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
 import { BendGauge } from "./BendGauge";
 import { useDock } from "./measure";
@@ -53,7 +53,8 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   const bar = useRef<HTMLDivElement>(null);
   // On a phone held upright the transport is one block of what a hand reaches; the rest stands under it.
   const upright = more !== null;
-  useDock(bar, t !== null, upright);
+  const windowHeight = useShell((s) => s.window.height);
+  useDock(bar, t !== null, windowHeight, upright);
   // The arrow keys change the speed and the shell says so; the output of the speed is for its own buttons, so it is told to keep quiet while a key is down.
   useEffect(() => {
     let timer: number | undefined;

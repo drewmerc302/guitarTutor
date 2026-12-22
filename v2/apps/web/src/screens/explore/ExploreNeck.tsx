@@ -72,7 +72,8 @@ export function ExploreNeck({ state, commands }: { state: ExploreState; commands
   };
   return (
     <div className="explore-neck-area">
-      <div ref={host} className="explore-neck">
+      {/* Wider than its room (an upright neck in a narrow window keeps its strings apart): it scrolls across, says so and can be scrolled from the keys. */}
+      <div ref={host} className="explore-neck" {...(size.width > width ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
         <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} />
       </div>
       <div className="explore-under">
