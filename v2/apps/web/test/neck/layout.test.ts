@@ -17,6 +17,7 @@ import {
   stringWeight,
 } from "../../src/neck/layout";
 import { toPx } from "../../src/reference/geometry";
+import { leastHeight } from "../../src/neck/height";
 import { bareNeck } from "./support/frames";
 
 /** Fret spaces in pixels, in fret order. */
@@ -269,5 +270,42 @@ describe("the rings round a marker with the strings close together (CX-03, a11y 
       expect(labelPx(r.context, chars), `context, ${chars}`).toBeGreaterThanOrEqual(11);
       expect(labelPx(r.active, chars), `active, ${chars}`).toBeGreaterThanOrEqual(11);
     }
+  });
+});
+
+describe("tighter strings on a short window (J78, CX-03)", () => {
+  const spacingAt = (strings: number, height: number): number => {
+    const neck = bareNeck(strings, 0, 8);
+    return stringSpacing(neck, neckBox(neck, { width: 1000, height }));
+  };
+
+  it("has a least height of 20 px between the strings for short windows, 26 otherwise", () => {
+    expect(leastHeight(6)).toBe(220);
+    expect(leastHeight(6, true)).toBe(172);
+    expect(leastHeight(7, true)).toBe(192);
+    expect(spacingAt(6, leastHeight(6, true))).toBeCloseTo(20, 5);
+    expect(spacingAt(6, leastHeight(6))).toBeCloseTo(26, 5);
+    expect(spacingAt(7, leastHeight(7, true))).toBeCloseTo(20, 5);
+  });
+
+  it("closes the margins round the strings with the height, evenly, so the spacing never jumps and is never under 20", () => {
+    let last = 0;
+    for (let h = leastHeight(6, true); h <= 340; h++) {
+      const s = spacingAt(6, h);
+      expect(s, String(h)).toBeGreaterThanOrEqual(20 - 1e-9);
+      expect(s, String(h)).toBeGreaterThanOrEqual(last - 1e-9);
+      expect(s - last, String(h)).toBeLessThan(0.5);
+      last = s;
+    }
+  });
+
+  it("keeps the markers on their scale below 26, and the smallest label at 16 px (the floor of the fit rule)", () => {
+    const neck = bareNeck(6, 0, 8);
+    const box = neckBox(neck, { width: 1000, height: leastHeight(6, true) });
+    const radii = markerRadii(neck, box);
+    expect(radii.active).toBeCloseTo(18 * markerScale(20), 1);
+    expect(labelPx(radii.active, 2)).toBe(16);
+    expect(labelPx(radii.context, 1)).toBe(16);
+    expect(ringRadius(radii.active, 20, 10)).toBe(radii.active + 2);
   });
 });
