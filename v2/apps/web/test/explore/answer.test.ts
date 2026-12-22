@@ -33,7 +33,28 @@ describe("Explore, the answer to a chord", () => {
     const { out, session } = await shown(chord);
     const n = session.explore.getState().voicings.length;
     const list = all(out, (t) => t.name === "ul" && t.attrs["aria-label"] === "All shapes")[0] as Tag;
-    expect(buttons(list).map((b) => b.name)).toEqual(Array.from({ length: n }, (_, i) => `Shape ${String(i + 1)} of ${String(n)}`));
+    const found = buttons(list);
+    expect(found).toHaveLength(n);
+    // The name of a shape is the text alternative of its diagram, which says which shape it is and how it is fingered (1.1.1).
+    found.forEach((b, i) => {
+      expect(b.tag.attrs["aria-label"], `shape ${String(i + 1)} has no name of its own over the diagram's`).toBeUndefined();
+      const labels = all(b.tag, (t) => t.attrs["data-chord"] !== undefined).map((t) => t.attrs["aria-label"] ?? "");
+      expect(labels).toHaveLength(1);
+      expect(labels[0]).toMatch(new RegExp(`^Shape, ${String(i + 1)} of ${String(n)}: string \\d`));
+    });
+    expect(found.map((b) => b.tag.attrs["aria-pressed"])).toEqual(found.map((_, i) => (i === 0 ? "true" : "false")));
+  });
+
+  it("says the chord's name once: the heading, and not again in the diagram or in 'n of N'", async () => {
+    const { out } = await shown(chord);
+    const section = all(out, (t) => t.name === "section" && t.attrs["aria-label"] === "Voicings")[0] as Tag;
+    const box = all(section, (t) => t.attrs["class"]?.includes("explore-answer-box") === true)[0] as Tag;
+    const label = all(box, (t) => t.attrs["data-chord"] !== undefined)[0]?.attrs["aria-label"] ?? "";
+    expect(label).not.toContain("Am7");
+    expect(label).not.toContain("chord");
+    // "1 of 6" is on the screen for the eye; the diagram's words carry the place, so the line is not read again.
+    const place = all(box, (t) => t.name === "p")[0] as Tag;
+    expect(place.attrs["aria-hidden"]).toBe("true");
   });
 });
 

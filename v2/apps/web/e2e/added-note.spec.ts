@@ -145,3 +145,54 @@ test("added from Play, Undo closes the piece again and Play is as it was", async
   await expect(page).toHaveURL(/#\/play$/);
   await expect.poll(() => withSession(page, (s) => s.play.getState().status)).not.toBe("ready");
 });
+
+test("Escape dismisses the note, from inside it, and the focus goes back to where it was", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openApp(page, { hash: "#/explore" });
+  await addFromLibrary(page);
+  const note = page.locator(".op-note");
+  await expect(note).toBeVisible();
+  await page.getByRole("link", { name: "Skip to the screen" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(note.getByRole("button", { name: /^Undo adding / })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(note).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Skip to the screen" })).toBeFocused();
+});
+
+test("Escape dismisses the note when it is the newest thing, with the focus elsewhere", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openApp(page, { hash: "#/explore" });
+  await page.getByRole("button", { name: "Settings" }).focus();
+  await addFromLibrary(page);
+  await expect(page.locator(".op-note")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".op-note")).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [1180, 820],
+  [390, 844],
+] as const) {
+  test(`the note never covers the control that has the focus, at ${String(width)} by ${String(height)}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openApp(page, { hash: "#/explore" });
+    await addFromLibrary(page);
+    await expect(page.locator(".op-note")).toBeVisible();
+    // Whatever can take the focus under the note: the focus goes there, and the note gives way.
+    const under = await page.evaluate(() => {
+      const n = document.querySelector(".op-note")?.getBoundingClientRect();
+      if (n === undefined) return null;
+      const found = [...document.querySelectorAll<HTMLElement>("main button, main a[href], main input, main [tabindex]")].find((el) => {
+        const r = el.getBoundingClientRect();
+        return el.tabIndex >= -1 && r.width > 0 && r.right > n.left && r.left < n.right && r.bottom > n.top && r.top < n.bottom;
+      });
+      if (found === undefined) return null;
+      found.setAttribute("data-under-note", "");
+      return true;
+    });
+    expect(under, "something on the screen lies under the note").toBe(true);
+    await page.locator("[data-under-note]").focus();
+    await expect(page.locator(".op-note")).toHaveCount(0);
+  });
+}

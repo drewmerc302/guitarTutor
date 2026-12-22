@@ -54,7 +54,7 @@ test("the answer to a chord is its name in wood type, a box about 180 px tall, 1
   await answer.getByRole("button", { name: "Next voicing" }).click();
   await expect(answer).toContainText(/2 of \d+/);
   await answer.getByText(/^See all \d+ shapes/).click();
-  await answer.getByRole("button", { name: /^Shape 1 of / }).click();
+  await answer.getByRole("button", { name: /^Shape, 1 of / }).click();
   await expect(answer).toContainText(/1 of \d+/);
   await expect(answer).toHaveScreenshot("answer.png", SNAPSHOT);
 });
@@ -86,4 +86,54 @@ test("on a phone the chart's first box is on the first screen, under one line of
   // The everyday chord types lead the chart.
   const names = await page.locator(".explore-chart-name").allTextContents();
   expect(names.slice(0, 7)).toEqual(["A", "Am", "A7", "Am7", "Amaj7", "Asus4", "Adim"]);
+});
+
+test("each group of roots and types is one tab stop, and the arrow keys move inside it", async ({ page }) => {
+  await open(page);
+  await page.getByRole("radio", { name: "Chord", exact: true }).check();
+  for (const legend of ["Root", "Type"]) {
+    const group = page.getByRole("group", { name: legend });
+    const stops = await group.locator("button").evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).tabIndex === 0).length);
+    expect(stops, `${legend}: one tab stop`).toBe(1);
+    const on = group.locator('button[aria-pressed="true"]');
+    await on.focus();
+    const first = await on.textContent();
+    await page.keyboard.press("ArrowRight");
+    expect(await page.evaluate(() => document.activeElement?.textContent), `${legend}: the arrow moves to the next`).not.toBe(first);
+    expect(await page.evaluate(() => document.activeElement?.closest("fieldset")?.querySelector("legend")?.textContent)).toBe(legend);
+    await page.keyboard.press("ArrowLeft");
+    await expect(on).toBeFocused();
+    await page.keyboard.press("End");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-pressed"))).toBe("false");
+    await page.keyboard.press("Home");
+    expect(await group.locator("button").first().evaluate((b) => b === document.activeElement)).toBe(true);
+    // Tab leaves the group.
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.closest("fieldset")?.querySelector("legend")?.textContent)).not.toBe(legend);
+  }
+});
+
+test("the rail's focus rings are whole inside its own scroll: 6 px of room on every side", async ({ page }) => {
+  await open(page);
+  const found = await page.locator(".explore-rail").first().evaluate((rail) => {
+    const style = getComputedStyle(rail);
+    const pad = ["Top", "Left", "Right", "Bottom"].map((side) => parseFloat(style[`padding${side}` as "paddingTop"]));
+    return { scrolls: style.overflowY !== "visible", pad };
+  });
+  expect(found.scrolls).toBe(true);
+  for (const p of found.pad) expect(p).toBeGreaterThanOrEqual(6);
+});
+
+test("on a phone a focused control is scrolled clear of the bottom bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const margin = await page.getByRole("group", { name: "Root" }).locator("button").first().evaluate((b) => parseFloat(getComputedStyle(b).scrollMarginBottom));
+  expect(margin).toBeGreaterThanOrEqual(80);
+  await page.getByRole("button", { name: "None", exact: true }).focus();
+  const clear = await page.evaluate(() => {
+    const bar = document.querySelector("nav[aria-label=Main]")?.getBoundingClientRect();
+    const at = document.activeElement?.getBoundingClientRect();
+    return bar !== undefined && at !== undefined ? bar.top - at.bottom : -1;
+  });
+  expect(clear).toBeGreaterThanOrEqual(0);
 });
