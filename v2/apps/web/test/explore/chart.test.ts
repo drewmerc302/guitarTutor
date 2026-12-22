@@ -94,6 +94,18 @@ describe("Explore, the chord chart", () => {
   });
 });
 
+describe("Explore, the chart is one stop for the keyboard", () => {
+  it("has one Tab stop in the boxes, on the first card, with its Previous and Next; the other cards are reached by the arrow keys", async () => {
+    const { out } = await shown(chart);
+    const items = all(listOf(out), (t) => t.name === "li" && t.attrs["data-chord-type"] !== undefined);
+    const stops = (li: Tag): string[] => all(li, (t) => t.name === "button").filter((b) => b.attrs["tabindex"] !== "-1").map((b) => b.attrs["aria-label"] ?? "");
+    expect(stops(items[0] as Tag)).toHaveLength(3);
+    for (const li of items.slice(1)) expect(stops(li)).toEqual([]);
+    expect(all(listOf(out), (t) => t.attrs["data-box"] !== undefined)).toHaveLength(items.length);
+    expect(text(out)).toContain("Arrow keys move between the boxes");
+  });
+});
+
 describe("Explore, what is said of a chord shape", () => {
   const open = { name: "Am", strings: 6, baseFret: 1, rows: 4, dots: [], barres: [], open: [5, 1], muted: [6], index: 1, count: 6 };
 
@@ -101,7 +113,7 @@ describe("Explore, what is said of a chord shape", () => {
     const am = { ...open, dots: [{ string: 4, row: 2, role: "chordTone", isRoot: false, finger: 2 }, { string: 3, row: 2, role: "chordTone", isRoot: false, finger: 3 }, { string: 2, row: 1, role: "chordTone", isRoot: false, finger: 1 }] } as const;
     expect(shapeWords(am as never)).toBe("Open shape");
     expect(chartWords("A minor", am as never)).toBe("A minor, open, frets x 0 2 2 1 0, fingers 2 3 1");
-    const barre = { ...open, baseFret: 5, open: [], muted: [], barres: [{ row: 1, fromString: 6, toString: 1, finger: 1 }], dots: [{ string: 3, row: 3, role: "chordTone", isRoot: false, finger: 3 }] } as const;
+    const barre = { ...open, baseFret: 5, open: [], muted: [], barres: [{ row: 1, fromString: 1, toString: 6, finger: 1 }], dots: [{ string: 3, row: 3, role: "chordTone", isRoot: false, finger: 3 }] } as const;
     expect(shapeWords(barre as never)).toBe("Barre at fret 5");
     expect(chartWords("A minor", barre as never)).toBe("A minor, barre at fret 5, frets 5 5 5 7 5 5, fingers 1 3");
     const up = { ...open, baseFret: 7, open: [], muted: [6, 5], dots: [{ string: 4, row: 1, role: "chordTone", isRoot: false }] } as const;

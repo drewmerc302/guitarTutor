@@ -200,6 +200,53 @@ describe("ChordDiagram", () => {
     expect(part(out, "count"), "no count for the only one").toHaveLength(0);
   });
 
+  // A6/9 as the engine gives it: open strings and a barre on frets 4 and 5, drawn from the nut.
+  const DEEP: ChordDiagramVM = {
+    name: "A6/9",
+    strings: 6,
+    baseFret: 1,
+    rows: 5,
+    dots: [
+      { string: 3, row: 4, role: "fifth", isRoot: false, finger: 1 },
+      { string: 4, row: 4, role: "third", isRoot: false, finger: 1 },
+      { string: 5, row: 4, role: "third", isRoot: false, finger: 1 },
+      { string: 6, row: 5, role: "root", isRoot: true, finger: 2 },
+    ],
+    barres: [{ row: 4, fromString: 3, toString: 5, finger: 1 }],
+    open: [1, 2],
+    muted: [],
+    index: 1,
+    count: 1,
+  };
+
+  it("numbers the frets of a shape that is drawn from the nut but lies further down, so that it is not counted by eye", () => {
+    const out = chord({ vm: DEEP });
+    expect(part(out, "nut")).toHaveLength(1);
+    expect(part(out, "base-fret")).toHaveLength(0);
+    expect(part(out, "fret-number").map(words)).toEqual(["4", "5"]);
+    // A shape near the nut has no numbers, as before.
+    expect(part(chord({ vm: OPEN }), "fret-number")).toHaveLength(0);
+    // Nor does one that starts higher up: it has its base fret.
+    expect(part(chord(), "fret-number")).toHaveLength(0);
+  });
+
+  it("puts every dot of a shape inside the grid, on a string and a fret that it has", () => {
+    for (const vm of [BARRE, OPEN, DEEP]) {
+      const out = chord({ vm });
+      const lines = part(out, "string").map((t) => Number(t.attrs.x1));
+      const frets = part(out, "fret").concat(part(out, "nut")).map((t) => Number(t.attrs.y1));
+      const [left, right] = [Math.min(...lines), Math.max(...lines)];
+      const [top, bottom] = [Math.min(...frets), Math.max(...frets)];
+      for (const dot of part(out, "dot")) {
+        const c = dot.children[0] as Tag;
+        expect(Number(c.attrs.cx)).toBeGreaterThanOrEqual(left - 0.5);
+        expect(Number(c.attrs.cx)).toBeLessThanOrEqual(right + 0.5);
+        expect(Number(c.attrs.cy)).toBeGreaterThan(top);
+        expect(Number(c.attrs.cy)).toBeLessThan(bottom);
+      }
+    }
+  });
+
   it("has the lowest string on the left", () => {
     const x = (string: number): number => Number(all(chord(), (t) => t.attrs["data-string"] === String(string))[0]?.children[0]?.attrs.cx);
     expect(x(5)).toBeLessThan(x(4));

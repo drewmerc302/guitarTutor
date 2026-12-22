@@ -164,6 +164,54 @@ test.describe("the chord chart", () => {
     await expect(cards(page).nth(2)).toContainText("2 of");
   });
 
+  test("is one stop for the keyboard: arrows move between the boxes, Previous and Next come with the box that has the focus", async ({ page }) => {
+    await openChart(page);
+    const box = (name: RegExp) => page.getByRole("button", { name });
+    // Tab from the button above the chart goes to the first box, then its Previous and Next, and then out of the chart.
+    await page.getByRole("button", { name: "Show on the neck" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(box(/^A major, open/)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Previous shape of A major" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Next shape of A major" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.closest('[aria-label="Chord chart"]') ?? null)).toBeNull();
+    // Back in, shift-Tab lands on the same card.
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Next shape of A major" })).toBeFocused();
+    await box(/^A major, open/).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(box(/^A minor, open/)).toBeFocused();
+    // Tab from here reaches the Previous of this card, which is the stop now; the first card is out of the Tab order.
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Previous shape of A minor" })).toBeFocused();
+    await box(/^A minor, open/).focus();
+    // Three columns at this width: down goes to the card under, up comes back.
+    await page.keyboard.press("ArrowDown");
+    await expect(box(/^A major 7, open/)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(box(/^A minor, open/)).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await expect(box(/^A6, /)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(box(/^A7, open/)).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(box(/^A major, open/)).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(box(/^A major, open/)).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(box(/^A7alt, /)).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(box(/^A major, open/)).toBeFocused();
+    // Enter still presses the box that has the focus.
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    expect((await heard(page)).at(-1)?.[1]).toBe("m");
+  });
+
   test("at 200% text it keeps a column or more, and nothing is cut or covered", async ({ page }) => {
     for (const size of [{ width: 1180, height: 820 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(size);
