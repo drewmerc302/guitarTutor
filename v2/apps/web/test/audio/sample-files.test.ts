@@ -44,10 +44,10 @@ describe("public/samples", () => {
     for (const [i, f] of files.entries()) expect(Buffer.from(again[i]!.bytes).equals(Buffer.from(f.bytes)), f.name).toBe(true);
   });
 
-  it("is a version-2 manifest: the recorded electric (13) and nylon guitars, the finger bass (E1 to Eb2) and the kit", () => {
+  it("is a version-2 manifest: the recorded electric (19 pitches) and nylon guitars, the finger bass (E1 to Eb2) and the kit", () => {
     expect(manifest.version).toBe(2);
     const guitar = (sound: string) => manifest.samples.filter((s) => s.kind === "guitar" && s.sound === sound);
-    expect(guitar("electric").length).toBe(13);
+    expect(guitar("electric").length).toBe(19);
     expect(guitar("nylon").length).toBeGreaterThanOrEqual(15);
     expect(manifest.samples.filter((s) => s.kind === "bass").map((s) => s.midi)).toEqual([28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]);
     for (const s of manifest.samples) {
@@ -103,12 +103,12 @@ describe("public/samples", () => {
     }
   });
 
-  it("keeps the payload bounded: under 12 MB in all, under 7 MB for what loads by default (no nylon)", () => {
+  it("keeps the payload bounded: under 13 MB in all, under 9 MB for what loads by default (no nylon)", () => {
     const size = (s: { file: string }) => statSync(`${samplesDir}${s.file}`).size;
     const total = manifest.samples.reduce((n, s) => n + size(s), 0);
     const byDefault = manifest.samples.filter((s) => s.sound !== "nylon").reduce((n, s) => n + size(s), 0);
-    expect(total).toBeLessThan(12 * 1024 * 1024);
-    expect(byDefault).toBeLessThan(7 * 1024 * 1024);
+    expect(total).toBeLessThan(13 * 1024 * 1024);
+    expect(byDefault).toBeLessThan(9 * 1024 * 1024);
   });
 });
 
@@ -121,6 +121,8 @@ describe("LICENSES.md and licenses/", () => {
 
   it("names each recorded set, its FreePats page and its license, and copies the set's license file", () => {
     expect(RECORDED_SETS.map((s) => s.id).sort()).toEqual(["bass", "electric", "kit", "nylon"]);
+    // The electric guitar is the full clean set (bridge pickup), not the small build.
+    expect(RECORDED_SETS.find((s) => s.id === "electric")?.folder).toMatch(/^EGuitarFSBS-clean-SFZ\+FLAC-/);
     for (const set of RECORDED_SETS) {
       expect(text).toContain(set.title);
       expect(set.url).toMatch(/^https:\/\/freepats\.zenvoid\.org\//);

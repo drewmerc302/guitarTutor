@@ -30,23 +30,27 @@ describe("nearestSampleMidi", () => {
     expect(nearestSampleMidi(64, [])).toEqual({ sampleMidi: 64, shift: 0 });
   });
 
+  it("has every pitch of the full clean electric set", () => {
+    expect(electric).toEqual([36, 40, 41, 45, 48, 50, 52, 55, 59, 61, 64, 67, 71, 72, 74, 77, 80, 82, 85]);
+  });
+
   it("picks the recorded electric guitar sample and the shift for a few notes", () => {
-    // Samples of the small clean electric set: 36 41 45 48 52 55 59 64 67 71 74 80 85.
-    expect(nearestSampleMidi(40, electric)).toEqual({ sampleMidi: 41, shift: -1 }); // low E
-    expect(nearestSampleMidi(45, electric)).toEqual({ sampleMidi: 45, shift: 0 }); // open A
-    expect(nearestSampleMidi(57, electric)).toEqual({ sampleMidi: 55, shift: 2 }); // A3: 55 and 59 tie, the lower wins
-    expect(nearestSampleMidi(62, electric)).toEqual({ sampleMidi: 64, shift: -2 }); // D4
-    expect(nearestSampleMidi(77, electric)).toEqual({ sampleMidi: 74, shift: 3 }); // F5: 74 and 80 tie
-    expect(nearestSampleMidi(88, electric)).toEqual({ sampleMidi: 85, shift: 3 }); // E6, 24th fret
+    expect(nearestSampleMidi(40, electric)).toEqual({ sampleMidi: 40, shift: 0 }); // low E
+    expect(nearestSampleMidi(43, electric)).toEqual({ sampleMidi: 41, shift: 2 }); // G2: 41 and 45 tie, the lower wins
+    expect(nearestSampleMidi(57, electric)).toEqual({ sampleMidi: 55, shift: 2 }); // A3: 55 and 59 tie
+    expect(nearestSampleMidi(62, electric)).toEqual({ sampleMidi: 61, shift: 1 }); // D4
+    expect(nearestSampleMidi(69, electric)).toEqual({ sampleMidi: 67, shift: 2 }); // A4: 67 and 71 tie
+    expect(nearestSampleMidi(76, electric)).toEqual({ sampleMidi: 77, shift: -1 }); // E5
+    expect(nearestSampleMidi(88, electric)).toEqual({ sampleMidi: 85, shift: 3 }); // E6, 24th fret, above the set
     expect(nearestSampleMidi(28, electric)).toEqual({ sampleMidi: 36, shift: -8 }); // below the set: its lowest sample
   });
 
-  it("keeps every guitar note from C2 (36) to E6 (88) within 3 semitones of an electric sample", () => {
+  it("keeps every guitar note from C2 (36) to D6 (86) within 2 semitones of an electric sample, and E6 (88) within 3", () => {
     for (let midi = 36; midi <= 88; midi++) {
       const { sampleMidi, shift } = nearestSampleMidi(midi, electric);
       expect(electric).toContain(sampleMidi);
       expect(shift).toBe(midi - sampleMidi);
-      expect(Math.abs(shift), `MIDI ${midi}`).toBeLessThanOrEqual(3);
+      expect(Math.abs(shift), `MIDI ${midi}`).toBeLessThanOrEqual(midi <= 86 ? 2 : 3);
     }
   });
 
