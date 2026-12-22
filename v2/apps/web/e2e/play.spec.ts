@@ -1545,3 +1545,125 @@ test("in a window 1889 wide every caption and second line of the transport is at
   );
   expect(small).toEqual([]);
 });
+
+// ---------------------------------------------------------------------------
+// Accessibility review of steps 3 and 5: the Play findings
+// ---------------------------------------------------------------------------
+
+test.describe("accessibility: Play", () => {
+  test("Stand view pressed in More closes it, and leaving stand view does not open More again", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openFixture(page);
+    const sheet = await openMore(page);
+    await sheet.getByRole("button", { name: "Stand view" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(async () => withSession(page, (s) => s.play.getState().stage)).toBe(true);
+    await page.getByRole("button", { name: "Leave stand view" }).first().click();
+    await expect.poll(async () => withSession(page, (s) => s.play.getState().stage)).toBe(false);
+    await page.waitForTimeout(300);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  for (const size of [
+    { width: 1180, height: 820 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`a pointer changes the loop's start and end by steppers in More, at ${String(size.width)} wide, and nothing around the neck moves`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openFixture(page);
+      await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
+      const regions = (): Promise<number[][]> =>
+        page.evaluate(() =>
+          [".play-head", ".op-ribbon", "svg[data-neck]", ".play-transport"].map((selector) => {
+            const b = document.querySelector(selector)?.getBoundingClientRect();
+            return [b?.x ?? 0, b?.y ?? 0, b?.width ?? 0, b?.height ?? 0].map(Math.round);
+          }),
+        );
+      const before = await regions();
+      const sheet = await openMore(page);
+      await sheet.getByRole("button", { name: /Increase loop end/ }).click();
+      expect((await transport(page))?.loop).toMatchObject({ fromBar: 2, toBar: 4 });
+      await sheet.getByRole("button", { name: /Decrease loop start/ }).click();
+      expect((await transport(page))?.loop).toMatchObject({ fromBar: 1, toBar: 4 });
+      await sheet.getByRole("button", { name: /Increase loop start/ }).click();
+      await sheet.getByRole("button", { name: /Decrease loop end/ }).click();
+      expect((await transport(page))?.loop).toMatchObject({ fromBar: 2, toBar: 3 });
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(await regions()).toEqual(before);
+    });
+  }
+
+  test("More has no loop steppers while there is no loop", async ({ page }) => {
+    await openFixture(page);
+    const sheet = await openMore(page);
+    await expect(sheet.getByRole("button", { name: /loop end/i })).toHaveCount(0);
+  });
+
+  test("Play by stays in the tree while playing, aria-disabled with its reason shown, and does nothing", async ({ page }) => {
+    await openFixture(page);
+    await withSession(page, (s) => s.play.commands.play());
+    const sheet = await openMore(page);
+    const step = sheet.getByRole("radio", { name: "Step" });
+    await expect(step).toHaveAttribute("aria-disabled", "true");
+    await expect(sheet.getByText("Pause to change this")).toBeVisible();
+    await step.click({ force: true });
+    expect((await transport(page))?.clockMode).toBe("metric");
+    await page.keyboard.press("Escape");
+    await withSession(page, (s) => s.play.commands.pause());
+    const again = await openMore(page);
+    await expect(again.getByText("Pause to change this")).toHaveCount(0);
+    await expect(again.getByRole("radio", { name: "Step" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("the track and the import notes stay in the tree while playing, aria-disabled and described, and do nothing", async ({ page }) => {
+    await openApp(page);
+    await show(page, await add(page, FOUR_TRACKS));
+    await withSession(page, (s) => s.play.commands.play());
+    const track = page.getByRole("button", { name: /^Track:/ });
+    await expect(track).toHaveAttribute("aria-disabled", "true");
+    await expect(track).toHaveAccessibleDescription("Pause to change this");
+    await track.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await withSession(page, (s) => s.play.commands.pause());
+    await expect(track).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("playing and pausing are said once each through the status region, and not while it plays", async ({ page }) => {
+    await openFixture(page);
+    await page.evaluate(() => {
+      const region = document.querySelector(".play-status");
+      const w = window as unknown as { __said: string[] };
+      w.__said = [];
+      new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) if ((n.textContent ?? "").trim() !== "") w.__said.push((n.textContent ?? "").trim());
+      }).observe(region as Element, { subtree: true, childList: true, characterData: true });
+    });
+    const said = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+    await withSession(page, (s) => s.play.commands.play());
+    await page.waitForTimeout(2500);
+    expect(await said()).toEqual(["Playing"]);
+    await withSession(page, (s) => s.play.commands.pause());
+    await page.waitForTimeout(500);
+    expect(await said()).toEqual(["Playing", "Paused"]);
+  });
+
+  test("the loop is said when it is set, moved and cleared", async ({ page }) => {
+    await openFixture(page);
+    await page.evaluate(() => {
+      const region = document.querySelector(".play-status");
+      const w = window as unknown as { __said: string[] };
+      w.__said = [];
+      new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) if ((n.textContent ?? "").trim() !== "") w.__said.push((n.textContent ?? "").trim());
+      }).observe(region as Element, { subtree: true, childList: true, characterData: true });
+    });
+    await withSession(page, (s) => s.play.commands.seekBar(2));
+    await withSession(page, (s) => s.play.commands.setLoopBars(2, 4));
+    await page.waitForTimeout(200);
+    await withSession(page, (s) => s.play.commands.clearLoop());
+    await page.waitForTimeout(200);
+    const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+    expect(said).toEqual(["Loop bars 2 to 4", "Loop cleared"]);
+  });
+});
