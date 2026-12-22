@@ -11,7 +11,7 @@ import { FIRST_KEY } from "./keys";
 import { bindingFor, keyMapOf } from "./keymap";
 import type { Player } from "./play";
 import type { Practice } from "./practice";
-import { layoutOf } from "./responsive";
+import { SHORT, layoutOf } from "./responsive";
 import { createEmitter, createMemo, createView } from "./store";
 import { presetName, sameInstrument } from "./tuning";
 import type { Door, KeyAction, LayoutClass, Option, Outcome, Screen, ShellCommands, ShellFacade, ShellState } from "./types";
@@ -75,6 +75,10 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
   let saidCount = 0;
   let saidTimer: unknown;
   let restored: ShellState["restored"] = null;
+  // CX-08: pressing OK on the short-window notice is kept on the device, in the place each screen keeps its subject.
+  const noticeKept = core.kept("short-notice");
+  let noticeDone: boolean | undefined;
+  const shortNoticeDone = (): boolean => (noticeDone ??= noticeKept.read() !== null);
 
   /** Puts a line into the status line for screen readers; it is taken away again after a while. */
   function say(text: string): void {
@@ -150,6 +154,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
       toast: core.toast(),
       said,
       storageNotice: core.notice(),
+      shortNotice: size.height < SHORT && layout !== "narrow" && !shortNoticeDone(),
       restored,
       sound: soundLocked ? "locked" : "ready",
       keyMap: keyMapOf(settings.shortcutKeys ?? "all"),
@@ -339,6 +344,11 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
       restored = null;
       view.refresh();
     },
+    dismissShortNotice() {
+      noticeDone = true;
+      noticeKept.write("done");
+      view.refresh();
+    },
     dismissToast: () => core.dismissToast(),
     holdToast: (on) => core.holdToast(on),
     undoToast: () => core.undoToast(),
@@ -383,9 +393,8 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
     },
     setWindowSize(width, height, textScale = 1) {
       if (size.width !== width || size.height !== height) size = { width, height };
-      // Enlarged text has less room across, and takes the class of a narrower window; the neck is drawn in pixels, and is upright only on a narrow one.
-      layout = layoutOf(width / Math.max(1, textScale), height);
-      core.setUpright(layoutOf(width, height) === "hand");
+      // Enlarged text has less room across, and takes the class of a narrower window; a window under 600 px wide is narrow whatever the text.
+      layout = layoutOf(width, height, textScale);
       view.refresh();
     },
     dispose() {

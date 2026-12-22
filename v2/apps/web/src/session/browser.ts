@@ -161,7 +161,12 @@ function createWakeLock(): (on: boolean) => void {
 
 /** Tells the session about the window's size, key presses and the page going away. Returns the function that stops it. */
 export function connectPage(session: Session): () => void {
-  const onResize = (): void => session.setWindowSize(window.innerWidth, window.innerHeight, (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16);
+  /** The reader's own text size: the root's font size, less the UI scale (`--op-s`) the app itself puts on it. */
+  const textSize = (): number => {
+    const scale = parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1;
+    return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16 / scale;
+  };
+  const onResize = (): void => session.setWindowSize(window.innerWidth, window.innerHeight, textSize());
   const onKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented) return;
     const { key, repeat, ctrlKey, altKey, metaKey } = event;

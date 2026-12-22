@@ -4,9 +4,10 @@ import { Sheet, Toast } from "../parts";
 import { focusOf, noteMs, toastMs, usePlay, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
 import { KeyList } from "./KeyList";
+import { TurnSideways } from "./Narrow";
 import { Settings } from "./Settings";
 import { behindSheet, wantsKeyList, wantsUndo } from "./keys";
-import { Places, TopBar } from "./TopBar";
+import { TopBar } from "./TopBar";
 import { APP_NAME, pageTitle, placeName } from "./words";
 import "./shell.css";
 
@@ -62,8 +63,13 @@ function useLater(text: string | null, ms = 500): string | null {
   return text === null ? null : later;
 }
 
-/** The navigation, the context bar and the settings round one screen, and the one place messages show. */
-export function Shell({ children, route }: { readonly children: ReactNode; readonly route?: Screen | "start" }): ReactNode {
+/** The navigation, the context bar and the settings round one screen, and the one place messages show; under 600 px wide, the one screen of CX-07 instead. */
+export function Shell(props: { readonly children: ReactNode; readonly route?: Screen | "start" }): ReactNode {
+  const narrow = useShell((s) => s.layout === "narrow");
+  return narrow ? <TurnSideways /> : <Framed {...props} />;
+}
+
+function Framed({ children, route }: { readonly children: ReactNode; readonly route?: Screen | "start" }): ReactNode {
   const { state, commands } = useShell();
   const song = usePlay((s) => s.nowPlaying?.title ?? null);
   const stage = usePlay((s) => s.stage);
@@ -76,7 +82,6 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   // One condition for the line and for what is said of it: Stage hides the line, so it is not announced there either.
   const restored = state.restored !== null && !start && !bare && state.restored.screen === screen ? state.restored.text : null;
   const noticeLater = useLater(state.storageNotice);
-  const hand = layout === "hand";
   const [open, setOpen] = useState<Open | null>(null);
   const close = (): void => setOpen(null);
   const showKeys = useCallback((): void => setOpen("keys"), []);
@@ -162,7 +167,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
   const [carry, setCarry] = useState(false);
   if (wasBare !== bare) {
     setWasBare(bare);
-    setCarry(!bare || document.activeElement?.closest(".shell-top, .shell-bottom, .shell-notes") != null);
+    setCarry(!bare || document.activeElement?.closest(".shell-top, .shell-notes, .shell-short") != null);
   }
   useLayoutEffect(() => {
     if (!carry) return;
@@ -180,11 +185,9 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
     main.current?.focus();
   };
   const current = start ? null : screen;
-  const places = <Places screen={current} onGo={() => void (moved.current = true)} />;
   // What the app opened on after a bare address is said a moment after it is there, and the buttons that answer it hand the focus to the screen.
   const restoredLater = useLater(restored);
   const answered = (): void => main.current?.focus({ preventScroll: true });
-  const sheetFrom = hand ? "bottom" : "side";
 
   return (
     <div className="op shell" data-layout={layout} data-noted={noted && noteHeight > 0 ? "" : undefined} style={noted && noteHeight > 0 ? ({ "--shell-note": `${String(noteHeight)}px` } as CSSProperties) : undefined}>
@@ -201,7 +204,7 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
         onHold={commands.holdToast}
       />
       {bare ? null : (
-      <TopBar screen={current} layout={layout} piece={song} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} />
+      <TopBar screen={current} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} />
       )}
       <div className={locked ? "shell-notes shell-sound" : "shell-notes"} data-on={locked || state.storageNotice !== null ? "" : undefined}>
         {/* Always on the page, so that what is put into it is read out; the button is a control and stays outside. */}
@@ -220,6 +223,19 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
           {state.said === null ? null : <span key={state.said.id}>{state.said.text}</span>}
         </div>
       </div>
+      {state.shortNotice && !bare ? (
+        <div className="shell-short" data-part="short-notice" role="note">
+          <p>Best viewed on a tablet or computer. Everything works here too.</p>
+          <Button
+            onClick={() => {
+              commands.dismissShortNotice();
+              answered();
+            }}
+          >
+            OK
+          </Button>
+        </div>
+      ) : null}
       {restored === null ? null : (
         <div className="shell-restored">
           <p>{restored}</p>
@@ -251,11 +267,10 @@ export function Shell({ children, route }: { readonly children: ReactNode; reado
           {children}
         </ScreenBoundary>
       </main>
-      {hand && !bare ? <div className="shell-bottom">{places}</div> : null}
-      <Sheet open={state.settingsOpen} onClose={closeSettings} title={TITLES.settings} from={sheetFrom}>
+      <Sheet open={state.settingsOpen} onClose={closeSettings} title={TITLES.settings} from="side">
         <Settings />
       </Sheet>
-      <Sheet open={open === "keys"} onClose={close} title={TITLES.keys} from={sheetFrom}>
+      <Sheet open={open === "keys"} onClose={close} title={TITLES.keys} from="side">
         <KeyList map={state.keyMap} level={3} />
       </Sheet>
     </div>

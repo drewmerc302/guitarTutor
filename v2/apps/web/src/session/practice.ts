@@ -618,14 +618,13 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
    */
   function exerciseFrame(): PlayFrame | null {
     const settings = core.settings();
-    const upright = core.upright();
     const world = (piece: PreparedPiece, nowMs: number | undefined): Parameters<typeof pictureOf>[1] => ({
       timeline: piece.timeline,
       key: piece.key,
       stable,
       memo: frameMemo,
       look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorByIn(settings.colorBy, fingersOf(piece).fingersKnown) },
-      orientation: upright ? "vertical" : settings.orientation,
+      orientation: settings.orientation,
       handedness: settings.handedness,
       cut,
       nowMs,
@@ -636,7 +635,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (deck !== undefined) {
       const d = deck;
       const s = d.runtime.getSnapshot();
-      return frameMemo("playing", [d, s, settings, upright, cut], () =>
+      return frameMemo("playing", [d, s, settings, cut], () =>
         pictureOf(
           {
             // The key that comes next shows faintly in the last beats of a key.
@@ -652,7 +651,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
     const made = playable();
     if ("error" in made) return null;
-    return frameMemo("rest", [made.piece, settings, upright], () => {
+    return frameMemo("rest", [made.piece, settings], () => {
       const shown = {
         frame: before(made.piece),
         camera: viewportFor(made.piece.timeline, 0, settings.camera),

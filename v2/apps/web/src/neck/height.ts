@@ -1,13 +1,21 @@
 import type { NeckVM } from "@gt/contracts";
 import { largestAcross } from "./shape";
 
-/** Pixels between two strings below which a marker and its ring no longer fit (the least height of six strings is 280). */
-const LEAST_SPACING = 43;
+/**
+ * Pixels between two strings (CX-03, 04 section 3.1): at least 26, at most 46, as the room left over allows. These are
+ * the pixels of a window at the UI scale 1; a caller on a larger window works in those pixels and draws the result
+ * S times as large (`NeckView`'s `scale`). Below 30 the markers shrink with the spacing (`markerScale`).
+ */
+export const LEAST_SPACING = 26;
+export const MOST_SPACING = 46;
 /** Pixels above and below the strings: the fret numbers, and the room for a ring on the outer strings. */
-const MARGINS = 65;
+const MARGINS = 64;
 
-/** The least height of a neck of `strings` strings that keeps the markers their size. */
-export const leastHeight = (strings: number): number => LEAST_SPACING * (strings - 1) + MARGINS;
+/** The least height of a neck of `strings` strings: the strings 26 apart. */
+export const leastHeight = (strings: number): number => LEAST_SPACING * strings + MARGINS;
+
+/** The most height of a neck of `strings` strings: the strings 46 apart, however much room there is. */
+export const mostHeight = (strings: number): number => MOST_SPACING * strings + MARGINS;
 
 /** The frets the camera shows (04 section 3, "Camera"); more for a moment where notes sounding together need it, which does not change the height. */
 const CAMERA_FRETS = 10;
@@ -26,7 +34,8 @@ function reference(neck: NeckVM): NeckVM {
  * The height of the drawing of a neck in Play and in Practice: as high as the room there is,
  * but never higher than the shape of a fretboard allows (each of the camera's
  * 10 frets twice as long as the strings are apart, 1.5 times in Stage: the
- * board 4 times as long as high, in Stage 3 times, 04 section 3), and never lower than the markers need.
+ * board 4 times as long as high, in Stage 3 times, 04 section 3), never with the strings further
+ * apart than 46 pixels and never closer than 26 (CX-03).
  * It depends on the room and on how many strings there are, not on which frets
  * the camera shows, so that it is one height for a whole piece. An upright neck
  * (a setting of its own) takes the room.
@@ -35,7 +44,7 @@ export function neckHeight(neck: NeckVM, width: number, room: number, stage: boo
   const least = leastHeight(neck.strings);
   if (neck.orientation !== "horizontal") return Math.max(least, room);
   const shape = largestAcross(reference(neck), width, stage ? "stage" : "screen");
-  return Math.max(least, Math.min(room, shape));
+  return Math.max(least, Math.min(room, shape, mostHeight(neck.strings)));
 }
 
 /** Pixels across an upright neck at the least: strings 46 apart (a marker and its ring), the fret numbers and the padding. */

@@ -1,15 +1,11 @@
 import type { ReactNode } from "react";
 import { Button } from "../design";
-import { safeText } from "../design/text";
-import type { LayoutClass, Screen } from "../session";
-import { APP_NAME, PLACES, placeName } from "./words";
+import type { Screen } from "../session";
+import { APP_NAME, PLACES } from "./words";
 
 interface Props {
   /** The screen on show, or `null` on the start page, where no place is marked as the current one. */
   screen: Screen | null;
-  layout: LayoutClass;
-  /** The title of the piece open in Play, which the phone strip shows in place of the word Play. */
-  piece: string | null;
   /** Something moved the player to another screen: the shell puts the focus where it begins. */
   onGo(): void;
   onSettings(): void;
@@ -32,29 +28,18 @@ export function Places({ screen, onGo }: { screen: Screen | null; onGo(): void }
   );
 }
 
-/** What the phone strip says: the app's name on the start page, the open piece in Play, else the name of the screen. */
-const stripName = (screen: Screen | null, piece: string | null): string =>
-  screen === null ? APP_NAME : screen === "play" && piece !== null && piece !== "" ? safeText(piece, 300) : placeName(screen);
-
 /**
- * The top bar (UX-02a): the four places and Settings, in one row of 60 px that never wraps, never shifts and is the
- * same on every screen. The wordmark is a link to the start page (UX-05a). On a phone the places are the bottom bar, and the
- * strip holds the screen's name, or the open piece's title in Play (UX-12m), and Settings.
+ * The top bar (UX-02a): the four places and Settings, in one row of 60 px times the UI scale that never wraps, never shifts
+ * and is the same on every screen. The wordmark is a link to the start page (UX-05a). A window too narrow for it never gets
+ * here: it is shown the one screen of CX-07 instead.
  */
-export function TopBar({ screen, layout, piece, onGo, onSettings }: Props): ReactNode {
-  const hand = layout === "hand";
+export function TopBar({ screen, onGo, onSettings }: Props): ReactNode {
   return (
     <header className="shell-top">
-      {hand ? (
-        <span className="shell-title">
-          <bdi>{stripName(screen, piece)}</bdi>
-        </span>
-      ) : (
-        <a className="shell-wordmark" data-control="place" href="#/start" aria-current={screen === null ? "page" : undefined} onClick={onGo}>
-          {APP_NAME}
-        </a>
-      )}
-      {hand ? null : <Places screen={screen} onGo={onGo} />}
+      <a className="shell-wordmark" data-control="place" href="#/start" aria-current={screen === null ? "page" : undefined} onClick={onGo}>
+        {APP_NAME}
+      </a>
+      <Places screen={screen} onGo={onGo} />
       <Button aria-haspopup="dialog" onClick={onSettings}>
         Settings
       </Button>

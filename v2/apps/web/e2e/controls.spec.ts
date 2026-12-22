@@ -51,7 +51,7 @@ async function expectKit(page: Page, where: string, goes: number): Promise<Audit
 
 for (const [width, height] of [
   [1180, 820],
-  [390, 844],
+  [844, 390],
 ] as const) {
   test.describe(`at ${String(width)} by ${String(height)}`, () => {
     test.use({ viewport: { width, height } });
@@ -154,9 +154,12 @@ for (const [width, height] of [
         s.practice.commands.setTrainer({ step: 4, everyBars: 24, target: 140 } as never);
       });
       await expectKit(page, "Practice, through the keys", 1);
-      await page.getByRole("button", { name: /^Speed up by itself:/ }).click();
-      await expectKit(page, "Practice, the speed trainer", 1);
-      await page.keyboard.press("Escape");
+      // On a phone on its side the transport is one row, and the trainer is in More.
+      if (width >= 1000) {
+        await page.getByRole("button", { name: /^Speed up by itself:/ }).click();
+        await expectKit(page, "Practice, the speed trainer", 1);
+        await page.keyboard.press("Escape");
+      }
       // The pointer is still over the field that was pressed, which draws it darker: it is not what is being looked at.
       await page.mouse.move(0, 0);
       await withSession(page, (s) => {

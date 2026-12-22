@@ -286,7 +286,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         stable,
         memo: frameMemo,
         look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorByInForce() },
-        orientation: core.upright() ? "vertical" : settings.orientation,
+        orientation: settings.orientation,
         handedness: settings.handedness,
         cut,
         nowMs: s.playing ? deps.clock.perfNow() : undefined,
@@ -597,7 +597,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         const d = deck;
         if (d === undefined) return null;
         const s = d.runtime.getSnapshot();
-        return frameMemo("frame", [d, d.key, s, core.settings(), core.upright()], () => frameOf(d, s));
+        return frameMemo("frame", [d, d.key, s, core.settings()], () => frameOf(d, s));
       },
       subscribe: frames.subscribe,
     },
