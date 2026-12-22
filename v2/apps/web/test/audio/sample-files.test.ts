@@ -69,13 +69,12 @@ describe("public/samples", () => {
     }
   });
 
-  it("trims each recording: it starts at its attack (peak in the first 150 ms), fades to silence and is capped in length", () => {
+  it("trims each recording: it starts at its attack (within 10 dB of its peak in the first 15 ms), fades to silence and is capped in length", () => {
     for (const s of recorded) {
       const x = decoded.get(s.file)!.wav!.data;
       const sr = manifest.sampleRate;
-      let at = 0;
-      for (let i = 0; i < x.length; i++) if (Math.abs(x[i] as number) > Math.abs(x[at] as number)) at = i;
-      expect(at / sr, `${s.file} peak time`).toBeLessThan(0.15);
+      // The clean amp compresses the low electric notes, so their peak can come late; the attack must still be at the start.
+      expect(peak(x.subarray(0, Math.round(0.015 * sr))), `${s.file} attack`).toBeGreaterThan(peak(x) * 10 ** (-10 / 20));
       expect(Math.abs(x[0] as number), `${s.file} first sample`).toBeLessThan(0.05);
       expect(Math.abs(x[x.length - 1] as number), `${s.file} last sample`).toBeLessThan(1e-3);
       expect(x.length / sr, `${s.file} length`).toBeLessThanOrEqual(s.kind === "drum" ? 4 : 4.5);

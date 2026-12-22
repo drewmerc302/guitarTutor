@@ -2,9 +2,10 @@
  * Pure sound generators for the audio sink (02 section 7): a plucked string,
  * metronome clicks, drums and the dead-note noise, as mono PCM in [-1, 1].
  *
- * No Web Audio and no DOM: the same code writes the committed sample files
- * (scripts/gen-samples.ts through sampleFiles.ts) and builds the runtime
- * fallback when the files have not loaded (samples.ts). Every generator is
+ * No Web Audio and no DOM: the same code writes the committed click and
+ * dead-note files (scripts/samples/convert.ts through sampleFiles.ts) and
+ * builds the runtime fallback when the files have not loaded (samples.ts:
+ * the pluck for guitar and bass, the three drums). Every generator is
  * deterministic: noise comes from a seeded generator, so a given seed always
  * gives the same samples.
  */

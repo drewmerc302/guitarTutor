@@ -20,7 +20,7 @@ import type {
   GuitarAudioEvent,
   PitchAutomation,
 } from "@gt/contracts";
-import { nearestSampleMidi, type SampleSet } from "./samples";
+import { DRUM_KIT_PIECE, drumGain, nearestSampleMidi, type KitPiece, type PitchedSample, type SampleSet } from "./samples";
 import { midiToHz } from "./synth";
 
 /**
@@ -159,7 +159,8 @@ function sanitize(e: AudioEvent): AudioEvent | undefined {
  * A sink for `ctx` playing `buffers`.
  *
  * Rendering, per voice:
- * - guitar, bass and comping: the nearest pluck sample, transposed by
+ * - guitar and comping: the nearest guitar sample (the recorded electric
+ *   by default); bass: the nearest bass sample; transposed by
  *   `playbackRate`. A guitar event's `pitchAutomation.points` become
  *   `detune` automation in cents: `setValueAtTime` at the start, then a
  *   linear ramp to each point (a vertical step, two points at one time, is a
@@ -178,9 +179,11 @@ function sanitize(e: AudioEvent): AudioEvent | undefined {
  *   bandpass at its fundamental, a purer bell-like tone.
  * - strum: note i of a strum (from `strumIndexOf`) starts `i * 20 ms` late.
  * - click: the accent or normal sample (soft plays the normal one) at its
- *   velocity. Drums: the kick, snare or hat sample at its velocity. Bass:
- *   the pluck through a 1.2 kHz lowpass. Comping: the pluck at 0.6 of its
- *   velocity (the planner has already staggered a comping strum).
+ *   velocity. Drums: the kit piece of {@link DRUM_KIT_PIECE} (kick, snare,
+ *   closed hat) at gain {@link drumGain} of its velocity, alternating
+ *   between the piece's takes. Bass: through a 1.2 kHz lowpass. Comping:
+ *   the guitar sample at 0.6 of its velocity (the planner has already
+ *   staggered a comping strum).
  */
 export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: SinkOptions = {}): Sink {
   const output = ctx.createGain();
@@ -191,6 +194,8 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   let voices: Voice[] = [];
   const onString = new Map<number, Voice>();
   let cosine: PeriodicWave | undefined;
+  /** Hits so far per kit piece, to alternate between its takes. */
+  const hits = new Map<KitPiece, number>();
   /** The nodes the event being scheduled has created so far (torn down if building it fails). */
   let made: AudioNode[] = [];
   const track = <T extends AudioNode>(node: T): T => {
@@ -300,6 +305,8 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   };
 
   interface Pitched {
+    /** The samples to pick from (guitar or bass). */
+    samples: readonly PitchedSample[];
     at: number;
     duration: number;
     midi: number;
@@ -313,9 +320,9 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   const pitched = (n: Pitched): Voice | undefined => {
     const { sampleMidi, shift } = nearestSampleMidi(
       n.midi,
-      set.plucks.map((p) => p.midi),
+      n.samples.map((p) => p.midi),
     );
-    const sample = set.plucks.find((p) => p.midi === sampleMidi);
+    const sample = n.samples.find((p) => p.midi === sampleMidi);
     if (sample === undefined) return undefined;
     const src = track(ctx.createBufferSource());
     src.buffer = sample.buffer;
@@ -404,6 +411,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
       e.mute === "dead"
         ? dead(e, at)
         : pitched({
+            samples: set.guitar,
             at,
             duration: e.duration,
             midi: e.midi,
@@ -416,11 +424,11 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   };
 
   const bass = (e: BassAudioEvent, at: number): void => {
-    pitched({ at, duration: e.duration, midi: e.midi, level: e.velocity, lowpass: BASS_CUTOFF_HZ });
+    pitched({ samples: set.bass, at, duration: e.duration, midi: e.midi, level: e.velocity, lowpass: BASS_CUTOFF_HZ });
   };
 
   const comping = (e: CompingAudioEvent, at: number): void => {
-    pitched({ at, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL });
+    pitched({ samples: set.guitar, at, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL });
   };
 
   const click = (e: ClickAudioEvent, at: number): void => {
@@ -428,7 +436,12 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   };
 
   const drum = (e: DrumAudioEvent, at: number): void => {
-    oneShot(set.drums[e.piece], at, e.velocity);
+    const piece = DRUM_KIT_PIECE[e.piece];
+    const takes = set.kit[piece];
+    if (takes === undefined || takes.length === 0) return;
+    const n = hits.get(piece) ?? 0;
+    hits.set(piece, n + 1);
+    oneShot(takes[n % takes.length] as AudioBuffer, at, drumGain(e.velocity));
   };
 
   /** Schedules one validated event. */
