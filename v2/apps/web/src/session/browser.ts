@@ -1,5 +1,6 @@
 /** The session's dependencies in a browser page, and the page events it listens to. */
 
+import demoText from "../assets/minor-blues-in-b.atex?raw";
 import { browserRuntimeDeps } from "../transport";
 import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
@@ -38,6 +39,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     unsaved,
     place,
     subject,
+    demo: { fileName: "minor-blues-in-b.atex", text: demoText },
     audio() {
       if (audio === undefined) {
         const { ctx, sink } = getAudio();

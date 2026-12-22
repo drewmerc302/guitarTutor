@@ -63,13 +63,13 @@ function useLater(text: string | null, ms = 500): string | null {
 }
 
 /** The navigation, the context bar and the settings round one screen, and the one place messages show. */
-export function Shell({ children, route }: { readonly children: ReactNode; readonly route?: Screen }): ReactNode {
+export function Shell({ children, route }: { readonly children: ReactNode; readonly route?: Screen | "start" }): ReactNode {
   const { state, commands } = useShell();
   const song = usePlay((s) => s.nowPlaying?.title ?? null);
   const stage = usePlay((s) => s.stage);
   const { screen, layout } = state;
   /** The screen of the address: it is ahead of the session for a moment when the screen is changed. */
-  const shown = route ?? screen;
+  const shown = route === "start" ? screen : (route ?? screen);
   const noticeLater = useLater(state.storageNotice);
   const bare = screen === "play" && stage;
   const hand = layout === "hand";

@@ -29,6 +29,9 @@ const FORMAT_NAMES: Record<ScoreFormat, string> = {
 const KIND_NAMES: Record<Exclude<ItemKind, "song">, string> = { exercise: "Exercise", progression: "Progression", lens: "Saved view" };
 
 type Refused = Extract<Outcome, { ok: false }>;
+/** The id of the demo piece. It sorts as the oldest item, so that the player's own files come first. */
+export const DEMO_ID = "0-demo-minor-blues-in-b";
+
 const GONE = refuse("not-found", "That is no longer in the Library.");
 const REPLACED = refuse("replaced", "Another file was opened instead.");
 
@@ -207,6 +210,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
               artist: item.entry.artist ?? null,
               source: FORMAT_NAMES[item.entry.format],
               warning: item.report.issues.some((i) => i.severity !== "info"),
+
             }
           : { ...shared, artist: null, source: KIND_NAMES[item.kind], warning: false };
       });
@@ -222,6 +226,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     const words = search.trim().toLowerCase();
     return {
       status,
+      demo: { id: DEMO_ID, here: false },
       rows: memo("found", [all, words, kind], () =>
         all.filter((r) => (kind === null || r.kind === kind) && `${r.title} ${r.artist ?? ""}`.toLowerCase().includes(words)),
       ),
@@ -344,6 +349,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       done();
       await write(emptied.then((file) => storage.putItem(item, file)));
       return OK;
+    },
+    async bringBackDemo() {
+      return refuse("todo", "not built");
     },
     async renameItem(id, title) {
       const name = clipText(title, NAME_MAX_CHARS).trim();

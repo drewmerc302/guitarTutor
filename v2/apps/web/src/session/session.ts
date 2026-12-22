@@ -65,6 +65,8 @@ export function createSession(deps: SessionDeps): Session {
     library,
     shell,
     ready,
+    left: null,
+    restore: () => Promise.resolve("library"),
     enterScreen(screen) {
       const from = core.screen();
       if (from === screen) return;

@@ -81,6 +81,9 @@ export type Outcome = { ok: true } | { ok: false; reason: string; message: strin
 /** The four destinations. */
 export type Screen = "play" | "explore" | "practice" | "library";
 
+/** The three doors of the start page (UX-05a). */
+export type Door = "learn" | "practice" | "play";
+
 /** One option of a picker. */
 export interface Option<T extends string | number = string> {
   value: T;
@@ -797,6 +800,10 @@ export interface LibraryRow {
   lastPlayed: IsoDate | null;
   /** True when the import found something the player should know. */
   warning: boolean;
+  /** True for the demo piece that comes with the app (UX-05a): it is marked, and it can be deleted. */
+  demo?: boolean;
+  /** The bar the player stopped at (counted from 1) when this was the last piece open in Play, past the first bar; else `null`. */
+  stoppedAt?: number;
 }
 
 /** One chord of the progression builder. */
@@ -817,6 +824,8 @@ export interface ProgressionChordState {
 export interface LibraryState {
   /** `loading` until the saved library has been read. */
   status: "loading" | "ready";
+  /** The demo piece (UX-05a): its id, and whether it is in the Library now (it can be deleted, and brought back). */
+  demo: { id: string; here: boolean };
   /** Rows that match the search and kind, newest first. */
   rows: readonly LibraryRow[];
   /** Items in the library before searching. */
@@ -865,6 +874,8 @@ export interface LibraryCommands {
   deleteItem(id: string): Promise<Outcome>;
   /** Puts a deleted item back with its file, its practice figures and its place in the list. */
   restoreItem(id: string): Promise<Outcome>;
+  /** Puts the demo piece into the Library again after it was deleted (UX-05a); nothing happens when it is there. */
+  bringBackDemo(): Promise<Outcome>;
   /** Renames an item. */
   renameItem(id: string, title: string): Promise<Outcome>;
   /** Saves an item as a file: a song as the file it came from, anything else as JSON. */
@@ -1006,6 +1017,8 @@ export interface ShellState {
   said: { id: number; text: string } | null;
   /** What to tell the player when nothing can be saved here; `null` when saving works. */
   storageNotice: string | null;
+  /** What the app opened on after a bare address (UX-07b), in one line, until the player starts over, dismisses it or goes to another screen; `null` when nothing was restored. */
+  restored: { screen: Screen; text: string } | null;
   /**
    * `locked` while something is meant to sound (the player or the metronome is
    * running) and the browser is still holding the sound back, whether it has
@@ -1052,6 +1065,16 @@ export interface ShellCommands {
   exportProfile(): Outcome;
   /** Replaces them with a file saved earlier; nothing changes when it cannot be read. */
   importProfile(file: FileLike): Promise<Outcome>;
+  /**
+   * A door of the start page (UX-05a) opens its screen already doing something, and never starts sound: `learn` is
+   * Explore on A minor pentatonic, box 1; `practice` the same scale as a drill at 80 bpm; `play` the demo piece open
+   * at bar 1 and full speed, or Play's empty state when the demo piece was deleted.
+   */
+  openDoor(door: Door): Promise<Outcome>;
+  /** Puts the screen that was restored (UX-07b) back to a beginning: Play to bar 1 at full speed with no loop, Practice and Explore to A minor pentatonic, box 1. Takes the line about the restore away. */
+  startOver(): void;
+  /** Takes the line about the restore away and leaves everything as it is. */
+  dismissRestored(): void;
   /** Takes the message away. */
   dismissToast(): void;
   /** Holds the message's timer while it is hovered or has focus inside, and starts it again, in full, when it is let go (WCAG 2.2.1). */
@@ -1101,6 +1124,13 @@ export interface ScreenSession {
 export interface Session extends ScreenSession {
   /** Resolves when the saved library and profile have been read (or found to be out of reach). */
   readonly ready: Promise<void>;
+  /** The screen the last visit ended on, kept on this device; `null` while nothing has been saved (the start page shows then). */
+  readonly left: Screen | null;
+  /**
+   * A bare address with something saved (UX-07b): waits for what the last visit left to be read, says what was
+   * brought back in the shell's line, and answers with the screen to show. Nothing sounds.
+   */
+  restore(): Promise<Screen>;
   /** The app frame shows a screen: leaving Play pauses it and gives the player's own instrument back. */
   enterScreen(screen: Screen): void;
   /** The window's size in CSS pixels, for the layout class, and how much larger than 16 px the text is (2 at 200%). */

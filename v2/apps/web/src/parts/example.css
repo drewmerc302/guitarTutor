@@ -1,0 +1,49 @@
+/* The faded example on an empty screen (UX-06a): a dashed frame, faded type, a label. Never a control. */
+
+.op .op-example {
+  margin: 0;
+  padding: calc(3 * var(--op-space));
+  border: var(--op-rule-fine) dashed var(--op-faded);
+  color: var(--op-faded);
+  pointer-events: none;
+  user-select: none;
+}
+
+.op .op-example-picture {
+  opacity: 0.7;
+}
+
+.op .op-example-label {
+  margin-top: calc(2 * var(--op-space));
+  font: 800 var(--op-type-15) / 1.2 var(--op-font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The picture's own parts: lines of type and rules, never boxes that look pressable. */
+.op .op-example-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--op-space) calc(3 * var(--op-space));
+  padding: calc(2 * var(--op-space)) 0;
+  border-bottom: var(--op-rule-hair) solid var(--op-faded);
+}
+
+.op .op-example-row:last-child {
+  border-bottom: 0;
+}
+
+.op .op-example-title {
+  font: 800 var(--op-type-18) / 1.2 var(--op-font-display);
+}
+
+.op .op-example-fact {
+  font-size: var(--op-type-15);
+}
+
+.op .op-example-tab {
+  display: block;
+  width: 100%;
+  height: auto;
+}
