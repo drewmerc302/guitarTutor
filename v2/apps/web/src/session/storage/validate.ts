@@ -32,7 +32,8 @@ function exerciseOf(v: Obj): ExerciseRecipe | undefined {
 const SYSTEMS: readonly unknown[] = ["box", "3nps", "caged"];
 const ORDERS: readonly unknown[] = ["fourths", "fifths", "half-steps"];
 
-function drillThingOf(v: unknown): DrillThing | undefined {
+/** The thing a drill through the keys moves, as stored; `undefined` when it is not one. */
+export function drillThingOf(v: unknown): DrillThing | undefined {
   if (!isObj(v)) return undefined;
   if (v.kind === "note") return { kind: "note" };
   if ((v.kind === "chord" || v.kind === "arpeggio") && isStr(v.quality)) return { kind: v.kind, quality: v.quality as ChordQualityId };

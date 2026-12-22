@@ -444,7 +444,7 @@ export interface ExploreCommands {
 // Practice
 // ---------------------------------------------------------------------------
 
-/** Exercise settings. The speed trainer of 04 section 5.3 is left out: the player has no tempo change per lap. */
+/** Exercise settings, as the page calls them "How to play it" (UX-04a). */
 export interface ExerciseChoice {
   pattern: ExercisePattern;
   rhythm: ExerciseRhythm;
@@ -494,20 +494,96 @@ export interface StrumChordState {
   diagram: ChordDiagramVM | null;
 }
 
-/** The tools of Practice. */
-export type PracticeTool = "exercises" | "strumming" | "metronome" | "log";
+/**
+ * What a drill is (UX-04a): a scale or arpeggio on the neck, strumming, one thing through the keys, or just a click.
+ * Practice has one drill on its page at a time, and one Start for it.
+ */
+export type DrillKind = "scale" | "strumming" | "keys" | "click";
+
+/** The drill on the page. */
+export interface DrillState {
+  kind: DrillKind;
+  /** What the drill keeps its tempo and choices under on the device: one id for the same thing practiced. */
+  id: string;
+  /** Its name, the title of the page ("A minor pentatonic, box 1"). */
+  title: string;
+  /** Bars in one lap of it: the speed trainer counts laps in these. One for the click. */
+  lapBars: number;
+  /** Why Start is held back, in words; `null` when the drill can start. */
+  problem: string | null;
+}
+
+/** A drill practiced before: what "Pick up again" lists. */
+export interface RecentDrill {
+  id: string;
+  kind: DrillKind;
+  title: string;
+  /** The tempo it reached: the one it stopped at, or the one set when it did not climb. */
+  tempo: number;
+}
+
+/** One entry of the history: a drill practiced, or minutes added by hand. */
+export interface HistoryEntry {
+  id: string;
+  date: IsoDate;
+  /** The drill's name, or what was written for a session by hand. */
+  title: string;
+  minutes: number;
+  /** The tempo it started at and the one it ended at; `null` for a session by hand. */
+  from: number | null;
+  to: number | null;
+  byHand: boolean;
+}
+
+/** What can be picked of a scale or an arpeggio drill; the rest of the lens is the drill's own root, and its position. */
+export interface ExercisePick {
+  /** Which kind of lens the drill has; the picker offers a scale and an arpeggio, and anything else came from Explore. */
+  type: LensType;
+  scale: { value: ScaleId; options: readonly Option<ScaleId>[] };
+  arpeggio: { value: ChordQualityId; options: readonly Option<ChordQualityId>[] };
+  system: PositionChoice;
+  systems: readonly Option<PositionChoice>[];
+  /** The place on the neck: "n of N", and its name. `count` is 0 for the whole neck. */
+  position: { index: number; count: number; label: string | null };
+}
+
+/** The drill through the keys as the page shows it. */
+export interface KeysState {
+  /** What was chosen; `start` is always a note. */
+  choice: Omit<DrillChoice, "start"> & { start: NoteName };
+  /** The notes a drill may start on, and the kinds of chord, arpeggio and scale to move. */
+  roots: readonly { note: NoteName; label: string }[];
+  chords: readonly Option<ChordQualityId>[];
+  arpeggios: readonly Option<ChordQualityId>[];
+  scales: readonly Option<ScaleId>[];
+  systems: readonly Option<DrillSystem>[];
+  /** The positions of the chosen scale in the chosen system, in the first key. */
+  positions: readonly Option<string>[];
+  /** Each key as it is named large, in the order played, one lap; empty when the drill cannot be made. */
+  names: readonly string[];
+  /** Why it cannot be made, in plain words; `null` when it can. */
+  error: string | null;
+}
 
 export interface PracticeState {
-  /** What sounds: the click, the strumming or the exercise; `null` when nothing does. One thing sounds at a time. */
-  playing: Exclude<PracticeTool, "log"> | null;
+  /** What sounds; `null` when nothing does. One thing sounds at a time. */
+  playing: DrillKind | null;
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
   /** The input that `message` is about (`minutes`, `focus` or `chord`), `null` when it is about no one input. */
   messageField: string | null;
   /** Explore sent an exercise: the screen puts the focus on Start, then says so with `startFocused`. */
   startFocus: boolean;
-  /** The one practice tempo, shared by metronome, exercises and strumming, bpm. */
+  /** The tempo of the drill on the page, bpm; each drill keeps its own on the device. */
   tempo: number;
+  /** The drill on the page. It is never empty: a first visit opens on A minor pentatonic, box 1, at 80 bpm. */
+  drill: DrillState;
+  /** Drills practiced before, most recent first, without the one on the page; at most five. */
+  recent: readonly RecentDrill[];
+  /** A bar of clicks before the drill starts: the app's own count-in setting, which this switches between none and one bar. */
+  countIn: boolean;
+  /** The click that goes with a scale or the keys. The strumming has none of its own; the click drill is the click. */
+  click: boolean;
   metronome: {
     running: boolean;
     beatsPerBar: number;
@@ -532,7 +608,10 @@ export interface PracticeState {
     /** The first bars as tab: the `ribbon` and `span` of a still `TabRibbon`. */
     preview: { ribbon: TabRibbonVM; span: TickSpan } | null;
     error: string | null;
+    /** What the picker offers of the drill's scale or arpeggio. */
+    pick: ExercisePick;
   };
+  keys: KeysState;
   strumming: {
     patternId: string;
     /** Every pattern, easiest first, with the "can play this" tick. */
@@ -566,6 +645,8 @@ export interface PracticeState {
   };
   /** Today, streak, 16-week heatmap, focus split, next note. */
   log: PracticeLogVM;
+  /** The history, newest first: what the app logged by itself, and what was added by hand. */
+  history: readonly HistoryEntry[];
   /** Best tempo per library item, most recently played first. */
   best: readonly { id: string; title: string; bestBpm: number; lastPlayed: IsoDate | null }[];
 }
@@ -584,6 +665,8 @@ export interface PracticeBeat {
   strumSlot: number | null;
   /** Index into the strummed progression's chords of the one sounding now, `null` when silent or when one chord is strummed. */
   strumChord: number | null;
+  /** Index into the keys of a drill through the keys of the one sounding now, `null` when none sounds. */
+  keyIndex: number | null;
   /** The tempo in force for whatever sounds, bpm: the speed trainer's step, or the tempo when there is none or nothing sounds. */
   tempo: number;
 }
@@ -608,11 +691,29 @@ export interface PracticeCommands {
   /** Stops by itself after so many seconds, `null` turns it off. */
   setTimer(seconds: number | null): void;
   /**
-   * Starts what `tool` is about: the strumming of the chord or the progression, the exercise with its click, or the
-   * click alone (also for the log, which has nothing of its own to play). Whatever else sounded, the player included,
-   * stops. The tempo, the speed trainer and the count-in apply to what plays.
+   * Starts the drill of `kind`, which is the one on the page: the strumming of the chord or the progression, the
+   * exercise or the keys with their click, or the click alone. Whatever else sounded, the player included, stops. The
+   * tempo, the speed trainer and the count-in apply to what plays.
    */
-  start(tool: PracticeTool): Outcome;
+  start(kind: DrillKind): Outcome;
+  /** "Start something new": puts a drill of this kind on the page, as it was last set up, and stops what sounded. */
+  changeDrill(kind: DrillKind): Outcome;
+  /** "Pick up again": puts a drill practiced before on the page, with its own tempo and choices. */
+  pickRecent(id: string): Outcome;
+  /** Chooses what the drill through the keys moves, the order, the bars to a key or the first key; what is left out stays. */
+  setKeys(choice: Partial<Omit<DrillChoice, "start">> & { start?: NoteName }): Outcome;
+  /** Chooses the scale or the arpeggio of the scale drill; the root is {@link PracticeCommands.setExerciseRoot}. */
+  setExerciseLens(pick: { type: "scale"; scale: ScaleId } | { type: "arpeggio"; quality: ChordQualityId }): Outcome;
+  /** Chooses how the neck is cut into positions for the scale drill. */
+  setExerciseSystem(system: PositionChoice): Outcome;
+  /** The next (1) or previous (-1) position of the scale drill. */
+  stepExercisePosition(direction: 1 | -1): void;
+  /** A bar of clicks before the drill, or none. */
+  setCountIn(on: boolean): void;
+  /** The click that goes with a scale or the keys, on or off. */
+  setClick(on: boolean): void;
+  /** Takes one entry out of the history, with its minutes. */
+  deleteEntry(id: string): Outcome;
   /** Stops whatever sounds. */
   stop(): void;
   /** The screen has put the focus on Start, as `startFocus` asked. */
@@ -639,8 +740,8 @@ export interface PracticeCommands {
   saveStrumProgression(name?: string): Outcome;
   /** Ticks or unticks "can play this" for a pattern. */
   toggleDone(patternId: string): void;
-  /** Opens the exercise or the strumming (the chord, or the progression) in the player. */
-  openInPlayer(what: "exercise" | "strumming"): Outcome;
+  /** Opens the drill on the page in the player: its exercise, its strumming (the chord, or the progression) or its twelve keys. A click has nothing to open and is refused. */
+  openInPlayer(): Outcome;
   /** Adds minutes of practice to today. */
   logSession(minutes: number, focus: string): Outcome;
   /** The note to yourself for next time; an empty one clears it. */

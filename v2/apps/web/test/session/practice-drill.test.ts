@@ -1,0 +1,454 @@
+import { describe, expect, it } from "vitest";
+import type { ClickAudioEvent } from "@gt/contracts";
+import { FIRST_TEMPO } from "../../src/session/practice";
+import { DAY_MS, must, sessionRig, type SessionRig } from "./rig";
+
+const A = { letter: "A", accidental: 0 } as const;
+const E = { letter: "E", accidental: 0 } as const;
+
+const guitar = (r: SessionRig): number[] => r.sink.handedOver().flatMap((h) => (h.event.voice === "guitar" ? [h.start] : []));
+const clicks = (r: SessionRig): { start: number; level: string }[] =>
+  r.sink
+    .handedOver()
+    .filter((h) => h.event.voice === "click")
+    .map((h) => ({ start: h.start, level: (h.event as ClickAudioEvent).level }));
+
+describe("practice: the drill on the page", () => {
+  it("is never empty: a first visit opens on A minor pentatonic, box 1, at 80 bpm, ready to start", async () => {
+    const r = await sessionRig();
+    const s = r.session.practice.getState();
+    expect(FIRST_TEMPO).toBe(80);
+    expect(s.tempo).toBe(80);
+    expect(s.drill).toMatchObject({ kind: "scale", title: "A minor pentatonic, box 1", problem: null });
+    expect(s.drill.lapBars).toBeGreaterThan(0);
+    expect(s.recent).toEqual([]);
+    expect(s.history).toEqual([]);
+    expect(s.exercise.summary).not.toBeNull();
+  });
+
+  it("names each kind of drill and says how long a lap of it is", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("strumming"));
+    expect(practice.getState().drill).toMatchObject({ kind: "strumming", title: "Strumming Em", problem: null });
+    practice.commands.setStrumWhat("progression");
+    expect(practice.getState().drill.title).toBe("Three-chord rock (i, iv, v) in A minor");
+    expect(practice.getState().drill.lapBars).toBe(3);
+    must(practice.commands.changeDrill("keys"));
+    expect(practice.getState().drill).toMatchObject({ kind: "keys", lapBars: 24, problem: null });
+    expect(practice.getState().drill.title).toContain("from A");
+    must(practice.commands.changeDrill("click"));
+    expect(practice.getState().drill).toMatchObject({ kind: "click", title: "Just a click", lapBars: 1, problem: null });
+  });
+
+  it("starts the drill that is on the page, with the click of the drill, and says which one sounds", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    for (const kind of ["scale", "strumming", "keys", "click"] as const) {
+      must(practice.commands.changeDrill(kind));
+      must(practice.commands.start(kind));
+      r.world.seconds(2);
+      expect(practice.getState().playing, kind).toBe(kind);
+      practice.commands.stop();
+      expect(practice.getState().playing, kind).toBeNull();
+    }
+  });
+
+  it("holds Start back, in words, for a drill that cannot be made", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("keys"));
+    must(practice.commands.setKeys({ thing: { kind: "note" }, bars: 1 }));
+    expect(practice.getState().keys.error).toBeNull();
+    // More notes than the bars of a key hold: it says what to choose instead.
+    must(practice.commands.setKeys({ thing: { kind: "scale", scale: "ionian", system: "3nps", position: "x" }, bars: 1 }));
+    expect(practice.getState().drill.problem).toMatch(/too many notes/i);
+    expect(practice.getState().keys.error).toBe(practice.getState().drill.problem);
+    expect(practice.commands.start("keys")).toMatchObject({ ok: false });
+    expect(practice.getState().playing).toBeNull();
+  });
+});
+
+describe("practice: each drill remembers its tempo and choices", () => {
+  it("brings a drill's own tempo back when it is on the page again", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(100);
+    must(practice.commands.changeDrill("click"));
+    practice.commands.setTempo(60);
+    must(practice.commands.changeDrill("scale"));
+    expect(practice.getState().tempo).toBe(100);
+    must(practice.commands.changeDrill("click"));
+    expect(practice.getState().tempo).toBe(60);
+  });
+
+  it("keeps the speed trainer of a drill with it", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTrainer({ step: 4, everyBars: 4, target: 120 });
+    must(practice.commands.changeDrill("click"));
+    practice.commands.setTrainer(null);
+    must(practice.commands.changeDrill("scale"));
+    expect(practice.getState().metronome.trainer).toEqual({ step: 4, everyBars: 4, target: 120 });
+    must(practice.commands.changeDrill("click"));
+    expect(practice.getState().metronome.trainer).toBeNull();
+  });
+
+  it("is kept on the device: the next visit opens on the drill that was on the page, at its tempo, with its choices", async () => {
+    const first = await sessionRig();
+    const { commands } = first.session.practice;
+    must(commands.changeDrill("keys"));
+    must(commands.setKeys({ order: "fifths", bars: 4, start: E }));
+    commands.setTempo(72);
+    must(commands.changeDrill("strumming"));
+    commands.setStrumWhat("progression");
+    commands.setStrumProgression("twelve-bar-blues");
+    commands.setTempo(104);
+    // What is kept is written once the changes of the moment are over.
+    await Promise.resolve();
+    const second = await sessionRig({ subjects: first.subjects });
+    const s = second.session.practice.getState();
+    expect(s.drill).toMatchObject({ kind: "strumming" });
+    expect(s.tempo).toBe(104);
+    expect(s.strumming).toMatchObject({ what: "progression" });
+    expect(s.strumming.progression?.presetId).toBe("twelve-bar-blues");
+    // The other kinds are as they were last set up.
+    must(second.session.practice.commands.changeDrill("keys"));
+    expect(second.session.practice.getState().keys.choice).toMatchObject({ order: "fifths", bars: 4, start: E });
+    expect(second.session.practice.getState().tempo).toBe(72);
+  });
+
+  it("does not believe what the device kept: damage and nonsense leave the first drill", async () => {
+    for (const text of ["not json", "{}", JSON.stringify({ drills: [{ id: 3 }, { id: "x", kind: "nope", title: "t", tempo: 90 }], current: "x" }), JSON.stringify({ v: 1, current: "z", drills: [{ id: "z", kind: "keys", title: "Z", tempo: 9000, data: { thing: 4 } }] })]) {
+      const r = await sessionRig({ subjects: new Map([["practice-drills", text]]) });
+      const s = r.session.practice.getState();
+      expect(s.drill.kind, text).toBe("scale");
+      expect(s.tempo, text).toBe(80);
+    }
+  });
+});
+
+describe("practice: pick up again", () => {
+  it("lists the drills that have sounded, most recent first, with the tempo they reached, and not the one on the page", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("click"));
+    practice.commands.setTempo(60);
+    must(practice.commands.start("click"));
+    r.world.seconds(3);
+    practice.commands.stop();
+    must(practice.commands.changeDrill("keys"));
+    practice.commands.setTempo(70);
+    must(practice.commands.start("keys"));
+    r.world.seconds(3);
+    practice.commands.stop();
+    must(practice.commands.changeDrill("scale"));
+    expect(practice.getState().recent.map((d) => [d.kind, d.tempo])).toEqual([
+      ["keys", 70],
+      ["click", 60],
+    ]);
+    // One that was only looked at is not offered.
+    must(practice.commands.changeDrill("strumming"));
+    must(practice.commands.changeDrill("scale"));
+    expect(practice.getState().recent.map((d) => d.kind)).toEqual(["keys", "click"]);
+  });
+
+  it("offers about five, and a pick brings the drill back with its tempo and choices", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    for (const chord of ["Am", "C", "D", "E", "G", "F", "B7"]) {
+      must(practice.commands.changeDrill("strumming"));
+      must(practice.commands.setStrumChord(chord));
+      practice.commands.setTempo(60 + chord.length);
+      must(practice.commands.start("strumming"));
+      r.world.seconds(1);
+      practice.commands.stop();
+    }
+    must(practice.commands.changeDrill("click"));
+    const recent = practice.getState().recent;
+    expect(recent).toHaveLength(5);
+    expect(recent.map((d) => d.title)).toEqual(["Strumming B7", "Strumming F", "Strumming G", "Strumming E", "Strumming D"]);
+    must(practice.commands.pickRecent(recent[1]?.id ?? ""));
+    const s = practice.getState();
+    expect(s.drill).toMatchObject({ kind: "strumming", title: "Strumming F" });
+    expect(s.strumming.chordName).toBe("F");
+    expect(s.tempo).toBe(61);
+    expect(practice.commands.pickRecent("nope")).toMatchObject({ ok: false });
+  });
+
+  it("gives the tempo the speed trainer reached, and the tempo that was set when it did not move", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    practice.commands.setTrainer({ step: 30, everyBars: 1, target: 180 });
+    must(practice.commands.start("scale"));
+    r.world.seconds(14);
+    practice.commands.stop();
+    must(practice.commands.changeDrill("click"));
+    expect(practice.getState().recent[0]).toMatchObject({ kind: "scale", tempo: 180 });
+    must(practice.commands.pickRecent(practice.getState().recent[0]?.id ?? ""));
+    expect(practice.getState().tempo).toBe(120);
+  });
+});
+
+describe("practice: Practice this puts a drill on the page", () => {
+  it("lands on the scale drill with the lens of Explore copied, and the focus on Start", async () => {
+    const r = await sessionRig();
+    const { practice, explore } = r.session;
+    must(practice.commands.changeDrill("click"));
+    must(explore.commands.setLens({ type: "scale", scale: "dorian" }));
+    must(explore.commands.sendToPractice());
+    const s = practice.getState();
+    expect(s.drill).toMatchObject({ kind: "scale", title: "A dorian, A shape", problem: null });
+    expect(s.startFocus).toBe(true);
+    // Explore's view is not read again: a change there does not move the drill.
+    must(explore.commands.setLens({ type: "scale", scale: "blues" }));
+    expect(practice.getState().drill.title).toBe("A dorian, A shape");
+  });
+});
+
+describe("practice: the drill through the keys on the page", () => {
+  it("names the twelve keys in the order they come, and each choice changes them", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("keys"));
+    const first = practice.getState().keys;
+    expect(first.names).toHaveLength(12);
+    expect(first.names.slice(0, 3)).toEqual(["A", "D", "G"]);
+    must(practice.commands.setKeys({ order: "half-steps", start: E }));
+    expect(practice.getState().keys.names.slice(0, 3)).toEqual(["E", "F", "Gb"]);
+    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "7" }, bars: 2 }));
+    expect(practice.getState().keys.names[0]).toBe("E7");
+    expect(practice.commands.setKeys({ bars: 3 as never })).toMatchObject({ ok: false });
+  });
+
+  it("keeps the same position number when the system changes, or takes the first the new system has", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("keys"));
+    must(practice.commands.setKeys({ thing: { kind: "scale", scale: "minor-pentatonic", system: "caged", position: "box-1" }, start: A, bars: 4 }));
+    const s = practice.getState().keys;
+    expect(s.choice.thing).toMatchObject({ system: "caged" });
+    expect(s.positions.some((p) => p.value === (s.choice.thing as { position: string }).position)).toBe(true);
+  });
+
+  it("plays round the keys with the key that sounds named, and the click on the beat", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("keys"));
+    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "m" }, bars: 1, order: "fifths" }));
+    practice.commands.setTempo(240);
+    must(practice.commands.start("keys"));
+    const seen = new Set<number | null>();
+    for (let i = 0; i < 40; i++) {
+      r.world.seconds(0.5);
+      seen.add(practice.beat.get().keyIndex);
+    }
+    expect([...seen].filter((k): k is number => k !== null).length).toBeGreaterThanOrEqual(8);
+    expect(Math.max(...[...seen].filter((k): k is number => k !== null))).toBeLessThan(12);
+    expect(guitar(r).length).toBeGreaterThan(20);
+    expect(clicks(r).length).toBeGreaterThan(10);
+    practice.commands.stop();
+    expect(practice.beat.get().keyIndex).toBeNull();
+  });
+
+  it("speeds up by itself over laps of the keys, and the drill is opened in Play and saved like an exercise", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("keys"));
+    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "m" }, bars: 1 }));
+    practice.commands.setTempo(240);
+    practice.commands.setTrainer({ step: 20, everyBars: 12, target: 300 });
+    must(practice.commands.start("keys"));
+    const seen: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      r.world.seconds(1);
+      seen.push(practice.beat.get().tempo);
+    }
+    expect(seen[0]).toBe(240);
+    expect(Math.max(...seen)).toBeGreaterThan(240);
+    practice.commands.stop();
+    must(practice.commands.saveExercise());
+    expect(r.session.library.getState().rows[0]).toMatchObject({ kind: "exercise" });
+    must(practice.commands.openInPlayer());
+    expect(r.session.play.getState().nowPlaying?.title ?? "").toContain("chords");
+  });
+
+  it("shows its neck as a picture, with the next key faint before the change", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("keys"));
+    must(practice.commands.setKeys({ thing: { kind: "note" }, bars: 1 }));
+    expect(practice.frame.get()).not.toBeNull();
+  });
+});
+
+describe("practice: the transport", () => {
+  it("counts in by the app's own setting, with a bar of clicks before the drill", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    expect(practice.getState().countIn).toBe(false);
+    practice.commands.setCountIn(true);
+    expect(practice.getState().countIn).toBe(true);
+    practice.commands.setTempo(120);
+    must(practice.commands.start("scale"));
+    r.world.seconds(4);
+    const first = guitar(r)[0] ?? Infinity;
+    expect(clicks(r).filter((c) => c.start < first - 0.01).length).toBeGreaterThanOrEqual(4);
+    practice.commands.stop();
+    practice.commands.setCountIn(false);
+    expect(practice.getState().countIn).toBe(false);
+  });
+
+  it("plays the scale and the keys without their click when it is turned off, and the strumming with one when it is turned on", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    expect(practice.getState().click).toBe(true);
+    practice.commands.setClick(false);
+    must(practice.commands.start("scale"));
+    r.world.seconds(3);
+    expect(clicks(r)).toHaveLength(0);
+    expect(guitar(r).length).toBeGreaterThan(3);
+    practice.commands.stop();
+    must(practice.commands.changeDrill("strumming"));
+    must(practice.commands.start("strumming"));
+    r.world.seconds(3);
+    expect(clicks(r)).toHaveLength(0);
+    practice.commands.stop();
+    practice.commands.setClick(true);
+    must(practice.commands.start("strumming"));
+    r.world.seconds(3);
+    expect(clicks(r).length).toBeGreaterThan(3);
+  });
+
+  it("turns the click on and off under a scale that sounds, without stopping it", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.start("scale"));
+    r.world.seconds(2);
+    practice.commands.setClick(false);
+    expect(practice.getState().playing).toBe("scale");
+    const before = clicks(r).length;
+    r.world.seconds(4);
+    expect(clicks(r).length - before).toBeLessThan(3);
+    expect(guitar(r).length).toBeGreaterThan(5);
+  });
+});
+
+describe("practice: the log writes itself", () => {
+  const history = (r: SessionRig) => r.session.practice.getState().history;
+
+  it("writes one entry after 60 seconds of playing, and nothing for less", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.changeDrill("click"));
+    must(practice.commands.start("click"));
+    r.world.seconds(59);
+    expect(history(r)).toHaveLength(0);
+    practice.commands.stop();
+    expect(history(r)).toHaveLength(0);
+    expect(practice.getState().log.todayMinutes).toBe(0);
+    must(practice.commands.start("click"));
+    r.world.seconds(61);
+    expect(history(r)).toHaveLength(1);
+    expect(history(r)[0]).toMatchObject({ title: "Just a click", minutes: 1, from: 80, to: 80, byHand: false, date: "2026-12-21" });
+    expect(practice.getState().log.todayMinutes).toBe(1);
+    practice.commands.stop();
+    expect(history(r)).toHaveLength(1);
+  });
+
+  it("merges the same drill on the same day into one entry, with the tempo it started at and the one it ended at", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.start("scale"));
+    r.world.seconds(65);
+    practice.commands.stop();
+    practice.commands.setTempo(95);
+    must(practice.commands.start("scale"));
+    r.world.seconds(70);
+    practice.commands.stop();
+    expect(history(r)).toHaveLength(1);
+    expect(history(r)[0]).toMatchObject({ title: "A minor pentatonic, box 1", minutes: 2, from: 80, to: 95 });
+    expect(practice.getState().log.todayMinutes).toBe(2);
+    expect(practice.getState().log.focus).toEqual([{ focus: "Scales", minutes: 2 }]);
+  });
+
+  it("keeps another drill, and another day, as entries of their own", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.start("scale"));
+    r.world.seconds(61);
+    practice.commands.stop();
+    must(practice.commands.changeDrill("click"));
+    must(practice.commands.start("click"));
+    r.world.seconds(61);
+    practice.commands.stop();
+    r.calendar.shift = DAY_MS;
+    must(practice.commands.start("click"));
+    r.world.seconds(61);
+    practice.commands.stop();
+    // Newest day first; within a day, the drill practiced last first.
+    expect(history(r).map((e) => [e.title, e.date])).toEqual([
+      ["Just a click", "2026-12-22"],
+      ["Just a click", "2026-12-21"],
+      ["A minor pentatonic, box 1", "2026-12-21"],
+    ]);
+    expect(practice.getState().log.streak).toBe(2);
+  });
+
+  it("counts a minute at a time while it sounds, and the end tempo is the one the speed trainer reached", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    practice.commands.setTrainer({ step: 30, everyBars: 1, target: 180 });
+    must(practice.commands.start("scale"));
+    r.world.seconds(125);
+    expect(history(r)[0]).toMatchObject({ minutes: 2, from: 120, to: 180 });
+    practice.commands.stop();
+    expect(history(r)[0]).toMatchObject({ minutes: 2, from: 120, to: 180 });
+  });
+
+  it("lets any entry be deleted, with its minutes, and puts a session by hand in the same list", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.start("click"));
+    r.world.seconds(130);
+    practice.commands.stop();
+    must(practice.commands.logSession(20, "Songs"));
+    expect(history(r).map((e) => [e.title, e.minutes, e.byHand])).toEqual([
+      ["Songs", 20, true],
+      ["Just a click", 2, false],
+    ]);
+    expect(practice.getState().log.todayMinutes).toBe(22);
+    must(practice.commands.deleteEntry(history(r)[1]?.id ?? ""));
+    expect(history(r).map((e) => e.title)).toEqual(["Songs"]);
+    expect(practice.getState().log).toMatchObject({ todayMinutes: 20, focus: [{ focus: "Songs", minutes: 20 }] });
+    must(practice.commands.deleteEntry(history(r)[0]?.id ?? ""));
+    expect(history(r)).toEqual([]);
+    expect(practice.getState().log).toMatchObject({ todayMinutes: 0, streak: 0, focus: [] });
+    expect(practice.commands.deleteEntry("nope")).toMatchObject({ ok: false });
+  });
+
+  it("is kept on the device, and taking today out of the log takes today's entries out", async () => {
+    const first = await sessionRig();
+    must(first.session.practice.commands.start("click"));
+    first.world.seconds(70);
+    first.session.practice.commands.stop();
+    const second = await sessionRig({ subjects: first.subjects });
+    expect(second.session.practice.getState().history).toHaveLength(1);
+    must(second.session.practice.commands.logSession(5, "Scales"));
+    must(second.session.practice.commands.undoToday());
+    expect(second.session.practice.getState().history).toEqual([]);
+  });
+
+  it("does not count a drill that stops by itself before a minute, or one that the player left", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    r.session.enterScreen("practice");
+    must(practice.commands.start("scale"));
+    r.world.seconds(30);
+    r.session.enterScreen("library");
+    r.world.seconds(120);
+    expect(history(r)).toHaveLength(0);
+  });
+});
