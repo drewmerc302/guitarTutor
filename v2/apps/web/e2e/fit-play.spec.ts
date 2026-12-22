@@ -200,3 +200,63 @@ test("on a tall window the play area is centered: what is left of the height is 
   expect(gaps.above, "paper above the play area " + JSON.stringify(gaps)).toBeGreaterThan(20);
   expect(Math.abs(gaps.above - gaps.below), `above ${String(gaps.above)}, below ${String(gaps.below)}`).toBeLessThanOrEqual(3);
 });
+
+test("on a short window the loop ends, their A and B badges, the playhead and the position slider stay whole inside the trimmed tab", async ({ page }) => {
+  for (const bar of [2, 6, 11]) {
+    await openPlay(page, 1000, 510, bar);
+    await withSession(page, (s, b) => s.play.commands.setLoopBars(b, b + 1), bar);
+    await page.waitForTimeout(300);
+    const boxes = await page.evaluate(() => {
+      const r = (e: Element | null): { top: number; bottom: number; left: number; right: number } | null => {
+        const b = e?.getBoundingClientRect();
+        return b === undefined ? null : { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+      };
+      const ribbon = r(document.querySelector(".op-ribbon"));
+      const ends = [...document.querySelectorAll(".op-ribbon-handle")].map((h) => ({ target: r(h), badge: r(h.querySelector("span")) }));
+      return { ribbon, ends, playhead: r(document.querySelector(".op-ribbon-playhead")), seek: r(document.querySelector(".op-ribbon-seek")) };
+    });
+    const within = (b: { top: number; bottom: number } | null, label: string): void => {
+      expect(b, label).not.toBeNull();
+      expect(b?.top ?? 0, `${label} top, bar ${String(bar)}`).toBeGreaterThanOrEqual((boxes.ribbon?.top ?? 0) - 0.5);
+      expect(b?.bottom ?? 0, `${label} bottom, bar ${String(bar)}`).toBeLessThanOrEqual((boxes.ribbon?.bottom ?? 0) + 0.5);
+    };
+    expect(boxes.ends).toHaveLength(2);
+    for (const end of boxes.ends) {
+      within(end.target, "the end's target and its focus ring");
+      within(end.badge, "the badge");
+    }
+    within(boxes.playhead, "the playhead");
+    within(boxes.seek, "the position slider");
+  }
+});
+
+/** Where the whole of Play (the form grid under the controls too) is kept in the window, the page does not scroll at all. */
+const WHOLE = new Set(["744x1000", "1920x1460", "2560x1440", "3840x1460"]);
+
+test("Play never page-scrolls for the tab, the neck or the controls: where the window holds the whole page it does not scroll, and elsewhere the page goes on only as far as the form grid under the controls", async ({ page }) => {
+  for (const { width, height } of SIZES) {
+    const size = `${String(width)}x${String(height)}`;
+    if (size in SHORTFALL) continue;
+    await openPlay(page, width, height);
+    const m = await page.evaluate(() => ({
+      page: document.documentElement.scrollHeight,
+      window: innerHeight,
+      controls: document.querySelector(".play-transport")?.getBoundingClientRect().bottom ?? 0,
+      below: document.querySelector(".play-below")?.getBoundingClientRect().bottom ?? 0,
+    }));
+    expect(m.controls, `${size}: the controls are in the first screen`).toBeLessThanOrEqual(m.window + 1);
+    expect(m.page, `${size}: nothing but the form grid makes the page longer`).toBeLessThanOrEqual(Math.max(m.window, m.below) + 1);
+    if (WHOLE.has(size)) expect(m.page, `${size}: the page does not scroll`).toBeLessThanOrEqual(m.window + 1);
+  }
+});
+
+test("bigger on big screens: at 1920x1460 the tab and the neck are at least 1.4 times as tall as at 1200x830", async ({ page }) => {
+  const heights = async (width: number, height: number): Promise<{ tab: number; neck: number }> => {
+    await openPlay(page, width, height);
+    return page.evaluate(() => ({ tab: document.querySelector(".op-ribbon")?.getBoundingClientRect().height ?? 0, neck: document.querySelector('svg[data-neck="overprint"]')?.getBoundingClientRect().height ?? 0 }));
+  };
+  const small = await heights(1200, 830);
+  const big = await heights(1920, 1460);
+  expect(big.tab / small.tab, JSON.stringify({ small, big })).toBeGreaterThanOrEqual(1.4);
+  expect(big.neck / small.neck, JSON.stringify({ small, big })).toBeGreaterThanOrEqual(1.4);
+});
