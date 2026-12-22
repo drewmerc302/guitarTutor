@@ -309,6 +309,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
       return OK;
     },
     dismissToast: () => core.dismissToast(),
+    holdToast: () => undefined,
     undoToast: () => core.undoToast(),
     unlockSound() {
       void core.deps.audio().resume()?.catch(() => undefined);
