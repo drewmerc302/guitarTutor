@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../design";
 import { usePlay } from "../../session";
+import { Header, HeadActions } from "./Header";
 import { LensRow } from "./LensRow";
 import { ReportBody } from "./Sheets";
 
 /**
- * On a desk, beside the tab: the pattern on the neck and what the colors mean,
- * and what the import found when it found something. Nothing is only here: on
- * a smaller window the same row stands over the neck, and the import notes are
- * behind the button in the header. Its content scrolls inside it, so that it
- * never makes the row of the tab taller. When there is more of the notes below what can be
- * seen, a button at the foot says so and takes you on.
+ * On a wide window (CX-09), the column beside the tab: the song's details (title,
+ * bar, key, tempo), the pattern on the neck and what the colors mean, and what
+ * the import found when it found something. Nothing is only here: on a smaller
+ * window the same facts stand on one slim line above the tab, the pattern and the
+ * colors under the controls, and the import notes are behind the button. Its
+ * content scrolls inside it past a height of its own, so that it never takes the
+ * neck's height. When there is more of the notes below what can be seen, a button
+ * at the foot says so and takes you on.
  */
-export function Inspector(): ReactNode {
+export function Inspector({ onReport }: { onReport: () => void }): ReactNode {
   const warnings = usePlay((s) => s.warningCount);
   const inner = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -28,9 +31,11 @@ export function Inspector(): ReactNode {
     return () => seen.disconnect();
   }, [warnings > 0]);
   return (
-    <aside className="play-inspector" aria-label="Inspector">
+    <aside className="play-inspector play-side" aria-label="Inspector">
       <div ref={inner} className="play-inspector-inner">
+        <Header column actions={false} onReport={onReport} />
         <LensRow />
+        <HeadActions onReport={onReport} />
         {warnings > 0 ? (
           <section className="play-inspector-report" aria-labelledby="play-inspector-report">
             <h2 ref={heading} id="play-inspector-report" className="play-inspector-heading" tabIndex={-1}>

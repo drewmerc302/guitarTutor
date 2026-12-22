@@ -182,11 +182,14 @@ export function stringPoints(
   return [edge(line.from), ...nut, moving?.place(deflection) ?? toDrawing(neck, box, size, deflection), edge(line.to)];
 }
 
+/** The least a label of one or two characters is set at, whatever the disc: no text is under 16 px (04 section 3.1, the fit rule). */
+const LABEL_LEAST = 16;
+
 /** Size of a label of `chars` characters in wood type on a disc of `radius`. */
 export function labelPx(radius: number, chars: number): number {
-  const plain = Math.max(radius * 1.24, radius >= MIN_ACTIVE_RADIUS ? 24 : 0);
+  const plain = Math.max(radius * 1.24, radius >= MIN_ACTIVE_RADIUS ? 24 : 0, LABEL_LEAST);
   const fits = (1.8 * radius) / (CHAR_WIDTH * Math.max(1, chars));
-  return fmt(Math.min(plain, fits));
+  return fmt(Math.min(plain, chars <= 2 ? Math.max(fits, LABEL_LEAST) : fits));
 }
 
 /** Radius of the duration ring round a sounding marker of radius `r`: it clears the second print. */

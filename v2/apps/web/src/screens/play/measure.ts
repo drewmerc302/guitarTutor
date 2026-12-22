@@ -68,6 +68,32 @@ export function useRestOfWindow<T extends HTMLElement>(windowHeight: number): [R
   return [ref, height, bar];
 }
 
+/**
+ * The height in pixels, margins included, of the first element of `root` that matches `selector`, read before the
+ * first paint and again whenever it changes; 0 while there is none. `watch` is what else makes it appear or go
+ * (the elements it is looked for again when it changes).
+ */
+export function useHeightOf(root: RefObject<HTMLElement | null>, selector: string, watch: unknown): number {
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = root.current?.querySelector<HTMLElement>(selector) ?? null;
+    if (el === null) {
+      setHeight(0);
+      return undefined;
+    }
+    const read = (): void => {
+      const style = getComputedStyle(el);
+      const next = Math.ceil(el.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0));
+      setHeight((last) => (last === next ? last : next));
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [root, selector, watch]);
+  return height;
+}
+
 /** The transport docks to the bottom of the window only while it takes up no more than this share of it. */
 const DOCK_SHARE = 1 / 3;
 

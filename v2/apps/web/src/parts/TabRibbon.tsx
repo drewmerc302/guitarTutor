@@ -28,6 +28,8 @@ export interface TabRibbonProps {
   scale?: number;
   /** Ticks across the width, two bars of four beats unless given (one in the compact form). Not used by the still form. */
   ticksInView?: number;
+  /** The share of the width the playhead stands at (0.3 unless given). */
+  playheadAt?: number | undefined;
   /** Overrides the `prefers-reduced-motion` setting. */
   reducedMotion?: boolean | undefined;
   /**
@@ -78,11 +80,11 @@ interface Drag {
   draft?: LoopBars;
 }
 
-export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
+export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, playheadAt, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
   const paged = useReducedMotion(reducedMotion);
   const { bars, glyphs, lines, playheadX } = ribbon;
   const wide = pageWidth(span, width, form, ticksInView);
-  const place = pagePlace(ribbon, width, wide, form, paged);
+  const place = pagePlace(ribbon, width, wide, form, paged, playheadAt);
   const height = ribbonHeight(lines);
   const seen = form === "still" ? null : barsInSight(bars, place.page, wide, width);
   const { startTick, endTick } = span;

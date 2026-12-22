@@ -1,5 +1,5 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
-import { useEffect, useRef, useState, type RefObject, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type RefObject, type ReactNode } from "react";
 import { Button, Choice, FieldButton, Go, Select, Stepper, Toggle } from "../../design";
 import { createPortal } from "react-dom";
 import { Sheet } from "../../parts";
@@ -40,6 +40,74 @@ export interface TransportProps {
   showTab?: RefObject<HTMLButtonElement | null>;
   /** Opens the neck options, from More. */
   onOptions?: () => void;
+  /** In the layout of CX-05: one row, and the speed a field with its presets in a pop-up. Stage and a phone on its side keep their own. */
+  flow?: boolean;
+}
+
+const MINUS = "\u2212";
+
+/**
+ * The speed (CX-05): a step down, the speed as a field (its caption over its value) that opens the presets, 50, 75 and
+ * 100 percent, in a pop-up over the row, and a step up. The speed is said again to a screen reader when it changes, by
+ * an output of its own that nobody sees. Escape, a press outside, or a choice closes the pop-up.
+ */
+function SpeedField({ percent }: { percent: number }): ReactNode {
+  const { play } = useCommands();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e: PointerEvent): void => {
+      if (!(e.target instanceof Node) || box.current?.contains(e.target) !== true) setOpen(false);
+    };
+    const leave = (e: FocusEvent): void => {
+      if (e.relatedTarget instanceof Node && box.current?.contains(e.relatedTarget) !== true) setOpen(false);
+    };
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      field.current?.focus();
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", key, true);
+    const node = box.current;
+    node?.addEventListener("focusout", leave);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", key, true);
+      node?.removeEventListener("focusout", leave);
+    };
+  }, [open]);
+  const step = (off: boolean, to: number): { "aria-disabled": true | undefined; onClick: () => void } => inertWhen(off, () => play.setSpeed(Math.min(100, Math.max(25, to)) / 100));
+  return (
+    <div ref={box} className="play-speed" data-flow="">
+      <Button large aria-label={`${MINUS} Decrease speed`} {...step(percent <= 25, percent - 5)}>
+        {MINUS}
+      </Button>
+      <FieldButton ref={field} caption="Speed" value={`${String(percent)}%`} aria-label={`Speed ${String(percent)}%, choose 50, 75 or 100`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} />
+      <Button large aria-label="+ Increase speed" {...step(percent >= 100, percent + 5)}>
+        +
+      </Button>
+      <output className="play-hidden">{`${String(percent)}%`}</output>
+      {/* Always drawn, out of sight until it is opened: what is in it is there to be read in the page as the presets are. */}
+      <div id={id} className="play-speed-pop" role="group" aria-label="Speed presets" hidden={!open}>
+        <Choice<number>
+          legend="Speed"
+          options={PRESETS}
+          value={percent}
+          onChange={(v) => {
+            play.setSpeed(v / 100);
+            setOpen(false);
+            field.current?.focus();
+          }}
+        />
+      </div>
+    </div>
+  );
 }
 
 /** Disabled the way a stepper's limit is: it keeps the focus and does nothing. */
@@ -122,7 +190,7 @@ function MoreSheet({ open, onClose, onOptions }: { open: boolean; onClose: () =>
  * plays: a hand reaches all of it, and nothing moves. In Step there is no clock
  * to set, so Play and the speed give way to two large buttons to step with.
  */
-export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions }: TransportProps): ReactNode {
+export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
@@ -162,7 +230,9 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   // On a phone the transport is two rows: Play and back, then the speed, Loop and More. This is where the first ends.
   const rows = <span key="rows" className="play-rows" aria-hidden="true" />;
   // The speed shows when it is not full: the preset that was chosen is filled, or, between presets, the number stands alone between the steps.
-  const speed = (
+  const speed = flow ? (
+    <SpeedField key="speed" percent={percent} />
+  ) : (
     <div key="speed" className="play-speed">
       <div className="play-presets">
         <Choice<number> legend="Speed" options={PRESETS} value={percent} onChange={(v) => play.setSpeed(v / 100)} />
@@ -232,7 +302,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
       ];
   return (
     <>
-      <div ref={bar} className="play-transport" role="group" aria-label="Transport" data-mode={stepping ? "step" : "time"} data-away={away ? "" : undefined} inert={away}>
+      <div ref={bar} className="play-transport" role="group" aria-label="Transport" data-mode={stepping ? "step" : "time"} data-flow={flow ? "" : undefined} data-away={away ? "" : undefined} inert={away}>
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
