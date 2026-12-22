@@ -26,8 +26,8 @@ const CAMERA_FRETS = 10;
  * nut in view with no open column fixes the least length a drawing grows to, so
  * that nothing changes when the camera goes to a window without it.
  */
-function reference(neck: NeckVM): NeckVM {
-  return { ...neck, frets: { loFret: 0, hiFret: CAMERA_FRETS }, nut: neck.nut ?? { kind: "nut", line: { from: { x: 0, y: 0 }, to: { x: 0, y: 1 } } }, openColumn: { x: 0, y: 0, w: 0, h: 0 } };
+function reference(neck: NeckVM, frets: number): NeckVM {
+  return { ...neck, frets: { loFret: 0, hiFret: frets }, nut: neck.nut ?? { kind: "nut", line: { from: { x: 0, y: 0 }, to: { x: 0, y: 1 } } }, openColumn: { x: 0, y: 0, w: 0, h: 0 } };
 }
 
 /**
@@ -38,12 +38,14 @@ function reference(neck: NeckVM): NeckVM {
  * apart than 46 pixels and never closer than 26 (CX-03).
  * It depends on the room and on how many strings there are, not on which frets
  * the camera shows, so that it is one height for a whole piece. An upright neck
- * (a setting of its own) takes the room.
+ * (a setting of its own) takes the room. `frets` is how many frets the window
+ * is wide (10 unless the neck is widened with the room, CX-09): the shape rule
+ * counts them.
  */
-export function neckHeight(neck: NeckVM, width: number, room: number, stage: boolean): number {
+export function neckHeight(neck: NeckVM, width: number, room: number, stage: boolean, frets: number = CAMERA_FRETS): number {
   const least = leastHeight(neck.strings);
   if (neck.orientation !== "horizontal") return Math.max(least, room);
-  const shape = largestAcross(reference(neck), width, stage ? "stage" : "screen");
+  const shape = largestAcross(reference(neck, frets), width, stage ? "stage" : "screen");
   // Stage keeps the height its own shape gives it: the 46 px between the strings is the most of the normal view.
   return Math.max(least, Math.min(room, shape, stage ? Number.POSITIVE_INFINITY : mostHeight(neck.strings)));
 }

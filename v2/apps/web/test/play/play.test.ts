@@ -199,7 +199,7 @@ describe("Play: a piece is open", () => {
     const out = draw(r.session);
     const names = buttons(transportOf(out));
     // In this order: the yellow Play first, back second; the speed steps; Clear for the loop; More; Stand view.
-    expect(names).toEqual(["Play", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Clear loop", "More, count-in: off", "Stand view"]);
+    expect(names).toEqual(["Play", "Back to start", "\u2212 Decrease speed", "Speed 100%, choose 50, 75 or 100", "+ Increase speed", "Clear loop", "More, count-in: off", "Stand view"]);
     expect(toggles(out)).toContain("Loop");
     expect(onToggles(out)).not.toContain("Loop");
     const big = all(out, (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
@@ -253,7 +253,7 @@ describe("Play: a piece is open", () => {
     if (t === null) throw new Error("no transport");
     const running = await shown(r, { transport: { ...t, playing: true } });
     expect(all(transportOf(running), (x) => x.attrs.inert !== undefined)).toEqual([]);
-    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Clear loop", "More, count-in: off", "Stand view"]);
+    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "\u2212 Decrease speed", "Speed 100%, choose 50, 75 or 100", "+ Increase speed", "Clear loop", "More, count-in: off", "Stand view"]);
     expect(toggles(transportOf(running))).toEqual(["Loop"]);
   });
 
@@ -544,7 +544,7 @@ describe("Play: nothing per frame re-renders the screen", () => {
 
 describe("Play on a desk", () => {
   const onDesk = async (rig: SessionRig, play: Partial<PlayState> = {}): Promise<Tag> => {
-    const fake = await fakeSession({ from: rig.session, state: { play, shell: { layout: "desk" } } });
+    const fake = await fakeSession({ from: rig.session, state: { play, shell: { layout: "desk", window: { width: 1470, height: 830 } } } });
     return draw(fake.session);
   };
   const inspector = (tag: Tag): Tag | undefined => all(tag, (t) => t.name === "aside" && t.attrs["aria-label"] === "Inspector")[0];

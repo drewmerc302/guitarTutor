@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Button, Heading } from "../../design";
-import { NowNext } from "../../parts";
+import { Button, Heading, useScale } from "../../design";
+import { NowNext, RIBBON_LEAST, ribbonHeight } from "../../parts";
+import { fretsFor, leastHeight, neckHeight, uprightLength } from "../../neck";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
-import { Header } from "./Header";
+import { Header, HeadActions } from "./Header";
 import { Inspector } from "./Inspector";
 import { LensRow } from "./LensRow";
-import { useRestOfWindow } from "./measure";
+import { playBudget } from "./budget";
+import { useHeightOf, useMeasure, useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
 import { Pick } from "./Pick";
 import { RibbonRegion } from "./RibbonRegion";
@@ -98,13 +100,10 @@ function findControl(root: Element, c: Control): HTMLElement | null {
   return null;
 }
 
-/**
- * Rem of window height under which a stand or a desk cannot hold the head, the
- * tab, the form, the lens, the neck and the transport at once (a laptop, a
- * tablet on its side): the window then holds the tab, the neck and the
- * transport, and the rest goes under it.
- */
-const SHORT_REM = 50;
+/** From this many pixels across the song's details, the shape and the finger legend stand in a column beside the tab (CX-05, CX-09). */
+const WIDE = 1400;
+/** Pixels, at the UI scale 1, between the tab and the neck. */
+const GAP = 4;
 /** Milliseconds of playing with no tap, key or focus before the transport over the neck goes. */
 const AWAY_AFTER = 3000;
 
@@ -154,8 +153,8 @@ function useAway(on: boolean, root: RefObject<HTMLElement | null>): boolean {
 function Player({ stage }: { stage: boolean }): ReactNode {
   const layout = useShell((s) => s.layout);
   const windowHeight = useShell((s) => s.window.height);
+  const windowWidth = useShell((s) => s.window.width);
   const [root, fit, bar] = useRestOfWindow<HTMLDivElement>(windowHeight);
-  const desk = layout === "desk";
   // A phone: upright where the neck stands up; on its side where it lies (also a short window with enlarged text, which takes the phone's class): the neck the full width, the transport over it, the tab when it is asked for.
   const phone = layout === "hand-landscape" && !stage;
   const lying = usePlayFrame((f) => f === null || f.neck.orientation === "horizontal");
@@ -164,9 +163,11 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const hand = upright || landscape;
   // Read again whenever the page changes height, which enlarged text does: the root's size is what rem are.
   const rootFont = typeof document !== "undefined" ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 16;
-  const short = !hand && !stage && windowHeight < SHORT_REM * rootFont;
   // What stands under the window: everything but the tab, the neck and the transport.
-  const under = hand || short;
+  const under = hand;
+  // The layout of CX-05 and CX-09: a slim line, the tab, the neck and one row of controls fit the window; the rest scrolls.
+  const flow = !stage && !hand;
+  const wide = flow && windowWidth >= WIDE;
   const [more, setMore] = useState<HTMLElement | null>(null);
   const [tab, setTab] = useState(false);
   const showTab = useRef<HTMLButtonElement>(null);
@@ -234,7 +235,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
       return;
     }
     el.focus();
-  }, [upright, landscape, short, tab, root]);
+  }, [upright, landscape, tab, root]);
   // The ends of a loop go with the loop. If one of them had the focus, it is given to the button that made the loop.
   useLayoutEffect(() => {
     if (looped || !onHandle.current) return;
@@ -261,8 +262,66 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const bigText = rootFont > 20;
   // On a phone the window holds the tab, the neck and the transport, at the height the window has; elsewhere it is no box of its own.
   // At least the window: where large text makes what it holds taller, it grows, and the page scrolls.
-  // In a short window it is the window: the tab takes what the neck and the transport leave; where enlarged text makes what it holds taller, it grows, and the page scrolls.
-  const window_ = fit === undefined ? undefined : hand ? { minHeight: fit - bar } : short ? { minHeight: fit } : undefined;
+  const window_ = fit === undefined ? undefined : hand ? { minHeight: fit - bar } : undefined;
+
+  // ---- The layout of CX-05 and CX-09: the height of the window is shared between the tab and the neck here. ----
+  const k = useScale();
+  const neckVM = usePlayFrame((f) => (f === null ? null : f.neck));
+  const lines = usePlayFrame((f) => (f === null ? 6 : f.ribbon.lines));
+  const [bodyRef, body] = useMeasure<HTMLDivElement>({ width: 1180, height: 0 });
+  const slim = useHeightOf(root, ".play-slim", flow && !wide);
+  const barHeight = useHeightOf(root, ".play-transport", flow);
+  const side = useHeightOf(root, ".play-inspector", wide);
+  const underHeight = useHeightOf(root, ".play-below", flow);
+  const share = (): { tab: number; neck: number } | undefined => {
+    if (!flow || fit === undefined || neckVM === null) return undefined;
+    const upright_ = neckVM.orientation !== "horizontal";
+    const own = Math.floor(body.width / k);
+    const most = upright_ ? uprightLength() * k : neckHeight(neckVM, own, Number.MAX_SAFE_INTEGER, false, fretsFor(own)) * k;
+    const least = upright_ ? most : leastHeight(neckVM.strings) * k;
+    // The column beside the tab is as tall as it is: the tab keeps that much room, centered in it.
+    const tab = { full: Math.max(ribbonHeight(lines) * k, side), least: Math.max(RIBBON_LEAST(lines) * k, side) };
+    const rest = fit - slim - barHeight;
+    // On a large window (the UI scaled up) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
+    const room = k > 1.005 ? Math.max(rest - underHeight, tab.full + 0.75 * most + GAP * k) : rest;
+    return playBudget({ room, tab, neck: { least, most }, gap: GAP * k });
+  };
+  const given = share();
+  if (flow) {
+    return (
+      <div ref={root} className="play" data-flow="" data-wide={wide ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
+        <div className="play-pad" aria-hidden="true" />
+        <div className="play-first">
+          {wide ? null : (
+            <div className="play-slim">
+              <Header actions={false} onReport={() => setReport(true)} />
+            </div>
+          )}
+          <div ref={bodyRef} className="play-body">
+            <div className="play-top">
+              <RibbonRegion form="full" {...(given === undefined ? {} : { height: given.tab })} near={k > 1.005} />
+              {wide ? <Inspector onReport={() => setReport(true)} /> : null}
+            </div>
+            <NeckRegion {...(given === undefined ? {} : { height: Math.round(given.neck) })} />
+          </div>
+        </div>
+        <Transport flow loopButton={loopButton} away={away} showTab={showTab} onOptions={() => setOptions(true)} />
+        <div className="play-below">
+          {wide ? null : (
+            <>
+              <LensRow />
+              <HeadActions onReport={() => setReport(true)} />
+            </>
+          )}
+          <FormGrid />
+        </div>
+        <div className="play-pad" aria-hidden="true" />
+        <NeckOptions open={options} onClose={() => setOptions(false)} />
+        <ReportSheet open={report} onClose={() => setReport(false)} />
+        <TrackSheet />
+      </div>
+    );
+  }
   return (
     <div
       ref={root}
@@ -270,7 +329,6 @@ function Player({ stage }: { stage: boolean }): ReactNode {
       data-stage={stage ? "" : undefined}
       data-upright={upright ? "" : undefined}
       data-landscape={landscape ? "" : undefined}
-      data-short={short ? "" : undefined}
       style={fit === undefined || under ? undefined : { minHeight: fit }}
     >
       {stage || under ? null : header}
@@ -298,8 +356,8 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           <div className="play-top" hidden={landscape && !tab}>
             <div className="play-top-main">
               <RibbonRegion form="full" least={under && !bigText ? 0.5 : 1} across={upright ? UPRIGHT_ACROSS : undefined} />
-              {under ? null : <FormGrid />}
-              {desk || under ? null : <LensRow />}
+
+
               {landscape ? (
                 <p className="play-tab-away">
                   <Button ref={hideTab} onClick={() => ask(false, "button")}>
@@ -308,7 +366,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
                 </p>
               ) : null}
             </div>
-            {desk && !short ? <Inspector /> : null}
+
           </div>
         )}
         <NeckRegion />

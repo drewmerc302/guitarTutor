@@ -7,5 +7,6 @@ export { bendName } from "./names";
 export { NeckView } from "./NeckView";
 export { FRET_SHAPE, fretsDrawn, largestAcross, NECK_SHAPE } from "./shape";
 export type { NeckViewProps } from "./NeckView";
+export { BASE_FRETS, fretsFor, MOST_FRETS, widen } from "./window";
 export { Swatch } from "./Swatch";
 export type { SwatchProps } from "./Swatch";

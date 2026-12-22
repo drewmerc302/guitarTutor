@@ -518,8 +518,8 @@
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
-/* With no form under it (a phone held upright, a short window) the neck is: the tab draws no rule of its own over it. */
-.op .play:is([data-upright], [data-short]) .play-ribbon {
+/* With no form under it (a phone held upright) the neck is: the tab draws no rule of its own over it. */
+.op .play[data-upright] .play-ribbon {
   margin-bottom: 0;
   border-bottom: 0;
 }
@@ -790,10 +790,9 @@
   margin-left: auto;
 }
 
-/* Beside the rest of the transport its two words go on two lines, so that the row keeps to one line on a tablet. */
-.shell:is([data-layout="stand"], [data-layout="desk"]) .play:not([data-stage], [data-landscape]) .play-transport [data-part="stage-toggle"] {
-  max-width: min-content;
-  line-height: 1;
+/* No control wraps its own label onto two lines (CX-05): Stand view is on one line, in the row from 1000 px wide and in More under that. */
+.op .play-transport [data-part="stage-toggle"] {
+  white-space: nowrap;
 }
 
 /* The speed: three presets and the steps, one caption over them; the steps' own caption is for a screen reader. Under a large text size they wrap instead of widening the page. */
@@ -1074,28 +1073,6 @@
   font-size: var(--op-type-24);
 }
 
-/* ---- A short stand or desk: the window holds the tab, the neck and the transport in one row; the rest goes under it ---- */
-
-.op .play[data-short] .play-window {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-/* The tab takes what is left, and no less than its least: with enlarged text the window grows, and the page scrolls. */
-.op .play[data-short] .play-top {
-  flex: 1 1 0;
-}
-
-/* The window is short: the neck gives way down to the least its markers need, and the tab, which has to be read, takes the rest. */
-.op .play[data-short] .play-window > .play-neck {
-  flex: 0 0 0px;
-}
-
-.op .play[data-short] .play-window > .play-transport {
-  position: static;
-}
-
 /* ---- A phone on its side ---- */
 
 /*
@@ -1271,9 +1248,8 @@
   min-height: 2.75rem;
 }
 
-/* A tablet on its side (a window under 1100 px wide that is not a phone): one row, so Clear and the row's Stand view go (the toggle clears; Stand view is in More). */
-@media (max-width: 1099px) {
-  .op .play:not([data-upright], [data-landscape], [data-stage]) .play-loop .op-button,
+/* Under 1000 px wide (CX-05) Stand view is not in the row: it is in More. */
+@media (max-width: 999px) {
   .op .play:not([data-upright], [data-landscape], [data-stage]) .play-transport [data-part="stage-toggle"] {
     display: none;
   }
@@ -1310,4 +1286,299 @@
 .op .play-inspector-end {
   height: 0;
   margin-top: calc(-4 * var(--op-space));
+}
+
+/* ==== The play area (CX-05, CX-09): a slim line, the tab, the neck and one row of controls fit the window; the rest scrolls ==== */
+
+/*
+ * The screen is as tall as the rest of the window (the screen sets it). The first screen, the controls and what lies
+ * under them are one column; what is left of the height goes to the two spacers, evenly above and below.
+ */
+.op .play[data-flow] {
+  gap: 0;
+}
+
+.op .play[data-flow] .play-pad {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.op .play[data-flow] .play-first {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The line above the tab: the title, the bar, the key and the tempo. */
+.op .play[data-flow] .play-slim {
+  padding-bottom: calc(1 * var(--op-space));
+}
+
+.op .play[data-flow] .play-slim .play-head {
+  flex-wrap: nowrap;
+  min-height: calc(30px * var(--op-s, 1));
+  margin: 0;
+  border-bottom: 0;
+  gap: 0 calc(4 * var(--op-space));
+}
+
+.op .play[data-flow] .play-slim .play-head-title {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-slim .play-title {
+  font-size: var(--op-type-24);
+  padding-block: 0;
+}
+
+.op .play[data-flow] .play-slim .play-facts {
+  display: flex;
+  flex: 0 0 auto;
+  gap: calc(5 * var(--op-space));
+}
+
+/* A fact is its label and its value on one line. */
+.op .play[data-flow] .play-slim .play-fact {
+  flex-direction: row;
+  align-items: baseline;
+  gap: calc(1.5 * var(--op-space));
+  width: auto;
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-slim .play-fact-label {
+  font-size: 1rem;
+}
+
+.op .play[data-flow] .play-slim .play-fact-bar {
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-slim .play-fact-chord {
+  width: 6.25rem;
+}
+
+.op .play[data-flow] .play-slim .play-fact-key {
+  width: auto;
+  max-width: 11rem;
+}
+
+.op .play[data-flow] .play-slim .play-fact-tempo {
+  width: auto;
+}
+
+/* The tab and, beside it on a wide window, the column; then the neck. */
+.op .play[data-flow] .play-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-top {
+  flex: none;
+  align-items: center;
+  margin-bottom: calc(1 * var(--op-space));
+}
+
+/* The tab is the height it is given and as wide as the room: it is drawn at the UI scale and nothing else (what does not fit is cut off its top). */
+.op .play[data-flow] .play-ribbon {
+  flex: 1 1 0;
+  justify-content: center;
+  margin-bottom: 0;
+  border-bottom: 0;
+  contain: none;
+}
+
+.op .play[data-flow] .play-ribbon-crop {
+  flex: none;
+  overflow: hidden;
+}
+
+/* The neck is the height it is given. */
+.op .play[data-flow] .play-neck {
+  flex: none;
+  min-height: 0;
+  margin-block: 0;
+}
+
+/* The column beside the tab: its parts one under another, as tall as they are up to a height of their own. */
+.op .play[data-flow] .play-inspector {
+  position: static;
+  flex: 0 0 22rem;
+  align-self: center;
+}
+
+.op .play[data-flow] .play-inspector-inner {
+  position: static;
+  inset: auto;
+  max-height: 14rem;
+  gap: calc(2 * var(--op-space));
+  padding-block: calc(1 * var(--op-space));
+}
+
+.op .play[data-flow] .play-inspector .play-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(1 * var(--op-space));
+  margin: 0;
+  border-bottom: 0;
+}
+
+.op .play[data-flow] .play-inspector .play-head-title {
+  flex: none;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-inspector .play-title {
+  max-width: 100%;
+  font-size: var(--op-type-24);
+  padding-block: 0;
+}
+
+.op .play[data-flow] .play-inspector .play-head-title p {
+  flex-basis: 100%;
+  min-height: 0;
+}
+
+.op .play[data-flow] .play-inspector .play-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  gap: 0 calc(3 * var(--op-space));
+}
+
+.op .play[data-flow] .play-inspector .play-fact {
+  flex-direction: row;
+  align-items: baseline;
+  gap: calc(1.5 * var(--op-space));
+  width: auto;
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-inspector .play-fact-label {
+  font-size: 1rem;
+}
+
+.op .play[data-flow] .play-inspector .play-lens .play-lens-title .op-toggle-field {
+  min-width: 0;
+}
+
+/* What is under the controls: the shape and the colors, the track and the import notes, the form. */
+.op .play[data-flow] .play-below {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: calc(3 * var(--op-space));
+  padding-block: calc(3 * var(--op-space)) calc(2 * var(--op-space));
+}
+
+.op .play[data-flow] .play-below:empty {
+  display: none;
+}
+
+/* ---- The controls: one row of 52 px targets ---- */
+
+.op .play[data-flow] .play-transport {
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
+  padding: calc(1 * var(--op-space)) 0;
+}
+
+.op .play[data-flow] .play-transport .op-button,
+.op .play[data-flow] .play-transport .op-choice-option span,
+.op .play[data-flow] .play-transport .op-field-button,
+.op .play[data-flow] .play-transport .op-toggle-face {
+  min-width: 0;
+  min-height: 3.25rem;
+}
+
+.op .play[data-flow] .play-transport .op-button-large {
+  padding: 0 calc(2 * var(--op-space));
+}
+
+.op .play[data-flow] .play-transport .op-go {
+  min-width: 6rem;
+}
+
+.op .play[data-flow] .play-transport [data-part="back"] {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* The captions of a control are 16 px times S at the least (the fit rule). */
+.op .play[data-flow] .play-transport .op-field-caption,
+.op .play[data-flow] .play-transport .op-toggle-name,
+.op .play[data-flow] .play-transport .op-toggle-state {
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.op .play[data-flow] .play-transport .op-field-value {
+  font-size: var(--op-type-18);
+}
+
+.op .play[data-flow] .play-loop {
+  align-items: center;
+}
+
+.op .play[data-flow] .play-loop .op-toggle-face {
+  min-width: 7.5rem;
+}
+
+/* The part of the tab that is drawn is the box: what the crop takes off its top is not seen over the line above. */
+.op .play[data-flow] .play-ribbon {
+  overflow: hidden;
+}
+
+.op .play[data-flow] .play-transport [data-part="stage-toggle"] {
+  margin-left: auto;
+}
+
+/* The speed: a step down, the speed as a field, a step up; the presets are in a pop-up over the field. */
+.op .play[data-flow] .play-speed {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: calc(1 * var(--op-space));
+}
+
+.op .play[data-flow] .play-speed > .op-button {
+  min-width: 2.75rem;
+  padding: 0;
+}
+
+.op .play[data-flow] .play-speed .op-field-button {
+  min-width: 6rem;
+}
+
+.op .play-speed-pop {
+  position: absolute;
+  bottom: calc(100% + 3 * var(--op-space));
+  left: 0;
+  z-index: 7;
+  padding: calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  box-shadow: var(--op-print);
+}
+
+.op .play-speed-pop[hidden] {
+  display: none;
+}
+
+.op .play-speed-pop .op-choice legend {
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.op .play-speed-pop .op-choice-option span {
+  min-height: 3.25rem;
 }

@@ -14,7 +14,7 @@ const RING_ROOM = 8;
  * empty paper under it. The drawing is worked out in the pixels of a window at the UI scale 1 and shown S times larger (CX-09). It reads the frame: this and the ribbon are what is
  * drawn again for every frame.
  */
-export function NeckRegion(): ReactNode {
+export function NeckRegion({ height }: { height?: number } = {}): ReactNode {
   const [ref, measured] = useMeasure<HTMLDivElement>({ width: 1180, height: 380 });
   const scale = useScale();
   const room = { width: Math.floor(measured.width / scale), height: Math.floor(measured.height / scale) };
@@ -27,12 +27,18 @@ export function NeckRegion(): ReactNode {
   // Upright on Play (not in Stage, where the neck takes what the tab leaves): as long as 10 frets need for their markers.
   const fixed = !lying && !stage;
   const length = fixed ? uprightLength() : 0;
-  const asks: CSSProperties | undefined = lying ? { maxHeight: px(neckHeight(frame.neck, room.width, Number.MAX_SAFE_INTEGER, stage)), minHeight: px(leastHeight(frame.neck.strings)) } : fixed ? { height: px(length) } : undefined;
+  const given = height !== undefined;
+  const asks: CSSProperties | undefined = given ? { height, flex: "none", minHeight: 0, maxHeight: "none" } : lying ? { maxHeight: px(neckHeight(frame.neck, room.width, Number.MAX_SAFE_INTEGER, stage)), minHeight: px(leastHeight(frame.neck.strings)) } : fixed ? { height: px(length) } : undefined;
   const drawn = neckSize(frame.neck, room.width);
   // Upright, the strings are spread across the width (no closer than a marker needs) and the frets are as long as a marker needs: the same length for the whole piece.
   // Beside its first string it keeps clear of the side of the window, for the rings of a note sounding there: on the right for a right hand, on the left for a left. Not where that would make it scroll.
   const clear = fixed ? Math.min(RING_ROOM, Math.max(0, room.width - uprightLeast(frame.neck.strings))) : 0;
-  const size = fixed ? { width: Math.max(room.width - clear, uprightLeast(frame.neck.strings)), height: length } : { width: drawn.width, height: neckHeight(frame.neck, room.width, room.height, stage) };
+  // The screen may give it its height (the player of CX-09 shares the window between the tab and the neck): lying, it is drawn that tall.
+  const size = fixed
+    ? { width: Math.max(room.width - clear, uprightLeast(frame.neck.strings)), height: length }
+    : height !== undefined
+      ? { width: drawn.width, height: Math.floor(height / scale) }
+      : { width: drawn.width, height: neckHeight(frame.neck, room.width, room.height, stage) };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
   const wide = size.width + clear > room.width;
   const side = frame.neck.handedness === "left" ? "paddingLeft" : "paddingRight";

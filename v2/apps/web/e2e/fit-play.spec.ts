@@ -76,7 +76,7 @@ for (const { width, height } of SIZES) {
       const row = await page.locator(".play-transport").evaluate((el) => {
         const own = (e: Element): boolean => e.closest(".play-more-stand") === null;
         const controls = [...el.querySelectorAll<HTMLElement>("button, label.op-toggle, .op-field-button")].filter((c) => own(c) && c.checkVisibility() && c.getBoundingClientRect().width > 0);
-        const tops = new Set(controls.map((c) => Math.round(c.getBoundingClientRect().top / 8)));
+        const tops = new Set(controls.map((c) => { const b = c.getBoundingClientRect(); return Math.round((b.top + b.height / 2) / 16); }));
         // Each text node of a control is one line.
         const wrapped: string[] = [];
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -155,9 +155,9 @@ test("on a tall window the play area is centered: what is left of the height is 
     const top = document.querySelector(".shell-top")?.getBoundingClientRect();
     const last = [...document.querySelectorAll(".play-transport, .play-below")].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom);
     if (first === undefined || top === undefined) throw new Error("no play area");
-    return { above: first.top - top.bottom, below: window.innerHeight - Math.max(...last), scrolls: document.documentElement.scrollHeight > window.innerHeight + 1 };
+    return { above: first.top - top.bottom, below: window.innerHeight - Math.max(...last), scrolls: document.documentElement.scrollHeight > window.innerHeight + 1, sh: document.documentElement.scrollHeight, parts: [".play-first", ".play-top", ".play-ribbon", ".play-neck", ".play-inspector", ".play-inspector-inner", ".play-transport", ".play-below"].map((q) => `${q}:${document.querySelector(q)?.getBoundingClientRect().height}`) };
   });
-  expect(gaps.scrolls).toBe(false);
-  expect(gaps.above, "paper above the play area").toBeGreaterThan(20);
+  expect(gaps.scrolls, JSON.stringify(gaps)).toBe(false);
+  expect(gaps.above, "paper above the play area " + JSON.stringify(gaps)).toBeGreaterThan(20);
   expect(Math.abs(gaps.above - gaps.below), `above ${String(gaps.above)}, below ${String(gaps.below)}`).toBeLessThanOrEqual(3);
 });
