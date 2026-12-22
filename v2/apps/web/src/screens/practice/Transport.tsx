@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, FieldButton, Go, Stepper, Toggle } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
@@ -10,6 +10,8 @@ const SLOWEST = 20;
 
 /** How long a step button is held before it goes on by itself, and how often it steps then. */
 const HOLD_MS = 450;
+/** How long after the last change of the tempo it is said, so that a hold or a run of presses is one announcement. */
+const SAY_AFTER_MS = 400;
 const REPEAT_MS = 110;
 
 /** Laps and bars in the words of the page: "2 laps", "1 lap", "4 bars". */
@@ -25,6 +27,39 @@ export function trainerWords(trainer: { step: number; everyBars: number } | null
   return `+${String(trainer.step)} bpm every ${lapsWords(trainer.everyBars / lapBars)}`;
 }
 
+const HELD_WHY = "practice-why-held";
+const CLICK_WHY = "practice-why-click";
+const HOLD_HINT = "practice-hold-hint";
+const RANGE_HINT = "practice-tempo-range";
+
+/**
+ * The transport is pinned under the page, so a control that has the focus must be scrolled clear of it: this keeps
+ * the room it takes (and the bottom bar under it) in a variable the page's controls use as their scroll margin. At
+ * large text it would be most of the window, so then it is let go and scrolls with the page.
+ */
+function useStayClear(bar: { readonly current: HTMLElement | null }): void {
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (el === null) return;
+    const host = el.parentElement;
+    const read = (): void => {
+      const h = el.getBoundingClientRect().height;
+      const pinned = h <= window.innerHeight * 0.35;
+      el.dataset.pinned = pinned ? "true" : "false";
+      const below = pinned ? Number.parseFloat(getComputedStyle(el).bottom) : 0;
+      host?.style.setProperty("--practice-transport-h", pinned ? `${String(Math.ceil(h + (Number.isFinite(below) ? below : 0)))}px` : "0px");
+    };
+    read();
+    const watcher = new ResizeObserver(read);
+    watcher.observe(el);
+    window.addEventListener("resize", read);
+    return () => {
+      watcher.disconnect();
+      window.removeEventListener("resize", read);
+    };
+  }, [bar]);
+}
+
 /**
  * The transport (UX-04a rule 2): the same for every drill and in the same place. A control that does not apply to the
  * drill is disabled where it is, never taken away.
@@ -37,7 +72,19 @@ export function Transport(): ReactNode {
   // The shell puts the focus on the heading of a screen it has moved to; Start takes it from there, once the shell has.
   const arrived = useShell((s) => s.screen === "practice");
   const start = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const held = drill.problem !== null;
+  const tempo = usePractice((s) => s.tempo);
+  const say = useSay();
+  // Starting and stopping are said once, whoever or whatever did it (a timer ends a drill too).
+  const was = useRef(running);
+  useEffect(() => {
+    if (was.current === running) return;
+    was.current = running;
+    // Only a change of running is said; the title and the tempo are read as they stand then.
+    say(running ? `Started ${drill.title} at ${String(Math.round(tempo))} bpm` : "Stopped");
+  }, [running]);
+  useStayClear(bar);
   // A phone lying down has no height to spare: Start, the tempo and More are one row.
   const landscape = useShell((s) => s.layout === "hand-landscape");
   // Practice this in Explore: Start is where the focus goes, so that one press plays it.
@@ -47,7 +94,7 @@ export function Transport(): ReactNode {
     practice.startFocused();
   }, [wanted, arrived, practice]);
   return (
-    <section className="practice-transport" aria-label="Transport" data-part="transport">
+    <section ref={bar} className="practice-transport" aria-label="Transport" data-part="transport">
       <div className="practice-transport-main">
         <Go
           ref={start}
@@ -55,6 +102,7 @@ export function Transport(): ReactNode {
           glyph={running ? "stop" : "play"}
           aria-label={running ? `Stop ${drill.title}` : `Start ${drill.title}`}
           aria-disabled={held && !running ? true : undefined}
+          aria-describedby={held && !running ? HELD_WHY : undefined}
           onClick={() => {
             if (running) practice.stop();
             else if (!held) practice.start(drill.kind);
@@ -67,6 +115,11 @@ export function Transport(): ReactNode {
           Tap
         </Button>
       </div>
+      {held && !running ? (
+        <p className="practice-why" id={HELD_WHY} data-part="why-held">
+          This drill cannot be made yet. See the note above.
+        </p>
+      ) : null}
       {landscape ? (
         <More />
       ) : (
@@ -106,13 +159,31 @@ function Switches(): ReactNode {
   const problem = usePractice((s) => s.drill.problem);
   const isClick = kind === "click";
   return (
-    <div className="practice-switches">
-      <Toggle label="Count-in" checked={countIn} disabled={isClick} onChange={practice.setCountIn} />
-      <Toggle label="Click" checked={isClick ? false : click} state={isClick ? "the drill" : undefined} disabled={isClick} onChange={practice.setClick} />
-      <Button aria-disabled={isClick || problem !== null ? true : undefined} onClick={() => (isClick || problem !== null ? undefined : practice.openInPlayer())}>
-        Open in Play
-      </Button>
-    </div>
+    <>
+      <div className="practice-switches">
+        <Toggle label="Count-in" checked={countIn} disabled={isClick} aria-describedby={isClick ? CLICK_WHY : undefined} onChange={practice.setCountIn} />
+        <Toggle
+          label="Click"
+          checked={isClick ? false : click}
+          state={isClick ? "the drill" : undefined}
+          disabled={isClick}
+          aria-describedby={isClick ? CLICK_WHY : undefined}
+          onChange={practice.setClick}
+        />
+        <Button
+          aria-disabled={isClick || problem !== null ? true : undefined}
+          aria-describedby={isClick ? CLICK_WHY : problem !== null ? HELD_WHY : undefined}
+          onClick={() => (isClick || problem !== null ? undefined : practice.openInPlayer())}
+        >
+          Open in Play
+        </Button>
+      </div>
+      {isClick ? (
+        <p className="practice-why" id={CLICK_WHY} data-part="why-click">
+          Count-in and Click do not apply to the click drill, and the click drill has nothing to open in Play.
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -128,11 +199,25 @@ function Tempo(): ReactNode {
   /** Escape leaves the box, and leaving it must not count what was typed. */
   const cancelled = useRef(false);
   const was = useRef(tempo);
-  // A tempo changed while nothing sounds is said once; while something does, a reader would only talk over the clicks.
+  const drillId = usePractice((s) => s.drill.id);
+  const drillWas = useRef(drillId);
+  /** Set when the words about a typed tempo already told what it became. */
+  const told = useRef(false);
+  // The tempo is said once, a moment after the last change, so that a hold or a run of presses is one announcement;
+  // it is said while a drill sounds too. Another drill brings its own tempo, which is said with the drill.
   useEffect(() => {
-    if (was.current !== tempo && !running) say(`Tempo ${String(tempo)} bpm`);
+    const same = drillWas.current === drillId;
+    drillWas.current = drillId;
+    if (was.current === tempo) return;
     was.current = tempo;
-  }, [tempo, running, say]);
+    if (!same) return;
+    if (told.current) {
+      told.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => say(`Tempo ${String(tempo)} bpm`), SAY_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [tempo, drillId, say]);
   const latest = useRef(tempo);
   latest.current = tempo;
   const commit = (): void => {
@@ -144,7 +229,22 @@ function Tempo(): ReactNode {
     }
     const n = Math.round(Number(draft.replace(",", ".")));
     setDraft(null);
-    if (Number.isFinite(n) && draft.trim() !== "") practice.setTempo(Math.min(FASTEST, Math.max(SLOWEST, n)));
+    if (!Number.isFinite(n) || draft.trim() === "") {
+      say(`That is not a tempo. Tempo stays ${String(Math.round(latest.current))} bpm.`);
+      return;
+    }
+    const next = Math.min(FASTEST, Math.max(SLOWEST, n));
+    if (next !== n) {
+      // Said here, with what it became, and not again by the announcement of the change.
+      say(`${String(n)} is too ${n > FASTEST ? "fast" : "slow"}. Tempo set to ${String(next)} bpm.`);
+      told.current = next !== latest.current;
+    }
+    practice.setTempo(next);
+  };
+  const nudge = (by: number): void => {
+    const next = Math.min(FASTEST, Math.max(SLOWEST, Math.round(latest.current) + by));
+    practice.setTempo(next);
+    setDraft(String(next));
   };
   return (
     <div className="practice-tempo-control" role="group" aria-label="Tempo">
@@ -159,6 +259,7 @@ function Tempo(): ReactNode {
           inputMode="numeric"
           autoComplete="off"
           aria-label="Tempo in beats per minute"
+          aria-describedby={RANGE_HINT}
           value={draft ?? String(shown)}
           onFocus={(e) => {
             e.currentTarget.select();
@@ -171,6 +272,9 @@ function Tempo(): ReactNode {
               e.preventDefault();
               commit();
               e.currentTarget.blur();
+            } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+              e.preventDefault();
+              nudge((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 5 : 1));
             } else if (e.key === "Escape") {
               e.preventDefault();
               cancelled.current = true;
@@ -181,6 +285,12 @@ function Tempo(): ReactNode {
         <span className="practice-bpm">bpm</span>
       </label>
       <Step direction={1} />
+      <span className="op-hidden" id={RANGE_HINT}>
+        20 to 400 beats per minute
+      </span>
+      <span className="op-hidden" id={HOLD_HINT}>
+        Hold for steps of 1 bpm.
+      </span>
     </div>
   );
 }
@@ -191,12 +301,19 @@ function Step({ direction }: { readonly direction: 1 | -1 }): ReactNode {
   const { practice } = useCommands();
   const at = useRef(tempo);
   at.current = tempo;
-  const timers = useRef<{ wait?: number; every?: number; held: boolean }>({ held: false });
+  const timers = useRef<{ wait?: number; every?: number; held: boolean; down: boolean }>({ held: false, down: false });
   const clear = (): void => {
     window.clearTimeout(timers.current.wait);
     window.clearInterval(timers.current.every);
   };
   useEffect(() => clear, []);
+  const release = (): void => {
+    clear();
+    if (timers.current.down) {
+      timers.current.down = false;
+      timers.current.held = false;
+    }
+  };
   const limit = direction === 1 ? FASTEST : SLOWEST;
   const off = direction === 1 ? tempo >= limit : tempo <= limit;
   const move = (by: number): void => {
@@ -206,11 +323,13 @@ function Step({ direction }: { readonly direction: 1 | -1 }): ReactNode {
   };
   return (
     <Button
-      aria-label={`${direction === 1 ? "5 bpm faster" : "5 bpm slower"}; hold for 1 bpm steps`}
+      aria-label={direction === 1 ? "+5 bpm faster" : `${MINUS}5 bpm slower`}
+      aria-describedby={HOLD_HINT}
       aria-disabled={off ? true : undefined}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         timers.current.held = false;
+        timers.current.down = true;
         clear();
         timers.current.wait = window.setTimeout(() => {
           timers.current.held = true;
@@ -218,9 +337,13 @@ function Step({ direction }: { readonly direction: 1 | -1 }): ReactNode {
           timers.current.every = window.setInterval(() => move(1), REPEAT_MS);
         }, HOLD_MS);
       }}
-      onPointerUp={clear}
-      onPointerLeave={clear}
-      onPointerCancel={clear}
+      onPointerUp={() => {
+        timers.current.down = false;
+        clear();
+      }}
+      // A press that ends outside the button, or is taken over (a scroll), sends no click: its hold must not make the next press count as the end of one.
+      onPointerLeave={release}
+      onPointerCancel={release}
       onClick={() => {
         // The press that ended a hold has stepped already.
         if (timers.current.held) {

@@ -144,6 +144,35 @@
   border-top: var(--op-rule-heavy) solid var(--op-ink);
 }
 
+/* The transport is let go at large text, where it would be most of the window. */
+.op .practice-transport[data-pinned="false"] {
+  position: static;
+}
+
+/* A control with the focus is scrolled clear of the pinned transport (and the bottom bar under it). */
+.op .practice :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-bottom: var(--practice-transport-h, 0px);
+}
+
+/* The transport's own controls are the pinned thing: nothing to clear. */
+.op .practice-transport :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-bottom: 0;
+}
+
+/* The reason a control does nothing, drawn where the eye is. */
+.op .practice-why {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+/* A step button can be held: the browser must not take the press for a zoom, a scroll or a menu. */
+.op .practice-tempo-control .op-button {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
 .op .practice-transport-main {
   display: flex;
   flex-wrap: wrap;
