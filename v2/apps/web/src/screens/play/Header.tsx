@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, FieldButton } from "../../design";
-import { LabelsRow } from "../setup";
 import { useCommands, usePlay, useShell } from "../../session";
 
 /** A title longer than this is set smaller, so that more of it shows. */
@@ -77,11 +76,17 @@ export function Header({ onReport, onOptions }: { onReport: () => void; onOption
   if (playing === null) return null;
   const track = tracks.find((t) => t.selected);
   const aside = [playing.artist, playing.section].filter((t): t is string => t !== null && t !== "").join(", ");
+  // The song's own strings and capo are not the ones in Settings: said on the line under the title, which is one line either way.
+  const differs = instrument.locked && !instrument.ownSame;
+  const said = differs ? `Tuning differs from Settings (yours: ${instrument.ownWords})` : null;
+  const line = [aside, said].filter((t): t is string => t !== null && t !== "").join(". ");
   return (
     <header className="play-head">
       <div className="play-head-title">
         <Title text={playing.title} />
-        <p>{aside}</p>
+        <p data-part={differs ? "tuning-differs" : undefined} title={differs ? line : undefined}>
+          {line}
+        </p>
       </div>
       {/* Every fact has a place of its own that is there whatever it says, so that nothing about the header changes as the piece goes by. */}
       <ul className="play-facts">
@@ -113,15 +118,9 @@ export function Header({ onReport, onOptions }: { onReport: () => void; onOption
           </li>
         )}
       </ul>
-      {instrument.locked && !instrument.ownSame ? (
-        <p className="play-tuning-note" data-part="tuning-differs">
-          {`This song is in ${instrument.words}; your tuning in Settings is ${instrument.ownWords}. The song's is used while it plays.`}
-        </p>
-      ) : null}
       <div className="play-head-actions play-away" inert={running}>
         {tracks.length > 1 && track !== undefined ? <FieldButton caption="Track" value={track.label} aria-label={`Track: ${track.label}`} aria-haspopup="dialog" onClick={play.openTrackPicker} /> : null}
         {warnings > 0 ? <Button onClick={onReport}>{`Import notes (${String(warnings)})`}</Button> : null}
-        <LabelsRow />
         <Button onClick={onOptions}>Neck options</Button>
       </div>
     </header>

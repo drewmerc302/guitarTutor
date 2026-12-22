@@ -65,7 +65,7 @@ const usable = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>(".play :is(button, input, [role=slider], a[href], select, textarea)")]
       .filter((el) => !el.closest("[inert], .op-ribbon, .play-form") && el.checkVisibility({ visibilityProperty: true }))
-      .map((el) => el.getAttribute("aria-label") ?? (el.matches("input[type=radio]") ? el.closest("label")?.textContent : el.textContent) ?? ""),
+      .map((el) => el.getAttribute("aria-label") ?? (el.matches("input[type=radio]") ? el.closest("label")?.textContent : el.matches("input[type=checkbox]") ? (el.closest("label")?.textContent ?? "").replace(/(on|off)$/, "") : el.textContent) ?? ""),
   );
 
 const play = (page: Page): ReturnType<Page["locator"]> => page.locator(".play");
@@ -561,7 +561,7 @@ for (const size of [
     // The shell's own links do not fit a phone at 200% text (not this screen's): the page is held to the width only where they do.
     if (size.text === 100) expect(over.width).toBeLessThanOrEqual(over.inner);
     await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: "Loop", exact: true })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /^Loop/ })).toBeVisible();
     if (size.name === "phone") await expect(play(page)).toHaveScreenshot("narrow.png", SNAPSHOT);
     if (size.name === "phone-big-text") await expect(play(page)).toHaveScreenshot("narrow-big-text.png", SNAPSHOT);
   });

@@ -71,7 +71,7 @@ test("a change made just before the page goes away is saved", async ({ page }) =
 test("an Explore link shows the same lens in another browser", async ({ page, browser }) => {
   await openApp(page, { hash: "#/explore" });
   const made = await withSession(page, async (s) => {
-    s.shell.commands.setKey({ letter: "D", accidental: 0 }, "ionian");
+    s.explore.commands.setKey({ letter: "D", accidental: 0 }, "ionian");
     s.shell.commands.setCapo(2);
     s.explore.commands.setLens({ type: "scale", scale: "mixolydian" });
     s.explore.commands.setPositionSystem("3nps");
@@ -92,7 +92,7 @@ test("an Explore link shows the same lens in another browser", async ({ page, br
       }),
     )
     .toEqual({ title: made.title, choice: made.choice, index: made.index });
-  expect(await withSession(other, (s) => ({ screen: s.shell.getState().screen, capo: s.shell.getState().context.vm.capo }))).toEqual({ screen: "explore", capo: 2 });
+  expect(await withSession(other, (s) => ({ screen: s.shell.getState().screen, capo: s.shell.getState().instrument.capo }))).toEqual({ screen: "explore", capo: 2 });
   await context.close();
 });
 

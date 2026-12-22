@@ -297,7 +297,7 @@ test.describe("what the controls do", () => {
     await tab(page, "Exercises").click();
     await page.getByRole("button", { name: "Use straight notes" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "setExercise", args: [{ pattern: "straight" }] });
-    await expect(page.getByRole("link", { name: "Choose another view in Explore" })).toHaveAttribute("href", "#/explore");
+    await expect(page.getByRole("button", { name: "Back to Explore" })).toBeVisible();
   });
 
   test("strumming: the pattern, the chord, the preview, the tick and the player", async ({ page }) => {
@@ -386,9 +386,9 @@ test.describe("strumming a progression", () => {
     await page.getByLabel("Progression", { exact: true }).selectOption({ value: "fifties" });
     expect(await lastCall(page)).toMatchObject({ screen: "practice", command: "setStrumProgression", args: ["fifties"] });
     await page.getByLabel("Key", { exact: true }).selectOption({ label: "E" });
-    expect(await lastCall(page)).toMatchObject({ screen: "shell", command: "setKey", args: [{ letter: "E", accidental: 0 }, "ionian"] });
+    expect(await lastCall(page)).toMatchObject({ screen: "practice", command: "setStrumKey", args: [{ letter: "E", accidental: 0 }, "ionian"] });
     await page.getByLabel("Mode", { exact: true }).selectOption({ value: "aeolian" });
-    expect(await lastCall(page)).toMatchObject({ screen: "shell", command: "setKey", args: [{ letter: "A", accidental: 0 }, "aeolian"] });
+    expect(await lastCall(page)).toMatchObject({ screen: "practice", command: "setStrumKey", args: [{ letter: "A", accidental: 0 }, "aeolian"] });
     await page.getByRole("button", { name: "Save to library" }).click();
     expect(await lastCall(page)).toMatchObject({ command: "saveStrumProgression" });
     await page.getByRole("button", { name: "Stop" }).click();
@@ -446,7 +446,7 @@ test.describe("strumming a progression", () => {
   test("on the real session: the chord that sounds moves round the blues, and nothing is said unless it is asked", async ({ page }) => {
     await openApp(page, { hash: "#/practice" });
     await withSession(page, (s) => {
-      s.shell.commands.setKey({ letter: "A", accidental: 0 }, "ionian");
+      s.practice.commands.setStrumKey({ letter: "A", accidental: 0 }, "ionian");
       s.practice.commands.setTempo(240);
     });
     await tab(page, "Strumming").click();
@@ -484,7 +484,7 @@ test.describe("strumming a progression", () => {
 
   test("on the real session: it opens in the player as the progression, and is saved in the Library", async ({ page }) => {
     await openApp(page, { hash: "#/practice" });
-    await withSession(page, (s) => s.shell.commands.setKey({ letter: "G", accidental: 0 }, "ionian"));
+    await withSession(page, (s) => s.practice.commands.setStrumKey({ letter: "G", accidental: 0 }, "ionian"));
     await tab(page, "Strumming").click();
     await page.getByRole("radio", { name: "A progression" }).click({ force: true });
     await page.getByRole("button", { name: "Save to library" }).click();
@@ -499,7 +499,7 @@ test.describe("strumming a progression", () => {
     await page.goto("/#/harness");
     await call(page, "mountLive");
     await withSession(page, (s) => {
-      s.shell.commands.setKey({ letter: "A", accidental: 0 }, "ionian");
+      s.practice.commands.setStrumKey({ letter: "A", accidental: 0 }, "ionian");
       s.practice.commands.setTempo(240);
       s.practice.commands.setStrumWhat("progression");
       s.practice.commands.setStrumProgression("twelve-bar-blues");
@@ -826,7 +826,7 @@ test.describe("opening Practice", () => {
     const problem = page.locator('[data-part="exercise-error"]');
     await expect(problem).toContainText("Asus2");
     await expect(problem).toContainText("a scale");
-    await expect(problem.getByRole("link", { name: "Choose another view in Explore" })).toBeVisible();
+    await expect(problem.getByRole("button", { name: "Back to Explore" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Start/ })).toBeFocused();
     await expect(page.getByRole("button", { name: /^Start/ })).toHaveAttribute("aria-disabled", "true");
   });

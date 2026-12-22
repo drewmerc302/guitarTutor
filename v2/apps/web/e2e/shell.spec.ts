@@ -36,7 +36,7 @@ async function call<K extends keyof Mounts & string>(page: Page, name: K, ...arg
 const mount = (page: Page, options: MountOptions = {}): Promise<void> => call(page, "mountShell", options);
 
 const nav = (page: Page): Locator => page.getByRole("navigation", { name: "Main" });
-const contextButton = (page: Page, name: string): Locator => page.getByRole("button", { name: new RegExp(`^${name}`) });
+const top = (page: Page): Locator => page.locator(".shell-top");
 const quiet = (page: Page): Promise<void> => withSession(page, (s) => s.shell.commands.dismissToast());
 
 /** A song open in Play, paused. */
@@ -104,101 +104,94 @@ test.describe("frame", () => {
   });
 });
 
-test.describe("context bar", () => {
-  test("a tap on Key opens only the key, and the bar follows the choice", async ({ page }) => {
+test.describe("top bar", () => {
+  const screens = ["explore", "practice", "play", "library"] as const;
+
+  test("holds the four places in the order Explore, Practice, Play, Library and Settings, and nothing else", async ({ page }) => {
     await openApp(page);
-    await contextButton(page, "Key").click();
-    const sheet = page.getByRole("dialog", { name: "Key" });
-    await expect(sheet.getByRole("radio")).toHaveCount(12);
-    await expect(sheet.getByRole("combobox", { name: "Mode" })).toBeVisible();
-    await expect(sheet.getByText("Capo")).toHaveCount(0);
-    // The key note is picked on the circle of fifths, from C at the top, and the chosen note is written large in the middle.
-    const dial = sheet.getByRole("radiogroup", { name: "Key note" });
-    expect(await dial.getByRole("radio").evaluateAll((radios) => radios.map((r) => r.getAttribute("value")))).toEqual(["C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F"]);
-    await expect(sheet.locator("[data-part=dial-middle]")).toHaveText("A");
-    await expect(sheet).toHaveScreenshot("key-picker.png", SNAPSHOT);
-    await sheet.getByRole("radio", { name: "D", exact: true }).check();
-    await expect(sheet.locator("[data-part=dial-middle]")).toHaveText("D");
-    await sheet.getByRole("combobox", { name: "Mode" }).selectOption({ label: "Dorian" });
+    await expect(nav(page).getByRole("link")).toHaveText(["Explore", "Practice", "Play", "Library"]);
+    await expect(top(page).getByRole("button")).toHaveText(["Settings"]);
+    await expect(top(page).getByRole("combobox")).toHaveCount(0);
+    await expect(top(page)).not.toContainText(/Key|Tuning|Capo|Lens|Labels/);
+  });
+
+  test("is one row of 60 px with the same places on every screen, and the bar never moves between them", async ({ page }) => {
+    await openApp(page);
+    const shapes: string[] = [];
+    for (const name of screens) {
+      await page.evaluate((n) => void (window.location.hash = `#/${n}`), name);
+      await expect(page).toHaveURL(new RegExp(`#/${name}$`));
+      const shape = await top(page).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height, text: el.textContent, links: [...el.querySelectorAll("a")].map((a) => Math.round(a.getBoundingClientRect().x)) });
+      });
+      shapes.push(shape);
+      expect((JSON.parse(shape) as { height: number }).height).toBe(60);
+    }
+    // The current place is the only thing that differs, and it is a bar, not a different position.
+    expect(new Set(shapes).size).toBe(1);
+  });
+
+  test("Settings opens from the bar as a command, and Close gives the focus back to it", async ({ page }) => {
+    await openApp(page);
+    const button = page.getByRole("button", { name: "Settings" });
+    await button.click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    await expect(sheet.getByRole("heading", { name: "Tuning and capo", level: 3 })).toBeVisible();
     await sheet.getByRole("button", { name: "Close" }).click();
-    await expect(contextButton(page, "Key")).toContainText("D dorian");
-    await expect(contextButton(page, "Key")).toBeFocused();
+    await expect(button).toBeFocused();
   });
 
-  test("the key picker fits a 320 pixel window: a smaller ring of cells of 44 pixels, or only the list", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
-    await openApp(page);
-    await contextButton(page, "Key").click();
-    const sheet = page.getByRole("dialog", { name: "Key" });
-    await expect(sheet.getByRole("combobox", { name: "Key note, from a list" })).toBeVisible();
-    await expect(sheet.getByRole("combobox", { name: "Mode" })).toBeVisible();
-    const cut = await sheet.evaluate((el) => {
-      const room = el.getBoundingClientRect();
-      const cells = [...el.querySelectorAll("[data-dial]")].map((c) => c.getBoundingClientRect());
-      return { sideways: el.scrollWidth - el.clientWidth, count: cells.length, least: Math.min(...cells.map((c) => Math.min(c.width, c.height))), outside: cells.filter((c) => c.left < room.left || c.right > room.right).length };
-    });
-    expect(cut.sideways).toBeLessThanOrEqual(0);
-    expect(cut.outside).toBe(0);
-    if (cut.count > 0) expect(cut.least).toBeGreaterThanOrEqual(44);
-    await expect(sheet).toHaveScreenshot("key-picker-320.png", SNAPSHOT);
-    // The list picks the key as the ring does.
-    await sheet.getByRole("combobox", { name: "Key note, from a list" }).selectOption({ label: "D" });
+  test("a neck that is not in standard tuning says so beside it, and the readout opens Settings; a standard one says nothing", async ({ page }) => {
+    await openApp(page, { hash: "#/explore" });
+    await expect(page.locator("[data-part=tuning-readout]")).toHaveCount(0);
+    await withSession(page, (s) => s.shell.commands.setTuning("drop-d"));
+    await withSession(page, (s) => s.shell.commands.setCapo(2));
+    const readout = page.locator("[data-part=tuning-readout]").getByRole("button", { name: "Drop D, capo 2" });
+    await expect(readout).toBeVisible();
+    await readout.click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    await expect(sheet.getByRole("combobox", { name: "Tuning" })).toHaveValue("drop-d");
     await sheet.getByRole("button", { name: "Close" }).click();
-    await expect(contextButton(page, "Key")).toContainText("D");
+    // The same words beside the neck on Practice.
+    await page.evaluate(() => void (window.location.hash = "#/practice"));
+    await expect(page.locator("[data-part=tuning-readout]").first()).toHaveText(/Drop D, capo 2/);
   });
 
-  test("a tap on Tuning opens the presets and the capo, a tap on Labels the label modes", async ({ page }) => {
-    await openApp(page);
-    await contextButton(page, "Tuning").click();
-    const tuning = page.getByRole("dialog", { name: "Tuning and capo" });
-    await tuning.getByRole("combobox", { name: "Tuning" }).selectOption({ label: "Drop D" });
-    await tuning.getByRole("button", { name: "Increase capo" }).click();
-    await tuning.getByRole("button", { name: "Increase capo" }).click();
-    await tuning.getByRole("button", { name: "Close" }).click();
-    await expect(contextButton(page, "Tuning")).toContainText("Drop D, capo 2");
-    await contextButton(page, "Labels").click();
-    const labels = page.getByRole("dialog", { name: "Labels" });
-    await labels.getByRole("radio", { name: "Fingers" }).check();
-    await labels.getByRole("button", { name: "Close" }).click();
-    await expect(contextButton(page, "Labels")).toContainText("Fingers");
+  test("the labels row is beside the neck on Explore, and is the same choice as Settings has", async ({ page }) => {
+    await openApp(page, { hash: "#/explore" });
+    const row = page.locator(".setup-labels").first();
+    await row.getByRole("radio", { name: "Notes" }).check();
+    expect(await withSession(page, (s) => s.shell.getState().settings.labels)).toBe("note");
+    await page.getByRole("button", { name: "Settings" }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    await expect(sheet.getByRole("radio", { name: "Note names" })).toBeChecked();
+    await sheet.getByRole("radio", { name: "Fingers" }).check();
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(row.getByRole("radio", { name: "Fingers" })).toBeChecked();
   });
 
-  test("Play with a song's own tuning says so, shows what comes back, and gives the choice back on leaving", async ({ page }) => {
+  test("Play with a song's own tuning says so in its header, and says it differs from Settings", async ({ page }) => {
     await openApp(page, { fixtures: [DROP_D] });
     const [id = ""] = await withSession(page, (s) => s.ready.then(() => s.library.getState().rows.map((r) => r.id)));
     await withSession(page, (s, item) => s.library.commands.openItem(item), id);
     await quiet(page);
-    const bar = page.getByRole("group", { name: "Key, tuning and labels" });
-    await expect(bar).toContainText("From the song");
-    await expect(bar).toContainText("Yours after: Standard (EADGBE)");
-    await expect(bar.getByText("From the song")).toHaveCount(1);
-    await expect(contextButton(page, "Tuning")).toHaveCount(0);
+    await expect(page.locator(".play-fact-tuning")).toContainText("Drop D, capo 2");
+    await expect(page.locator("[data-part=tuning-differs]")).toContainText("Tuning differs from Settings (yours: Standard (EADGBE))");
+    await expect(top(page).getByRole("button")).toHaveText(["Settings"]);
     await nav(page).getByRole("link", { name: "Library" }).click();
-    await expect(contextButton(page, "Tuning")).toContainText("Standard (EADGBE)");
+    await expect(page.locator(".play-fact-tuning")).toHaveCount(0);
   });
 
-  test("a very long lens name is kept whole and the bar still fits", async ({ page }) => {
-    const lensTitle = "A very long name of a scale lens over a chord with many words in it, position 3, over Am7 and then some more words";
-    await mount(page, { screen: "explore", context: { lensTitle } });
-    await expect(page.getByText(lensTitle)).toBeVisible();
-    const over = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-    expect(over).toBe(false);
-    await expect(page.locator(".shell-top")).toHaveScreenshot("long-lens.png", SNAPSHOT);
-  });
-
-  test("at 200% text the bar wraps and nothing is cut off", async ({ page }) => {
-    await mount(page, { screen: "explore", context: { lensTitle: "A minor pentatonic, position 1, over Am7" } });
-    const height = (): Promise<number> => page.locator(".shell-top").evaluate((el) => el.getBoundingClientRect().height);
-    const before = await height();
+  test("at 200% text the bar is still one row of 60 px and nothing sticks out sideways", async ({ page }) => {
+    await openApp(page);
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    expect(await height()).toBeGreaterThan(before);
-    const cut = await page.evaluate(() => {
-      const wide = document.documentElement.scrollWidth > document.documentElement.clientWidth;
-      const clipped = [...document.querySelectorAll<HTMLElement>(".shell-top *")].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible");
-      return { wide, clipped: clipped.length };
+    const row = await top(page).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { height: r.height, wide: el.scrollWidth > el.clientWidth + 1, page: document.documentElement.scrollWidth > document.documentElement.clientWidth };
     });
-    expect(cut).toEqual({ wide: false, clipped: 0 });
-    await expect(page.locator(".shell-top")).toHaveScreenshot("bar-200.png", SNAPSHOT);
+    expect(row).toEqual({ height: 60, wide: false, page: false });
+    await expect(top(page)).toHaveScreenshot("bar-200.png", SNAPSHOT);
   });
 });
 
@@ -226,7 +219,7 @@ test.describe("settings", () => {
     await sheet.getByRole("radio", { name: "Note names" }).check();
     await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).fill("120");
     await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).press("Enter");
-    const kept = await withSession(page, (s) => ({ settings: s.shell.getState().settings, capo: s.shell.getState().context.vm.capo, preset: s.shell.getState().context.tuningId }));
+    const kept = await withSession(page, (s) => ({ settings: s.shell.getState().settings, capo: s.shell.getState().instrument.capo, preset: s.shell.getState().instrument.tuningId }));
     expect(kept).toEqual({ settings: { handedness: "left", latencyMs: 120, labels: "note", shortcutKeys: "all", theme: "system" }, capo: 1, preset: null });
     await expect(sheet.getByRole("combobox", { name: "Tuning" })).toHaveValue("custom");
   });
@@ -405,32 +398,19 @@ test.describe("states", () => {
 test.describe("header", () => {
   const height = (page: Page): Promise<number> => page.locator(".shell-top").evaluate((el) => el.getBoundingClientRect().height);
 
-  test("on Play it is one row of 72 px at most, with its targets at 44 px, also with a song's own tuning", async ({ page }) => {
+  test("on Play it is one row of 60 px, with its targets at 44 px", async ({ page }) => {
     await onPlay(page);
-    expect(await height(page)).toBeLessThanOrEqual(72);
+    expect(await height(page)).toBe(60);
     await expect(page.locator(".shell-top")).toHaveScreenshot("top-stand.png", SNAPSHOT);
     const targets = page.locator(".shell-top").locator("a, button");
     for (const target of await targets.all()) expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   });
 
-  test("a song's own tuning, with what comes back, fits the same row", async ({ page }) => {
+  test("a song's own tuning does not change the bar: it is the same row", async ({ page }) => {
     await onPlay(page, DROP_D);
-    await expect(page.getByRole("group", { name: "Key, tuning and labels" })).toContainText("Yours after: Standard (EADGBE)");
-    expect(await height(page)).toBeLessThanOrEqual(72);
+    expect(await height(page)).toBe(60);
     await expect(page.locator(".shell-top")).toHaveScreenshot("play-own-tuning.png", SNAPSHOT);
-  });
-
-  test("on Play the lens is not in the bar", async ({ page }) => {
-    await onPlay(page);
-    await expect(page.getByRole("group", { name: "Key, tuning and labels" })).not.toContainText("Showing");
-  });
-
-  test("a long lens name wraps the bar onto more rows and nothing is clipped", async ({ page }) => {
-    await mount(page, { screen: "explore", context: { lensTitle: "A very long name of a scale lens over a chord with many words in it, position 3, over Am7 and then some more" } });
-    expect(await height(page)).toBeGreaterThan(72);
-    const clipped = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".shell-top *")].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible").length);
-    expect(clipped).toBe(0);
   });
 });
 
@@ -1020,7 +1000,7 @@ test.describe("focus and names that were off", () => {
 });
 
 test.describe("sizes", () => {
-  test("Hand: a labelled bottom bar and a one-line context bar", async ({ page }) => {
+  test("Hand: a labelled bottom bar with the four places, and a strip with the name of the screen and Settings", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await onPlay(page);
     await expect(page.locator(".shell")).toHaveAttribute("data-layout", "hand");
@@ -1030,10 +1010,11 @@ test.describe("sizes", () => {
     for (const link of await nav(page).getByRole("link").all()) expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await expect(nav(page).getByRole("link", { name: "Play" })).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-    await page.getByRole("button", { name: /^Key and tuning/ }).click();
-    const sheet = page.getByRole("dialog", { name: "Key, tuning and labels" });
-    await expect(sheet.getByRole("radio", { name: "C", exact: true })).toBeVisible();
-    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(nav(page).getByRole("link")).toHaveText(["Explore", "Practice", "Play", "Library"]);
+    await expect(page.getByRole("button", { name: /^Key and tuning/ })).toHaveCount(0);
+    expect((await page.locator(".shell-top").boundingBox())?.height).toBe(60);
+    // The place you are in has a real border over it, not a shadow.
+    expect(await nav(page).getByRole("link", { name: "Play" }).evaluate((el) => getComputedStyle(el).borderTopWidth)).not.toBe("0px");
     await expect(page).toHaveScreenshot("hand.png", SNAPSHOT);
   });
 
@@ -1043,7 +1024,7 @@ test.describe("sizes", () => {
     await expect(page.locator(".shell")).toHaveAttribute("data-layout", "hand-landscape");
     await expect(page.locator(".shell-bottom")).toHaveCount(0);
     const top = await page.locator(".shell-top").boundingBox();
-    expect(top?.height).toBeLessThan(80);
+    expect(top?.height).toBe(60);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
     await expect(page.locator(".shell-top")).toHaveScreenshot("top-hand-landscape.png", SNAPSHOT);
   });

@@ -279,6 +279,17 @@
   margin: 0;
 }
 
+/* "Chords it fits": each name is a link into Explore's chord view, set as a run of names without the arrows of a way out. */
+.op .explore-facts dd .op-link .op-glyph {
+  display: none;
+}
+
+.op .explore-facts dd .op-link {
+  min-width: var(--op-target);
+  justify-content: center;
+  padding-inline: var(--op-space);
+}
+
 /* The formula is the switch for the degrees, and takes a row of its own. */
 .op .explore-facts div:first-child {
   grid-column: 1 / -1;

@@ -172,7 +172,7 @@ test.describe("the list", () => {
   test("shows songs, progressions and lenses; the whole row opens it", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2", "seven-string"] });
     await withSession(page, (s) => {
-      s.shell.commands.setKey({ letter: "A", accidental: 0 }, "aeolian");
+      s.library.commands.setProgressionKey({ letter: "A", accidental: 0 }, "aeolian");
       for (const name of ["Am", "F", "C", "G"]) s.library.commands.addChord(name);
       void s.library.commands.saveProgression("Am F C G");
       s.explore.commands.saveLens("Morning box");
@@ -508,7 +508,7 @@ test.describe("the progression builder", () => {
 
   test("builds a line of chords from a preset, with voicings, bars and scales", async ({ page }) => {
     await openApp(page);
-    await withSession(page, (s) => s.shell.commands.setKey({ letter: "G", accidental: 0 }, "ionian"));
+    await withSession(page, (s) => s.library.commands.setProgressionKey({ letter: "G", accidental: 0 }, "ionian"));
     await builder(page).click();
     await expect(page.getByRole("heading", { level: 1, name: "Progression builder" })).toBeVisible();
     await expect(page.getByText("No chords yet. Choose a chord above, or start from a preset.")).toBeVisible();
@@ -746,7 +746,7 @@ test.describe("where the focus goes, and what is said", () => {
 
   test("bars, voicings, locks, added chords and presets are said by the lane, once each", async ({ page }) => {
     await openApp(page);
-    await withSession(page, (s) => s.shell.commands.setKey({ letter: "G", accidental: 0 }, "ionian"));
+    await withSession(page, (s) => s.library.commands.setProgressionKey({ letter: "G", accidental: 0 }, "ionian"));
     await builder(page).click();
     // Count what the region is told: its text is replaced for each event.
     await page.evaluate(() => {

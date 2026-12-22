@@ -51,6 +51,54 @@ for (const [width, height] of [
   });
 }
 
+for (const [width, height] of [
+  [390, 844],
+  [320, 640],
+] as const) {
+  test(`at ${String(width)} by ${String(height)} the note covers no part of the screen's own heading`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openApp(page);
+    const heading = page.locator("main h1").first();
+    await expect(heading).toBeVisible();
+    const before = await box(page, "main h1");
+    await addFromLibrary(page);
+    await expect(page.locator(".op-note")).toBeVisible();
+    // Adding scrolled the page to its form; the heading is looked at from the top, where the note would cover it.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const n = await box(page, ".op-note");
+    const h = await box(page, "main h1");
+    expect(h.y, "the heading is held below the note").toBeGreaterThanOrEqual(n.y + n.height - 1);
+    expect(h.y, "and was held down, not left where it was").toBeGreaterThan(before.y);
+    // The note goes; the screen comes back to where it was.
+    await page.locator(".op-note").getByRole("button", { name: /^Undo/ }).click();
+    await expect(page.locator(".op-note")).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await box(page, "main h1")).y).toBeCloseTo(before.y, 0);
+  });
+}
+
+test("the note waits while the pointer is on it or the focus is inside it, and Undo is among the first things Tab reaches", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openApp(page);
+  await addFromLibrary(page);
+  const note = page.locator(".op-note");
+  await expect(note).toBeVisible();
+  // Undo has a name that says what it takes out, and the note says that Undo is offered.
+  await expect(note.getByRole("button", { name: /^Undo adding / })).toBeVisible();
+  await expect(note).toContainText("Undo is offered");
+  // Early in the tab order: after the skip link and nothing else.
+  await page.getByRole("link", { name: "Skip to the screen" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(note.getByRole("button", { name: /^Undo adding / })).toBeFocused();
+  // While the focus is inside, the note stays well past the time it would have gone.
+  await page.waitForTimeout(8000);
+  await expect(note).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(note).toHaveCount(0);
+  // The focus goes back to the screen when the control that started it is gone.
+  await expect(page.getByRole("main")).toBeFocused();
+});
+
 test("a message that only tells stays large and has no Undo", async ({ page }) => {
   await openApp(page);
   await withSession(page, (s) => s.explore.commands.saveLens("Morning box"));
