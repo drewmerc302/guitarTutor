@@ -1,9 +1,10 @@
 import type { ChordQualityId, NoteName, ScaleId } from "@gt/contracts";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Choice, Heading, Select } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, type DrillBars, type DrillKind, type DrillOrder, type DrillSystem, type DrillThing } from "../../session";
 import { ClickSettings } from "./ClickSettings";
+import { useSay } from "./Status";
 import { StrumWhat } from "./StrumSetup";
 import { bpmWords } from "./words";
 
@@ -35,8 +36,21 @@ function PickerBody({ onClose }: { readonly onClose: () => void }): ReactNode {
   // The form of the drill on the page shows at once, so that what it is made of can be changed; a kind chosen here shows its own.
   const [chosen, setSetting] = useState<DrillKind | null>(null);
   const setting = chosen ?? kind;
+  // The sheet is modal, so what it says is said inside it: what the drill is now, when a choice here changes it.
+  const title = usePractice((s) => s.drill.title);
+  const titled = useRef(title);
+  const [now, setNow] = useState("");
+  useEffect(() => {
+    if (titled.current === title) return;
+    titled.current = title;
+    setNow(`Now practicing ${title}`);
+  }, [title]);
+  const say = useSay();
   return (
     <div className="practice-picker" data-part="picker">
+      <p className="op-hidden" role="status">
+        {now}
+      </p>
       {recent.length === 0 ? null : (
         <section className="practice-picker-recent" aria-labelledby="practice-recent">
           <Heading level={3} size={24}>
@@ -48,6 +62,7 @@ function PickerBody({ onClose }: { readonly onClose: () => void }): ReactNode {
                 <Button
                   onClick={() => {
                     practice.pickRecent(d.id);
+                    say(`Now practicing ${d.title} at ${bpmWords(d.tempo)}`);
                     onClose();
                   }}
                 >

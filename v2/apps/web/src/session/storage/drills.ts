@@ -9,7 +9,7 @@ import { dayNumber, isIsoDate, streak } from "@gt/practice";
 import type { DrillKind } from "../types";
 
 /** Drills remembered, the least recent forgotten first. */
-export const MAX_REMEMBERED = 12;
+export const MAX_REMEMBERED = 24;
 /** Entries kept in the history. */
 export const MAX_ENTRIES = 300;
 /** The longest title or focus that is kept. */
