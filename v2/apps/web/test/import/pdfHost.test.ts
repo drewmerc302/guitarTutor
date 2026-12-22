@@ -42,13 +42,15 @@ function rig(options: { throwOnCreate?: boolean } = {}) {
 const BYTES = new Uint8Array([37, 80, 68, 70, 45]);
 const OK = { ok: true, alphaTex: "x", title: "t", artist: "", report: { reader: "vector", pages: 1, bars: 1, notes: 1, guessedBars: [], rhythmGuessed: false, tempoRead: true, tuningRead: true, skipped: [] } };
 
+const RESULT = { type: "result", result: OK };
+
 describe("the PDF host", () => {
   it("reads in a worker of its own and gives back what the worker says, then lets the worker go", async () => {
     const r = rig();
     const read = r.host.read(BYTES, "Song");
     expect(r.workers).toHaveLength(1);
     expect(r.workers[0]?.sent).toHaveLength(1);
-    r.workers[0]?.reply(OK);
+    r.workers[0]?.reply(RESULT);
     expect(await read).toEqual(OK);
     expect(r.workers[0]?.terminated).toBe(true);
   });
@@ -61,7 +63,7 @@ describe("the PDF host", () => {
     expect(await read).toMatchObject({ ok: false, kind: "timeout" });
     expect(r.workers[0]?.terminated).toBe(true);
     // A late answer from the dead worker is ignored.
-    r.workers[0]?.reply(OK);
+    r.workers[0]?.reply(RESULT);
   });
 
   it("stops the work on cancel", async () => {
@@ -78,7 +80,7 @@ describe("the PDF host", () => {
     const second = r.host.read(BYTES, "Two");
     expect(await first).toMatchObject({ ok: false, kind: "cancelled" });
     expect(r.workers.map((w) => w.terminated)).toEqual([true, false]);
-    r.workers[1]?.reply(OK);
+    r.workers[1]?.reply(RESULT);
     expect(await second).toEqual(OK);
   });
 
@@ -93,15 +95,27 @@ describe("the PDF host", () => {
   it("a worker that dies or sends nonsense is a failed read, not a crash, and says nothing of the network", async () => {
     const dies = rig();
     const a = dies.host.read(BYTES, "Song");
+    dies.workers[0]?.reply({ type: "ready" });
     dies.workers[0]?.onerror?.({});
     expect(await a).toMatchObject({ ok: false, kind: "unreadable" });
     expect(dies.workers[0]?.terminated).toBe(true);
     const odd = rig();
     const b = odd.host.read(BYTES, "Song");
-    odd.workers[0]?.reply({ nonsense: true });
+    odd.workers[0]?.reply({ type: "result", result: { nonsense: true } });
     const result = await b;
     expect(result).toMatchObject({ ok: false, kind: "unreadable" });
     expect(result.ok ? "" : result.message).not.toMatch(/connection/i);
+  });
+});
+
+describe("a reader that never loads", () => {
+  it("is the one failure that mentions the connection: its code did not arrive", async () => {
+    const r = rig();
+    const read = r.host.read(BYTES, "Song");
+    r.workers[0]?.onerror?.({});
+    const result = await read;
+    expect(result).toMatchObject({ ok: false, kind: "unavailable" });
+    expect(result.ok ? "" : result.message).toMatch(/connection/i);
   });
 });
 

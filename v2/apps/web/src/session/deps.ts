@@ -66,6 +66,8 @@ export interface SessionDeps {
   importHost: ImportHost;
   /** Reads a PDF into alphaTex and a report of what it was unsure of; `title` is the file's name without its extension. Never rejects. */
   readPdf(bytes: Uint8Array, title: string): Promise<PdfRead>;
+  /** Stops the PDF read in progress (its worker is terminated); a no-op when none is. */
+  cancelPdf(): void;
   /** Keeps the screen awake while `on`; does nothing where the browser cannot. */
   keepAwake(on: boolean): void;
   /** Puts text on the clipboard; rejects when it is not allowed to. */

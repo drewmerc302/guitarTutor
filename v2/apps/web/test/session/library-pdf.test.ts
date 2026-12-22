@@ -106,22 +106,35 @@ describe("library: a PDF", () => {
 
   it("cancels the read in progress when the import is canceled or another file replaces it", async () => {
     let canceled = 0;
-    let release: (read: PdfRead) => void = () => undefined;
+    const releases: ((read: PdfRead) => void)[] = [];
+    let begun: () => void = () => undefined;
+    const reading = (): Promise<void> => new Promise<void>((resolve) => (begun = resolve));
     const r = await sessionRig({
       cancelPdf: () => void canceled++,
-      readPdf: () => new Promise<PdfRead>((resolve) => (release = resolve)),
+      readPdf: () =>
+        new Promise<PdfRead>((resolve) => {
+          releases.push(resolve);
+          begun();
+        }),
     });
+    const started = reading();
     const first = r.session.library.commands.importFile(file());
+    await started;
     r.session.library.commands.cancelImport();
     expect(canceled).toBe(1);
-    release({ ok: false, kind: "timeout", message: "late" });
+    releases[0]?.({ ok: false, kind: "cancelled", message: "stopped" });
     await first;
-    expect(r.session.library.getState().importing.fileName).toBeNull();
     // A second file while the first reads: the first read is canceled before the second starts.
-    const slow = r.session.library.commands.importFile(file("a.pdf"));
-    const second = r.session.library.commands.importFile(file("b.pdf"));
-    expect(canceled).toBeGreaterThanOrEqual(2);
-    release(clean(tex(BLUES)));
+    const started2 = reading();
+    const slow = r.session.library.commands.importFile(file());
+    await started2;
+    const started3 = reading();
+    const second = r.session.library.commands.importFile(file());
+    expect(canceled).toBe(2);
+    // What the host does on the second read: the first ends as canceled.
+    releases[1]?.({ ok: false, kind: "cancelled", message: "stopped" });
+    await started3;
+    releases[2]?.(clean(tex(BLUES)));
     await Promise.all([slow, second]);
   });
 

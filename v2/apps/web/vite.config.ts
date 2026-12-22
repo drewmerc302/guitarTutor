@@ -49,8 +49,8 @@ export default defineConfig({
     // The import worker is created with `new Worker(new URL(...))`, which the start-up dependency scan does not
     // follow, so what only it reaches (alphaTab, through @gt/importers) was found and optimized when the first
     // file was chosen, and the dev server could reload the page then. Naming the worker as a scan entry (with the
-    // page's own entry) has the scan find those dependencies up front.
-    entries: ["index.html", "src/session/host/worker/importWorker.ts"],
+    // page's own entry) has the scan find those dependencies up front. The PDF worker likewise (pdf.js).
+    entries: ["index.html", "src/session/host/worker/importWorker.ts", "src/import/pdfWorker.ts"],
   },
   server: {
     port: 5174,
