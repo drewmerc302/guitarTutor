@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, Heading } from "../../design";
 import { NowNext } from "../../parts";
-import { useLibrary, usePlay, useShell } from "../../session";
+import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
 import { Header } from "./Header";
@@ -68,6 +68,43 @@ function StageTop(): ReactNode {
 
 /** Upright the tab keeps one bar of sixteenths across at the least, not a bar and a half, so that it can be drawn larger. */
 const UPRIGHT_ACROSS = 384;
+/** A control by what it is, not where it is: a turn of the phone may draw it again in another place. */
+interface Control {
+  tag: string;
+  role: string | null;
+  label: string | null;
+  text: string;
+  name: string | null;
+  value: string | null;
+}
+
+function controlOf(el: Element): Control {
+  return {
+    tag: el.tagName,
+    role: el.getAttribute("role"),
+    label: el.getAttribute("aria-label"),
+    text: el.getAttribute("aria-label") === null ? (el.textContent ?? "") : "",
+    name: el.getAttribute("name"),
+    value: el instanceof HTMLInputElement ? el.value : null,
+  };
+}
+
+/** The control in `root` that is `c`, in whatever place it is drawn now. */
+function findControl(root: Element, c: Control): HTMLElement | null {
+  for (const el of root.querySelectorAll<HTMLElement>(c.tag)) {
+    const now = controlOf(el);
+    if (now.role === c.role && now.label === c.label && now.text === c.text && now.name === c.name && now.value === c.value) return el;
+  }
+  return null;
+}
+
+/**
+ * Rem of window height under which a stand or a desk cannot hold the head, the
+ * tab, the form, the lens, the neck and the transport at once (a laptop, a
+ * tablet on its side): the window then holds the tab, the neck and the
+ * transport, and the rest goes under it.
+ */
+const SHORT_REM = 50;
 /** Milliseconds of playing with no tap, key or focus before the transport over the neck goes. */
 const AWAY_AFTER = 3000;
 
@@ -115,13 +152,21 @@ function useAway(on: boolean, root: RefObject<HTMLElement | null>): boolean {
 }
 
 function Player({ stage }: { stage: boolean }): ReactNode {
-  const [root, fit, bar] = useRestOfWindow<HTMLDivElement>();
   const layout = useShell((s) => s.layout);
+  const windowHeight = useShell((s) => s.window.height);
+  const [root, fit, bar] = useRestOfWindow<HTMLDivElement>(windowHeight);
   const desk = layout === "desk";
-  const upright = layout === "hand" && !stage;
-  // A phone on its side: the neck the full width, the transport over it, the tab when it is asked for.
-  const landscape = layout === "hand-landscape" && !stage;
+  // A phone: upright where the neck stands up; on its side where it lies (also a short window with enlarged text, which takes the phone's class): the neck the full width, the transport over it, the tab when it is asked for.
+  const phone = (layout === "hand" || layout === "hand-landscape") && !stage;
+  const lying = usePlayFrame((f) => f === null || f.neck.orientation === "horizontal");
+  const upright = phone && !lying;
+  const landscape = phone && lying;
   const hand = upright || landscape;
+  // Read again whenever the page changes height, which enlarged text does: the root's size is what rem are.
+  const rootFont = typeof document !== "undefined" ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 16;
+  const short = !hand && !stage && windowHeight < SHORT_REM * rootFont;
+  // What stands under the window: everything but the tab, the neck and the transport.
+  const under = hand || short;
   const [more, setMore] = useState<HTMLElement | null>(null);
   const [tab, setTab] = useState(false);
   const showTab = useRef<HTMLButtonElement>(null);
@@ -150,15 +195,46 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   // Where the focus is, outside of React: a control that goes unseen or goes away takes it with it.
   const onHandle = useRef(false);
   const onAway = useRef(false);
+  const focused = useRef<Control | null>(null);
   useEffect(() => {
     const seen = (e: FocusEvent): void => {
       const target = e.target instanceof Element ? e.target : null;
       onHandle.current = target?.closest(".op-ribbon-handle") != null;
       onAway.current = target?.closest(".play-away") != null;
+      focused.current = target !== null && root.current?.contains(target) === true ? controlOf(target) : null;
+    };
+    // A control let go of where it is (a tap on the paper) is let go of; one taken away by being drawn again elsewhere is not.
+    const left = (e: FocusEvent): void => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.relatedTarget !== null) return;
+      window.setTimeout(() => {
+        if (target?.isConnected === true && target.checkVisibility() && document.activeElement === document.body) focused.current = null;
+      });
     };
     document.addEventListener("focusin", seen);
-    return () => document.removeEventListener("focusin", seen);
-  }, []);
+    document.addEventListener("focusout", left);
+    return () => {
+      document.removeEventListener("focusin", seen);
+      document.removeEventListener("focusout", left);
+    };
+  }, [root]);
+  // A turn of the phone, or a window that grows or shrinks past a class, draws the screen in another order: the control that had the focus keeps it. The tab
+  // on a phone on its side comes for a control of its own that had the focus, as it comes when it is asked for.
+  useLayoutEffect(() => {
+    const was = focused.current;
+    const box = root.current;
+    // Lost: taken out of the page, or about to be by being put out of sight.
+    const active = document.activeElement;
+    const lost = active === null || active === document.body || (active instanceof HTMLElement && box?.contains(active) === true && !active.checkVisibility());
+    if (was === null || box === null || !lost) return;
+    const el = findControl(box, was);
+    if (el === null) return;
+    if (landscape && !tab && el.closest(".play-top") !== null) {
+      setTab(true);
+      return;
+    }
+    el.focus();
+  }, [upright, landscape, short, tab, root]);
   // The ends of a loop go with the loop. If one of them had the focus, it is given to the button that made the loop.
   useLayoutEffect(() => {
     if (looped || !onHandle.current) return;
@@ -181,10 +257,11 @@ function Player({ stage }: { stage: boolean }): ReactNode {
 
   const header = <Header onReport={() => setReport(true)} onOptions={() => setOptions(true)} />;
   // On a phone the tab may be drawn at half its size to share the window; not where the text is enlarged, which cannot share it anyway and wants the tab no smaller than it was. Read again whenever the page changes height, which enlarged text does.
-  const bigText = typeof document !== "undefined" && (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) > 20;
+  const bigText = rootFont > 20;
   // On a phone the window holds the tab, the neck and the transport, at the height the window has; elsewhere it is no box of its own.
   // At least the window: where large text makes what it holds taller, it grows, and the page scrolls.
-  const window_ = hand && fit !== undefined ? { minHeight: fit - bar } : undefined;
+  // In a short window it is the window: the tab takes what the neck and the transport leave; where enlarged text makes what it holds taller, it grows, and the page scrolls.
+  const window_ = fit === undefined ? undefined : hand ? { minHeight: fit - bar } : short ? { minHeight: fit } : undefined;
   return (
     <div
       ref={root}
@@ -192,9 +269,10 @@ function Player({ stage }: { stage: boolean }): ReactNode {
       data-stage={stage ? "" : undefined}
       data-upright={upright ? "" : undefined}
       data-landscape={landscape ? "" : undefined}
-      style={fit === undefined || hand ? undefined : { minHeight: fit }}
+      data-short={short ? "" : undefined}
+      style={fit === undefined || under ? undefined : { minHeight: fit }}
     >
-      {stage || hand ? null : header}
+      {stage || under ? null : header}
       <div
         className="play-window"
         style={window_}
@@ -218,9 +296,9 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           // What a tall window has to spare goes here, to the tab first. On a desk the pattern and the import notes stand beside it. On a phone on its side the tab lies over the neck, when it is asked for.
           <div className="play-top" hidden={landscape && !tab}>
             <div className="play-top-main">
-              <RibbonRegion form="full" least={hand && !bigText ? 0.5 : 1} across={upright ? UPRIGHT_ACROSS : undefined} />
-              {hand ? null : <FormGrid />}
-              {desk || hand ? null : <LensRow />}
+              <RibbonRegion form="full" least={under && !bigText ? 0.5 : 1} across={upright ? UPRIGHT_ACROSS : undefined} />
+              {under ? null : <FormGrid />}
+              {desk || under ? null : <LensRow />}
               {landscape ? (
                 <p className="play-tab-away">
                   <Button ref={hideTab} onClick={() => ask(false, "button")}>
@@ -229,13 +307,13 @@ function Player({ stage }: { stage: boolean }): ReactNode {
                 </p>
               ) : null}
             </div>
-            {desk ? <Inspector /> : null}
+            {desk && !short ? <Inspector /> : null}
           </div>
         )}
         <NeckRegion />
-        <Transport loopButton={loopButton} more={hand ? more : null} away={away} onShowTab={landscape && !tab ? () => ask(true, "button") : undefined} showTab={showTab} />
+        <Transport loopButton={loopButton} more={under ? more : null} away={away} onShowTab={landscape && !tab ? () => ask(true, "button") : undefined} showTab={showTab} />
       </div>
-      {hand ? (
+      {under ? (
         <>
           {header}
           <div ref={setMore} className="play-transport-more" role="group" aria-label="More of the transport" />

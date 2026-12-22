@@ -3,6 +3,9 @@ import { NeckView, leastHeight, neckHeight, neckSize, uprightLeast, uprightLengt
 import { usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
 
+/** Pixels an upright neck leaves beside its first string, so that the rings of a note sounding there do not run to the side of the window. */
+const RING_ROOM = 8;
+
 /**
  * The neck. Lying down it asks for the height the shape of a fretboard gives
  * its width, and gives way down to the least its markers need where the window
@@ -23,13 +26,17 @@ export function NeckRegion(): ReactNode {
   const asks: CSSProperties | undefined = lying ? { maxHeight: neckHeight(frame.neck, room.width, Number.MAX_SAFE_INTEGER, stage), minHeight: leastHeight(frame.neck.strings) } : fixed ? { height: length } : undefined;
   const drawn = neckSize(frame.neck, room.width);
   // Upright, the strings are spread across the width (no closer than a marker needs) and the frets are as long as a marker needs: the same length for the whole piece.
-  const size = fixed ? { width: Math.max(room.width, uprightLeast(frame.neck.strings)), height: length } : { width: drawn.width, height: neckHeight(frame.neck, room.width, room.height, stage) };
+  // Beside its first string it keeps clear of the side of the window, for the rings of a note sounding there: on the right for a right hand, on the left for a left. Not where that would make it scroll.
+  const clear = fixed ? Math.min(RING_ROOM, Math.max(0, room.width - uprightLeast(frame.neck.strings))) : 0;
+  const size = fixed ? { width: Math.max(room.width - clear, uprightLeast(frame.neck.strings)), height: length } : { width: drawn.width, height: neckHeight(frame.neck, room.width, room.height, stage) };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
-  const wide = size.width > room.width;
+  const wide = size.width + clear > room.width;
+  const side = frame.neck.handedness === "left" ? "paddingLeft" : "paddingRight";
   return (
     <div ref={ref} className="play-neck" data-lying={lying ? "" : undefined} style={asks}>
       <div
         className="play-neck-scroll"
+        style={clear === 0 ? undefined : { [side]: clear }}
         {...(wide ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}
       >
         <NeckView

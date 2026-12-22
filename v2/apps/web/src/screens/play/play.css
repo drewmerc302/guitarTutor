@@ -2,6 +2,8 @@
 
 /* The shell leaves 12 px above and below a screen; Play takes them back, so that the window holds the tab, the neck and the transport. */
 .op .play {
+  /* What the screen does in a narrow room is decided by the width it has, in rem: enlarged text makes the room narrower. */
+  container: play / inline-size;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -215,7 +217,7 @@
   color: var(--op-ink);
 }
 
-@media (max-width: 720px) {
+@container play (max-width: 45rem) {
   .op .play-pick-open {
     grid-template-columns: minmax(0, 1fr);
     gap: calc(1 * var(--op-space));
@@ -255,7 +257,8 @@
 
 .op .play-head-title p {
   flex: 0 20 auto;
-  min-width: 0;
+  /* The artist keeps enough to be read where the header has room for it; the title gives way first. */
+  min-width: min(8rem, 30%);
   min-height: 1.4em;
   margin: 0;
   overflow-x: clip;
@@ -379,14 +382,14 @@
 }
 
 .op .play-head-actions .op-button {
-  max-width: 11rem;
+  max-width: 18rem;
   overflow-x: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Under 720 px the parts go one under another, the facts in two columns: the same rows whatever they say. */
-@media (max-width: 719px) {
+/* Under 45 rem the parts go one under another, the facts in two columns: the same rows whatever they say. */
+@container play (max-width: 44.99rem) {
   .op .play-head-title {
     flex: 1 1 100%;
     flex-wrap: wrap;
@@ -496,6 +499,12 @@
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
 }
 
+/* With no form under it (a phone held upright, a short window) the neck is: the tab draws no rule of its own over it. */
+.op .play:is([data-upright], [data-short]) .play-ribbon {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
 /* ---- The pattern on the neck ---- */
 
 /*
@@ -594,10 +603,9 @@
   margin-block: 0 calc(-0.75 * var(--op-space));
 }
 
-@media (min-width: 720px) and (min-height: 600px) {
-  .op .play-neck {
-    min-height: 280px;
-  }
+/* On a stand or a desk the window is tall enough for the neck's own least height (the screen sets it): the share of the window is for a phone. */
+.shell:is([data-layout="stand"], [data-layout="desk"]) .play-neck {
+  min-height: 280px;
 }
 
 /*
@@ -636,7 +644,7 @@
 }
 
 /* Too narrow for the whole form in a row: as many bars across as a cell of 5 rem allows, so that fewer fit when the text is larger. */
-@media (max-width: 720px) {
+@container play (max-width: 45rem) {
   .op .play-form {
     grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
   }
@@ -650,9 +658,11 @@
 .op .play-form-cell {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-content: center;
   align-items: baseline;
   justify-content: space-between;
-  gap: calc(2 * var(--op-space));
+  gap: 0 calc(2 * var(--op-space));
   min-width: 0;
   min-height: var(--op-target);
   box-sizing: border-box;
@@ -668,8 +678,8 @@
   background: var(--op-quiet);
 }
 
+/* The bar being played is ink: its border is the same width as the others', so that what is in it is laid out the same as it goes by. */
 .op .play-form-cell[aria-current="true"] {
-  border-width: var(--op-rule-heavy);
   background: var(--op-ink);
   color: var(--op-paper);
 }
@@ -678,7 +688,9 @@
   font-size: var(--op-type-18);
 }
 
+/* Where the cell has no room for the bar's number and the name on one line, the name goes under the number, at the right. */
 .op .play-form-chord {
+  margin-left: auto;
   min-width: 0;
   overflow-x: clip;
   text-overflow: ellipsis;
@@ -824,6 +836,28 @@
   min-width: 0;
 }
 
+/* The next card says when across its whole width, over its name and its shape: what it says is one line in a card no wider than before. */
+.op .play[data-stage] .op-card-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  column-gap: calc(4 * var(--op-space));
+  align-items: start;
+}
+
+.op .play[data-stage] .op-card-next > div:first-child {
+  display: contents;
+}
+
+.op .play[data-stage] .op-card-next .op-card-when {
+  grid-column: 1 / -1;
+  white-space: nowrap;
+}
+
+.op .play[data-stage] .op-card-next .op-card-name {
+  grid-column: 1;
+}
+
 .op .play[data-stage] .op-card p {
   overflow-x: clip;
   text-overflow: ellipsis;
@@ -927,13 +961,14 @@
   position: static;
 }
 
-/* Upright the transport is two rows of 44-pixel targets, and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. */
+/* Upright the transport is two rows of 44-pixel targets, and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. On its side the same saving keeps the fret numbers clear of the transport. */
 .op .play[data-upright] .play-transport .op-button {
   min-width: 2.75rem;
   min-height: 2.75rem;
 }
 
-.op .play[data-upright] .play-transport .op-stepper-label {
+.op .play[data-upright] .play-transport .op-stepper-label,
+.op .play[data-landscape] .play-transport .op-stepper-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -955,6 +990,28 @@
   font-size: var(--op-type-24);
 }
 
+/* ---- A short stand or desk: the window holds the tab, the neck and the transport in one row; the rest goes under it ---- */
+
+.op .play[data-short] .play-window {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The tab takes what is left, and no less than its least: with enlarged text the window grows, and the page scrolls. */
+.op .play[data-short] .play-top {
+  flex: 1 1 0;
+}
+
+/* The window is short: the neck gives way down to the least its markers need, and the tab, which has to be read, takes the rest. */
+.op .play[data-short] .play-window > .play-neck {
+  flex: 0 0 0px;
+}
+
+.op .play[data-short] .play-window > .play-transport {
+  position: static;
+}
+
 /* ---- A phone on its side ---- */
 
 /*
@@ -966,8 +1023,10 @@
   position: relative;
 }
 
+/* Its first string's ring keeps clear of the shell's rule above it. */
 .op .play[data-landscape] .play-window > .play-neck {
   flex: 1 1 auto;
+  margin-top: calc(1 * var(--op-space));
 }
 
 .op .play[data-landscape] .play-top {
@@ -998,6 +1057,8 @@
   bottom: 0;
   left: 0;
   z-index: 3;
+  /* As low as its targets: the fret numbers stand just above it. */
+  padding-top: 0;
   flex-wrap: nowrap;
   overflow-x: auto;
   transition: opacity 0.2s, visibility 0.2s;

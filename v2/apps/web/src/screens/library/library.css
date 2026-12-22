@@ -1,6 +1,8 @@
 /* The Library: list, adding a file, and the progression builder, in the tokens of design/overprint.css. */
 
 .lib {
+  /* What the Library does in a narrow room is decided by the width it has, in rem: enlarged text makes the room narrower. */
+  container: lib / inline-size;
   display: flex;
   flex-direction: column;
   gap: calc(5 * var(--op-space));
@@ -710,7 +712,7 @@
 
 /* ---- Small screens ---- */
 
-@media (max-width: 40rem) {
+@container lib (max-width: 40rem) {
   /* A row is about 7rem here (the facts stack under the title): a guess near that keeps the page from moving when a jump lands among rows not yet drawn. */
   .lib-row {
     contain-intrinsic-size: auto 7rem;
@@ -757,11 +759,9 @@
   }
 }
 
-/* Landscape on a phone: the height is what is short. */
-@media (max-height: 30rem) {
-  .lib-empty {
-    padding: calc(4 * var(--op-space));
-  }
+/* Landscape on a phone (the shell's class): the height is what is short. */
+.shell[data-layout="hand-landscape"] .lib-empty {
+  padding: calc(4 * var(--op-space));
 }
 
 /* A focused thing is brought into view with room for its ring (6px) and for the bar of places that sticks to the window's foot. */
