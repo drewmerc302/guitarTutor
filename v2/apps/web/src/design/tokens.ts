@@ -13,7 +13,9 @@ const yellow: Hex = "#ffd800";
  * places that need values in code (SVG). `overprint.css` declares the same
  * values as custom properties; a test keeps the two equal. Light only.
  */
-export const color: Record<InkName | "faded" | "quiet", Hex> = {
+export const color: Record<InkName | "faded" | "quiet" | "tint", Hex> = {
+  /** Stand-in. */
+  tint: paper,
   /** Newsprint, the ground of everything. */
   paper,
   ink,

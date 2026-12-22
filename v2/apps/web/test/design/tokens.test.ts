@@ -37,6 +37,11 @@ describe("tokens", () => {
     expect(level(color.paper)).toBeGreaterThan(level(color.quiet));
   });
 
+  it("tint a field: ink at a 7% screen, between the paper and the hover grey (UX-01a)", () => {
+    expect(color.tint).toBe(screenTint(color.ink, color.paper, 0.07));
+    expect(color.tint).toBe("#d6d3cc");
+  });
+
   it("are declared with the same values in the stylesheet", () => {
     for (const [name, hex] of Object.entries(color)) expect(cssVar(name), name).toBe(hex);
     // Type and targets grow with the reader's text size; at the default root of 16 px they are the same pixels.
@@ -76,7 +81,11 @@ describe("the stylesheet", () => {
     expect(withoutComments).not.toMatch(/@import|https?:/);
   });
 
-  it("keeps to the direction: no shadows, gradients or rounded corners", () => {
-    expect(withoutComments).not.toMatch(/box-shadow|text-shadow|gradient|border-radius|letter-spacing/);
+  it("keeps to the direction: no gradients or rounded corners, and no shadow but the hard print shadow of a command (UX-01a)", () => {
+    expect(withoutComments).not.toMatch(/text-shadow|gradient|border-radius|letter-spacing/);
+    const shadows = [...withoutComments.matchAll(/box-shadow:\s*([^;]+);/g)].map((m) => m[1]?.trim());
+    expect(shadows.length).toBeGreaterThan(0);
+    // An offset print in ink with no blur, a heavy bar drawn inside, or none.
+    for (const shadow of shadows) expect(shadow).toMatch(/^(none|var\(--op-print\)|calc\([^)]*\) calc\([^)]*\) 0 var\(--op-ink\)|inset 0 (-?var\(--op-rule-[a-z]+\)|calc\([^)]*\)) 0 var\(--op-ink\))$/);
   });
 });
