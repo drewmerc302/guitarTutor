@@ -94,13 +94,12 @@ test("each group of roots and types is one tab stop, and the arrow keys move ins
   }
 });
 
-test("the rail's focus rings are whole inside its own scroll: 6 px of room on every side", async ({ page }) => {
+test("the panel scrolls with the page, never inside itself (CX-01a): nothing of it is clipped, so a focus ring is whole", async ({ page }) => {
   await open(page);
   const found = await page.locator(".explore-rail").first().evaluate((rail) => {
     const style = getComputedStyle(rail);
-    const pad = ["Top", "Left", "Right", "Bottom"].map((side) => parseFloat(style[`padding${side}` as "paddingTop"]));
-    return { scrolls: style.overflowY !== "visible", pad };
+    return { overflow: style.overflowY, cap: style.maxHeight };
   });
-  expect(found.scrolls).toBe(true);
-  for (const p of found.pad) expect(p).toBeGreaterThanOrEqual(6);
+  expect(found.overflow).toBe("visible");
+  expect(found.cap).toBe("none");
 });

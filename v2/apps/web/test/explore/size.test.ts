@@ -66,6 +66,38 @@ describe("the size of the neck in Explore", () => {
     expect(fretRoom(100)).toBe(0);
   });
 
+  it("shows a large window no fewer frets than it showed before the scale and the panel took their share of the width, the strings coming closer to fit them", () => {
+    // Before the scale a window 1889 wide gave the neck 1585 px: 12 frets.
+    expect(fretRoom(1585)).toBe(12);
+    // The same window now gives it 847 px beside the panel; the frets run shorter (twice the least spacing) and it still shows 12.
+    expect(fretRoom(847, 1889)).toBe(12);
+    // 1470 wide gave 1166 px (8 frets); 710 px beside the panel and the result still shows 8.
+    expect(fretRoom(710, 1470)).toBeGreaterThanOrEqual(8);
+    // Where the width is there, nothing changes; a narrow window asks for nothing.
+    expect(fretRoom(1585, 1889)).toBe(12);
+    expect(fretRoom(660, 1000)).toBe(fretRoom(660));
+    for (const [width, across] of [[710, 1470], [847, 1889], [719, 2560], [1423, 3840]] as const) {
+      const frets = fretRoom(width, across);
+      // Never more than the shape rule fits at the least spacing: each fret twice as long as the strings are apart.
+      expect(frets * 2 * 26 + 126, `${width} in ${across}`).toBeLessThanOrEqual(width);
+      const neck = bareNeck(6, 0, frets);
+      const size = drawingSize(neck, width, 1449, true);
+      expect(neckBox(neck, size).h / 6, `${width} in ${across}`).toBeGreaterThanOrEqual(26);
+    }
+  });
+
+  it("gives the neck the room that is left of the window and not its share of it, never above 46 px between the strings nor below 26", () => {
+    const neck = bareNeck(6, 3, 9);
+    // 510 high with the rest of the first screen taking 290: the least.
+    expect(drawingSize(neck, 660, 510, false, 220).height).toBe(26 * 6 + 64);
+    // A room under the least is the least; one over the most is the most (or the shape).
+    expect(drawingSize(neck, 660, 510, false, 100).height).toBe(26 * 6 + 64);
+    expect(drawingSize(neck, 660, 1449, false, 1000).height).toBeLessThanOrEqual(46 * 6 + 64);
+    // The room is the height of the drawing, margins included.
+    expect(drawingSize(neck, 840, 820, false, 290).height).toBeLessThanOrEqual(290);
+    expect(drawingSize(neck, 840, 820, false, 290).height).toBeGreaterThan(drawingSize(neck, 840, 820, false, 250).height);
+  });
+
   it("never lets the strings come closer than 26 px (CX-03), nor wider than 46", () => {
     for (const height of [300, 390, 600, 820]) {
       const neck = bareNeck(6, 3, 9);
