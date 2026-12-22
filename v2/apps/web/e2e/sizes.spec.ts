@@ -302,6 +302,11 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
     await page.setViewportSize(size(1440, 900));
     await page.waitForTimeout(300);
     await expect(page).toHaveScreenshot("play-1440x900.png", SNAPSHOT);
+    // The iPad mini window, at a bar with a bend beside a bar number: the strings 20 to 26 px apart, nothing to scroll to.
+    await page.setViewportSize(size(1000, 510));
+    await withSession(page, (x) => x.play.commands.seekBar(2));
+    await page.waitForTimeout(400);
+    await expect(page).toHaveScreenshot("play-1000x510.png", SNAPSHOT);
     await page.setViewportSize(size(1470, 830));
     await openScreen(page, "explore");
     await expect(page).toHaveScreenshot("explore-1470x830.png", SNAPSHOT);
