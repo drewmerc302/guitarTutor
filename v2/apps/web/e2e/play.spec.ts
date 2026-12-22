@@ -56,7 +56,8 @@ async function layout(
     };
     // The drawing has a blank band under its fret numbers; what must be clear of the transport is the numbers.
     const numbers = Math.max(...[...document.querySelectorAll("svg[data-neck] text")].map((t) => t.getBoundingClientRect().bottom));
-    return { scroll: document.documentElement.scrollHeight, inner: window.innerHeight, neck: at("svg[data-neck]"), numbers, transport: at(".play-transport") };
+    // `scroll` is where the play area ends (the controls are its last row): what stands under it, the shape, the track and the form, is what the page scrolls to (CX-05).
+    return { scroll: Math.ceil((document.querySelector(".play-first")?.getBoundingClientRect().bottom ?? 0) + (document.querySelector(".play-transport")?.getBoundingClientRect().height ?? 0) + window.scrollY), inner: window.innerHeight, neck: at("svg[data-neck]"), numbers, transport: at(".play-transport") };
   });
 }
 
@@ -160,18 +161,16 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   const names = await usable(page);
   expect(names, "what a hand can reach while it plays").toEqual([
-    "Stay on this shape",
     "Pause",
     "Back to start",
-    "50%",
-    "75%",
-    "100%",
     "\u2212 Decrease speed",
+    "Speed 100%, choose 50, 75 or 100",
     "+ Increase speed",
     "Loop",
     "Clear loop",
     "More, count-in: off",
     "Stand view",
+    "Stay on this shape",
   ]);
   // Where each piece stands is the same, since the away controls only go unseen.
   expect(await boxes()).toEqual(before.boxes);
@@ -245,26 +244,33 @@ test("the neck options are reached from More, also while the piece plays", async
   await withSession(page, (s) => s.play.commands.pause());
 });
 
+/** A speed preset: the pop-up of the speed field is opened first, if it is not. */
+async function presetOf(page: Page, name: string): Promise<ReturnType<Page["locator"]>> {
+  if (!(await page.locator(".play-speed-pop").isVisible())) await page.getByRole("button", { name: /^Speed \d+%/ }).click();
+  return page.getByRole("radio", { name, exact: true });
+}
+
 test("the speed has three presets and steps of 5 from 25 to 100: the preset that is chosen is filled, and another speed stands alone", async ({ page }) => {
   await openFixture(page);
-  const preset = (name: string): ReturnType<Page["locator"]> => page.getByRole("radio", { name, exact: true });
-  await expect(preset("100%")).toBeChecked();
-  await preset("50%").check();
+  // The presets are in the pop-up of the speed field (CX-05): it is opened to read or to choose one, and a choice closes it.
+  const preset = (name: string): Promise<ReturnType<Page["locator"]>> => presetOf(page, name);
+  await expect(await preset("100%")).toBeChecked();
+  await (await preset("50%")).check();
   expect((await transport(page))?.speed).toBeCloseTo(0.5, 2);
   await expect(page.locator("output", { hasText: "50%" })).toBeVisible();
-  await expect(preset("50%")).toBeChecked();
-  await preset("75%").check();
+  await expect(await preset("50%")).toBeChecked();
+  await (await preset("75%")).check();
   expect((await transport(page))?.speed).toBeCloseTo(0.75, 2);
   await page.getByRole("button", { name: "Decrease speed" }).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.7, 2);
-  for (const name of ["50%", "75%", "100%"]) await expect(preset(name)).not.toBeChecked();
+  for (const name of ["50%", "75%", "100%"]) await expect(await preset(name)).not.toBeChecked();
   await expect(page.locator("output", { hasText: "70%" })).toBeVisible();
   for (let i = 0; i < 9; i++) await page.getByRole("button", { name: "Decrease speed" }).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.25, 2);
   await expect(page.locator("output")).toHaveText("25%");
-  await preset("100%").check();
+  await (await preset("100%")).check();
   expect((await transport(page))?.speed).toBe(1);
-  await expect(preset("100%")).toBeChecked();
+  await expect(await preset("100%")).toBeChecked();
 });
 
 test("Loop starts on the current bar and names the bars; Clear takes it away; Back to start reads To loop start while it is set", async ({ page }) => {
@@ -378,7 +384,7 @@ test("the speed and the loop come back with the bar when the page is opened agai
   await expect.poll(async () => (await transport(page))?.speed).toBeCloseTo(0.75, 2);
   expect((await transport(page))?.loop).toMatchObject({ fromBar: 2, toBar: 4 });
   expect((await transport(page))?.playing).toBe(false);
-  await expect(page.getByRole("radio", { name: "75%", exact: true })).toBeChecked();
+  await expect(await presetOf(page, "75%")).toBeChecked();
 });
 
 test("the speed is read out when it is changed, and the bar, which moves by itself, is never read out", async ({ page }) => {
@@ -783,9 +789,9 @@ test("a transport that docks keeps what has the focus clear of it; one that woul
   });
   expect(docked.position).toBe("sticky");
   expect(docked.padding, "the page scrolls clear of the transport").toBeGreaterThanOrEqual(docked.height - 1);
-  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  await page.addStyleTag({ content: "html { font-size: 300%; }" });
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".play-transport") as Element).position)).toBe("static");
-  // With 200% text the window is short for what a stand holds (WP-57 round 2): the transport stands in the window with the tab and the neck, and docks to nothing.
+  // With 300% text the window is short for what a stand holds (WP-57 round 2): the transport stands in the window with the tab and the neck, and docks to nothing.
   const big = await page.evaluate(() => ({ padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0 }));
   expect(big.padding).toBe(0);
 });
@@ -900,11 +906,11 @@ test.describe("in the shell, with its lines and a long title", () => {
     expect(l.neck.height, "the neck is not squeezed below its least").toBeGreaterThanOrEqual(219);
     expect(l.scroll, "at the stand size it all fits at the least").toBeLessThanOrEqual(l.inner);
     expect(l.numbers, "the fret numbers are above the transport").toBeLessThanOrEqual(l.transport.top + 1);
-    // Two lines of the shell are more than there is room for: the neck is at its least, and scrolling to the end brings the fret numbers clear.
+    // A notice of the shell taller than there is room for (the form is under the controls now, so it takes a taller one than it did): the neck is at its least, and scrolling to the end brings the fret numbers clear.
     await page.evaluate(() => {
       const line = document.createElement("p");
       line.className = "shell-notice";
-      line.style.height = "100px";
+      line.style.height = "340px";
       document.querySelector(".shell-main")?.before(line);
     });
     await expect.poll(async () => (await layout(page)).neck.height, "the neck gives way down to its least").toBeLessThanOrEqual(221);
@@ -925,6 +931,8 @@ test.describe("in the shell, with its lines and a long title", () => {
   });
 
   test("a title of 60 characters beside Track, Import notes and Neck options is shortened, not wrapped: one row, no scrolling, and the whole title for a screen reader", async ({ page }) => {
+    // On the slim line (CX-05) a title of 60 characters fits a window of 1180; at 900 it is cut.
+    await page.setViewportSize({ width: 900, height: 820 });
     await inShell(page, RING_PLAIN, {
       shell: {},
       names: { title: LONG, artist: "Pink Floyd" },
@@ -946,7 +954,7 @@ test.describe("in the shell, with its lines and a long title", () => {
         height: head?.height ?? 0,
         cut: ((t) => t !== null && t.scrollWidth > t.clientWidth)(document.querySelector(".play-head h1 .play-title-text")),
         text: title?.textContent ?? "",
-        scroll: document.documentElement.scrollHeight,
+        scroll: (document.querySelector(".play-first")?.getBoundingClientRect().bottom ?? 0) + (document.querySelector(".play-transport")?.getBoundingClientRect().height ?? 0) + window.scrollY,
         inner: window.innerHeight,
         wide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       };
@@ -1181,7 +1189,7 @@ test.describe("round four", () => {
       expect(m.sideways, `${name}: the page does not scroll sideways`).toBe(false);
     }
     // Where it is cut short, a control shows the whole of it, over the page, not in it. A fresh page, so the text is at 100% again: going to the library is only a change of hash, and keeps the enlarged text.
-    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.setViewportSize({ width: 900, height: 820 });
     await page.goto("about:blank");
     await open();
     const before = await page.evaluate(() => document.querySelector("svg[data-neck]")?.getBoundingClientRect().top ?? 0);
@@ -1263,8 +1271,12 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           // And no flatter than the rule asks: the neck is as high as the shape allows, unless the room under it is used up.
           const neckBottom = s.neck.top + s.neck.height;
           expect(s.ratio <= (stage ? 3 : 4) + 0.06 || s.perFret <= (stage ? 1.5 : 2) + 0.03 || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
-          // The transport stays at the bottom of the window, and the neck right under the row above it.
-          expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
+          // In Stage the transport stays at the bottom of the window. In Play (CX-09) the play area is centered in the window, with what is left of the height above and below it: the transport ends inside the window, close under the neck.
+          if (stage) expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
+          else {
+            expect(s.transportBottom, "the transport ends inside the window").toBeLessThanOrEqual(s.inner + 1);
+            expect(s.transportTop - neckBottom, "the transport is right under the neck").toBeLessThanOrEqual(80 * scale);
+          }
           if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row (on a desk, under the tab and the inspector)").toBeLessThanOrEqual(12);
         });
       }
@@ -1439,11 +1451,9 @@ test.describe("the import notes beside the finger legend on a desk", () => {
     tracks: [],
   };
 
-  // 1214 by 906 is where it was seen on the owner's screen; the others are the desk sizes, which have the inspector.
+  // 1214 by 906 is where it was seen on the owner's screen; the others are the wide sizes (1400 and over), which have the column beside the tab.
   for (const size of [
-    { width: 1280, height: 800 },
-    { width: 1300, height: 900 },
-    { width: 1349, height: 1007 },
+    { width: 1400, height: 820 },
     { width: 1440, height: 900 },
     { width: 1889, height: 1449 },
   ]) {
@@ -1639,8 +1649,8 @@ test.describe("the import notes in the inspector", () => {
     tracks: [],
   };
 
-  test("at 1280 by 800 a list that goes on past the inspector says so at its foot, and the button takes you on", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+  test("at 1440 by 900 a list that goes on past the column says so at its foot, and the button takes you on", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
     await show(page, await add(page, SONG));
     await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 12, report: ${JSON.stringify(REPORT)} } }))`);
@@ -1648,7 +1658,7 @@ test.describe("the import notes in the inspector", () => {
     await page.waitForTimeout(300);
     const l = await layout(page);
     expect(l.neck.height / l.inner, "the neck keeps its share").toBeGreaterThanOrEqual(0.38);
-    const tops = (): Promise<number[]> => page.evaluate(() => [".play-head", "svg[data-neck]", ".play-transport"].map((q) => Math.round(document.querySelector(q)?.getBoundingClientRect().top ?? 0)));
+    const tops = (): Promise<number[]> => page.evaluate(() => [".op-ribbon", "svg[data-neck]", ".play-transport"].map((q) => Math.round(document.querySelector(q)?.getBoundingClientRect().top ?? 0)));
     const before = await tops();
     const hint = page.getByRole("button", { name: "12 import notes, more below" });
     await expect(hint).toBeVisible();

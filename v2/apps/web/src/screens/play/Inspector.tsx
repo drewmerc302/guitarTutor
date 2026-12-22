@@ -54,8 +54,9 @@ export function Inspector({ onReport }: { onReport: () => void }): ReactNode {
                 const room = root?.getBoundingClientRect();
                 // The notes are not yet at the top: take them there; otherwise go on by most of a page.
                 if (room !== undefined && top > room.top + 48) {
-                  heading.current?.scrollIntoView({ block: "start" });
-                  heading.current?.focus();
+                  // Only the column scrolls, not the page under it.
+                  root?.scrollBy({ top: top - room.top });
+                  heading.current?.focus({ preventScroll: true });
                 } else root?.scrollBy({ top: (root.clientHeight * 4) / 5 });
               }}
             >

@@ -1046,7 +1046,7 @@
 
 /* Upright the transport is two rows of 44-pixel targets, and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. On its side the same saving keeps the fret numbers clear of the transport. */
 .op .play[data-upright] .play-transport .op-button {
-  min-width: 2.75rem;
+  min-width: 3.5rem;
   min-height: 2.75rem;
 }
 
@@ -1126,7 +1126,7 @@
 }
 
 .op .play[data-landscape] .play-transport .op-button {
-  min-width: 2.75rem;
+  min-width: 3.5rem;
   min-height: 2.75rem;
 }
 
@@ -1312,12 +1312,13 @@
 
 /* The line above the tab: the title, the bar, the key and the tempo. */
 .op .play[data-flow] .play-slim {
-  padding-bottom: calc(1 * var(--op-space));
+  padding-bottom: 0;
 }
 
 .op .play[data-flow] .play-slim .play-head {
   flex-wrap: nowrap;
   min-height: calc(30px * var(--op-s, 1));
+  line-height: 1.1;
   margin: 0;
   border-bottom: 0;
   gap: 0 calc(4 * var(--op-space));
@@ -1326,7 +1327,17 @@
 .op .play[data-flow] .play-slim .play-head-title {
   flex: 1 1 0;
   flex-wrap: nowrap;
+  align-items: center;
   min-width: 0;
+}
+
+.op .play[data-flow] .play-slim .play-title-button {
+  /* The target keeps its 44 px; what it is taller than the line is laid over the empty space around it. */
+  margin-block: -7px;
+}
+
+.op .play[data-flow] .play-slim .play-head h1.play-title {
+  line-height: 1.15;
 }
 
 .op .play[data-flow] .play-slim .play-title {
@@ -1368,6 +1379,11 @@
 
 .op .play[data-flow] .play-slim .play-fact-tempo {
   width: auto;
+}
+
+/* Where the window is shorter than the whole tab, the neck at its least and the controls (a shortfall the page scrolls): the controls are not docked over the neck. */
+.op .play[data-over] .play-transport[data-dock] {
+  position: static;
 }
 
 /* The tab and, beside it on a wide window, the column; then the neck. */
@@ -1414,7 +1430,7 @@
 .op .play[data-flow] .play-inspector-inner {
   position: static;
   inset: auto;
-  max-height: 14rem;
+  max-height: 17.5rem;
   gap: calc(2 * var(--op-space));
   padding-block: calc(1 * var(--op-space));
 }
@@ -1488,7 +1504,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
-  padding: calc(1 * var(--op-space)) 0;
+  padding: calc(0.5 * var(--op-space)) 0;
 }
 
 .op .play[data-flow] .play-transport .op-button,
@@ -1496,7 +1512,7 @@
 .op .play[data-flow] .play-transport .op-field-button,
 .op .play[data-flow] .play-transport .op-toggle-face {
   min-width: 0;
-  min-height: 3.25rem;
+  min-height: 3.5rem;
 }
 
 .op .play[data-flow] .play-transport .op-button-large {
@@ -1508,7 +1524,7 @@
 }
 
 .op .play[data-flow] .play-transport [data-part="back"] {
-  min-width: 0;
+  min-width: 9rem;
   white-space: nowrap;
 }
 
@@ -1528,8 +1544,15 @@
   align-items: center;
 }
 
+/* No line box under the toggle: it is as tall as its face (56 x S), as the buttons are. */
+.op .play[data-flow] .play-loop .op-toggle-field {
+  display: flex;
+}
+
 .op .play[data-flow] .play-loop .op-toggle-face {
   min-width: 7.5rem;
+  /* The border is part of the 56 x S the target has. */
+  min-height: calc(3.5rem - 2 * var(--op-rule-fine));
 }
 
 /* The part of the tab that is drawn is the box: what the crop takes off its top is not seen over the line above. */
@@ -1551,7 +1574,7 @@
 }
 
 .op .play[data-flow] .play-speed > .op-button {
-  min-width: 2.75rem;
+  min-width: 3.5rem;
   padding: 0;
 }
 
@@ -1580,5 +1603,5 @@
 }
 
 .op .play-speed-pop .op-choice-option span {
-  min-height: 3.25rem;
+  min-height: 3.5rem;
 }
