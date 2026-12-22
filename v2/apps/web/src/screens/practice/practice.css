@@ -446,6 +446,113 @@
   width: 100%;
 }
 
+/* A progression: the key, the mode and the choice, and under them the chords in order. */
+.op .practice-prog {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+}
+
+.op .practice-prog-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: calc(3 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.op .practice-prog-pick > * {
+  min-width: 0;
+}
+
+.op .practice-prog-pick > :nth-child(1) {
+  flex: 0 1 8rem;
+}
+
+.op .practice-prog-pick > :nth-child(2) {
+  flex: 1 1 12rem;
+}
+
+.op .practice-prog-pick > :nth-child(3) {
+  flex: 3 1 18rem;
+}
+
+.op .practice-prog .op-field-error {
+  margin: 0;
+}
+
+/* Up to six to a row; more than six are shared out over two rows or more, so that twelve bars are two rows of six. Narrower, fewer fit. */
+.op .practice-chords {
+  --cols: 6;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(6.5rem, calc((100% - (var(--cols) - 1) * 2 * var(--op-space)) / var(--cols)))), 1fr));
+  gap: calc(2 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .practice-chords[data-cols="4"] {
+  --cols: 4;
+}
+
+.op .practice-chords[data-cols="5"] {
+  --cols: 5;
+}
+
+.op .practice-chord-item {
+  display: flex;
+  min-width: 0;
+}
+
+/* One chord: its step over its name. The one that sounds is in reverse; the one that the diagram shows at rest has a heavy rule under it. */
+.op .practice-chord {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 4.5rem;
+  padding: calc(2 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.op .practice-chord:hover {
+  background: var(--op-quiet);
+}
+
+.op .practice-chord[data-picked] {
+  border-bottom-width: var(--op-rule-block);
+}
+
+.op .practice-chord[data-sounding],
+.op .practice-chord[data-sounding]:hover {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .practice-chord-numeral {
+  font: 600 var(--op-type-15) / 1.1 var(--op-font-text);
+}
+
+.op .practice-chord-name {
+  max-width: 100%;
+  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+  overflow-wrap: anywhere;
+}
+
+.op .practice-chord-bars {
+  font-size: var(--op-type-15);
+}
+
+.op .practice-chord-now {
+  margin: 0;
+  font-weight: 600;
+}
+
 .op .practice-patterns {
   min-width: 0;
   margin: 0;

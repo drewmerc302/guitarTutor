@@ -1,6 +1,9 @@
-import type { AccentRule, ClickLevel, ExerciseDirection, ExercisePattern, ExerciseRhythm, HeatmapCell, IsoDate, Subdivision } from "@gt/contracts";
+import type { AccentRule, ClickLevel, ExerciseDirection, ExercisePattern, ExerciseRhythm, HeatmapCell, IsoDate, KeyMode, Subdivision } from "@gt/contracts";
 
 /** What the Practice screen calls things, and the small rules for saying them. */
+
+/** The modes of a key are named for their scales; a guitarist says major and minor first. */
+export const MODE_WORDS: Readonly<Partial<Record<KeyMode, string>>> = { ionian: "Major (Ionian)", aeolian: "Minor (Aeolian)" };
 
 export const PATTERN_LABELS: Readonly<Record<ExercisePattern, string>> = {
   straight: "Straight",
