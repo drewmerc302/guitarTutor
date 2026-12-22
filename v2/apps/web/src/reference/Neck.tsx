@@ -75,7 +75,7 @@ const MarkerGlyph = memo(function MarkerGlyph(p: MarkerGlyphProps) {
   const r = p.radius * style.scale;
   const sw = BASE_STROKE * style.weight;
   const line = style.grey ? GREY.stroke : INK;
-  // Hollow and translucent markers carry their colour in the outline.
+  // Hollow and translucent markers carry their color in the outline.
   const ring = style.fill === "solid" ? line : color;
   const dash = dashFor(style.outline);
   // A dimmed marker fades its fill only; the label text and outline stay at full contrast.
@@ -147,7 +147,7 @@ const MarkerGlyph = memo(function MarkerGlyph(p: MarkerGlyphProps) {
       body = (
         <>
           {style.fill === "none" ? (
-            // Dark underlay so a light colour (an open-string finger) stays visible.
+            // Dark underlay so a light color (an open-string finger) stays visible.
             <circle r={fmt(r)} fill="none" stroke={INK} strokeWidth={fmt(sw + 2)} />
           ) : null}
           <circle data-part="body" r={fmt(r)} {...fillProps} stroke={ring} strokeWidth={fmt(sw)} {...dash} />

@@ -37,7 +37,7 @@ export interface NeckPan {
   onEnd?(end: "high" | "low"): void;
 }
 
-/** A cell with the rectangle it answers a touch in, and its centre, in pixels of the drawing. */
+/** A cell with the rectangle it answers a touch in, and its center, in pixels of the drawing. */
 export interface GridPlace extends GridCell {
   x: number;
   y: number;
@@ -100,7 +100,7 @@ export function gridLayout(neck: NeckVM, box: Box, size: Size, frets: readonly n
     const at = toDrawing(neck, box, size, unitPoint(neck, along, acrossOf(neck, lines[0]?.line.from ?? { x: 0, y: 0 })));
     return { fret, at: horizontal ? at.x : at.y };
   });
-  // Each cell reaches half way to its neighbours; the cells at the ends reach as far as the next one is away, within the drawing.
+  // Each cell reaches half way to its neighbors; the cells at the ends reach as far as the next one is away, within the drawing.
   const order = [...middle].sort((a, b) => a.at - b.at);
   const limit = horizontal ? size.width : size.height;
   const edges = new Map<number, [number, number]>();
@@ -144,7 +144,7 @@ const STEPS: Readonly<Record<string, readonly [number, number]>> = {
 };
 
 /**
- * Where an arrow key goes from `at`: the neighbour on that side of the screen.
+ * Where an arrow key goes from `at`: the neighbor on that side of the screen.
  * Home and End go to the lowest and highest fret of the string. `null` when
  * there is nothing further that way, `undefined` for a key that is not for
  * moving.

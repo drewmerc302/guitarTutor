@@ -122,7 +122,7 @@ export function Calibration({ runtime, announce }: { runtime: Runtime; announce(
     runtime.cancelCalibration();
     setResult(undefined);
     pendingFocus.current = "start";
-    announce("Calibration cancelled");
+    announce("Calibration canceled");
   };
 
   const onTapKey = (e: KeyboardEvent<HTMLButtonElement>): void => {

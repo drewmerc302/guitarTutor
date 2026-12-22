@@ -21,7 +21,7 @@ export interface WoodProps {
 }
 
 /**
- * Text in wood type inside a drawing, its capitals centred on `y`. Hidden from
+ * Text in wood type inside a drawing, its capitals centered on `y`. Hidden from
  * assistive technology: what it is part of has a name of its own.
  */
 export function Wood({ part, x, y, px, fill = color.ink, weight = 800, anchor = "middle", clear, children }: WoodProps): ReactNode {

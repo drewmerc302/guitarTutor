@@ -47,7 +47,7 @@ export function Exercises(): ReactNode {
           </>
         )}
         {ready ? (
-          <TextLink href="#/explore">Change lens in Explore</TextLink>
+          <TextLink href="#/explore">Change the view in Explore</TextLink>
         ) : null}
       </div>
       {error === null ? null : (
@@ -55,7 +55,7 @@ export function Exercises(): ReactNode {
           <p className="op-field-error">{error}</p>
           <div className="practice-problem-actions">
             {choice.pattern === "straight" ? null : <Button onClick={() => practice.setExercise({ pattern: "straight" })}>Use straight notes</Button>}
-            <TextLink href="#/explore">Choose another lens in Explore</TextLink>
+            <TextLink href="#/explore">Choose another view in Explore</TextLink>
           </div>
         </div>
       )}
@@ -74,7 +74,7 @@ export function Exercises(): ReactNode {
       </Disclosure>
       <div className="practice-actions">
         <Button large disabled={!ready} onClick={() => practice.openInPlayer("exercise")}>
-          Open in player
+          Open in Play
         </Button>
         <Button disabled={!ready} onClick={() => practice.saveExercise()}>
           Save to library

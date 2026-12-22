@@ -1,16 +1,16 @@
 import type { MarkerColorKey, OverlayMembership } from "@gt/contracts";
 import type { InkName } from "./tokens";
 
-/** How the fill is printed. Everything but `solid` is a pattern in ink around a plain centre, so a label stays readable. */
+/** How the fill is printed. Everything but `solid` is a pattern in ink around a plain center, so a label stays readable. */
 export type InkPattern = "solid" | "halftone" | "stripes" | "grid" | "half";
 
 /** The key-plate outline round the disc. */
 export type InkOutline = "plain" | "heavy" | "double" | "dashed";
 
 /**
- * How a marker colour key is printed. Within one key family no two members
+ * How a marker color key is printed. Within one key family no two members
  * share the same pattern, outline and numeral, so a family can be read without
- * seeing colour.
+ * seeing color.
  */
 export interface MarkerInk {
   fill: InkName;
@@ -18,7 +18,7 @@ export interface MarkerInk {
   outline: InkOutline;
   /** Ink the label is printed in. */
   label: "ink" | "paper";
-  /** Numeral that always goes with the colour (the fretting finger), or null. */
+  /** Numeral that always goes with the color (the fretting finger), or null. */
   numeral: string | null;
 }
 
@@ -54,7 +54,7 @@ const INKS: Record<MarkerColorKey, MarkerInk> = {
   "shape:D": spot("paper", { pattern: "half" }),
 };
 
-/** The ink for a marker colour key; total over `MarkerColorKey`. */
+/** The ink for a marker color key; total over `MarkerColorKey`. */
 export function markerInk(key: MarkerColorKey): MarkerInk {
   return INKS[key];
 }

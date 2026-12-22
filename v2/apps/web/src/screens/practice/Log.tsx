@@ -7,7 +7,7 @@ import { dateWords, minutesWords } from "./words";
 
 type LogState = PracticeState["log"];
 
-/** Names offered while typing what was practised, besides the ones already in the log. */
+/** Names offered while typing what was practiced, besides the ones already in the log. */
 const FOCUSES = ["Scales", "Songs", "Chords", "Strumming", "Exercises"] as const;
 
 /** The practice log: today and the streaks, what was done in sixteen weeks, where the time went, and the notes to keep. */
@@ -19,7 +19,7 @@ export function Log(): ReactNode {
     <div className="practice-log">
       {empty ? (
         <p className="practice-empty" data-part="empty-log">
-          Nothing logged yet. Add the minutes you practised and what you worked on.
+          Nothing logged yet. Add the minutes you practiced and what you worked on.
         </p>
       ) : (
         <Stats log={log} />

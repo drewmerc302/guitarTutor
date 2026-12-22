@@ -14,16 +14,16 @@ The products studied before this design fall into three kinds: fretboard referen
 - A **Timeline** decides what is sounding at time t: fret events with durations, pitch curves and techniques.
 - One function, `frameAt(timeline, lensTrack, t)`, returns everything the neck must draw.
 
-| Product behaviour | Lens | Timeline |
+| Product behavior | Lens | Timeline |
 |---|---|---|
 | Scale or chord chart | chosen by the user | empty |
-| Arpeggio step-through, scale practice, pick patterns | the shape being practised | generated from the lens |
+| Arpeggio step-through, scale practice, pick patterns | the shape being practiced | generated from the lens |
 | Strumming pattern | the chord | generated from the pattern |
 | Backing track with Now/Next | follows each chord | generated from the progression |
 | Timed circuit across the neck for one random key | a list of lenses, one per step | empty, or generated per step |
 | Tab playback with bends (the video) | follows the music | compiled from the score |
 
-A frame-by-frame analysis of the reference video (kept privately, outside this repository) confirms this reading. The video shows a persistent context layer (every note of the current pattern as a black circle labelled with its scale degree), recolours a circle while its note sounds, dims the old pattern to grey when the hand moves to a new position, and retitles the board per phrase ("B Blues Scale (pattern 1 ...)", "E7 Arpeggio - IV (intervals relative to E)"). That is a lens track and a timeline, authored by hand: its repeated phrases have identical trajectories to a hundredth of a fret, which only copy-pasted keyframes produce, and the teacher says each lesson takes 30 to 50 hours.
+A frame-by-frame analysis of the reference video (kept privately, outside this repository) confirms this reading. The video shows a persistent context layer (every note of the current pattern as a black circle labeled with its scale degree), recolours a circle while its note sounds, dims the old pattern to gray when the hand moves to a new position, and retitles the board per phrase ("B Blues Scale (pattern 1 ...)", "E7 Arpeggio - IV (intervals relative to E)"). That is a lens track and a timeline, authored by hand: its repeated phrases have identical trajectories to a hundredth of a fret, which only copy-pasted keyframes produce, and the teacher says each lesson takes 30 to 50 hours.
 
 **No shipping product does this from score data.** Soundslice states that its fretboard shows no techniques. Guitar Pro 8 shows the current beat or beat plus next beat. Rocksmith animates bends, but on a 3D note highway. alphaTab carries every technique in its model and has no fretboard view; its player events fire once per beat, so in-note motion has to be interpolated by us. This is the differentiator, and it is also why there is no implementation to borrow.
 
@@ -241,21 +241,21 @@ interface UpcomingMarker { eventId; string; fret; finger?: 0|1|2|3|4; leadTicks:
 
 `frameAt` is pure and cheap: binary search for the active window, then evaluate curves. Budget: median under 0.5 ms.
 
-### 5.2 Behaviour rules
+### 5.2 Behavior rules
 
-The reference video sets the feel: a diagram, a persistent scale context, colour by finger, and bends and vibrato that visibly move. The rules in the right-hand column are our own. Where they differ from what a viewer sees in the video, the difference is deliberate.
+The reference video sets the feel: a diagram, a persistent scale context, color by finger, and bends and vibrato that visibly move. The rules in the right-hand column are our own. Where they differ from what a viewer sees in the video, the difference is deliberate.
 
-| Behaviour | In the reference video | Our rule |
+| Behavior | In the reference video | Our rule |
 |---|---|---|
-| Note on | instant | hard cut in one frame; any attack pulse is a renderer nicety that never delays the colour change |
+| Note on | instant | hard cut in one frame; any attack pulse is a renderer nicety that never delays the color change |
 | Note length | lit for the note's duration | lit for exactly the event's duration, then back to the context state |
 | Repeated note | hard to tell apart | if the same string and fret is re-struck with less than 50 ms of gap, end the earlier marker 50 ms early (visual only) |
-| Anticipation | none, which is its biggest usability gap: at full speed a learner cannot get a finger there in time | setting `lookahead` with values `off`, `next`, `bar`; default `next`: the next group is drawn as hollow rings from the moment the current group starts. `bar` shows the rest of the bar as small grey dots. `off` reproduces the video |
+| Anticipation | none, which is its biggest usability gap: at full speed a learner cannot get a finger there in time | setting `lookahead` with values `off`, `next`, `bar`; default `next`: the next group is drawn as hollow rings from the moment the current group starts. `bar` shows the rest of the bar as small gray dots. `off` reproduces the video |
 | Cue timing | not applicable | musical motion (bend curves, slides, vibrato) is in ticks, so it slows with the audio; renderer cues (attack pulse, link arcs, retrigger gap) are wall-clock, so they stay readable at 50% speed |
-| Context layer | every note of the current pattern, labelled by scale degree, always visible | same (`context`, tier `current`) |
-| Position change | the old pattern greys out and the new one appears | tier `dimmed` for one bar after the change |
-| Out-of-pattern notes | shown in grey around the time they are used | `visiting`: from one bar before first use to one bar after last use |
-| Colour of a played note | the fretting finger | `colorBy: 'finger'` is supported and is the default in Play when fingerings exist or are inferred with confidence; otherwise `role`. The palettes are ours (`04-ui-design.md`) |
+| Context layer | every note of the current pattern, labeled by scale degree, always visible | same (`context`, tier `current`) |
+| Position change | the old pattern grays out and the new one appears | tier `dimmed` for one bar after the change |
+| Out-of-pattern notes | shown in gray around the time they are used | `visiting`: from one bar before first use to one bar after last use |
+| Color of a played note | the fretting finger | `colorBy: 'finger'` is supported and is the default in Play when fingerings exist or are inferred with confidence; otherwise `role`. The palettes are ours (`04-ui-design.md`) |
 | Bend drawn along the string | used for quick half-step bends: the marker glides toward the target fret | supported as depiction `along`: one fret space per semitone |
 | Bend drawn across the strings | used for slow whole-step bends: the marker pushes sideways, with a ring left at the origin and a ghost marker at the target fret; the sideways distance varies for the same bend | **default depiction `across`**: exactly 0.5 string spacing per semitone, clamped at 1.5; origin ring and ghost target always shown; ghost appears at note-on |
 | Bend direction | toward the low strings on the strings shown | strings 1 to 3 deflect toward the lower-pitched side, strings 4 to N toward the higher-pitched side (how the hand actually moves them) |
@@ -275,12 +275,12 @@ The numbers most likely to change at the first visual review are named constants
 
 ### 5.3 Hand positions, fingering and the automatic lens track
 
-1. **Hand positions.** Segment the timeline into spans where one four-fret hand position covers every fretted note (index may reach back one fret, pinky forward one). Dynamic programming minimises position changes and total travel. Output: `HandPosition[]`.
+1. **Hand positions.** Segment the timeline into spans where one four-fret hand position covers every fretted note (index may reach back one fret, pinky forward one). Dynamic programming minimizes position changes and total travel. Output: `HandPosition[]`.
 2. **Fingering.** A file's own fingerings win. Otherwise finger = fret minus anchor plus 1, clamped to 1 to 4, with two overrides: a bent note prefers the ring finger when the anchor allows it, and consecutive notes on one fret across adjacent strings are a barre with the same finger. Mark as `inferred`.
 3. **Lens track.** For each hand position, pick the position of the key's scale (pentatonic box first, then CAGED) that contains the most of that span's notes; ties go to the pattern already in use. Emit a segment with a title built from the scale, the pattern number and the CAGED letter. Notes outside the chosen pattern become `visiting`.
 4. **Key.** From the file's key signature when present; otherwise `detectKey` over the timeline's pitch classes weighted by duration.
 
-Chord-relative relabelling ("intervals relative to E" over the IV chord) is v1.x: it needs a judgement about when a phrase outlines a chord, and a wrong guess is worse than no relabel.
+Chord-relative relabelling ("intervals relative to E" over the IV chord) is v1.x: it needs a judgment about when a phrase outlines a chord, and a wrong guess is worse than no relabel.
 
 ### 5.4 Clocks and transport
 
@@ -343,7 +343,7 @@ A read-only pass over the tab library (`Music/` on the media drive) and a headle
 What this changes in the design:
 
 1. **Guitar Pro first is the right call, and PDF matters more than "later" suggests.** v1 covers 62% of the library on day one. The other 38% is the case for funding pdf2gp v2 as the next project after this one.
-2. **Fingering inference is the normal case, not a fallback.** 99% of files have none. Colour-by-finger lives or dies on WP-34.
+2. **Fingering inference is the normal case, not a fallback.** 99% of files have none. Color-by-finger lives or dies on WP-34.
 3. **Key detection is the normal case.** Four files in five have no key signature.
 4. **Bend values need a guard.** In 133 files (7%, all `.gp5`) bends arrive as 25, 50, 100 or 150 where 1, 2, 4 or 6 quarter tones are meant: those files were written by software that scales bends 25 times larger than Guitar Pro does, and alphaTab passes the result through. Unguarded, a full bend in those files would be drawn 25 times too large. The adapter rule is in `03-engine-modules.md` section 4.
 5. **Compile bends from their points, never from `bendType`.** 15% of bends are classed "custom" (alphaTab logs "unsupported bend type" for them), and 22% have more than two points.
@@ -361,7 +361,7 @@ Principle: **what you see is what you hear.** The same `PitchCurve` that moves a
 - One transport owns time. alphaTab's own synth is not used in v1: it would be a second clock, and its beat-level events are too coarse to drive the neck.
 - v1 plays the chosen guitar track plus click. Drum and bass tracks from the file are mapped to our drum and bass voices when present. Full multi-track playback through a soundfont is v1.x.
 - iOS: unlock on first gesture, set `navigator.audioSession.type = 'playback'` where available so the silent switch does not mute practice, keep the screen awake while playing.
-- Sample sets must have a recorded licence (candidates seen in the references: tonejs-instruments guitar samples, CC BY 3.0; Virtuosity Drums, CC0).
+- Sample sets must have a recorded license (candidates seen in the references: tonejs-instruments guitar samples, CC BY 3.0; Virtuosity Drums, CC0).
 
 Microphone input (tuner, play-along checking) is out of v1.
 
@@ -374,7 +374,7 @@ Microphone input (tuner, play-along checking) is out of v1.
 | VM | Built from | Carries |
 |---|---|---|
 | `NeckVM` | instrument, viewport, orientation, handedness | fret wire positions (0..1), string positions, inlay frets, fret numbers, nut or capo, open-string column |
-| `MarkerVM[]` | `FretboardFrame` + `NeckVM` + settings | x and y in neck units, `along` and `across` displacement, tier, role, colour key, label text, shape key, `a11yLabel`, z-order |
+| `MarkerVM[]` | `FretboardFrame` + `NeckVM` + settings | x and y in neck units, `along` and `across` displacement, tier, role, color key, label text, shape key, `a11yLabel`, z-order |
 | `StringVM[]` | active bends and vibrato | per-string deflection point for drawing the bent string |
 | `TabRibbonVM` | timeline, tick window | bars, columns at proportional x, fret numbers per line, glyph list (bend arrow with amount, release, vibrato, slur, slide, palm-mute span, let-ring span, harmonic, dead, ghost, tap), playhead x, loop span |
 | `ChordDiagramVM` | voicing | base fret, rows, dots with roles, barres, open and muted marks, fingers, "n of N" |
@@ -413,7 +413,7 @@ Label collisions are resolved here, not in the renderer: active over upcoming ov
 
 ## 11. Failure modes the design has to survive
 
-| Situation | Behaviour |
+| Situation | Behavior |
 |---|---|
 | File tuning or capo differs from the app's current setting | Play adopts the track's instrument; the context bar shows it; leaving Play restores the user's setting |
 | Track has 7 or 8 strings, or is a bass | engine is N-string from the start; the neck draws N strings; UI polish for these is v2 |
@@ -421,7 +421,7 @@ Label collisions are resolved here, not in the renderer: active over upcoming ov
 | Bend tied across beats | compiled to one event with a multi-segment curve (alphaTab marks continuation with `isContinuedBend` and `bendOrigin`) |
 | Two notes on one string overlap (let ring into the next note) | the later note cuts the earlier one |
 | Bend released into a pull-off, or pulled off while still bent | if the curve is back at 0, hand off normally; if not, the bent marker snaps to rest at the hand-off and the new note starts on its own string line |
-| Unison bend (the bent note reaches the pitch of a note held on the next string) | both markers stay; the ghost target's label matches the neighbour's. Deflection is capped at 0.5 spacing while a sounding marker occupies the neighbouring string within one fret |
+| Unison bend (the bent note reaches the pitch of a note held on the next string) | both markers stay; the ghost target's label matches the neighbor's. Deflection is capped at 0.5 spacing while a sounding marker occupies the neighboring string within one fret |
 | Double-stop bend or chord slide | notes in one group with the same curve move together; suppression ignores siblings |
 | Loop wraps from B to A | with lookahead on, the first group at A is shown as upcoming during the last group before B |
 | Trill or tremolo picking faster than 8 strikes a second | the marker stays lit with a "tr" badge instead of flickering |
@@ -431,7 +431,7 @@ Label collisions are resolved here, not in the renderer: active over upcoming ov
 | Swing or triplet feel flag | applied when compiling ticks, not in the renderer |
 | Grace notes | before-the-beat graces steal time from the previous event; on-the-beat graces from their own |
 | Natural harmonic | marker stays at the touched fret with a diamond shape; label shows the sounding note |
-| Dead or ghost note | marker shape changes (cross, bracket); role colour is kept |
+| Dead or ghost note | marker shape changes (cross, bracket); role color is kept |
 | Speed changed during a bend | curves are in ticks, so they rescale with tempo; no jump |
 | Step mode lands on a chord | the whole group is one step |
 | Notation-only MusicXML | string assignment pass, confidence capped, warning in the report |

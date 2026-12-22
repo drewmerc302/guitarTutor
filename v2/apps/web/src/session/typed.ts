@@ -18,10 +18,10 @@ export function typed(text: string, max: number): string {
 /** Names that mean something to the language itself: the profile's reader refuses them as names of anything. */
 const TAKEN: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
-/** The name of what was practised; `null` for the few words that cannot be stored as one. */
+/** The name of what was practiced; `null` for the few words that cannot be stored as one. */
 export function typedFocus(text: string): string | null {
   const name = typed(text, PROFILE_LIMITS.focusChars);
   return TAKEN.has(name) ? null : name;
 }
 
-export const LENSES_FULL = `The Library holds ${PROFILE_LIMITS.savedLenses.toLocaleString("en-US")} saved lenses and is full. Delete one to save another.`;
+export const LENSES_FULL = `The Library holds ${PROFILE_LIMITS.savedLenses.toLocaleString("en-US")} saved views and is full. Delete one to save another.`;

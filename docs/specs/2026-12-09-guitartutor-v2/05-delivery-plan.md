@@ -16,7 +16,7 @@ The plan is shaped to fit the `/overnight` skill and its `gates.md` (run ledger,
 4. **Write sets do not overlap.** Each package below declares its WRITE SET. Packages whose write sets are disjoint may run in parallel (cap: 5 concurrent agents). Use worktrees when two running packages touch the same package directory.
 5. **Explicit model and effort on every dispatch.** Use the column in section 4. The default is Sonnet; Opus is for packages where the algorithm is the risk; The lead runs as Opus 5.5 and no package is dispatched to a tier above the lead. Haiku is for locate, grep and fixture conversion sub-steps inside a package.
 6. **Direct subagent dispatch only.** Do not use the Workflow tool. In subagent Bash calls never use `cd <dir> && <cmd>` compounds (they hang on a permission prompt); use absolute paths or the tool's `--dir`/`-C` flag.
-7. **Clean room.** Every implementation is written from scratch from `03-engine-modules.md` and `02-architecture.md`, which are clean-room specifications: they contain our own algorithms, constants and names. Implementation agents are briefed from those two chapters and this one only. They are not pointed at `01-feature-catalogue.md` (product analysis, for the owner and the orchestrator), and they never receive, search for or fetch other guitar applications, their source, or the private research notes, which are kept outside this repository. No third-party code, data table, constant, identifier or text is copied. If an agent recognises that it is reproducing a specific product's implementation from memory, it stops and derives the piece from the specification instead.
+7. **Clean room.** Every implementation is written from scratch from `03-engine-modules.md` and `02-architecture.md`, which are clean-room specifications: they contain our own algorithms, constants and names. Implementation agents are briefed from those two chapters and this one only. They are not pointed at `01-feature-catalogue.md` (product analysis, for the owner and the orchestrator), and they never receive, search for or fetch other guitar applications, their source, or the private research notes, which are kept outside this repository. No third-party code, data table, constant, identifier or text is copied. If an agent recognizes that it is reproducing a specific product's implementation from memory, it stops and derives the piece from the specification instead.
 8. **Verified, not just implemented.** A package is done when its verification command passed in the agent's own run and again in the gate. "Should work" is a failure report.
 9. **Nothing is pushed or merged to the default branch without the user saying so.**
 
@@ -52,7 +52,7 @@ Verify with: pnpm --dir v2 --filter <pkg> test && pnpm --dir v2 typecheck
 |---|---|---|---|
 | P0 Foundations | monorepo, contracts v0, ported legacy engine, test kit, fixture corpus | **Gate C**: contracts review | in an unattended run this gate does not block: a fresh-context Opus reviewer checks `contracts` against chapters 02 and 03, findings are fixed, and a summary is written to `docs/overnight-gates/gate-c-contracts.md` for the owner to read later. A contract the owner changes afterwards is handled as a change request |
 | P1 Engines | every engine package implemented and tested, headless CLI, corpus soak | **Gate E**: engine freeze. **The engine-only run stops here** | orchestrator proves the checklist and writes `docs/overnight-gates/gate-e-report.md`; the owner approves the freeze |
-| P2 Harness | unstyled browser harness: import a file, hear it, watch a wireframe neck | **Gate H**: behaviour demo | user plays 3 files and signs off on behaviour |
+| P2 Harness | unstyled browser harness: import a file, hear it, watch a wireframe neck | **Gate H**: behavior demo | user plays 3 files and signs off on behavior |
 | P3 UI | the app in the chosen design language | **Gate U** (before P3 starts): direction chosen; a11y gate per package | user picks A, B, C or D |
 | P4 Hardening | performance, offline, corpus soak, cutover | release checklist | user |
 
@@ -78,10 +78,10 @@ All must be true, with command output pasted into the ledger:
 
 ### Gate H checklist (harness demo)
 
-- The user loads three files of their own (one with bends and vibrato, one with repeats, one in an alternate tuning) in the harness and confirms: notes light on the right string and fret, bends deflect and reach the labelled amount, audio and visual stay in sync at 50% and 100% speed, loop and step mode work.
+- The user loads three files of their own (one with bends and vibrato, one with repeats, one in an alternate tuning) in the harness and confirms: notes light on the right string and fret, bends deflect and reach the labeled amount, audio and visual stay in sync at 50% and 100% speed, loop and step mode work.
 - Measured: 60 fps sustained on the target device during the bend fixture, audio-to-visual offset under 30 ms after calibration.
-- The user chooses, by eye, the three defaults that the reference video and this design disagree on or leave open: bend depiction (`across` or `along`), lookahead (`off`, `next` or `bar`), and colour of the sounding note (finger or role). The harness has a switch for each. The user also tunes the deflection constant (0.5 string spacing per semitone to start).
-- Any behaviour the user wants changed becomes a contract change request and is fixed in the engine before P3.
+- The user chooses, by eye, the three defaults that the reference video and this design disagree on or leave open: bend depiction (`across` or `along`), lookahead (`off`, `next` or `bar`), and color of the sounding note (finger or role). The harness has a switch for each. The user also tunes the deflection constant (0.5 string spacing per semitone to start).
+- Any behavior the user wants changed becomes a contract change request and is fixed in the engine before P3.
 
 ---
 
@@ -139,7 +139,7 @@ WP-04 is where musical correctness is decided. Each fixture is a short alphaTex 
 | WP | Title | WRITE SET | Depends | Model / effort | Size | Spec |
 |---|---|---|---|---|---|---|
 | 10 | Notes and spelling | `theory/src/notes/`, `theory/test/notes/` | 01, 03 | sonnet / medium | 600 | 03 §1.1 |
-| 11 | Scale catalogue and modes | `theory/src/scales/`, tests | 10 | sonnet / medium | 800 | 03 §1.2 |
+| 11 | Scale catalog and modes | `theory/src/scales/`, tests | 10 | sonnet / medium | 800 | 03 §1.2 |
 | 12 | Chords: qualities, parse, name, harmonise, numerals | `theory/src/chords/`, tests | 10 | opus / high | 1,400 | 03 §1.3 |
 | 13 | Harmony: key detection, chord-scale scoring, presets, transposition, capo chart | `theory/src/harmony/`, tests | 11, 12 | opus / medium | 1,200 | 03 §1.4 |
 | 14 | Instrument: tunings, N strings, capo, note map | `fretboard/src/instrument/`, tests | 10 | sonnet / low | 500 | 03 §2.1 |
@@ -187,7 +187,7 @@ The critical path is 01, 19, 21, 34, 23, 24, 31, 33. WP-21 and WP-24 are the two
 | WP | Title | WRITE SET | Depends | Model / effort | Extra gates |
 |---|---|---|---|---|---|
 | 40 | Web scaffold (Vite, React, routing, test setup) | `apps/web/` config and `src/app/` | E | sonnet / medium | security (deps) |
-| 41 | Audio sink: sampler with pitch automation, strum, click, drums, unlock, latency offset | `apps/web/src/audio/`, `apps/web/public/samples/` | 30, 40 | opus / high | security (asset licences recorded) |
+| 41 | Audio sink: sampler with pitch automation, strum, click, drums, unlock, latency offset | `apps/web/src/audio/`, `apps/web/public/samples/` | 30, 40 | opus / high | security (asset licenses recorded) |
 | 42 | Transport runtime: scheduler and frame loop bound to the audio clock | `apps/web/src/transport/` | 22, 41 | sonnet / high | none |
 | 43 | Reference renderers, unstyled: neck, ribbon, chord diagram, strum grid; Playwright snapshots of golden frames | `apps/web/src/reference/`, `apps/web/e2e/` | 31, 40 | sonnet / high | a11y |
 | 44 | Import harness: drop file, track picker, report, play | `apps/web/src/harness/` | 20, 42, 43 | sonnet / medium | security (file parsing) |
@@ -269,8 +269,8 @@ The ledger lives at `docs/overnight-gates/ledger.md`, one row per atomic step: W
 | WP-21 compiles bends wrongly but consistently | golden tables were generated from the implementation instead of written by hand | golden tables for the WP-04 fixtures are hand-derived and locked before WP-21 starts |
 | alphaTab model drift between versions | adapter tests fail after an upgrade | pin the exact version; the adapter is the only importer of alphaTab, so the blast radius is one package |
 | UI starts to compute music | a component imports from `theory` or `fretboard` | lint rule: `apps/web/src/**` may import only `contracts`, `viewmodels`, `persistence` and the runtime folders |
-| Scope creep from the catalogue | a brief references a v1.x feature | the orchestrator dispatches only packages listed in section 4 |
+| Scope creep from the catalog | a brief references a v1.x feature | the orchestrator dispatches only packages listed in section 4 |
 | Fingering inference is wrong often enough to mislead | Gate E's 90% check fails, or the user disagrees with fingers at Gate H | ship with `colorBy: role` as the default and fingers as an opt-in; the lens track and camera do not depend on per-note fingers, only on hand positions |
 | Bend units wrong for some Guitar Pro files | already observed: 133 of the owner's 1,846 files carry bend values 25 times too large (see `02-architecture.md` section 6.1). IM-10 or IM-11 fails, or bends look wildly oversized at Gate H | the guard lives in the adapter (03 §4 rule 1); never compensate downstream |
 | The engine run is too large to finish | more than 11 usage windows consumed before Gate E | do not cut silently. Mark the remaining rows BLOCKED with the reason "budget", in this order of least harm: WP-28 backing lite, WP-29 practice log, the starter strumming content inside WP-27. Never drop anything on the Play path (WP-19 to WP-24, 30, 31, 33, 34, 35) |
-| Sample licences | a sample set without a recorded licence appears in `public/samples/` | security gate blocks; record source and licence in `apps/web/public/samples/LICENSES.md` |
+| Sample licenses | a sample set without a recorded license appears in `public/samples/` | security gate blocks; record source and license in `apps/web/public/samples/LICENSES.md` |

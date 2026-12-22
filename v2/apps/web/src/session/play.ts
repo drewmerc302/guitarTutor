@@ -472,7 +472,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       if (deck === undefined) return refused(NOTHING);
       const segment = deck.lenses.track[deck.runtime.getSnapshot().frame.segment];
       const lenses = segment === undefined ? undefined : singleLens(deck.piece.timeline, segment.lens, true);
-      if (segment === undefined || lenses?.ok !== true) return refused(refuse("no-lens", "There is no pattern on the neck to keep."));
+      if (segment === undefined || lenses?.ok !== true) return refused(refuse("no-lens", "There is no shape on the neck to stay on."));
       show(deck, { ...lenses.value, track: lenses.value.track.map((s) => ({ ...s, title: segment.title })) });
       return OK;
     },

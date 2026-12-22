@@ -5,7 +5,7 @@ export interface Batch<T> {
   waiting: readonly T[];
   /** Files in this run, counting the one in hand. */
   total: number;
-  /** Files finished: added, cancelled or closed after a failure. */
+  /** Files finished: added, canceled or closed after a failure. */
   done: number;
 }
 

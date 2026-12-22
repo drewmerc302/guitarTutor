@@ -12,9 +12,9 @@ The generator that produced them is throwaway (`/private/tmp/claude-501/s/658936
 
 1. **It is an instrument panel, not a form.** The current app spends about 60% of the screen on chips and segmented controls and leaves the neck as a strip at the bottom. v2 inverts that: the neck is the largest thing on the screen, aiming at 55% of the viewport in Explore and 45% in Play (the tab ribbon takes most of the rest). Its shape comes first: where those shares would break the shape rule of section 3, the neck stays smaller.
 2. **One neck.** Every screen that shows a fretboard uses the same `NeckView` fed by the same `FretboardFrame`. Tools in this category often ship three or four different necks (different fret counts, spacing rules and inlays) because each feature got its own UI. This rule prevents that. Practice follows it too: an exercise plays on the same `NeckView` in Practice, built from the same frames the player makes (`src/session/picture.ts`), not on a second drawing of its own (decided 2026-12-21, after the owner pressed Start on an exercise and heard only a click).
-3. **The 3-foot rule.** Play, Stage and the metronome must be readable with a guitar on your lap and the device on a stand about 1 metre away. Concretely: active marker at least 36 CSS px in diameter on a tablet, chord names in Now/Next at least 56 px, transport targets at least 56 px, never more than 7 controls visible while playing.
-4. **Stand distance is the design case; the device is open.** The owner practises with a screen on a music stand. On 2026-12-09 the owner decided that the web comes first and a tablet-specific view may come later or not at all, so the first target is a browser window in landscape (about 1,180 x 820 and up). Phone portrait is secondary. This still reverses the phone-first assumption the current app makes.
-5. **Colour carries one meaning at a time.** In Explore, colour means role in the lens (root, chord tone, scale tone). In Play, the context layer goes monochrome and saturated colour is reserved for what is sounding now; that colour means either the fretting finger or the note's role, by one setting (`colorBy`), never both. Colour is never the only carrier: shape and label repeat the information (section 8).
+3. **The 3-foot rule.** Play, Stage and the metronome must be readable with a guitar on your lap and the device on a stand about 1 meter away. Concretely: active marker at least 36 CSS px in diameter on a tablet, chord names in Now/Next at least 56 px, transport targets at least 56 px, never more than 7 controls visible while playing.
+4. **Stand distance is the design case; the device is open.** The owner practices with a screen on a music stand. On 2026-12-09 the owner decided that the web comes first and a tablet-specific view may come later or not at all, so the first target is a browser window in landscape (about 1,180 x 820 and up). Phone portrait is secondary. This still reverses the phone-first assumption the current app makes.
+5. **Color carries one meaning at a time.** In Explore, color means role in the lens (root, chord tone, scale tone). In Play, the context layer goes monochrome and saturated color is reserved for what is sounding now; that color means either the fretting finger or the note's role, by one setting (`colorBy`), never both. Color is never the only carrier: shape and label repeat the information (section 8).
 6. **Motion is either time or response.** Things move because the music is playing or because the user did something. No entrance animations, no hover lifts, no staggered pop-in.
 7. **No decoration that the engine cannot explain.** Every visible element maps to a field in a view-model (section 5). If a mockup contains something with no view-model field, the mockup is wrong, not the engine.
 
@@ -74,11 +74,11 @@ Rules that hold in every class:
 
 All four use the same layout skeleton, the same components and the same view-models. They differ in material, typography and how marker roles are drawn. Pick one; the tokens below are enough for an implementation agent to build it.
 
-Common to all four: system colour scheme is respected only where the direction defines both modes; type scale is 13 / 15 / 18 / 24 / 36 / 56 / 96; spacing unit 4 px; the neck never uses drop shadows.
+Common to all four: system color scheme is respected only where the direction defines both modes; type scale is 13 / 15 / 18 / 24 / 36 / 56 / 96; spacing unit 4 px; the neck never uses drop shadows.
 
-### A. Custom Colour
+### A. Custom Color
 
-Guitar finish and pickguard vernacular. Flat car-paint colour fields, a white sheet with a 3-ply edge (white, black, white), a maple neck.
+Guitar finish and pickguard vernacular. Flat car-paint color fields, a white sheet with a 3-ply edge (white, black, white), a maple neck.
 
 | Token | Value |
 |---|---|
@@ -91,8 +91,8 @@ Guitar finish and pickguard vernacular. Flat car-paint colour fields, a white sh
 | Markers | chord tone = red disc, scale tone = black disc, root = red disc with ring; labels white |
 | Active (Play) | red disc with halo; bend shown by string deflection plus a ladder gauge (E, 1/2, full) |
 
-- Strength: friendliest of the four, strong identity from two colour fields, light UI that works in a bright room. Red on maple and black on maple both pass 4.5:1 for labels.
-- Risk: only two marker colours, so a third role (for example blue note, or "outside") needs shape, not colour. Needs a designed dark mode (swap ground to black finish, keep maple).
+- Strength: friendliest of the four, strong identity from two color fields, light UI that works in a bright room. Red on maple and black on maple both pass 4.5:1 for labels.
+- Risk: only two marker colors, so a third role (for example blue note, or "outside") needs shape, not color. Needs a designed dark mode (swap ground to black finish, keep maple).
 - Build cost: low to medium. No textures. The 3-ply edge is one box-shadow.
 
 ### B. Overprint
@@ -111,7 +111,7 @@ Gig-poster and risograph vernacular. Newsprint ground, wood-type headlines, two 
 
 - Strength: the visual idea is the engine idea. Two lenses overlaid show their intersection with no legend to learn, which is exactly what Explore is for. Headline-scale type passes the 3-foot rule easily. Cheapest to build correctly.
 - Risk: multiply does not work on a dark ground, so dark mode needs its own rule (screen blend on a black ground, with inks swapped to their complements) and must be designed, not derived. Three or more overlaid lenses turn to mud; cap overlays at two.
-- Build cost: low. Flat fills only. Paper-coloured knockout discs are needed under labels so strings do not strike through them.
+- Build cost: low. Flat fills only. Paper-colored knockout discs are needed under labels so strings do not strike through them.
 
 ### C. Blackface
 
@@ -144,7 +144,7 @@ Engraved method-book vernacular. A white page, black engraving, and the marks a 
 | Markers | scale tone = open engraved circle, chord tone = highlighter swipe behind it, root = red-pen circle around it, fingering = pencil numeral beside it |
 | Active (Play) | filled black note head with a red-pen ring; bend is the engraved tab arrow itself, thickened |
 
-- Strength: the calmest, and the best fit for a tab-centred Play screen because the tab is the page. Printing and PDF export look identical to the screen for free.
+- Strength: the calmest, and the best fit for a tab-centered Play screen because the tab is the page. Printing and PDF export look identical to the screen for free.
 - Risk: weakest at 3 feet. Thin engraving and a handwriting face are hard to read from a stand; the active marker has to be much heavier than the style wants. Handwriting must never carry required information (it fails text-scaling and dyslexia guidance), so every pencil note needs a typeset equivalent for assistive technology.
 - Build cost: medium. No textures, but the hand-drawn marks need real variation (3 or 4 swipe and circle shapes with rotation) or they look stamped.
 
@@ -154,13 +154,13 @@ Engraved method-book vernacular. A white page, black engraving, and the marks a 
 
 ### What the frame analysis changes
 
-The canvas was drawn before the reference video had been measured frame by frame. The measured behaviour (`02-architecture.md` section 5.2) changes the Play neck in every direction. The layout and tokens stand; these details supersede the mockups:
+The canvas was drawn before the reference video had been measured frame by frame. The measured behavior (`02-architecture.md` section 5.2) changes the Play neck in every direction. The layout and tokens stand; these details supersede the mockups:
 
 | Mockup shows | Build this instead |
 |---|---|
-| Lens notes as faint ghosts during playback | a full-strength monochrome context layer: every note of the current pattern, labelled by degree, always visible. The played note is that same circle recoloured |
-| One accent colour for "sounding now" | `colorBy` setting: finger (default when fingering is known or confidently inferred) or role. Each direction needs five finger tokens (`finger.1` to `finger.4`, `finger.T`) and a legend chip |
-| Bend drawn as a deflected string plus a gauge | marker deflects across the strings; an origin ring stays at the fretted position, a stem joins ring to marker, and a ghost target sits at the fret whose pitch the bend reaches, labelled with that degree and the amount ("full"). The gauge stays as a secondary readout |
+| Lens notes as faint ghosts during playback | a full-strength monochrome context layer: every note of the current pattern, labeled by degree, always visible. The played note is that same circle recoloured |
+| One accent color for "sounding now" | `colorBy` setting: finger (default when fingering is known or confidently inferred) or role. Each direction needs five finger tokens (`finger.1` to `finger.4`, `finger.T`) and a legend chip |
+| Bend drawn as a deflected string plus a gauge | marker deflects across the strings; an origin ring stays at the fretted position, a stem joins ring to marker, and a ghost target sits at the fret whose pitch the bend reaches, labeled with that degree and the amount ("full"). The gauge stays as a secondary readout |
 | No position cue | when the hand moves, the old pattern dims for one bar and the new one draws at full strength; a title line above the neck names it ("B minor pentatonic, box 1 (E shape)") |
 | No anticipation | hollow rings on the next group (setting: off, next, bar) |
 | Nothing for form | a bar grid with the current bar marked, for pieces of 12 to 32 bars with a chord track |
@@ -169,12 +169,12 @@ Finger palettes per direction, chosen to stay inside each one's vocabulary (inde
 
 | Direction | Finger tokens |
 |---|---|
-| A Custom Colour | maple `#E8C686`, green `#A5D6BC`, red `#C3352B`, blue `#28587F`, ink `#151515` outline |
+| A Custom Color | maple `#E8C686`, green `#A5D6BC`, red `#C3352B`, blue `#28587F`, ink `#151515` outline |
 | B Overprint | yellow `#FFD800`, cyan `#22A7E0`, magenta `#E0338A` (a third process ink, used nowhere else), green (cyan over yellow), ink `#121212` outline |
 | C Blackface | amber `#F2A93B`, ivory `#F1EDDF`, red `#D8182C`, chrome `#DCDCDC`, legend white outline |
-| D Marked-up Tab | no colour coding: a pencil numeral beside the note head, as a teacher would write it |
+| D Marked-up Tab | no color coding: a pencil numeral beside the note head, as a teacher would write it |
 
-In B, cyan and yellow mean set membership in Explore and fingers in Play. That is allowed by principle 5 because the overlay is an Explore feature and never appears during playback. A finger numeral is always shown with the colour (inside the marker when labels are set to finger, as a corner badge otherwise), so colour is never the only carrier.
+In B, cyan and yellow mean set membership in Explore and fingers in Play. That is allowed by principle 5 because the overlay is an Explore feature and never appears during playback. A finger numeral is always shown with the color (inside the marker when labels are set to finger, as a corner badge otherwise), so color is never the only carrier.
 
 Open item for whichever direction is chosen: a designed dark mode is a separate work package (WP-59), not a token swap.
 
@@ -197,7 +197,7 @@ Each region names the view-model (VM) that feeds it and the engine commands it c
 Notes:
 - Chord lens adds a voicing carousel (`ChordDiagramVM[]`) with "n of N" and a tap-to-build mode (Chord Designer) that names what you built.
 - Chord lens also has a chart (decision J69, from the owner's printed chord poster). A "Show as" choice in the rail, Neck or Chart, puts a chart of upright chord boxes in the place of the neck: for the root of the lens (the key note unless one was picked), one card for each chord type the engine knows, in a guitarist's order (major, minor, 7, m7, maj7, 6, m6, sus2, sus4, dim, aug, then the rest), each card with its name in print ("Am7") and in words ("A minor 7"). The box is the kit's large `ChordDiagram`, the size of the Strumming boxes (the 3-foot rule of section 1) and never stretched to its cell; the cards fill the width in as many columns as it holds (three at 1180 by 820, five at 1889 by 1449) and make one column that scrolls on a phone, with nothing scrolling sideways. The other shapes of a chord (open shape, barres up the neck, from the voicings the engine gives, in neck order) are stepped through on the card itself, "Open shape, 1 of 6" with Previous and Next, and not laid out as a row of small boxes: one box for each chord is what reads at a glance on a poster, and a row of six would turn 28 chords into a wall. A box is a button: pressing it sounds the shape as a strum and makes it the voicing of the neck view, marked on the chart by a heavy frame and "on the neck"; the chart stays so that the next chord can be heard at once, and "Show on the neck" goes back to the neck, where Previous and Next carry on from that shape. Each box has a name a screen reader can use: "A minor, open, frets x 0 2 2 1 0, fingers 2 3 1". Changing the key or the root redraws the chart. The chord builder is off while the chart shows. Commands: `setChordView`, `showVoicing`.
-- Triads lens shows the three inversions plus the octave on one string set, coloured by inversion when "Compare inversions" is on, otherwise by chord tone.
+- Triads lens shows the three inversions plus the octave on one string set, colored by inversion when "Compare inversions" is on, otherwise by chord tone.
 - Intervals lens accepts a typed filter ("b3, 5, root") in addition to chips.
 - "Send to Practice" turns the current lens and position into an exercise (the generator's input is a lens), which is the cross-tool link every reference lacks. The button says "Practice this" and opens Practice on Exercises with that lens's exercise ready and the focus on Start, so one press plays it. Chord, Arpeggio and Triads lenses make an exercise as well as scales do (the generator reads the chord, not the string set of a triad lens). A chord the arpeggio shapes do not have (suspended, power, sixth, ninth, minor-major seventh) is not an empty screen: Practice says which chord, and to choose a major, minor, diminished, augmented or seventh chord or a scale, with the way back to Explore. Intervals cannot be sent.
 
@@ -215,7 +215,7 @@ Notes:
 
 Notes:
 - **Bends.** Default depiction is `across`: the marker moves 0.5 string spacing per semitone toward the side that string is really bent to, and the string line bends with it. The label inside the moving marker is the degree of the pitch sounding at that instant, so a whole-step bend from the 4th reads 4, then b5, then 5 as it arrives at the ghost. `along` (marker glides up the string to the target fret) is offered as an alternative because the reference video uses both; pick one per user, not per note.
-- **Fingers.** When the file has no fingering, the engine infers it from hand position and marks it as inferred. The legend shows "fingering: suggested" in that case, and colour falls back to role when the inference is weak.
+- **Fingers.** When the file has no fingering, the engine infers it from hand position and marks it as inferred. The legend shows "fingering: suggested" in that case, and color falls back to role when the inference is weak.
 - **Step mode** advances one event group per tap, pedal press or arrow key. It is the only mode offered when an import has low timing confidence, and it is always available otherwise.
 - The ribbon is drawn by us from `TabRibbonVM` (numbers on lines, bend arrows with amounts, vibrato, slurs, slides, palm-mute and let-ring spans, bar lines, optional stems). Full engraved pages are a v1.x feature using alphaTab's renderer.
 - Stage mode: ribbon collapses to one bar, `NowNextVM` shows the current chord at 56 px or more with its diagram and the next chord beside it.
@@ -257,7 +257,7 @@ Tuning (presets plus per-string), capo 0 to 12, handedness, default label mode, 
 
 ## 6. Component inventory (independent of direction)
 
-`ContextBar`, `NeckView` (layers, back to front: board, inlays, strings, outline, context dimmed, context current, visiting, upcoming, bend ring and stem, ghost target, active), `Marker`, `FingerLegend`, `LensTitle`, `FormGrid`, `PositionOutline`, `TabRibbon`, `Playhead`, `LoopHandles`, `Transport`, `SpeedStepper`, `BendGauge`, `LensRail`, `PickerSheet`, `PositionStepper`, `ChordDiagram`, `VoicingCarousel`, `NowNext`, `StrumGrid`, `AccentGrid`, `TempoDial`, `Heatmap`, `ImportReport`, `LibraryRow`, `Toast` (large, at the top of the window, for hands-free feedback such as "95 bpm"; in the centre it would cover the neck).
+`ContextBar`, `NeckView` (layers, back to front: board, inlays, strings, outline, context dimmed, context current, visiting, upcoming, bend ring and stem, ghost target, active), `Marker`, `FingerLegend`, `LensTitle`, `FormGrid`, `PositionOutline`, `TabRibbon`, `Playhead`, `LoopHandles`, `Transport`, `SpeedStepper`, `BendGauge`, `LensRail`, `PickerSheet`, `PositionStepper`, `ChordDiagram`, `VoicingCarousel`, `NowNext`, `StrumGrid`, `AccentGrid`, `TempoDial`, `Heatmap`, `ImportReport`, `LibraryRow`, `Toast` (large, at the top of the window, for hands-free feedback such as "95 bpm"; in the center it would cover the neck).
 
 Each component takes one VM prop and emits commands. No component computes music.
 
@@ -277,7 +277,7 @@ Every control on every screen is one of seven kinds, drawn one way and only from
 
 The rules, each with a test:
 
-1. Ink fill means chosen, and nothing else: a chosen choice, a toggle that is on, the current cell of an instrument. A command, a place or a message band is never filled.
+1. Ink fill means chosen, and nothing else: a chosen choice, a toggle that is on, the current cell of an instrument. A command or a place is never filled. (A message is no control: it is ink with paper lettering, as J58 has it.)
 2. One yellow control a screen at most, and only Go is yellow. Play: Play (Pause while it plays; Next note in Step). Stand view: the same Play. Explore: Hear it. Practice: Start (Stop while it runs). The Library, Settings, Play with nothing open and the progression builder have none.
 3. The spot inks (cyan, yellow, magenta, green) are never the edge or the text of a control, and cyan is on no control at all: they belong to the neck, the markers and the fingers.
 4. The same kind of choice is drawn the same way: up to five options are a row of choices, six or more a list (a field). `ROW_MAX` in `src/design/kinds.tsx` holds the five. Two are kept as they are and say so: the strumming patterns are a list of choices, each with its level (`data-list`), and the note dial is a dial.
@@ -286,13 +286,31 @@ The rules, each with a test:
 
 The instruments (the neck, the tab, the form, the chord diagrams and chart, the strum and accent grids, the heat map, the chords of a progression) draw their own inks and are not controls of the kit; the kit leaves them as they were.
 
+### 6.2 Words on the screen (UX-11a, UX-12a, ledger J68)
+
+This spec and the code keep "lens" and "Stage" as names of their own. What a person reads or hears (the screen, the names a screen reader gives, announcements and refusals) says:
+
+| The spec and the code | The screen |
+|---|---|
+| Explore's lens rail | Show |
+| Save lens | Save this view |
+| A saved lens; the Library's Lenses | A saved view; Saved views |
+| Play's lens readout | Shape on the neck |
+| Stage, Leave Stage | Stand view, Leave stand view |
+| Keep this pattern (pin the lens) | Stay on this shape |
+| Lower, Higher (the frets in view) | Lower frets, Higher frets |
+| Open in player | Open in Play |
+| Ionian, Aeolian as the key's mode | Major, Minor |
+
+Everything a person reads is in American English. `e2e/words.spec.ts` reads every screen for the old words and for British spelling.
+
 ---
 
 ## 7. Motion
 
 | Motion | Driver | Reduced-motion fallback |
 |---|---|---|
-| Marker note-on: colour changes in one frame (no fade), then a scale pulse 1.15 to 1.0 over 120 ms wall-clock | event onset | colour change only |
+| Marker note-on: color changes in one frame (no fade), then a scale pulse 1.15 to 1.0 over 120 ms wall-clock | event onset | color change only |
 | Marker note-off: hard cut back to the context state | event end | same |
 | Duration ring emptying around the active marker | `progress` of the event | static ring |
 | Bend: marker and string deflect; origin ring, stem and ghost target stay put | `pitchOffset` each frame | no travel: marker stays on the origin, ghost target and amount label shown, gauge fills |
@@ -314,7 +332,7 @@ Nothing else animates. The render loop is one `requestAnimationFrame` that calls
 - The neck is a grid for assistive technology: arrow keys move by string and fret, Enter or Space auditions.
 - Everything in Play is operable without touching the screen: Space or Page Down toggles play, arrows change tempo or step, L sets loop to the current bar, F toggles Stage. Page-turner pedals send Page Up and Page Down, which is why those are bound. A setting limits the shortcuts to Space and the pedal keys. Each key answers with a message, except in Step mode, where the next note lighting up is the answer, and for Stage, which everyone can see (it is only read out).
 - Real `<button>`, `<a>`, `<input>` and `<label>` elements. Icon buttons have text labels on Stand and Desk and `aria-label` on Hand.
-- Honour `prefers-reduced-motion`, `prefers-color-scheme` and text scaling up to 200% without clipping the context bar (it wraps to two lines).
+- Honor `prefers-reduced-motion`, `prefers-color-scheme` and text scaling up to 200% without clipping the context bar (it wraps to two lines).
 - Handwriting (direction D) and uppercase panel legends (direction C) never carry information that is not also available as plain text.
 
 The a11y gate (`a11y-reviewer`) runs on every UI work package; see `05-delivery-plan.md`.

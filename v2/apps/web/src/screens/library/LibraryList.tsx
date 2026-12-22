@@ -14,7 +14,7 @@ const KINDS: readonly { id: KindTab; label: string }[] = [
   { id: "song", label: "Songs" },
   { id: "progression", label: "Progressions" },
   { id: "exercise", label: "Exercises" },
-  { id: "lens", label: "Lenses" },
+  { id: "lens", label: "Saved views" },
 ];
 
 /** What an empty kind says, and where to go from there. */
@@ -22,7 +22,7 @@ const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "expl
   song: { line: "No songs yet." },
   progression: { line: "No progressions yet." },
   exercise: { line: "No exercises yet. Save one from Practice.", go: { label: "Go to Practice", screen: "practice" } },
-  lens: { line: "No lenses yet. Save one from Explore.", go: { label: "Go to Explore", screen: "explore" } },
+  lens: { line: "No saved views yet. Save one from Explore.", go: { label: "Go to Explore", screen: "explore" } },
 };
 
 /** How many deleted items can be put back: what the session keeps. */

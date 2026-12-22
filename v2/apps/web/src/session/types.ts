@@ -164,7 +164,7 @@ export interface PlayState {
   fingering: Fingering;
   /** The neck settings as chosen. */
   neck: { camera: CameraPolicy; colorBy: ColorBy; lookahead: Lookahead; depiction: BendDepiction };
-  /** What colour means right now: `role` although `finger` was chosen when the fingers are too uncertain to show as fact. */
+  /** What color means right now: `role` although `finger` was chosen when the fingers are too uncertain to show as fact. */
   colorByInForce: ColorBy;
 }
 
@@ -229,7 +229,7 @@ export interface PlayCommands {
   unpinLens(): void;
   /** Whether the neck follows the hand or shows every fret. 04 also names `fixed`, which the engine does not have. */
   setCameraPolicy(policy: CameraPolicy): void;
-  /** What colour means: the finger or the note's role. */
+  /** What color means: the finger or the note's role. */
   setColorBy(colorBy: ColorBy): void;
   /** How far ahead the next notes are ringed. */
   setLookahead(lookahead: Lookahead): void;
@@ -405,7 +405,7 @@ export interface ExploreCommands {
   clearDesigner(): void;
   /** Triads: which three strings. */
   setStringSet(strings: StringSet): Outcome;
-  /** Triads: colour by inversion (on) or by chord tone (off). */
+  /** Triads: color by inversion (on) or by chord tone (off). */
   setCompareInversions(on: boolean): void;
   /** Intervals: a typed filter such as "b3, 5, root". */
   setIntervalFilter(text: string): Outcome;
@@ -829,7 +829,7 @@ export interface ShellState {
     suggestedMs: number | null;
     message: string | null;
   };
-  /** The one message on screen, large and centred; `null` when there is none. `id` changes with every message. */
+  /** The one message on screen, large and centered; `null` when there is none. `id` changes with every message. */
   toast: { id: number; text: string } | null;
   /** Heard only: a change that everyone who can see the screen already sees (Stage on or off). Not shown; the shell puts it into its status line. `id` changes with every one. */
   said: { id: number; text: string } | null;

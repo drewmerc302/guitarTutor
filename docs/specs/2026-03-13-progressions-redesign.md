@@ -68,7 +68,7 @@ Use `NOTE_NAMES[pitchClass]` or `NOTE_NAMES_FLAT[pitchClass]` for chip labels ba
 
 **Active state:** The chip whose pitch class equals `root` fills with `accent` background and white text. Only one chip (natural or accidental) is highlighted at a time — if `root` is an accidental pitch class, no natural chip is highlighted.
 
-**Interaction:** Tapping any chip calls `handleKeySelect(pitchClass)`, which sets `root` and resets `progression` (same behaviour as circle node tap currently).
+**Interaction:** Tapping any chip calls `handleKeySelect(pitchClass)`, which sets `root` and resets `progression` (same behavior as circle node tap currently).
 
 **`useFlats` changes:** `root` is stored as a pitch-class integer (0–11), so toggling `useFlats` has no effect on `root`. Only the displayed chip labels change. No action is required when `useFlats` toggles.
 
@@ -80,7 +80,7 @@ No structural change from the current implementation.
 
 - Section label: `"Chords in key of [root name]"` — dynamic, using `(useFlats ? NOTE_NAMES_FLAT : NOTE_NAMES)[root]`. Example: `"Chords in key of C"`.
 - Remove the existing hint text paragraph (`"These 7 chords all belong to the key of…"`) — the dynamic label replaces it.
-- Each button retains the quality-colour bottom border (gold = Major, blue = Minor, red = Dim).
+- Each button retains the quality-color bottom border (gold = Major, blue = Minor, red = Dim).
 - A button is highlighted (`bgElevated` background, `accent` border and numeral text) when that button's **diatonic position index (0–6)** appears anywhere in the `progression` array. The `progression` stores diatonic position indices, not pitch classes.
 - Tapping a button appends that diatonic position index to `progression` (unchanged).
 
@@ -107,7 +107,7 @@ The progression row is a **horizontal `ScrollView`** (`horizontal={true}`, `show
 
 ### 4. Circle of Fifths (Collapsible)
 
-A collapsible row below the progression. **Collapsed by default** (`circleExpanded` initialises to `false`).
+A collapsible row below the progression. **Collapsed by default** (`circleExpanded` initializes to `false`).
 
 **Collapsed state:** A single-row `TouchableOpacity` card (`bgSecondary` background, `borderRadius: 10`, `borderWidth: 1`, `borderColor: theme.border`) containing:
 - A `●` icon
@@ -193,7 +193,7 @@ Also update `'tapping a diatonic chord card multiple times appends duplicates'` 
 
 ### Tests to add
 
-| Behaviour | Assert |
+| Behavior | Assert |
 |---|---|
 | Piano natural chip sets root | Tap `testID="key-natural-5"` (F, pitch class 5) → diatonic palette shows "Chords in key of F" |
 | Piano accidental chip sets root | Tap `testID="key-accidental-6"` (F#, pitch class 6) → diatonic palette shows "Chords in key of F#" |

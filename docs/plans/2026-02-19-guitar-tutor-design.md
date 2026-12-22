@@ -53,7 +53,7 @@ iOS, iPadOS, macOS, Android, Web — all from a single codebase.
 
 - **Standard tuning only (EADGBE)** for v1. Data model supports alternate tunings for future extension.
 - **Full neck always visible** (horizontal orientation, scrollable if needed).
-- **All chord voicings shown simultaneously** — primary voicing bold, alternates greyed. Tapping a greyed root promotes that voicing.
+- **All chord voicings shown simultaneously** — primary voicing bold, alternates grayed. Tapping a grayed root promotes that voicing.
 - **No audio in v1** — data model outputs structured note data suitable for a future audio module.
 - **Light and dark theme** — follows system preference, manual toggle available.
 
@@ -116,8 +116,8 @@ Single reusable `<GuitarNeck />` SVG component accepting:
 **Chords:** ✅ Complete
 - Note picker + chord family picker (Major, Minor, 7th, Maj7, Min7, Dim, Aug, Sus2, Sus4, Dim7, Min7b5, 9th)
 - Display mode toggle (Finger / Interval / Note)
-- All voicings shown; primary bold, alternates greyed (0.2 opacity)
-- Tap greyed root → promotes that voicing to bold
+- All voicings shown; primary bold, alternates grayed (0.2 opacity)
+- Tap grayed root → promotes that voicing to bold
 - 5 CAGED shapes for Major, 3 shapes for Minor, dedicated shapes for all other types
 
 **Scales:** ✅ Complete

@@ -1,10 +1,10 @@
 import type { MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, OverlayMembership } from "@gt/contracts";
 import { color, markerInk, overlayInk, rule, type Hex, type InkPattern } from "../design";
 
-/** Explore prints the lens in colour; Play prints it in ink only, so colour means "sounding now". */
+/** Explore prints the lens in color; Play prints it in ink only, so color means "sounding now". */
 export type NeckMode = "explore" | "play";
 
-/** How a marker is printed. Everything that tells two markers apart apart from colour is in here too. */
+/** How a marker is printed. Everything that tells two markers apart apart from color is in here too. */
 export interface MarkerLook {
   /** Fill of the opaque disc under the label. */
   ground: Hex;
@@ -14,7 +14,7 @@ export interface MarkerLook {
   dash: "none" | "dashed" | "dotted";
   /** A second ring round the outline, outside the disc so that it never touches the label. */
   double: boolean;
-  /** The colour of that ring; the edge's own where it is left out. In ink wherever the ring is a cue that must not depend on colour. */
+  /** The color of that ring; the edge's own where it is left out. In ink wherever the ring is a cue that must not depend on color. */
   ring?: Hex;
   /** An empty ring of the sounding size around the disc: where the next note lands. */
   landing: boolean;
@@ -60,7 +60,7 @@ const PLAIN: MarkerLook = {
 /** The root is printed solid with its label reversed out. */
 const reversed = (role: MarkerRole): Partial<MarkerLook> => (role === "root" ? { ground: color.ink, label: color.paper } : {});
 
-/** The look the colour key asks for, in colour. */
+/** The look the color key asks for, in color. */
 function inColour(key: MarkerColorKey): MarkerLook {
   const ink = markerInk(key);
   return {
@@ -79,7 +79,7 @@ function inColour(key: MarkerColorKey): MarkerLook {
  * A note of two lenses laid over each other: cyan for the first, yellow for
  * the second, green (what the two inks make) where it is in both. Every ink is
  * flat, so that nothing is printed over the label. The ring says the same
- * without colour, outside the label: one ring, two rings, a heavy edge and two
+ * without color, outside the label: one ring, two rings, a heavy edge and two
  * rings. The root stays solid ink and carries the ink in its ring.
  */
 export function overlayLook(membership: OverlayMembership, role: MarkerRole): MarkerLook {

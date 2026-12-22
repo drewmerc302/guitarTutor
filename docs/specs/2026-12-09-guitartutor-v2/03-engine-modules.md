@@ -29,18 +29,18 @@ Algorithm: for seven-note scales, degree i takes letter `LETTERS[(tonicLetter + 
 
 ### 1.2 Scales and modes (WP-11)
 
-API: `SCALES` (catalogue), `getScale(id)`, `modesOf(parentId)`, `parentOf(scaleId)`, `scalePcs(tonic, id)`, `characteristicTones(id)`, `pentatonicsWithin(scaleId)`.
+API: `SCALES` (catalog), `getScale(id)`, `modesOf(parentId)`, `parentOf(scaleId)`, `scalePcs(tonic, id)`, `characteristicTones(id)`, `pentatonicsWithin(scaleId)`.
 
-Catalogue: 41 entries to start, written by us from interval formulas: the seven modes of each of major, melodic minor, harmonic minor and harmonic major (28); major and minor pentatonic; major and minor blues; whole tone; both diminished scales; augmented; and a small exotic set (double harmonic, Hungarian minor, hirajoshi, in-sen, bebop dominant). Each entry carries: intervals, name, aliases, parent and degree where it is a mode, characteristic tone or tones, one mood word, and the chord qualities it fits. Names, mood words and descriptions are written by us. `pentatonicsWithin` returns the pentatonics whose notes are a subset of a seven-note scale (one seven-note scale contains several).
+Catalog: 41 entries to start, written by us from interval formulas: the seven modes of each of major, melodic minor, harmonic minor and harmonic major (28); major and minor pentatonic; major and minor blues; whole tone; both diminished scales; augmented; and a small exotic set (double harmonic, Hungarian minor, hirajoshi, in-sen, bebop dominant). Each entry carries: intervals, name, aliases, parent and degree where it is a mode, characteristic tone or tones, one mood word, and the chord qualities it fits. Names, mood words and descriptions are written by us. `pentatonicsWithin` returns the pentatonics whose notes are a subset of a seven-note scale (one seven-note scale contains several).
 
 | Id | Case |
 |---|---|
-| TH-SC-1 | every catalogue entry's pitch-class set equals Tonal's for the same name (oracle), for all 12 tonics |
+| TH-SC-1 | every catalog entry's pitch-class set equals Tonal's for the same name (oracle), for all 12 tonics |
 | TH-SC-2 | Dorian is mode 2 of major; `parentOf('dorian')` returns major, degree 2 |
 | TH-SC-3 | Lydian's characteristic tone is #4; Dorian's is natural 6; Phrygian's is b2 |
 | TH-SC-4 | minor blues is [0,3,5,6,7,10]; major blues is [0,2,3,4,7,9] |
 | TH-SC-5 | `pentatonicsWithin('ionian')` includes the major pentatonic on 1 and on 5 |
-| TH-SC-6 | no two catalogue ids share an interval set unless listed as aliases |
+| TH-SC-6 | no two catalog ids share an interval set unless listed as aliases |
 
 ### 1.3 Chords (WP-12)
 
@@ -103,7 +103,7 @@ API: `positions(inst, tonic, scaleId, system)`, `positionContaining(positions, n
 
 - **Pentatonic boxes**: five two-notes-per-string shapes, one starting on each scale degree on the lowest string; shift an octave when a note would fall below the nut.
 - **3NPS**: seven positions; position k starts on degree k on the lowest string and takes exactly three consecutive scale degrees per string. Invariant: 3 x string count notes. The highest string is where an off-by-one hides (17 notes instead of 18 on a six-string); the test pins 18.
-- **CAGED**: five positions anchored on the five open-chord root locations, labelled by shape letter, never "position 1 to 5" (numbers hide which open chord the position grows from).
+- **CAGED**: five positions anchored on the five open-chord root locations, labeled by shape letter, never "position 1 to 5" (numbers hide which open chord the position grows from).
 - `outline` returns the cell rectangles a position occupies, merged into one rectilinear polygon, so a renderer can draw a shape outline without geometry code.
 - `positionContaining` picks the position that covers the most of a set of notes; used by the automatic lens track.
 
@@ -112,7 +112,7 @@ API: `positions(inst, tonic, scaleId, system)`, `positionContaining(positions, n
 | NK-PO-1 | A minor pentatonic box 1 is frets 5,8 / 5,7 / 5,7 / 5,7 / 5,8 / 5,8 from string 6 to string 1 |
 | NK-PO-2 | every 3NPS position of every seven-note scale in every key has exactly 18 notes on a 6-string |
 | NK-PO-3 | the five CAGED positions of C major together cover every C major note between frets 0 and 12 |
-| NK-PO-4 | A major CAGED positions are labelled, in ascending fret order from the nut, A G E D C |
+| NK-PO-4 | A major CAGED positions are labeled, in ascending fret order from the nut, A G E D C |
 | NK-PO-5 | adjacent pentatonic boxes share exactly one note per string (the upper note of one is the lower note of the next) |
 | NK-PO-6 | positions work in drop D and on 7 strings (counts scale with string count) |
 | NK-PO-7 | `outline` of box 1 returns one closed polygon with no holes |
@@ -145,7 +145,7 @@ Three sources, merged and de-duplicated, authored and CAGED first:
 
 Triads API: `triadVoicings(inst, root, quality, stringSet, maxFret)`, `nearestTriad(prev, root, quality, stringSets)`, `triadPath(chords, opts)`, `cagedShapeForTriad(voicing)`.
 
-Algorithm: for each inversion order the tones low to high across three adjacent strings; find frets per string; keep combinations that rise in pitch with a span of at most 4. `nearestTriad` picks the inversion that minimises total fret movement from the previous grip. `cagedShapeForTriad` maps a grip to the CAGED form whose window contains it.
+Algorithm: for each inversion order the tones low to high across three adjacent strings; find frets per string; keep combinations that rise in pitch with a span of at most 4. `nearestTriad` picks the inversion that minimizes total fret movement from the previous grip. `cagedShapeForTriad` maps a grip to the CAGED form whose window contains it.
 
 Arpeggios API: `arpeggioShapes(inst, root, quality)`, `sweepOrder(shape)`.
 
@@ -166,7 +166,7 @@ No shape table is authored by hand. Shapes are generated: for each CAGED window 
 
 API: `selectVoicings(chords, candidatesPerChord, {locks, overrides, loop})`.
 
-Algorithm: shortest path through a layered graph, one layer per chord and one node per candidate voicing, solved by dynamic programming: `cost[i][c] = base(c) + min over p of (cost[i-1][p] + move(p, c))`. Both terms are ours, built from what makes a chord change hard for a hand. `move(p, c)` = 1.0 x (distance in frets between the two hand positions) + 0.5 x (number of strings whose fretted note changes) - 0.25 x (number of strings that keep the same fret, the pivot fingers), and 0 when the shape stays the same. `base(c)` is the voicing's place in the finder's list, scaled to 0..3.5. The weights are starting values; the tests below fix behaviour, not the weights. Locked slots pin a candidate. With `loop: true` add the cost of returning from the last chord to the first, because a looping progression is played as a cycle.
+Algorithm: shortest path through a layered graph, one layer per chord and one node per candidate voicing, solved by dynamic programming: `cost[i][c] = base(c) + min over p of (cost[i-1][p] + move(p, c))`. Both terms are ours, built from what makes a chord change hard for a hand. `move(p, c)` = 1.0 x (distance in frets between the two hand positions) + 0.5 x (number of strings whose fretted note changes) - 0.25 x (number of strings that keep the same fret, the pivot fingers), and 0 when the shape stays the same. `base(c)` is the voicing's place in the finder's list, scaled to 0..3.5. The weights are starting values; the tests below fix behavior, not the weights. Locked slots pin a candidate. With `loop: true` add the cost of returning from the last chord to the first, because a looping progression is played as a cycle.
 
 | Id | Case |
 |---|---|
@@ -223,7 +223,7 @@ alphaTab adapter mapping (the adapter is the only code that knows alphaTab's typ
 
 Confidence for these formats is 1.0 for sequence, timing and articulation, reduced by issues (notation-only track, percussion, empty track).
 
-Normalisation rules, each found by running alphaTab over the owner's 1,858 files (`02-architecture.md` section 6.1):
+Normalization rules, each found by running alphaTab over the owner's 1,858 files (`02-architecture.md` section 6.1):
 
 1. **Bend value guard.** Valid bend values are 0 to 12 quarter tones. A value above 12 is divided by 25 and the file gets one info issue `bend-units-rescaled` (133 real files need this; the bad values seen are exactly 25, 50, 100 and 150).
 2. **Points, not types.** `Bend.kind` is derived from the points (start value, peak, end value), not copied from `bendType`; a "custom" bend is just a curve.
@@ -350,16 +350,16 @@ Evaluation:
 
 1. Find the segment for the tick; `context` is that segment's resolved markers (same array identity while the segment is unchanged); markers of the previous segment are included with tier `dimmed` for one bar after a change.
 2. Active events: binary search for events with `tick <= t < tick + duration`, applying the 50 ms retrigger rule.
-3. For each active event compute `progress`, `pitchOffset` (linear interpolation on the curve), bend phase, the ghost target (`fret + round(target)` on the same string, labelled with the target's degree), vibrato phase (from `startTick` and rate), slide `t`.
+3. For each active event compute `progress`, `pitchOffset` (linear interpolation on the curve), bend phase, the ghost target (`fret + round(target)` on the same string, labeled with the target's degree), vibrato phase (from `startTick` and rate), slide `t`.
 4. `labels.sounding`: degree of `midi + round(pitchOffset)`.
 5. `visiting`: events outside the segment's pattern within one bar either side of the tick.
 6. `upcoming`: the next group when lookahead is on.
-7. Suppression: mark context markers that lie on the bend's travel (the neighbouring string at the same fret, toward the deflection side, when the target is 1 semitone or more) or on a slide's path.
+7. Suppression: mark context markers that lie on the bend's travel (the neighboring string at the same fret, toward the deflection side, when the target is 1 semitone or more) or on a slide's path.
 
 | Id | Case |
 |---|---|
 | FR-1 | golden frames for every fixture at three chosen ticks match exactly |
-| FR-2 | bend-full on string 3 fret 9 in B minor, halfway through a linear rise: `pitchOffset = 1.0`, phase `rising`, ghost at string 3 fret 11 labelled "5", `labels.sounding = "b5"` |
+| FR-2 | bend-full on string 3 fret 9 in B minor, halfway through a linear rise: `pitchOffset = 1.0`, phase `rising`, ghost at string 3 fret 11 labeled "5", `labels.sounding = "b5"` |
 | FR-3 | the same event after the rise: `pitchOffset = 2.0`, phase `held`, sounding "5" |
 | FR-4 | the context marker at string 4 fret 9 is `suppressed` during that bend and not before or after |
 | FR-5 | at a tick between two notes with a gap, `active` is empty and `context` is unchanged |
@@ -513,7 +513,7 @@ AP-2 is the test that enforces "what you see is what you hear".
 
 API: one builder per view-model in `02-architecture.md` section 8.
 
-Key rules: fret wire positions use the rule of 18 when 12 or more frets are visible and uniform spacing otherwise; markers sit at the centre of the fret space; orientation and handedness are applied here as a transform; bend depiction `across` converts `pitchOffset` to 0.5 string spacings per semitone (clamped at 1.5) toward the side given in `02-architecture.md` section 5.2, `along` converts to one fret space per semitone; `a11yLabel` is built here.
+Key rules: fret wire positions use the rule of 18 when 12 or more frets are visible and uniform spacing otherwise; markers sit at the center of the fret space; orientation and handedness are applied here as a transform; bend depiction `across` converts `pitchOffset` to 0.5 string spacings per semitone (clamped at 1.5) toward the side given in `02-architecture.md` section 5.2, `along` converts to one fret space per semitone; `a11yLabel` is built here.
 
 | Id | Case |
 |---|---|

@@ -14,8 +14,8 @@ All 6 confirmed defects fixed as of 2026-02-22. Integration tests added for each
 | 2 | Triads | **All Strings defaults to 8th fret** — entering the tab with "All Strings" selected scrolls to the 8th-fret root note instead of the nut | ✅ Fixed — `0609629` |
 | 3 | Scales | **Advanced section unresponsive** — after selecting root A → Minor Pentatonic → Pos 1, tapping "Advanced" does nothing | ⚠️ Native-only (LayoutAnimation no-op in Jest) — regression test added `1c789fb` |
 | 4 | Scales | **Note/Interval display wipes fretboard labels** — switching to Note or Interval removes all dot labels; requires app kill | ✅ Fixed — `1c789fb` |
-| 5 | Chords | **Dimmed root note unresponsive** — e.g. C Maj7: the greyed-out root on the 5th fret does nothing when tapped | ✅ Fixed — `3635c51` |
-| 6 | Settings | **Display section rows non-interactive** — all three rows under "Display" show a grey bar and do nothing when tapped | ✅ Fixed — `831f487` |
+| 5 | Chords | **Dimmed root note unresponsive** — e.g. C Maj7: the grayed-out root on the 5th fret does nothing when tapped | ✅ Fixed — `3635c51` |
+| 6 | Settings | **Display section rows non-interactive** — all three rows under "Display" show a gray bar and do nothing when tapped | ✅ Fixed — `831f487` |
 
 ---
 
@@ -46,7 +46,7 @@ These are well-defined enough to brainstorm in a single session and then impleme
 | **UX audit** — beginner persona walkthrough | ✅ Done — `docs/ux-audit-2026-02-21.md` — `49c6381` |
 | **Integration test suite** — full button-level tests for all screens + 6 bug-catching pairs | ✅ Done — `23103e8` and predecessors |
 | **Common progression presets** — I–IV–V, ii–V–I, etc. auto-populate the row | Pick: chip strip vs modal, replace vs append |
-| **Scale practice metronome** — highlight notes in beat order | Pick: BPM input style, loop behaviour, animation |
+| **Scale practice metronome** — highlight notes in beat order | Pick: BPM input style, loop behavior, animation |
 | **Diagonal 2-octave scales** — alternative to box positions | Pick: toggle UI, pattern count, visual style |
 | **Favorites / Bookmarks** — save root+type+mode combinations | Pick: navigation model, storage scope, UI |
 | **Scale tab notation** — show scale as guitar tab numbers | Pick: scroll vs grid, which positions shown |
@@ -414,8 +414,8 @@ positions. Common in jazz and advanced rock playing (e.g. 3-notes-per-string pat
 **Status:** Previous half-implementation removed (broken navigation). Needs a fresh brainstorm before re-implementing.
 
 **Design questions to resolve:**
-- How should tapping a favourite restore tab + state (deep-link navigation vs shared state context)?
-- Should favourites be global (AsyncStorage) or session-only?
+- How should tapping a favorite restore tab + state (deep-link navigation vs shared state context)?
+- Should favorites be global (AsyncStorage) or session-only?
 - UI: dedicated tab vs overlay sheet vs home screen widget?
 
 ---
@@ -485,7 +485,7 @@ I–IV–V, ii–V–I, 12-bar blues) and have the progression row populate auto
 correct diatonic chords in the right order, transposed to the selected key.
 
 **Goal:** Reduce the number of taps needed for a beginner to see and practice a real-world
-progression, and serve as a teaching tool by labelling each preset with its common name and
+progression, and serve as a teaching tool by labeling each preset with its common name and
 genre context (e.g. "I–IV–V — Blues/Rock", "I–V–vi–IV — Pop"). Each preset should also
 include a tappable "Famous songs using this" link that expands to show the top 5 most
 well-known songs that use the progression, listed with the key they're commonly played in.
@@ -526,7 +526,7 @@ theme objects, and pick one (or a hybrid) to carry forward as the app's design l
 **Palette directions to explore:**
 - **Modern blue** — deep navy background, bright electric-blue accent, white text; feels
   techy and contemporary (think linear-gradient hero cards, glassy surfaces)
-- **Off-white / warm neutral** — warm cream or light grey background, charcoal text, muted
+- **Off-white / warm neutral** — warm cream or light gray background, charcoal text, muted
   amber or teal accent; clean, approachable, textbook-like
 - **Modern iOS** — ultra-light system background (`#F2F2F7`), SF-style grouped card rows,
   system blue (`#007AFF`) accent, heavy use of separators and rounded rect cards

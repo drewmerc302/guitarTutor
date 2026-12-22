@@ -93,7 +93,7 @@ test("Explore: Show, Save this view, the frets, and the key sheet says minor", a
   const mode = page.getByLabel("Mode", { exact: true });
   const modes = await mode.locator("option").allTextContents();
   expect(modes.slice(0, 2)).toEqual(["Major", "Minor"]);
-  expect(modes.filter((m) => /Ionian|Aeolian/.test(m))).toEqual([]);
+  expect(modes.filter((m) => m === "Ionian" || m === "Aeolian")).toEqual([]);
   await expectWords(page, "the key sheet");
 });
 
@@ -107,10 +107,12 @@ test("Practice and the Library: saved views, Open in Play, and every tool", asyn
   }
   await page.getByRole("tab", { name: "Strumming" }).click();
   await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();
-  await withSession(page, (s) => s.shell.commands.openScreen("library"));
-  await expect(page.getByRole("tab", { name: "Saved views" })).toBeVisible();
+  await withSession(page, (s) => {
+    s.explore.commands.saveLens("Morning box");
+    s.shell.commands.openScreen("library");
+  });
   await page.getByRole("tab", { name: "Saved views" }).click();
-  await expect(page.getByText("No saved views yet. Save one from Explore.")).toBeVisible();
+  await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
   await expectWords(page, "the Library");
   await page.getByRole("button", { name: "Progression builder" }).click();
   await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();

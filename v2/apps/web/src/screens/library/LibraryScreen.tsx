@@ -158,7 +158,7 @@ export function LibraryScreen(): ReactNode {
               focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(id)}"] .lib-open`)));
             }}
             onClosed={(name, failed) => {
-              // A file that could not be read was not cancelled: closing it says nothing.
+              // A file that could not be read was not canceled: closing it says nothing.
               setAfter(failed ? null : { at: served, text: cancelledWords(name) });
               focusSoon((box) => pick(box, "[data-add-file]"));
             }}

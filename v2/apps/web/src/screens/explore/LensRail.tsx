@@ -34,7 +34,7 @@ export function LensRail({ state, commands, onType }: RailProps): ReactNode {
   return (
     <div className="explore-rail">
       <div className="explore-lens">
-        <Choice<LensType> legend="Lens" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />
+        <Choice<LensType> legend="Show" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />
       </div>
       <Picker state={state} commands={commands} />
       <Overlay state={state} commands={commands} />

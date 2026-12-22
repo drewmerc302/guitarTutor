@@ -213,7 +213,7 @@ export function importSaid(fileName: string | null, vm: ImportVM, place: string 
   return `${where}Reading ${name}${big === "" ? "" : `, ${big}`}.`;
 }
 
-/** What was done with the file: "Cancelled song.gp5. Nothing was added." */
+/** What was done with the file: "Canceled song.gp5. Nothing was added." */
 export function cancelledWords(fileName: string): string {
-  return `Cancelled ${safeText(fileName, NAME_CHARS)}. Nothing was added.`;
+  return `Canceled ${safeText(fileName, NAME_CHARS)}. Nothing was added.`;
 }

@@ -16,7 +16,7 @@ function cell(content: string, width: number): string {
  * The ASCII neck of 03 section 12 without a header: a fret-number row, then
  * one line per string, string 1 on top, `<name> |<cell>|<cell>|...`.
  *
- * A cell is 5 wide (wider only when its label needs it), content centred in
+ * A cell is 5 wide (wider only when its label needs it), content centered in
  * dashes. Content, first match wins: `[x]` for an active marker (`[x]>` while
  * its bend is in progress); `(x)` for a bend ghost; a blank for a context
  * marker covered right now (`-- --`); otherwise the degree of a context,

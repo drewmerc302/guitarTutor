@@ -35,7 +35,7 @@ export function delayWords(ms: number): string {
 }
 
 /** What an import of a saved profile will replace, to put after the file's name. */
-export const replaceWords = (): string => "will replace your settings, practice log, best tempos and saved lenses. Your songs stay as they are. This cannot be undone.";
+export const replaceWords = (): string => "will replace your settings, practice log, best tempos and saved views. Your songs stay as they are. This cannot be undone.";
 
 /** The count of a measurement, said after each tap: "3 taps, 5 to go". */
 export function tapWords(taps: number, needed: number): string {

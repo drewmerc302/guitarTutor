@@ -52,7 +52,7 @@ Still open, none of which blocks the engine run:
 |---|---|
 | Review of the `contracts` package (Gate C runs unattended; the summary is written for the owner) | any time after P0 |
 | Engine freeze (Gate E) | end of the engine run |
-| Play defaults chosen by eye: bend across or along the string, next-note rings, colour by finger or by role | when a renderer exists |
+| Play defaults chosen by eye: bend across or along the string, next-note rings, color by finger or by role | when a renderer exists |
 | Design direction A, B, C or D | **decided 2026-12-21: B, Overprint** |
 
 ---
@@ -92,7 +92,7 @@ Still open, none of which blocks the engine run:
 
 1. **PDF import is a separate project, and 38% of the library is waiting on it.** The engine prepares for it (a step clock that needs only note order, and confidence scores on every import) but does not attempt it.
 2. **There is nothing to copy for the headline feature.** The depiction rules in chapter 02 section 5.2 are original decisions. Expect to tune three constants by eye once a renderer exists.
-3. **Fingering is almost never in the file.** Colour-by-finger depends on hand-position inference (WP-34). If it is not good enough, the fallback is colour by scale role.
+3. **Fingering is almost never in the file.** Color-by-finger depends on hand-position inference (WP-34). If it is not good enough, the fallback is color by scale role.
 4. **Without a UI, "working" has to be proven another way.** The proof is the headless CLI printing frames as an ASCII neck, golden frames for every fixture, a test that the audio pitch curve and the visual pitch curve agree, and the soak over the real library.
 5. **Two inputs only the owner can supply**, neither of which blocks the run: two small Guitar Pro saves that pin bend units, and the media drive being mounted for the soak. See `06-engine-run.md` section 6.
 6. **The weekly usage cap ends a session; the 5-hour cap only pauses it.** After a weekly stop, restart with the same prompt. The ledger makes the restart safe.
@@ -101,6 +101,6 @@ Still open, none of which blocks the engine run:
 
 ## 6. What has and has not been verified
 
-Verified on 2026-12-09 by measurement or from primary sources: alphaTab's version, licence, formats, model fields and headless operation; the parse rate, timings and articulation statistics for the owner's library; that no checked product animates articulations on a fretboard from score data.
+Verified on 2026-12-09 by measurement or from primary sources: alphaTab's version, license, formats, model fields and headless operation; the parse rate, timings and articulation statistics for the owner's library; that no checked product animates articulations on a fretboard from score data.
 
 Not verified, and not testable until a renderer exists: that pitch automation on sampled guitar sounds acceptable in a browser; that 60 fps holds with 40 context markers and two bends. Not verified until the engine exists: that hand-position inference reaches 90% agreement with a human's fingering (checked at Gate E).

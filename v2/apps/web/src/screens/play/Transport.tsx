@@ -112,7 +112,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   );
   const toggle = (
     <Button key="toggle" large data-part="stage-toggle" onClick={play.toggleStage}>
-      {stage ? "Leave Stage" : "Stage"}
+      {stage ? "Leave stand view" : "Stand view"}
     </Button>
   );
   const tab =

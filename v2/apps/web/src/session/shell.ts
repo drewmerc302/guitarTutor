@@ -329,7 +329,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
     const stage = player.getState().stage;
     if (stage !== wasStage) {
       wasStage = stage;
-      say(stage ? "Stage on" : "Stage off");
+      say(stage ? "Stand view on" : "Stand view off");
     }
     watchSound();
     view.refresh();

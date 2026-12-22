@@ -43,7 +43,7 @@ export function DetailStrip({ state, commands, link, onCopy }: DetailProps): Rea
             commands.saveLens();
           }}
         >
-          Save lens
+          Save this view
         </Button>
         <Button onClick={onCopy}>Copy link</Button>
       </div>

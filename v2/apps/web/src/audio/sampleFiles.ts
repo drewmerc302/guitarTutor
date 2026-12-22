@@ -29,7 +29,7 @@ const DESCRIPTIONS: Record<SampleEntry["kind"], string> = {
 function licences(entries: readonly SampleEntry[]): string {
   const rows = entries.map((e) => `| ${e.file} | ${DESCRIPTIONS[e.kind]} | ${e.midi ?? ""} |`);
   return [
-    "# Sample licences",
+    "# Sample licenses",
     "",
     "Every sound in this folder is our own work, generated in this repository by",
     "`v2/apps/web/scripts/gen-samples.ts` from the synthesis code in",
@@ -37,7 +37,7 @@ function licences(entries: readonly SampleEntry[]): string {
     "sample set or any other third-party material: there is no third-party",
     "material in this folder.",
     "",
-    "Licence: MIT, the same as the repository's LICENSE.",
+    "License: MIT, the same as the repository's LICENSE.",
     "",
     "Regenerate with:",
     "",

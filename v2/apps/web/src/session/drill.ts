@@ -110,7 +110,7 @@ const lensOf = (key: { tonic: NoteName; mode: DrillRecipe["mode"] }, rest: Parti
   ...rest,
 });
 
-/** The frets a shape or voicing spans, with a fret each side so that its neighbours show. */
+/** The frets a shape or voicing spans, with a fret each side so that its neighbors show. */
 function windowOf(inst: Instrument, frets: readonly number[]): { system: "window"; loFret: number; hiFret: number } {
   return { system: "window", loFret: Math.max(0, Math.min(...frets) - 1), hiFret: Math.min(inst.frets, Math.max(...frets) + 1) };
 }

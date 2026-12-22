@@ -222,7 +222,7 @@ function Data(): ReactNode {
   return (
     <Section title="Your data">
       <Button onClick={() => void commands.exportProfile()}>Save a copy to a file</Button>
-      <p>The copy holds your settings, practice log, best tempos and saved lenses, not your songs.</p>
+      <p>The copy holds your settings, practice log, best tempos and saved views, not your songs.</p>
       <div ref={box}>
         <FilePicker
           label="Load a saved copy"

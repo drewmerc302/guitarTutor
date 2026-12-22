@@ -282,7 +282,7 @@ body:has(.shell) {
   font-weight: 600;
 }
 
-/* ---- Hand: the navigation is a labelled bar at the bottom ---- */
+/* ---- Hand: the navigation is a labeled bar at the bottom ---- */
 
 .shell[data-layout="hand"] .shell-top,
 .shell[data-layout="hand-landscape"] .shell-top {

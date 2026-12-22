@@ -62,7 +62,7 @@ export interface ImportHost {
    * the one it replaces resolves `cancelled`.
    */
   prepare(trackId: string): Promise<PrepareOutcome>;
-  /** Terminates the worker and resolves what is pending as cancelled. */
+  /** Terminates the worker and resolves what is pending as canceled. */
   cancel(): void;
   /** Same as `cancel`; the host stays usable. */
   dispose(): void;
