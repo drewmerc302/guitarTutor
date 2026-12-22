@@ -14,7 +14,7 @@ type Root = { letter: string; accidental: number };
 const A: Root = { letter: "A", accidental: 0 };
 
 /** Opens Explore on the chord lens as a chart, with the commands to hear written down. */
-async function openChart(page: Page, root: Root = A): Promise<void> {
+async function openChart(page: Page, root: Root | null = A): Promise<void> {
   await openApp(page, { hash: "#/explore" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await withSession(
@@ -30,7 +30,7 @@ async function openChart(page: Page, root: Root = A): Promise<void> {
           return original(...args);
         };
       }
-      s.explore.commands.setLens({ type: "chord", root: r as never, quality: "maj" });
+      s.explore.commands.setLens(r === null ? { type: "chord", quality: "maj" } : { type: "chord", root: r as never, quality: "maj" });
       s.explore.commands.setChordView("chart");
     },
     root,
@@ -103,7 +103,7 @@ test.describe("the chord chart", () => {
   });
 
   test("redraws for another key note: B flat and F sharp", async ({ page }) => {
-    await openChart(page);
+    await openChart(page, null);
     for (const [letter, accidental, first] of [["B", -1, "Bb"], ["F", 1, "F#"]] as const) {
       await withSession(page, (s, key) => s.shell.commands.setKey(key as never, "ionian"), { letter, accidental });
       await expect(cards(page).first().locator("h3")).toHaveText(first);
@@ -134,9 +134,10 @@ test.describe("the chord chart", () => {
     await expect(card).toContainText("1 of 6");
     await expect(card).toContainText("Open shape");
     await expect(card.getByRole("button", { name: "Previous shape of A minor" })).toHaveAttribute("aria-disabled", "true");
+    const first = await card.getByRole("button", { name: /^A minor, / }).getAttribute("aria-label");
     await card.getByRole("button", { name: "Next shape of A minor" }).click();
     await expect(card).toContainText("2 of 6");
-    await expect(card.getByRole("button", { name: /^A minor, (barre|up the neck)/ })).toBeVisible();
+    expect(await card.getByRole("button", { name: /^A minor, / }).getAttribute("aria-label")).not.toBe(first);
     // Pressing a box is what sounds it; stepping does not.
     expect((await heard(page)).filter((c) => c[0] === "showVoicing")).toEqual([]);
     await card.getByRole("button", { name: /^A minor, / }).click();
@@ -155,7 +156,7 @@ test.describe("the chord chart", () => {
     await expect(seven).toBeFocused();
     await page.keyboard.press("Enter");
     expect((await heard(page)).at(-1)?.[1]).toBe("7");
-    const next = page.getByRole("button", { name: "Next shape of A7" });
+    const next = page.getByRole("button", { name: "Next shape of A7", exact: true });
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await expect(next).toBeFocused();

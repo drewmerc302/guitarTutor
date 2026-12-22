@@ -448,6 +448,13 @@
     "after";
 }
 
+.op .explore[data-upright][data-chart] {
+  grid-template-areas:
+    "rail"
+    "neck"
+    "after";
+}
+
 .op .explore-after {
   grid-area: after;
   min-width: 0;

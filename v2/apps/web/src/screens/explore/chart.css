@@ -1,0 +1,111 @@
+/* The chord chart: one card for each chord type, boxes at the size of the Strumming boxes, in as many columns as the width holds. */
+
+.op .explore-chart-area {
+  grid-area: neck;
+  min-width: 0;
+}
+
+.op .explore-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  margin-bottom: calc(3 * var(--op-space));
+}
+
+.op .explore-chart-lead {
+  margin: 0;
+  min-width: 0;
+}
+
+/* A card is as wide as a box and its margin needs, and no wider than the room: one column on a phone. */
+.op .explore-chart {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: calc(5 * var(--op-space)) calc(4 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .explore-chart-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--op-space);
+  min-width: 0;
+  padding-top: calc(2 * var(--op-space));
+  border-top: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.op .explore-chart-name {
+  margin: 0;
+  font: 850 var(--op-type-36) / 1 var(--op-font-display);
+}
+
+.op .explore-chart-words {
+  margin: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+  text-align: center;
+}
+
+.op .explore-chart-words strong {
+  font-weight: 800;
+}
+
+/* The box keeps the kit's own proportions: the button is as big as the drawing and no bigger. */
+.op .explore-chart-box {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  padding: var(--op-space);
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  cursor: pointer;
+}
+
+.op .explore-chart-box:hover {
+  background: var(--op-quiet);
+}
+
+/* The shape on the neck has a heavy frame, and says so in words as well. */
+.op .explore-chart-box[aria-pressed="true"] {
+  border-width: var(--op-rule-heavy);
+  /* The heavier frame takes its width from the padding, so that the box does not grow. */
+  padding: calc(var(--op-space) - var(--op-rule-heavy) + var(--op-rule-plain));
+  background: var(--op-quiet);
+}
+
+.op .explore-chart-box:focus-visible {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-rule-plain));
+}
+
+.op .explore-chart-shape {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 calc(2 * var(--op-space));
+  margin: 0;
+  text-align: center;
+}
+
+.op .explore-chart-shape span {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.op .explore-chart-step {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .explore-chart-step > .op-button {
+  flex: none;
+  white-space: nowrap;
+}
