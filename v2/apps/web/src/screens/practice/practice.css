@@ -228,6 +228,12 @@
   justify-items: start;
 }
 
+.op .practice-more-tempo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+}
+
 .op .practice-more {
   display: grid;
   gap: calc(4 * var(--op-space));
