@@ -260,3 +260,22 @@ describe("shell: layout", () => {
     expect(session.explore.getState().neck.orientation).toBe("horizontal");
   });
 });
+
+describe("the narrow class is for touch screens (CX-07)", () => {
+  it("is narrow under 600 px on a touch device, and never on a fine pointer: there the app is laid out as at 600 px", async () => {
+    const { session } = await sessionRig();
+    session.setWindowSize(390, 844, 1, true);
+    expect(session.shell.getState().layout).toBe("narrow");
+    for (const [w, h] of [
+      [500, 800],
+      [320, 700],
+      [599, 900],
+    ] as const) {
+      session.setWindowSize(w, h, 1, false);
+      expect(session.shell.getState().layout, `${w}x${h}`).toBe("stand");
+    }
+    // A low and wide window of a mouse is still what it was.
+    session.setWindowSize(844, 390, 1, false);
+    expect(session.shell.getState().layout).toBe("hand-landscape");
+  });
+});

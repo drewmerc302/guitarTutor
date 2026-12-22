@@ -130,8 +130,14 @@ test.describe("the top bar at every size", () => {
           expect(bar.top, `${screen}: it does not shift`).toBe(0);
           expect(bar.outside, `${screen}: nothing outside the bar`).toBe(0);
           expect(bar.sideways, `${screen}: nothing sideways`).toBe(false);
-          if (text === "200%") for (const place of ["Explore", "Practice", "Play", "Library"]) expect(await inWindow(page, `.shell-nav a:has-text("${place}")`), `${screen}: ${place} is in the window`).toBe(true);
-          if (text === "200%") expect(await inWindow(page, ".shell-top > .op-button"), `${screen}: Settings is in the window`).toBe(true);
+          if (text === "200%") {
+            for (const place of ["Explore", "Practice", "Play", "Library"]) {
+              const at = await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place }).boundingBox();
+              expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${screen}: ${place} is across the window`).toBe(true);
+            }
+            const at = await page.getByRole("button", { name: "Settings" }).boundingBox();
+            expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${screen}: Settings is across the window`).toBe(true);
+          }
           expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${screen}: the page does not scroll sideways`).toBe(false);
           // Every place and Settings can be reached.
           for (const place of ["Explore", "Practice", "Play", "Library"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();

@@ -43,12 +43,12 @@ body:has(.shell) {
   /* What the bar leaves out is decided by the width it has, in rem: enlarged text makes it narrower. */
   container: shell-top / inline-size;
   display: flex;
-  flex-wrap: nowrap;
+  /* One row of 60 px times S wherever the places and Settings fit in one; where they do not (enlarged text), the row breaks and the bar grows, never cut and never wider than the window. */
+  flex-wrap: wrap;
   align-items: center;
   box-sizing: border-box;
-  /* The same on every screen and at every size: it is never taller, shorter or wrapped. */
-  height: calc(60px * var(--op-s, 1));
-  gap: calc(4 * var(--op-space));
+  min-height: calc(60px * var(--op-s, 1));
+  gap: 0 calc(4 * var(--op-space));
   padding: 0 calc(4 * var(--op-space));
   border-bottom: var(--op-rule-heavy) solid var(--op-ink);
 }
@@ -79,7 +79,8 @@ body:has(.shell) {
 
 .shell .shell-nav ul {
   display: flex;
-  gap: calc(6 * var(--op-space));
+  flex-wrap: wrap;
+  gap: 0 calc(6 * var(--op-space));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -124,7 +125,7 @@ body:has(.shell) {
 
 @container shell-top (max-width: 40rem) {
   .shell .shell-nav ul {
-    gap: calc(2 * var(--op-space));
+    gap: 0 calc(2 * var(--op-space));
   }
 
   .shell .shell-nav a {

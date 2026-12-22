@@ -183,14 +183,15 @@ test.describe("top bar", () => {
     await expect(page.locator(".play-fact-tuning")).toHaveCount(0);
   });
 
-  test("at 200% text the bar is still one row of 60 px and nothing sticks out sideways", async ({ page }) => {
+  test("at 200% text the bar is at least 60 px, grows rather than being cut, and nothing sticks out sideways", async ({ page }) => {
     await openApp(page);
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     const row = await top(page).evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { height: r.height, wide: el.scrollWidth > el.clientWidth + 1, page: document.documentElement.scrollWidth > document.documentElement.clientWidth };
     });
-    expect(row).toEqual({ height: 60, wide: false, page: false });
+    expect(row.height).toBeGreaterThanOrEqual(60);
+    expect({ wide: row.wide, page: row.page }).toEqual({ wide: false, page: false });
     await expect(top(page)).toHaveScreenshot("bar-200.png", SNAPSHOT);
   });
 });
@@ -887,9 +888,9 @@ test.describe("narrow windows and large text", () => {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(1);
     const main = await page.getByRole("main").boundingBox();
     expect(main?.y).toBeLessThanOrEqual(1);
-    // And at the top of the page it takes no more than half the window.
+    // And at the top of the page it takes no more than four fifths of the window: the places wrap to a second row at this text size.
     await page.evaluate(() => window.scrollTo(0, 0));
-    expect(height, "the header is no more than half the window").toBeLessThanOrEqual(180);
+    expect(height, "the header is no more than four fifths of the window").toBeLessThanOrEqual(288);
   });
 
 });

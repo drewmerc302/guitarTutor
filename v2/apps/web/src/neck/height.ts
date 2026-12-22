@@ -44,7 +44,8 @@ export function neckHeight(neck: NeckVM, width: number, room: number, stage: boo
   const least = leastHeight(neck.strings);
   if (neck.orientation !== "horizontal") return Math.max(least, room);
   const shape = largestAcross(reference(neck), width, stage ? "stage" : "screen");
-  return Math.max(least, Math.min(room, shape, mostHeight(neck.strings)));
+  // Stage keeps the height its own shape gives it: the 46 px between the strings is the most of the normal view.
+  return Math.max(least, Math.min(room, shape, stage ? Number.POSITIVE_INFINITY : mostHeight(neck.strings)));
 }
 
 /** Pixels across an upright neck at the least: strings 46 apart (a marker and its ring), the fret numbers and the padding. */
