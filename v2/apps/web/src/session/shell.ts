@@ -70,7 +70,7 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
 
   /** Something is meant to sound, and the browser holds the sound back. */
   const held = (): boolean =>
-    (player.getState().transport?.playing === true || deps.practice.getState().metronome.running) && core.deps.soundWatch?.running() === false;
+    (player.getState().transport?.playing === true || deps.practice.getState().playing !== null) && core.deps.soundWatch?.running() === false;
 
   /** Locks only after a pause, so that the tap that starts the sound has time to unlock it; unlocks at once. */
   function watchSound(): void {

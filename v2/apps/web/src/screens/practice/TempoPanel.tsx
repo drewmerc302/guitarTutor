@@ -10,9 +10,13 @@ import { useSay } from "./Status";
  */
 export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
   const tempo = usePractice((s) => s.tempo);
-  const running = usePractice((s) => s.metronome.running);
-  // An exercise that cannot be made cannot be started; the reason is in the tool, and Start keeps the focus.
-  const held = usePractice((s) => tool === "exercises" && s.exercise.error !== null);
+  const running = usePractice((s) => s.playing !== null);
+  // What cannot be made cannot be started; the reason is in the tool, and Start keeps the focus.
+  const held = usePractice((s) =>
+    tool === "exercises"
+      ? s.exercise.error !== null
+      : tool === "strumming" && (s.strumming.grid.slots.length === 0 || (s.strumming.what === "progression" && (s.strumming.progression === null || s.strumming.progression.error !== null))),
+  );
   const wanted = usePractice((s) => s.startFocus);
   const { practice } = useCommands();
   // The shell puts the focus on the heading of a screen it has moved to; Start takes it from there, once the shell has.
@@ -65,7 +69,7 @@ export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
             else if (!held) practice.start(tool);
           }}
         >
-          {running ? "Stop" : "Start"}
+          {running ? "Stop" : STARTS[tool]}
         </Button>
       </section>
       <div className="practice-tempo-range">
@@ -75,9 +79,17 @@ export function TempoPanel({ tool }: { readonly tool: Tool }): ReactNode {
   );
 }
 
+/** What Start starts, in the words of the tool that is open. The log has nothing of its own to play, so it clicks. */
+const STARTS: Readonly<Record<Tool, string>> = {
+  exercises: "Start the exercise",
+  strumming: "Start strumming",
+  metronome: "Start the click",
+  log: "Start the click",
+};
+
 /** The number. While the speed trainer runs it is the tempo in force, and it changes when the trainer does. */
 function Tempo({ tempo, running }: { readonly tempo: number; readonly running: boolean }): ReactNode {
-  const inForce = usePracticeBeat((b) => b.metronome.bpm);
+  const inForce = usePracticeBeat((b) => b.tempo);
   return (
     <p className="practice-tempo-line">
       <span className="practice-tempo" data-part="tempo" data-live="">
@@ -88,7 +100,7 @@ function Tempo({ tempo, running }: { readonly tempo: number; readonly running: b
   );
 }
 
-/** A tempo changed while the metronome is stopped is said once; while it runs the player hears it, and a reader would only talk over the clicks. */
+/** A tempo changed while nothing sounds is said once; while something does the player hears it, and a reader would only talk over the clicks. */
 function useTempoSaid(tempo: number, running: boolean): void {
   const say = useSay();
   const was = useRef(tempo);

@@ -655,6 +655,7 @@ describe("practice: one Start for what the open tool is about", () => {
   it("goes silent when the app leaves Practice", async () => {
     for (const tool of ["strumming", "exercises"] as const) {
       const r = await sessionRig();
+      r.session.enterScreen("practice");
       must(r.session.practice.commands.start(tool));
       r.world.seconds(1);
       r.session.enterScreen("library");

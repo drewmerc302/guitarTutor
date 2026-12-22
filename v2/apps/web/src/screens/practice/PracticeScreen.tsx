@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Heading, Tabs } from "../../design";
-import { usePractice, type PracticeTool } from "../../session";
+import { useCommands, usePractice, type PracticeTool } from "../../session";
 import { Exercises } from "./Exercises";
 import { Log } from "./Log";
 import { Metronome } from "./Metronome";
@@ -28,7 +28,14 @@ export function PracticeScreen({ opens = "exercises" }: { readonly opens?: Tool 
   const message = usePractice((s) => s.message);
   const messageField = usePractice((s) => s.messageField);
   const note = usePractice((s) => s.log.nextNote);
+  const { practice } = useCommands();
+  const sounding = usePractice((s) => s.playing !== null);
   const [tool, setTool] = useState<Tool>(opens);
+  // Start is about the open tool, so another tool is not the one that was started: what sounds stops.
+  const change = (next: Tool): void => {
+    if (next !== tool && sounding) practice.stop();
+    setTool(next);
+  };
   return (
     <SaidProvider>
       <div className="practice" data-screen="practice">
@@ -52,7 +59,7 @@ export function PracticeScreen({ opens = "exercises" }: { readonly opens?: Tool 
                 {message}
               </p>
             )}
-            <Tabs<Tool> label="Practice tools" tabs={TOOLS} value={tool} onChange={setTool}>
+            <Tabs<Tool> label="Practice tools" tabs={TOOLS} value={tool} onChange={change}>
               {tool === "metronome" ? <Metronome /> : tool === "exercises" ? <Exercises /> : tool === "strumming" ? <Strumming /> : <Log />}
             </Tabs>
           </div>
