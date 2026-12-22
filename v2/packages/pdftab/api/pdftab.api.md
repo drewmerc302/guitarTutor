@@ -78,6 +78,7 @@ export interface PdfTabLimits {
     opsPerPage: number;
     points: number;
     systems: number;
+    textChars: number;
 }
 
 // @public

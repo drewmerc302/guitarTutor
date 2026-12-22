@@ -13,7 +13,7 @@
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { readPdfTab, type PdfJsModule } from "@gt/pdftab";
-import type { PdfRead, PdfWorkerReply, PdfWorkerRequest } from "./pdfHost";
+import { workerFailure, type PdfRead, type PdfWorkerReply, type PdfWorkerRequest } from "./pdfHost";
 
 interface WorkerScope {
   onmessage: ((event: { data: unknown }) => void) | null;
@@ -21,8 +21,12 @@ interface WorkerScope {
 }
 const scope = self as unknown as WorkerScope;
 
-/** The reader could not start, or its worker stopped. */
-class NoWorker extends Error {}
+/** pdf.js's worker failed; `started` says whether it had come up (its first message arrived) before it did. */
+class WorkerFailed extends Error {
+  constructor(readonly started: boolean) {
+    super("the pdf.js worker failed");
+  }
+}
 
 const NO_WORKER = "GuitarTutor could not start the reader for PDFs in this browser.";
 
@@ -31,7 +35,10 @@ async function read(request: PdfWorkerRequest): Promise<PdfRead> {
   try {
     const started = new Worker(workerUrl, { type: "module" });
     port = started;
-    const stopped = new Promise<never>((_, reject) => started.addEventListener("error", () => reject(new NoWorker())));
+    // Its first message is pdf.js's own "ready": from then on an error is the reader stopping, before it the network.
+    let up = false;
+    started.addEventListener("message", () => (up = true), { once: true });
+    const stopped = new Promise<never>((_, reject) => started.addEventListener("error", () => reject(new WorkerFailed(up))));
     // An explicit worker, from a port: pdf.js uses nothing else, so it cannot fall back to this thread.
     const worker = pdfjs.PDFWorker.create({ port: started });
     return await Promise.race([
@@ -39,7 +46,8 @@ async function read(request: PdfWorkerRequest): Promise<PdfRead> {
       stopped,
     ]);
   } catch (error) {
-    return error instanceof NoWorker || port === undefined
+    if (error instanceof WorkerFailed) return workerFailure(error.started);
+    return port === undefined
       ? { ok: false, kind: "no-worker", message: NO_WORKER }
       : { ok: false, kind: "unreadable", message: "This PDF could not be opened. It may be damaged or locked." };
   } finally {
@@ -49,7 +57,9 @@ async function read(request: PdfWorkerRequest): Promise<PdfRead> {
 
 scope.onmessage = (event) => {
   const request = event.data as PdfWorkerRequest;
-  void read(request).then((result) => scope.postMessage({ type: "result", result }));
+  read(request)
+    .then((result) => scope.postMessage({ type: "result", result }))
+    .catch(() => scope.postMessage({ type: "result", result: workerFailure(true) }));
 };
 
 // Its code has arrived and run: a failure from here on is the PDF's, not the network's.

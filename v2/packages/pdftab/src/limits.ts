@@ -20,6 +20,8 @@ export interface PdfTabLimits {
   ops: number;
   /** Characters (text items on a page, glyphs shown) over all pages. */
   glyphs: number;
+  /** Characters of text over all text items of a page (their lengths added up). */
+  textChars: number;
   /** Points of drawn paths over all pages. */
   points: number;
   /** Tab staves over all pages. */
@@ -32,6 +34,7 @@ export const DEFAULT_LIMITS: Readonly<PdfTabLimits> = {
   opsPerPage: 400_000,
   ops: 1_500_000,
   glyphs: 300_000,
+  textChars: 3_000_000,
   points: 3_000_000,
   systems: 1200,
   bars: MAX_BARS,
@@ -84,6 +87,10 @@ export class Budget {
   addGlyphs(n: number): void {
     this.used.glyphs += n;
     if (this.used.glyphs > this.limits.glyphs) throw new Refusal("heavy");
+  }
+
+  addText(n: number): void {
+    if (n > this.limits.textChars) throw new Refusal("heavy");
   }
 
   addPoints(n: number): void {

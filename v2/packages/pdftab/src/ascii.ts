@@ -53,20 +53,24 @@ function splitLabel(line: string): { name: string; start: number } {
 
 type Pending = "hammer" | "pull" | "slide" | "bend" | null;
 
-function readSystem(block: readonly string[], page: number): { names: string[]; bars: Bar[] } {
+function readSystem(block: readonly string[], page: number, budget: Budget): { names: string[]; bars: Bar[] } {
   const labels = block.map(splitLabel);
   const width = Math.max(...block.map((l) => l.length));
   const start = Math.max(...labels.map((l) => l.start));
   const grid = block.map((l) => l.padEnd(width));
   // bar lines: columns where at least four strings have a '|'
   const barCols: number[] = [];
-  for (let c = start; c < width; c++) if (grid.filter((g) => g[c] === "|").length >= 4) barCols.push(c);
+  for (let c = start; c < width; c++) {
+    budget.tick();
+    if (grid.filter((g) => g[c] === "|").length >= 4) barCols.push(c);
+  }
   const notesAt = new Map<number, Note[]>();
   grid.forEach((g, s) => {
     let prev: Note | undefined;
     let pending: Pending = null;
     let c = start;
     while (c < width) {
+      budget.tick();
       const ch = g[c] ?? " ";
       if (/[0-9xX]/.test(ch)) {
         const dead = ch === "x" || ch === "X";
@@ -130,7 +134,7 @@ export function readText(pages: readonly PageData[], budget: Budget = new Budget
   for (const page of pages) {
     for (const block of textSystems(page.text)) {
       budget.checkTime();
-      const read = readSystem(block, page.number);
+      const read = readSystem(block, page.number, budget);
       names = names ?? read.names;
       budget.addBars(read.bars.length);
       bars.push(...read.bars);

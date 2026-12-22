@@ -365,6 +365,14 @@ export async function readPages(
       budget.addOps(ol.fnArray.length);
       const content = await page.getTextContent({ disableNormalization: true });
       budget.addGlyphs(content.items.length);
+      // The text's length, added up before it is joined into one string.
+      let letters = 0;
+      for (const item of content.items) {
+        budget.tick();
+        const str = typeof item === "object" && item !== null && "str" in item ? (item as { str: unknown }).str : undefined;
+        if (typeof str === "string") letters += str.length;
+      }
+      budget.addText(letters);
       // The real name of each font: only known once the operator list has loaded them.
       const names = new Map<string, string>();
       for (let k = 0; k < ol.fnArray.length; k++) {
