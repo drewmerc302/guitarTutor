@@ -4,8 +4,9 @@
  * document.
  */
 
-import type { ExerciseSettings, ImportReport, Key, Lens, LibraryEntry, MidiNote } from "@gt/contracts";
+import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName } from "@gt/contracts";
 import type { PreparedPiece } from "../host/protocol";
+import type { DrillBars, DrillOrder, DrillThing } from "../types";
 
 /** Changes when the way a piece is prepared changes: older prepared data is then made again from the file. */
 export const PREPARED_VERSION = 1;
@@ -15,6 +16,22 @@ export interface ExerciseRecipe {
   kind: "exercise";
   lens: Lens;
   settings: ExerciseSettings;
+  bpm: number;
+  tuning: MidiNote[];
+  capo: number;
+}
+
+/**
+ * What a drill through the keys is made from: one thing moved through twelve keys, `bars` bars each. It is kept with the
+ * exercises. `mode` is the mode of the key the app was in, which the notes of a scale are spelled in.
+ */
+export interface DrillRecipe {
+  kind: "drill";
+  thing: DrillThing;
+  order: DrillOrder;
+  bars: DrillBars;
+  start: NoteName;
+  mode: KeyMode;
   bpm: number;
   tuning: MidiNote[];
   capo: number;
@@ -40,13 +57,13 @@ export interface SongItem {
   fileName: string;
 }
 
-/** A saved exercise or progression. The contract's `LibraryEntry` needs a file format, so these carry their own few fields. */
+/** A saved exercise (also a drill through the keys) or progression. The contract's `LibraryEntry` needs a file format, so these carry their own few fields. */
 export interface MadeItem {
   kind: "exercise" | "progression";
   id: string;
   title: string;
   addedOn: LibraryEntry["addedOn"];
-  recipe: ExerciseRecipe | ProgressionRecipe;
+  recipe: ExerciseRecipe | DrillRecipe | ProgressionRecipe;
 }
 
 /** One library item as stored. Saved lenses live in the profile. */

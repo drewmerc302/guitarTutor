@@ -1,11 +1,12 @@
 /** Checks on what storage gives back: it may be from an older version, damaged, or edited by hand. */
 
-import type { ExerciseSettings, IsoDate, Key, Lens, LibraryEntry } from "@gt/contracts";
+import type { ChordQualityId, ExerciseSettings, IsoDate, Key, KeyMode, Lens, LibraryEntry, NoteName, ScaleId } from "@gt/contracts";
 import { emptyLog, isIsoDate } from "@gt/practice";
 import { migrate } from "@gt/persistence";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
-import { PREPARED_VERSION, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
+import type { DrillOrder, DrillSystem, DrillThing } from "../types";
+import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -26,6 +27,38 @@ function exerciseOf(v: Obj): ExerciseRecipe | undefined {
   if (lens === undefined || !isObj(s) || !isTuning(v.tuning) || !isNum(v.capo) || !isNum(v.bpm)) return undefined;
   if (![s.pattern, s.rhythm, s.direction, s.accent, s.picking].every(isStr) || typeof s.legato !== "boolean") return undefined;
   return { kind: "exercise", lens, settings: s as unknown as ExerciseSettings, bpm: v.bpm, tuning: v.tuning, capo: v.capo };
+}
+
+const SYSTEMS: readonly unknown[] = ["box", "3nps", "caged"];
+const ORDERS: readonly unknown[] = ["fourths", "fifths", "half-steps"];
+
+function drillThingOf(v: unknown): DrillThing | undefined {
+  if (!isObj(v)) return undefined;
+  if (v.kind === "note") return { kind: "note" };
+  if ((v.kind === "chord" || v.kind === "arpeggio") && isStr(v.quality)) return { kind: v.kind, quality: v.quality as ChordQualityId };
+  if (v.kind === "scale" && isStr(v.scale) && SYSTEMS.includes(v.system) && isStr(v.position)) {
+    return { kind: "scale", scale: v.scale as ScaleId, system: v.system as DrillSystem, position: v.position };
+  }
+  return undefined;
+}
+
+function drillOf(v: Obj): DrillRecipe | undefined {
+  const thing = drillThingOf(v.thing);
+  const start = v.start;
+  if (thing === undefined || !ORDERS.includes(v.order) || (v.bars !== 1 && v.bars !== 2 && v.bars !== 4)) return undefined;
+  if (!isObj(start) || !isStr(start.letter) || !isNum(start.accidental) || !isStr(v.mode)) return undefined;
+  if (!isNum(v.bpm) || !isTuning(v.tuning) || !isNum(v.capo)) return undefined;
+  return {
+    kind: "drill",
+    thing,
+    order: v.order as DrillOrder,
+    bars: v.bars,
+    start: start as unknown as NoteName,
+    mode: v.mode as KeyMode,
+    bpm: v.bpm,
+    tuning: v.tuning,
+    capo: v.capo,
+  };
 }
 
 function progressionOf(v: Obj): ProgressionRecipe | undefined {
@@ -59,9 +92,11 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
     };
     return { kind: "song", entry, report, fileName: isStr(v.fileName) ? v.fileName : entry.title };
   }
-  if ((v.kind !== "exercise" && v.kind !== "progression") || !isObj(v.recipe) || v.recipe.kind !== v.kind) return undefined;
+  // A drill through the keys is kept with the exercises.
+  const drill = v.kind === "exercise" && isObj(v.recipe) && v.recipe.kind === "drill";
+  if ((v.kind !== "exercise" && v.kind !== "progression") || !isObj(v.recipe) || (v.recipe.kind !== v.kind && !drill)) return undefined;
   if (!isStr(v.id) || v.id === "" || !isStr(v.title) || !isIsoDate(v.addedOn)) return undefined;
-  const recipe = v.kind === "exercise" ? exerciseOf(v.recipe) : progressionOf(v.recipe);
+  const recipe = drill ? drillOf(v.recipe) : v.kind === "exercise" ? exerciseOf(v.recipe) : progressionOf(v.recipe);
   if (recipe === undefined) return undefined;
   return { kind: v.kind, id: v.id, title: clipText(v.title, NAME_MAX_CHARS), addedOn: v.addedOn as IsoDate, recipe };
 }
