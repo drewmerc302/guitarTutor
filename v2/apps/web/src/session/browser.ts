@@ -166,7 +166,9 @@ export function connectPage(session: Session): () => void {
     const scale = parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1;
     return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16 / scale;
   };
-  const onResize = (): void => session.setWindowSize(window.innerWidth, window.innerHeight, textSize());
+  /** A touch screen: a coarse pointer and nothing to hover with (a phone or a tablet, not a laptop or a desktop, whatever its zoom). */
+  const touchScreen = (): boolean => window.matchMedia("(pointer: coarse) and (hover: none)").matches;
+  const onResize = (): void => session.setWindowSize(window.innerWidth, window.innerHeight, textSize(), touchScreen());
   const onKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented) return;
     const { key, repeat, ctrlKey, altKey, metaKey } = event;
