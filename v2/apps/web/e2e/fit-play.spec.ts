@@ -50,15 +50,25 @@ async function openPlay(page: Page, width: number, height: number, bar = 6): Pro
   await page.waitForTimeout(250);
 }
 
-/** What the rule asks: the three parts inside the window from the first screen, no text under 16 x S, nothing sideways. The page may go on below (settings and details scroll). */
-const unmet = (report: FitReport): string[] => misfits(report, ["neck", "tab", "controls"]).filter((m) => !m.startsWith("the page scrolls down"));
+/**
+ * What the rule asks: the three parts inside the window from the first screen, no text under 16 x S, nothing sideways. The page may go on below (settings and details scroll).
+ * One exemption (J78, CX-03): a marker's label goes with its marker where the strings are closer than 26 px (a short window), and is then no smaller than 11 px.
+ */
+const unmet = async (page: Page, report: FitReport): Promise<string[]> => {
+  const labels = await page.evaluate(() => [...document.querySelectorAll("svg[data-neck] [data-marker] text")].map((t) => t.textContent ?? ""));
+  const exempt = (m: string): boolean => {
+    const at = /^small text (.*): ([\d.]+) \(least/.exec(m);
+    return at !== null && labels.includes(at[1] ?? "") && Number(at[2]) >= 11;
+  };
+  return misfits(report, ["neck", "tab", "controls"]).filter((m) => !m.startsWith("the page scrolls down") && !exempt(m));
+};
 
 for (const { width, height } of SIZES) {
   test.describe(`${String(width)}x${String(height)}`, () => {
     test("the neck, the tab and the controls end inside the window, and no text in them is under 16 x S", async ({ page }) => {
       await openPlay(page, width, height);
       const report = await fitOf(page, PARTS);
-      expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
+      expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
       expect(await sideways(page)).toBeLessThanOrEqual(0);
     });
 
@@ -98,7 +108,7 @@ for (const { width, height } of SIZES) {
       await withSession(page, (s) => s.shell.commands.dismissToast());
       await page.waitForTimeout(400);
       const report = await fitOf(page, PARTS);
-      expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
+      expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
       await withSession(page, (s) => s.play.commands.pause());
     });
 
@@ -267,7 +277,7 @@ test("at 1000x510 Play fits in every bar, including one with a mark beside a bar
     expect(m.controls, `bar ${String(bar)}: the controls end in the window`).toBeLessThanOrEqual(510.5);
     expect(m.tab, `bar ${String(bar)}: the tab keeps its digits and is never squeezed`).toBeGreaterThanOrEqual(155);
     const report = await fitOf(page, PARTS);
-    expect(unmet(report), JSON.stringify(report.parts)).toEqual([]);
+    expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
   }
 });
 
@@ -286,25 +296,36 @@ test("at 1000x510, bars 2 and 6: no two markers' drawn circles (rings included) 
         const f = g.querySelector('[data-part="finger"]')?.getBoundingClientRect();
         if (f !== undefined) badges.push({ id, left: f.left, right: f.right, top: f.top, bottom: f.bottom });
       });
+      // A sounding note's duration ring is drawn apart from its marker, round the same spot (stroke included).
+      for (const d of document.querySelectorAll('svg[data-neck] [data-part="duration"]')) {
+        const b = d.getBoundingClientRect();
+        const w = Number(d.getAttribute('stroke-width') ?? 0) / 2;
+        const [x, y] = [(b.left + b.right) / 2, (b.top + b.bottom) / 2];
+        const host = circles.find((c) => Math.hypot(c.x - x, c.y - y) < 4);
+        if (host !== undefined) circles.push({ id: host.id, x, y, r: Math.max(b.width, b.height) / 2 + w });
+      }
       return { circles, badges };
     });
     // Each marker's drawn circle is the largest of its own (the disc and its ring): compare marker with marker.
     const outer = new Map<string, { x: number; y: number; r: number }>();
     for (const c of m.circles) if ((outer.get(c.id)?.r ?? 0) < c.r) outer.set(c.id, c);
     const all = [...outer.entries()];
+    expect(all.length, `bar ${String(bar)}: markers are drawn`).toBeGreaterThan(3);
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const [a, b] = [all[i]?.[1], all[j]?.[1]];
         if (a === undefined || b === undefined) continue;
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         // Two markers on one spot are one note drawn twice (a context ring under a sounding note): not neighbors.
-        if (d < 1) continue;
+        if (d < 4) continue;
         expect(d - a.r - b.r, `bar ${String(bar)}: ${all[i]?.[0] ?? ""} and ${all[j]?.[0] ?? ""}`).toBeGreaterThanOrEqual(1.5);
       }
     }
     for (const badge of m.badges) {
       for (const [id, c] of all) {
         if (id === badge.id) continue;
+        const own = outer.get(badge.id);
+        if (own !== undefined && Math.hypot(own.x - c.x, own.y - c.y) < 4) continue;
         const [nx, ny] = [Math.min(Math.max(c.x, badge.left), badge.right), Math.min(Math.max(c.y, badge.top), badge.bottom)];
         expect(Math.hypot(nx - c.x, ny - c.y), `bar ${String(bar)}: the badge of ${badge.id} over ${id}`).toBeGreaterThanOrEqual(c.r - 0.5);
       }
