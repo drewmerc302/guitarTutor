@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, Heading, useScale } from "../../design";
-import { NowNext, RIBBON_LEAST, ribbonHeight } from "../../parts";
+import { NowNext, ribbonHeight } from "../../parts";
 import { fretsFor, leastHeight, neckHeight, uprightLength } from "../../neck";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
@@ -280,7 +280,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     const most = upright_ ? uprightLength() * k : neckHeight(neckVM, own, Number.MAX_SAFE_INTEGER, false, fretsFor(own)) * k;
     const least = upright_ ? most : leastHeight(neckVM.strings) * k;
     // The column beside the tab is as tall as it is: the tab keeps that much room, centered in it.
-    const tab = { full: Math.max(ribbonHeight(lines) * k, side), least: Math.max(RIBBON_LEAST(lines) * k, side) };
+    const tab = { full: Math.max(ribbonHeight(lines) * k, side), least: Math.max(ribbonHeight(lines) * k, side) };
     const rest = fit - slim - barHeight;
     // On a large window (the UI scaled up) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
     const room = k > 1.005 ? Math.max(rest - underHeight, tab.full + 0.75 * most + GAP * k) : rest;
@@ -289,7 +289,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const given = share();
   if (flow) {
     return (
-      <div ref={root} className="play" data-flow="" data-wide={wide ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
+      <div ref={root} className="play" data-flow="" data-wide={wide ? "" : undefined} data-over={given !== undefined && given.spare < 0 ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
         <div className="play-pad" aria-hidden="true" />
         <div className="play-first">
           {wide ? null : (
