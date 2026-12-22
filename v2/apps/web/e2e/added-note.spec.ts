@@ -99,6 +99,26 @@ test("the note waits while the pointer is on it or the focus is inside it, and U
   await expect(page.getByRole("main")).toBeFocused();
 });
 
+test("Alt+Z takes the file out from anywhere on the page, and the note says so and the key list names it", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openApp(page);
+  await addFromLibrary(page);
+  const note = page.locator(".op-note");
+  await expect(note).toContainText("Press Alt+Z to undo.");
+  await expect(note.getByRole("button", { name: /^Undo adding / })).toHaveAttribute("aria-keyshortcuts", "Alt+Z");
+  // The focus is somewhere in the middle of the page, not in the note.
+  await page.getByRole("main").focus();
+  expect(await withSession(page, (s) => s.library.getState().total)).toBe(1);
+  await page.keyboard.press("Alt+KeyZ");
+  await expect(note).toHaveCount(0);
+  await expect.poll(() => withSession(page, (s) => s.library.getState().total)).toBe(0);
+  // With no note up, the key does nothing.
+  await page.keyboard.press("Alt+KeyZ");
+  expect(await withSession(page, (s) => s.shell.getState().toast)).toBeNull();
+  await page.keyboard.press("Shift+Slash");
+  await expect(page.getByRole("dialog", { name: "Hands-free keys" }).getByText("Alt+Z", { exact: true })).toBeVisible();
+});
+
 test("a message that only tells stays large and has no Undo", async ({ page }) => {
   await openApp(page);
   await withSession(page, (s) => s.explore.commands.saveLens("Morning box"));

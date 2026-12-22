@@ -104,7 +104,8 @@ async function playShape(page: Page): Promise<{ ratio: number; height: number; b
 
 /** The top bar (UX-02a): one row of 60 px at every width on every screen, also at 200% text, never wrapped and never cut. */
 test.describe("the top bar at every size", () => {
-  const WIDTHS = [320, 360, 390, 430, 568, 667, 768, 844, 1024, 1180, 1440, 1889, 2560];
+  // 800 to 1000 and 1280 to 2000 are where 200% text once left the bar short of room (a11y-ux2 finding 3): measured, nothing clips.
+  const WIDTHS = [320, 360, 390, 430, 568, 667, 768, 800, 844, 900, 960, 1000, 1024, 1180, 1280, 1440, 1600, 1889, 2000, 2560];
   for (const width of WIDTHS) {
     for (const text of ["100%", "200%"] as const) {
       test(`${String(width)} wide at ${text} text: one row, 60 px, on every screen, with every place reachable`, async ({ page }) => {
@@ -130,6 +131,20 @@ test.describe("the top bar at every size", () => {
         }
       });
     }
+  }
+});
+
+/** The phone strip names the screen, and the name is whole at 320 px with 200% text (a11y-ux2 finding 4). */
+test("the phone strip's screen name is not cut off at 320 wide with 200% text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openApp(page);
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  for (const screen of ["explore", "practice", "library"]) {
+    await page.evaluate((n) => void (window.location.hash = `#/${n}`), screen);
+    await expect(page).toHaveURL(new RegExp(`#/${screen}$`));
+    const title = await page.locator(".shell-title").evaluate((el) => ({ cut: el.scrollWidth - el.clientWidth, text: el.textContent }));
+    expect(title.cut, `${screen}: the name "${title.text ?? ""}" is whole`).toBeLessThanOrEqual(0);
+    await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   }
 });
 

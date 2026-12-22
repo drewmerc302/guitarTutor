@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KeyBinding, KeyPress } from "../../src/session";
-import { behindSheet, keyGroups, wantsKeyList } from "../../src/shell/keys";
+import { UNDO_KEY, behindSheet, keyGroups, wantsKeyList, wantsUndo } from "../../src/shell/keys";
 
 const bind = (action: KeyBinding["action"], keyLabel: string, label: string, screens: KeyBinding["screens"]): KeyBinding => ({ action, keys: [keyLabel], keyLabel, label, screens });
 
@@ -44,6 +44,26 @@ describe("the question mark", () => {
   it("is not asked for while the letter and arrow keys are off", () => {
     expect(wantsKeyList({ ...press("?"), letters: false })).toBe(false);
     expect(wantsKeyList({ ...press("?"), letters: true })).toBe(true);
+  });
+});
+
+describe("the undo key of the Added note", () => {
+  type Down = Pick<KeyboardEvent, "code" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "repeat">;
+  const down = (more: Partial<Down> = {}): Down => ({ code: "KeyZ", altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, ...more });
+
+  it("is Alt+Z, found by the key's place so that a Mac's Alt+Z (which types another letter) works too", () => {
+    expect(UNDO_KEY.keys).toBe("Alt+Z");
+    expect(UNDO_KEY.what).toMatch(/^Undo/);
+    expect(wantsUndo(down())).toBe(true);
+  });
+
+  it("leaves Z alone, and every chord that belongs to the browser or the system", () => {
+    expect(wantsUndo(down({ altKey: false }))).toBe(false);
+    expect(wantsUndo(down({ ctrlKey: true }))).toBe(false);
+    expect(wantsUndo(down({ metaKey: true }))).toBe(false);
+    expect(wantsUndo(down({ shiftKey: true }))).toBe(false);
+    expect(wantsUndo(down({ repeat: true }))).toBe(false);
+    expect(wantsUndo(down({ code: "KeyX" }))).toBe(false);
   });
 });
 
