@@ -783,8 +783,8 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     await page.waitForTimeout(150);
     const shape = await shapeOfNeck(page);
     expect(shape.frets).toBe(24);
-    // About 9 to 1 where the strings may come that close; here a marker keeps them 46 pixels apart.
-    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(5.5);
+    // The panel and the result beside the neck leave it 440 px at this size (CX-02, CX-09): 24 frets with the strings at the least a marker needs, 26 apart.
+    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(2.9);
     await expect(screen(page)).toHaveScreenshot("explore-intervals.png", SNAPSHOT);
   });
 
