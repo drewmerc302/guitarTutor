@@ -13,11 +13,12 @@ import { START_LEAD_SECONDS, createRuntime, createScheduler, type Runtime } from
 import { OK, refuse, type Core } from "./core";
 import { DEFAULT_EXERCISE } from "./defaults";
 import type { Explorer } from "./explore";
+import { FIRST_KEY, keyChoice, readJson, readKey } from "./keys";
 import type { PreparedPiece } from "./host/protocol";
 import { copyLink, readLink } from "./link";
 import { PRESETS, easiestVoicing, exerciseInput, exercisePiece, patternOf, progressionPiece, progressionRecipe, strumPiece, voiceChords, type Made, type VoicedChord } from "./make";
 import { createMetronome } from "./metronome";
-import { chordOf, chordText } from "./music";
+import { TONICS, chordOf, chordText, noteText } from "./music";
 import type { Loaded } from "./play";
 import { createEmitter, createMemo, createView, sameFields } from "./store";
 import { createStableVMs } from "./host/stableVMs";
@@ -52,7 +53,10 @@ interface Pace {
 const strumKey = (id: string): string => `strum:${id}`;
 
 export interface PracticeDeps {
+  /** Explore's own view: Practice reads it only when it is handed over ("Practice this"), and hands a copy back ("Show in Explore"). */
   explorer: Explorer;
+  /** The drill's own view, which Practice owns: its lens, position and key. Nothing Explore shows is read from it. */
+  drill: Explorer;
   /** Loads a piece into the player and shows it. */
   play(loaded: Loaded): void;
   /** Pauses the player. */
@@ -106,7 +110,8 @@ function withoutDay(log: PracticeLog, date: IsoDate): PracticeLog {
 }
 
 export function createPractice(core: Core, deps: PracticeDeps): Practice {
-  const { explorer } = deps;
+  const { explorer, drill } = deps;
+  const keptStrum = core.kept("practice-strumming");
   const memo = createMemo();
   const beats = createEmitter();
   let message: string | null = null;
@@ -119,6 +124,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   let strumChord: ChordSymbol = { root: { letter: "E", accidental: 0 }, quality: "m" };
   let strumWhat: "chord" | "progression" = "chord";
   let strumProgressionId = PROGRESSION_PRESETS[0]?.id ?? "";
+  /** The key of the strummed progression: Practice's own, kept on the device. */
+  let strumOwnKey: Key = readKey((readJson(keptStrum.read()) as { key?: unknown } | undefined)?.key) ?? FIRST_KEY;
 
   const audio = (): ReturnType<Core["deps"]["audio"]>["runtime"] => core.deps.audio().runtime;
   const wake = (): void => void core.deps.audio().resume()?.catch(() => undefined);
@@ -199,8 +206,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   const strumChords = (): StrumChords =>
-    memo("strum chords", [strumProgressionId, core.key(), core.instrument()], () => {
-      const key = core.key();
+    memo("strum chords", [strumProgressionId, strumOwnKey, core.instrument()], () => {
+      const key = strumOwnKey;
       const found = PROGRESSION_PRESETS.find((p) => p.id === strumProgressionId);
       const resolved = found === undefined ? undefined : resolvePreset(found, key);
       if (found === undefined || resolved === undefined || !resolved.ok) {
@@ -233,11 +240,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function progressionState(): NonNullable<PracticeState["strumming"]["progression"]> {
     const c = strumChords();
     const made = strumProgression().made;
-    const key = core.key();
+    const key = strumOwnKey;
     const presets = memo("strum presets", [key], () => PROGRESSION_PRESETS.filter((p) => resolvePreset(p, key).ok).map((p) => ({ value: p.id, label: p.name })));
     return memo("strum progression state", [c, presets, made.ok ? null : made.message], () => ({
       presetId: strumProgressionId,
       presets,
+      key: keyChoice(c.key),
       keyLabel: c.keyLabel,
       title: c.title,
       chords: c.shown,
@@ -572,8 +580,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   // -------------------------------------------------------------------------
   // Exercises
 
+  /** The root of the drill's own lens, as the form says it: a chord's root, or else the key note. */
+  function rootOfDrill(): PracticeState["exercise"]["root"] {
+    const { choice: c, key } = drill.current();
+    const note = c.type !== "scale" && c.type !== "intervals" && c.root !== undefined ? c.root : key.tonic;
+    return { note, label: noteText(note), notes: TONICS };
+  }
+
   const recipeOf = (): ExerciseRecipe | Extract<Outcome, { ok: false }> => {
-    const l = explorer.exerciseLens();
+    const l = drill.exerciseLens();
     if (!l.ok) return l;
     const { tuning, capo } = core.instrument();
     return { kind: "exercise", lens: l.lens, settings: exercise, bpm: core.tempo(), tuning, capo };
@@ -587,10 +602,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   function currentExercise(): ExerciseMade | { error: Extract<Outcome, { ok: false }>; state: PracticeState["exercise"] } {
-    const l = explorer.exerciseLens();
-    return memo("exercise", [l.ok ? explorer.lens() : null, exercise, core.tempo(), core.instrument()], () => {
-      const lensTitle = explorer.title();
-      const none = { lensTitle, choice: exercise, summary: null, preview: null };
+    const l = drill.exerciseLens();
+    return memo("exercise", [l.ok ? drill.lens() : null, drill.current().choice, drill.current().key, exercise, core.tempo(), core.instrument()], () => {
+      const lensTitle = drill.title();
+      const none = { lensTitle, root: rootOfDrill(), choice: exercise, summary: null, preview: null };
       const recipe = recipeOf();
       if ("ok" in recipe) return { error: recipe, state: { ...none, error: recipe.message } };
       const made = exercisePiece(recipe);
@@ -602,7 +617,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         recipe,
         title: summary.title,
         piece: made.value,
-        state: { lensTitle, choice: exercise, summary, preview: { ribbon: tabRibbonVM(timeline, { startTick: 0, endTick, tick: 0 }), span: { startTick: 0, endTick } }, error: null },
+        state: { lensTitle, root: rootOfDrill(), choice: exercise, summary, preview: { ribbon: tabRibbonVM(timeline, { startTick: 0, endTick, tick: 0 }), span: { startTick: 0, endTick } }, error: null },
       };
     });
   }
@@ -691,10 +706,27 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   const appState = (lens: AppState["lens"]): AppState => {
     const { tuning, capo } = core.settings();
-    return { screen: "practice", key: core.key(), tuning, capo, lens, exercise, strumPattern: preset.text, bpm: core.tempo() };
+    return { screen: "practice", key: lens.key, tuning, capo, lens, exercise, strumPattern: preset.text, bpm: core.tempo() };
   };
 
   const commands: PracticeCommands = {
+    setStrumKey(tonic, mode) {
+      strumOwnKey = { tonic, mode };
+      keptStrum.write(JSON.stringify({ key: strumOwnKey }));
+      view.refresh();
+    },
+    setExerciseRoot(root) {
+      const { choice, key } = drill.current();
+      if (choice.type === "scale" || choice.type === "intervals") drill.commands.setKey(root, key.mode);
+      else drill.commands.setLens({ ...choice, root });
+    },
+    showInExplore() {
+      const r = drill.exerciseLens();
+      if (!r.ok) return refused(r.reason, r.message);
+      explorer.showLens(r.lens);
+      core.deps.navigate("explore");
+      return OK;
+    },
     setTempo: (bpm) => core.setTempo(bpm),
     tap(atMs) {
       const now = atMs ?? core.deps.clock.perfNow();
@@ -857,7 +889,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       return done();
     },
     async copyLink() {
-      const lens = explorer.lens();
+      const lens = drill.lens();
       if (lens === null) return refused("no-scale", "The intervals in Explore cannot go in a link. Choose another view there first.");
       const r = await copyLink(core, "practice", appState(lens));
       message = r.ok ? null : r.message;
@@ -866,11 +898,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       return r;
     },
     openLink(code) {
-      const lens = explorer.lens() ?? { key: core.key(), degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false };
+      const own = drill.current().key;
+      const lens = drill.lens() ?? { key: own, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false };
       const r = readLink(core, code, appState(lens));
       if (!r.ok) return refused(r.reason, r.message);
       const { state } = r;
-      explorer.showLens(state.lens);
+      drill.showLens(state.lens);
       exercise = state.exercise ?? exercise;
       preset = PRESETS.find((p) => p.text === state.strumPattern) ?? preset;
       if (state.bpm !== undefined) core.setTempo(state.bpm);
@@ -884,9 +917,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   const view = createView(build, commands);
 
-  let last = { tempo: core.tempo(), instrument: core.instrument(), key: core.key() };
+  let last = { tempo: core.tempo(), instrument: core.instrument(), key: strumOwnKey };
   core.onChange(() => {
-    const now = { tempo: core.tempo(), instrument: core.instrument(), key: core.key() };
+    const now = { tempo: core.tempo(), instrument: core.instrument(), key: strumOwnKey };
     if (!sameFields(last, now)) {
       const tempoMoved = now.tempo !== last.tempo;
       const instrumentMoved = now.instrument !== last.instrument;
@@ -901,12 +934,14 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
     view.refresh();
   });
-  explorer.onStale(() => {
+  drill.onStale(() => {
     restartExercise();
     view.refresh();
   });
   // Practice this in Explore: the exercise is ready, and Start is where the focus goes.
   explorer.onSent(() => {
+    const r = explorer.exerciseLens();
+    if (r.ok) drill.showLens(r.lens);
     startFocus = true;
     view.refresh();
   });

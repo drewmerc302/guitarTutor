@@ -27,14 +27,16 @@ import type {
 import { arpeggioShapes, assignFingers, describeVoicing, noteAt, noteMap, positions, triadVoicings, voicings } from "@gt/fretboard";
 import { lensTitle, resolveLens } from "@gt/lens";
 import { SCALES, CHORDS, nameChord, pc, spell, spellChord } from "@gt/theory";
-import { PROFILE_LIMITS } from "@gt/persistence";
+import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
 import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
 import { chartOf, shapesOf } from "./chart";
 import { OK, refuse, type Core } from "./core";
+import { FIRST_KEY, keyChoice } from "./keys";
 import { copyLink, readLink } from "./link";
 import {
   ARPEGGIOS,
   INTERVALS,
+  chordOf,
   QUALITIES,
   TRIADS,
   chordDegrees,
@@ -94,6 +96,8 @@ export interface Explorer extends ExploreFacade {
   /** Shows a lens; its key comes along. */
   showLens(lens: Lens): void;
   title(): string;
+  /** What is chosen and the key it is in, without building the whole state. */
+  current(): { choice: LensChoice; key: Key };
 }
 
 /** A place on the neck: a scale position, or the shape of an arpeggio. */
@@ -108,10 +112,16 @@ const NO_CHART: readonly ChartChord[] = [];
 
 const cellKey = (c: Cell): string => `${String(c.string)}/${String(c.fret)}`;
 
-export function createExplorer(core: Core): Explorer {
+/**
+ * One view of the neck with a key of its own. Explore is one of these; the drill in Practice is another, so that
+ * nothing set on one screen changes the other (UX-03a). `subject` names where each keeps itself on the device.
+ */
+export function createExplorer(core: Core, subject = "explore"): Explorer {
   const { deps } = core;
+  const kept = core.kept(subject);
   const memo = createMemo();
   const sent = createEmitter();
+  let key: Key = FIRST_KEY;
   let choice: LensChoice = { type: "scale", scale: "minor-pentatonic" };
   let overlay: OverlayChoice | null = null;
   let system: PositionChoice = "box";
@@ -135,7 +145,7 @@ export function createExplorer(core: Core): Explorer {
   // The lens
 
   const chordIn = (c: { root?: ChordSymbol["root"]; quality: ChordSymbol["quality"] }): ChordSymbol => ({
-    root: c.root ?? core.key().tonic,
+    root: c.root ?? key.tonic,
     quality: c.quality,
   });
 
@@ -148,7 +158,6 @@ export function createExplorer(core: Core): Explorer {
   /** The places the current system offers; empty for the whole neck. */
   function places(): readonly Place[] {
     const inst = core.instrument();
-    const key = core.key();
     return memo("places", [choice, system, inst, key], (): Place[] => {
       if (choice.type === "scale" && system !== "whole") {
         const r = positions(inst, key.tonic, choice.scale, system);
@@ -183,7 +192,6 @@ export function createExplorer(core: Core): Explorer {
   function chordVoicings(): { chord: ChordSymbol; list: readonly Voicing[] } | null {
     if (choice.type !== "chord") return null;
     const c = choice;
-    const key = core.key();
     const inst = core.instrument();
     return memo("voicings", [c, key, inst], () => {
       const chord = chordIn(c);
@@ -213,7 +221,7 @@ export function createExplorer(core: Core): Explorer {
     const { root } = chordIn(choice);
     const inst = core.instrument();
     const set = stringSet.every((s) => s <= inst.tuning.length) ? stringSet : ([1, 2, 3] as StringSet);
-    return memo("triads", [choice, core.key(), inst, set], () => {
+    return memo("triads", [choice, key, inst, set], () => {
       const [high, middle, low] = set;
       const r = triadVoicings(inst, root, quality, [low, middle, high], inst.frets);
       // Up the neck: the three inversions and the first one again, an octave up.
@@ -222,7 +230,7 @@ export function createExplorer(core: Core): Explorer {
   }
 
   function baseOf(c: LensChoice): LensBase | null {
-    const shared = { key: core.key(), labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
+    const shared = { key: key, labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
     const hide = hidden.length === 0 ? {} : { hiddenDegrees: [...hidden] };
     switch (c.type) {
       case "scale":
@@ -241,7 +249,7 @@ export function createExplorer(core: Core): Explorer {
   }
 
   function overlayBase(c: OverlayChoice): LensBase {
-    const shared = { key: core.key(), labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
+    const shared = { key: key, labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
     return c.type === "scale"
       ? { ...shared, scale: c.scale, degreesRelativeTo: "key" }
       : { ...shared, chord: chordIn(c), degreesRelativeTo: "chord" };
@@ -249,7 +257,7 @@ export function createExplorer(core: Core): Explorer {
 
   function lens(): Lens | null {
     const p = place()?.position;
-    return memo("lens", [choice, overlay, hidden, core.key(), core.instrument(), core.settings().labels, p, system], () => {
+    return memo("lens", [choice, overlay, hidden, key, core.instrument(), core.settings().labels, p, system], () => {
       const base = baseOf(choice);
       if (base === null) return null;
       const position =
@@ -262,7 +270,7 @@ export function createExplorer(core: Core): Explorer {
 
   function title(): string {
     const inst = core.instrument();
-    if (choice.type === "intervals") return `${noteText(core.key().tonic)}: ${choice.degrees.join(", ") || "no intervals"}`;
+    if (choice.type === "intervals") return `${noteText(key.tonic)}: ${choice.degrees.join(", ") || "no intervals"}`;
     if (choice.type === "arpeggio") {
       const p = place();
       return `${chordText(chordIn(choice))} arpeggio${p === undefined ? "" : `, ${p.position.label}`}`;
@@ -278,7 +286,6 @@ export function createExplorer(core: Core): Explorer {
 
   /** Markers of any set of intervals from the key's note, also one no scale holds. */
   function intervalMarkers(degrees: readonly DegreeLabel[]): ContextMarker[] {
-    const key = core.key();
     const root = pc(key.tonic);
     const byPc = new Map(degrees.map((d) => [(root + (semitonesOf(d) ?? 0)) % 12, d]));
     const r = noteMap(core.instrument(), [...byPc.keys()] as Parameters<typeof noteMap>[1]);
@@ -392,7 +399,6 @@ export function createExplorer(core: Core): Explorer {
   // State
 
   function detail(): LensDetailVM {
-    const key = core.key();
     if (choice.type === "scale") return lensDetailVM({ key, scale: choice.scale, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false });
     if (choice.type === "intervals") {
       const root = pc(key.tonic);
@@ -427,7 +433,7 @@ export function createExplorer(core: Core): Explorer {
     if (notes.length === 0) return base;
     const pcOf = (midi: number): ReturnType<typeof pc> => (midi % 12) as ReturnType<typeof pc>;
     const lowest = notes.reduce((a, b) => (b.midi < a.midi ? b : a));
-    const named = nameChord(new Set(notes.map((n) => pcOf(n.midi))), { bass: pcOf(lowest.midi), key: core.key() });
+    const named = nameChord(new Set(notes.map((n) => pcOf(n.midi))), { bass: pcOf(lowest.midi), key: key });
     if (!named.ok) return base;
     const { chord } = named.value.best;
     const frets = inst.tuning.map((_, i) => notes.find((n) => n.string === i + 1)?.fret ?? null);
@@ -455,7 +461,6 @@ export function createExplorer(core: Core): Explorer {
   function build(): ExploreState {
     const settings = core.settings();
     const inst = core.instrument();
-    const key = core.key();
     const inputs = [choice, overlay, system, index, hidden, stringSet, compare, inst, key, settings.labels] as const;
     const window = viewport();
     const orientation = core.upright() ? "vertical" : settings.orientation;
@@ -494,6 +499,7 @@ export function createExplorer(core: Core): Explorer {
     return {
       message: message ?? core.borrowedNote(),
       type: choice.type,
+      key: memo("key", [key], () => keyChoice(key)),
       choice,
       picker: memo("picker", [pickLens, inst, key], () =>
         lensPickerVM(pickLens ?? { key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false }, inst),
@@ -542,8 +548,16 @@ export function createExplorer(core: Core): Explorer {
   // -------------------------------------------------------------------------
   // Commands
 
+  /** What is on the neck, kept on the device as the code of a link: the key comes with the lens. */
+  function keep(): void {
+    const l = lens() ?? { key, degreesRelativeTo: "key" as const, labels: "degree" as const, colorBy: "role" as const, ghosts: false };
+    const code = encodeState(appState(l));
+    if (code.ok) kept.write(code.value);
+  }
+
   function done(): { ok: true } {
     message = null;
+    keep();
     view.refresh();
     return OK;
   }
@@ -556,7 +570,7 @@ export function createExplorer(core: Core): Explorer {
 
   /** Puts a new lens on the neck at its first place, or the same place when the system still fits. */
   function put(next: LensChoice): void {
-    const systems = systemsFor(next, core.instrument(), core.key());
+    const systems = systemsFor(next, core.instrument(), key);
     if (next.type !== choice.type || !systems.includes(system)) {
       system = systems.includes("box") ? "box" : (systems[0] ?? "whole");
       index = 0;
@@ -575,7 +589,7 @@ export function createExplorer(core: Core): Explorer {
 
   /** Works out the choice behind a lens and shows it. */
   function showLens(l: Lens): void {
-    core.setKey(l.key);
+    key = l.key;
     const base = choiceOf(l);
     put(base);
     hidden = base.type === "intervals" ? [] : (l.hiddenDegrees ?? []);
@@ -598,13 +612,26 @@ export function createExplorer(core: Core): Explorer {
 
   const appState = (l: Lens): AppState => {
     const { tuning, capo } = core.settings();
-    return { screen: "explore", key: core.key(), tuning, capo, lens: l };
+    return { screen: "explore", key: key, tuning, capo, lens: l };
   };
 
   const noLens = (): Extract<Outcome, { ok: false }> =>
     refused("no-scale", "No scale holds all of these intervals, so this set can be shown but not kept or shared. Take one away.");
 
   const commands: ExploreCommands = {
+    setKey(tonic, mode) {
+      key = { tonic, mode };
+      // The place the neck was at may not exist in the new key: it goes to the first one that does.
+      const systems = systemsFor(choice, core.instrument(), key);
+      if (!systems.includes(system)) system = systems.includes("box") ? "box" : (systems[0] ?? "whole");
+      viewLo = null;
+      done();
+    },
+    showChord(name) {
+      const chord = chordOf(name);
+      if (chord === undefined) return refused("not-a-chord", `${name.slice(0, 20)} is not a chord.`);
+      return commands.setLens({ type: "chord", root: chord.root, quality: chord.quality });
+    },
     setLens(next) {
       const wrong = fits(next);
       if (wrong !== null) return refused(wrong.reason, wrong.message);
@@ -620,7 +647,7 @@ export function createExplorer(core: Core): Explorer {
       done();
     },
     setPositionSystem(next) {
-      if (!systemsFor(choice, core.instrument(), core.key()).includes(next)) {
+      if (!systemsFor(choice, core.instrument(), key).includes(next)) {
         return refused("no-such-positions", `The choice ${SYSTEMS.find((s) => s.value === next)?.label ?? "of positions"} does not fit this view.`);
       }
       system = next;
@@ -770,7 +797,7 @@ export function createExplorer(core: Core): Explorer {
       return r;
     },
     openLink(code) {
-      const l = lens() ?? { key: core.key(), degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false };
+      const l = lens() ?? { key: key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false };
       const r = readLink(core, code, appState(l));
       if (!r.ok) return refused(r.reason, r.message);
       showLens(r.state.lens);
@@ -797,7 +824,15 @@ export function createExplorer(core: Core): Explorer {
   const view = createView(build, commands);
   core.onChange(() => view.refresh());
 
-  return { ...view, onSent: sent.subscribe, lens, exerciseLens, showLens, title };
+  // What the last visit left on this screen, if it left anything that can be read.
+  const left = kept.read();
+  if (left !== null) {
+    const plain = { key, degreesRelativeTo: "key" as const, labels: "degree" as const, colorBy: "role" as const, ghosts: false };
+    const { state, warnings } = decodeState(left, appState(plain));
+    if (left !== "" && warnings.every((w) => w.code === "invalid-field")) showLens(state.lens);
+  }
+
+  return { ...view, onSent: sent.subscribe, lens, exerciseLens, showLens, title, current: () => ({ choice, key }) };
 }
 
 // ---------------------------------------------------------------------------

@@ -7,9 +7,8 @@ import { contextVM } from "@gt/viewmodels";
 import { clampLatencyOffsetMs } from "../audio";
 import type { Runtime } from "../transport";
 import { OK, playableInstrument, refuse, type Core } from "./core";
-import type { Explorer } from "./explore";
+import { FIRST_KEY } from "./keys";
 import { bindingFor, keyMapOf } from "./keymap";
-import { MODES, TONICS } from "./music";
 import type { Player } from "./play";
 import type { Practice } from "./practice";
 import { layoutOf } from "./responsive";
@@ -27,6 +26,9 @@ const MIDI_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", 
 
 const TUNING_OPTIONS: Option<TuningId>[] = Object.values(TUNINGS).map((t) => ({ value: t.id, label: t.name }));
 
+/** The tuning with its capo: "Drop D, capo 2". */
+const tuningWords = ({ tuningLabel, capo }: Pick<ContextVM, "tuningLabel" | "capo">): string => (capo === 0 ? tuningLabel : `${tuningLabel}, capo ${String(capo)}`);
+
 /** The view-model with the preset's name where the strings are one, whatever the octave the file wrote them in. */
 const named = (vm: ContextVM, instrument: Instrument): ContextVM => {
   const name = presetName(instrument.tuning);
@@ -43,8 +45,8 @@ export interface Shell extends ShellFacade {
 
 const NOT_MEASURING: ShellState["calibration"] = { running: false, taps: 0, tapsNeeded: MIN_TAPS, suggestedMs: null, message: null };
 
-export function createShell(core: Core, deps: { explorer: Explorer; player: Player; practice: Pick<Practice, "getState" | "subscribe">; silence(): void }): Shell {
-  const { explorer, player } = deps;
+export function createShell(core: Core, deps: { player: Player; practice: Pick<Practice, "getState" | "subscribe">; silence(): void }): Shell {
+  const { player } = deps;
   const memo = createMemo();
   const flashes = createEmitter();
   let layout: LayoutClass = "stand";
@@ -95,31 +97,32 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
     const settings = core.settings();
     const adopted = player.adopted();
     const own = core.instrument();
-    const ownKey = core.key();
     const instrument = adopted?.instrument ?? own;
-    const key = adopted?.key ?? core.key();
-    const lensTitle = adopted?.lensTitle ?? explorer.title();
     const locked = adopted !== null;
     return {
       screen: core.screen(),
       layout,
       window: size,
-      context: memo("context", [key, instrument, locked, lensTitle, settings.labels, ownKey, own], () => ({
-        vm: named(contextVM(key, instrument, locked ? "track" : "user"), instrument),
-        lensTitle,
-        labels: settings.labels,
-        tonic: key.tonic,
-        mode: key.mode,
-        tonics: TONICS,
-        modes: MODES,
-        tunings: TUNING_OPTIONS,
-        tuningId:
-          Object.values(TUNINGS).find((t) => t.tuning.length === instrument.tuning.length && t.tuning.every((m, i) => m === instrument.tuning[i]))?.id ?? null,
-        strings: instrument.tuning.map((midi, i) => ({ string: i + 1, note: noteName(midi) })),
-        instrumentLocked: locked,
-        own: named(contextVM(ownKey, own, "user"), own),
-        ownSame: sameInstrument(instrument, own),
-      })),
+      instrument: memo("instrument", [instrument, locked, settings.labels, own], () => {
+        // The key of the view-model is not used here: a key belongs to a screen.
+        const vm = named(contextVM(FIRST_KEY, instrument, locked ? "track" : "user"), instrument);
+        const tuningId = Object.values(TUNINGS).find((t) => t.tuning.length === instrument.tuning.length && t.tuning.every((m, i) => m === instrument.tuning[i]))?.id ?? null;
+        const ownVm = named(contextVM(FIRST_KEY, own, "user"), own);
+        return {
+          tuningLabel: vm.tuningLabel,
+          capo: vm.capo,
+          words: tuningWords(vm),
+          standard: tuningId === "standard" && vm.capo === 0,
+          tunings: TUNING_OPTIONS,
+          tuningId,
+          strings: instrument.tuning.map((midi, i) => ({ string: i + 1, note: noteName(midi) })),
+          locked,
+          ownWords: tuningWords(ownVm),
+          ownSame: sameInstrument(instrument, own),
+          labels: settings.labels,
+        };
+      }),
+      settingsOpen: core.settingsOpen(),
       settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels, settings.shortcutKeys, settings.theme], () => ({
         handedness: settings.handedness,
         latencyMs: settings.latencyMs,
@@ -215,13 +218,8 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
 
   const commands: ShellCommands = {
     openScreen: (screen) => core.deps.navigate(screen),
-    setKey(tonic, mode) {
-      if (player.adopted() === null) core.setKey({ tonic, mode });
-      else {
-        player.setKey({ tonic, mode });
-        view.refresh();
-      }
-    },
+    openSettings: () => core.setSettingsOpen(true),
+    closeSettings: () => core.setSettingsOpen(false),
     setTuning: (id) => setInstrument(TUNINGS[id].tuning, core.instrument().capo),
     tuneString: (string, semitones) =>
       setInstrument(
@@ -324,7 +322,6 @@ export function createShell(core: Core, deps: { explorer: Explorer; player: Play
 
   const view = createView(build, commands);
   core.onChange(() => view.refresh());
-  explorer.onStale(() => view.refresh());
   // Stage is announced here, so that the key and the button say it alike, once.
   let wasStage = player.getState().stage;
   player.onStale(() => {

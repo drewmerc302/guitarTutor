@@ -14,8 +14,8 @@ describe("shell: context and settings", () => {
   it("changes tuning by preset and by string, and capo, within what the engine takes", async () => {
     const { session } = await sessionRig();
     const { commands } = session.shell;
-    const ctx = () => session.shell.getState().context;
-    expect(ctx().vm).toMatchObject({ tuningLabel: "Standard (EADGBE)", capo: 0, instrumentSource: "user" });
+    const ctx = () => session.shell.getState().instrument;
+    expect(ctx()).toMatchObject({ tuningLabel: "Standard (EADGBE)", capo: 0, standard: true, locked: false });
     must(commands.setTuning("drop-d"));
     expect(ctx().tuningId).toBe("drop-d");
     must(commands.tuneString(6, 2));
@@ -25,17 +25,8 @@ describe("shell: context and settings", () => {
     expect(ctx().strings[0]).toEqual({ string: 1, note: "D#4" });
     expect(commands.setCapo(13)).toMatchObject({ ok: false });
     must(commands.setCapo(12));
-    expect(ctx().vm.capo).toBe(12);
-  });
-
-  it("offers the twelve keys round the circle of fifths and marks the one in use", async () => {
-    const { session } = await sessionRig();
-    session.shell.commands.setKey({ letter: "E", accidental: -1 }, "ionian");
-    const c = session.shell.getState().context;
-    expect(c.tonics.length).toBe(12);
-    expect(c.tonics.some((t) => t.label === "Eb")).toBe(true);
-    expect(c.vm.keyLabel).toContain("Eb");
-    expect(c.modes.length).toBeGreaterThan(6);
+    expect(ctx().capo).toBe(12);
+    expect(ctx().standard).toBe(false);
   });
 
   it("keeps the settings across a restart", async () => {
@@ -49,7 +40,7 @@ describe("shell: context and settings", () => {
     await session.flush();
     const again = (await sessionRig({ storage })).session.shell.getState();
     expect(again.settings).toEqual({ handedness: "left", latencyMs: 300, labels: "note", shortcutKeys: "all", theme: "system" });
-    expect(again.context.vm.capo).toBe(2);
+    expect(again.instrument.capo).toBe(2);
   });
 
   it("measures the sound delay from taps and applies it only when asked", async () => {

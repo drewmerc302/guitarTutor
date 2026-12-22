@@ -177,10 +177,10 @@ describe("explore: overlay, degrees and view", () => {
     expect(session.explore.getState().markers.length).toBeLessThan(n);
   });
 
-  it("follows the key, tuning, capo and labels of the context bar", async () => {
+  it("follows its own key, and the tuning, capo and labels of the instrument", async () => {
     const { session } = await sessionRig();
     const { shell, explore } = session;
-    shell.commands.setKey({ letter: "E", accidental: 0 }, "aeolian");
+    explore.commands.setKey({ letter: "E", accidental: 0 }, "aeolian");
     expect(explore.getState().title).toMatch(/^E minor pentatonic/);
     shell.commands.setLabelMode("note");
     expect(explore.getState().markers.some((m) => m.label === "E")).toBe(true);
@@ -485,7 +485,7 @@ describe("explore: keeping and sharing", () => {
     const make = await sessionRig();
     const { commands } = make.session.explore;
     const { shell } = make.session;
-    shell.commands.setKey({ letter: "F", accidental: 1 }, "dorian");
+    make.session.explore.commands.setKey({ letter: "F", accidental: 1 }, "dorian");
     must(shell.commands.setTuning("drop-d"));
     must(shell.commands.setCapo(2));
     const cases: (() => void)[] = [
@@ -513,7 +513,7 @@ describe("explore: keeping and sharing", () => {
       expect(b.position.index).toBe(a.position.index);
       expect(b.markers).toEqual(a.markers);
       expect(b.membership).toEqual(a.membership);
-      expect(open.session.shell.getState().context.vm).toEqual(shell.getState().context.vm);
+      expect(open.session.explore.getState().key).toEqual(make.session.explore.getState().key);
     }
   });
 
@@ -549,16 +549,16 @@ describe("explore: the roots of the chord pickers", () => {
   it("go round the circle of fifths from the key note, the notes of the key spelled as the key spells them and the others the usual way", async () => {
     const { session } = await sessionRig();
     expect(labels(session.explore.getState())).toEqual(["A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D"]);
-    session.shell.commands.setKey({ letter: "E", accidental: 0 }, "ionian");
+    session.explore.commands.setKey({ letter: "E", accidental: 0 }, "ionian");
     expect(labels(session.explore.getState())).toEqual(["E", "B", "F#", "C#", "G#", "D#", "Bb", "F", "C", "G", "D", "A"]);
-    session.shell.commands.setKey({ letter: "F", accidental: 0 }, "ionian");
+    session.explore.commands.setKey({ letter: "F", accidental: 0 }, "ionian");
     expect(labels(session.explore.getState())).toEqual(["F", "C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb"]);
   });
 
   it("are twelve different notes whichever the key", async () => {
     const { session } = await sessionRig();
     for (const [tonic, mode] of [[{ letter: "B", accidental: -1 }, "dorian"], [{ letter: "F", accidental: 1 }, "ionian"], [{ letter: "C", accidental: 0 }, "locrian"]] as const) {
-      session.shell.commands.setKey(tonic, mode);
+      session.explore.commands.setKey(tonic, mode);
       const { roots } = session.explore.getState();
       expect(roots).toHaveLength(12);
       expect(new Set(roots.map((r) => r.label)).size).toBe(12);

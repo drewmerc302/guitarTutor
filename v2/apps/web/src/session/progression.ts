@@ -5,6 +5,7 @@ import { PROGRESSION_PRESETS, SCALES, harmonise, resolvePreset, scalesForChord }
 import { chordDiagramVM, progressionVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import { DEFAULT_TEMPO } from "./defaults";
+import { FIRST_KEY, keyChoice, readJson, readKey } from "./keys";
 import { PRESETS, progressionPiece, progressionRecipe, voiceChords, type VoicedChord } from "./make";
 import { chordOf, chordText, noteText } from "./music";
 import type { Loaded } from "./play";
@@ -23,7 +24,7 @@ const TITLE_CHORDS = 6;
 const PATTERNS = PRESETS.filter((p) => p.meter[0] === 4 && p.meter[1] === 4);
 
 type BuilderCommand =
-  | "addChord" | "removeChord" | "setBars" | "reorder" | "cycleVoicing" | "lockVoicing" | "applyPreset"
+  | "setProgressionKey" | "addChord" | "removeChord" | "setBars" | "reorder" | "cycleVoicing" | "lockVoicing" | "applyPreset"
   | "setProgressionTempo" | "setProgressionPattern" | "saveProgression" | "openInPlayer";
 
 interface Slot {
@@ -50,6 +51,9 @@ export function createProgression(
   deps: { onChange(): void; play(loaded: Loaded): void; add(item: MadeItem): Promise<void> },
 ): ProgressionBuilder {
   const memo = createMemo();
+  const kept = core.kept("progression");
+  /** The key of the progression being built: the builder's own, kept on the device. */
+  let key: Key = readKey(readJson(kept.read())) ?? FIRST_KEY;
   let slots: readonly Slot[] = [];
   let patternId = PATTERNS[0]?.id ?? "";
   let tempo = DEFAULT_TEMPO;
@@ -80,10 +84,15 @@ export function createProgression(
 
   function recipe(): ProgressionRecipe {
     // The voicing on screen is the one that is kept, fixed by the player or not.
-    return progressionRecipe(core.key(), slots, voiced(), { patternId, bpm: tempo }, core.instrument());
+    return progressionRecipe(key, slots, voiced(), { patternId, bpm: tempo }, core.instrument());
   }
 
   const commands: ProgressionBuilder["commands"] = {
+    setProgressionKey(tonic, mode) {
+      key = { tonic, mode };
+      kept.write(JSON.stringify(key));
+      deps.onChange();
+    },
     addChord(name) {
       const chord = chordOf(name);
       if (chord === undefined) return refused("unknown-chord", `"${name.slice(0, 20)}" is not a chord the app knows. Write it like Am7.`);
@@ -115,7 +124,7 @@ export function createProgression(
     },
     applyPreset(id) {
       const preset = PROGRESSION_PRESETS.find((p) => p.id === id);
-      const chords = preset === undefined ? undefined : resolvePreset(preset, core.key());
+      const chords = preset === undefined ? undefined : resolvePreset(preset, key);
       if (chords?.ok !== true) return refused("preset-does-not-fit", "This progression does not exist in this key.");
       change(chords.value.map((chord, i) => ({ id: core.deps.newId(), chord, bars: preset?.bars?.[i] ?? 1, voicing: null })));
       return OK;
@@ -151,9 +160,9 @@ export function createProgression(
   return {
     commands,
     state() {
-      const key = core.key();
       const picks = voiced();
       return memo("state", [slots, picks, key, patternId, tempo, error], () => ({
+        key: keyChoice(key),
         vm: progressionVM(key, slots.map((s) => ({ chord: s.chord, beats: s.bars * BEATS })), null),
         chords: slots.map((s, i) => {
           const v = picks[i];

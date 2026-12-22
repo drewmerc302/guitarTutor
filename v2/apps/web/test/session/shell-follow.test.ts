@@ -14,27 +14,26 @@ async function open(fixture: string): Promise<SessionRig> {
 describe("shell: your own context while Play holds a song's", () => {
   it("is the same as the context itself until a song brings its own tuning", async () => {
     const { session } = await sessionRig();
-    const { context } = session.shell.getState();
-    expect(context.own).toEqual(context.vm);
-    expect(context.own.instrumentSource).toBe("user");
+    const { instrument } = session.shell.getState();
+    expect(instrument.ownWords).toBe(instrument.words);
+    expect(instrument).toMatchObject({ locked: false, ownSame: true });
   });
 
   it("keeps your key, tuning and capo while the song's show, and the song's own when you leave", async () => {
     const r = await open("drop-d-capo2");
-    const { context } = r.session.shell.getState();
-    expect(context.instrumentLocked).toBe(true);
-    expect(context.vm).toMatchObject({ tuningLabel: "Drop D", capo: 2, instrumentSource: "track" });
-    expect(context.own).toMatchObject({ tuningLabel: "Standard (EADGBE)", capo: 0, instrumentSource: "user" });
-    expect(context.own.keyLabel).toBe("A minor");
+    const { instrument } = r.session.shell.getState();
+    expect(instrument).toMatchObject({ locked: true, tuningLabel: "Drop D", capo: 2, words: "Drop D, capo 2", ownWords: "Standard (EADGBE)", ownSame: false });
     r.session.enterScreen("library");
-    expect(r.session.shell.getState().context.own).toEqual(r.session.shell.getState().context.vm);
+    const back = r.session.shell.getState().instrument;
+    expect(back.locked).toBe(false);
+    expect(back.words).toBe(back.ownWords);
   });
 
   it("follows a change of your own tuning made before the song", async () => {
     const r = await sessionRig();
     must(r.session.shell.commands.setCapo(3));
     must(await r.session.play.commands.openItem(await importFixture(r, "drop-d-capo2")));
-    expect(r.session.shell.getState().context.own.capo).toBe(3);
+    expect(r.session.shell.getState().instrument.ownWords).toContain("capo 3");
   });
 });
 

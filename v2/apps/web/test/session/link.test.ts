@@ -19,8 +19,8 @@ async function linkCode(tuning: readonly number[], capo: number, screen: "explor
 }
 
 const shown = (r: SessionRig): { tuningId: string | null; capo: number } => {
-  const { context } = r.session.shell.getState();
-  return { tuningId: context.tuningId, capo: context.vm.capo };
+  const { instrument } = r.session.shell.getState();
+  return { tuningId: instrument.tuningId, capo: instrument.capo };
 };
 
 describe.each(["explore", "practice"] as const)("a link to %s made with another tuning", (screen) => {

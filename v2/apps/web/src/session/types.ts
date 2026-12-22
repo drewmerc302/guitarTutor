@@ -255,13 +255,27 @@ export interface PlayCommands {
 // Explore
 // ---------------------------------------------------------------------------
 
+/**
+ * A key a screen owns (UX-03a): the note and the mode, in words, and the choices for each. Every owner of a key
+ * (Explore's view, a drill, the progression builder) has one of its own; none is shared.
+ */
+export interface KeyChoice {
+  tonic: NoteName;
+  mode: KeyMode;
+  /** "A minor". */
+  label: string;
+  /** Key notes in circle-of-fifths order. */
+  tonics: readonly { note: NoteName; label: string }[];
+  modes: readonly Option<KeyMode>[];
+}
+
 /** The five kinds of lens. */
 export type LensType = "scale" | "chord" | "arpeggio" | "triads" | "intervals";
 
 /** Which position system the neck is cut into; `whole` is the whole neck. */
 export type PositionChoice = "caged" | "3nps" | "box" | "whole";
 
-/** A lens as the pickers choose it. The key comes from the context bar; `root` left out means the key's own note. */
+/** A lens as the pickers choose it. The key is Explore's own (`ExploreState.key`); `root` left out means the key's own note. */
 export type LensChoice =
   | { type: "scale"; scale: ScaleId }
   | { type: "chord"; root?: NoteName; quality: ChordQualityId }
@@ -311,6 +325,8 @@ export interface ChartChord {
 export interface ExploreState {
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
+  /** Explore's own key: nothing set on another screen changes it. */
+  key: KeyChoice;
   /** Which kind of lens is on the neck. */
   type: LensType;
   /** The lens as chosen, to mark the current option of a picker. */
@@ -367,6 +383,10 @@ export interface ExploreState {
 }
 
 export interface ExploreCommands {
+  /** Sets Explore's own key. Another screen's key is not touched. */
+  setKey(tonic: NoteName, mode: KeyMode): void;
+  /** Shows a chord by its name ("Am7") as the chord lens: what a chord under "Chords it fits" opens. Refused when the name is not a chord. */
+  showChord(name: string): Outcome;
   /** Shows a lens of any of the five kinds. */
   setLens(choice: LensChoice): Outcome;
   /** Lays a second lens over the first, replacing the one that was there. */
@@ -505,6 +525,8 @@ export interface PracticeState {
   exercise: {
     /** The lens the exercise runs over, in words. */
     lensTitle: string;
+    /** The root of the drill's own lens: its key note for a scale, the chord's root for a chord. Practice's own; Explore's is not read. */
+    root: { note: NoteName; label: string; notes: readonly { note: NoteName; label: string }[] };
     choice: ExerciseChoice;
     /** Title, note count and bars, `null` when the lens is too small for the pattern (`error` says so). */
     summary: ExerciseVM | null;
@@ -531,6 +553,8 @@ export interface PracticeState {
       presetId: string;
       /** The presets, by name. */
       presets: readonly Option[];
+      /** The strumming's own key, as the drill keeps it. */
+      key: KeyChoice;
       /** The key the chords are in, in words ("A major"). */
       keyLabel: string;
       /** What it is called in the player and in the library: the preset and its key. */
@@ -604,6 +628,12 @@ export interface PracticeCommands {
   setStrumChord(name: string): Outcome;
   /** Chooses what to strum: one chord, or a progression in the key (the key is the shell's). A sounding preview carries on with it. */
   setStrumWhat(what: "chord" | "progression"): void;
+  /** Sets the strumming's own key (the progression's chords follow it). No other screen's key is touched. */
+  setStrumKey(tonic: NoteName, mode: KeyMode): void;
+  /** Sets the root of the exercise's own lens: the key note of a scale, the root of a chord. Explore is not touched. */
+  setExerciseRoot(root: NoteName): void;
+  /** Hands a copy of the exercise's view to Explore and goes there. After that the two are independent. */
+  showInExplore(): Outcome;
   /** Chooses the progression by preset id. */
   setStrumProgression(id: string): Outcome;
   /** Saves the progression, strummed in the pattern at the tempo, in the Library. */
@@ -674,6 +704,8 @@ export interface LibraryState {
   /** The import in progress: format, tracks, report; `fileName` is `null` when there is none. */
   importing: { fileName: string | null; vm: ImportVM; canAccept: boolean; saving: boolean };
   progression: {
+    /** The progression's own key: the builder owns it. */
+    key: KeyChoice;
     /** Key and chords with numerals. */
     vm: ProgressionVM;
     chords: readonly ProgressionChordState[];
@@ -730,6 +762,8 @@ export interface LibraryCommands {
   cycleVoicing(id: string): void;
   /** Fixes a chord's voicing, or lets it be chosen again. */
   lockVoicing(id: string, locked: boolean): void;
+  /** Sets the key of the progression being built. The chords stay as they are. */
+  setProgressionKey(tonic: NoteName, mode: KeyMode): void;
   /** Replaces the chords with a preset, in the current key. */
   applyPreset(id: string): Outcome;
   /** Tempo of the progression, 20 to 400 bpm. */
@@ -789,30 +823,34 @@ export interface ShellState {
   layout: LayoutClass;
   /** The window's size in CSS pixels: the screens read it here and do not measure the window themselves. */
   window: { width: number; height: number };
-  context: {
-    /** Key, tuning, capo, and whether they are the track's or yours. */
-    vm: ContextVM;
-    /** The lens in words: the player's while Play has one, else Explore's. */
-    lensTitle: string;
-    labels: LabelMode;
-    /** The key's note and mode, to mark the current option. */
-    tonic: NoteName;
-    mode: KeyMode;
-    /** Key notes in circle-of-fifths order. */
-    tonics: readonly { note: NoteName; label: string }[];
-    modes: readonly Option<KeyMode>[];
+  /**
+   * The instrument on show (UX-02a: tuning and capo are set in Settings, and every neck says so when it is not
+   * standard). There is no key here: each screen owns its own.
+   */
+  instrument: {
+    /** "Standard", "Drop D". */
+    tuningLabel: string;
+    capo: number;
+    /** "Drop D, capo 2"; "Standard" with no capo. */
+    words: string;
+    /** True for standard tuning with no capo: nothing to tell beside a neck. */
+    standard: boolean;
     /** Tuning presets, and the current one when it is a preset. */
     tunings: readonly Option<TuningId>[];
     tuningId: TuningId | null;
     /** Open strings from string 1 (highest) with their note names. */
     strings: readonly { string: StringNumber; note: string }[];
     /** True while Play shows the track's own instrument, which cannot be changed here. */
-    instrumentLocked: boolean;
-    /** Your own key, tuning and capo: what Play gives back after a song's own. The same as `vm` while Play holds none. */
-    own: ContextVM;
-    /** True when `own` has the same strings and capo as the instrument on show, so that there is nothing to say about yours. */
+    locked: boolean;
+    /** Your own tuning and capo, in words: what Play gives back after a song's own. */
+    ownWords: string;
+    /** True when your own strings and capo are the ones on show. */
     ownSame: boolean;
+    /** What the markers say: one preference, shown beside every neck and in Settings. */
+    labels: LabelMode;
   };
+  /** True while the Settings sheet is open: a readout beside a neck can open it. */
+  settingsOpen: boolean;
   /**
    * The settings sheet. Note-name spelling and metronome sound (04 section
    * 5.5) are left out: the profile has no field for them, and there is one
@@ -848,8 +886,9 @@ export interface ShellState {
 export interface ShellCommands {
   /** Goes to a destination. */
   openScreen(screen: Screen): void;
-  /** Sets the key. While Play shows a piece it changes the key that piece is read in, and leaving gives yours back. */
-  setKey(tonic: NoteName, mode: KeyMode): void;
+  /** Opens the Settings sheet (from the top bar, or from the readout beside a neck that is not in standard tuning). */
+  openSettings(): void;
+  closeSettings(): void;
   /** Sets the tuning to a preset. */
   setTuning(id: TuningId): Outcome;
   /** Raises or lowers one string by semitones. */

@@ -175,7 +175,7 @@ describe("library: progression builder", () => {
     const { session } = await sessionRig();
     const { commands } = session.library;
     const p = () => session.library.getState().progression;
-    session.shell.commands.setKey({ letter: "G", accidental: 0 }, "ionian");
+    session.library.commands.setProgressionKey({ letter: "G", accidental: 0 }, "ionian");
     expect(p().palette.map((c) => c.name)).toEqual(["G", "Am", "Bm", "C", "D", "Em", "F#dim"]);
     expect(p().palette[1]?.numeral).toBe("ii");
     for (const name of ["G", "Em", "C", "D7"]) must(commands.addChord(name));
@@ -204,7 +204,7 @@ describe("library: progression builder", () => {
     const { session } = await sessionRig();
     const { commands } = session.library;
     for (const mode of ["ionian", "aeolian"] as const) {
-      session.shell.commands.setKey({ letter: "E", accidental: 0 }, mode);
+      session.library.commands.setProgressionKey({ letter: "E", accidental: 0 }, mode);
       const { presets } = session.library.getState().progression;
       expect(presets.length).toBeGreaterThan(5);
       for (const preset of presets) {

@@ -78,10 +78,10 @@ describe("explore: the chord chart", () => {
     const { session } = await sessionRig();
     must(session.explore.commands.setLens({ type: "chord", quality: "m" }));
     session.explore.commands.setChordView("chart");
-    session.shell.commands.setKey(B_FLAT, "ionian");
+    session.explore.commands.setKey(B_FLAT, "ionian");
     expect(session.explore.getState().chart.slice(0, 3).map((c) => c.symbol)).toEqual(["Bb", "Bbm", "Bb7"]);
     expect(session.explore.getState().chart[0]?.words).toBe("Bb major");
-    session.shell.commands.setKey({ letter: "F", accidental: 1 }, "ionian");
+    session.explore.commands.setKey({ letter: "F", accidental: 1 }, "ionian");
     expect(session.explore.getState().chart[1]?.symbol).toBe("F#m");
     // A root that was picked on the dial stays where the key goes.
     must(session.explore.commands.setLens({ type: "chord", root: A, quality: "m" }));

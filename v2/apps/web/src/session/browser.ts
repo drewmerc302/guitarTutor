@@ -37,6 +37,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     openStorage: async () => openIndexedDb(indexedDB),
     unsaved,
     place,
+    subject,
     audio() {
       if (audio === undefined) {
         const { ctx, sink } = getAudio();
@@ -103,6 +104,25 @@ const place: NonNullable<SessionDeps["place"]> = {
       else localStorage.setItem(PLACE_KEY, text);
     } catch {
       // Blocked or full: the next visit shows the Library, as it would for a first one.
+    }
+  },
+};
+
+/** What each screen keeps of its own subject, beside the place (UX-03a): one entry a screen, named for it. */
+const subject: NonNullable<SessionDeps["subject"]> = {
+  get(name) {
+    try {
+      return localStorage.getItem(`guitar-tutor-subject-${name}`);
+    } catch {
+      return null;
+    }
+  },
+  set(name, text) {
+    try {
+      if (text === null) localStorage.removeItem(`guitar-tutor-subject-${name}`);
+      else localStorage.setItem(`guitar-tutor-subject-${name}`, text);
+    } catch {
+      // Blocked or full: the next visit starts from the first key, as a first one does.
     }
   },
 };
