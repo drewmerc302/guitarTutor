@@ -58,10 +58,8 @@ export interface Player extends PlayFacade {
   onStale(listener: () => void): () => void;
   /** Puts a piece into the player and shows it. */
   load(loaded: Loaded): void;
-  /** The instrument and key of the piece while Play shows it, else `null`. */
-  adopted(): { instrument: Instrument; key: Key; lensTitle: string } | null;
-  /** Reads the piece in another key. */
-  setKey(key: Key): void;
+  /** The instrument of the piece while Play shows it, else `null`. The piece's key is the song's own and is not set from anywhere. */
+  adopted(): { instrument: Instrument } | null;
   pause(): void;
   /** Play is no longer on screen. */
   leave(): void;
@@ -556,15 +554,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     load,
     adopted() {
       if (deck === undefined || core.screen() !== "play") return null;
-      return { instrument: deck.piece.timeline.instrument, key: deck.key, lensTitle: deck.runtime.getSnapshot().frame.title };
-    },
-    setKey(key) {
-      if (deck === undefined) return;
-      const lenses = followingLenses(deck.piece.timeline, key);
-      if (!lenses.ok) return;
-      deck.key = key;
-      deck.following = lenses.value;
-      show(deck, lenses.value);
+      return { instrument: deck.piece.timeline.instrument };
     },
     async restore(loaded = true) {
       const want = restoring;

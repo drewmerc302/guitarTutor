@@ -33,25 +33,25 @@ describe("shell: the song's tuning against yours", () => {
   it("is the same for a song in standard tuning, and says nothing about yours", async () => {
     const r = await sessionRig();
     must(await r.session.play.commands.openItem(await importFixture(r, BLUES)));
-    const { context } = r.session.shell.getState();
-    expect(context.instrumentLocked).toBe(true);
-    expect(context.ownSame).toBe(true);
-    expect(context.vm.tuningLabel).toBe("Standard (EADGBE)");
+    const { instrument } = r.session.shell.getState();
+    expect(instrument.locked).toBe(true);
+    expect(instrument.ownSame).toBe(true);
+    expect(instrument.tuningLabel).toBe("Standard (EADGBE)");
   });
 
   it("differs while the song has other strings or another capo, and is the same again when yours match", async () => {
     const r = await sessionRig();
     must(await r.session.play.commands.openItem(await importFixture(r, "drop-d-capo2")));
-    expect(r.session.shell.getState().context.ownSame).toBe(false);
+    expect(r.session.shell.getState().instrument.ownSame).toBe(false);
     r.session.enterScreen("library");
     must(r.session.shell.commands.setTuning("drop-d"));
     must(r.session.shell.commands.setCapo(2));
     must(await r.session.play.commands.openItem(await importFixture(r, "drop-d-capo2")));
-    expect(r.session.shell.getState().context.ownSame).toBe(true);
+    expect(r.session.shell.getState().instrument.ownSame).toBe(true);
   });
 
   it("is true when nothing is held", async () => {
     const r = await sessionRig();
-    expect(r.session.shell.getState().context.ownSame).toBe(true);
+    expect(r.session.shell.getState().instrument.ownSame).toBe(true);
   });
 });

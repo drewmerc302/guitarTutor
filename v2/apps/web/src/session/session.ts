@@ -13,6 +13,8 @@ import type { Session } from "./types";
 export function createSession(deps: SessionDeps): Session {
   const core = createCore(deps);
   const explorer = createExplorer(core);
+  // The drill in Practice has a view of its own, so that nothing Explore shows is read there (UX-03a).
+  const drill = createExplorer(core, "practice-exercise");
 
   // The parts call each other only from commands, when all of them exist.
   const parts: { library?: Library; player?: Player; practice?: Practice } = {};
@@ -32,6 +34,7 @@ export function createSession(deps: SessionDeps): Session {
   parts.player = player;
   const practice = createPractice(core, {
     explorer,
+    drill,
     play: showInPlayer,
     silencePlayer: player.pause,
     add: library.add,
@@ -40,7 +43,6 @@ export function createSession(deps: SessionDeps): Session {
   parts.practice = practice;
   library.onStale(practice.refresh);
   const shell = createShell(core, {
-    explorer,
     player,
     practice,
     silence() {

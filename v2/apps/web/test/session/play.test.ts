@@ -199,13 +199,6 @@ describe("play: the pattern on the neck", () => {
     expect(session.play.getState().lens?.pinned).toBe(false);
   });
 
-  it("setting the key re-reads the piece in that key", async () => {
-    const { session } = await playing();
-    session.shell.commands.setKey({ letter: "E", accidental: 0 }, "aeolian");
-    expect(session.play.getState().keyLabel).toContain("E");
-    expect(session.play.getState().lens?.title).toMatch(/^E /);
-  });
-
   it("keeps the neck settings in the profile", async () => {
     const { session, storage } = await playing();
     const { commands } = session.play;
@@ -234,15 +227,14 @@ describe("play: the pattern on the neck", () => {
 describe("play: around the piece", () => {
   it("adopts the track's instrument while on Play and gives yours back on leaving, paused", async () => {
     const { session, world } = await playing("drop-d-capo2");
-    expect(session.shell.getState().context.vm).toMatchObject({ capo: 2, instrumentSource: "track" });
-    expect(session.shell.getState().context.instrumentLocked).toBe(true);
+    expect(session.shell.getState().instrument).toMatchObject({ capo: 2, locked: true, words: "Drop D, capo 2" });
     session.play.commands.play();
     world.seconds(0.5);
     session.enterScreen("explore");
     expect(session.play.getState().transport?.playing).toBe(false);
-    expect(session.shell.getState().context.vm).toMatchObject({ capo: 0, instrumentSource: "user" });
+    expect(session.shell.getState().instrument).toMatchObject({ capo: 0, locked: false });
     session.enterScreen("play");
-    expect(session.shell.getState().context.vm.instrumentSource).toBe("track");
+    expect(session.shell.getState().instrument.locked).toBe(true);
   });
 
   it("records the day it was played, and the tempo once it was played to the end", async () => {

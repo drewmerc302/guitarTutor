@@ -3,12 +3,12 @@
  * the player's own instrument, the screen, and the message on screen.
  */
 
-import type { Instrument, IsoDate, ItemStats, Key, Profile, Settings } from "@gt/contracts";
+import type { Instrument, IsoDate, ItemStats, Profile, Settings } from "@gt/contracts";
 import { makeInstrument } from "@gt/fretboard";
 import { exportProfile, importProfile, migrate } from "@gt/persistence";
 import { emptyItemStats, localDay } from "@gt/practice";
 import type { SessionDeps } from "./deps";
-import { DEFAULT_KEY, DEFAULT_TEMPO, newProfile } from "./defaults";
+import { DEFAULT_TEMPO, newProfile } from "./defaults";
 import { createEmitter } from "./store";
 import { noteMs, toastMs } from "./toast";
 import { createFallbackStorage } from "./storage/fallback";
@@ -46,8 +46,11 @@ export interface Core {
   updateSettings(patch: Partial<Settings>): void;
   /** The practice figures of a library item. */
   updateStats(id: string, change: (stats: ItemStats) => ItemStats): void;
-  key(): Key;
-  setKey(key: Key): void;
+  /** The text a screen keeps of its own subject on this device (UX-03a); `null` when there is none. Never throws. */
+  kept(name: string): { read(): string | null; write(text: string | null): void };
+  /** Whether the Settings sheet is open. */
+  settingsOpen(): boolean;
+  setSettingsOpen(open: boolean): void;
   /** The one practice tempo. */
   tempo(): number;
   setTempo(bpm: number): void;
@@ -85,7 +88,7 @@ export function createCore(deps: SessionDeps): Core {
   let profile = newProfile();
   /** Changes made before the profile was read, to repeat on it; `undefined` once it has been. */
   let early: ((profile: Profile) => Profile)[] | undefined = [];
-  let key = DEFAULT_KEY;
+  let settingsOpen = false;
   let tempo = DEFAULT_TEMPO;
   let screen: Screen = "library";
   let upright = false;
@@ -141,9 +144,26 @@ export function createCore(deps: SessionDeps): Core {
         ...p,
         items: { ...p.items, [id]: change(Object.hasOwn(p.items, id) ? (p.items[id] ?? emptyItemStats()) : emptyItemStats()) },
       })),
-    key: () => key,
-    setKey(next) {
-      key = next;
+    kept: (name) => ({
+      read() {
+        try {
+          return deps.subject?.get(name) ?? null;
+        } catch {
+          return null;
+        }
+      },
+      write(text) {
+        try {
+          deps.subject?.set(name, text);
+        } catch {
+          // Blocked or full: the next visit starts from the first subject, as a new one does.
+        }
+      },
+    }),
+    settingsOpen: () => settingsOpen,
+    setSettingsOpen(open) {
+      if (settingsOpen === open) return;
+      settingsOpen = open;
       changed.emit();
     },
     tempo: () => tempo,

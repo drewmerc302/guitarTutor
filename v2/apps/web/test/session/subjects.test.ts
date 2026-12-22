@@ -25,7 +25,7 @@ describe("no key is shared", () => {
   it("the shell has no key to set", async () => {
     const r = await sessionRig();
     expect("setKey" in r.session.shell.commands).toBe(false);
-    expect("tonic" in r.session.shell.getState().context).toBe(false);
+    expect(Object.keys(r.session.shell.getState().instrument).some((k) => /key|tonic|mode/i.test(k))).toBe(false);
   });
 
   it("a key set in Practice's strumming leaves Explore, the exercise and the builder as they were", async () => {

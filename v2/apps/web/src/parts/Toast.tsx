@@ -40,11 +40,18 @@ export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
   const id = message?.id ?? null;
   const stay = ms ?? toastMs(message?.text ?? "");
   const [over, setOver] = useState<ToastMessage["id"] | null>(null);
+  // A note that is being hovered or has focus inside waits: its Undo must be reachable (WCAG 2.2.1).
+  const [pointer, setPointer] = useState(false);
+  const [inside, setInside] = useState(false);
+  const held = pointer || inside;
   useEffect(() => {
-    if (id === null) return undefined;
+    if (id === null || held) return undefined;
     const timer = setTimeout(() => setOver(id), stay);
     return () => clearTimeout(timer);
-  }, [id, stay]);
+  }, [id, stay, held]);
+  useEffect(() => {
+    onHold?.(held);
+  }, [held, onHold]);
 
   const sheet = useTopSheet();
   const box = useRef<HTMLDivElement>(null);
