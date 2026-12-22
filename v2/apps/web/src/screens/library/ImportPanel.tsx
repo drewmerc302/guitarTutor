@@ -6,6 +6,7 @@ import { ChooseFiles } from "./ChooseFiles";
 import { barsWords, failureWords, formatWords, issueGroups, severityWords, timingNote, trackWords, trustLines } from "./report";
 import { safeText } from "../../design/text";
 import { sizeWords } from "./text";
+import { howToAdd } from "./addFlow";
 
 export interface ImportPanelProps {
   /** "File 2 of 5" while several files are taken one after another; `null` for one. */
@@ -18,8 +19,8 @@ export interface ImportPanelProps {
   onCancelRest(): void;
   /** Files chosen in place of the one that failed. */
   onFiles(files: readonly File[]): void;
-  /** The file was added to the Library; `id` is the new item. */
-  onAdded?(id: string | undefined): void;
+  /** The file was added to the Library; `id` is the new item, and `quiet` says it was one of several. */
+  onAdded?(id: string | undefined, quiet: boolean): void;
   /** The file was given up: canceled before it was added, or closed after it failed. */
   onClosed?(fileName: string, failed: boolean): void;
 }
@@ -83,7 +84,7 @@ function Report({ report, trackId }: { report: ImportReport; trackId: string | n
   );
 }
 
-/** The file being added: what it is, which track to play, how far to trust it, and Add or Cancel. */
+/** The file being added, when it has something to warn about: what it is, which track to play, how far to trust it, and Add and play or Cancel. */
 export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdded, onClosed }: ImportPanelProps): ReactNode {
   const { state, commands } = useLibrary();
   const { importing } = state;
@@ -172,6 +173,8 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
     return found === undefined ? [] : [{ id: t.id, selected: t.selected, ...trackWords(found) }];
   });
   const only = rows.length === 1 ? rows[0] : undefined;
+  // A file on its own is opened in Play once added; one of several is added and the Library stays.
+  const how = howToAdd(place === null);
   // Not `disabled`: the button keeps the focus, and says why it does nothing.
   const reason = importing.saving ? "Adding the file. One moment." : importing.canAccept ? null : (vm.message ?? "Choose a track to play first.");
 
@@ -189,12 +192,12 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
             aria-describedby={reason === null ? undefined : reasonId}
             onClick={() => {
               if (reason !== null) return;
-              void commands.acceptImport().then((r) => {
-                if (r.ok) onAdded?.(r.id);
+              void commands.acceptImport(how).then((r) => {
+                if (r.ok) onAdded?.(r.id, how === "quiet");
               });
             }}
           >
-            {importing.saving ? "Adding" : "Add to the Library"}
+            {importing.saving ? "Adding" : how === "open" ? "Add and play" : "Add to the Library"}
           </Button>
           <Button onClick={() => close(false)}>Cancel</Button>
           {rest}

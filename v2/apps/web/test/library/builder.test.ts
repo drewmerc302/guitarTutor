@@ -116,7 +116,7 @@ describe("the progression builder", () => {
     const session = await building(["G", "Em"], (s) => s.library.commands.cycleVoicing(s.library.getState().progression.chords[1]?.id ?? ""));
     const { cells } = await lane(session);
     const boxes = cells.map((c) => all(c, (t) => t.attrs.type === "checkbox")[0]);
-    expect(boxes.map((b) => b?.attrs["aria-label"])).toEqual(["Lock voicing for G, chord 1 of 2", "Lock voicing for Em, chord 2 of 2"]);
+    expect(boxes.map((b) => b?.attrs["aria-label"])).toEqual(["Lock voicing for G, chord 1 of 2, off", "Lock voicing for Em, chord 2 of 2, on"]);
     expect(boxes.map((b) => b?.attrs.checked !== undefined)).toEqual([false, true]);
   });
 

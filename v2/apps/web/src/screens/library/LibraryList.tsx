@@ -97,7 +97,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
     void commands.restoreItem(id).then((r) => {
       if (!r.ok) return say(r.message);
       say(`Put back \u201c${name}\u201d.`);
-      focusSoon((root) => pick(root, `[data-row-id="${CSS.escape(id)}"] .lib-open`) ?? pick(root, "input[type=search]") ?? pick(root, "[data-add-file]"));
+      focusSoon((root) => pick(root, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`) ?? pick(root, "input[type=search]") ?? pick(root, "[data-add-file]"));
     });
   };
 
@@ -133,7 +133,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
         {undo}
         <div className="lib-empty">
           <p className="lib-line">Drop a Guitar Pro, MusicXML or alphaTex file here, or choose one.</p>
-          <ChooseFiles label="Choose a file" large onFiles={onFiles} />
+          <ChooseFiles label="Add a file" large onFiles={onFiles} />
         </div>
       </>
     );
@@ -171,6 +171,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
             </Button>
           </div>
         </div>
+        <p className="lib-strip">Drop a file anywhere on this page to add it.</p>
         <Tabs label="Show" tabs={KINDS} value={state.kind ?? "all"} onChange={(id) => commands.setKind(id === "all" ? null : id)}>
           {undo}
           {list}

@@ -109,7 +109,7 @@ const ChordCell = memo(function ChordCell({ chord, index, count, hintId, draggin
         <Button aria-label={`Next voicing for ${at}`} disabled={diagram === null} onClick={() => act.cycle(id)}>
           Next voicing
         </Button>
-        <Toggle label="Lock" aria-label={`Lock voicing for ${at}`} checked={chord.locked} disabled={diagram === null} onChange={(on) => act.lock(id, name, diagram, on)} />
+        <Toggle label="Lock" aria-label={`Lock voicing for ${at}, ${chord.locked ? "on" : "off"}`} checked={chord.locked} disabled={diagram === null} onChange={(on) => act.lock(id, name, diagram, on)} />
       </div>
       {chord.scales.length === 0 ? null : (
         <p className="lib-scales">
