@@ -36,32 +36,79 @@ export const spanRowY = (lines: number): number => lineY(lines) + SPAN_ROW;
 /** Height of the drawing in pixels, for a number of tab lines. */
 export const ribbonHeight = (lines: number): number => lineY(Math.max(1, lines)) + FOOT;
 
-/** How far a fret number reaches above and below its line, with a pixel to spare. */
-const DIGIT_BELOW = 11;
-/** And above it. */
-const DIGIT_ABOVE = 10;
-/** The first row cut where the tab has less height than it has: the bar numbers, which are over the staff and end at 24. What is written over the notes (a bend's amount) starts under it. */
-const TOP_KEEP = 24;
+/** The bar numbers move down this far to share the row of the marks over the notes (the row's middle is `MARK_ROW`). */
+const SHARED_LIFT = MARK_ROW - BAR_ROW;
+/** Or this far, to stand just over the first line where there is nothing over the notes. */
+const ALONE_LIFT = 29;
+/** What is cut off the top of the tab where its bar numbers share the row of the marks, and where they stand alone over the staff. */
+const SHARED_TOP = 24;
+const ALONE_TOP = 28;
+/** What is cut off the foot (it is `FOOT` less what is under the last line): everything where there is no span (palm mute, let ring), the least of it where there is. */
+const BARE_FOOT = 20;
+const SPAN_FOOT = 4;
 
-/** The least height of the tab, in its own pixels: the staff with the fret numbers on its first and last lines whole. */
-export const RIBBON_LEAST = (lines: number): number => lineY(Math.max(1, lines)) + DIGIT_BELOW - (STAFF_TOP - DIGIT_ABOVE);
+/** What the bars on the page hold that needs room over the staff and under it. */
+export interface RibbonNeeds {
+  /** Marks over the notes: a bend with its amount, a release, a tap. */
+  marks: boolean;
+  /** Lighter marks over the first line: a slur, a vibrato, a harmonic. */
+  light: boolean;
+  /** A bar number would stand under or over one of the marks if it shared their row. */
+  crowded: boolean;
+  /** Palm muting or let ring, written under the last line. */
+  spans: boolean;
+}
+
+export const NO_NEEDS: RibbonNeeds = { marks: false, light: false, crowded: false, spans: false };
+
+/** The needs of both, so that a layout that has had to give room once keeps it (nothing moves back while a piece plays). */
+export const both = (a: RibbonNeeds, b: RibbonNeeds): RibbonNeeds => ({ marks: a.marks || b.marks, light: a.light || b.light, crowded: a.crowded || b.crowded, spans: a.spans || b.spans });
+
+export const sameNeeds = (a: RibbonNeeds, b: RibbonNeeds): boolean => a.marks === b.marks && a.light === b.light && a.crowded === b.crowded && a.spans === b.spans;
+
+/** Pixels from a bar line to the end of its number, with two figures, and the room kept clear round it. */
+const NUMBER_REACH = 7 + 34;
+const CLEAR = 30;
+/** How far a bend's arrow and its amount reach to the right of its number. */
+const MARK_REACH = 40;
+
+/** What the bars and glyphs of a ribbon window need, drawn `wide` pixels across. */
+export function ribbonNeeds(ribbon: Pick<TabRibbonVM, "bars" | "glyphs">, wide: number): RibbonNeeds {
+  const high = ribbon.glyphs.filter((g) => g.kind === "bend" || g.kind === "release" || g.kind === "tap" || g.kind === "slur" || g.kind === "vibrato" || g.kind === "harmonic");
+  const crowded = ribbon.bars.some((bar) => {
+    const [from, to] = [bar.x0 * wide - LEAD + 7 - CLEAR, bar.x0 * wide - LEAD + NUMBER_REACH + CLEAR];
+    return high.some((g) => (g.x * wide - 14 < to) && (Math.max(g.x, g.x2 ?? g.x) * wide + MARK_REACH > from));
+  });
+  return {
+    marks: ribbon.glyphs.some((g) => g.kind === "bend" || g.kind === "release" || g.kind === "tap"),
+    light: ribbon.glyphs.some((g) => g.kind === "slur" || g.kind === "vibrato" || g.kind === "harmonic"),
+    crowded,
+    spans: ribbon.glyphs.some((g) => g.kind === "palm-mute" || g.kind === "let-ring"),
+  };
+}
+
+/** How the tab is trimmed: the bar numbers move down `lift`, and `top` and `bottom` of the drawing are left off, all in its own pixels. The staff and the digits are never touched. */
+export interface RibbonTrim {
+  lift: number;
+  top: number;
+  bottom: number;
+}
+
+export const NO_TRIM: RibbonTrim = { lift: 0, top: 0, bottom: 0 };
 
 /**
- * The part of the tab that is shown where the room has less height than the
- * tab: it is never drawn smaller (its digits keep their size); what does not fit is cut, the bar numbers
- * first, then more of the top, and the foot last. `height` and `top` are in the pixels of the
- * window: the tab drawn at `scale` is `ribbonHeight` times that tall, and `top` of it is cut off its top.
- * It is never shorter than `RIBBON_LEAST`: the page scrolls then.
+ * The tab trimmed to what its bars need (CX-05, on a short window): its bar numbers share the row of the marks over the
+ * notes where they never meet one, and stand just over the staff where there are no marks; and the foot goes where
+ * nothing is written under the last line. The tab is never drawn smaller: the dead paper goes.
  */
-export function ribbonCrop(lines: number, room: number, scale: number): { height: number; top: number } {
-  const full = ribbonHeight(lines);
-  const own = Math.max(RIBBON_LEAST(lines), Math.min(full, room / scale));
-  const excess = full - own;
-  const keeps = lineY(Math.max(1, lines)) + DIGIT_BELOW;
-  // The top is cut no further than the first line's digits, and the foot no further than the last line's.
-  const top = Math.min(Math.max(TOP_KEEP, keeps - own), STAFF_TOP - DIGIT_ABOVE, excess);
-  return { height: own * scale, top: top * scale };
+export function ribbonTrim(needs: RibbonNeeds): RibbonTrim {
+  const bottom = needs.spans ? SPAN_FOOT : BARE_FOOT;
+  if (needs.marks || needs.light) return needs.crowded ? { lift: 0, top: 0, bottom } : { lift: SHARED_LIFT, top: SHARED_TOP, bottom };
+  return { lift: ALONE_LIFT, top: ALONE_TOP, bottom };
 }
+
+/** The height of the tab once trimmed, in its own pixels. */
+export const trimmedHeight = (lines: number, trim: RibbonTrim): number => ribbonHeight(lines) - trim.top - trim.bottom;
 
 /** Ticks shown across the width: two bars of four beats, or one in Stage. */
 const IN_VIEW: Record<Exclude<RibbonForm, "still">, Tick> = { full: 7680, compact: 3840 };
