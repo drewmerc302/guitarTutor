@@ -135,24 +135,40 @@ for (const [width, height] of [
       await expectKit(page, "Settings over Explore", 1);
     });
 
-    test("Practice: each tool, with the speed trainer and silent bars on", async ({ page }) => {
+    test("Practice: each kind of drill, the picker, the speed trainer and the history", async ({ page }) => {
       test.setTimeout(90_000);
       await openApp(page, { hash: "#/practice" });
       await page.waitForTimeout(200);
-      const start = await expectKit(page, "Practice, exercises", 1);
+      const start = await expectKit(page, "Practice, a scale", 1);
       expect(start.yellow[0]).toMatch(/Start/);
-      await page.getByRole("tab", { name: "Strumming" }).click();
+      await page.getByRole("button", { name: /^Change drill/ }).click();
+      await expectKit(page, "Practice, the picker on a scale", 1);
+      for (const kind of ["Strumming", "Through the keys", "Just a click"]) {
+        await page.getByRole("dialog").getByRole("radio", { name: kind, exact: true }).check({ force: true });
+        await expectKit(page, `Practice, the picker on ${kind}`, 1);
+      }
+      await page.keyboard.press("Escape");
+      await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
       await expectKit(page, "Practice, strumming a chord", 1);
       await withSession(page, (s) => s.practice.commands.setStrumWhat("progression"));
       await expectKit(page, "Practice, strumming a progression", 1);
-      await page.getByRole("tab", { name: "Metronome" }).click();
       await withSession(page, (s) => {
-        s.practice.commands.setTrainer({ step: 4, everyBars: 2, target: 140 } as never);
+        s.practice.commands.changeDrill("keys");
+        s.practice.commands.setTrainer({ step: 4, everyBars: 24, target: 140 } as never);
+      });
+      await expectKit(page, "Practice, through the keys", 1);
+      await page.getByRole("button", { name: /^Speed up by itself:/ }).click();
+      await expectKit(page, "Practice, the speed trainer", 1);
+      await page.keyboard.press("Escape");
+      // The pointer is still over the field that was pressed, which draws it darker: it is not what is being looked at.
+      await page.mouse.move(0, 0);
+      await withSession(page, (s) => {
+        s.practice.commands.changeDrill("click");
         s.practice.commands.setSilentBars({ play: 3, mute: 1 });
       });
-      await expectKit(page, "Practice, the metronome", 1);
-      await page.getByRole("tab", { name: "Log" }).click();
-      await expectKit(page, "Practice, the log", 1);
+      await expectKit(page, "Practice, the click", 1);
+      await page.getByRole("button", { name: "History" }).click();
+      await expectKit(page, "Practice, the history", 0);
     });
   });
 }

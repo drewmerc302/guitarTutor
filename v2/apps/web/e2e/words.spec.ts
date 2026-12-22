@@ -97,15 +97,21 @@ test("Explore: Show, Save this view, the frets, and the key sheet says minor", a
   await expectWords(page, "the key sheet");
 });
 
-test("Practice and the Library: saved views, Open in Play, and every tool", async ({ page }) => {
+test("Practice and the Library: saved views, Open in Play, and every kind of drill", async ({ page }) => {
   await openApp(page, { hash: "#/practice" });
   await expect(page.getByRole("button", { name: "Back to Explore" })).toBeVisible();
-  await expectWords(page, "Practice, exercises");
-  for (const tool of ["Strumming", "Metronome", "Log"]) {
-    await page.getByRole("tab", { name: tool }).click();
-    await expectWords(page, `Practice, ${tool}`);
+  await expectWords(page, "Practice, a scale");
+  await page.getByRole("button", { name: /^Change drill/ }).click();
+  await expectWords(page, "Practice, the picker");
+  for (const kind of ["strumming", "keys", "click"] as const) {
+    await withSession(page, (s, k) => s.practice.commands.changeDrill(k), kind);
+    await expectWords(page, `Practice, ${kind}`);
   }
-  await page.getByRole("tab", { name: "Strumming" }).click();
+  await page.keyboard.press("Escape");
+  await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
+  await page.getByRole("button", { name: "History" }).click();
+  await expectWords(page, "Practice, the history");
+  await page.getByRole("button", { name: "Back to the drill" }).click();
   await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();
   await withSession(page, (s) => {
     s.explore.commands.saveLens("Morning box");

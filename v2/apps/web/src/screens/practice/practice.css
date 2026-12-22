@@ -51,8 +51,9 @@
 
 .op .practice-head-side {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: calc(6 * var(--op-space));
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
 }
 
 .op .practice-next-note {
@@ -941,9 +942,10 @@
   padding-block: calc(1 * var(--op-space));
 }
 
+/* Rows wrap when the text is large; at normal size each fits on its line. */
 .shell[data-layout="hand"] .practice-transport-main {
-  flex-wrap: nowrap;
-  gap: calc(2 * var(--op-space));
+  flex-wrap: wrap;
+  gap: calc(1 * var(--op-space));
 }
 
 /* Five controls in 320 px: the steps and the tap are no wider than their words and a target. */
@@ -978,7 +980,7 @@
 
 .shell[data-layout="hand"] .practice-transport-more,
 .shell[data-layout="hand"] .practice-switches {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: calc(2 * var(--op-space));
 }
 
@@ -988,7 +990,8 @@
 }
 
 .shell[data-layout="hand"] .practice-switches > * {
-  flex: 1 1 0;
+  /* The basis grows with the text, so three fit in a row at normal size and wrap at 200%. */
+  flex: 1 1 5rem;
   min-width: 0;
 }
 
