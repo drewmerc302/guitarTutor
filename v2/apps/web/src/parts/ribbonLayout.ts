@@ -51,8 +51,8 @@ export function pageWidth(span: RibbonSpan, width: number, form: RibbonForm, tic
   return round(((span.endTick - span.startTick) / (ticksInView ?? IN_VIEW[form])) * width);
 }
 
-/** The least room a sixteenth note has across, so that the fret numbers of two of them side by side never touch. */
-export const SIXTEENTH_PX = 24;
+/** The least room a sixteenth note has across, so that the fret numbers of two of them side by side never touch: two figures are 20 px, and the line shows between them. */
+export const SIXTEENTH_PX = 32;
 
 /** Ticks of a sixteenth note: 960 to the quarter. */
 const SIXTEENTH = 240;
