@@ -1157,3 +1157,23 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---- A low window: the page's own chrome gives up its air, so that the neck, the tab and the bar have the height ---- */
+
+@media (max-height: 720px) {
+  .shell .shell-main:has(> .practice) {
+    padding-block: calc(1 * var(--op-space)) 0;
+  }
+
+  .op .practice-stack {
+    gap: calc(1 * var(--op-space));
+  }
+
+  .op .practice-picture {
+    gap: 0;
+  }
+
+  .op .practice-transport {
+    padding-block: calc(0.5 * var(--op-space));
+  }
+}

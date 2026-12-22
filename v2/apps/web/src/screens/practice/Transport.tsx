@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Button, FieldButton, Go, Stepper, Toggle } from "../../design";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Button, FieldButton, Go, Stepper, Toggle, useScale } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
 import { useSay } from "./Status";
@@ -91,8 +91,8 @@ export function Transport(): ReactNode {
     start.current?.focus();
     practice.startFocused();
   }, [wanted, arrived, practice]);
-  // From 1000 px of window the row holds Speed up by itself, Count-in, Click and Open in Play; below it they are in More.
-  const roomy = useWindowWide();
+  // Where the bar has the room (920 px of its own) the row holds Speed up by itself, Count-in, Click and Open in Play; else they are in More.
+  const roomy = useRoomy(bar);
   return (
     <section ref={bar} className="practice-transport" aria-label="Transport" data-part="transport">
       <div className="practice-transport-row">
@@ -132,19 +132,24 @@ export function Transport(): ReactNode {
   );
 }
 
-/** Whether the window is 1000 px wide or more (the window's own pixels, not S's). */
-function useWindowWide(): boolean {
-  const query = "(min-width: 1000px)";
-  return useSyncExternalStore(
-    (listener) => {
-      if (typeof window.matchMedia !== "function") return () => undefined;
-      const list = window.matchMedia(query);
-      list.addEventListener("change", listener);
-      return () => list.removeEventListener("change", listener);
-    },
-    () => (typeof window.matchMedia === "function" ? window.matchMedia(query).matches : true),
-    () => true,
-  );
+/** How wide the bar must be, in its own pixels (S = 1), to hold Start to Open in Play in one row. */
+const INLINE_AT = 920;
+
+/** Whether the bar itself has the room for the whole row: its own width at its scaled size, not the window's. */
+function useRoomy(bar: { readonly current: HTMLElement | null }): boolean {
+  const scale = useScale();
+  const [roomy, setRoomy] = useState(true);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (el === null) return;
+    const read = (): void => setRoomy(el.getBoundingClientRect().width / scale >= INLINE_AT);
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const watcher = new ResizeObserver(read);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [bar, scale]);
+  return roomy;
 }
 
 function TapButton(): ReactNode {
@@ -152,7 +157,7 @@ function TapButton(): ReactNode {
   return <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap</Button>;
 }
 
-/** Speed up by itself, Count-in, Click and Open in Play, in a sheet, where the window is under 1000 px wide. */
+/** Speed up by itself, Count-in, Click and Open in Play, in a sheet, where the bar has under 920 px of its own. */
 function More(): ReactNode {
   const [open, setOpen] = useState(false);
   const countIn = usePractice((s) => s.countIn);
