@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import type { MountOptions } from "../test/shell/support/mount";
 import { openApp, withSession } from "./support/app";
+import { leastTarget } from "./support/layout";
 
 /**
  * The shell in a real browser: navigation, context bar, settings sheet and the
@@ -400,18 +401,20 @@ test.describe("states", () => {
 test.describe("header", () => {
   const height = (page: Page): Promise<number> => page.locator(".shell-top").evaluate((el) => el.getBoundingClientRect().height);
 
-  test("on Play it is one row of 60 px, with its targets at 44 px", async ({ page }) => {
+  test("on Play it is one row of 44 px, with its targets as tall as the density asks", async ({ page }) => {
     await onPlay(page);
-    expect(await height(page)).toBe(60);
+    // 44 px with a mouse, on every window (DX-01, DX-02).
+    expect(await height(page)).toBe(44);
     await expect(page.locator(".shell-top")).toHaveScreenshot("top-stand.png", SNAPSHOT);
     const targets = page.locator(".shell-top").locator("a, button");
-    for (const target of await targets.all()) expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    const least = await leastTarget(page);
+    for (const target of await targets.all()) expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(least.down);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   });
 
   test("a song's own tuning does not change the bar: it is the same row", async ({ page }) => {
     await onPlay(page, DROP_D);
-    expect(await height(page)).toBe(60);
+    expect(await height(page)).toBe(44);
     await expect(page.locator(".shell-top")).toHaveScreenshot("play-own-tuning.png", SNAPSHOT);
   });
 });
@@ -961,7 +964,8 @@ test.describe("sizes", () => {
     await expect(page.locator(".shell")).toHaveAttribute("data-layout", "hand-landscape");
     await expect(page.locator(".shell-bottom")).toHaveCount(0);
     const top = await page.locator(".shell-top").boundingBox();
-    expect(top?.height).toBe(60);
+    // The top bar is 44 px with a mouse on every window (DX-01, DX-02).
+    expect(top?.height).toBe(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
     await expect(page.locator(".shell-top")).toHaveScreenshot("top-hand-landscape.png", SNAPSHOT);
   });

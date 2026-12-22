@@ -701,7 +701,8 @@ test.describe("states that go through the fake session", () => {
     await mount(page, { timing: "unclear" });
     const next = (await page.getByRole("button", { name: "Next note" }).boundingBox()) ?? { width: 0, height: 0 };
     expect(next.height).toBeGreaterThanOrEqual(56);
-    expect(next.width).toBeGreaterThanOrEqual(120);
+    // As wide as its words and padding (DX-02), and at least as wide as it is tall.
+    expect(next.width).toBeGreaterThanOrEqual(56);
     await expect(play(page)).toHaveScreenshot("step.png", SNAPSHOT);
     // The reason is in More, where Play by would be.
     const sheet = await openMore(page);
@@ -1393,12 +1394,16 @@ test.describe("with nothing open the Library is listed on the screen", () => {
     ["1180x820", { width: 1180, height: 820 }],
     ["390x844", { width: 390, height: 844 }],
   ] as const) {
-    test(`one song, and twenty items, at ${name}: every button is 44 px, nothing runs off, and a picture`, async ({ page }) => {
+    test(`one song, and twenty items, at ${name}: every button is as large as the density asks, nothing runs off, and a picture`, async ({ page }) => {
       await page.setViewportSize(size);
       for (const [label, rows] of [["one", ONE], ["twenty", TWENTY]] as const) {
         await mount(page, rows);
-        const small = await page.locator(".play button").evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && (b.height < 43.5 || b.width < 43.5)).length);
-        expect(small, `${label}: buttons under 44 px`).toBe(0);
+        // 44 px each way on touch; with a mouse 32 px tall and as wide as the words (6.1 rule 6, DX-02).
+        const least = await leastTarget(page);
+        const small = await page
+          .locator(".play button")
+          .evaluateAll((els, [across, down]) => els.map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && (b.height < (down ?? 0) || b.width < (across ?? 0))).length, [least.across, least.down]);
+        expect(small, `${label}: buttons smaller than the density asks`).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${label}: no sideways scroll`).toBe(true);
         await expect(play(page)).toHaveScreenshot(`library-${label}-${name}.png`, SNAPSHOT);
       }
