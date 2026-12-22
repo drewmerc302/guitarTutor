@@ -4,7 +4,7 @@ import type { ExploreState, ScreenSession } from "../../src/session";
 import { fakeSession } from "../session/fake";
 import { must, sessionRig } from "../session/rig";
 import { all, part, type Tag } from "../neck/support/markup";
-import { button, buttons, checked, controls, group, has, nameOf, one, options, render, text } from "./support/dom";
+import { button, buttons, checked, controls, group, has, nameOf, one, render, text } from "./support/dom";
 
 const A = { letter: "A", accidental: 0 } as const;
 

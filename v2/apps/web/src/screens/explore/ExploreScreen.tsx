@@ -65,14 +65,19 @@ export function ExploreScreen(): ReactNode {
   // A phone has the rail under the neck; under a chart that is a long way down from the root and the way back to the neck.
   const railFirst = !upright || charted;
 
-  const rail = <LensRail state={state} commands={commands} onType={(type) => commands.setLens(left.current[type] ?? first(type))} />;
+  const onType = (type: LensType): void => void commands.setLens(left.current[type] ?? first(type));
+  const split = upright && charted;
+  // A tablet: the lens and its picker above the neck; the overlay and the labels under the position.
+  const narrow = useShell((s) => s.window.width < 900);
+  const stand = !desk && !upright && !charted && narrow;
+  const rail = <LensRail state={state} commands={commands} onType={onType} {...(split ? { split: "tail" as const } : stand ? { split: "top" as const } : {})} />;
 
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
         <div className="explore" data-desk={desk ? "" : undefined} data-tall={tall ? "" : undefined} data-upright={upright ? "" : undefined} data-chart={charted ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
-          {railFirst ? rail : null}
+          {split ? <LensRail state={state} commands={commands} onType={onType} split="head" /> : railFirst ? rail : null}
           {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} />}
           {charted && (desk || upright) ? null : (
             <div className="explore-band">
@@ -80,9 +85,10 @@ export function ExploreScreen(): ReactNode {
               {desk || upright ? null : detail}
             </div>
           )}
+          {stand ? <LensRail state={state} commands={commands} onType={onType} split="bottom" /> : null}
           {upright ? (
             <>
-              {railFirst ? null : rail}
+              {railFirst && !split ? null : rail}
               <div className="explore-after">{detail}</div>
             </>
           ) : null}

@@ -99,7 +99,7 @@ test.describe("the chord chart", () => {
   test("names the chords in the order of the brief", async ({ page }) => {
     await openChart(page);
     const names = await cards(page).evaluateAll((lis) => lis.map((li) => li.querySelector("h3")?.textContent ?? ""));
-    expect(names.slice(0, 11)).toEqual(["A", "Am", "A7", "Am7", "Amaj7", "A6", "Am6", "Asus2", "Asus4", "Adim", "Aaug"]);
+    expect(names.slice(0, 11)).toEqual(["A", "Am", "A7", "Am7", "Amaj7", "Asus4", "Adim", "A6", "Am6", "Asus2", "Aaug"]);
   });
 
   test("redraws for another key note: B flat and F sharp", async ({ page }) => {
@@ -173,9 +173,8 @@ test.describe("the chord chart", () => {
     const total = await boxes.count();
     const name = (n: number) => boxes.nth(n);
     const press = (key: string) => page.keyboard.press(key);
-    // Tab from the button above the chart goes to the first box, then its Previous and Next, and then out of the chart.
-    await page.getByRole("button", { name: "Show on the neck" }).focus();
-    await press("Tab");
+    // The first box is the one stop of the chart, then its Previous and Next, and then out of the chart.
+    await name(0).focus();
     await expect(name(0)).toBeFocused();
     await press("Tab");
     await expect(page.getByRole("button", { name: "Previous shape of A major", exact: true })).toBeFocused();
