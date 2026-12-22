@@ -882,6 +882,8 @@ export interface ShellCommands {
   importProfile(file: FileLike): Promise<Outcome>;
   /** Takes the message away. */
   dismissToast(): void;
+  /** Holds the message's timer while it is hovered or has focus inside, and starts it again, in full, when it is let go (WCAG 2.2.1). */
+  holdToast(on: boolean): void;
   /** Undoes what the note says was done (UX-12b): an added file is taken out again, and the player goes back to where they were. */
   undoToast(): Promise<Outcome>;
   /** Runs what a key is bound to; true when it did something (the caller then stops the browser's own action). */
