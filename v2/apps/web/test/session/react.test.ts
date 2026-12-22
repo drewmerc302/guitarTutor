@@ -85,7 +85,7 @@ describe("the session in React", () => {
     expect(whole.value().state.settings.latencyMs).toBe(40);
     expect(layout.renders()).toBe(1);
     session.setWindowSize(400, 800);
-    expect(layout.value()).toBe("hand");
+    expect(layout.value()).toBe("narrow");
     expect(layout.renders()).toBe(2);
   });
 
