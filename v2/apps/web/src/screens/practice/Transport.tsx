@@ -108,7 +108,7 @@ function Switches(): ReactNode {
   return (
     <div className="practice-switches">
       <Toggle label="Count-in" checked={countIn} disabled={isClick} onChange={practice.setCountIn} />
-      <Toggle label="Click" checked={isClick ? true : click} disabled={isClick} onChange={practice.setClick} />
+      <Toggle label="Click" checked={isClick ? false : click} state={isClick ? "the drill" : undefined} disabled={isClick} onChange={practice.setClick} />
       <Button aria-disabled={isClick || problem !== null ? true : undefined} onClick={() => (isClick || problem !== null ? undefined : practice.openInPlayer())}>
         Open in Play
       </Button>
@@ -125,6 +125,8 @@ function Tempo(): ReactNode {
   const say = useSay();
   const shown = Math.round(running ? inForce : tempo);
   const [draft, setDraft] = useState<string | null>(null);
+  /** Escape leaves the box, and leaving it must not count what was typed. */
+  const cancelled = useRef(false);
   const was = useRef(tempo);
   // A tempo changed while nothing sounds is said once; while something does, a reader would only talk over the clicks.
   useEffect(() => {
@@ -135,6 +137,11 @@ function Tempo(): ReactNode {
   latest.current = tempo;
   const commit = (): void => {
     if (draft === null) return;
+    if (cancelled.current) {
+      cancelled.current = false;
+      setDraft(null);
+      return;
+    }
     const n = Math.round(Number(draft.replace(",", ".")));
     setDraft(null);
     if (Number.isFinite(n) && draft.trim() !== "") practice.setTempo(Math.min(FASTEST, Math.max(SLOWEST, n)));
@@ -166,7 +173,7 @@ function Tempo(): ReactNode {
               e.currentTarget.blur();
             } else if (e.key === "Escape") {
               e.preventDefault();
-              setDraft(null);
+              cancelled.current = true;
               e.currentTarget.blur();
             }
           }}

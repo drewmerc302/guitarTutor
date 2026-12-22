@@ -32,8 +32,9 @@ function PickerBody({ onClose }: { readonly onClose: () => void }): ReactNode {
   const recent = usePractice((s) => s.recent);
   const kind = usePractice((s) => s.drill.kind);
   const { practice } = useCommands();
-  // The form of a kind shows once a kind was chosen here, and not before: the sheet opens on the choices.
-  const [setting, setSetting] = useState<DrillKind | null>(null);
+  // The form of the drill on the page shows at once, so that what it is made of can be changed; a kind chosen here shows its own.
+  const [chosen, setSetting] = useState<DrillKind | null>(null);
+  const setting = chosen ?? kind;
   return (
     <div className="practice-picker" data-part="picker">
       {recent.length === 0 ? null : (
@@ -65,7 +66,7 @@ function PickerBody({ onClose }: { readonly onClose: () => void }): ReactNode {
         <Choice
           legend="Kind of drill"
           options={KINDS}
-          value={setting ?? kind}
+          value={setting}
           onChange={(next) => {
             practice.changeDrill(next);
             setSetting(next);
@@ -75,7 +76,7 @@ function PickerBody({ onClose }: { readonly onClose: () => void }): ReactNode {
         {setting === "strumming" ? <StrumForm /> : null}
         {setting === "keys" ? <KeysForm /> : null}
         {setting === "click" ? <ClickSettings /> : null}
-        {setting === null ? null : <Button onClick={onClose}>Done</Button>}
+        <Button onClick={onClose}>Done</Button>
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 /** Practice: metronome, exercises over the lens in Explore, strumming patterns and the log. */
 
-import type { AppState, ChordQualityId, ChordSymbol, ClickLevel, FretboardFrame, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, NoteName, PracticeLog, ScaleId, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
+import type { AppState, ChordSymbol, ClickLevel, FretboardFrame, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, NoteName, PracticeLog, ScaleId, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
 import { positions } from "@gt/fretboard";
 import { resolveMetronome, tempoFromTaps, trainerTempo } from "@gt/generators";
 import { frameAt, viewportFor } from "@gt/lens";
@@ -32,7 +32,6 @@ import { drillThingOf } from "./storage/validate";
 import { typed, typedFocus } from "./typed";
 import type {
   DrillBars,
-  DrillChoice,
   DrillKind,
   DrillOrder,
   DrillState,
