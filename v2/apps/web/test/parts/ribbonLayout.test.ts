@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barAt, nearestBarLine, nearestStop, pagePlace, pageWidth, ribbonHeight, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
+import { barAt, nearestBarLine, nearestStop, pagePlace, pageWidth, PLAYHEAD_NEAR, RIBBON_LEAST, ribbonCrop, ribbonHeight, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
 import { ribbonOf, spanOf } from "./support/piece";
 
 const BAR = 3840;
@@ -55,6 +55,49 @@ describe("page", () => {
     expect(barAt(vm.bars, 0.2499)?.index).toBe(0);
     expect(barAt(vm.bars, 0.25)?.index).toBe(1);
     expect(barAt(vm.bars, 1)?.index).toBe(3);
+  });
+});
+
+describe("the playhead near the left (CX-09)", () => {
+  it("stands 30 percent across unless asked otherwise, and where it is asked to stand when it is", () => {
+    const ribbon = ribbonOf(span, 1000);
+    expect(pagePlace(ribbon, 1000, 2000, "full", false).playhead).toBe(300);
+    expect(pagePlace(ribbon, 1000, 2000, "full", false, PLAYHEAD_NEAR).playhead).toBe(Math.round(1000 * PLAYHEAD_NEAR));
+    expect(PLAYHEAD_NEAR).toBe(0.08);
+  });
+
+  it("puts the note that sounds under it, wherever it stands: more of what is ahead is on the page", () => {
+    const ribbon = ribbonOf(span, BAR + 960);
+    const wide = pageWidth(span, 1180, "full");
+    const near = pagePlace(ribbon, 1180, wide, "full", false, PLAYHEAD_NEAR);
+    const far = pagePlace(ribbon, 1180, wide, "full", false);
+    const note = ribbon.bars.flatMap((b) => b.columns).find((c) => c.tick === BAR + 960);
+    expect(near.page + (note?.x ?? Number.NaN) * wide).toBeCloseTo(near.playhead, 6);
+    expect(1180 - near.playhead).toBeGreaterThan(1180 - far.playhead);
+  });
+});
+
+describe("a tab in less height than it has (the tab never shrinks its digits)", () => {
+  it("is whole where the room holds it, at its own scale", () => {
+    expect(ribbonCrop(6, 203, 1)).toEqual({ height: 203, top: 0 });
+    expect(ribbonCrop(6, 500, 1)).toEqual({ height: 203, top: 0 });
+    const k = ribbonCrop(6, 203 * 1.6, 1.6);
+    expect(k.height).toBeCloseTo(203 * 1.6, 5);
+    expect(k.top).toBe(0);
+  });
+
+  it("loses its bar numbers first, keeping what is written over the notes, and then more of the top: the staff and its digits stay whole", () => {
+    expect(ribbonCrop(6, 160, 1)).toEqual({ height: 160, top: 24 });
+    expect(ribbonCrop(6, 129, 1)).toEqual({ height: 129, top: 53 });
+    // The least it keeps is the staff and the digits on its first and last lines.
+    expect(RIBBON_LEAST(6)).toBe(126);
+    expect(ribbonCrop(6, 50, 1)).toEqual({ height: 126, top: 56 });
+  });
+
+  it("counts the cut in the pixels of the window: at S = 1.6 the same share is cut", () => {
+    const c = ribbonCrop(6, 129 * 1.6, 1.6);
+    expect(c.top).toBeCloseTo(53 * 1.6, 5);
+    expect(c.height).toBeCloseTo(129 * 1.6, 5);
   });
 });
 

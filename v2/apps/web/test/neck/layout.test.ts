@@ -145,6 +145,10 @@ describe("labelPx", () => {
     for (const chars of [1, 2, 3]) expect(labelPx(MIN_ACTIVE_RADIUS, chars)).toBeGreaterThanOrEqual(24);
   });
 
+  it("never sets a label of one or two characters below 16 px, the least the fit rule allows (04 section 3.1), even on the smallest marker at 26 px between the strings", () => {
+    for (const radius of [MIN_CONTEXT_RADIUS * 0.867, MIN_CONTEXT_RADIUS, 17]) for (const chars of [1, 2]) expect(labelPx(radius, chars), `${String(radius)} ${String(chars)}`).toBeGreaterThanOrEqual(16);
+  });
+
   it("sets longer labels smaller on the same disc", () => {
     expect(labelPx(25, 1)).toBeGreaterThanOrEqual(labelPx(25, 2));
     expect(labelPx(25, 2)).toBeGreaterThan(labelPx(25, 4));
