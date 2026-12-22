@@ -75,8 +75,17 @@ export function ExploreScreen(): ReactNode {
   // The height of the window the neck may have: what is left of it after everything else that is on the first screen (CX-03), in the pixels of S = 1.
   const main = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<number | undefined>(undefined);
+  // What is left of the window's height after the screen is split evenly above and below it (CX-09); 0 where the screen fills the window.
+  const root = useRef<HTMLDivElement>(null);
+  const [lift, setLift] = useState(0);
   useLayoutEffect(() => {
     const measure = (): void => {
+      const all = root.current?.getBoundingClientRect();
+      if (all !== undefined) {
+        const spare = window.innerHeight - (all.top + window.scrollY - lift) - all.height - FOOT * scale;
+        const half = Math.max(0, Math.floor(spare / 2));
+        setLift((was) => (was === half ? was : half));
+      }
       const el = main.current;
       const neck = el?.querySelector(".explore-neck");
       if (el === null || neck === null || neck === undefined) {
@@ -85,7 +94,7 @@ export function ExploreScreen(): ReactNode {
       }
       const drawn = neck.getBoundingClientRect();
       // Above the neck: the bar, Show, whatever the page has scrolled. Under it: its key and buttons, and the result where it stands under the neck and not beside it.
-      const above = drawn.top + window.scrollY;
+      const above = drawn.top + window.scrollY - lift;
       let end = drawn.bottom;
       for (const part of el.querySelectorAll(".explore-under, .explore-result")) {
         const box = part.getBoundingClientRect();
@@ -106,8 +115,8 @@ export function ExploreScreen(): ReactNode {
 
   return (
     <StatusProvider state={state}>
-      <div className="explore-host">
-        <div className="explore" data-wide={wide && !charted ? "" : undefined} data-chart={charted ? "" : undefined}>
+      <div className="explore-host" style={lift > 0 ? { paddingTop: lift } : undefined}>
+        <div className="explore" ref={root} data-wide={wide && !charted ? "" : undefined} data-chart={charted ? "" : undefined}>
           <h1 className="explore-h1">Explore</h1>
           {short ? null : (
             <div className="explore-show">
