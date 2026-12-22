@@ -6,7 +6,7 @@
 import type { Key, TabRibbonVM } from "@gt/contracts";
 import { tabRibbonVM } from "@gt/viewmodels";
 import { prepare, type Prepared } from "../../../../cli/src/pipeline";
-import type { LoopTicks, RibbonSpan } from "../../../src/parts";
+import type { LoopBars, RibbonSpan } from "../../../src/parts";
 
 const SOURCE = `
 \\title "Every technique"
@@ -38,6 +38,9 @@ export function spanOf(from: number, count: number): RibbonSpan {
   return { startTick: bars[from]?.startTick ?? 0, endTick: bars[last]?.endTick ?? 0 };
 }
 
-export function ribbonOf(span: RibbonSpan, tick: number, loop: LoopTicks | null = null): TabRibbonVM {
-  return tabRibbonVM(piece().timeline, { ...span, tick }, loop === null ? null : { a: loop.fromTick, b: loop.toTick });
+/** The view-model for a window, with a loop of whole bars (from 1, both included) drawn in it. */
+export function ribbonOf(span: RibbonSpan, tick: number, loop: LoopBars | null = null): TabRibbonVM {
+  const { bars } = piece().timeline;
+  const ends = loop === null ? null : { a: bars[loop.fromBar - 1]?.startTick ?? 0, b: bars[loop.toBar - 1]?.endTick ?? bars[bars.length - 1]?.endTick ?? 0 };
+  return tabRibbonVM(piece().timeline, { ...span, tick }, ends);
 }

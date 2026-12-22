@@ -88,10 +88,35 @@ interface Deck extends Loaded {
 /** The longest id of a note that is believed; real ones are far shorter. */
 const PLACE_ID_MAX = 200;
 
-/** Where the player was: a library item and a bar, counted from 1. */
+/** Where the player was: a library item and a bar, counted from 1; the speed when it was not full, and the loop when there was one (bars from 1, both included). */
 interface Place {
   id: string;
   bar: number;
+  /** Percent, 25 to 100, in steps of 5. */
+  speed?: number;
+  loop?: { from: number; to: number };
+}
+
+/** The slowest the transport goes, in percent. */
+const SPEED_MIN = 25;
+
+/** The speed of a note, or `undefined` when it is not one that can be set. */
+function speedIn(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= SPEED_MIN && value < 100 && value % 5 === 0 ? value : undefined;
+}
+
+/** The loop of a note, or `undefined` when it is not whole bars in order. */
+function loopIn(value: unknown): { from: number; to: number } | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { from, to } = value as Record<string, unknown>;
+  if (typeof from !== "number" || typeof to !== "number" || !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < from) return undefined;
+  return { from, to };
+}
+
+/** The index of the bar that holds `tick`. */
+function barIndexOf(bars: readonly { startTick: number; endTick: number }[], tick: number): number {
+  const at = bars.findIndex((b) => tick < b.endTick);
+  return at < 0 ? Math.max(0, bars.length - 1) : at;
 }
 
 /** What a note says, or `null` when it is not a place. */
@@ -104,10 +129,12 @@ function placeIn(text: string | null): Place | null {
     return null;
   }
   if (typeof read !== "object" || read === null) return null;
-  const { id, bar } = read as Record<string, unknown>;
+  const { id, bar, speed, loop } = read as Record<string, unknown>;
   if (typeof id !== "string" || id === "" || id.length > PLACE_ID_MAX) return null;
   if (typeof bar !== "number" || !Number.isSafeInteger(bar) || bar < 1) return null;
-  return { id, bar };
+  // A speed or a loop that makes no sense is left out; the place is still good.
+  const [s, l] = [speedIn(speed), loopIn(loop)];
+  return { id, bar, ...(s === undefined ? {} : { speed: s }), ...(l === undefined ? {} : { loop: l }) };
 }
 
 export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): Player {
@@ -159,9 +186,14 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   /** Keeps where the player is: a library piece and its bar, or nothing when it shows something else. */
   function remember(d: Deck): void {
     const { bars } = d.piece.timeline;
-    const bar = Math.min(bars.length - 1, Math.max(0, d.runtime.getSnapshot().position.bar));
+    const { position, transport } = d.runtime.getSnapshot();
+    const bar = Math.min(bars.length - 1, Math.max(0, position.bar));
     notedBar = bar;
-    writePlace(d.itemId === null || bars.length === 0 ? null : JSON.stringify({ id: d.itemId, bar: bar + 1 }));
+    const speed = speedIn(Math.round(transport.speed * 100));
+    const loop = transport.loop === undefined ? undefined : { from: barIndexOf(bars, transport.loop.a) + 1, to: barIndexOf(bars, transport.loop.b - 1) + 1 };
+    writePlace(
+      d.itemId === null || bars.length === 0 ? null : JSON.stringify({ id: d.itemId, bar: bar + 1, ...(speed === undefined ? {} : { speed }), ...(loop === undefined ? {} : { loop }) }),
+    );
   }
 
   const colorByInForce = (): ColorBy => {
@@ -454,6 +486,18 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       withDeck((d) => {
         run = null;
         d.runtime.setLoop({ a, b });
+        remember(d);
+      }),
+    setLoopBars: (fromBar, toBar) =>
+      withDeck((d) => {
+        const { bars } = d.piece.timeline;
+        const [first, last] = [bars[0], bars[bars.length - 1]];
+        if (first === undefined || last === undefined || !Number.isFinite(fromBar) || !Number.isFinite(toBar)) return;
+        const from = Math.min(bars.length, Math.max(1, Math.round(fromBar)));
+        const to = Math.min(bars.length, Math.max(from, Math.round(toBar)));
+        run = null;
+        d.runtime.setLoop({ a: bars[from - 1]?.startTick ?? first.startTick, b: bars[to - 1]?.endTick ?? last.endTick });
+        remember(d);
       }),
     loopCurrentBar: () =>
       withDeck((d) => {
@@ -464,8 +508,13 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         const loop: LoopRange = { a: bar.startTick, b: bar.endTick };
         run = null;
         d.runtime.setLoop(transport.loop?.a === loop.a && transport.loop.b === loop.b ? null : loop);
+        remember(d);
       }),
-    clearLoop: () => withDeck((d) => d.runtime.setLoop(null)),
+    clearLoop: () =>
+      withDeck((d) => {
+        d.runtime.setLoop(null);
+        remember(d);
+      }),
     pinLens() {
       if (deck === undefined) return refused(NOTHING);
       const segment = deck.lenses.track[deck.runtime.getSnapshot().frame.segment];
@@ -498,6 +547,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       withDeck((d) => {
         d.runtime.setSpeed(speed);
         if (run !== null) run = { speed: Math.min(run.speed, d.runtime.getSnapshot().transport.speed) };
+        remember(d);
       }),
     setCountIn: (countIn) => core.updateSettings({ countIn }),
     setClockMode(mode) {
@@ -577,6 +627,8 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       if (mine !== request) return;
       if (!r.ok || r.loaded.piece.timeline.bars.length < want.bar) return giveUp();
       load(r.loaded);
+      if (want.speed !== undefined) commands.setSpeed(want.speed / 100);
+      if (want.loop !== undefined && want.loop.to <= r.loaded.piece.timeline.bars.length) commands.setLoopBars(want.loop.from, want.loop.to);
       if (want.bar > 1) commands.seekBar(want.bar);
     },
     pause,

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
 import { clippedText } from "./support/layout";
-import { CHORDS, BASS, LONG_TITLE, ONE_BAR, RING, RING_PLAIN, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
+import { CHORDS, BASS, LONG_TITLE, ONE_BAR, RING, RING_PLAIN, SONG, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
 
 /**
  * The Play screen in a real browser, at the stand size, on the real session:
@@ -69,6 +69,15 @@ const usable = (page: Page): Promise<string[]> =>
   );
 
 const play = (page: Page): ReturnType<Page["locator"]> => page.locator(".play");
+/** The button that opens More, whatever its second line says. */
+const moreButton = (page: Page): ReturnType<Page["locator"]> => page.getByRole("button", { name: /^More/ });
+/** Opens More and gives its sheet. */
+async function openMore(page: Page): Promise<ReturnType<Page["locator"]>> {
+  await moreButton(page).click();
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
 const transport = (page: Page) => withSession(page, (s) => s.play.getState().transport);
 const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
 
@@ -131,10 +140,10 @@ test("every control of the transport is 56 px each way; the others are at least 
   expect(small).toEqual([]);
 });
 
-test("while it plays a hand reaches pause, back, slower, faster, loop and Stage and nothing else, and nothing moves", async ({ page }) => {
+test("while it plays a hand reaches pause, back, the speed, loop, More and Stand view and nothing else, and nothing moves", async ({ page }) => {
   await openApp(page);
   await show(page, await add(page, CHORDS));
-  expect(await usable(page)).toEqual(expect.arrayContaining(["Off", "Time", "\u2212 Decrease bar", "Neck options"]));
+  expect(await usable(page)).toEqual(expect.arrayContaining(["Play", "More, count-in: off"]));
   const boxes = (): Promise<number[][]> =>
     page.evaluate(() =>
       [".play-head", ".op-ribbon", "svg[data-neck]", ".play-transport", ".play-speed"].map((selector) => {
@@ -150,26 +159,226 @@ test("while it plays a hand reaches pause, back, slower, faster, loop and Stage 
   await withSession(page, (s) => s.play.commands.play());
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   const names = await usable(page);
-  expect(names, "what a hand can reach while it plays").toEqual(["Stay on this shape", "Pause", "Back to start", "\u2212 Decrease speed", "+ Increase speed", "Loop", "Stand view"]);
-  expect(names.length).toBeLessThanOrEqual(7);
+  expect(names, "what a hand can reach while it plays").toEqual([
+    "Stay on this shape",
+    "Pause",
+    "Back to start",
+    "50%",
+    "75%",
+    "100%",
+    "\u2212 Decrease speed",
+    "+ Increase speed",
+    "Loop",
+    "Clear loop",
+    "More, count-in: off",
+    "Stand view",
+  ]);
   // Where each piece stands is the same, since the away controls only go unseen.
   expect(await boxes()).toEqual(before.boxes);
   expect(await loopAt()).toEqual(before.loop);
   expect((await layout(page)).scroll).toBe(before.page);
   await withSession(page, (s) => s.play.commands.pause());
-  expect(await usable(page)).toEqual(expect.arrayContaining(["Off", "Time", "\u2212 Decrease bar", "Neck options"]));
+  expect(await usable(page)).toEqual(expect.arrayContaining(["Play", "More, count-in: off"]));
 });
 
-test("a control that goes away while it plays does not take the focus with it", async ({ page }) => {
+test("nothing in the transport goes away while it plays, so the focus stays where it was", async ({ page }) => {
   await openFixture(page);
-  await page.getByRole("radio", { name: "1 bar" }).focus();
+  await moreButton(page).focus();
   await withSession(page, (s) => s.play.commands.play());
-  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeFocused();
+  await expect(moreButton(page)).toBeFocused();
   await withSession(page, (s) => s.play.commands.pause());
-  // Nothing was focused in the part that went away: the focus stays where it is.
   await page.getByRole("checkbox", { name: "Loop" }).focus();
   await withSession(page, (s) => s.play.commands.play());
   await expect(page.getByRole("checkbox", { name: "Loop" })).toBeFocused();
+});
+
+test("More opens and closes with the focus kept: on its button, with the sheet's first control in between", async ({ page }) => {
+  await openFixture(page);
+  await moreButton(page).focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await expect(sheet).toBeVisible();
+  expect(await sheet.evaluate((el) => el.contains(document.activeElement)), "the focus is in the sheet").toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(moreButton(page)).toBeFocused();
+  // And with the Close button, and while the piece plays.
+  await withSession(page, (s) => s.play.commands.play());
+  await moreButton(page).click();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(moreButton(page)).toBeFocused();
+  await withSession(page, (s) => s.play.commands.pause());
+});
+
+test("More holds count-in, Play by, the bar and the neck options, and says the count-in on its own second line", async ({ page }) => {
+  await openFixture(page);
+  await expect(moreButton(page)).toContainText("count-in: off");
+  const sheet = await openMore(page);
+  await expect(sheet.getByRole("radio", { name: "Off" })).toBeChecked();
+  await sheet.getByRole("radio", { name: "1 bar" }).check();
+  expect((await transport(page))?.countIn).toBe(1);
+  await expect(sheet.getByRole("radio", { name: "Time" })).toBeChecked();
+  await expect(sheet.getByRole("button", { name: "Decrease bar" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Neck options" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(moreButton(page)).toContainText("count-in: 1 bar");
+  await expect(moreButton(page)).toHaveAccessibleName("More, count-in: 1 bar");
+  await withSession(page, (s) => s.play.commands.setCountIn(2));
+  await expect(moreButton(page)).toContainText("count-in: 2 bars");
+});
+
+test("the neck options are reached from More, also while the piece plays", async ({ page }) => {
+  await openFixture(page);
+  await withSession(page, (s) => s.play.commands.play());
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  const sheet = await openMore(page);
+  await sheet.getByRole("button", { name: "Neck options" }).click();
+  const options = page.getByRole("dialog", { name: "Neck options" });
+  await expect(options.getByRole("radio", { name: "Across the strings" })).toBeVisible();
+  // The one on top closes first, and the focus is back on the button that opened it.
+  await page.keyboard.press("Escape");
+  await expect(options).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Neck options" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(moreButton(page)).toBeFocused();
+  expect((await transport(page))?.playing, "and it was playing all the while").toBe(true);
+  await withSession(page, (s) => s.play.commands.pause());
+});
+
+test("the speed has three presets and steps of 5 from 25 to 100: the preset that is chosen is filled, and another speed stands alone", async ({ page }) => {
+  await openFixture(page);
+  const preset = (name: string): ReturnType<Page["locator"]> => page.getByRole("radio", { name, exact: true });
+  await expect(preset("100%")).toBeChecked();
+  await preset("50%").check();
+  expect((await transport(page))?.speed).toBeCloseTo(0.5, 2);
+  await expect(page.locator("output", { hasText: "50%" })).toBeVisible();
+  await expect(preset("50%")).toBeChecked();
+  await preset("75%").check();
+  expect((await transport(page))?.speed).toBeCloseTo(0.75, 2);
+  await page.getByRole("button", { name: "Decrease speed" }).click();
+  expect((await transport(page))?.speed).toBeCloseTo(0.7, 2);
+  for (const name of ["50%", "75%", "100%"]) await expect(preset(name)).not.toBeChecked();
+  await expect(page.locator("output", { hasText: "70%" })).toBeVisible();
+  for (let i = 0; i < 9; i++) await page.getByRole("button", { name: "Decrease speed" }).click();
+  expect((await transport(page))?.speed).toBeCloseTo(0.25, 2);
+  await expect(page.locator("output")).toHaveText("25%");
+  await preset("100%").check();
+  expect((await transport(page))?.speed).toBe(1);
+  await expect(preset("100%")).toBeChecked();
+});
+
+test("Loop starts on the current bar and names the bars; Clear takes it away; Back to start reads To loop start while it is set", async ({ page }) => {
+  await openFixture(page);
+  await withSession(page, (s) => s.play.commands.seekBar(3));
+  const clear = page.getByRole("button", { name: "Clear loop" });
+  await expect(clear).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("checkbox", { name: "Loop" }).check();
+  await expect(page.locator(".play-loop .op-toggle-state")).toHaveText("bar 3");
+  await withSession(page, (s) => s.play.commands.setLoopBars(3, 5));
+  await expect(page.locator(".play-loop .op-toggle-state")).toHaveText("bars 3 to 5");
+  await expect(page.getByRole("button", { name: "To loop start" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to start" })).toHaveCount(0);
+  await withSession(page, (s) => s.play.commands.seekBar(5));
+  await page.getByRole("button", { name: "To loop start" }).click();
+  await expect.poll(async () => (await transport(page))?.bar).toBe(3);
+  await clear.click();
+  expect((await transport(page))?.loop).toBeNull();
+  await expect(clear).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("button", { name: "Back to start" })).toBeVisible();
+});
+
+test("the loop is drawn on the tab with its two ends, which are dragged to bar lines", async ({ page }) => {
+  await openFixture(page);
+  await withSession(page, (s) => s.play.commands.seekBar(1));
+  await page.keyboard.press("l");
+  await expect(page.locator('[data-part="loop"]')).toBeVisible();
+  await expect(page.locator('[data-part="loop-fade"]').first()).toBeAttached();
+  await withSession(page, (s) => s.play.commands.setLoopBars(1, 1));
+  const start = page.getByRole("slider", { name: "Loop start" });
+  const end = page.getByRole("slider", { name: "Loop end" });
+  await expect(start).toHaveAttribute("aria-valuetext", "start of bar 1");
+  await expect(end).toHaveAttribute("aria-valuetext", "end of bar 1");
+  // Each is a 48 px target.
+  for (const handle of [start, end]) {
+    const b = (await handle.boundingBox()) ?? { width: 0, height: 0 };
+    expect(b.width).toBeGreaterThanOrEqual(47.5);
+    expect(b.height).toBeGreaterThanOrEqual(47.5);
+  }
+  // Drag the end on; it snaps to a bar line and the transport follows.
+  const b = (await end.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  await page.mouse.move(b.x + 30, b.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 30 + 500, b.y + 12, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await transport(page))?.loop?.toBar).toBeGreaterThan(1);
+  expect((await transport(page))?.loop?.fromBar).toBe(1);
+});
+
+test("a loop that crosses a repeat plays between its bars, pass after pass", async ({ page }) => {
+  await openFixture(page, "repeat-endings");
+  // The repeat is played out: the bars are counted as they are heard, and bar 4 is the first bar again.
+  await withSession(page, (s) => s.play.commands.setLoopBars(2, 4));
+  expect((await transport(page))?.loop).toMatchObject({ fromBar: 2, toBar: 4 });
+  await withSession(page, (s) => s.play.commands.backToStart());
+  expect((await transport(page))?.bar).toBe(2);
+  await withSession(page, (s) => s.play.commands.play());
+  const seen = new Set<number>();
+  const started = Date.now();
+  // Two bars of two seconds each, three of them: a pass is six seconds, and two and a half passes are fifteen.
+  while (Date.now() - started < 15_000) {
+    seen.add((await transport(page))?.bar ?? 0);
+    await page.waitForTimeout(150);
+  }
+  await withSession(page, (s) => s.play.commands.pause());
+  expect([...seen].sort((a, b) => a - b)).toEqual([2, 3, 4]);
+});
+
+test("the ends are slider by bars: the arrow keys move one, and the value is spoken in words", async ({ page }) => {
+  await openFixture(page);
+  await withSession(page, (s) => s.play.commands.seekBar(2));
+  await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
+  const end = page.getByRole("slider", { name: "Loop end" });
+  await end.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(end).toHaveAttribute("aria-valuetext", "end of bar 4");
+  expect((await transport(page))?.loop).toMatchObject({ fromBar: 2, toBar: 4 });
+  const start = page.getByRole("slider", { name: "Loop start" });
+  await start.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(start).toHaveAttribute("aria-valuetext", "start of bar 1");
+  expect((await transport(page))?.loop).toMatchObject({ fromBar: 1, toBar: 4 });
+});
+
+test("dragging the tab never makes or resizes a loop; the ends do", async ({ page }) => {
+  await openFixture(page);
+  const ribbon = await box(page, ".op-ribbon");
+  const drag = async (): Promise<void> => {
+    await page.mouse.move(ribbon.x + ribbon.width * 0.5, ribbon.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(ribbon.x + ribbon.width * 0.8, ribbon.y + 100, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag();
+  expect((await transport(page))?.loop).toBeNull();
+  await withSession(page, (s) => s.play.commands.seekBar(2));
+  await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
+  await drag();
+  expect((await transport(page))?.loop).toMatchObject({ fromBar: 2, toBar: 3 });
+});
+
+test("the speed and the loop come back with the bar when the page is opened again", async ({ page }) => {
+  await openFixture(page);
+  await withSession(page, (s) => s.play.commands.setLoopBars(2, 4));
+  await withSession(page, (s) => s.play.commands.seekBar(3));
+  await withSession(page, (s) => s.play.commands.setSpeed(0.75));
+  const note = await page.evaluate((key) => localStorage.getItem(key), PLACE_KEY);
+  expect(JSON.parse(note ?? "null")).toMatchObject({ bar: 3, speed: 75, loop: { from: 2, to: 4 } });
+  await page.reload();
+  await expect(page.locator(".play:not(.play-idle)")).toBeVisible();
+  await expect.poll(async () => (await transport(page))?.speed).toBeCloseTo(0.75, 2);
+  expect((await transport(page))?.loop).toMatchObject({ fromBar: 2, toBar: 4 });
+  expect((await transport(page))?.playing).toBe(false);
+  await expect(page.getByRole("radio", { name: "75%", exact: true })).toBeChecked();
 });
 
 test("the speed is read out when it is changed, and the bar, which moves by itself, is never read out", async ({ page }) => {
@@ -206,13 +415,14 @@ test("play and pause, back to start, speed and the bar stepper work on the real 
   expect((await transport(page))?.speed).toBeCloseTo(0.95, 2);
   await expect(page.locator("output", { hasText: "95%" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Increase bar" }).click();
+  const sheet = await openMore(page);
+  await sheet.getByRole("button", { name: "Increase bar" }).click();
   await expect.poll(async () => (await transport(page))?.bar).toBe(2);
+  await sheet.getByRole("radio", { name: "1 bar" }).check();
+  expect((await transport(page))?.countIn).toBe(1);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Back to start" }).click();
   await expect.poll(async () => (await transport(page))?.bar).toBe(1);
-
-  await page.getByRole("radio", { name: "1 bar" }).check();
-  expect((await transport(page))?.countIn).toBe(1);
 });
 
 test("L loops the bar and F enters and leaves Stage; the buttons do the same", async ({ page }) => {
@@ -246,7 +456,7 @@ test("entering Stage puts the focus on Leave Stage, leaving it puts the focus ba
   await page.getByRole("button", { name: "Leave stand view" }).click();
   await expect(page.getByRole("button", { name: "Stand view", exact: true })).toBeFocused();
   // By key, with the focus on something that is not in Stage at all.
-  await page.getByRole("button", { name: "Neck options" }).focus();
+  await moreButton(page).focus();
   await page.keyboard.press("f");
   await expect(page.getByRole("button", { name: "Leave stand view" })).toBeFocused();
   await page.keyboard.press("f");
@@ -262,26 +472,19 @@ test("a loop cleared with a handle focused gives the focus to the loop button", 
   await expect(page.getByRole("checkbox", { name: "Loop" })).toBeFocused();
 });
 
-test("tapping the ribbon seeks, and dragging along it makes a loop", async ({ page }) => {
+test("tapping the ribbon seeks", async ({ page }) => {
   await openFixture(page);
   const ribbon = await box(page, ".op-ribbon");
   await page.mouse.click(ribbon.x + ribbon.width * 0.8, ribbon.y + 100);
   await expect.poll(async () => (await transport(page))?.bar).toBeGreaterThan(1);
-  await page.keyboard.press("Home");
-  await withSession(page, (s) => s.play.commands.seekBar(1));
-  await page.mouse.move(ribbon.x + ribbon.width * 0.3, ribbon.y + 100);
-  await page.mouse.down();
-  await page.mouse.move(ribbon.x + ribbon.width * 0.6, ribbon.y + 100, { steps: 6 });
-  await page.mouse.move(ribbon.x + ribbon.width * 0.9, ribbon.y + 100, { steps: 6 });
-  await page.mouse.up();
-  await expect.poll(async () => (await transport(page))?.loop).not.toBeNull();
 });
 
 test("the neck options are out of the way until asked for, and show what the session has", async ({ page }) => {
   await openFixture(page);
   await expect(page.getByRole("radio", { name: "Along the string" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Neck options" }).click();
-  const dialog = page.getByRole("dialog");
+  const more = await openMore(page);
+  await more.getByRole("button", { name: "Neck options" }).click();
+  const dialog = page.getByRole("dialog", { name: "Neck options" });
   await expect(dialog.getByRole("radio", { name: "Across the strings" })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: "Next notes" })).toBeChecked();
   await dialog.getByRole("group", { name: "Color by" }).getByRole("radio", { name: "Finger" }).check();
@@ -295,6 +498,8 @@ test("the neck options are out of the way until asked for, and show what the ses
   await dialog.getByRole("radio", { name: "Note name" }).check();
   expect(await withSession(page, (s) => s.shell.getState().settings.labels)).toBe("note");
   await expect(dialog).toHaveScreenshot("neck-options.png", SNAPSHOT);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -434,12 +639,14 @@ test.describe("states that go through the fake session", () => {
 
   test("when the timing is unclear only Step is offered, with its reason, and Next note is a big button", async ({ page }) => {
     await mount(page, { timing: "unclear" });
-    await expect(page.getByText(/timing in this file is unclear/i)).toBeVisible();
-    await expect(page.getByRole("radio", { name: "Time" })).toHaveCount(0);
     const next = (await page.getByRole("button", { name: "Next note" }).boundingBox()) ?? { width: 0, height: 0 };
     expect(next.height).toBeGreaterThanOrEqual(56);
     expect(next.width).toBeGreaterThanOrEqual(120);
     await expect(play(page)).toHaveScreenshot("step.png", SNAPSHOT);
+    // The reason is in More, where Play by would be.
+    const sheet = await openMore(page);
+    await expect(sheet.getByText(/timing in this file is unclear/i)).toBeVisible();
+    await expect(sheet.getByRole("radio", { name: "Time" })).toHaveCount(0);
   });
 
   test("a file with warnings has its import notes one tap away", async ({ page }) => {
@@ -734,7 +941,7 @@ test.describe("in the shell, with its lines and a long title", () => {
     });
     expect(LONG).toHaveLength(60);
     await expect(page.getByRole("heading", { level: 1, name: LONG })).toBeVisible();
-    for (const name of [/^Track: Lead Guitar/, /^Import notes \(2\)/, "Neck options"]) await expect(page.getByRole("button", { name })).toBeVisible();
+    for (const name of [/^Track: Lead Guitar/, /^Import notes \(2\)/]) await expect(page.getByRole("button", { name })).toBeVisible();
     const h = await page.evaluate(() => {
       const head = document.querySelector(".play-head")?.getBoundingClientRect();
       const title = document.querySelector(".play-head h1");
@@ -880,12 +1087,19 @@ test.describe("round four", () => {
 
   test("Time or Step by keyboard: the focus stays on the option that was chosen", async ({ page }) => {
     await openFixture(page);
+    await openMore(page);
     await page.getByRole("radio", { name: "Time" }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("radio", { name: "Step" })).toBeFocused();
-    await expect(page.getByRole("button", { name: "Next note" })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("radio", { name: "Time" })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Next note" })).toBeVisible();
+    await expect(moreButton(page)).toContainText("play by: step");
+    await openMore(page);
+    await page.getByRole("radio", { name: "Time" }).check();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Pause" }).or(page.getByRole("button", { name: "Play", exact: true }))).toBeVisible();
   });
 
@@ -1132,4 +1346,202 @@ test.describe("with nothing open the Library is listed on the screen", () => {
     await expect(page.getByText("Your Library is empty")).toBeVisible();
     await expect(play(page)).toHaveScreenshot("library-empty-390x844.png", SNAPSHOT);
   });
+});
+
+// ---------------------------------------------------------------------------
+// UX step 5: the loop on the tab, and what must hold while it is set
+// ---------------------------------------------------------------------------
+
+test.describe("a loop is set on a real song", () => {
+  test("it holds 60 frames a second while the loop plays, with its two ends and the fade drawn", async ({ page }) => {
+    await openApp(page);
+    await show(page, await add(page, SONG));
+    await withSession(page, (s) => s.play.commands.setLoopBars(2, 5));
+    await withSession(page, (s) => s.play.commands.backToStart());
+    await withSession(page, (s) => s.play.commands.play());
+    await expect(page.locator('[data-part="loop-fade"]').first()).toBeAttached();
+    const result = await page.evaluate(
+      () =>
+        new Promise<{ fps: number; longest: number }>((resolve) => {
+          const times: number[] = [];
+          const step = (at: number): void => {
+            times.push(at);
+            if (at - (times[0] ?? at) < 4000) requestAnimationFrame(step);
+            else {
+              const gaps = times.slice(1).map((t, i) => t - (times[i] ?? t));
+              resolve({ fps: (1000 * gaps.length) / gaps.reduce((a, b) => a + b, 0), longest: Math.max(...gaps) });
+            }
+          };
+          requestAnimationFrame(step);
+        }),
+    );
+    await withSession(page, (s) => s.play.commands.pause());
+    expect(result.fps).toBeGreaterThan(58);
+    expect(result.longest).toBeLessThan(50);
+  });
+
+  test("nothing around the neck moves or changes size while it plays, when a loop is set, moved by its ends or cleared", async ({ page }) => {
+    await openApp(page);
+    await show(page, await add(page, SONG));
+    await withSession(page, (s) => s.play.commands.seekBar(6));
+    await withSession(page, (s) => s.play.commands.play());
+    const regions = (): Promise<number[][]> =>
+      page.evaluate(() =>
+        [".play-head", ".op-ribbon", ".play-form", ".play-lens", "svg[data-neck]", ".play-transport", ".play-speed", ".play-loop"].map((selector) => {
+          const b = document.querySelector(selector)?.getBoundingClientRect();
+          return [b?.x ?? 0, b?.y ?? 0, b?.width ?? 0, b?.height ?? 0].map(Math.round);
+        }),
+      );
+    const before = await regions();
+    await page.getByRole("checkbox", { name: "Loop" }).check();
+    await withSession(page, (s) => s.play.commands.setLoopBars(6, 9));
+    await page.waitForTimeout(300);
+    expect(await regions(), "a loop is set").toEqual(before);
+    const end = page.getByRole("slider", { name: "Loop end" });
+    await end.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(300);
+    expect(await regions(), "an end is moved").toEqual(before);
+    await page.getByRole("button", { name: "Clear loop" }).click();
+    await page.waitForTimeout(300);
+    expect(await regions(), "the loop is cleared").toEqual(before);
+    expect((await layout(page)).scroll).toBeLessThanOrEqual((await layout(page)).inner);
+    await withSession(page, (s) => s.play.commands.pause());
+  });
+
+  test("the neck is at least 38% of the window at 1180 by 820, the same with a loop set, with the groups in one row", async ({ page }) => {
+    await openApp(page);
+    await show(page, await add(page, CHORDS));
+    const without = await layout(page);
+    await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
+    const l = await layout(page);
+    expect(l.neck.height / l.inner).toBeGreaterThanOrEqual(0.38);
+    expect(l.neck.height).toBe(without.neck.height);
+    expect(l.scroll).toBeLessThanOrEqual(l.inner);
+    // One row: Play, back, the speed, the loop, More and Stand view are all at the foot of the window.
+    const tops = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".play-transport > *")].filter((el) => el.getBoundingClientRect().height > 0 && !el.matches(".play-middle")).map((el) => Math.round(el.getBoundingClientRect().bottom)),
+    );
+    expect(new Set(tops).size, "the transport is one row").toBe(1);
+  });
+
+  test("on a phone the ends are 48 px targets and the Position slider is 44 wide, though the tab is drawn smaller", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openApp(page);
+    await show(page, await add(page, SONG));
+    await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
+    for (const [name, least] of [
+      ["Loop start", 48],
+      ["Loop end", 48],
+      ["Position", 44],
+    ] as const) {
+      const b = (await page.getByRole("slider", { name }).boundingBox()) ?? { width: 0, height: 0 };
+      expect(b.width, `${name} wide`).toBeGreaterThanOrEqual(least - 0.5);
+      if (name !== "Position") expect(b.height, `${name} high`).toBeGreaterThanOrEqual(least - 0.5);
+    }
+  });
+
+  test("on a phone the transport is two rows: Play and To loop start, then the speed, Loop and More", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openApp(page);
+    await show(page, await add(page, SONG));
+    await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
+    const rows = await page.evaluate(() => {
+      const at = (el: Element | null): number => Math.round(el?.getBoundingClientRect().top ?? -1);
+      const bar = document.querySelector(".play-transport");
+      const by = (q: string): number => at(bar?.querySelector(q) ?? null);
+      return {
+        play: by('[data-part="play"]'),
+        back: [...(bar?.querySelectorAll("button") ?? [])].filter((b) => /loop start|Back to start/.test(b.textContent ?? "")).map(at)[0] ?? -1,
+        speed: by(".play-speed"),
+        speedBottom: Math.round(bar?.querySelector(".play-speed")?.getBoundingClientRect().bottom ?? -1),
+        loopBottom: Math.round(bar?.querySelector(".play-loop")?.getBoundingClientRect().bottom ?? -1),
+        moreBottom: Math.round(bar?.querySelector(".op-field-button")?.getBoundingClientRect().bottom ?? -1),
+      };
+    });
+    expect(rows.back).toBe(rows.play);
+    expect(rows.loopBottom).toBe(rows.speedBottom);
+    expect(rows.moreBottom, "More is in the second row").toBe(rows.speedBottom);
+    expect(rows.speed).toBeGreaterThan(rows.play + 40);
+    // Everything of them is within the width of the screen.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    // Stand view has no room in the row: it is in More.
+    const sheet = await openMore(page);
+    await expect(sheet.getByRole("button", { name: "Stand view" })).toBeVisible();
+  });
+});
+
+test.describe("the import notes beside the finger legend on a desk", () => {
+  const REPORT = {
+    status: "done",
+    report: {
+      format: "alphatex",
+      tracks: [],
+      defaultTrackId: "0",
+      confidence: { sequence: 1, timing: 0.9, articulation: 0.6 },
+      issues: [1, 2, 3, 4, 5].map((i) => ({ severity: "warn", code: `w${String(i)}`, message: `The whammy bar was left out here, number ${String(i)}.` })),
+    },
+    failure: null,
+    message: null,
+    tracks: [],
+  };
+
+  // 1214 by 906 is where it was seen on the owner's screen; the others are the desk sizes, which have the inspector.
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 1300, height: 900 },
+    { width: 1349, height: 1007 },
+    { width: 1440, height: 900 },
+    { width: 1889, height: 1449 },
+  ]) {
+    test(`at ${String(size.width)} by ${String(size.height)} the legend and the notes are one under the other, not over one another, and the notes are there to be read`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openApp(page);
+      await show(page, await add(page, SONG));
+      await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 5, report: ${JSON.stringify(REPORT)} } }))`);
+      await withSession(page, (s) => s.shell.commands.dismissToast());
+      await page.waitForTimeout(300);
+      const parts = await page.evaluate(() => {
+        const inner = document.querySelector(".play-inspector-inner");
+        const rect = (q: string): { top: number; bottom: number } | null => {
+          const b = inner?.querySelector(q)?.getBoundingClientRect();
+          return b === undefined ? null : { top: Math.round(b.top), bottom: Math.round(b.bottom) };
+        };
+        const lens = inner?.querySelector(".play-lens");
+        // What the lens holds must lie within it: its last line is not drawn past its bottom.
+        const held = [...(lens?.querySelectorAll("*") ?? [])].map((el) => el.getBoundingClientRect().bottom);
+        return {
+          lens: rect(".play-lens"),
+          legend: rect(".play-lens-aside"),
+          notes: rect(".play-inspector-report"),
+          overflow: lens === null || lens === undefined ? 0 : Math.round(Math.max(...held) - lens.getBoundingClientRect().bottom),
+          scrolls: inner === null || inner === undefined ? false : inner.scrollHeight > inner.clientHeight,
+        };
+      });
+      if (parts.lens === null || parts.notes === null || parts.legend === null) throw new Error("the inspector is not drawn");
+      expect(parts.overflow, "nothing of the lens is drawn past its box").toBeLessThanOrEqual(1);
+      expect(parts.notes.top, "the notes start under the lens").toBeGreaterThanOrEqual(parts.lens.bottom - 1);
+      expect(parts.legend.bottom).toBeLessThanOrEqual(parts.notes.top + 1);
+      // If it is more than the room, the inspector scrolls inside itself, and the last note can be reached.
+      await page.locator(".play-inspector-report li").last().scrollIntoViewIfNeeded();
+      await expect(page.locator(".play-inspector-report li").last()).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Import notes" })).toBeAttached();
+      void parts.scrolls;
+    });
+  }
+});
+
+test("in a window 1889 wide every caption and second line of the transport is at least 16 px", async ({ page }) => {
+  await page.setViewportSize({ width: 1889, height: 1449 });
+  await openApp(page);
+  await show(page, await add(page, SONG));
+  await withSession(page, (s) => s.play.commands.setLoopBars(2, 3));
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".play-transport *")]
+      .filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "") && el.checkVisibility())
+      .map((el) => ({ text: (el.textContent ?? "").trim().slice(0, 24), size: parseFloat(getComputedStyle(el).fontSize) }))
+      .filter((c) => c.size < 15.95)
+      .map((c) => `${c.text}: ${c.size}px`),
+  );
+  expect(small).toEqual([]);
 });

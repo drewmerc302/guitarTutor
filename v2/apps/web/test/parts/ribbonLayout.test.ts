@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barAt, nearestStop, pagePlace, pageWidth, ribbonHeight, SIXTEENTH_PX, stepStop, stopName, stopsOf, stretchAt, ticksInViewFor } from "../../src/parts/ribbonLayout";
+import { barAt, nearestBarLine, nearestStop, pagePlace, pageWidth, ribbonHeight, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
 import { ribbonOf, spanOf } from "./support/piece";
 
 const BAR = 3840;
@@ -65,28 +65,21 @@ describe("stops", () => {
     expect(stops.every((s) => Number.isInteger(s.tick))).toBe(true);
   });
 
-  it("snap to the nearest, and know the stretch a place is in", () => {
+  it("snap to the nearest", () => {
     expect(nearestStop(stops, 0.12)?.tick).toBe(1920);
-    // Three quarters of the way to the second note: still the first note's stretch.
-    expect(stretchAt(stops, 0.09)).toBe(0);
-    expect(stretchAt(stops, 0.125)).toBe(1);
-    expect(stretchAt(stops, 1), "the end of the window is the end of the last stretch").toBe(stops.length - 2);
   });
 
-  it("step by a note or by a bar, and stop at the ends", () => {
-    expect(stepStop(stops, BAR, 1, "note")?.tick).toBe(BAR + 480);
-    expect(stepStop(stops, BAR, -1, "note")?.tick).toBe(3360);
-    expect(stepStop(stops, BAR + 480, 1, "bar")?.tick).toBe(2 * BAR);
-    expect(stepStop(stops, BAR + 480, -1, "bar")?.tick).toBe(BAR);
-    expect(stepStop(stops, 4 * BAR, 1, "note")).toBeUndefined();
-  });
-
-  it("have names a player would use, for a start and for an end", () => {
-    const at = (tick: number): (typeof stops)[number] => stops.find((s) => s.tick === tick) ?? { tick: -1, x: 0, bar: 0, note: null };
-    expect(stopName(at(BAR), "start")).toBe("start of bar 2");
-    expect(stopName(at(BAR), "end")).toBe("end of bar 1");
-    expect(stopName(at(BAR + 480), "start")).toBe("bar 2, note 2");
-    expect(stopName(at(4 * BAR), "end")).toBe("end of bar 4");
+  it("snap to bar lines for the ends of a loop: a start to the start of a bar, an end to the end of one, counted from 1", () => {
+    const [a, b, c] = [vm.bars[0], vm.bars[1], vm.bars[2]];
+    expect(nearestBarLine(vm.bars, (a?.x0 ?? 0) + 0.01, "start")).toBe(1);
+    expect(nearestBarLine(vm.bars, (b?.x0 ?? 0) - 0.01, "start")).toBe(2);
+    expect(nearestBarLine(vm.bars, (b?.x1 ?? 0) + 0.01, "end")).toBe(2);
+    expect(nearestBarLine(vm.bars, (c?.x1 ?? 0) - 0.01, "end")).toBe(3);
+    // Past either end of the page it is the bar at that end; a start is never the line that closes the last bar.
+    expect(nearestBarLine(vm.bars, -5, "start")).toBe(1);
+    expect(nearestBarLine(vm.bars, 5, "start")).toBe(4);
+    expect(nearestBarLine(vm.bars, 5, "end")).toBe(4);
+    expect(nearestBarLine([], 0.5, "end")).toBeUndefined();
   });
 });
 

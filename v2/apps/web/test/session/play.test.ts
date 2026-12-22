@@ -140,6 +140,29 @@ describe("play: transport", () => {
     expect(session.play.getState().transport?.loop).toBeNull();
   });
 
+  it("loops from one bar to another by their numbers, in ticks of the timeline, and keeps the ends inside the piece", async () => {
+    const { session } = await playing();
+    const { commands } = session.play;
+    const bars = (): number => session.play.getState().transport?.barCount ?? 0;
+    const loopOf = (): { fromBar: number; toBar: number; fromTick: number; toTick: number } | null | undefined => session.play.getState().transport?.loop;
+    // A single bar, as "Loop" makes it from the bar being played.
+    commands.seekBar(3);
+    commands.loopCurrentBar();
+    const three = loopOf();
+    commands.seekBar(5);
+    commands.clearLoop();
+    commands.loopCurrentBar();
+    const five = loopOf();
+    // Whole bars: it starts where bar 3 starts and stops where bar 5 stops.
+    commands.setLoopBars(3, 5);
+    expect(loopOf()).toMatchObject({ fromBar: 3, toBar: 5, fromTick: three?.fromTick, toTick: five?.toTick });
+    commands.setLoopBars(0, 9999);
+    expect(session.play.getState().transport?.loop).toMatchObject({ fromBar: 1, toBar: bars() });
+    commands.setLoopBars(6, 2);
+    expect(session.play.getState().transport?.loop).toMatchObject({ fromBar: 6, toBar: 6 });
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) expect(() => commands.setLoopBars(bad, bad)).not.toThrow();
+  });
+
   it("sets speed and count-in; the count-in is remembered for the next piece", async () => {
     const { session, id } = await playing();
     session.play.commands.setSpeed(0.5);
@@ -322,6 +345,41 @@ describe("play: where the player was", () => {
     const bar = r.session.play.getState().transport?.bar ?? 0;
     expect(bar).toBeGreaterThan(2);
     expect(note(r)).toEqual({ id: r.id, bar });
+  });
+
+  it("also notes the speed when it is not full, and the loop when there is one, and drops them when they are put back", async () => {
+    const r = await playing();
+    r.session.play.commands.seekBar(2);
+    r.session.play.commands.setSpeed(0.75);
+    expect(note(r)).toEqual({ id: r.id, bar: 2, speed: 75 });
+    r.session.play.commands.setLoopBars(3, 5);
+    r.session.play.commands.seekBar(3);
+    expect(note(r)).toEqual({ id: r.id, bar: 3, speed: 75, loop: { from: 3, to: 5 } });
+    r.session.play.commands.setSpeed(1);
+    expect(note(r)).toEqual({ id: r.id, bar: 3, loop: { from: 3, to: 5 } });
+    r.session.play.commands.clearLoop();
+    expect(note(r)).toEqual({ id: r.id, bar: 3 });
+  });
+
+  it("brings the speed and the loop back with the bar on a new visit, paused", async () => {
+    const storage = createMemoryStorage();
+    const first = await sessionRig({ storage });
+    const id = await importFixture(first, BLUES);
+    must(await first.session.play.commands.openItem(id));
+    first.session.play.commands.setLoopBars(4, 6);
+    first.session.play.commands.seekBar(5);
+    first.session.play.commands.setSpeed(0.5);
+    await first.session.flush();
+    const next = await sessionRig({ storage, place: { text: first.place.text } });
+    expect(next.session.play.getState().transport).toMatchObject({ bar: 5, playing: false, speed: 0.5, loop: { fromBar: 4, toBar: 6 } });
+  });
+
+  it("ignores a speed or a loop in the note that makes no sense, and still opens the piece at its bar", async () => {
+    const { storage, id } = await firstVisit();
+    for (const extra of [{ speed: 300 }, { speed: "fast" }, { speed: 0 }, { loop: { from: 9, to: 2 } }, { loop: { from: 1.5, to: 3 } }, { loop: 4 }, { loop: { from: 2, to: 5000 } }]) {
+      const r = await sessionRig({ storage, place: { text: JSON.stringify({ id, bar: 5, ...extra }) } });
+      expect(r.session.play.getState().transport, JSON.stringify(extra)).toMatchObject({ bar: 5, speed: 1, loop: null });
+    }
   });
 
   it("is forgotten when the piece is deleted, or when a piece that is not in the library is shown", async () => {

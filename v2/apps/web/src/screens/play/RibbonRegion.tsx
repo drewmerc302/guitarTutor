@@ -50,7 +50,7 @@ export function RibbonRegion({ form, least = 1, across = LEAST_ACROSS }: { form:
           onSeek={play.seekToTick}
           // The ribbon counts bars from 0, the session from 1.
           onSeekBar={(index) => play.seekBar(index + 1)}
-          onLoop={form === "full" ? play.setLoop : undefined}
+          onLoop={form === "full" ? play.setLoopBars : undefined}
         />
       )}
     </div>
