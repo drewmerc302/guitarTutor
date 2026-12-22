@@ -97,6 +97,8 @@ export interface RigOptions {
   place?: { text: string | null; refuses?: boolean };
   /** What each screen keeps of its own subject on the device: what the last visit left, and what this one leaves. */
   subjects?: Map<string, string>;
+  /** What reads a PDF (the real reader needs a browser): given, a PDF is read by it. */
+  readPdf?: SessionDeps["readPdf"];
 }
 
 /** A session that has read its storage, showing the Library. */
@@ -178,6 +180,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
       },
     },
     importHost: inProcessImportHost(),
+    readPdf: options.readPdf ?? ((): ReturnType<SessionDeps["readPdf"]> => Promise.resolve({ ok: false, kind: "unreadable", message: "This rig reads no PDF." })),
     keepAwake: (on) => awake.push(on),
     copyText:
       options.copyText ??
