@@ -131,7 +131,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
   );
 
   if (vm.status === "failed") {
-    const { what, next } = failureWords(vm.failure);
+    const { what, next } = failureWords(vm.failure, vm.message);
     return (
       <section className="lib-import" aria-label="Adding a file">
         <div className="lib-import-head">
