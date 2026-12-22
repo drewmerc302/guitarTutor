@@ -1,7 +1,6 @@
 /* The chord chart: one card for each chord type, boxes at the size of the Strumming boxes, in as many columns as the width holds. */
 
 .op .explore-chart-area {
-  grid-area: neck;
   min-width: 0;
 }
 
@@ -13,7 +12,7 @@
 /* A card is as wide as a box and its margin needs, and no wider than the room: one column on a phone. */
 .op .explore-chart {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
   gap: calc(5 * var(--op-space)) calc(4 * var(--op-space));
   margin: 0;
   padding: 0;
@@ -99,9 +98,4 @@
 .op .explore-chart-step > .op-button {
   flex: none;
   white-space: nowrap;
-}
-
-/* A tall desk sets what is read round the neck larger; here that is the line above the chart. The boxes are the kit's large size already, and larger would leave three columns. */
-.op .explore[data-tall] .explore-chart-lead {
-  zoom: 1.5;
 }

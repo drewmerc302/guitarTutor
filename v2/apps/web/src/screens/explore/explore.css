@@ -1,22 +1,26 @@
-/* The Explore screen: a lens rail on the left, the neck at the top, the position and the lens in words under it. */
+/* The Explore screen: Show across the top, the panel on the left, the neck on the right and the result under it (beside it on a wide window). */
 
 /*
  * What decides between one column and two is the width the screen has, measured
  * where it stands (a container query), and not the width of the window: a media
- * query counts rem in the browser's own size, so it does not notice text set to 200%.
+ * query counts rem in the browser's own size, so it does not notice text set to 200%
+ * or the UI scale (CX-09), which are both in the root's font size.
  */
 .op .explore-host {
   container: explore / inline-size;
 }
 
 .op .explore {
+  /* Nothing in the controls is under 16 px times the UI scale (04 section 3.1, the fit rule). */
+  --op-type-13: 1rem;
+  --op-type-15: 1rem;
   display: grid;
-  grid-template-columns: 15.5rem minmax(0, 1fr);
+  grid-template-columns: 17.75rem minmax(0, 1fr);
   grid-template-areas:
-    "rail neck"
-    "rail band";
+    "show show"
+    "rail main";
   column-gap: calc(6 * var(--op-space));
-  row-gap: calc(3 * var(--op-space));
+  row-gap: calc(2 * var(--op-space));
   align-items: start;
 }
 
@@ -32,18 +36,65 @@
   white-space: nowrap;
 }
 
+/* Show: one row of five across the top, its name before it (CX-01a). */
+.op .explore-show {
+  grid-area: show;
+  min-width: 0;
+}
+
+.op .explore-show legend {
+  float: left;
+  margin: 0 calc(3 * var(--op-space)) 0 0;
+  line-height: var(--op-target);
+}
+
+.op .explore-show .op-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.op .explore-show .op-choice-option {
+  flex: none;
+}
+
+/* The panel scrolls with the page, never inside itself. */
 .op .explore-rail {
   grid-area: rail;
   display: flex;
   flex-direction: column;
-  gap: calc(4 * var(--op-space));
+  gap: calc(3 * var(--op-space));
   min-width: 0;
-  /* Beside the neck the rail is never taller than the window: a long list of types scrolls inside it, and the page does not. */
-  max-height: calc(100dvh - 6rem);
-  overflow-y: auto;
-  /* Room for the focus ring of the first row and the first column, and for the shadow of a button at the end: the rail clips what is outside its padding. */
-  padding: 6px;
-  margin: -6px;
+}
+
+/* Under about 420 px tall Show is a list at the head of the panel: the same one group, moved by the grid and not rebuilt, so the focus stays on it. */
+@media (max-height: 419px) {
+  .op .explore {
+    grid-template-areas:
+      "show main"
+      "rail main";
+  }
+
+  /* The neck, the actions and then the key and the buttons are parts of the main column, in the order they are read. */
+  .op .explore:not([data-wide]) .explore-neck-area {
+    display: contents;
+  }
+
+  .op .explore-show legend {
+    float: none;
+    margin: 0 0 var(--op-space);
+    line-height: normal;
+  }
+
+  .op .explore-show .op-choice-row {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--op-space);
+  }
+
+  .op .explore-show .op-choice-option > span {
+    justify-content: flex-start;
+  }
 }
 
 .op .explore fieldset {
@@ -59,18 +110,6 @@
   margin-bottom: var(--op-space);
   font-size: var(--op-type-15);
   font-weight: 600;
-}
-
-/* One lens at a time: the row of choices stands as a stack in the rail. */
-.op .explore-lens .op-choice-row {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--op-space);
-}
-
-.op .explore-lens .op-choice-option > span {
-  justify-content: flex-start;
 }
 
 .op .explore-picker {
@@ -120,7 +159,6 @@
 /* The neck and its key */
 
 .op .explore-neck-area {
-  grid-area: neck;
   min-width: 0;
 }
 
@@ -135,11 +173,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0 calc(6 * var(--op-space));
+  gap: 0 calc(3 * var(--op-space));
 }
 
 .op .explore-scroll {
-  margin: var(--op-space) 0 0;
+  margin: 0;
   font-size: var(--op-type-15);
   font-weight: 600;
 }
@@ -147,8 +185,8 @@
 .op .explore-key {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 calc(6 * var(--op-space));
-  margin: var(--op-space) 0 0;
+  gap: 0 calc(4 * var(--op-space));
+  margin: 0;
   padding: 0;
   list-style: none;
   font-size: var(--op-type-15);
@@ -161,14 +199,29 @@
   gap: calc(2 * var(--op-space));
 }
 
-/* Under the neck */
+/* Under the neck: where on it the lens is. */
+
+.op .explore-main {
+  grid-area: main;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: calc(2 * var(--op-space));
+  align-items: start;
+  min-width: 0;
+}
+
+.op .explore-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--op-space);
+  min-width: 0;
+}
+
+.op .explore-result .op-heading {
+  margin: 0;
+}
 
 .op .explore-band {
-  grid-area: band;
-  display: grid;
-  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
-  gap: calc(6 * var(--op-space));
-  align-items: start;
   min-width: 0;
   padding-top: calc(3 * var(--op-space));
   border-top: var(--op-rule-heavy) solid var(--op-ink);
@@ -182,6 +235,14 @@
   align-items: flex-start;
   gap: calc(2 * var(--op-space));
   min-width: 0;
+}
+
+/* The systems of positions and the stepper through them share a row where the room holds both; narrower, the stepper wraps under. */
+.op .explore-positions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
 }
 
 .op .explore-stepper,
@@ -227,8 +288,9 @@
   gap: var(--op-space);
 }
 
+/* The key: two rows of six (CX-01a). */
 .op .explore-pick-grid[data-twelve] {
-  grid-template-columns: repeat(auto-fill, minmax(max(var(--op-target), 2.75rem), 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .op .explore-pick-grid .op-pick {
@@ -367,7 +429,6 @@
 .op .explore-move {
   display: flex;
   gap: calc(2 * var(--op-space));
-  margin-top: var(--op-space);
 }
 
 .op .explore-actions {
@@ -383,102 +444,47 @@
   font-weight: 600;
 }
 
-/* A desk: the neck beside the rail, and under it the position on the left and the lens in words on the right. */
-@container explore (min-width: 70rem) {
-  .op .explore[data-desk] {
-    grid-template-columns: 15.5rem minmax(0, 1fr) minmax(0, 30rem);
-    grid-template-areas:
-      "rail neck neck"
-      "rail band inspector";
-  }
-
-  .op .explore[data-desk] .explore-band {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /*
-   * A tall desk (a large screen, 1200 px down or more): the neck keeps its shape,
-   * its height and its width (the frets round a position), and what is read
-   * under it is set larger, for reading from where the guitar is played: the
-   * key half as large again, the position and the lens in words larger still,
-   * in a wider column. The lens choices beside the neck keep their size, as the
-   * neck keeps its width.
-   */
-  .op .explore[data-desk][data-tall] {
-    grid-template-columns: 15.5rem minmax(0, 1fr) minmax(0, 45rem);
-  }
-
-  .op .explore[data-tall] .explore-under {
-    zoom: 1.5;
-  }
-
-  /* The position and the lens in words, under the neck, where the height is: larger still. */
-  .op .explore[data-tall] :is(.explore-band, .explore-inspector) {
-    zoom: 1.75;
-  }
+/* Nothing to be seen in it: it takes no room, so the page is no taller for it (it is the last thing on the screen, so a message does not move anything). */
+.op .explore-status:has(> .op-hidden) {
+  min-height: 0;
+  margin: 0;
 }
 
-.op .explore-inspector {
-  grid-area: inspector;
+/* A wide window (1400 px of room after the UI scale and the text size): the result is a column beside the neck, level with it (CX-02, CX-09). */
+.op .explore[data-wide] .explore-main {
+  grid-template-columns: minmax(0, 1fr) 23.75rem;
+  column-gap: calc(6 * var(--op-space));
+}
+
+.op .explore[data-wide] .explore-main > :first-child {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.op .explore[data-wide] .explore-inspector {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--op-space));
   min-width: 0;
-  padding-top: calc(3 * var(--op-space));
-  border-top: var(--op-rule-heavy) solid var(--op-ink);
 }
 
-/* One column where there is no room for a rail beside the neck, at the text size in use. */
-@container explore (max-width: 56rem) {
-  .op .explore-rail {
-    max-height: none;
-    overflow-y: visible;
-    padding: 0;
-    margin: 0;
-  }
-
+/* One column where there is no room for the panel beside the neck, at the text size in use. */
+@container explore (max-width: 40rem) {
   .op .explore {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
+      "show"
       "rail"
-      "neck"
-      "band";
+      "main";
   }
 
-  .op .explore-band {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Where the rail is a row across the window, the choice is a row too. */
-  .op .explore-lens .op-choice-row {
+  /* Where the panel is a row across the window, Show is a row too. */
+  .op .explore-show .op-choice-row {
     flex-direction: row;
     flex-wrap: wrap;
   }
-}
-
-/* A phone held upright: the neck at the top, its positions under it, then the lens to choose and the lens in words. */
-.op .explore[data-upright] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "neck"
-    "band"
-    "rail"
-    "after";
-}
-
-.op .explore[data-upright][data-chart] {
-  grid-template-areas:
-    "head"
-    "neck"
-    "rail"
-    "after";
-}
-
-/* The overlay and the labels of a tablet, under the neck and its position (the rest of the rail is above the neck). */
-.op .explore-rail-bottom {
-  grid-area: auto;
-  grid-column: 1;
-  max-height: none;
-  overflow-y: visible;
-  padding: 0;
-  margin: 0;
 }
 
 /* A focused control is scrolled clear of the bar of places at the bottom of a phone (as the Library does). */
@@ -489,15 +495,4 @@
 .explore a,
 .explore [tabindex] {
   scroll-margin-block: 1rem calc(5rem + env(safe-area-inset-bottom));
-}
-
-.op .explore-rail-head {
-  grid-area: head;
-}
-
-.op .explore-after {
-  grid-area: after;
-  min-width: 0;
-  padding-top: calc(3 * var(--op-space));
-  border-top: var(--op-rule-heavy) solid var(--op-ink);
 }

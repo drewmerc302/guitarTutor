@@ -12,8 +12,32 @@ interface DetailProps {
   onCopy(): void;
 }
 
-/** The lens in words: what it is made of, what it sounds like, what fits it; and what can be done with it. */
-export function DetailStrip({ state, commands, link, onCopy }: DetailProps): ReactNode {
+/** The title of the lens and what can be done with it: Hear it, Practice this, Save this view, Copy link (CX-02). It stands directly under the neck, or beside it on a wide window. */
+export function ResultStrip({ state, commands, link, onCopy }: DetailProps): ReactNode {
+  return (
+    <section className="explore-detail explore-result" aria-labelledby="explore-lens-title">
+      <Heading level={2} size={24}>
+        <span id="explore-lens-title">{state.title}</span>
+      </Heading>
+      <div className="explore-actions">
+        <Go onClick={commands.auditionLens}>Hear it</Go>
+        {state.type === "intervals" ? null : <Button onClick={commands.sendToPractice}>Practice this</Button>}
+        <Button
+          onClick={() => {
+            commands.saveLens();
+          }}
+        >
+          Save this view
+        </Button>
+        <Button onClick={onCopy}>Copy link</Button>
+      </div>
+      {link === null ? null : <TextField label="Link" value={link} onChange={() => undefined} readOnly onFocus={(e) => e.currentTarget.select()} />}
+    </section>
+  );
+}
+
+/** The lens in words: what it is made of, what it sounds like, what fits it. It comes after the position, for the page to scroll to. */
+export function FactsStrip({ state, commands }: Pick<DetailProps, "state" | "commands">): ReactNode {
   const { detail, parentScale } = state;
   const fits = (
     <>
@@ -33,10 +57,7 @@ export function DetailStrip({ state, commands, link, onCopy }: DetailProps): Rea
     ...(detail.fitsChords.length === 0 ? [] : ([["Chords it fits", fits]] as [string, ReactNode][])),
   ];
   return (
-    <section className="explore-detail" aria-labelledby="explore-lens-title">
-      <Heading level={2} size={24}>
-        <span id="explore-lens-title">{state.title}</span>
-      </Heading>
+    <div className="explore-facts-part">
       <dl className="explore-facts">
         {facts.map(([term, value]) => (
           <div key={term}>
@@ -45,21 +66,8 @@ export function DetailStrip({ state, commands, link, onCopy }: DetailProps): Rea
           </div>
         ))}
       </dl>
-      <div className="explore-actions">
-        <Go onClick={commands.auditionLens}>Hear it</Go>
-        {state.type === "intervals" ? null : <Button onClick={commands.sendToPractice}>Practice this</Button>}
-        <Button
-          onClick={() => {
-            commands.saveLens();
-          }}
-        >
-          Save this view
-        </Button>
-        <Button onClick={onCopy}>Copy link</Button>
-      </div>
       <StatusRegion />
-      {link === null ? null : <TextField label="Link" value={link} onChange={() => undefined} readOnly onFocus={(e) => e.currentTarget.select()} />}
-    </section>
+    </div>
   );
 }
 
