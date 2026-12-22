@@ -99,7 +99,7 @@ test.describe("at stand size", () => {
     await expectFretboardShape(page);
     await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeAttached();
     for (const lens of ["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]) await expect(page.getByRole("radio", { name: lens, exact: true })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Scale" })).toHaveValue("minor-pentatonic");
+    await expect(page.getByRole("group", { name: "Scale" }).locator('button[aria-pressed="true"]')).toHaveText("Minor pentatonic");
     await expect(page.getByRole("button", { name: "Next position" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("A minor pentatonic, box 1 (E shape)");
     await expect(page.getByRole("group", { name: "Degrees shown" }).getByRole("button", { pressed: true })).toHaveText(["1", "b3", "4", "5", "b7"]);
@@ -240,34 +240,24 @@ test.describe("the lenses", () => {
     await page.getByRole("button", { name: "Next voicing" }).click({ force: true });
     await expect(page.getByText(`${count} of ${count}`).first()).toBeVisible();
     for (let i = 1; i < count; i++) await page.getByRole("button", { name: "Previous voicing" }).click();
-    await page.getByRole("combobox", { name: "Chord type" }).selectOption({ label: "m7" });
+    await page.getByRole("group", { name: "Type" }).getByRole("button", { name: "m7", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(/m7/);
     await expect(screen(page)).toHaveScreenshot("explore-chord.png", SNAPSHOT);
   });
 
-  test("picks a root on the circle of fifths, from the dial or the list", async ({ page }) => {
+  test("picks a root from the row of twelve, with the keyboard too, and the lens follows", async ({ page }) => {
     await open(page);
     await page.getByRole("radio", { name: "Chord", exact: true }).click();
-    await page.getByRole("button", { name: /^Root: / }).click();
-    const sheet = page.getByRole("dialog", { name: "Root" });
-    await expect(sheet).toBeVisible();
-    await expect(sheet).toHaveScreenshot("explore-dial.png", SNAPSHOT);
-    const dial = sheet.getByRole("radiogroup", { name: "Root" });
-    const order = await dial.getByRole("radio").evaluateAll((radios) => radios.map((r) => r.getAttribute("value")));
-    expect(order).toHaveLength(12);
-    // The key's own note on top, then up a fifth at a time.
-    expect(order.slice(0, 3)).toEqual(["A", "E", "B"]);
-    await dial.getByRole("radio", { name: "E", exact: true }).click();
+    const row = page.getByRole("group", { name: "Root" });
+    const names = await row.getByRole("button").allTextContents();
+    expect(names).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]);
+    await expect(row.locator('button[aria-pressed="true"]')).toHaveText("A");
+    await row.getByRole("button", { name: "E", exact: true }).click();
     expect(await withSession(page, (s) => s.explore.getState().title)).toMatch(/^E/);
-    // With the keyboard, round the dial.
-    await dial.getByRole("radio", { name: "E", exact: true }).focus();
-    await page.keyboard.press("ArrowRight");
-    expect(await withSession(page, (s) => s.explore.getState().title)).toMatch(/^B/);
-    // The list does the same.
-    await sheet.getByRole("combobox", { name: /list/i }).selectOption({ label: "D" });
-    expect(await withSession(page, (s) => s.explore.getState().title)).toMatch(/^D/);
-    await page.keyboard.press("Escape");
-    await expect(sheet).toBeHidden();
+    await row.getByRole("button", { name: "Bb", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    expect(await withSession(page, (s) => s.explore.getState().title)).toMatch(/^Bb/);
+    await expect(row.locator('button[aria-pressed="true"]')).toHaveText("Bb");
   });
 
   test("an arpeggio steps through its shapes", async ({ page }) => {
@@ -929,36 +919,26 @@ test.describe("at other sizes", () => {
     await expect(screen(page)).toHaveScreenshot("explore-200.png", SNAPSHOT);
   });
 
-  test("the root dial gives up its ring for the list where cells of 44 pixels do not fit, and fits the sheet at every width", async ({ page }) => {
+  test("the twelve roots wrap to fit at every width, each a target of 44 pixels", async ({ page }) => {
     for (const width of [320, 360, 390, 600]) {
       await page.setViewportSize({ width, height: 700 });
       await open(page);
       await page.getByRole("radio", { name: "Chord", exact: true }).click();
-      await page.getByRole("button", { name: /^Root: / }).click();
-      const sheet = page.getByRole("dialog", { name: "Root" });
-      await expect(sheet.getByRole("combobox", { name: /list/i })).toBeVisible();
-      const cut = await sheet.evaluate((el) => {
+      const row = page.getByRole("group", { name: "Root" });
+      const found = await row.evaluate((el) => {
         const room = el.getBoundingClientRect();
-        const cells = [...el.querySelectorAll("[data-dial]")].map((c) => c.getBoundingClientRect());
+        const cells = [...el.querySelectorAll("button")].map((c) => c.getBoundingClientRect());
         return {
           sideways: el.scrollWidth - el.clientWidth,
           count: cells.length,
           least: Math.min(...cells.map((c) => Math.min(c.width, c.height))),
-          outside: cells.filter((c) => c.left < room.left || c.right > room.right || c.top < room.top || c.bottom > room.bottom).length,
+          outside: cells.filter((c) => c.left < room.left - 1 || c.right > room.right + 1).length,
         };
       });
-      expect(cut.sideways, `${width}`).toBeLessThanOrEqual(0);
-      // Either the whole ring, every cell in the sheet and a target, or the list alone.
-      if (cut.count > 0) {
-        expect(cut.count, `${width}`).toBe(12);
-        expect(cut.least, `${width}`).toBeGreaterThanOrEqual(44);
-        expect(cut.outside, `${width}`).toBe(0);
-      } else {
-        expect(width, "a ring that fits is shown").toBeLessThan(360);
-      }
-      if (width === 320) await expect(sheet).toHaveScreenshot("explore-dial-320.png", SNAPSHOT);
-      if (width === 390) await expect(sheet).toHaveScreenshot("explore-dial-390.png", SNAPSHOT);
-      await page.keyboard.press("Escape");
+      expect(found.sideways, `${width}`).toBeLessThanOrEqual(0);
+      expect(found.count, `${width}`).toBe(12);
+      expect(found.least, `${width}`).toBeGreaterThanOrEqual(44);
+      expect(found.outside, `${width}`).toBe(0);
     }
   });
 

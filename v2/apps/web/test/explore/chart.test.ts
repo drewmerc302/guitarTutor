@@ -3,7 +3,7 @@ import type { ScreenSession } from "../../src/session";
 import { chartWords, shapeWords } from "../../src/screens/explore/words";
 import { must, sessionRig } from "../session/rig";
 import { all, type Tag } from "../neck/support/markup";
-import { button, buttons, checked, controls, group, has, render, text } from "./support/dom";
+import { button, buttons, group, has, render, text } from "./support/dom";
 
 const A = { letter: "A", accidental: 0 } as const;
 

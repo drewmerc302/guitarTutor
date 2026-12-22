@@ -1,4 +1,4 @@
-import type { ChordQualityId, DegreeLabel, KeyMode, NoteName } from "@gt/contracts";
+import type { DegreeLabel, NoteName } from "@gt/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Choice, ChoiceButton, Readout, Select, TextField, Toggle } from "../../design";
 import { Sheet } from "../../parts";
@@ -26,21 +26,43 @@ interface RailProps {
   commands: ExploreCommands;
   /** Shows the lens of this kind, as it was last chosen or else a first one. */
   onType(type: LensType): void;
+  /** On a phone under the chart, the rail comes in two parts: the root and the way back to the neck above the chart, the rest below it, so that the first box is on the first screen (UX-12n). On a tablet the overlay and the labels ("bottom") come under the neck and its position, so that the neck and the position are in the window together ("top" is the rest). */
+  split?: "head" | "tail" | "top" | "bottom";
 }
 
 /**
  * The lens rail: the kind of lens, its own picker, and the one lens that can be
  * laid over it. The key note of a scale is first; tuning and capo are Settings.
  */
-export function LensRail({ state, commands, onType }: RailProps): ReactNode {
+export function LensRail({ state, commands, onType, split }: RailProps): ReactNode {
+  if (split === "head") {
+    return (
+      <div className="explore-rail explore-rail-head">
+        <RootRow state={state} commands={commands} legend="Root" />
+        <Button onClick={() => commands.setChordView("neck")}>Show on the neck</Button>
+      </div>
+    );
+  }
+  if (split === "bottom") {
+    return (
+      <div className="explore-rail explore-rail-bottom">
+        <Overlay state={state} commands={commands} />
+        <NeckSetup />
+      </div>
+    );
+  }
   return (
     <div className="explore-rail">
       <div className="explore-lens">
         <Choice<LensType> legend="Show" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />
       </div>
-      <Picker state={state} commands={commands} />
-      <Overlay state={state} commands={commands} />
-      <NeckSetup />
+      {split === "tail" ? null : <Picker state={state} commands={commands} />}
+      {split === "top" ? null : (
+        <>
+          <Overlay state={state} commands={commands} />
+          <NeckSetup />
+        </>
+      )}
     </div>
   );
 }

@@ -44,7 +44,7 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
         <div className="explore-pick-grid">
           {everyday.map((o) => (
             <ChoiceButton key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
-              {o.label}
+              <Words text={o.label} />
             </ChoiceButton>
           ))}
         </div>
@@ -61,7 +61,7 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
               <div className="explore-pick-grid">
                 {g.options.map((o) => (
                   <ChoiceButton key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
-                    {o.label}
+                    <Words text={o.label} />
                   </ChoiceButton>
                 ))}
               </div>
@@ -70,5 +70,18 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
         </Disclosure>
       )}
     </>
+  );
+}
+
+/** A name with a note in brackets, "Diminished (half-whole)": the note stays whole, so that a narrow button wraps between the words and not inside one. */
+function Words({ text }: { text: string }): ReactNode {
+  const at = text.indexOf(" (");
+  if (at < 0) return text;
+  // One box, so that the button (a flex row) keeps the words in one flow.
+  return (
+    <span>
+      {text.slice(0, at + 1)}
+      <span style={{ whiteSpace: "nowrap" }}>{text.slice(at + 1)}</span>
+    </span>
   );
 }

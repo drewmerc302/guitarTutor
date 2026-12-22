@@ -11,9 +11,17 @@ test.use({ deviceScaleFactor: 1 });
 
 const FILE = { name: `${SONG.name}.atex`, mimeType: "application/octet-stream", buffer: Buffer.from(SONG.text) };
 
+/** A file added by the session's own command: the note, and the Library stays. (A file chosen on the Library page is opened in Play: see library.spec.) */
 async function addFromLibrary(page: Page): Promise<void> {
-  await page.locator('input[type="file"]').setInputFiles(FILE);
-  await page.getByRole("region", { name: "Adding a file" }).getByRole("button", { name: "Add to the Library" }).click();
+  await withSession(
+    page,
+    async (s, file) => {
+      const read = await s.library.commands.importFile(new File([file.text], file.name));
+      if (!read.ok) throw new Error(read.message);
+      await s.library.commands.acceptImport();
+    },
+    { name: FILE.name, text: SONG.text },
+  );
 }
 
 const box = async (page: Page, selector: string): Promise<{ x: number; y: number; width: number; height: number }> =>

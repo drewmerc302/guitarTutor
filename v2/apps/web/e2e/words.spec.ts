@@ -83,18 +83,17 @@ test("Play: the shape on the neck, staying on it, the stand view and its keys, a
   await expectWords(page, "the list of keys");
 });
 
-test("Explore: Show, Save this view, the frets, and the key sheet says minor", async ({ page }) => {
+test("Explore: Show, Save this view, the frets, and the scales say major and natural minor", async ({ page }) => {
   await openApp(page, { hash: "#/explore" });
   await expect(page.getByRole("group", { name: "Show", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
   for (const name of ["Lower frets", "Higher frets"]) await expect(page.getByRole("button", { name, exact: true })).toHaveText(name);
   await expectWords(page, "Explore");
-  await page.getByRole("button", { name: /^Key/ }).click();
-  const mode = page.getByLabel("Mode", { exact: true });
-  const modes = await mode.locator("option").allTextContents();
-  expect(modes.slice(0, 2)).toEqual(["Major", "Minor"]);
-  expect(modes.filter((m) => m === "Ionian" || m === "Aeolian")).toEqual([]);
-  await expectWords(page, "the key sheet");
+  await expect(page.getByRole("group", { name: "Scale" }).getByRole("button")).toHaveText(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
+  await page.getByText(/^All \d+ scales/).click();
+  await expect(page.getByRole("group", { name: "Modes of the major scale" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(/\b(Ionian|Aeolian)\b(?! augmented)/);
+  await expectWords(page, "the scale list");
 });
 
 test("Practice and the Library: saved views, Open in Play, and every tool", async ({ page }) => {
