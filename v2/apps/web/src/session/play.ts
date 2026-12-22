@@ -455,6 +455,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         run = null;
         d.runtime.setLoop({ a, b });
       }),
+    setLoopBars: () => undefined,
     loopCurrentBar: () =>
       withDeck((d) => {
         const { position, transport } = d.runtime.getSnapshot();
