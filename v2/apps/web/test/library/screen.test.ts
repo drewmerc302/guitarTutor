@@ -16,6 +16,7 @@ describe("an empty library", () => {
   it("says what to do in one line, with the button to do it", async () => {
     const { text, tag } = await draw(screen, { state: { library: listed([]) } });
     expect(text).toContain("Songs, progressions, exercises and saved views live here.");
+    expect(text).toContain("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.");
     // The demo piece is offered back, since the Library is empty only when it was deleted (UX-06a).
     expect([...buttons(tag)].sort()).toEqual(["Add a file", "Bring back the demo piece", "Progression builder"]);
     const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");

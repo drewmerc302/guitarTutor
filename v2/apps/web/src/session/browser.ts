@@ -4,6 +4,7 @@ import demoText from "../assets/minor-blues-in-b.atex?raw";
 import { browserRuntimeDeps } from "../transport";
 import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
+import { readPdf } from "../import/pdf";
 import { createImportHost, type WorkerLike } from "./host/importHost";
 import { openIndexedDb } from "./storage/indexedDb";
 import { focusOf } from "./focus";
@@ -55,6 +56,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     importHost: createImportHost({
       createWorker: () => new Worker(new URL("./host/worker/importWorker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike,
     }),
+    readPdf,
     keepAwake: createWakeLock(),
     copyText: async (text) => navigator.clipboard.writeText(text),
     saveFile(name, mime, data) {

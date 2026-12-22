@@ -313,6 +313,14 @@ Notes (UX-10a, decided 2026-12-21):
 - **Several files at once** are added (a file with warnings still stops at the panel, whose button then reads "Add to the Library" and opens nothing) and the Library stays. One note at the end says how many ("Added 3 files to your Library") and its Undo takes them all out (`acceptImport("quiet")`, `noteAdded`). Ten files never open ten songs: only exactly one opens.
 - **One "Add a file"** on the page; the drop zone is a quiet dashed strip of one line, or the dashed box with that one button when the Library is empty. The whole page also takes a drop.
 - All of this is decided in `src/screens/library/addFlow.ts`: what a file read by the session needs before it is added (`needsConfirm`) and what adding does (`howToAdd`). Another kind of file joins the flow there.
+- **Focus after an add.** A file that stops at the panel has the focus on the panel's heading. A file that is added without the panel puts the focus on the new row's verb (or on Add a file when no row can be found), never on the page body, because the panel unmounts at once and the heading is not focused for it.
+
+**A PDF (decided 2026-12-22).** "Add a file", the drop strip and a drop on the page take a `.pdf` like any other file; it is told by its first bytes (`%PDF-`), not its name. It joins the flow in `addFlow.ts`: **a PDF always stops at the confirm panel**, even when the reader had no warning, because it is a reading of a drawing and the player should see what was and was not sure before the notes go on the neck.
+- The panel says PDF as the format, and its issue list is the PDF reader's: one line for each bar whose rhythm did not add up (listed by bar), one for a whole PDF whose rhythm could not be read (or a typed tab, which has none), one for a tuning the PDF does not print, one for anything skipped (repeat marks, pages past the 60th), and a note to check it against the page. The reader's sentences are the titles of those lines (they start with `PDF: ` in the issue's message, the contract having no code of its own for them; `screens/library/report.ts` strips it).
+- Trust is shown as for any file, and a PDF is never "Reliable": notes and techniques are at best "Mostly right". A rhythm that is a guess lowers timing below the clock's floor, so Play steps through the notes one at a time and says so (`timingNote`).
+- A PDF the reader refuses (pictures of a tab, a scan, nothing readable, too many bars) fails the import in the reader's own words and a next step: "This PDF is a scan. GuitarTutor cannot read scanned tabs."
+- The Library keeps the PDF itself; Export gives the PDF back, and a track that was not saved is read from it again, the same way each time.
+- pdf.js and the reader (`@gt/pdftab`) are loaded the first time a PDF is opened. The Library's drop copy names PDF among the formats.
 
 ### 5.5 Settings sheet
 

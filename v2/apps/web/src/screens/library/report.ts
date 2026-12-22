@@ -73,6 +73,12 @@ const TITLES: Partial<Record<ImportIssueCode, string>> = {
   "fret-out-of-range": "A note is on a fret beyond the end of the neck",
 };
 
+/**
+ * What the PDF reader's issues start with (`PDF_NOTE_PREFIX` of src/import/pdf, which a screen may not import: a test holds
+ * the two the same). The contract has no code of its own for them, so they share one, and the sentence is the title.
+ */
+export const PDF_NOTE = "PDF: ";
+
 const SEVERITY_ORDER: Record<IssueSeverity, number> = { error: 0, warn: 1, info: 2 };
 
 /** The issues of one track and of the whole file, each once, the same kind together; problems first. */
@@ -86,7 +92,8 @@ export function issueGroups(issues: readonly ImportIssue[], trackId: string | nu
     const once = `${issue.severity}|${issue.code}|${track ?? ""}|${bar === undefined ? "" : String(bar)}|${issue.message}`;
     if (seen.has(once)) continue;
     seen.add(once);
-    const key = `${issue.severity}:${issue.code}`;
+    // The reader's notes share a code, so what tells two of them apart is the sentence.
+    const key = issue.message.startsWith(PDF_NOTE) ? `${issue.severity}:${issue.code}:${issue.message}` : `${issue.severity}:${issue.code}`;
     const group = groups.get(key) ?? { severity: issue.severity, code: issue.code, message: issue.message, count: 0, bars: new Set<number>() };
     group.count++;
     // The importer counts bars from 0; the player counts from 1.
@@ -96,7 +103,8 @@ export function issueGroups(issues: readonly ImportIssue[], trackId: string | nu
   return [...groups.entries()]
     .map(([key, g]): IssueGroup => {
       // The codes come from stored data: "constructor" is not a kind of issue the object knows by its own name.
-      const title = Object.hasOwn(TITLES, g.code) ? TITLES[g.code] : undefined;
+      const fromReader = g.message.startsWith(PDF_NOTE) ? safeText(g.message.slice(PDF_NOTE.length)) : undefined;
+      const title = fromReader ?? (Object.hasOwn(TITLES, g.code) ? TITLES[g.code] : undefined);
       return {
         key,
         severity: g.severity,
@@ -165,9 +173,14 @@ const FAILURES: Record<ImportFailure, { what: string; next: string }> = {
 };
 
 const UNREADABLE = { what: "The file could not be read.", next: "Try again." };
+const PDF_NEXT = "A PDF exported from Guitar Pro or a program like it can be read. So can a Guitar Pro, MusicXML or alphaTex file.";
 
-/** What is wrong with a file that could not be read, and what to do. */
-export function failureWords(failure: ImportFailure | null): { what: string; next: string } {
+/**
+ * What is wrong with a file that could not be read, and what to do. `said` is the file's reader's own sentence when it has
+ * one (the PDF reader's, which starts with `PDF_NOTE`): it knows more than the code does.
+ */
+export function failureWords(failure: ImportFailure | null, said?: string | null): { what: string; next: string } {
+  if (said?.startsWith(PDF_NOTE) === true) return { what: safeText(said.slice(PDF_NOTE.length)), next: PDF_NEXT };
   return failure === null ? UNREADABLE : FAILURES[failure];
 }
 
@@ -200,7 +213,7 @@ export function importSaid(fileName: string | null, vm: ImportVM, place: string 
   const name = safeText(fileName, NAME_CHARS);
   const where = place === null ? "" : `${place}. `;
   if (vm.status === "failed") {
-    const { what, next } = failureWords(vm.failure);
+    const { what, next } = failureWords(vm.failure, vm.message);
     // The heading that has the focus says which file: this says what is wrong, once.
     return `${where}Could not be added. ${what} ${next}`;
   }

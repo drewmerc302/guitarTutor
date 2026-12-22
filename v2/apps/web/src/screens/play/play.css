@@ -1290,3 +1290,23 @@
 .op .play[data-upright] .play-loop .op-toggle-face {
   min-width: 0;
 }
+
+/* The ends of the loop by steps, in More: side by side where there is room. */
+.op .play-loop-ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+/* The import notes are below what can be seen: this stays at the foot of the inspector, over what scrolls, and says so. */
+.op .play-inspector-more {
+  position: sticky;
+  bottom: 0;
+  padding-block: var(--op-space);
+  background: var(--op-paper);
+}
+
+.op .play-inspector-end {
+  height: 0;
+  margin-top: calc(-4 * var(--op-space));
+}

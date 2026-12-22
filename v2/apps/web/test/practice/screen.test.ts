@@ -36,10 +36,65 @@ async function drilling(kind: "scale" | "strumming" | "keys" | "click"): Promise
   return rig.session;
 }
 
+const byId = (tag: Tag, id: string | undefined): Tag | undefined => all(tag, (t) => t.attrs.id === id)[0];
+/** What a control's aria-describedby points at, in words. */
+const described = (root: Tag, control: Tag | undefined): string =>
+  (control?.attrs["aria-describedby"] ?? "")
+    .split(" ")
+    .map((id) => words(byId(root, id) ?? { name: "", attrs: {}, children: [], text: "" }))
+    .join(" ")
+    .trim();
+
+describe("the transport, for a reader (a11y gate findings 4, 7, 10)", () => {
+  it("names the step buttons with the words they show first, and puts the hold hint in a description", async () => {
+    const out = draw(await drilling("scale"), Transport);
+    const faster = byName(out, "button").find((b) => words(b) === "+5");
+    const slower = byName(out, "button").find((b) => words(b) === "\u22125");
+    expect(faster?.attrs["aria-label"]).toBe("+5 bpm faster");
+    expect(slower?.attrs["aria-label"]).toBe("\u22125 bpm slower");
+    expect(described(out, faster)).toContain("Hold for steps of 1 bpm");
+    expect(described(out, slower)).toContain("Hold for steps of 1 bpm");
+  });
+
+  it("gives the typed tempo its range in a description", async () => {
+    const out = draw(await drilling("scale"), Transport);
+    expect(described(out, part(out, "tempo")[0])).toContain("20 to 400");
+  });
+
+  it("says, in words on the page, why Count-in, Click and Open in Play do nothing for the click drill", async () => {
+    const out = draw(await drilling("click"), Transport);
+    const boxes = byName(out, "input").filter((i) => i.attrs.type === "checkbox");
+    expect(boxes.map((i) => i.attrs["aria-disabled"])).toEqual(["true", "true"]);
+    expect(boxes.map((i) => i.attrs.disabled)).toEqual([undefined, undefined]);
+    const open = byName(out, "button").find((b) => words(b) === "Open in Play");
+    for (const control of [...boxes, open]) expect(described(out, control), control?.attrs["aria-label"] ?? "control").toMatch(/click drill/i);
+    // The reason is drawn, not only spoken.
+    const id = (boxes[0] as Tag).attrs["aria-describedby"] as string;
+    expect(String(byId(out, id)?.attrs.class ?? "")).not.toContain("op-hidden");
+  });
+
+  it("says why Start and Open in Play are held back when the drill cannot be made", async () => {
+    const stuck = await shown((s) => ({ drill: { ...s.drill, problem: "This view has no notes to practice. Choose another position or scale." } }));
+    const out = draw(stuck, Transport);
+    const start = byName(out, "button").find((b) => b.attrs["aria-label"]?.startsWith("Start"));
+    const open = byName(out, "button").find((b) => words(b) === "Open in Play");
+    expect(described(out, start)).toMatch(/cannot be made/i);
+    expect(described(out, open)).toMatch(/cannot be made/i);
+  });
+
+  it("has no reason to give, and so no description, when everything applies", async () => {
+    const out = draw(await drilling("scale"), Transport);
+    const start = byName(out, "button").find((b) => b.attrs["aria-label"]?.startsWith("Start"));
+    const open = byName(out, "button").find((b) => words(b) === "Open in Play");
+    expect(start?.attrs["aria-describedby"]).toBeUndefined();
+    expect(open?.attrs["aria-describedby"]).toBeUndefined();
+  });
+});
+
 describe("the transport", () => {
   it("is Start, minus 5, the tempo, plus 5 and Tap, and Start says what it starts", async () => {
     const out = draw(await drilling("scale"), Transport);
-    expect(buttons(out)).toEqual(expect.arrayContaining(["Start A minor pentatonic, box 1", "5 bpm slower; hold for 1 bpm steps", "5 bpm faster; hold for 1 bpm steps", "Tap", "Open in Play"]));
+    expect(buttons(out)).toEqual(expect.arrayContaining(["Start A minor pentatonic, box 1", "\u22125 bpm slower", "+5 bpm faster", "Tap", "Open in Play"]));
     expect((part(out, "tempo")[0] as Tag).attrs.value).toBe("80");
     const start = byName(out, "button").find((b) => b.attrs["aria-label"]?.startsWith("Start"));
     expect(words(start as Tag)).toBe("Start");

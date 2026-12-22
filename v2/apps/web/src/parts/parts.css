@@ -64,13 +64,14 @@
   background: var(--op-quiet);
 }
 
-/* The rest of the tab, outside the loop: paper over it, so that what repeats is what is easy to read. It is no target and not read. */
+/* The rest of the tab, outside the loop: a light veil of paper over it, so that what repeats stands out and the rest can still be read. It is no target and not read. */
 .op .op-ribbon-fade {
   position: absolute;
   top: 0;
   bottom: 0;
   background: var(--op-paper);
-  opacity: 0.7;
+  /* Light enough that the digits of the tab outside the loop keep 4.5 to 1 against the paper (1.4.3). */
+  opacity: 0.3;
   pointer-events: none;
 }
 

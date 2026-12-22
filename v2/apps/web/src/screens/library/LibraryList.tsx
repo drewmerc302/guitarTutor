@@ -168,6 +168,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
         <div className="lib-empty">
           <div className="lib-empty-text">
             <p className="lib-line">Songs, progressions, exercises and saved views live here.</p>
+            <p className="lib-quiet">Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.</p>
             <div className="lib-empty-actions">
               <ChooseFiles label="Add a file" large onFiles={onFiles} />
               <Button large onClick={() => void commands.bringBackDemo().then((r) => say(r.ok ? "The demo piece is back." : r.message))}>

@@ -86,8 +86,9 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
       </Heading>
       <div className="explore-carousel">
         <div className="explore-diagram explore-answer-box">
-          <ChordDiagram vm={voicing} bare />
-          <p className="explore-stepper-place">
+          <ChordDiagram vm={voicing} bare nameBeside />
+          {/* The diagram's words carry the place ("Shape, 1 of 6: ..."); the line is for the eye. */}
+          <p className="explore-stepper-place" aria-hidden="true">
             <span>{`${voicing.index} of ${voicing.count}`}</span>
           </p>
         </div>
@@ -105,8 +106,8 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
           <ul className="explore-shapes" aria-label="All shapes">
             {voicings.map((v, i) => (
               <li key={v.index}>
-                <button type="button" className="explore-chart-box" aria-pressed={i === voicingIndex} aria-label={`Shape ${String(v.index)} of ${String(v.count)}`} onClick={() => shapeAt(i)}>
-                  <ChordDiagram vm={v} bare />
+                <button type="button" className="explore-chart-box" aria-pressed={i === voicingIndex} onClick={() => shapeAt(i)}>
+                  <ChordDiagram vm={v} bare nameBeside />
                 </button>
               </li>
             ))}

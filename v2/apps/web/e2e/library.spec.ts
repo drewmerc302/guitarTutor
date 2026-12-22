@@ -158,6 +158,7 @@ test.describe("an empty library", () => {
     await openApp(page);
     await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
     await expect(page.getByText("Songs, progressions, exercises and saved views live here.")).toBeVisible();
+    await expect(page.getByText("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Add a file" })).toBeVisible();
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(lib(page)).toHaveScreenshot("empty.png", SNAPSHOT);
@@ -546,7 +547,7 @@ test.describe("the progression builder", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Progression builder" })).toBeVisible();
     await expect(page.getByText("No chords yet. Choose a chord above, or start from a preset.")).toBeVisible();
     await page.getByRole("button", { name: "G I, add to the progression", exact: true }).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
     await expect(lane(page)).toHaveCount(4);
     expect(await names(page)).toEqual(["G", "D", "Em", "C"]);
     await expect(lane(page).first().locator("[data-part=count]")).toHaveText(/\d+ of \d+/);
@@ -641,7 +642,7 @@ test.describe("the progression builder", () => {
   test("saves under a name and shows it in the list; opens in the player", async ({ page }) => {
     await openApp(page);
     await builder(page).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
     await page.getByRole("textbox", { name: "Name" }).fill("My pop line");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(open(page, "My pop line")).toBeVisible();
@@ -657,7 +658,7 @@ test.describe("the progression builder", () => {
   test("clears the chords, and goes back to the list", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm"] });
     await builder(page).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
     await expect(lane(page)).toHaveCount(4);
     await page.getByRole("button", { name: "Clear all chords" }).click();
     await page.getByRole("button", { name: "Yes, clear all 4 chords" }).click();
@@ -697,6 +698,19 @@ test.describe("where the focus goes, and what is said", () => {
     }
   };
 
+  test("files added without a confirm never leave the focus on the page body: it lands on a row's verb", async ({ page }) => {
+    await openApp(page);
+    await choose(page, file("a.atex", fixture("blues-12bar-bm")), file("b.atex", CLEAN_TWO));
+    await expect(items(page)).toHaveCount(2);
+    await expect(page.locator(".op-note")).toContainText("Added 2 files to your Library");
+    const where = async (): Promise<string> =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        return a === null || a === document.body ? "body" : a.hasAttribute("data-row-verb") ? "row verb" : (a.getAttribute("data-add-file") ?? "") === "" ? `other ${a.tagName}` : "add file";
+      });
+    await expect.poll(where).toMatch(/row verb|add file/);
+  });
+
   test("moving between the list and the builder puts the focus on the heading, and back on the button", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm"] });
     await builder(page).click();
@@ -709,7 +723,7 @@ test.describe("where the focus goes, and what is said", () => {
   test("a saved progression is announced, and the focus is on its row", async ({ page }) => {
     await openApp(page);
     await builder(page).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.locator(".op-toast")).toContainText("Saved ");
     await expect(listStatus(page)).toHaveText("");
@@ -801,9 +815,9 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(laneStatus(page)).toHaveText(/^G, voicing \d+ of \d+, locked\.$/);
     await page.getByRole("checkbox", { name: /^Lock voicing for G, chord 1 of 1, (on|off)$/ }).uncheck();
     await expect(laneStatus(page)).toHaveText("G, voicing unlocked.");
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
-    await expect(laneStatus(page)).toHaveText("Four-chord pop (I-V-vi-IV): 4 chords.");
-    expect(await said()).toEqual(["Added G. 1 chord.", "G, 2 bars.", expect.stringMatching(/^G, voicing \d+ of \d+, locked\.$/), "G, voicing unlocked.", "Four-chord pop (I-V-vi-IV): 4 chords."]);
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
+    await expect(laneStatus(page)).toHaveText("Four-chord pop (I, V, vi, IV): 4 chords.");
+    expect(await said()).toEqual(["Added G. 1 chord.", "G, 2 bars.", expect.stringMatching(/^G, voicing \d+ of \d+, locked\.$/), "G, voicing unlocked.", "Four-chord pop (I, V, vi, IV): 4 chords."]);
   });
 
   test("the file in hand has one status region, which says what is read, what was read, and what was added", async ({ page }) => {
@@ -918,7 +932,7 @@ test.describe("where the focus goes, and what is said", () => {
   test("Save keeps the focus while it saves and after it fails, and the reason is tied to it", async ({ page }) => {
     await openApp(page);
     await builder(page).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
     await withSession(page, (s) => {
       s.library.commands.saveProgression = async () => {
         await new Promise((done) => setTimeout(done, 400));
@@ -1031,7 +1045,7 @@ test.describe("text that is long, text that is big, and a window that is small",
       await openApp(page);
       await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
       await builder(page).click();
-      await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+      await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
       const heading = page.getByRole("heading", { level: 1, name: "Progression builder" });
       await expect(heading).toBeVisible();
       expect(await heading.evaluate((h) => h.scrollWidth <= h.clientWidth + 1 && h.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)).toBe(true);
@@ -1260,7 +1274,7 @@ test.describe("narrow sizes", () => {
       await panel(page).getByRole("button", { name: "Cancel" }).click();
 
       await page.getByRole("button", { name: "Progression builder" }).click();
-      await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+      await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
       await expect(page.getByRole("list", { name: "Chords in order" }).getByRole("listitem")).toHaveCount(4);
       expect(await offenders(page)).toEqual([]);
       expect(await smallTargets(page)).toEqual([]);
@@ -1275,7 +1289,7 @@ test.describe("at the stand", () => {
     expect(await smallTargets(page)).toEqual([]);
     expect(await offenders(page)).toEqual([]);
     await page.getByRole("button", { name: "Progression builder" }).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I-V-vi-IV)" });
+    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
     expect(await smallTargets(page)).toEqual([]);
     expect(await offenders(page)).toEqual([]);
   });
