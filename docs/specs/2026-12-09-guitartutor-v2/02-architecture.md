@@ -312,12 +312,26 @@ interface ImportReport {
 |---|---|---|---|
 | Guitar Pro 3 to 8, MusicXML, alphaTex | v1 | alphaTab adapter | deterministic; the adapter is about 1,500 lines with tests |
 | MusicXML without a tab staff | v1 | accepted with a string-assignment pass (lowest position that keeps the hand still) and `sequence` capped at 0.6 | flagged in the report |
-| PDF, born digital (vector text and glyphs) | v2 | pdf2gp v2 emitting our Score or MusicXML | **not built.** pdf2gp v1 is structurally broken (rhythm defaults to quarter notes; 312-file run produced 51 clean); v2 is a 492-line draft spec with no code. It is its own project |
+| PDF, born digital (vector text and glyphs) | built 2026-12-22 | `@gt/pdftab` reads the PDF with pdf.js into alphaTex, which goes through the alphaTab adapter like any file (below) | vector tabs (Guitar Pro 6 to 8 exports and the like) read with the study's accuracy; typed (ASCII) tabs read with their rhythm guessed and said to be; pictures of a tab and scans are refused |
 | PDF or photo, scanned | not planned | optical recognition | Soundslice, the commercial leader, lists bends as unsupported in its PDF import. Do not promise this |
 | On-screen tab from video | v2 | the existing youtube-tab-pdf skill produces a PDF, which then takes the PDF path | same dependency |
 | Sync to a recording or video | v2 | sync points mapping ticks to media time (alphaTab already has a sync-point model) | design only |
 
-The orchestrator must not schedule PDF import inside this build. What v1 does is make the player ready for it: the confidence fields, the step clock and the import report exist from day one.
+The confidence fields, the step clock and the import report existed from day one so that a PDF could be taken without changing the player. It was.
+
+### 6.0 How a PDF is imported (`@gt/pdftab`, web app `src/import/pdf.ts`)
+
+```
+PDF bytes -> pdf.js (lazy, own worker) -> operator list -> @gt/pdftab -> alphaTex + PdfTabReport
+alphaTex -> import worker (importScore, as any file) -> Score + ImportReport
+ImportReport + PdfTabReport -> format 'pdf', reader's issues, lowered confidence
+```
+
+- `@gt/pdftab` is a pure package (no importer, engine or UI): `readPdfTab(bytes, pdfjs, { title })` never throws and returns `{ ok, alphaTex, title, artist, report }` or `{ ok: false, kind, message }`. It is handed pdf.js, so it carries no copy and the app loads pdf.js only when a PDF is opened. alphaTex is the whole contract between it and the importer, so the importer is unchanged.
+- Readers, in order: **vector** (fret numbers as text on a drawn staff; rhythm from the notation staff, or from stems, beams and flags under a tab-only staff; techniques from the marks above the staff and the curves and slanted lines drawn on it), then **text** (a tab typed in monospaced text; the rhythm is a guess and the report says so). A PDF made of pictures of a tab, or a scan, is refused: the picture reader of the feasibility study needs glyph templates that were cut from a commercial PDF and cannot ship.
+- The report (`PdfTabReport`) says which reader, how many bars and notes, which bars' rhythm did not add up (their notes are spaced by where they sit on the page), whether the whole rhythm is a guess, whether tempo and tuning were read, and what was skipped.
+- The session (`session/library.ts`, `readFile`) tells a PDF by its first bytes, reads it with `SessionDeps.readPdf`, imports the alphaTex through the same import worker, and turns the `ImportReport` into a PDF's: format `pdf`, the reader's doubts as issues, confidence capped (sequence 0.85 or 0.7, timing 0.85 less what is guessed, or 0.3 when the whole rhythm is a guess, articulation 0.7 or 0.4). Under 0.5, timing makes Play use the step clock. The item stores the PDF's own bytes with its file name; a track that was not saved is read again from them.
+- The page's policy is unchanged: pdf.js runs with `isEvalSupported` off and no WebAssembly, and its worker is a file of the app's own origin (`worker-src 'self'`).
 
 ### 6.1 What the owner's library says (measured 2026-12-09)
 
