@@ -141,7 +141,7 @@ test.describe("one page, and a transport that stays", () => {
     }
   });
 
-  test("lying down at 844 by 390 it is one row: Start, the tempo and More, which holds the rest", async ({ page }) => {
+  test("lying down at 844 by 390 it is one row: Start, minus 5, the tempo, plus 5, Tap and More, which holds the rest", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await openPractice(page);
     const t = await box(transport(page));
@@ -149,20 +149,17 @@ test.describe("one page, and a transport that stays", () => {
     expect(t.y + t.height).toBeLessThanOrEqual(390.5);
     await expect(start(page)).toBeVisible();
     await expect(tempoBox(page)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Count-in" })).toHaveCount(0);
-    // The row holds nothing else: the steps and Tap are in More.
+    await expect(page.getByRole("checkbox", { name: /Count-in/ })).toHaveCount(0);
+    // The row holds nothing else: Speed up by itself, Count-in, Click and Open in Play are in More.
     const row = await transport(page).locator("button, input").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""));
-    expect(row).toEqual([expect.stringMatching(/^Start /), "Tempo in beats per minute", "More"]);
+    expect(row).toEqual([expect.stringMatching(/^Start /), expect.stringMatching(/^\u22125 bpm slower/), "Tempo in beats per minute", expect.stringMatching(/^\+5 bpm faster/), "Tap", expect.stringMatching(/^More/)]);
+    await page.getByRole("button", { name: /^\+5 bpm faster/ }).click();
+    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(85);
     await tempoBox(page).fill("100");
     await tempoBox(page).press("Enter");
     expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(100);
-    await page.getByRole("button", { name: "More", exact: true }).click();
-    const sheet = page.getByRole("dialog");
-    await expect(sheet.getByRole("button", { name: /^\+5 bpm faster/ })).toBeVisible();
-    await expect(sheet.getByRole("button", { name: /^\u22125 bpm slower/ })).toBeVisible();
-    await expect(sheet.getByRole("button", { name: "Tap", exact: true })).toBeVisible();
-    await sheet.getByRole("button", { name: /^\+5 bpm faster/ }).click();
-    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(105);
+    await page.getByRole("button", { name: /^More/ }).click();
+    const sheet = page.getByRole("dialog", { name: "More" });
     await expect(sheet.getByText("Count-in")).toBeVisible();
     await expect(sheet.getByText("Click", { exact: true })).toBeVisible();
     await expect(sheet.getByRole("button", { name: "Open in Play" })).toBeVisible();
@@ -774,11 +771,15 @@ test.describe("the pinned transport", () => {
     expect(covered).toEqual([]);
   });
 
-  test("at 200% text it is let go, so that it is not most of the window", async ({ page }) => {
+  test("at 200% text it is let go where it would be more than a third of the window, so that it is not most of the window", async ({ page }) => {
+    // The bar is one row (CX-04a), so at 200% in a window 600 high it is under a third and stays pinned; in one 400 high it would be over, and is let go.
     await page.setViewportSize({ width: 700, height: 600 });
     await openPractice(page);
     await expect(transport(page)).toHaveCSS("position", "sticky");
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await expect(transport(page)).toHaveCSS("position", "sticky");
+    expect((await box(transport(page))).height).toBeLessThanOrEqual(600 * 0.35);
+    await page.setViewportSize({ width: 700, height: 400 });
     await expect(transport(page)).toHaveCSS("position", "static");
   });
 });
