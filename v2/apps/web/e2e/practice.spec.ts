@@ -241,9 +241,17 @@ test.describe("the transport", () => {
 
   test("Tap sets the tempo from two taps", async ({ page }) => {
     await openPractice(page);
-    await page.getByRole("button", { name: "Tap", exact: true }).click();
-    await page.waitForTimeout(500);
-    await page.getByRole("button", { name: "Tap", exact: true }).click();
+    // Two taps 500 ms apart, timed inside the page so a busy test machine cannot stretch the gap.
+    await page.getByRole("button", { name: "Tap", exact: true }).evaluate(
+      (tap: HTMLElement) =>
+        new Promise<void>((done) => {
+          tap.click();
+          setTimeout(() => {
+            tap.click();
+            done();
+          }, 500);
+        }),
+    );
     const tempo = await withSession(page, (s) => s.practice.getState().tempo);
     expect(tempo).toBeGreaterThan(105);
     expect(tempo).toBeLessThan(135);
