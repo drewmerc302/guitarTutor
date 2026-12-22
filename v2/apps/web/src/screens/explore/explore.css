@@ -214,6 +214,44 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The twelve roots and the types: a grid of choices, four across in the rail. */
+.op .explore-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: var(--op-space);
+}
+
+.op .explore-pick-grid[data-twelve] {
+  grid-template-columns: repeat(4, minmax(var(--op-target), 1fr));
+}
+
+.op .explore-pick-grid .op-pick {
+  padding: 0 var(--op-space);
+}
+
+.op .explore-types + .explore-types {
+  margin-top: calc(3 * var(--op-space));
+}
+
+/* The answer to a chord: its name in wood type and one box about 180 px tall. */
+.op .explore-answer .op-heading {
+  margin: 0;
+}
+
+.op .explore-answer-box svg {
+  height: 180px;
+  width: auto;
+}
+
+.op .explore-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+  margin: calc(2 * var(--op-space)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .op .explore-diagram {
   display: flex;
   flex-direction: column;

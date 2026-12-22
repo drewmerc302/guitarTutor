@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, TextField } from "../../design";
 import { safeText } from "../../design/text";
 import type { LibraryRow as Row, Outcome } from "../../session";
@@ -19,6 +19,9 @@ export interface RowActions {
 
 const TITLE_CHARS = 120;
 
+/** The verb says where a row goes: a song or a progression is played, an exercise is practiced, a saved view is opened (UX-10a). */
+const VERBS: Record<Row["kind"], string> = { song: "Play", progression: "Play", exercise: "Practice", lens: "Open" };
+
 type Mode = "closed" | "actions" | "rename";
 
 /** Two rows say the same when everything they show is the same: a rename rebuilds every row object. */
@@ -35,12 +38,11 @@ const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }
   a.row.warning === b.row.warning;
 
 /**
- * One item. The whole row opens it; rename, export and delete are one step away,
- * behind "More". Everything it prints from the item is untrusted text: it is cleaned,
+ * One item: a verb button, the title with one line under it, and More. Rename, export and delete are one step away,
+ * behind "More". The title is text, not a control. Everything it prints from the item is untrusted text: it is cleaned,
  * cut to length, and set apart from the text around it for the direction it reads in.
  */
 export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { row: Row; label: RowLabel; actions: RowActions }): ReactNode {
-  const meta = useId();
   const [mode, setMode] = useState<Mode>("closed");
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +55,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
   const artist = row.artist === null ? "" : safeText(row.artist, TITLE_CHARS);
   const played = dayWords(row.lastPlayed);
   const { name } = label;
+  const verb = VERBS[row.kind];
 
   useEffect(() => {
     if (mode === "rename") form.current?.querySelector("input")?.focus();
@@ -98,22 +101,19 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
 
   return (
     <li className="lib-row" data-kind={row.kind} data-row-id={row.id}>
-      <button type="button" className="lib-open" data-control="link" aria-label={`Open ${label.open}`} aria-describedby={meta} onClick={() => actions.open(row.id)}>
-        <span className="lib-name">
-          <bdi className="lib-title op-link-text">{title}</bdi>
-          {artist === "" ? null : <bdi className="lib-artist">{artist}</bdi>}
-        </span>
-        <span className="lib-facts" id={meta}>
-          <span className="lib-source">
-            <bdi>{safeText(row.source, 40)}</bdi>
-          </span>
-          <span className="lib-best">
-            {row.bestBpm === null ? null : (
-              <>
-                <span className="lib-fact-label">Best</span> <span className="lib-num">{row.bestBpm}</span> bpm
-              </>
-            )}
-          </span>
+      <Button data-row-verb="" aria-label={`${verb} ${label.open}`} onClick={() => actions.open(row.id)}>
+        {verb}
+      </Button>
+      <div className="lib-name">
+        <bdi className="lib-title">{title}</bdi>
+        {artist === "" ? null : <bdi className="lib-artist">{artist}</bdi>}
+        <span className="lib-line-under">
+          <bdi>{safeText(row.source, 40)}</bdi>
+          {row.bestBpm === null ? null : (
+            <span className="lib-best">
+              <span className="lib-fact-label">Best</span> <span className="lib-num">{row.bestBpm}</span> bpm
+            </span>
+          )}
           <span className={played === "" ? "lib-played lib-quiet" : "lib-played"}>{played === "" ? "Not played yet" : `Played ${played}`}</span>
           {row.warning ? (
             <span className="lib-warn" data-warning="">
@@ -124,7 +124,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
             </span>
           ) : null}
         </span>
-      </button>
+      </div>
       <Button
         ref={more}
         aria-label={`More for ${name}`}

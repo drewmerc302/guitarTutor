@@ -34,12 +34,19 @@ describe("Explore, in its first state", () => {
     expect(radios.map((r) => checked(r.tag))).toEqual([true, false, false, false, false]);
   });
 
-  it("gives the scale its own picker, with the scale chosen", async () => {
+  it("gives the scale a row of twelve roots and five everyday scales, with the rest behind All 41 scales", async () => {
     const { out, session } = await shown();
-    const select = one(out, ["select"], "Scale");
-    const list = options(select);
-    expect(list).toHaveLength(session.explore.getState().picker.scales.length);
-    expect(list.filter((o) => o.selected).map((o) => o.value)).toEqual(["minor-pentatonic"]);
+    const pressed = (g: Tag): string[] => all(g, (t) => t.name === "button" && t.attrs["aria-pressed"] === "true").map((b) => text(b).trim());
+    const key = group(out, "Key");
+    expect(all(key, (t) => t.name === "button")).toHaveLength(12);
+    expect(pressed(key)).toEqual(["A"]);
+    const scale = group(out, "Scale");
+    expect(all(scale, (t) => t.name === "button").map((b) => text(b).trim())).toEqual(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
+    expect(pressed(scale)).toEqual(["Minor pentatonic"]);
+    const more = all(out, (t) => t.name === "summary" && text(t).trim() === `All ${String(session.explore.getState().types?.count)} scales`);
+    expect(more).toHaveLength(1);
+    expect(text(out)).toContain("Modes of the major scale");
+    expect(text(out)).not.toMatch(/Aeolian|Ionian(?! augmented)/);
   });
 
   it("keeps the neck low and long and not above 55% of the height of the window, and the one thing named as a neck", async () => {
@@ -53,7 +60,9 @@ describe("Explore, in its first state", () => {
     // The title of the lens is the neck's name; the key is Explore's own, and the tuning and capo are Settings.
     expect(neck.attrs["aria-label"]).toContain(session.explore.getState().title);
     expect(has(out, ["select", "input", "button"], /^(Tuning|Capo)/)).toBe(false);
-    expect(has(out, ["button"], /^Key: /)).toBe(true);
+    // No sheet to open for the key: the roots are a row (UX-09b).
+    expect(has(out, ["button"], /^Key: /)).toBe(false);
+    expect(all(group(out, "Key"), (t) => t.name === "button")).toHaveLength(12);
   });
 
   it("makes the neck one grid, entered at one place", async () => {
@@ -113,9 +122,11 @@ describe("Explore, the chord lens", () => {
   it("has a root, a chord type, and the chord designer switch", async () => {
     const { out } = await shown(chord);
     expect(checked(one(group(out, "Show"), ["input"], "Chord"))).toBe(true);
-    expect(button(out, /^Root: A/)).toBeDefined();
-    const type = one(out, ["select"], "Chord type");
-    expect(options(type).find((o) => o.selected)?.label).toBe("m7");
+    const pressed = (g: Tag): string[] => all(g, (t) => t.name === "button" && t.attrs["aria-pressed"] === "true").map((b) => text(b).trim());
+    expect(pressed(group(out, "Root"))).toEqual(["A"]);
+    const type = group(out, "Type");
+    expect(all(type, (t) => t.name === "button").map((b) => text(b).trim())).toEqual(["major", "minor", "7", "m7", "maj7", "sus4", "dim"]);
+    expect(pressed(type)).toEqual(["m7"]);
     expect(checked(one(out, ["input"], /^Build a chord(on|off)$/))).toBe(false);
   });
 
@@ -267,7 +278,7 @@ describe("Explore, intervals", () => {
 
   it("is twelve chips, the ones that are on pressed, and a typed filter", async () => {
     const { out } = await shown(intervals);
-    const chips = all(out, (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
+    const chips = all(group(out, "Intervals"), (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
     expect(chips.map((c) => text(c).trim())).toEqual(["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]);
     expect(chips.filter((c) => c.attrs["aria-pressed"] === "true").map((c) => text(c).trim())).toEqual(["1", "b3", "5"]);
     const field = one(out, ["input"], "Type the intervals");
@@ -293,7 +304,7 @@ describe("Explore, intervals", () => {
 
   it("holds all twelve notes: every chip pressed, every cell of the whole neck marked", async () => {
     const { out, session } = await shown((s) => must(s.explore.commands.setIntervalFilter("1 b2 2 b3 3 4 b5 5 b6 6 b7 7")));
-    const chips = all(out, (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
+    const chips = all(group(out, "Intervals"), (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
     expect(chips.every((c) => c.attrs["aria-pressed"] === "true")).toBe(true);
     expect(session.explore.getState().markers.length).toBeGreaterThan(100);
     expect(all(neckOf(out), (t) => t.attrs["data-marker"] !== undefined)).toHaveLength(session.explore.getState().markers.length);
@@ -326,7 +337,7 @@ describe("Explore, hiding a degree", () => {
 
   it("is a row of twelve for an interval set, which are the chips it already has", async () => {
     const { out } = await shown((s) => must(s.explore.commands.setIntervalFilter("b3, 5, root")));
-    expect(all(out, (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined)).toHaveLength(12);
+    expect(all(group(out, "Intervals"), (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined)).toHaveLength(12);
   });
 });
 

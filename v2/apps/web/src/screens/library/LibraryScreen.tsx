@@ -4,6 +4,7 @@ import { ImportPanel } from "./ImportPanel";
 import { LibraryList } from "./LibraryList";
 import { ProgressionBuilder } from "./ProgressionBuilder";
 import { usePageDrop } from "./drop";
+import { howToAdd, needsConfirm } from "./addFlow";
 import { pick, useFocusSoon } from "./focus";
 import { enqueue, finishOne, forgetOne, NO_BATCH, placeWords, takeNext, type Batch } from "./queue";
 import { cancelledWords, importSaid } from "./report";
@@ -94,6 +95,32 @@ export function LibraryScreen(): ReactNode {
     }
   }, [batch, fileName, commands]);
 
+  // A file with nothing to warn about is added at once: alone it opens in Play, among others it is added and the Library stays (UX-10a).
+  const [added, setAdded] = useState<readonly string[]>([]);
+  const keep = (id: string | undefined): void => {
+    if (id !== undefined) setAdded((ids) => [...ids, id]);
+  };
+  const handled = useRef(0);
+  const { importing } = state;
+  const readyReport = importing.vm.status === "done" ? importing.vm.report : null;
+  useEffect(() => {
+    if (importing.fileName === null || readyReport === null || !importing.canAccept || importing.saving) return;
+    if (handled.current === served || needsConfirm(readyReport)) return;
+    handled.current = served;
+    const how = howToAdd(placeWords(batch) === null);
+    void commands.acceptImport(how).then((r) => {
+      if (!r.ok) return;
+      if (how === "quiet") keep(r.id);
+      setAfter(null);
+    });
+  }, [importing.fileName, importing.canAccept, importing.saving, readyReport, served, batch, commands]);
+  // The run is over: one note says what was added from it.
+  useEffect(() => {
+    if (batch.total !== 0 || added.length === 0) return;
+    setAdded([]);
+    commands.noteAdded(added);
+  }, [batch, added, commands]);
+
   const cancelRest = (): void => setBatch({ waiting: [], total: 1, done: 0 });
 
   const toBuilder = (): void => {
@@ -107,7 +134,7 @@ export function LibraryScreen(): ReactNode {
   // That it was saved is the shell's notice to say.
   const saved = (id: string | undefined): void => {
     setView("list");
-    focusSoon((box) => (id === undefined ? pick(box, "[data-builder-button]") : pick(box, `[data-row-id="${CSS.escape(id)}"] .lib-open`)));
+    focusSoon((box) => (id === undefined ? pick(box, "[data-builder-button]") : pick(box, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`)));
   };
 
   const told = fileName !== null ? importSaid(fileName, state.importing.vm, placeWords(batch), size) : after !== null && after.at === served ? after.text : "";
@@ -152,10 +179,11 @@ export function LibraryScreen(): ReactNode {
             waiting={batch.waiting.length}
             onCancelRest={cancelRest}
             onFiles={add}
-            onAdded={(id) => {
-              // The shell's notice says that it was added.
+            onAdded={(id, quiet) => {
+              if (quiet) keep(id);
+              // The note from the session says that it was added.
               setAfter(null);
-              focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(id)}"] .lib-open`)));
+              focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`)));
             }}
             onClosed={(name, failed) => {
               // A file that could not be read was not canceled: closing it says nothing.
