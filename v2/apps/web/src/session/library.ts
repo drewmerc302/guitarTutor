@@ -6,6 +6,7 @@ import { importVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
 import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
+import { drillPiece } from "./drill";
 import { exercisePiece, progressionPiece } from "./make";
 import type { Loaded, OpenResult } from "./play";
 import { createProgression } from "./progression";
@@ -186,7 +187,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     if (item === undefined) return GONE;
     if (item.kind === "song") return openSong(item, trackId);
     const { recipe, title } = item;
-    const made = recipe.kind === "exercise" ? exercisePiece(recipe) : progressionPiece(recipe, title);
+    const made = recipe.kind === "exercise" ? exercisePiece(recipe) : recipe.kind === "drill" ? drillPiece(recipe, title) : progressionPiece(recipe, title);
     return made.ok ? { ok: true, loaded: { itemId: id, kind: item.kind, title, artist: null, piece: made.value, song: null } } : made;
   }
 
