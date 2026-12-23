@@ -55,6 +55,8 @@ export interface SongItem {
   report: ImportReport;
   /** The name of the file, to give it back under. */
   fileName: string;
+  /** The hash of the file's bytes (`hashBytes`), to tell that the same file is added again. Items stored before it existed get it when the Library is first loaded. */
+  hash?: string;
 }
 
 /** A saved exercise (also a drill through the keys) or progression. The contract's `LibraryEntry` needs a file format, so these carry their own few fields. */
@@ -87,6 +89,8 @@ export interface AppStorage {
   putItem(item: StoredItem, file?: Uint8Array<ArrayBuffer>, piece?: StoredPiece): Promise<void>;
   /** Removes an item with its file and piece. */
   deleteItem(id: string): Promise<void>;
+  /** True while the last write to the browser's storage was refused for lack of room (it was kept in memory for the visit instead). */
+  noRoom?(): boolean;
   putProfile(doc: unknown): Promise<void>;
   /** Puts a profile that could not be read aside, so that the next save does not destroy it. */
   keepRejectedProfile(doc: unknown): Promise<void>;

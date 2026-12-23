@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashBytes } from "../../src/session/hash";
+import { hashBytes } from "../../src/import/hash";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import type { AppStorage, SongItem } from "../../src/session/storage/types";
 import { BLUES, fixtureFile, importFixture, must, pendingRig, sessionRig, textFile } from "./rig";
@@ -56,7 +56,8 @@ describe("the hash of an item's file", () => {
     const memory = first.storage;
     const [old] = (await memory.loadItems()) as SongItem[];
     if (old === undefined) throw new Error("no item");
-    const { hash: _dropped, ...unhashed } = old;
+    const unhashed: Partial<SongItem> = { ...old };
+    delete unhashed.hash;
     const bytes = (await memory.loadFile(id)) as Uint8Array<ArrayBuffer>;
     await memory.putItem(unhashed as SongItem, bytes);
     expect(((await memory.loadItems()) as SongItem[])[0]?.hash).toBeUndefined();

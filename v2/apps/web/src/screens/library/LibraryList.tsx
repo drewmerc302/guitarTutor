@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PickRow } from "./PickRow";
+import { chosenIn, deleteWords, NONE as NO_SELECTION, rangeTo, selectAll, selectedWords, toggle, type Selection } from "./select";
 import { Button, LinkButton, SearchField, Tabs } from "../../design";
 import { safeText } from "../../design/text";
 import { Example } from "../../parts";
 import { useCommands, useLibrary, type ItemKind } from "../../session";
-import { ChooseFiles } from "./ChooseFiles";
+import { ChooseFiles, ChooseFolder } from "./ChooseFiles";
 import { LibraryRow, type RowActions } from "./LibraryRow";
 import { pick, useFocusSoon } from "./focus";
 import { rowLabels } from "./labels";
@@ -70,6 +72,8 @@ const resultsWords = (n: number): string => (n === 0 ? "No results" : `${String(
 export interface LibraryListProps {
   onBuilder(): void;
   onFiles(files: readonly File[]): void;
+  /** A folder chosen in the folder dialog. */
+  onFolder(files: readonly File[]): void;
   /** The refusal an open name box shows, so that it is not said twice. */
   onShown(error: string | null): void;
   /** Tells the player something, politely. */
@@ -81,13 +85,53 @@ export interface LibraryListProps {
  * drop zone and its button. A delete is made at once; what was deleted since the page
  * opened stays in a list of its own, each with an Undo.
  */
-export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListProps): ReactNode {
+export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: LibraryListProps): ReactNode {
   const { state, commands } = useLibrary();
   const { shell } = useCommands();
   const box = useRef<HTMLDivElement>(null);
   const focusSoon = useFocusSoon(box);
 
   const { rows, removed } = state;
+
+  // Select mode (UX-13d): what is chosen counts only while it is shown.
+  const [selecting, setSelecting] = useState(false);
+  const [sel, setSel] = useState<Selection>(NO_SELECTION);
+  const shownIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const chosen = useMemo(() => chosenIn(sel, shownIds), [sel, shownIds]);
+  const leave = (): void => {
+    setSelecting(false);
+    setSel(NO_SELECTION);
+    focusSoon((root) => pick(root, "[data-select]"));
+  };
+  const leaveLatest = useRef(leave);
+  useEffect(() => {
+    leaveLatest.current = leave;
+  });
+  useEffect(() => {
+    if (!selecting) return undefined;
+    const escape = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      leaveLatest.current();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [selecting]);
+  // The count is told as it changes.
+  const count = chosen.length;
+  useEffect(() => {
+    if (selecting) say(selectedWords(count));
+  }, [selecting, count, say]);
+  const pickRow = (id: string, range: boolean): void => setSel((s) => (range ? rangeTo(s, id, shownIds) : toggle(s, id)));
+  const deleteChosen = (): void => {
+    void commands.deleteItems(chosen).then((r) => {
+      if (!r.ok) return say(r.message);
+      say(`Deleted ${String(chosen.length)} item${chosen.length === 1 ? "" : "s"}.`);
+      setSelecting(false);
+      setSel(NO_SELECTION);
+      focusSoon((root) => pick(root, `[data-undo="${CSS.escape(r.id ?? "")}"] button`));
+    });
+  };
   const labels = useMemo(() => rowLabels(rows), [rows]);
   const removedLabels = useMemo(() => rowLabels(removed), [removed]);
   const shown = useRef(rows.length);
@@ -171,6 +215,7 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
             <p className="lib-quiet">Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.</p>
             <div className="lib-empty-actions">
               <ChooseFiles label="Add a file" large onFiles={onFiles} />
+              <ChooseFolder onFiles={onFolder} />
               <Button large onClick={() => void commands.bringBackDemo().then((r) => say(r.ok ? "The demo piece is back." : r.message))}>
                 Bring back the demo piece
               </Button>
@@ -185,9 +230,13 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
     if (rows.length > 0) {
       list = (
         <ul className="lib-list" aria-label="Library items">
-          {rows.map((row) => (
-            <LibraryRow key={row.id} row={row} label={labels.get(row.id) ?? { name: row.title, open: row.title }} actions={actions} />
-          ))}
+          {rows.map((row) =>
+            selecting ? (
+              <PickRow key={row.id} row={row} chosen={sel.ids.has(row.id)} onPick={pickRow} />
+            ) : (
+              <LibraryRow key={row.id} row={row} label={labels.get(row.id) ?? { name: row.title, open: row.title }} actions={actions} />
+            ),
+          )}
         </ul>
       );
     } else if (search !== "") {
@@ -240,12 +289,25 @@ export function LibraryList({ onBuilder, onFiles, onShown, say }: LibraryListPro
       <>
         <div className="lib-bar">
           <SearchField label="Search" value={state.search} maxLength={80} autoComplete="off" spellCheck={false} onChange={commands.setSearch} />
-          <div className="lib-buttons">
-            <ChooseFiles label="Add a file" onFiles={onFiles} />
-            <Button data-builder-button="" onClick={onBuilder}>
-              Progression builder
-            </Button>
-          </div>
+          {selecting ? (
+            <div className="lib-buttons">
+              <Button onClick={() => setSel(selectAll(sel, shownIds))}>Select all</Button>
+              <span className="lib-count">{selectedWords(count)}</span>
+              {count > 0 ? <Button onClick={deleteChosen}>{deleteWords(count)}</Button> : null}
+              <Button onClick={leave}>Done</Button>
+            </div>
+          ) : (
+            <div className="lib-buttons">
+              <ChooseFiles label="Add a file" onFiles={onFiles} />
+              <ChooseFolder onFiles={onFolder} />
+              <Button data-select="" onClick={() => setSelecting(true)}>
+                Select
+              </Button>
+              <Button data-builder-button="" onClick={onBuilder}>
+                Progression builder
+              </Button>
+            </div>
+          )}
         </div>
         <p className="lib-strip">Drop a file anywhere on this page to add it.</p>
         <Tabs label="Show" tabs={KINDS} value={state.kind ?? "all"} onChange={(id) => commands.setKind(id === "all" ? null : id)}>

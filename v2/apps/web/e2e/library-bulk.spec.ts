@@ -156,10 +156,10 @@ test.describe("adding a folder", () => {
     const row = page.getByRole("list", { name: "Library items" }).getByRole("listitem").first();
     const title = (await row.locator(".lib-title").innerText()).trim();
     await page.locator('input[type="file"]').setInputFiles([{ name: "copy of it.gp", mimeType: "application/octet-stream", buffer: fileOf("hammer-pull.gp") }]);
-    await expect(page.getByRole("status").filter({ hasText: `Already in your Library: ${title}` })).toBeVisible();
+    await expect(page.locator("[data-duplicate]")).toContainText(`Already in your Library: ${title}`);
     expect(await total(page)).toBe(1);
     await expect(page.getByRole("region", { name: "Adding a file" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Open" }).click();
+    await page.locator("[data-duplicate]").getByRole("button", { name: "Open", exact: true }).click();
     await expect(page).toHaveURL(/#\/play$/);
   });
 
@@ -182,7 +182,7 @@ test.describe("adding a folder", () => {
     await openApp(page);
     const root = join(folder(), "Bulk");
     mkdirSync(join(root, "more"), { recursive: true });
-    for (let i = 1; i <= 200; i++) writeFileSync(join(root, i % 2 === 0 ? "more" : ".", `piece ${String(i).padStart(3, "0")}.gp3`), gp3(1, 1, i));
+    for (let i = 1; i <= 200; i++) writeFileSync(join(root, i % 2 === 0 ? "more" : ".", `piece ${String(i).padStart(3, "0")}.gp3`), gp3(1 + (i % 20), 1, 1 + Math.floor(i / 20)));
     // How long the page goes without answering: a frame that takes more than half a second is a page that did not.
     await page.evaluate(() => {
       const w = window as unknown as { __worst: number };
@@ -216,13 +216,16 @@ test.describe("adding a folder", () => {
     await expect.poll(() => total(page)).toBe(0);
     await chooseFolder(page, root);
     await panel(page).getByRole("button", { name: "Add 200 files" }).click();
+    await expect(panel(page).getByText(/^Adding ([5-9]|\d\d) of 200$/)).toBeVisible();
     await panel(page).getByRole("button", { name: "Stop" }).click();
-    await expect(note(page)).toContainText(/^Added \d+ files? to your Library/, { timeout: 60_000 });
+    await expect(panel(page)).toContainText("added before Stop and kept", { timeout: 60_000 });
+    await expect(note(page)).toContainText(/^Added \d+ files? to your Library/);
     const kept = await total(page);
     expect(kept).toBeGreaterThan(0);
     expect(kept).toBeLessThan(200);
     await page.waitForTimeout(1500);
     expect(await total(page)).toBe(kept);
+    await panel(page).getByRole("button", { name: "Close" }).click();
     await expect(panel(page)).toHaveCount(0);
   });
 });
@@ -269,7 +272,7 @@ test.describe("removing many", () => {
     const r1 = (await rowOf(page, 1).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     await page.mouse.click(r1.x + r1.width - 4, r1.y + r1.height / 2);
     await expect(boxes(page).nth(1)).toBeChecked();
-    await expect(page.getByText("1 selected")).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("1 selected");
     await expect(status(page)).toContainText("1 selected");
     await expect(page.getByRole("button", { name: "Delete 1" })).toBeVisible();
 
@@ -277,14 +280,14 @@ test.describe("removing many", () => {
     for (const i of [1, 2, 3, 4]) await expect(boxes(page).nth(i)).toBeChecked();
     await expect(boxes(page).nth(0)).not.toBeChecked();
     await expect(boxes(page).nth(5)).not.toBeChecked();
-    await expect(page.getByText("4 selected")).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("4 selected");
 
     await rowOf(page, 2).click();
     await expect(boxes(page).nth(2)).not.toBeChecked();
-    await expect(page.getByText("3 selected")).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("3 selected");
 
     await page.getByRole("button", { name: "Select all" }).click();
-    await expect(page.getByText("6 selected")).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("6 selected");
     await expect(status(page)).toContainText("6 selected");
 
     await page.keyboard.press("Escape");
@@ -295,7 +298,7 @@ test.describe("removing many", () => {
 
     // Done leaves it too, and what was chosen is not kept for the next time.
     await select(page).click();
-    await expect(page.getByText("0 selected").or(page.getByText("None selected"))).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("None selected");
     await page.getByRole("button", { name: "Done" }).click();
     await expect(boxes(page)).toHaveCount(0);
   });
@@ -306,12 +309,12 @@ test.describe("removing many", () => {
     await withSession(page, (s) => s.shell.commands.dismissToast());
     await select(page).click();
     await page.getByRole("button", { name: "Select all" }).click();
-    await expect(page.getByText("7 selected")).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("7 selected");
     await page.getByRole("button", { name: "Select all" }).click();
 
     await page.getByRole("tab", { name: "Saved views" }).click();
     await page.getByRole("button", { name: "Select all" }).click();
-    await expect(page.getByText("1 selected")).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("1 selected");
     await page.getByRole("tab", { name: "All" }).click();
     // What is no longer shown is no longer counted: the one view was the only thing chosen under that kind, and it is chosen still.
     await page.getByRole("searchbox", { name: "Search" }).fill("zzzz-nothing");
@@ -319,7 +322,7 @@ test.describe("removing many", () => {
     await page.getByRole("searchbox", { name: "Search" }).fill("");
     await page.getByRole("tab", { name: "Songs" }).click();
     await page.getByRole("button", { name: "Select all" }).click();
-    await expect(page.getByText("6 selected")).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("6 selected");
   });
 
   test("Delete N takes them out at once, with no dialog; one note, one entry in Deleted items, one Undo", async ({ page }) => {
@@ -329,7 +332,7 @@ test.describe("removing many", () => {
     await select(page).click();
     await rowOf(page, 0).click();
     await rowOf(page, 2).click({ modifiers: ["Shift"] });
-    await expect(page.getByText("3 selected")).toBeVisible();
+    await expect(page.locator(".lib-count")).toHaveText("3 selected");
     await page.getByRole("button", { name: "Delete 3" }).click();
     expect(dialogs).toBe(0);
     await expect.poll(() => total(page)).toBe(3);
@@ -391,7 +394,7 @@ for (const density of ["mouse", "touch"] as const) {
       await chooseFolder(page, await lessons());
       await expect(panel(page)).toBeVisible();
       await kit("the panel that says what was found");
-      for (const name of ["Add 2 files", "Cancel"]) {
+      for (const name of ["Add 3 files", "Cancel"]) {
         const box = (await panel(page).getByRole("button", { name, exact: true }).boundingBox()) ?? { width: 0, height: 0 };
         expect(box.height, name).toBeGreaterThanOrEqual(edge - 0.5);
       }

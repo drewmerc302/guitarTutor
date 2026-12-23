@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLibrary, useShell } from "../../session";
+import { Button } from "../../design";
+import { safeText } from "../../design/text";
 import { ImportPanel } from "./ImportPanel";
 import { LibraryList } from "./LibraryList";
 import { ProgressionBuilder } from "./ProgressionBuilder";
+import { useFolderAdd } from "./FolderPanel";
 import { usePageDrop } from "./drop";
 import { howToAdd, needsConfirm } from "./addFlow";
 import { pick, useFocusSoon } from "./focus";
@@ -51,8 +54,17 @@ export function LibraryScreen(): ReactNode {
     latestName.current = fileName;
   });
 
+  /** A file added on its own that the Library already has (UX-13c): said, with Open. */
+  const [duplicate, setDuplicate] = useState<{ id: string; title: string } | null>(null);
+  /** Files of a run of several that the Library already had: counted, and told once at the end. */
+  const repeats = useRef(0);
+  const folder = useFolderAdd({ fileInHand: fileName !== null || batch.total > 0, say, focusSoon });
+
   const add = (files: readonly File[]): void => {
     if (files.length === 0) return;
+    // A folder being added has the importer; the files wait for the player to ask again.
+    if (folder.busy) return say("A folder is being added. Wait for it, or stop it, and add the files then.");
+    setDuplicate(null);
     setView("list");
     // A report or a failure still on screen gives way to the files that come after it.
     if (inHand.current !== null && state.importing.vm.status === "failed") {
@@ -61,7 +73,7 @@ export function LibraryScreen(): ReactNode {
     }
     setBatch((b) => enqueue(b, files));
   };
-  const over = usePageDrop(add);
+  const over = usePageDrop(add, folder.dropped);
 
   useEffect(() => {
     if (inHand.current === null) {
@@ -74,7 +86,20 @@ export function LibraryScreen(): ReactNode {
       setSize(file.size);
       setServed((n) => n + 1);
       setBatch(next.batch);
-      void commands.importFile(file).then(() => {
+      const alone = placeWords(batch) === null;
+      void commands.findSame(file).then(async (same) => {
+        if (inHand.current !== file) return;
+        if (same !== null) {
+          // The Library has these very bytes: this one is over, and is not added again.
+          inHand.current = null;
+          if (alone) {
+            setDuplicate(same);
+            say(`Already in your Library: ${safeText(same.title, 60)}`);
+          } else repeats.current++;
+          setBatch((b) => finishOne(b));
+          return;
+        }
+        await commands.importFile(file);
         // Refused before anything was shown: this one is over.
         if (inHand.current === file && !shown.current && latestName.current === null) {
           inHand.current = null;
@@ -119,10 +144,17 @@ export function LibraryScreen(): ReactNode {
   }, [importing.fileName, importing.canAccept, importing.saving, readyReport, served, batch, commands, focusSoon]);
   // The run is over: one note says what was added from it.
   useEffect(() => {
-    if (batch.total !== 0 || added.length === 0) return;
-    setAdded([]);
-    commands.noteAdded(added);
-  }, [batch, added, commands]);
+    if (batch.total !== 0) return;
+    if (added.length > 0) {
+      setAdded([]);
+      commands.noteAdded(added);
+    }
+    if (repeats.current > 0) {
+      const n = repeats.current;
+      repeats.current = 0;
+      say(`${String(n)} ${n === 1 ? "file was" : "files were"} already in your Library and not added again.`);
+    }
+  }, [batch, added, commands, say]);
 
   const cancelRest = (): void => setBatch({ waiting: [], total: 1, done: 0 });
 
@@ -140,7 +172,7 @@ export function LibraryScreen(): ReactNode {
     focusSoon((box) => (id === undefined ? pick(box, "[data-builder-button]") : pick(box, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`)));
   };
 
-  const told = fileName !== null ? importSaid(fileName, state.importing.vm, placeWords(batch), size) : after !== null && after.at === served ? after.text : "";
+  const told = folder.busy ? "" : fileName !== null ? importSaid(fileName, state.importing.vm, placeWords(batch), size) : after !== null && after.at === served ? after.text : "";
   // An open name box that is awaiting its answer ("") or shows the same words takes them: they are not said twice.
   const alert = state.message !== null && state.message !== shownError && shownError !== "" ? state.message : null;
 
@@ -176,7 +208,34 @@ export function LibraryScreen(): ReactNode {
               {alert}
             </p>
           )}
-          <ImportPanel
+          {folder.panel}
+          {duplicate === null ? null : (
+            <div className="lib-note" data-duplicate="">
+              <p className="lib-line">
+                Already in your Library: <bdi>{safeText(duplicate.title, 120)}</bdi>
+              </p>
+              <div className="lib-buttons">
+                <Button
+                  onClick={() => {
+                    setDuplicate(null);
+                    void commands.openItem(duplicate.id);
+                  }}
+                >
+                  Open
+                </Button>
+                <Button
+                  onClick={() => {
+                    setDuplicate(null);
+                    focusSoon((box) => pick(box, "[data-add-file]"));
+                  }}
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          )}
+          {/* A folder being added reads its files through the importer itself: what it shows of each file is not for the page. */}
+          {folder.busy ? null : <ImportPanel
             place={placeWords(batch)}
             size={size}
             waiting={batch.waiting.length}
@@ -193,8 +252,8 @@ export function LibraryScreen(): ReactNode {
               setAfter(failed ? null : { at: served, text: cancelledWords(name) });
               focusSoon((box) => pick(box, "[data-add-file]"));
             }}
-          />
-          <LibraryList onBuilder={toBuilder} onFiles={add} onShown={setShownError} say={say} />
+          />}
+          <LibraryList onBuilder={toBuilder} onFiles={add} onFolder={folder.picked} onShown={setShownError} say={say} />
         </>
       )}
     </div>

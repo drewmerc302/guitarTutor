@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashBytes, sizeOfHash } from "../../src/session/hash";
+import { hashBytes, sizeOfHash } from "../../src/import/hash";
 
 const bytes = (n: number, seed = 7): Uint8Array => {
   const out = new Uint8Array(n);

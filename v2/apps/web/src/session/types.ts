@@ -813,6 +813,8 @@ export interface LibraryRow {
   demo?: boolean;
   /** The bar the player stopped at (counted from 1) when this was the last piece open in Play, past the first bar; else `null`. */
   stoppedAt?: number;
+  /** Set on the one entry of the deleted items that stands for several items deleted together (UX-13d): how many. */
+  count?: number;
 }
 
 /** One chord of the progression builder. */
@@ -905,6 +907,19 @@ export interface LibraryCommands {
   noteAdded(ids: readonly string[]): void;
   /** Forgets the file that was read. */
   cancelImport(): void;
+  /**
+   * The item in the Library that holds the same bytes as this file (UX-13c), or `null`. Reads the file only when something
+   * in the Library has its size. Waits for the hashes of items stored before there were any.
+   */
+  findSame(file: FileLike): Promise<{ id: string; title: string } | null>;
+  /** The hash of every file in the Library; waits like `findSame`. */
+  fingerprints(): Promise<ReadonlySet<string>>;
+  /** False once the storage refused the last write for lack of room (UX-13c): a run of adding stops there. */
+  hasRoom(): boolean;
+  /** The one note for a folder: "Added 210 files to your Library. 4 could not be read.", with an Undo that takes the files out. Nothing for no file. */
+  noteFolderAdded(ids: readonly string[], unread: number): void;
+  /** Removes several items at once (UX-13d): one entry among the deleted items, put back whole by one `restoreItem` of its id, with one note and its Undo. */
+  deleteItems(ids: readonly string[]): Promise<Outcome & { id?: string }>;
   /** Adds a chord by name ("Am7", or one from the palette) for one bar. */
   addChord(name: string): Outcome;
   /** Removes a chord. */
