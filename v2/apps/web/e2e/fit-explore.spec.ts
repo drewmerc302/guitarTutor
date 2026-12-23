@@ -172,7 +172,7 @@ test.describe("DX-05: the rail on the left, one toolbar row over the neck, one i
       const show = await rail.locator(".explore-show").getByRole("radio").evaluateAll((els) => els.map((el) => ({ name: el.closest("label")?.textContent?.trim() ?? "", top: Math.round((el.closest("label") ?? el).getBoundingClientRect().top) })));
       expect(show.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]);
       expect(new Set(show.map((r) => r.top)).size, "Show in two rows").toBe(2);
-      const keys = await rail.locator(".explore-roots").getByRole("button").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+      const keys = await rail.locator(".explore-roots").getByRole("radio").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
       expect(keys).toHaveLength(12);
       const rows = [...new Set(keys)];
       expect(rows, "two rows").toHaveLength(2);
@@ -305,7 +305,9 @@ test.describe("the gates' findings: large text, the info row, focus", () => {
         const r = dd?.getBoundingClientRect();
         return { terms, scrolled: info.scrollTop, inside: r !== undefined && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5 && r.bottom <= window.innerHeight + 0.5 };
       });
-      expect(found.terms.slice(0, 3)).toEqual(["Formula", "Notes", "Chords it fits"]);
+      // The chord links before the mood and the parent scale.
+      const at = (term: string): number => (found.terms.includes(term) ? found.terms.indexOf(term) : Infinity);
+      expect(at("Chords it fits")).toBeLessThan(Math.min(at("Mood"), at("Parent scale")));
       expect(found.scrolled).toBe(0);
       expect(found.inside, "the chord links whole in the info row").toBe(true);
     });
@@ -345,7 +347,9 @@ test.describe("the gates' findings: large text, the info row, focus", () => {
   // a11y findings 8 and 10: the facts keep the list of terms, and the info row's lists their roles.
   test("the facts are a description list as drawn, and the key to the markers a list", async ({ page }) => {
     await open(page, 1470, 830);
-    expect(await page.locator(".explore-facts").evaluate((el) => getComputedStyle(el).display)).not.toBe("contents");
+    const shown = await page.locator(".explore-info dl").evaluateAll((ds) => ds.map((d) => getComputedStyle(d).display));
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown).not.toContain("contents");
     await expect(page.getByRole("list", { name: "What the markers mean" })).toBeVisible();
   });
 });

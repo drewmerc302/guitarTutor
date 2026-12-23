@@ -88,11 +88,11 @@ test("All 30 types opens the chart, and the rail has the one way back to the nec
   await page.getByRole("button", { name: /^All \d+ types$/ }).click();
   await expect(page.getByRole("list", { name: "Chord chart" })).toBeVisible();
   // a11y gate finding 10: the change of the whole main column is said.
-  await expect(page.getByRole("status")).toHaveText(/^Chart of all \d+ chord types of A$/);
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(/^Chart of all \d+ chord types of A$/);
   await expect(page.getByRole("button", { name: "Show on the neck" })).toHaveCount(1);
   await page.getByRole("button", { name: "Show on the neck" }).click();
   await expect(page.getByRole("list", { name: "Chord chart" })).toHaveCount(0);
-  await expect(page.getByRole("status")).toHaveText("A chord on the neck");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("A chord on the neck");
 });
 
 // a11y gate finding 4: the key, the root and the chord type are each one choice, a radio group like the scale list: one
