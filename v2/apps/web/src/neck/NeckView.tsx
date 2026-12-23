@@ -499,8 +499,11 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
   const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, membership: overlay?.membership[m.key] ?? null }, mode);
   // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
+  // A bent note is measured where it rests, so that it keeps its size while it bends over to the next string, and with reduced motion; a vibrato is where it is drawn.
+  const bending = new Set(ordered.filter((o) => o.kind === "bend-origin").map((o) => o.eventId));
+  const measured = (o: MarkerVM): Point => (o.eventId !== undefined && bending.has(o.eventId) ? px(o.rest) : place(o));
   const near: (Neighbor & { key: string; eventId: FretEventId | undefined })[] = ordered.map((o) => ({
-    ...place(o),
+    ...measured(o),
     key: o.key,
     eventId: o.eventId,
     sounding: o.kind === "active",
@@ -509,7 +512,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const ringsOf = (m: MarkerVM): SoundingRings => {
     // The bend's origin and target are this note's own.
     const others = near.filter((o) => o.key !== m.key && (m.eventId === undefined || o.eventId !== m.eventId));
-    return soundingRings(radii.active, soundingRoom(place(m), radii.active, spacing, others), spacing, lookOf(m).double);
+    return soundingRings(radii.active, soundingRoom(measured(m), radii.active, spacing, others), spacing, lookOf(m).double);
   };
   const rings = new Map(active.map((m) => [m.key, ringsOf(m)]));
   const glyph = (m: MarkerVM, at: Point = place(m)): ReactNode => {
