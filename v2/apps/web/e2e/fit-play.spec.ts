@@ -192,10 +192,13 @@ for (const { width, height } of SIZES) {
         expect(tab.share).toBeLessThan(0.28);
       });
 
-      // Stay on this shape and the legend wait in More only on a short touch window (DX-09); with a mouse they are in the info row at every size. There the
-      // shape's name goes with them: with Track and Import notes in the row, a second line would put the controls out of a window 510 high (44 px controls).
-      const folded = height < 720 && density === "touch";
-      test(`one info row: the title, the bar, the key, the tempo${folded ? ", with the shape on the neck, Stay on this shape and the finger legend in More (a short touch window)" : ", the shape on the neck, Stay on this shape and the finger legend"}; no column beside the tab`, async ({ page }) => {
+      // On a short window (under 720 high), with either density, the shape's name and the finger legend wait in More, so that the info row is one line and
+      // the neck keeps its room (DX-09): with them the row is two lines at 1000 px (the facts, Stay and the legend alone are wider than the row). Stay on
+      // this shape stays in the row.
+      const folded = height < 720;
+      // One line: the density's control and the row's padding.
+      const oneLine = density === "touch" ? 56 : 44;
+      test(`one info row: the title, the bar, the key, the tempo${folded ? ", Stay on this shape, with the shape on the neck and the finger legend in More (a short window)" : ", the shape on the neck, Stay on this shape and the finger legend"}; no column beside the tab`, async ({ page }) => {
         await openPlay(page, width, height, 6, density);
         await expect(page.locator(".play-inspector, .play-side")).toHaveCount(0);
         const info = page.locator(".play-info");
@@ -209,13 +212,13 @@ for (const { width, height } of SIZES) {
         const infoHeight = await info.evaluate((el) => el.getBoundingClientRect().height);
         if (folded) {
           await expect(info).not.toContainText("Shape on the neck");
-          await expect(stay).toHaveCount(0);
+          await expect(stay).toBeVisible();
           await expect(legend).toHaveCount(0);
-          expect(infoHeight, "one line").toBeLessThanOrEqual(56);
+          expect(infoHeight, "one line").toBeLessThanOrEqual(oneLine);
           await page.getByRole("button", { name: /^More/ }).click();
           const more = page.getByRole("dialog", { name: "More" });
           await expect(more).toContainText("Shape on the neck");
-          await expect(more.getByRole("checkbox", { name: /Stay on this shape/ })).toBeVisible();
+          await expect(more.getByRole("checkbox", { name: /Stay on this shape/ })).toHaveCount(0);
           await expect(more.locator(".op-legend")).toBeVisible();
         } else {
           await expect(info).toContainText("Shape on the neck");
@@ -225,12 +228,26 @@ for (const { width, height } of SIZES) {
         await page.keyboard.press("Escape");
       });
 
-      test("Track and Import notes are one press away: in the window, with no scroll", async ({ page }) => {
+      test(`Track and Import notes are in reach with no scroll: ${folded ? "Track at the end of the info row, the notes in More, whose face says how many; the row stays one line and the controls in the window" : "both one press away, in the window"}`, async ({ page }) => {
         await openPlay(page, width, height, 6, density);
         await page.evaluate('import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 2 } }))');
         await withSession(page, (s) => s.shell.commands.dismissToast());
         await page.waitForTimeout(300);
-        for (const name of [/^Track:/, /^Import notes \(2\)/]) {
+        if (folded) {
+          const row = await page.evaluate(() => ({
+            info: document.querySelector(".play-info")?.getBoundingClientRect().height ?? 0,
+            bar: document.querySelector(".play-transport")?.getBoundingClientRect().bottom ?? 0,
+            inner: innerHeight,
+          }));
+          expect(row.info, "the info row is one line").toBeLessThanOrEqual(oneLine);
+          expect(row.bar, "the controls end inside the window").toBeLessThanOrEqual(row.inner);
+          await expect(page.locator(".play-info").getByRole("button", { name: /^Import notes/ })).toHaveCount(0);
+          // Track keeps its name for a screen reader; its caption is not drawn.
+          await expect(page.locator(".play-info .play-head-actions .op-field-caption")).toHaveCount(0);
+        }
+        const more = page.getByRole("button", { name: /^More/ });
+        if (folded) await expect(more).toContainText("2 import notes");
+        for (const name of folded ? [/^Track:/, /^More, 2 import notes/] : [/^Track:/, /^Import notes \(2\)/]) {
           const button = page.getByRole("button", { name });
           await expect(button).toBeVisible();
           const box = await button.evaluate((el) => {
@@ -242,6 +259,11 @@ for (const { width, height } of SIZES) {
           expect(box.left, JSON.stringify(box)).toBeGreaterThanOrEqual(0);
           expect(box.bottom, `inside the window: ${JSON.stringify(box)}`).toBeLessThanOrEqual(box.inner.height);
           expect(box.right, `inside the window: ${JSON.stringify(box)}`).toBeLessThanOrEqual(box.inner.width);
+        }
+        if (folded) {
+          await more.click();
+          await page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Import notes (2)" }).click();
+          await expect(page.getByRole("dialog", { name: "Import notes" })).toBeVisible();
         }
       });
     });
