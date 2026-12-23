@@ -69,14 +69,12 @@
   min-width: 0;
 }
 
-/* A section header on paper: small capitals in oxblood (DX-03). */
+/* A section header on paper: bold, 14 px, in oxblood, as the kit's headers are (DX-03). */
 .op .practice-caption {
   flex: none;
   margin: 0;
   color: var(--op-head);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 .op .practice-head-name {
@@ -466,7 +464,7 @@
 }
 
 .op .practice-click:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .practice-click-level {
@@ -760,7 +758,7 @@
 }
 
 .op .practice-chord:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .practice-chord[data-picked] {
@@ -803,8 +801,7 @@
   padding: 0;
   margin-bottom: var(--op-space);
   color: var(--op-header);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 /* A list of rows on paper, as the kit's lists are (DX-05): an ink edge, a hair rule between rows. */
@@ -822,8 +819,7 @@
   padding: 3px 8px 2px;
   border-bottom: var(--op-rule-hair) solid var(--op-quiet);
   color: var(--op-head);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 .op .practice-pattern-level-group + .practice-pattern-level-group .practice-pattern-level {
@@ -836,7 +832,8 @@
   cursor: pointer;
 }
 
-.op .practice-pattern + .practice-pattern {
+/* The hair rule between rows is inside the row, so each row is the list row's height and no more. */
+.op .practice-pattern + .practice-pattern .practice-pattern-row {
   border-top: var(--op-rule-hair) solid var(--op-quiet);
 }
 
@@ -864,7 +861,7 @@
 }
 
 .op .practice-pattern:hover .practice-pattern-row {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 /* Chosen: ink, cream lettering, a check, bold (DX-03). */
@@ -1229,8 +1226,7 @@
 .op .practice-rail .practice-block :is(h3, .op-heading) {
   margin: 0 0 var(--op-space);
   color: var(--op-header);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 .op .practice-rail .op-rule {
