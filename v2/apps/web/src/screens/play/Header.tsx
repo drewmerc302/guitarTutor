@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, FieldButton } from "../../design";
 import { useCommands, usePlay, useShell } from "../../session";
 
@@ -58,19 +58,61 @@ function Title({ text }: { text: string }): ReactNode {
   );
 }
 
-/** The ways into the track picker and the import notes, which go unseen while it plays: they keep their place, disabled, and the reason is read with them. */
-export function HeadActions({ onReport }: { onReport: () => void }): ReactNode {
+/** Why a way in waits while it plays: read with it, never seen. */
+const AWAY_REASON = "Pause to change this";
+
+/**
+ * The way into the import notes, which waits while it plays: it keeps its place, disabled, and the reason is read with it. At the end of the info row,
+ * or in More's sheet on a short window (`data-part="import-notes"` either way, for the focus that follows it).
+ */
+export function ImportNotesButton({ onReport, reason }: { onReport: () => void; reason: string }): ReactNode {
+  const warnings = usePlay((s) => s.warningCount);
+  const running = usePlay((s) => s.transport?.playing ?? false);
+  if (warnings === 0) return null;
+  return (
+    <Button
+      data-part="import-notes"
+      aria-disabled={running ? true : undefined}
+      aria-describedby={running ? reason : undefined}
+      onClick={() => {
+        if (!running) onReport();
+      }}
+    >{`Import notes (${String(warnings)})`}</Button>
+  );
+}
+
+/** The import notes in More's sheet, on a short window: the same button, with a reason of its own to be read with it while it plays. */
+export function MoreNotes({ onReport }: { onReport: () => void }): ReactNode {
+  const warnings = usePlay((s) => s.warningCount);
+  const reason = useId();
+  if (warnings === 0) return null;
+  return (
+    <div className="play-more-notes">
+      <ImportNotesButton onReport={onReport} reason={reason} />
+      <span id={reason} className="play-hidden">
+        {AWAY_REASON}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The ways into the track picker and the import notes, which go unseen while it plays: they keep their place, disabled, and the reason is read with them.
+ * On a short window (`short`) the notes are in More instead, and the track's caption is not drawn (its name still says "Track"), so that the info row is
+ * one line (DX-09).
+ */
+export function HeadActions({ onReport, short = false }: { onReport: () => void; short?: boolean }): ReactNode {
   const tracks = usePlay((s) => s.tracks);
   const warnings = usePlay((s) => s.warningCount);
   const running = usePlay((s) => s.transport?.playing ?? false);
   const { play } = useCommands();
   const track = tracks.find((t) => t.selected);
-  if (tracks.length <= 1 && warnings === 0) return null;
+  if (tracks.length <= 1 && (warnings === 0 || short)) return null;
   return (
     <div className="play-head-actions play-away">
       {tracks.length > 1 && track !== undefined ? (
         <FieldButton
-          caption="Track"
+          caption={short ? undefined : "Track"}
           value={track.label}
           aria-label={`Track: ${track.label}`}
           aria-haspopup="dialog"
@@ -81,17 +123,9 @@ export function HeadActions({ onReport }: { onReport: () => void }): ReactNode {
           }}
         />
       ) : null}
-      {warnings > 0 ? (
-        <Button
-          aria-disabled={running ? true : undefined}
-          aria-describedby={running ? "play-away-reason" : undefined}
-          onClick={() => {
-            if (!running) onReport();
-          }}
-        >{`Import notes (${String(warnings)})`}</Button>
-      ) : null}
+      {short ? null : <ImportNotesButton onReport={onReport} reason="play-away-reason" />}
       <span id="play-away-reason" className="play-hidden">
-        Pause to change this
+        {AWAY_REASON}
       </span>
     </div>
   );
@@ -102,9 +136,10 @@ export function HeadActions({ onReport }: { onReport: () => void }): ReactNode {
  * above the tab (CX-05); in the column beside the tab on a wide window (`column`)
  * the same facts stand one under another. The ways into the track picker and the
  * import notes are with it (`actions`) where the screen has no place of its own
- * for them. The neck options are behind More in the transport.
+ * for them; on a short window (`short`) the notes are in More. The neck options
+ * are behind More in the transport.
  */
-export function Header({ onReport, column = false, actions = true }: { onReport: () => void; column?: boolean; actions?: boolean }): ReactNode {
+export function Header({ onReport, column = false, actions = true, short = false }: { onReport: () => void; column?: boolean; actions?: boolean; short?: boolean }): ReactNode {
   const playing = usePlay((s) => s.nowPlaying);
   const chord = usePlay((s) => s.chordName);
   const key = usePlay((s) => s.keyLabel);
@@ -158,7 +193,7 @@ export function Header({ onReport, column = false, actions = true }: { onReport:
           </li>
         )}
       </ul>
-      {actions ? <HeadActions onReport={onReport} /> : null}
+      {actions ? <HeadActions onReport={onReport} short={short} /> : null}
     </header>
   );
 }

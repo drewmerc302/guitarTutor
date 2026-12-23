@@ -194,7 +194,7 @@ describe("Play: a piece is open", () => {
     expect(onToggles(pinned)).toContain("Stay on this shape");
   });
 
-  it("has the transport in three groups, with 56 px buttons for play and back: Play and back, Speed, Loop, then More and Stand view", async () => {
+  it("has the transport in three groups, with the density's controls (DX-02, DX-09): Play and back, Speed, Loop, then More and Stand view", async () => {
     const r = await playing();
     const out = draw(r.session);
     const names = buttons(transportOf(out));
@@ -202,8 +202,9 @@ describe("Play: a piece is open", () => {
     expect(names).toEqual(["Play", "Back to start", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Clear loop", "More, count-in: off", "Stand view"]);
     expect(toggles(out)).toContain("Loop");
     expect(onToggles(out)).not.toContain("Loop");
-    const big = all(out, (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
-    expect(big).toEqual(expect.arrayContaining(["Play", "Back to start"]));
+    // No longer 56 px (DX-02, DX-09): every control of the transport is the density's; Stand view keeps its large ones.
+    const big = all(transportOf(out), (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
+    expect(big).toEqual([]);
     // The speed says its new value when it is changed; the bar, which moves by itself while playing, says nothing.
     expect(outputs(out)).toEqual(["100%"]);
     expect(words(out)).toContain("Bar 1 of 12");
@@ -348,7 +349,7 @@ describe("Play: fingers", () => {
 // ---------------------------------------------------------------------------
 
 describe("Play: Time and Step", () => {
-  it("offers both when the timing can be trusted, and big buttons to step when Step is on", async () => {
+  it("offers both when the timing can be trusted, and the buttons to step, the density's controls (DX-02, DX-09), when Step is on", async () => {
     const r = await playing();
     const t = r.session.play.getState().transport;
     if (t === null) throw new Error("no transport");
@@ -356,8 +357,8 @@ describe("Play: Time and Step", () => {
     expect(buttons(timed)).not.toContain("Next note");
     const stepping = await shown(r, { transport: { ...t, clockMode: "step", enabled: { ...t.enabled, speed: false, "count-in": false } } });
     expect(buttons(stepping)).toEqual(expect.arrayContaining(["Next note", "Back one note"]));
-    const big = all(stepping, (x) => x.name === "button" && /op-button-large/.test(x.attrs.class ?? "")).map(words);
-    expect(big).toEqual(expect.arrayContaining(["Next note", "Back one note"]));
+    const big = all(transportOf(stepping), (x) => x.name === "button" && /op-button-large/.test(x.attrs.class ?? "")).map(words);
+    expect(big).toEqual([]);
     expect(buttons(stepping)).not.toContain("Increase speed");
   });
 
@@ -547,24 +548,31 @@ describe("Play on a desk", () => {
   };
   const inspector = (tag: Tag): Tag | undefined => all(tag, (t) => t.name === "aside" && t.attrs["aria-label"] === "Song details and fingering")[0];
 
-  it("has an inspector on the right with the pattern, the choice to keep it and what the colours mean", async () => {
+  const infoRow = (tag: Tag): Tag | undefined => all(tag, (t) => (t.attrs.class ?? "").split(" ").includes("play-info"))[0];
+  const below = (tag: Tag): Tag | undefined => all(tag, (t) => (t.attrs.class ?? "").split(" ").includes("play-below"))[0];
+
+  it("has no column on a desk (DX-09): the pattern, the choice to keep it and what the colors mean are in the info row over the tab", async () => {
     const r = await playing(CHORDS);
     const out = await onDesk(r, { fingering: "suggested", colorByInForce: "finger" });
-    const side = inspector(out);
-    expect(side).toBeDefined();
-    expect(words(side as Tag)).toContain(r.session.play.getState().lens?.title ?? "no lens");
-    expect(toggles(side as Tag)).toContain("Stay on this shape");
-    expect(all(side as Tag, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
-    // Not twice: the row above the neck is the inspector here.
+    expect(inspector(out)).toBeUndefined();
+    const info = infoRow(out);
+    expect(info).toBeDefined();
+    expect(words(info as Tag)).toContain(r.session.play.getState().lens?.title ?? "no lens");
+    expect(toggles(info as Tag)).toContain("Stay on this shape");
+    expect(all(info as Tag, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
+    // Not twice: the info row is the only place for them on a window this tall.
     expect(toggles(out).filter((b) => b === "Stay on this shape")).toHaveLength(1);
+    expect(all(out, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
   });
 
-  it("shows what the import found in the inspector when there is something, and keeps the button to it in the header", async () => {
+  it("has the button to what the import found at the end of the info row, in the window, when there is something, and none when there is not (DX-09)", async () => {
     const r = await playing(CHORDS);
     const warned = await onDesk(r, { warningCount: 2 });
-    expect(words(inspector(warned) as Tag)).toMatch(/Import notes/);
-    expect(buttons(warned)).toContain("Import notes (2)");
-    expect(words(inspector(await onDesk(r)) as Tag)).not.toMatch(/Import notes/);
+    expect(inspector(warned)).toBeUndefined();
+    expect(buttons(infoRow(warned) as Tag)).toContain("Import notes (2)");
+    expect(buttons(below(warned) as Tag)).not.toContain("Import notes (2)");
+    expect(buttons(warned).filter((b) => b.startsWith("Import notes"))).toHaveLength(1);
+    expect(buttons(await onDesk(r)).filter((b) => b.startsWith("Import notes"))).toEqual([]);
   });
 
   it("has no inspector on a stand, nor in Stage", async () => {

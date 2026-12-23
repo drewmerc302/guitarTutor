@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useScale } from "../../design";
-import { PLAYHEAD_NEAR, ribbonHeight, TabRibbon, ticksInViewFor, type RibbonForm, type RibbonTrim } from "../../parts";
+import { PLAYHEAD_QUARTER, ribbonHeight, TabRibbon, ticksInViewFor, type RibbonForm, type RibbonTrim } from "../../parts";
 import { useCommands, usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
 
@@ -34,7 +34,7 @@ interface RibbonRegionProps {
   trimmed?: boolean;
   /** Told whenever the trim changes: the screen shares its height with it. */
   onTrim?: (trim: RibbonTrim) => void;
-  /** The playhead stands near the left, so that more of the music ahead is on the page (large windows). */
+  /** The playhead stands a quarter of the way across (DX-09), so that more of the music ahead is on the page. */
   near?: boolean;
 }
 
@@ -64,7 +64,7 @@ export function RibbonRegion({ form, least = 1, across = LEAST_ACROSS, fixed = f
         width={width}
         scale={scale}
         ticksInView={ticksInViewFor(width, form)}
-        playheadAt={near ? PLAYHEAD_NEAR : undefined}
+        playheadAt={near ? PLAYHEAD_QUARTER : undefined}
         trimmed={fixed && trimmed}
         piece={piece}
         onTrim={onTrim}

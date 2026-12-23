@@ -42,6 +42,13 @@ export interface TransportProps {
   onOptions?: () => void;
   /** In the layout of CX-05: one row, and the speed a field with its presets in a pop-up. Stage and a phone on its side keep their own. */
   flow?: boolean;
+  /** What else More holds (DX-09): on a short window, the import notes, the shape's name and the finger legend. */
+  details?: ReactNode;
+  /** How many import notes wait in More (on a short window): its face says so, so that they are still seen. */
+  notes?: number;
+  /** More's sheet, open or not, where the screen keeps it (to close it when the import notes leave it with the focus); the transport's own otherwise. */
+  moreOpen?: boolean;
+  onMoreOpen?: (open: boolean) => void;
 }
 
 const MINUS = "\u2212";
@@ -93,11 +100,11 @@ function SpeedField({ percent }: { percent: number }): ReactNode {
   const step = (off: boolean, to: number): { "aria-disabled": true | undefined; onClick: () => void } => inertWhen(off, () => play.setSpeed(Math.min(100, Math.max(25, to)) / 100));
   return (
     <div ref={box} className="play-speed" data-flow="">
-      <Button large aria-label={`${MINUS} Decrease speed`} {...step(percent <= 25, percent - 5)}>
+      <Button aria-label={`${MINUS} Decrease speed`} {...step(percent <= 25, percent - 5)}>
         {MINUS}
       </Button>
       <FieldButton ref={field} caption="Speed" value={`${String(percent)}%`} aria-label={`Speed ${String(percent)}%`} aria-describedby={hint} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} />
-      <Button large aria-label="+ Increase speed" {...step(percent >= 100, percent + 5)}>
+      <Button aria-label="+ Increase speed" {...step(percent >= 100, percent + 5)}>
         +
       </Button>
       <span id={hint} className="play-hidden">Choose 50, 75 or 100 percent</span>
@@ -137,7 +144,7 @@ const inertWhen = (off: boolean, act: () => void): { "aria-disabled": true | und
  * opened while the piece plays (the neck options stay within reach, UX-12l);
  * what only makes sense paused is put out of reach while it plays.
  */
-function MoreSheet({ open, onClose, onOptions }: { open: boolean; onClose: () => void; onOptions: (() => void) | undefined }): ReactNode {
+function MoreSheet({ open, onClose, onOptions, details }: { open: boolean; onClose: () => void; onOptions: (() => void) | undefined; details: ReactNode }): ReactNode {
   const t = usePlay((s) => s.transport);
   const { play } = useCommands();
   const tell = useTell();
@@ -148,6 +155,7 @@ function MoreSheet({ open, onClose, onOptions }: { open: boolean; onClose: () =>
   return (
     <Sheet open={open} onClose={onClose} title="More">
       <div className="play-more">
+        {details}
         {stepping ? null : <Choice<CountInBars> legend="Count-in" options={COUNT_IN} value={t.countIn} onChange={play.setCountIn} />}
         {t.enabled["clock-metric"] ? (
           <div className="play-more-clock">
@@ -203,12 +211,14 @@ function MoreSheet({ open, onClose, onOptions }: { open: boolean; onClose: () =>
  * plays: a hand reaches all of it, and nothing moves. In Step there is no clock
  * to set, so Play and the speed give way to two large buttons to step with.
  */
-export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false }: TransportProps): ReactNode {
+export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details, notes = 0, moreOpen: keptOpen, onMoreOpen }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
   const bar = useRef<HTMLDivElement>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const moreOpen = keptOpen ?? ownOpen;
+  const setMoreOpen = onMoreOpen ?? setOwnOpen;
   // On a phone held upright the transport is one block of what a hand reaches; the gauge stands under it.
   const upright = more !== null;
   const windowHeight = useShell((s) => s.window.height);
@@ -234,10 +244,15 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   const stepping = t.clockMode === "step";
   const looped = t.loop !== null;
   const percent = Math.round(t.speed * 100);
+  // The controls of the play area are the density's (DX-02); Stage and a phone keep the large ones of a hand off the strings.
+  const big = !flow;
 
+  // As wide for its longer words as for its shorter ones (J66): the other label is laid in the same place by the stylesheet, unseen and unread.
   const back = (
-    <Button key="back" large data-part="back" onClick={play.backToStart}>
-      {looped ? "To loop start" : "Back to start"}
+    <Button key="back" large={big} data-part="back" onClick={play.backToStart}>
+      <span className="play-stack" data-other={looped ? "Back to start" : "To loop start"}>
+        <span>{looped ? "To loop start" : "Back to start"}</span>
+      </span>
     </Button>
   );
   // On a phone the transport is two rows: Play and back, then the speed, Loop and More. This is where the first ends.
@@ -255,24 +270,48 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   );
   // On or off, and which bars it holds: a toggle that says its state in words. Clear keeps its place when there is nothing to clear.
   const loopState = t.loop === null ? "off" : t.loop.fromBar === t.loop.toBar ? `bar ${String(t.loop.fromBar)}` : `bars ${String(t.loop.fromBar)} to ${String(t.loop.toBar)}`;
+  // The toggle is as wide as its longest state, on, with as many figures as the piece has bars (J66): an unseen copy of that face holds its place.
+  const digits = "8".repeat(String(Math.max(1, t.barCount)).length);
+  const most = `bars ${digits} to ${digits}`;
   const loop = (
     <div key="loop" className="play-loop">
-      <Toggle ref={loopButton} label="Loop" state={loopState} checked={looped} onChange={(on) => (on ? play.loopCurrentBar() : play.clearLoop())} />
-      <Button large aria-label="Clear loop" {...inertWhen(!looped, play.clearLoop)}>
+      <div className="play-loop-toggle">
+        <span className="play-loop-ghost" aria-hidden="true">
+          <span>Loop</span>
+          <span className="play-loop-ghost-state">
+            <span className="play-loop-tick" />
+            {most}
+          </span>
+        </span>
+        <Toggle ref={loopButton} label="Loop" state={loopState} checked={looped} onChange={(on) => (on ? play.loopCurrentBar() : play.clearLoop())} />
+      </div>
+      <Button large={big} aria-label="Clear loop" {...inertWhen(!looped, play.clearLoop)}>
         Clear
       </Button>
     </div>
   );
   const moreState = stepping ? "play by: step" : `count-in: ${COUNT_IN_WORDS[t.countIn]}`;
-  const moreButton = stage ? null : <FieldButton key="more" caption="More" value={moreState} aria-label={`More, ${moreState}`} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} />;
+  // The import notes waiting in More are what its face says, before the count-in, which is still read after them.
+  const waiting = notes > 0 ? `${String(notes)} import note${notes === 1 ? "" : "s"}` : null;
+  const moreButton = stage ? null : (
+    <FieldButton
+      key="more"
+      data-part="more"
+      caption="More"
+      value={waiting ?? moreState}
+      aria-label={waiting === null ? `More, ${moreState}` : `More, ${waiting}, ${moreState}`}
+      aria-haspopup="dialog"
+      onClick={() => setMoreOpen(true)}
+    />
+  );
   const toggle = (
-    <Button key="toggle" large data-part="stage-toggle" onClick={play.toggleStage}>
+    <Button key="toggle" large={big} data-part="stage-toggle" onClick={play.toggleStage}>
       {stage ? "Leave stand view" : "Stand view"}
     </Button>
   );
   const tab =
     onShowTab === undefined ? null : (
-      <Button key="tab" large ref={showTab} aria-label="Show the tab" onClick={onShowTab}>
+      <Button key="tab" large={big} ref={showTab} aria-label="Show the tab" onClick={onShowTab}>
         Tab
       </Button>
     );
@@ -286,10 +325,10 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   // One list with a key on every part, so that going from Time to Step keeps what both have.
   const parts = stepping
     ? [
-        <Button key="step-back" large {...inertWhen(!t.enabled["step-back"], play.stepBack)}>
+        <Button key="step-back" large={big} {...inertWhen(!t.enabled["step-back"], play.stepBack)}>
           Back one note
         </Button>,
-        <Go key="step-forward" large {...inertWhen(!t.enabled["step-forward"], play.stepForward)}>
+        <Go key="step-forward" large={big} {...inertWhen(!t.enabled["step-forward"], play.stepForward)}>
           Next note
         </Go>,
         back,
@@ -301,8 +340,11 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         toggle,
       ]
     : [
-        <Go key="play" large glyph={t.playing ? "pause" : "play"} data-part="play" onClick={t.playing ? play.pause : play.play}>
-          {t.playing ? "Pause" : "Play"}
+        <Go key="play" large={big} glyph={t.playing ? "pause" : "play"} data-part="play" onClick={t.playing ? play.pause : play.play}>
+          {/* As wide for Pause as for Play (J66): the other word is laid in the same place by the stylesheet, unseen and unread. */}
+          <span className="play-stack" data-other={t.playing ? "Play" : "Pause"}>
+            <span>{t.playing ? "Pause" : "Play"}</span>
+          </span>
         </Go>,
         back,
         rows,
@@ -319,7 +361,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
-      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} />}
+      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} />}
     </>
   );
 }
