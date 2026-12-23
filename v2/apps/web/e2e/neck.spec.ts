@@ -459,11 +459,28 @@ async function ringClashes(page: Page): Promise<{ spacing: number; clashes: stri
         const over = a.r + b.r - Math.hypot(a.x - b.x, a.y - b.y);
         if (over > 0.5) clashes.push(`${a.what} (string ${a.string}) and ${b.what} (string ${b.string}): ${over.toFixed(1)} px`);
       }
+    // A finger badge (its paper edge included) covers no circle of another marker; its own marker's, and a sounding note's rings round the same spot, are its own.
+    for (const g of svg.querySelectorAll("[data-marker]")) {
+      const finger = g.querySelector('[data-part="finger"]');
+      if (finger === null) continue;
+      const f = finger.getBoundingClientRect();
+      const [left, right, top, bottom] = [f.left - 1, f.right + 1, f.top - 1, f.bottom + 1];
+      const key = g.getAttribute("data-key") ?? "";
+      // The marker's own center, in the window: its print may slip off it.
+      const frame = svg.getBoundingClientRect();
+      const scale = frame.width / ((svg as SVGSVGElement).viewBox.baseVal.width || frame.width);
+      const [ox, oy] = [frame.left + Number(g.getAttribute("data-cx")) * scale, frame.top + Number(g.getAttribute("data-cy")) * scale];
+      for (const c of circles) {
+        if (c.what.startsWith(`${key} `) || Math.hypot(c.x - ox, c.y - oy) < 4) continue;
+        const over = c.r - Math.hypot(Math.min(Math.max(c.x, left), right) - c.x, Math.min(Math.max(c.y, top), bottom) - c.y);
+        if (over > 0.5) clashes.push(`the finger badge of ${key} over ${c.what} (string ${String(c.string)}): ${over.toFixed(1)} px`);
+      }
+    }
     return { spacing, clashes: [...new Set(clashes)] };
   }, NECK);
 }
 
-test.describe("a sounding note's rings reach into nothing on the next string, nor does anything else", () => {
+test.describe("a sounding note's rings reach into nothing on the next string, nor does anything else, and no finger badge covers a marker", () => {
   // Frames without a bend (a bent string goes over to the next one, and its note with it): single notes, a chord let ring, a strum, open strings.
   const FRAMES = ["blues-12bar-bm@30720", "blues-12bar-bm@45000", "blues-12bar-bm@10020", "hammer-pull@720", "eighth-triplets@2400", "dead-note@240", "let-ring@4000", "strum-chord@480", "drop-d-capo2@4800"];
   for (const spacing of [27, 34, 46]) {

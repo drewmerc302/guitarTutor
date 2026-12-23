@@ -24,7 +24,7 @@ import {
   stringSpacing,
   stringWeight,
 } from "../../src/neck/layout";
-import { toPx } from "../../src/reference/geometry";
+import { fmt, toPx } from "../../src/reference/geometry";
 import { leastHeight } from "../../src/neck/height";
 import { bareNeck } from "./support/frames";
 
@@ -501,5 +501,35 @@ describe("markers that never touch on a short window (J78 round 5)", () => {
     expect(covers(side, below)).toBe(false);
     expect(covers(side, above)).toBe(false);
     expect(covers(side, own)).toBe(false);
+  });
+
+  it("puts a finger badge where it covers no marker on either neighboring string, from 20 to 46 px between the strings", () => {
+    const at = { x: 0, y: 0 };
+    const radiiAt = (spacing: number): { context: number; active: number } => markerRadii(bareNeck(6, 3, 9), { x: 98, y: 20, w: 1000, h: 6 * spacing });
+    /** Nearest part of a badge `w` wide at `o` to a disc, less its radius: negative where the badge covers it. */
+    const room = (o: Point, d: { x: number; y: number; r: number }, w: number): number =>
+      Math.hypot(Math.min(Math.max(d.x, o.x - w / 2), o.x + w / 2) - d.x, Math.min(Math.max(d.y, o.y - 11), o.y + 11) - d.y) - d.r;
+    for (let spacing = 20; spacing <= 46; spacing++) {
+      const r = radiiAt(spacing);
+      // Every marker reaches half the space at most (2 px of paper between neighbors); the badge's own marker is a sounding note.
+      const reach = Math.min(markerLimit(spacing), r.context + 1.5);
+      const own = Math.min(markerLimit(spacing), r.active);
+      // Where the badge goes with nothing near: under the marker and to the left, as it always was.
+      const first = { x: -(own + 8) * Math.SQRT1_2, y: (own + 8) * Math.SQRT1_2 };
+      for (const w of [18, 26]) {
+        expect(badgeOffset(at, own, [], own + 8, w, first), `nothing near at ${spacing}`).toEqual({ x: fmt(first.x), y: fmt(first.y) });
+        for (const fret of [50, 70, 90]) {
+          // Both neighboring strings, at the same fret and at the frets either side.
+          const others = [-fret, 0, fret].flatMap((x) => [-spacing, spacing].map((y) => ({ x, y, r: reach })));
+          const where = badgeOffset(at, own, others, own + 8, w, first);
+          for (const o of others) expect(room(where, o, w), `${spacing} px, frets ${fret} px, ${w} wide, the marker at ${o.x},${o.y}`).toBeGreaterThanOrEqual(0);
+          expect(room(where, { ...at, r: own }, w), `${spacing} px, frets ${fret} px, ${w} wide, its own marker`).toBeGreaterThanOrEqual(0);
+        }
+        // And with markers on its own string at the frets either side too.
+        const all = [-90, 0, 90].flatMap((x) => [-spacing, 0, spacing].map((y) => ({ x, y, r: reach }))).filter((o) => o.x !== 0 || o.y !== 0);
+        const where = badgeOffset(at, own, all, own + 8, w, first);
+        for (const o of all) expect(room(where, o, w), `${spacing} px, all round, ${w} wide, the marker at ${o.x},${o.y}`).toBeGreaterThanOrEqual(0);
+      }
+    }
   });
 });
