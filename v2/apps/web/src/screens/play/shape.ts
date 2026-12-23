@@ -1,14 +1,12 @@
 import type { NeckVM } from "@gt/contracts";
-import { fretsFor, leastHeight, neckHeight } from "../../neck";
+import { fretsFor, neckHeight } from "../../neck";
 
 /**
  * How Play draws its neck under the shape rule of 04 section 3 (J82, in
- * `neckHeight`): which frets it asks for, and the one height it keeps away
- * from. These are the pixels of a window at the UI scale 1.
+ * `neckHeight`): which frets it asks for, and how high it may draw it there.
+ * These are the pixels of a window at the UI scale 1.
  */
 
-/** Pixels above and below the strings: the fret numbers and the room for a ring on the outer strings. */
-const MARGINS = 64;
 /** The least a fret is drawn, so that a marker fits in it (`MIN_FRET_SPACE` of the neck's layout). */
 const LEAST_FRET = 34;
 /** The two ends of a drawing with the nut in it: the nut with the open strings, and the neck running on (the neck's layout). */
@@ -17,14 +15,6 @@ const ENDS = 98 + 28;
 const MOST_NECK_FRETS = 24;
 /** Asks the session for every fret of the neck: the camera's window is widened to the whole of it. */
 const WHOLE = 99;
-/**
- * WORKAROUND, to be removed when the neck fixes its rings: the string spacing, in pixels, under which Play keeps its
- * neck tight (see `crowded`). Between 26 (`SPACING_USUAL`) and 30 (`FULL_MARKER_SPACING`) the neck draws its markers
- * neither tight nor at full size, and the duration ring of a sounding note (radius plus 12) overlaps the rings on the
- * strings beside it. That is a fault of src/neck, not of Play; when the neck draws those rings apart at every spacing,
- * delete this constant and `crowded`, and let Play draw the height the budget gives.
- */
-export const CROWDED_UNTIL = 30;
 
 /**
  * The least length of a drawing of the whole neck, frets 0 to `last`, with no fret narrower than a marker needs: the
@@ -53,16 +43,4 @@ export function playFrets(width: number, last: number = MOST_NECK_FRETS): number
 export function playMost(neck: NeckVM, width: number): number {
   const frets = playFrets(width);
   return neckHeight(neck, width, Number.MAX_SAFE_INTEGER, false, frets === WHOLE ? MOST_NECK_FRETS : frets);
-}
-
-/**
- * The workaround of `CROWDED_UNTIL` (overlapping rings): the height to draw a neck that `height` would draw with its
- * strings 26 to `CROWDED_UNTIL` px apart: just under 26 apart. There
- * the neck draws its markers neither tight (J78) nor at their full size, and the ring of a sounding note runs over
- * its neighbors (found at 1000 x 510 with a mouse, where the compact chrome left the strings 27 px apart). Any other
- * height is kept.
- */
-export function crowded(height: number, strings: number): number {
-  const tight = leastHeight(strings) - 1;
-  return height > tight && height < CROWDED_UNTIL * strings + MARGINS ? tight : height;
 }

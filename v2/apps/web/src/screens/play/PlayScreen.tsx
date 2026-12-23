@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Button, Heading, useDensity, useScale } from "../../design";
 import { NO_TRIM, NowNext, trimmedHeight, type RibbonTrim } from "../../parts";
 import { leastHeight, uprightLength } from "../../neck";
-import { crowded, playMost } from "./shape";
+import { playMost } from "./shape";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
@@ -329,10 +329,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     const rest = fit - info - barHeight;
     // On a large window (the UI scaled up by 30% or more) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
     const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + (short ? 0 : GAP) * k) : rest;
-    const b = playBudget({ room, tab, neck: { least, most }, gap: (short ? 0 : GAP) * k });
-    // Where that leaves the strings 26 to 30 px apart, the neck draws its markers neither tight nor whole and they run into each other: it is drawn just under 26 apart, tight.
-    const tight = upright_ ? b.neck : crowded(b.neck / k, neckVM.strings) * k;
-    return { ...b, neck: tight, spare: b.spare + b.neck - tight };
+    return playBudget({ room, tab, neck: { least, most }, gap: (short ? 0 : GAP) * k });
   };
   const given = share();
   // Large text, or a row under 45 rem: the info row wraps its words instead of cutting them (a11y; play.css, `data-wrap`).
