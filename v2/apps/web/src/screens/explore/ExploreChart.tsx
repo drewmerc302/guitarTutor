@@ -37,7 +37,8 @@ export function ExploreChart({ state, commands }: { state: ExploreState; command
   return (
     <div className="explore-chart-area">
       <p className="explore-chart-lead">Press a box to hear the chord and put it on the neck.</p>
-      <ul ref={list} className="explore-chart" aria-label="Chord chart">
+      {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8) */}
+      <ul ref={list} className="explore-chart" role="list" aria-label="Chord chart">
         {state.chart.map((chord, i) => (
           <Card key={chord.symbol} chord={chord} commands={commands} stop={i === Math.min(active, last)} onKey={move} onFocus={() => setActive(i)} />
         ))}
@@ -68,7 +69,8 @@ function Card({ chord, commands, stop, onKey, onFocus }: { chord: ChartChord; co
     say(() => heard(`${chord.words}, shape ${at + 1} of ${n}, on the neck`));
   };
   return (
-    <li className="explore-chart-card" data-chord-type={chord.quality} onFocus={onFocus}>
+    // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
+    <li className="explore-chart-card" role="listitem" data-chord-type={chord.quality} onFocus={onFocus}>
       <h3 className="explore-chart-name">{chord.symbol}</h3>
       <p className="explore-chart-words">
         {chord.words}

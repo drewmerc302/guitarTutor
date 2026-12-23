@@ -266,6 +266,66 @@ export function labelPx(radius: number, chars: number, least: number = LABEL_LEA
 /** Radius of the duration ring round a sounding marker of radius `r`: it clears the second print. */
 export const durationRadius = (r: number): number => r + 12;
 
+/** How far the second print of a marker slips, to the right and down, in marker radii. */
+export const SLIP = 0.22;
+/** The duration ring's width where there is little room round a sounding note (J78): it and the note inside it fit in the room. */
+export const TIGHT_RING = 2.5;
+/** Width of a sounding note's heavy edge. */
+const SOUNDING_EDGE = 5;
+
+/** How a sounding note is drawn in the room it has: its disc, the duration ring round it and its width, the paper cleared round that. */
+export interface SoundingRings {
+  disc: number;
+  ring: number;
+  stroke: number;
+  paper: number;
+  /** Thin-edged and in register, the ring at the edge of the room (J78), where the print could not slip in it. */
+  tight: boolean;
+}
+
+/**
+ * A sounding note of radius `r` in `room` (the most it may reach, paper included) where the strings are `spacing`
+ * apart. With room it is as it always was: the ring 12 px out and 4 px wide, paper 2 px past it. With less, the
+ * ring and the paper close in and thin, and the disc gives way only when they cannot; where even that leaves the
+ * disc small, or the strings are closer than the usual least, it is drawn as J78 draws it: the ring at the edge of
+ * the room, the edge thin and the print in register. A second ring (`double`) comes out of the room too.
+ */
+export function soundingRings(r: number, room: number, spacing: number, double = false): SoundingRings {
+  if (spacing >= SPACING_USUAL && room >= r + 16) return { disc: r, ring: durationRadius(r), stroke: 4, paper: r + 16, tight: false };
+  const tight: SoundingRings = { disc: Math.min(r, room - TIGHT_RING - 0.5 - 0.75 - (double ? 1.75 : 0)), ring: room - TIGHT_RING / 2, stroke: TIGHT_RING, paper: room, tight: true };
+  if (spacing < SPACING_USUAL) return tight;
+  const t = clamp((room - (r + 8)) / 8, 0, 1);
+  const stroke = TIGHT_RING + 1.5 * t;
+  const ring = room - (1 + t) - stroke / 2;
+  const disc = Math.min(r, (ring - stroke / 2 - (1.5 + 1.5 * t) - SOUNDING_EDGE / 2 - (double ? 3.75 : 0)) / (1 + SLIP));
+  return disc >= 0.85 * tight.disc ? { disc, ring, stroke, paper: room, tight: false } : tight;
+}
+
+/** A marker near a sounding note: where it is, how far it reaches, and whether it sounds too. */
+export interface Neighbor {
+  x: number;
+  y: number;
+  reach: number;
+  sounding: boolean;
+}
+
+/**
+ * The room a sounding note of radius `r` at `at` has: as much as it is drawn with where nothing is near, less what
+ * a marker near it takes and 2 px of paper, half the space to another sounding note, and never less than half the
+ * space between the strings, which every other marker keeps to. Something at the same place (the note it lands on)
+ * is under or over it, not beside it. Where the strings are closer than the usual least, half the space (J78).
+ */
+export function soundingRoom(at: Point, r: number, spacing: number, others: readonly Neighbor[]): number {
+  if (spacing < SPACING_USUAL) return markerLimit(spacing);
+  let room = r + 16;
+  for (const o of others) {
+    const d = Math.hypot(o.x - at.x, o.y - at.y);
+    if (d < 1) continue;
+    room = Math.min(room, o.sounding ? (d - 2) / 2 : d - o.reach - 2);
+  }
+  return Math.max(room, markerLimit(spacing));
+}
+
 /** A disc already on the neck, in pixels of the drawing. */
 export interface Disc {
   x: number;

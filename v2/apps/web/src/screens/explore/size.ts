@@ -1,5 +1,5 @@
 import type { NeckVM } from "@gt/contracts";
-import { largestAcross, neckSize } from "../../neck";
+import { largestAcross, leastHeight, mostHeight, MOST_SPACING as NECK_MOST_SPACING, NECK_SHAPE, neckSize } from "../../neck";
 
 /** Pixels of a drawing. */
 export interface DrawingSize {
@@ -7,62 +7,65 @@ export interface DrawingSize {
   height: number;
 }
 
-/** The neck takes this much of the height of the window (04 section 1: aiming at 55%), unless that would break its shape. */
-export const NECK_SHARE = 0.55;
+/**
+ * The shape of the neck in Explore: the shared rule of the neck (src/neck, 04 section 3, "Shape", ledger J82):
+ * - `BOARD_RATIO`: the board is at least this many times as long as it is high, for any number of frets: along, the
+ *   whole length of the drawing; across, the outer edges of the strings' lanes.
+ * - `MOST_SPACING`: the strings are never further apart than this, in the pixels of the UI scale 1 (46 x S).
+ * Height that is left over stays empty: it never pulls the strings apart.
+ */
+export const BOARD_RATIO = NECK_SHAPE.screen;
+export const MOST_SPACING = NECK_MOST_SPACING;
 
-/** Pixels between strings: at least 26 and at most 46 (CX-03); an upright neck, a setting of its own, keeps them 46 apart as it always had. */
-const LEAST_SPACING = 26;
-const MOST_SPACING = 46;
-/** Pixels above and below the strings: numerals, and the neck running on. */
+/** Pixels of a fret on average from which the frame shows the whole neck (DX-06); below, frets 0 to 12 and a pager. */
+export const WHOLE_FRET_PX = 44;
+/** How many frets wide the whole neck is drawn, the open strings' column included (as the mocks measured it). */
+const WHOLE_ACROSS = 24.8;
+/** The frets of the two frames: the whole neck, and a page of it. */
+export const WHOLE_FRETS = 24;
+export const PAGE_FRETS = 12;
+/** The two pages of a frame of 12: where each starts. */
+export const PAGES = [0, 12] as const;
+export type Page = (typeof PAGES)[number];
+
+/** Pixels above and below the strings: the fret numbers, and the room for a ring on the outer strings. */
 const MARGINS = 64;
+/** Under this many pixels of window height the strings may come closer than 26 px, down to 20 (CX-03, J78). */
+export const SHORT_WINDOW = 720;
 
-/** Pixels a fret is given at most before a wide neck shows another fret instead. */
-const FRET_SPACE = 120;
-/** What a horizontal drawing keeps at its ends besides the frets: the open strings and the nut at one, the neck running on at the other. */
-const ENDS = 126;
+/** Frets the frame shows for a neck box `across` pixels wide on the screen: the whole neck where a fret can be 44 px on average, else 12 (DX-06). */
+export function frameFrets(across: number): number {
+  return across / WHOLE_ACROSS >= WHOLE_FRET_PX ? WHOLE_FRETS : PAGE_FRETS;
+}
 
-/**
- * What a window gave the neck before the UI scale and the panel beside it: the rail (248 px) and the margins. A neck in a
- * window this wide has always shown at least as many frets as `fretRoom` says of the width that was left (CX-09).
- */
-const BEFORE_THE_PANEL = 304;
-/** The most frets the shape rule fits: each fret twice as long as the strings are apart (04 section 3), the strings at their least. */
-const FRET_LEAST = 2 * LEAST_SPACING;
-
-/**
- * How many frets a neck `width` pixels wide has room for, at `FRET_SPACE` pixels each. A large window shows no fewer
- * than it did before the scale and the panel took their share of its width (`across` is its width, in pixels): the
- * frets then run shorter, down to twice the least spacing between the strings, and the strings come closer to fit them
- * (`drawingSize`), never past the least a marker needs.
- */
-export function fretRoom(width: number, across = 0): number {
-  const room = Math.max(0, Math.floor((width - ENDS) / FRET_SPACE));
-  const wanted = Math.max(0, Math.floor((across - BEFORE_THE_PANEL - ENDS) / FRET_SPACE));
-  return Math.max(room, Math.min(wanted, Math.floor((width - ENDS) / FRET_LEAST)));
+/** The page of a frame of 12 that a window of frets is on: the one its middle is in. */
+export function pageOf(loFret: number, hiFret: number): Page {
+  return (loFret + hiFret) / 2 > PAGE_FRETS ? 12 : 0;
 }
 
 /**
- * Pixels of the drawing for a neck `width` pixels wide in a window
- * `windowHeight` high. It is as high as the room the screen has left for it (`left`, the height of the window less
- * everything else on the first screen) or else as its share of the window, but never more
- * than the shape of a fretboard allows (04 section 3) and never so low that the
- * strings come closer than a marker needs: where the two conflict, the marker
- * wins. Along the neck it is as long as the frets need, and longer than `width`
- * when they would be too narrow, unless it is to `fit` the width (on a desk, 04
- * section 3: the whole neck with no scrolling sideways); then the frets at the
- * high end may be narrower than a marker, which keeps its size.
+ * The most height of the drawing of a horizontal neck `width` pixels long, by the shape rule and the spacing cap. It
+ * depends on the width alone, not on the frets in view nor on the lens, so that every mode has one box (DX-06).
  */
-export function drawingSize(neck: NeckVM, width: number, windowHeight: number, fit = false, left?: number): DrawingSize {
-  const least = LEAST_SPACING * neck.strings + MARGINS;
-  const most = MOST_SPACING * neck.strings + MARGINS;
+export function shapeHeight(strings: number, width: number): number {
+  return Math.min(Math.floor(width / BOARD_RATIO) + MARGINS, mostHeight(strings));
+}
+
+/**
+ * Pixels of the drawing of the neck in Explore's frame (DX-06), in the pixels of the UI scale 1: as long as the box is
+ * wide (`width`), and as high as the room under it allows (`room`, the height of the window less the rows over and
+ * under the neck), but never higher than the shape of a fretboard (`shapeHeight`) and never so low that the strings come
+ * closer than a marker needs: 26 px, or 20 on a short window (`short`). Where the two conflict, the marker wins.
+ *
+ * An upright neck (a setting of its own) runs down the window as it always did, its strings 46 apart.
+ */
+export function frameSize(neck: NeckVM, width: number, room: number, short = false): DrawingSize {
   if (neck.orientation === "vertical") {
-    const upright = MOST_SPACING * neck.strings + MARGINS;
-    // Upright, the neck runs down the window and the strings across it: they are squeezed to fit the width, but not past what a marker needs.
-    const length = Math.ceil(NECK_SHARE * windowHeight);
+    const upright = 46 * neck.strings + MARGINS;
+    const length = Math.max(1, Math.floor(room));
     const size = neckSize(neck, length);
     return { width: Math.max(upright, Math.min(size.width, width, largestAcross(neck, length, "screen"))), height: size.height };
   }
-  const along = fit ? width : neckSize(neck, width).width;
-  const share = left === undefined ? Math.ceil(NECK_SHARE * windowHeight) : Math.floor(left);
-  return { width: along, height: Math.max(least, Math.min(share, largestAcross(neck, width, "screen", !fit), most)) };
+  const least = leastHeight(neck.strings, short);
+  return { width, height: Math.max(least, Math.min(Math.floor(room), shapeHeight(neck.strings, width))) };
 }

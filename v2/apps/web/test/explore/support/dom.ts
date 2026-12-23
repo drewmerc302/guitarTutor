@@ -58,6 +58,17 @@ export function group(root: Tag, legend: string): Tag {
   return found[0] as Tag;
 }
 
+/** The radio group with this name: one choice, its radios named by their words. */
+export function radiogroup(root: Tag, label: string): Tag {
+  const found = all(root, (t) => t.attrs["role"] === "radiogroup" && t.attrs["aria-label"] === label);
+  if (found.length !== 1) throw new Error(`expected one radio group "${label}", found ${found.length}`);
+  return found[0] as Tag;
+}
+
+/** The radios of a group, with their words, whether each is checked, and its tab index. */
+export const radios = (root: Tag): { name: string; checked: boolean; tabIndex: string | undefined }[] =>
+  all(root, (t) => t.attrs["role"] === "radio").map((t) => ({ name: text(t).trim(), checked: t.attrs["aria-checked"] === "true", tabIndex: t.attrs["tabindex"] }));
+
 export const options = (select: Tag): { value: string; label: string; selected: boolean }[] =>
   all(select, (t) => t.name === "option").map((o) => ({ value: o.attrs["value"] ?? "", label: text(o), selected: o.attrs["selected"] !== undefined }));
 
