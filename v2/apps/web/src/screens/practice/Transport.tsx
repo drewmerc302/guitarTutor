@@ -63,9 +63,10 @@ function useStayClear(bar: { readonly current: HTMLElement | null }): void {
 
 /**
  * The transport (UX-04a rule 2): the same for every drill and in the same place. A control that does not apply to the
- * drill is disabled where it is, never taken away.
+ * drill is disabled where it is, never taken away. Beside the rail Open in Play is the rail's (DX-08, `openInPlay`
+ * false), and the bar keeps the rest.
  */
-export function Transport(): ReactNode {
+export function Transport({ openInPlay = true }: { readonly openInPlay?: boolean }): ReactNode {
   const drill = usePractice((s) => s.drill);
   const running = usePractice((s) => s.playing !== null);
   const wanted = usePractice((s) => s.startFocus);
@@ -126,10 +127,10 @@ export function Transport(): ReactNode {
         {roomy ? (
           <div className="practice-transport-more">
             <SpeedUp onOpen={setSpeedOpen} />
-            <Switches />
+            <Switches openInPlay={openInPlay} />
           </div>
         ) : (
-          <More open={moreOpen} onOpen={setMoreOpen} />
+          <More open={moreOpen} onOpen={setMoreOpen} openInPlay={openInPlay} />
         )}
       </div>
       {roomy && drill.kind === "click" ? <ClickWhy /> : null}
@@ -222,7 +223,7 @@ function TapButton(): ReactNode {
 }
 
 /** Speed up by itself, Count-in, Click and Open in Play, in a sheet, where the bar has not the room for them. */
-function More({ open, onOpen }: { readonly open: boolean; readonly onOpen: (open: boolean) => void }): ReactNode {
+function More({ open, onOpen, openInPlay }: { readonly open: boolean; readonly onOpen: (open: boolean) => void; readonly openInPlay: boolean }): ReactNode {
   const countIn = usePractice((s) => s.countIn);
   const click = usePractice((s) => s.click);
   const trainer = usePractice((s) => s.metronome.trainer);
@@ -234,15 +235,15 @@ function More({ open, onOpen }: { readonly open: boolean; readonly onOpen: (open
       <Sheet open={open} onClose={() => onOpen(false)} title="More" from="bottom">
         <div className="practice-more">
           <SpeedUp />
-          <Switches sheet />
+          <Switches sheet openInPlay={openInPlay} />
         </div>
       </Sheet>
     </>
   );
 }
 
-/** Count-in, Click and Open in Play: always there. Open in Play is the same control for every kind of drill (UX-12i). */
-function Switches({ sheet = false }: { readonly sheet?: boolean }): ReactNode {
+/** Count-in, Click and Open in Play: always there (Open in Play in the rail where there is one). Open in Play is the same control for every kind of drill (UX-12i). */
+function Switches({ sheet = false, openInPlay }: { readonly sheet?: boolean; readonly openInPlay: boolean }): ReactNode {
   const { practice } = useCommands();
   const kind = usePractice((s) => s.drill.kind);
   const countIn = usePractice((s) => s.countIn);
@@ -261,13 +262,7 @@ function Switches({ sheet = false }: { readonly sheet?: boolean }): ReactNode {
           aria-describedby={isClick ? CLICK_WHY : undefined}
           onChange={practice.setClick}
         />
-        <Button
-          aria-disabled={isClick || problem !== null ? true : undefined}
-          aria-describedby={isClick ? CLICK_WHY : problem !== null ? (sheet ? HELD_WHY_SHEET : HELD_WHY) : undefined}
-          onClick={() => (isClick || problem !== null ? undefined : practice.openInPlayer())}
-        >
-          Open in Play
-        </Button>
+        {openInPlay ? <OpenInPlay sheet={sheet} /> : null}
       </div>
       {sheet && problem !== null ? (
         <p className="practice-why" id={HELD_WHY_SHEET} data-part="why-held-sheet">
@@ -276,6 +271,26 @@ function Switches({ sheet = false }: { readonly sheet?: boolean }): ReactNode {
       ) : null}
       {isClick && sheet ? <ClickWhy /> : null}
     </>
+  );
+}
+
+/**
+ * Open in Play: the drill as a piece in the player. It says why where it does not apply (the click drill, a drill that
+ * cannot be made); the reasons are the transport's, which is on the page with it.
+ */
+export function OpenInPlay({ sheet = false }: { readonly sheet?: boolean }): ReactNode {
+  const { practice } = useCommands();
+  const isClick = usePractice((s) => s.drill.kind === "click");
+  const problem = usePractice((s) => s.drill.problem);
+  return (
+    <Button
+      data-part="open-in-play"
+      aria-disabled={isClick || problem !== null ? true : undefined}
+      aria-describedby={isClick ? CLICK_WHY : problem !== null ? (sheet ? HELD_WHY_SHEET : HELD_WHY) : undefined}
+      onClick={() => (isClick || problem !== null ? undefined : practice.openInPlayer())}
+    >
+      Open in Play
+    </Button>
   );
 }
 

@@ -245,6 +245,16 @@ test.describe("audio sink", () => {
     expect(r.harmonicVelocity5).toBeLessThanOrEqual(1);
   });
 
+  test("limiter: the shuffle groove with the blues lead on top, at full master gain, peaks below 0 dBFS", async ({ page }) => {
+    const r = await call(page, "denseReport");
+    console.log(`dense: ${JSON.stringify(r)}`);
+    expect(r.source).toBe("samples");
+    expect(r.voices).toEqual(["bass", "comping", "drum", "guitar"]);
+    expect(r.finite).toBe(true);
+    expect(r.atFullScale, "samples at or over full scale").toBe(0);
+    expect(r.peak).toBeLessThan(1);
+  });
+
   test("hostile events: NaN, Infinity, velocity 5 and MIDI 1e9 in any numeric field neither throw nor abort the rest of the batch", async ({
     page,
   }) => {
