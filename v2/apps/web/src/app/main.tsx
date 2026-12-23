@@ -9,8 +9,14 @@ watchScale();
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root element");
 
-createRoot(container).render(
+const root = createRoot(container);
+root.render(
   <StrictMode>
     <App />
   </StrictMode>,
 );
+
+/** Stops this app and empties its container. A test harness that takes the page over calls it first, so the app does not keep running off the page beside the screen under test. */
+export function stopApp(): void {
+  root.unmount();
+}

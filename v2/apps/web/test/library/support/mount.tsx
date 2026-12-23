@@ -10,12 +10,14 @@ import { appSession } from "../../../src/app/session";
 import { LibraryScreen } from "../../../src/screens/library";
 import { SessionProvider, type LibraryRow, type LibraryState } from "../../../src/session";
 import { fakeSession } from "../../session/fake";
+import { takeOver } from "../../support/takeover";
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 /** Draws the screen in an `op` panel as wide as `width`, replacing what was there. */
 function show(node: Parameters<Root["render"]>[0], width: number): void {
+  takeOver();
   if (root === null || host === null) {
     host = document.createElement("div");
     host.className = "op";
@@ -39,6 +41,7 @@ export type Scenario = "storage-notice" | "no-guitar-track" | "big-report" | "re
 
 /** Shows the Library in one of its hard-to-reach states. */
 export async function showScenario(name: Scenario, width = 1180): Promise<void> {
+  takeOver();
   const notice = "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page.";
   let library: Partial<LibraryState> = { status: "ready", rows: SOME_ROWS, total: SOME_ROWS.length };
   let shell: { storageNotice?: string } = {};

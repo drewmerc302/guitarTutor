@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { SessionProvider, type LayoutClass, type Screen, type ShellState } from "../../../src/session";
 import { Shell } from "../../../src/shell";
 import { fakeSession, type FakeCall, type FakeSession } from "../../session/fake";
+import { takeOver } from "../../support/takeover";
 
 export interface MountOptions {
   screen?: Screen;
@@ -52,6 +53,7 @@ function Stand(): ReactNode {
 }
 
 export async function mountShell(options: MountOptions = {}): Promise<void> {
+  takeOver();
   const { screen = "play", layout = "stand", shell = {}, instrument = {} } = options;
   crashing = false;
   heading = options.heading ?? true;

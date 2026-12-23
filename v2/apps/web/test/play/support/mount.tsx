@@ -13,6 +13,7 @@ import { refuse } from "../../../src/session/core";
 import { SessionProvider, type LibraryState, type PlayState, type ShellState } from "../../../src/session";
 import { Shell } from "../../../src/shell";
 import { fakeSession, type FakeCall } from "../../session/fake";
+import { takeOver } from "../../support/takeover";
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -35,6 +36,7 @@ export interface MountOptions {
 
 /** Shows the screen where the shell would: inside an `op` panel with the shell's padding. */
 export async function mountPlay({ play = {}, refusePin, timing, shell, names, library }: MountOptions = {}): Promise<void> {
+  takeOver();
   const app = appSession();
   const now = app.play.getState().transport;
   const unclear: Partial<PlayState> =
