@@ -13,9 +13,8 @@ const ROOM = 360;
 /**
  * The pixels of the window that the neck may have: what is left of the window after everything else of the play area
  * (the title line, the tab, the control bar and what is between them). The page is measured, not guessed, so that it
- * follows the window, S and the text size. Beside the settings on a large window the bar is not pinned but under the
- * neck, and the window's height is the page's own, less the sides of the main area; the neck is then the room that
- * the other parts of that column leave. Until it has been measured it is `ROOM`.
+ * follows the window, S and the text size. Beside the rail (DX-08) the page is the window's height and the bar is at its
+ * bottom; the neck is then the room that the other parts of the main column leave. Until it has been measured it is `ROOM`.
  */
 function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): { room: number; short: boolean } {
   const [room, setRoom] = useState(ROOM * scale);
@@ -33,18 +32,15 @@ function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): { room
       if (bar === null || neck === null || top === null || play === null || drill === null) return;
       const own = neck.offsetHeight;
       let next: number;
-      if (page.dataset.columns !== undefined) {
-        // The column of the play area: the title line, the play area and the bar, one under the other, in the main area's height.
-        const gap = Number.parseFloat(getComputedStyle(drill).rowGap) || 0;
-        const main = page.closest<HTMLElement>("main");
-        const style = main === null ? null : getComputedStyle(main);
-        const space = main === null || style === null ? 0 : Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
-        const from = main === null ? 0 : main.getBoundingClientRect().top + window.scrollY;
-        const others = top.offsetHeight + play.offsetHeight - own + bar.offsetHeight + 2 * gap;
-        next = window.innerHeight - from - space - others;
-        // The row of the neck and the tab is as high as the settings beside it at the least: the neck may take that height without moving the bar.
-        const side = page.querySelector<HTMLElement>(".practice-settings");
-        if (side !== null) next = Math.max(next, side.offsetHeight - (play.offsetHeight - own));
+      if (page.dataset.rail !== undefined) {
+        // Beside the rail the page is the window's height: the title line, the play area and the bar, one under the other, in the main column.
+        const style = getComputedStyle(drill);
+        const gap = Number.parseFloat(style.rowGap) || 0;
+        const space = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
+        // The play area's cell takes the height that is left; what is drawn in it (the stage) is as high as its content.
+        const stage = play.querySelector<HTMLElement>(".practice-stage") ?? play;
+        const others = top.offsetHeight + stage.offsetHeight - own + bar.offsetHeight + 2 * gap;
+        next = drill.clientHeight - space - others;
       } else {
         // The bar is pinned to the bottom of the window: the neck has the window from its own top to the bar.
         const bottom = Number.parseFloat(getComputedStyle(bar).bottom);

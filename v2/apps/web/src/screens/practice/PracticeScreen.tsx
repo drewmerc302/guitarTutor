@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Heading, LinkButton, Readout, useScale } from "../../design";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Button, Heading, LinkButton, Readout } from "../../design";
 import { usePractice } from "../../session";
 import { NeckSetup } from "../setup";
 import { History } from "./History";
@@ -15,29 +15,66 @@ import "./practice.css";
 export type View = "drill" | "history";
 
 /**
- * Pixels of the page, in its own (before S), from which the settings are a column beside the neck and the tab (CX-09),
- * and from which that column is two columns: the window's width less the sides of the page. A short window never has them.
+ * The width of the window, in pixels at a 16 px root, from which the settings are a rail beside the music (DX-08);
+ * under it the rail folds away and they are under the neck and the tab, so that the iPads keep the neck's room. The
+ * chrome does not grow with S (DX-01), so S has no say in it; enlarged text, which makes the rail wider, does.
  */
-const COLUMNS_AT = 1180;
-const WIDE_AT = 1280;
-/** The sides of the page, in its own pixels. */
-const SIDES = 32;
+export const RAIL_AT = 1250;
+
+/** Whether the window has the room for the rail: its width in rem against `RAIL_AT`. */
+function useRailed(): boolean {
+  const width = useWindowWidth();
+  const font = typeof document === "undefined" ? 16 : Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return (width * 16) / font >= RAIL_AT;
+}
+
+/** The same control drawn afresh: the one with its part, else its name, else its words. */
+function likeOf(page: HTMLElement, gone: Element): HTMLElement | null {
+  const part = gone.getAttribute("data-part");
+  if (part !== null) return page.querySelector<HTMLElement>(`[data-part="${CSS.escape(part)}"]`);
+  const label = gone.getAttribute("aria-label");
+  if (label !== null) return page.querySelector<HTMLElement>(`${gone.tagName}[aria-label="${CSS.escape(label)}"]`);
+  const words = gone.textContent?.trim() ?? "";
+  if (words === "") return null;
+  return [...page.querySelectorAll<HTMLElement>(gone.tagName)].find((el) => el.textContent?.trim() === words) ?? null;
+}
 
 /**
- * Practice (UX-04a, CX-04a, CX-09): one page. The drill's name as the title with Change beside it, the notes and bars,
+ * Crossing the rail's width moves the head, the music and Open in Play to their places on the other side of it (the
+ * settings stay put), and a control drawn afresh there has not the focus the old one had (a11y-dense-d3 1). The focus
+ * is read as the page is drawn for the new width, before the change; after it, if it was in the page and is lost, it
+ * goes back to that control, or to the one that stands for it now.
+ */
+function useFocusAcross(railed: boolean, page: RefObject<HTMLElement | null>): void {
+  const [crossing, setCrossing] = useState<{ readonly railed: boolean; readonly from: Element | null }>({ railed, from: null });
+  if (crossing.railed !== railed) {
+    const from = typeof document === "undefined" ? null : document.activeElement;
+    setCrossing({ railed, from: from !== null && page.current?.contains(from) === true ? from : null });
+  }
+  useLayoutEffect(() => {
+    const { from } = crossing;
+    const at = page.current;
+    if (from === null || at === null || document.activeElement === from) return;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (!lost) return;
+    const to = from.isConnected ? (from as HTMLElement) : likeOf(at, from);
+    to?.focus({ preventScroll: true });
+  }, [crossing, page]);
+}
+
+/**
+ * Practice (UX-04a, CX-04a, DX-08): one page. The drill's name as the title with Change beside it, the notes and bars,
  * today's minutes and History: one line; the neck and tab (or what the drill looks like); the settings (Labels, how to
- * play it); and the transport, one row pinned under all of it and the same for every drill. On a large window (S above
- * 1) the settings are a column beside the neck and tab. `opens` is for a test that wants the History first.
+ * play it); and the transport, one row under all of it and the same for every drill. From `RAIL_AT` wide the settings
+ * and Open in Play are a rail on the left and the page is the window's height, the transport at its bottom; under it
+ * the settings are under the neck and the tab and the transport is pinned to the bottom of the window. Content starts
+ * right under the top bar. `opens` is for a test that wants the History first.
  */
 export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): ReactNode {
   const [view, setView] = useState<View>(opens);
   const [picking, setPicking] = useState(false);
   const [page] = useWidth<HTMLDivElement>();
-  const scale = useScale();
-  const across = useWindowWidth() / scale - SIDES;
-  const short = useShort();
-  const columns = scale > 1 || (!short && across >= COLUMNS_AT);
-  const wide = columns && across >= WIDE_AT;
+  const railed = useRailed() && view === "drill";
   const shownFirst = useRef(true);
   // Moving between the drill and History moves the focus with it: to the heading of the new view, and back to the link that was pressed.
   useEffect(() => {
@@ -58,15 +95,38 @@ export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): 
   const note = usePractice((s) => s.log.nextNote);
   const necked = usePractice((s) => s.drill.kind === "scale" || s.drill.kind === "keys");
   const kind = usePractice((s) => s.drill.kind);
+  useFocusAcross(railed, page);
+  const top = (
+    <div className="practice-top">
+      <Header onChange={() => setPicking(true)} onHistory={() => setView("history")} />
+      {note === null ? null : (
+        <p className="practice-next-note" data-part="next-note">
+          <span className="practice-next-note-label">Your note from last time</span>
+          <bdi>{note}</bdi>
+        </p>
+      )}
+      <StatusLine />
+      {message === null || messageField !== null ? null : (
+        <p className="op-field-error" role="alert">
+          {message}
+        </p>
+      )}
+    </div>
+  );
+  const play = (
+    <div className="practice-play">
+      <Stage accents={railed} />
+    </div>
+  );
   return (
     <SaidProvider>
-      <div ref={page} className="practice" data-screen="practice" data-view={view} data-drill={kind} {...(columns && view === "drill" ? { "data-columns": wide ? "wide" : "one" } : {})}>
+      <div ref={page} className="practice" data-screen="practice" data-view={view} data-drill={kind} {...(railed ? { "data-rail": "" } : {})}>
         {view === "history" ? (
           <>
             <div className="practice-head">
               <div className="practice-head-title">
                 <p className="practice-caption">Practicing</p>
-                <Heading level={1} size={36}>
+                <Heading level={1} size={24}>
                   History
                 </Heading>
               </div>
@@ -79,31 +139,21 @@ export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): 
           </>
         ) : (
           <div className="practice-stack">
-            <div className="practice-top">
-              <Header onChange={() => setPicking(true)} onHistory={() => setView("history")} />
-              {note === null ? null : (
-                <p className="practice-next-note" data-part="next-note">
-                  <span className="practice-next-note-label">Your note from last time</span>
-                  <bdi>{note}</bdi>
-                </p>
-              )}
-              <StatusLine />
-              {message === null || messageField !== null ? null : (
-                <p className="op-field-error" role="alert">
-                  {message}
-                </p>
-              )}
-            </div>
-            <div className="practice-play">
-              <Stage />
-            </div>
-            {/* Beside the settings the bar is under the neck and tab, on the left: it comes first in the order of the page. */}
-            {columns ? <Transport /> : null}
-            <div className="practice-settings">
+            {/*
+             * The page is read in the order it is seen: beside the rail, the rail first, then the head, the music and
+             * the bar; folded, the head, the music, the settings and the bar. The settings stay in their place in both,
+             * one element (the rail's, DX-08) whose class changes, so that crossing the rail's width never draws them
+             * afresh: what has the focus keeps it and an open sheet stays open. The head and the music move round them.
+             */}
+            {railed ? null : top}
+            {railed ? null : play}
+            <aside className={railed ? "op-rail practice-rail practice-settings" : "practice-settings"} aria-label="Drill settings">
               {necked ? <NeckSetup /> : null}
-              <HowToPlay />
-            </div>
-            {columns ? null : <Transport />}
+              <HowToPlay rail={railed} />
+            </aside>
+            {railed ? top : null}
+            {railed ? play : null}
+            <Transport openInPlay={!railed} />
             <Picker open={picking} onClose={() => setPicking(false)} />
           </div>
         )}
@@ -136,7 +186,7 @@ function Header({ onChange, onHistory }: { readonly onChange: () => void; readon
       <div className="practice-head-title">
         <p className="practice-caption">Practicing</p>
         <div className="practice-head-name" ref={name}>
-          <Heading level={1} size={36}>
+          <Heading level={1} size={24}>
             <span data-part="drill-name">{title}</span>
           </Heading>
           <Button aria-haspopup="dialog" aria-label={`Change drill, now ${title}`} onClick={onChange}>

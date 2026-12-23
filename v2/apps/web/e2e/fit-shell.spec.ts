@@ -4,9 +4,10 @@ import { fitOf, misfits, scaleOf } from "./support/fit";
 import { sideways } from "./support/layout";
 
 /**
- * What the shared layer owns of the fit rule (04 section 3.1): the UI scale S
- * (CX-09), the controls and the top bar that follow it, the narrow window's one
- * screen (CX-07) and the short window's notice (CX-08). What a screen's own
+ * What the shared layer owns of the fit rule (04 sections 3.1 and 3.2): the UI
+ * scale S (CX-09), which only the music follows (DX-01), the chrome's density by
+ * the pointer (DX-02), the narrow window's one screen (CX-07) and the short
+ * window's notice (CX-08). What a screen's own
  * neck, tab and controls do in the window is judged by that screen's spec, with
  * `support/fit.ts`.
  */
@@ -30,21 +31,38 @@ async function open(page: Page, width: number, height: number, hash = "#/library
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
+/** The chrome of the top bar as drawn: its height, Settings' height, and the text sizes of the wordmark, a place and Settings. */
+async function chrome(page: Page): Promise<{ bar: number; settings: number; place: number; text: number[] }> {
+  return page.evaluate(() => {
+    const size = (el: Element | null): number => (el === null ? 0 : Number.parseFloat(getComputedStyle(el).fontSize));
+    const settings = [...document.querySelectorAll(".shell-top button")].find((b) => b.textContent?.trim() === "Settings") ?? null;
+    return {
+      bar: document.querySelector(".shell-top")?.getBoundingClientRect().height ?? 0,
+      settings: settings?.getBoundingClientRect().height ?? 0,
+      place: document.querySelector(".shell-top .shell-nav a")?.getBoundingClientRect().height ?? 0,
+      text: [size(document.querySelector(".shell-wordmark")), size(document.querySelector(".shell-top .shell-nav a")), size(settings), size(document.querySelector(".shell-main"))],
+    };
+  });
+}
+
+/** Forces a density on the root, as a test may (DX-02): `data-density` wins over the pointer. */
+async function density(page: Page, d: "mouse" | "touch"): Promise<void> {
+  await page.evaluate((v) => document.documentElement.setAttribute("data-density", v), d);
+}
+
 for (const { width, height, scale } of SIZES) {
   test.describe(`${String(width)}x${String(height)}`, () => {
-    test(`S is ${String(scale)} and the top bar and the controls follow it`, async ({ page }) => {
+    test(`S is ${String(scale)} for the music, and the chrome does not follow it (DX-01)`, async ({ page }) => {
       await open(page, width, height);
       expect(await scaleOf(page)).toBe(scale);
-      expect(await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBeCloseTo(16 * scale, 1);
-      const bar = await page.locator(".shell-top").boundingBox();
-      expect(bar?.height).toBeCloseTo(60 * scale, 0);
-      const wordmark = await page.locator(".shell-top .shell-nav a").first().evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
-      expect(wordmark).toBeCloseTo(24 * scale, 1);
-      // Touch targets are 44 x S.
-      const settings = await page.getByRole("button", { name: "Settings" }).boundingBox();
-      expect(settings?.height).toBeGreaterThanOrEqual(44 * scale - 0.6);
-      const place = await page.locator(".shell-top .shell-nav a").first().boundingBox();
-      expect(place?.height).toBeGreaterThanOrEqual(44 * scale - 0.6);
+      // The root's font size is the reader's own, on every window.
+      expect(await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBe(16);
+      // With a mouse: a 44 px bar, Settings a 32 px control, places in 17 px wood type.
+      const drawn = await chrome(page);
+      expect(drawn.bar).toBeCloseTo(44, 0);
+      expect(drawn.settings).toBeCloseTo(32, 0);
+      expect(drawn.place).toBeGreaterThanOrEqual(32 - 0.5);
+      expect(drawn.text[1]).toBeCloseTo(17, 1);
     });
 
     test("is the layout, not the narrow screen, and the top bar fits the window with no scrolling across", async ({ page }) => {
@@ -59,6 +77,50 @@ for (const { width, height, scale } of SIZES) {
     });
   });
 }
+
+test.describe("density follows the pointer, not the window (DX-02)", () => {
+  for (const [d, bar, settings] of [
+    ["mouse", 44, 32],
+    ["touch", 52, 44],
+  ] as const) {
+    test(`${d}: the top bar is ${String(bar)} px and Settings ${String(settings)} px at 1470x830 and at 3840x1460, with the chrome's text the same size at both`, async ({ page }) => {
+      await open(page, 1470, 830);
+      await density(page, d);
+      const small = await chrome(page);
+      await open(page, 3840, 1460);
+      await density(page, d);
+      const large = await chrome(page);
+      for (const drawn of [small, large]) {
+        expect(drawn.bar).toBeCloseTo(bar, 0);
+        expect(drawn.settings).toBeCloseTo(settings, 0);
+        expect(drawn.place).toBeGreaterThanOrEqual(settings - 0.5);
+      }
+      expect(large.text).toEqual(small.text);
+      // Control text is 14 px with a mouse and 16 on touch; a command 16 and 18, in the display face.
+      expect(small.text[2]).toBe(d === "mouse" ? 16 : 18);
+      expect(small.text[3]).toBe(d === "mouse" ? 14 : 16);
+    });
+  }
+
+  test("the forced density is the one drawn, whichever the pointer: data-density on the root wins", async ({ page }) => {
+    await open(page, 1180, 820);
+    await density(page, "touch");
+    expect((await chrome(page)).settings).toBeCloseTo(44, 0);
+    await density(page, "mouse");
+    expect((await chrome(page)).settings).toBeCloseTo(32, 0);
+  });
+});
+
+test.describe("density on a touch screen (DX-02)", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("a coarse pointer is drawn at the touch density, unless the root says mouse", async ({ page }) => {
+    await open(page, 1180, 820);
+    expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
+    expect((await chrome(page)).bar).toBeCloseTo(52, 0);
+    await density(page, "mouse");
+    expect((await chrome(page)).bar).toBeCloseTo(44, 0);
+  });
+});
 
 test("the scale follows a resize of the window", async ({ page }) => {
   await open(page, 1470, 830);

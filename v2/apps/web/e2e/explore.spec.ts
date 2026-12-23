@@ -3,6 +3,7 @@ import type { MountOptions } from "../test/explore/support/mount";
 import type { NeckVM } from "@gt/contracts";
 import { neckBox } from "../src/neck/layout";
 import { openApp, withSession } from "./support/app";
+import { leastTarget } from "./support/layout";
 
 /**
  * Explore (WP-53) in a real browser: its regions at stand size, the keyboard
@@ -88,10 +89,10 @@ async function shapeOfNeck(page: Page): Promise<{ ratio: number; perFret: number
   };
 }
 
-/** Each fret at least twice as long as the strings are apart, and a short stretch at least 4 to 1, unless that would bring the strings closer than 26 pixels (CX-03): then the marker wins. */
+/** The board at least 4 to 1 for any number of frets (J82), unless that would bring the strings closer than 26 pixels (CX-03): then the marker wins. */
 async function expectFretboardShape(page: Page): Promise<void> {
   const shape = await shapeOfNeck(page);
-  expect((shape.ratio >= 4 - 0.02 && shape.perFret >= 2 - 0.02) || shape.spacing <= 26.5, JSON.stringify(shape)).toBe(true);
+  expect(shape.ratio >= 4 - 0.02 || shape.spacing <= 26.5, JSON.stringify(shape)).toBe(true);
   expect(shape.spacing).toBeGreaterThanOrEqual(26 - 0.5);
   expect(shape.spacing).toBeLessThanOrEqual(46 + 0.5);
 }
@@ -456,13 +457,15 @@ test.describe("the position outline, and moving along the neck", () => {
 test.describe("hiding a degree", () => {
   const degrees = (page: Page): Locator => page.getByRole("group", { name: "Degrees shown" });
 
-  test("is a switch for each degree of the formula, 44 pixels, off and struck through, with a way back", async ({ page }) => {
+  test("is a switch for each degree of the formula, as large as the density asks, off and struck through, with a way back", async ({ page }) => {
     await open(page);
     const n = await withSession(page, (s) => s.explore.getState().markers.length);
     const b3 = degrees(page).getByRole("button", { name: /^b3/ });
     const box = (await b3.boundingBox()) as { width: number; height: number };
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    // 44 px on touch; with a mouse 32 px tall and as wide as its words (6.1 rule 6, DX-02).
+    const least = await leastTarget(page);
+    expect(box.width).toBeGreaterThanOrEqual(least.across);
+    expect(box.height).toBeGreaterThanOrEqual(least.down);
     const all0 = page.getByRole("button", { name: "Show every degree" });
     await expect(all0).toHaveAttribute("aria-disabled", "true");
     await b3.click();
@@ -750,7 +753,7 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     }
   }
 
-  // Every lens that can show the whole neck: on a desk it fits the width, as low as each fret twice as long as the strings are apart, or the strings as close as a marker allows.
+  // Every lens that can show the whole neck: on a desk it fits the width, a board at least 4 to 1 (J82), or the strings as close as a marker allows.
   const across: [string, (page: Page) => Promise<unknown>][] = [
     ["intervals", (page) => page.getByRole("radio", { name: "Intervals", exact: true }).check()],
     ["a scale over the whole neck", (page) => withSession(page, (s) => s.explore.commands.setPositionSystem("whole"))],
@@ -784,8 +787,9 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     await page.waitForTimeout(150);
     const shape = await shapeOfNeck(page);
     expect(shape.frets).toBe(24);
-    // The panel and the result beside the neck leave it 440 px at this size (CX-02, CX-09): 24 frets with the strings at the least a marker needs, 26 apart.
-    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(5.5);
+    // J82: a whole neck is a board about 4 to 1, the strings at most 46 apart (the rule per fret had made it 9 to 1).
+    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(4 - 0.02);
+    expect(shape.spacing, JSON.stringify(shape)).toBeLessThanOrEqual(46 + 0.5);
     await expect(screen(page)).toHaveScreenshot("explore-intervals.png", SNAPSHOT);
   });
 
@@ -914,7 +918,7 @@ test.describe("at other sizes", () => {
     await expect(screen(page)).toHaveScreenshot("explore-200.png", SNAPSHOT);
   });
 
-  test("the twelve roots wrap to fit at every width, each a target of 44 pixels", async ({ page }) => {
+  test("the twelve roots wrap to fit at every width, each a target as large as the density asks", async ({ page }) => {
     for (const width of [600, 700, 1000]) {
       await page.setViewportSize({ width, height: 700 });
       await open(page);
@@ -926,13 +930,17 @@ test.describe("at other sizes", () => {
         return {
           sideways: el.scrollWidth - el.clientWidth,
           count: cells.length,
-          least: Math.min(...cells.map((c) => Math.min(c.width, c.height))),
+          across: Math.min(...cells.map((c) => c.width)),
+          down: Math.min(...cells.map((c) => c.height)),
           outside: cells.filter((c) => c.left < room.left - 1 || c.right > room.right + 1).length,
         };
       });
       expect(found.sideways, `${width}`).toBeLessThanOrEqual(0);
       expect(found.count, `${width}`).toBe(12);
-      expect(found.least, `${width}`).toBeGreaterThanOrEqual(44);
+      // 44 px each way on touch; with a mouse a key chip is 30 px wide and 32 tall (6.1 rule 6, DX-02).
+      const least = await leastTarget(page);
+      expect(found.across, `${width}`).toBeGreaterThanOrEqual(least.touch ? least.across : 29.5);
+      expect(found.down, `${width}`).toBeGreaterThanOrEqual(least.down);
       expect(found.outside, `${width}`).toBe(0);
     }
   });

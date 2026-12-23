@@ -11,14 +11,14 @@ interface Props {
   onSettings(): void;
 }
 
-/** The four destinations as real links, each a place; the current one is marked by a heavy bar and by `aria-current`, never by a fill or by color. */
+/** The four destinations as real links, each a place; the current one is marked by a 3 px bar, a heavier weight and `aria-current`, never by a fill or by color alone (DX-03). */
 export function Places({ screen, onGo }: { screen: Screen | null; onGo(): void }): ReactNode {
   return (
     <nav aria-label="Main" className="shell-nav">
       <ul>
         {PLACES.map((place) => (
           <li key={place.screen}>
-            <a href={`#/${place.screen}`} data-control="place" aria-current={screen === place.screen ? "page" : undefined} onClick={onGo}>
+            <a href={`#/${place.screen}`} data-control="place" data-name={place.name} aria-current={screen === place.screen ? "page" : undefined} onClick={onGo}>
               {place.name}
             </a>
           </li>
@@ -29,7 +29,8 @@ export function Places({ screen, onGo }: { screen: Screen | null; onGo(): void }
 }
 
 /**
- * The top bar (UX-02a): the four places and Settings, in one row of 60 px times the UI scale that never wraps, never shifts
+ * The top bar (UX-02a, DX-02, DX-03): the four places and Settings, in one charcoal row of 44 px with a mouse and 52 on touch,
+ * the same on every window (DX-01), that never shifts
  * and is the same on every screen. The wordmark is a link to the start page (UX-05a). A window too narrow for it never gets
  * here: it is shown the one screen of CX-07 instead.
  */

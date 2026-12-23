@@ -113,7 +113,7 @@ test.describe("pictures", () => {
 });
 
 test.describe("one page, and a transport that stays", () => {
-  test("the head, the neck, how to play it and the transport, in that order, and one yellow Start", async ({ page }) => {
+  test("the head, the neck, how to play it and the transport, in that order, and one red Start", async ({ page }) => {
     await openPractice(page);
     const parts = ["practice-head", "practice-stage", "practice-how", "practice-transport"];
     // In the order of the page (the transport is pinned, so it is not in the order of the screen).
@@ -126,7 +126,8 @@ test.describe("one page, and a transport that stays", () => {
     await expect(page.locator(".practice-caption")).toHaveText("Practicing");
     await expect(page.getByRole("tab")).toHaveCount(0);
     await expect(page.locator('[data-control="go"]')).toHaveCount(1);
-    expect((await box(start(page))).height).toBeGreaterThanOrEqual(44);
+    // Go is the transport's large control: 32 px with a mouse, 56 on touch (DX-02); the window has a mouse here.
+    expect((await box(start(page))).height).toBeGreaterThanOrEqual(32);
   });
 
   test("at 1180 by 820 it stays at the bottom of the window while the page scrolls under it", async ({ page }) => {
@@ -832,7 +833,8 @@ test.describe("the pinned transport", () => {
   });
 
   test("at 200% text it is let go, so that it is not most of the window", async ({ page }) => {
-    await page.setViewportSize({ width: 700, height: 600 });
+    // The transport is compact (DX-02): at 200% text it passes a third of the window on a short one.
+    await page.setViewportSize({ width: 700, height: 380 });
     await openPractice(page);
     await expect(transport(page)).toHaveCSS("position", "sticky");
     await page.addStyleTag({ content: "html { font-size: 200%; }" });

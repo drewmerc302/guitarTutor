@@ -6,6 +6,8 @@ import {
   amountPlace,
   durationRadius,
   badgeOffset,
+  fretNumberWidth,
+  shownFretNumbers,
   labelLeast,
   labelPx,
   markerLimit,
@@ -69,6 +71,65 @@ describe("numberAt", () => {
       expect(across - half).toBeGreaterThanOrEqual(0);
       expect(across + half).toBeLessThanOrEqual(end);
     }
+  });
+});
+
+describe("shownFretNumbers (DX-07)", () => {
+  const INLAYS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
+  /** The numbers drawn for a neck of frets `lo` to `hi` in a drawing `width` pixels long. */
+  const shown = (lo: number, hi: number, width: number): { fret: number; x: number; w: number }[] => {
+    const neck = bareNeck(6, lo, hi);
+    const box = neckBox(neck, { width, height: 300 });
+    return shownFretNumbers(neck, box).map((n) => ({ fret: n.fret, x: n.at.x, w: fretNumberWidth(n.label) }));
+  };
+  /** Pairs of numbers whose boxes touch. */
+  const touching = (numbers: { fret: number; x: number; w: number }[]): string[] => {
+    const sorted = [...numbers].sort((a, b) => a.x - b.x);
+    return sorted.slice(1).flatMap((n, i) => {
+      const before = sorted[i] as { fret: number; x: number; w: number };
+      return n.x - before.x < (n.w + before.w) / 2 ? [`${String(before.fret)} and ${String(n.fret)}`] : [];
+    });
+  };
+
+  it("numbers every fret where every number fits its fret: 12 and 24 frets, drawn wide", () => {
+    expect(shown(0, 12, 1180).map((n) => n.fret)).toEqual(bareNeck(6, 0, 12).fretNumbers.map((n) => n.fret));
+    expect(shown(0, 24, 4000).map((n) => n.fret)).toEqual(bareNeck(6, 0, 24).fretNumbers.map((n) => n.fret));
+  });
+
+  it("numbers only the inlay frets where the frets are too narrow for every number: 12 and 24 frets, drawn narrow", () => {
+    for (const [lo, hi, width] of [
+      [0, 24, 1000],
+      [0, 24, 1200],
+      [0, 12, 330],
+    ] as const) {
+      const frets = shown(lo, hi, width).map((n) => n.fret);
+      expect(frets.length, `${String(lo)} to ${String(hi)} in ${String(width)}`).toBeGreaterThan(0);
+      for (const f of frets) expect(INLAYS, `${String(lo)} to ${String(hi)} in ${String(width)}: fret ${String(f)}`).toContain(f);
+      expect(frets).toContain(12);
+    }
+  });
+
+  it("never draws two numbers that touch, from a cramped drawing to a roomy one", () => {
+    for (const [lo, hi] of [
+      [0, 12],
+      [0, 24],
+      [5, 17],
+    ] as const)
+      for (const width of [200, 330, 600, 1000, 1400, 2000, 3000, 6000]) expect(touching(shown(lo, hi, width)), `${String(lo)} to ${String(hi)} in ${String(width)}`).toEqual([]);
+  });
+
+  it("is all or the inlays, nothing in between: a neck that has room for all of them shows all", () => {
+    for (const width of [400, 800, 1200, 1600, 2400, 3200, 4000]) {
+      const frets = shown(0, 24, width).map((n) => n.fret);
+      const all = bareNeck(6, 0, 24).fretNumbers.map((n) => n.fret);
+      if (frets.length !== all.length) for (const f of frets) expect(INLAYS).toContain(f);
+    }
+  });
+
+  it("numbers every fret of an upright neck, whose numbers stand one over another", () => {
+    const neck = bareNeck(6, 0, 12, "vertical");
+    const box = neckBox(neck, neckSize(neck, 900));
+    expect(shownFretNumbers(neck, box).map((n) => n.fret)).toEqual(neck.fretNumbers.map((n) => n.fret));
   });
 });
 

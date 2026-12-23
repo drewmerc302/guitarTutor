@@ -3,17 +3,18 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Button, LinkButton } from "../../design";
 import { ChordDiagram, StrumGrid } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat } from "../../session";
+import { AccentGrid } from "./AccentGrid";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { ChordNow, Chords } from "./Progression";
 import { clockWords } from "./words";
 import { useShort, useWidth } from "./useWidth";
 
-/** What the drill looks like while it is practiced: a neck and its tab, the strumming pattern, or the click. */
-export function Stage(): ReactNode {
+/** What the drill looks like while it is practiced: a neck and its tab, the strumming pattern, or the click (with its accent grid beside the rail, `accents`). */
+export function Stage({ accents = false }: { readonly accents?: boolean }): ReactNode {
   const kind = usePractice((s) => s.drill.kind);
   return (
     <div className="practice-stage" data-part="stage" data-kind={kind}>
-      {kind === "scale" ? <ScaleStage /> : kind === "keys" ? <KeysStage /> : kind === "strumming" ? <StrumStage /> : <ClickStage />}
+      {kind === "scale" ? <ScaleStage /> : kind === "keys" ? <KeysStage /> : kind === "strumming" ? <StrumStage /> : <ClickStage accents={accents} />}
     </div>
   );
 }
@@ -122,17 +123,20 @@ function LiveGrid({ grid, width }: { readonly grid: StrumGridVM; readonly width:
 }
 
 /** Bar and time since the start, and a silent bar when it is one: they change once a bar and once a second. */
-function ClickStage(): ReactNode {
+function ClickStage({ accents }: { readonly accents: boolean }): ReactNode {
   const bar = usePracticeBeat((b) => b.bar);
   const elapsed = usePracticeBeat((b) => b.elapsedSeconds);
   const silent = usePracticeBeat((b) => b.metronome.silent);
   const running = usePractice((s) => s.metronome.running);
   const timer = usePractice((s) => s.metronome.timerSeconds);
   return (
-    <p className="practice-readout" data-part="readout" data-live="">
-      <span className="practice-readout-bar">{running || bar > 0 ? `Bar ${String(Math.max(1, bar))}` : "Ready"}</span>
-      <span className="practice-readout-time">{`${clockWords(elapsed)}${timer === null ? "" : ` of ${clockWords(timer)}`}`}</span>
-      {running && silent ? <span className="practice-readout-silent">Silent bar</span> : null}
-    </p>
+    <>
+      <p className="practice-readout" data-part="readout" data-live="">
+        <span className="practice-readout-bar">{running || bar > 0 ? `Bar ${String(Math.max(1, bar))}` : "Ready"}</span>
+        <span className="practice-readout-time">{`${clockWords(elapsed)}${timer === null ? "" : ` of ${clockWords(timer)}`}`}</span>
+        {running && silent ? <span className="practice-readout-silent">Silent bar</span> : null}
+      </p>
+      {accents ? <AccentGrid /> : null}
+    </>
   );
 }

@@ -1,9 +1,11 @@
 /**
  * The rules of the control kit (UX-01a, ledger J74), checked on a page as it
  * is drawn: every control is one of the seven kinds, ink fill means chosen and
- * nothing else, one yellow Go button at most, no spot ink on the edge or the
- * text of a control, a disabled control keeps a dashed edge, and every target
- * is 44 px. The instruments (the neck, the tab, the form, the chord chart, the
+ * nothing else, one red Go button at most and no yellow control (DX-04), no spot
+ * ink on the edge or the text of a control, a disabled control keeps a dashed
+ * edge, and every target is as large as the density asks (DX-02: 44 px each way
+ * on touch; with a mouse controls 32 px tall and list rows 28), and no larger
+ * (with a mouse at most 34 and 30, on touch 46). The instruments (the neck, the tab, the form, the chord chart, the
  * strum and accent grids, the heat map, the chords of a progression) draw their
  * own inks and are left out.
  */
@@ -31,14 +33,27 @@ export interface Audit {
   inkNotChosen: string[];
   /** Chosen, but without a check. */
   chosenWithoutCheck: string[];
-  /** Rule 2: every yellow control, by kind. */
+  /** Rule 2: every Go control, by kind and name: one red Go at most (DX-04). */
+  goes: string[];
+  /** Rule 2: no control is yellow, Go included (DX-04). */
   yellow: string[];
   /** Rule 3: a spot ink on the edge or the text of a control, or cyan anywhere on one. */
   spotInk: string[];
   /** Rule 5: disabled without a dashed edge. */
   disabledNotDashed: string[];
-  /** Rule 6: smaller than 44 px across or down. */
+  /** Rule 6: smaller than the density asks (DX-02). */
   small: string[];
+  /**
+   * Rule 6 the other way: taller than the density's control (DX-02). With a mouse a control is at most 34 px tall and
+   * a list row 30; on touch at most 46. A large command, and a control of a transport (04 section 3: at least 56 px on
+   * touch), may be as tall as the density's large control and 2 px more: 34 with a mouse, 58 on touch. Left out: what
+   * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone).
+   */
+  large: string[];
+  /** A choice that is not exactly the density's height, a row's or a control's (DX-02: no 33 px from an edge that rounds). */
+  uneven: string[];
+  /** The density the page was drawn at: the root's `data-density`, else the pointer. */
+  density: "mouse" | "touch";
   /** Each kind drawn as it is: commands with a print shadow and no fill, fields tinted, toggles on two lines, places with a heavy bar when current, readouts never boxed. */
   misdrawn: string[];
   /** Rule 4: radio rows of more than five, and lists of five or fewer. */
@@ -50,6 +65,9 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
   return page.evaluate(
     ({ selector, instruments, kinds }) => {
       const INK = "rgb(18, 18, 18)";
+      // Go is the palette's red (DX-03, DX-04), with white lettering.
+      const GO = "rgb(179, 38, 30)";
+      const GO_INK = "rgb(255, 255, 255)";
       const TINT = "rgb(214, 211, 204)";
       const SPOTS = ["rgb(34, 167, 224)", "rgb(255, 216, 0)", "rgb(224, 51, 138)", "rgb(34, 141, 0)"];
       const CYAN = SPOTS[0];
@@ -57,7 +75,9 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
       const root = document.querySelector(selector) ?? document.body;
       // A modal sheet lies over the page: what is under it is not looked at.
       const scopes = [root, ...document.querySelectorAll("dialog[open]")];
-      const out = { unkinded: [], inkNotChosen: [], chosenWithoutCheck: [], yellow: [], spotInk: [], disabledNotDashed: [], small: [], misdrawn: [], rowsAndLists: [] } as Record<string, string[]>;
+      const out = { goes: [], unkinded: [], inkNotChosen: [], chosenWithoutCheck: [], yellow: [], spotInk: [], disabledNotDashed: [], small: [], large: [], uneven: [], misdrawn: [], rowsAndLists: [] } as Record<string, string[]>;
+      const forced = document.documentElement.getAttribute("data-density");
+      const density = forced === "touch" || forced === "mouse" ? forced : window.matchMedia("(pointer: coarse), (any-pointer: coarse) and (hover: none)").matches ? "touch" : "mouse";
       const shown = (el: Element): boolean => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length > 0;
       const instrument = (el: Element): boolean => instruments.some((q) => el.closest(q) !== null);
       const name = (el: Element): string => {
@@ -96,19 +116,30 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           if (tick === null || !shown(tick)) out.chosenWithoutCheck?.push(label);
           if (bg !== INK) out.misdrawn?.push(`${label}: chosen, not filled with ink`);
         }
+        if (kind === "go") out.goes?.push(`${kind}: ${label}`);
         if (bg === YELLOW) out.yellow?.push(`${kind}: ${label}`);
         const edges = [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor].filter((_, i) => parseFloat([style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth][i] ?? "0") > 0);
         if (edges.some((c) => SPOTS.includes(c)) || SPOTS.includes(style.color) || bg === CYAN || SPOTS.slice(2).includes(bg)) out.spotInk?.push(label);
         if (disabled && kind !== "place" && kind !== "link" && kind !== "readout" && style.borderTopStyle !== "dashed") out.disabledNotDashed?.push(label);
         const box = face.getBoundingClientRect();
-        if (face.closest("[inert]") === null && (box.width < 43.5 || box.height < 43.5)) out.small?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
+        // Touch: 44 px each way. A mouse: a list row 28 px tall, every other control 32, and none narrower than a row is tall (DX-02, 6.1 rule 6).
+        const row = face.matches("[data-row]");
+        const [across, down] = density === "touch" ? [44, 44] : [28, row ? 28 : 32];
+        if (face.closest("[inert]") === null && (box.width < across - 0.5 || box.height < down - 0.5)) out.small?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
+        const large = face.matches(".op-button-large") || face.closest(".play-transport, .practice-transport") !== null;
+        const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
+        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file");
+        if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
+        const exact = density === "touch" ? 44 : row ? 28 : 32;
+        if (kind === "choice" && !large && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);
 
         switch (kind) {
           case "command":
-            if (!disabled && (!/(rgb\(18, 18, 18\)|#121212) 4px 4px 0px/.test(style.boxShadow) || bg === INK)) out.misdrawn?.push(`${label}: a command has a 4 px print shadow and no ink fill`);
+            // A hard 2 px print shadow in the color of its edge: ink on paper, cream on the charcoal bar (DX-03).
+            if (!disabled && (!style.boxShadow.includes(`${style.borderTopColor} 2px 2px 0px`) || bg === INK)) out.misdrawn?.push(`${label}: a command has a 2 px print shadow and no ink fill (${style.boxShadow})`);
             break;
           case "go":
-            if (bg !== YELLOW || face.querySelector("svg") === null) out.misdrawn?.push(`${label}: Go is yellow with a glyph`);
+            if (bg !== GO || style.color !== GO_INK || face.querySelector("svg") === null) out.misdrawn?.push(`${label}: Go is red with white lettering and a glyph (${bg}, ${style.color})`);
             break;
           case "field":
             if (!(face instanceof HTMLInputElement && face.type === "range") && bg !== TINT && !disabled) out.misdrawn?.push(`${label}: a field is tinted (${bg})`);
@@ -124,7 +155,8 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           case "place": {
             const current = face.matches("[aria-current=page], [aria-selected=true]");
             if (bg === INK) out.misdrawn?.push(`${label}: a place is never filled`);
-            if (current && parseFloat(style.borderBottomWidth) < 5 && parseFloat(style.borderTopWidth) < 5 && !/inset/.test(style.boxShadow)) out.misdrawn?.push(`${label}: the current place has a heavy bar`);
+            // The current place is marked by a bar of 3 px or more (DX-03), never by a fill.
+            if (current && parseFloat(style.borderBottomWidth) < 3 && parseFloat(style.borderTopWidth) < 3 && !/inset/.test(style.boxShadow)) out.misdrawn?.push(`${label}: the current place has a bar under it`);
             break;
           }
           case "link":
@@ -153,7 +185,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           if (shown(list) && !instrument(list) && list.options.length <= 5) out.rowsAndLists?.push(`"${list.labels[0]?.textContent ?? ""}": a list of ${String(list.options.length)}`);
         }
       }
-      return out as unknown as Audit;
+      return { ...out, density } as unknown as Audit;
     },
     { selector: scope, instruments: INSTRUMENTS, kinds: KINDS },
   );
