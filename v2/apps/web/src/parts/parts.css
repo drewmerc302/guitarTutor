@@ -442,7 +442,7 @@
 }
 
 .op .op-dial-note:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .op-dial-note:has(input:checked) {

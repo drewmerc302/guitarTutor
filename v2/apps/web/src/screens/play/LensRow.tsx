@@ -50,11 +50,23 @@ export function LensRow({ compact = false, folded = false }: { compact?: boolean
   return (
     <div className="play-lens" data-compact={compact ? "" : undefined} data-folded={folded ? "" : undefined}>
       <div className="play-lens-title">
-        <Readout caption="Shape on the neck" className="play-lens-name">
-          <span className="play-lens-text" title={lens?.title ?? undefined}>
-            {lens?.title ?? ""}
-          </span>
-        </Readout>
+        {compact ? (
+          // In the info row the caption stands beside the name, as the song's facts do: a line of text, not a readout (whose caption is over its value).
+          <div className="play-lens-name">
+            <span className="play-lens-caption">Shape on the neck</span>
+            <span className="play-lens-value">
+              <span className="play-lens-text" title={lens?.title ?? undefined}>
+                {lens?.title ?? ""}
+              </span>
+            </span>
+          </div>
+        ) : (
+          <Readout caption="Shape on the neck" className="play-lens-name">
+            <span className="play-lens-text" title={lens?.title ?? undefined}>
+              {lens?.title ?? ""}
+            </span>
+          </Readout>
+        )}
         {folded ? null : <StayToggle />}
       </div>
       {folded ? null : (
