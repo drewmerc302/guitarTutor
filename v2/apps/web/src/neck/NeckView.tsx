@@ -5,7 +5,7 @@ import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../referen
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, SPACING_USUAL, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii } from "./layout";
+import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
 import type { NeckGridOptions } from "./grid";
 import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
@@ -159,8 +159,10 @@ interface GlyphProps {
   y: number;
   contextRadius: number;
   activeRadius: number;
-  /** Where the strings are closer than the usual least (J78): the most a marker and its ring may be, in radius; left out, no limit. */
+  /** The most a marker and its rings may reach, in radius: half the space between the strings for most, the room it has for a sounding note; left out, no limit. */
   limit?: number | undefined;
+  /** Drawn as where the strings are close (J78): thin edges, the print in register, the ring at the edge of the room. */
+  tight: boolean;
   /** Where the finger badge stands from the marker; left out, under it and to the left. */
   badge?: Point | undefined;
   /** The note-on pulse, 1 when over. */
@@ -168,31 +170,47 @@ interface GlyphProps {
   patterns: string;
 }
 
-/** How far the second print slips, to the right and down, in marker radii. */
-const SLIP = 0.22;
 /** Space between a marker's outline and its second ring, and the ground cleared round a label printed over a pattern. */
 const RING_GAP = 3;
 const LABEL_HALO = 3;
 /** Paper round dark letters on a dark ink (green), so that they read at a distance: the letters are ink, the edge of each is paper. */
 const DARK_HALO = 1.6;
-/** The duration ring's width where the strings are close (J78): it and the sounding note inside it fit in the room one string has. */
-const TIGHT_RING = 2.5;
 /** Radius of a small disc (dimmed, bend origin) when the context disc has radius `r`. */
 const smallRadius = (r: number): number => Math.max(14, r - 3);
 
-const Glyph = memo(function Glyph(p: GlyphProps) {
-  const look = markerLook(p, p.mode);
+interface GlyphSize {
+  /** The disc's radius. */
+  r: number;
+  edgeW: number;
+  ringGap: number;
+  /** How far from its center anything round the disc reaches: its print, edge, second ring and landing ring. */
+  reach: number;
+  landing: number;
+}
+
+/** The size of a marker of `look`: everything drawn of it (its edge, its ring, the second print that slips) inside `limit`, so that 2 px of paper stay between neighbors. */
+function glyphSize(look: MarkerLook, p: { contextRadius: number; activeRadius: number; limit?: number | undefined; tight: boolean }): GlyphSize {
   const active = look.size === "active";
-  const tight = p.limit !== undefined;
+  const tight = p.tight;
   const ringGap = tight ? 1 : RING_GAP;
   const whole = active ? p.activeRadius : look.size === "dot" ? 5 : look.size === "small" ? smallRadius(p.contextRadius) : p.contextRadius;
-  // Where the strings are close, everything drawn of a marker (its edge, its ring, the second print that slips) is inside `limit`: 2 px of paper stay between neighbors.
-  // A sounding note's heavy edge goes thin there: its duration ring is the outer edge, and the print is not slipped.
+  // A sounding note's heavy edge goes thin where it is tight: its duration ring is the outer edge, and the print is not slipped.
   const edgeW = tight && active ? Math.min(look.edgeWidth, 1.5) : look.edgeWidth;
   const outside = edgeW / 2 + (look.double ? ringGap + 0.75 : 0);
   // A sounding note has its duration ring round it, inside the same room.
   const room = p.limit === undefined ? 0 : active ? p.limit - TIGHT_RING - 0.5 : p.limit;
-  const r = p.limit === undefined ? whole : Math.min(whole, (room - outside) / (look.plate === null || (tight && active) ? 1 : 1 + SLIP));
+  const slipped = look.plate !== null && !(tight && active);
+  const r = p.limit === undefined ? whole : Math.min(whole, (room - outside) / (slipped ? 1 + SLIP : 1));
+  const landing = !look.landing ? 0 : p.limit === undefined ? p.activeRadius : Math.min(p.activeRadius, p.limit - rule.plain / 2);
+  const reach = Math.max(r * (slipped ? 1 + SLIP : 1) + edgeW / 2, look.double ? r + edgeW / 2 + ringGap + 0.75 : 0, look.landing ? landing + rule.plain / 2 : 0);
+  return { r, edgeW, ringGap, reach, landing };
+}
+
+const Glyph = memo(function Glyph(p: GlyphProps) {
+  const look = markerLook(p, p.mode);
+  const active = look.size === "active";
+  const tight = p.tight;
+  const { r, edgeW, ringGap, landing } = glyphSize(look, p);
   // A spot ink is printed out of register with its own outline. Ink and paper stay in register over a second print that slips.
   const slip = tight && active ? undefined : `translate(${fmt(r * SLIP)} ${fmt(r * SLIP)})`;
   const slips = look.plate !== null && look.plate === look.ground;
@@ -223,7 +241,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
       data-cy={p.y}
       transform={`translate(${p.x} ${p.y})`}
     >
-      {look.landing ? <circle r={fmt(p.activeRadius)} fill={color.paper} stroke={color.ink} strokeWidth={rule.plain} /> : null}
+      {look.landing ? <circle r={fmt(landing)} fill={color.paper} stroke={color.ink} strokeWidth={rule.plain} /> : null}
       <g data-part={active ? "pulse" : undefined} transform={p.scale === 1 ? undefined : `scale(${fmt(p.scale)})`}>
         {p.shape === "cross" ? <Cross r={r} /> : null}
         {look.plate === null ? null : slips ? (
@@ -474,11 +492,29 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
 
   /** Where a marker is drawn: with reduced motion it does not travel. */
   const place = (m: MarkerVM): Point => px(still ? m.rest : m.at);
-  // Where the strings are closer than the usual least (J78, a short window): markers keep paper between them, and a finger badge steps aside for a neighbor.
-  const limit = neck.orientation === "horizontal" && spacing < SPACING_USUAL ? markerLimit(spacing) : undefined;
-  const discs = limit === undefined ? [] : ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
+  // Every marker keeps to half the space between the strings, so 2 px of paper stay between neighbors at any spacing.
+  // Where the strings are closer than the usual least (J78, a short window) they are drawn tight, and a finger badge steps aside for a neighbor.
+  const limit = markerLimit(spacing);
+  const tight = neck.orientation === "horizontal" && spacing < SPACING_USUAL;
+  const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
+  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, membership: overlay?.membership[m.key] ?? null }, mode);
+  // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
+  const near: (Neighbor & { key: string; eventId: FretEventId | undefined })[] = ordered.map((o) => ({
+    ...place(o),
+    key: o.key,
+    eventId: o.eventId,
+    sounding: o.kind === "active",
+    reach: o.kind === "active" ? 0 : glyphSize(lookOf(o), { contextRadius: radii.context, activeRadius: radii.active, limit, tight }).reach,
+  }));
+  const ringsOf = (m: MarkerVM): SoundingRings => {
+    // The bend's origin and target are this note's own.
+    const others = near.filter((o) => o.key !== m.key && (m.eventId === undefined || o.eventId !== m.eventId));
+    return soundingRings(radii.active, soundingRoom(place(m), radii.active, spacing, others), spacing, lookOf(m).double);
+  };
+  const rings = new Map(active.map((m) => [m.key, ringsOf(m)]));
   const glyph = (m: MarkerVM, at: Point = place(m)): ReactNode => {
     const sounding = m.kind === "active";
+    const own = sounding ? rings.get(m.key) : undefined;
     const membership = overlay?.membership[m.key] ?? null;
     const technique = !still || !sounding ? null : m.eventId !== undefined && vibrato?.includes(m.eventId) === true ? "vibrato" : m.link === undefined ? null : LINK_TECHNIQUE[m.link.via];
     return (
@@ -501,9 +537,10 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         x={at.x}
         y={at.y}
         contextRadius={radii.context}
-        activeRadius={radii.active}
-        limit={limit}
-        badge={limit === undefined ? undefined : badgeOffset(at, Math.min(limit, sounding ? radii.active : radii.context), discs, 14, 26)}
+        activeRadius={own === undefined || own.tight ? radii.active : own.disc}
+        limit={own === undefined ? limit : own.tight ? own.paper : undefined}
+        tight={own === undefined ? tight : own.tight}
+        badge={tight || own?.tight === true ? badgeOffset(at, tight || own === undefined ? Math.min(limit, sounding ? radii.active : radii.context) : own.paper, discs, 14, 26) : undefined}
         scale={sounding && !still ? pulseScale(firstSeen.current.get(m.key), nowMs) : 1}
         patterns={patterns}
       />
@@ -559,7 +596,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
       {active.map((m) => {
         const at = place(m);
         // Clears the paper round a sounding note, so strings and frets stop short of its ring.
-        return <circle key={m.key} cx={at.x} cy={at.y} r={fmt(limit === undefined ? durationRadius(radii.active) + 4 : limit)} fill={color.paper} />;
+        return <circle key={m.key} data-part="clear" cx={at.x} cy={at.y} r={fmt(rings.get(m.key)?.paper ?? limit)} fill={color.paper} />;
       })}
       {ghosts.map((g) => {
         const gauge = bends?.find((b) => b.eventId === g.eventId);
@@ -574,7 +611,10 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         );
       })}
       {ordered.filter((m) => BEND.has(m.kind)).map((m) => glyph(m))}
-      {active.map((m) => (m.progress === undefined ? null : <Duration key={m.key} at={place(m)} r={limit === undefined ? durationRadius(radii.active) : limit - TIGHT_RING / 2} stroke={limit === undefined ? 4 : TIGHT_RING} left={still ? undefined : 1 - m.progress} />))}
+      {active.map((m) => {
+        const own = rings.get(m.key);
+        return m.progress === undefined || own === undefined ? null : <Duration key={m.key} at={place(m)} r={own.ring} stroke={own.stroke} left={still ? undefined : 1 - m.progress} />;
+      })}
       {origins.map((o) => {
         const bent = active.find((m) => m.eventId === o.eventId);
         if (bent === undefined) return null;
