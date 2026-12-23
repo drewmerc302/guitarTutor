@@ -54,6 +54,43 @@ export async function clippedText(page: Page, scope = "body"): Promise<string[]>
   }, scope);
 }
 
+/**
+ * Text that runs out of the face of its control (a11y-dense-d1 finding 6): a name that does not wrap, in a box that
+ * does not grow, spills over its edge onto the next control or is lost under it. Readouts and links are text in the
+ * flow and are left out, and so is visually hidden text. Up and down a glyph's box may stand out of a tight line by
+ * up to 2 px (its ascent and descent are more than the line height); along it may not.
+ */
+export async function textOutOfControls(page: Page, scope = ".shell"): Promise<string[]> {
+  return page.evaluate((selector) => {
+    const root = document.querySelector(selector) ?? document.body;
+    const found = new Set<string>();
+    for (const s of [root, ...document.querySelectorAll("dialog[open]")]) {
+      for (const face of s.querySelectorAll("[data-control]")) {
+        const kind = face.getAttribute("data-control") ?? "";
+        if (kind === "readout" || kind === "link" || face.closest("svg") !== null || !face.checkVisibility({ visibilityProperty: true })) continue;
+        const outer = face.getBoundingClientRect();
+        if (outer.width <= 2 || outer.height <= 2) continue;
+        const walker = document.createTreeWalker(face, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+          const text = node.textContent?.trim() ?? "";
+          const parent = node.parentElement;
+          if (text === "" || parent === null || !parent.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const r of range.getClientRects()) {
+            if (r.width <= 1 || r.height <= 1) continue;
+            const along = Math.max(outer.left - r.left, r.right - outer.right);
+            const across = Math.max(outer.top - r.top, r.bottom - outer.bottom);
+            const by = Math.max(along, across);
+            if (along > 0.5 || across > 2) found.add(`"${text.slice(0, 30)}" out of ${face.tagName.toLowerCase()}[${kind}] by ${String(Math.round(by))} px`);
+          }
+        }
+      }
+    }
+    return [...found];
+  }, scope);
+}
+
 /** How far the page scrolls sideways, in pixels: 0 when it does not. */
 export async function sideways(page: Page): Promise<number> {
   return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
@@ -97,7 +134,7 @@ export async function overlaps(page: Page, selectors: readonly string[]): Promis
 export async function leastTarget(page: Page): Promise<{ touch: boolean; across: number; down: number; row: number }> {
   const touch = await page.evaluate(() => {
     const forced = document.documentElement.getAttribute("data-density");
-    return forced === "touch" || (forced !== "mouse" && window.matchMedia("(pointer: coarse)").matches);
+    return forced === "touch" || (forced !== "mouse" && window.matchMedia("(pointer: coarse), (any-pointer: coarse) and (hover: none)").matches);
   });
   return touch ? { touch, across: 43.5, down: 43.5, row: 43.5 } : { touch, across: 27.5, down: 31.5, row: 27.5 };
 }
@@ -108,7 +145,7 @@ export async function smallTargets(page: Page, scope: string, least?: number): P
       const root = document.querySelector(selector);
       if (root === null) return [];
       const forced = document.documentElement.getAttribute("data-density");
-      const touch = forced === "touch" || (forced !== "mouse" && window.matchMedia("(pointer: coarse)").matches);
+      const touch = forced === "touch" || (forced !== "mouse" && window.matchMedia("(pointer: coarse), (any-pointer: coarse) and (hover: none)").matches);
       const sizes = (el: Element): [number, number] => (min !== null ? [min, min] : touch ? [44, 44] : [28, el.closest("[data-row]") !== null ? 28 : 32]);
       return [...root.querySelectorAll("button, select, input:not([type=radio]):not([type=checkbox]), [role=button], [role=radio], a[href]")]
         .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.closest("[inert], svg") === null)

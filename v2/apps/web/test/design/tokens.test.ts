@@ -42,6 +42,15 @@ describe("tokens", () => {
     expect(color.tint).toBe("#d6d3cc");
   });
 
+  it("put a control under the pointer on ink at an 11% screen, where faded text still reads (a11y finding 4); the 14% grey stays the neck's", () => {
+    expect(color.hover).toBe(screenTint(color.ink, color.paper, 0.11));
+    expect(color.hover).toBe("#cecbc4");
+    expect(contrastRatio(color.faded, color.hover)).toBeGreaterThanOrEqual(4.5);
+    // The neck's greys never change (04 section 3.2): faded and quiet are what they were.
+    expect(color.faded).toBe("#565552");
+    expect(color.quiet).toBe("#c7c5be");
+  });
+
   it("are declared with the same values in the stylesheet", () => {
     for (const [name, hex] of Object.entries(color)) expect(cssVar(name), name).toBe(hex);
     // Type and targets grow with the reader's text size; at the default root of 16 px they are the same pixels.
@@ -97,6 +106,7 @@ describe("palette D, amp tolex (DX-03, DX-04)", () => {
     ["headers on the rail", "#d8c49a", "#2e2b28", 12],
     ["faded text on the rail", "#bdb3a0", "#2e2b28", 12],
     ["headers on paper", "#8e1c16", "#e5e2da", 12],
+    ["faded text on a control under the pointer", "#565552", "#cecbc4", 12],
     ["a chosen choice", "#efe4cc", "#121212", 12],
     ["Go", "#ffffff", "#b3261e", 14],
   ];

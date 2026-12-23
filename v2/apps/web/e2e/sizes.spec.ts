@@ -167,7 +167,9 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       const shape = await playShape(page);
       if (shape.height > 221) expect(shape.ratio, "the neck is a fretboard: 4 to 1, unless the markers need it higher").toBeGreaterThanOrEqual(4 - 0.02);
-      expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 221, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
+      // J82: the strings are at most 46 apart (340 for six strings), and the height left over stays blank.
+      expect(shape.height, "the strings at most 46 apart").toBeLessThanOrEqual(340.5);
+      expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 221 || shape.height >= 339.5, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
       await expect(page.locator(".play-inspector")).toHaveCount(s.width >= 1400 ? 1 : 0);
       await startPlaying(page);
       if (TOGETHER.has(named(s))) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { largestAcross } from "../../src/neck";
+import { largestAcross, neckSize } from "../../src/neck";
+import { neckBox } from "../../src/neck/layout";
 import { leastHeight, mostHeight, neckHeight } from "../../src/neck";
 import { bareNeck } from "../neck/support/frames";
 
@@ -65,14 +66,53 @@ describe("the height of the neck on Play", () => {
     expect(leastHeight(7)).toBeGreaterThan(leastHeight(6));
   });
 
-  it("keeps the 10 frets of the camera at 4 to 1 and each fret twice as long as the strings are apart, at any width", () => {
+  it("keeps the 10 frets of the camera at 4 to 1, at any width", () => {
     for (const width of [820, 900, 1000, 1100]) {
       const height = neckHeight(bareNeck(6, 0, 10), width, 5000, false);
       const board = height - 64;
       expect(width / board, String(width)).toBeGreaterThanOrEqual(4);
       expect(width / board, String(width)).toBeLessThan(4.03);
-      expect(width / 12 / (board / 6), String(width)).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it("is a board at least 4 to 1 for any number of frets, the strings at most 46 apart, and as high as that allows (J82)", () => {
+    for (const frets of [10, 12, 24]) {
+      for (const width of [894, 1000, 1148, 1166, 1438, 1888, 2528]) {
+        const neck = bareNeck(6, 0, frets);
+        // A drawing too short for its frets grows (and scrolls): the board is the drawing as long as it is drawn.
+        const along = Math.max(width, neckSize(neck, width).width);
+        const height = neckHeight(neck, width, 5000, false, frets);
+        const spacing = (height - 64) / 6;
+        const label = `${frets} frets, ${width} wide: ${spacing} apart, ${along / (height - 64)} to 1`;
+        expect(along / (height - 64), label).toBeGreaterThanOrEqual(4 - 1e-9);
+        expect(spacing, label).toBeLessThanOrEqual(46);
+        expect(spacing, label).toBeGreaterThanOrEqual(26);
+        // Nothing but 4 to 1 and the 46 px cap holds it lower.
+        expect(height, label).toBe(Math.max(220, Math.min(340, Math.floor(along / 4) + 64)));
+      }
+    }
+  });
+
+  it("puts the strings of a 12-fret neck 894 px long 37 apart, never the 56 the owner found too spread out (J82)", () => {
+    const height = neckHeight(bareNeck(6, 0, 12), 894, 5000, false, 12);
+    expect((height - 64) / 6).toBeCloseTo(223 / 6, 5);
+    expect((height - 64) / 6).toBeLessThan(56);
+  });
+
+  it("gives a whole 24-fret neck 1166 px long the most spacing, 46: the board 4.2 to 1 (J82)", () => {
+    // 4 to 1 would allow 291 / 6 = 48.6 px between the strings; the cap of CX-03 holds them at 46.
+    const neck = bareNeck(6, 0, 24);
+    const across = largestAcross(neck, 1166, "screen", false);
+    expect(neckBox(neck, { width: 1166, height: across }).h).toBe(291);
+    expect(Math.min(mostHeight(6), across)).toBe(340);
+    expect(1166 / (340 - 64)).toBeGreaterThan(4.2);
+  });
+
+  it("keeps Stage at 1.5 times per fret: more frets in the same width make it lower", () => {
+    const ten = neckHeight(bareNeck(6, 0, 10), 1400, 5000, true, 10);
+    const sixteen = neckHeight(bareNeck(6, 0, 16), 1400, 5000, true, 16);
+    expect(ten - 64).toBe(Math.floor((1400 * 6) / (12 * 1.5)));
+    expect(sixteen).toBeLessThan(ten);
   });
 
   it("is higher for seven strings than for six", () => {

@@ -89,7 +89,7 @@ async function shapeOfNeck(page: Page): Promise<{ ratio: number; perFret: number
   };
 }
 
-/** The board at least 4 to 1 for any number of frets (J82, 04 section 3 "Shape"), unless that would bring the strings closer than 26 pixels (CX-03): then the marker wins. The strings never more than 46 apart. */
+/** The board at least 4 to 1 for any number of frets (J82), unless that would bring the strings closer than 26 pixels (CX-03): then the marker wins. */
 async function expectFretboardShape(page: Page): Promise<void> {
   const shape = await shapeOfNeck(page);
   expect(shape.ratio >= 4 - 0.02 || shape.spacing <= 26.5, JSON.stringify(shape)).toBe(true);
@@ -104,7 +104,7 @@ test.describe("at stand size", () => {
     await expectFretboardShape(page);
     await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeAttached();
     for (const lens of ["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]) await expect(page.getByRole("radio", { name: lens, exact: true })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Scale" }).locator('button[aria-pressed="true"]')).toHaveText("Minor pentatonic");
+    await expect(page.getByRole("radiogroup", { name: "Scale" }).locator('[aria-checked="true"]')).toHaveText("Minor pentatonic");
     await expect(page.getByRole("button", { name: "Next position" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("A minor pentatonic, box 1 (E shape)");
     await expect(page.getByRole("group", { name: "Degrees shown" }).getByRole("button", { pressed: true })).toHaveText(["1", "b3", "4", "5", "b7"]);
@@ -856,7 +856,7 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     }
   }
 
-  // Every lens that can show the whole neck: on a desk it fits the width, as low as each fret twice as long as the strings are apart, or the strings as close as a marker allows.
+  // Every lens that can show the whole neck: on a desk it fits the width, a board at least 4 to 1 (J82), or the strings as close as a marker allows.
   const across: [string, (page: Page) => Promise<unknown>][] = [
     ["intervals", (page) => page.getByRole("radio", { name: "Intervals", exact: true }).check()],
     ["a scale over the whole neck", (page) => withSession(page, (s) => s.explore.commands.setPositionSystem("whole"))],
@@ -890,7 +890,7 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     await page.waitForTimeout(150);
     const shape = await shapeOfNeck(page);
     expect(shape.frets).toBe(24);
-    // DX-05: the lens in words is over the neck, not in a column beside it, so the neck has the width of the main column; J82: the board is 4 to 1 and the height left over is blank.
+    // J82: a whole neck is a board about 4 to 1, the strings at most 46 apart (the rule per fret had made it 9 to 1).
     expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(4 - 0.02);
     expect(shape.spacing, JSON.stringify(shape)).toBeLessThanOrEqual(46 + 0.5);
     await expect(screen(page)).toHaveScreenshot("explore-intervals.png", SNAPSHOT);
