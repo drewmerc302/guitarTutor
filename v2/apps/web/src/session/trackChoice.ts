@@ -1,0 +1,84 @@
+/**
+ * Which track of a file is played, and how the list of tracks reads (UX-13a, UX-13b). The importer's own default (the first six-string
+ * track that is not percussion) is not used as it is: it picked an empty first track and played silence. The web session picks here, in one place.
+ */
+
+import type { ImportReport, ImportTrackSummary } from "@gt/contracts";
+
+type Tracks = Pick<ImportReport, "tracks" | "defaultTrackId">;
+
+/** Names that read as another part than the guitar, in any case. */
+const OTHER_PARTS = ["vocal", "voice", "vox", "bass", "drum", "perc", "keys", "piano", "organ", "synth"];
+
+const readsAsOtherPart = (name: string): boolean => {
+  const lower = name.toLowerCase();
+  return OTHER_PARTS.some((part) => lower.includes(part));
+};
+
+/** Something to play: not percussion, and with at least one note. */
+export const isPlayable = (t: ImportTrackSummary): boolean => !t.isPercussion && t.noteCount > 0;
+
+/** How many tracks of the file can be played. */
+export const playableCount = (report: Pick<ImportReport, "tracks">): number => report.tracks.filter(isPlayable).length;
+
+/**
+ * The track a file opens on, the first of:
+ * 1. a track that is not percussion, has notes, has at least six strings and is not named as another part;
+ * 2. a track that is not percussion and has notes;
+ * 3. the importer's default, else the first track.
+ * `null` for a file with no tracks.
+ */
+export function pickTrack(report: Tracks): string | null {
+  const { tracks } = report;
+  const guitar = tracks.find((t) => isPlayable(t) && t.strings >= 6 && !readsAsOtherPart(t.name));
+  const any = tracks.find(isPlayable);
+  return (guitar ?? any)?.id ?? report.defaultTrackId ?? tracks[0]?.id ?? null;
+}
+
+/** One track in the list the player chooses from. */
+export interface TrackRow {
+  id: string;
+  /** The track's name alone, as the track button shows it. */
+  name: string;
+  strings: number;
+  noteCount: number;
+  /** What a reader hears of it: "Lead guitar, 6 strings, 1,204 notes", or "No notes". */
+  label: string;
+  isDefault: boolean;
+  selected: boolean;
+  /** False for a track with no notes, unless no track has any. */
+  choosable: boolean;
+}
+
+const plural = (n: number, one: string, many: string): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/**
+ * The tracks to choose from: percussion left out, a track with no notes last and not to be chosen (unless none has notes, when all can be, in the file's order).
+ */
+export function trackRows(report: Tracks, selectedId: string | null): TrackRow[] {
+  const listed = report.tracks.filter((t) => !t.isPercussion);
+  const anyNotes = listed.some((t) => t.noteCount > 0);
+  const picked = pickTrack(report);
+  const row = (t: ImportTrackSummary): TrackRow => ({
+    id: t.id,
+    name: t.name,
+    strings: t.strings,
+    noteCount: t.noteCount,
+    label: `${t.name}, ${plural(t.strings, "string", "strings")}, ${t.noteCount > 0 ? plural(t.noteCount, "note", "notes") : "No notes"}`,
+    isDefault: t.id === picked,
+    selected: t.id === selectedId,
+    choosable: t.noteCount > 0 || !anyNotes,
+  });
+  const rows = listed.map(row);
+  return [...rows.filter((r) => r.choosable), ...rows.filter((r) => !r.choosable)];
+}
+
+/**
+ * Where a piece goes on from when its track is changed: the point it was at; the start of the last bar when that is past the end of the new track;
+ * the start in a count-in, which is before the first tick.
+ */
+export function switchPoint(bars: readonly { startTick: number }[], endTick: number, tick: number): number {
+  if (tick < 0) return 0;
+  if (tick < endTick) return tick;
+  return bars[bars.length - 1]?.startTick ?? 0;
+}

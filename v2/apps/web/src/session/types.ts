@@ -66,6 +66,7 @@ import type {
   TransportVM,
   TuningId,
 } from "@gt/contracts";
+import type { TrackRow } from "./trackChoice";
 
 // ---------------------------------------------------------------------------
 // Shared
@@ -152,8 +153,8 @@ export interface PlayState {
   transport: TransportVM | null;
   /** The chord now and the next one, with diagrams; its count of bars is as of the last beat. `null` without chords. */
   nowNext: NowNextVM | null;
-  /** The tracks of the file and which one is playing; empty for anything but a song. */
-  tracks: ImportVM["tracks"];
+  /** The tracks of the file to choose from (percussion left out, a track without notes last) and which one is playing; empty for anything but a song. */
+  tracks: readonly TrackRow[];
   /** The import report of a song, `null` for generated pieces. */
   report: ImportVM | null;
   /** Issues worth the player's attention in the report (warnings and errors); 0 hides the badge. */

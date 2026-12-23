@@ -45,7 +45,7 @@ test.describe("the track a file opens on (UX-13a)", () => {
     await expect(panel(page).getByRole("radio", { name: /^Guitar, 6 strings/ })).toBeChecked();
     const radios = panel(page).getByRole("radio");
     await expect(radios).toHaveCount(4);
-    await expect(radios.first()).toContainText(/Lead Vocal, 6 strings.*\d+ notes/);
+    await expect(panel(page).getByRole("radio", { name: /^Lead Vocal, 6 strings.*32 notes$/ })).toBeVisible();
     const none = panel(page).locator("[data-no-notes]");
     await expect(none).toHaveCount(1);
     await expect(none).toContainText("Click, 6 strings, No notes");

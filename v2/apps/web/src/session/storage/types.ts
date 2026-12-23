@@ -55,6 +55,11 @@ export interface SongItem {
   report: ImportReport;
   /** The name of the file, to give it back under. */
   fileName: string;
+  /**
+   * Set while the track was only picked for the player, not chosen: the file was added with others, so its list of tracks opens the first time it is
+   * played (UX-13a). Left out once a track was chosen, and on every item stored before this existed, so that those count as chosen.
+   */
+  trackPending?: true;
 }
 
 /** A saved exercise (also a drill through the keys) or progression. The contract's `LibraryEntry` needs a file format, so these carry their own few fields. */
