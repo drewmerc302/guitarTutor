@@ -370,7 +370,7 @@
 }
 
 .op .play-fact-label {
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
   font-weight: 600;
   line-height: 1.1;
 }
@@ -536,7 +536,7 @@
 
 .op .play-colour-note {
   margin: 0;
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -708,7 +708,7 @@
 .op .play-transport .op-choice legend,
 .op .play-transport .op-stepper-label {
   margin-bottom: 0;
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
   line-height: 1.1;
 }
 
@@ -809,7 +809,7 @@
 .op .play-reason {
   margin: 0;
   max-width: 11rem;
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
   font-weight: 600;
 }
 
@@ -1181,7 +1181,7 @@
 }
 
 .op .play[data-upright] .play-transport .op-field-value {
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
 }
 
 /* On a phone on its side the row is as tight as it gets: what is on the loop's face and on Back to start is as wide as its words. */
@@ -1323,7 +1323,7 @@
 
 .op .play[data-flow] .play-info .play-fact-label {
   color: var(--op-faded);
-  font-size: 0.8125rem;
+  font-size: var(--op-text);
 }
 
 .op .play[data-flow] .play-info .play-fact-value,
@@ -1393,7 +1393,7 @@
 .op .play[data-flow] .play-lens[data-compact] .play-lens-caption {
   flex: none;
   color: var(--op-faded);
-  font-size: 0.8125rem;
+  font-size: var(--op-text);
   white-space: nowrap;
 }
 

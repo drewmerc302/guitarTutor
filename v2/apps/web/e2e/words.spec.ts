@@ -66,7 +66,7 @@ test("Play: the shape on the neck, staying on it, the stand view and its keys, a
   await openApp(page);
   const id = await addSong(page);
   expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
-  await expect(page.locator(".play-lens-name .op-readout-caption")).toHaveText("Shape on the neck");
+  await expect(page.locator(".play-lens-name .play-lens-caption")).toHaveText("Shape on the neck");
   await expect(page.getByRole("checkbox", { name: "Stay on this shape" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stand view", exact: true })).toBeVisible();
   await expectWords(page, "Play");

@@ -17,8 +17,14 @@ const ENDS = 98 + 28;
 const MOST_NECK_FRETS = 24;
 /** Asks the session for every fret of the neck: the camera's window is widened to the whole of it. */
 const WHOLE = 99;
-/** Spacing between strings, in pixels, from which the neck draws its markers at their full size (`FULL_MARKER_SPACING` of the neck's layout). */
-const FULL_MARKERS = 30;
+/**
+ * WORKAROUND, to be removed when the neck fixes its rings: the string spacing, in pixels, under which Play keeps its
+ * neck tight (see `crowded`). Between 26 (`SPACING_USUAL`) and 30 (`FULL_MARKER_SPACING`) the neck draws its markers
+ * neither tight nor at full size, and the duration ring of a sounding note (radius plus 12) overlaps the rings on the
+ * strings beside it. That is a fault of src/neck, not of Play; when the neck draws those rings apart at every spacing,
+ * delete this constant and `crowded`, and let Play draw the height the budget gives.
+ */
+export const CROWDED_UNTIL = 30;
 
 /**
  * The least length of a drawing of the whole neck, frets 0 to `last`, with no fret narrower than a marker needs: the
@@ -50,12 +56,13 @@ export function playMost(neck: NeckVM, width: number): number {
 }
 
 /**
- * The height to draw a neck that `height` would draw with its strings 26 to 30 px apart: just under 26 apart. There
+ * The workaround of `CROWDED_UNTIL` (overlapping rings): the height to draw a neck that `height` would draw with its
+ * strings 26 to `CROWDED_UNTIL` px apart: just under 26 apart. There
  * the neck draws its markers neither tight (J78) nor at their full size, and the ring of a sounding note runs over
  * its neighbors (found at 1000 x 510 with a mouse, where the compact chrome left the strings 27 px apart). Any other
  * height is kept.
  */
 export function crowded(height: number, strings: number): number {
   const tight = leastHeight(strings) - 1;
-  return height > tight && height < FULL_MARKERS * strings + MARGINS ? tight : height;
+  return height > tight && height < CROWDED_UNTIL * strings + MARGINS ? tight : height;
 }

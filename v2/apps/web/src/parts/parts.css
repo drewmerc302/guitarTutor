@@ -228,7 +228,7 @@
 
 .op .op-legend[data-compact] p {
   color: var(--op-faded);
-  font-size: 0.75rem;
+  font-size: var(--op-text);
   font-weight: 600;
 }
 
