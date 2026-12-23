@@ -75,7 +75,7 @@ export async function fitOf(page: Page, parts: FitParts = {}): Promise<FitReport
     ({ sel, chromeText }) => {
       const scale = Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1;
       const forced = document.documentElement.getAttribute("data-density");
-      const density: "mouse" | "touch" = forced === "touch" || forced === "mouse" ? forced : window.matchMedia("(pointer: coarse)").matches ? "touch" : "mouse";
+      const density: "mouse" | "touch" = forced === "touch" || forced === "mouse" ? forced : window.matchMedia("(pointer: coarse), (any-pointer: coarse) and (hover: none)").matches ? "touch" : "mouse";
       const music = 16 * scale;
       const chrome = chromeText[density];
       const w = window.innerWidth;

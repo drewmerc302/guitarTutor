@@ -24,6 +24,7 @@ import {
   TextLink,
   Toggle,
 } from "../../src/design";
+import { stepInGroup } from "../../src/design/kinds";
 import { all, parse, type Tag } from "../neck/support/markup";
 
 /**
@@ -113,7 +114,7 @@ describe("Choice", () => {
 });
 
 describe("List rows (DX-02, DX-05)", () => {
-  it("are choices in a list box: each a full-width row, the chosen one pressed, its check after the name", () => {
+  it("are one choice in a list box (a11y finding 8): a radio group, each a full-width radio row, the chosen one checked, its check after the name", () => {
     const out = draw(
       createElement(
         ListRows,
@@ -123,17 +124,57 @@ describe("List rows (DX-02, DX-05)", () => {
       ),
     );
     const box = first(out, (t) => (t.attrs.class ?? "").split(" ").includes("op-list"));
-    expect(box.attrs.role).toBe("group");
+    expect(box.attrs.role).toBe("radiogroup");
     expect(box.attrs["aria-label"]).toBe("Scale");
     const rows = all(out, (t) => t.name === "button");
     expect(rows.map((r) => r.attrs["data-control"])).toEqual(["choice", "choice"]);
     expect(rows.map((r) => r.attrs["data-row"])).toEqual(["", ""]);
-    expect(rows.map((r) => r.attrs["aria-pressed"])).toEqual(["false", "true"]);
+    expect(rows.map((r) => r.attrs.role)).toEqual(["radio", "radio"]);
+    expect(rows.map((r) => r.attrs["aria-checked"])).toEqual(["false", "true"]);
+    expect(rows.map((r) => r.attrs["aria-pressed"])).toEqual([undefined, undefined]);
+    // One stop for Tab: the chosen row; the arrows move between the rows.
+    expect(rows.map((r) => r.attrs.tabindex)).toEqual(["-1", "0"]);
     expect(rows.map(textOf)).toEqual(["Major", "Minor pentatonic"]);
     // The check comes after the words.
     const chosen = rows[1] as Tag;
     const last = chosen.children[chosen.children.length - 1];
     expect(last?.attrs.class).toContain("op-tick");
+  });
+
+  it("are pressed toggles in a group where more than one can be chosen", () => {
+    const out = draw(
+      createElement(
+        ListRows,
+        { label: "Degrees", multiple: true },
+        createElement(ListRow, { pressed: true, onClick: noop }, "b3"),
+        createElement(ListRow, { pressed: true, onClick: noop }, "5"),
+      ),
+    );
+    expect(first(out, (t) => (t.attrs.class ?? "").split(" ").includes("op-list")).attrs.role).toBe("group");
+    const rows = all(out, (t) => t.name === "button");
+    expect(rows.map((r) => r.attrs.role)).toEqual([undefined, undefined]);
+    expect(rows.map((r) => r.attrs["aria-pressed"])).toEqual(["true", "true"]);
+    expect(rows.map((r) => r.attrs.tabindex)).toEqual([undefined, undefined]);
+  });
+
+  it("is a pressed toggle on its own, out of a list", () => {
+    const row = first(draw(createElement(ListRow, { pressed: false, onClick: noop }, "Major")), (t) => t.name === "button");
+    expect(row.attrs.role).toBeUndefined();
+    expect(row.attrs["aria-pressed"]).toBe("false");
+  });
+
+  it("step with the arrow keys, round from the last to the first, and Home and End go to the ends", () => {
+    expect(stepInGroup("ArrowDown", 0, 3)).toBe(1);
+    expect(stepInGroup("ArrowRight", 2, 3)).toBe(0);
+    expect(stepInGroup("ArrowUp", 0, 3)).toBe(2);
+    expect(stepInGroup("ArrowLeft", 1, 3)).toBe(0);
+    expect(stepInGroup("Home", 2, 3)).toBe(0);
+    expect(stepInGroup("End", 0, 3)).toBe(2);
+    // From no row (focus on none of them), the arrows start at an end.
+    expect(stepInGroup("ArrowDown", -1, 3)).toBe(0);
+    expect(stepInGroup("ArrowUp", -1, 3)).toBe(2);
+    expect(stepInGroup("Enter", 0, 3)).toBeNull();
+    expect(stepInGroup("ArrowDown", 0, 0)).toBeNull();
   });
 });
 

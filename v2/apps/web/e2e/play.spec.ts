@@ -1343,6 +1343,7 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           // The transport stays at the foot of the window: in Stage, and in Play too, where what is left of the height stands between the neck and the controls (DX-09).
           expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
           if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the tab").toBeLessThanOrEqual(12);
+          if (!stage) expect(s.neck.height, "the strings at most 46 apart").toBeLessThanOrEqual(((fixture === "seven-string" ? 46 * 7 : 46 * 6) + 64) * scale + 1);
         });
       }
     }

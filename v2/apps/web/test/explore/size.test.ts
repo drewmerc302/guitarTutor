@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fretsDrawn, largestAcross, neckSize } from "../../src/neck";
+import { largestAcross, neckSize } from "../../src/neck";
 import { neckBox } from "../../src/neck/layout";
 import { drawingSize, fretRoom, NECK_SHARE } from "../../src/screens/explore/size";
 import { bareNeck } from "../neck/support/frames";
@@ -33,14 +33,15 @@ describe("the size of the neck in Explore", () => {
     expect(size.width / box.h).toBeGreaterThanOrEqual(4);
   });
 
-  it("keeps each fret at least twice as long as the strings are apart, for 6 frets, 12 and the whole neck, unless a marker needs the strings further apart", () => {
+  it("keeps the board at least 4 to 1 for 6 frets, 12 and the whole neck alike (J82), the strings as far apart as that and the 46 px cap allow", () => {
     for (const [lo, hi] of [[3, 9], [0, 12], [0, 24]] as const) {
       for (const width of [876, 1136, 1585, 1857, 2256]) {
         const neck = bareNeck(6, lo, hi);
         const size = drawingSize(neck, width, 1449);
         const spacing = neckBox(neck, size).h / 6;
         const label = `frets ${lo} to ${hi}, ${width} wide: ${spacing} apart`;
-        if (spacing > 26.5) expect(size.width / (fretsDrawn(neck) + 2) / spacing, label).toBeGreaterThanOrEqual(2);
+        if (spacing > 26.5) expect(size.width / neckBox(neck, size).h, label).toBeGreaterThanOrEqual(4);
+        expect(spacing, label).toBeCloseTo(Math.max(26, Math.min(46, Math.floor(size.width / 4) / 6)), 5);
         expect(spacing, label).toBeGreaterThanOrEqual(26);
         expect(spacing, label).toBeLessThanOrEqual(46);
       }

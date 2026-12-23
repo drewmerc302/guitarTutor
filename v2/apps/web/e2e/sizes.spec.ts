@@ -166,8 +166,9 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       const shape = await playShape(page);
       if (shape.height > 221) expect(shape.ratio, "the neck is a fretboard: 4 to 1, unless the markers need it higher").toBeGreaterThanOrEqual(4 - 0.02);
-      // J82 (04 section 3, "Shape"): no flatter than that where there is room, unless the strings are already at their most, 46 x S apart; the height left over then stays blank.
-      expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 221 || (shape.height - 64) / 6 >= 46 - 0.5, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
+      // J82 (04 section 3, "Shape"): the strings at most 46 apart (340 for six strings); no flatter than 4 to 1 where there is room, unless they are already at their most; the height left over then stays blank.
+      expect(shape.height, "the strings at most 46 apart").toBeLessThanOrEqual(340.5);
+      expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 221 || shape.height >= 338.5, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
       // DX-09: no column beside the tab at any size; the song's details, the shape and the legend are in the info row.
       await expect(page.locator(".play-inspector")).toHaveCount(0);
       await expect(page.locator(".play-info")).toBeVisible();
