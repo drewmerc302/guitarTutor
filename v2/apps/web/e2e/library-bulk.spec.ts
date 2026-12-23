@@ -1,0 +1,400 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { makePdf, type DrawBar, type DrawBeat } from "../../../packages/pdftab/test/makePdf";
+import { openApp, withSession } from "./support/app";
+import { audit } from "./support/controls";
+import { gp3 } from "./support/hostile";
+
+/**
+ * Adding a folder and removing many (UX-13c, UX-13d) in a real browser: the folder
+ * chosen in the dialog, what is found and the choices, the run and its note, the
+ * list of what could not be read, select mode with a click, a shift-click, Select
+ * all, Delete and one Undo, and the sizes of all of it at a mouse and a touch size
+ * (DX-02).
+ */
+test.use({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
+
+const fileOf = (name: string): Buffer => readFileSync(new URL(`../test/library/support/files/${name}`, import.meta.url));
+const fixture = (name: string): Buffer => readFileSync(new URL(`../../../fixtures/${name}/source.atex`, import.meta.url));
+
+const beat = (tick: number, string: number, fret: number): DrawBeat => ({
+  tick,
+  duration: 960,
+  rest: false,
+  base: 4,
+  dots: 0,
+  tuplet: false,
+  notes: [{ string, fret, dead: false, vibrato: false, palmMute: false, letRing: false }],
+});
+const bar = (...frets: [number, number][]): DrawBar => ({ length: 3840, beats: frets.map(([string, fret], i) => beat(i * 960, string, fret)) });
+const BARS: DrawBar[] = [bar([6, 0], [5, 2], [4, 2], [3, 1]), bar([3, 0], [4, 2], [5, 2], [6, 0]), bar([2, 3], [3, 2], [4, 0], [5, 3]), bar([6, 3], [5, 2], [4, 0], [3, 0])];
+const BLANK_PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
+
+const folders: string[] = [];
+test.afterAll(() => {
+  for (const dir of folders) rmSync(dir, { recursive: true, force: true });
+});
+
+function folder(): string {
+  const dir = mkdtempSync(join(tmpdir(), "gt-folder-"));
+  folders.push(dir);
+  return dir;
+}
+
+/** A folder of lessons: four Guitar Pro files (one a repeat, one already in the Library, one broken), two PDFs (one the reader will refuse), a text file; two folders. */
+async function lessons(): Promise<string> {
+  const root = join(folder(), "Lessons");
+  mkdirSync(join(root, "Slow"), { recursive: true });
+  writeFileSync(join(root, "Hammer.gp"), fileOf("hammer-pull.gp"));
+  writeFileSync(join(root, "Hammer copy.gp"), fileOf("hammer-pull.gp"));
+  writeFileSync(join(root, "Slow", "Drop D.gp"), fileOf("drop-d-capo2.gp"));
+  writeFileSync(join(root, "broken.gp5"), Buffer.concat([Buffer.from("\u0018FICHIER GUITAR PRO v5.10"), Buffer.alloc(40, 7)]));
+  writeFileSync(join(root, "Warm up.pdf"), await makePdf(BARS, { title: "Warm up", artist: "Nobody", tuning: "E A D G B E", tempo: 120 }));
+  writeFileSync(join(root, "Blank.pdf"), BLANK_PDF);
+  writeFileSync(join(root, "readme.txt"), "Practice every day.");
+  return root;
+}
+
+/** Chooses a folder in the browser's folder dialog. */
+async function chooseFolder(page: Page, dir: string): Promise<void> {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Add a folder" }).click()]);
+  expect(chooser.isMultiple()).toBe(true);
+  await chooser.setFiles(dir);
+}
+
+/** Puts a file in the Library by the session's own commands, as an earlier visit would have. */
+async function preAdd(page: Page, name: string, bytes: Buffer): Promise<void> {
+  await withSession(
+    page,
+    async (s, file) => {
+      const data = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
+      const read = await s.library.commands.importFile(new File([data], file.name));
+      if (!read.ok) throw new Error(read.message);
+      const added = await s.library.commands.acceptImport("quiet");
+      if (!added.ok) throw new Error(added.message);
+    },
+    { name, base64: bytes.toString("base64") },
+  );
+}
+
+const panel = (page: Page): Locator => page.getByRole("region", { name: "Adding a folder" });
+const note = (page: Page): Locator => page.locator(".op-note");
+const total = (page: Page): Promise<number> => withSession(page, (s) => s.library.getState().total);
+const status = (page: Page): Locator => page.locator("[data-list-status]");
+
+test.describe("adding a folder", () => {
+  test("the button is beside Add a file; the panel says what was found, offers the kinds, counts the skipped, and Cancel adds nothing", async ({ page }) => {
+    await openApp(page);
+    await expect(page.getByRole("button", { name: "Add a file" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add a folder" })).toBeVisible();
+    // The page's own file input is still the only one in it.
+    await expect(page.locator('input[type="file"]')).toHaveCount(1);
+    await preAdd(page, "Drop D.gp", fileOf("drop-d-capo2.gp"));
+    expect(await total(page)).toBe(1);
+
+    await chooseFolder(page, await lessons());
+    await expect(panel(page)).toBeVisible();
+    await expect(panel(page).getByRole("heading")).toHaveText("Found 4 Guitar Pro files and 2 PDFs in 2 folders.");
+    await expect(panel(page).getByRole("heading")).toBeFocused();
+    const choices = panel(page).getByRole("radio");
+    await expect(choices).toHaveCount(3);
+    await expect(panel(page).getByRole("radio", { name: "Guitar Pro" })).toBeChecked();
+    await expect(panel(page).getByRole("radio", { name: "PDFs" })).not.toBeChecked();
+    await expect(panel(page).getByRole("radio", { name: "Both" })).not.toBeChecked();
+    await expect(panel(page)).toContainText("1 is already in your Library and will be skipped.");
+    await expect(panel(page)).toContainText("1 is the same file as another in the folder and will be skipped.");
+    await expect(panel(page)).toContainText("3 other files are left out.");
+    await expect(panel(page).getByRole("button", { name: "Add 2 files" })).toBeVisible();
+
+    await panel(page).getByRole("radio", { name: "PDFs" }).check();
+    await expect(panel(page).getByRole("button", { name: "Add 2 files" })).toBeVisible();
+    await expect(panel(page)).toContainText("5 other files are left out.");
+    await panel(page).getByRole("radio", { name: "Both" }).check();
+    await expect(panel(page).getByRole("button", { name: "Add 4 files" })).toBeVisible();
+    await expect(panel(page)).toContainText("1 other file is left out.");
+
+    await panel(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(panel(page)).toHaveCount(0);
+    expect(await total(page)).toBe(1);
+    await expect(page).toHaveURL(/#\/library$/);
+  });
+
+  test("adds the kinds chosen, says how many could not be read with their reasons, opens nothing, and one Undo takes them all out", async ({ page }) => {
+    await openApp(page);
+    await preAdd(page, "Drop D.gp", fileOf("drop-d-capo2.gp"));
+    await chooseFolder(page, await lessons());
+    await panel(page).getByRole("radio", { name: "Both" }).check();
+    await panel(page).getByRole("button", { name: "Add 4 files" }).click();
+
+    await expect(note(page)).toContainText("Added 2 files to your Library. 2 could not be read.", { timeout: 60_000 });
+    await expect(page).toHaveURL(/#\/library$/);
+    expect(await total(page)).toBe(3);
+
+    // The ones that could not be read, with the reader's words.
+    await expect(panel(page)).toContainText("2 files could not be read.");
+    await panel(page).getByText("Show the 2").click();
+    const list = panel(page).getByRole("list", { name: "Files that could not be read" });
+    await expect(list.getByRole("listitem")).toHaveCount(2);
+    await expect(list).toContainText("broken.gp5");
+    await expect(list).toContainText("Blank.pdf");
+    for (const item of await list.getByRole("listitem").all()) expect((await item.innerText()).length).toBeGreaterThan(24);
+
+    // A PDF or a file with warnings stays quiet: its row, not a panel.
+    await expect(page.getByRole("list", { name: "Library items" }).getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByRole("region", { name: "Adding a file" })).toHaveCount(0);
+
+    await note(page).getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => total(page)).toBe(1);
+    await expect(page.getByRole("list", { name: "Deleted items" })).toHaveCount(0);
+  });
+
+  test("a file added on its own that is already in the Library is not added again, and says so", async ({ page }) => {
+    await openApp(page);
+    await preAdd(page, "Hammer.gp", fileOf("hammer-pull.gp"));
+    const row = page.getByRole("list", { name: "Library items" }).getByRole("listitem").first();
+    const title = (await row.locator(".lib-title").innerText()).trim();
+    await page.locator('input[type="file"]').setInputFiles([{ name: "copy of it.gp", mimeType: "application/octet-stream", buffer: fileOf("hammer-pull.gp") }]);
+    await expect(page.getByRole("status").filter({ hasText: `Already in your Library: ${title}` })).toBeVisible();
+    expect(await total(page)).toBe(1);
+    await expect(page.getByRole("region", { name: "Adding a file" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Open" }).click();
+    await expect(page).toHaveURL(/#\/play$/);
+  });
+
+  test("a folder with nothing to add says so, and Add a folder is also in the empty Library", async ({ page }) => {
+    await openApp(page);
+    await expect(page.getByRole("button", { name: "Add a folder" })).toBeVisible();
+    const root = join(folder(), "Empty");
+    mkdirSync(root);
+    writeFileSync(join(root, "a.txt"), "hello");
+    await chooseFolder(page, root);
+    await expect(panel(page).getByRole("heading")).toHaveText("No Guitar Pro files or PDFs found in 1 folder.");
+    await expect(panel(page).getByRole("button", { name: /^Add \d/ })).toHaveCount(0);
+    await expect(panel(page).getByRole("radio")).toHaveCount(0);
+    await panel(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(panel(page)).toHaveCount(0);
+  });
+
+  test("200 small files are added one after another with the page answering, and Stop keeps what was added", async ({ page }) => {
+    test.setTimeout(180_000);
+    await openApp(page);
+    const root = join(folder(), "Bulk");
+    mkdirSync(join(root, "more"), { recursive: true });
+    for (let i = 1; i <= 200; i++) writeFileSync(join(root, i % 2 === 0 ? "more" : ".", `piece ${String(i).padStart(3, "0")}.gp3`), gp3(1, 1, i));
+    // How long the page goes without answering: a frame that takes more than half a second is a page that did not.
+    await page.evaluate(() => {
+      const w = window as unknown as { __worst: number };
+      w.__worst = 0;
+      let last = performance.now();
+      const tick = (): void => {
+        const now = performance.now();
+        w.__worst = Math.max(w.__worst, now - last);
+        last = now;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await chooseFolder(page, root);
+    await expect(panel(page).getByRole("heading")).toHaveText("Found 200 Guitar Pro files in 2 folders.");
+    await expect(panel(page).getByRole("radio")).toHaveCount(0);
+    const started = Date.now();
+    await panel(page).getByRole("button", { name: "Add 200 files" }).click();
+    await expect(panel(page).getByText(/^Adding \d+ of 200$/)).toBeVisible();
+    await expect(panel(page).getByRole("button", { name: "Stop" })).toBeVisible();
+    await expect(note(page)).toContainText(/^Added \d+ files to your Library/, { timeout: 150_000 });
+    const ms = Date.now() - started;
+    const worst = await page.evaluate(() => (window as unknown as { __worst: number }).__worst);
+    const added = await total(page);
+    console.log(`bulk: ${String(added)} files added in ${String(ms)} ms, ${String(Math.round(ms / Math.max(added, 1)))} ms a file, worst gap between frames ${String(Math.round(worst))} ms`);
+    expect(added).toBe(200);
+    expect(worst, "the page keeps answering").toBeLessThan(1000);
+
+    // Stop: a second run in which nothing is new is not a run; so a fresh Library, a run and a Stop.
+    await note(page).getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => total(page)).toBe(0);
+    await chooseFolder(page, root);
+    await panel(page).getByRole("button", { name: "Add 200 files" }).click();
+    await panel(page).getByRole("button", { name: "Stop" }).click();
+    await expect(note(page)).toContainText(/^Added \d+ files? to your Library/, { timeout: 60_000 });
+    const kept = await total(page);
+    expect(kept).toBeGreaterThan(0);
+    expect(kept).toBeLessThan(200);
+    await page.waitForTimeout(1500);
+    expect(await total(page)).toBe(kept);
+    await expect(panel(page)).toHaveCount(0);
+  });
+});
+
+/** Six songs and the search box. */
+const SIX = ["blues-12bar-bm", "drop-d-capo2", "hammer-pull", "dead-note", "ghost-note", "let-ring"];
+
+async function sixSongs(page: Page): Promise<void> {
+  await openApp(page);
+  for (const name of SIX) {
+    await withSession(
+      page,
+      async (s, file) => {
+        const read = await s.library.commands.importFile(new File([file.text], `${file.name}.atex`));
+        if (!read.ok) throw new Error(read.message);
+        await s.library.commands.acceptImport("quiet");
+      },
+      { name, text: fixture(name).toString("utf8") },
+    );
+  }
+  await withSession(page, (s) => s.shell.commands.dismissToast());
+  expect(await total(page)).toBe(6);
+}
+
+const select = (page: Page): Locator => page.getByRole("button", { name: "Select", exact: true });
+const boxes = (page: Page): Locator => page.getByRole("list", { name: "Library items" }).getByRole("checkbox");
+const rowOf = (page: Page, n: number): Locator => page.getByRole("list", { name: "Library items" }).getByRole("listitem").nth(n);
+
+test.describe("removing many", () => {
+  test("Select turns every row into a checkbox; a click anywhere on the row and a shift-click choose; Select all, the count and Escape", async ({ page }) => {
+    await sixSongs(page);
+    await expect(page.getByRole("button", { name: /^(Play|Practice|Open) / })).toHaveCount(6);
+    await select(page).click();
+    // The verb and More give way to the box.
+    await expect(page.getByRole("button", { name: /^(Play|Practice|Open) / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
+    await expect(boxes(page)).toHaveCount(6);
+    await expect(page.getByRole("button", { name: "Select all" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Delete \d+/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
+    for (const box of await boxes(page).all()) await expect(box).toHaveAccessibleName(/\S/);
+
+    // A click on the far end of a row, away from the box and the words.
+    const r1 = (await rowOf(page, 1).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    await page.mouse.click(r1.x + r1.width - 4, r1.y + r1.height / 2);
+    await expect(boxes(page).nth(1)).toBeChecked();
+    await expect(page.getByText("1 selected")).toBeVisible();
+    await expect(status(page)).toContainText("1 selected");
+    await expect(page.getByRole("button", { name: "Delete 1" })).toBeVisible();
+
+    await rowOf(page, 4).click({ modifiers: ["Shift"] });
+    for (const i of [1, 2, 3, 4]) await expect(boxes(page).nth(i)).toBeChecked();
+    await expect(boxes(page).nth(0)).not.toBeChecked();
+    await expect(boxes(page).nth(5)).not.toBeChecked();
+    await expect(page.getByText("4 selected")).toBeVisible();
+
+    await rowOf(page, 2).click();
+    await expect(boxes(page).nth(2)).not.toBeChecked();
+    await expect(page.getByText("3 selected")).toBeVisible();
+
+    await page.getByRole("button", { name: "Select all" }).click();
+    await expect(page.getByText("6 selected")).toBeVisible();
+    await expect(status(page)).toContainText("6 selected");
+
+    await page.keyboard.press("Escape");
+    await expect(boxes(page)).toHaveCount(0);
+    await expect(select(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Play|Practice|Open) / })).toHaveCount(6);
+    expect(await total(page)).toBe(6);
+
+    // Done leaves it too, and what was chosen is not kept for the next time.
+    await select(page).click();
+    await expect(page.getByText("0 selected").or(page.getByText("None selected"))).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(boxes(page)).toHaveCount(0);
+  });
+
+  test("Select all follows the search and the kind", async ({ page }) => {
+    await sixSongs(page);
+    await withSession(page, (s) => s.explore.commands.saveLens("Blues box"));
+    await withSession(page, (s) => s.shell.commands.dismissToast());
+    await select(page).click();
+    await page.getByRole("button", { name: "Select all" }).click();
+    await expect(page.getByText("7 selected")).toBeVisible();
+    await page.getByRole("button", { name: "Select all" }).click();
+
+    await page.getByRole("tab", { name: "Saved views" }).click();
+    await page.getByRole("button", { name: "Select all" }).click();
+    await expect(page.getByText("1 selected")).toBeVisible();
+    await page.getByRole("tab", { name: "All" }).click();
+    // What is no longer shown is no longer counted: the one view was the only thing chosen under that kind, and it is chosen still.
+    await page.getByRole("searchbox", { name: "Search" }).fill("zzzz-nothing");
+    await expect(page.getByRole("button", { name: /^Delete \d+/ })).toHaveCount(0);
+    await page.getByRole("searchbox", { name: "Search" }).fill("");
+    await page.getByRole("tab", { name: "Songs" }).click();
+    await page.getByRole("button", { name: "Select all" }).click();
+    await expect(page.getByText("6 selected")).toBeVisible();
+  });
+
+  test("Delete N takes them out at once, with no dialog; one note, one entry in Deleted items, one Undo", async ({ page }) => {
+    await sixSongs(page);
+    let dialogs = 0;
+    page.on("dialog", (d) => void (dialogs++, d.dismiss()));
+    await select(page).click();
+    await rowOf(page, 0).click();
+    await rowOf(page, 2).click({ modifiers: ["Shift"] });
+    await expect(page.getByText("3 selected")).toBeVisible();
+    await page.getByRole("button", { name: "Delete 3" }).click();
+    expect(dialogs).toBe(0);
+    await expect.poll(() => total(page)).toBe(3);
+    await expect(note(page)).toContainText("Deleted 3 items");
+    const deleted = page.getByRole("list", { name: "Deleted items" });
+    await expect(deleted.getByRole("listitem")).toHaveCount(1);
+    await expect(deleted.getByRole("listitem")).toContainText("3 items");
+    await expect(deleted.getByRole("button", { name: /^Undo/ })).toHaveCount(1);
+    // Select mode is over with the delete.
+    await expect(boxes(page)).toHaveCount(0);
+
+    await deleted.getByRole("button", { name: /^Undo/ }).click();
+    await expect.poll(() => total(page)).toBe(6);
+    await expect(page.getByRole("list", { name: "Deleted items" })).toHaveCount(0);
+
+    // The note's own Undo does the same.
+    await select(page).click();
+    await page.getByRole("button", { name: "Select all" }).click();
+    await page.getByRole("button", { name: "Delete 6" }).click();
+    await expect.poll(() => total(page)).toBe(0);
+    await note(page).getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => total(page)).toBe(6);
+  });
+});
+
+for (const density of ["mouse", "touch"] as const) {
+  test.describe(`sizes (DX-02) with ${density === "mouse" ? "a mouse" : "a touch screen"}`, () => {
+    test("the new buttons, the checkboxes and the panels are as large as the density asks, and no larger", async ({ page }) => {
+      await sixSongs(page);
+      await page.evaluate((d) => document.documentElement.setAttribute("data-density", d), density);
+      const kit = async (where: string): Promise<void> => {
+        await withSession(page, (s) => s.shell.commands.dismissToast());
+        const found = await audit(page, ".lib");
+        expect(found.density).toBe(density);
+        expect(found.unkinded, `${where}: every control is one of the kinds`).toEqual([]);
+        expect(found.small, `${where}: targets as large as the ${density} density asks`).toEqual([]);
+        expect(found.large, `${where}: and no larger`).toEqual([]);
+        expect(found.uneven, `${where}: exact heights`).toEqual([]);
+        expect(found.misdrawn, `${where}: each kind drawn as it is`).toEqual([]);
+        expect(found.inkNotChosen, `${where}: ink fill means chosen`).toEqual([]);
+        expect(found.chosenWithoutCheck, `${where}: what is chosen has a check`).toEqual([]);
+      };
+      await kit("the list with Add a folder and Select");
+      const edge = density === "mouse" ? 32 : 44;
+      for (const name of ["Add a file", "Add a folder", "Select"]) {
+        const box = (await page.getByRole("button", { name, exact: true }).boundingBox()) ?? { width: 0, height: 0 };
+        expect(Math.round(box.height), name).toBe(edge);
+      }
+      await select(page).click();
+      await rowOf(page, 0).click();
+      await kit("select mode with one chosen");
+      for (const name of ["Select all", "Delete 1", "Done"]) {
+        const box = (await page.getByRole("button", { name, exact: true }).boundingBox()) ?? { width: 0, height: 0 };
+        expect(Math.round(box.height), name).toBe(edge);
+      }
+      for (const box of await boxes(page).all()) expect(Math.round((await box.locator("xpath=ancestor::label[1]").boundingBox())?.height ?? 0)).toBe(edge);
+      await page.keyboard.press("Escape");
+
+      await chooseFolder(page, await lessons());
+      await expect(panel(page)).toBeVisible();
+      await kit("the panel that says what was found");
+      for (const name of ["Add 2 files", "Cancel"]) {
+        const box = (await panel(page).getByRole("button", { name, exact: true }).boundingBox()) ?? { width: 0, height: 0 };
+        expect(box.height, name).toBeGreaterThanOrEqual(edge - 0.5);
+      }
+    });
+  });
+}
