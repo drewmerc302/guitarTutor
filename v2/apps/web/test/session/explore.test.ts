@@ -236,6 +236,114 @@ describe("explore: sound", () => {
   });
 });
 
+describe("explore: Hear it stops (spec 04 section 3.2)", () => {
+  const stops = (sink: Awaited<ReturnType<typeof sessionRig>>["sink"]): number => sink.calls.filter((c) => c.kind === "stopAll").length;
+
+  it("says it sounds while it sounds, and stops at once when asked; again, it starts from the beginning", async () => {
+    const { session, sink } = await sessionRig();
+    const { commands } = session.explore;
+    expect(session.explore.getState().hearing).toBe(false);
+    commands.auditionLens();
+    expect(session.explore.getState().hearing).toBe(true);
+    const first = sink.handedOver().map((h) => h.start - h.origin);
+    const before = stops(sink);
+    commands.stopLens();
+    expect(session.explore.getState().hearing).toBe(false);
+    expect(stops(sink)).toBe(before + 1);
+    // Nothing of the run is left to sound.
+    expect(sink.voices).toEqual([]);
+    sink.clear();
+    commands.auditionLens();
+    expect(session.explore.getState().hearing).toBe(true);
+    expect(sink.handedOver().map((h) => h.start - h.origin)).toEqual(first);
+  });
+
+  it("is over by itself when the last note has rung", async () => {
+    const { session, world } = await sessionRig();
+    session.explore.commands.auditionLens();
+    expect(session.explore.getState().hearing).toBe(true);
+    world.advance(30_000);
+    expect(session.explore.getState().hearing).toBe(false);
+  });
+
+  it("a chord and triads too", async () => {
+    const { session, world } = await sessionRig();
+    const { commands } = session.explore;
+    for (const lens of [{ type: "chord", root: A, quality: "m" }, { type: "triads", quality: "maj" }] as const) {
+      must(commands.setLens(lens));
+      commands.auditionLens();
+      expect(session.explore.getState().hearing, lens.type).toBe(true);
+      world.advance(30_000);
+      expect(session.explore.getState().hearing, lens.type).toBe(false);
+    }
+  });
+
+  it("stopping when nothing sounds does nothing", async () => {
+    const { session, sink } = await sessionRig();
+    const before = session.explore.getState();
+    session.explore.commands.stopLens();
+    expect(stops(sink)).toBe(0);
+    expect(session.explore.getState()).toBe(before);
+  });
+
+  it("another sound stops it: a note of the neck cuts the run", async () => {
+    const { session, sink } = await sessionRig();
+    const { commands } = session.explore;
+    commands.auditionLens();
+    const before = stops(sink);
+    commands.auditionNote(5, 0);
+    expect(stops(sink)).toBe(before + 1);
+    expect(session.explore.getState().hearing).toBe(false);
+    expect(sink.voices.map((v) => (v.event as GuitarAudioEvent).midi)).toEqual([45]);
+  });
+
+  it("leaving Explore stops it", async () => {
+    const { session, sink } = await sessionRig();
+    session.enterScreen("explore");
+    session.explore.commands.auditionLens();
+    const before = stops(sink);
+    session.enterScreen("library");
+    expect(stops(sink)).toBe(before + 1);
+    expect(session.explore.getState().hearing).toBe(false);
+    expect(sink.voices).toEqual([]);
+  });
+});
+
+describe("explore: a frame of 12 frets (spec 04 section 3.2, DX-06)", () => {
+  const frets = (session: Awaited<ReturnType<typeof sessionRig>>["session"]): { lo: number; hi: number } => {
+    const f = session.explore.getState().neck.frets;
+    return { lo: f.loFret, hi: f.hiFret };
+  };
+
+  it("room for 12 frets gives a window of 12 for the whole neck, intervals and triads, and the pages can be chosen", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    commands.setRoom(12);
+    must(commands.setPositionSystem("whole"));
+    expect(frets(session)).toEqual({ lo: 0, hi: 12 });
+    commands.dragViewport(12);
+    expect(frets(session)).toEqual({ lo: 12, hi: 24 });
+    must(commands.setLens({ type: "intervals", degrees: ["1", "3", "5"] }));
+    commands.dragViewport(0);
+    expect(frets(session)).toEqual({ lo: 0, hi: 12 });
+    must(commands.setLens({ type: "triads", quality: "maj" }));
+    const f = frets(session);
+    expect(f.hi - f.lo).toBe(12);
+  });
+
+  it("room 0 and room for the whole neck keep the window as it was, so the drill in Practice is unchanged", async () => {
+    for (const room of [0, 24, 60]) {
+      const { session } = await sessionRig();
+      const { commands } = session.explore;
+      commands.setRoom(room);
+      must(commands.setPositionSystem("whole"));
+      expect(frets(session), `room ${room}`).toEqual({ lo: 0, hi: 24 });
+      must(commands.setLens({ type: "intervals", degrees: ["1", "3", "5"] }));
+      expect(frets(session), `room ${room}`).toEqual({ lo: 0, hi: 24 });
+    }
+  });
+});
+
 describe("explore: frets in view on a wide neck", () => {
   const frets = (session: Awaited<ReturnType<typeof sessionRig>>["session"]): { lo: number; hi: number; width: number } => {
     const f = session.explore.getState().neck.frets;

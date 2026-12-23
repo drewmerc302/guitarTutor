@@ -89,11 +89,14 @@ test("Explore: Show, Save this view, the frets, and the scales say major and nat
   await openApp(page, { hash: "#/explore" });
   await expect(page.getByRole("group", { name: "Show", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
-  for (const name of ["Lower frets", "Higher frets"]) await expect(page.getByRole("button", { name, exact: true })).toHaveText(name);
+  // DX-06: at 1180 wide the neck is a page of 12 frets, and the pager in place of Lower and Higher frets names the frets of each.
+  await expect(page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio")).toHaveCount(2);
+  for (const name of ["0 to 12", "12 to 24"]) await expect(page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio", { name, exact: true })).toBeAttached();
   await expectWords(page, "Explore");
-  await expect(page.getByRole("group", { name: "Scale" }).getByRole("button")).toHaveText(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
+  // The scale list is one choice: a radio group of rows.
+  await expect(page.getByRole("radiogroup", { name: "Scale" }).getByRole("radio")).toHaveText(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
   await page.getByText(/^All \d+ scales/).click();
-  await expect(page.getByRole("group", { name: "Modes of the major scale" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Modes of the major scale" })).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/\b(Ionian|Aeolian)\b(?! augmented)/);
   await expectWords(page, "the scale list");
 });

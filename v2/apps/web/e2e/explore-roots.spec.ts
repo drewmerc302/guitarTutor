@@ -9,7 +9,7 @@ test.use({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
 
 const SNAPSHOT = { animations: "disabled", maxDiffPixels: 100 } as const;
 const rail = (page: Page) => page.locator(".explore-rail");
-const pressed = (page: Page, legend: string) => page.getByRole("group", { name: legend }).locator('button[aria-pressed="true"]');
+const pressed = (page: Page, label: string) => page.getByRole("radiogroup", { name: label }).locator('[aria-checked="true"]');
 
 async function open(page: Page): Promise<void> {
   await openApp(page, { hash: "#/explore" });
@@ -19,11 +19,13 @@ async function open(page: Page): Promise<void> {
 test("a root is one tap and the type stays: C sharp m7, then D, gives D m7", async ({ page }) => {
   await open(page);
   await page.getByRole("radio", { name: "Chord" }).check();
-  await page.getByRole("group", { name: "Root" }).getByRole("button", { name: "C#", exact: true }).click();
-  await page.getByRole("group", { name: "Type" }).getByRole("button", { name: "m7", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 3, name: "C#m7" })).toBeVisible();
-  await page.getByRole("group", { name: "Root" }).getByRole("button", { name: "D", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 3, name: "Dm7" })).toBeVisible();
+  await page.getByRole("radiogroup", { name: "Root" }).getByRole("radio", { name: "C#", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "Type" }).getByRole("radio", { name: "m7", exact: true }).click();
+  // The chord's name is in the toolbar over the neck (DX-05), the shape on the neck.
+  const answer = page.getByRole("group", { name: "Voicings" });
+  await expect(answer).toContainText("C#m7");
+  await page.getByRole("radiogroup", { name: "Root" }).getByRole("radio", { name: "D", exact: true }).click();
+  await expect(answer).toContainText("Dm7");
   await expect(pressed(page, "Type")).toHaveText("m7");
   await expect(page.getByRole("button", { name: /^Root: / })).toHaveCount(0);
   await expect(rail(page)).toHaveScreenshot("rail-chord.png", SNAPSHOT);
@@ -31,31 +33,52 @@ test("a root is one tap and the type stays: C sharp m7, then D, gives D m7", asy
 
 test("the everyday scales are one tap each, named major and natural minor, and the rest is under headings", async ({ page }) => {
   await open(page);
-  const scale = page.getByRole("group", { name: "Scale" });
-  await expect(scale.getByRole("button")).toHaveText(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
-  await scale.getByRole("button", { name: "Natural minor" }).click();
-  await expect(page.locator(".explore-detail h2")).toHaveText(/^A natural minor/);
+  // A scale list is one choice: a radio group of rows (DX-05), the arrow keys moving along it and choosing.
+  const scale = page.getByRole("radiogroup", { name: "Scale" });
+  await expect(scale.getByRole("radio")).toHaveText(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
+  await scale.getByRole("radio", { name: "Natural minor" }).click();
+  await expect(page.locator(".explore-toolbar h2")).toHaveText(/^A natural minor/);
+  await page.keyboard.press("ArrowDown");
+  await expect(scale.getByRole("radio", { name: "Minor pentatonic" })).toBeFocused();
+  await expect(scale.getByRole("radio", { name: "Minor pentatonic" })).toHaveAttribute("aria-checked", "true");
   await page.getByText(/^All 41 scales/).click();
-  await expect(page.getByRole("group", { name: "Modes of the major scale" })).toBeVisible();
-  await page.getByRole("group", { name: "Modes of the major scale" }).getByRole("button", { name: "Dorian" }).click();
-  await expect(pressed(page, "Modes of the major scale")).toHaveText("Dorian");
+  const modes = page.getByRole("radiogroup", { name: "Modes of the major scale" });
+  await expect(modes).toBeVisible();
+  await modes.getByRole("radio", { name: "Dorian" }).click();
+  await expect(modes.locator('[aria-checked="true"]')).toHaveText("Dorian");
   await expect(page.locator("body")).not.toContainText(/Aeolian/);
 });
 
-test("the answer to a chord is its name in wood type, a box about 180 px tall, 1 of N, and the way to all N shapes", async ({ page }) => {
+/**
+ * DX-05 and DX-06: the answer is in the toolbar over the neck, one row high, and the neck draws the shape; the 180 px
+ * box beside it (UX-09a) would make the toolbar's height depend on the lens and move the neck. All the shapes, each a
+ * box, are in a sheet.
+ */
+test("the answer to a chord is its name and 1 of N in the toolbar, the shape on the neck, and the way to all N shapes in a sheet", async ({ page }) => {
   await open(page);
   await withSession(page, (s) => void s.explore.commands.setLens({ type: "chord", quality: "m7" }));
-  const answer = page.getByRole("region", { name: "Voicings" });
-  await expect(answer.getByRole("heading", { level: 3, name: "Am7" })).toBeVisible();
-  const box = await answer.locator("svg[data-chord]").first().boundingBox();
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(170);
-  expect(box?.height ?? 0).toBeLessThanOrEqual(200);
-  await expect(answer).toContainText(/1 of \d+/);
+  const answer = page.getByRole("group", { name: "Voicings" });
+  await expect(answer).toContainText("Am7");
+  await expect(answer.locator("svg[data-chord]")).toHaveCount(0);
+  const toolbar = await page.locator(".explore-toolbar").boundingBox();
+  const neck = await page.locator(".explore-neck").boundingBox();
+  expect((toolbar?.y ?? 0) + (toolbar?.height ?? 0), "in the toolbar over the neck").toBeLessThanOrEqual((neck?.y ?? 0) + 0.5);
+  const n = await withSession(page, (s) => s.explore.getState().voicings.length);
+  await expect(answer).toContainText(`1 of ${String(n)}`);
   await answer.getByRole("button", { name: "Next voicing" }).click();
-  await expect(answer).toContainText(/2 of \d+/);
-  await answer.getByText(/^See all \d+ shapes/).click();
-  await answer.getByRole("button", { name: /^Shape, 1 of / }).click();
-  await expect(answer).toContainText(/1 of \d+/);
+  await expect(answer).toContainText(`2 of ${String(n)}`);
+  await answer.getByRole("button", { name: `See all ${String(n)} shapes` }).click();
+  const sheet = page.getByRole("dialog", { name: `All ${String(n)} shapes` });
+  const shapes = sheet.getByRole("list", { name: "All shapes" }).getByRole("button");
+  await expect(shapes).toHaveCount(n);
+  // The name of a shape is the text alternative of its diagram, which says which shape it is and how it is fingered (1.1.1).
+  for (let i = 0; i < n; i++) {
+    await expect(shapes.nth(i)).toHaveAccessibleName(new RegExp(`^Shape, ${String(i + 1)} of ${String(n)}: string \\d`));
+    await expect(shapes.nth(i)).toHaveAttribute("aria-pressed", i === 1 ? "true" : "false");
+  }
+  await shapes.first().click();
+  await expect(answer).toContainText(`1 of ${String(n)}`);
+  await sheet.getByRole("button", { name: "Close" }).click();
   await expect(answer).toHaveScreenshot("answer.png", SNAPSHOT);
 });
 
@@ -64,42 +87,75 @@ test("All 30 types opens the chart, and the rail has the one way back to the nec
   await withSession(page, (s) => void s.explore.commands.setLens({ type: "chord", quality: "maj" }));
   await page.getByRole("button", { name: /^All \d+ types$/ }).click();
   await expect(page.getByRole("list", { name: "Chord chart" })).toBeVisible();
+  // a11y gate finding 10: the change of the whole main column is said.
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(/^Chart of all \d+ chord types of A$/);
   await expect(page.getByRole("button", { name: "Show on the neck" })).toHaveCount(1);
   await page.getByRole("button", { name: "Show on the neck" }).click();
   await expect(page.getByRole("list", { name: "Chord chart" })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("A chord on the neck");
 });
 
-test("each group of roots and types is one tab stop, and the arrow keys move inside it", async ({ page }) => {
+// a11y gate finding 4: the key, the root and the chord type are each one choice, a radio group like the scale list: one
+// stop for Tab, the chosen chip; the arrow keys, Home and End move to a chip and choose it.
+test("each group of roots and types is a radio group with one tab stop, and the arrow keys move and choose", async ({ page }) => {
   await open(page);
-  await page.getByRole("radio", { name: "Chord", exact: true }).check();
-  for (const legend of ["Root", "Type"]) {
-    const group = page.getByRole("group", { name: legend });
-    const stops = await group.locator("button").evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).tabIndex === 0).length);
-    expect(stops, `${legend}: one tab stop`).toBe(1);
-    const on = group.locator('button[aria-pressed="true"]');
-    await on.focus();
-    const first = await on.textContent();
-    await page.keyboard.press("ArrowRight");
-    expect(await page.evaluate(() => document.activeElement?.textContent), `${legend}: the arrow moves to the next`).not.toBe(first);
-    expect(await page.evaluate(() => document.activeElement?.closest("fieldset")?.querySelector("legend")?.textContent)).toBe(legend);
-    await page.keyboard.press("ArrowLeft");
-    await expect(on).toBeFocused();
-    await page.keyboard.press("End");
-    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-pressed"))).toBe("false");
-    await page.keyboard.press("Home");
-    expect(await group.locator("button").first().evaluate((b) => b === document.activeElement)).toBe(true);
-    // Tab leaves the group.
-    await page.keyboard.press("Tab");
-    expect(await page.evaluate(() => document.activeElement?.closest("fieldset")?.querySelector("legend")?.textContent)).not.toBe(legend);
+  const inGroup = (): Promise<string | null | undefined> => page.evaluate(() => document.activeElement?.closest('[role="radiogroup"]')?.getAttribute("aria-label"));
+  for (const [lens, labels] of [
+    ["Scale", ["Key"]],
+    ["Chord", ["Root", "Type"]],
+  ] as const) {
+    await page.locator(".explore-show").getByRole("radio", { name: lens, exact: true }).check();
+    for (const label of labels) {
+      const group = page.getByRole("radiogroup", { name: label });
+      const chips = group.getByRole("radio");
+      const stops = await chips.evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).tabIndex === 0).length);
+      expect(stops, `${label}: one tab stop`).toBe(1);
+      const on = group.locator('[aria-checked="true"]');
+      await expect(on).toHaveAttribute("tabindex", "0");
+      const first = (await on.textContent()) ?? "";
+      await on.focus();
+      await page.keyboard.press("ArrowRight");
+      const next = await page.evaluate(() => document.activeElement?.textContent ?? "");
+      expect(next, `${label}: the arrow moves to the next`).not.toBe(first);
+      expect(await inGroup()).toBe(label);
+      await expect(group.locator('[aria-checked="true"]'), `${label}: and chooses it`).toHaveText(next);
+      await expect(group.locator('[aria-checked="true"]')).toBeFocused();
+      await page.keyboard.press("ArrowLeft");
+      await expect(group.locator('[aria-checked="true"]')).toHaveText(first);
+      await page.keyboard.press("End");
+      await expect(chips.last()).toBeFocused();
+      await expect(chips.last()).toHaveAttribute("aria-checked", "true");
+      await page.keyboard.press("Home");
+      await expect(chips.first()).toBeFocused();
+      await expect(chips.first()).toHaveAttribute("aria-checked", "true");
+      // Tab leaves the group.
+      await page.keyboard.press("Tab");
+      expect(await inGroup()).not.toBe(label);
+    }
   }
 });
 
-test("the panel scrolls with the page, never inside itself (CX-01a): nothing of it is clipped, so a focus ring is whole", async ({ page }) => {
+// DX-10 reverses CX-01a: a rail taller than the window scrolls by itself, so the page never does (04 section 3.1). Its padding keeps a focus ring whole inside it.
+test("the rail scrolls by itself, no taller than the window under the top bar, and a focus ring inside it is whole", async ({ page }) => {
   await open(page);
   const found = await page.locator(".explore-rail").first().evaluate((rail) => {
     const style = getComputedStyle(rail);
-    return { overflow: style.overflowY, cap: style.maxHeight };
+    const top = document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0;
+    return { overflow: style.overflowY, bottom: rail.getBoundingClientRect().bottom, room: window.innerHeight - top, height: rail.getBoundingClientRect().height, padLeft: parseFloat(style.paddingLeft), padTop: parseFloat(style.paddingTop) };
   });
-  expect(found.overflow).toBe("visible");
-  expect(found.cap).toBe("none");
+  expect(found.overflow).toBe("auto");
+  expect(found.height).toBeLessThanOrEqual(found.room + 0.5);
+  expect(found.bottom).toBeLessThanOrEqual(820 + 0.5);
+  // The focus ring: 2 px drawn 2 px outside a control, inside the rail's padding.
+  expect(Math.min(found.padLeft, found.padTop)).toBeGreaterThanOrEqual(4);
+  const key = page.getByRole("radiogroup", { name: "Key" }).getByRole("radio", { name: "C", exact: true });
+  await key.focus();
+  const ring = await key.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const rail = (el.closest(".explore-rail") as HTMLElement).getBoundingClientRect();
+    const out = parseFloat(getComputedStyle(el).outlineOffset) + parseFloat(getComputedStyle(el).outlineWidth);
+    return { left: r.left - out - rail.left, top: r.top - out - rail.top };
+  });
+  expect(ring.left, "the ring inside the rail on the left").toBeGreaterThanOrEqual(0);
+  expect(ring.top, "and at the top").toBeGreaterThanOrEqual(0);
 });

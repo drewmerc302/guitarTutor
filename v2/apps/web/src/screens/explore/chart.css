@@ -58,7 +58,7 @@
 }
 
 .op .explore-chart-box:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 /* The shape on the neck has a heavy frame, and says so in words as well. */

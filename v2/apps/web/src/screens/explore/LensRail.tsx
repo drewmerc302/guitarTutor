@@ -1,10 +1,9 @@
-import type { DegreeLabel, NoteName } from "@gt/contracts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Choice, ChoiceButton, Readout, Select, TextField, Toggle } from "../../design";
-import { Sheet } from "../../parts";
+import type { DegreeLabel } from "@gt/contracts";
+import { useState, type ReactNode } from "react";
+import { Choice, ChoiceButton, Rail, Select, TextField, Toggle } from "../../design";
 import { RootRow, TypeRows } from "./RootAndTypes";
 import { NeckSetup } from "../setup";
-import type { ExploreCommands, ExploreState, LensChoice, LensType, OverlayChoice } from "../../session";
+import type { ExploreCommands, ExploreState, LensChoice, LensType } from "../../session";
 
 const LENSES: readonly { type: LensType; label: string }[] = [
   { type: "scale", label: "Scale" },
@@ -14,35 +13,32 @@ const LENSES: readonly { type: LensType; label: string }[] = [
   { type: "intervals", label: "Intervals" },
 ];
 
-const sameNote = (a: NoteName, b: NoteName): boolean => a.letter === b.letter && a.accidental === b.accidental;
-
-/** The root of a lens as the pickers say it: the key's own note when none is chosen. */
-function rootLabel(roots: ExploreState["roots"], root: NoteName | undefined): string {
-  return (roots.find((r) => root !== undefined && sameNote(r.note, root)) ?? roots[0])?.label ?? "";
-}
-
 interface RailProps {
   state: ExploreState;
   commands: ExploreCommands;
 }
 
-/** Show: one of five lenses. Across the top of the screen (CX-01a); on a window under about 420 px tall the style sheet makes it a list at the head of the panel, the same group. */
+/** Show: one of five lenses, at the head of the rail in two rows of chips (DX-05). */
 export function ShowChoice({ state, onType }: { state: ExploreState; onType(type: LensType): void }): ReactNode {
-  return <Choice<LensType> legend="Show" options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />;
+  return (
+    <div className="explore-show">
+      <Choice<LensType> legend="Show" chips options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />
+    </div>
+  );
 }
 
 /**
- * The panel: the key (two rows of six) and the lens's own picker, the one lens that can be laid over it, and the
- * labels. It scrolls with the page, never inside itself. Show is across the top of the screen; on a window under
- * about 420 px tall it is the list at the head of the panel instead.
+ * The rail on the left (DX-05): Show, the key or root as twelve chips, the lens's types, its own settings, and the
+ * labels. With a mouse it scrolls with the page; on touch, where its controls are taller than the window, it scrolls by
+ * itself and the neck stays put (DX-10).
  */
-export function LensRail({ state, commands }: RailProps): ReactNode {
+export function LensRail({ state, commands, onType }: RailProps & { onType(type: LensType): void }): ReactNode {
   return (
-    <div className="explore-rail">
+    <Rail label="Choose" className="explore-rail">
+      <ShowChoice state={state} onType={onType} />
       <Picker state={state} commands={commands} />
-      <Overlay state={state} commands={commands} />
       <NeckSetup />
-    </div>
+    </Rail>
   );
 }
 
@@ -95,6 +91,7 @@ function StringSets({ triads, onChange }: { triads: NonNullable<ExploreState["tr
   return (
     <Select
       label="String set"
+      chips
       options={triads.stringSets.map((s, i) => ({ value: String(i), label: s.label }))}
       value={String(Math.max(0, at))}
       onChange={(i) => {
@@ -124,7 +121,7 @@ function IntervalsPicker({ state, commands }: { state: ExploreState; commands: E
         <legend>Intervals</legend>
         <div className="explore-chip-grid">
           {chips.map((c) => (
-            <ChoiceButton key={c.degree} pressed={c.on} onClick={() => toggle(c.degree)}>
+            <ChoiceButton key={c.degree} chip pressed={c.on} onClick={() => toggle(c.degree)}>
               {c.degree}
             </ChoiceButton>
           ))}
@@ -147,99 +144,6 @@ function IntervalsPicker({ state, commands }: { state: ExploreState; commands: E
           onBlur={apply}
         />
       </form>
-    </div>
-  );
-}
-
-/** One lens over the first: a scale or a chord, in a sheet. */
-function Overlay({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
-  const [open, setOpen] = useState(false);
-  const { overlay } = state;
-  // The button that opens the sheet is not always the one that is there when it closes: after a pick Add becomes Change, and after Remove it is Add again. The focus goes to whichever is there, never to the page.
-  const area = useRef<HTMLDivElement>(null);
-  const back = useRef(false);
-  useEffect(() => {
-    if (!back.current || open) return;
-    back.current = false;
-    area.current?.querySelector<HTMLElement>("[data-overlay-open]")?.focus();
-  });
-  const close = (): void => {
-    back.current = true;
-    setOpen(false);
-  };
-  return (
-    <div className="explore-overlay" ref={area}>
-      {overlay === null ? (
-        <Button data-overlay-open="" onClick={() => setOpen(true)}>
-          Add overlay
-        </Button>
-      ) : (
-        <>
-          <Readout caption="Over it" className="explore-overlay-title">
-            {overlay.title}
-          </Readout>
-          <div className="explore-row">
-            <Button data-overlay-open="" onClick={() => setOpen(true)}>
-              Change overlay
-            </Button>
-            <Button
-              onClick={() => {
-                back.current = true;
-                commands.clearOverlay();
-              }}
-            >
-              Remove overlay
-            </Button>
-          </div>
-        </>
-      )}
-      <Sheet open={open} onClose={close} title="Overlay">
-        <OverlayPicker state={state} commands={commands} />
-      </Sheet>
-    </div>
-  );
-}
-
-const NONE = "";
-
-function OverlayPicker({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
-  const choice: OverlayChoice | undefined = state.overlay?.choice;
-  const chord = choice?.type === "chord" ? choice : undefined;
-  const set = (next: OverlayChoice): void => {
-    commands.setOverlay(next);
-  };
-  return (
-    <div className="explore-picker">
-      <p className="explore-hint">Lay a second scale or chord over the first. Cyan is the first, yellow the second, green where they meet.</p>
-      <Select
-        label="Scale"
-        options={[{ value: NONE, label: "Choose a scale" }, ...state.picker.scales.map((s) => ({ value: s.id as string, label: s.name }))]}
-        value={choice?.type === "scale" ? choice.scale : NONE}
-        onChange={(id) => {
-          const scale = state.picker.scales.find((s) => s.id === id);
-          if (scale !== undefined) set({ type: "scale", scale: scale.id });
-        }}
-      />
-      <Select
-        label="Chord type"
-        options={[{ value: NONE, label: "Choose a chord type" }, ...state.qualities.map((q) => ({ value: q.value as string, label: q.label }))]}
-        value={chord?.quality ?? NONE}
-        onChange={(id) => {
-          const quality = state.qualities.find((q) => q.value === id);
-          if (quality !== undefined) set(chord?.root === undefined ? { type: "chord", quality: quality.value } : { type: "chord", root: chord.root, quality: quality.value });
-        }}
-      />
-      {chord === undefined ? null : (
-        <Select
-          label="Chord root"
-          options={state.roots.map((r) => ({ value: r.label, label: r.label }))}
-          value={rootLabel(state.roots, chord.root)}
-          onChange={(l) => {
-            const root = state.roots.find((r) => r.label === l);
-            if (root !== undefined) set({ type: "chord", root: root.note, quality: chord.quality });
-          }}
-        />
-      )}
     </div>
   );
 }
