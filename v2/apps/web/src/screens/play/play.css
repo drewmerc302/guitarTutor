@@ -1328,6 +1328,21 @@
   }
 }
 
+/* On a short window the info row is one line (DX-09): its parts stand closer, so that the title, the facts, the track and Stay on this shape fit 1000 px. */
+.op .play[data-flow][data-short] .play-info,
+.op .play[data-flow][data-short] .play-info .play-head {
+  column-gap: calc(3 * var(--op-space));
+}
+
+/* And it gives most of its padding to the neck, as the controls do. */
+.op .play[data-flow][data-short] .play-info {
+  padding-block: calc(0.5 * var(--op-space)) 0;
+}
+
+.op .play[data-flow][data-short] .play-info .play-facts {
+  gap: calc(3 * var(--op-space));
+}
+
 /* A fact is its caption and its value on one line. */
 .op .play[data-flow] .play-info .play-fact {
   flex-direction: row;
@@ -1625,6 +1640,11 @@
   gap: var(--op-gap) calc(1.5 * var(--op-space));
   padding: var(--op-space) 0;
   border-top: var(--op-rule-fine) solid var(--op-bar);
+}
+
+/* On a short window the row gives its padding to the neck: the controls keep the density's size, under the rule (DX-02, DX-09). */
+.op .play[data-flow][data-short] .play-transport {
+  padding-block: 0;
 }
 
 .op .play[data-flow] .play-transport .op-button,

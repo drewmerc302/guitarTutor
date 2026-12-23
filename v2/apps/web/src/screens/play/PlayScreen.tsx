@@ -6,7 +6,7 @@ import { playMost } from "./shape";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
-import { Header } from "./Header";
+import { Header, MoreNotes } from "./Header";
 import { LensRow } from "./LensRow";
 import { playBudget } from "./budget";
 import { useHeightOf, useMeasure, useRestOfWindow } from "./measure";
@@ -198,6 +198,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   // Where the focus is, outside of React: a control that goes unseen or goes away takes it with it.
   const onHandle = useRef(false);
   const onAway = useRef(false);
+  const onNotes = useRef(false);
   const onStay = useRef(false);
   const focused = useRef<Control | null>(null);
   useEffect(() => {
@@ -205,6 +206,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
       const target = e.target instanceof Element ? e.target : null;
       onHandle.current = target?.closest(".op-ribbon-handle") != null;
       onAway.current = target?.closest(".play-away") != null;
+      onNotes.current = target?.closest('[data-part="import-notes"]') != null;
       onStay.current = target?.closest('[data-part="stay"]') != null;
       focused.current = target !== null && root.current?.contains(target) === true ? controlOf(target) : null;
     };
@@ -215,6 +217,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
       window.setTimeout(() => {
         if (target?.isConnected === true && target.checkVisibility() && document.activeElement === document.body) {
           focused.current = null;
+          onNotes.current = false;
           onStay.current = false;
         }
       });
@@ -283,37 +286,44 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const [trim, setTrim] = useState<RibbonTrim>(NO_TRIM);
   const short = fit !== undefined && window.innerHeight < SHORT;
   const shown = short ? trim : NO_TRIM;
-  // A short touch window: Stay on this shape and the finger legend wait in More, so that the info row is one line and the neck and the tab keep their room (DX-09).
-  // The shape's name goes with them: with the track and the import notes in the row, a second line of 44 px controls would put the transport out of a
-  // window 510 high. With a mouse they stay in the info row at every size.
+  // A short window, with either density: the shape's name, the finger legend and the import notes wait in More, so that the info row is one line and the
+  // neck keeps its room (DX-09); at 1000 px the facts, Stay on this shape and the legend alone are wider than the row. Stay stays in the row with a mouse,
+  // and the track, without its caption, at its end. On touch Stay waits in More too: the facts, the track and Stay at 44 px are wider than the row. More's
+  // face says how many notes wait in it.
   const touch = useDensity() === "touch";
-  const folded = short && touch;
-  // Stay on this shape moves between the info row and More as the window crosses the line: the focus goes with it. Going into More, More takes
-  // it; coming back, Stay in the row does, and a sheet of More that is open is closed first (Stay is no longer in it).
-  const wasFolded = useRef(folded);
-  const stayAfterSheet = useRef(false);
+  const folded = short;
+  const stayAway = short && touch;
+  const warnings = usePlay((s) => s.warningCount);
+  // The import notes and Stay move between the info row and More as the window crosses the line: the focus goes with them. Going into More, More takes
+  // it; coming back, the one in the row does, and a sheet of More that had it with the focus is closed first (it is no longer in it). A sheet open on
+  // anything else stays open.
+  const wasAway = useRef({ notes: folded, stay: stayAway });
+  const afterSheet = useRef<"import-notes" | "stay" | null>(null);
   useLayoutEffect(() => {
-    if (wasFolded.current === folded) return;
-    wasFolded.current = folded;
+    const was = wasAway.current;
+    if (was.notes === folded && was.stay === stayAway) return;
+    wasAway.current = { notes: folded, stay: stayAway };
     const box = root.current;
-    if (box === null) return;
+    const part = onNotes.current && was.notes !== folded ? "import-notes" : onStay.current && was.stay !== stayAway ? "stay" : null;
+    if (box === null || part === null) return;
     const lost = document.activeElement === null || document.activeElement === document.body;
-    if (folded) {
-      if (onStay.current && lost) box.querySelector<HTMLElement>('[data-part="more"]')?.focus();
+    if (part === "stay" ? stayAway : folded) {
+      if (lost) box.querySelector<HTMLElement>('[data-part="more"]')?.focus();
       return;
     }
     if (moreOpen) {
-      stayAfterSheet.current = true;
+      afterSheet.current = part;
       setMoreOpen(false);
       return;
     }
-    if (onStay.current && lost) box.querySelector<HTMLElement>('.play-info [data-part="stay"]')?.focus();
-  }, [folded, moreOpen, root]);
-  // The sheet has closed and given the focus back to More: Stay, in the row again, takes it.
+    if (lost) box.querySelector<HTMLElement>(`.play-info [data-part="${part}"]`)?.focus();
+  }, [folded, stayAway, moreOpen, root]);
+  // The sheet has closed and given the focus back to More: what came back to the row takes it.
   useLayoutEffect(() => {
-    if (moreOpen || !stayAfterSheet.current) return;
-    stayAfterSheet.current = false;
-    root.current?.querySelector<HTMLElement>('.play-info [data-part="stay"]')?.focus();
+    const part = afterSheet.current;
+    if (moreOpen || part === null) return;
+    afterSheet.current = null;
+    root.current?.querySelector<HTMLElement>(`.play-info [data-part="${part}"]`)?.focus();
   }, [moreOpen, root]);
   const share = (): { tab: number; neck: number; spare: number } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
@@ -340,9 +350,9 @@ function Player({ stage }: { stage: boolean }): ReactNode {
         <div className="play-first">
           {/* The info row (DX-09): the song's facts, the shape on the neck, Stay on this shape and the finger legend, right under the top bar. */}
           <div className="play-info">
-            {/* The track picker and the import notes end the song's part of the row: one press away, in the window (DX-09). */}
-            <Header onReport={() => setReport(true)} />
-            {folded ? null : <LensRow compact />}
+            {/* The track picker and the import notes end the song's part of the row: one press away, in the window (DX-09); on a short window the notes are in More. */}
+            <Header onReport={() => setReport(true)} short={folded} />
+            {stayAway ? null : <LensRow compact part={folded ? "stay" : "all"} />}
           </div>
           <div ref={bodyRef} className="play-body">
             <div className="play-top">
@@ -361,11 +371,15 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           onOptions={() => setOptions(true)}
           moreOpen={moreOpen}
           onMoreOpen={setMoreOpen}
+          notes={folded ? warnings : 0}
           details={
             folded ? (
-              <div className="play-more-lens">
-                <LensRow compact />
-              </div>
+              <>
+                <MoreNotes onReport={() => setReport(true)} />
+                <div className="play-more-lens">
+                  <LensRow compact part={stayAway ? "all" : "shape"} />
+                </div>
+              </>
             ) : null
           }
         />
