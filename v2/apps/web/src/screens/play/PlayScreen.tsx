@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Button, Heading, useScale } from "../../design";
+import { Button, Heading, useDensity, useScale } from "../../design";
 import { NO_TRIM, NowNext, trimmedHeight, type RibbonTrim } from "../../parts";
 import { leastHeight, uprightLength } from "../../neck";
 import { crowded, playMost } from "./shape";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
-import { Header, HeadActions } from "./Header";
-import { ColorKey, LensRow, StayToggle } from "./LensRow";
+import { Header } from "./Header";
+import { LensRow } from "./LensRow";
 import { playBudget } from "./budget";
 import { useHeightOf, useMeasure, useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
@@ -78,6 +78,8 @@ interface Control {
   text: string;
   name: string | null;
   value: string | null;
+  /** What the screen calls it (`data-part`): Stay on this shape and Loop are both a checkbox with no name of their own. */
+  part: string | null;
 }
 
 function controlOf(el: Element): Control {
@@ -88,6 +90,7 @@ function controlOf(el: Element): Control {
     text: el.getAttribute("aria-label") === null ? (el.textContent ?? "") : "",
     name: el.getAttribute("name"),
     value: el instanceof HTMLInputElement ? el.value : null,
+    part: el.getAttribute("data-part"),
   };
 }
 
@@ -95,7 +98,7 @@ function controlOf(el: Element): Control {
 function findControl(root: Element, c: Control): HTMLElement | null {
   for (const el of root.querySelectorAll<HTMLElement>(c.tag)) {
     const now = controlOf(el);
-    if (now.role === c.role && now.label === c.label && now.text === c.text && now.name === c.name && now.value === c.value) return el;
+    if (now.role === c.role && now.label === c.label && now.text === c.text && now.name === c.name && now.value === c.value && now.part === c.part) return el;
   }
   return null;
 }
@@ -177,6 +180,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const loopButton = useRef<HTMLInputElement>(null);
   const [options, setOptions] = useState(false);
   const [report, setReport] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const away = useAway(landscape && playing, root);
 
   // The tab asked for by its button gives the focus to the button that puts it away, and back.
@@ -194,12 +198,14 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   // Where the focus is, outside of React: a control that goes unseen or goes away takes it with it.
   const onHandle = useRef(false);
   const onAway = useRef(false);
+  const onStay = useRef(false);
   const focused = useRef<Control | null>(null);
   useEffect(() => {
     const seen = (e: FocusEvent): void => {
       const target = e.target instanceof Element ? e.target : null;
       onHandle.current = target?.closest(".op-ribbon-handle") != null;
       onAway.current = target?.closest(".play-away") != null;
+      onStay.current = target?.closest('[data-part="stay"]') != null;
       focused.current = target !== null && root.current?.contains(target) === true ? controlOf(target) : null;
     };
     // A control let go of where it is (a tap on the paper) is let go of; one taken away by being drawn again elsewhere is not.
@@ -207,7 +213,10 @@ function Player({ stage }: { stage: boolean }): ReactNode {
       const target = e.target instanceof Element ? e.target : null;
       if (e.relatedTarget !== null) return;
       window.setTimeout(() => {
-        if (target?.isConnected === true && target.checkVisibility() && document.activeElement === document.body) focused.current = null;
+        if (target?.isConnected === true && target.checkVisibility() && document.activeElement === document.body) {
+          focused.current = null;
+          onStay.current = false;
+        }
       });
     };
     document.addEventListener("focusin", seen);
@@ -274,8 +283,38 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const [trim, setTrim] = useState<RibbonTrim>(NO_TRIM);
   const short = fit !== undefined && window.innerHeight < SHORT;
   const shown = short ? trim : NO_TRIM;
-  // A short window: Stay on this shape and the finger legend wait in More, so that the info row is one line and the neck and the tab keep their room (DX-09).
-  const folded = short;
+  // A short touch window: Stay on this shape and the finger legend wait in More, so that the info row is one line and the neck and the tab keep their room (DX-09).
+  // The shape's name goes with them: with the track and the import notes in the row, a second line of 44 px controls would put the transport out of a
+  // window 510 high. With a mouse they stay in the info row at every size.
+  const touch = useDensity() === "touch";
+  const folded = short && touch;
+  // Stay on this shape moves between the info row and More as the window crosses the line: the focus goes with it. Going into More, More takes
+  // it; coming back, Stay in the row does, and a sheet of More that is open is closed first (Stay is no longer in it).
+  const wasFolded = useRef(folded);
+  const stayAfterSheet = useRef(false);
+  useLayoutEffect(() => {
+    if (wasFolded.current === folded) return;
+    wasFolded.current = folded;
+    const box = root.current;
+    if (box === null) return;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (folded) {
+      if (onStay.current && lost) box.querySelector<HTMLElement>('[data-part="more"]')?.focus();
+      return;
+    }
+    if (moreOpen) {
+      stayAfterSheet.current = true;
+      setMoreOpen(false);
+      return;
+    }
+    if (onStay.current && lost) box.querySelector<HTMLElement>('.play-info [data-part="stay"]')?.focus();
+  }, [folded, moreOpen, root]);
+  // The sheet has closed and given the focus back to More: Stay, in the row again, takes it.
+  useLayoutEffect(() => {
+    if (moreOpen || !stayAfterSheet.current) return;
+    stayAfterSheet.current = false;
+    root.current?.querySelector<HTMLElement>('.play-info [data-part="stay"]')?.focus();
+  }, [moreOpen, root]);
   const share = (): { tab: number; neck: number; spare: number } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
     const upright_ = neckVM.orientation !== "horizontal";
@@ -296,14 +335,17 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     return { ...b, neck: tight, spare: b.spare + b.neck - tight };
   };
   const given = share();
+  // Large text, or a row under 45 rem: the info row wraps its words instead of cutting them (a11y; play.css, `data-wrap`).
+  const wrap = bigText || body.width < 45 * rootFont;
   if (flow) {
     return (
-      <div ref={root} className="play" data-flow="" data-short={short ? "" : undefined} data-over={given !== undefined && given.spare < 0 ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
+      <div ref={root} className="play" data-flow="" data-wrap={wrap ? "" : undefined} data-short={short ? "" : undefined} data-over={given !== undefined && given.spare < 0 ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
         <div className="play-first">
           {/* The info row (DX-09): the song's facts, the shape on the neck, Stay on this shape and the finger legend, right under the top bar. */}
           <div className="play-info">
-            <Header actions={false} onReport={() => setReport(true)} />
-            <LensRow compact folded={folded} />
+            {/* The track picker and the import notes end the song's part of the row: one press away, in the window (DX-09). */}
+            <Header onReport={() => setReport(true)} />
+            {folded ? null : <LensRow compact />}
           </div>
           <div ref={bodyRef} className="play-body">
             <div className="play-top">
@@ -320,18 +362,17 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           away={away}
           showTab={showTab}
           onOptions={() => setOptions(true)}
+          moreOpen={moreOpen}
+          onMoreOpen={setMoreOpen}
           details={
             folded ? (
               <div className="play-more-lens">
-                <StayToggle />
-                <ColorKey compact />
+                <LensRow compact />
               </div>
             ) : null
           }
         />
         <div className="play-below">
-          {/* The track picker and the import notes, one press away under the controls, as on every window without a column (DX-09: there is none now). */}
-          <HeadActions onReport={() => setReport(true)} />
           <FormGrid />
         </div>
         <NeckOptions open={options} onClose={() => setOptions(false)} />
