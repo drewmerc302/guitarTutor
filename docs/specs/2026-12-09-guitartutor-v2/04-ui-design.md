@@ -437,6 +437,8 @@ This spec and the code keep "lens" and "Stage" as names of their own. What a per
 
 Everything a person reads is in American English. `e2e/words.spec.ts` reads every screen for the old words and for British spelling.
 
+**Dates (decided 2026-12-23).** Every date a person reads or hears is written year, month, day, with leading zeros: 2026-12-20 ("Played 2026-12-20, stopped at bar 9"). Where the day of the week helps (Practice's history and the names of the heatmap's days), its short name comes first: "Mon 2026-12-21", "Mon 2026-12-21: 25 minutes". A month on its own, as the head of a heatmap column, keeps its short name ("Dec"). One function writes a date for every screen. `e2e/words.spec.ts` also reads every screen for a date written day first or with a month name.
+
 ### 6.3 The note after an add (UX-12b, ledger J58)
 
 Adding a file says so in a note, not in the large message: about 340 px wide (21.25rem, less on a window narrower than that plus the margins), set under the top bar at the end of the line, in line with the page's own margin (at the top of the window when there is no top bar, as in Stage). It is ink with paper lettering, 18 px Zilla Slab, and carries Undo, a command of the full 44 px. Undo takes the file out of the Library for good (it is not among the deleted items to put back), closes it in Play if it was opened, and goes back to the screen the player added it from. The note goes by itself after eight seconds or more (`noteMs`: four seconds longer than a message that only tells). J58 stands for it otherwise: it is at the top of the window, never in the center or over the neck, and it covers no control of the top bar. Every other message stays large and offers nothing to tap.
