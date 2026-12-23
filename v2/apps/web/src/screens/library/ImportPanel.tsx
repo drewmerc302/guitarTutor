@@ -1,5 +1,5 @@
 import type { ImportReport } from "@gt/contracts";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Choice, Disclosure } from "../../design";
 import { trackRows, useLibrary } from "../../session";
 import { ChooseFiles } from "./ChooseFiles";
@@ -81,6 +81,29 @@ function Report({ report, trackId }: { report: ImportReport; trackId: string | n
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * The tracks with no notes: a labeled list after the ones that can be chosen, which the group of those (or the line naming the only one) is described by,
+ * so that a reader who is told of the choices is told of these too. They are not options: nothing here is a radio.
+ */
+function NoNotes({ labels }: { labels: readonly string[] }): ReactNode {
+  const id = useId();
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    // The group is the design kit's own fieldset (or select), which takes no description of its own: it is tied here.
+    list.current?.parentElement?.querySelector("fieldset, select, .lib-track-only")?.setAttribute("aria-describedby", id);
+  });
+  if (labels.length === 0) return null;
+  return (
+    <ul ref={list} id={id} className="lib-no-notes" aria-label="Tracks with no notes (cannot be chosen)">
+      {labels.map((label) => (
+        <li key={label} className="lib-line" data-no-notes="">
+          <bdi>{safeText(label, NAME_CHARS + 40)}</bdi>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -226,11 +249,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
               </bdi>
             </p>
           )}
-          {silent.map((t) => (
-            <p key={t.id} className="lib-line" data-no-notes="">
-              <bdi>{safeText(t.label, NAME_CHARS + 40)}</bdi>
-            </p>
-          ))}
+          <NoNotes labels={silent.map((t) => t.label)} />
         </div>
         <Report report={report} trackId={chosen} />
       </div>
