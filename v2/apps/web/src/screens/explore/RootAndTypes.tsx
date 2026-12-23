@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Button, ChoiceButton, Disclosure } from "../../design";
+import { Button, ChoiceButton, Disclosure, ListRow } from "../../design";
 import type { ExploreCommands, ExploreState, TypeList } from "../../session";
 
 /**
@@ -12,7 +12,7 @@ export function RootRow({ state, commands, legend }: { state: ExploreState; comm
       <legend>{legend}</legend>
       <Roving className="explore-pick-grid" data-twelve="">
         {state.rootRow.map((r) => (
-          <ChoiceButton key={r.label} pressed={r.on} onClick={() => commands.setRoot(r.note)}>
+          <ChoiceButton key={r.label} chip pressed={r.on} onClick={() => commands.setRoot(r.note)}>
             {r.label}
           </ChoiceButton>
         ))}
@@ -71,39 +71,64 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
   const everyday = types.everyday.some((o) => o.value === types.value) ? types.everyday : [...types.everyday, { value: types.value, label: labelOf(types) }];
   const charted = state.type === "chord" && state.chordView === "chart";
   const pick = (value: string): void => void commands.setType(value);
+  const all = `All ${String(types.count)} ${allNoun}`;
+  const rest = (
+    <Disclosure summary={all}>
+      {types.groups.map((g) => (
+        <fieldset key={g.heading} className="explore-types">
+          <legend>{g.heading}</legend>
+          <Roving className="op-list explore-list">
+            {g.options.map((o) => (
+              <ListRow key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
+                <Words text={o.label} />
+              </ListRow>
+            ))}
+          </Roving>
+        </fieldset>
+      ))}
+    </Disclosure>
+  );
+  // A scale's names are long: a list of rows, "All 41 scales" at its end (DX-05). A chord's types are short: chips, as the mocks have them, so that the rail fits a short window.
+  // "All N ..." is at the end of the list, and outside its group: it is not one of the everyday choices.
+  if (state.type === "scale") {
+    return (
+      <div className="explore-type-block">
+        <fieldset className="explore-types" data-types="">
+          <legend>{legend}</legend>
+          <Roving className="op-list explore-list">
+            {everyday.map((o) => (
+              <ListRow key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
+                <Words text={o.label} />
+              </ListRow>
+            ))}
+          </Roving>
+        </fieldset>
+        <div className="explore-all">{rest}</div>
+      </div>
+    );
+  }
   return (
-    <>
+    <div className="explore-type-block">
       <fieldset className="explore-types" data-types="">
         <legend>{legend}</legend>
-        <Roving className="explore-pick-grid">
+        <Roving className="explore-pick-grid explore-type-chips">
           {everyday.map((o) => (
-            <ChoiceButton key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
+            <ChoiceButton key={o.value} chip pressed={o.value === types.value} onClick={() => pick(o.value)}>
               <Words text={o.label} />
             </ChoiceButton>
           ))}
         </Roving>
       </fieldset>
-      {types.rest === "chart" ? (
-        <Button data-all-types="" onClick={() => commands.setChordView(charted ? "neck" : "chart")}>
-          {charted ? "Show on the neck" : `All ${String(types.count)} ${allNoun}`}
-        </Button>
-      ) : (
-        <Disclosure summary={`All ${String(types.count)} ${allNoun}`}>
-          {types.groups.map((g) => (
-            <fieldset key={g.heading} className="explore-types">
-              <legend>{g.heading}</legend>
-              <Roving className="explore-pick-grid">
-                {g.options.map((o) => (
-                  <ChoiceButton key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
-                    <Words text={o.label} />
-                  </ChoiceButton>
-                ))}
-              </Roving>
-            </fieldset>
-          ))}
-        </Disclosure>
-      )}
-    </>
+      <div className="explore-all">
+        {types.rest === "chart" ? (
+          <Button data-all-types="" onClick={() => commands.setChordView(charted ? "neck" : "chart")}>
+            {charted ? "Show on the neck" : all}
+          </Button>
+        ) : (
+          rest
+        )}
+      </div>
+    </div>
   );
 }
 

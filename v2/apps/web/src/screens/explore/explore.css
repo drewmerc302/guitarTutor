@@ -1,31 +1,38 @@
-/* The Explore screen: Show across the top, the panel on the left, the neck on the right and the result under it (beside it on a wide window). */
+/*
+ * The Explore screen (DX-05): the rail on the left, and the main column with one toolbar row over the neck, the neck,
+ * and one info row under it. Content starts right under the top bar.
+ */
+
+/* The screen has the whole of the page under the top bar, with no margin of the shell's own: the rail runs to its edge. */
+.shell .shell-main:has(.explore-host) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
 
 /*
- * What decides between one column and two is the width the screen has, measured
- * where it stands (a container query), and not the width of the window: a media
- * query counts rem in the browser's own size, so it does not notice text set to 200%
- * or the UI scale (CX-09), which are both in the root's font size.
+ * What decides between one column and two is the width the screen has, measured where it stands (a container query),
+ * and not the width of the window: a media query counts rem in the browser's own size, so it does not notice text set to
+ * 200%, which is in the root's font size.
  */
 .op .explore-host {
   container: explore / inline-size;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
 }
 
 .op .explore {
-  /* Nothing in the controls is under 16 px times the UI scale (04 section 3.1, the fit rule). */
-  --op-type-13: 1rem;
-  --op-type-15: 1rem;
   display: grid;
-  grid-template-columns: 17.75rem minmax(0, 1fr);
-  grid-template-areas:
-    "show show"
-    "rail main";
-  column-gap: calc(6 * var(--op-space));
-  row-gap: calc(2 * var(--op-space));
-  align-items: start;
+  flex: 1 0 auto;
+  grid-template-columns: var(--op-rail-w) minmax(0, 1fr);
+  grid-template-areas: "rail main";
+  align-items: stretch;
 }
 
 /* The page heading is for the outline and screen readers: the context bar already says where the player is. */
-.op .explore-h1 {
+.op .explore-h1,
+.op .explore-toolbar legend {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -36,67 +43,6 @@
   white-space: nowrap;
 }
 
-/* Show: one row of five across the top, its name before it (CX-01a). */
-.op .explore-show {
-  grid-area: show;
-  min-width: 0;
-}
-
-.op .explore-show legend {
-  float: left;
-  margin: 0 calc(3 * var(--op-space)) 0 0;
-  line-height: var(--op-target);
-}
-
-.op .explore-show .op-choice-row {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-.op .explore-show .op-choice-option {
-  flex: none;
-}
-
-/* The panel scrolls with the page, never inside itself. */
-.op .explore-rail {
-  grid-area: rail;
-  display: flex;
-  flex-direction: column;
-  gap: calc(3 * var(--op-space));
-  min-width: 0;
-}
-
-/* Under about 420 px tall Show is a list at the head of the panel: the same one group, moved by the grid and not rebuilt, so the focus stays on it. */
-@media (max-height: 419px) {
-  .op .explore {
-    grid-template-areas:
-      "show main"
-      "rail main";
-  }
-
-  /* The neck, the actions and then the key and the buttons are parts of the main column, in the order they are read. */
-  .op .explore:not([data-wide]) .explore-neck-area {
-    display: contents;
-  }
-
-  .op .explore-show legend {
-    float: none;
-    margin: 0 0 var(--op-space);
-    line-height: normal;
-  }
-
-  .op .explore-show .op-choice-row {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: var(--op-space);
-  }
-
-  .op .explore-show .op-choice-option > span {
-    justify-content: flex-start;
-  }
-}
-
 .op .explore fieldset {
   min-width: 0;
   margin: 0;
@@ -104,59 +50,272 @@
   border: 0;
 }
 
-.op .explore legend {
+/* ---- The rail ---- */
+
+.op .explore-rail {
+  grid-area: rail;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The rail scrolls by itself where its controls are taller than the window, and the neck stays put: on touch (DX-10), and with a mouse too, where the fit rule allows no page scroll (04 section 3.1). */
+.op .explore-rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  box-sizing: border-box;
+  height: calc(100dvh - var(--op-top-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--op-rail-head) var(--op-rail-bg);
+}
+
+.op .explore-rail legend {
   display: block;
   padding: 0;
   margin-bottom: var(--op-space);
-  font-size: var(--op-type-15);
-  font-weight: 600;
+  color: var(--op-header);
+  font: 700 0.8125rem / 1.2 var(--op-font-text);
+  font-variant-caps: all-small-caps;
 }
 
 .op .explore-picker {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: calc(3 * var(--op-space));
+  gap: 8px;
 }
 
-.op .explore-picker .op-toggle-field,
-.op .explore-picker .op-field-button {
+.op .explore-picker .op-toggle {
   align-self: flex-start;
 }
 
 .op .explore-hint {
   margin: 0;
-  font-size: var(--op-type-15);
 }
 
+/* Show: two rows of chips. */
+.op .explore-show .op-choice-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: none;
+}
+
+.op .explore-show .op-choice-option > span {
+  min-width: 0;
+  padding: 0 4px;
+}
+
+/* The key and the intervals: twelve chips, two rows of six. */
+.op .explore-pick-grid[data-twelve],
 .op .explore-chip-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(var(--op-target), 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--op-space);
 }
 
+.op .explore-pick-grid .op-pick,
 .op .explore-chip-grid .op-pick {
-  padding: 0;
+  min-width: 0;
+  padding: 0 2px;
 }
 
-.op .explore-overlay {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: calc(2 * var(--op-space));
-  padding-top: calc(3 * var(--op-space));
-  border-top: var(--op-rule-fine) solid var(--op-ink);
-}
-
-
-
-.op .explore-row {
+/* A chord's everyday types: chips that wrap. */
+.op .explore-type-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(2 * var(--op-space));
+  gap: var(--op-space);
 }
 
-/* The neck and its key */
+.op .explore-type-chips .op-pick {
+  padding: 0 var(--op-pad);
+  line-height: 1.1;
+}
+
+/* A scale's names: a list of rows, the one in use ink. */
+.op .explore-list .op-row {
+  line-height: 1.1;
+}
+
+.op .explore-all {
+  margin-top: var(--op-space);
+}
+
+.op .explore-all > .op-button {
+  width: 100%;
+}
+
+.op .explore-types + .explore-types {
+  margin-top: 10px;
+}
+
+/* ---- The main column ---- */
+
+.op .explore-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px;
+}
+
+/* The toolbar: a height set by its rows, the width of the column alone (DX-06). */
+.op .explore-toolbar {
+  --explore-rows: var(--explore-top-rows, 1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: space-between;
+  gap: var(--op-gap) 14px;
+  box-sizing: border-box;
+  height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
+  min-width: 0;
+}
+
+.op .explore-toolbar-group {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--op-gap);
+  min-width: 0;
+}
+
+.op .explore-toolbar-group:first-child {
+  flex: 0 1 auto;
+}
+
+/* Two rows: the lens and what can be done with it, then where on the neck it is. */
+.op .explore-main[data-top-rows="2"] .explore-toolbar-group:first-child {
+  flex: 1 0 100%;
+}
+
+.op .explore-title {
+  flex: 0 1 auto;
+  min-width: 3em;
+  margin: 0 4px 0 0;
+  overflow: hidden;
+  font: 800 1.375rem / 1.35 var(--op-font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op .explore-actions,
+.op .explore-positions,
+.op .explore-voicings,
+.op .explore-designer,
+.op .explore-designer-says,
+.op .explore-overlay,
+.op .explore-stepper {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--op-gap);
+  min-width: 0;
+}
+
+.op .explore-toolbar .op-button,
+.op .explore-toolbar .op-field-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Hear it and Stop are one width, the longer of the two, so nothing beside it moves when it changes. */
+.op .explore-go-words {
+  display: grid;
+}
+
+.op .explore-go-words > span {
+  grid-area: 1 / 1;
+}
+
+.op .explore-go-other {
+  visibility: hidden;
+}
+
+.op .explore-stepper-place {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.op .explore-stepper-place strong {
+  font-weight: 700;
+}
+
+.op .explore-stepper-place span {
+  font-variant-numeric: tabular-nums;
+}
+
+.op .explore-stepper > .op-button {
+  min-width: var(--op-control-h);
+  padding: 0;
+  font-size: 1.25em;
+}
+
+.op .explore-designer-says p,
+.op .explore-empty {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.op .explore-designer-name {
+  margin: 0;
+  font: 800 var(--op-command-text) / 1 var(--op-font-display);
+}
+
+/* The pager is at the end of the toolbar's last row. */
+.op .explore-pager {
+  margin-left: auto;
+}
+
+.op .explore-pager legend {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0 6px 0 0;
+  overflow: visible;
+  clip-path: none;
+  float: left;
+  line-height: var(--op-control-h);
+}
+
+/* More: the quieter actions, in a sheet. */
+.op .explore-more {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--op-gap);
+}
+
+.op .explore-more .explore-overlay {
+  flex-wrap: wrap;
+}
+
+/* All the shapes of a chord, in a sheet. */
+.op .explore-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .explore-chart-box {
+  padding: 4px;
+  border: var(--op-rule-edge) solid var(--op-ink);
+  background: var(--op-paper);
+  cursor: pointer;
+}
+
+.op .explore-chart-box[aria-pressed="true"] {
+  outline: var(--op-rule-heavy) solid var(--op-ink);
+}
+
+/* ---- The neck ---- */
 
 .op .explore-neck-area {
   min-width: 0;
@@ -168,228 +327,56 @@
   overflow-y: hidden;
 }
 
-.op .explore-under {
+/* ---- The info row: a height set by its rows; what does not fit in it scrolls inside it ---- */
+
+.op .explore-info {
+  --explore-rows: var(--explore-info-rows, 1);
+  /* The box of what is hidden inside it (the words of the status region kept for a screen reader), so that it scrolls with the row and never lengthens the page. */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0 calc(3 * var(--op-space));
-}
-
-.op .explore-scroll {
-  margin: 0;
-  font-size: var(--op-type-15);
-  font-weight: 600;
+  align-content: flex-start;
+  gap: var(--op-gap) 18px;
+  box-sizing: border-box;
+  height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
+  min-height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
+  overflow-y: auto;
+  font-size: var(--op-text);
 }
 
 .op .explore-key {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 calc(4 * var(--op-space));
+  align-items: center;
+  gap: 0 14px;
+  min-height: var(--op-control-h);
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--op-type-15);
-  font-weight: 600;
 }
 
 .op .explore-key li {
   display: flex;
   align-items: center;
-  gap: calc(2 * var(--op-space));
-}
-
-/* Under the neck: where on it the lens is. */
-
-.op .explore-main {
-  grid-area: main;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: calc(2 * var(--op-space));
-  align-items: start;
-  min-width: 0;
-}
-
-.op .explore-result {
-  display: flex;
-  flex-direction: column;
-  gap: var(--op-space);
-  min-width: 0;
-}
-
-.op .explore-result .op-heading {
-  margin: 0;
-}
-
-.op .explore-band {
-  min-width: 0;
-  padding-top: calc(3 * var(--op-space));
-  border-top: var(--op-rule-heavy) solid var(--op-ink);
-}
-
-.op .explore-positions,
-.op .explore-voicings,
-.op .explore-designer {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: calc(2 * var(--op-space));
-  min-width: 0;
-}
-
-/* The systems of positions and the stepper through them share a row where the room holds both; narrower, the stepper wraps under. */
-.op .explore-positions {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
-}
-
-.op .explore-stepper,
-.op .explore-carousel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: calc(3 * var(--op-space));
-}
-
-/* A button is as wide as its word, at any text size: the stepper wraps instead of squeezing it. */
-.op .explore-stepper > .op-button,
-.op .explore-carousel-buttons > .op-button {
-  flex: none;
-  white-space: nowrap;
-}
-
-.op .explore-carousel-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: calc(2 * var(--op-space));
-}
-
-.op .explore-stepper-place {
-  margin: 0;
-  text-align: center;
-}
-
-.op .explore-stepper-place strong {
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-}
-
-.op .explore-stepper-place span {
-  margin-left: calc(2 * var(--op-space));
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The twelve roots and the types: a grid of choices, four across in the rail. */
-.op .explore-pick-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
-  gap: var(--op-space);
-}
-
-/* The key: two rows of six (CX-01a). */
-.op .explore-pick-grid[data-twelve] {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
-.op .explore-pick-grid .op-pick {
-  min-width: 0;
-  padding: 0 var(--op-space);
-  line-height: 1.1;
-  text-align: center;
-}
-
-.op .explore-types + .explore-types {
-  margin-top: calc(3 * var(--op-space));
-}
-
-/* The answer to a chord: its name in wood type and one box about 180 px tall. */
-.op .explore-answer .op-heading {
-  margin: 0;
-}
-
-.op .explore-answer .explore-carousel {
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.op .explore-answer .explore-carousel-buttons {
-  flex-direction: row;
-}
-
-.op .explore-answer-box svg {
-  height: 180px;
-  width: auto;
-}
-
-.op .explore-shapes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(2 * var(--op-space));
-  margin: calc(2 * var(--op-space)) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.op .explore-diagram {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--op-space);
-}
-
-.op .explore-empty {
-  margin: 0;
-}
-
-.op .explore-designer {
-  flex-direction: row;
-  align-items: center;
-  gap: calc(4 * var(--op-space));
-}
-
-.op .explore-designer-says {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: calc(2 * var(--op-space));
-}
-
-.op .explore-designer-says p {
-  margin: 0;
-}
-
-.op .explore-designer-name {
-  margin: 0;
-  font: 850 var(--op-type-36) / 1 var(--op-font-display);
-}
-
-.op .explore-detail {
-  min-width: 0;
+  gap: 4px;
 }
 
 .op .explore-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-  gap: var(--op-space) calc(6 * var(--op-space));
-  margin: calc(2 * var(--op-space)) 0 calc(3 * var(--op-space));
+  display: contents;
 }
 
 .op .explore-facts div {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 calc(2 * var(--op-space));
-  align-items: baseline;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--op-control-h);
 }
 
 .op .explore-facts dt {
-  font-size: var(--op-type-15);
-  font-weight: 600;
-}
-
-.op .explore-facts dt::after {
-  content: ":";
+  color: var(--op-header);
+  font: 700 0.8125rem / 1.2 var(--op-font-text);
+  font-variant-caps: all-small-caps;
 }
 
 .op .explore-facts dd {
@@ -408,16 +395,10 @@
   padding-inline: var(--op-space);
 }
 
-/* The formula is the switch for the degrees, and takes a row of its own. */
-.op .explore-facts div:first-child {
-  grid-column: 1 / -1;
-}
-
 .op .explore-degrees {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--op-space) calc(2 * var(--op-space));
+  gap: 4px;
 }
 
 /* Off is struck through, not only without the ink and the check. */
@@ -426,64 +407,77 @@
   text-decoration-thickness: var(--op-rule-plain);
 }
 
-.op .explore-move {
-  display: flex;
-  gap: calc(2 * var(--op-space));
-}
-
-.op .explore-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(2 * var(--op-space));
-}
-
 .op .explore-status {
-  min-height: 1.35em;
-  margin: calc(2 * var(--op-space)) 0 0;
-  font-size: var(--op-type-15);
+  margin: 0;
   font-weight: 600;
 }
 
-/* Nothing to be seen in it: it takes no room, so the page is no taller for it (it is the last thing on the screen, so a message does not move anything). */
+/* Nothing to be seen in it: it takes no room, but stays a live region in the tree, so that what it says is heard. */
 .op .explore-status:has(> .op-hidden) {
-  min-height: 0;
-  margin: 0;
-}
-
-/* A wide window (1400 px of room after the UI scale and the text size): the result is a column beside the neck, level with it (CX-02, CX-09). */
-.op .explore[data-wide] .explore-main {
-  grid-template-columns: minmax(0, 1fr) 23.75rem;
-  column-gap: calc(6 * var(--op-space));
-}
-
-.op .explore[data-wide] .explore-main > :first-child {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.op .explore[data-wide] .explore-inspector {
-  grid-column: 2;
-  grid-row: 1;
-  display: flex;
-  flex-direction: column;
-  gap: calc(3 * var(--op-space));
+  width: 0;
   min-width: 0;
+  margin-left: -18px;
 }
 
-/* One column where there is no room for the panel beside the neck, at the text size in use. */
-@container explore (max-width: 40rem) {
+/* ---- One column, where the rail and a neck worth the name do not fit side by side at the text size in use ---- */
+@container explore (max-width: 56rem) {
   .op .explore {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "show"
       "rail"
       "main";
+    align-items: start;
   }
 
-  /* Where the panel is a row across the window, Show is a row too. */
-  .op .explore-show .op-choice-row {
-    flex-direction: row;
+  /* The rail is a band across the top, its sections side by side where they fit. */
+  .op .explore-rail {
+    flex-flow: row wrap;
+    align-items: flex-start;
+    column-gap: 18px;
+  }
+
+  .op .explore-rail > * {
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
+
+  .op .explore-rail .explore-picker {
+    display: contents;
+  }
+
+  /* A band of one height whatever the lens puts in it, so that the neck under it keeps its place in every mode (DX-06); what is more scrolls inside it. */
+  .op .explore-rail {
+    position: static;
+    height: 40dvh;
+  }
+}
+
+/* ---- Large text in a narrow column (200%): the rows are not a frame of fixed height but hold what they hold ---- */
+@container explore (max-width: 40rem) {
+  .op .explore-rail {
+    height: auto;
+    overflow: visible;
+  }
+
+  .op .explore-toolbar,
+  .op .explore-info {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .op .explore-toolbar-group,
+  .op .explore-actions,
+  .op .explore-positions,
+  .op .explore-stepper,
+  .op .explore-degrees {
+    flex: 0 1 auto;
     flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .op .explore-main[data-top-rows] .explore-toolbar-group:first-child {
+    flex: 1 0 100%;
   }
 }
 

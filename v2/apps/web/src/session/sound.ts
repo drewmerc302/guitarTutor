@@ -15,8 +15,11 @@ const RING_SECONDS = 1.6;
 /** Seconds between the strings of a strum. */
 const STRUM_GAP_SECONDS = 0.02;
 
-/** Plays groups of notes `every` seconds apart; the notes of one group are strummed from the lowest string. */
-export function sound(deps: SessionDeps, instrument: Instrument, groups: readonly (readonly Cell[])[], every = 0, cut = false): void {
+/**
+ * Plays groups of notes `every` seconds apart; the notes of one group are strummed from the lowest string. `cut` silences
+ * what sounds first. Returns how many seconds from now the last note has rung, 0 when nothing was played.
+ */
+export function sound(deps: SessionDeps, instrument: Instrument, groups: readonly (readonly Cell[])[], every = 0, cut = false): number {
   const events: GuitarAudioEvent[] = [];
   groups.forEach((group, g) => {
     [...group]
@@ -37,10 +40,17 @@ export function sound(deps: SessionDeps, instrument: Instrument, groups: readonl
         });
       });
   });
-  if (events.length === 0) return;
+  if (events.length === 0) return 0;
   const audio = deps.audio();
   void audio.resume()?.catch(() => undefined);
   const now = audio.runtime.clock.now();
   if (cut) audio.runtime.sink.stopAll(now);
   audio.runtime.sink.schedule(events, now + START_LEAD_SECONDS);
+  return START_LEAD_SECONDS + Math.max(...events.map((e) => e.time + e.duration));
+}
+
+/** Silences everything the audio engine sounds, at once, with the sink's short fade. Call it only once something has sounded: it makes the engine. */
+export function silence(deps: SessionDeps): void {
+  const audio = deps.audio();
+  audio.runtime.sink.stopAll(audio.runtime.clock.now());
 }
