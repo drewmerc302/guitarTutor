@@ -69,7 +69,16 @@ export function TrackSheet(): ReactNode {
     <Sheet open={open} onClose={play.closeTrackPicker} title="Track">
       <div role="group" aria-label="Play this track" className="play-tracks">
         {tracks.map((t) => (
-          <ChoiceButton key={t.id} pressed={t.id === chosen} aria-current={t.id === chosen ? true : undefined} onClick={() => void play.chooseTrack(t.id)}>
+          // A track with no notes keeps its place at the end and says why it does nothing: it is not a stop that is skipped.
+          <ChoiceButton
+            key={t.id}
+            pressed={t.id === chosen}
+            aria-current={t.id === chosen ? true : undefined}
+            aria-disabled={t.choosable ? undefined : true}
+            onClick={() => {
+              if (t.choosable) void play.chooseTrack(t.id);
+            }}
+          >
             {t.label}
           </ChoiceButton>
         ))}

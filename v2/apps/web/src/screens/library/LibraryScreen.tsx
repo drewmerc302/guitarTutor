@@ -106,7 +106,7 @@ export function LibraryScreen(): ReactNode {
   useEffect(() => {
     if (importing.fileName === null || readyReport === null || !importing.canAccept || importing.saving) return;
     // Only a file this screen took in hand: one read by a command from elsewhere is not its to add.
-    if (inHand.current === null || handled.current === served || needsConfirm(readyReport)) return;
+    if (inHand.current === null || handled.current === served || needsConfirm(readyReport, placeWords(batch) === null)) return;
     handled.current = served;
     const how = howToAdd(placeWords(batch) === null);
     void commands.acceptImport(how).then((r) => {

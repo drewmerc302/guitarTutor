@@ -6,11 +6,14 @@ import { must, sessionRig, textFile, type SessionRig } from "./rig";
 
 type Piece = { name: string; text: string };
 
+/** The id of a track of the file being added, by its name. */
+const importedId = (r: SessionRig, name: string): string => r.session.library.getState().importing.vm.report?.tracks.find((t) => t.name === name)?.id ?? "";
+
 /** Adds a file the way the Library does, and says how: alone (it opens), or one of several (quiet). */
 async function add(r: SessionRig, piece: Piece, how: "open" | "quiet" | "plain" = "quiet", touch?: string): Promise<string> {
   const { commands } = r.session.library;
   must(await commands.importFile(textFile(`${piece.name}.atex`, piece.text)));
-  if (touch !== undefined) commands.chooseTrack(touch);
+  if (touch !== undefined) commands.chooseTrack(importedId(r, touch));
   const added = await commands.acceptImport(how === "plain" ? undefined : how);
   must(added);
   if (added.id === undefined) throw new Error("no id");
@@ -55,7 +58,7 @@ describe("the list on the first play of a file added with others (UX-13a)", () =
     const id = await add(first, MIXED_TRACKS);
     expect(((await storage.loadItems())[0] as SongItem).trackPending).toBe(true);
     must(await first.session.play.commands.openItem(id));
-    await first.session.library.settled();
+    await first.session.flush();
     expect(((await storage.loadItems())[0] as SongItem).trackPending).toBeUndefined();
     const later = await sessionRig({ storage });
     must(await later.session.play.commands.openItem(id));
@@ -71,7 +74,7 @@ describe("the list on the first play of a file added with others (UX-13a)", () =
 
   it("does not open for a file whose track was chosen before it was added", async () => {
     const r = await sessionRig();
-    const id = await add(r, MIXED_TRACKS, "quiet", "4");
+    const id = await add(r, MIXED_TRACKS, "quiet", "Rhythm");
     must(await r.session.play.commands.openItem(id));
     expect(state(r).trackPickerOpen).toBe(false);
     expect(chosen(r)).toBe("Rhythm");
@@ -101,7 +104,7 @@ describe("the list on the first play of a file added with others (UX-13a)", () =
     const id = await add(first, MIXED_TRACKS);
     must(await first.session.play.commands.openItem(id));
     must(await first.session.play.commands.chooseTrack(idOf(first, "Rhythm")));
-    await first.session.library.settled();
+    await first.session.flush();
     const later = await sessionRig({ storage });
     must(await later.session.play.commands.openItem(id));
     expect(chosen(later)).toBe("Rhythm");
@@ -116,8 +119,8 @@ describe("the list on the first play of a file added with others (UX-13a)", () =
     expect(chosen(r)).toBe("Guitar");
     r.session.library.commands.cancelImport();
     must(await r.session.library.commands.importFile(textFile("m.atex", MIXED_TRACKS.text)));
-    r.session.library.commands.chooseTrack("0");
-    expect(r.session.library.getState().importing.vm.tracks.find((t) => t.selected)?.id).toBe("3");
+    r.session.library.commands.chooseTrack(importedId(r, "Click"));
+    expect(r.session.library.getState().importing.vm.tracks.find((t) => t.selected)?.label).toMatch(/^Guitar,/);
   });
 });
 

@@ -18,6 +18,8 @@ export {
   useShell,
 } from "./react";
 export { focusOf } from "./focus";
+export { playableCount, trackRows } from "./trackChoice";
+export type { TrackRow } from "./trackChoice";
 export type { AllCommands, FacadeHook, FacadeView } from "./react";
 export type * from "./types";
 export { noteMs, toastMs } from "./toast";
