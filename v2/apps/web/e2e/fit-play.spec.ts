@@ -192,9 +192,10 @@ for (const { width, height } of SIZES) {
         expect(tab.share).toBeLessThan(0.28);
       });
 
-      // Stay on this shape and the legend wait in More only on a short touch window (DX-09); with a mouse they are in the info row at every size.
+      // Stay on this shape and the legend wait in More only on a short touch window (DX-09); with a mouse they are in the info row at every size. There the
+      // shape's name goes with them: with Track and Import notes in the row, a second line would put the controls out of a window 510 high (44 px controls).
       const folded = height < 720 && density === "touch";
-      test(`one info row: the title, the bar, the key, the tempo and the shape on the neck${folded ? ", with Stay on this shape and the finger legend in More (a short touch window)" : ", Stay on this shape and the finger legend"}; no column beside the tab`, async ({ page }) => {
+      test(`one info row: the title, the bar, the key, the tempo${folded ? ", with the shape on the neck, Stay on this shape and the finger legend in More (a short touch window)" : ", the shape on the neck, Stay on this shape and the finger legend"}; no column beside the tab`, async ({ page }) => {
         await openPlay(page, width, height, 6, density);
         await expect(page.locator(".play-inspector, .play-side")).toHaveCount(0);
         const info = page.locator(".play-info");
@@ -203,17 +204,21 @@ for (const { width, height } of SIZES) {
         await expect(info).toContainText(`Bar 6 of ${String(count)}`);
         await expect(info).toContainText("Key");
         await expect(info).toContainText("Tempo");
-        await expect(info).toContainText("Shape on the neck");
         const stay = info.getByRole("checkbox", { name: /Stay on this shape/ });
         const legend = info.locator(".op-legend");
+        const infoHeight = await info.evaluate((el) => el.getBoundingClientRect().height);
         if (folded) {
+          await expect(info).not.toContainText("Shape on the neck");
           await expect(stay).toHaveCount(0);
           await expect(legend).toHaveCount(0);
+          expect(infoHeight, "one line").toBeLessThanOrEqual(56);
           await page.getByRole("button", { name: /^More/ }).click();
           const more = page.getByRole("dialog", { name: "More" });
+          await expect(more).toContainText("Shape on the neck");
           await expect(more.getByRole("checkbox", { name: /Stay on this shape/ })).toBeVisible();
           await expect(more.locator(".op-legend")).toBeVisible();
         } else {
+          await expect(info).toContainText("Shape on the neck");
           await expect(stay).toBeVisible();
           await expect(legend).toBeVisible();
         }
