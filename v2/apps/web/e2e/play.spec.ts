@@ -1135,8 +1135,8 @@ test.describe("in the shell, with its lines and a long title", () => {
       play: {
         warningCount: 2,
         tracks: [
-          { id: "0", label: "Lead Guitar", isDefault: true, selected: true },
-          { id: "1", label: "Rhythm", isDefault: false, selected: false },
+          { id: "0", name: "Lead Guitar", label: "Lead Guitar, 6 strings, 100 notes", strings: 6, noteCount: 100, isDefault: true, selected: true, choosable: true },
+          { id: "1", name: "Rhythm", label: "Rhythm, 6 strings, 90 notes", strings: 6, noteCount: 90, isDefault: false, selected: false, choosable: true },
         ],
       },
     });
@@ -1364,7 +1364,7 @@ test.describe("round four", () => {
       await openApp(page);
       await show(page, await add(page, RING_PLAIN));
       await page.evaluate(
-        `import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, names: { title: ${JSON.stringify(LONG)}, artist: "Pink Floyd" }, play: { warningCount: 2, tracks: [{ id: "0", label: "Lead Guitar", isDefault: true, selected: true }, { id: "1", label: "Rhythm", isDefault: false, selected: false }] } }))`,
+        `import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, names: { title: ${JSON.stringify(LONG)}, artist: "Pink Floyd" }, play: { warningCount: 2, tracks: [{ id: "0", name: "Lead Guitar", label: "Lead Guitar, 6 strings, 100 notes", strings: 6, noteCount: 100, isDefault: true, selected: true, choosable: true }, { id: "1", name: "Rhythm", label: "Rhythm, 6 strings, 90 notes", strings: 6, noteCount: 90, isDefault: false, selected: false, choosable: true }] } }))`,
       );
       await expect(page.locator(".play-head")).toBeVisible();
     };
