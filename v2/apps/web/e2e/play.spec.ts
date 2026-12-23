@@ -324,7 +324,7 @@ test("with 200% text the info row wraps instead of widening the page, and no cap
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test.describe("On a short window the shape's name, the finger legend and the import notes wait in More, with either density; Stay on this shape stays in the info row; the focus stays when they move (DX-09)", () => {
+test.describe("On a short window the shape's name, the finger legend and the import notes wait in More, with either density; Stay on this shape stays in the info row with a mouse, and waits in More too on touch; the focus stays when they move (DX-09)", () => {
   const density = async (page: Page, d: "mouse" | "touch"): Promise<void> => {
     await page.evaluate((v) => document.documentElement.setAttribute("data-density", v), d);
     await page.waitForTimeout(150);
@@ -353,20 +353,22 @@ test.describe("On a short window the shape's name, the finger legend and the imp
     await expect(sheet.getByRole("checkbox", { name: "Stay on this shape" })).toHaveCount(0);
   });
 
-  test("on touch the same on a short window, and the whole shape in the info row on a tall one", async ({ page }) => {
+  test("on touch on a short window Stay waits in More too (the facts, Stay and the track of 44 px controls are wider than the row), and the whole shape is in the info row on a tall one", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 510 });
     await openFixture(page);
     await density(page, "touch");
-    await expect(stayIn(page, ".play-info")).toBeVisible();
+    await expect(stayIn(page, ".play-info")).toHaveCount(0);
     await expect(page.locator(".play-info .op-legend")).toHaveCount(0);
     await more(page).click();
     const sheet = page.getByRole("dialog", { name: "More" });
     await expect(sheet).toContainText("Shape on the neck");
     await expect(sheet.locator(".op-legend")).toBeVisible();
+    await expect(sheet.getByRole("checkbox", { name: "Stay on this shape" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1000, height: 820 });
     await expect(page.locator(".play-info .op-legend")).toBeVisible();
     await expect(page.locator(".play-info")).toContainText("Shape on the neck");
+    await expect(stayIn(page, ".play-info")).toBeVisible();
   });
 
   test("Import notes with the focus going into More as the window gets short: the focus goes to More, whose face says how many there are", async ({ page }) => {
@@ -418,19 +420,40 @@ test.describe("On a short window the shape's name, the finger legend and the imp
     await expect(loop).toBeFocused();
   });
 
-  for (const d of ["mouse", "touch"] as const)
-    test(`${d}: Stay on this shape with the focus keeps it as the window crosses the line, both ways: it does not move`, async ({ page }) => {
-      await page.setViewportSize({ width: 1000, height: 820 });
-      await openFixture(page);
-      await density(page, d);
-      await stayIn(page, ".play-info").focus();
-      await page.setViewportSize({ width: 1000, height: 600 });
-      await expect(page.locator(".play-info .op-legend")).toHaveCount(0);
-      await expect(stayIn(page, ".play-info")).toBeFocused();
-      await page.setViewportSize({ width: 1000, height: 820 });
-      await expect(page.locator(".play-info .op-legend")).toBeVisible();
-      await expect(stayIn(page, ".play-info")).toBeFocused();
-    });
+  test("mouse: Stay on this shape with the focus keeps it as the window crosses the line, both ways: it does not move", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await openFixture(page);
+    await density(page, "mouse");
+    await stayIn(page, ".play-info").focus();
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await expect(page.locator(".play-info .op-legend")).toHaveCount(0);
+    await expect(stayIn(page, ".play-info")).toBeFocused();
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await expect(page.locator(".play-info .op-legend")).toBeVisible();
+    await expect(stayIn(page, ".play-info")).toBeFocused();
+  });
+
+  test("touch: Stay with the focus going into More as the window gets short: the focus goes to More", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await openFixture(page);
+    await density(page, "touch");
+    await stayIn(page, ".play-info").focus();
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await expect(stayIn(page, ".play-info")).toHaveCount(0);
+    await expect(more(page)).toBeFocused();
+  });
+
+  test("touch: Stay with the focus in More's sheet as the window grows: the sheet closes and Stay in the info row has the focus", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await openFixture(page);
+    await density(page, "touch");
+    await more(page).click();
+    const sheet = page.getByRole("dialog", { name: "More" });
+    await sheet.getByRole("checkbox", { name: "Stay on this shape" }).focus();
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await expect(sheet).toBeHidden();
+    await expect(stayIn(page, ".play-info")).toBeFocused();
+  });
 });
 
 test("on a wide window the title is the first heading in the page, in the info row over the tab; there is no column beside the tab (DX-09)", async ({ page }) => {
