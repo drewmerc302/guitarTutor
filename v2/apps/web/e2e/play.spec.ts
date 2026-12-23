@@ -122,9 +122,10 @@ for (const piece of [
   });
 }
 
-test("every control of the transport is 56 px tall; the others are as large as the density asks", async ({ page }) => {
+test("every control of the transport is the density's control, no larger (DX-02, DX-09); the others are as large as the density asks", async ({ page }) => {
   await openFixture(page);
-  // The transport keeps 56 px for the 3-foot rule (04 section 1); a control is as wide as its words and padding (DX-02), so across it only has the density's least.
+  // The transport of the play area has the controls of every screen (DX-02: 32 px with a mouse, 44 on touch), no longer 56 px (Stand view keeps its large ones).
+  // A control is as wide as its words and padding, so across it only has the density's least.
   const least = await leastTarget(page);
   const sizes = (selector: string, across: number, down: number): Promise<string[]> =>
     page.locator(selector).evaluateAll(
@@ -135,7 +136,12 @@ test("every control of the transport is 56 px tall; the others are as large as t
           .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
       [across, down],
     );
-  expect(await sizes(".play-transport button, .play-transport input[type=radio]", least.across, 55.5)).toEqual([]);
+  expect(await sizes(".play-transport button, .play-transport input[type=radio]", least.across, least.down)).toEqual([]);
+  const tall = await page.locator(".play-transport button").evaluateAll(
+    (els, most) => els.filter((el) => el.checkVisibility() && el.getBoundingClientRect().height > most).map((el) => `${el.getAttribute("aria-label") ?? el.textContent ?? ""}: ${String(Math.round(el.getBoundingClientRect().height))}`),
+    least.down + 1.5,
+  );
+  expect(tall, "no taller than the density's control").toEqual([]);
   // The others: 44 px each way on touch, 32 px tall with a mouse (6.1 rule 6, DX-02).
   expect(await sizes(".play button, .play [role=slider], .play input[type=radio]", least.across, least.down)).toEqual([]);
 });
@@ -159,7 +165,9 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
   await withSession(page, (s) => s.play.commands.play());
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   const names = await usable(page);
+  // Stay on this shape comes first: it is in the info row over the tab (DX-09), no longer under the controls.
   expect(names, "what a hand can reach while it plays").toEqual([
+    "Stay on this shape",
     "Pause",
     "Back to start",
     "\u2212 Decrease speed",
@@ -169,10 +177,9 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
     "Clear loop",
     "More, count-in: off",
     "Stand view",
-    "Stay on this shape",
   ]);
   // Where each piece stands is the same, since the away controls only go unseen.
-  expect(await boxes()).toEqual(before.boxes);
+  expect(await boxes(), JSON.stringify(before.boxes)).toEqual(before.boxes);
   expect(await loopAt()).toEqual(before.loop);
   expect((await layout(page)).scroll).toBe(before.page);
   await withSession(page, (s) => s.play.commands.pause());
@@ -299,13 +306,15 @@ test("the speed pop-up: opening puts the focus on the chosen preset, Tab only br
   await expect(page.getByRole("button", { name: "Speed 75%" })).toBeFocused();
 });
 
-test("with 200% text the column drops under the tab (the window has to be 22 rem of it wider), and no caption or toggle label in the controls is cut", async ({ page }) => {
+test("with 200% text the info row wraps instead of widening the page, and no caption or toggle label in the controls is cut", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await openFixture(page);
-  await expect(page.locator(".play-inspector")).toBeVisible();
+  // DX-09: no column beside the tab at any size; the song's details are in the info row.
+  await expect(page.locator(".play-info")).toBeVisible();
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
   await page.waitForTimeout(400);
-  await expect(page.locator(".play-inspector")).toHaveCount(0);
+  const info = await page.locator(".play-info").evaluate((el) => ({ right: el.getBoundingClientRect().right, scroll: el.scrollWidth - el.clientWidth }));
+  expect(info.right, "the info row stays in the window").toBeLessThanOrEqual(1600);
   const cut = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>(".play-transport .op-field-caption, .play-transport .op-field-value, .play-transport .op-toggle-name, .play-transport .op-toggle-state, .play-transport button")]
       .filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1)
@@ -315,15 +324,14 @@ test("with 200% text the column drops under the tab (the window has to be 22 rem
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test("on a wide window the title is the first heading in the page and the column is named for what it holds", async ({ page }) => {
+test("on a wide window the title is the first heading in the page, in the info row over the tab; there is no column beside the tab (DX-09)", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1100 });
   await openFixture(page);
-  await expect(page.getByRole("complementary", { name: "Song details and fingering" })).toBeVisible();
-  const first = await page.evaluate(() => document.querySelector(".play h1, .play h2, .play h3")?.tagName);
-  expect(first).toBe("H1");
-  // The column stands beside the tab: after it, on the right.
-  const [column, tab] = await Promise.all([page.locator(".play-inspector").boundingBox(), page.locator(".op-ribbon").boundingBox()]);
-  expect(column?.x ?? 0).toBeGreaterThan((tab?.x ?? 0) + (tab?.width ?? 0) - 1);
+  await expect(page.getByRole("complementary", { name: "Song details and fingering" })).toHaveCount(0);
+  const first = await page.evaluate(() => document.querySelector(".play h1, .play h2, .play h3")?.closest(".play-info") !== null && document.querySelector(".play h1, .play h2, .play h3")?.tagName === "H1");
+  expect(first, "the first heading is the title, in the info row").toBe(true);
+  const [info, tab] = await Promise.all([page.locator(".play-info").boundingBox(), page.locator(".op-ribbon").boundingBox()]);
+  expect((info?.y ?? 0) + (info?.height ?? 0)).toBeLessThanOrEqual((tab?.y ?? 0) + 1);
 });
 
 test("Loop starts on the current bar and names the bars; Clear takes it away; Back to start reads To loop start while it is set", async ({ page }) => {
@@ -697,12 +705,13 @@ test.describe("states that go through the fake session", () => {
     expect(await page.locator(".play-status, [role=alert]").count()).toBe(1);
   });
 
-  test("when the timing is unclear only Step is offered, with its reason, and Next note is a big button", async ({ page }) => {
+  test("when the timing is unclear only Step is offered, with its reason, and Next note is a control of the transport", async ({ page }) => {
     await mount(page, { timing: "unclear" });
     const next = (await page.getByRole("button", { name: "Next note" }).boundingBox()) ?? { width: 0, height: 0 };
-    expect(next.height).toBeGreaterThanOrEqual(56);
-    // As wide as its words and padding (DX-02), and at least as wide as it is tall.
-    expect(next.width).toBeGreaterThanOrEqual(56);
+    // The density's control, as every control in the transport (DX-02, DX-09), no longer 56 px; as wide as its words and padding, and at least as wide as it is tall.
+    const least = await leastTarget(page);
+    expect(next.height).toBeGreaterThanOrEqual(least.down);
+    expect(next.width).toBeGreaterThanOrEqual(next.height);
     await expect(play(page)).toHaveScreenshot("step.png", SNAPSHOT);
     // The reason is in More, where Play by would be.
     const sheet = await openMore(page);
@@ -843,9 +852,10 @@ test("a transport that docks keeps what has the focus clear of it; one that woul
   });
   expect(docked.position).toBe("sticky");
   expect(docked.padding, "the page scrolls clear of the transport").toBeGreaterThanOrEqual(docked.height - 1);
-  await page.addStyleTag({ content: "html { font-size: 300%; }" });
+  // The transport's controls are the density's (DX-02), so it takes 400% text, not 300% as with the 56 px controls, for it to cover a third of the window.
+  await page.addStyleTag({ content: "html { font-size: 400%; }" });
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".play-transport") as Element).position)).toBe("static");
-  // With 300% text the window is short for what a stand holds (WP-57 round 2): the transport stands in the window with the tab and the neck, and docks to nothing.
+  // With 400% text the window is short for what a stand holds (WP-57 round 2): the transport stands in the window with the tab and the neck, and docks to nothing.
   const big = await page.evaluate(() => ({ padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0 }));
   expect(big.padding).toBe(0);
 });
@@ -984,7 +994,7 @@ test.describe("in the shell, with its lines and a long title", () => {
     expect(l.numbers).toBeLessThanOrEqual(l.transport.top + 1);
   });
 
-  test("a title of 60 characters beside Track, Import notes and Neck options is shortened, not wrapped: one row, no scrolling, and the whole title for a screen reader", async ({ page }) => {
+  test("a title of 60 characters in the info row is shortened, not wrapped: one row, no scrolling, the whole title for a screen reader, and Track and Import notes still there (under the controls, DX-09)", async ({ page }) => {
     // On the slim line (CX-05) a title of 60 characters fits a window of 1180; at 900 it is cut.
     await page.setViewportSize({ width: 900, height: 820 });
     await inShell(page, RING_PLAIN, {
@@ -1282,8 +1292,8 @@ async function shapeOf(page: Page, strings = 6): Promise<{ ratio: number; perFre
     const box = (q: string): DOMRect | undefined => document.querySelector(q)?.getBoundingClientRect();
     const neck = box("svg[data-neck]");
     if (neck === undefined) throw new Error("no neck");
-    // On a desk the lens row stands in the inspector beside the tab: the neck is then right under the two of them.
-    const lens = document.querySelector(".play-inspector") === null ? box(".play-lens") : box(".play-top");
+    // The lens row is in the info row over the tab (DX-09): the neck is right under the tab.
+    const lens = box(".play-top");
     // The whole length of the drawing along, open column included (04 section 3, "or the edge of the drawing"); the outer strings across: the drawing less the fret numbers (44) and the padding over the strings (20). In the pixels of a window at the UI scale 1.
     const scale = Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1;
     return {
@@ -1322,18 +1332,17 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           const scale = await page.evaluate(() => Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1);
           const least = (fixture === "seven-string" ? 26 * 7 + 64 : 26 * 6 + 64) * scale;
           if (s.neck.height > least + 1) expect(s.ratio, "the board is long enough for its height").toBeGreaterThanOrEqual(stage ? 3 : 4);
-          if (s.neck.height > least + 1) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(stage ? 1.5 : 2);
-          else expect(s.neck.height).toBeGreaterThanOrEqual(least);
-          // And no flatter than the rule asks: the neck is as high as the shape allows, unless the room under it is used up.
+          // In Stage each fret is still long enough for the strings' spacing; in Play the 4 to 1 of the whole board is the rule for any number of frets (J82), so the per-fret measure is not asked there.
+          if (stage && s.neck.height > least + 1) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(1.5);
+          if (s.neck.height <= least + 1) expect(s.neck.height).toBeGreaterThanOrEqual(least);
+          // And no flatter than the rule asks: the neck is as high as the shape allows, unless the room under it is used up or, in Play, the strings are at their most, 46 x S apart (J82: the height left over stays blank).
           const neckBottom = s.neck.top + s.neck.height;
-          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || s.perFret <= (stage ? 1.5 : 2) + 0.03 || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
-          // In Stage the transport stays at the bottom of the window. In Play (CX-09) the play area is centered in the window, with what is left of the height above and below it: the transport ends inside the window, close under the neck.
-          if (stage) expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
-          else {
-            expect(s.transportBottom, "the transport ends inside the window").toBeLessThanOrEqual(s.inner + 1);
-            expect(s.transportTop - neckBottom, "the transport is right under the neck").toBeLessThanOrEqual(80 * scale);
-          }
-          if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the lens row (on a desk, under the tab and the inspector)").toBeLessThanOrEqual(12);
+          const spacing = (s.neck.height - 64 * scale) / (fixture === "seven-string" ? 7 : 6);
+          const most = !stage && spacing >= 46 * scale - 0.5;
+          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || (stage && s.perFret <= 1.5 + 0.03) || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1 || most, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
+          // The transport stays at the foot of the window: in Stage, and in Play too, where what is left of the height stands between the neck and the controls (DX-09).
+          expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
+          if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the tab").toBeLessThanOrEqual(12);
         });
       }
     }
@@ -1511,7 +1520,8 @@ test.describe("the import notes beside the finger legend on a desk", () => {
     tracks: [],
   };
 
-  // 1214 by 906 is where it was seen on the owner's screen; the others are the wide sizes (1400 and over), which have the column beside the tab.
+  // 1214 by 906 is where it was seen on the owner's screen; the others are the wide sizes (1400 and over), which had the column beside the tab. There is none now (DX-09):
+  // the legend is in the info row over the tab, and the notes are one button under the controls.
   for (const size of [
     { width: 1400, height: 820 },
     { width: 1440, height: 900 },
@@ -1524,32 +1534,32 @@ test.describe("the import notes beside the finger legend on a desk", () => {
       await page.evaluate(`import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 5, report: ${JSON.stringify(REPORT)} } }))`);
       await withSession(page, (s) => s.shell.commands.dismissToast());
       await page.waitForTimeout(300);
+      await expect(page.locator(".play-inspector")).toHaveCount(0);
+      const button = page.getByRole("button", { name: "Import notes (5)" });
       const parts = await page.evaluate(() => {
-        const inner = document.querySelector(".play-inspector-inner");
         const rect = (q: string): { top: number; bottom: number } | null => {
-          const b = inner?.querySelector(q)?.getBoundingClientRect();
+          const b = document.querySelector(q)?.getBoundingClientRect();
           return b === undefined ? null : { top: Math.round(b.top), bottom: Math.round(b.bottom) };
         };
-        const lens = inner?.querySelector(".play-lens");
+        const lens = document.querySelector(".play-info .play-lens");
         // What the lens holds must lie within it: its last line is not drawn past its bottom.
         const held = [...(lens?.querySelectorAll("*") ?? [])].map((el) => el.getBoundingClientRect().bottom);
         return {
-          lens: rect(".play-lens"),
-          legend: rect(".play-lens-aside"),
-          notes: rect(".play-inspector-report"),
-          overflow: lens === null || lens === undefined ? 0 : Math.round(Math.max(...held) - lens.getBoundingClientRect().bottom),
-          scrolls: inner === null || inner === undefined ? false : inner.scrollHeight > inner.clientHeight,
+          lens: rect(".play-info .play-lens"),
+          legend: rect(".play-info .play-lens-aside"),
+          notes: rect(".play-below .play-head-actions"),
+          overflow: lens === null ? 0 : Math.round(Math.max(...held) - lens.getBoundingClientRect().bottom),
         };
       });
-      if (parts.lens === null || parts.notes === null || parts.legend === null) throw new Error("the inspector is not drawn");
+      if (parts.lens === null || parts.notes === null || parts.legend === null) throw new Error("the info row or the notes are not drawn");
       expect(parts.overflow, "nothing of the lens is drawn past its box").toBeLessThanOrEqual(1);
       expect(parts.notes.top, "the notes start under the lens").toBeGreaterThanOrEqual(parts.lens.bottom - 1);
       expect(parts.legend.bottom).toBeLessThanOrEqual(parts.notes.top + 1);
-      // If it is more than the room, the inspector scrolls inside itself, and the last note can be reached.
-      await page.locator(".play-inspector-report li").last().scrollIntoViewIfNeeded();
-      await expect(page.locator(".play-inspector-report li").last()).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Import notes" })).toBeAttached();
-      void parts.scrolls;
+      // The button opens them, and the last note can be reached.
+      await button.click();
+      const sheet = page.getByRole("dialog", { name: "Import notes" });
+      await sheet.getByText("The whammy bar was left out here, number 5.").scrollIntoViewIfNeeded();
+      await expect(sheet.getByText("The whammy bar was left out here, number 5.")).toBeVisible();
     });
   }
 });
@@ -1695,7 +1705,7 @@ test.describe("accessibility: Play", () => {
   });
 });
 
-test.describe("the import notes in the inspector", () => {
+test.describe("a long list of import notes, with no column to hold it (DX-09)", () => {
   const REPORT = {
     status: "done",
     report: {
@@ -1710,7 +1720,7 @@ test.describe("the import notes in the inspector", () => {
     tracks: [],
   };
 
-  test("at 1440 by 900 a list that goes on past the column says so at its foot, and the button takes you on", async ({ page }) => {
+  test("at 1440 by 900 twelve notes are one button under the controls, which opens them all to be read, and nothing around the neck moves", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
     await show(page, await add(page, SONG));
@@ -1721,26 +1731,15 @@ test.describe("the import notes in the inspector", () => {
     expect(l.neck.height / l.inner, "the neck keeps its share").toBeGreaterThanOrEqual(0.38);
     const tops = (): Promise<number[]> => page.evaluate(() => [".op-ribbon", "svg[data-neck]", ".play-transport"].map((q) => Math.round(document.querySelector(q)?.getBoundingClientRect().top ?? 0)));
     const before = await tops();
-    const hint = page.getByRole("button", { name: "12 import notes, more below" });
-    await expect(hint).toBeVisible();
-    // It is in view, inside the inspector, at its foot.
-    const inside = await page.evaluate(() => {
-      const h = document.querySelector(".play-inspector-more")?.getBoundingClientRect();
-      const i = document.querySelector(".play-inspector-inner")?.getBoundingClientRect();
-      return h !== undefined && i !== undefined && h.top >= i.top && h.bottom <= i.bottom + 1;
-    });
-    expect(inside).toBe(true);
-    const scrolled = (): Promise<number> => page.evaluate(() => document.querySelector(".play-inspector-inner")?.scrollTop ?? 0);
-    const start = await scrolled();
-    await hint.click();
-    await expect.poll(scrolled).toBeGreaterThan(start);
-    // Reading to the end takes the hint away.
-    for (let i = 0; i < 6; i++) {
-      if ((await hint.count()) === 0) break;
-      await hint.click();
-      await page.waitForTimeout(150);
-    }
-    await expect(hint).toHaveCount(0);
+    // The column that held the list, with its "more below" at its foot, is gone (DX-09): the list is read in its sheet, which scrolls.
+    await page.getByRole("button", { name: "Import notes (12)" }).click();
+    const sheet = page.getByRole("dialog", { name: "Import notes" });
+    const last = sheet.getByText("The whammy bar was left out here, number 12.");
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
     expect(await tops(), "nothing around the neck moved").toEqual(before);
   });
 });

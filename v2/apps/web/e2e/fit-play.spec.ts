@@ -5,11 +5,12 @@ import { fitOf, misfits, scaleOf, type FitReport } from "./support/fit";
 import { sideways } from "./support/layout";
 
 /**
- * What Play owes the fit rule of 04 section 3.1 (CX-05, CX-09): at every size
- * the neck, the tab and the play controls end inside the window with no page
- * scroll needed, and no text in them is smaller than 16 x S px. Play is put in
- * the state a player judges it in (a real song, paused at a bar) and then
- * measured with `support/fit.ts`.
+ * What Play owes the fit rule of 04 section 3.1 (CX-05, CX-09) in the layout of
+ * section 3.2 (DX-09): at every size, with a mouse and on touch, the neck, the
+ * tab and the play controls end inside the window with no page scroll needed;
+ * the music's text is no smaller than 16 x S px and the chrome's has the fixed
+ * sizes of its density (DX-01, DX-02). Play is put in the state a player judges
+ * it in (a real song, paused at a bar) and then measured with `support/fit.ts`.
  */
 test.use({ deviceScaleFactor: 1 });
 
@@ -24,12 +25,16 @@ const SIZES = [
   { width: 3840, height: 1460 },
 ] as const;
 
+type Density = "mouse" | "touch";
+const DENSITIES: readonly Density[] = ["mouse", "touch"];
 
 const PARTS = { neck: 'svg[data-neck="overprint"]', tab: ".op-ribbon", controls: ".play-transport" } as const;
 
-async function openPlay(page: Page, width: number, height: number, bar = 6): Promise<void> {
+async function openPlay(page: Page, width: number, height: number, bar = 6, density: Density = "mouse"): Promise<void> {
   await page.setViewportSize({ width, height });
   await openApp(page);
+  // The chrome's density, forced on the root (DX-02).
+  await page.evaluate((d) => document.documentElement.setAttribute("data-density", d), density);
   const id = await withSession(
     page,
     async (s, file) => {
@@ -63,144 +68,193 @@ const unmet = async (page: Page, report: FitReport): Promise<string[]> => {
   return misfits(report, ["neck", "tab", "controls"]).filter((m) => !m.startsWith("the page scrolls down") && !exempt(m));
 };
 
+/**
+ * The neck's share of the window (its drawing's area over the window's), with a mouse, before the dense pass (v2-ui
+ * with the shared layer D1, measured 2026-12-22) and in the approved mock (docs/ux-dense/NOTES.md, which has no 744 or
+ * 2560 frame). DX-09: Play meets or beats today's share at every size.
+ */
+const SHARE_TODAY: Record<string, number> = { "1000x510": 40.6, "1194x690": 48.0, "1470x830": 40.1, "1920x1460": 36.6, "3840x1460": 40.4 };
+/** The same on touch at the smallest window, where the info row and the transport are 44 px controls. */
+const SHARE_TODAY_TOUCH: Record<string, number> = { "1000x510": 39.1 };
+
 for (const { width, height } of SIZES) {
-  test.describe(`${String(width)}x${String(height)}`, () => {
-    test("the neck, the tab and the controls end inside the window, and no text in them is under 16 x S", async ({ page }) => {
-      await openPlay(page, width, height);
-      const report = await fitOf(page, PARTS);
-      expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
-      expect(await sideways(page)).toBeLessThanOrEqual(0);
-    });
-
-    test("the whole tab (six lines, digits and bar numbers) and the neck (with its fret numbers) are whole, one above the other, and end above the control row", async ({ page }) => {
-      await openPlay(page, width, height);
-      const k = await scaleOf(page);
-      const box = await page.evaluate(() => {
-        const at = (q: string): { top: number; bottom: number; height: number } => {
-          const b = document.querySelector(q)?.getBoundingClientRect() ?? new DOMRect();
-          return { top: b.top, bottom: b.bottom, height: b.height };
-        };
-        // The tab's own drawing: the staff, the digits and the bar numbers (the ribbon's box may hold the column's height).
-        const drawn = [...document.querySelectorAll(".op-ribbon text")].map((e) => e.getBoundingClientRect());
-        return {
-          tab: at(".op-ribbon"),
-          drawnTop: Math.min(...drawn.map((b) => b.top)),
-          drawnBottom: Math.max(...drawn.map((b) => b.bottom)),
-          neck: at('svg[data-neck="overprint"]'),
-          bar: at(".play-transport"),
-          first: at(".play-first"),
-          docked: getComputedStyle(document.querySelector(".play-transport") as Element).position,
-        };
+  const size = `${String(width)}x${String(height)}`;
+  for (const density of DENSITIES) {
+    test.describe(`${size} ${density}`, () => {
+      test("the neck, the tab and the controls end inside the window; the music's text is at least 16 x S and the chrome's its density's", async ({ page }) => {
+        await openPlay(page, width, height, 6, density);
+        const report = await fitOf(page, PARTS);
+        expect(report.density).toBe(density);
+        expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
+        expect(await sideways(page)).toBeLessThanOrEqual(0);
       });
-      // Nothing is cropped off the staff: the tab is 203 x S for six lines, and on a short window (CX-05) as tall as its bars need, never under 155 x S (the staff, its digits and the bar numbers).
-      expect(box.tab.height, "the tab is whole").toBeGreaterThanOrEqual((height < 720 ? 155 : 203) * k - 1);
-      expect(box.drawnTop, "the bar numbers are inside the tab's box").toBeGreaterThanOrEqual(box.tab.top - 4);
-      expect(box.drawnBottom, "the tab's drawing ends inside its box").toBeLessThanOrEqual(box.tab.bottom + 2);
-      expect(box.tab.bottom, "the tab ends above the neck").toBeLessThanOrEqual(box.neck.top + 1);
-      expect(box.neck.bottom, "the neck and its fret numbers end above the control row").toBeLessThanOrEqual(box.bar.top + 1);
-      // Where it has to scroll, the controls are not laid over the neck: they stand under it.
-      expect(box.first.bottom, "the controls are in flow under the neck").toBeLessThanOrEqual(box.bar.top + 1);
-    });
 
-    test("they still do while it plays (the bend gauge is in the row)", async ({ page }) => {
-      await openPlay(page, width, height, 2);
-      await withSession(page, (s) => s.play.commands.play());
-      await withSession(page, (s) => s.shell.commands.dismissToast());
-      await page.waitForTimeout(400);
-      const report = await fitOf(page, PARTS);
-      expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
-      await withSession(page, (s) => s.play.commands.pause());
-    });
+      test("the info row, the whole tab (six lines, digits and bar numbers), the neck (with its fret numbers) and the control row stand one under another, from right under the top bar", async ({ page }) => {
+        await openPlay(page, width, height, 6, density);
+        const k = await scaleOf(page);
+        const box = await page.evaluate(() => {
+          const at = (q: string): { top: number; bottom: number; height: number } => {
+            const b = document.querySelector(q)?.getBoundingClientRect() ?? new DOMRect();
+            return { top: b.top, bottom: b.bottom, height: b.height };
+          };
+          const drawn = [...document.querySelectorAll(".op-ribbon text")].map((e) => e.getBoundingClientRect());
+          return {
+            top: at(".shell-top"),
+            info: at(".play-info"),
+            tab: at(".op-ribbon"),
+            drawnTop: Math.min(...drawn.map((b) => b.top)),
+            drawnBottom: Math.max(...drawn.map((b) => b.bottom)),
+            neck: at('svg[data-neck="overprint"]'),
+            bar: at(".play-transport"),
+            first: at(".play-first"),
+          };
+        });
+        // Content starts right under the top bar (DX-05, DX-09): no vertical centering.
+        expect(box.info.top - box.top.bottom, "the info row is right under the top bar").toBeLessThanOrEqual(1);
+        expect(box.info.bottom, "the info row ends above the tab").toBeLessThanOrEqual(box.tab.top + 1);
+        // Nothing is cropped off the staff: the tab is 203 x S for six lines, and on a short window (CX-05) as tall as its bars need, never under 155 x S. Touch at 1000 x 510 keeps it too (DX-09).
+        expect(box.tab.height, "the tab is whole").toBeGreaterThanOrEqual((height < 720 ? 155 : 203) * k - 1);
+        expect(box.drawnTop, "the bar numbers are inside the tab's box").toBeGreaterThanOrEqual(box.tab.top - 4);
+        expect(box.drawnBottom, "the tab's drawing ends inside its box").toBeLessThanOrEqual(box.tab.bottom + 2);
+        expect(box.tab.bottom, "the tab ends above the neck").toBeLessThanOrEqual(box.neck.top + 1);
+        expect(box.neck.bottom, "the neck and its fret numbers end above the control row").toBeLessThanOrEqual(box.bar.top + 1);
+        expect(box.first.bottom, "the controls are in flow under the neck").toBeLessThanOrEqual(box.bar.top + 1);
+      });
 
-    test("one control row: no control wraps its own label, the speed is an ordinary field, Stand view goes into More under 1000 px", async ({ page }) => {
-      await openPlay(page, width, height);
-      const row = await page.locator(".play-transport").evaluate((el) => {
-        const own = (e: Element): boolean => e.closest(".play-more-stand") === null;
-        const controls = [...el.querySelectorAll<HTMLElement>("button, label.op-toggle, .op-field-button")].filter((c) => own(c) && c.checkVisibility() && c.getBoundingClientRect().width > 0);
-        const tops = new Set(controls.map((c) => { const b = c.getBoundingClientRect(); return Math.round((b.top + b.height / 2) / 16); }));
-        // Each text node of a control is one line.
-        const wrapped: string[] = [];
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
-          const host = n.parentElement;
-          const text = n.textContent?.trim() ?? "";
-          if (host === null || text === "" || !host.checkVisibility() || host.closest("[aria-hidden='true']") !== null) continue;
-          const range = document.createRange();
-          range.selectNodeContents(n);
-          const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 4)));
-          if (lines.size > 1) wrapped.push(text);
+      test("they still do while it plays (the bend gauge is in the row)", async ({ page }) => {
+        await openPlay(page, width, height, 2, density);
+        await withSession(page, (s) => s.play.commands.play());
+        await withSession(page, (s) => s.shell.commands.dismissToast());
+        await page.waitForTimeout(400);
+        const report = await fitOf(page, PARTS);
+        expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
+        await withSession(page, (s) => s.play.commands.pause());
+      });
+
+      test("one control row of the density's controls: none wraps its label, the speed is an ordinary field, Stand view goes into More under 1000 px", async ({ page }) => {
+        await openPlay(page, width, height, 6, density);
+        const row = await page.locator(".play-transport").evaluate((el) => {
+          const own = (e: Element): boolean => e.closest(".play-more-stand") === null;
+          const controls = [...el.querySelectorAll<HTMLElement>("button, label.op-toggle, .op-field-button")].filter((c) => own(c) && c.checkVisibility() && c.getBoundingClientRect().width > 0);
+          const tops = new Set(
+            controls.map((c) => {
+              const b = c.getBoundingClientRect();
+              return Math.round((b.top + b.height / 2) / 16);
+            }),
+          );
+          const wrapped: string[] = [];
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+            const host = n.parentElement;
+            const text = n.textContent?.trim() ?? "";
+            if (host === null || text === "" || !host.checkVisibility() || host.closest("[aria-hidden='true']") !== null) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 4)));
+            if (lines.size > 1) wrapped.push(text);
+          }
+          const speed = el.querySelector(".play-speed .op-field-value");
+          return {
+            rows: tops.size,
+            wrapped,
+            heights: controls.map((c) => `${(c.getAttribute("aria-label") ?? c.textContent ?? "").trim().slice(0, 16)}: ${String(Math.round(c.getBoundingClientRect().height * 10) / 10)}`),
+            speedPx: speed === null ? 0 : Number.parseFloat(getComputedStyle(speed).fontSize),
+            stand: [...el.querySelectorAll("[data-part='stage-toggle']")].filter((b) => b.checkVisibility()).length,
+          };
+        });
+        expect(row.wrapped, "no label on two lines").toEqual([]);
+        // DX-02: every control of the row is the density's control, 32 px with a mouse and 44 on touch: no larger, no smaller.
+        const h = density === "touch" ? 44 : 32;
+        for (const line of row.heights) {
+          const px = Number(line.split(": ").pop());
+          expect(Math.abs(px - h), `${line} (the density's ${String(h)} px)`).toBeLessThanOrEqual(1);
         }
-        const speed = el.querySelector(".play-speed .op-field-value");
-        return { rows: tops.size, wrapped, speedPx: speed === null ? 0 : Number.parseFloat(getComputedStyle(speed).fontSize), stand: [...el.querySelectorAll("[data-part='stage-toggle']")].filter((b) => b.checkVisibility()).length };
+        expect(row.speedPx, "the speed readout is ordinary size").toBeGreaterThan(0);
+        expect(row.speedPx).toBeLessThanOrEqual(20);
+        expect(row.rows, `rows of controls: ${String(row.rows)}`).toBeLessThanOrEqual(width >= 1000 ? 1 : 2);
+        expect(row.stand, "Stand view in the row").toBe(width >= 1000 ? 1 : 0);
+        if (width < 1000) {
+          await page.getByRole("button", { name: /^More/ }).click();
+          await expect(page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Stand view" })).toBeVisible();
+        }
       });
-      const k = await scaleOf(page);
-      expect(row.wrapped, "no label on two lines").toEqual([]);
-      expect(row.speedPx, "the speed readout is ordinary size").toBeGreaterThan(0);
-      expect(row.speedPx).toBeLessThanOrEqual(20 * k + 0.5);
-      // One row from 1000 px; at 744 it may wrap to two, if the rule above still holds.
-      expect(row.rows, `rows of controls: ${String(row.rows)}`).toBeLessThanOrEqual(width >= 1000 ? 1 : 2);
-      expect(row.stand, "Stand view in the row").toBe(width >= 1000 ? 1 : 0);
-      if (width < 1000) {
-        await page.getByRole("button", { name: /^More/ }).click();
-        await expect(page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Stand view" })).toBeVisible();
-      }
-    });
 
-    test("the tab keeps its digits at S, and shows the playhead near the left where S is more than 1", async ({ page }) => {
-      await openPlay(page, width, height);
-      const k = await scaleOf(page);
-      const tab = await page.locator(".op-ribbon").evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const head = document.querySelector(".op-ribbon-playhead")?.getBoundingClientRect();
-        return { zoom: Number.parseFloat(getComputedStyle(el).zoom) || 1, share: head === undefined ? -1 : (head.left - r.left) / r.width };
+      test("the tab keeps its digits at S, and the playhead stands a quarter of the way across (DX-09)", async ({ page }) => {
+        await openPlay(page, width, height, 6, density);
+        const k = await scaleOf(page);
+        const tab = await page.locator(".op-ribbon").evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const head = document.querySelector(".op-ribbon-playhead")?.getBoundingClientRect();
+          return { zoom: Number.parseFloat(getComputedStyle(el).zoom) || 1, share: head === undefined ? -1 : (head.left - r.left) / r.width };
+        });
+        expect(tab.zoom, "the tab is drawn at S, never smaller").toBeCloseTo(k, 2);
+        expect(tab.share, "the playhead at a quarter").toBeGreaterThan(0.22);
+        expect(tab.share).toBeLessThan(0.28);
       });
-      expect(tab.zoom, "the tab is drawn at S, never smaller").toBeCloseTo(k, 2);
-      if (k > 1.005) expect(tab.share, "the playhead stands near the left").toBeLessThan(0.14);
-      else expect(tab.share, "the playhead stands where it did").toBeGreaterThan(0.25);
-    });
 
-    test(`${width >= 1400 ? "a column beside the tab holds the song details, the shape and the finger legend" : "the shape and the finger legend are under the controls"}`, async ({ page }) => {
-      await openPlay(page, width, height);
-      const place = await page.evaluate(() => {
-        const box = (q: string): { left: number; right: number; top: number; bottom: number } | null => {
-          const el = document.querySelector(q);
-          if (el === null || !el.checkVisibility()) return null;
-          const b = el.getBoundingClientRect();
-          return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
-        };
-        return { side: box(".play-side"), tab: box(".op-ribbon"), lens: box(".play-lens"), bar: box(".play-transport"), title: box(".play-side .play-title"), legend: box(".play-side .op-legend"), neck: box("svg[data-neck]") };
-      });
-      if (width >= 1400) {
-        expect(place.side, "the column").not.toBeNull();
-        expect(place.side?.left ?? 0, "beside the tab, on its right").toBeGreaterThanOrEqual((place.tab?.right ?? 0) - 1);
-        expect(place.title, "with the title").not.toBeNull();
-        expect(place.legend, "and the finger legend").not.toBeNull();
+      test(`one info row: the title, the bar, the key, the tempo and the shape on the neck${height < 720 ? ", with Stay on this shape and the finger legend in More (a short window)" : ", Stay on this shape and the finger legend"}; no column beside the tab`, async ({ page }) => {
+        await openPlay(page, width, height, 6, density);
+        await expect(page.locator(".play-inspector, .play-side")).toHaveCount(0);
+        const info = page.locator(".play-info");
         const count = await withSession(page, (s) => s.play.getState().nowPlaying?.barCount ?? 0);
-        await expect(page.locator(".play-side")).toContainText(`Bar 6 of ${String(count)}`);
-        await expect(page.locator(".play-side")).toContainText("Key");
-        await expect(page.locator(".play-side")).toContainText("Tempo");
-        await expect(page.locator(".play-side")).toContainText("Shape on the neck");
-      } else {
-        expect(place.side, "no column").toBeNull();
-        expect(place.lens, "the shape is on the page").not.toBeNull();
-        expect(place.lens?.top ?? 0, "under the controls").toBeGreaterThanOrEqual((place.bar?.bottom ?? 0) - 1);
-      }
+        await expect(info.locator("h1")).toContainText("Slow river");
+        await expect(info).toContainText(`Bar 6 of ${String(count)}`);
+        await expect(info).toContainText("Key");
+        await expect(info).toContainText("Tempo");
+        await expect(info).toContainText("Shape on the neck");
+        const stay = info.getByRole("checkbox", { name: /Stay on this shape/ });
+        const legend = info.locator(".op-legend");
+        if (height < 720) {
+          await expect(stay).toHaveCount(0);
+          await expect(legend).toHaveCount(0);
+          await page.getByRole("button", { name: /^More/ }).click();
+          const more = page.getByRole("dialog", { name: "More" });
+          await expect(more.getByRole("checkbox", { name: /Stay on this shape/ })).toBeVisible();
+          await expect(more.locator(".op-legend")).toBeVisible();
+        } else {
+          await expect(stay).toBeVisible();
+          await expect(legend).toBeVisible();
+        }
+        // The song's other details are not lost: the track picker and the import notes are in More.
+        await page.keyboard.press("Escape");
+      });
     });
+  }
+
+  test(`${size}: the neck's share of the window meets or beats today's (DX-09), with the window that follows the music, or the whole neck where it fits at 4 to 1 (J82)`, async ({ page }) => {
+    const shareOf = async (): Promise<number> =>
+      page.evaluate(() => {
+        const b = document.querySelector('svg[data-neck="overprint"]')?.getBoundingClientRect();
+        return b === undefined ? 0 : (100 * b.width * b.height) / (innerWidth * innerHeight);
+      });
+    await openPlay(page, width, height, 6, "mouse");
+    const frets = await withSession(page, (s) => s.play.frame.get()?.neck.frets ?? null);
+    // The whole neck where its narrowest fret still holds a marker: from about 1840 px of the drawing at S 1, so only 3840 x 1460 here.
+    if (size === "3840x1460") expect(frets, "the whole neck").toEqual({ loFret: 0, hiFret: 24 });
+    else expect((frets?.hiFret ?? 0) - (frets?.loFret ?? 0), "the window that follows the music").toBeLessThanOrEqual(18);
+    const today = SHARE_TODAY[size];
+    if (today !== undefined) expect(await shareOf(), "with a mouse").toBeGreaterThanOrEqual(today - 0.2);
+    const touch = SHARE_TODAY_TOUCH[size];
+    if (touch !== undefined) {
+      await openPlay(page, width, height, 6, "touch");
+      expect(await shareOf(), "on touch").toBeGreaterThanOrEqual(touch - 0.2);
+    }
   });
 }
 
-test("on a tall window the play area is centered: what is left of the height is split evenly above and below", async ({ page }) => {
+test("on a tall window the play area starts right under the top bar, and what is left of the height stands between the neck and the controls at the foot of the window", async ({ page }) => {
   await openPlay(page, 3840, 1800);
   const gaps = await page.evaluate(() => {
-    const first = document.querySelector(".play-first")?.getBoundingClientRect();
     const top = document.querySelector(".shell-top")?.getBoundingClientRect();
-    const last = [...document.querySelectorAll(".play-transport, .play-below")].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom);
-    if (first === undefined || top === undefined) throw new Error("no play area");
-    return { above: first.top - top.bottom, below: window.innerHeight - Math.max(...last), scrolls: document.documentElement.scrollHeight > window.innerHeight + 1, sh: document.documentElement.scrollHeight, parts: [".play-first", ".play-top", ".play-ribbon", ".play-neck", ".play-inspector", ".play-inspector-inner", ".play-transport", ".play-below"].map((q) => `${q}:${document.querySelector(q)?.getBoundingClientRect().height}`) };
+    const info = document.querySelector(".play-info")?.getBoundingClientRect();
+    const neck = document.querySelector(".play-neck")?.getBoundingClientRect();
+    const bar = document.querySelector(".play-transport")?.getBoundingClientRect();
+    if (top === undefined || info === undefined || neck === undefined || bar === undefined) throw new Error("no play area");
+    return { above: info.top - top.bottom, spare: bar.top - neck.bottom, below: window.innerHeight - bar.bottom, scrolls: document.documentElement.scrollHeight > window.innerHeight + 1 };
   });
   expect(gaps.scrolls, JSON.stringify(gaps)).toBe(false);
-  expect(gaps.above, "paper above the play area " + JSON.stringify(gaps)).toBeGreaterThan(20);
-  expect(Math.abs(gaps.above - gaps.below), `above ${String(gaps.above)}, below ${String(gaps.below)}`).toBeLessThanOrEqual(3);
+  expect(gaps.above, "no paper above the play area").toBeLessThanOrEqual(1);
+  expect(gaps.spare, "the spare height is above the controls").toBeGreaterThan(100);
 });
 
 test("on a short window the loop ends, their A and B badges, the playhead and the position slider stay whole inside the trimmed tab", async ({ page }) => {
@@ -262,7 +316,7 @@ test("bigger on big screens: at 1920x1460 the tab and the neck are at least 1.4 
   expect(big.neck / small.neck, JSON.stringify({ small, big })).toBeGreaterThanOrEqual(1.4);
 });
 
-test("at 1000x510 Play fits in every bar, including one with a mark beside a bar number: the strings are between 20 and 26 px apart and the controls are in the first screen", async ({ page }) => {
+test("at 1000x510 Play fits in every bar, including one with a mark beside a bar number: the strings are at least 20 px apart (CX-03) and the controls are in the first screen", async ({ page }) => {
   for (const bar of [1, 2, 6, 11]) {
     await openPlay(page, 1000, 510, bar);
     const m = await page.evaluate(() => {
@@ -272,8 +326,9 @@ test("at 1000x510 Play fits in every bar, including one with a mark beside a bar
       };
       return { spacing: (y(6) - y(1)) / 5, controls: document.querySelector(".play-transport")?.getBoundingClientRect().bottom ?? 0, tab: document.querySelector(".op-ribbon")?.getBoundingClientRect().height ?? 0 };
     });
-    expect(m.spacing, `bar ${String(bar)}: strings between 20 and 26 px apart`).toBeGreaterThanOrEqual(19.9);
-    expect(m.spacing, `bar ${String(bar)}`).toBeLessThanOrEqual(26.1);
+    expect(m.spacing, `bar ${String(bar)}: strings at least 20 px apart`).toBeGreaterThanOrEqual(19.9);
+    // The compact chrome (DX-01, DX-02) leaves the neck more room than the 26 px it had: no more than the 46 of the shape (J82).
+    expect(m.spacing, `bar ${String(bar)}`).toBeLessThanOrEqual(46.1);
     expect(m.controls, `bar ${String(bar)}: the controls end in the window`).toBeLessThanOrEqual(510.5);
     expect(m.tab, `bar ${String(bar)}: the tab keeps its digits and is never squeezed`).toBeGreaterThanOrEqual(155);
     const report = await fitOf(page, PARTS);
@@ -281,9 +336,10 @@ test("at 1000x510 Play fits in every bar, including one with a mark beside a bar
   }
 });
 
-test("at 1000x510, bars 2 and 6: no two markers' drawn circles (rings included) touch, and no finger badge covers another marker", async ({ page }) => {
+for (const density of DENSITIES)
+test(`at 1000x510 ${density}, bars 2 and 6: no two markers' drawn circles (rings included) touch, and no finger badge covers another marker`, async ({ page }) => {
   for (const bar of [2, 6]) {
-    await openPlay(page, 1000, 510, bar);
+    await openPlay(page, 1000, 510, bar, density);
     const m = await page.evaluate(() => {
       const circles: { id: string; x: number; y: number; r: number }[] = [];
       const badges: { id: string; left: number; right: number; top: number; bottom: number }[] = [];
