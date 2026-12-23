@@ -192,7 +192,9 @@ for (const { width, height } of SIZES) {
         expect(tab.share).toBeLessThan(0.28);
       });
 
-      test(`one info row: the title, the bar, the key, the tempo and the shape on the neck${height < 720 ? ", with Stay on this shape and the finger legend in More (a short window)" : ", Stay on this shape and the finger legend"}; no column beside the tab`, async ({ page }) => {
+      // Stay on this shape and the legend wait in More only on a short touch window (DX-09); with a mouse they are in the info row at every size.
+      const folded = height < 720 && density === "touch";
+      test(`one info row: the title, the bar, the key, the tempo and the shape on the neck${folded ? ", with Stay on this shape and the finger legend in More (a short touch window)" : ", Stay on this shape and the finger legend"}; no column beside the tab`, async ({ page }) => {
         await openPlay(page, width, height, 6, density);
         await expect(page.locator(".play-inspector, .play-side")).toHaveCount(0);
         const info = page.locator(".play-info");
@@ -204,7 +206,7 @@ for (const { width, height } of SIZES) {
         await expect(info).toContainText("Shape on the neck");
         const stay = info.getByRole("checkbox", { name: /Stay on this shape/ });
         const legend = info.locator(".op-legend");
-        if (height < 720) {
+        if (folded) {
           await expect(stay).toHaveCount(0);
           await expect(legend).toHaveCount(0);
           await page.getByRole("button", { name: /^More/ }).click();
@@ -215,8 +217,27 @@ for (const { width, height } of SIZES) {
           await expect(stay).toBeVisible();
           await expect(legend).toBeVisible();
         }
-        // The song's other details are not lost: the track picker and the import notes are in More.
         await page.keyboard.press("Escape");
+      });
+
+      test("Track and Import notes are one press away: in the window, with no scroll", async ({ page }) => {
+        await openPlay(page, width, height, 6, density);
+        await page.evaluate('import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 2 } }))');
+        await withSession(page, (s) => s.shell.commands.dismissToast());
+        await page.waitForTimeout(300);
+        for (const name of [/^Track:/, /^Import notes \(2\)/]) {
+          const button = page.getByRole("button", { name });
+          await expect(button).toBeVisible();
+          const box = await button.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, inner: { width: innerWidth, height: innerHeight }, scrolled: scrollY };
+          });
+          expect(box.scrolled, "the page is not scrolled").toBe(0);
+          expect(box.top, JSON.stringify(box)).toBeGreaterThanOrEqual(0);
+          expect(box.left, JSON.stringify(box)).toBeGreaterThanOrEqual(0);
+          expect(box.bottom, `inside the window: ${JSON.stringify(box)}`).toBeLessThanOrEqual(box.inner.height);
+          expect(box.right, `inside the window: ${JSON.stringify(box)}`).toBeLessThanOrEqual(box.inner.width);
+        }
       });
     });
   }
@@ -241,6 +262,90 @@ for (const { width, height } of SIZES) {
     }
   });
 }
+
+/**
+ * The boxes of the info row that hold words: the title, the artist's line, each fact, the shape's caption and name,
+ * Stay on this shape, each finger of the legend and its note, and the track and import buttons.
+ */
+const INFO_BOXES = [
+  ".play-info .play-title-text",
+  ".play-info .play-head-title p",
+  ".play-info .play-fact",
+  ".play-info .play-lens-caption",
+  ".play-info .play-lens-text",
+  ".play-info .op-toggle-field",
+  ".play-info .op-legend li",
+  ".play-info .op-legend p",
+  ".play-info .play-head-actions > :not(.play-hidden)",
+].join(", ");
+
+/** Where the boxes of the info row overlap, are cut short, or reach past the row: what large text must not do (a11y). */
+const infoFaults = async (page: Page, large: boolean): Promise<string[]> =>
+  page.evaluate(
+    ({ q, large: big }) => {
+      const row = document.querySelector(".play-info")?.getBoundingClientRect();
+      if (row === undefined) return ["no info row"];
+      const els = [...document.querySelectorAll<HTMLElement>(q)].filter((el) => el.checkVisibility());
+      const name = (el: Element): string => `${el.className || el.tagName} "${(el.textContent ?? "").trim().slice(0, 20)}"`;
+      const out: string[] = [];
+      const boxes = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
+      for (let i = 0; i < boxes.length; i += 1) {
+        const a = boxes[i];
+        if (a === undefined) continue;
+        if (a.r.left < row.left - 1 || a.r.right > row.right + 1) out.push(`${name(a.el)} reaches past the row`);
+        for (let j = i + 1; j < boxes.length; j += 1) {
+          const b = boxes[j];
+          if (b === undefined || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+          const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+          const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+          if (x > 1 && y > 1) out.push(`${name(a.el)} over ${name(b.el)}`);
+        }
+      }
+      // With large text the facts, the shape's name and the artist's line wrap: nothing is cut with an ellipsis.
+      if (big)
+        for (const el of document.querySelectorAll<HTMLElement>(".play-info .play-fact-value, .play-info .play-lens-text, .play-info .play-head-title p"))
+          if (el.checkVisibility() && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) out.push(`${name(el)} is cut`);
+      return out;
+    },
+    { q: INFO_BOXES, large },
+  );
+
+for (const { width, height } of [
+  { width: 1000, height: 510 },
+  { width: 1470, height: 830 },
+  { width: 1920, height: 1460 },
+]) {
+  for (const density of DENSITIES) {
+    for (const text of [100, 200]) {
+      test(`${String(width)}x${String(height)} ${density} at ${String(text)}% text: no two boxes of the info row overlap, none reaches past it${text > 100 ? ", and the facts, the shape and the artist wrap instead of being cut" : ""}`, async ({ page }) => {
+        await openPlay(page, width, height, 6, density);
+        await page.evaluate('import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 2 } }))');
+        await withSession(page, (s) => s.shell.commands.dismissToast());
+        if (text !== 100) await page.addStyleTag({ content: `html { font-size: ${String(text)}%; }` });
+        await page.waitForTimeout(400);
+        expect(await infoFaults(page, text > 100)).toEqual([]);
+        expect(await sideways(page)).toBeLessThanOrEqual(0);
+      });
+    }
+  }
+}
+
+test("at 200% text on a short touch window the finger legend in More wraps inside the sheet", async ({ page }) => {
+  await openPlay(page, 1000, 510, 6, "touch");
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: /^More/ }).click();
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await expect(sheet.locator(".op-legend")).toBeVisible();
+  const fit = await sheet.evaluate((el) => {
+    const body = el.querySelector(".op-sheet-body")?.getBoundingClientRect();
+    const items = [...el.querySelectorAll(".op-legend li, .op-legend p")].map((i) => i.getBoundingClientRect());
+    return { right: body?.right ?? 0, left: body?.left ?? 0, most: Math.max(...items.map((r) => r.right)), least: Math.min(...items.map((r) => r.left)), scroll: el.scrollWidth - el.clientWidth };
+  });
+  expect(fit.most, JSON.stringify(fit)).toBeLessThanOrEqual(fit.right + 1);
+  expect(fit.least, JSON.stringify(fit)).toBeGreaterThanOrEqual(fit.left - 1);
+  expect(fit.scroll, "the sheet does not scroll sideways").toBeLessThanOrEqual(0);
+});
 
 test("on a tall window the play area starts right under the top bar, and what is left of the height stands between the neck and the controls at the foot of the window", async ({ page }) => {
   await openPlay(page, 3840, 1800);
