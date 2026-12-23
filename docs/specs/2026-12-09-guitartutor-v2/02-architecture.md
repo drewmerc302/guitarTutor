@@ -361,7 +361,7 @@ What this changes in the design:
 3. **Key detection is the normal case.** Four files in five have no key signature.
 4. **Bend values need a guard.** In 133 files (7%, all `.gp5`) bends arrive as 25, 50, 100 or 150 where 1, 2, 4 or 6 quarter tones are meant: those files were written by software that scales bends 25 times larger than Guitar Pro does, and alphaTab passes the result through. Unguarded, a full bend in those files would be drawn 25 times too large. The adapter rule is in `03-engine-modules.md` section 4.
 5. **Compile bends from their points, never from `bendType`.** 15% of bends are classed "custom" (alphaTab logs "unsupported bend type" for them), and 22% have more than two points.
-6. **Bass and extended range are present on day one.** One stave in seven is a bass. The track picker defaults to the first six-string, non-percussion track, and the N-string engine is not optional.
+6. **Bass and extended range are present on day one.** One stave in seven is a bass. The importer defaults to the first six-string, non-percussion track; the web session picks past it to a track with notes that is not named as another part (04-ui-design.md section 5.4, UX-13a), and the N-string engine is not optional.
 7. **Whammy bar appears in 7% of files.** v1 reports it and ignores it; v1.x maps whammy points onto the pitch curve of every note sounding under them.
 
 ---

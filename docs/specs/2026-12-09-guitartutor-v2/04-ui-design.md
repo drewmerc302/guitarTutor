@@ -356,6 +356,32 @@ Notes (UX-10a, decided 2026-12-21):
 - The Library keeps the PDF itself; Export gives the PDF back, and a track that was not saved is read from it again, the same way each time.
 - pdf.js and the reader (`@gt/pdftab`) are loaded the first time a PDF is opened. The Library's drop copy names PDF among the formats.
 
+**Tracks, folders and removing many (UX-13, decided 2026-12-23).** Drew's usability notes: a Guitar Pro file opened on an empty first track and played silence; a track could not be changed while a piece played, so the button looked broken; there was no way to add a folder; and removing many pieces took one Delete each.
+
+*UX-13a The track a file opens on.* The importer's default (`packages/importers`, frozen: the first six-string track that is not percussion) is not used as it is. The web session picks the track, in this order:
+1. the first track that is not percussion, has at least one note, has at least six strings, and whose name does not read as another part (case ignored: vocal, voice, vox, bass, drum, perc, keys, piano, organ, synth);
+2. else the first track that is not percussion and has at least one note;
+3. else the importer's default; else the first track.
+
+The rule lives in one function in `src/session`, with unit tests for each step.
+
+- **The list opens on every file with more than one playable track** (a track that is not percussion and has notes), with the default above already chosen. One file added on its own stops at the confirm panel for it, whose track list is that list, even when there is nothing to warn about. Several files added at once (and a folder) never stop for it: they take the default, and the list opens the first time each one is played. Once a track is chosen in either place, the item keeps it and later opens go straight to it.
+- **The list shows each track's name, string count and number of notes** ("Lead guitar, 6 strings, 1,204 notes"). A track with no notes is listed last as "No notes" and cannot be chosen, unless no track has notes.
+- **The track button in Play's info row shows the current track's name**, not only "Track".
+
+*UX-13b Changing the track while a piece plays.* The track button is never inert: while a piece plays it opens the list and the piece keeps playing under it. Choosing a track switches at the same point in the piece and, if it was playing, keeps playing, with the same tempo, speed, loop and count settings. A paused piece stays paused at the same point. A point past the end of the new track goes to the start of its last bar. The "Pause to change this" reason is removed from the track button (it stays for Play by).
+
+*UX-13c Adding a folder.* "Add a folder" sits beside "Add a file", as the lesser of the two. It opens the browser's folder picker (`webkitdirectory`), and a folder dropped on the page or the strip is taken the same way; subfolders are included. Where the browser cannot pick a folder, the button is not shown.
+- **Reading the folder.** Every file is told by its first bytes, as for one file (only the first few bytes are read at this stage). A panel then says what was found and asks what to add: "Found 214 Guitar Pro files and 96 PDFs in 120 folders." The choices are Guitar Pro, PDFs and Both; Guitar Pro is chosen to start with, and a choice with nothing found is not shown. The panel also says how many of those are already in the Library and will be skipped, and how many other files are left out. The button names the count ("Add 214 files"), and Cancel adds nothing.
+- **Already in the Library means the same bytes.** Each item keeps a hash of its file's bytes, made in plain script (not `crypto.subtle`, which a page on the LAN address over http does not have). Items stored before this get theirs from their stored bytes the first time the Library loads. The same file twice in one folder is added once. A file added on its own that is already in the Library is not added again: the note says "Already in your Library: Little Wing" and offers Open. Two different files of the same song (a Guitar Pro file and a PDF, two arrangements) are two items.
+- **Adding.** One line says "Adding 37 of 214" with Stop; Stop keeps what was already added. A PDF added with a folder does not stop at the confirm panel: its warnings stay on its row ("Import had warnings"), and the same goes for any other file with warnings. At the end, one note says how many were added and how many could not be read ("Added 210 files to your Library. 4 could not be read."), with one Undo for all of them and "Show the 4", which lists each file's name and the reader's reason. If the device runs out of room, adding stops, says so, and keeps what was added. Nothing opens in Play.
+
+*UX-13d Removing many.* A "Select" button in the list's header turns on select mode.
+- In select mode every row's verb and More give way to a checkbox labeled with the item's title, and a click anywhere on the row toggles it. Shift-click selects the range from the last row clicked.
+- The header carries "Select all" (what the list shows now, after the search and the kind), the count ("37 selected"), "Delete 37" (shown once anything is selected) and Done. Escape and Done leave select mode.
+- "Delete 37" takes them all out at once, with no confirm dialog, as a single delete has none: one note says "Deleted 37 items" with one Undo for all of them. The "Deleted items" list shows the set as one entry ("37 items") with one Undo, so a set counts as one of the entries it keeps.
+- The checkboxes and buttons follow DX-02 (32 px with a mouse, 44 px on touch), and the count is announced through the status region as it changes.
+
 ### 5.5 Settings sheet
 
 Opened by the Settings command at the right of the top bar (section 2), or by the tuning readout beside a neck; its open state lives in the session, so either way the sheet is the same one. Close gives the focus back to what opened it. It holds: tuning (presets plus per-string) and capo 0 to 12, which are set nowhere else; handedness; labels (the same choice as the row beside every neck); audio output latency offset (-300 to +300 ms, with a tap-to-calibrate helper); data export and import; and the hands-free key map. It has no key: a key belongs to the screen that uses it (section 2). While Play shows a song's own tuning the tuning and capo here are not changed, and the sheet says so. Note-name spelling, metronome sound and theme are not offered, because the session cannot do them yet.
