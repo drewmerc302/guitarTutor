@@ -35,16 +35,17 @@ const RAIL_AT = 1250;
  * The fit sizes of 3.1 and the scale S at each. `share` is the least share of the window the neck's drawing takes,
  * with a mouse: at the iPad sizes, where the rail folds away, no less than the app had before the dense pass (44 and
  * 48 percent, more than the mocks' 32 and 37); beside the rail the neck is as wide as the main column and as high as
- * CX-03 lets it be (strings 46 x S apart at the most), which is what these are.
+ * the neck's shape lets it be (the board at least 4 times as long as high, J82, and the strings 46 x S apart at the
+ * most, CX-03), with the height left over blank. These are what that rule gives, rounded down.
  */
 const SIZES = [
-  { width: 1000, height: 510, scale: 1, share: 0.42 },
-  { width: 744, height: 1000, scale: 1, share: 0.22 },
-  { width: 1194, height: 690, scale: 1, share: 0.46 },
-  { width: 1470, height: 830, scale: 1, share: 0.32 },
-  { width: 1920, height: 1460, scale: 1.6, share: 0.29 },
-  { width: 2560, height: 1440, scale: 1.73, share: 0.27 },
-  { width: 3840, height: 1460, scale: 1.75, share: 0.36 },
+  { width: 1000, height: 510, scale: 1, share: 0.44 },
+  { width: 744, height: 1000, scale: 1, share: 0.23 },
+  { width: 1194, height: 690, scale: 1, share: 0.47 },
+  { width: 1470, height: 830, scale: 1, share: 0.33 },
+  { width: 1920, height: 1460, scale: 1.6, share: 0.3 },
+  { width: 2560, height: 1440, scale: 1.73, share: 0.36 },
+  { width: 3840, height: 1460, scale: 1.75, share: 0.37 },
 ] as const;
 
 async function open(page: Page, width: number, height: number, density: Density = "mouse"): Promise<void> {
