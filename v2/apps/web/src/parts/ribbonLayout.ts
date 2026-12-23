@@ -178,6 +178,8 @@ const STILL_PAD = { left: LEAD + 6, right: 6 };
 const PLAYHEAD_AT = 0.3;
 /** Where it stands on a large window (CX-09): near the left, so that more of the music ahead is on the page. */
 export const PLAYHEAD_NEAR = 0.08;
+/** Where it stands in Play (DX-09): a quarter of the way across, so that three quarters of the tab is what is coming. */
+export const PLAYHEAD_QUARTER = 0.25;
 /** Where the bar being played starts when the page turns bar by bar. */
 const PAGED_AT = LEAD + 34;
 
