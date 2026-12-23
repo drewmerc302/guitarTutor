@@ -358,6 +358,65 @@ test.describe("removing many", () => {
   });
 });
 
+test.describe("the keyboard and the focus, in select mode and in the folder panel", () => {
+  test("Select puts the focus on Select all, so that it does not fall to the page", async ({ page }) => {
+    await sixSongs(page);
+    await select(page).click();
+    await expect(page.getByRole("button", { name: "Select all" })).toBeFocused();
+  });
+
+  test("Escape in select mode leaves select mode and leaves a note up, with its Undo", async ({ page }) => {
+    await sixSongs(page);
+    await select(page).click();
+    await rowOf(page, 0).click();
+    await rowOf(page, 1).click();
+    await page.getByRole("button", { name: "Delete 2" }).click();
+    await expect(note(page)).toContainText("Deleted 2 items");
+    await select(page).click();
+    await expect(boxes(page)).toHaveCount(4);
+    await page.keyboard.press("Escape");
+    await expect(boxes(page)).toHaveCount(0);
+    await expect(note(page)).toContainText("Deleted 2 items");
+    await note(page).getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => total(page)).toBe(6);
+  });
+
+  test("Shift+Space on a box chooses the range from the last one toggled, and says the count", async ({ page }) => {
+    await sixSongs(page);
+    await select(page).click();
+    await boxes(page).nth(1).focus();
+    await page.keyboard.press("Space");
+    await expect(boxes(page).nth(1)).toBeChecked();
+    await boxes(page).nth(4).focus();
+    await page.keyboard.press("Shift+Space");
+    for (const i of [1, 2, 3, 4]) await expect(boxes(page).nth(i)).toBeChecked();
+    await expect(boxes(page).nth(0)).not.toBeChecked();
+    await expect(boxes(page).nth(5)).not.toBeChecked();
+    await expect(page.locator(".lib-count")).toHaveText("4 selected");
+    await expect(page.getByRole("status").filter({ hasText: "4 selected" })).not.toHaveCount(0);
+  });
+
+  test("after Delete the focus is on the Undo of the deleted items, or on Select, and never on the page", async ({ page }) => {
+    await sixSongs(page);
+    await select(page).click();
+    await rowOf(page, 0).click();
+    await rowOf(page, 1).click();
+    await page.getByRole("button", { name: "Delete 2" }).click();
+    await expect(note(page)).toContainText("Deleted 2 items");
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("BUTTON");
+  });
+
+  test("changing what to add in the folder panel says the new count", async ({ page }) => {
+    await openApp(page);
+    await chooseFolder(page, await lessons());
+    await expect(panel(page)).toBeVisible();
+    await panel(page).getByRole("radio", { name: "Both" }).check();
+    await expect(page.getByRole("status").filter({ hasText: "Add 4 files" })).not.toHaveCount(0);
+    await panel(page).getByRole("radio", { name: "PDFs" }).check();
+    await expect(page.getByRole("status").filter({ hasText: "Add 2 files" })).not.toHaveCount(0);
+  });
+});
+
 for (const density of ["mouse", "touch"] as const) {
   test.describe(`sizes (DX-02) with ${density === "mouse" ? "a mouse" : "a touch screen"}`, () => {
     test("the new buttons, the checkboxes and the panels are as large as the density asks, and no larger", async ({ page }) => {
