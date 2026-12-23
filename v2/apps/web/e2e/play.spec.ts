@@ -388,7 +388,7 @@ test.describe("On a short window the shape's name, the finger legend and the imp
     await withNotes(page, 1000, 600, "mouse");
     await more(page).click();
     const sheet = page.getByRole("dialog", { name: "More" });
-    await notesIn(page, '[role="dialog"]').focus();
+    await sheet.getByRole("button", { name: "Import notes (2)" }).focus();
     await withNotes(page, 1000, 820, "mouse");
     await expect(sheet).toBeHidden();
     await expect(notesIn(page, ".play-info")).toBeFocused();
@@ -404,7 +404,7 @@ test.describe("On a short window the shape's name, the finger legend and the imp
     await close.focus();
     await withNotes(page, 1000, 820, "touch");
     await expect(sheet).toBeVisible();
-    await expect(notesIn(page, '[role="dialog"]')).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: "Import notes (2)" })).toHaveCount(0);
     await expect(close).toBeFocused();
   });
 
