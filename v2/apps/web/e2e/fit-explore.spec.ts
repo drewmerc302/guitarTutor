@@ -318,15 +318,19 @@ test.describe("the gates' findings: large text, the info row, focus", () => {
     await open(page, 1470, 830);
     const info = page.locator(".explore-info");
     await expect(info).not.toHaveAttribute("role", "region");
-    await open(page, 1000, 510);
-    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    // A short window on touch: the key and the chord links, the formula and the notes, and the mood under them.
+    await open(page, 1000, 510, "touch");
     await page.waitForTimeout(300);
     expect(await info.evaluate((el) => el.scrollHeight > el.clientHeight + 1), "more in it than it shows").toBe(true);
     await expect(info).toHaveAttribute("role", "region");
     await expect(info).toHaveAttribute("tabindex", "0");
     await expect(info).toHaveAccessibleName("Scale facts");
-    const margin = await info.locator("button").first().evaluate((el) => parseFloat(getComputedStyle(el).scrollMarginTop));
-    expect(margin, "a control scrolled to inside it stands clear of its edge").toBeGreaterThan(0);
+    // A control scrolled to inside it stands a gap clear of its edges, not the 5rem kept clear of a phone's bar of places.
+    const margins = await info.locator("button").first().evaluate((el) => [parseFloat(getComputedStyle(el).scrollMarginTop), parseFloat(getComputedStyle(el).scrollMarginBottom)]);
+    for (const margin of margins) {
+      expect(margin).toBeGreaterThan(0);
+      expect(margin).toBeLessThanOrEqual(16);
+    }
   });
 
   // a11y finding 5: a control that goes away with the focus on it hands the focus on, not to the page.
