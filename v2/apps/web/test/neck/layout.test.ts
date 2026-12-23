@@ -17,6 +17,9 @@ import {
   neckSize,
   numberAt,
   ringRadius,
+  SLIP,
+  soundingRings,
+  soundingRoom,
   stringPoints,
   stringSpacing,
   stringWeight,
@@ -333,6 +336,77 @@ describe("the rings round a marker with the strings close together (CX-03, a11y 
     for (const chars of [1, 2]) {
       expect(labelPx(r.context, chars), `context, ${chars}`).toBeGreaterThanOrEqual(11);
       expect(labelPx(r.active, chars), `active, ${chars}`).toBeGreaterThanOrEqual(11);
+    }
+  });
+});
+
+describe("a sounding note's rings, from 20 to 46 px between the strings", () => {
+  /** Marker radii where the strings are `spacing` apart and the frets are wide. */
+  const radiiAt = (spacing: number): { context: number; active: number } => markerRadii(bareNeck(6, 3, 9), { x: 98, y: 20, w: 1000, h: 6 * spacing });
+  /** How far a plain marker on the next string reaches: its disc and half its 3 px edge, never past half the space. */
+  const contextReach = (spacing: number): number => Math.min(markerLimit(spacing), radiiAt(spacing).context + 1.5);
+  /** The outer edge of the disc a sounding note is drawn with: slipped and heavy-edged with room, thin-edged and in register without. */
+  const discReach = (rings: { disc: number; tight: boolean }): number => (rings.tight ? rings.disc + 0.75 : rings.disc * (1 + SLIP) + 2.5);
+  const spacings = Array.from({ length: 27 }, (_, i) => 20 + i);
+
+  it("are as they were where nothing is near: the duration ring 12 px out, 4 px wide, paper 2 px past it", () => {
+    for (const spacing of [26, 30, 34, 46, 60]) {
+      const r = radiiAt(spacing).active;
+      const room = soundingRoom({ x: 0, y: 0 }, r, spacing, [{ x: 200, y: spacing, reach: contextReach(spacing), sounding: false }]);
+      expect(room, `${spacing}`).toBe(r + 16);
+      expect(soundingRings(r, room, spacing), `${spacing}`).toEqual({ disc: r, ring: durationRadius(r), stroke: 4, paper: r + 16, tight: false });
+    }
+  });
+
+  it("stop 2 px short of a marker on the next string at the same fret, the paper round them included", () => {
+    for (const spacing of spacings) {
+      const r = radiiAt(spacing).active;
+      const reach = contextReach(spacing);
+      const room = soundingRoom({ x: 0, y: 0 }, r, spacing, [
+        { x: 0, y: spacing, reach, sounding: false },
+        { x: 0, y: -spacing, reach, sounding: false },
+      ]);
+      expect(room, `${spacing}`).toBeLessThanOrEqual(spacing - reach - 2 + 1e-9);
+      const rings = soundingRings(r, room, spacing);
+      expect(rings.paper, `paper at ${spacing}`).toBeLessThanOrEqual(room + 1e-9);
+      expect(rings.ring + rings.stroke / 2, `ring at ${spacing}`).toBeLessThanOrEqual(rings.paper + 1e-9);
+      expect(discReach(rings), `disc at ${spacing}`).toBeLessThanOrEqual(rings.ring - rings.stroke / 2 + 1e-9);
+      // Still the note that sounds: at least half its size, and all of it where the strings are 46 apart.
+      expect(rings.disc, `disc at ${spacing}`).toBeGreaterThanOrEqual(0.5 * r);
+    }
+    const wide = radiiAt(46).active;
+    expect(soundingRings(wide, soundingRoom({ x: 0, y: 0 }, wide, 46, [{ x: 0, y: 46, reach: contextReach(46), sounding: false }]), 46).disc).toBeGreaterThanOrEqual(0.85 * wide);
+  });
+
+  it("share the space evenly with a note sounding on the next string", () => {
+    for (const spacing of spacings) {
+      const r = radiiAt(spacing).active;
+      const room = soundingRoom({ x: 0, y: 0 }, r, spacing, [{ x: 0, y: spacing, reach: r + 16, sounding: true }]);
+      expect(room, `${spacing}`).toBeCloseTo((spacing - 2) / 2, 9);
+      expect(2 * soundingRings(r, room, spacing).paper + 2, `${spacing}`).toBeLessThanOrEqual(spacing + 1e-9);
+    }
+  });
+
+  it("never take less than half the space, and leave a marker at the same place (the note it lands on) out", () => {
+    for (const spacing of spacings) {
+      const r = radiiAt(spacing).active;
+      expect(soundingRoom({ x: 0, y: 0 }, r, spacing, [{ x: 0, y: spacing, reach: spacing, sounding: false }]), `${spacing}`).toBeCloseTo(markerLimit(spacing), 9);
+      // Below the usual least every marker keeps to half the space, as J78 has it.
+      expect(soundingRoom({ x: 0, y: 0 }, r, spacing, [{ x: 0.2, y: 0, reach: r, sounding: false }]), `${spacing}`).toBe(spacing < 26 ? markerLimit(spacing) : r + 16);
+    }
+  });
+
+  it("let the paper round the note grow with the room, without a jump", () => {
+    for (const spacing of [27, 34, 46]) {
+      const r = radiiAt(spacing).active;
+      let last = soundingRings(r, markerLimit(spacing), spacing).paper;
+      for (let room = markerLimit(spacing); room <= r + 20; room += 0.25) {
+        const rings = soundingRings(r, room, spacing);
+        expect(rings.paper, `${spacing}, ${room}`).toBeGreaterThanOrEqual(last);
+        expect(rings.paper - last, `${spacing}, ${room}`).toBeLessThanOrEqual(0.25 + 1e-9);
+        expect(rings.ring, `${spacing}, ${room}`).toBeLessThanOrEqual(durationRadius(r));
+        last = rings.paper;
+      }
     }
   });
 });
