@@ -294,17 +294,40 @@ describe("Play: a piece is open", () => {
   });
 });
 
+const TWO = [
+  { id: "0", name: "Lead guitar", label: "Lead guitar, 6 strings, 100 notes", strings: 6, noteCount: 100, isDefault: true, selected: true, choosable: true },
+  { id: "1", name: "Rhythm guitar", label: "Rhythm guitar, 6 strings, 90 notes", strings: 6, noteCount: 90, isDefault: false, selected: false, choosable: true },
+];
+
 describe("Play: header actions", () => {
   it("offers the track picker only when the file has more than one track", async () => {
     const r = await playing();
     const none = draw(r.session);
     expect(buttons(none).some((b) => b.startsWith("Track"))).toBe(false);
-    const tracks = [
-      { id: "0", label: "Lead guitar", isDefault: true, selected: true },
-      { id: "1", label: "Rhythm guitar", isDefault: false, selected: false },
-    ];
-    const two = await shown(r, { tracks });
+    const two = await shown(r, { tracks: TWO });
     expect(buttons(two)).toContain("Track: Lead guitar");
+  });
+
+  it("names the track on its button by its name alone, not with its strings and notes (UX-13a)", async () => {
+    const r = await playing();
+    const two = await shown(r, { tracks: TWO });
+    const button = all(two, (t) => t.name === "button" && t.attrs["aria-label"] === "Track: Lead guitar")[0] as Tag;
+    expect(words(button)).toContain("Lead guitar");
+    expect(words(button)).not.toMatch(/strings|notes/);
+  });
+
+  it("never makes the track button inert, while it plays or not; the import notes still wait (UX-13b)", async () => {
+    const r = await playing();
+    const transport = r.session.play.getState().transport;
+    if (transport === null) throw new Error("no transport");
+    for (const playing of [false, true]) {
+      const out = await shown(r, { tracks: TWO, warningCount: 1, transport: { ...transport, playing } });
+      const track = all(out, (t) => t.name === "button" && t.attrs["aria-label"] === "Track: Lead guitar")[0] as Tag;
+      expect(track.attrs["aria-disabled"], ).toBeUndefined();
+      expect(track.attrs["aria-describedby"]).toBeUndefined();
+      const notes = all(out, (t) => t.name === "button" && words(t).startsWith("Import notes"))[0] as Tag;
+      expect(notes.attrs["aria-disabled"] === "true", ).toBe(playing);
+    }
   });
 
   it("shows the import report when the item has warnings, and only then", async () => {
