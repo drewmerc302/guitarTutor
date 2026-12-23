@@ -411,7 +411,7 @@ test.describe("the keyboard and the focus, in select mode and in the folder pane
     await chooseFolder(page, await lessons());
     await expect(panel(page)).toBeVisible();
     await panel(page).getByRole("radio", { name: "Both" }).check();
-    await expect(page.getByRole("status").filter({ hasText: "Add 4 files" })).not.toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Add 5 files" })).not.toHaveCount(0);
     await panel(page).getByRole("radio", { name: "PDFs" }).check();
     await expect(page.getByRole("status").filter({ hasText: "Add 2 files" })).not.toHaveCount(0);
   });

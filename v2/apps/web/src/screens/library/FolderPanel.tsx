@@ -116,7 +116,14 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
     phase === null ? null : (
       <Panel
         phase={phase}
-        onPick={(pick) => setPhase((p) => (p?.at === "found" ? { ...p, pick } : p))}
+        onPick={(pick) => {
+          // The button and the lines under the choice change with it: the new count is said.
+          if (phase.at === "found") {
+            const n = planOf(phase.scan, pick).add.length;
+            say(n > 0 ? `Add ${plural(n, "file", "files")}` : "Nothing new to add.");
+          }
+          setPhase((p) => (p?.at === "found" ? { ...p, pick } : p));
+        }}
         onAdd={add}
         onCancel={close}
         onStop={() => {
@@ -142,7 +149,7 @@ interface PanelProps {
   onStop(): void;
 }
 
-function Panel({ phase, onPick, onAdd, onCancel, onStop }: PanelProps): ReactNode {
+export function Panel({ phase, onPick, onAdd, onCancel, onStop }: PanelProps): ReactNode {
   const heading = useRef<HTMLHeadingElement>(null);
   const arrived = useRef<Phase["at"] | null>(null);
   useEffect(() => {
@@ -236,7 +243,7 @@ function Panel({ phase, onPick, onAdd, onCancel, onStop }: PanelProps): ReactNod
         </div>
       </div>
       {run.ended === "room" ? (
-        <p className="lib-line" role="alert">
+        <p className="lib-line">
           {`There is no room left on this device, so adding stopped. ${plural(run.added.length, "file was", "files were")} added and kept.`}
         </p>
       ) : null}
