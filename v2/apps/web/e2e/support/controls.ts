@@ -4,7 +4,8 @@
  * nothing else, one red Go button at most and no yellow control (DX-04), no spot
  * ink on the edge or the text of a control, a disabled control keeps a dashed
  * edge, and every target is as large as the density asks (DX-02: 44 px each way
- * on touch; with a mouse controls 32 px tall and list rows 28). The instruments (the neck, the tab, the form, the chord chart, the
+ * on touch; with a mouse controls 32 px tall and list rows 28), and no larger
+ * (with a mouse at most 34 and 30, on touch 46). The instruments (the neck, the tab, the form, the chord chart, the
  * strum and accent grids, the heat map, the chords of a progression) draw their
  * own inks and are left out.
  */
@@ -42,6 +43,15 @@ export interface Audit {
   disabledNotDashed: string[];
   /** Rule 6: smaller than the density asks (DX-02). */
   small: string[];
+  /**
+   * Rule 6 the other way: taller than the density's control (DX-02). With a mouse a control is at most 34 px tall and
+   * a list row 30; on touch at most 46. A large command, and a control of a transport (04 section 3: at least 56 px on
+   * touch), may be as tall as the density's large control and 2 px more: 34 with a mouse, 58 on touch. Left out: what
+   * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone).
+   */
+  large: string[];
+  /** A choice that is not exactly the density's height, a row's or a control's (DX-02: no 33 px from an edge that rounds). */
+  uneven: string[];
   /** The density the page was drawn at: the root's `data-density`, else the pointer. */
   density: "mouse" | "touch";
   /** Each kind drawn as it is: commands with a print shadow and no fill, fields tinted, toggles on two lines, places with a heavy bar when current, readouts never boxed. */
@@ -65,9 +75,9 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
       const root = document.querySelector(selector) ?? document.body;
       // A modal sheet lies over the page: what is under it is not looked at.
       const scopes = [root, ...document.querySelectorAll("dialog[open]")];
-      const out = { goes: [], unkinded: [], inkNotChosen: [], chosenWithoutCheck: [], yellow: [], spotInk: [], disabledNotDashed: [], small: [], misdrawn: [], rowsAndLists: [] } as Record<string, string[]>;
+      const out = { goes: [], unkinded: [], inkNotChosen: [], chosenWithoutCheck: [], yellow: [], spotInk: [], disabledNotDashed: [], small: [], large: [], uneven: [], misdrawn: [], rowsAndLists: [] } as Record<string, string[]>;
       const forced = document.documentElement.getAttribute("data-density");
-      const density = forced === "touch" || forced === "mouse" ? forced : window.matchMedia("(pointer: coarse)").matches ? "touch" : "mouse";
+      const density = forced === "touch" || forced === "mouse" ? forced : window.matchMedia("(pointer: coarse), (any-pointer: coarse) and (hover: none)").matches ? "touch" : "mouse";
       const shown = (el: Element): boolean => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length > 0;
       const instrument = (el: Element): boolean => instruments.some((q) => el.closest(q) !== null);
       const name = (el: Element): string => {
@@ -116,6 +126,12 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         const row = face.matches("[data-row]");
         const [across, down] = density === "touch" ? [44, 44] : [28, row ? 28 : 32];
         if (face.closest("[inert]") === null && (box.width < across - 0.5 || box.height < down - 0.5)) out.small?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
+        const large = face.matches(".op-button-large") || face.closest(".play-transport, .practice-transport") !== null;
+        const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
+        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file");
+        if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
+        const exact = density === "touch" ? 44 : row ? 28 : 32;
+        if (kind === "choice" && !large && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);
 
         switch (kind) {
           case "command":

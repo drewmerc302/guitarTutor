@@ -23,7 +23,7 @@
   --op-large-h: 2rem;
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (any-pointer: coarse) and (hover: none) {
   :root:not([data-density="mouse"]) {
     --op-control-h: 2.75rem;
     --op-row-h: 2.75rem;

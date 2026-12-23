@@ -36,15 +36,16 @@ function reference(neck: NeckVM, frets: number): NeckVM {
 
 /**
  * The height of the drawing of a neck in Play and in Practice: as high as the room there is,
- * but never higher than the shape of a fretboard allows (each of the camera's
- * 10 frets twice as long as the strings are apart, 1.5 times in Stage: the
- * board 4 times as long as high, in Stage 3 times, 04 section 3), never with the strings further
- * apart than 46 pixels and never closer than 26 (CX-03).
+ * but never higher than the shape of a fretboard allows (the board at least 4
+ * times as long as high for any number of frets, J82; in Stage 3 times, and each
+ * fret 1.5 times as long as the strings are apart, 04 section 3), never with the
+ * strings further apart than 46 pixels and never closer than 26 (CX-03). Height
+ * left over stays blank: it never pulls the strings apart.
  * It depends on the room and on how many strings there are, not on which frets
  * the camera shows, so that it is one height for a whole piece. An upright neck
  * (a setting of its own) takes the room. `frets` is how many frets the window
- * is wide (10 unless the neck is widened with the room, CX-09): the shape rule
- * counts them.
+ * is wide (10 unless the neck is widened with the room, CX-09): Stage's rule per
+ * fret counts them, and so does the length a drawing of many frets grows to.
  */
 export function neckHeight(neck: NeckVM, width: number, room: number, stage: boolean, frets: number = CAMERA_FRETS): number {
   const least = leastHeight(neck.strings);

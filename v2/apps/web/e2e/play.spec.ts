@@ -1322,11 +1322,14 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           const scale = await page.evaluate(() => Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1);
           const least = (fixture === "seven-string" ? 26 * 7 + 64 : 26 * 6 + 64) * scale;
           if (s.neck.height > least + 1) expect(s.ratio, "the board is long enough for its height").toBeGreaterThanOrEqual(stage ? 3 : 4);
-          if (s.neck.height > least + 1) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(stage ? 1.5 : 2);
+          // Stage keeps 1.5 times per fret; the normal view has no rule per fret (J82), but the strings at most 46 apart (CX-03).
+          if (s.neck.height > least + 1 && stage) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(1.5);
+          if (!stage) expect(s.neck.height, "the strings at most 46 apart").toBeLessThanOrEqual(((fixture === "seven-string" ? 46 * 7 : 46 * 6) + 64) * scale + 1);
           else expect(s.neck.height).toBeGreaterThanOrEqual(least);
           // And no flatter than the rule asks: the neck is as high as the shape allows, unless the room under it is used up.
           const neckBottom = s.neck.top + s.neck.height;
-          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || s.perFret <= (stage ? 1.5 : 2) + 0.03 || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
+          const most = ((fixture === "seven-string" ? 46 * 7 : 46 * 6) + 64) * scale;
+          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || (stage && s.perFret <= 1.5 + 0.03) || (!stage && s.neck.height >= most - 1) || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
           // In Stage the transport stays at the bottom of the window. In Play (CX-09) the play area is centered in the window, with what is left of the height above and below it: the transport ends inside the window, close under the neck.
           if (stage) expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
           else {

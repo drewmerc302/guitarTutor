@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 
 /**
  * The chrome's density (04 section 3.2, DX-02): it follows the pointer, not the window. With a mouse or a trackpad
- * (`pointer: fine`) controls are 32 px tall; on touch (`pointer: coarse`) 44. scale.css declares the sizes on the root
+ * (`pointer: fine`) controls are 32 px tall; on touch (`pointer: coarse`, or a touch screen that cannot hover beside a
+ * trackpad, as an iPad with a keyboard case: a11y finding 5) 44. scale.css declares the sizes on the root
  * as custom properties; these are the same values for the code that needs them in pixels. `data-density` on the root
  * ("mouse" or "touch") wins over the pointer, for a test or a player who wants the other one.
  */
@@ -17,7 +18,8 @@ export const DENSITY = {
 /** The attribute on the root that forces a density. */
 export const DENSITY_ATTRIBUTE = "data-density";
 
-const COARSE = "(pointer: coarse)";
+/** The media query of the touch density: the same in scale.css. */
+export const TOUCH_QUERY = "(pointer: coarse), (any-pointer: coarse) and (hover: none)";
 
 /** The density for an override on the root (`null` when there is none) and whether the pointer is coarse: the override wins when it names one. */
 export function densityOf(override: string | null, coarse: boolean): Density {
@@ -28,11 +30,11 @@ export function densityOf(override: string | null, coarse: boolean): Density {
 /** The density the page is drawn at now. */
 export function currentDensity(doc: Document = document): Density {
   const win = doc.defaultView;
-  return densityOf(doc.documentElement.getAttribute(DENSITY_ATTRIBUTE), win?.matchMedia(COARSE).matches ?? false);
+  return densityOf(doc.documentElement.getAttribute(DENSITY_ATTRIBUTE), win?.matchMedia(TOUCH_QUERY).matches ?? false);
 }
 
 const subscribe = (listener: () => void): (() => void) => {
-  const query = window.matchMedia(COARSE);
+  const query = window.matchMedia(TOUCH_QUERY);
   query.addEventListener("change", listener);
   const watch = new MutationObserver(listener);
   watch.observe(document.documentElement, { attributes: true, attributeFilter: [DENSITY_ATTRIBUTE] });

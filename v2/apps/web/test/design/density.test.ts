@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DENSITY, DENSITY_ATTRIBUTE, densityOf } from "../../src/design";
+import { currentDensity, DENSITY, DENSITY_ATTRIBUTE, densityOf, TOUCH_QUERY } from "../../src/design";
 
 /**
  * Density follows the pointer (04 section 3.2, DX-02): one set of chrome sizes for a mouse or a trackpad, one for touch,
@@ -49,8 +49,9 @@ describe("the density tokens (DX-02)", () => {
     for (const [name, value] of Object.entries(expected("mouse"))) expect(root[name], name).toBe(value);
   });
 
-  it("are the touch sizes for a coarse pointer, unless the root says mouse", () => {
-    expect(css).toMatch(/@media\s*\(pointer:\s*coarse\)\s*\{\s*:root:not\(\[data-density="mouse"\]\)\s*\{/);
+  it("are the touch sizes for a coarse pointer, or a touch screen with no hover beside a trackpad (a11y finding 5), unless the root says mouse", () => {
+    expect(TOUCH_QUERY).toBe("(pointer: coarse), (any-pointer: coarse) and (hover: none)");
+    expect(css).toMatch(/@media\s*\(pointer:\s*coarse\),\s*\(any-pointer:\s*coarse\)\s*and\s*\(hover:\s*none\)\s*\{\s*:root:not\(\[data-density="mouse"\]\)\s*\{/);
     const coarse = block(/:root:not\(\[data-density="mouse"\]\)/);
     for (const [name, value] of Object.entries(expected("touch"))) expect(coarse[name], name).toBe(value);
   });
@@ -61,6 +62,22 @@ describe("the density tokens (DX-02)", () => {
     for (const [name, value] of Object.entries(expected("touch"))) expect(touch[name], name).toBe(value);
     const mouse = block(/:root\[data-density="mouse"\]\s*\{/);
     for (const [name, value] of Object.entries(expected("mouse"))) expect(mouse[name], name).toBe(value);
+  });
+});
+
+/** A document whose media queries answer `matches`, with `override` in data-density on the root. */
+function page(matches: (query: string) => boolean, override: string | null = null): Document {
+  return {
+    documentElement: { getAttribute: (name: string) => (name === DENSITY_ATTRIBUTE ? override : null) },
+    defaultView: { matchMedia: (query: string) => ({ matches: matches(query) }) },
+  } as unknown as Document;
+}
+
+describe("currentDensity", () => {
+  it("asks the media query of the stylesheet: an iPad with a trackpad, whose touch screen has no hover, is touch", () => {
+    expect(currentDensity(page((q) => q === TOUCH_QUERY))).toBe("touch");
+    expect(currentDensity(page(() => false))).toBe("mouse");
+    expect(currentDensity(page((q) => q === TOUCH_QUERY, "mouse"))).toBe("mouse");
   });
 });
 
