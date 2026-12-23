@@ -1788,20 +1788,18 @@ test.describe("accessibility: Play", () => {
     await expect(again.getByRole("radio", { name: "Step" })).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  test("the track and the import notes stay in the tree while playing, aria-disabled and described, and do nothing", async ({ page }) => {
+  test("the track button is never inert while playing: it opens the list, and the piece goes on (UX-13b)", async ({ page }) => {
     await openApp(page);
     await show(page, await add(page, FOUR_TRACKS));
     // A short piece would end and stop: it goes round.
     await withSession(page, (s) => s.play.commands.loopCurrentBar());
     await withSession(page, (s) => s.play.commands.play());
     const track = page.getByRole("button", { name: /^Track:/ });
-    await expect(track).toHaveAttribute("aria-disabled", "true");
-    await expect(track).toHaveAccessibleDescription("Pause to change this");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await track.click({ force: true });
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await withSession(page, (s) => s.play.commands.pause());
     await expect(track).not.toHaveAttribute("aria-disabled", "true");
+    await expect(track).not.toHaveAccessibleDescription("Pause to change this");
+    await track.click();
+    await expect(page.getByRole("dialog", { name: "Track" })).toBeVisible();
+    expect(await withSession(page, (s) => s.play.getState().transport?.playing)).toBe(true);
   });
 
   test("playing and pausing are said once each through the status region, and not while it plays", async ({ page }) => {

@@ -292,7 +292,7 @@ describe("play: around the piece", () => {
     expect(awake.at(-1)).toBe(false);
   });
 
-  it("opens and closes the track picker, and switches track from the start", async () => {
+  it("opens and closes the track picker, and switches track at the same point (UX-13b)", async () => {
     const { session } = await playing();
     const { commands } = session.play;
     commands.openTrackPicker();
@@ -301,7 +301,7 @@ describe("play: around the piece", () => {
     const track = session.play.getState().tracks[0];
     must(await commands.chooseTrack(track?.id ?? ""));
     expect(session.play.getState()).toMatchObject({ trackPickerOpen: false, status: "ready" });
-    expect(session.play.getState().transport?.bar).toBe(1);
+    expect(session.play.getState().transport?.bar).toBe(4);
     expect(await commands.chooseTrack("no such track")).toMatchObject({ ok: false });
     expect(session.play.getState().status).toBe("ready");
   });
