@@ -9,7 +9,7 @@ const shown = async (patch: Parameters<typeof row>[1]): Promise<string> => (awai
 
 describe("where you stopped", () => {
   it("is said after what it is and when it was last played", async () => {
-    expect(await shown({ source: "alphaTex", lastPlayed: "2026-12-20", stoppedAt: 9 })).toMatch(/alphaTex.*Played 20 Dec 2026.*stopped at bar 9/);
+    expect(await shown({ source: "alphaTex", lastPlayed: "2026-12-20", stoppedAt: 9 })).toMatch(/alphaTex.*Played 2026-12-20.*stopped at bar 9/);
   });
 
   it("is left out for a row that has none", async () => {

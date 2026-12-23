@@ -56,7 +56,7 @@ describe("the list", () => {
 
   it("gives title, artist, last played and best tempo of each item", async () => {
     const { text } = await draw(screen, { state: { library: listed(rows) } });
-    for (const part of ["Minor blues in B", "The Fixtures", "alphaTex", "95", "bpm", "20 Dec 2026"]) expect(text, part).toContain(part);
+    for (const part of ["Minor blues in B", "The Fixtures", "alphaTex", "95", "bpm", "2026-12-20"]) expect(text, part).toContain(part);
     expect(text).toContain("Not played yet");
   });
 

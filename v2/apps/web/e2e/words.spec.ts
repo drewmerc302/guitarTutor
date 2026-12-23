@@ -14,6 +14,10 @@ test.use({ deviceScaleFactor: 1, viewport: { width: 1180, height: 820 } });
 const OLD_WORDS = /\b(lens|lenses|stage)\b|Keep this pattern|Open in player|^(Lower|Higher)$/i;
 const BRITISH = /\b(practis(e|ed|es|ing)|colour\w*|centre\w*|centred|behaviour\w*|recognis\w*|organis\w*|favourit\w*|grey\w*|metre\w*|licence\w*|cancelled|cancelling|labelled|labelling|catalogue\w*|honour\w*|neighbour\w*)\b/i;
 
+/** A date written day first ("20 Dec 2026") or with a month name ("December 21"). A month on its own, as a heatmap column head ("Dec"), is allowed (04 section 6.2). */
+const MONTH = "(Jan(uary)?|Feb(ruary)?|Mar(ch)?|Apr(il)?|May|June?|July?|Aug(ust)?|Sep(t(ember)?)?|Oct(ober)?|Nov(ember)?|Dec(ember)?)";
+const WORDY_DATE = new RegExp(`\\b\\d{1,2} ${MONTH}\\b|\\b${MONTH} \\d{1,2}\\b`);
+
 /** Every piece of text a person can read or hear in the window: the text, the names and descriptions given for screen readers, and the options of the lists. */
 async function readable(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -41,6 +45,10 @@ async function expectWords(page: Page, where: string): Promise<void> {
   expect(
     words.filter((w) => OLD_WORDS.test(w)),
     `${where}: the words of UX-11a`,
+  ).toEqual([]);
+  expect(
+    words.filter((w) => WORDY_DATE.test(w)),
+    `${where}: dates are written 2026-12-20`,
   ).toEqual([]);
   expect(
     words.filter((w) => BRITISH.test(w)),
@@ -117,6 +125,9 @@ test("Practice and the Library: saved views, Open in Play, and every kind of dri
   await expectWords(page, "Practice, the history");
   await page.getByRole("button", { name: "Back to the drill" }).click();
   await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();
+  await withSession(page, (s) => s.shell.commands.openScreen("library"));
+  await expect(page.getByText("Song title", { exact: true })).toBeVisible();
+  await expectWords(page, "the empty Library");
   await withSession(page, (s) => {
     s.explore.commands.saveLens("Morning box");
     s.shell.commands.openScreen("library");

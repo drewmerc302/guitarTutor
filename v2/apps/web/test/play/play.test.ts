@@ -97,7 +97,7 @@ describe("Play: when nothing is on the neck", () => {
     ]);
     expect(opens(out)).toEqual(["Open Played today, added later, Band C", "Open Played today, added first", "Open Long ago", "Open Never played"]);
     expect(buttons(out)).toContain("Add a file");
-    expect(words(out)).toMatch(/Played 20 Dec 2026/);
+    expect(words(out)).toMatch(/Played 2026-12-20/);
     expect(words(out)).toMatch(/Not played yet/);
   });
 
