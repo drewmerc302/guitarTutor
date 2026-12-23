@@ -764,3 +764,59 @@
 .lib [tabindex="-1"] {
   scroll-margin-block: 1rem calc(5rem + env(safe-area-inset-bottom));
 }
+
+/* ---- Adding a folder and removing many (UX-13c, UX-13d) ---- */
+
+.lib-folder-lines {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--op-space));
+}
+
+.lib-unread {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--op-space));
+  padding-top: calc(2 * var(--op-space));
+}
+
+.lib-unread li {
+  overflow-wrap: anywhere;
+}
+
+.lib-unread-name {
+  font-weight: 600;
+}
+
+/* A file that is already in the Library, said where the player was looking. */
+.lib-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space));
+  padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lib-count {
+  font-size: var(--op-text);
+  font-weight: 600;
+}
+
+/* A row in select mode: the box's face is the row, and its hit area reaches the row's own padding. */
+.lib-pick-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lib-pick-row .op-toggle {
+  width: 100%;
+}
+
+.lib-pick-row .op-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}

@@ -23,6 +23,8 @@ export interface FallbackDeps {
 export function createFallbackStorage(deps: FallbackDeps): AppStorage {
   const memory = createMemoryStorage();
   let closed = false;
+  /** The last write was refused for lack of room. */
+  let full = false;
 
   const real: Promise<AppStorage | undefined> = new Promise((resolve) => {
     const giveUp = (): void => {
@@ -47,13 +49,16 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
   });
 
   /** Writes to the browser's storage; what it refuses goes to `keep`. */
-  const write = async (put: (storage: AppStorage) => Promise<void>, keep: () => Promise<void>): Promise<void> => {
+  const write = async (put: (storage: AppStorage) => Promise<void>, keep: () => Promise<void>, ofItem = false): Promise<void> => {
     const storage = await real;
     if (storage === undefined) return keep();
     try {
       await put(storage);
+      if (ofItem) full = false;
     } catch (error) {
-      deps.onNotice(error instanceof DOMException && error.name === "QuotaExceededError" ? NO_ROOM : NO_STORAGE);
+      const quota = error instanceof DOMException && error.name === "QuotaExceededError";
+      if (ofItem) full = quota;
+      deps.onNotice(quota ? NO_ROOM : NO_STORAGE);
       await keep();
     }
   };
@@ -69,6 +74,7 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
   };
 
   return {
+    noRoom: () => full,
     async loadItems() {
       const storage = await real;
       try {
@@ -92,6 +98,7 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
           await memory.deleteItem(id);
         },
         () => memory.putItem(item, file, piece),
+        true,
       ),
     async deleteItem(id) {
       await memory.deleteItem(id);

@@ -91,7 +91,7 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
       addedOn: e.addedOn as IsoDate,
       trackId: e.trackId,
     };
-    return { kind: "song", entry, report, fileName: isStr(v.fileName) ? v.fileName : entry.title };
+    return { kind: "song", entry, report, fileName: isStr(v.fileName) ? v.fileName : entry.title, ...(isStr(v.hash) && /^[0-9a-f]+-[0-9a-f]{16}$/.test(v.hash) ? { hash: v.hash } : {}) };
   }
   // A drill through the keys is kept with the exercises.
   const drill = v.kind === "exercise" && isObj(v.recipe) && v.recipe.kind === "drill";

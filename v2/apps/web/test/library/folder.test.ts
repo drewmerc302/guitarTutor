@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { choicesOf, countsOf, firstChoice, foldersIn, foundWords, hashLikelyRepeats, kindOf, planOf, scanEntries, type Seen } from "../../src/screens/library/folder";
-import { hashBytes } from "../../src/session/hash";
+import { hashBytes } from "../../src/import/hash";
 import { entry, GP_DROP_D, GP_HAMMER, gp5Head, PDF_BLANK } from "./support/files";
 
 const known = (...contents: (string | Uint8Array)[]): Set<string> => new Set(contents.map((c) => hashBytes(typeof c === "string" ? new TextEncoder().encode(c) : c)));

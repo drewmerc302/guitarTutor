@@ -69,7 +69,7 @@ const ASYNC: { [S in ScreenName]: Record<AsyncKeys<CommandsOf<S>>, true> } = {
   play: { openItem: true, chooseTrack: true },
   explore: { copyLink: true },
   practice: { copyLink: true },
-  library: { openItem: true, deleteItem: true, restoreItem: true, bringBackDemo: true, renameItem: true, exportItem: true, importFile: true, acceptImport: true, saveProgression: true },
+  library: { openItem: true, deleteItem: true, deleteItems: true, findSame: true, fingerprints: true, restoreItem: true, bringBackDemo: true, renameItem: true, exportItem: true, importFile: true, acceptImport: true, saveProgression: true },
   shell: { importProfile: true, undoToast: true, openDoor: true },
 };
 
@@ -101,6 +101,10 @@ export async function fakeSession({ state = {}, results = {}, from }: FakeOption
           const answer = answers[command];
           if (answer !== undefined) return answer(...args);
           if (command === "pressKey") return true;
+          // Nothing in a fake Library is a copy of anything, and there is always room.
+          if (command === "findSame") return Promise.resolve(null);
+          if (command === "fingerprints") return Promise.resolve(new Set<string>());
+          if (command === "hasRoom") return true;
           return command in ASYNC[screen] ? Promise.resolve({ ok: true }) : { ok: true };
         },
       ]),

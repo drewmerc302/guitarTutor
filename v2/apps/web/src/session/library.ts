@@ -8,6 +8,7 @@ import type { Explorer } from "./explore";
 import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
 import { PDF_FAILURE, PDF_NOTE_PREFIX, isPdf, pdfReport } from "../import/pdf";
 import { drillPiece } from "./drill";
+import { hashBytes } from "../import/hash";
 import { exercisePiece, progressionPiece } from "./make";
 import { placeIn, type Loaded, type OpenResult } from "./play";
 import { createProgression } from "./progression";
@@ -75,7 +76,7 @@ interface Incoming {
 const IDLE: Incoming = { fileName: null, status: "idle", failure: null, words: null, report: null, title: "", artist: null, bytes: null, trackId: null, saving: false };
 
 /** A deleted item with what it takes to put it back. */
-type Removed = { row: LibraryRow } & (
+type RemovedOne = { row: LibraryRow } & (
   | { lens: SavedLens }
   | {
       item: StoredItem;
@@ -84,6 +85,12 @@ type Removed = { row: LibraryRow } & (
       emptied: Promise<Uint8Array<ArrayBuffer> | undefined>;
     }
 );
+/** Items deleted together (UX-13d): one entry of the deleted items, put back whole. Its row says how many. */
+interface RemovedSet {
+  row: LibraryRow;
+  set: readonly RemovedOne[];
+}
+type Removed = RemovedOne | RemovedSet;
 /** How many deleted items are kept: a song keeps its whole file in memory. */
 const REMOVED_MAX = 10;
 
@@ -152,6 +159,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let held: Uint8Array | undefined;
   let writes: Promise<unknown> = Promise.resolve();
   let removed: readonly Removed[] = [];
+  /** Settles once every song in the Library has the hash of its file (UX-13c): items stored before there were hashes get theirs after the list is shown. */
+  let hashing: Promise<void> = Promise.resolve();
 
   const progression = createProgression(core, {
     onChange: () => view.refresh(),
@@ -345,12 +354,84 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       entry: { id: DEMO_ID, title: read.title ?? "Minor blues in B", format: read.report.format, size: bytes.length, addedOn: core.today(), trackId },
       report: read.report,
       fileName: file.fileName,
+      hash: hashBytes(bytes),
     };
     await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: prepared.piece }));
     items = [...items.filter((x) => itemIdOf(x) !== DEMO_ID), item];
     keptDemo.write("in");
     return OK;
   }
+
+  // -------------------------------------------------------------------------
+  // The hash of each file (UX-13c)
+
+  /** Gives every song stored without a hash the hash of its stored file. One file is read at a time, and nothing waits for it but a question about duplicates. */
+  async function fillHashes(): Promise<void> {
+    const need = items.filter((x) => x.kind === "song" && x.hash === undefined).map(itemIdOf);
+    const found = new Map<string, string>();
+    for (const id of need) {
+      if (!items.some((x) => itemIdOf(x) === id)) continue;
+      const bytes = storedFileOf(await storage.loadFile(id).catch(() => undefined));
+      if (bytes !== undefined) found.set(id, hashBytes(bytes));
+    }
+    // Written from what the items are now: one renamed or deleted in the meantime is not undone.
+    for (const [id, hash] of found) {
+      const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
+      if (now === undefined || now.hash !== undefined) continue;
+      const next: SongItem = { ...now, hash };
+      items = items.map((x) => (x === now ? next : x));
+      void write(storage.putItem(next));
+    }
+  }
+
+  /** The songs whose file has this many bytes. */
+  const songsOfSize = (size: number): SongItem[] => items.filter((x): x is SongItem => x.kind === "song" && x.entry.size === size);
+
+  // -------------------------------------------------------------------------
+  // Taking items out and putting them back
+
+  /** Takes one item out of the Library (a saved view out of the profile) and answers with what puts it back and the write that deletes it; `null` when it is not there. */
+  function takeAway(id: string, row: LibraryRow | undefined): { entry: RemovedOne; written: Promise<void> } | null {
+    const lens = lensById(id);
+    if (row !== undefined && lens !== undefined) {
+      core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.filter((l) => l.id !== id) }));
+      return { entry: { row, lens }, written: Promise.resolve() };
+    }
+    const item = items.find((x) => itemIdOf(x) === id);
+    if (row === undefined || item === undefined) return null;
+    // A demo piece that was deleted stays gone, also at the next visit.
+    if (id === DEMO_ID) keptDemo.write("gone");
+    const emptied = storage.loadFile(id).then(storedFileOf, () => undefined);
+    const stats = Object.hasOwn(core.profile().items, id) ? core.profile().items[id] : undefined;
+    const deleted = emptied.then(() => storage.deleteItem(id));
+    items = items.filter((x) => itemIdOf(x) !== id);
+    deps.onItemChanged(id, null);
+    if (Object.hasOwn(core.profile().items, id)) {
+      core.updateProfile((p) => ({ ...p, items: Object.fromEntries(Object.entries(p.items).filter(([x]) => x !== id)) }));
+    }
+    return { entry: { row, item, stats, emptied: deleted.then(() => emptied, () => emptied) }, written: deleted };
+  }
+
+  /** Puts one deleted item back where it was; answers with the write that stores it again, when there is one. */
+  function putBack(back: RemovedOne): Promise<void> | null {
+    const id = back.row.id;
+    if (id === DEMO_ID) keptDemo.write("in");
+    if ("lens" in back) {
+      core.updateProfile((p) => {
+        const others = p.savedLenses.filter((l) => l.id !== id);
+        const at = others.findIndex((l) => byAge(l.id, id) > 0);
+        return { ...p, savedLenses: at < 0 ? [...others, back.lens] : [...others.slice(0, at), back.lens, ...others.slice(at)] };
+      });
+      return null;
+    }
+    const { item, stats, emptied } = back;
+    items = [...items, item];
+    if (stats !== undefined) core.updateStats(id, () => stats);
+    return emptied.then((file) => storage.putItem(item, file));
+  }
+
+  /** The row that stands for a set of deleted items in the list of what can be put back. */
+  const setRow = (id: string, count: number): LibraryRow => ({ id, kind: "song", title: `${String(count)} items`, artist: null, source: "", bestBpm: null, lastPlayed: null, warning: false, count });
 
   // -------------------------------------------------------------------------
   // Commands
@@ -415,49 +496,43 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return deps.openInPlayer(id);
     },
     async deleteItem(id) {
-      const row = rows().find((r) => r.id === id);
-      const lens = lensById(id);
-      if (row !== undefined && lens !== undefined) {
-        removed = [{ row, lens }, ...removed].slice(0, REMOVED_MAX);
-        core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.filter((l) => l.id !== id) }));
-        return done();
-      }
-      const item = items.find((x) => itemIdOf(x) === id);
-      if (row === undefined || item === undefined) return refused(GONE);
-      // A demo piece that was deleted stays gone, also at the next visit.
-      if (id === DEMO_ID) keptDemo.write("gone");
-      const emptied = storage.loadFile(id).then(storedFileOf, () => undefined);
-      const stats = Object.hasOwn(core.profile().items, id) ? core.profile().items[id] : undefined;
-      const deleted = emptied.then(() => storage.deleteItem(id));
-      removed = [{ row, item, stats, emptied: deleted.then(() => emptied, () => emptied) }, ...removed].slice(0, REMOVED_MAX);
-      items = items.filter((x) => itemIdOf(x) !== id);
-      deps.onItemChanged(id, null);
-      if (Object.hasOwn(core.profile().items, id)) {
-        core.updateProfile((p) => ({ ...p, items: Object.fromEntries(Object.entries(p.items).filter(([x]) => x !== id)) }));
-      }
+      const taken = takeAway(id, rows().find((r) => r.id === id));
+      if (taken === null) return refused(GONE);
+      removed = [taken.entry, ...removed].slice(0, REMOVED_MAX);
       done();
-      await write(deleted);
+      await write(taken.written);
       return OK;
+    },
+    async deleteItems(ids) {
+      // Rows are read once: taking an item out changes what `rows()` would answer, and a set may be hundreds.
+      const byId = new Map(rows().map((r) => [r.id, r]));
+      const taken = [...new Set(ids)].flatMap((id) => takeAway(id, byId.get(id)) ?? []);
+      const [first] = taken;
+      if (first === undefined) return refused(refuse("nothing-to-delete", "There is nothing to delete."));
+      // One item deleted this way is deleted as it is alone.
+      const setId = `set-${core.deps.newId()}`;
+      const entry: Removed = taken.length === 1 ? first.entry : { row: setRow(setId, taken.length), set: taken.map((t) => t.entry) };
+      removed = [entry, ...removed].slice(0, REMOVED_MAX);
+      done();
+      if (taken.length > 1) {
+        // The note's Undo is late when the set was put back from the list: it says so and does no harm.
+        core.showToast(`Deleted ${String(taken.length)} items`, async () =>
+          removed.some((r) => r.row.id === setId) ? commands.restoreItem(setId) : refuse("not-found", "That was already put back."),
+        );
+      }
+      await write(Promise.all(taken.map((t) => t.written)).then(() => undefined));
+      return { ok: true, id: entry.row.id };
     },
     async restoreItem(id) {
       const back = removed.find((r) => r.row.id === id);
       if (back === undefined) return refused(refuse("not-found", "That can no longer be put back."));
-      if ("lens" in back && core.profile().savedLenses.length >= PROFILE_LIMITS.savedLenses) return refused(refuse("library-full", LENSES_FULL));
+      const parts = "set" in back ? back.set : [back];
+      const lenses = parts.filter((p) => "lens" in p).length;
+      if (lenses > 0 && core.profile().savedLenses.length + lenses > PROFILE_LIMITS.savedLenses) return refused(refuse("library-full", LENSES_FULL));
       removed = removed.filter((r) => r !== back);
-      if (id === DEMO_ID) keptDemo.write("in");
-      if ("lens" in back) {
-        core.updateProfile((p) => {
-          const others = p.savedLenses.filter((l) => l.id !== id);
-          const at = others.findIndex((l) => byAge(l.id, id) > 0);
-          return { ...p, savedLenses: at < 0 ? [...others, back.lens] : [...others.slice(0, at), back.lens, ...others.slice(at)] };
-        });
-        return done();
-      }
-      const { item, stats, emptied } = back;
-      items = [...items, item];
-      if (stats !== undefined) core.updateStats(id, () => stats);
+      const writes = parts.flatMap((part) => putBack(part) ?? []);
       done();
-      await write(emptied.then((file) => storage.putItem(item, file)));
+      if (writes.length > 0) await write(Promise.all(writes).then(() => undefined));
       return OK;
     },
     async bringBackDemo() {
@@ -562,6 +637,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         entry: { id, title, ...(artist === null ? {} : { artist }), format: report.format, size: bytes.length, addedOn: core.today(), trackId },
         report,
         fileName,
+        hash: hashBytes(bytes),
       };
       await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: r.piece }));
       items = [...items, item];
@@ -586,6 +662,36 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       incoming = IDLE;
       view.refresh();
     },
+    async findSame(file) {
+      await hashing;
+      // A file is read only when something in the Library has its size.
+      if (songsOfSize(file.size).length === 0) return null;
+      let bytes: Uint8Array;
+      try {
+        bytes = new Uint8Array(await file.arrayBuffer());
+      } catch {
+        return null;
+      }
+      const hash = hashBytes(bytes);
+      const same = songsOfSize(bytes.length).find((x) => x.hash === hash);
+      return same === undefined ? null : { id: same.entry.id, title: same.entry.title };
+    },
+    async fingerprints() {
+      await hashing;
+      return new Set(items.flatMap((x) => (x.kind === "song" && x.hash !== undefined ? [x.hash] : [])));
+    },
+    hasRoom: () => storage.noRoom?.() !== true,
+    noteFolderAdded(ids, unread) {
+      const wanted = new Set(ids);
+      const added = items.filter((x) => wanted.has(itemIdOf(x))).map(itemIdOf);
+      if (added.length === 0) return;
+      const from = core.screen();
+      const files = `${String(added.length)} file${added.length === 1 ? "" : "s"}`;
+      core.showToast(`Added ${files} to your Library.${unread > 0 ? ` ${String(unread)} could not be read.` : ""}`, async () => {
+        for (const id of added) await takeOut(id, from);
+        return OK;
+      });
+    },
   };
 
   const view = createView(build, commands);
@@ -605,6 +711,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       }
       status = "ready";
       view.refresh();
+      // After the list is shown, and not waited for: only a question about duplicates waits for it.
+      hashing = fillHashes().catch(() => undefined);
     },
     open,
     add(item) {
