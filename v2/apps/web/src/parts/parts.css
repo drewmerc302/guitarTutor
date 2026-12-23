@@ -209,6 +209,29 @@
   margin: 0;
 }
 
+/* Compact (DX-09): one line in Play's info row, the names in the chrome's text, the note in a caption. */
+.op .op-legend[data-compact] {
+  flex-wrap: nowrap;
+  gap: 0 calc(3 * var(--op-space));
+  font-size: var(--op-text);
+  white-space: nowrap;
+}
+
+.op .op-legend[data-compact] ul {
+  flex-wrap: nowrap;
+  gap: 0 calc(2.5 * var(--op-space));
+}
+
+.op .op-legend[data-compact] li {
+  gap: var(--op-space);
+}
+
+.op .op-legend[data-compact] p {
+  color: var(--op-faded);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 /* ---- Now and next ---- */
 
 .op .op-now-next {

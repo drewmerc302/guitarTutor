@@ -1,6 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { useScale } from "../../design";
-import { NeckView, fretsFor, leastHeight, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
+import { NeckView, leastHeight, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
+import { playFrets } from "./shape";
 import { useCommands, usePlay, usePlayFrame } from "../../session";
 import { useMeasure } from "./measure";
 
@@ -22,9 +23,9 @@ export function NeckRegion({ height }: { height?: number } = {}): ReactNode {
   const frame = usePlayFrame((f) => f);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
-  // A wider window shows more of the neck, not longer frets (CX-09): the session widens the camera's window to what this width holds. Lying, and not in Stage, which keeps the camera's own.
+  // A wider window shows more of the neck, not longer frets (CX-09): the session widens the camera's window to what this width holds, the whole neck where it fits (DX-09, J82). Lying, and not in Stage, which keeps the camera's own.
   const lyingDown = frame === null || frame.neck.orientation === "horizontal";
-  const wanted = stage || !lyingDown ? 0 : fretsFor(room.width);
+  const wanted = stage || !lyingDown ? 0 : playFrets(room.width);
   useEffect(() => {
     play.setFrets(wanted);
   }, [play, wanted]);

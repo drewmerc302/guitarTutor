@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, Heading, useScale } from "../../design";
 import { NO_TRIM, NowNext, trimmedHeight, type RibbonTrim } from "../../parts";
-import { fretsFor, leastHeight, neckHeight, uprightLength } from "../../neck";
+import { leastHeight, neckSize, uprightLength } from "../../neck";
+import { crowded, shapeHeight } from "./shape";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
 import { Header, HeadActions } from "./Header";
-import { Inspector } from "./Inspector";
-import { LensRow } from "./LensRow";
+import { ColorKey, LensRow, StayToggle } from "./LensRow";
 import { playBudget } from "./budget";
 import { useHeightOf, useMeasure, useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
@@ -100,8 +100,6 @@ function findControl(root: Element, c: Control): HTMLElement | null {
   return null;
 }
 
-/** From this many pixels across the song's details, the shape and the finger legend stand in a column beside the tab (CX-05, CX-09). */
-const WIDE = 1400;
 /** Pixels, at the UI scale 1, between the tab and the neck. */
 const GAP = 4;
 /** Windows shorter than this (pixels) have the tab trimmed to what its bars need (CX-05). */
@@ -155,7 +153,6 @@ function useAway(on: boolean, root: RefObject<HTMLElement | null>): boolean {
 function Player({ stage }: { stage: boolean }): ReactNode {
   const layout = useShell((s) => s.layout);
   const windowHeight = useShell((s) => s.window.height);
-  const windowWidth = useShell((s) => s.window.width);
   const [root, fit, bar] = useRestOfWindow<HTMLDivElement>(windowHeight);
   // A phone: upright where the neck stands up; on its side where it lies (also a short window with enlarged text, which takes the phone's class): the neck the full width, the transport over it, the tab when it is asked for.
   const phone = layout === "hand-landscape" && !stage;
@@ -167,11 +164,8 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const rootFont = typeof document !== "undefined" ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 16;
   // What stands under the window: everything but the tab, the neck and the transport.
   const under = hand;
-  // The layout of CX-05 and CX-09: a slim line, the tab, the neck and one row of controls fit the window; the rest scrolls.
+  // The layout of DX-09: one info row, the tab, the neck and one row of controls fit the window; the form under them scrolls.
   const flow = !stage && !hand;
-  // The column is 22 rem: where the reader enlarges the text it takes more of the window, so the window has to be that much wider (1400 px at 100% text).
-  const textSize = rootFont / (16 * useScale());
-  const wide = flow && windowWidth >= WIDE * Math.max(1, textSize);
   const [more, setMore] = useState<HTMLElement | null>(null);
   const [tab, setTab] = useState(false);
   const showTab = useRef<HTMLButtonElement>(null);
@@ -273,59 +267,73 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const neckVM = usePlayFrame((f) => (f === null ? null : f.neck));
   const lines = usePlayFrame((f) => (f === null ? 6 : f.ribbon.lines));
   const [bodyRef, body] = useMeasure<HTMLDivElement>({ width: 1180, height: 0 });
-  const slim = useHeightOf(root, ".play-slim", flow && !wide);
+  const info = useHeightOf(root, ".play-info", flow);
   const barHeight = useHeightOf(root, ".play-transport", flow);
-  const side = useHeightOf(root, ".play-inspector", wide);
   const underHeight = useHeightOf(root, ".play-below", flow);
   // CX-05: on a short window the tab is as tall as its bars need (the paper nothing is written on is left off), and says so here.
   const [trim, setTrim] = useState<RibbonTrim>(NO_TRIM);
   const short = fit !== undefined && window.innerHeight < SHORT;
   const shown = short ? trim : NO_TRIM;
+  // A short window: Stay on this shape and the finger legend wait in More, so that the info row is one line and the neck and the tab keep their room (DX-09).
+  const folded = short;
   const share = (): { tab: number; neck: number; spare: number } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
     const upright_ = neckVM.orientation !== "horizontal";
     const own = Math.floor(body.width / k);
-    const most = upright_ ? uprightLength() * k : neckHeight(neckVM, own, Number.MAX_SAFE_INTEGER, false, fretsFor(own)) * k;
+    // The board 4 times as long as high at the least, the strings no more than 46 apart (J82): the height of the shape for the length it is drawn.
+    const shaped = shapeHeight(neckSize(neckVM, own).width, neckVM.strings);
+    const most = upright_ ? uprightLength() * k : shaped * k;
     const least = upright_ ? most : leastHeight(neckVM.strings, short) * k;
-    // The column beside the tab is as tall as it is: the tab keeps that much room, centered in it.
+    // The tab is drawn at S and never smaller (CX-05): it keeps its whole height, trimmed on a short window.
     const whole = trimmedHeight(lines, shown) * k;
-    const tab = { full: Math.max(whole, side), least: Math.max(whole, side) };
-    const rest = fit - slim - barHeight;
+    const tab = { full: whole, least: whole };
+    const rest = fit - info - barHeight;
     // On a large window (the UI scaled up by 30% or more) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
     const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + (short ? 0 : GAP) * k) : rest;
-    return playBudget({ room, tab, neck: { least, most }, gap: (short ? 0 : GAP) * k });
+    const b = playBudget({ room, tab, neck: { least, most }, gap: (short ? 0 : GAP) * k });
+    // Where that leaves the strings 26 to 30 px apart, the neck draws its markers neither tight nor whole and they run into each other: it is drawn just under 26 apart, tight.
+    const tight = upright_ ? b.neck : crowded(b.neck / k, neckVM.strings) * k;
+    return { ...b, neck: tight, spare: b.spare + b.neck - tight };
   };
   const given = share();
   if (flow) {
     return (
-      <div ref={root} className="play" data-flow="" data-short={short ? "" : undefined} data-wide={wide ? "" : undefined} data-over={given !== undefined && given.spare < 0 ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
-        <div className="play-pad" aria-hidden="true" />
+      <div ref={root} className="play" data-flow="" data-short={short ? "" : undefined} data-over={given !== undefined && given.spare < 0 ? "" : undefined} style={fit === undefined ? undefined : { minHeight: fit }}>
         <div className="play-first">
-          {wide ? null : (
-            <div className="play-slim">
-              <Header actions={false} onReport={() => setReport(true)} />
-            </div>
-          )}
+          {/* The info row (DX-09): the song's facts, the shape on the neck, Stay on this shape and the finger legend, right under the top bar. */}
+          <div className="play-info">
+            <Header actions={false} onReport={() => setReport(true)} />
+            <LensRow compact folded={folded} />
+          </div>
           <div ref={bodyRef} className="play-body">
             <div className="play-top">
-              {/* First in the page, so that the title is the first heading; the column stands beside the tab by its order. */}
-              {wide ? <Inspector onReport={() => setReport(true)} /> : null}
-              <RibbonRegion form="full" fixed={given !== undefined} trimmed={short} onTrim={setTrim} near={k > 1.005} />
+              <RibbonRegion form="full" fixed={given !== undefined} trimmed={short} onTrim={setTrim} near />
             </div>
             <NeckRegion {...(given === undefined ? {} : { height: Math.round(given.neck) })} />
           </div>
         </div>
-        <Transport flow loopButton={loopButton} away={away} showTab={showTab} onOptions={() => setOptions(true)} />
+        {/* What the window has to spare stands between the neck and the controls, which keep to the foot of the window. */}
+        <div className="play-pad" aria-hidden="true" />
+        <Transport
+          flow
+          loopButton={loopButton}
+          away={away}
+          showTab={showTab}
+          onOptions={() => setOptions(true)}
+          details={
+            folded ? (
+              <div className="play-more-lens">
+                <StayToggle />
+                <ColorKey compact />
+              </div>
+            ) : null
+          }
+        />
         <div className="play-below">
-          {wide ? null : (
-            <>
-              <LensRow />
-              <HeadActions onReport={() => setReport(true)} />
-            </>
-          )}
+          {/* The track picker and the import notes, one press away under the controls, as on every window without a column (DX-09: there is none now). */}
+          <HeadActions onReport={() => setReport(true)} />
           <FormGrid />
         </div>
-        <div className="play-pad" aria-hidden="true" />
         <NeckOptions open={options} onClose={() => setOptions(false)} />
         <ReportSheet open={report} onClose={() => setReport(false)} />
         <TrackSheet />
