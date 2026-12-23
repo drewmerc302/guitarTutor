@@ -168,4 +168,72 @@ test.describe("changing the track while a piece plays (UX-13b)", () => {
     await expect(page.getByRole("button", { name: "Track: Bass" })).toBeVisible();
     expect(await transport(page)).toMatchObject({ playing: false, bar });
   });
+
+  /** Records every text the status region takes, from now on. */
+  async function record(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      const w = window as unknown as { said: string[] };
+      w.said = [];
+      const region = document.querySelector(".play-status");
+      if (region === null) throw new Error("no status region");
+      new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLElement && n.tagName === "P") w.said.push(n.textContent ?? "");
+      }).observe(region, { childList: true, subtree: true });
+    });
+  }
+  const said = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { said: string[] }).said);
+
+  test("a track chosen mid-play is announced, and the reload does not say Paused", async ({ page }) => {
+    await playing(page);
+    await record(page);
+    await page.getByRole("button", { name: /^Track:/ }).click();
+    await page.getByRole("dialog", { name: "Track" }).getByRole("button", { name: /^Bass, 4 strings/ }).click();
+    await expect(page.getByRole("button", { name: "Track: Bass" })).toBeVisible();
+    await expect(page.locator(".play-status")).toContainText("Track: Bass");
+    await page.waitForTimeout(500);
+    const heard = await said(page);
+    expect(heard).toContain("Track: Bass");
+    expect(heard.filter((t) => /Paused|Playing/.test(t))).toEqual([]);
+  });
+
+  test("choosing the track that is already playing says its name again", async ({ page }) => {
+    await playing(page);
+    await record(page);
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole("button", { name: /^Track:/ }).click();
+      await page.getByRole("dialog", { name: "Track" }).getByRole("button", { name: /^Lead guitar, 6 strings/ }).click();
+      await expect(page.locator(".play-status")).toContainText("Track: Lead guitar");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.waitForTimeout(1700);
+    }
+    expect((await said(page)).filter((t) => t === "Track: Lead guitar")).toHaveLength(2);
+  });
+});
+
+test.describe("the list at its first play and in the confirm panel (a11y notes)", () => {
+  test("closing the list that opened by itself puts the focus on the Track button", async ({ page }) => {
+    await openApp(page);
+    await show(page, await addQuietly(page, MIXED_TRACKS));
+    const sheet = page.getByRole("dialog", { name: "Track" });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole("button", { name: "Track: Guitar" })).toBeFocused();
+  });
+
+  test("the tracks with no notes are a labeled list that the group of tracks is described by", async ({ page }) => {
+    await openApp(page);
+    await page.locator('input[type="file"]').setInputFiles([upload(MIXED_TRACKS)]);
+    const list = panel(page).getByRole("list", { name: "Tracks with no notes (cannot be chosen)" });
+    await expect(list.getByRole("listitem")).toHaveText(["Click, 6 strings, No notes"]);
+    await expect(panel(page).getByRole("group", { name: "Track to play" })).toHaveAccessibleDescription(/Click, 6 strings, No notes/);
+  });
+
+  test("with one track to play, the line naming it is described by the list too", async ({ page }) => {
+    await openApp(page);
+    const bent = ONE_AND_EMPTY.text.replace("7.2.4", "0.3{be bend (0 0 30 4 60 4)}.2");
+    await page.locator('input[type="file"]').setInputFiles([upload({ name: "bent", text: bent })]);
+    await expect(panel(page).getByRole("list", { name: "Tracks with no notes (cannot be chosen)" })).toBeVisible();
+    await expect(panel(page).locator(".lib-track-only")).toHaveAccessibleDescription(/Silent, 6 strings, No notes/);
+  });
 });
