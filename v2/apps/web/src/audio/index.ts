@@ -5,7 +5,9 @@
  * - `createSink(ctx, buffers, opts)`: `schedule(events, origin, { strumIndexOf })`,
  *   `stopAll`, `cancelAfter`, `setGain`, `setBuffers`.
  * - `synthSampleSet(ctx)` to start playing at once, `loadSampleSet(ctx)` for
- *   the generated sample files (falls back to the synthesized set on failure).
+ *   the sample files: recorded electric guitar (or `{ guitar: "nylon" }`),
+ *   bass and drum kit, synthesized clicks (falls back to the synthesized set
+ *   on failure).
  * - `unlockAudio(ctx)` for the first-gesture resume and the iOS audio session.
  * - `visualAudioTime`, `deviceOutputLatency`, `clampLatencyOffsetMs`,
  *   `calibrateTaps`, `userOffsetFromCalibration` for the latency offset.
@@ -24,8 +26,8 @@ export {
   createSink,
 } from "./sink";
 export type { ScheduleOptions, Sink, SinkOptions } from "./sink";
-export { loadSampleSet, nearestSampleMidi, synthSampleSet } from "./samples";
-export type { LoadOptions, SampleEntry, SampleKind, SampleManifest, SampleSet } from "./samples";
+export { DEFAULT_GUITAR_SOUND, DRUM_KIT_PIECE, KIT_PIECES, drumGain, loadSampleSet, nearestSampleMidi, synthSampleSet } from "./samples";
+export type { GuitarSound, KitPiece, LoadOptions, PitchedSample, SampleEntry, SampleKind, SampleManifest, SampleSet } from "./samples";
 export {
   DEFAULT_SEED,
   PLUCK_SAMPLE_MIDIS,

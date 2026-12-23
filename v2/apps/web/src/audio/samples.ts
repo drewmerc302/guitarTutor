@@ -1,8 +1,10 @@
 /**
- * The sounds a sink plays, as AudioBuffers: decoded from the generated files
- * in public/samples (manifest.json plus WAVs), or synthesized at runtime from
- * synth.ts when loading fails or has not finished (02 section 7:
- * "Karplus-Strong is the fallback when samples have not loaded").
+ * The sounds a sink plays, as AudioBuffers: decoded from the files in
+ * public/samples (manifest.json plus WAVs: recorded guitar, bass and drum
+ * samples, converted by scripts/samples/convert.ts, and the synthesized
+ * clicks and dead note), or synthesized at runtime from synth.ts when loading
+ * fails or has not finished (02 section 7: "Karplus-Strong is the fallback
+ * when samples have not loaded").
  *
  * AudioBuffers are not tied to the context that made them, so one set can
  * serve several contexts.
@@ -12,36 +14,71 @@ import type { DrumPiece } from "@gt/contracts";
 import { PLUCK_SAMPLE_MIDIS, SAMPLE_RATE, synthClick, synthDeadNoise, synthDrum, synthPluck } from "./synth";
 import { decodeWav } from "./wav";
 
+/** A recorded guitar sound: the clean electric (the default) or the nylon-string classical guitar. */
+export type GuitarSound = "electric" | "nylon";
+
+/** The guitar sound {@link loadSampleSet} loads when none is asked for. */
+export const DEFAULT_GUITAR_SOUND: GuitarSound = "electric";
+
+const GUITAR_SOUNDS: readonly GuitarSound[] = ["electric", "nylon"];
+
+/** A piece of the recorded drum kit. */
+export type KitPiece = "kick" | "snare" | "hat-closed" | "hat-open" | "ride" | "crash" | "tom-high" | "tom-low";
+
+/** Every piece of the recorded kit. */
+export const KIT_PIECES: readonly KitPiece[] = Object.freeze(["kick", "snare", "hat-closed", "hat-open", "ride", "crash", "tom-high", "tom-low"]);
+
+/** The kit piece that plays each of the engine's drum pieces. */
+export const DRUM_KIT_PIECE: Readonly<Record<DrumPiece, KitPiece>> = Object.freeze({ kick: "kick", snare: "snare", hat: "hat-closed" });
+
+/** Kit pieces a sample set must have: the ones the engine plays. */
+const REQUIRED_PIECES: readonly KitPiece[] = [...new Set(Object.values(DRUM_KIT_PIECE))];
+
 /** What a sample file holds. */
-export type SampleKind = "pluck" | "click-accent" | "click-normal" | "kick" | "snare" | "hat" | "dead";
+export type SampleKind = "guitar" | "bass" | "drum" | "click-accent" | "click-normal" | "dead";
 
 /** One entry of public/samples/manifest.json. */
 export interface SampleEntry {
   /** File name inside the samples folder. */
   file: string;
   kind: SampleKind;
-  /** The note a pluck sample sounds; present exactly for `pluck`. */
+  /** The note a guitar or bass sample sounds; present exactly for those. */
   midi?: number;
+  /** Which guitar; present exactly for `guitar`. */
+  sound?: GuitarSound;
+  /** Which kit piece; present exactly for `drum` (several takes of one piece may be listed). */
+  piece?: KitPiece;
 }
 
 /** public/samples/manifest.json. */
 export interface SampleManifest {
-  version: 1;
+  version: 2;
   /** Sample rate of every file, Hz. */
   sampleRate: number;
   samples: SampleEntry[];
 }
 
+/** A pitched sample: the note it sounds and its buffer. */
+export interface PitchedSample {
+  midi: number;
+  buffer: AudioBuffer;
+}
+
 /** The decoded sounds a sink plays. */
 export interface SampleSet {
-  /** Pluck samples, ascending by MIDI note. */
-  plucks: { midi: number; buffer: AudioBuffer }[];
+  /** Guitar samples (the guitar and comping voices), ascending by MIDI note. */
+  guitar: PitchedSample[];
+  /** Bass samples, ascending by MIDI note. */
+  bass: PitchedSample[];
   clicks: { accent: AudioBuffer; normal: AudioBuffer };
-  drums: Record<DrumPiece, AudioBuffer>;
+  /** Takes of each kit piece (at least one for each piece of {@link DRUM_KIT_PIECE}); a missing piece is absent. */
+  kit: Partial<Record<KitPiece, AudioBuffer[]>>;
   /** The dead-note noise burst. */
   dead: AudioBuffer;
   /** `samples` when decoded from the files, `synth` for the runtime fallback. */
   source: "samples" | "synth";
+  /** The recorded guitar the set holds; absent for the synthesized fallback. */
+  guitarSound?: GuitarSound;
   /** Why the files were not used, when loading failed. */
   reason?: string;
 }
@@ -50,6 +87,8 @@ export interface SampleSet {
 export interface LoadOptions {
   /** URL of the samples folder, ending in `/`; default `<base>samples/`. */
   baseUrl?: string;
+  /** Which recorded guitar to load; default {@link DEFAULT_GUITAR_SOUND}. Only its files are fetched. */
+  guitar?: GuitarSound;
   /** Fetch to use (default the global `fetch`); tests force failures with it. */
   fetch?: (url: string) => Promise<Response>;
 }
@@ -60,10 +99,7 @@ export interface LoadOptions {
  * shorter, not longer), and the shift in semitones from it (`midi -
  * sampleMidi`). With no samples at all it returns `midi` itself and shift 0.
  */
-export function nearestSampleMidi(
-  midi: number,
-  available: readonly number[] = PLUCK_SAMPLE_MIDIS,
-): { sampleMidi: number; shift: number } {
+export function nearestSampleMidi(midi: number, available: readonly number[]): { sampleMidi: number; shift: number } {
   let best: number | undefined;
   for (const s of available) {
     if (best === undefined) best = s;
@@ -75,6 +111,15 @@ export function nearestSampleMidi(
   }
   if (best === undefined) return { sampleMidi: midi, shift: 0 };
   return { sampleMidi: best, shift: midi - best };
+}
+
+/**
+ * Gain of a drum hit at `velocity`: the velocity itself, clamped to 0 to 1
+ * (0 for a non-number). The recorded takes are one strong velocity layer, so
+ * softer hits are the same take played quieter.
+ */
+export function drumGain(velocity: number): number {
+  return Number.isFinite(velocity) ? Math.min(1, Math.max(0, velocity)) : 0;
 }
 
 function toBuffer(ctx: BaseAudioContext, data: Float32Array<ArrayBuffer>, sampleRate: number): AudioBuffer {
@@ -105,16 +150,22 @@ function synthesized(): Pcm {
   return synthPcm;
 }
 
-/** The runtime fallback: every sound synthesized by synth.ts (the same generators the files come from), as buffers for `ctx`. */
+/**
+ * The runtime fallback: every sound synthesized by synth.ts, as buffers for
+ * `ctx`. The Karplus-Strong pluck serves both the guitar and the bass, and
+ * the kit has only the three pieces the engine plays.
+ */
 export function synthSampleSet(ctx: BaseAudioContext, reason?: string): SampleSet {
   const pcm = synthesized();
+  const plucks = pcm.plucks.map((p) => ({ midi: p.midi, buffer: toBuffer(ctx, p.data, SAMPLE_RATE) }));
   return {
-    plucks: pcm.plucks.map((p) => ({ midi: p.midi, buffer: toBuffer(ctx, p.data, SAMPLE_RATE) })),
+    guitar: plucks,
+    bass: plucks,
     clicks: { accent: toBuffer(ctx, pcm.accent, SAMPLE_RATE), normal: toBuffer(ctx, pcm.normal, SAMPLE_RATE) },
-    drums: {
-      kick: toBuffer(ctx, pcm.drums.kick, SAMPLE_RATE),
-      snare: toBuffer(ctx, pcm.drums.snare, SAMPLE_RATE),
-      hat: toBuffer(ctx, pcm.drums.hat, SAMPLE_RATE),
+    kit: {
+      kick: [toBuffer(ctx, pcm.drums.kick, SAMPLE_RATE)],
+      snare: [toBuffer(ctx, pcm.drums.snare, SAMPLE_RATE)],
+      "hat-closed": [toBuffer(ctx, pcm.drums.hat, SAMPLE_RATE)],
     },
     dead: toBuffer(ctx, pcm.dead, SAMPLE_RATE),
     source: "synth",
@@ -124,8 +175,8 @@ export function synthSampleSet(ctx: BaseAudioContext, reason?: string): SampleSe
 
 /**
  * The last resort when even the synthesized buffers cannot be created on
- * this context: no pluck samples, and placeholder buffers no source node
- * accepts, so a sink built on it plays nothing (it skips each event that
+ * this context: no pitched samples or kit, and placeholder buffers no source
+ * node accepts, so a sink built on it plays nothing (it skips each event that
  * fails) instead of the loader rejecting.
  */
 function emptySampleSet(reason: string): SampleSet {
@@ -139,56 +190,64 @@ function emptySampleSet(reason: string): SampleSet {
     copyToChannel: () => undefined,
   } as unknown as AudioBuffer;
   return {
-    plucks: [],
+    guitar: [],
+    bass: [],
     clicks: { accent: none, normal: none },
-    drums: { kick: none, snare: none, hat: none },
+    kit: {},
     dead: none,
     source: "synth",
     reason,
   };
 }
 
-/** The highest MIDI note a pluck sample may claim. */
+/** The highest MIDI note a pitched sample may claim. */
 const MIDI_MAX = 127;
 
-const KINDS: readonly SampleKind[] = ["pluck", "click-accent", "click-normal", "kick", "snare", "hat", "dead"];
+const KINDS: readonly SampleKind[] = ["guitar", "bass", "drum", "click-accent", "click-normal", "dead"];
 /** File names the loader accepts: plain names inside the samples folder, nothing that could leave it. */
 const FILE_NAME = /^[a-z0-9][a-z0-9-]*\.wav$/;
 
 /** Checks the shape of a parsed manifest; throws on anything unexpected. */
 function checkManifest(value: unknown): SampleManifest {
   const m = value as Partial<SampleManifest> | null;
-  if (m === null || typeof m !== "object" || m.version !== 1 || !Array.isArray(m.samples)) throw new Error("bad manifest");
+  if (m === null || typeof m !== "object" || m.version !== 2 || !Array.isArray(m.samples)) throw new Error("bad manifest");
   for (const s of m.samples as unknown[]) {
     const e = s as Partial<SampleEntry> | null;
     if (e === null || typeof e !== "object" || typeof e.file !== "string" || !FILE_NAME.test(e.file)) throw new Error("bad manifest entry");
     if (!KINDS.includes(e.kind as SampleKind)) throw new Error(`bad sample kind in ${e.file}`);
-    if (e.kind === "pluck" && !(typeof e.midi === "number" && e.midi >= 0 && e.midi <= MIDI_MAX)) {
-      throw new Error(`pluck ${e.file} has no MIDI note from 0 to ${MIDI_MAX}`);
+    const pitched = e.kind === "guitar" || e.kind === "bass";
+    if (pitched && !(typeof e.midi === "number" && Number.isInteger(e.midi) && e.midi >= 0 && e.midi <= MIDI_MAX)) {
+      throw new Error(`${e.kind} sample ${e.file} has no whole MIDI note from 0 to ${MIDI_MAX}`);
     }
+    if (e.kind === "guitar" && !GUITAR_SOUNDS.includes(e.sound as GuitarSound)) throw new Error(`guitar sample ${e.file} has no known sound`);
+    if (e.kind === "drum" && !KIT_PIECES.includes(e.piece as KitPiece)) throw new Error(`drum sample ${e.file} has no known kit piece`);
   }
   return m as SampleManifest;
 }
 
 /**
  * Loads public/samples into buffers for `ctx`: fetches manifest.json, then
- * every WAV it lists, and decodes them (16-bit PCM). Never rejects: on any
- * failure (network, HTTP status, malformed manifest or WAV, a pluck MIDI note
- * outside 0 to 127, a kind missing) it resolves to {@link synthSampleSet}
- * with `reason` set, so the caller can always play; if even that cannot be
- * built on `ctx` it resolves to a set with no usable sounds (a sink on it is
- * silent) and the reason says so. While it is pending, start with `synthSampleSet(ctx)` and hand
- * the result to `sink.setBuffers` when it resolves.
+ * every WAV it lists except the guitar sound not asked for, and decodes them
+ * (16-bit PCM). Never rejects: on any failure (network, HTTP status,
+ * malformed manifest or WAV, a MIDI note outside 0 to 127, no guitar or bass
+ * sample, a kit piece the engine plays missing, a click or the dead note
+ * missing) it resolves to {@link synthSampleSet} with `reason` set, so the
+ * caller can always play; if even that cannot be built on `ctx` it resolves
+ * to a set with no usable sounds (a sink on it is silent) and the reason says
+ * so. While it is pending, start with `synthSampleSet(ctx)` and hand the
+ * result to `sink.setBuffers` when it resolves.
  */
 export async function loadSampleSet(ctx: BaseAudioContext, opts: LoadOptions = {}): Promise<SampleSet> {
   const base = opts.baseUrl ?? `${import.meta.env.BASE_URL}samples/`;
   const get = opts.fetch ?? ((url: string) => fetch(url));
+  const sound = opts.guitar ?? DEFAULT_GUITAR_SOUND;
   try {
     const res = await get(`${base}manifest.json`);
     if (!res.ok) throw new Error(`manifest.json: HTTP ${res.status}`);
     const manifest = checkManifest(await res.json());
+    const wanted = manifest.samples.filter((e) => e.kind !== "guitar" || e.sound === sound);
     const decoded = await Promise.all(
-      manifest.samples.map(async (entry) => {
+      wanted.map(async (entry) => {
         const r = await get(`${base}${entry.file}`);
         if (!r.ok) throw new Error(`${entry.file}: HTTP ${r.status}`);
         const wav = decodeWav(new Uint8Array(await r.arrayBuffer()));
@@ -201,17 +260,25 @@ export async function loadSampleSet(ctx: BaseAudioContext, opts: LoadOptions = {
       if (hit === undefined) throw new Error(`no ${kind} sample`);
       return hit.buffer;
     };
-    const plucks = decoded
-      .filter((d) => d.entry.kind === "pluck")
-      .map((d) => ({ midi: d.entry.midi as number, buffer: d.buffer }))
-      .sort((a, b) => a.midi - b.midi);
-    if (plucks.length === 0) throw new Error("no pluck samples");
+    const pitched = (kind: "guitar" | "bass"): PitchedSample[] => {
+      const list = decoded
+        .filter((d) => d.entry.kind === kind)
+        .map((d) => ({ midi: d.entry.midi as number, buffer: d.buffer }))
+        .sort((a, b) => a.midi - b.midi);
+      if (list.length === 0) throw new Error(kind === "guitar" ? `no ${sound} guitar samples` : "no bass samples");
+      return list;
+    };
+    const kit: Partial<Record<KitPiece, AudioBuffer[]>> = {};
+    for (const d of decoded) if (d.entry.kind === "drum") (kit[d.entry.piece as KitPiece] ??= []).push(d.buffer);
+    for (const piece of REQUIRED_PIECES) if (kit[piece] === undefined) throw new Error(`no ${piece} drum sample`);
     return {
-      plucks,
+      guitar: pitched("guitar"),
+      bass: pitched("bass"),
       clicks: { accent: one("click-accent"), normal: one("click-normal") },
-      drums: { kick: one("kick"), snare: one("snare"), hat: one("hat") },
+      kit,
       dead: one("dead"),
       source: "samples",
+      guitarSound: sound,
     };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
