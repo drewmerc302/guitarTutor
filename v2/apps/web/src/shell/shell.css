@@ -122,6 +122,11 @@ body:has(.shell) {
   white-space: nowrap;
 }
 
+/* Drawn inside the place, clear of the 3 px bar under the current one (a11y finding 7). */
+.shell .shell-nav a:focus-visible {
+  outline-offset: calc(-1 * var(--op-rule-plain) - 1px);
+}
+
 .shell .shell-nav a[aria-current="page"] {
   border-bottom-color: var(--op-bar-mark);
   font-weight: 850;
@@ -389,8 +394,7 @@ body:has(.shell) {
   margin-bottom: var(--op-space);
   padding: 0;
   color: var(--op-header);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 .shell .shell-strings-row {
