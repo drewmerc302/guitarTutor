@@ -467,7 +467,8 @@ test.describe("adding a file", () => {
 
   test("a single file with nothing to warn about is added and opened in Play; Undo takes it out and comes back", async ({ page }) => {
     await openApp(page);
-    await choose(page, file("Clean.atex", CLEAN_TWO));
+    // One track to play: nothing to ask, so it is added at once (a file with more than one stops at the panel, UX-13a).
+    await choose(page, file("Clean.atex", CLEAN_TWO.replace(/\\track "Bass"[\s\S]*$/, "")));
     await expect(page).toHaveURL(/#\/play$/);
     await expect(page.locator(".op-note")).toContainText("Added Two parts to your Library");
     expect(await total(page)).toBe(1);

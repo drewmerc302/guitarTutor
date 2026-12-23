@@ -57,6 +57,11 @@ export interface SongItem {
   fileName: string;
   /** The hash of the file's bytes (`hashBytes`), to tell that the same file is added again. Items stored before it existed get it when the Library is first loaded. */
   hash?: string;
+  /**
+   * Set while the track was only picked for the player, not chosen: the file was added with others, so its list of tracks opens the first time it is
+   * played (UX-13a). Left out once a track was chosen, and on every item stored before this existed, so that those count as chosen.
+   */
+  trackPending?: true;
 }
 
 /** A saved exercise (also a drill through the keys) or progression. The contract's `LibraryEntry` needs a file format, so these carry their own few fields. */

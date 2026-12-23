@@ -97,14 +97,13 @@ export function MoreNotes({ onReport }: { onReport: () => void }): ReactNode {
 }
 
 /**
- * The ways into the track picker and the import notes, which go unseen while it plays: they keep their place, disabled, and the reason is read with them.
- * On a short window (`short`) the notes are in More instead, and the track's caption is not drawn (its name still says "Track"), so that the info row is
+ * The ways into the track picker and the import notes. The track button is never inert: while a piece plays it opens the list and the piece goes on under
+ * it (UX-13b). The import notes keep their place while it plays, disabled, and the reason is read with them. On a short window (`short`) the notes are in More instead, and the track's caption is not drawn (its name still says "Track"), so that the info row is
  * one line (DX-09).
  */
 export function HeadActions({ onReport, short = false }: { onReport: () => void; short?: boolean }): ReactNode {
   const tracks = usePlay((s) => s.tracks);
   const warnings = usePlay((s) => s.warningCount);
-  const running = usePlay((s) => s.transport?.playing ?? false);
   const { play } = useCommands();
   const track = tracks.find((t) => t.selected);
   if (tracks.length <= 1 && (warnings === 0 || short)) return null;
@@ -113,20 +112,18 @@ export function HeadActions({ onReport, short = false }: { onReport: () => void;
       {tracks.length > 1 && track !== undefined ? (
         <FieldButton
           caption={short ? undefined : "Track"}
-          value={track.label}
-          aria-label={`Track: ${track.label}`}
+          value={track.name}
+          aria-label={`Track: ${track.name}`}
           aria-haspopup="dialog"
-          aria-disabled={running ? true : undefined}
-          aria-describedby={running ? "play-away-reason" : undefined}
-          onClick={() => {
-            if (!running) play.openTrackPicker();
-          }}
+          onClick={() => play.openTrackPicker()}
         />
       ) : null}
       {short ? null : <ImportNotesButton onReport={onReport} reason="play-away-reason" />}
-      <span id="play-away-reason" className="play-hidden">
-        {AWAY_REASON}
-      </span>
+      {short || warnings === 0 ? null : (
+        <span id="play-away-reason" className="play-hidden">
+          {AWAY_REASON}
+        </span>
+      )}
     </div>
   );
 }

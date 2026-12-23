@@ -1,7 +1,7 @@
 import type { ImportReport } from "@gt/contracts";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Choice, Disclosure } from "../../design";
-import { useLibrary } from "../../session";
+import { trackRows, useLibrary } from "../../session";
 import { ChooseFiles } from "./ChooseFiles";
 import { barsWords, failureWords, formatWords, issueGroups, severityWords, timingNote, trackWords, trustLines } from "./report";
 import { safeText } from "../../design/text";
@@ -84,6 +84,29 @@ function Report({ report, trackId }: { report: ImportReport; trackId: string | n
   );
 }
 
+/**
+ * The tracks with no notes: a labeled list after the ones that can be chosen, which the group of those (or the line naming the only one) is described by,
+ * so that a reader who is told of the choices is told of these too. They are not options: nothing here is a radio.
+ */
+function NoNotes({ labels }: { labels: readonly string[] }): ReactNode {
+  const id = useId();
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    // The group is the design kit's own fieldset (or select), which takes no description of its own: it is tied here.
+    list.current?.parentElement?.querySelector("fieldset, select, .lib-track-only")?.setAttribute("aria-describedby", id);
+  });
+  if (labels.length === 0) return null;
+  return (
+    <ul ref={list} id={id} className="lib-no-notes" aria-label="Tracks with no notes (cannot be chosen)">
+      {labels.map((label) => (
+        <li key={label} className="lib-line" data-no-notes="">
+          <bdi>{safeText(label, NAME_CHARS + 40)}</bdi>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The file being added, when it has something to warn about: what it is, which track to play, how far to trust it, and Add and play or Cancel. */
 export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdded, onClosed }: ImportPanelProps): ReactNode {
   const { state, commands } = useLibrary();
@@ -97,7 +120,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
   // The report, or what went wrong, is the news: the heading that says which file it is about takes the focus.
   const arrived = useRef<string | null>(null);
   // A file that is added without asking has no panel to take the focus to: the screen puts it on the new row.
-  const answered = vm.status === "failed" || (vm.status === "done" && vm.report !== null && needsConfirm(vm.report));
+  const answered = vm.status === "failed" || (vm.status === "done" && vm.report !== null && needsConfirm(vm.report, place === null));
   const answer = answered ? `${importing.fileName ?? ""}|${vm.status}` : null;
   useEffect(() => {
     if (answer === arrived.current) return;
@@ -170,10 +193,13 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
   }
 
   const chosen = vm.tracks.find((t) => t.selected)?.id ?? null;
-  const rows = vm.tracks.flatMap((t) => {
+  // A track with no notes is listed after the others, says so, and cannot be chosen (UX-13a).
+  const listed = trackRows(report, chosen);
+  const rows = listed.flatMap((t) => {
     const found = report.tracks.find((x) => x.id === t.id);
-    return found === undefined ? [] : [{ id: t.id, selected: t.selected, ...trackWords(found) }];
+    return found === undefined || !t.choosable ? [] : [{ id: t.id, selected: t.selected, ...trackWords(found) }];
   });
+  const silent = listed.filter((t) => !t.choosable);
   const only = rows.length === 1 ? rows[0] : undefined;
   // A file on its own is opened in Play once added; one of several is added and the Library stays.
   const how = howToAdd(place === null);
@@ -194,6 +220,8 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
             aria-describedby={reason === null ? undefined : reasonId}
             onClick={() => {
               if (reason !== null) return;
+              // The list was in front of the player: the track is chosen, whether or not it was changed (UX-13a).
+              if (chosen !== null) commands.chooseTrack(chosen);
               void commands.acceptImport(how).then((r) => {
                 if (r.ok) onAdded?.(r.id, how === "quiet");
               });
@@ -221,6 +249,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
               </bdi>
             </p>
           )}
+          <NoNotes labels={silent.map((t) => t.label)} />
         </div>
         <Report report={report} trackId={chosen} />
       </div>

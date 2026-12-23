@@ -1135,8 +1135,8 @@ test.describe("in the shell, with its lines and a long title", () => {
       play: {
         warningCount: 2,
         tracks: [
-          { id: "0", label: "Lead Guitar", isDefault: true, selected: true },
-          { id: "1", label: "Rhythm", isDefault: false, selected: false },
+          { id: "0", name: "Lead Guitar", label: "Lead Guitar, 6 strings, 100 notes", strings: 6, noteCount: 100, isDefault: true, selected: true, choosable: true },
+          { id: "1", name: "Rhythm", label: "Rhythm, 6 strings, 90 notes", strings: 6, noteCount: 90, isDefault: false, selected: false, choosable: true },
         ],
       },
     });
@@ -1364,7 +1364,7 @@ test.describe("round four", () => {
       await openApp(page);
       await show(page, await add(page, RING_PLAIN));
       await page.evaluate(
-        `import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, names: { title: ${JSON.stringify(LONG)}, artist: "Pink Floyd" }, play: { warningCount: 2, tracks: [{ id: "0", label: "Lead Guitar", isDefault: true, selected: true }, { id: "1", label: "Rhythm", isDefault: false, selected: false }] } }))`,
+        `import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, names: { title: ${JSON.stringify(LONG)}, artist: "Pink Floyd" }, play: { warningCount: 2, tracks: [{ id: "0", name: "Lead Guitar", label: "Lead Guitar, 6 strings, 100 notes", strings: 6, noteCount: 100, isDefault: true, selected: true, choosable: true }, { id: "1", name: "Rhythm", label: "Rhythm, 6 strings, 90 notes", strings: 6, noteCount: 90, isDefault: false, selected: false, choosable: true }] } }))`,
       );
       await expect(page.locator(".play-head")).toBeVisible();
     };
@@ -1788,20 +1788,18 @@ test.describe("accessibility: Play", () => {
     await expect(again.getByRole("radio", { name: "Step" })).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  test("the track and the import notes stay in the tree while playing, aria-disabled and described, and do nothing", async ({ page }) => {
+  test("the track button is never inert while playing: it opens the list, and the piece goes on (UX-13b)", async ({ page }) => {
     await openApp(page);
     await show(page, await add(page, FOUR_TRACKS));
     // A short piece would end and stop: it goes round.
     await withSession(page, (s) => s.play.commands.loopCurrentBar());
     await withSession(page, (s) => s.play.commands.play());
     const track = page.getByRole("button", { name: /^Track:/ });
-    await expect(track).toHaveAttribute("aria-disabled", "true");
-    await expect(track).toHaveAccessibleDescription("Pause to change this");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await track.click({ force: true });
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await withSession(page, (s) => s.play.commands.pause());
     await expect(track).not.toHaveAttribute("aria-disabled", "true");
+    await expect(track).not.toHaveAccessibleDescription("Pause to change this");
+    await track.click();
+    await expect(page.getByRole("dialog", { name: "Track" })).toBeVisible();
+    expect(await withSession(page, (s) => s.play.getState().transport?.playing)).toBe(true);
   });
 
   test("playing and pausing are said once each through the status region, and not while it plays", async ({ page }) => {
