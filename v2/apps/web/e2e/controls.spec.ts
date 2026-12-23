@@ -48,6 +48,7 @@ async function expectKit(page: Page, where: string, goes: number): Promise<Audit
   expect(found.small, `${where}: targets as large as the ${found.density} density asks (DX-02)`).toEqual([]);
   // Soft: a control too tall is a screen's to mend, and the rules after it are still looked at.
   expect.soft(found.large, `${where}: and no larger: controls as tall as the ${found.density} density's (DX-02)`).toEqual([]);
+  expect.soft(found.uneven, `${where}: a choice is exactly the ${found.density} density's height`).toEqual([]);
   expect(found.misdrawn, `${where}: each kind drawn as it is`).toEqual([]);
   expect(found.rowsAndLists, `${where}: up to five is a row, more is a list`).toEqual([]);
   return found;
@@ -186,10 +187,15 @@ for (const [width, height, density] of [
 }
 
 // a11y-dense-d1 finding 6: at 200% text the names on the rail's rows of choices, on toggles and on field buttons wrap or the control grows; none runs out of its face.
-for (const density of ["mouse", "touch"] as const) {
-  test(`200% text, ${density}: no name runs out of its control on any screen`, async ({ page }) => {
+for (const [width, height, density] of [
+  [1180, 820, "mouse"],
+  [1180, 820, "touch"],
+  [844, 390, "mouse"],
+  [768, 1024, "touch"],
+] as const) {
+  test(`200% text at ${String(width)} by ${String(height)}, ${density}: no name runs out of its control on any screen`, async ({ page }) => {
     test.setTimeout(90_000);
-    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.setViewportSize({ width, height });
     await openIn(page, density, "#/explore");
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     await page.waitForTimeout(200);

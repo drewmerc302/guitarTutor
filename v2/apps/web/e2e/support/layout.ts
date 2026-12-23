@@ -57,7 +57,8 @@ export async function clippedText(page: Page, scope = "body"): Promise<string[]>
 /**
  * Text that runs out of the face of its control (a11y-dense-d1 finding 6): a name that does not wrap, in a box that
  * does not grow, spills over its edge onto the next control or is lost under it. Readouts and links are text in the
- * flow and are left out, and so is visually hidden text.
+ * flow and are left out, and so is visually hidden text. Up and down a glyph's box may stand out of a tight line by
+ * up to 2 px (its ascent and descent are more than the line height); along it may not.
  */
 export async function textOutOfControls(page: Page, scope = ".shell"): Promise<string[]> {
   return page.evaluate((selector) => {
@@ -78,8 +79,10 @@ export async function textOutOfControls(page: Page, scope = ".shell"): Promise<s
           range.selectNodeContents(node);
           for (const r of range.getClientRects()) {
             if (r.width <= 1 || r.height <= 1) continue;
-            const by = Math.max(outer.left - r.left, r.right - outer.right, outer.top - r.top, r.bottom - outer.bottom);
-            if (by > 0.5) found.add(`"${text.slice(0, 30)}" out of ${face.tagName.toLowerCase()}[${kind}] by ${String(Math.round(by))} px`);
+            const along = Math.max(outer.left - r.left, r.right - outer.right);
+            const across = Math.max(outer.top - r.top, r.bottom - outer.bottom);
+            const by = Math.max(along, across);
+            if (along > 0.5 || across > 2) found.add(`"${text.slice(0, 30)}" out of ${face.tagName.toLowerCase()}[${kind}] by ${String(Math.round(by))} px`);
           }
         }
       }

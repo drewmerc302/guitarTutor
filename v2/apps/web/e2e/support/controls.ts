@@ -50,6 +50,8 @@ export interface Audit {
    * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone).
    */
   large: string[];
+  /** A choice that is not exactly the density's height, a row's or a control's (DX-02: no 33 px from an edge that rounds). */
+  uneven: string[];
   /** The density the page was drawn at: the root's `data-density`, else the pointer. */
   density: "mouse" | "touch";
   /** Each kind drawn as it is: commands with a print shadow and no fill, fields tinted, toggles on two lines, places with a heavy bar when current, readouts never boxed. */
@@ -73,7 +75,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
       const root = document.querySelector(selector) ?? document.body;
       // A modal sheet lies over the page: what is under it is not looked at.
       const scopes = [root, ...document.querySelectorAll("dialog[open]")];
-      const out = { goes: [], unkinded: [], inkNotChosen: [], chosenWithoutCheck: [], yellow: [], spotInk: [], disabledNotDashed: [], small: [], large: [], misdrawn: [], rowsAndLists: [] } as Record<string, string[]>;
+      const out = { goes: [], unkinded: [], inkNotChosen: [], chosenWithoutCheck: [], yellow: [], spotInk: [], disabledNotDashed: [], small: [], large: [], uneven: [], misdrawn: [], rowsAndLists: [] } as Record<string, string[]>;
       const forced = document.documentElement.getAttribute("data-density");
       const density = forced === "touch" || forced === "mouse" ? forced : window.matchMedia("(pointer: coarse), (any-pointer: coarse) and (hover: none)").matches ? "touch" : "mouse";
       const shown = (el: Element): boolean => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length > 0;
@@ -128,6 +130,8 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
         const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file");
         if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
+        const exact = density === "touch" ? 44 : row ? 28 : 32;
+        if (kind === "choice" && !large && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);
 
         switch (kind) {
           case "command":
