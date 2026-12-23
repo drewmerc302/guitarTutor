@@ -1,5 +1,5 @@
 import type { NeckVM } from "@gt/contracts";
-import { largestAcross, leastHeight, neckSize } from "../../neck";
+import { largestAcross, leastHeight, mostHeight, MOST_SPACING as NECK_MOST_SPACING, NECK_SHAPE, neckSize } from "../../neck";
 
 /** Pixels of a drawing. */
 export interface DrawingSize {
@@ -8,15 +8,14 @@ export interface DrawingSize {
 }
 
 /**
- * The shape of the neck in Explore, in one place, so that either rule can be changed by one line (04 section 3, "Shape",
- * ledger J82):
+ * The shape of the neck in Explore: the shared rule of the neck (src/neck, 04 section 3, "Shape", ledger J82):
  * - `BOARD_RATIO`: the board is at least this many times as long as it is high, for any number of frets: along, the
  *   whole length of the drawing; across, the outer edges of the strings' lanes.
  * - `MOST_SPACING`: the strings are never further apart than this, in the pixels of the UI scale 1 (46 x S).
  * Height that is left over stays empty: it never pulls the strings apart.
  */
-export const BOARD_RATIO = 4;
-export const MOST_SPACING = 46;
+export const BOARD_RATIO = NECK_SHAPE.screen;
+export const MOST_SPACING = NECK_MOST_SPACING;
 
 /** Pixels of a fret on average from which the frame shows the whole neck (DX-06); below, frets 0 to 12 and a pager. */
 export const WHOLE_FRET_PX = 44;
@@ -49,7 +48,7 @@ export function pageOf(loFret: number, hiFret: number): Page {
  * depends on the width alone, not on the frets in view nor on the lens, so that every mode has one box (DX-06).
  */
 export function shapeHeight(strings: number, width: number): number {
-  return Math.min(Math.floor(width / BOARD_RATIO), MOST_SPACING * strings) + MARGINS;
+  return Math.min(Math.floor(width / BOARD_RATIO) + MARGINS, mostHeight(strings));
 }
 
 /**
