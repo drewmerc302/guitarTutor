@@ -1092,7 +1092,7 @@ test.describe("in the shell, with its lines and a long title", () => {
     await expect(page.getByRole("heading", { level: 1, name: LONG })).toBeVisible();
     for (const name of [/^Track: Lead Guitar/, /^Import notes \(2\)/]) await expect(page.getByRole("button", { name })).toBeVisible();
     const h = await page.evaluate(() => {
-      const head = document.querySelector(".play-head")?.getBoundingClientRect();
+      const head = document.querySelector(".play-head h1")?.getBoundingClientRect();
       const title = document.querySelector(".play-head h1");
       return {
         height: head?.height ?? 0,
@@ -1103,7 +1103,7 @@ test.describe("in the shell, with its lines and a long title", () => {
         wide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       };
     });
-    expect(h.height, "one row of buttons").toBeLessThan(64);
+    expect(h.height, "the title is one line (the track and the notes may take a line of their own beside the facts)").toBeLessThan(64);
     expect(h.cut, "the title is shortened on screen").toBe(true);
     expect(h.text, "and whole in the page").toBe(LONG);
     expect(h.scroll).toBeLessThanOrEqual(h.inner);
@@ -1850,7 +1850,7 @@ test.describe("the import notes under 1400 px, where there is no column", () => 
     { width: 1300, height: 900 },
     { width: 1349, height: 1007 },
   ]) {
-    test(`at ${String(size.width)} by ${String(size.height)} the notes are one button under the controls, and it opens them to be read`, async ({ page }) => {
+    test(`at ${String(size.width)} by ${String(size.height)} the notes are one button at the end of the info row, over the tab and in the window, and it opens them to be read`, async ({ page }) => {
       await page.setViewportSize(size);
       await openApp(page);
       await show(page, await add(page, SONG));
@@ -1860,8 +1860,11 @@ test.describe("the import notes under 1400 px, where there is no column", () => 
       await expect(page.locator(".play-inspector")).toHaveCount(0);
       const button = page.getByRole("button", { name: "Import notes (5)" });
       await expect(button).toBeVisible();
-      const [controls, notes] = await Promise.all([page.locator(".play-transport").boundingBox(), button.boundingBox()]);
-      expect(notes?.y ?? 0, "under the controls").toBeGreaterThanOrEqual((controls?.y ?? 0) + (controls?.height ?? 0) - 1);
+      // One press away with no scroll (DX-09): in the info row, over the tab, inside the window.
+      await expect(page.locator(".play-info").getByRole("button", { name: "Import notes (5)" })).toBeVisible();
+      const [tab, notes] = await Promise.all([page.locator(".op-ribbon").boundingBox(), button.boundingBox()]);
+      expect((notes?.y ?? 0) + (notes?.height ?? 0), "over the tab").toBeLessThanOrEqual((tab?.y ?? 0) + 1);
+      expect(await page.evaluate(() => window.scrollY), "the page is not scrolled").toBe(0);
       await button.click();
       await expect(page.getByText("The whammy bar was left out here, number 5.")).toBeVisible();
     });
