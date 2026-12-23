@@ -4,7 +4,7 @@ import type { ExploreState, ScreenSession } from "../../src/session";
 import { fakeSession } from "../session/fake";
 import { must, sessionRig } from "../session/rig";
 import { all, part, type Tag } from "../neck/support/markup";
-import { button, buttons, checked, controls, group, has, nameOf, one, render, text } from "./support/dom";
+import { button, buttons, checked, controls, group, has, nameOf, one, radiogroup, radios, render, text } from "./support/dom";
 
 const A = { letter: "A", accidental: 0 } as const;
 
@@ -36,10 +36,10 @@ describe("Explore, in its first state", () => {
 
   it("gives the scale a row of twelve roots and five everyday scales, with the rest behind All 41 scales", async () => {
     const { out, session } = await shown();
-    const pressed = (g: Tag): string[] => all(g, (t) => t.name === "button" && t.attrs["aria-pressed"] === "true").map((b) => text(b).trim());
-    const key = group(out, "Key");
-    expect(all(key, (t) => t.name === "button")).toHaveLength(12);
-    expect(pressed(key)).toEqual(["A"]);
+    // The key is one choice: a radio group of twelve chips, the one in use checked (a11y gate finding 4).
+    const key = radios(radiogroup(out, "Key"));
+    expect(key).toHaveLength(12);
+    expect(key.filter((r) => r.checked).map((r) => r.name)).toEqual(["A"]);
     // The scale list is one choice: a radio group of rows, the one in use checked and the one stop for Tab.
     const lists = all(out, (t) => t.attrs["role"] === "radiogroup" && t.attrs["aria-label"] === "Scale");
     expect(lists).toHaveLength(1);
@@ -66,7 +66,45 @@ describe("Explore, in its first state", () => {
     expect(has(out, ["select", "input", "button"], /^(Tuning|Capo)/)).toBe(false);
     // No sheet to open for the key: the roots are a row (UX-09b).
     expect(has(out, ["button"], /^Key: /)).toBe(false);
-    expect(all(group(out, "Key"), (t) => t.name === "button")).toHaveLength(12);
+    expect(radios(radiogroup(out, "Key"))).toHaveLength(12);
+  });
+
+  // a11y gate finding 4: a group of chips is one stop for Tab, the chosen one; the arrow keys move and choose (the browser test).
+  it("makes each row of chips a radio group with one stop for Tab: the chosen chip", async () => {
+    for (const [setup, labels] of [
+      [(): void => undefined, ["Key"]],
+      [(s: ScreenSession): void => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "m7" })), ["Root", "Type"]],
+    ] as const) {
+      const { out } = await shown(setup);
+      for (const label of labels) {
+        const chips = radios(radiogroup(out, label));
+        expect(chips.filter((r) => r.tabIndex === "0"), label).toHaveLength(1);
+        expect(chips.filter((r) => r.tabIndex === "0")[0]?.checked, label).toBe(true);
+        expect(chips.filter((r) => r.tabIndex === "-1"), label).toHaveLength(chips.length - 1);
+        expect(all(radiogroup(out, label), (t) => t.attrs["aria-pressed"] !== undefined), label).toHaveLength(0);
+      }
+    }
+  });
+
+  // a11y gate finding 8: a list drawn without bullets keeps its role in Safari.
+  it("names the key to the markers a list, item by item", async () => {
+    const { out } = await shown();
+    const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
+    expect(key.attrs["role"]).toBe("list");
+    expect(all(key, (t) => t.name === "li").every((li) => li.attrs["role"] === "listitem")).toBe(true);
+  });
+
+  // a11y gate finding 6: the parts of the toolbar are groups inside its one section, not sections of their own.
+  it("puts the position, the voicings and the designer in groups inside the toolbar's section", async () => {
+    for (const setup of [
+      (): void => undefined,
+      (s: ScreenSession): void => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "m7" })),
+    ]) {
+      const { out } = await shown(setup);
+      const toolbar = all(out, (t) => t.name === "section" && t.attrs["aria-labelledby"] === "explore-lens-title")[0] as Tag;
+      expect(all(toolbar, (t) => t.name === "section"), "no section inside").toHaveLength(0);
+      expect(all(toolbar, (t) => t.attrs["role"] === "group" && ["Position", "Voicings"].includes(t.attrs["aria-label"] ?? ""))).toHaveLength(1);
+    }
   });
 
   it("makes the neck one grid, entered at one place", async () => {
@@ -126,11 +164,10 @@ describe("Explore, the chord lens", () => {
   it("has a root, a chord type, and the chord designer switch", async () => {
     const { out } = await shown(chord);
     expect(checked(one(group(out, "Show"), ["input"], "Chord"))).toBe(true);
-    const pressed = (g: Tag): string[] => all(g, (t) => t.name === "button" && t.attrs["aria-pressed"] === "true").map((b) => text(b).trim());
-    expect(pressed(group(out, "Root"))).toEqual(["A"]);
-    const type = group(out, "Type");
-    expect(all(type, (t) => t.name === "button").map((b) => text(b).trim())).toEqual(["major", "minor", "7", "m7", "maj7", "sus4", "dim"]);
-    expect(pressed(type)).toEqual(["m7"]);
+    expect(radios(radiogroup(out, "Root")).filter((r) => r.checked).map((r) => r.name)).toEqual(["A"]);
+    const type = radios(radiogroup(out, "Type"));
+    expect(type.map((r) => r.name)).toEqual(["major", "minor", "7", "m7", "maj7", "sus4", "dim"]);
+    expect(type.filter((r) => r.checked).map((r) => r.name)).toEqual(["m7"]);
     expect(checked(one(out, ["input"], /^Build a chord(on|off)$/))).toBe(false);
   });
 

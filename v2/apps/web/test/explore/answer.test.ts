@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ScreenSession } from "../../src/session";
 import { must, sessionRig } from "../session/rig";
 import { all, type Tag } from "../neck/support/markup";
-import { button, group, has, render, text } from "./support/dom";
+import { button, has, radiogroup, radios, render, text } from "./support/dom";
 
 const A = { letter: "A", accidental: 0 } as const;
 
@@ -23,7 +23,7 @@ describe("Explore, the answer to a chord", () => {
   it("is the chord's name and '1 of N' between Previous and Next, and the way to all N shapes, with no diagram in the toolbar", async () => {
     const { out, session } = await shown(chord);
     const n = session.explore.getState().voicings.length;
-    const section = all(out, (t) => t.name === "section" && t.attrs["aria-label"] === "Voicings")[0] as Tag;
+    const section = all(out, (t) => t.attrs["role"] === "group" && t.attrs["aria-label"] === "Voicings")[0] as Tag;
     expect(text(section)).toContain("Am7");
     expect(text(section)).toContain(`1 of ${String(n)}`);
     expect(has(section, ["button"], "Previous voicing")).toBe(true);
@@ -35,7 +35,7 @@ describe("Explore, the answer to a chord", () => {
 
   it("says the chord's name once in the toolbar: in the place, and not in a heading of its own", async () => {
     const { out } = await shown(chord);
-    const section = all(out, (t) => t.name === "section" && t.attrs["aria-label"] === "Voicings")[0] as Tag;
+    const section = all(out, (t) => t.attrs["role"] === "group" && t.attrs["aria-label"] === "Voicings")[0] as Tag;
     expect(all(section, (t) => /^h\d$/.test(t.name))).toHaveLength(0);
     expect(text(section).split("Am7")).toHaveLength(2);
   });
@@ -44,14 +44,14 @@ describe("Explore, the answer to a chord", () => {
 describe("Explore, the root row in every kind of lens", () => {
   it("is the same twelve for a chord, with the chord's root marked and the Root heading", async () => {
     const { out } = await shown(chord);
-    const row = group(out, "Root");
-    expect(all(row, (t) => t.name === "button").map((b) => text(b).trim())).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]);
+    const row = radiogroup(out, "Root");
+    expect(radios(row).map((r) => r.name)).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]);
   });
 
   it("offers an arpeggio or triads the everyday types it has, and the rest behind All types", async () => {
     for (const type of ["arpeggio", "triads"] as const) {
       const { out } = await shown((s) => must(s.explore.commands.setLens({ type, quality: "maj" })));
-      expect(all(group(out, "Type"), (t) => t.name === "button").map((b) => text(b).trim()).slice(0, 3), type).toEqual(["major", "minor", type === "arpeggio" ? "7" : "sus4"]);
+      expect(radios(radiogroup(out, "Type")).map((r) => r.name).slice(0, 3), type).toEqual(["major", "minor", type === "arpeggio" ? "7" : "sus4"]);
       expect(all(out, (t) => t.name === "summary" && /^All \d+ types$/.test(text(t).trim())), type).toHaveLength(1);
     }
   });
