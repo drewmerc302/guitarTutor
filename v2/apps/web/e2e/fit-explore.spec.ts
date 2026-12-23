@@ -225,7 +225,8 @@ test.describe("DX-05: the rail on the left, one toolbar row over the neck, one i
         };
       });
       expect(Math.round(h), `${String(width)}x${String(height)}: the toolbar`).toBe(Math.round(rows * control + (rows - 1) * gap));
-      expect(Math.round(info), `${String(width)}x${String(height)}: the info row`).toBe(Math.round(rows * control + (rows - 1) * gap));
+      // The info row has at least its rows, and takes the height the neck leaves (tc gate finding 1).
+      expect(Math.round(info), `${String(width)}x${String(height)}: the info row`).toBeGreaterThanOrEqual(Math.round(rows * control + (rows - 1) * gap));
     }
   });
 
@@ -258,6 +259,94 @@ test.describe("DX-05: the rail on the left, one toolbar row over the neck, one i
     await expect(rail.getByText("Compare inversions")).toBeAttached();
     await page.locator(".explore-show").getByRole("radio", { name: "Intervals", exact: true }).check();
     await expect(rail.getByRole("textbox", { name: /Type the intervals/ })).toBeAttached();
+  });
+});
+
+/** Large text, the info row and where the focus goes: the findings of the a11y and task-conformance gates on D2. */
+test.describe("the gates' findings: large text, the info row, focus", () => {
+  // a11y finding 1: the rows are chosen by the column's width in the reader's text, and the toolbar grows to hold them.
+  for (const [width, height] of [
+    [1470, 830],
+    [1920, 1460],
+  ] as const) {
+    test(`${String(width)}x${String(height)} at 200% text: nothing in the toolbar lies over the neck, and the title wraps`, async ({ page }) => {
+      await open(page, width, height);
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.waitForTimeout(300);
+      const found = await page.evaluate(() => {
+        const neck = (document.querySelector(".explore-neck") as HTMLElement).getBoundingClientRect();
+        const bar = document.querySelector(".explore-toolbar") as HTMLElement;
+        const over = [...bar.querySelectorAll("*")]
+          .map((el) => ({ el, r: el.getBoundingClientRect() }))
+          .filter(({ r }) => r.height > 0 && r.width > 0 && r.bottom > neck.top + 0.5)
+          .map(({ el, r }) => `${el.tagName}.${String(el.className)} ${String(Math.round(r.bottom))} > ${String(Math.round(neck.top))}`);
+        const title = document.querySelector(".explore-title") as HTMLElement;
+        const main = document.querySelector(".explore-main") as HTMLElement;
+        return { over, rows: main.getAttribute("data-top-rows"), titleCut: title.scrollWidth > title.clientWidth + 1 };
+      });
+      expect(found.rows, "two rows at 200% text").toBe("2");
+      expect(found.over, "nothing of the toolbar over the neck").toEqual([]);
+      expect(found.titleCut, "the title wraps and is not cut").toBe(false);
+    });
+  }
+
+  // tc finding 1: the info row takes the height the neck leaves, and on a short window the chords it fits come before the mood.
+  for (const density of DENSITIES) {
+    test(`1000x510 ${density}, scale: "Chords it fits" is seen whole without scrolling`, async ({ page }) => {
+      await open(page, 1000, 510, density);
+      await show(page, "scale");
+      const found = await page.evaluate(() => {
+        const info = document.querySelector(".explore-info") as HTMLElement;
+        const terms = [...info.querySelectorAll("dt")].map((t) => t.textContent?.trim() ?? "");
+        const at = terms.indexOf("Chords it fits");
+        const dd = info.querySelectorAll("dd")[at] as HTMLElement | undefined;
+        const box = info.getBoundingClientRect();
+        const r = dd?.getBoundingClientRect();
+        return { terms, scrolled: info.scrollTop, inside: r !== undefined && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5 && r.bottom <= window.innerHeight + 0.5 };
+      });
+      expect(found.terms.slice(0, 3)).toEqual(["Formula", "Notes", "Chords it fits"]);
+      expect(found.scrolled).toBe(0);
+      expect(found.inside, "the chord links whole in the info row").toBe(true);
+    });
+  }
+
+  // a11y finding 3: an info row with more in it than it shows is a named region a keyboard reaches; one that shows all of it is not.
+  test("an info row that scrolls is a region named for the lens, reached by Tab; one that does not is not", async ({ page }) => {
+    await open(page, 1470, 830);
+    const info = page.locator(".explore-info");
+    await expect(info).not.toHaveAttribute("role", "region");
+    await open(page, 1000, 510);
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await page.waitForTimeout(300);
+    expect(await info.evaluate((el) => el.scrollHeight > el.clientHeight + 1), "more in it than it shows").toBe(true);
+    await expect(info).toHaveAttribute("role", "region");
+    await expect(info).toHaveAttribute("tabindex", "0");
+    await expect(info).toHaveAccessibleName("Scale facts");
+    const margin = await info.locator("button").first().evaluate((el) => parseFloat(getComputedStyle(el).scrollMarginTop));
+    expect(margin, "a control scrolled to inside it stands clear of its edge").toBeGreaterThan(0);
+  });
+
+  // a11y finding 5: a control that goes away with the focus on it hands the focus on, not to the page.
+  test("the focus goes to More when the actions fold into it, and to the lens's heading when the pager goes", async ({ page }) => {
+    await open(page, 2560, 1440, "touch");
+    await page.locator(".explore-toolbar").getByRole("button", { name: "Save this view" }).focus();
+    await page.setViewportSize({ width: 1194, height: 690 });
+    const more = page.locator(".explore-toolbar").getByRole("button", { name: "More actions", exact: true });
+    await expect(more).toBeVisible();
+    await expect(more).toBeFocused();
+    await open(page, 1180, 820);
+    await page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio", { name: "0 to 12" }).focus();
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await expect(page.getByRole("group", { name: "Frets", exact: true })).toHaveCount(0);
+    await expect(page.locator("#explore-lens-title")).toBeFocused();
+  });
+
+  // a11y findings 8 and 10: the facts keep the list of terms, and the info row's lists their roles.
+  test("the facts are a description list as drawn, and the key to the markers a list", async ({ page }) => {
+    await open(page, 1470, 830);
+    expect(await page.locator(".explore-facts").evaluate((el) => getComputedStyle(el).display)).not.toBe("contents");
+    await expect(page.getByRole("list", { name: "What the markers mean" })).toBeVisible();
   });
 });
 

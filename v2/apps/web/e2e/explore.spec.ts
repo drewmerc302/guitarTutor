@@ -249,7 +249,7 @@ test.describe("the lenses", () => {
     await page.getByRole("button", { name: "Next voicing" }).click({ force: true });
     await expect(page.getByText(`${count} of ${count}`).first()).toBeVisible();
     for (let i = 1; i < count; i++) await page.getByRole("button", { name: "Previous voicing" }).click();
-    await page.getByRole("group", { name: "Type" }).getByRole("button", { name: "m7", exact: true }).click();
+    await page.getByRole("radiogroup", { name: "Type" }).getByRole("radio", { name: "m7", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(/m7/);
     await expect(screen(page)).toHaveScreenshot("explore-chord.png", SNAPSHOT);
   });
@@ -257,16 +257,16 @@ test.describe("the lenses", () => {
   test("picks a root from the row of twelve, with the keyboard too, and the lens follows", async ({ page }) => {
     await open(page);
     await page.getByRole("radio", { name: "Chord", exact: true }).click();
-    const row = page.getByRole("group", { name: "Root" });
-    const names = await row.getByRole("button").allTextContents();
+    const row = page.getByRole("radiogroup", { name: "Root" });
+    const names = await row.getByRole("radio").allTextContents();
     expect(names).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]);
-    await expect(row.locator('button[aria-pressed="true"]')).toHaveText("A");
-    await row.getByRole("button", { name: "E", exact: true }).click();
+    await expect(row.locator('[aria-checked="true"]')).toHaveText("A");
+    await row.getByRole("radio", { name: "E", exact: true }).click();
     expect(await withSession(page, (s) => s.explore.getState().title)).toMatch(/^E/);
-    await row.getByRole("button", { name: "Bb", exact: true }).focus();
+    await row.getByRole("radio", { name: "Bb", exact: true }).focus();
     await page.keyboard.press("Enter");
     expect(await withSession(page, (s) => s.explore.getState().title)).toMatch(/^Bb/);
-    await expect(row.locator('button[aria-pressed="true"]')).toHaveText("Bb");
+    await expect(row.locator('[aria-checked="true"]')).toHaveText("Bb");
   });
 
   test("an arpeggio steps through its shapes", async ({ page }) => {
@@ -736,6 +736,27 @@ test.describe("hearing, practising, saving, sharing", () => {
     expect(await withSession(page, (s) => s.explore.getState().hearing)).toBe(false);
   });
 
+  // a11y gate finding 2: what Hear it does is said through the one status region, the end of a run on its own too; the focus stays on it.
+  test("Hear it says Playing and the lens, then Stopped, when pressed and when the run ends on its own", async ({ page }) => {
+    await open(page);
+    const status = screen(page).getByRole("status");
+    const go = page.locator(".explore-toolbar [data-hear]");
+    const title = await withSession(page, (s) => s.explore.getState().title);
+    await go.focus();
+    await page.keyboard.press("Enter");
+    await expect(status).toHaveText(`Playing ${title}`);
+    await expect(go).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(status).toHaveText("Stopped");
+    await expect(go).toBeFocused();
+    // A short run (a set of three intervals) ends on its own.
+    await withSession(page, async (s) => void (await s.explore.commands.setLens({ type: "intervals", degrees: ["1", "3", "5"] })));
+    await go.click();
+    await expect(status).toHaveText(/^Playing /);
+    await expect.poll(() => withSession(page, (s) => s.explore.getState().hearing), { timeout: 15_000 }).toBe(false);
+    await expect(status).toHaveText("Stopped");
+  });
+
   test("Practice this goes to Practice with the lens", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Practice this" }).click();
@@ -1034,7 +1055,7 @@ test.describe("at other sizes", () => {
       await page.setViewportSize({ width, height: 700 });
       await open(page);
       await page.getByRole("radio", { name: "Chord", exact: true }).click();
-      const row = page.getByRole("group", { name: "Root" });
+      const row = page.getByRole("radiogroup", { name: "Root" });
       const found = await row.evaluate((el) => {
         const room = el.getBoundingClientRect();
         const cells = [...el.querySelectorAll("button")].map((c) => c.getBoundingClientRect());
