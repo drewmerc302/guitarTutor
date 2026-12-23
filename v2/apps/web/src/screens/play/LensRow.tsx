@@ -43,14 +43,19 @@ export function ColorKey({ compact = false }: { compact?: boolean }): ReactNode 
  * of its own that is there whatever it says (a longer title is cut short, the
  * legend and the note about the colors are one place), so that the row is as
  * tall as it was at every moment of the piece. The bend gauge is in the transport.
- * `compact` is Play's info row (DX-09), and More's sheet on a short touch window.
+ * `compact` is Play's info row (DX-09), and More's sheet on a short window.
+ * `part` splits it on a short window: Stay on this shape in the info row
+ * (`stay`), the shape's name and the legend in More (`shape`). Each part keeps
+ * its place in the tree, so that Stay is the same control in the row either way
+ * and keeps the focus as the window crosses the line.
  */
-export function LensRow({ compact = false }: { compact?: boolean } = {}): ReactNode {
+export function LensRow({ compact = false, part = "all" }: { compact?: boolean; part?: "all" | "stay" | "shape" } = {}): ReactNode {
   const lens = usePlay((s) => s.lens);
+  const shape = part !== "stay";
   return (
-    <div className="play-lens" data-compact={compact ? "" : undefined}>
+    <div className="play-lens" data-compact={compact ? "" : undefined} data-part={part === "all" ? undefined : `lens-${part}`}>
       <div className="play-lens-title">
-        {compact ? (
+        {!shape ? null : compact ? (
           // In the info row the caption stands beside the name, as the song's facts do: a line of text, not a readout (whose caption is over its value).
           <div className="play-lens-name">
             <span className="play-lens-caption">Shape on the neck</span>
@@ -67,11 +72,13 @@ export function LensRow({ compact = false }: { compact?: boolean } = {}): ReactN
             </span>
           </Readout>
         )}
-        <StayToggle />
+        {part === "shape" ? null : <StayToggle />}
       </div>
-      <div className="play-lens-aside">
-        <ColorKey compact={compact} />
-      </div>
+      {shape ? (
+        <div className="play-lens-aside">
+          <ColorKey compact={compact} />
+        </div>
+      ) : null}
     </div>
   );
 }
