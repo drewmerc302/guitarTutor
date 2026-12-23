@@ -297,6 +297,9 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   // The import notes and Stay move between the info row and More as the window crosses the line: the focus goes with them. Going into More, More takes
   // it; coming back, the one in the row does, and a sheet of More that had it with the focus is closed first (it is no longer in it). A sheet open on
   // anything else stays open.
+  // Both effects below run after every commit and compare with what the last one saw, instead of listing what they depend on: a render that React
+  // set aside and did again (another root's work came between them) was seen to commit the new `folded` without running an effect that lists it, so
+  // the crossing was never noticed and the sheet stayed open (play.spec, the notes in More's sheet as the window grows, 1 run in 10).
   const wasAway = useRef({ notes: folded, stay: stayAway });
   const afterSheet = useRef<"import-notes" | "stay" | null>(null);
   useLayoutEffect(() => {
@@ -317,14 +320,14 @@ function Player({ stage }: { stage: boolean }): ReactNode {
       return;
     }
     if (lost) box.querySelector<HTMLElement>(`.play-info [data-part="${part}"]`)?.focus();
-  }, [folded, stayAway, moreOpen, root]);
+  });
   // The sheet has closed and given the focus back to More: what came back to the row takes it.
   useLayoutEffect(() => {
     const part = afterSheet.current;
     if (moreOpen || part === null) return;
     afterSheet.current = null;
     root.current?.querySelector<HTMLElement>(`.play-info [data-part="${part}"]`)?.focus();
-  }, [moreOpen, root]);
+  });
   const share = (): { tab: number; neck: number; spare: number } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
     const upright_ = neckVM.orientation !== "horizontal";
