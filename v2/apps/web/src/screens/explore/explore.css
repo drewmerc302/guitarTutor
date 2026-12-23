@@ -79,6 +79,12 @@
   font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
+/* The heading of a radio group of chips (the key, the root, the chord types) sits where the legend of a fieldset did. */
+.op .explore-rail .explore-roots > .explore-legend,
+.op .explore-rail .explore-types:has(> .explore-type-chips) > .explore-legend {
+  margin-top: 0;
+}
+
 .op .explore-picker {
   display: flex;
   flex-direction: column;
@@ -193,7 +199,7 @@
   align-content: space-between;
   gap: var(--op-gap) 14px;
   box-sizing: border-box;
-  height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
+  min-height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
   min-width: 0;
 }
 
@@ -209,9 +215,19 @@
   flex: 0 1 auto;
 }
 
-/* Two rows: the lens and what can be done with it, then where on the neck it is. */
+/* Two rows: the lens and what can be done with it, then where on the neck it is. What does not fit in a row (large text) wraps to another, and the toolbar grows to hold it, pushing the neck down (a11y gate finding 1). */
+.op .explore-main[data-top-rows="2"] .explore-toolbar-group {
+  flex-wrap: wrap;
+}
+
 .op .explore-main[data-top-rows="2"] .explore-toolbar-group:first-child {
   flex: 1 0 100%;
+}
+
+/* In two rows the title has a row of its own to wrap in, and is never cut (a11y gate finding 9). */
+.op .explore-main[data-top-rows="2"] .explore-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .op .explore-title {
@@ -351,10 +367,11 @@
   overflow-y: hidden;
 }
 
-/* ---- The info row: a height set by its rows; what does not fit in it scrolls inside it ---- */
+/* ---- The info row: at least its rows, and the height the neck leaves under it (tc gate finding 1); what does not fit in it scrolls inside it ---- */
 
 .op .explore-info {
   --explore-rows: var(--explore-info-rows, 1);
+  flex: 1 1 0;
   /* The box of what is hidden inside it (the words of the status region kept for a screen reader), so that it scrolls with the row and never lengthens the page. */
   position: relative;
   display: flex;
@@ -363,7 +380,6 @@
   align-content: flex-start;
   gap: var(--op-gap) 18px;
   box-sizing: border-box;
-  height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
   min-height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
   overflow-y: auto;
   font-size: var(--op-text);
@@ -386,15 +402,13 @@
   gap: 4px;
 }
 
+/* Each fact a list of its own, a box (never `display: contents`), so that it stays a list for a screen reader (a11y gate finding 8). */
 .op .explore-facts {
-  display: contents;
-}
-
-.op .explore-facts div {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: var(--op-control-h);
+  margin: 0;
 }
 
 .op .explore-facts dt {
@@ -418,10 +432,11 @@
   padding-inline: var(--op-space);
 }
 
+/* 6 px between the degrees, as they were drawn while the facts rule reached every box inside them. */
 .op .explore-degrees {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 /* Off is struck through, not only without the ink and the check. */
@@ -484,6 +499,7 @@
 
   .op .explore-toolbar,
   .op .explore-info {
+    flex: none;
     height: auto;
     min-height: 0;
     overflow: visible;
@@ -512,4 +528,31 @@
 .explore a,
 .explore [tabindex] {
   scroll-margin-block: 1rem calc(5rem + env(safe-area-inset-bottom));
+}
+
+/* Inside the info row, which scrolls by itself, a control scrolled to stands a gap clear of its edges (a11y gate finding 3). */
+.explore .explore-info button,
+.explore .explore-info input,
+.explore .explore-info a {
+  scroll-margin-block: var(--op-gap);
+}
+
+/* A chip of a group of one choice (the key, the root, a chord type) is a radio: on as a pressed chip is (a11y gate finding 4). */
+.op .op-pick[role="radio"][aria-checked="true"] {
+  background: var(--op-on);
+  color: var(--op-on-ink);
+  font-weight: 700;
+}
+
+.op .op-pick[role="radio"][aria-checked="true"] .op-tick {
+  display: block;
+}
+
+.op .op-rail .op-pick[role="radio"][aria-checked="true"] {
+  border-width: var(--op-rule-fine);
+  border-color: var(--op-on-edge);
+}
+
+.op .op-rail .op-pick[role="radio"][aria-checked="true"]:focus-visible {
+  outline-color: var(--op-on-ink);
 }
