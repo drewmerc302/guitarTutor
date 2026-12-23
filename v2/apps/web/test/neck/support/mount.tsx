@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { prepare } from "../../../../cli/src/pipeline";
 import "../../../src/design";
 import { NeckView, neckSize, type NeckMode } from "../../../src/neck";
+import { takeOver } from "../../support/takeover";
 
 const goldens = import.meta.glob<string>("../../../../../packages/lens/test/frame/golden/*.json", { query: "?raw", import: "default" });
 const sources = import.meta.glob<string>("../../../../../fixtures/*/source.atex", { query: "?raw", import: "default" });
@@ -47,6 +48,7 @@ export interface Mounted {
 let root: Root | null = null;
 
 export async function mountNeck(name: string, opts: MountOptions = {}): Promise<Mounted> {
+  takeOver();
   const fixture = name.slice(0, name.lastIndexOf("@"));
   const frame = JSON.parse(await read(goldens, `/${name}.json`)) as FretboardFrame;
   const meta = JSON.parse(await read(metas, `/${fixture}/meta.json`)) as { track: number; key?: Key };

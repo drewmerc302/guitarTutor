@@ -12,6 +12,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { Button, Choice, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField, Toggle } from "../../../src/design";
 import { NeckView, neckSize } from "../../../src/neck";
+import { takeOver } from "../../support/takeover";
 import { ChordDiagram, FingerLegend, NowNext, Sheet, StrumGrid, TabRibbon, Toast, type LoopBars, type RibbonForm, type ToastMessage } from "../../../src/parts";
 import { piece, ribbonOf, spanOf } from "./piece";
 
@@ -20,6 +21,7 @@ let host: HTMLElement | null = null;
 
 /** Draws `node` in an `op` panel, `width` pixels wide or as wide as it comes; a second call updates the first drawing. */
 function show(node: ReactNode, width?: number, pad = 0): void {
+  takeOver();
   if (root === null || host === null) {
     host = document.createElement("div");
     host.className = "op";

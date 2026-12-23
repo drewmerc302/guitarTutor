@@ -4,8 +4,11 @@
  */
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { Choice, Stepper } from "../../../src/design";
+import { takeOver } from "../../support/takeover";
+
+let root: Root | null = null;
 
 const OPTIONS = ["Degree", "Note name", "Finger", "Interval", "Nothing"].map((label) => ({ value: label, label }));
 
@@ -32,12 +35,15 @@ function Primitives({ onStep }: { onStep(value: number): void }) {
 
 /** Replaces the page with the primitives in a panel `width` pixels wide; every value the stepper reports is added to `window.__steps`. */
 export function mountPrimitives(width: number): void {
+  takeOver();
+  root?.unmount();
   const steps: number[] = [];
   (window as Window & { __steps?: number[] }).__steps = steps;
   const host = document.createElement("div");
   host.className = "op";
   host.style.width = `${width}px`;
   document.body.replaceChildren(host);
-  const root = createRoot(host);
-  flushSync(() => root.render(<Primitives onStep={(v) => steps.push(v)} />));
+  const next = createRoot(host);
+  root = next;
+  flushSync(() => next.render(<Primitives onStep={(v) => steps.push(v)} />));
 }

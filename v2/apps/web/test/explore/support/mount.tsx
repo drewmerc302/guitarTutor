@@ -10,6 +10,7 @@ import { appSession } from "../../../src/app/session";
 import { ExploreScreen } from "../../../src/screens/explore";
 import { SessionProvider, type ExploreCommands, type ExploreState } from "../../../src/session";
 import { fakeSession, type FakeCall } from "../../session/fake";
+import { takeOver } from "../../support/takeover";
 
 let root: Root | null = null;
 let sent: FakeCall[] = [];
@@ -29,6 +30,7 @@ export interface MountOptions {
 }
 
 export async function mountExplore({ steps = [], patch = {}, rootsInSecond = false, width }: MountOptions = {}): Promise<void> {
+  takeOver();
   const real = appSession();
   await real.ready;
   for (const [name, ...args] of steps) (real.explore.commands[name] as (...a: unknown[]) => unknown)(...args);

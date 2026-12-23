@@ -13,6 +13,7 @@ import { PracticeScreen } from "../../../src/screens/practice";
 import type { View } from "../../../src/screens/practice/PracticeScreen";
 import { SessionProvider, type PracticeBeat, type PracticeState, type ScreenSession } from "../../../src/session";
 import { fakeSession, type FakeCall } from "../../session/fake";
+import { takeOver } from "../../support/takeover";
 import { TODAY, span } from "./days";
 
 let root: Root | null = null;
@@ -21,6 +22,7 @@ let fake: Awaited<ReturnType<typeof fakeSession>> | null = null;
 
 /** Draws `node` in an `op` panel that is as wide as the window, like the shell's main area. */
 function show(node: ReactNode): void {
+  takeOver();
   if (root === null || host === null) {
     host = document.createElement("div");
     host.className = "op";
@@ -190,6 +192,7 @@ const ON_THE_HISTORY: readonly Scenario[] = ["log", "log-hostile", "log-empty"];
 
 /** Shows Practice on a fake session in 's state. */
 export async function mountScenario(name: Scenario): Promise<void> {
+  takeOver();
   const live = appSession();
   live.practice.commands.changeDrill(kindOf(name));
   const progression = PROGRESSIONS[name];
@@ -229,6 +232,7 @@ const commits = { count: 0, ms: 0 };
 
 /** Shows Practice on the page's own session, counting every commit of React below it. */
 export function mountLive(opens: View = "drill"): void {
+  takeOver();
   commits.count = 0;
   commits.ms = 0;
   show(
