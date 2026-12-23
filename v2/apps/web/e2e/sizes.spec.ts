@@ -90,7 +90,7 @@ async function expectSound(page: Page, where: string): Promise<void> {
   expect(await smallTargets(page, ".shell-main"), `${where}: targets as large as the density asks`).toEqual([]);
 }
 
-const PLAY_REGIONS = [".play-head", ".play-ribbon", ".play-form", ".play-lens", ".play-neck", ".play-transport", ".play-inspector"];
+const PLAY_REGIONS = [".play-info", ".play-ribbon", ".play-form", ".play-neck", ".play-transport"];
 const EXPLORE_REGIONS = [".explore-rail", ".explore-neck-area", ".explore-band", ".explore-inspector"];
 
 /** The board of the neck on Play: the whole drawing along, the outer strings across. */
@@ -166,8 +166,11 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       const shape = await playShape(page);
       if (shape.height > 221) expect(shape.ratio, "the neck is a fretboard: 4 to 1, unless the markers need it higher").toBeGreaterThanOrEqual(4 - 0.02);
-      expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 221, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
-      await expect(page.locator(".play-inspector")).toHaveCount(s.width >= 1400 ? 1 : 0);
+      // J82 (04 section 3, "Shape"): no flatter than that where there is room, unless the strings are already at their most, 46 x S apart; the height left over then stays blank.
+      expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 221 || (shape.height - 64) / 6 >= 46 - 0.5, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
+      // DX-09: no column beside the tab at any size; the song's details, the shape and the legend are in the info row.
+      await expect(page.locator(".play-inspector")).toHaveCount(0);
+      await expect(page.locator(".play-info")).toBeVisible();
       await startPlaying(page);
       if (TOGETHER.has(named(s))) {
         for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), `${part} is in the window while it plays`).toBe(true);
@@ -212,12 +215,15 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
 
 test.describe("a desk composes the window: a larger tab, an inspector, and no empty paper that looks like a mistake", () => {
   for (const s of [size(1470, 830), size(1920, 1080), size(1889, 1449), size(2560, 1440)]) {
-    test(`Play at ${named(s)}: the tab, the neck and the controls stand one under another, the play area is centered, with the column beside the tab`, async ({ page }) => {
+    test(`Play at ${named(s)}: the info row, the tab and the neck stand one under another from right under the top bar, the controls at the foot of the window, and no column beside the tab (DX-09)`, async ({ page }) => {
       await page.setViewportSize(s);
       await openApp(page);
       await openPlay(page, await addPiece(page));
+      const top = await boxOf(page, ".shell-top");
+      const info = await boxOf(page, ".play-info");
+      expect((info?.top ?? 0) - (top?.bottom ?? 0), "content starts right under the top bar").toBeLessThanOrEqual(1);
       const parts = await page.evaluate(() =>
-        [".play-top", ".play-neck", ".play-transport"].map((q) => {
+        [".play-info", ".play-top", ".play-neck"].map((q) => {
           const b = document.querySelector(q)?.getBoundingClientRect();
           return { q, top: b?.top ?? -1, bottom: b?.bottom ?? -1 };
         }),
@@ -226,18 +232,14 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
         const [a, b] = [parts[i - 1], parts[i]];
         expect((b?.top ?? 0) - (a?.bottom ?? 0), `${a?.q} to ${b?.q}`).toBeLessThanOrEqual(16);
       }
-      // The play area is in the window, with what is left of the height split above and below it (CX-09).
-      expect(parts[2]?.bottom ?? 0, "the transport ends inside the window").toBeLessThanOrEqual(s.height + 1);
+      // What is left of the height stands between the neck and the controls, which end inside the window.
+      expect((await boxOf(page, ".play-transport"))?.bottom ?? 0, "the transport ends inside the window").toBeLessThanOrEqual(s.height + 1);
       // The neck is the shape and no higher: the drawing fills its region.
       const neck = await boxOf(page, "svg[data-neck]");
       const region = await boxOf(page, ".play-neck");
       expect((region?.height ?? 0) - (neck?.height ?? 0), "no paper under the neck").toBeLessThanOrEqual(12);
-      const ribbon = await boxOf(page, ".op-ribbon");
-      const inspector = await boxOf(page, ".play-inspector");
-      if (s.width >= 1400) {
-        expect(inspector?.left ?? 0, "the column is on the right of the tab").toBeGreaterThanOrEqual((ribbon?.right ?? 0) - 1);
-        await expect(page.locator(".play-inspector")).toContainText(await withSession(page, (x) => x.play.getState().lens?.title ?? "no lens"));
-      }
+      await expect(page.locator(".play-inspector")).toHaveCount(0);
+      await expect(page.locator(".play-info")).toContainText(await withSession(page, (x) => x.play.getState().lens?.title ?? "no lens"));
     });
 
     test(`Explore at ${named(s)}: the neck, as much of it as fits up to the whole, the lens in an inspector, and the page used`, async ({ page }) => {
