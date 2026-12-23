@@ -10,8 +10,9 @@
  * with `@gt/audioplan`, renders it through the real sink into an
  * `OfflineAudioContext` at 48 kHz, and analyses the rendered PCM here:
  * onsets from the energy of the first difference (a high-pass) in 2 ms
- * frames, pitch with a YIN-style detector on a window centred on the
- * analysis time, energy above 2 kHz with an FFT.
+ * frames and from the spectral flux, pitch with a YIN-style detector (with
+ * an octave check) on a window centred on the analysis time, energy above
+ * 2 kHz with an FFT.
  *
  * Every exported value is an async function returning plain data, so the
  * spec can call it by name through `page.evaluate`.
@@ -31,8 +32,10 @@ import type {
   Key,
   Timeline,
 } from "@gt/contracts";
-import { resolveMetronome } from "@gt/generators";
+import { TUNINGS, makeInstrument, selectVoicings, voicings } from "@gt/fretboard";
+import { GROOVES, backing, parsePattern, resolveMetronome } from "@gt/generators";
 import { frameAt } from "@gt/lens";
+import { parseChord } from "@gt/theory";
 import { secondsToTicks, ticksToSeconds } from "@gt/timeline";
 import { prepare, type Prepared } from "../../../cli/src/pipeline";
 import {
@@ -132,8 +135,8 @@ function renderAlone(e: AudioEvent, opts: RenderOptions = {}) {
 // ---------------------------------------------------------------------------
 // Analysis
 
-/** Onset times in seconds: the high-passed signal's energy in 2 ms frames (1 ms hop) jumping 6x over its recent maximum. */
-function detectOnsets(x: Float32Array, sr: number): number[] {
+/** Onsets where the high-passed signal's energy in 2 ms frames (1 ms hop) jumps 6x over its recent maximum, refined to 2 ms (a note out of silence or over a quiet one). */
+function energyOnsets(x: Float32Array, sr: number): number[] {
   const hop = Math.round(sr * 0.001);
   const win = 2 * hop;
   const h = new Float32Array(x.length);
@@ -173,12 +176,106 @@ function detectOnsets(x: Float32Array, sr: number): number[] {
   return out;
 }
 
+/** Log-compressed magnitudes, 60 Hz to 6 kHz, of the Hann-windowed `n` samples from `start` (zeros outside the signal). */
+function logSpectrum(x: Float32Array, sr: number, n: number, start: number): Float64Array {
+  const re = new Float64Array(n);
+  const im = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const j = start + i;
+    if (j >= 0 && j < x.length) re[i] = (x[j] as number) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
+  }
+  fft(re, im);
+  const lo = Math.floor((60 * n) / sr);
+  const hi = Math.ceil((6000 * n) / sr);
+  const out = new Float64Array(hi - lo);
+  for (let k = lo; k < hi; k++) out[k - lo] = Math.log1p(1000 * Math.hypot(re[k] as number, im[k] as number));
+  return out;
+}
+
+/**
+ * Spectral flux of frame `a` over an earlier frame `b`: the summed rise of
+ * every bin over the largest of its neighbors in `b` (so a partial that
+ * drifts by a bin, in a bend or vibrato, is not a rise).
+ */
+function flux(a: Float64Array, b: Float64Array): number {
+  let s = 0;
+  for (let k = 0; k < a.length; k++) {
+    const prev = Math.max(b[k] as number, k > 0 ? (b[k - 1] as number) : 0, k + 1 < b.length ? (b[k + 1] as number) : 0);
+    const d = (a[k] as number) - prev;
+    if (d > 0) s += d;
+  }
+  return s;
+}
+
+/**
+ * Onsets from the spectral flux: a note's new partials appear in the
+ * spectrum even where its attack adds little energy over a note still
+ * ringing (the recorded clean electric is compressed by its amp, so its
+ * attack carries no more high-frequency energy than its sustain). Found on
+ * 1024-sample frames every 2 ms against the frame 4 ms earlier (a local
+ * maximum within 15 ms, over 2% of the signal's largest flux), then placed
+ * where the flux of 512-sample frames every 1 ms against 4 ms earlier peaks,
+ * from 4 ms before to 12 ms after (the log flux of the long frames peaks a
+ * few ms early).
+ */
+function fluxOnsets(x: Float32Array, sr: number): number[] {
+  const n = 1024;
+  const hop = Math.round(0.002 * sr);
+  const lag = 2;
+  const frames = Math.floor((x.length - n) / hop);
+  const spectra: Float64Array[] = [];
+  for (let f = 0; f < frames; f++) spectra.push(logSpectrum(x, sr, n, f * hop));
+  const fx = new Float64Array(frames);
+  let max = 0;
+  for (let f = lag; f < frames; f++) {
+    fx[f] = flux(spectra[f] as Float64Array, spectra[f - lag] as Float64Array);
+    max = Math.max(max, fx[f] as number);
+  }
+  const reach = Math.round((0.015 * sr) / hop);
+  const out: number[] = [];
+  for (let f = lag; f < frames; f++) {
+    const v = fx[f] as number;
+    if (!(v > 0.02 * max)) continue;
+    let top = true;
+    for (let j = Math.max(0, f - reach); j <= Math.min(frames - 1, f + reach) && top; j++) {
+      if ((fx[j] as number) > v || ((fx[j] as number) === v && j < f)) top = false;
+    }
+    if (!top) continue;
+    const coarse = f * hop + n / 2;
+    const fine = 512;
+    const step = Math.round(0.001 * sr);
+    const back = 4 * step;
+    let best = coarse;
+    let bestFlux = -1;
+    for (let c = coarse - 4 * step; c <= coarse + 12 * step; c += step) {
+      const v2 = flux(logSpectrum(x, sr, fine, c - fine / 2), logSpectrum(x, sr, fine, c - fine / 2 - back));
+      if (v2 > bestFlux) {
+        bestFlux = v2;
+        best = c;
+      }
+    }
+    out.push(best / sr);
+  }
+  return out;
+}
+
+/**
+ * Onset times in seconds: every onset of {@link energyOnsets}, plus each
+ * onset of {@link fluxOnsets} with no energy onset within 15 ms (a note
+ * starting over a ringing one).
+ */
+function detectOnsets(x: Float32Array, sr: number): number[] {
+  const energy = energyOnsets(x, sr);
+  const extra = fluxOnsets(x, sr).filter((t) => !energy.some((e) => Math.abs(e - t) <= 0.015));
+  return [...energy, ...extra].sort((a, b) => a - b);
+}
+
 /**
  * Pitch in Hz at sample `centre` with a YIN-style detector: the difference
  * function over a 20 ms window centred on `centre` for every lag (the two
  * compared stretches sit symmetrically around the centre, so the estimate
  * belongs to the centre whatever the period), cumulative-mean normalised,
- * first dip under 0.15 (else the global minimum), parabolic refinement.
+ * first dip under 0.15 (else the global minimum), the octave check below, parabolic refinement.
  * Searches 70 Hz to 2 kHz. `undefined` when the window leaves the signal or
  * is silent.
  */
@@ -224,12 +321,32 @@ function pitchAt(x: Float32Array, sr: number, centre: number): number | undefine
       }
     }
   }
+  // Octave check: a strong second harmonic (the bridge pickup's) can put a dip under 0.15 at half the period.
+  // The true period then leaves a far deeper dip at twice the lag (the difference at half the period keeps
+  // the odd harmonics; at the period nothing is left), while for a note whose period is the lag found, the dip
+  // at twice the lag is about as deep. Twice the lag wins when its dip is under a quarter of the first and
+  // 0.05 lower: slipped frames of the recorded electric measure 0.002 to 0.008 against 0.145, true ones
+  // never differ by more than 0.008.
+  const twice = dipNear(cmnd, 2 * best, tauMax);
+  if (twice !== undefined && (cmnd[twice] as number) < 0.25 * (cmnd[best] as number) && (cmnd[best] as number) - (cmnd[twice] as number) > 0.05) {
+    best = twice;
+  }
   const a = cmnd[best - 1] as number;
   const b = cmnd[best] as number;
   const c = cmnd[best + 1] as number;
   const den = a - 2 * b + c;
   const tau = den > 0 ? best + (0.5 * (a - c)) / den : best;
   return sr / tau;
+}
+
+/** The local minimum of `cmnd` reached by descending from the lowest point within 3 lags of `tau`; `undefined` past `tauMax`. */
+function dipNear(cmnd: Float64Array, tau: number, tauMax: number): number | undefined {
+  if (tau + 3 > tauMax) return undefined;
+  let at = tau - 3;
+  for (let t = tau - 2; t <= tau + 3; t++) if ((cmnd[t] as number) < (cmnd[at] as number)) at = t;
+  while (at + 1 <= tauMax && (cmnd[at + 1] as number) < (cmnd[at] as number)) at++;
+  while (at - 1 > tau / 2 && (cmnd[at - 1] as number) < (cmnd[at] as number)) at--;
+  return at;
 }
 
 /** Semitones of `hz` above `midi`. */
@@ -1234,4 +1351,53 @@ export async function levelReport() {
     harmonic: await peakOf(guitarNote({ time: 0.1, duration: 0.6, harmonic: true })),
     harmonicVelocity5: await peakOf(guitarNote({ time: 0.1, duration: 0.6, harmonic: true, velocity: 5 })),
   };
+}
+
+
+function must<T>(r: { ok: true; value: T } | { ok: false; reason: unknown }, what: string): T {
+  if (!r.ok) throw new Error(`${what}: ${String(r.reason)}`);
+  return r.value;
+}
+
+/**
+ * The densest material the app plays, at full master gain: the shuffle groove
+ * (drums, bass, comping strummed "D.DuD.Du") on a 12-bar blues in B at 96 bpm
+ * with the lead guitar of blues-12bar-bm on top, rendered through one sink at
+ * gain 1. Reports the output's peak and how many samples reach full scale.
+ */
+export async function denseReport() {
+  const shuffle = GROOVES.find((g) => g.id === "shuffle");
+  if (shuffle === undefined) throw new Error("no shuffle groove");
+  const names = ["B7", "B7", "B7", "B7", "E7", "E7", "B7", "B7", "F#7", "E7", "B7", "F#7"];
+  const chords = names.map((n) => must(parseChord(n), `chord ${n}`));
+  const instrument = must(makeInstrument(TUNINGS.standard.tuning, 0, 22), "instrument");
+  const candidates = chords.map((c, i) => must(voicings(instrument, c), `voicings of ${names[i]}`));
+  const voiced = must(selectVoicings(chords, candidates, { loop: true }), "voice leading");
+  const strum = must(parsePattern("D.DuD.Du", { meter: [4, 4], slotsPerBeat: 2, swing: 66.7 }), "strum pattern");
+  const plan = must(
+    backing({ meter: [4, 4], chords: chords.map((chord) => ({ chord, beats: 4 })) }, shuffle, {
+      strum,
+      voicings: voiced.voicings,
+      instrument,
+      seed: 1,
+    }),
+    "backing",
+  );
+  const bpm = 96;
+  const seconds = (names.length * 4 * 60) / bpm;
+  const groove = planWindow({ backing: plan, tempo: { points: [{ tick: 0, bpm, seconds: 0 }] }, speed: 1 }, 0, seconds);
+  const lead = guitarEvents(fixture("blues-12bar-bm").timeline, { t0: 0, t1: seconds });
+  const events = [...groove, ...lead].sort((a, b) => a.time - b.time);
+  const voices = new Set(events.map((e) => e.voice));
+  const { pcm, source } = await render(events, LEAD, LEAD + seconds + 2);
+  let peak = 0;
+  let atFullScale = 0;
+  let finite = true;
+  for (const v of pcm) {
+    if (!Number.isFinite(v)) finite = false;
+    const a = Math.abs(v);
+    peak = Math.max(peak, a);
+    if (a >= 1) atFullScale++;
+  }
+  return { source, events: events.length, voices: [...voices].sort(), seconds, peak, peakDb: 20 * Math.log10(peak), atFullScale, finite };
 }

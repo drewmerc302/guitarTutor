@@ -14,9 +14,10 @@ const bars = (n: number): string => `${String(n)} bar${n === 1 ? "" : "s"}`;
 
 /**
  * What a click is made of (UX-04a rule 3): beats in a bar, which of them are loud, how each beat is divided, swing,
- * silent bars, and when it stops by itself. The speed trainer is the transport's.
+ * silent bars, and when it stops by itself. The speed trainer is the transport's. Beside the rail the accent grid is on
+ * the stage, where it has the room to be read while it plays (`grid` false).
  */
-export function ClickSettings(): ReactNode {
+export function ClickSettings({ grid = true }: { readonly grid?: boolean }): ReactNode {
   const metronome = usePractice((s) => s.metronome);
   const { practice } = useCommands();
   const { silentBars, timerSeconds } = metronome;
@@ -24,7 +25,7 @@ export function ClickSettings(): ReactNode {
   return (
     <div className="practice-form practice-click-settings" data-part="click-settings">
       <Stepper label="Beats in a bar" value={metronome.beatsPerBar} min={1} max={16} onChange={practice.setBeats} />
-      <AccentGrid />
+      {grid ? <AccentGrid /> : null}
       <Choice legend="Divide each beat into" options={SUBDIVISIONS} value={metronome.subdivision} onChange={practice.setSubdivision} />
       {metronome.subdivision === 2 ? <Range label="Swing" unit="%" min={50} max={75} value={metronome.swing} onChange={practice.setSwing} /> : null}
       <div className="practice-block">
