@@ -30,6 +30,8 @@ export interface MountOptions {
   viewport?: FretWindow;
   /** Pixels along the neck. */
   length?: number;
+  /** Pixels across a horizontal neck; left out, as high as its length holds it. */
+  height?: number;
   /** Left out, the `prefers-reduced-motion` setting decides. */
   reducedMotion?: boolean;
   nowMs?: number;
@@ -73,7 +75,7 @@ export async function mountNeck(name: string, opts: MountOptions = {}): Promise<
         neck={neck}
         markers={markers}
         strings={strings}
-        size={neckSize(neck, length)}
+        size={opts.height === undefined ? neckSize(neck, length) : { width: neckSize(neck, length).width, height: opts.height }}
         title={frame.title}
         mode={opts.mode ?? "play"}
         bends={frame.active.map(bendGaugeVM).filter((b) => b !== null)}
