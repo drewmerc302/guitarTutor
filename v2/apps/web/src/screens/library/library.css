@@ -102,6 +102,8 @@
 .lib-empty-actions {
   display: flex;
   flex-wrap: wrap;
+  /* The lesser button is not stretched to the height of the larger ones beside it. */
+  align-items: flex-start;
   gap: calc(3 * var(--op-space));
 }
 
