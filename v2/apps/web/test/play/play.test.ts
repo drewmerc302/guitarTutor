@@ -565,11 +565,12 @@ describe("Play on a desk", () => {
     expect(all(out, (t) => t.attrs["aria-label"] === "Fingers")).toHaveLength(1);
   });
 
-  it("has the button to what the import found under the controls when there is something, and none when there is not (DX-09)", async () => {
+  it("has the button to what the import found at the end of the info row, in the window, when there is something, and none when there is not (DX-09)", async () => {
     const r = await playing(CHORDS);
     const warned = await onDesk(r, { warningCount: 2 });
     expect(inspector(warned)).toBeUndefined();
-    expect(buttons(below(warned) as Tag)).toContain("Import notes (2)");
+    expect(buttons(infoRow(warned) as Tag)).toContain("Import notes (2)");
+    expect(buttons(below(warned) as Tag)).not.toContain("Import notes (2)");
     expect(buttons(warned).filter((b) => b.startsWith("Import notes"))).toHaveLength(1);
     expect(buttons(await onDesk(r)).filter((b) => b.startsWith("Import notes"))).toEqual([]);
   });

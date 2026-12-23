@@ -324,6 +324,86 @@ test("with 200% text the info row wraps instead of widening the page, and no cap
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
+test.describe("Stay on this shape and the finger legend fold into More only on a short touch window (DX-09), and the focus stays when they move", () => {
+  const density = async (page: Page, d: "mouse" | "touch"): Promise<void> => {
+    await page.evaluate((v) => document.documentElement.setAttribute("data-density", v), d);
+    await page.waitForTimeout(150);
+  };
+  const stayIn = (page: Page, where: string) => page.locator(where).getByRole("checkbox", { name: "Stay on this shape" });
+  const more = (page: Page) => page.getByRole("button", { name: /^More/ });
+
+  test("with a mouse they stay in the info row on a short window", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 510 });
+    await openFixture(page);
+    await density(page, "mouse");
+    await expect(stayIn(page, ".play-info")).toBeVisible();
+    await expect(page.locator(".play-info .op-legend")).toBeVisible();
+    await more(page).click();
+    await expect(page.getByRole("dialog", { name: "More" }).getByRole("checkbox", { name: "Stay on this shape" })).toHaveCount(0);
+  });
+
+  test("on touch they are in More on a short window, in the info row on a tall one", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 510 });
+    await openFixture(page);
+    await density(page, "touch");
+    await expect(stayIn(page, ".play-info")).toHaveCount(0);
+    await expect(page.locator(".play-info .op-legend")).toHaveCount(0);
+    await more(page).click();
+    const sheet = page.getByRole("dialog", { name: "More" });
+    await expect(sheet.getByRole("checkbox", { name: "Stay on this shape" })).toBeVisible();
+    await expect(sheet.locator(".op-legend")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await expect(stayIn(page, ".play-info")).toBeVisible();
+  });
+
+  test("on touch, Stay with the focus going into More as the window gets short: the focus goes to More", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await openFixture(page);
+    await density(page, "touch");
+    await stayIn(page, ".play-info").focus();
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await expect(stayIn(page, ".play-info")).toHaveCount(0);
+    await expect(more(page)).toBeFocused();
+  });
+
+  test("on touch, Stay with the focus in More's sheet as the window grows: the sheet closes and Stay in the info row has the focus", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await openFixture(page);
+    await density(page, "touch");
+    await more(page).click();
+    const sheet = page.getByRole("dialog", { name: "More" });
+    await sheet.getByRole("checkbox", { name: "Stay on this shape" }).focus();
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await expect(sheet).toBeHidden();
+    await expect(stayIn(page, ".play-info")).toBeFocused();
+  });
+
+  test("on touch, More's sheet open on something else as the window grows: the sheet closes and Stay has the focus", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await openFixture(page);
+    await density(page, "touch");
+    await more(page).click();
+    const sheet = page.getByRole("dialog", { name: "More" });
+    await sheet.getByRole("button", { name: "Close" }).focus();
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await expect(sheet).toBeHidden();
+    await expect(stayIn(page, ".play-info")).toBeFocused();
+  });
+
+  test("the Loop toggle with the focus as the window crosses the line keeps it: it is not taken for Stay", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await openFixture(page);
+    await density(page, "touch");
+    const loop = page.getByRole("checkbox", { name: /^Loop/ });
+    await loop.focus();
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await expect(loop).toBeFocused();
+    await page.setViewportSize({ width: 1000, height: 820 });
+    await expect(loop).toBeFocused();
+  });
+});
+
 test("on a wide window the title is the first heading in the page, in the info row over the tab; there is no column beside the tab (DX-09)", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1100 });
   await openFixture(page);
@@ -994,7 +1074,7 @@ test.describe("in the shell, with its lines and a long title", () => {
     expect(l.numbers).toBeLessThanOrEqual(l.transport.top + 1);
   });
 
-  test("a title of 60 characters in the info row is shortened, not wrapped: one row, no scrolling, the whole title for a screen reader, and Track and Import notes still there (under the controls, DX-09)", async ({ page }) => {
+  test("a title of 60 characters in the info row is shortened, not wrapped: one row, no scrolling, the whole title for a screen reader, and Track and Import notes still there (at the end of the info row, DX-09)", async ({ page }) => {
     // On the slim line (CX-05) a title of 60 characters fits a window of 1180; at 900 it is cut.
     await page.setViewportSize({ width: 900, height: 820 });
     await inShell(page, RING_PLAIN, {
@@ -1335,11 +1415,13 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           // In Stage each fret is still long enough for the strings' spacing; in Play the 4 to 1 of the whole board is the rule for any number of frets (J82), so the per-fret measure is not asked there.
           if (stage && s.neck.height > least + 1) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(1.5);
           if (s.neck.height <= least + 1) expect(s.neck.height).toBeGreaterThanOrEqual(least);
-          // And no flatter than the rule asks: the neck is as high as the shape allows, unless the room under it is used up or, in Play, the strings are at their most, 46 x S apart (J82: the height left over stays blank).
+          // And no flatter than the rule asks: the neck is as high as the shape allows, unless the room under it is used up, it is at its least or, in Play, the
+          // strings are at their most, 46 x S apart. J82: "strings at most 46 x S, leftover height blank" is the cap that leaves a long board flatter than 4 to 1
+          // (measured 2026-12-22: 4.16 at 1180x820, 4.74 at 1440x900, 4.28 at 1889x1449, 5.31 at 2560x1440, 4.54 for seven strings at 2560x1440, each at 46 x S).
           const neckBottom = s.neck.top + s.neck.height;
           const spacing = (s.neck.height - 64 * scale) / (fixture === "seven-string" ? 7 : 6);
           const most = !stage && spacing >= 46 * scale - 0.5;
-          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || (stage && s.perFret <= 1.5 + 0.03) || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1 || most, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
+          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || (stage && s.perFret <= 1.5 + 0.03) || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1 || most, `no flatter than the rule: ${JSON.stringify({ ...s, spacing })}`).toBe(true);
           // The transport stays at the foot of the window: in Stage, and in Play too, where what is left of the height stands between the neck and the controls (DX-09).
           expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
           if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the tab").toBeLessThanOrEqual(12);
@@ -1522,13 +1604,13 @@ test.describe("the import notes beside the finger legend on a desk", () => {
   };
 
   // 1214 by 906 is where it was seen on the owner's screen; the others are the wide sizes (1400 and over), which had the column beside the tab. There is none now (DX-09):
-  // the legend is in the info row over the tab, and the notes are one button under the controls.
+  // the legend is in the info row over the tab, and the notes are one button at the end of it.
   for (const size of [
     { width: 1400, height: 820 },
     { width: 1440, height: 900 },
     { width: 1889, height: 1449 },
   ]) {
-    test(`at ${String(size.width)} by ${String(size.height)} the legend and the notes are one under the other, not over one another, and the notes are there to be read`, async ({ page }) => {
+    test(`at ${String(size.width)} by ${String(size.height)} the legend and the notes are not over one another, the notes are in the window, and they are there to be read`, async ({ page }) => {
       await page.setViewportSize(size);
       await openApp(page);
       await show(page, await add(page, SONG));
@@ -1538,24 +1620,27 @@ test.describe("the import notes beside the finger legend on a desk", () => {
       await expect(page.locator(".play-inspector")).toHaveCount(0);
       const button = page.getByRole("button", { name: "Import notes (5)" });
       const parts = await page.evaluate(() => {
-        const rect = (q: string): { top: number; bottom: number } | null => {
+        const rect = (q: string): { top: number; bottom: number; left: number; right: number } | null => {
           const b = document.querySelector(q)?.getBoundingClientRect();
-          return b === undefined ? null : { top: Math.round(b.top), bottom: Math.round(b.bottom) };
+          return b === undefined ? null : { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) };
         };
         const lens = document.querySelector(".play-info .play-lens");
         // What the lens holds must lie within it: its last line is not drawn past its bottom.
         const held = [...(lens?.querySelectorAll("*") ?? [])].map((el) => el.getBoundingClientRect().bottom);
         return {
-          lens: rect(".play-info .play-lens"),
           legend: rect(".play-info .play-lens-aside"),
-          notes: rect(".play-below .play-head-actions"),
+          notes: rect(".play-info .play-head-actions"),
+          inner: { width: window.innerWidth, height: window.innerHeight },
           overflow: lens === null ? 0 : Math.round(Math.max(...held) - lens.getBoundingClientRect().bottom),
         };
       });
-      if (parts.lens === null || parts.notes === null || parts.legend === null) throw new Error("the info row or the notes are not drawn");
+      if (parts.notes === null || parts.legend === null) throw new Error("the info row or the notes are not drawn");
       expect(parts.overflow, "nothing of the lens is drawn past its box").toBeLessThanOrEqual(1);
-      expect(parts.notes.top, "the notes start under the lens").toBeGreaterThanOrEqual(parts.lens.bottom - 1);
-      expect(parts.legend.bottom).toBeLessThanOrEqual(parts.notes.top + 1);
+      // The notes are at the end of the info row, in the window (one press away), and not over the legend.
+      const apart = parts.notes.left >= parts.legend.right - 1 || parts.notes.right <= parts.legend.left + 1 || parts.notes.top >= parts.legend.bottom - 1 || parts.notes.bottom <= parts.legend.top + 1;
+      expect(apart, `the legend and the notes do not overlap: ${JSON.stringify(parts)}`).toBe(true);
+      expect(parts.notes.bottom, "the notes are in the window").toBeLessThanOrEqual(parts.inner.height);
+      expect(parts.notes.right).toBeLessThanOrEqual(parts.inner.width);
       // The button opens them, and the last note can be reached.
       await button.click();
       const sheet = page.getByRole("dialog", { name: "Import notes" });
