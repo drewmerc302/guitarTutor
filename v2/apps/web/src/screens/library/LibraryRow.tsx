@@ -3,7 +3,7 @@ import { Button, TextField } from "../../design";
 import { safeText } from "../../design/text";
 import type { LibraryRow as Row, Outcome } from "../../session";
 import type { RowLabel } from "./labels";
-import { dayWords } from "./text";
+import { dateWords } from "../../design/dates";
 
 /** What a row can ask for. The same object for as long as the list lives. */
 export interface RowActions {
@@ -55,7 +55,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
 
   const title = safeText(row.title, TITLE_CHARS);
   const artist = row.artist === null ? "" : safeText(row.artist, TITLE_CHARS);
-  const played = dayWords(row.lastPlayed);
+  const played = dateWords(row.lastPlayed);
   const { name } = label;
   const verb = VERBS[row.kind];
 

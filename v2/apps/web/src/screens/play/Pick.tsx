@@ -1,20 +1,12 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Button, Go, Heading, TextLink } from "../../design";
+import { dateWords } from "../../design/dates";
 import { safeText } from "../../design/text";
 import { Example } from "../../parts";
 import { useLibrary, type LibraryRow } from "../../session";
 
 /** Longest title or artist on a row, characters; a longer one wraps, it is cut only here. */
 const TITLE_CHARS = 80;
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-
-/** A day written for reading ("20 Dec 2026"); empty when `iso` is not a day. */
-function dayWords(iso: string | null): string {
-  const found = iso === null ? null : /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  const month = found === null ? undefined : MONTHS[Number(found[2]) - 1];
-  return found === null || month === undefined ? "" : `${String(Number(found[3]))} ${month} ${found[1] ?? ""}`;
-}
 
 /** The one played last first, then the newest added: the session lists them newest added first, and the sort keeps that order among days that are the same. */
 function byPlayed(rows: readonly LibraryRow[]): LibraryRow[] {
@@ -25,7 +17,7 @@ function Row({ row, open }: { row: LibraryRow; open: (id: string) => void }): Re
   const facts = useId();
   const title = safeText(row.title, TITLE_CHARS);
   const artist = row.artist === null ? "" : safeText(row.artist, TITLE_CHARS);
-  const played = dayWords(row.lastPlayed);
+  const played = dateWords(row.lastPlayed);
   return (
     <li>
       <button type="button" className="play-pick-open" data-control="link" aria-label={`Open ${title}${artist === "" ? "" : `, ${artist}`}`} aria-describedby={facts} onClick={() => open(row.id)}>

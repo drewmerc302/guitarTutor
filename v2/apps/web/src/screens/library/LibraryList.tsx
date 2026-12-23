@@ -31,8 +31,8 @@ const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "expl
 /** A faded list of three rows, for the empty Library: what it looks like once it holds something. */
 function ListExample(): ReactNode {
   const rows: readonly [string, string, string][] = [
-    ["Song title", "Guitar Pro", "Played 20 Dec 2026, stopped at bar 9"],
-    ["A progression", "Progression", "Played 18 Dec 2026"],
+    ["Song title", "Guitar Pro", "Played 2026-12-20, stopped at bar 9"],
+    ["A progression", "Progression", "Played 2026-12-18"],
     ["An exercise", "Exercise", "Not played yet"],
   ];
   return (
