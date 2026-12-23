@@ -40,9 +40,13 @@ describe("Explore, in its first state", () => {
     const key = group(out, "Key");
     expect(all(key, (t) => t.name === "button")).toHaveLength(12);
     expect(pressed(key)).toEqual(["A"]);
-    const scale = group(out, "Scale");
-    expect(all(scale, (t) => t.name === "button").map((b) => text(b).trim())).toEqual(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
-    expect(pressed(scale)).toEqual(["Minor pentatonic"]);
+    // The scale list is one choice: a radio group of rows, the one in use checked and the one stop for Tab.
+    const lists = all(out, (t) => t.attrs["role"] === "radiogroup" && t.attrs["aria-label"] === "Scale");
+    expect(lists).toHaveLength(1);
+    const scale = lists[0] as Tag;
+    const rows = all(scale, (t) => t.name === "button" && t.attrs["role"] === "radio");
+    expect(rows.map((b) => text(b).trim())).toEqual(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
+    expect(rows.filter((b) => b.attrs["aria-checked"] === "true").map((b) => text(b).trim())).toEqual(["Minor pentatonic"]);
     const more = all(out, (t) => t.name === "summary" && text(t).trim() === `All ${String(session.explore.getState().types?.count)} scales`);
     expect(more).toHaveLength(1);
     expect(text(out)).toContain("Modes of the major scale");
