@@ -206,6 +206,16 @@ function glyphSize(look: MarkerLook, p: { contextRadius: number; activeRadius: n
   return { r, edgeW, ringGap, reach, landing };
 }
 
+/** How far from its marker a finger badge (or a trill or technique tab) stands with nothing near. */
+const tabReach = (look: MarkerLook, r: number, activeRadius: number, tight: boolean): number => (look.landing || look.size === "active" ? (tight ? r : activeRadius) + 8 : r + 8);
+
+/** Where a finger badge stands with nothing near: just under the string, clear of a ring on the next one; where the frets are too narrow for that, on the diagonal. */
+function fingerAt(look: MarkerLook, r: number, activeRadius: number, tight: boolean): Point {
+  const reach = tabReach(look, r, activeRadius, tight);
+  const angle = activeRadius >= 26 ? Math.PI / 9 : Math.PI / 4;
+  return { x: -reach * Math.cos(angle), y: reach * Math.sin(angle) };
+}
+
 const Glyph = memo(function Glyph(p: GlyphProps) {
   const look = markerLook(p, p.mode);
   const active = look.size === "active";
@@ -221,10 +231,8 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
   const dark = contrastRatio(look.label, look.ground) < 4.5;
   const px = dark && !tight ? Math.max(24, plainPx) : plainPx;
   // Notes are round; everything square beside one says something about it.
-  const reach = look.landing || active ? (tight ? r : p.activeRadius) + 8 : r + 8;
-  const corner = fmt(reach * Math.SQRT1_2);
-  // The finger sits just under the string, clear of a ring on the next one; where the frets are too narrow for that, on the diagonal.
-  const fingerAngle = p.activeRadius >= 26 ? Math.PI / 9 : Math.PI / 4;
+  const corner = fmt(tabReach(look, r, p.activeRadius, tight) * Math.SQRT1_2);
+  const finger = p.badge ?? fingerAt(look, r, p.activeRadius, tight);
 
   return (
     <g
@@ -270,7 +278,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
       </g>
       {p.shape === "bracket" ? <Brackets x={fmt(durationRadius(r) + 6)} h={fmt(r * 0.8)} /> : null}
       {look.numeral === null ? null : (
-        <g data-part="finger" transform={`translate(${fmt(p.badge === undefined ? -reach * Math.cos(fingerAngle) : p.badge.x)} ${fmt(p.badge === undefined ? reach * Math.sin(fingerAngle) : p.badge.y)})`}>
+        <g data-part="finger" transform={`translate(${fmt(finger.x)} ${fmt(finger.y)})`}>
           <Tab text={look.numeral} />
         </g>
       )}
@@ -517,9 +525,21 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
     return soundingRings(radii.active, soundingRoom(measured(m), radii.active, spacing, others), spacing, lookOf(m).double);
   };
   const rings = new Map(active.map((m) => [m.key, ringsOf(m)]));
-  const glyph = (m: MarkerVM, at: Point = place(m)): ReactNode => {
+  // A finger badge stands just under its marker and to the left, unless it would cover a marker or a ring there: then on the side away from its neighbors, or in a free corner.
+  const fingerBadge = (m: MarkerVM, look: MarkerLook, activeRadius: number, limit: number | undefined): Point | undefined => {
+    if (look.numeral === null) return undefined;
+    const { r } = glyphSize(look, { contextRadius: radii.context, activeRadius, limit, tight: false });
+    const at = place(m);
+    const others = ordered
+      .filter((o) => o.key !== m.key && (m.eventId === undefined || o.eventId !== m.eventId))
+      .map((o) => ({ ...place(o), r: o.kind === "active" ? (rings.get(o.key)?.paper ?? durationRadius(radii.active) + 4) : (near.find((n) => n.key === o.key)?.reach ?? radii.context) }));
+    return badgeOffset(at, 0, others, tabReach(look, r, activeRadius, false), [...look.numeral].length === 1 ? 18 : 26, fingerAt(look, r, activeRadius, false));
+  };
+  const glyph = (m: MarkerVM, at?: Point): ReactNode => {
     const sounding = m.kind === "active";
     const own = sounding ? rings.get(m.key) : undefined;
+    const activeRadius = own === undefined || own.tight ? radii.active : own.disc;
+    const limitOf = own === undefined ? capped : own.tight ? own.paper : undefined;
     const membership = overlay?.membership[m.key] ?? null;
     const technique = !still || !sounding ? null : m.eventId !== undefined && vibrato?.includes(m.eventId) === true ? "vibrato" : m.link === undefined ? null : LINK_TECHNIQUE[m.link.via];
     return (
@@ -539,13 +559,13 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         a11yLabel={membership === null || overlay === undefined ? m.a11yLabel : `${m.a11yLabel}, ${overlayWords(membership, overlay.names)}`}
         string={m.string}
         fret={m.fret}
-        x={at.x}
-        y={at.y}
+        x={(at ?? place(m)).x}
+        y={(at ?? place(m)).y}
         contextRadius={radii.context}
-        activeRadius={own === undefined || own.tight ? radii.active : own.disc}
-        limit={own === undefined ? capped : own.tight ? own.paper : undefined}
+        activeRadius={activeRadius}
+        limit={limitOf}
         tight={own === undefined ? tight : own.tight}
-        badge={tight || own?.tight === true ? badgeOffset(at, tight || own === undefined ? Math.min(limit, sounding ? radii.active : radii.context) : own.paper, discs, 14, 26) : undefined}
+        badge={tight || own?.tight === true ? badgeOffset(at ?? place(m), tight || own === undefined ? Math.min(limit, sounding ? radii.active : radii.context) : own.paper, discs, 14, 26) : at === undefined ? fingerBadge(m, lookOf(m), activeRadius, limitOf) : undefined}
         scale={sounding && !still ? pulseScale(firstSeen.current.get(m.key), nowMs) : 1}
         patterns={patterns}
       />

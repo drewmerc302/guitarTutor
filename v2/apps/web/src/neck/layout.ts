@@ -341,11 +341,12 @@ const badgeRoom = (cx: number, cy: number, w: number, d: Disc): number =>
   Math.hypot(Math.min(Math.max(d.x, cx - w / 2), cx + w / 2) - d.x, Math.min(Math.max(d.y, cy - BADGE_HEIGHT / 2), cy + BADGE_HEIGHT / 2) - d.y) - d.r;
 
 /**
- * Where a finger badge (w wide) stands from the marker at `at` (radius `own`), as an offset: under it and to the left as
- * always, unless it would cover a disc there, the marker's own or a neighbor's; then above, then to the right, then straight
- * out to the side, and each of them again a little further out. The first place that covers nothing; else the one that covers least.
+ * Where a finger badge (w wide) stands from the marker at `at` (radius `own`), as an offset: at `first` if that is given
+ * and covers nothing, else under it and to the left as always, unless it would cover a disc there, the marker's own or a
+ * neighbor's; then above, then to the right, then straight out to the side, and each of them again a little further out.
+ * The first place that covers nothing; else the one that covers least.
  */
-export function badgeOffset(at: Point, own: number, others: readonly Disc[], reach: number, w: number): Point {
+export function badgeOffset(at: Point, own: number, others: readonly Disc[], reach: number, w: number, first?: Point): Point {
   const d = Math.SQRT1_2;
   const ways: Point[] = [
     { x: -d, y: d },
@@ -356,12 +357,14 @@ export function badgeOffset(at: Point, own: number, others: readonly Disc[], rea
     { x: 1, y: 0 },
   ];
   const discs: Disc[] = [{ ...at, r: own }, ...others.filter((o) => Math.abs(o.x - at.x) >= 0.5 || Math.abs(o.y - at.y) >= 0.5)];
-  let best: Point = { x: (ways[0] as Point).x * reach, y: (ways[0] as Point).y * reach };
-  let least = Number.NEGATIVE_INFINITY;
+  const roomAt = (offset: Point): number => Math.min(...discs.map((o) => badgeRoom(at.x + offset.x, at.y + offset.y, w, o)));
+  if (first !== undefined && roomAt(first) >= 0) return { x: fmt(first.x), y: fmt(first.y) };
+  let best: Point = first ?? { x: (ways[0] as Point).x * reach, y: (ways[0] as Point).y * reach };
+  let least = first === undefined ? Number.NEGATIVE_INFINITY : roomAt(first);
   for (const extra of [0, 5, 10, 15]) {
     for (const way of ways) {
       const offset = { x: way.x * (reach + extra), y: way.y * (reach + extra) };
-      const room = Math.min(...discs.map((o) => badgeRoom(at.x + offset.x, at.y + offset.y, w, o)));
+      const room = roomAt(offset);
       if (room >= 0) return { x: fmt(offset.x), y: fmt(offset.y) };
       if (room > least) {
         least = room;
