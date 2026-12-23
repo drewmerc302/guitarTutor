@@ -6,9 +6,8 @@
  * (scripts/e2e-areas.ts) cannot place runs every spec outside the size matrix. Anything after `--` goes to
  * Playwright, for example `-- --workers=2`.
  *
- * In the main checkout, leave GT_E2E_PORT unset while the LAN dev server runs on 5174: the tests then use that
- * server. Vite refuses a second dev server for the same folder, so a run on another port only works in another
- * worktree.
+ * The tests start their own dev server on 5180 (playwright.config.ts), beside any dev server open on 5174. Two runs
+ * at once in one checkout need different GT_E2E_PORT values.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -39,10 +38,13 @@ const top = git("rev-parse", "--show-toplevel");
 const prefix = `${web.slice(top.length + 1).replace(/\/$/, "")}/`;
 const fromRepo = (p: string): string => (p.startsWith(prefix) ? p.slice(prefix.length) : `../../${p.replace(/^v2\//, "")}`);
 const lines = (s: string): string[] => s.split("\n").filter((l) => l !== "");
+// Only v2 matters to the app. Untracked files count only inside apps/web: a checkout can hold untracked notes and
+// stale build output elsewhere that no test reads.
+const v2 = fileURLToPath(new URL("../../..", import.meta.url));
 const changed = [
   ...new Set([
-    ...lines(git("diff", "--name-only", base, "--", top)),
-    ...lines(git("ls-files", "--others", "--exclude-standard", "--full-name", top)),
+    ...lines(git("diff", "--name-only", base, "--", v2)),
+    ...lines(git("ls-files", "--others", "--exclude-standard", "--full-name", "--", web)),
   ]),
 ].map(fromRepo);
 
@@ -55,6 +57,6 @@ if (!plan.all && plan.specs.length === 0) {
   process.exit(0);
 }
 const args = plan.all ? ["playwright", "test", "--project=core", ...passOn] : ["playwright", "test", ...plan.specs.map((s) => `e2e/${s}`), ...passOn];
-console.log(plan.all ? "A change outside the area map: running every spec outside the size matrix." : `Running: ${plan.specs.join(", ")}`);
+console.log(plan.all ? `${plan.unplaced ?? "A file"} is outside the area map: running every spec outside the size matrix.` : `Running: ${plan.specs.join(", ")}`);
 const result = spawnSync("npx", args, { cwd: web, stdio: "inherit" });
 process.exit(result.status ?? 1);

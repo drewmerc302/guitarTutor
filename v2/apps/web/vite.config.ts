@@ -45,6 +45,9 @@ const contentSecurityPolicy: Plugin = {
 
 export default defineConfig({
   plugins: [react(), contentSecurityPolicy],
+  // The browser tests start their own dev server beside the one a person may have open; each keeps its own
+  // optimized-dependency cache, so the two never rewrite each other's (playwright.config.ts sets GT_VITE_CACHE).
+  cacheDir: process.env.GT_VITE_CACHE ?? "node_modules/.vite",
   resolve: { alias },
   optimizeDeps: {
     // The import worker is created with `new Worker(new URL(...))`, which the start-up dependency scan does not

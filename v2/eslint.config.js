@@ -169,7 +169,7 @@ const webConfigs = jsxA11y
   : [];
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/temp/**"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/temp/**", "**/test-results/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

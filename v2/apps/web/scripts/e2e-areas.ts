@@ -46,12 +46,12 @@ const AREAS: readonly Area[] = [
 ];
 
 /** Changes no browser spec reads: unit tests, docs, notes. */
-const IGNORED = [/\.md$/, /^test\/.*\.test\.tsx?$/, /^docs\//];
+const IGNORED = [/\.md$/, /^test\/.*\.test\.tsx?$/, /^docs\//, /^scripts\/e2e-/];
 
 const SPEC_FILE = /^e2e\/([a-z0-9-]+\.spec\.ts)$/;
 const BASELINE = /^e2e\/__screenshots__\/([a-z0-9-]+\.spec\.ts)\//;
 
-export function specsFor(changed: readonly string[], specs: readonly string[], opts: { sizes: boolean }): { specs: string[]; all: boolean } {
+export function specsFor(changed: readonly string[], specs: readonly string[], opts: { sizes: boolean }): { specs: string[]; all: boolean; unplaced?: string } {
   const wanted = new Set<string>();
   for (const file of changed) {
     const own = SPEC_FILE.exec(file) ?? BASELINE.exec(file);
@@ -61,7 +61,7 @@ export function specsFor(changed: readonly string[], specs: readonly string[], o
     }
     if (IGNORED.some((re) => re.test(file))) continue;
     const area = AREAS.find((a) => a.paths.some((p) => file.startsWith(p)));
-    if (area === undefined) return { specs: [], all: true };
+    if (area === undefined) return { specs: [], all: true, unplaced: file };
     for (const name of area.specs) wanted.add(`${name}.spec.ts`);
     if (opts.sizes) for (const name of area.sizes ?? []) wanted.add(`${name}.spec.ts`);
   }
