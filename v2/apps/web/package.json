@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.src.json --noEmit && tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests --root ../.. --project @gt/web",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:quick": "playwright test --project=core",
+    "e2e:changed": "tsx scripts/e2e-changed.ts"
   },
   "dependencies": {
     "@fontsource-variable/big-shoulders-display": "5.3.1",
