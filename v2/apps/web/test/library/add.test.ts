@@ -5,7 +5,8 @@ import { LibraryScreen } from "../../src/screens/library";
 import { howToAdd, needsConfirm } from "../../src/screens/library/addFlow";
 import { ImportPanel } from "../../src/screens/library/ImportPanel";
 import { all } from "../neck/support/markup";
-import { BLUES, fixtureFile, must, sessionRig } from "../session/rig";
+import { MIXED_TRACKS } from "../play/support/tracks";
+import { BLUES, fixtureFile, must, sessionRig, textFile } from "../session/rig";
 import { buttons, byName, draw, listed, nameOf, row } from "./support/draw";
 
 const screen = createElement(LibraryScreen);
@@ -71,6 +72,30 @@ describe("the add flow", () => {
     expect(needsConfirm(pdf("info"))).toBe(true);
     expect(needsConfirm(pdf("warn"))).toBe(true);
     expect(needsConfirm({ format: "gp5", issues: [] } as unknown as ImportReport)).toBe(false);
+  });
+
+  it("confirms one file on its own that has more than one track to play, with nothing to warn about, and never one of several (UX-13a)", () => {
+    const track = (isPercussion: boolean, noteCount: number): unknown => ({ isPercussion, noteCount });
+    const two = { format: "gp5", issues: [], tracks: [track(false, 10), track(false, 20), track(true, 5)] } as unknown as ImportReport;
+    expect(needsConfirm(two, true)).toBe(true);
+    expect(needsConfirm(two, false)).toBe(false);
+    expect(needsConfirm(two)).toBe(false);
+    // Percussion and a track with no notes are not something to play.
+    const one = { format: "gp5", issues: [], tracks: [track(false, 10), track(false, 0), track(true, 5)] } as unknown as ImportReport;
+    expect(needsConfirm(one, true)).toBe(false);
+  });
+
+  it("lists the tracks in the confirm panel with their notes, the one without notes last and not to be chosen (UX-13a)", async () => {
+    const rig = await sessionRig();
+    must(await rig.session.library.commands.importFile(textFile("mixed.atex", MIXED_TRACKS.text)));
+    const props = { size: null, waiting: 0, onCancelRest: noop, onFiles: noop, place: null };
+    const { tag, text } = await draw(createElement(ImportPanel, props), { from: rig.session });
+    const radios = all(tag, (t) => t.name === "input" && t.attrs.type === "radio");
+    expect(radios).toHaveLength(4);
+    expect(text).toMatch(/Lead Vocal, 6 strings.*Bass, 4 strings.*Guitar, 6 strings.*Rhythm, 6 strings.*Click, 6 strings.*No notes/);
+    expect(text).toMatch(/\d+ notes/);
+    const none = all(tag, (t) => t.attrs["data-no-notes"] !== undefined);
+    expect(none).toHaveLength(1);
   });
 
   it("opens one file on its own and adds files that came together without opening any", () => {

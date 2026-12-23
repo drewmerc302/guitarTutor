@@ -24,6 +24,7 @@ import { createStableVMs } from "./host/stableVMs";
 import { fingersOf, pictureOf } from "./picture";
 import { singleLens, type Lenses } from "./piece";
 import { createEmitter, createMemo, createView } from "./store";
+import { switchPoint, trackRows } from "./trackChoice";
 import type { Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState } from "./types";
 
 
@@ -37,6 +38,8 @@ export interface Loaded {
   piece: PreparedPiece;
   /** The import report and the chosen track of a song. */
   song: { report: ImportReport; trackId: string } | null;
+  /** The file was added with others and is played for the first time: its list of tracks opens (UX-13a). */
+  askTrack?: boolean;
 }
 
 export type OpenResult = { ok: true; loaded: Loaded } | Extract<Outcome, { ok: false }>;
@@ -265,7 +268,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         transportVM(s.transport, s.position, { confidence: { ...timeline.confidence, timing: d.timed ? 1 : 0 } }),
       ),
       nowNext,
-      tracks: report?.tracks ?? memo("no tracks", [], () => []),
+      tracks: memo("tracks", [d.song], () => (d.song === null ? [] : trackRows(d.song.report, d.song.trackId))),
       report,
       warningCount: d.song?.report.issues.filter((i) => i.severity !== "info").length ?? 0,
       fingering: d.fingering,
@@ -367,7 +370,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     shown = runtime.getSnapshot().position.tick;
     status = "ready";
     message = null;
-    trackPickerOpen = false;
+    trackPickerOpen = loaded.askTrack === true;
     restoring = null;
     signature = signatureOf(d);
     d.unsubscribe = runtime.subscribe(() => onPublish(d));
@@ -459,13 +462,28 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     async chooseTrack(trackId) {
       const d = deck;
       if (d === undefined || d.song === null || d.itemId === null) return refused(refuse("no-tracks", "This piece has only one track."));
+      if (trackId === d.song.trackId) {
+        trackPickerOpen = false;
+        view.refresh();
+        return OK;
+      }
       const mine = ++request;
-      pause();
       clearMessage();
+      // The piece goes on playing while the new track is made ready; where it is then is where the new one starts (UX-13b).
       const r = await open(d.itemId, trackId);
       if (mine !== request) return refuse("replaced", "Something else was opened instead.");
       if (!r.ok) return refused(r);
+      const { transport, position } = d.runtime.getSnapshot();
       load(r.loaded);
+      const next = deck;
+      if (next === undefined) return OK;
+      const { timeline } = next.piece;
+      if (transport.mode === "step" || next.timed) next.runtime.setMode(transport.mode);
+      if (transport.speed !== next.runtime.getSnapshot().transport.speed) next.runtime.setSpeed(transport.speed);
+      if (transport.loop !== undefined) next.runtime.setLoop({ a: transport.loop.a, b: transport.loop.b });
+      seek(next, { kind: "tick", tick: switchPoint(timeline.bars, timeline.endTick, position.tick) });
+      if (transport.playing) commands.play();
+      else remember(next);
       return OK;
     },
     toggleStage: () => setStage(!stage),

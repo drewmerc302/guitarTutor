@@ -13,6 +13,7 @@ import { exercisePiece, progressionPiece } from "./make";
 import { placeIn, type Loaded, type OpenResult } from "./play";
 import { createProgression } from "./progression";
 import { createMemo, createView, type View } from "./store";
+import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
 import { storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
@@ -70,10 +71,12 @@ interface Incoming {
   artist: string | null;
   bytes: Uint8Array<ArrayBuffer> | null;
   trackId: string | null;
+  /** The player chose a track, or was shown the list: it is not only the pick (UX-13a). */
+  trackTouched: boolean;
   saving: boolean;
 }
 
-const IDLE: Incoming = { fileName: null, status: "idle", failure: null, words: null, report: null, title: "", artist: null, bytes: null, trackId: null, saving: false };
+const IDLE: Incoming = { fileName: null, status: "idle", failure: null, words: null, report: null, title: "", artist: null, bytes: null, trackId: null, trackTouched: false, saving: false };
 
 /** A deleted item with what it takes to put it back. */
 type RemovedOne = { row: LibraryRow } & (
@@ -212,6 +215,13 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return { ...r, report: pdfReport(r.report, tab) };
   }
 
+  /** The track a file is added on: the session's pick, and one that can be played. */
+  function playedTrackOf(report: ImportReport): string | null {
+    const picked = pickTrack(report);
+    if (report.tracks.some((t) => t.id === picked && !t.isPercussion)) return picked;
+    return report.tracks.find((t) => !t.isPercussion)?.id ?? null;
+  }
+
   /** Prepares a track, reading the file again when the worker no longer has it. */
   async function prepare(bytes: Uint8Array<ArrayBuffer>, fileName: string, trackId: string): Promise<{ ok: true; piece: PreparedPiece } | Refused> {
     let r = held === bytes ? await importHost.prepare(trackId) : undefined;
@@ -225,24 +235,46 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return refuse(r.reason, r.reason === "import-timeout" ? "This track took too long to prepare." : "This track could not be prepared for playing. Try another one.");
   }
 
+  /** The track of a song was asked about or chosen: it is no longer only the pick (UX-13a). */
+  async function settleTrack(id: string): Promise<void> {
+    const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
+    if (now === undefined || now.trackPending !== true) return;
+    const next = settledOf(now);
+    items = items.map((x) => (x === now ? next : x));
+    await write(storage.putItem(next));
+  }
+
+  /** The song without the mark that its track was only the pick. */
+  function settledOf(item: SongItem): SongItem {
+    const next = { ...item };
+    delete next.trackPending;
+    return next;
+  }
+
   async function openSong(item: SongItem, wanted: string | undefined): Promise<OpenResult> {
     const { entry, report } = item;
-    const trackId = wanted ?? entry.trackId ?? report.defaultTrackId;
+    const trackId = wanted ?? entry.trackId ?? pickTrack(report);
     const track = report.tracks.find((t) => t.id === trackId && !t.isPercussion);
     if (trackId === null || track === undefined) return refuse("no-such-track", "That track is not in this file.");
+    if (wanted !== undefined && !trackRows(report, null).some((t) => t.id === wanted && t.choosable)) return refuse("no-notes", "That track has no notes to play.");
+    // A file added with others asks which track the first time it is played, and is not asked again (UX-13a).
+    const asks = item.trackPending === true && wanted === undefined;
     const loadedOf = (piece: PreparedPiece): OpenResult => ({
       ok: true,
-      loaded: { itemId: entry.id, kind: "song", title: entry.title, artist: entry.artist ?? null, piece, song: { report, trackId } },
+      loaded: { itemId: entry.id, kind: "song", title: entry.title, artist: entry.artist ?? null, piece, song: { report, trackId }, ...(asks ? { askTrack: true } : {}) },
     });
     const saved = trackId === entry.trackId ? storedPieceOf(await storage.loadPiece(entry.id), trackId) : undefined;
-    if (saved !== undefined) return loadedOf(saved);
+    if (saved !== undefined) {
+      if (item.trackPending === true) await settleTrack(item.entry.id);
+      return loadedOf(saved);
+    }
     const bytes = storedFileOf(await storage.loadFile(entry.id));
     if (bytes === undefined) return refuse("file-missing", "The file of this song is missing. Import it again.");
     const r = await prepare(bytes, item.fileName, trackId);
     if (!r.ok) return r;
     const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === entry.id);
     if (now === undefined) return GONE;
-    const next: SongItem = { ...now, entry: { ...now.entry, trackId } };
+    const next: SongItem = { ...settledOf(now), entry: { ...now.entry, trackId } };
     items = items.map((x) => (x === now ? next : x));
     void write(storage.putItem(next, undefined, { version: PREPARED_VERSION, trackId, piece: r.piece }));
     return loadedOf(r.piece);
@@ -468,7 +500,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   }
 
   function failImport(failure: ImportFailure | null, words?: string): Refused {
-    setIncoming({ status: "failed", failure, words: words ?? null, report: null, bytes: null, trackId: null, saving: false });
+    setIncoming({ status: "failed", failure, words: words ?? null, report: null, bytes: null, trackId: null, trackTouched: false, saving: false });
     return refuse(failure ?? "unreadable", words ?? importVM({ status: "failed", failure, report: null, selectedTrackId: null }).message ?? "");
   }
 
@@ -597,15 +629,14 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const r = await readFile(bytes, file.name);
       if (mine !== importing) return REPLACED;
       if (!r.ok) return failImport(r.reason === "cancelled" ? null : r.reason, r.words);
-      const playable = r.report.tracks.filter((t) => !t.isPercussion);
-      const trackId = playable.find((t) => t.id === r.report.defaultTrackId)?.id ?? playable[0]?.id ?? null;
+      const trackId = playedTrackOf(r.report);
       if (trackId === null) return failImport("no-tracks");
       const plainName = fileName.replace(/\.[^.]+$/, "");
       setIncoming({ status: "done", report: r.report, bytes, trackId, title: r.title ?? plainName, artist: r.artist ?? null });
       return OK;
     },
     chooseTrack(trackId) {
-      if (incoming.report?.tracks.some((t) => t.id === trackId && !t.isPercussion) === true) setIncoming({ trackId });
+      if (incoming.report !== null && trackRows(incoming.report, null).some((t) => t.id === trackId && t.choosable)) setIncoming({ trackId, trackTouched: true });
     },
     noteAdded(ids) {
       const found = items.filter((x) => ids.includes(itemIdOf(x)));
@@ -630,14 +661,17 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         setIncoming({ saving: false });
         return refused(r);
       }
-      const { title, artist } = incoming;
+      const { title, artist, trackTouched } = incoming;
       const id = core.deps.newId();
+      // One of several, with more than one track to play and none chosen: its list opens the first time it is played (UX-13a).
+      const pending = how === "quiet" && !trackTouched && playableCount(report) > 1;
       const item: SongItem = {
         kind: "song",
         entry: { id, title, ...(artist === null ? {} : { artist }), format: report.format, size: bytes.length, addedOn: core.today(), trackId },
         report,
         fileName,
         hash: hashBytes(bytes),
+        ...(pending ? { trackPending: true as const } : {}),
       };
       await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: r.piece }));
       items = [...items, item];

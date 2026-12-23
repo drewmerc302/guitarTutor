@@ -1,8 +1,9 @@
 import type { BendDepiction, CameraPolicy, ColorBy, Confidence, ImportIssue, LabelMode, Lookahead } from "@gt/contracts";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Choice, ChoiceButton } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
+import { useSay } from "./Announce";
 
 // ---------------------------------------------------------------------------
 // Neck options
@@ -65,11 +66,35 @@ export function TrackSheet(): ReactNode {
   const tracks = usePlay((s) => s.tracks);
   const { play } = useCommands();
   const chosen = tracks.find((t) => t.selected)?.id ?? "";
+  const say = useSay();
+  // A list that opened by itself, on a file's first play, has no button of the player's to go back to: when it closes the focus goes to the Track button.
+  const was = useRef(false);
+  useEffect(() => {
+    const closed = was.current && !open;
+    was.current = open;
+    if (!closed) return undefined;
+    const timer = window.setTimeout(() => {
+      const button = [...document.querySelectorAll<HTMLElement>(".play-info [aria-label^='Track:']")].find((b) => b.checkVisibility());
+      if (button !== undefined && !(document.activeElement instanceof HTMLElement && document.activeElement.closest(".play") !== null && document.activeElement !== document.body)) button.focus();
+    });
+    return () => window.clearTimeout(timer);
+  }, [open]);
   return (
     <Sheet open={open} onClose={play.closeTrackPicker} title="Track">
       <div role="group" aria-label="Play this track" className="play-tracks">
         {tracks.map((t) => (
-          <ChoiceButton key={t.id} pressed={t.id === chosen} aria-current={t.id === chosen ? true : undefined} onClick={() => void play.chooseTrack(t.id)}>
+          // A track with no notes keeps its place at the end and says why it does nothing: it is not a stop that is skipped.
+          <ChoiceButton
+            key={t.id}
+            pressed={t.id === chosen}
+            aria-disabled={t.choosable ? undefined : true}
+            onClick={() => {
+              if (t.choosable)
+                void play.chooseTrack(t.id).then((r) => {
+                  if (r.ok) say(`Track: ${t.name}`);
+                });
+            }}
+          >
             {t.label}
           </ChoiceButton>
         ))}
