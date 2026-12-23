@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
-import { clippedText } from "./support/layout";
+import { clippedText, leastTarget } from "./support/layout";
 import { CHORDS, BASS, LONG_TITLE, ONE_BAR, RING, RING_PLAIN, SONG, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
 
 /**
@@ -122,23 +122,22 @@ for (const piece of [
   });
 }
 
-test("every control of the transport is 56 px each way; the others are at least 44", async ({ page }) => {
+test("every control of the transport is 56 px tall; the others are as large as the density asks", async ({ page }) => {
   await openFixture(page);
-  const sizes = (selector: string): Promise<string[]> =>
-    page.locator(selector).evaluateAll((els) =>
-      els
-        .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? "", box: el.parentElement?.matches(".op-choice-option") ? el.parentElement.getBoundingClientRect() : el.getBoundingClientRect() }))
-        .filter((c) => c.box.width > 0 && (c.box.width < 55.5 || c.box.height < 55.5))
-        .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
+  // The transport keeps 56 px for the 3-foot rule (04 section 1); a control is as wide as its words and padding (DX-02), so across it only has the density's least.
+  const least = await leastTarget(page);
+  const sizes = (selector: string, across: number, down: number): Promise<string[]> =>
+    page.locator(selector).evaluateAll(
+      (els, [a, d]) =>
+        els
+          .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? "", box: el.parentElement?.matches(".op-choice-option") ? el.parentElement.getBoundingClientRect() : el.getBoundingClientRect() }))
+          .filter((c) => c.box.width > 0 && (c.box.width < (a ?? 0) || c.box.height < (d ?? 0)))
+          .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
+      [across, down],
     );
-  expect(await sizes(".play-transport button, .play-transport input[type=radio]")).toEqual([]);
-  const small = await page.locator(".play button, .play [role=slider], .play input[type=radio]").evaluateAll((els) =>
-    els
-      .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? "", box: el.parentElement?.matches(".op-choice-option") ? el.parentElement.getBoundingClientRect() : el.getBoundingClientRect() }))
-      .filter((c) => c.box.width > 0 && (c.box.width < 43.5 || c.box.height < 43.5))
-      .map((c) => `${c.name}: ${Math.round(c.box.width)}x${Math.round(c.box.height)}`),
-  );
-  expect(small).toEqual([]);
+  expect(await sizes(".play-transport button, .play-transport input[type=radio]", least.across, 55.5)).toEqual([]);
+  // The others: 44 px each way on touch, 32 px tall with a mouse (6.1 rule 6, DX-02).
+  expect(await sizes(".play button, .play [role=slider], .play input[type=radio]", least.across, least.down)).toEqual([]);
 });
 
 test("while it plays a hand reaches pause, back, the speed, loop, More and Stand view and nothing else, and nothing moves", async ({ page }) => {
@@ -702,7 +701,8 @@ test.describe("states that go through the fake session", () => {
     await mount(page, { timing: "unclear" });
     const next = (await page.getByRole("button", { name: "Next note" }).boundingBox()) ?? { width: 0, height: 0 };
     expect(next.height).toBeGreaterThanOrEqual(56);
-    expect(next.width).toBeGreaterThanOrEqual(120);
+    // As wide as its words and padding (DX-02), and at least as wide as it is tall.
+    expect(next.width).toBeGreaterThanOrEqual(56);
     await expect(play(page)).toHaveScreenshot("step.png", SNAPSHOT);
     // The reason is in More, where Play by would be.
     const sheet = await openMore(page);
@@ -1322,11 +1322,14 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           const scale = await page.evaluate(() => Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1);
           const least = (fixture === "seven-string" ? 26 * 7 + 64 : 26 * 6 + 64) * scale;
           if (s.neck.height > least + 1) expect(s.ratio, "the board is long enough for its height").toBeGreaterThanOrEqual(stage ? 3 : 4);
-          if (s.neck.height > least + 1) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(stage ? 1.5 : 2);
+          // Stage keeps 1.5 times per fret; the normal view has no rule per fret (J82), but the strings at most 46 apart (CX-03).
+          if (s.neck.height > least + 1 && stage) expect(s.perFret, "each fret is long enough for the strings' spacing").toBeGreaterThanOrEqual(1.5);
+          if (!stage) expect(s.neck.height, "the strings at most 46 apart").toBeLessThanOrEqual(((fixture === "seven-string" ? 46 * 7 : 46 * 6) + 64) * scale + 1);
           else expect(s.neck.height).toBeGreaterThanOrEqual(least);
           // And no flatter than the rule asks: the neck is as high as the shape allows, unless the room under it is used up.
           const neckBottom = s.neck.top + s.neck.height;
-          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || s.perFret <= (stage ? 1.5 : 2) + 0.03 || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
+          const most = ((fixture === "seven-string" ? 46 * 7 : 46 * 6) + 64) * scale;
+          expect(s.ratio <= (stage ? 3 : 4) + 0.06 || (stage && s.perFret <= 1.5 + 0.03) || (!stage && s.neck.height >= most - 1) || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1, `no flatter than the rule: ${JSON.stringify(s)}`).toBe(true);
           // In Stage the transport stays at the bottom of the window. In Play (CX-09) the play area is centered in the window, with what is left of the height above and below it: the transport ends inside the window, close under the neck.
           if (stage) expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
           else {
@@ -1394,12 +1397,16 @@ test.describe("with nothing open the Library is listed on the screen", () => {
     ["1180x820", { width: 1180, height: 820 }],
     ["390x844", { width: 390, height: 844 }],
   ] as const) {
-    test(`one song, and twenty items, at ${name}: every button is 44 px, nothing runs off, and a picture`, async ({ page }) => {
+    test(`one song, and twenty items, at ${name}: every button is as large as the density asks, nothing runs off, and a picture`, async ({ page }) => {
       await page.setViewportSize(size);
       for (const [label, rows] of [["one", ONE], ["twenty", TWENTY]] as const) {
         await mount(page, rows);
-        const small = await page.locator(".play button").evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && (b.height < 43.5 || b.width < 43.5)).length);
-        expect(small, `${label}: buttons under 44 px`).toBe(0);
+        // 44 px each way on touch; with a mouse 32 px tall and as wide as the words (6.1 rule 6, DX-02).
+        const least = await leastTarget(page);
+        const small = await page
+          .locator(".play button")
+          .evaluateAll((els, [across, down]) => els.map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && (b.height < (down ?? 0) || b.width < (across ?? 0))).length, [least.across, least.down]);
+        expect(small, `${label}: buttons smaller than the density asks`).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${label}: no sideways scroll`).toBe(true);
         await expect(play(page)).toHaveScreenshot(`library-${label}-${name}.png`, SNAPSHOT);
       }
@@ -1550,7 +1557,7 @@ test.describe("the import notes beside the finger legend on a desk", () => {
   }
 });
 
-test("in a window 1889 wide every caption and second line of the transport is at least 16 px", async ({ page }) => {
+test("in a window 1889 wide every caption and second line of the transport is at least 14 px, the control text with a mouse", async ({ page }) => {
   await page.setViewportSize({ width: 1889, height: 1449 });
   await openApp(page);
   await show(page, await add(page, SONG));
@@ -1559,7 +1566,8 @@ test("in a window 1889 wide every caption and second line of the transport is at
     [...document.querySelectorAll<HTMLElement>(".play-transport *")]
       .filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "") && el.checkVisibility())
       .map((el) => ({ text: (el.textContent ?? "").trim().slice(0, 24), size: parseFloat(getComputedStyle(el).fontSize) }))
-      .filter((c) => c.size < 15.95)
+      // Chrome has one size on every window (DX-01): 14 px with a mouse (DX-02).
+      .filter((c) => c.size < 13.95)
       .map((c) => `${c.text}: ${c.size}px`),
   );
   expect(small).toEqual([]);

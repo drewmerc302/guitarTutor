@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { uiScale } from "../../src/design";
+import { applyScale, currentScale, uiScale } from "../../src/design";
 
 describe("the UI scale S (CX-09)", () => {
   it("is the smaller of width / 1200 and height / 830, between 1 and 1.8, rounded down to 0.01", () => {
@@ -22,5 +24,31 @@ describe("the UI scale S (CX-09)", () => {
     expect(uiScale(1200, 830)).toBe(1);
     expect(uiScale(320, 200)).toBe(1);
     expect(uiScale(10000, 10000)).toBe(1.8);
+  });
+});
+
+describe("only the music scales (DX-01)", () => {
+  const sheet = (name: string): string => readFileSync(fileURLToPath(new URL(`../../src/design/${name}`, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("leaves the root's font size to the reader: no stylesheet of the kit sizes it by S", () => {
+    for (const name of ["scale.css", "overprint.css", "forms.css"]) {
+      const css = sheet(name);
+      expect(css, name).not.toMatch(/font-size:[^;]*--op-s/);
+      expect(/(^|\n)\s*html\s*\{[^}]*font-size/.test(css), name).toBe(false);
+    }
+  });
+
+  it("keeps the chrome's spacing unit and targets off S", () => {
+    for (const name of ["overprint.css", "forms.css"]) expect(sheet(name), name).not.toMatch(/--op-s\b/);
+  });
+
+  it("still puts S on the root for the music", () => {
+    const set: Record<string, string> = {};
+    const root = { style: { setProperty: (k: string, v: string) => void (set[k] = v) } } as unknown as HTMLElement;
+    applyScale(1.6, root);
+    expect(set["--op-s"]).toBe("1.6");
+    expect(currentScale()).toBe(1.6);
+    applyScale(1, root);
+    expect(currentScale()).toBe(1);
   });
 });

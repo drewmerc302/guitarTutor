@@ -10,6 +10,9 @@ import {
   FilePicker,
   Go,
   LinkButton,
+  ListRow,
+  ListRows,
+  Rail,
   Range,
   Readout,
   ROW_MAX,
@@ -21,6 +24,7 @@ import {
   TextLink,
   Toggle,
 } from "../../src/design";
+import { stepInGroup } from "../../src/design/kinds";
 import { all, parse, type Tag } from "../neck/support/markup";
 
 /**
@@ -98,6 +102,89 @@ describe("Choice", () => {
     expect(button.attrs["aria-pressed"]).toBe("true");
     expect(all(button, (t) => (t.attrs.class ?? "").includes("op-tick"))).toHaveLength(1);
     expect(first(draw(createElement(ChoiceButton, { pressed: false, onClick: noop }, "b3")), (t) => t.name === "button").attrs["aria-pressed"]).toBe("false");
+  });
+
+  it("as a key chip is the same choice, compact and square (DX-02)", () => {
+    const chip = first(draw(createElement(ChoiceButton, { pressed: true, chip: true, onClick: noop }, "A")), (t) => t.name === "button");
+    expect(chip.attrs["data-control"]).toBe("choice");
+    expect(chip.attrs.class?.split(" ")).toEqual(expect.arrayContaining(["op-pick", "op-chip"]));
+    expect(chip.attrs["aria-pressed"]).toBe("true");
+    expect(first(draw(createElement(ChoiceButton, { pressed: false, onClick: noop }, "A")), (t) => t.name === "button").attrs.class).not.toContain("op-chip");
+  });
+});
+
+describe("List rows (DX-02, DX-05)", () => {
+  it("are one choice in a list box (a11y finding 8): a radio group, each a full-width radio row, the chosen one checked, its check after the name", () => {
+    const out = draw(
+      createElement(
+        ListRows,
+        { label: "Scale" },
+        createElement(ListRow, { pressed: false, onClick: noop }, "Major"),
+        createElement(ListRow, { pressed: true, onClick: noop }, "Minor pentatonic"),
+      ),
+    );
+    const box = first(out, (t) => (t.attrs.class ?? "").split(" ").includes("op-list"));
+    expect(box.attrs.role).toBe("radiogroup");
+    expect(box.attrs["aria-label"]).toBe("Scale");
+    const rows = all(out, (t) => t.name === "button");
+    expect(rows.map((r) => r.attrs["data-control"])).toEqual(["choice", "choice"]);
+    expect(rows.map((r) => r.attrs["data-row"])).toEqual(["", ""]);
+    expect(rows.map((r) => r.attrs.role)).toEqual(["radio", "radio"]);
+    expect(rows.map((r) => r.attrs["aria-checked"])).toEqual(["false", "true"]);
+    expect(rows.map((r) => r.attrs["aria-pressed"])).toEqual([undefined, undefined]);
+    // One stop for Tab: the chosen row; the arrows move between the rows.
+    expect(rows.map((r) => r.attrs.tabindex)).toEqual(["-1", "0"]);
+    expect(rows.map(textOf)).toEqual(["Major", "Minor pentatonic"]);
+    // The check comes after the words.
+    const chosen = rows[1] as Tag;
+    const last = chosen.children[chosen.children.length - 1];
+    expect(last?.attrs.class).toContain("op-tick");
+  });
+
+  it("are pressed toggles in a group where more than one can be chosen", () => {
+    const out = draw(
+      createElement(
+        ListRows,
+        { label: "Degrees", multiple: true },
+        createElement(ListRow, { pressed: true, onClick: noop }, "b3"),
+        createElement(ListRow, { pressed: true, onClick: noop }, "5"),
+      ),
+    );
+    expect(first(out, (t) => (t.attrs.class ?? "").split(" ").includes("op-list")).attrs.role).toBe("group");
+    const rows = all(out, (t) => t.name === "button");
+    expect(rows.map((r) => r.attrs.role)).toEqual([undefined, undefined]);
+    expect(rows.map((r) => r.attrs["aria-pressed"])).toEqual(["true", "true"]);
+    expect(rows.map((r) => r.attrs.tabindex)).toEqual([undefined, undefined]);
+  });
+
+  it("is a pressed toggle on its own, out of a list", () => {
+    const row = first(draw(createElement(ListRow, { pressed: false, onClick: noop }, "Major")), (t) => t.name === "button");
+    expect(row.attrs.role).toBeUndefined();
+    expect(row.attrs["aria-pressed"]).toBe("false");
+  });
+
+  it("step with the arrow keys, round from the last to the first, and Home and End go to the ends", () => {
+    expect(stepInGroup("ArrowDown", 0, 3)).toBe(1);
+    expect(stepInGroup("ArrowRight", 2, 3)).toBe(0);
+    expect(stepInGroup("ArrowUp", 0, 3)).toBe(2);
+    expect(stepInGroup("ArrowLeft", 1, 3)).toBe(0);
+    expect(stepInGroup("Home", 2, 3)).toBe(0);
+    expect(stepInGroup("End", 0, 3)).toBe(2);
+    // From no row (focus on none of them), the arrows start at an end.
+    expect(stepInGroup("ArrowDown", -1, 3)).toBe(0);
+    expect(stepInGroup("ArrowUp", -1, 3)).toBe(2);
+    expect(stepInGroup("Enter", 0, 3)).toBeNull();
+    expect(stepInGroup("ArrowDown", 0, 0)).toBeNull();
+  });
+});
+
+describe("the rail (DX-03)", () => {
+  it("is a landmark of its own that sets the rail's surface for what is in it", () => {
+    const out = draw(createElement(Rail, { label: "What to show" }, createElement(Button, { onClick: noop }, "Save")));
+    const rail = first(out, (t) => t.name === "aside");
+    expect(rail.attrs.class?.split(" ")).toContain("op-rail");
+    expect(rail.attrs["aria-label"]).toBe("What to show");
+    expect(kindOf(rail)).toEqual(["command"]);
   });
 });
 

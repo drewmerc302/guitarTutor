@@ -1,7 +1,9 @@
 /*
  * Overprint: tokens, type and primitives. Everything is scoped under `.op`, so
  * the unstyled harness and the reference renderers are not touched. The same
- * values live in tokens.ts for SVG; test/design keeps the two equal.
+ * values live in tokens.ts for SVG; test/design keeps the two equal. The sizes
+ * of the chrome come from the density on the root (scale.css, DX-02); only the
+ * music follows the UI scale S (DX-01).
  */
 
 @font-face {
@@ -37,9 +39,26 @@
   --op-green: #228d00;
   --op-faded: #565552;
   --op-quiet: #c7c5be;
+  --op-hover: #cecbc4;
   --op-tint: #d6d3cc;
 
-  /* Type and targets grow with the reader's text size; the pixels are those of a 16 px root. */
+  /* Palette D, amp tolex (DX-03): color on the chrome's surfaces; the neck's own colors never change. */
+  --op-bar: #1e1c1a;
+  --op-bar-ink: #efe4cc;
+  --op-bar-mark: #d8c49a;
+  --op-rail-bg: #2e2b28;
+  --op-rail-ink: #efe4cc;
+  --op-rail-head: #d8c49a;
+  --op-rail-faded: #bdb3a0;
+  --op-rail-rule: #d8c49a;
+  --op-head: #8e1c16;
+  --op-on: #121212;
+  --op-on-ink: #efe4cc;
+  --op-on-edge: #d8c49a;
+  --op-go: #b3261e;
+  --op-go-ink: #ffffff;
+
+  /* Type grows with the reader's text size; the pixels are those of a 16 px root. */
   --op-type-13: 0.8125rem;
   --op-type-15: 0.9375rem;
   --op-type-18: 1.125rem;
@@ -50,25 +69,30 @@
   --op-font-display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
   --op-font-text: "Zilla Slab", Georgia, serif;
 
-  /* The spacing unit follows the UI scale S (04 section 3.1, CX-09); `--op-s` is set on the root by scale.ts. */
-  --op-space: calc(4px * var(--op-s, 1));
-  --op-target: 2.75rem;
+  /* The spacing unit is the same on every window (DX-01); a target is a control of the density (DX-02). */
+  --op-space: 4px;
+  --op-target: var(--op-control-h);
 
   --op-rule-hair: 1px;
+  --op-rule-edge: 1.5px;
   --op-rule-fine: 2px;
   --op-rule-plain: 3px;
   --op-rule-heavy: 5px;
   --op-rule-block: 10px;
 
   /* The hard shadow of a command: offset, no blur, in ink. */
-  --op-print: var(--op-space) var(--op-space) 0 var(--op-ink);
+  --op-print: 2px 2px 0 var(--op-ink);
+
+  /* What headers and faded text are drawn in where they stand: on paper here, on the rail its own (DX-03). */
+  --op-header: var(--op-head);
+  --op-caption: var(--op-faded);
 
   color-scheme: light;
   color: var(--op-ink);
   background: var(--op-paper);
   font-family: var(--op-font-text);
-  font-size: var(--op-type-18);
-  line-height: 1.35;
+  font-size: var(--op-text);
+  line-height: 1.3;
 }
 
 .op :focus-visible {
@@ -101,75 +125,86 @@
 }
 
 .op .op-heading-ruled {
-  padding-bottom: calc(3 * var(--op-space));
-  border-bottom: var(--op-rule-heavy) solid var(--op-ink);
+  padding-bottom: calc(2 * var(--op-space));
+  border-bottom: var(--op-rule-plain) solid var(--op-ink);
 }
 
+/*
+ * A section header: bold, 14 px, in the palette's header color (oxblood on paper, tan on the rail). Zilla Slab has no
+ * small capitals of its own and the browser's made-up ones came out near 9 px (a11y finding 3); letter-spaced capitals
+ * are banned (04 section 3).
+ */
+.op .op-header {
+  margin: 0;
+  color: var(--op-header);
+  font: 700 0.875rem / 1.2 var(--op-font-text);
+}
 
 /*
- * The kinds of control (UX-01a, ledger J74). Each is drawn one way, and says
- * which it is in `data-control`:
+ * The kinds of control (UX-01a, ledger J74; 04 section 3.2). Each is drawn one
+ * way, at the density of the pointer, and says which it is in `data-control`:
  *   command   wood type on paper in an ink box, with a hard print shadow
- *   go        a command in yellow with a play glyph; one on a screen, for sound
- *   choice    flat, slab text; chosen takes ink, paper lettering and a check
- *   toggle    a choice of two lines, the name and its state in words
+ *   go        a command in the palette's red with white lettering and a play glyph; one on a screen, for sound
+ *   choice    flat, slab text; chosen takes ink, cream lettering and a check
+ *   toggle    the name and its state in words on one line
  *   field     tinted, an ink edge, an arrow when it opens a list
- *   place     wood type with no box; the current one has a heavy bar
+ *   place     wood type with no box; the current one has a bar under it
  *   link      underlined, with an arrow
  * and a readout, a small caption over a value, is no control. Ink fill means
- * chosen and nothing else; spot inks are never the edge or text of a control.
+ * chosen and nothing else; spot inks are never the edge or text of a control,
+ * and nothing is yellow. A control is as wide as its words and its padding.
  */
 
 /* Safe: where a row squeezes a button below its words, they overflow to the end, never off the start of the window. */
 .op .op-button {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: safe center;
-  gap: calc(2 * var(--op-space));
+  gap: 6px;
   box-sizing: border-box;
-  min-width: var(--op-target);
-  min-height: var(--op-target);
-  padding: 0 calc(4 * var(--op-space));
-  border: var(--op-rule-plain) solid var(--op-ink);
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
+  padding: 0 var(--op-pad);
+  border: var(--op-rule-edge) solid var(--op-ink);
   background: var(--op-paper);
   color: var(--op-ink);
-  font: 800 var(--op-type-18) / 1 var(--op-font-display);
+  font: 800 var(--op-command-text) / 1 var(--op-font-display);
   box-shadow: var(--op-print);
   cursor: pointer;
 }
 
 .op .op-button:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 /* Pressed into its shadow. */
 .op .op-button:active {
   box-shadow: none;
-  transform: translate(var(--op-space), var(--op-space));
+  transform: translate(2px, 2px);
 }
 
+/* Go: the palette's red, white lettering, the ink edge and the print shadow of a command (DX-03, DX-04). */
 .op .op-go {
-  min-height: 3rem;
-  background: var(--op-yellow);
-  font-size: var(--op-type-24);
+  padding: 0 calc(var(--op-pad) + 3px);
+  background: var(--op-go);
+  color: var(--op-go-ink);
+  font-weight: 900;
 }
 
 .op .op-button-large {
-  min-height: 3.5rem;
-  padding: 0 calc(6 * var(--op-space));
-  font-size: var(--op-type-24);
+  min-height: var(--op-large-h);
 }
 
-
 .op .op-go:hover {
-  background: var(--op-yellow);
+  background: var(--op-go);
   text-decoration: underline var(--op-rule-fine);
-  text-underline-offset: var(--op-space);
+  text-underline-offset: 3px;
 }
 
 .op .op-go .op-glyph {
-  width: 0.875rem;
-  height: 1rem;
+  width: 0.75em;
+  height: 0.75em;
 }
 
 .op .op-glyph {
@@ -180,7 +215,9 @@
 .op .op-button:disabled,
 .op .op-button[aria-disabled="true"],
 .op .op-pick:disabled,
-.op .op-pick[aria-disabled="true"] {
+.op .op-pick[aria-disabled="true"],
+.op .op-row:disabled,
+.op .op-row[aria-disabled="true"] {
   border-style: dashed;
   border-color: var(--op-faded);
   background: var(--op-paper);
@@ -202,19 +239,19 @@
   display: block;
   padding: 0;
   margin-bottom: var(--op-space);
-  font-size: var(--op-type-15);
-  font-weight: 600;
+  color: var(--op-header);
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 /*
- * Each option is a box of its own, with a gap to the next, so that a choice does not read as a label. A row that
- * wraps is stretched to the width of its container, so that every row is as long as the first: the inline box stays as
- * wide as its words until it has to wrap.
+ * A row of choices: one box, the options side by side, each with its own edge
+ * (the edges overlap, so the row reads as one control). Where the row is wider
+ * than its container it wraps.
  */
 .op .op-choice-row {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: calc(2 * var(--op-space));
+  row-gap: var(--op-space);
   max-width: 100%;
 }
 
@@ -222,10 +259,27 @@
 .op .op-toggle {
   position: relative;
   display: flex;
-  flex: 1 1 auto;
-  border: var(--op-rule-fine) solid var(--op-ink);
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  /* The face is the control's full height, its edge included, whatever the edge rounds to on the screen. */
+  min-height: var(--op-control-h);
+  border: var(--op-rule-edge) solid var(--op-ink);
   background: var(--op-paper);
+  color: var(--op-ink);
   cursor: pointer;
+}
+
+.op .op-choice-option + .op-choice-option {
+  margin-left: calc(-1 * var(--op-rule-edge));
+}
+
+/* Chips: each option a box of its own, with a gap to the next. */
+.op .op-choice-row[data-chips] {
+  gap: var(--op-space);
+}
+
+.op .op-choice-row[data-chips] .op-choice-option + .op-choice-option {
+  margin-left: 0;
 }
 
 /* The real input covers its box: it takes the click, the keys and the focus. */
@@ -246,49 +300,67 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  gap: calc(2 * var(--op-space));
-  min-width: var(--op-target);
-  min-height: calc(var(--op-target) - 2 * var(--op-rule-fine));
+  gap: 4px;
+  min-width: var(--op-chip);
   box-sizing: border-box;
-  padding: 0 calc(3 * var(--op-space));
-  font-weight: 600;
+  padding: 0 var(--op-pad);
+  font-size: var(--op-text);
+  font-weight: 400;
 }
 
 /* A choice that is a button of its own, one of a set where more than one can be chosen. */
 .op .op-pick {
   flex: none;
-  min-height: var(--op-target);
-  border: var(--op-rule-fine) solid var(--op-ink);
+  min-height: var(--op-control-h);
+  border: var(--op-rule-edge) solid var(--op-ink);
   background: var(--op-paper);
   color: var(--op-ink);
-  font: 600 var(--op-type-18) / 1 var(--op-font-text);
+  font: 400 var(--op-text) / 1 var(--op-font-text);
   cursor: pointer;
+}
+
+/* A key chip: the same choice, compact and square (DX-02). */
+.op .op-chip {
+  min-width: var(--op-chip);
+  padding: 0 2px;
 }
 
 .op .op-choice-option:hover > span,
 .op .op-toggle:hover .op-toggle-face,
-.op .op-pick:hover {
-  background: var(--op-quiet);
+.op .op-pick:hover,
+.op .op-row:hover {
+  background: var(--op-hover);
 }
 
+/* Chosen: ink, cream lettering, a check, bold (DX-03). */
 .op .op-choice-option:has(input:checked),
 .op .op-toggle:has(input:checked),
 .op .op-choice-option input:checked + span,
 .op .op-toggle input:checked + .op-toggle-face,
-.op .op-pick[aria-pressed="true"] {
-  background: var(--op-ink);
-  color: var(--op-paper);
+.op .op-pick[aria-pressed="true"],
+.op .op-row[aria-pressed="true"],
+.op .op-row[aria-checked="true"] {
+  background: var(--op-on);
+  color: var(--op-on-ink);
+  font-weight: 700;
+}
+
+.op .op-choice-option:has(input:checked),
+.op .op-toggle:has(input:checked) {
+  z-index: 1;
 }
 
 .op .op-tick {
   display: none;
-  width: 1rem;
-  height: 0.875rem;
+  width: 0.8em;
+  height: 0.7em;
 }
 
 .op .op-choice-option input:checked + span .op-tick,
 .op .op-toggle input:checked + .op-toggle-face .op-tick,
-.op .op-pick[aria-pressed="true"] .op-tick {
+.op .op-pick[aria-pressed="true"] .op-tick,
+.op .op-row[aria-pressed="true"] .op-tick,
+.op .op-row[aria-checked="true"] .op-tick {
   display: block;
 }
 
@@ -317,55 +389,63 @@
   display: inline-flex;
 }
 
+/* A toggle: its name and its state in words, on one line where they fit, wrapping at large text (a11y finding 6); on, it takes ink and a check. */
 .op .op-toggle-face {
   display: flex;
   flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  min-width: var(--op-target);
-  min-height: calc(var(--op-target) + 2 * var(--op-space));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-width: var(--op-control-h);
   box-sizing: border-box;
-  padding: var(--op-space) calc(3 * var(--op-space));
+  padding: 0 var(--op-pad);
+  overflow-wrap: anywhere;
 }
 
 .op .op-toggle-name {
-  font-size: var(--op-type-15);
-  font-weight: 600;
+  font-size: var(--op-text);
+  font-weight: inherit;
   line-height: 1.1;
 }
 
 .op .op-toggle-state {
   display: flex;
   align-items: center;
-  gap: calc(2 * var(--op-space));
-  font: 800 var(--op-type-18) / 1.1 var(--op-font-display);
+  gap: 4px;
+  color: var(--op-faded);
+  font: 400 var(--op-text) / 1.1 var(--op-font-text);
+}
+
+.op .op-toggle input:checked + .op-toggle-face .op-toggle-state {
+  color: inherit;
+  font-weight: 700;
 }
 
 .op .op-toggle input[aria-invalid="true"] + .op-toggle-face {
-  outline: var(--op-rule-heavy) solid var(--op-ink);
-  outline-offset: calc(-1 * var(--op-rule-heavy));
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: calc(-1 * var(--op-rule-plain));
 }
 
-/* A field that opens a list in a sheet: its caption over its value, the arrow beside both. */
+/* A field that opens a list in a sheet: its caption and its value on one line where they fit, wrapping at large text (a11y finding 6), the arrow after both. */
 .op .op-field-button {
-  display: inline-grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: inline-flex;
   align-items: center;
-  gap: 0 calc(3 * var(--op-space));
+  gap: 6px;
   box-sizing: border-box;
-  min-width: var(--op-target);
-  min-height: var(--op-target);
-  padding: 0 calc(3 * var(--op-space));
-  border: var(--op-rule-fine) solid var(--op-ink);
+  max-width: 100%;
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
+  padding: 0 8px;
+  border: var(--op-rule-edge) solid var(--op-ink);
   background: var(--op-tint);
   color: var(--op-ink);
-  font: 600 var(--op-type-18) / 1.1 var(--op-font-text);
+  font: 600 var(--op-text) / 1.1 var(--op-font-text);
   text-align: left;
   cursor: pointer;
 }
 
 .op .op-field-button:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .op-field-button:disabled,
@@ -377,55 +457,86 @@
 }
 
 .op .op-field-caption {
-  grid-column: 1;
-  font-size: var(--op-type-13);
-  font-weight: 600;
-  line-height: 1.15;
+  flex: 0 1 auto;
+  color: var(--op-faded);
+  font-weight: 400;
 }
 
+/*
+ * Never cut at its top or bottom: the line is as tall as the font's ascenders and descenders. Where the field is too
+ * narrow for a word (large text, a11y finding 6) the word breaks rather than being cut short.
+ */
 .op .op-field-value {
-  grid-column: 1;
   min-width: 0;
-  line-height: 1.3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .op .op-field-button .op-glyph {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  width: 0.875rem;
-  height: 0.5625rem;
+  flex: none;
+  width: 0.7em;
+  height: 0.45em;
+  margin-left: auto;
+}
+
+/* A list of names: rows in one box, each the full width, 28 px with a mouse and 44 on touch (DX-02, DX-05). */
+.op .op-list {
+  display: flex;
+  flex-direction: column;
+  border: var(--op-rule-edge) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.op .op-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--op-row-h);
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font: 400 var(--op-text) / 1.15 var(--op-font-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.op .op-row + .op-row {
+  border-top: var(--op-rule-hair) solid var(--op-quiet);
 }
 
 /* A link: plain text, underlined, with an arrow. */
 .op .op-link {
   display: inline-flex;
   align-items: center;
-  gap: calc(2 * var(--op-space));
-  min-height: var(--op-target);
+  gap: 6px;
+  min-height: var(--op-control-h);
   padding: 0;
   border: 0;
   background: none;
   color: var(--op-ink);
-  font: 600 var(--op-type-18) / 1.2 var(--op-font-text);
+  font: 600 var(--op-text) / 1.2 var(--op-font-text);
   text-align: left;
   cursor: pointer;
 }
 
 .op .op-link-text {
-  text-decoration: underline var(--op-rule-fine);
-  text-underline-offset: var(--op-space);
+  text-decoration: underline var(--op-rule-hair);
+  text-underline-offset: 3px;
 }
 
 .op .op-link:hover .op-link-text {
-  text-decoration-thickness: var(--op-rule-heavy);
+  text-decoration-thickness: var(--op-rule-fine);
 }
 
 .op .op-link .op-glyph {
-  width: 1.125rem;
-  height: 0.75rem;
+  width: 0.9em;
+  height: 0.6em;
 }
 
 /* A readout: information only, a small caption over its value. */
@@ -436,30 +547,117 @@
 }
 
 .op .op-readout-caption {
-  color: var(--op-faded);
-  font-size: var(--op-type-13);
+  color: var(--op-caption);
+  font-size: var(--op-text);
   font-weight: 600;
   line-height: 1.2;
 }
 
 .op .op-readout-value {
-  font: 700 var(--op-type-24) / 1.1 var(--op-font-display);
+  font: 800 1.125rem / 1.1 var(--op-font-display);
 }
 
 .op .op-stepper-row {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
 }
 
 .op .op-stepper-value {
-  min-width: calc(24 * var(--op-space));
-  padding: 0 calc(2 * var(--op-space));
+  min-width: calc(12 * var(--op-space));
+  padding: 0 4px;
   text-align: center;
-  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+  font: 850 calc(var(--op-command-text) + 2px) / 1 var(--op-font-display);
   font-variant-numeric: tabular-nums;
 }
 
 .op .op-stepper .op-button {
-  padding: 0;
-  font-size: var(--op-type-24);
+  padding: 0 6px;
+}
+
+/*
+ * The rail (DX-03): a dark column for the pickers. Its own text is cream, its
+ * headers and rules tan, its faded text a lighter grey. The controls on it keep
+ * ink on paper; a chosen one there takes a tan edge, and the focus ring is cream.
+ */
+.op .op-rail {
+  --op-header: var(--op-rail-head);
+  --op-caption: var(--op-rail-faded);
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--op-rail-bg);
+  color: var(--op-rail-ink);
+}
+
+.op .op-rail :focus-visible,
+.op .op-rail .op-choice-option input:focus-visible + span,
+.op .op-rail .op-toggle input:focus-visible + .op-toggle-face {
+  outline-color: var(--op-rail-ink);
+}
+
+.op .op-rail .op-link {
+  color: var(--op-rail-ink);
+}
+
+.op .op-rail hr,
+.op .op-rail .op-rule {
+  height: 0;
+  margin: 2px 0;
+  border: 0;
+  border-top: var(--op-rule-fine) solid var(--op-rail-rule);
+}
+
+/* Chosen on the rail: a tan edge of 2 px, which never renders as 1 (a11y finding 9). */
+.op .op-rail .op-choice-option:has(input:checked),
+.op .op-rail .op-toggle:has(input:checked),
+.op .op-rail .op-pick[aria-pressed="true"] {
+  border-width: var(--op-rule-fine);
+  border-color: var(--op-on-edge);
+}
+
+/*
+ * The focus ring of a row, a chip or an option on the rail (a11y finding 1) is drawn inside it, so that it lands on the
+ * control's own face and never on the paper of the one beside it: ink on paper, cream on a chosen one. The edge of a
+ * chip or an option turns cream too, the second tone, which reads on the rail.
+ */
+.op .op-rail .op-row:focus-visible,
+.op .op-rail .op-pick:focus-visible,
+.op .op-rail .op-choice-option input:focus-visible + span,
+.op .op-rail .op-toggle input:focus-visible + .op-toggle-face {
+  outline-color: var(--op-ink);
+  outline-offset: calc(-1 * var(--op-rule-plain));
+}
+
+.op .op-rail .op-row[aria-checked="true"]:focus-visible,
+.op .op-rail .op-row[aria-pressed="true"]:focus-visible,
+.op .op-rail .op-pick[aria-pressed="true"]:focus-visible,
+.op .op-rail .op-choice-option input:checked:focus-visible + span,
+.op .op-rail .op-toggle input:checked:focus-visible + .op-toggle-face {
+  outline-color: var(--op-on-ink);
+}
+
+.op .op-rail .op-pick:focus-visible,
+.op .op-rail .op-choice-option:has(input:focus-visible),
+.op .op-rail .op-toggle:has(input:focus-visible) {
+  border-color: var(--op-rail-ink);
+}
+
+/* A row of choices on the rail takes the rail's width, its options set close; where they do not fit (large text), they wrap (a11y finding 6). */
+.op .op-rail .op-choice-row:not([data-chips]) {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.op .op-rail .op-choice-row:not([data-chips]) .op-choice-option {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.op .op-rail .op-choice-row:not([data-chips]) .op-choice-option > span {
+  min-width: 0;
+  padding: 0 4px;
 }

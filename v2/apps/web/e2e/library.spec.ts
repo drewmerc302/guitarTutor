@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Scenario } from "../test/library/support/mount";
 import { openApp, withSession } from "./support/app";
+import { leastTarget } from "./support/layout";
 
 /**
  * The Library in a real browser: the list, adding files, the progression
@@ -124,17 +125,18 @@ async function offenders(page: Page): Promise<string[]> {
   });
 }
 
-/** Controls that are smaller than a finger. */
+/** Controls that are smaller than the density asks: 44 px each way on touch, 32 px tall and 28 wide with a mouse (6.1 rule 6, DX-02). */
 async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  const least = await leastTarget(page);
+  return page.evaluate(({ across, down }) => {
     const out: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>(".lib button, .lib select, .lib input[type=text], .lib input[type=search], .lib summary")) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
-      if (r.height < 43.5 || r.width < 43.5) out.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").slice(0, 30)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
+      if (r.height < down || r.width < across) out.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").slice(0, 30)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
     }
     return out.slice(0, 5);
-  });
+  }, least);
 }
 
 /** Draws a hard-to-reach state on a fake session. The dev server may reload the page once while it finds dependencies, so retry then. */
@@ -748,10 +750,12 @@ test.describe("where the focus goes, and what is said", () => {
     await builder(page).click();
     await typeChords(page, ["Am", "F", "C"]);
     const button = (name: string): Locator => page.getByRole("button", { name, exact: true });
+    // As large as the density asks: 44 px on touch, 32 px tall with a mouse (6.1 rule 6, DX-02).
+    const least = await leastTarget(page);
     for (const target of [button("Earlier: Am, chord 1 of 3"), button("Later: C, chord 3 of 3")]) {
       const box = await target.boundingBox();
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
-      expect(box?.width ?? 0).toBeGreaterThanOrEqual(43.5);
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(least.down);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(least.across);
     }
     // A button that cannot move the chord is still a button: it answers, so that the click is forced past the check for a disabled one.
     await button("Earlier: Am, chord 1 of 3").click({ force: true });

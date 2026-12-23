@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { color, font, minTarget, multiply, rule, screenTint, spaceUnit, typeScale } from "../../src/design";
+import { color, contrastRatio, font, minimumTextContrast, minTarget, multiply, palette, rule, screenTint, spaceUnit, typeScale, type Hex } from "../../src/design";
 
 const css = readFileSync(fileURLToPath(new URL("../../src/design/overprint.css", import.meta.url)), "utf8");
 const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -42,16 +42,81 @@ describe("tokens", () => {
     expect(color.tint).toBe("#d6d3cc");
   });
 
+  it("put a control under the pointer on ink at an 11% screen, where faded text still reads (a11y finding 4); the 14% grey stays the neck's", () => {
+    expect(color.hover).toBe(screenTint(color.ink, color.paper, 0.11));
+    expect(color.hover).toBe("#cecbc4");
+    expect(contrastRatio(color.faded, color.hover)).toBeGreaterThanOrEqual(4.5);
+    // The neck's greys never change (04 section 3.2): faded and quiet are what they were.
+    expect(color.faded).toBe("#565552");
+    expect(color.quiet).toBe("#c7c5be");
+  });
+
   it("are declared with the same values in the stylesheet", () => {
     for (const [name, hex] of Object.entries(color)) expect(cssVar(name), name).toBe(hex);
     // Type and targets grow with the reader's text size; at the default root of 16 px they are the same pixels.
     for (const px of typeScale) expect(cssVar(`type-${px}`), `type ${px}`).toBe(`${px / 16}rem`);
     for (const [name, px] of Object.entries(rule)) expect(cssVar(`rule-${name}`), name).toBe(`${px}px`);
-    // The spacing unit follows the UI scale S (CX-09); at S = 1 it is the same pixels.
-    expect(cssVar("space")).toBe(`calc(${spaceUnit}px * var(--op-s, 1))`);
-    expect(cssVar("target")).toBe(`${minTarget / 16}rem`);
+    // Only the music scales (DX-01): the spacing unit is the same pixels on every window, and a target is the control height of the density (DX-02).
+    expect(cssVar("space")).toBe(`${spaceUnit}px`);
+    expect(cssVar("target")).toBe("var(--op-control-h)");
     expect(cssVar("font-display")).toBe(font.display);
     expect(cssVar("font-text")).toBe(font.text);
+  });
+
+  it("keep the smallest touch target at 44 px, the touch control height (6.1 rule 6)", () => {
+    expect(minTarget).toBe(44);
+  });
+});
+
+describe("palette D, amp tolex (DX-03, DX-04)", () => {
+  it("has the values of the spec", () => {
+    expect(palette).toEqual({
+      bar: "#1e1c1a",
+      barInk: "#efe4cc",
+      barMark: "#d8c49a",
+      railBg: "#2e2b28",
+      railInk: "#efe4cc",
+      railHead: "#d8c49a",
+      railFaded: "#bdb3a0",
+      railRule: "#d8c49a",
+      head: "#8e1c16",
+      on: "#121212",
+      onInk: "#efe4cc",
+      onEdge: "#d8c49a",
+      go: "#b3261e",
+      goInk: "#ffffff",
+    });
+  });
+
+  it("is declared with the same values in the stylesheet", () => {
+    const kebab = (name: string): string => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+    for (const [name, hex] of Object.entries(palette)) expect(cssVar(kebab(name)), name).toBe(hex);
+  });
+
+  it("puts no yellow on a control: Go is the palette's red (DX-04)", () => {
+    expect(palette.go).not.toBe(color.yellow);
+    expect(Object.values(palette)).not.toContain(color.yellow);
+    expect(Object.values(palette)).not.toContain(color.cyan);
+  });
+
+  // Every pair of text and ground the palette prints, at its smallest size: all of it meets WCAG AA.
+  const pairs: [name: string, text: string, ground: string, px: number][] = [
+    ["places and Settings on the bar", "#efe4cc", "#1e1c1a", 14],
+    ["text on the rail", "#efe4cc", "#2e2b28", 12],
+    ["headers on the rail", "#d8c49a", "#2e2b28", 12],
+    ["faded text on the rail", "#bdb3a0", "#2e2b28", 12],
+    ["headers on paper", "#8e1c16", "#e5e2da", 12],
+    ["faded text on a control under the pointer", "#565552", "#cecbc4", 12],
+    ["a chosen choice", "#efe4cc", "#121212", 12],
+    ["Go", "#ffffff", "#b3261e", 14],
+  ];
+  it.each(pairs)("%s passes AA", (_name, text, ground, px) => {
+    expect(contrastRatio(text as Hex, ground as Hex)).toBeGreaterThanOrEqual(minimumTextContrast(px));
+  });
+
+  it("marks the current place and a chosen choice on the rail with a tan that stands off its ground", () => {
+    expect(contrastRatio(palette.barMark, palette.bar)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(palette.onEdge, palette.railBg)).toBeGreaterThanOrEqual(3);
   });
 });
 

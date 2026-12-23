@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { color } from "../../src/design";
+import { color, palette } from "../../src/design";
 
 const web = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const html = readFileSync(web("index.html"), "utf8");
@@ -24,7 +24,7 @@ describe("the Home Screen install (CX-06)", () => {
     expect(manifest.short_name.length).toBeGreaterThan(0);
     expect(manifest.display).toBe("standalone");
     expect(manifest.start_url).toMatch(/^\.\/?(#\/start)?$|^\/$|^\.\/#/);
-    expect(manifest.theme_color).toBe(color.paper);
+    expect(manifest.theme_color, "the bar charcoal (DX-03)").toBe(palette.bar);
     expect(manifest.background_color).toBe(color.paper);
   });
 
@@ -45,7 +45,7 @@ describe("the Home Screen install (CX-06)", () => {
     expect(html).toMatch(/<meta[^>]+name="apple-mobile-web-app-status-bar-style"/);
     expect(html).toMatch(/<meta[^>]+name="apple-mobile-web-app-title"/);
     expect(html).toMatch(/<link[^>]+rel="apple-touch-icon"[^>]+href="[^"]*"/);
-    expect(html).toMatch(/<meta[^>]+name="theme-color"[^>]+content="#e5e2da"/);
+    expect(html).toMatch(/<meta[^>]+name="theme-color"[^>]+content="#1e1c1a"/);
     expect(html).not.toMatch(/serviceWorker/);
   });
 });
