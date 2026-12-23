@@ -492,10 +492,12 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
 
   /** Where a marker is drawn: with reduced motion it does not travel. */
   const place = (m: MarkerVM): Point => px(still ? m.rest : m.at);
-  // Every marker keeps to half the space between the strings, so 2 px of paper stay between neighbors at any spacing.
+  // Where notes sound, every marker keeps to half the space between the strings, so 2 px of paper stay between neighbors at any spacing.
+  // Explore, where nothing sounds, keeps its markers and their second rings at full size unless the strings are closer than the usual least.
   // Where the strings are closer than the usual least (J78, a short window) they are drawn tight, and a finger badge steps aside for a neighbor.
   const limit = markerLimit(spacing);
   const tight = neck.orientation === "horizontal" && spacing < SPACING_USUAL;
+  const capped = mode === "explore" && !tight ? undefined : limit;
   const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
   const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, membership: overlay?.membership[m.key] ?? null }, mode);
   // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
@@ -507,7 +509,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
     key: o.key,
     eventId: o.eventId,
     sounding: o.kind === "active",
-    reach: o.kind === "active" ? 0 : glyphSize(lookOf(o), { contextRadius: radii.context, activeRadius: radii.active, limit, tight }).reach,
+    reach: o.kind === "active" ? 0 : glyphSize(lookOf(o), { contextRadius: radii.context, activeRadius: radii.active, limit: capped, tight }).reach,
   }));
   const ringsOf = (m: MarkerVM): SoundingRings => {
     // The bend's origin and target are this note's own.
@@ -541,7 +543,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         y={at.y}
         contextRadius={radii.context}
         activeRadius={own === undefined || own.tight ? radii.active : own.disc}
-        limit={own === undefined ? limit : own.tight ? own.paper : undefined}
+        limit={own === undefined ? capped : own.tight ? own.paper : undefined}
         tight={own === undefined ? tight : own.tight}
         badge={tight || own?.tight === true ? badgeOffset(at, tight || own === undefined ? Math.min(limit, sounding ? radii.active : radii.context) : own.paper, discs, 14, 26) : undefined}
         scale={sounding && !still ? pulseScale(firstSeen.current.get(m.key), nowMs) : 1}
