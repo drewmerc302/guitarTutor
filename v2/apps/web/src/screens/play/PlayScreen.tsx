@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, Heading, useScale } from "../../design";
 import { NO_TRIM, NowNext, trimmedHeight, type RibbonTrim } from "../../parts";
-import { leastHeight, neckSize, uprightLength } from "../../neck";
-import { crowded, shapeHeight } from "./shape";
+import { leastHeight, uprightLength } from "../../neck";
+import { crowded, playMost } from "./shape";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
 import { FormGrid } from "./FormGrid";
@@ -281,7 +281,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     const upright_ = neckVM.orientation !== "horizontal";
     const own = Math.floor(body.width / k);
     // The board 4 times as long as high at the least, the strings no more than 46 apart (J82): the height of the shape for the length it is drawn.
-    const shaped = shapeHeight(neckSize(neckVM, own).width, neckVM.strings);
+    const shaped = playMost(neckVM, own);
     const most = upright_ ? uprightLength() * k : shaped * k;
     const least = upright_ ? most : leastHeight(neckVM.strings, short) * k;
     // The tab is drawn at S and never smaller (CX-05): it keeps its whole height, trimmed on a short window.

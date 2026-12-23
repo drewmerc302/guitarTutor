@@ -187,7 +187,7 @@
 }
 
 .op .play-pick-open:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .play-pick-name {
@@ -647,7 +647,7 @@
 }
 
 .op .play-form-cell:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 /* The bar being played is ink: its border is the same width as the others', so that what is in it is laid out the same as it goes by. */
@@ -675,7 +675,7 @@
 
 /* ---- Transport ---- */
 
-/* Every target is 56 px each way. It docks to the bottom of the window (data-dock, set by the screen) while it takes up less than a third of it. */
+/* Every target is the density's control (DX-02); Stand view's large buttons keep their own size. It docks to the bottom of the window (data-dock, set by the screen) while it takes up less than a third of it. */
 .op .play-transport {
   z-index: 2;
   display: flex;
@@ -696,8 +696,8 @@
 .op .play-transport .op-choice-option span,
 .op .play-transport .op-field-button,
 .op .play-transport .op-toggle-face {
-  min-width: 3.5rem;
-  min-height: 3.5rem;
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
 }
 
 .op .play-transport .op-button-large {
@@ -990,10 +990,10 @@
   position: static;
 }
 
-/* Upright the transport is two rows of 44-pixel targets, and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. On its side the same saving keeps the fret numbers clear of the transport. */
+/* Upright the transport is two rows of the density's targets (DX-02), and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. On its side the same saving keeps the fret numbers clear of the transport. */
 .op .play[data-upright] .play-transport .op-button {
-  min-width: 3.5rem;
-  min-height: 2.75rem;
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
 }
 
 .op .play[data-upright] .play-transport .op-stepper-label,
@@ -1072,8 +1072,8 @@
 }
 
 .op .play[data-landscape] .play-transport .op-button {
-  min-width: 3.5rem;
-  min-height: 2.75rem;
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
 }
 
 /* The loop's state goes beside its name, so that the row keeps the height of one line. */
@@ -1082,7 +1082,7 @@
   align-items: center;
   gap: calc(2 * var(--op-space));
   /* Its own border is outside it: the whole is as high as a button. */
-  min-height: calc(2.75rem - 2 * var(--op-rule-fine));
+  min-height: calc(var(--op-control-h) - 2 * var(--op-rule-fine));
   padding-block: 0;
 }
 
@@ -1191,7 +1191,7 @@
 }
 
 .op .play[data-landscape] .play-transport .op-field-button {
-  min-height: 2.75rem;
+  min-height: var(--op-control-h);
 }
 
 /* Under 1000 px wide (CX-05) Stand view is not in the row: it is in More. */
@@ -1303,6 +1303,15 @@
   gap: calc(4 * var(--op-space));
 }
 
+/* Where the room is narrow for the text (enlarged text), the facts take the screen's narrow rule: two columns. */
+@container play (max-width: 44.99rem) {
+  .op .play[data-flow] .play-info .play-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 100%;
+  }
+}
+
 /* A fact is its caption and its value on one line. */
 .op .play[data-flow] .play-info .play-fact {
   flex-direction: row;
@@ -1365,6 +1374,7 @@
 }
 
 .op .play[data-flow] .play-lens[data-compact] .play-lens-name {
+  display: flex;
   flex-direction: row;
   align-items: baseline;
   gap: calc(1.5 * var(--op-space));
@@ -1380,14 +1390,14 @@
   width: 18rem;
 }
 
-.op .play[data-flow] .play-lens[data-compact] .op-readout-caption {
+.op .play[data-flow] .play-lens[data-compact] .play-lens-caption {
   flex: none;
   color: var(--op-faded);
   font-size: 0.8125rem;
   white-space: nowrap;
 }
 
-.op .play[data-flow] .play-lens[data-compact] .op-readout-value {
+.op .play[data-flow] .play-lens[data-compact] .play-lens-value {
   flex: 1 1 0;
   min-width: 0;
 }

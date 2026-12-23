@@ -1,44 +1,24 @@
-import { fretsFor, leastHeight, MOST_SPACING } from "../../neck";
+import type { NeckVM } from "@gt/contracts";
+import { fretsFor, leastHeight, neckHeight } from "../../neck";
 
 /**
- * The shape of Play's neck (04 section 3 "Shape", ledger J82): the board at
- * least 4 times as long as it is high, for any number of frets, and the strings
- * at most 46 px apart (times S). Height that is left over stays blank. These
- * are the pixels of a window at the UI scale 1.
+ * How Play draws its neck under the shape rule of 04 section 3 (J82, in
+ * `neckHeight`): which frets it asks for, and the one height it keeps away
+ * from. These are the pixels of a window at the UI scale 1.
  */
 
-/** How many times longer than high the board is at the least. */
-export const BOARD_SHAPE = 4;
-/** Pixels above and below the strings: the fret numbers and the room for a ring on the outer strings (`MARGINS` of the neck's height rule). */
+/** Pixels above and below the strings: the fret numbers and the room for a ring on the outer strings. */
 const MARGINS = 64;
 /** The least a fret is drawn, so that a marker fits in it (`MIN_FRET_SPACE` of the neck's layout). */
 const LEAST_FRET = 34;
 /** The two ends of a drawing with the nut in it: the nut with the open strings, and the neck running on (the neck's layout). */
 const ENDS = 98 + 28;
 /** The most frets a neck has: a whole neck is judged by it until one is drawn. */
-export const MOST_NECK_FRETS = 24;
+const MOST_NECK_FRETS = 24;
 /** Asks the session for every fret of the neck: the camera's window is widened to the whole of it. */
-export const WHOLE = 99;
-
-/** Pixels between the strings of a board `along` pixels long: as far apart as 4 to 1 allows, and no more than 46. */
-export const spacingFor = (along: number, strings: number): number => Math.min(MOST_SPACING, Math.floor(along / BOARD_SHAPE) / strings);
-
-/** The height of the drawing of a board `along` pixels long, at the largest spacing the shape allows. */
-export const shapeHeight = (along: number, strings: number): number => Math.floor(spacingFor(along, strings) * strings) + MARGINS;
-
+const WHOLE = 99;
 /** Spacing between strings, in pixels, from which the neck draws its markers at their full size (`FULL_MARKER_SPACING` of the neck's layout). */
 const FULL_MARKERS = 30;
-
-/**
- * The height to draw a neck that `height` would draw with its strings 26 to 30 px apart: just under 26 apart. There
- * the neck draws its markers neither tight (J78) nor at their full size, and the ring of a sounding note runs over
- * its neighbors (found at 1000 x 510 with a mouse, where the compact chrome left the strings 27 px apart). Any other
- * height is kept.
- */
-export function crowded(height: number, strings: number): number {
-  const tight = leastHeight(strings) - 1;
-  return height > tight && height < FULL_MARKERS * strings + MARGINS ? tight : height;
-}
 
 /**
  * The least length of a drawing of the whole neck, frets 0 to `last`, with no fret narrower than a marker needs: the
@@ -61,4 +41,21 @@ export function wholeLength(last: number = MOST_NECK_FRETS): number {
  */
 export function playFrets(width: number, last: number = MOST_NECK_FRETS): number {
   return width >= wholeLength(last) ? WHOLE : fretsFor(width);
+}
+
+/** The most height of Play's neck in a drawing `width` pixels long: the shared rule (J82), for the frets Play asks for there. */
+export function playMost(neck: NeckVM, width: number): number {
+  const frets = playFrets(width);
+  return neckHeight(neck, width, Number.MAX_SAFE_INTEGER, false, frets === WHOLE ? MOST_NECK_FRETS : frets);
+}
+
+/**
+ * The height to draw a neck that `height` would draw with its strings 26 to 30 px apart: just under 26 apart. There
+ * the neck draws its markers neither tight (J78) nor at their full size, and the ring of a sounding note runs over
+ * its neighbors (found at 1000 x 510 with a mouse, where the compact chrome left the strings 27 px apart). Any other
+ * height is kept.
+ */
+export function crowded(height: number, strings: number): number {
+  const tight = leastHeight(strings) - 1;
+  return height > tight && height < FULL_MARKERS * strings + MARGINS ? tight : height;
 }
