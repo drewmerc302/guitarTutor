@@ -5,13 +5,12 @@
   min-width: 0;
 }
 
-/* The label over a field is a section header: small capitals in the palette's header color (DX-03). */
+/* The label over a field is a section header: bold, 14 px, in the palette's header color (DX-03). */
 .op .op-field > label {
   display: block;
   margin-bottom: var(--op-space);
   color: var(--op-header);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 .op .op-field-row {
@@ -190,7 +189,7 @@
 
 .op .op-file:hover,
 .op .op-file[data-over] {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .op-file[data-over] {
@@ -277,7 +276,7 @@
 }
 
 .op .op-disclosure summary:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .op-disclosure > div {
@@ -302,7 +301,7 @@
 }
 
 .op .op-tabs [role="tab"]:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 /* A tab is a place: the current one is heavier, with a 3 px bar under it, never filled (DX-03). */
