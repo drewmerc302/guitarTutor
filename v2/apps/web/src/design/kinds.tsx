@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Glyph, Tick } from "./glyphs";
 import type { ButtonProps } from "./primitives";
 
@@ -48,10 +48,19 @@ export interface ListRowProps extends Omit<ButtonProps, "large"> {
   pressed: boolean;
 }
 
-/** One name in a list (a scale, a chord type): a choice as wide as its list, 28 px with a mouse and 44 on touch (DX-02, DX-05). */
+/** Whether the rows of the list round a row are one choice (a radio group) or several (pressed toggles). Out of a list a row is a toggle. */
+const OneOf = createContext(false);
+
+/**
+ * One name in a list (a scale, a chord type): a choice as wide as its list, 28 px with a mouse and 44 on touch (DX-02,
+ * DX-05). In a list of one choice it is a radio, checked when chosen, and only the checked one is a stop for Tab (a11y
+ * finding 8); in a list of several it is a pressed toggle.
+ */
 export function ListRow({ pressed, type = "button", children, ...rest }: ListRowProps): ReactNode {
+  const one = useContext(OneOf);
+  const state = one ? { role: "radio", "aria-checked": pressed, tabIndex: pressed ? 0 : -1 } : { "aria-pressed": pressed };
   return (
-    <button type={type} className="op-row" data-control="choice" data-row="" aria-pressed={pressed} {...rest}>
+    <button type={type} className="op-row" data-control="choice" data-row="" {...state} {...rest}>
       <span>{children}</span>
       <Tick />
     </button>
@@ -61,15 +70,64 @@ export function ListRow({ pressed, type = "button", children, ...rest }: ListRow
 export interface ListRowsProps {
   /** The accessible name of the list. */
   label: string;
+  /** Several can be chosen at once: the rows are pressed toggles in a group. Otherwise the list is one choice, a radio group. */
+  multiple?: boolean | undefined;
   children?: ReactNode;
 }
 
-/** The box a list of rows sits in: an ink edge on paper, a hair rule between rows. */
-export function ListRows({ label, children }: ListRowsProps): ReactNode {
+/** The row an arrow key, Home or End moves to in a radio group of `count` rows from row `index` (-1 for none of them): round from the last to the first. Null for any other key. */
+export function stepInGroup(key: string, index: number, count: number): number | null {
+  if (count <= 0) return null;
+  switch (key) {
+    case "ArrowDown":
+    case "ArrowRight":
+      return index < 0 ? 0 : (index + 1) % count;
+    case "ArrowUp":
+    case "ArrowLeft":
+      return index < 0 ? count - 1 : (index - 1 + count) % count;
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return null;
+  }
+}
+
+/** The radio rows of a list that can be chosen. */
+const radios = (box: HTMLElement | null): HTMLButtonElement[] =>
+  [...(box?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])].filter((row) => !row.disabled && row.getAttribute("aria-disabled") !== "true");
+
+/**
+ * The box a list of rows sits in: an ink edge on paper, a hair rule between rows. A list of one choice is a radio group
+ * (a11y finding 8): Tab reaches its checked row, or its first where none is checked, and the arrow keys, Home and End
+ * move to a row and choose it.
+ */
+export function ListRows({ label, multiple = false, children }: ListRowsProps): ReactNode {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (multiple) return;
+    const rows = radios(box.current);
+    const checked = rows.findIndex((row) => row.getAttribute("aria-checked") === "true");
+    rows.forEach((row, i) => {
+      row.tabIndex = i === Math.max(0, checked) ? 0 : -1;
+    });
+  });
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const rows = radios(box.current);
+    const next = stepInGroup(event.key, rows.findIndex((row) => row === document.activeElement), rows.length);
+    const row = next === null ? undefined : rows[next];
+    if (row === undefined) return;
+    event.preventDefault();
+    row.focus();
+    row.click();
+  };
   return (
-    <div className="op-list" role="group" aria-label={label}>
-      {children}
-    </div>
+    <OneOf.Provider value={!multiple}>
+      <div ref={box} className="op-list" role={multiple ? "group" : "radiogroup"} aria-label={label} onKeyDown={multiple ? undefined : onKeyDown}>
+        {children}
+      </div>
+    </OneOf.Provider>
   );
 }
 

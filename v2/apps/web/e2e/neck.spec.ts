@@ -228,6 +228,66 @@ test.describe("fret numbers never collide (DX-07)", () => {
   }
 });
 
+/** The board as drawn: the whole length of the drawing over the outer edges of the strings' lanes (the spacing times the strings), and the spacing in pixels of a window at the UI scale 1. */
+async function boardOf(page: Page, scope: string): Promise<{ ratio: number; spacing: number; length: number }> {
+  return page.evaluate((scope) => {
+    const svg = document.querySelector(`${scope} svg[data-neck]`);
+    if (svg === null) throw new Error(`no neck in ${scope}`);
+    const ys = [...svg.querySelectorAll("[data-string-line]")].map((l) => {
+      const r = l.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+    const s = Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1;
+    const spacing = (Math.max(...ys) - Math.min(...ys)) / (ys.length - 1);
+    const length = svg.getBoundingClientRect().width;
+    return { ratio: length / (spacing * ys.length), spacing: spacing / s, length };
+  }, scope);
+}
+
+test.describe("the neck is a board at least 4 to 1 for any number of frets, the strings at most 46 x S apart (J82)", () => {
+  for (const [width, height] of [
+    [1194, 690],
+    [1440, 900],
+    [1920, 1460],
+    [3840, 1460],
+  ] as const) {
+    test(`${String(width)}x${String(height)}: Explore as it opens, the whole neck, and Play`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width, height });
+      await openApp(page, { hash: "#/explore" });
+      await page.waitForTimeout(250);
+      const shapes: [string, { ratio: number; spacing: number; length: number }][] = [["Explore", await boardOf(page, ".explore-neck")]];
+      await withSession(page, (s) => s.explore.commands.setPositionSystem("whole"));
+      await page.waitForTimeout(250);
+      shapes.push(["Explore, the whole neck", await boardOf(page, ".explore-neck")]);
+      const id = await withSession(
+        page,
+        async (s, file) => {
+          const read = await s.library.commands.importFile(new File([file.text], `${file.name}.atex`));
+          if (!read.ok) throw new Error(read.message);
+          const added = await s.library.commands.acceptImport();
+          if (!added.ok || added.id === undefined) throw new Error("not added");
+          return added.id;
+        },
+        SONG,
+      );
+      await withSession(page, (s) => s.shell.commands.openScreen("play"));
+      expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
+      await withSession(page, (s) => s.shell.commands.dismissToast());
+      await page.waitForTimeout(500);
+      shapes.push(["Play", await boardOf(page, "main")]);
+      for (const [name, shape] of shapes) {
+        const label = `${name}: ${JSON.stringify(shape)}`;
+        expect(shape.spacing, label).toBeLessThanOrEqual(46 + 0.5);
+        // Where the markers need the strings further apart than 4 to 1 allows, their least spacing wins (CX-03: 26, 20 on a short window).
+        if (shape.spacing > 26.5) expect(shape.ratio, label).toBeGreaterThanOrEqual(4 - 0.02);
+        // And no thinner than that where Explore has the room (the rule per fret made a whole neck 9 to 1): the board is 4 to 1, or the strings are at their 46, or at the least a marker needs.
+        if (name !== "Play") expect(shape.ratio <= 4.06 || shape.spacing >= 45.5 || shape.spacing <= 26.5, label).toBe(true);
+      }
+    });
+  }
+});
+
 const fixtureFile = (name: string): { name: string; mimeType: string; buffer: Buffer } => ({
   name: `${name}.atex`,
   mimeType: "text/plain",
