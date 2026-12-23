@@ -39,6 +39,7 @@
   --op-green: #228d00;
   --op-faded: #565552;
   --op-quiet: #c7c5be;
+  --op-hover: #cecbc4;
   --op-tint: #d6d3cc;
 
   /* Palette D, amp tolex (DX-03): color on the chrome's surfaces; the neck's own colors never change. */
@@ -128,12 +129,15 @@
   border-bottom: var(--op-rule-plain) solid var(--op-ink);
 }
 
-/* A section header: small capitals in the palette's header color (oxblood on paper, tan on the rail). */
+/*
+ * A section header: bold, 14 px, in the palette's header color (oxblood on paper, tan on the rail). Zilla Slab has no
+ * small capitals of its own and the browser's made-up ones came out near 9 px (a11y finding 3); letter-spaced capitals
+ * are banned (04 section 3).
+ */
 .op .op-header {
   margin: 0;
   color: var(--op-header);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 /*
@@ -171,7 +175,7 @@
 }
 
 .op .op-button:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 /* Pressed into its shadow. */
@@ -236,8 +240,7 @@
   padding: 0;
   margin-bottom: var(--op-space);
   color: var(--op-header);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 /*
@@ -326,7 +329,7 @@
 .op .op-toggle:hover .op-toggle-face,
 .op .op-pick:hover,
 .op .op-row:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 /* Chosen: ink, cream lettering, a check, bold (DX-03). */
@@ -335,7 +338,8 @@
 .op .op-choice-option input:checked + span,
 .op .op-toggle input:checked + .op-toggle-face,
 .op .op-pick[aria-pressed="true"],
-.op .op-row[aria-pressed="true"] {
+.op .op-row[aria-pressed="true"],
+.op .op-row[aria-checked="true"] {
   background: var(--op-on);
   color: var(--op-on-ink);
   font-weight: 700;
@@ -355,7 +359,8 @@
 .op .op-choice-option input:checked + span .op-tick,
 .op .op-toggle input:checked + .op-toggle-face .op-tick,
 .op .op-pick[aria-pressed="true"] .op-tick,
-.op .op-row[aria-pressed="true"] .op-tick {
+.op .op-row[aria-pressed="true"] .op-tick,
+.op .op-row[aria-checked="true"] .op-tick {
   display: block;
 }
 
@@ -384,16 +389,17 @@
   display: inline-flex;
 }
 
-/* A toggle: its name and its state in words, on one line; on, it takes ink and a check. */
+/* A toggle: its name and its state in words, on one line where they fit, wrapping at large text (a11y finding 6); on, it takes ink and a check. */
 .op .op-toggle-face {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0 6px;
   min-width: var(--op-control-h);
   box-sizing: border-box;
   padding: 0 var(--op-pad);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .op .op-toggle-name {
@@ -420,7 +426,7 @@
   outline-offset: calc(-1 * var(--op-rule-plain));
 }
 
-/* A field that opens a list in a sheet: its caption and its value on one line, the arrow after both. */
+/* A field that opens a list in a sheet: its caption and its value on one line where they fit, wrapping at large text (a11y finding 6), the arrow after both. */
 .op .op-field-button {
   display: inline-flex;
   align-items: center;
@@ -435,12 +441,11 @@
   color: var(--op-ink);
   font: 600 var(--op-text) / 1.1 var(--op-font-text);
   text-align: left;
-  white-space: nowrap;
   cursor: pointer;
 }
 
 .op .op-field-button:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .op-field-button:disabled,
@@ -452,17 +457,20 @@
 }
 
 .op .op-field-caption {
-  flex: none;
+  flex: 0 1 auto;
   color: var(--op-faded);
   font-weight: 400;
 }
 
-/* Cut short with an ellipsis at its end, never at its top or bottom: the line is as tall as the font's ascenders and descenders. */
+/*
+ * Never cut at its top or bottom: the line is as tall as the font's ascenders and descenders. Where the field is too
+ * narrow for a word (large text, a11y finding 6) the word breaks rather than being cut short.
+ */
 .op .op-field-value {
   min-width: 0;
   overflow: hidden;
   line-height: 1.4;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .op .op-field-button .op-glyph {
@@ -540,7 +548,7 @@
 
 .op .op-readout-caption {
   color: var(--op-caption);
-  font-size: 0.75rem;
+  font-size: var(--op-text);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -603,16 +611,45 @@
   border-top: var(--op-rule-fine) solid var(--op-rail-rule);
 }
 
+/* Chosen on the rail: a tan edge of 2 px, which never renders as 1 (a11y finding 9). */
 .op .op-rail .op-choice-option:has(input:checked),
 .op .op-rail .op-toggle:has(input:checked),
 .op .op-rail .op-pick[aria-pressed="true"] {
+  border-width: var(--op-rule-fine);
   border-color: var(--op-on-edge);
 }
 
-/* A row of choices on the rail takes the rail's width, its options set close. */
+/*
+ * The focus ring of a row, a chip or an option on the rail (a11y finding 1) is drawn inside it, so that it lands on the
+ * control's own face and never on the paper of the one beside it: ink on paper, cream on a chosen one. The edge of a
+ * chip or an option turns cream too, the second tone, which reads on the rail.
+ */
+.op .op-rail .op-row:focus-visible,
+.op .op-rail .op-pick:focus-visible,
+.op .op-rail .op-choice-option input:focus-visible + span,
+.op .op-rail .op-toggle input:focus-visible + .op-toggle-face {
+  outline-color: var(--op-ink);
+  outline-offset: calc(-1 * var(--op-rule-plain));
+}
+
+.op .op-rail .op-row[aria-checked="true"]:focus-visible,
+.op .op-rail .op-row[aria-pressed="true"]:focus-visible,
+.op .op-rail .op-pick[aria-pressed="true"]:focus-visible,
+.op .op-rail .op-choice-option input:checked:focus-visible + span,
+.op .op-rail .op-toggle input:checked:focus-visible + .op-toggle-face {
+  outline-color: var(--op-on-ink);
+}
+
+.op .op-rail .op-pick:focus-visible,
+.op .op-rail .op-choice-option:has(input:focus-visible),
+.op .op-rail .op-toggle:has(input:focus-visible) {
+  border-color: var(--op-rail-ink);
+}
+
+/* A row of choices on the rail takes the rail's width, its options set close; where they do not fit (large text), they wrap (a11y finding 6). */
 .op .op-rail .op-choice-row:not([data-chips]) {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .op .op-rail .op-choice-row:not([data-chips]) .op-choice-option {
