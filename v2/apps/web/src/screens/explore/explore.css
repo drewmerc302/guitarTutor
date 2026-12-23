@@ -70,13 +70,13 @@
   scrollbar-color: var(--op-rail-head) var(--op-rail-bg);
 }
 
-.op .explore-rail legend {
+.op .explore-rail legend,
+.op .explore-rail .explore-legend {
   display: block;
   padding: 0;
   margin-bottom: var(--op-space);
   color: var(--op-header);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 .op .explore-picker {
@@ -120,6 +120,28 @@
   padding: 0 2px;
 }
 
+/* A row of options on the rail (Labels) is one row across it (DX-05): its options share the width, set close. */
+.op .explore-rail .op-choice-row:not([data-chips]) {
+  display: flex;
+  flex-wrap: nowrap;
+}
+
+.op .explore-rail .op-choice-row:not([data-chips]) .op-choice-option {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.op .explore-rail .op-choice-row:not([data-chips]) .op-choice-option > span {
+  min-width: 0;
+  padding: 0 4px;
+}
+
+/* On touch a key is 44 px square (DX-02): six of them do not go across the rail, so the twelve are three rows of four. */
+.op .explore[data-density="touch"] .explore-pick-grid[data-twelve],
+.op .explore[data-density="touch"] .explore-chip-grid {
+  grid-template-columns: repeat(4, minmax(var(--op-control-h), 1fr));
+}
+
 /* A chord's everyday types: chips that wrap. */
 .op .explore-type-chips {
   display: flex;
@@ -128,12 +150,14 @@
 }
 
 .op .explore-type-chips .op-pick {
+  min-width: var(--op-control-h);
   padding: 0 var(--op-pad);
   line-height: 1.1;
 }
 
 /* A scale's names: a list of rows, the one in use ink. */
-.op .explore-list .op-row {
+.op .explore-list .op-row,
+.op .explore-types .op-list .op-row {
   line-height: 1.1;
 }
 
@@ -375,8 +399,7 @@
 
 .op .explore-facts dt {
   color: var(--op-header);
-  font: 700 0.8125rem / 1.2 var(--op-font-text);
-  font-variant-caps: all-small-caps;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
 .op .explore-facts dd {

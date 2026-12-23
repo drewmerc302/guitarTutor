@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Button, ChoiceButton, Disclosure, ListRow } from "../../design";
+import { Button, ChoiceButton, Disclosure, ListRow, ListRows } from "../../design";
 import type { ExploreCommands, ExploreState, TypeList } from "../../session";
 
 /**
@@ -74,18 +74,34 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
   const all = `All ${String(types.count)} ${allNoun}`;
   const rest = (
     <Disclosure summary={all}>
-      {types.groups.map((g) => (
-        <fieldset key={g.heading} className="explore-types">
-          <legend>{g.heading}</legend>
-          <Roving className="op-list explore-list">
-            {g.options.map((o) => (
-              <ListRow key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
-                <Words text={o.label} />
-              </ListRow>
-            ))}
-          </Roving>
-        </fieldset>
-      ))}
+      {types.groups.map((g) =>
+        state.type === "scale" ? (
+          // A scale's list is one choice: a radio group, its heading its name, the arrow keys moving and choosing.
+          <div key={g.heading} className="explore-types">
+            <p className="explore-legend" aria-hidden="true">
+              {g.heading}
+            </p>
+            <ListRows label={g.heading}>
+              {g.options.map((o) => (
+                <ListRow key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
+                  <Words text={o.label} />
+                </ListRow>
+              ))}
+            </ListRows>
+          </div>
+        ) : (
+          <fieldset key={g.heading} className="explore-types">
+            <legend>{g.heading}</legend>
+            <Roving className="op-list explore-list">
+              {g.options.map((o) => (
+                <ListRow key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
+                  <Words text={o.label} />
+                </ListRow>
+              ))}
+            </Roving>
+          </fieldset>
+        ),
+      )}
     </Disclosure>
   );
   // A scale's names are long: a list of rows, "All 41 scales" at its end (DX-05). A chord's types are short: chips, as the mocks have them, so that the rail fits a short window.
@@ -93,16 +109,18 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
   if (state.type === "scale") {
     return (
       <div className="explore-type-block">
-        <fieldset className="explore-types" data-types="">
-          <legend>{legend}</legend>
-          <Roving className="op-list explore-list">
+        <div className="explore-types" data-types="">
+          <p className="explore-legend" aria-hidden="true">
+            {legend}
+          </p>
+          <ListRows label={legend}>
             {everyday.map((o) => (
               <ListRow key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
                 <Words text={o.label} />
               </ListRow>
             ))}
-          </Roving>
-        </fieldset>
+          </ListRows>
+        </div>
         <div className="explore-all">{rest}</div>
       </div>
     );
