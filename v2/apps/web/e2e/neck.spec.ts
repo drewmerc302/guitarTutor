@@ -419,3 +419,62 @@ test.describe("harness", () => {
     await expect(page.locator(NECK)).toBeVisible();
   });
 });
+
+/**
+ * Every circle drawn on a string (a disc, its print, its rings, the duration ring of a sounding note and the paper
+ * cleared round it) that reaches into one on the next string, by more than half a pixel. A circle is on the string
+ * whose line its center is within 3 px of; the inlays, between the strings, are the board's.
+ */
+async function ringClashes(page: Page): Promise<{ spacing: number; clashes: string[] }> {
+  return page.evaluate((selector) => {
+    const svg = document.querySelector(selector);
+    if (svg === null) throw new Error("no neck");
+    const lines = [...svg.querySelectorAll("[data-string-line]")].map((l) => {
+      const r = l.getBoundingClientRect();
+      return { string: Number(l.getAttribute("data-string-line")), y: r.top + r.height / 2 };
+    });
+    const ys = lines.map((l) => l.y);
+    const spacing = (Math.max(...ys) - Math.min(...ys)) / (ys.length - 1);
+    const circles = [...svg.querySelectorAll("circle")]
+      .filter((c) => c.getAttribute("data-part") !== "inlay")
+      .map((c) => {
+        const b = c.getBoundingClientRect();
+        const stroke = c.getAttribute("stroke");
+        const y = b.top + b.height / 2;
+        const near = lines.reduce((a, l) => (Math.abs(l.y - y) < Math.abs(a.y - y) ? l : a));
+        const owner = c.closest("[data-marker]")?.getAttribute("data-key") ?? "sounding";
+        return {
+          x: b.left + b.width / 2,
+          y,
+          r: b.width / 2 + (stroke === null || stroke === "none" ? 0 : Number(c.getAttribute("stroke-width") ?? 1) / 2),
+          string: Math.abs(near.y - y) < 3 ? near.string : null,
+          what: `${owner} ${c.getAttribute("data-part") ?? "ring"}`,
+        };
+      })
+      .filter((c) => c.string !== null && c.r > 0);
+    const clashes: string[] = [];
+    for (const a of circles)
+      for (const b of circles) {
+        if (a.string === null || b.string !== a.string + 1) continue;
+        const over = a.r + b.r - Math.hypot(a.x - b.x, a.y - b.y);
+        if (over > 0.5) clashes.push(`${a.what} (string ${a.string}) and ${b.what} (string ${b.string}): ${over.toFixed(1)} px`);
+      }
+    return { spacing, clashes: [...new Set(clashes)] };
+  }, NECK);
+}
+
+test.describe("a sounding note's rings reach into nothing on the next string, nor does anything else", () => {
+  // Frames without a bend (a bent string goes over to the next one, and its note with it): single notes, a chord let ring, a strum, open strings.
+  const FRAMES = ["blues-12bar-bm@30720", "blues-12bar-bm@45000", "blues-12bar-bm@10020", "hammer-pull@720", "eighth-triplets@2400", "dead-note@240", "let-ring@4000", "strum-chord@480", "drop-d-capo2@4800"];
+  for (const spacing of [27, 34, 46]) {
+    test(`${String(spacing)} px between the strings`, async ({ page }) => {
+      await page.goto("/#/harness");
+      for (const golden of FRAMES) {
+        await mount(page, golden, { height: 6 * spacing + 64 });
+        const found = await ringClashes(page);
+        expect(found.spacing, golden).toBeCloseTo(spacing, 0);
+        expect(found.clashes, golden).toEqual([]);
+      }
+    });
+  }
+});
