@@ -112,10 +112,12 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
     const escape = (e: KeyboardEvent): void => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       e.preventDefault();
+      e.stopPropagation();
       leaveLatest.current();
     };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
+    // The capture phase, and the key goes no further: the note that is up keeps its Undo, and the key is not the note's.
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
   }, [selecting]);
   // The count is told as it changes.
   const count = chosen.length;
@@ -129,7 +131,7 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
       say(`Deleted ${String(chosen.length)} item${chosen.length === 1 ? "" : "s"}.`);
       setSelecting(false);
       setSel(NO_SELECTION);
-      focusSoon((root) => pick(root, `[data-undo="${CSS.escape(r.id ?? "")}"] button`));
+      focusSoon((root) => pick(root, `[data-undo="${CSS.escape(r.id ?? "")}"] button`) ?? pick(root, "[data-select]"));
     });
   };
   const labels = useMemo(() => rowLabels(rows), [rows]);
@@ -291,7 +293,7 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
           <SearchField label="Search" value={state.search} maxLength={80} autoComplete="off" spellCheck={false} onChange={commands.setSearch} />
           {selecting ? (
             <div className="lib-buttons">
-              <Button onClick={() => setSel(selectAll(sel, shownIds))}>Select all</Button>
+              <Button data-select-all="" onClick={() => setSel(selectAll(sel, shownIds))}>Select all</Button>
               <span className="lib-count">{selectedWords(count)}</span>
               {count > 0 ? <Button onClick={deleteChosen}>{deleteWords(count)}</Button> : null}
               <Button onClick={leave}>Done</Button>
@@ -300,7 +302,13 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
             <div className="lib-buttons">
               <ChooseFiles label="Add a file" onFiles={onFiles} />
               <ChooseFolder onFiles={onFolder} />
-              <Button data-select="" onClick={() => setSelecting(true)}>
+              <Button
+                data-select=""
+                onClick={() => {
+                  setSelecting(true);
+                  focusSoon((root) => pick(root, "[data-select-all]"));
+                }}
+              >
                 Select
               </Button>
               <Button data-builder-button="" onClick={onBuilder}>
