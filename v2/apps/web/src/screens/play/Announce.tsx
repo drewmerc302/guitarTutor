@@ -9,6 +9,13 @@ export function useTell(): () => void {
   return useContext(Tell);
 }
 
+const Say = createContext<(text: string) => void>(() => undefined);
+
+/** Says these words through the status region, once more each time it is called, also when they are the same as last time (the track that was chosen). */
+export function useSay(): (text: string) => void {
+  return useContext(Say);
+}
+
 /** How long the region has been there before "Opening." is put into it: a screen reader takes up a region a moment after it is mounted, and misses what was in it from the start. */
 const OPENING_AFTER_MS = 150;
 
@@ -59,14 +66,17 @@ export function Announcer({ children }: { readonly children: ReactNode }): React
     return () => window.clearTimeout(timer);
   }, [status]);
   const tell = useCallback(() => setAgain((n) => n + 1), []);
+  const say = useCallback((words: string) => setSaid((s) => ({ text: words, n: (s?.n ?? 0) + 1 })), []);
   const text = status === "loading" ? (opening ? "Opening." : null) : status === "ready" ? message : null;
   return (
     <Tell.Provider value={tell}>
-      <div role="status" className="play-status">
-        {text === null ? null : <p key={again}>{text}</p>}
-        {said === null ? null : <p key={`said-${String(said.n)}`}>{said.text}</p>}
-      </div>
-      {children}
+      <Say.Provider value={say}>
+        <div role="status" className="play-status">
+          {text === null ? null : <p key={again}>{text}</p>}
+          {said === null ? null : <p key={`said-${String(said.n)}`}>{said.text}</p>}
+        </div>
+        {children}
+      </Say.Provider>
     </Tell.Provider>
   );
 }

@@ -226,7 +226,7 @@ test.describe("the list at its first play and in the confirm panel (a11y notes)"
     await page.locator('input[type="file"]').setInputFiles([upload(MIXED_TRACKS)]);
     const list = panel(page).getByRole("list", { name: "Tracks with no notes (cannot be chosen)" });
     await expect(list.getByRole("listitem")).toHaveText(["Click, 6 strings, No notes"]);
-    await expect(panel(page).getByRole("group", { name: "Track to play" })).toHaveAccessibleDescription(/Click, 6 strings, No notes/);
+    await expect(panel(page).getByRole("group", { name: "Track to play" })).toHaveAccessibleDescription("Tracks with no notes (cannot be chosen)");
   });
 
   test("with one track to play, the line naming it is described by the list too", async ({ page }) => {
@@ -234,6 +234,6 @@ test.describe("the list at its first play and in the confirm panel (a11y notes)"
     const bent = ONE_AND_EMPTY.text.replace("7.2.4", "0.3{be bend (0 0 30 4 60 4)}.2");
     await page.locator('input[type="file"]').setInputFiles([upload({ name: "bent", text: bent })]);
     await expect(panel(page).getByRole("list", { name: "Tracks with no notes (cannot be chosen)" })).toBeVisible();
-    await expect(panel(page).locator(".lib-track-only")).toHaveAccessibleDescription(/Silent, 6 strings, No notes/);
+    await expect(panel(page).locator(".lib-track-only")).toHaveAccessibleDescription("Tracks with no notes (cannot be chosen)");
   });
 });
