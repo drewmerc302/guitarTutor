@@ -209,6 +209,34 @@
   margin: 0;
 }
 
+/*
+ * Compact (DX-09): one line in Play's info row where it fits, the names in the chrome's text, the note in a caption.
+ * Where it does not fit (large text, a narrow row, More's sheet) it wraps between the fingers, never inside one.
+ */
+.op .op-legend[data-compact] {
+  flex-wrap: wrap;
+  gap: var(--op-space) calc(3 * var(--op-space));
+  min-width: 0;
+  font-size: var(--op-text);
+}
+
+.op .op-legend[data-compact] ul {
+  flex-wrap: wrap;
+  gap: var(--op-space) calc(2.5 * var(--op-space));
+  min-width: 0;
+}
+
+.op .op-legend[data-compact] li {
+  gap: var(--op-space);
+  white-space: nowrap;
+}
+
+.op .op-legend[data-compact] p {
+  color: var(--op-faded);
+  font-size: var(--op-text);
+  font-weight: 600;
+}
+
 /* ---- Now and next ---- */
 
 .op .op-now-next {
@@ -419,7 +447,7 @@
 }
 
 .op .op-dial-note:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .op-dial-note:has(input:checked) {

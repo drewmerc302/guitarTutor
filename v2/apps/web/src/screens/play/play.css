@@ -187,7 +187,7 @@
 }
 
 .op .play-pick-open:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 .op .play-pick-name {
@@ -370,7 +370,7 @@
 }
 
 .op .play-fact-label {
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
   font-weight: 600;
   line-height: 1.1;
 }
@@ -446,60 +446,6 @@
   flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
-}
-
-.op .play-inspector {
-  position: relative;
-  flex: 0 0 min(24rem, 30%);
-  margin-left: calc(4 * var(--op-space));
-  border-left: var(--op-rule-plain) solid var(--op-ink);
-}
-
-/* Its content scrolls inside it: it never makes the row of the tab taller, whatever it says. */
-.op .play-inspector-inner {
-  position: absolute;
-  inset: 0 0 0 calc(4 * var(--op-space));
-  display: flex;
-  flex-direction: column;
-  gap: calc(4 * var(--op-space));
-  padding-block: calc(2 * var(--op-space));
-  overflow-y: auto;
-}
-
-/* Each part is as tall as what it holds, and the inside scrolls: nothing shrinks to draw over what is under it (the finger legend over the import notes). */
-.op .play-inspector-inner > * {
-  flex: 0 0 auto;
-}
-
-.op .play-inspector .play-lens {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: calc(3 * var(--op-space));
-}
-
-.op .play-inspector .play-lens-title {
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: calc(2 * var(--op-space));
-}
-
-.op .play-inspector .play-lens-title .play-lens-text {
-  font-size: var(--op-type-24);
-}
-
-.op .play-inspector .play-lens-aside {
-  flex: 0 0 auto;
-}
-
-.op .play-inspector-heading {
-  margin: 0 0 calc(2 * var(--op-space));
-  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
-}
-
-.op .play-inspector .play-report-trust dd {
-  font-size: var(--op-type-24);
 }
 
 /* ---- Ribbon ---- */
@@ -590,7 +536,7 @@
 
 .op .play-colour-note {
   margin: 0;
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -701,7 +647,7 @@
 }
 
 .op .play-form-cell:hover {
-  background: var(--op-quiet);
+  background: var(--op-hover);
 }
 
 /* The bar being played is ink: its border is the same width as the others', so that what is in it is laid out the same as it goes by. */
@@ -729,7 +675,7 @@
 
 /* ---- Transport ---- */
 
-/* Every target is 56 px each way. It docks to the bottom of the window (data-dock, set by the screen) while it takes up less than a third of it. */
+/* Every target is the density's control (DX-02); Stand view's large buttons keep their own size. It docks to the bottom of the window (data-dock, set by the screen) while it takes up less than a third of it. */
 .op .play-transport {
   z-index: 2;
   display: flex;
@@ -750,8 +696,8 @@
 .op .play-transport .op-choice-option span,
 .op .play-transport .op-field-button,
 .op .play-transport .op-toggle-face {
-  min-width: 3.5rem;
-  min-height: 3.5rem;
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
 }
 
 .op .play-transport .op-button-large {
@@ -762,7 +708,7 @@
 .op .play-transport .op-choice legend,
 .op .play-transport .op-stepper-label {
   margin-bottom: 0;
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
   line-height: 1.1;
 }
 
@@ -863,7 +809,7 @@
 .op .play-reason {
   margin: 0;
   max-width: 11rem;
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
   font-weight: 600;
 }
 
@@ -1044,10 +990,10 @@
   position: static;
 }
 
-/* Upright the transport is two rows of 44-pixel targets, and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. On its side the same saving keeps the fret numbers clear of the transport. */
+/* Upright the transport is two rows of the density's targets (DX-02), and the speed is said by its own figure (the word is kept for screen readers): what that saves goes to the tab. On its side the same saving keeps the fret numbers clear of the transport. */
 .op .play[data-upright] .play-transport .op-button {
-  min-width: 3.5rem;
-  min-height: 2.75rem;
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
 }
 
 .op .play[data-upright] .play-transport .op-stepper-label,
@@ -1126,8 +1072,8 @@
 }
 
 .op .play[data-landscape] .play-transport .op-button {
-  min-width: 3.5rem;
-  min-height: 2.75rem;
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
 }
 
 /* The loop's state goes beside its name, so that the row keeps the height of one line. */
@@ -1136,7 +1082,7 @@
   align-items: center;
   gap: calc(2 * var(--op-space));
   /* Its own border is outside it: the whole is as high as a button. */
-  min-height: calc(2.75rem - 2 * var(--op-rule-fine));
+  min-height: calc(var(--op-control-h) - 2 * var(--op-rule-fine));
   padding-block: 0;
 }
 
@@ -1235,7 +1181,7 @@
 }
 
 .op .play[data-upright] .play-transport .op-field-value {
-  font-size: var(--op-type-13);
+  font-size: var(--op-text);
 }
 
 /* On a phone on its side the row is as tight as it gets: what is on the loop's face and on Back to start is as wide as its words. */
@@ -1245,7 +1191,7 @@
 }
 
 .op .play[data-landscape] .play-transport .op-field-button {
-  min-height: 2.75rem;
+  min-height: var(--op-control-h);
 }
 
 /* Under 1000 px wide (CX-05) Stand view is not in the row: it is in More. */
@@ -1275,24 +1221,12 @@
   gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
 }
 
-/* The import notes are below what can be seen: this stays at the foot of the inspector, over what scrolls, and says so. */
-.op .play-inspector-more {
-  position: sticky;
-  bottom: 0;
-  padding-block: var(--op-space);
-  background: var(--op-paper);
-}
-
-.op .play-inspector-end {
-  height: 0;
-  margin-top: calc(-4 * var(--op-space));
-}
-
-/* ==== The play area (CX-05, CX-09): a slim line, the tab, the neck and one row of controls fit the window; the rest scrolls ==== */
+/* ==== The play area (DX-09): one info row, the tab, the neck and one row of controls fit the window; the form under them scrolls ==== */
 
 /*
- * The screen is as tall as the rest of the window (the screen sets it). The first screen, the controls and what lies
- * under them are one column; what is left of the height goes to the two spacers, evenly above and below.
+ * The screen is as tall as the rest of the window (the screen sets it). Content starts right under the top bar: the
+ * info row, the tab and the neck one under another; what is left of the height stands between the neck and the
+ * controls, which keep to the foot of the window. The chrome has the density's sizes on every window (DX-01, DX-02).
  */
 .op .play[data-flow] {
   gap: 0;
@@ -1310,49 +1244,107 @@
   min-width: 0;
 }
 
-/* The line above the tab: the title, the bar, the key and the tempo. */
-.op .play[data-flow] .play-slim {
-  padding-bottom: 0;
+/* ---- The info row: the song (title, artist, bar, chord, key, tempo), then the shape on the neck, Stay on this shape and the finger legend ---- */
+
+/*
+ * Each part has a width that does not depend on what it says (the shape's name is cut, the facts have places of their
+ * own), so that the row keeps its rows at every moment of the piece (J66). The song's part asks for 40 rem: where the
+ * shape's part does not fit beside it, it takes a row of its own.
+ */
+.op .play[data-flow] .play-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--op-gap) calc(5 * var(--op-space));
+  padding-block: var(--op-space) calc(0.5 * var(--op-space));
 }
 
-.op .play[data-flow] .play-slim .play-head {
-  flex-wrap: nowrap;
-  min-height: calc(30px * var(--op-s, 1));
-  line-height: 1.1;
+.op .play[data-flow] .play-info .play-head {
+  flex: 1 1 40rem;
+  /*
+   * Never narrower than what it holds at its least (the title and the artist cut to their least, the facts, the track and the notes): where that does not
+   * fit beside the shape, the shape takes a line of its own, and where it does not fit the window, the track and the notes do. Nothing is drawn over anything.
+   */
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--op-space) calc(4 * var(--op-space));
+  min-width: auto;
+  /* A line of the title's height: where the title is a button, its target is laid over the paper round it. */
+  min-height: 2rem;
   margin: 0;
   border-bottom: 0;
-  gap: 0 calc(4 * var(--op-space));
+  line-height: 1.1;
 }
 
-.op .play[data-flow] .play-slim .play-head-title {
+.op .play[data-flow] .play-info .play-head-title {
   flex: 1 1 0;
   flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 0 calc(3 * var(--op-space));
+  /* As wide as the title's least and the artist's least, whatever they say: the row measures it by that, not by the words. */
+  min-width: 12.75rem;
+  contain: inline-size;
+}
+
+.op .play[data-flow] .play-info .play-head-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   align-items: center;
-  min-width: 0;
 }
 
-.op .play[data-flow] .play-slim .play-title-button {
-  /* The target keeps its 44 px; what it is taller than the line is laid over the empty space around it. */
-  margin-block: -7px;
+.op .play[data-flow] .play-info .play-head-actions .op-field-button {
+  white-space: nowrap;
 }
 
-.op .play[data-flow] .play-slim .play-head h1.play-title {
+.op .play[data-flow] .play-info .play-title {
+  min-width: 4rem;
+  padding-block: 0;
+  font-size: 1.375rem;
   line-height: 1.15;
 }
 
-.op .play[data-flow] .play-slim .play-title {
-  font-size: var(--op-type-24);
-  padding-block: 0;
+.op .play[data-flow] .play-info .play-title-button {
+  min-height: var(--op-control-h);
+  margin-block: calc((1.375rem * 1.15 - var(--op-control-h)) / 2);
 }
 
-.op .play[data-flow] .play-slim .play-facts {
+.op .play[data-flow] .play-info .play-head-title p {
+  min-height: 0;
+  font-size: var(--op-text);
+}
+
+.op .play[data-flow] .play-info .play-facts {
   display: flex;
   flex: 0 0 auto;
-  gap: calc(5 * var(--op-space));
+  gap: calc(4 * var(--op-space));
 }
 
-/* A fact is its label and its value on one line. */
-.op .play[data-flow] .play-slim .play-fact {
+/* Where the room is narrow for the text (enlarged text), the facts take the screen's narrow rule: two columns. */
+@container play (max-width: 44.99rem) {
+  .op .play[data-flow] .play-info .play-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 100%;
+  }
+}
+
+/* On a short window the info row is one line (DX-09): its parts stand closer, so that the title, the facts, the track and Stay on this shape fit 1000 px. */
+.op .play[data-flow][data-short] .play-info,
+.op .play[data-flow][data-short] .play-info .play-head {
+  column-gap: calc(3 * var(--op-space));
+}
+
+/* And it gives most of its padding to the neck, as the controls do. */
+.op .play[data-flow][data-short] .play-info {
+  padding-block: calc(0.5 * var(--op-space)) 0;
+}
+
+.op .play[data-flow][data-short] .play-info .play-facts {
+  gap: calc(3 * var(--op-space));
+}
+
+/* A fact is its caption and its value on one line. */
+.op .play[data-flow] .play-info .play-fact {
   flex-direction: row;
   align-items: baseline;
   gap: calc(1.5 * var(--op-space));
@@ -1360,53 +1352,222 @@
   min-width: 0;
 }
 
-.op .play[data-flow] .play-slim .play-fact-label {
-  font-size: 1rem;
+.op .play[data-flow] .play-info .play-fact-label {
+  color: var(--op-faded);
+  font-size: var(--op-text);
 }
 
-.op .play[data-flow] .play-slim .play-fact-bar {
+.op .play[data-flow] .play-info .play-fact-value,
+.op .play[data-flow] .play-info .play-fact-chord .play-fact-value {
+  font-size: var(--op-type-18);
+}
+
+.op .play[data-flow] .play-info .play-fact-bar {
+  min-width: 6rem;
+}
+
+.op .play[data-flow] .play-info .play-fact-chord {
+  width: 6rem;
+}
+
+.op .play[data-flow] .play-info .play-fact-key {
+  max-width: 9rem;
+}
+
+.op .play[data-flow] .play-info .play-fact-tempo {
+  min-width: 5rem;
+}
+
+.op .play[data-flow] .play-info .play-fact-tuning {
+  max-width: 12rem;
+}
+
+/* The shape: its name cut to a width of its own, Stay on this shape, and the legend at the end of the row. */
+.op .play[data-flow] .play-lens[data-compact] {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--op-gap) calc(3 * var(--op-space));
+  min-height: var(--op-control-h);
+  /* Narrower than its words where the window is (enlarged text): the shape's name gives way, down to its least, and is shortened. */
   min-width: 0;
 }
 
-.op .play[data-flow] .play-slim .play-fact-chord {
-  width: 6.25rem;
+.op .play[data-flow] .play-lens[data-compact] .play-lens-title {
+  flex: 0 1 auto;
+  gap: 0 calc(3 * var(--op-space));
+  min-height: var(--op-control-h);
 }
 
-.op .play[data-flow] .play-slim .play-fact-key {
+.op .play[data-flow] .play-lens[data-compact] .play-lens-name {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: calc(1.5 * var(--op-space));
+  /* A width of its own, whatever the shape is called, so that the row keeps its rows as the shapes change (J66): with Stay on this shape and the legend it fits a window 1000 px wide; a long name such as "B minor pentatonic, box 1 (E shape)" is cut, its whole in the title. */
+  flex: 0 1 22rem;
+  width: 22rem;
+  min-width: 11rem;
+}
+
+.op .play[data-flow] .play-lens[data-compact] .play-lens-caption {
+  flex: none;
+  color: var(--op-faded);
+  font-size: var(--op-text);
+  white-space: nowrap;
+}
+
+.op .play[data-flow] .play-lens[data-compact] .play-lens-value {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-lens[data-compact] .play-lens-text {
+  display: block;
+  overflow: hidden;
+  font: 700 var(--op-text) / 1.3 var(--op-font-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op .play[data-flow] .play-lens[data-compact] .op-toggle-field {
+  min-width: 0;
+}
+
+/* The legend goes to a line of its own before it wraps; alone and still too wide (large text), it wraps between the fingers. */
+.op .play[data-flow] .play-lens[data-compact] .play-lens-aside {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--op-control-h);
+}
+
+/*
+ * Large text (the root's font over 20 px), or a row narrower than 45 rem: nothing in the info row is cut to a width of
+ * its own. The title has a line to itself (it is still cut, with its button), the facts go under it and wrap, and the
+ * artist's line, the facts' values and the shape's name wrap instead of ending in an ellipsis (a11y). The row may then
+ * change height with the shape; at that size words come first. The screen sets `data-wrap`.
+ */
+.op .play[data-flow][data-wrap] .play-info .play-head {
+  flex-wrap: wrap;
+  row-gap: var(--op-space);
+  min-width: 0;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-head-title {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  min-width: 0;
+  contain: none;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-head-actions {
+  flex-wrap: wrap;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-title {
+  max-width: 100%;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-head-title p {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-facts {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  row-gap: var(--op-space);
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-fact,
+.op .play[data-flow][data-wrap] .play-info .play-fact-bar,
+.op .play[data-flow][data-wrap] .play-info .play-fact-chord,
+.op .play[data-flow][data-wrap] .play-info .play-fact-key,
+.op .play[data-flow][data-wrap] .play-info .play-fact-tempo,
+.op .play[data-flow][data-wrap] .play-info .play-fact-tuning {
+  flex-wrap: wrap;
   width: auto;
-  max-width: 11rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
 }
 
-.op .play[data-flow] .play-slim .play-fact-tempo {
+.op .play[data-flow][data-wrap] .play-info .play-fact-value,
+.op .play[data-flow][data-wrap] .play-info .play-fact-chord .play-fact-value {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] {
+  flex: 1 1 100%;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-title {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-name {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   width: auto;
+  min-width: 0;
 }
 
-/* With enlarged text (a container under 40 rem) the slim line takes the narrow rules of the head: the facts in two columns under the title. */
-@container play (max-width: 39.99rem) {
-  .op .play[data-flow] .play-slim .play-head {
-    flex-wrap: wrap;
-    min-height: 0;
-  }
-
-  .op .play[data-flow] .play-slim .play-head-title {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-  }
-
-  .op .play[data-flow] .play-slim .play-facts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    flex: 1 1 100%;
-    gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
-  }
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-caption {
+  white-space: normal;
 }
 
-/* Where the window is shorter than the whole tab, the neck at its least and the controls (a shortfall the page scrolls): the controls are not docked over the neck. */
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-value {
+  flex: 1 1 auto;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-text {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* In More, on a short touch window: the shape on the neck, Stay on this shape and the legend, wrapping in the sheet's width. */
+.op .play-more-lens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .play[data-flow] .play-more-lens .play-lens[data-compact],
+.op .play[data-flow] .play-more-lens .play-lens[data-compact] .play-lens-title {
+  flex: 1 1 100%;
+}
+
+.op .play[data-flow] .play-more-lens .play-lens[data-compact] .play-lens-name {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  width: auto;
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-more-lens .play-lens[data-compact] .play-lens-text {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Where the window is shorter than the info row, the whole tab, the neck at its least and the controls (a shortfall the page scrolls): the controls are not docked over the neck. */
 .op .play[data-over] .play-transport[data-dock] {
   position: static;
 }
 
-/* The tab and, beside it on a wide window, the column; then the neck. */
+/* The tab, then the neck. */
 .op .play[data-flow] .play-body {
   display: flex;
   flex-direction: column;
@@ -1424,15 +1585,15 @@
   margin-bottom: 0;
 }
 
-/* The tab is the height it is given and as wide as the room: it is drawn at the UI scale and nothing else (what does not fit is cut off its top). */
+/* The tab is the height it is given and as wide as the room: it is drawn at the UI scale and nothing else. What the crop takes off its top is not seen over the row above. */
 .op .play[data-flow] .play-ribbon {
   flex: 1 1 0;
   justify-content: flex-start;
   margin-bottom: 0;
   border-bottom: 0;
+  overflow: hidden;
   contain: none;
 }
-
 
 /* The neck is the height it is given. */
 .op .play[data-flow] .play-neck {
@@ -1441,158 +1602,76 @@
   margin-block: 0;
 }
 
-/* The column beside the tab: its parts one under another, as tall as they are up to a height of their own. */
-.op .play[data-flow] .play-inspector {
-  position: static;
-  flex: 0 0 22rem;
-  align-self: center;
-  /* After the tab, though it comes before it in the page (the title is the first heading). */
-  order: 2;
+/* The form, bar by bar, in the compact kit (DX-09): a cell is a control's height, its chord in the command size. */
+.op .play[data-flow] .play-form-cell {
+  min-height: var(--op-control-h);
+  padding: 0 calc(1.5 * var(--op-space));
+  font-size: var(--op-command-text);
 }
 
-/* The column is as tall as what it holds; with the import notes in it, it keeps to a height of its own and they scroll inside it. */
-.op .play[data-flow] .play-inspector-inner:has(.play-inspector-report) {
-  max-height: 20rem;
-  overflow-y: auto;
+.op .play[data-flow] .play-form-chord[data-long] {
+  font-size: var(--op-text);
 }
 
-.op .play[data-flow] .play-inspector-inner {
-  position: static;
-  inset: auto;
-  max-height: none;
-  overflow-y: visible;
-  gap: calc(2 * var(--op-space));
-  padding-block: calc(1 * var(--op-space));
+.op .play[data-flow] .play-form-bar {
+  font-size: 0.75rem;
 }
 
-.op .play[data-flow] .play-inspector .play-head {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: calc(1 * var(--op-space));
-  margin: 0;
-  border-bottom: 0;
-}
-
-.op .play[data-flow] .play-inspector .play-head-title {
-  flex: none;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.op .play[data-flow] .play-inspector .play-title {
-  max-width: 100%;
-  font-size: var(--op-type-24);
-  padding-block: 0;
-}
-
-.op .play[data-flow] .play-inspector .play-head-title p {
-  flex-basis: 100%;
-  min-height: 0;
-}
-
-.op .play[data-flow] .play-inspector .play-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  flex: none;
-  gap: 0 calc(3 * var(--op-space));
-}
-
-.op .play[data-flow] .play-inspector .play-fact {
-  flex-direction: row;
-  align-items: baseline;
-  gap: calc(1.5 * var(--op-space));
-  width: auto;
-  min-width: 0;
-}
-
-/* The tuning is a phrase ("7-string standard"): it has the width of the column. */
-.op .play[data-flow] .play-inspector .play-fact-tuning {
-  grid-column: 1 / -1;
-}
-
-.op .play[data-flow] .play-inspector .play-fact-label {
-  font-size: 1rem;
-}
-
-.op .play[data-flow] .play-inspector .play-lens .play-lens-title .op-toggle-field {
-  min-width: 0;
-}
-
-/* What is under the controls: the shape and the colors, the track and the import notes, the form. */
+/* What is under the controls: the form, bar by bar. */
 .op .play[data-flow] .play-below {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: calc(3 * var(--op-space));
-  padding-block: calc(3 * var(--op-space)) calc(2 * var(--op-space));
+  gap: calc(2 * var(--op-space));
+  padding-block: calc(1.5 * var(--op-space));
 }
 
 .op .play[data-flow] .play-below:empty {
   display: none;
 }
 
-/* ---- The controls: one row of 52 px targets ---- */
+
+/* ---- The controls: one row of the density's controls, over a rule ---- */
 
 .op .play[data-flow] .play-transport {
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(1 * var(--op-space)) calc(2 * var(--op-space));
-  padding: calc(0.5 * var(--op-space)) 0;
+  gap: var(--op-gap) calc(1.5 * var(--op-space));
+  padding: var(--op-space) 0;
+  border-top: var(--op-rule-fine) solid var(--op-bar);
+}
+
+/* On a short window the row gives its padding to the neck: the controls keep the density's size, under the rule (DX-02, DX-09). */
+.op .play[data-flow][data-short] .play-transport {
+  padding-block: 0;
 }
 
 .op .play[data-flow] .play-transport .op-button,
-.op .play[data-flow] .play-transport .op-choice-option span,
 .op .play[data-flow] .play-transport .op-field-button,
-.op .play[data-flow] .play-transport .op-toggle-face {
-  min-width: 0;
-  min-height: 3.5rem;
+.op .play[data-flow] .play-transport .op-toggle {
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
 }
 
-.op .play[data-flow] .play-transport .op-button-large {
-  padding: 0 calc(2 * var(--op-space));
+/* The face fills its toggle, whose edge is part of the control's height. */
+.op .play[data-flow] .play-transport .op-toggle-face {
+  min-width: 0;
+  min-height: 0;
 }
 
 .op .play[data-flow] .play-transport .op-go {
-  min-width: 6rem;
+  min-width: 5rem;
 }
 
 .op .play[data-flow] .play-transport [data-part="back"] {
-  min-width: 9rem;
   white-space: nowrap;
 }
 
-/* The captions of a control are 16 px times S at the least (the fit rule). */
 .op .play[data-flow] .play-transport .op-field-caption,
 .op .play[data-flow] .play-transport .op-toggle-name,
 .op .play[data-flow] .play-transport .op-toggle-state {
-  font-size: 1rem;
   white-space: nowrap;
-}
-
-.op .play[data-flow] .play-transport .op-field-value {
-  font-size: var(--op-type-18);
-}
-
-.op .play[data-flow] .play-loop {
-  align-items: center;
-}
-
-/* No line box under the toggle: it is as tall as its face (56 x S), as the buttons are. */
-.op .play[data-flow] .play-loop .op-toggle-field {
-  display: flex;
-}
-
-.op .play[data-flow] .play-loop .op-toggle-face {
-  min-width: 7.5rem;
-  /* The border is part of the 56 x S the target has. */
-  min-height: calc(3.5rem - 2 * var(--op-rule-fine));
-}
-
-/* The part of the tab that is drawn is the box: what the crop takes off its top is not seen over the line above. */
-.op .play[data-flow] .play-ribbon {
-  overflow: hidden;
 }
 
 .op .play[data-flow] .play-transport [data-part="stage-toggle"] {
@@ -1605,24 +1684,26 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: calc(1 * var(--op-space));
+  gap: var(--op-space);
 }
 
 .op .play[data-flow] .play-speed > .op-button {
-  min-width: 3.5rem;
+  min-width: var(--op-control-h);
   padding: 0;
 }
 
 .op .play[data-flow] .play-speed .op-field-button {
-  min-width: 6rem;
+  min-width: 5.5rem;
 }
 
 .op .play-speed-pop {
   position: absolute;
-  bottom: calc(100% + 3 * var(--op-space));
+  bottom: calc(100% + 2 * var(--op-space));
   left: 0;
   z-index: 7;
-  padding: calc(3 * var(--op-space));
+  display: flex;
+  gap: var(--op-gap);
+  padding: calc(2 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
   background: var(--op-paper);
   box-shadow: var(--op-print);
@@ -1632,16 +1713,70 @@
   display: none;
 }
 
-.op .play-speed-pop {
-  display: flex;
-  gap: calc(2 * var(--op-space));
-}
-
 .op .play-speed-pop .op-pick {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(1 * var(--op-space));
-  min-width: 4.5rem;
-  min-height: 3.5rem;
+  gap: var(--op-space);
+  min-width: 3.5rem;
+  min-height: var(--op-control-h);
+}
+
+/* ---- What keeps its width whatever it says (J66) ---- */
+
+/* Back to start and To loop start: both labels in one place, the one not said unseen. */
+.op .play-stack {
+  display: inline-grid;
+}
+
+.op .play-stack > *,
+.op .play-stack::after {
+  grid-area: 1 / 1;
+}
+
+.op .play-stack::after {
+  content: attr(data-other);
+  visibility: hidden;
+}
+
+/* The loop toggle: an unseen copy of its longest face (on, with the most figures of bars) holds its width. */
+.op .play-loop-toggle {
+  display: inline-grid;
+}
+
+.op .play-loop-toggle > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.op .play-loop-toggle .op-toggle-field,
+.op .play-loop-toggle .op-toggle {
+  display: flex;
+}
+
+.op .play-loop-toggle .op-toggle {
+  flex: 1 1 auto;
+}
+
+.op .play-loop-ghost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: 0 calc(1.5 * var(--op-space));
+  border: var(--op-rule-edge) solid transparent;
+  font: 700 var(--op-text) / 1.1 var(--op-font-text);
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.op .play-loop-ghost-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.op .play-loop-tick {
+  display: inline-block;
+  width: 0.8em;
 }
