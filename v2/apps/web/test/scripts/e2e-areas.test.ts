@@ -91,11 +91,11 @@ describe("specsFor", () => {
   });
 
   it("ignores docs and unit tests that no browser spec reads", () => {
-    expect(run(["README.md", "test/play/play.test.ts", "test/session/tracks.test.ts"])).toEqual({ specs: [], all: false });
+    expect(run(["README.md", "test/play/play.test.ts", "test/session/tracks.test.ts", "scripts/e2e-areas.ts"])).toEqual({ specs: [], all: false });
   });
 
   it("falls back to every spec outside the matrix for a file it cannot place", () => {
-    expect(run(["src/screens/play/Header.tsx", "vite.config.ts"])).toEqual({ specs: [], all: true });
+    expect(run(["src/screens/play/Header.tsx", "vite.config.ts"])).toEqual({ specs: [], all: true, unplaced: "vite.config.ts" });
     expect(run(["e2e/support/fit.ts"]).all).toBe(true);
     expect(run(["test/support/takeover.ts"]).all).toBe(true);
     expect(run(["../../packages/importers/src/report.ts"]).all).toBe(true);

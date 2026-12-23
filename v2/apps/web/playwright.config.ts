@@ -1,8 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
-// GT_E2E_PORT lets a second checkout run its own suite without reusing this
-// one's dev server (reuseExistingServer matches by URL; ledger J47).
-const port = Number(process.env.GT_E2E_PORT ?? 5174);
+// The tests always start a dev server of their own, on 5180 (GT_E2E_PORT for another checkout running at the same
+// time), and never reuse one a person has open on 5174: a dev server that has been hot-patching for hours serves a
+// mix of old and new modules, and 120 of 146 tests failed against one (2026-12-23). `--bypass-lock` lets it run
+// beside that server; its own dependency cache (GT_VITE_CACHE) keeps the two from rewriting each other's.
+const port = Number(process.env.GT_E2E_PORT ?? 5180);
 
 // The size matrix: every screen at many window sizes, the reference gallery and the hostile files. About half the
 // tests; they matter when a layout or a reader changes. `pnpm e2e` runs both projects (do it once before a merge),
@@ -29,13 +31,18 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${port}` },
   // Four, not half the cores: the machine stays usable while a full run goes (about 10 minutes for the whole suite).
   workers: 4,
+  // Tests within a file run in parallel too; otherwise the largest file (play.spec.ts, 119 tests) runs on one worker
+  // and sets the length of every run. A file whose tests depend on their order says so with mode "serial".
+  fullyParallel: true,
   projects: [
     { name: "core", testIgnore: MATRIX, use: chromium },
     { name: "matrix", testMatch: MATRIX, use: chromium },
   ],
   webServer: {
-    command: `pnpm exec vite --port ${port} --strictPort`,
+    command: `pnpm exec vite --port ${port} --strictPort --bypass-lock`,
+    env: { GT_VITE_CACHE: "node_modules/.vite-e2e" },
     url: `http://localhost:${port}`,
-    reuseExistingServer: true,
+    // A server already on this port is another run's, or a stale one: fail rather than test against it.
+    reuseExistingServer: false,
   },
 });
