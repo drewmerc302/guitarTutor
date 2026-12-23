@@ -33,14 +33,19 @@ test("a root is one tap and the type stays: C sharp m7, then D, gives D m7", asy
 
 test("the everyday scales are one tap each, named major and natural minor, and the rest is under headings", async ({ page }) => {
   await open(page);
-  const scale = page.getByRole("group", { name: "Scale" });
-  await expect(scale.getByRole("button")).toHaveText(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
-  await scale.getByRole("button", { name: "Natural minor" }).click();
+  // A scale list is one choice: a radio group of rows (DX-05), the arrow keys moving along it and choosing.
+  const scale = page.getByRole("radiogroup", { name: "Scale" });
+  await expect(scale.getByRole("radio")).toHaveText(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
+  await scale.getByRole("radio", { name: "Natural minor" }).click();
   await expect(page.locator(".explore-toolbar h2")).toHaveText(/^A natural minor/);
+  await page.keyboard.press("ArrowDown");
+  await expect(scale.getByRole("radio", { name: "Minor pentatonic" })).toBeFocused();
+  await expect(scale.getByRole("radio", { name: "Minor pentatonic" })).toHaveAttribute("aria-checked", "true");
   await page.getByText(/^All 41 scales/).click();
-  await expect(page.getByRole("group", { name: "Modes of the major scale" })).toBeVisible();
-  await page.getByRole("group", { name: "Modes of the major scale" }).getByRole("button", { name: "Dorian" }).click();
-  await expect(pressed(page, "Modes of the major scale")).toHaveText("Dorian");
+  const modes = page.getByRole("radiogroup", { name: "Modes of the major scale" });
+  await expect(modes).toBeVisible();
+  await modes.getByRole("radio", { name: "Dorian" }).click();
+  await expect(modes.locator('[aria-checked="true"]')).toHaveText("Dorian");
   await expect(page.locator("body")).not.toContainText(/Aeolian/);
 });
 
