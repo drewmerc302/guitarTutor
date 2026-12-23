@@ -514,20 +514,20 @@ describe("markers that never touch on a short window (J78 round 5)", () => {
       // Every marker reaches half the space at most (2 px of paper between neighbors); the badge's own marker is a sounding note.
       const reach = Math.min(markerLimit(spacing), r.context + 1.5);
       const own = Math.min(markerLimit(spacing), r.active);
-      // Where the badge goes with nothing near: under the marker and to the left, as it always was.
+      // Where the badge goes with nothing near: under the marker and to the left, as it always was, over the edge of its own marker but not its middle.
       const first = { x: -(own + 8) * Math.SQRT1_2, y: (own + 8) * Math.SQRT1_2 };
       for (const w of [18, 26]) {
-        expect(badgeOffset(at, own, [], own + 8, w, first), `nothing near at ${spacing}`).toEqual({ x: fmt(first.x), y: fmt(first.y) });
+        expect(badgeOffset(at, 0, [], own + 8, w, first), `nothing near at ${spacing}`).toEqual({ x: fmt(first.x), y: fmt(first.y) });
         for (const fret of [50, 70, 90]) {
           // Both neighboring strings, at the same fret and at the frets either side.
           const others = [-fret, 0, fret].flatMap((x) => [-spacing, spacing].map((y) => ({ x, y, r: reach })));
-          const where = badgeOffset(at, own, others, own + 8, w, first);
+          const where = badgeOffset(at, 0, others, own + 8, w, first);
           for (const o of others) expect(room(where, o, w), `${spacing} px, frets ${fret} px, ${w} wide, the marker at ${o.x},${o.y}`).toBeGreaterThanOrEqual(0);
-          expect(room(where, { ...at, r: own }, w), `${spacing} px, frets ${fret} px, ${w} wide, its own marker`).toBeGreaterThanOrEqual(0);
+          expect(room(where, { ...at, r: 0 }, w), `${spacing} px, frets ${fret} px, ${w} wide, the middle of its own marker`).toBeGreaterThanOrEqual(0);
         }
         // And with markers on its own string at the frets either side too.
         const all = [-90, 0, 90].flatMap((x) => [-spacing, 0, spacing].map((y) => ({ x, y, r: reach }))).filter((o) => o.x !== 0 || o.y !== 0);
-        const where = badgeOffset(at, own, all, own + 8, w, first);
+        const where = badgeOffset(at, 0, all, own + 8, w, first);
         for (const o of all) expect(room(where, o, w), `${spacing} px, all round, ${w} wide, the marker at ${o.x},${o.y}`).toBeGreaterThanOrEqual(0);
       }
     }
