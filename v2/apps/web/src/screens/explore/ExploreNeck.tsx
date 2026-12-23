@@ -24,9 +24,11 @@ export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
   const key = keyItems(state);
   if (key.length === 0) return null;
   return (
-    <ul className="explore-key" aria-label="What the markers mean">
+    // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
+    <ul className="explore-key" role="list" aria-label="What the markers mean">
       {key.map((item) => (
-        <li key={item.id}>
+        // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
+        <li key={item.id} role="listitem">
           {item.faint === true ? <FaintSwatch /> : <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />}
           <span>{item.label}</span>
         </li>

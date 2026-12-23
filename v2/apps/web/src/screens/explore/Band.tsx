@@ -41,7 +41,7 @@ function Positions({ state, commands }: { state: ExploreState; commands: Explore
     say((s) => heard(s.position.count < 2 ? "" : placeWords(s.position.current?.label ?? "Position", s.position.index, s.position.count)));
   };
   return (
-    <section className="explore-positions" aria-label="Position">
+    <div className="explore-positions" role="group" aria-label="Position">
       {position.systems.length < 2 ? null : <Select label="Positions" options={position.systems} value={position.system} onChange={commands.setPositionSystem} />}
       {words.kind === "many" ? (
         <div className="explore-stepper">
@@ -58,7 +58,7 @@ function Positions({ state, commands }: { state: ExploreState; commands: Explore
         <Place label={words.label} />
       )}
       {words.kind === "none" ? <Button onClick={() => commands.setPositionSystem("whole")}>Show the whole neck</Button> : null}
-    </section>
+    </div>
   );
 }
 
@@ -77,11 +77,11 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
   const voicing = voicings[voicingIndex];
   if (voicing === undefined) {
     return (
-      <section className="explore-voicings" aria-label="Voicings">
+      <div className="explore-voicings" role="group" aria-label="Voicings">
         <p className="explore-empty">
           <strong>No playable shape</strong> for this chord. Try another root or type.
         </p>
-      </section>
+      </div>
     );
   }
   // The list has two ends here, even though the session would go round: a button that does nothing looks it.
@@ -93,7 +93,7 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
   };
   // The answer is on the neck, which shows the shape; here are its name, "1 of 6", the way through them and to all of them (DX-05, DX-06).
   return (
-    <section className="explore-voicings" aria-label="Voicings">
+    <div className="explore-voicings" role="group" aria-label="Voicings">
       <div className="explore-stepper">
         <Button aria-label="Previous voicing" aria-disabled={atStart ? true : undefined} onClick={() => !atStart && step(-1)}>
           {BACK}
@@ -109,9 +109,11 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
         </Button>
       )}
       <Sheet open={all} onClose={() => setAll(false)} title={`All ${String(voicing.count)} shapes`}>
-        <ul className="explore-shapes" aria-label="All shapes">
+        {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8) */}
+        <ul className="explore-shapes" role="list" aria-label="All shapes">
           {voicings.map((v, i) => (
-            <li key={v.index}>
+            // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
+            <li key={v.index} role="listitem">
               <button type="button" className="explore-chart-box" aria-pressed={i === voicingIndex} onClick={() => shapeAt(i)}>
                 <ChordDiagram vm={v} bare nameBeside />
               </button>
@@ -119,7 +121,7 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
           ))}
         </ul>
       </Sheet>
-    </section>
+    </div>
   );
 }
 
@@ -128,12 +130,12 @@ function Designer({ state, commands }: { state: ExploreState; commands: ExploreC
   const { designer } = state;
   const words = designerWords(designer);
   return (
-    <section className="explore-designer" aria-label="Chord designer">
+    <div className="explore-designer" role="group" aria-label="Chord designer">
       <div className="explore-designer-says">
         <h3 className="explore-designer-name">{words.headline}</h3>
         {words.detail === null ? null : <p>{words.detail}</p>}
       </div>
       {designer.notes.length === 0 ? null : <Button onClick={commands.clearDesigner}>Clear notes</Button>}
-    </section>
+    </div>
   );
 }

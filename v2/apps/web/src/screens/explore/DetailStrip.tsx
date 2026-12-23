@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 import { Button, Choice, ChoiceButton, FieldButton, Go, LinkButton, TextField } from "../../design";
 import { Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
@@ -23,6 +23,14 @@ interface ToolbarProps {
 /** Hear it, which reads Stop while the lens sounds (spec 04 section 3.2): as wide as its longer words, so that nothing beside it moves. */
 function HearIt({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const [now, other] = state.hearing ? ["Stop", "Hear it"] : ["Hear it", "Stop"];
+  // A change of the button's name is not said where the focus stays on it: the status region says it (a11y gate finding 2), the end of a run on its own too.
+  const say = useSay();
+  const was = useRef(state.hearing);
+  useEffect(() => {
+    if (was.current === state.hearing) return;
+    was.current = state.hearing;
+    say(state.hearing ? (s) => heard(`Playing ${s.title}`) : () => heard("Stopped"));
+  }, [state.hearing, say]);
   return (
     <Go glyph={state.hearing ? "stop" : "play"} data-hear="" aria-label={now} onClick={state.hearing ? commands.stopLens : commands.auditionLens}>
       <span className="explore-go-words">
@@ -84,17 +92,34 @@ export function Toolbar({ state, commands, onCopy, folded, page, onPage }: Toolb
     setMore(false);
     if (pressed.hasAttribute("data-overlay-open")) setOverlay(true);
   };
+  // A control that goes away with the focus on it (the actions folding into More, the pager going) hands the focus on, to
+  // More or else the lens's heading, and not to the page (a11y gate finding 5). Only the toolbar's own controls: a sheet
+  // gives the focus back itself.
+  const box = useRef<HTMLElement>(null);
+  const focused = useRef<Element | null>(null);
+  const onFocus = (e: FocusEvent<HTMLElement>): void => {
+    focused.current = e.currentTarget.contains(e.target) ? e.target : null;
+  };
+  useLayoutEffect(() => {
+    const gone = focused.current;
+    if (gone === null || gone.isConnected) return;
+    focused.current = null;
+    const now = document.activeElement;
+    if (now !== null && now !== document.body) return;
+    const to = box.current?.querySelector<HTMLElement>('[data-part="more"]') ?? box.current?.querySelector<HTMLElement>("#explore-lens-title");
+    to?.focus();
+  });
   return (
-    <section className="explore-toolbar explore-result" aria-labelledby="explore-lens-title">
+    <section ref={box} className="explore-toolbar explore-result" aria-labelledby="explore-lens-title" onFocus={onFocus}>
       <div className="explore-toolbar-group">
-        <h2 className="explore-title" id="explore-lens-title" title={state.title}>
+        <h2 className="explore-title" id="explore-lens-title" title={state.title} tabIndex={-1}>
           {state.title}
         </h2>
         <div className="explore-actions">
           <HearIt state={state} commands={commands} />
           {folded ? (
             <>
-              <FieldButton value="More" aria-haspopup="dialog" aria-label="More: Practice this, Save this view, Copy link, overlay" data-part="more" onClick={() => setMore(true)} />
+              <FieldButton value="More" aria-haspopup="dialog" aria-label="More actions" data-part="more" onClick={() => setMore(true)} />
               <Sheet open={more} onClose={() => setMore(false)} title="More" from="bottom">
                 {/* The presses come up from the buttons inside; the box itself takes none. */}
                 {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
@@ -123,8 +148,21 @@ export function Toolbar({ state, commands, onCopy, folded, page, onPage }: Toolb
  * The info row under the neck (DX-05): the key to the markers, the formula (each degree a switch), the notes, the mood,
  * the parent scale and the chords it fits; the link to copy by hand, and the one status region of the screen.
  */
-export function InfoRow({ state, commands, link }: { state: ExploreState; commands: ExploreCommands; link: string | null }): ReactNode {
+export function InfoRow({ state, commands, link, short }: { state: ExploreState; commands: ExploreCommands; link: string | null; short: boolean }): ReactNode {
   const { detail, parentScale } = state;
+  // A row with more in it than it shows is a region a keyboard can reach and scroll, named for the lens (a11y gate finding 3).
+  const box = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el === null) return undefined;
+    const measure = (): void => setOver(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    for (const child of el.children) watch.observe(child);
+    return () => watch.disconnect();
+  });
   const fits = (
     <>
       {detail.fitsChords.map((name, i) => (
@@ -135,24 +173,26 @@ export function InfoRow({ state, commands, link }: { state: ExploreState; comman
       ))}
     </>
   );
-  const facts: [string, ReactNode][] = [
+  const chords: [string, ReactNode][] = detail.fitsChords.length === 0 ? [] : [["Chords it fits", fits]];
+  const words: [string, ReactNode][] = [...(detail.mood === null ? [] : ([["Mood", detail.mood]] as [string, string][])), ...(parentScale === null ? [] : ([["Parent scale", parentScale]] as [string, string][]))];
+  const lens: [string, ReactNode][] = [
     ["Formula", state.type === "intervals" ? detail.degrees.join(" ") : <Degrees state={state} commands={commands} />],
     ["Notes", detail.notes.join(" ")],
-    ...(detail.mood === null ? [] : ([["Mood", detail.mood]] as [string, string][])),
-    ...(parentScale === null ? [] : ([["Parent scale", parentScale]] as [string, string][])),
-    ...(detail.fitsChords.length === 0 ? [] : ([["Chords it fits", fits]] as [string, ReactNode][])),
   ];
+  // On a short window the chord links, which do something, come first, beside the key, and the words after, where the row may have to be scrolled to them (tc gate finding 1).
+  const facts = short ? [...chords, ...lens, ...words] : [...lens, ...words, ...chords];
+  const named = `${state.type.charAt(0).toUpperCase()}${state.type.slice(1)} facts`;
   return (
-    <div className="explore-info explore-under">
+    // While it scrolls, a keyboard reaches it with Tab to scroll it.
+    <div ref={box} className="explore-info explore-under" role={over ? "region" : undefined} aria-label={over ? named : undefined} tabIndex={over ? 0 : undefined}>
       <MarkerKey state={state} />
-      <dl className="explore-facts">
-        {facts.map(([term, value]) => (
-          <div key={term}>
-            <dt>{term}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {/* Each fact a list of one term, a box of its own that wraps in the row as the others do (a11y gate finding 8). */}
+      {facts.map(([term, value]) => (
+        <dl key={term} className="explore-facts">
+          <dt>{term}</dt>
+          <dd>{value}</dd>
+        </dl>
+      ))}
       {link === null ? null : <TextField label="Link" value={link} onChange={() => undefined} readOnly onFocus={(e) => e.currentTarget.select()} />}
       <StatusRegion />
     </div>

@@ -29,6 +29,7 @@ const TWO_ROWS_UNDER_TOUCH = 1400;
  * mode (DX-06).
  */
 export function rowsFor(across: number, touch: boolean): { top: number; below: number } {
+  // `across` is the width in the text in use: pixels at a 16 px root font.
   if (touch) return { top: across < TWO_ROWS_UNDER_TOUCH ? 2 : 1, below: 2 };
   return { top: across < TWO_ROWS_UNDER ? 2 : 1, below: across < TWO_ROWS_UNDER ? 2 : 1 };
 }
@@ -88,8 +89,11 @@ export function ExploreScreen(): ReactNode {
   // The width of the main column, which the toolbar spans: it sets the rows over and under the neck and the frets of its frame.
   const bar = useRef<HTMLDivElement>(null);
   const across = useWidth(bar, FIRST_WIDTH);
-  const rows = rowsFor(across, touch);
-  const folded = touch && across < TWO_ROWS_UNDER;
+  // The rows are chosen by the column's width in the reader's text (its width in rem, as at 16 px), so that large text takes two rows and does not spill over the neck (a11y gate finding 1).
+  const [text, setText] = useState(1);
+  const inText = across / text;
+  const rows = rowsFor(inText, touch);
+  const folded = touch && inText < TWO_ROWS_UNDER;
 
   // The frame: the whole neck, or a page of 12 frets (DX-06). The session knows no pixels; it is told how many frets there is room for.
   const horizontal = state.neck.orientation === "horizontal";
@@ -111,6 +115,8 @@ export function ExploreScreen(): ReactNode {
   const [room, setRoom] = useState<number>(0);
   useLayoutEffect(() => {
     const measure = (): void => {
+      const font = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+      setText((was) => (was === font ? was : font));
       const el = main.current;
       const neck = neckHost.current;
       const info = el?.querySelector(".explore-info");
@@ -125,7 +131,7 @@ export function ExploreScreen(): ReactNode {
     window.addEventListener("resize", measure);
     // The rows over and under the neck change height with the density and the text size, which no render announces.
     const watch = new ResizeObserver(measure);
-    for (const el of [bar.current, main.current?.querySelector(".explore-info")]) if (el !== null && el !== undefined) watch.observe(el);
+    for (const el of [bar.current, main.current?.querySelector(".explore-info"), main.current?.querySelector(".explore-title")]) if (el !== null && el !== undefined) watch.observe(el);
     return () => {
       window.removeEventListener("resize", measure);
       watch.disconnect();
@@ -147,7 +153,7 @@ export function ExploreScreen(): ReactNode {
               <Toolbar state={state} commands={commands} onCopy={copy} folded={folded} page={page} onPage={(p) => commands.dragViewport(p)} />
             </div>
             {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} host={neckHost} across={neckWidth} size={size} paged={paged} />}
-            <InfoRow state={state} commands={commands} link={shownLink} />
+            <InfoRow state={state} commands={commands} link={shownLink} short={short} />
           </div>
         </div>
       </div>
