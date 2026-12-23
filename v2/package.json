@@ -15,7 +15,9 @@
     "gt": "tsx apps/cli/src/main.ts",
     "bench": "tsx scripts/bench.ts",
     "soak": "tsx scripts/corpus-soak.ts",
-    "e2e": "pnpm --filter @gt/web e2e"
+    "e2e": "pnpm --filter @gt/web e2e",
+    "e2e:quick": "pnpm --filter @gt/web e2e:quick",
+    "e2e:changed": "pnpm --filter @gt/web e2e:changed"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
