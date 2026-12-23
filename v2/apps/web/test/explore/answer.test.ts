@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ScreenSession } from "../../src/session";
 import { must, sessionRig } from "../session/rig";
 import { all, type Tag } from "../neck/support/markup";
-import { buttons, group, has, render, text } from "./support/dom";
+import { button, group, has, render, text } from "./support/dom";
 
 const A = { letter: "A", accidental: 0 } as const;
 
@@ -14,47 +14,30 @@ async function shown(setup: (session: ScreenSession) => void): Promise<{ out: Ta
 
 const chord = (s: ScreenSession): void => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "m7" }));
 
-/** The answer to a chord, the root row and the types (UX-09b). */
+/**
+ * The answer to a chord, the root row and the types (UX-09b). The answer is in the toolbar over the neck, one row high, and
+ * the neck shows the shape: the toolbar has a height set by the window alone, so that the neck never moves (DX-05, DX-06).
+ * The shapes, each a box, are in a sheet ("lists every shape" is a browser test: the sheet draws nothing until it opens).
+ */
 describe("Explore, the answer to a chord", () => {
-  it("is the chord's name in wood type, one box, '1 of N', Next, and the way to all N shapes", async () => {
+  it("is the chord's name and '1 of N' between Previous and Next, and the way to all N shapes, with no diagram in the toolbar", async () => {
     const { out, session } = await shown(chord);
     const n = session.explore.getState().voicings.length;
     const section = all(out, (t) => t.name === "section" && t.attrs["aria-label"] === "Voicings")[0] as Tag;
-    const heading = all(section, (t) => t.name === "h3");
-    expect(heading.map((h) => text(h).trim())).toEqual(["Am7"]);
-    expect(heading[0]?.attrs.class).toContain("op-heading-56");
-    expect(all(section, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(n >= 2 ? n + 1 : 1);
+    expect(text(section)).toContain("Am7");
     expect(text(section)).toContain(`1 of ${String(n)}`);
+    expect(has(section, ["button"], "Previous voicing")).toBe(true);
     expect(has(section, ["button"], "Next voicing")).toBe(true);
-    expect(all(section, (t) => t.name === "summary").map((s) => text(s).trim())).toEqual([`See all ${String(n)} shapes`]);
+    const all6 = button(section, `See all ${String(n)} shapes`);
+    expect(all6.attrs["aria-haspopup"]).toBe("dialog");
+    expect(all(section, (t) => t.attrs["data-chord"] !== undefined && t.name === "svg")).toHaveLength(0);
   });
 
-  it("lists every shape under the answer, each a button that puts it on the neck", async () => {
-    const { out, session } = await shown(chord);
-    const n = session.explore.getState().voicings.length;
-    const list = all(out, (t) => t.name === "ul" && t.attrs["aria-label"] === "All shapes")[0] as Tag;
-    const found = buttons(list);
-    expect(found).toHaveLength(n);
-    // The name of a shape is the text alternative of its diagram, which says which shape it is and how it is fingered (1.1.1).
-    found.forEach((b, i) => {
-      expect(b.tag.attrs["aria-label"], `shape ${String(i + 1)} has no name of its own over the diagram's`).toBeUndefined();
-      const labels = all(b.tag, (t) => t.attrs["data-chord"] !== undefined).map((t) => t.attrs["aria-label"] ?? "");
-      expect(labels).toHaveLength(1);
-      expect(labels[0]).toMatch(new RegExp(`^Shape, ${String(i + 1)} of ${String(n)}: string \\d`));
-    });
-    expect(found.map((b) => b.tag.attrs["aria-pressed"])).toEqual(found.map((_, i) => (i === 0 ? "true" : "false")));
-  });
-
-  it("says the chord's name once: the heading, and not again in the diagram or in 'n of N'", async () => {
+  it("says the chord's name once in the toolbar: in the place, and not in a heading of its own", async () => {
     const { out } = await shown(chord);
     const section = all(out, (t) => t.name === "section" && t.attrs["aria-label"] === "Voicings")[0] as Tag;
-    const box = all(section, (t) => t.attrs["class"]?.includes("explore-answer-box") === true)[0] as Tag;
-    const label = all(box, (t) => t.attrs["data-chord"] !== undefined)[0]?.attrs["aria-label"] ?? "";
-    expect(label).not.toContain("Am7");
-    expect(label).not.toContain("chord");
-    // "1 of 6" is on the screen for the eye; the diagram's words carry the place, so the line is not read again.
-    const place = all(box, (t) => t.name === "p")[0] as Tag;
-    expect(place.attrs["aria-hidden"]).toBe("true");
+    expect(all(section, (t) => /^h\d$/.test(t.name))).toHaveLength(0);
+    expect(text(section).split("Am7")).toHaveLength(2);
   });
 });
 

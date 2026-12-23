@@ -130,11 +130,12 @@ describe("Explore, the chord lens", () => {
     expect(checked(one(out, ["input"], /^Build a chord(on|off)$/))).toBe(false);
   });
 
-  it("is a carousel of voicings, each \"n of N\", with the diagram", async () => {
+  // DX-06: the toolbar is one row high, so the shape is on the neck and not in a diagram beside it.
+  it("is a carousel of voicings, each \"n of N\", the shape on the neck", async () => {
     const { out, session } = await shown(chord);
     const n = session.explore.getState().voicings.length;
-    const diagram = all(out, (t) => t.attrs["data-chord"] !== undefined)[0] as Tag;
-    expect(diagram.attrs["aria-label"]).toContain(`1 of ${n}`);
+    expect(all(out, (t) => t.name === "svg" && t.attrs["data-chord"] !== undefined)).toHaveLength(0);
+    expect(neckOf(out).attrs["aria-label"]).toContain(session.explore.getState().title);
     expect(has(out, ["button"], "Previous voicing")).toBe(true);
     expect(has(out, ["button"], "Next voicing")).toBe(true);
     expect(text(out)).toContain(`1 of ${n}`);
@@ -183,11 +184,12 @@ describe("Explore, the chord designer", () => {
     expect(has(out, ["button"], "Clear notes")).toBe(false);
   });
 
-  it("names what was built, with its other names and a diagram", async () => {
+  // DX-06: what was built is named in the toolbar; the notes are on the neck, which is the drawing of it.
+  it("names what was built, with its other names, the notes on the neck", async () => {
     const out = await patched(chord, { designer: design(4, "Am7", ["C6"]) });
     expect(text(out)).toContain("Am7");
     expect(text(out)).toContain("Also C6");
-    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(1);
+    expect(all(out, (t) => t.name === "svg" && t.attrs["data-chord"] !== undefined)).toHaveLength(0);
     expect(has(out, ["button"], "Clear notes")).toBe(true);
     // The carousel gives way to the designer.
     expect(has(out, ["button"], "Next voicing")).toBe(false);
@@ -406,20 +408,24 @@ describe("Explore, the position outline and moving along the neck", () => {
     expect(all(neckOf(whole.out), (t) => t.attrs["data-part"] === "position-outline")).toHaveLength(0);
   });
 
-  it("gives the grid a surface to drag, and buttons for those who do not drag", async () => {
+  // DX-06: under about 1400 px the neck shows 12 frets, and a pager of its two halves replaces Lower and Higher frets.
+  it("gives the grid a surface to drag, and the pager of the two halves for those who do not drag", async () => {
     const { out } = await shown();
     expect(all(neckOf(out), (t) => t.attrs["data-part"] === "pan")).toHaveLength(1);
-    expect(has(out, ["button"], "Lower frets")).toBe(true);
-    expect(has(out, ["button"], "Higher frets")).toBe(true);
-    // What the buttons say is what they are called (UX-11a): "frets", not only "Lower" and "Higher".
-    expect(text(button(out, "Lower frets")).trim()).toBe("Lower frets");
-    expect(text(button(out, "Higher frets")).trim()).toBe("Higher frets");
+    expect(has(out, ["button"], /^(Lower|Higher) frets$/)).toBe(false);
+    const pages = controls(group(out, "Frets"), ["input"]);
+    expect(pages.map((p) => p.name)).toEqual(["0 to 12", "12 to 24"]);
+    expect(pages.filter((p) => checked(p.tag)).map((p) => p.name)).toEqual(["0 to 12"]);
   });
 
-  it("turns the button off where the neck ends", async () => {
-    const out = await patched((s) => must(s.explore.commands.setPositionSystem("whole")), {});
-    expect(button(out, "Lower frets").attrs["aria-disabled"]).toBe("true");
-    expect(button(out, "Higher frets").attrs["aria-disabled"]).toBe("true");
+  it("marks the half in view on the pager", async () => {
+    const out = await patched(() => undefined, {});
+    const high = await shown((s) => {
+      s.explore.commands.setRoom(12);
+      s.explore.commands.dragViewport(12);
+    });
+    expect(controls(group(out, "Frets"), ["input"]).filter((p) => checked(p.tag)).map((p) => p.name)).toEqual(["0 to 12"]);
+    expect(controls(group(high.out, "Frets"), ["input"]).filter((p) => checked(p.tag)).map((p) => p.name)).toEqual(["12 to 24"]);
   });
 });
 
