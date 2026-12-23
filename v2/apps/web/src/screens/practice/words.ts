@@ -1,4 +1,5 @@
 import type { AccentRule, ClickLevel, ExerciseDirection, ExercisePattern, ExerciseRhythm, HeatmapCell, IsoDate, Subdivision } from "@gt/contracts";
+import { dateWords } from "../../design/dates";
 
 /** What the Practice screen calls things, and the small rules for saying them. */
 
@@ -58,7 +59,6 @@ export const CLICK_WORDS: Readonly<Record<ClickLevel, string>> = {
   silent: "silent",
 };
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"] as const;
 
@@ -84,15 +84,9 @@ export function weekdayRow(date: IsoDate): number {
   return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 }
 
-/** "Monday 21 December". */
-export function dateWords(date: IsoDate): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  return `${WEEKDAYS[d.getUTCDay()] ?? ""} ${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()] ?? ""}`;
-}
-
-/** A day of the heatmap in words: "Monday 21 December: 25 minutes", or "Monday 21 December: no practice". */
+/** A day of the heatmap in words: "Mon 2026-12-21: 25 minutes", or "Mon 2026-12-21: no practice". */
 export function dayWords(date: IsoDate, minutes: number): string {
-  return `${dateWords(date)}: ${minutes > 0 ? minutesWords(minutes) : "no practice"}`;
+  return `${dateWords(date, true)}: ${minutes > 0 ? minutesWords(minutes) : "no practice"}`;
 }
 
 /** The month of a date by its short name, for the head of a column. */

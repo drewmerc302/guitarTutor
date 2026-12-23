@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Heading, TextField } from "../../design";
+import { dateWords } from "../../design/dates";
 import { Example } from "../../parts";
 import { useCommands, usePractice, type PracticeState } from "../../session";
 import { Heatmap } from "./Heatmap";
 import { useFieldError, useSay } from "./Status";
-import { dateWords, minutesWords } from "./words";
+import { minutesWords } from "./words";
 
 type LogState = PracticeState["log"];
 
@@ -214,12 +215,12 @@ function Entries({ entries }: { readonly entries: PracticeState["history"] }): R
           <li key={e.id} data-part="entry">
             <span className="practice-entry-words">
               <bdi className="practice-entry-title">{e.title}</bdi>
-              <span>{`, ${dateWords(e.date)}, ${minutesWords(e.minutes)}`}</span>
+              <span>{`, ${dateWords(e.date, true)}, ${minutesWords(e.minutes)}`}</span>
               {e.from === null || e.to === null ? null : <span>{e.from === e.to ? `, at ${String(e.from)} bpm` : `, ${String(e.from)} to ${String(e.to)} bpm`}</span>}
               {e.byHand ? <span>, added by hand</span> : null}
             </span>
             <Button
-              aria-label={`Delete: ${e.title}, ${dateWords(e.date)}, ${minutesWords(e.minutes)}`}
+              aria-label={`Delete: ${e.title}, ${dateWords(e.date, true)}, ${minutesWords(e.minutes)}`}
               onClick={() => {
                 const r = practice.deleteEntry(e.id);
                 say(r.ok ? `Deleted ${e.title}.` : r.message);
@@ -270,7 +271,7 @@ function Best({ best }: { readonly best: PracticeState["best"] }): ReactNode {
             <li key={b.id}>
               <bdi>{b.title}</bdi>
               <span className="practice-best-bpm">{`: ${String(b.bestBpm)} bpm`}</span>
-              {b.lastPlayed === null ? null : <span>{`, last played ${dateWords(b.lastPlayed)}`}</span>}
+              {b.lastPlayed === null ? null : <span>{`, last played ${dateWords(b.lastPlayed, true)}`}</span>}
             </li>
           ))}
         </ul>
