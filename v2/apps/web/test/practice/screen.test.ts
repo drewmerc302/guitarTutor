@@ -502,8 +502,8 @@ describe("the history", () => {
     must(r.session.practice.commands.logSession(10, "Songs"));
     const out = draw(r.session, History);
     const rows = byName(part(out, "entries")[0] as Tag, "li").map((li) => words(li).replace(/\s+/g, " ").trim());
-    expect(rows).toEqual(["Songs, Monday 21 December, 10 minutes, added by handDelete", "Just a click, Monday 21 December, 1 minute, at 80 bpmDelete"]);
-    expect(buttons(out)).toEqual(expect.arrayContaining(["Delete: Songs, Monday 21 December, 10 minutes", "Delete: Just a click, Monday 21 December, 1 minute"]));
+    expect(rows).toEqual(["Songs, Mon 2026-12-21, 10 minutes, added by handDelete", "Just a click, Mon 2026-12-21, 1 minute, at 80 bpmDelete"]);
+    expect(buttons(out)).toEqual(expect.arrayContaining(["Delete: Songs, Mon 2026-12-21, 10 minutes", "Delete: Just a click, Mon 2026-12-21, 1 minute"]));
   });
 
   it("draws what a profile file may have written (the note, the focus names, the titles) inside bdi, in its own order", async () => {
@@ -559,7 +559,7 @@ describe("the history", () => {
       log: { ...s.log, todayMinutes: 10, streak: 1, bestStreak: 1, heatmap: span(TODAY), focus: [{ focus: "Scales", minutes: 10 }] },
     }));
     const rows = byName(part(draw(session, History), "best")[0] as Tag, "li").map((li) => words(li).replace(/\s+/g, " ").trim());
-    expect(rows).toEqual([`${long}: 112 bpm, last played Sunday 20 December`, "Blues in B: 96 bpm"]);
+    expect(rows).toEqual([`${long}: 112 bpm, last played Sun 2026-12-20`, "Blues in B: 96 bpm"]);
   });
 
   it("takes today out only when there is something today", async () => {
@@ -583,7 +583,7 @@ describe("the heatmap", () => {
     // The table is read a weekday at a time, so the buttons are not in the order of the days.
     const named = new Map(days.map((d) => [d.attrs["data-date"], d.attrs["aria-label"]]));
     expect(cells.map((c) => named.get(c.date))).toEqual(cells.map((c) => dayWords(c.date, c.minutes)));
-    expect(named.get(TODAY)).toBe("Monday 21 December: 25 minutes");
+    expect(named.get(TODAY)).toBe("Mon 2026-12-21: 25 minutes");
   });
 
   it("marks the level of each day by the height of its fill, the same four levels as the view-model", () => {

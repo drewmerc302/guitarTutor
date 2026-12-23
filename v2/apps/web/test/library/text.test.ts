@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { safeText } from "../../src/design/text";
-import { dayWords, sizeWords } from "../../src/screens/library/text";
+import { sizeWords } from "../../src/screens/library/text";
 
 describe("safeText", () => {
   it("leaves ordinary names alone", () => {
@@ -53,18 +53,5 @@ describe("sizeWords", () => {
   it("copes with what is not a size", () => {
     expect(sizeWords(Number.NaN)).toBe("");
     expect(sizeWords(-5)).toBe("");
-  });
-});
-
-describe("dayWords", () => {
-  it("writes a day for reading", () => {
-    expect(dayWords("2026-12-20")).toBe("20 Dec 2026");
-    expect(dayWords("2026-01-05")).toBe("5 Jan 2026");
-  });
-
-  it("gives nothing for what is not a day", () => {
-    expect(dayWords(null)).toBe("");
-    expect(dayWords("yesterday")).toBe("");
-    expect(dayWords("2026-13-40")).toBe("");
   });
 });

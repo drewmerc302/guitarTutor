@@ -42,7 +42,7 @@ describe("a row", () => {
     const { tag, text } = await draw(screen, { state: { library: listed([row(1, { title: "Minor blues in B", artist: null, bestBpm: 95, lastPlayed: "2026-12-20" })]) } });
     const under = all(tag, (t) => t.attrs.class === "lib-line-under");
     expect(under).toHaveLength(1);
-    expect(text).toMatch(/Guitar Pro 5.*Best.*95.*bpm.*Played 20 Dec 2026/);
+    expect(text).toMatch(/Guitar Pro 5.*Best.*95.*bpm.*Played 2026-12-20/);
   });
 });
 

@@ -488,17 +488,17 @@ test.describe("the history", () => {
 
   test("a day of the heatmap is read out in words, with the arrow keys and under the pointer", async ({ page }) => {
     await scenario(page, "log");
-    const today = page.getByRole("button", { name: "Monday 21 December: 25 minutes" });
+    const today = page.getByRole("button", { name: "Mon 2026-12-21: 25 minutes" });
     await expect(today).toHaveAttribute("aria-current", "date");
     await today.focus();
     await page.keyboard.press("ArrowLeft");
     const readout = page.locator('[data-part="day-readout"]');
-    await expect(readout).toHaveText(/^\w+ \d+ \w+: (no practice|\d+ minutes?)$/);
+    await expect(readout).toHaveText(/^\w{3} \d{4}-\d{2}-\d{2}: (no practice|\d+ minutes?)$/);
     const before = await readout.textContent();
     await page.keyboard.press("ArrowDown");
     await expect(readout).not.toHaveText(before ?? "");
-    await page.getByRole("button", { name: /^Sunday 20 December/ }).hover();
-    await expect(readout).toHaveText(/^Sunday 20 December/);
+    await page.getByRole("button", { name: /^Sun 2026-12-20/ }).hover();
+    await expect(readout).toHaveText(/^Sun 2026-12-20/);
   });
 
   test("a heatmap week has its ends on Home and End, and four weeks on Page Up and Page Down", async ({ page }) => {

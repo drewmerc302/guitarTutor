@@ -9,7 +9,6 @@ import {
   SUBDIVISION_LABELS,
   clickName,
   clockWords,
-  dateWords,
   dayWords,
   daysWords,
   heatmapWeeks,
@@ -32,16 +31,10 @@ describe("time and counts in words", () => {
     expect(minutesWords(12.4)).toBe("12 minutes");
   });
 
-  it("names a day with its weekday", () => {
-    expect(dateWords(TODAY)).toBe("Monday 21 December");
-    expect(dateWords("2026-09-01")).toBe("Tuesday 1 September");
-    expect(dateWords("2027-01-03")).toBe("Sunday 3 January");
-  });
-
   it("says what was practised on a day, or that nothing was", () => {
-    expect(dayWords(TODAY, 25)).toBe("Monday 21 December: 25 minutes");
-    expect(dayWords(TODAY, 1)).toBe("Monday 21 December: 1 minute");
-    expect(dayWords(TODAY, 0)).toBe("Monday 21 December: no practice");
+    expect(dayWords(TODAY, 25)).toBe("Mon 2026-12-21: 25 minutes");
+    expect(dayWords(TODAY, 1)).toBe("Mon 2026-12-21: 1 minute");
+    expect(dayWords(TODAY, 0)).toBe("Mon 2026-12-21: no practice");
   });
 });
 
