@@ -53,7 +53,8 @@ test("imports, plays, saves a copy and shows every screen with nothing refused",
   const samples: string[] = [];
   page.on("response", (r) => r.ok() && r.url().includes("/samples/") && samples.push(r.url()));
   await page.goto(`${base}/#/library`);
-  await page.locator('input[type="file"]').first().setInputFiles({ name: "Minor blues.atex", mimeType: "text/plain", buffer: song("blues-12bar-bm") });
+  // Not the demo piece's own bytes: a file the Library already has is not added again (UX-13c).
+  await page.locator('input[type="file"]').first().setInputFiles({ name: "Drop D.atex", mimeType: "text/plain", buffer: song("drop-d-capo2") });
   // Nothing to warn about: the file is added and opened in Play at once.
   await expect(page).toHaveURL(/#\/play$/);
   await page.getByRole("button", { name: "Play", exact: true }).click();
