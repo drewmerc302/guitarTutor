@@ -42,8 +42,11 @@ export interface TransportProps {
   onOptions?: () => void;
   /** In the layout of CX-05: one row, and the speed a field with its presets in a pop-up. Stage and a phone on its side keep their own. */
   flow?: boolean;
-  /** What else More holds (DX-09): on a short window, Stay on this shape and the finger legend. */
+  /** What else More holds (DX-09): on a short touch window, Stay on this shape and the finger legend. */
   details?: ReactNode;
+  /** More's sheet, open or not, where the screen keeps it (to close it when Stay on this shape leaves it); the transport's own otherwise. */
+  moreOpen?: boolean;
+  onMoreOpen?: (open: boolean) => void;
 }
 
 const MINUS = "\u2212";
@@ -206,12 +209,14 @@ function MoreSheet({ open, onClose, onOptions, details }: { open: boolean; onClo
  * plays: a hand reaches all of it, and nothing moves. In Step there is no clock
  * to set, so Play and the speed give way to two large buttons to step with.
  */
-export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details }: TransportProps): ReactNode {
+export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details, moreOpen: keptOpen, onMoreOpen }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
   const bar = useRef<HTMLDivElement>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const moreOpen = keptOpen ?? ownOpen;
+  const setMoreOpen = onMoreOpen ?? setOwnOpen;
   // On a phone held upright the transport is one block of what a hand reaches; the gauge stands under it.
   const upright = more !== null;
   const windowHeight = useShell((s) => s.window.height);
@@ -284,7 +289,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
     </div>
   );
   const moreState = stepping ? "play by: step" : `count-in: ${COUNT_IN_WORDS[t.countIn]}`;
-  const moreButton = stage ? null : <FieldButton key="more" caption="More" value={moreState} aria-label={`More, ${moreState}`} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} />;
+  const moreButton = stage ? null : <FieldButton key="more" data-part="more" caption="More" value={moreState} aria-label={`More, ${moreState}`} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} />;
   const toggle = (
     <Button key="toggle" large={big} data-part="stage-toggle" onClick={play.toggleStage}>
       {stage ? "Leave stand view" : "Stand view"}

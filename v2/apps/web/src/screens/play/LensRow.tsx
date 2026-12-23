@@ -12,6 +12,7 @@ export function StayToggle(): ReactNode {
   if (lens === null) return null;
   return (
     <Toggle
+      data-part="stay"
       label="Stay on this shape"
       checked={lens.pinned}
       onChange={(on) => {
@@ -42,13 +43,12 @@ export function ColorKey({ compact = false }: { compact?: boolean }): ReactNode 
  * of its own that is there whatever it says (a longer title is cut short, the
  * legend and the note about the colors are one place), so that the row is as
  * tall as it was at every moment of the piece. The bend gauge is in the transport.
- * `compact` is Play's info row (DX-09); `folded`, on a short touch window, leaves
- * Stay on this shape and the legend to More.
+ * `compact` is Play's info row (DX-09), and More's sheet on a short touch window.
  */
-export function LensRow({ compact = false, folded = false }: { compact?: boolean; folded?: boolean } = {}): ReactNode {
+export function LensRow({ compact = false }: { compact?: boolean } = {}): ReactNode {
   const lens = usePlay((s) => s.lens);
   return (
-    <div className="play-lens" data-compact={compact ? "" : undefined} data-folded={folded ? "" : undefined}>
+    <div className="play-lens" data-compact={compact ? "" : undefined}>
       <div className="play-lens-title">
         {compact ? (
           // In the info row the caption stands beside the name, as the song's facts do: a line of text, not a readout (whose caption is over its value).
@@ -67,13 +67,11 @@ export function LensRow({ compact = false, folded = false }: { compact?: boolean
             </span>
           </Readout>
         )}
-        {folded ? null : <StayToggle />}
+        <StayToggle />
       </div>
-      {folded ? null : (
-        <div className="play-lens-aside">
-          <ColorKey compact={compact} />
-        </div>
-      )}
+      <div className="play-lens-aside">
+        <ColorKey compact={compact} />
+      </div>
     </div>
   );
 }

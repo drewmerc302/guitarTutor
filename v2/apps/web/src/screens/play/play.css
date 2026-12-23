@@ -1261,10 +1261,14 @@
 
 .op .play[data-flow] .play-info .play-head {
   flex: 1 1 40rem;
-  flex-wrap: nowrap;
+  /*
+   * Never narrower than what it holds at its least (the title and the artist cut to their least, the facts, the track and the notes): where that does not
+   * fit beside the shape, the shape takes a line of its own, and where it does not fit the window, the track and the notes do. Nothing is drawn over anything.
+   */
+  flex-wrap: wrap;
   justify-content: flex-start;
-  gap: 0 calc(4 * var(--op-space));
-  min-width: 0;
+  gap: var(--op-space) calc(4 * var(--op-space));
+  min-width: auto;
   /* A line of the title's height: where the title is a button, its target is laid over the paper round it. */
   min-height: 2rem;
   margin: 0;
@@ -1277,7 +1281,19 @@
   flex-wrap: nowrap;
   align-items: baseline;
   gap: 0 calc(3 * var(--op-space));
-  min-width: 0;
+  /* As wide as the title's least and the artist's least, whatever they say: the row measures it by that, not by the words. */
+  min-width: 12.75rem;
+  contain: inline-size;
+}
+
+.op .play[data-flow] .play-info .play-head-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.op .play[data-flow] .play-info .play-head-actions .op-field-button {
+  white-space: nowrap;
 }
 
 .op .play[data-flow] .play-info .play-title {
@@ -1355,7 +1371,7 @@
 .op .play[data-flow] .play-lens[data-compact] {
   flex: 0 1 auto;
   flex-wrap: wrap;
-  gap: var(--op-gap) calc(5 * var(--op-space));
+  gap: var(--op-gap) calc(3 * var(--op-space));
   min-height: var(--op-control-h);
   /* Narrower than its words where the window is (enlarged text): the shape's name gives way, down to its least, and is shortened. */
   min-width: 0;
@@ -1367,27 +1383,15 @@
   min-height: var(--op-control-h);
 }
 
-/* Folded (a short window): only the shape's name, as tall as a line. */
-.op .play[data-flow] .play-lens[data-folded],
-.op .play[data-flow] .play-lens[data-folded] .play-lens-title {
-  min-height: 2rem;
-}
-
 .op .play[data-flow] .play-lens[data-compact] .play-lens-name {
   display: flex;
   flex-direction: row;
   align-items: baseline;
   gap: calc(1.5 * var(--op-space));
-  /* A width of its own, whatever the shape is called, so that the row keeps its rows as the shapes change (J66): room for a name such as "B minor pentatonic, box 1 (E shape)". */
-  flex: 0 1 27rem;
-  width: 27rem;
+  /* A width of its own, whatever the shape is called, so that the row keeps its rows as the shapes change (J66): with Stay on this shape and the legend it fits a window 1000 px wide; a long name such as "B minor pentatonic, box 1 (E shape)" is cut, its whole in the title. */
+  flex: 0 1 22rem;
+  width: 22rem;
   min-width: 11rem;
-}
-
-/* On a short window the info row is one line, with Stay on this shape and the legend in More: the name has less room. */
-.op .play[data-flow] .play-lens[data-compact][data-folded] .play-lens-name {
-  flex-basis: 18rem;
-  width: 18rem;
 }
 
 .op .play[data-flow] .play-lens[data-compact] .play-lens-caption {
@@ -1414,17 +1418,133 @@
   min-width: 0;
 }
 
+/* The legend goes to a line of its own before it wraps; alone and still too wide (large text), it wraps between the fingers. */
 .op .play[data-flow] .play-lens[data-compact] .play-lens-aside {
-  flex: 0 0 auto;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
   min-height: var(--op-control-h);
 }
 
-/* In More, on a short touch window: Stay on this shape and the legend. */
+/*
+ * Large text (the root's font over 20 px), or a row narrower than 45 rem: nothing in the info row is cut to a width of
+ * its own. The title has a line to itself (it is still cut, with its button), the facts go under it and wrap, and the
+ * artist's line, the facts' values and the shape's name wrap instead of ending in an ellipsis (a11y). The row may then
+ * change height with the shape; at that size words come first. The screen sets `data-wrap`.
+ */
+.op .play[data-flow][data-wrap] .play-info .play-head {
+  flex-wrap: wrap;
+  row-gap: var(--op-space);
+  min-width: 0;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-head-title {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  min-width: 0;
+  contain: none;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-head-actions {
+  flex-wrap: wrap;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-title {
+  max-width: 100%;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-head-title p {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-facts {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  row-gap: var(--op-space);
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-fact,
+.op .play[data-flow][data-wrap] .play-info .play-fact-bar,
+.op .play[data-flow][data-wrap] .play-info .play-fact-chord,
+.op .play[data-flow][data-wrap] .play-info .play-fact-key,
+.op .play[data-flow][data-wrap] .play-info .play-fact-tempo,
+.op .play[data-flow][data-wrap] .play-info .play-fact-tuning {
+  flex-wrap: wrap;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.op .play[data-flow][data-wrap] .play-info .play-fact-value,
+.op .play[data-flow][data-wrap] .play-info .play-fact-chord .play-fact-value {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] {
+  flex: 1 1 100%;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-title {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-name {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  width: auto;
+  min-width: 0;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-caption {
+  white-space: normal;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-value {
+  flex: 1 1 auto;
+}
+
+.op .play[data-flow][data-wrap] .play-lens[data-compact] .play-lens-text {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* In More, on a short touch window: the shape on the neck, Stay on this shape and the legend, wrapping in the sheet's width. */
 .op .play-more-lens {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .play[data-flow] .play-more-lens .play-lens[data-compact],
+.op .play[data-flow] .play-more-lens .play-lens[data-compact] .play-lens-title {
+  flex: 1 1 100%;
+}
+
+.op .play[data-flow] .play-more-lens .play-lens[data-compact] .play-lens-name {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  width: auto;
+  min-width: 0;
+}
+
+.op .play[data-flow] .play-more-lens .play-lens[data-compact] .play-lens-text {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* Where the window is shorter than the info row, the whole tab, the neck at its least and the controls (a shortfall the page scrolls): the controls are not docked over the neck. */
@@ -1495,9 +1615,6 @@
   display: none;
 }
 
-.op .play[data-flow] .play-below .play-head-actions:empty {
-  display: none;
-}
 
 /* ---- The controls: one row of the density's controls, over a rule ---- */
 
