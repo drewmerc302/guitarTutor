@@ -1,16 +1,34 @@
-import type { ReactNode } from "react";
-import { Button, Disclosure, Heading, Select } from "../../design";
-import { ChordDiagram } from "../../parts";
+import { useState, type ReactNode } from "react";
+import { Button, Select } from "../../design";
+import { ChordDiagram, Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { heard, placeWords } from "./say";
 import { useSay } from "./Status";
 import { designerWords, positionWords } from "./words";
 
-/** Where on the neck the lens is: the position system and the stepper, or the voicings of a chord. */
+/** The arrows of a stepper: its buttons are named in words, for a screen reader, and drawn as an arrow. */
+const BACK = "\u2039";
+const ON = "\u203a";
+
+/**
+ * Where on the neck the lens is, in the toolbar over the neck (DX-05): the position system and the stepper, or the
+ * voicings of a chord, or what the chord designer made. One row of controls at the toolbar's height, so that the neck
+ * under it stays where it is (DX-06).
+ */
 export function Band({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   // The chart has its own boxes for the shapes of a chord, and no position to step through.
   if (state.type === "chord" && state.chordView === "chart") return null;
   return state.type === "chord" ? <Voicings state={state} commands={commands} /> : <Positions state={state} commands={commands} />;
+}
+
+/** "Box 1" and "1 of 5", the words between the arrows of a stepper. */
+function Place({ label, count }: { label: string; count?: string | null | undefined }): ReactNode {
+  return (
+    <p className="explore-stepper-place">
+      <strong>{label}</strong>
+      {count === null || count === undefined ? null : <span>{count}</span>}
+    </p>
+  );
 }
 
 function Positions({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
@@ -23,36 +41,31 @@ function Positions({ state, commands }: { state: ExploreState; commands: Explore
     say((s) => heard(s.position.count < 2 ? "" : placeWords(s.position.current?.label ?? "Position", s.position.index, s.position.count)));
   };
   return (
-    <section className="explore-positions" aria-label="Position">
-      {position.systems.length < 2 ? null : (
-        <Select label="Positions" options={position.systems} value={position.system} onChange={commands.setPositionSystem} />
-      )}
+    <div className="explore-positions" role="group" aria-label="Position">
+      {position.systems.length < 2 ? null : <Select label="Positions" options={position.systems} value={position.system} onChange={commands.setPositionSystem} />}
       {words.kind === "many" ? (
         <div className="explore-stepper">
           <Button onClick={() => step(-1)} aria-label="Previous position">
-            Previous
+            {BACK}
           </Button>
-          <p className="explore-stepper-place">
-            <strong>{words.label}</strong> <span>{words.count}</span>
-          </p>
+          <Place label={words.label} count={words.count} />
           <Button onClick={() => step(1)} aria-label="Next position">
-            Next
+            {ON}
           </Button>
         </div>
       ) : words.kind === "whole" && position.systems.length > 1 ? null : (
         // The list already says "Whole neck" where there is a list.
-        <p className="explore-stepper-place">
-          <strong>{words.label}</strong>
-        </p>
+        <Place label={words.label} />
       )}
       {words.kind === "none" ? <Button onClick={() => commands.setPositionSystem("whole")}>Show the whole neck</Button> : null}
-    </section>
+    </div>
   );
 }
 
 function Voicings({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const { designer, voicings, voicingIndex } = state;
   const say = useSay();
+  const [all, setAll] = useState(false);
   const step = (by: -1 | 1): void => {
     commands.stepVoicing(by);
     say((s) => {
@@ -64,11 +77,11 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
   const voicing = voicings[voicingIndex];
   if (voicing === undefined) {
     return (
-      <section className="explore-voicings" aria-label="Voicings">
+      <div className="explore-voicings" role="group" aria-label="Voicings">
         <p className="explore-empty">
           <strong>No playable shape</strong> for this chord. Try another root or type.
         </p>
-      </section>
+      </div>
     );
   }
   // The list has two ends here, even though the session would go round: a button that does nothing looks it.
@@ -78,58 +91,51 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
   const shapeAt = (i: number): void => {
     if (quality !== null) commands.showVoicing(quality, i);
   };
-  // The answer is the biggest thing here (UX-09a): the chord's name in wood type, one box about 180 px tall, "1 of 6", and the way to the others.
+  // The answer is on the neck, which shows the shape; here are its name, "1 of 6", the way through them and to all of them (DX-05, DX-06).
   return (
-    <section className="explore-voicings explore-answer" aria-label="Voicings">
-      <Heading level={3} size={56}>
-        {voicing.name}
-      </Heading>
-      <div className="explore-carousel">
-        <div className="explore-diagram explore-answer-box">
-          <ChordDiagram vm={voicing} bare nameBeside />
-          {/* The diagram's words carry the place ("Shape, 1 of 6: ..."); the line is for the eye. */}
-          <p className="explore-stepper-place" aria-hidden="true">
-            <span>{`${voicing.index} of ${voicing.count}`}</span>
-          </p>
-        </div>
-        <div className="explore-carousel-buttons">
-          <Button aria-label="Previous voicing" aria-disabled={atStart ? true : undefined} onClick={() => !atStart && step(-1)}>
-            Previous
-          </Button>
-          <Button aria-label="Next voicing" aria-disabled={atEnd ? true : undefined} onClick={() => !atEnd && step(1)}>
-            Next
-          </Button>
-        </div>
+    <div className="explore-voicings" role="group" aria-label="Voicings">
+      <div className="explore-stepper">
+        <Button aria-label="Previous voicing" aria-disabled={atStart ? true : undefined} onClick={() => !atStart && step(-1)}>
+          {BACK}
+        </Button>
+        <Place label={voicing.name} count={`${voicing.index} of ${voicing.count}`} />
+        <Button aria-label="Next voicing" aria-disabled={atEnd ? true : undefined} onClick={() => !atEnd && step(1)}>
+          {ON}
+        </Button>
       </div>
       {voicing.count < 2 ? null : (
-        <Disclosure summary={`See all ${String(voicing.count)} shapes`}>
-          <ul className="explore-shapes" aria-label="All shapes">
-            {voicings.map((v, i) => (
-              <li key={v.index}>
-                <button type="button" className="explore-chart-box" aria-pressed={i === voicingIndex} onClick={() => shapeAt(i)}>
-                  <ChordDiagram vm={v} bare nameBeside />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Disclosure>
+        <Button aria-haspopup="dialog" onClick={() => setAll(true)}>
+          {`See all ${String(voicing.count)} shapes`}
+        </Button>
       )}
-    </section>
+      <Sheet open={all} onClose={() => setAll(false)} title={`All ${String(voicing.count)} shapes`}>
+        {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8) */}
+        <ul className="explore-shapes" role="list" aria-label="All shapes">
+          {voicings.map((v, i) => (
+            // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
+            <li key={v.index} role="listitem">
+              <button type="button" className="explore-chart-box" aria-pressed={i === voicingIndex} onClick={() => shapeAt(i)}>
+                <ChordDiagram vm={v} bare nameBeside />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+    </div>
   );
 }
 
-/** Tap notes on the neck, read what chord they make. */
+/** Tap notes on the neck, read what chord they make: the name in the toolbar, the notes on the neck. */
 function Designer({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const { designer } = state;
   const words = designerWords(designer);
   return (
-    <section className="explore-designer" aria-label="Chord designer">
-      <div className="explore-diagram">{designer.diagram === null ? null : <ChordDiagram vm={designer.diagram} bare />}</div>
+    <div className="explore-designer" role="group" aria-label="Chord designer">
       <div className="explore-designer-says">
         <h3 className="explore-designer-name">{words.headline}</h3>
         {words.detail === null ? null : <p>{words.detail}</p>}
-        {designer.notes.length === 0 ? null : <Button onClick={commands.clearDesigner}>Clear notes</Button>}
       </div>
-    </section>
+      {designer.notes.length === 0 ? null : <Button onClick={commands.clearDesigner}>Clear notes</Button>}
+    </div>
   );
 }

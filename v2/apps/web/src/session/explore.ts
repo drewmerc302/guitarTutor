@@ -57,7 +57,7 @@ import {
   wholeNeck,
   without,
 } from "./music";
-import { sound, type Cell } from "./sound";
+import { silence as silenceAll, sound, type Cell } from "./sound";
 import { createEmitter, createMemo, createView } from "./store";
 import { LENSES_FULL, typed } from "./typed";
 import type {
@@ -103,6 +103,8 @@ export interface Explorer extends ExploreFacade {
   title(): string;
   /** What is chosen and the key it is in, without building the whole state. */
   current(): { choice: LensChoice; key: Key };
+  /** Stops the lens that is heard: the screen is left (spec 04 section 3.2, "Hear it stops"). */
+  silence(): void;
 }
 
 /** A place on the neck: a scale position, or the shape of an arpeggio. */
@@ -145,6 +147,37 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   let designed: readonly Cell[] = [];
   let filter: { text: string; error: string | null } = { text: "", error: null };
   let message: string | null = null;
+  /** The timer that says the lens has rung out, while it sounds after Hear it; `null` when it does not. */
+  let hearing: { timer: unknown } | null = null;
+
+  /** The lens is over: by itself, or cut. Says so when it was sounding. */
+  function heardOut(): void {
+    if (hearing === null) return;
+    deps.clearTimeout(hearing.timer);
+    hearing = null;
+    view.refresh();
+  }
+
+  /** Stops the lens that sounds after Hear it, at once; nothing when none does. */
+  function stopHearing(): void {
+    if (hearing === null) return;
+    silenceAll(deps);
+    heardOut();
+  }
+
+  /** Sounds the lens from its beginning and says it sounds until its last note has rung. */
+  function hear(groups: readonly (readonly Cell[])[], every: number): void {
+    if (hearing !== null) deps.clearTimeout(hearing.timer);
+    hearing = null;
+    const seconds = sound(deps, core.instrument(), groups, every, true);
+    if (seconds > 0) {
+      const timer = deps.setTimeout(() => {
+        if (hearing?.timer === timer) heardOut();
+      }, Math.ceil(seconds * 1000));
+      hearing = { timer };
+    }
+    view.refresh();
+  }
 
   // -------------------------------------------------------------------------
   // The lens
@@ -402,6 +435,9 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         hi = lo + want;
       }
     }
+    // Room for fewer frets than the lens spans, short of the whole neck: the frame has that many and the screen pages along the neck (DX-06).
+    // Under WIDE_FROM the room is too small to be a frame: the position is framed as it always was.
+    if (room >= WIDE_FROM && room < end && hi - lo > room) hi = Math.min(end, lo + room);
     if (viewLo === null) return { loFret: lo, hiFret: hi };
     const width = hi - lo;
     const start = Math.min(end - width, Math.max(0, viewLo));
@@ -574,6 +610,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         const on = choice.type === "intervals" ? choice.degrees : [];
         return { chips: INTERVALS.map((degree) => ({ degree, on: on.includes(degree) })), ...filter };
       }),
+      hearing: hearing !== null,
       savedLenses: memo("saved", [core.profile().savedLenses, inst], () =>
         core.profile().savedLenses.map((s) => ({ id: s.id, name: s.name, title: readable(s.lens, lensTitle(s.lens, inst)) })).reverse(),
       ),
@@ -748,6 +785,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     auditionNote(string, fret) {
       const inst = core.instrument();
       if (!noteAt(inst, string, fret).ok) return;
+      // Another sound stops the lens that is heard (spec 04 section 3.2).
+      stopHearing();
       sound(deps, inst, [[{ string, fret }]]);
       if (!designing) return;
       const others = designed.filter((n) => n.string !== string);
@@ -759,9 +798,9 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       const inst = core.instrument();
       if (choice.type === "chord") {
         const v = chordVoicings();
-        sound(deps, inst, [cellsOf(v?.list[at(v.list.length)])], 0, true);
+        hear([cellsOf(v?.list[at(v.list.length)])], 0);
       } else if (choice.type === "triads") {
-        sound(deps, inst, triads().map((t) => t.notes), CHORD_EVERY, true);
+        hear(triads().map((t) => t.notes), CHORD_EVERY);
       } else {
         const { loFret, hiFret } = viewport();
         const byPitch = new Map<number, Cell>();
@@ -770,9 +809,10 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
           if (m.inOverlay !== "b" && m.tier === "current" && m.fret >= loFret && m.fret <= hiFret && midi.ok && !byPitch.has(midi.value)) byPitch.set(midi.value, m);
         }
         const run = [...byPitch].sort((a, b) => a[0] - b[0]).map(([, cell]) => [cell]);
-        sound(deps, inst, run, NOTE_EVERY, true);
+        hear(run, NOTE_EVERY);
       }
     },
+    stopLens: stopHearing,
     stepVoicing(direction) {
       const n = chordVoicings()?.list.length ?? 0;
       if (n === 0) return;
@@ -794,6 +834,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       put({ type: "chord", ...(choice.root === undefined ? {} : { root: choice.root }), quality });
       index = place;
       const v = chordVoicings();
+      // The strum cuts the lens that is heard: it is not heard any more.
+      heardOut();
       sound(deps, inst, [cellsOf(v?.list[at(v.list.length)])], 0, true);
       return done();
     },
@@ -886,7 +928,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     if (left !== "" && warnings.every((w) => w.code === "invalid-field")) showLens(state.lens);
   }
 
-  return { ...view, onSent: sent.subscribe, lens, exerciseLens, showLens, title, current: () => ({ choice, key }) };
+  return { ...view, onSent: sent.subscribe, lens, exerciseLens, showLens, title, current: () => ({ choice, key }), silence: stopHearing };
 }
 
 // ---------------------------------------------------------------------------

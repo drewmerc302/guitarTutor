@@ -396,6 +396,8 @@ export interface ExploreState {
   rootRow: readonly { note: NoteName; label: string; on: boolean }[];
   /** The types of the lens on view: everyday ones first, then the rest; `null` for intervals, which have no types. */
   types: TypeList | null;
+  /** True while the lens sounds after `auditionLens`, until its last note has rung or it is stopped. */
+  hearing: boolean;
 }
 
 /** The types of a lens in the order a guitarist reaches for them (UX-09b). Types are scales for a scale lens and chord types for the others. */
@@ -445,8 +447,10 @@ export interface ExploreCommands {
   showAllDegrees(): void;
   /** Sounds a note; with the designer on it also puts it down or takes it away. */
   auditionNote(string: StringNumber, fret: FretNumber): void;
-  /** Sounds the lens: a scale note by note, a chord as a strum. */
+  /** Sounds the lens from its beginning: a scale note by note, a chord as a strum. While it sounds, `hearing` is true. */
   auditionLens(): void;
+  /** Stops the lens that sounds, at once (spec 04 section 3.2, "Hear it stops"); nothing when it is over. */
+  stopLens(): void;
   /** Chooses the next (1) or previous (-1) voicing of a chord lens. */
   stepVoicing(direction: 1 | -1): void;
   /** Chooses how the chord lens is shown, the neck or the chart; it counts when the chord lens is on, and the chart takes the chord designer away. */

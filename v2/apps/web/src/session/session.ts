@@ -155,6 +155,7 @@ export function createSession(deps: SessionDeps): Session {
       if (from === screen) return;
       if (from === "play") player.leave();
       if (from === "practice") practice.silence();
+      if (from === "explore") explorer.silence();
       core.setScreen(screen);
     },
     setWindowSize: shell.setWindowSize,
