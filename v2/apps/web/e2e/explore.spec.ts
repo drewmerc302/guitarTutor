@@ -89,10 +89,10 @@ async function shapeOfNeck(page: Page): Promise<{ ratio: number; perFret: number
   };
 }
 
-/** Each fret at least twice as long as the strings are apart, and a short stretch at least 4 to 1, unless that would bring the strings closer than 26 pixels (CX-03): then the marker wins. */
+/** The board at least 4 to 1 for any number of frets (J82, 04 section 3 "Shape"), unless that would bring the strings closer than 26 pixels (CX-03): then the marker wins. The strings never more than 46 apart. */
 async function expectFretboardShape(page: Page): Promise<void> {
   const shape = await shapeOfNeck(page);
-  expect((shape.ratio >= 4 - 0.02 && shape.perFret >= 2 - 0.02) || shape.spacing <= 26.5, JSON.stringify(shape)).toBe(true);
+  expect(shape.ratio >= 4 - 0.02 || shape.spacing <= 26.5, JSON.stringify(shape)).toBe(true);
   expect(shape.spacing).toBeGreaterThanOrEqual(26 - 0.5);
   expect(shape.spacing).toBeLessThanOrEqual(46 + 0.5);
 }
@@ -132,9 +132,11 @@ test.describe("at stand size", () => {
     await page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: "Whole neck" }).check();
     await expect(page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: "Whole neck" })).toBeChecked();
     await expect(page.getByRole("button", { name: "Next position" })).toHaveCount(0);
-    await expect(page.locator(NECK)).toHaveAttribute("aria-label", /open strings and frets 1 to 24/);
-    // Twenty-four frets are wider than the screen: the neck scrolls across, and says so.
-    await expect(page.getByText("Scroll across for the rest of the neck.")).toBeVisible();
+    // DX-06: under about 1400 px a fret cannot be 44 px wide across the whole neck: it shows frets 0 to 12, and the pager has the rest (no scrolling across).
+    await expect(page.locator(NECK)).toHaveAttribute("aria-label", /open strings and frets 1 to 12/);
+    await page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio", { name: "12 to 24" }).check();
+    await expect(page.locator(NECK)).toHaveAttribute("aria-label", /frets 12 to 24/);
+    expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 });
 
@@ -162,7 +164,7 @@ test.describe("the neck as a keyboard grid", () => {
     expect(await focused(page)).toBe(start);
   });
 
-  test("goes to the ends of the string with Home and End, and a key past the end slides the frets", async ({ page }) => {
+  test("goes to the ends of the string with Home and End, and a key past the end of a page turns to the other page", async ({ page }) => {
     await open(page);
     await tabToNeck(page);
     const [string] = ((await focused(page)) as string).split(":").map(Number) as [number];
@@ -172,21 +174,23 @@ test.describe("the neck as a keyboard grid", () => {
         return { lo: Math.min(...frets), hi: Math.max(...frets) };
       });
     const { lo, hi } = await reach();
+    expect(hi, "a page of 12 frets at 1180 wide (DX-06)").toBe(12);
     await page.keyboard.press("End");
     expect(await focused(page)).toBe(`${string}:${hi}`);
-    // Past the last fret in view the frets slide one along, and the keyboard goes on to the fret that came into view.
+    // Past the last fret of the page the neck turns to frets 12 to 24 (DX-06), and the keyboard goes on to the fret after.
     await page.keyboard.press("ArrowRight");
     expect(await focused(page)).toBe(`${string}:${hi + 1}`);
-    expect(await reach()).toEqual({ lo: lo + 1, hi: hi + 1 });
+    const high = await reach();
+    expect(high.hi).toBe(24);
     await page.keyboard.press("Home");
-    expect(await focused(page)).toBe(`${string}:${lo + 1}`);
+    expect(await focused(page)).toBe(`${string}:${high.lo}`);
     await page.keyboard.press("ArrowLeft");
-    expect(await focused(page)).toBe(`${string}:${lo}`);
+    expect(await focused(page)).toBe(`${string}:${high.lo - 1}`);
     expect(await reach()).toEqual({ lo, hi });
     for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowUp");
-    expect(await focused(page)).toBe(`1:${lo}`);
+    expect(await focused(page)).toBe(`1:${String(high.lo - 1)}`);
     for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
-    expect(await focused(page)).toBe(`6:${lo}`);
+    expect(await focused(page)).toBe(`6:${String(high.lo - 1)}`);
   });
 
   test("plays the note with Enter or Space, and marks the focused one", async ({ page }) => {
@@ -228,7 +232,7 @@ test.describe("the neck as a keyboard grid", () => {
 });
 
 test.describe("the lenses", () => {
-  test("a chord: root, voicings from one to the last, and the diagram", async ({ page }) => {
+  test("a chord: root, voicings from one to the last, each on the neck", async ({ page }) => {
     await open(page);
     await page.getByRole("radio", { name: "Chord", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(/chord/);
@@ -361,7 +365,8 @@ test.describe("the chord designer", () => {
     // An open C: x32010.
     for (const [string, fret] of [[5, 3], [4, 2], [3, 0], [2, 1], [1, 0]] as const) await cell(page, string, fret).click();
     await expect(page.getByRole("heading", { level: 3, name: "C" })).toBeVisible();
-    await expect(page.locator('[data-chord]')).toHaveCount(1);
+    // DX-06: the toolbar names it; the neck is its drawing, so no diagram is set beside it.
+    await expect(page.locator("svg[data-chord]")).toHaveCount(0);
     await expect(page.locator('[data-part="picked"]')).toHaveCount(5);
     await expect(screen(page)).toHaveScreenshot("explore-designer.png", SNAPSHOT);
     // Tapping a note again takes it away.
@@ -402,9 +407,12 @@ test.describe("the position outline, and moving along the neck", () => {
     await expect(polygons).toHaveCount(0);
   });
 
-  test("moves the frets in view by whole frets when the neck is dragged, and a tap still plays", async ({ page }) => {
+  // DX-06: a frame of 12 frets moves by its pages; a drag turns to the other page, once a gesture.
+  test("turns to the other page of frets when the neck is dragged, and a tap still plays", async ({ page }) => {
     await open(page);
+    await page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio", { name: "12 to 24" }).check();
     const before = await loFret(page);
+    expect(before).toBe(12);
     const area = (await page.locator(NECK).boundingBox()) as { x: number; y: number; width: number; height: number };
     const y = area.y + area.height / 2;
     // Dragging the neck to the right pulls the lower frets into view; over a note or not, it is a drag and not a tap.
@@ -414,8 +422,7 @@ test.describe("the position outline, and moving along the neck", () => {
     await page.mouse.move(area.x + 320, y, { steps: 8 });
     await page.mouse.up();
     const after = await loFret(page);
-    expect(after).toBeLessThan(before);
-    expect(Number.isInteger(after)).toBe(true);
+    expect(after).toBe(0);
     expect((await heard(page)).filter((c) => c[0] === "auditionNote")).toEqual([]);
     // A tap on a note is still a tap.
     await cell(page, 3, after + 2).click();
@@ -433,24 +440,22 @@ test.describe("the position outline, and moving along the neck", () => {
     await page.mouse.move(area.x + 300, y, { steps: 8 });
     await page.mouse.move(area.x + 200, y, { steps: 8 });
     await page.mouse.up();
-    expect(await loFret(page)).toBeGreaterThan(before);
+    expect(before).toBe(0);
+    expect(await loFret(page)).toBe(12);
   });
 
-  test("has buttons for it, off where the neck ends", async ({ page }) => {
+  // DX-06: the pager "Frets 0 to 12 | 12 to 24" replaces Lower frets and Higher frets.
+  test("has the pager for it, in place of Lower and Higher frets", async ({ page }) => {
     await open(page);
-    const lower = page.getByRole("button", { name: "Lower frets" });
-    const higher = page.getByRole("button", { name: "Higher frets" });
-    const start = await loFret(page);
-    await higher.click();
-    expect(await loFret(page)).toBe(start + 3);
-    await lower.click();
-    await lower.click();
-    expect(await loFret(page)).toBe(Math.max(0, start - 3));
-    await withSession(page, (s) => s.explore.commands.dragViewport(0));
-    await expect(lower).toHaveAttribute("aria-disabled", "true");
-    await expect(higher).not.toHaveAttribute("aria-disabled", "true");
-    for (const target of [44, 44]) await withSession(page, (s, to) => s.explore.commands.dragViewport(to), target);
-    await expect(higher).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("button", { name: /^(Lower|Higher) frets$/ })).toHaveCount(0);
+    const pager = page.getByRole("group", { name: "Frets", exact: true });
+    await expect(pager.getByRole("radio", { name: "0 to 12" })).toBeChecked();
+    expect(await loFret(page)).toBe(0);
+    await pager.getByRole("radio", { name: "12 to 24" }).check();
+    expect(await loFret(page)).toBe(12);
+    await expect(pager.getByRole("radio", { name: "12 to 24" })).toBeChecked();
+    await pager.getByRole("radio", { name: "0 to 12" }).check();
+    expect(await loFret(page)).toBe(0);
   });
 });
 
@@ -564,28 +569,26 @@ test.describe("what the screen says aloud, through one region", () => {
     await expect(region(page)).toHaveText(/^\S+, 2 of \d+$/);
   });
 
-  test("Lower and Higher say the frets in view, and which end they ran into; a key past the edge does not say the range twice", async ({ page }) => {
+  // DX-06: the pager replaces Lower and Higher frets, and says what they said.
+  test("the pager says the frets in view; a key past the edge of a page does not say the range twice", async ({ page }) => {
     await open(page);
     const frets = (): Promise<{ lo: number; hi: number }> => withSession(page, (s) => ({ lo: s.explore.getState().neck.frets.loFret, hi: s.explore.getState().neck.frets.hiFret }));
-    await page.getByRole("button", { name: "Higher frets" }).click();
+    const pager = page.getByRole("group", { name: "Frets", exact: true });
+    await pager.getByRole("radio", { name: "12 to 24" }).check();
     const a = await frets();
-    await expect(region(page)).toHaveText(`Frets ${a.lo} to ${a.hi}`);
-    await withSession(page, (s) => s.explore.commands.dragViewport(0));
+    await expect(region(page)).toHaveText(`Frets ${String(a.lo)} to ${String(a.hi)}, last fret`);
+    await pager.getByRole("radio", { name: "0 to 12" }).check();
+    await expect(region(page)).toHaveText("Open strings and frets 1 to 12");
     await watch(page);
-    await page.getByRole("button", { name: "Lower frets" }).click({ force: true });
-    await expect(region(page)).toHaveText("Open strings");
-    await withSession(page, (s) => s.explore.commands.dragViewport(40));
-    await page.getByRole("button", { name: "Higher frets" }).click({ force: true });
-    await expect(region(page)).toHaveText("Last fret");
-    // A key that moves the window lands on a cell whose name has the fret: the range is not said as well.
-    await withSession(page, (s) => s.explore.commands.dragViewport(5));
+    // A key that turns the page lands on a cell whose name has the fret: the range is not said as well.
     await page.waitForTimeout(700);
     const before = (await said(page)).length;
     await tabToNeck(page);
     await page.keyboard.press("End");
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(700);
-    expect((await said(page)).length).toBe(before);
+    expect((await frets()).lo).toBe(12);
+    expect((await said(page)).length, JSON.stringify(await said(page))).toBe(before);
     expect(await toasts(page)).toBe("");
   });
 
@@ -634,6 +637,105 @@ test.describe("hearing, practising, saving, sharing", () => {
     expect((await heard(page)).map((c) => c[0])).toEqual(["auditionLens"]);
   });
 
+  // Spec 04 section 3.2, "Hear it stops": the Go reads Stop while the lens sounds; Stop silences it at once, a second press starts it from the beginning, and leaving Explore or another sound stops it.
+  test("Hear it reads Stop while it sounds, and Stop, another note or leaving Explore silence it within 100 ms", async ({ page }) => {
+    // Every source the audio engine starts, with when it starts and the earliest it is told to stop, in the context's seconds.
+    await page.addInitScript(() => {
+      type Run = { start: number; stop: number };
+      const runs: Run[] = [];
+      (window as unknown as { __runs: Run[] }).__runs = runs;
+      // A buffer source has a start of its own; the others take the one of every scheduled source.
+      for (const proto of [AudioScheduledSourceNode.prototype, AudioBufferSourceNode.prototype] as AudioScheduledSourceNode[]) {
+        const start = Object.getOwnPropertyDescriptor(proto, "start")?.value as ((...a: unknown[]) => void) | undefined;
+        if (start === undefined) continue;
+        Object.defineProperty(proto, "start", {
+          configurable: true,
+          writable: true,
+          value: function (this: AudioScheduledSourceNode & { __run?: Run }, when?: number, ...rest: number[]) {
+            if (this.__run === undefined) {
+              const run = { start: when || this.context.currentTime, stop: Infinity };
+              this.__run = run;
+              runs.push(run);
+              (window as unknown as { __ctx: BaseAudioContext }).__ctx = this.context;
+            }
+            return start.call(this, when, ...rest);
+          },
+        });
+      }
+      const stop = AudioScheduledSourceNode.prototype.stop;
+      AudioScheduledSourceNode.prototype.stop = function (this: AudioScheduledSourceNode & { __run?: Run }, when?: number) {
+        if (this.__run !== undefined) this.__run.stop = Math.min(this.__run.stop, when || this.context.currentTime);
+        return stop.call(this, when);
+      };
+    });
+    await open(page);
+    const go = page.locator(".explore-toolbar [data-hear]");
+    type Runs = { __runs: { start: number; stop: number }[]; __ctx?: BaseAudioContext };
+    const count = (): Promise<number> => page.evaluate(() => (window as unknown as Runs).__runs.length);
+    /** Presses `go` in the page and returns the context's time at the press. */
+    const press = (): Promise<number> =>
+      page.evaluate(() => {
+        const ctx = (window as unknown as Runs).__ctx;
+        const t = ctx?.currentTime ?? 0;
+        document.querySelector<HTMLButtonElement>(".explore-toolbar [data-hear]")?.click();
+        return t;
+      });
+    /** The sources of the run before `upTo` still sounding more than 100 ms after `t`: started by then and not stopped by then. */
+    const ringing = (t: number, upTo: number): Promise<number> =>
+      page.evaluate(([at, n]) => (window as unknown as Runs).__runs.slice(0, n).filter((r) => r.stop > Math.max(r.start, at + 0.1)).length, [t, upTo] as const);
+
+    await expect(go).toHaveAccessibleName("Hear it");
+    await expect(go.locator("[data-glyph]")).toHaveAttribute("data-glyph", "play");
+    // The engine is made by the first sound: the context's time at the first press is read off its first source.
+    await go.click();
+    await expect(go).toHaveAccessibleName("Stop");
+    await expect(go.locator("[data-glyph]")).toHaveAttribute("data-glyph", "stop");
+    await page.waitForTimeout(400);
+    const first = await count();
+    expect(first, "the lens sounds").toBeGreaterThan(0);
+    const startOf = await page.evaluate(() => Math.min(...(window as unknown as Runs).__runs.map((r) => r.start)));
+    // Stop: every source is silent within 100 ms of the press, the long notes of the run included.
+    const stoppedAt = await press();
+    await expect(go).toHaveAccessibleName("Hear it");
+    expect(await ringing(stoppedAt, first), "nothing rings past the press").toBe(0);
+    // A second press starts it again, from the beginning: the same run, as long from the press to its first note.
+    const again = await press();
+    await expect(go).toHaveAccessibleName("Stop");
+    await page.waitForTimeout(200);
+    const second = await count();
+    expect(second).toBeGreaterThan(first);
+    const restart = await page.evaluate((n) => Math.min(...(window as unknown as Runs).__runs.slice(n).map((r) => r.start)), first);
+    const notes = (from: number, to: number): Promise<number[]> =>
+      page.evaluate(([a, b]) => {
+        const runs = (window as unknown as Runs).__runs.slice(a, b);
+        const t0 = Math.min(...runs.map((r) => r.start));
+        return runs.map((r) => Math.round((r.start - t0) * 1000));
+      }, [from, to] as const);
+    // The first note comes right after the press, and the run is the same, note for note, as the first time.
+    expect(restart - again, "from the beginning").toBeLessThan(0.3);
+    expect(restart).toBeGreaterThan(startOf);
+    expect((await notes(first, second)).slice(0, 4)).toEqual((await notes(0, first)).slice(0, 4));
+    // Another sound stops it: a note of the neck.
+    const noteAt = await page.evaluate(() => (window as unknown as Runs).__ctx?.currentTime ?? 0);
+    await cell(page, 3, 7).click();
+    await expect(go).toHaveAccessibleName("Hear it");
+    expect(await ringing(noteAt + 0.15, second), "a note cuts the run").toBe(0);
+    // Leaving Explore stops it.
+    await go.click();
+    await expect(go).toHaveAccessibleName("Stop");
+    await page.waitForTimeout(200);
+    const third = await count();
+    // The link is followed in the page, so that the time read is the time of the press, as for Stop.
+    const leftAt = await page.evaluate(() => {
+      const t = (window as unknown as Runs).__ctx?.currentTime ?? 0;
+      document.querySelector<HTMLAnchorElement>('nav[aria-label="Main"] a[href="#/library"]')?.click();
+      return t;
+    });
+    await expect(page).toHaveURL(/#\/library/);
+    expect(await ringing(leftAt, third), "leaving Explore silences it").toBe(0);
+    expect(await withSession(page, (s) => s.explore.getState().hearing)).toBe(false);
+  });
+
   test("Practice this goes to Practice with the lens", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Practice this" }).click();
@@ -671,14 +773,15 @@ test.describe("hearing, practising, saving, sharing", () => {
 });
 
 test.describe("states", () => {
-  test("twelve notes on the whole neck: every note marked, the neck still named and playable", async ({ page }) => {
+  test("twelve notes on the frets in view: every note marked, the neck still named and playable", async ({ page }) => {
     await open(page);
     await page.getByRole("radio", { name: "Intervals", exact: true }).click();
     const filter = page.getByRole("textbox", { name: "Type the intervals" });
     await filter.fill("1 b2 2 b3 3 4 b5 5 b6 6 b7 7");
     await filter.press("Enter");
     const n = await withSession(page, (s) => s.explore.getState().markers.length);
-    expect(n).toBeGreaterThan(100);
+    // DX-06: at 1180 wide the frame is a page of 12 frets: every note of it is marked, the open strings and frets 1 to 12 on six strings.
+    expect(n).toBe(6 * 13);
     await expect(page.locator(`${NECK} [data-marker]`)).toHaveCount(n);
     // A note on the far side of the neck can be reached by scrolling.
     await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
@@ -787,14 +890,20 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     await page.waitForTimeout(150);
     const shape = await shapeOfNeck(page);
     expect(shape.frets).toBe(24);
-    // The panel and the result beside the neck leave it 440 px at this size (CX-02, CX-09): 24 frets with the strings at the least a marker needs, 26 apart.
-    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(5.5);
+    // DX-05: the lens in words is over the neck, not in a column beside it, so the neck has the width of the main column; J82: the board is 4 to 1 and the height left over is blank.
+    expect(shape.ratio, JSON.stringify(shape)).toBeGreaterThanOrEqual(4 - 0.02);
+    expect(shape.spacing, JSON.stringify(shape)).toBeLessThanOrEqual(46 + 0.5);
     await expect(screen(page)).toHaveScreenshot("explore-intervals.png", SNAPSHOT);
   });
 
-  test("at 1180 by 820 the frets in view are the few round the position, as before", async ({ page }) => {
+  // DX-06: under about 1400 px the frame is a page of 12 frets, the position on it.
+  test("at 1180 by 820 the frets in view are a page of 12, with the position on it", async ({ page }) => {
     await open(page);
-    expect((await shapeOfNeck(page)).frets).toBeLessThanOrEqual(6);
+    const shape = await shapeOfNeck(page);
+    expect(shape.frets).toBe(12);
+    const position = await withSession(page, (s) => s.explore.getState().markers.filter((m) => m.tier !== "dimmed").map((m) => m.fret));
+    expect(Math.min(...position)).toBeGreaterThanOrEqual(shape.lo);
+    expect(Math.max(...position)).toBeLessThanOrEqual(shape.hi);
   });
 
   test("at 1889 by 820 the position sits near the middle of 12 frets or more, with the outline, and the picture is taken", async ({ page }) => {
@@ -808,8 +917,8 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     await expect(screen(page)).toHaveScreenshot("explore-wide.png", SNAPSHOT);
   });
 
-  test("the grid, Lower and Higher and what is said agree with the frets drawn, and a view moved by hand outlasts a resize", async ({ page }) => {
-    await page.setViewportSize({ width: 1889, height: 1449 });
+  // DX-06: the pager replaces Lower and Higher frets; a page turned by hand is kept while the frame is a page.
+  test("the grid, the pager and what is said agree with the frets drawn, and a page turned by hand outlasts a resize", async ({ page }) => {
     await open(page);
     await page.waitForTimeout(150);
     const state = (): Promise<{ lo: number; hi: number }> => withSession(page, (s) => ({ lo: s.explore.getState().neck.frets.loFret, hi: s.explore.getState().neck.frets.hiFret }));
@@ -819,19 +928,21 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
     const frets = await cellsOn(1);
     expect(frets[frets.length - 1]).toBe(view.hi);
     expect(frets[0] === view.lo || frets[0] === view.lo + 1 || frets[0] === 0).toBe(true);
-    await page.getByRole("button", { name: "Higher frets" }).click();
+    await page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio", { name: "12 to 24" }).check();
     view = await state();
-    await expect(page.locator(".explore-status")).toHaveText(new RegExp(`^Frets ${view.lo} to ${view.hi}`));
+    await expect(page.locator(".explore-status")).toHaveText(new RegExp(`^Frets ${String(view.lo)} to ${String(view.hi)}`));
     expect((await cellsOn(1)).at(-1)).toBe(view.hi);
-    // Moved by hand, then the window shrinks and grows again: the place is kept.
-    await page.getByRole("button", { name: "Higher frets" }).click();
-    const moved = await state();
+    // Turned by hand, then the window narrows and widens again inside the paged sizes: the page is kept.
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForTimeout(250);
+    expect(await state()).toEqual({ lo: 12, hi: 24 });
     await page.setViewportSize({ width: 1180, height: 820 });
     await page.waitForTimeout(250);
-    expect((await state()).lo).toBe(moved.lo);
+    expect(await state()).toEqual({ lo: 12, hi: 24 });
+    // Wide enough for the whole neck, it shows the whole neck.
     await page.setViewportSize({ width: 2560, height: 1440 });
     await page.waitForTimeout(250);
-    expect((await state()).lo).toBe(Math.min(moved.lo, 24 - ((await state()).hi - (await state()).lo)));
+    expect(await state()).toEqual({ lo: 0, hi: 24 });
   });
 });
 
@@ -906,9 +1017,10 @@ test.describe("at other sizes", () => {
       // The words of the position stepper fit their buttons.
       const cut = await page.evaluate(() => [...document.querySelectorAll(".explore-positions button")].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
       expect(cut, `the position buttons at ${String(size.width)}`).toEqual([]);
-      await expectNoOverlap(page, [".explore-rail", ".explore-neck-area", ".explore-band"]);
-      // The band's two halves do not run into each other either.
-      await expectNoOverlap(page, [".explore-positions", ".explore-detail"]);
+      // DX-05: the rail, the toolbar over the neck, the neck and the info row under it.
+      await expectNoOverlap(page, [".explore-rail", ".explore-toolbar", ".explore-neck-area", ".explore-info"]);
+      // The two groups of the toolbar do not run into each other either.
+      await expectNoOverlap(page, [".explore-actions", ".explore-positions"]);
       await expectNoTextOverflow(page);
     }
     await page.setViewportSize({ width: 1180, height: 820 });
@@ -957,7 +1069,7 @@ async function expectNothingCut(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   const cut = await page.evaluate(() => {
     const width = window.innerWidth;
-    return [...document.querySelectorAll(".explore button, .explore input:not([type=radio]), .explore select, .explore h2, .explore dt, .explore dd, .explore-rail, .explore-band, .explore-detail")]
+    return [...document.querySelectorAll(".explore button, .explore input:not([type=radio]), .explore select, .explore h2, .explore dt, .explore dd, .explore-rail, .explore-toolbar, .explore-info")]
       .filter((el) => el.closest(".explore-neck") === null)
       .map((el) => ({ el, box: el.getBoundingClientRect() }))
       .filter(({ box }) => box.width > 0 && (box.right > width + 0.5 || box.left < -0.5))
