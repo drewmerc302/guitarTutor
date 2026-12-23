@@ -284,6 +284,7 @@ export function OpenInPlay({ sheet = false }: { readonly sheet?: boolean }): Rea
   const problem = usePractice((s) => s.drill.problem);
   return (
     <Button
+      data-part="open-in-play"
       aria-disabled={isClick || problem !== null ? true : undefined}
       aria-describedby={isClick ? CLICK_WHY : problem !== null ? (sheet ? HELD_WHY_SHEET : HELD_WHY) : undefined}
       onClick={() => (isClick || problem !== null ? undefined : practice.openInPlayer())}

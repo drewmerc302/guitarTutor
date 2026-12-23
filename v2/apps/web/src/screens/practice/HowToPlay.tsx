@@ -28,10 +28,12 @@ const PICKING: readonly { value: PickingStyle; label: string }[] = [
  */
 export function HowToPlay({ rail = false }: { readonly rail?: boolean }): ReactNode {
   const kind = usePractice((s) => s.drill.kind);
+  const heading = useId();
   return (
-    <section className="practice-how" aria-labelledby="practice-how" data-part="how-to-play">
+    // In the rail it is the Drill settings landmark's own content, not a region of its own inside it (a11y-dense-d3 6).
+    <section className="practice-how" aria-labelledby={rail ? undefined : heading} data-part="how-to-play">
       <Heading level={2} size={24}>
-        <span id="practice-how">How to play it</span>
+        <span id={heading}>How to play it</span>
       </Heading>
       {kind === "scale" ? <ScaleHow rail={rail} /> : kind === "strumming" ? <StrumHow rail={rail} /> : kind === "keys" ? <KeysHow rail={rail} /> : <ClickHow rail={rail} />}
     </section>
@@ -193,7 +195,7 @@ const PatternList = memo(function PatternList({ patterns, patternId }: { readonl
               .map((p) => (
                 <label key={p.id} className="practice-pattern" data-control="choice" data-row="">
                   <input type="radio" name={group} checked={p.id === patternId} onChange={() => practice.setPattern(p.id)} />
-                  <span className="practice-pattern-row" title={p.done ? `${p.name}, can play this` : p.name}>
+                  <span className="practice-pattern-row">
                     <Tick />
                     <span className="practice-pattern-name">{p.name}</span>
                     {p.done ? <span className="practice-pattern-done">can play this</span> : null}

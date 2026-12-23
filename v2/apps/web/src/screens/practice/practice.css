@@ -153,15 +153,15 @@
   line-height: 1;
 }
 
-/* The next key is faint: it says what is coming and is not asking to be read. */
+/* The next key is quieter than the one sounding: in the faded ink, which still reads at 4.5 to 1 (a11y-dense-d3 8). */
 .op .practice-keyname-next {
   margin: 0;
   display: flex;
   align-items: baseline;
   gap: calc(2 * var(--op-space));
+  color: var(--op-faded);
   font-size: var(--op-type-24);
   font-weight: 600;
-  opacity: 0.45;
 }
 
 .op .practice-keyname-label {
@@ -848,15 +848,19 @@
   cursor: pointer;
 }
 
-/* One row of the list's height (DX-02): the check, the name and, for one that can be played, those words; never two lines. */
+/*
+ * One row of the list's height (DX-02): the check, the name and, for one that can be played, those words, on one line
+ * where they fit. Where they do not (the rail's width, large text: a11y-dense-d3 4) the words go under the name, at
+ * the row's end, and a name too long for the row wraps: nothing is cut short.
+ */
 .op .practice-pattern-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0 6px;
   box-sizing: border-box;
   min-height: var(--op-row-h);
-  padding: 0 8px;
+  padding: 3px 8px;
   font: 400 var(--op-text) / 1.15 var(--op-font-text);
 }
 
@@ -889,13 +893,12 @@
 .op .practice-pattern-name {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .op .practice-pattern-done {
   flex: none;
+  margin-inline-start: auto;
   font-size: var(--op-text);
   font-weight: 400;
   white-space: nowrap;
@@ -1147,7 +1150,7 @@
   margin: 0;
 }
 
-/* The rail spans the height; beside it the head, the music and the bar, one under the other. The order of the page stays the head, the music, the settings and the bar. */
+/* The rail spans the height; beside it the head, the music and the bar, one under the other. The page is in that order too: the rail, the head, the music, the bar. */
 .op .practice[data-rail] .practice-stack {
   display: grid;
   box-sizing: border-box;
