@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Heading, LinkButton, Rail, Readout } from "../../design";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Button, Heading, LinkButton, Readout } from "../../design";
 import { usePractice } from "../../session";
 import { NeckSetup } from "../setup";
 import { History } from "./History";
@@ -26,6 +26,40 @@ function useRailed(): boolean {
   const width = useWindowWidth();
   const font = typeof document === "undefined" ? 16 : Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   return (width * 16) / font >= RAIL_AT;
+}
+
+/** The same control drawn afresh: the one with its part, else its name, else its words. */
+function likeOf(page: HTMLElement, gone: Element): HTMLElement | null {
+  const part = gone.getAttribute("data-part");
+  if (part !== null) return page.querySelector<HTMLElement>(`[data-part="${CSS.escape(part)}"]`);
+  const label = gone.getAttribute("aria-label");
+  if (label !== null) return page.querySelector<HTMLElement>(`${gone.tagName}[aria-label="${CSS.escape(label)}"]`);
+  const words = gone.textContent?.trim() ?? "";
+  if (words === "") return null;
+  return [...page.querySelectorAll<HTMLElement>(gone.tagName)].find((el) => el.textContent?.trim() === words) ?? null;
+}
+
+/**
+ * Crossing the rail's width moves the head, the music and Open in Play to their places on the other side of it (the
+ * settings stay put), and a control drawn afresh there has not the focus the old one had (a11y-dense-d3 1). The focus
+ * is read as the page is drawn for the new width, before the change; after it, if it was in the page and is lost, it
+ * goes back to that control, or to the one that stands for it now.
+ */
+function useFocusAcross(railed: boolean, page: RefObject<HTMLElement | null>): void {
+  const [crossing, setCrossing] = useState<{ readonly railed: boolean; readonly from: Element | null }>({ railed, from: null });
+  if (crossing.railed !== railed) {
+    const from = typeof document === "undefined" ? null : document.activeElement;
+    setCrossing({ railed, from: from !== null && page.current?.contains(from) === true ? from : null });
+  }
+  useLayoutEffect(() => {
+    const { from } = crossing;
+    const at = page.current;
+    if (from === null || at === null || document.activeElement === from) return;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (!lost) return;
+    const to = from.isConnected ? (from as HTMLElement) : likeOf(at, from);
+    to?.focus({ preventScroll: true });
+  }, [crossing, page]);
 }
 
 /**
@@ -61,6 +95,29 @@ export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): 
   const note = usePractice((s) => s.log.nextNote);
   const necked = usePractice((s) => s.drill.kind === "scale" || s.drill.kind === "keys");
   const kind = usePractice((s) => s.drill.kind);
+  useFocusAcross(railed, page);
+  const top = (
+    <div className="practice-top">
+      <Header onChange={() => setPicking(true)} onHistory={() => setView("history")} />
+      {note === null ? null : (
+        <p className="practice-next-note" data-part="next-note">
+          <span className="practice-next-note-label">Your note from last time</span>
+          <bdi>{note}</bdi>
+        </p>
+      )}
+      <StatusLine />
+      {message === null || messageField !== null ? null : (
+        <p className="op-field-error" role="alert">
+          {message}
+        </p>
+      )}
+    </div>
+  );
+  const play = (
+    <div className="practice-play">
+      <Stage accents={railed} />
+    </div>
+  );
   return (
     <SaidProvider>
       <div ref={page} className="practice" data-screen="practice" data-view={view} data-drill={kind} {...(railed ? { "data-rail": "" } : {})}>
@@ -82,36 +139,20 @@ export function PracticeScreen({ opens = "drill" }: { readonly opens?: View }): 
           </>
         ) : (
           <div className="practice-stack">
-            <div className="practice-top">
-              <Header onChange={() => setPicking(true)} onHistory={() => setView("history")} />
-              {note === null ? null : (
-                <p className="practice-next-note" data-part="next-note">
-                  <span className="practice-next-note-label">Your note from last time</span>
-                  <bdi>{note}</bdi>
-                </p>
-              )}
-              <StatusLine />
-              {message === null || messageField !== null ? null : (
-                <p className="op-field-error" role="alert">
-                  {message}
-                </p>
-              )}
-            </div>
-            <div className="practice-play">
-              <Stage accents={railed} />
-            </div>
-            {/* One order of the page in both layouts: the head, the music, the settings, the transport; the rail is put on the left by the stylesheet. */}
-            {railed ? (
-              <Rail label="Drill settings" className="practice-rail practice-settings">
-                {necked ? <NeckSetup /> : null}
-                <HowToPlay rail />
-              </Rail>
-            ) : (
-              <div className="practice-settings">
-                {necked ? <NeckSetup /> : null}
-                <HowToPlay />
-              </div>
-            )}
+            {/*
+             * The page is read in the order it is seen: beside the rail, the rail first, then the head, the music and
+             * the bar; folded, the head, the music, the settings and the bar. The settings stay in their place in both,
+             * one element (the rail's, DX-08) whose class changes, so that crossing the rail's width never draws them
+             * afresh: what has the focus keeps it and an open sheet stays open. The head and the music move round them.
+             */}
+            {railed ? null : top}
+            {railed ? null : play}
+            <aside className={railed ? "op-rail practice-rail practice-settings" : "practice-settings"} aria-label="Drill settings">
+              {necked ? <NeckSetup /> : null}
+              <HowToPlay rail={railed} />
+            </aside>
+            {railed ? top : null}
+            {railed ? play : null}
             <Transport openInPlay={!railed} />
             <Picker open={picking} onClose={() => setPicking(false)} />
           </div>
