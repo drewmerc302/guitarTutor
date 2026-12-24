@@ -145,3 +145,19 @@ export function misfits(report: FitReport, expected: readonly ("neck" | "tab" | 
   report.smallText.forEach((text, i) => found.push(`small text ${text} (least ${String(report.smallTextLeast[i] ?? 16 * report.scale)})`));
   return found;
 }
+
+/**
+ * The windows every screen is fitted to, each with the pointer it is used with: with a mouse a short window, an upright
+ * one, a laptop, the large desk window and a very wide one; on touch the iPads (a mini on its side and upright, an 11
+ * inch on its side). Between two of them a layout only stretches: the widths where it changes have tests of their own.
+ */
+export const WINDOWS = [
+  { width: 1000, height: 510, density: "mouse" },
+  { width: 744, height: 1000, density: "mouse" },
+  { width: 1470, height: 830, density: "mouse" },
+  { width: 1920, height: 1460, density: "mouse" },
+  { width: 3840, height: 1460, density: "mouse" },
+  { width: 1000, height: 510, density: "touch" },
+  { width: 744, height: 1000, density: "touch" },
+  { width: 1194, height: 690, density: "touch" },
+] as const;

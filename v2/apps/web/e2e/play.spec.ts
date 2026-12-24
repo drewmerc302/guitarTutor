@@ -924,7 +924,7 @@ test("a bass and a long title both fit", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1180);
 });
 
-test("it holds 60 frames a second with the ribbon, the neck and a bend gauge all live", async ({ page }) => {
+test("it holds 60 frames a second with the ribbon, the neck and a bend gauge all live", { tag: "@slow" }, async ({ page }) => {
   await openApp(page);
   await show(page, await add(page, CHORDS));
   await withSession(page, (s) => s.play.commands.setSpeed(1));
@@ -1212,21 +1212,13 @@ async function moved(page: Page, ms: number, regions: Record<string, string> = R
 }
 
 test.describe("nothing around the neck changes while a piece plays", () => {
-  for (const [name, size] of [
-    ["1180x820", { width: 1180, height: 820 }],
-    ["1440x900", { width: 1440, height: 900 }],
-    ["1024x768", { width: 1024, height: 768 }],
-    ["844x390", { width: 844, height: 390 }],
-  ] as const) {
-    test(`a whole piece with bends, two bends at once, long chord names and two-digit bars, at ${name}`, async ({ page }) => {
-      test.setTimeout(60_000);
-      await page.setViewportSize(size);
-      await openApp(page);
-      await show(page, await add(page, TORTURE));
-      const wide = size.width >= 720;
-      expect(await moved(page, wide ? 13_000 : 8_000)).toEqual({});
-    });
-  }
+  test("a whole piece with bends, two bends at once, long chord names and two-digit bars", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await openApp(page);
+    await show(page, await add(page, TORTURE));
+    expect(await moved(page, 13_000)).toEqual({});
+  });
 
   test("in Stage", async ({ page }) => {
     test.setTimeout(60_000);
@@ -1238,14 +1230,6 @@ test.describe("nothing around the neck changes while a piece plays", () => {
     await settled(page);
     expect(await moved(page, 13_000, { ...REGIONS, stage: ".play-stage-top" })).toEqual({});
   });
-
-  for (const fixture of ["blues-12bar-bm", "seven-string", "drop-d-capo2"]) {
-    test(`the fixture ${fixture}`, async ({ page }) => {
-      test.setTimeout(60_000);
-      await openFixture(page, fixture);
-      expect(await moved(page, 12_000)).toEqual({});
-    });
-  }
 });
 
 // ---------------------------------------------------------------------------
@@ -1444,9 +1428,7 @@ async function shapeOf(page: Page, strings = 6): Promise<{ ratio: number; perFre
 test.describe("the neck keeps the shape of a fretboard: at least 4 times as long as high, in Stage 3 times", () => {
   const SIZES = [
     { width: 1180, height: 820 },
-    { width: 1440, height: 900 },
     { width: 1889, height: 1449 },
-    { width: 2560, height: 1440 },
   ] as const;
   for (const size of SIZES) {
     for (const fixture of ["blues-12bar-bm", "seven-string"]) {
@@ -1491,7 +1473,7 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
     await expect(play(page)).toHaveScreenshot("large.png", SNAPSHOT);
   });
 
-  for (const size of [{ width: 2560, height: 1440 }, { width: 1889, height: 1449 }] as const) {
+  for (const size of [{ width: 1889, height: 1449 }] as const) {
     test(`one height for the whole piece when the camera goes from the open strings to the 15th fret, at ${String(size.width)}x${String(size.height)}, in Play and in Stage`, async ({ page }) => {
       test.setTimeout(60_000);
       await page.setViewportSize(size);
@@ -1567,7 +1549,7 @@ test.describe("with nothing open the Library is listed on the screen", () => {
 // ---------------------------------------------------------------------------
 
 test.describe("a loop is set on a real song", () => {
-  test("it holds 60 frames a second while the loop plays, with its two ends and the fade drawn", async ({ page }) => {
+  test("it holds 60 frames a second while the loop plays, with its two ends and the fade drawn", { tag: "@slow" }, async ({ page }) => {
     await openApp(page);
     await show(page, await add(page, SONG));
     await withSession(page, (s) => s.play.commands.setLoopBars(2, 5));

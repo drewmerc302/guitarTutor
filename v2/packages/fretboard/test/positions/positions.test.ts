@@ -296,3 +296,71 @@ describe("positions", () => {
     );
   });
 });
+
+describe("CAGED positions with a capo or another tuning", () => {
+  /** The notes of each shape by its letter; the order in the list may differ, as it follows the frets. */
+  const notesOf = (list: Position[]): Record<string, string[]> => Object.fromEntries(list.map((p) => [p.id, p.notes.map(key)]));
+  const CAGED_SCALES = (Object.keys(SCALES) as ScaleId[]).filter((id) => positions(STD, 0 as PitchClass, id, "caged").ok);
+  const down = (tonic: PitchClass, semitones: number): PitchClass => mod12(tonic - semitones) as PitchClass;
+
+  test("A major with a capo at fret 2 is G major counted from the capo: the E shape is at frets 2 to 5", () => {
+    const e = byId(get(build(TUNINGS.standard.tuning, 2), 9 as PitchClass, "ionian", "caged"), "E");
+    expect([e.loFret, e.hiFret]).toEqual([2, 5]);
+    expect(fretsOn(e, 6)).toEqual([2, 3, 5]);
+  });
+
+  test("on every tuning, a capo at fret n gives the shapes of the key n semitones lower", () => {
+    for (const { id, tuning } of Object.values(TUNINGS)) {
+      const open = build(tuning);
+      for (let capo = 1; capo <= 12; capo++) {
+        const inst = { ...open, capo };
+        for (const tonic of TONICS) {
+          for (const scale of CAGED_SCALES) {
+            const got = notesOf(get(inst, tonic, scale, "caged"));
+            const want = notesOf(get(open, down(tonic, capo), scale, "caged"));
+            if (JSON.stringify(got) !== JSON.stringify(want)) expect(got, `${id} capo ${capo} tonic ${tonic} ${scale}`).toEqual(want);
+          }
+        }
+      }
+    }
+  });
+
+  test("standard tuning moved as a whole gives the shapes of the key moved the other way", () => {
+    const moved = (by: number): Instrument => build(TUNINGS.standard.tuning.map((m) => m + by));
+    expect(moved(-1).tuning).toEqual(TUNINGS["half-step-down"].tuning);
+    expect(moved(-2).tuning).toEqual(TUNINGS["whole-step-down"].tuning);
+    for (const by of [-5, -4, -3, -2, -1, 1, 2]) {
+      for (const tonic of TONICS) {
+        for (const scale of ["ionian", "aeolian", "minor-pentatonic"] as const) {
+          expect(notesOf(get(moved(by), tonic, scale, "caged")), `moved ${by} tonic ${tonic} ${scale}`).toEqual(notesOf(get(STD, down(tonic, by), scale, "caged")));
+        }
+      }
+    }
+  });
+
+  test("drop C follows the five strings that are a whole step down", () => {
+    const upper = (p: Position): string[] => p.notes.filter((n) => n.string < 6).map(key);
+    for (const tonic of TONICS) {
+      const whole = get(build(TUNINGS["whole-step-down"].tuning), tonic, "ionian", "caged");
+      const drop = get(build(TUNINGS["drop-c"].tuning), tonic, "ionian", "caged");
+      for (const p of drop) expect(upper(p), `${p.id} tonic ${tonic}`).toEqual(upper(byId(whole, p.id)));
+    }
+  });
+
+  test("where most strings are not moved alike, the shapes stay at standard's frets", () => {
+    // String n of a bass is string n + 2 of a guitar, whatever its octave.
+    const kept = ["drop-d", "dadgad", "open-g", "open-d", "open-e", "open-a", "open-c", "seven-string-standard", "eight-string-standard", "bass-four-standard", "bass-five-standard"] as const;
+    for (const id of kept) {
+      const inst = build(TUNINGS[id].tuning);
+      const up = inst.tuning.length < 6 ? 2 : 0;
+      const same = inst.tuning.flatMap((m, i) => (TUNINGS.standard.tuning[i + up] !== undefined && mod12(m - (TUNINGS.standard.tuning[i + up] as number)) === 0 ? [i + 1] : []));
+      expect(same.length, id).toBeGreaterThan(1);
+      for (const tonic of TONICS) {
+        const std = get(STD, tonic, "ionian", "caged");
+        for (const p of get(inst, tonic, "ionian", "caged")) {
+          for (const s of same) expect(fretsOn(p, s), `${id} ${p.id} string ${s} tonic ${tonic}`).toEqual(fretsOn(byId(std, p.id), s + up));
+        }
+      }
+    }
+  });
+});
