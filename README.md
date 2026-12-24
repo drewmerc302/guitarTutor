@@ -1,8 +1,145 @@
 # Guitar Tutor
 
-A React Native mobile app for learning guitar music theory. Visualize chords, scales, arpeggios, triads, and chord progressions on an interactive fretboard — with support for different hand orientations, capo positions, and color themes.
+A guitar practice app. Open a Guitar Pro file or a PDF tab and watch your fingers on an animated neck as the tab plays: bends, slides, hammer-ons, pull-offs and vibrato included. Then work on the parts with scales, chords and drills that are tied to the same neck.
 
-## Screenshots
+This repository holds two apps:
+
+- **Guitar Tutor 2** (in `v2/`), a web app that runs in the browser on a computer, an iPad or a phone held sideways. It is under active development, and it is what this README covers first.
+- **Guitar Tutor 1** (at the repository root), the original React Native app for theory lookups. It stays here until v2 replaces it. See [Guitar Tutor 1](#guitar-tutor-1-react-native) at the end.
+
+## What v2 does
+
+**Play**
+- Opens Guitar Pro (GP3 to GP5, GPX, GP7 and later), MusicXML and alphaTex files, and PDF tabs.
+- Shows the notes on a neck that moves with the music, under a scrolling tab. Bends move the string, and the gauge shows how far.
+- Marks what you are playing inside the scale or chord shape it belongs to, labeled by degree, note name or finger.
+- Lets you set the speed (25 to 100%), loop any run of bars, add a count-in, or step one note at a time.
+- Picks the guitar track of a multi-track file for you, and lets you switch tracks, even while the piece plays.
+
+**Explore**
+- Scales, chords, arpeggios, triads and intervals on the neck, in any key, tuning or capo position.
+- CAGED shapes, three-notes-per-string patterns and pentatonic boxes, stepped one position at a time.
+- Every shape of a chord, a chart of every chord type for one root, and a chord designer that names what you build.
+- "Practice this" turns what is on the neck into a drill.
+
+**Practice**
+- One page, one drill: a scale or arpeggio, a strumming pattern over a chord or a progression, one idea moved through all twelve keys, or just a click.
+- A metronome with accents, subdivisions, swing and silent bars, and a speed trainer that raises the tempo every few laps.
+- A log that writes itself, with a streak and a heat map.
+
+**Library**
+- Add one file, many files, or a whole folder (you choose Guitar Pro files, PDFs or both). Files you already have are skipped.
+- Search, rename, delete many at once, and undo.
+- A progression builder for your own chord progressions.
+
+Everything stays on your device in the browser's storage. There are no accounts.
+
+### PDF tabs
+
+A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is read into notes, rhythm and techniques. A tab typed in plain text (`e|--3h5--|`) is read too, but its rhythm is a guess, and the import report says so. Scans and PDFs made of pictures are refused with a plain message.
+
+## Running v2
+
+You need a current [Node.js](https://nodejs.org) (developed on Node 26) and [pnpm](https://pnpm.io) 10. `corepack enable` sets up the pinned pnpm.
+
+```bash
+git clone https://github.com/drewmerc302/guitarTutor.git
+cd guitarTutor/v2
+pnpm install
+```
+
+Start the app:
+
+```bash
+pnpm --filter @gt/web dev
+```
+
+To open it on an iPad or phone on the same network, start it with `--host`. Vite then prints the network address to open:
+
+```bash
+pnpm --filter @gt/web dev --host
+```
+
+Build the static site into `v2/apps/web/dist`:
+
+```bash
+pnpm --filter @gt/web build
+```
+
+## Testing v2
+
+The full check: types, the API reports of the packages, lint, the fixture lint and the unit tests (Vitest):
+
+```bash
+pnpm verify
+```
+
+The browser tests use Playwright with Chromium. Install the browser once:
+
+```bash
+pnpm --filter @gt/web exec playwright install chromium
+```
+
+Then run one of these:
+
+| Command | Runs |
+|---|---|
+| `pnpm e2e` | every browser test, including the screenshot and window-size matrix (about 9 minutes) |
+| `pnpm e2e:quick` | everything except that matrix |
+| `pnpm e2e:changed` | only the tests for what changed since `v2-ui` (`--base <ref>` to compare with another branch, `--sizes` to add the window-size checks) |
+
+The browser tests start their own server on port 5180 (set `GT_E2E_PORT` to change it), so a dev server you already have running is never reused.
+
+## The command line
+
+`gt` runs the engine without a browser, which helps when a file plays wrong:
+
+```bash
+pnpm gt inspect song.gp5                      # the import report
+pnpm gt frames song.gp5 --from-bar 9 --to-bar 10  # the neck as text, frame by frame
+pnpm gt lens "A minor pentatonic box 1 over Am7"
+```
+
+`pnpm gt --help` lists every option.
+
+## How v2 is laid out
+
+```
+v2/
+├── apps/
+│   ├── web/          the app: React 19 and Vite; screens, neck, audio, session
+│   └── cli/          the gt command
+├── packages/         the engine, pure TypeScript with no UI
+├── fixtures/         short original pieces with hand-worked expected results
+└── scripts/          benchmarks, coverage and corpus checks
+```
+
+| Package | What it does |
+|---|---|
+| `contracts` | the shared types every package builds against |
+| `theory` | notes, scales, chords, key detection, transposition |
+| `fretboard` | instruments and tunings, positions (CAGED, 3NPS, boxes), voicings, voice leading |
+| `score` | the score model: validation, repeats, transposition, slicing |
+| `importers` | Guitar Pro, MusicXML and alphaTex files to a score, through alphaTab |
+| `pdftab` | PDF tabs to alphaTex, through pdf.js |
+| `timeline` | a score to timed note events, the transport, inferred fingering |
+| `lens` | what the neck shows: the scale or chord in view, and each frame of the animation |
+| `audioplan` | timed audio events, with pitch bends, for the player |
+| `generators` | metronome, exercises, strumming patterns, backing parts |
+| `practice` | the practice log, streaks, heat map and tempo trainer |
+| `persistence` | saved state, profile export and shareable links |
+| `viewmodels` | engine output turned into what each screen draws |
+| `testkit` | fixtures, golden frames and test helpers |
+
+The design is in [`docs/specs/2026-12-09-guitartutor-v2/`](docs/specs/2026-12-09-guitartutor-v2/README.md): the architecture, every engine module with its algorithm and tests, the screens, and the delivery plan. The engine specifications are clean room: every algorithm, constant and data shape in them is our own, worked out from music theory and how a hand moves on the neck.
+
+### Sounds and fonts
+
+The guitar, bass and drum sounds are FreePats recordings (CC0, and CC BY 4.0 for the drums). Credits and license texts are in [`v2/apps/web/public/samples/LICENSES.md`](v2/apps/web/public/samples/LICENSES.md). The metronome clicks are synthesized by the app. The typefaces and their licenses are listed in [`v2/apps/web/src/design/LICENSES.md`](v2/apps/web/src/design/LICENSES.md).
+
+## Guitar Tutor 1 (React Native)
+
+The original app: chords, scales, arpeggios, triads and progressions on an interactive fretboard, with a left-handed mode, capo and color themes. It uses Expo 54, React Native 0.81 and Jest.
 
 <p float="left">
   <img src="docs/screenshots/chords.png" width="19%" alt="Chords screen" />
@@ -12,179 +149,16 @@ A React Native mobile app for learning guitar music theory. Visualize chords, sc
   <img src="docs/screenshots/triads.png" width="19%" alt="Triads screen" />
 </p>
 
-## Features
-
-- **Chords** — Browse voicings for 12 chord types (Major, Minor, 7th, Maj7, Min7, Dim, Aug, Sus2, Sus4, Dim7, Min7b5, 9th). Filter by inversion. Tap root notes on the fretboard to cycle through voicings. View finger numbers, interval names, or note names.
-- **Scales** — Explore 7 scale types (Major, Natural Minor, Major/Minor Pentatonic, Blues, Harmonic Minor, Melodic Minor) across 5–7 fretboard box positions. Multi-select boxes for side-by-side comparison. Full modal support (Ionian through Locrian) for 7-note scales.
-- **Arpeggios** — See arpeggio patterns for Major, Minor, Dominant 7, Major 7, Minor 7, Diminished, Augmented, Sus2, and Sus4. Finger mode shows sweep-picking order.
-- **Triads** — 3-note shapes for Major, Minor, Diminished, and Augmented triads. Filter by string group (1–2–3, 2–3–4, 3–4–5, 4–5–6) and inversion.
-- **Progressions** — Interactive Circle of Fifths. Build diatonic chord progressions (I–vii°) for any key and view chord diagrams for each chord in the sequence.
-- **Settings** — Left-handed fretboard mode, light/dark theme, 6 color palettes, capo control (0–7 frets), and ♯/♭ accidental toggle.
-- **Glossary** — In-app reference for color coding, display modes, and music theory terms.
-
-## Tech Stack
-
-- [Expo](https://expo.dev) ~54 (managed workflow)
-- React Native 0.81 with React 19
-- TypeScript 5.9 (strict mode)
-- [React Navigation](https://reactnavigation.org) — bottom tabs
-- [react-native-svg](https://github.com/software-mansion/react-native-svg) — SVG fretboard rendering
-- AsyncStorage — persistent user preferences
-- Jest 29 + ts-jest — unit and integration tests
-
-## Prerequisites
-
-- [Node.js](https://nodejs.org) 18 or later
-- [Expo CLI](https://docs.expo.dev/more/expo-cli/) — `npm install -g expo-cli`
-- For iOS: Xcode 15+ with an iOS simulator configured
-- For Android: Android Studio with an Android emulator configured
-
-## Installation
+From the repository root:
 
 ```bash
-git clone https://github.com/drewmerc/guitarTutor.git
-cd guitarTutor
 npm install
-```
-
-## Running the App
-
-### iOS Simulator
-
-```bash
-npm run ios
-```
-
-Expo will build and launch the app in the iOS Simulator. If you have multiple simulators, you can select one interactively from the Expo CLI menu.
-
-### Android Emulator
-
-```bash
-npm run android
-```
-
-Ensure an Android Virtual Device (AVD) is running in Android Studio before executing this command.
-
-### Expo Go (Physical Device)
-
-```bash
-npm start
-```
-
-Scan the QR code with the [Expo Go](https://expo.dev/go) app on your device. Both device and development machine must be on the same network.
-
-### Web (Development Only)
-
-```bash
-npm run web
-```
-
-Opens the app in a browser via Expo's web target. Not all features render identically to native.
-
-## Testing
-
-Run the full test suite:
-
-```bash
+npm run ios        # or: npm run android, npm start (Expo Go), npm run web
 npm test
 ```
 
-Run tests in watch mode during development:
-
-```bash
-npx jest --watch
-```
-
-Run a specific test file:
-
-```bash
-npx jest src/engine/__tests__/chords.test.ts
-```
-
-The test suite covers:
-- **Engine** — music theory logic (chords, scales, triads, arpeggios, progressions, finger assignment, intervals)
-- **Components** — UI components (ChipPicker, SegmentedControl, ChordDiagram, GuitarNeck, etc.)
-- **Screens** — integration tests for all 5 main screens
-
-## Debugging
-
-### Expo Developer Menu
-
-Shake your physical device or press `Shift+M` in the terminal to open the Expo developer menu. From here you can reload the app, open React DevTools, and toggle performance overlays.
-
-### React DevTools
-
-```bash
-npx react-devtools
-```
-
-Connect to inspect the component tree and props while the app is running.
-
-### Metro Bundler Logs
-
-The Metro bundler output in your terminal shows runtime errors and warnings. For more verbose logging, start with:
-
-```bash
-npm start -- --clear
-```
-
-The `--clear` flag clears the Metro cache, which resolves most "something changed but isn't reflecting" issues.
-
-### TypeScript Errors
-
-```bash
-npx tsc --noEmit
-```
-
-Runs the TypeScript compiler without emitting files — useful for catching type errors without starting the dev server.
-
-## Project Structure
-
-```
-guitarTutor/
-├── src/
-│   ├── engine/          # Pure music theory logic (no React)
-│   │   ├── chords.ts    # Chord voicing generator
-│   │   ├── scales.ts    # Scale position computation
-│   │   ├── arpeggios.ts # Arpeggio patterns
-│   │   ├── triads.ts    # Triad shapes
-│   │   ├── progressions.ts
-│   │   ├── fingers.ts   # Finger & sweep-order assignment
-│   │   ├── fretboard.ts # Fretboard note enumeration
-│   │   ├── intervals.ts
-│   │   ├── notes.ts
-│   │   └── __tests__/
-│   ├── components/      # Reusable UI components
-│   │   ├── FretboardViewer.tsx
-│   │   ├── GuitarNeck.tsx
-│   │   ├── ChordDiagram.tsx
-│   │   ├── ChipPicker.tsx
-│   │   ├── RootPicker.tsx
-│   │   └── __tests__/
-│   ├── screens/         # Screen-level components
-│   │   ├── ChordsScreen.tsx
-│   │   ├── ScalesScreen.tsx
-│   │   ├── ArpeggiosScreen.tsx
-│   │   ├── TriadsScreen.tsx
-│   │   ├── ProgressionsScreen.tsx
-│   │   ├── SettingsScreen.tsx
-│   │   ├── GlossaryScreen.tsx
-│   │   └── __tests__/
-│   ├── theme/           # Color palettes and ThemeContext
-│   └── hooks/           # usePersistentState
-├── App.tsx              # Navigation setup
-├── app.json             # Expo configuration
-├── jest.setup.ts        # Jest mocks
-└── package.json
-```
-
-### Architecture Notes
-
-- **Engine layer** — pure TypeScript with no React dependencies. All music theory computation lives here and is independently testable.
-- **Component layer** — reusable UI primitives. Each component has a single, well-defined purpose and communicates via props.
-- **Screen layer** — composes engine output and components into full pages. Manages UI state and user interactions.
-- **Theme layer** — `ThemeContext` provides global theme, hand orientation, capo, and accidental settings via React context. All preferences persist to AsyncStorage.
+The code is in `src/`: `engine/` for the theory (no React), `components/`, `screens/`, `theme/` and `hooks/`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
