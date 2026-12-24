@@ -1,0 +1,688 @@
+diff --git a/v2/apps/cli/test/golden/rest-between.inspect.txt b/v2/apps/cli/test/golden/rest-between.inspect.txt
+new file mode 100644
+index 0000000..205b769
+--- /dev/null
++++ b/v2/apps/cli/test/golden/rest-between.inspect.txt
+@@ -0,0 +1,8 @@
++format: alphatex
++tracks: 1
++track 0 id=t0s0 name="Guitar" strings=6 tuning=64,59,55,50,45,40 capo=0 notes=4 percussion=false confidence=1.00/1.00/1.00
++default track: 0
++bars: 1
++tempo: 90 bpm
++confidence (sequence/timing/articulation): 1.00/1.00/1.00
++issues: none
+diff --git a/v2/fixtures/rest-between/derivation.md b/v2/fixtures/rest-between/derivation.md
+new file mode 100644
+index 0000000..3a1848d
+--- /dev/null
++++ b/v2/fixtures/rest-between/derivation.md
+@@ -0,0 +1,6 @@
++# rest-between
++Units at 90 bpm: a quarter note is 960 ticks = 2/3 s, so 1 ms = 1.44 ticks. One 4/4 bar: 0 to 3840.
++
++- Beats: eighth (0, beat 0), eighth rest (480, beat 1; no event), quarter (960, beat 2), quarter rest (1920, beat 3; no event), eighth (2880, beat 4), eighth (3360, beat 5, ends 3840).
++- A rest does not extend the note before it: each note keeps its written duration (480, 960, 480, 480).
++- Pitches: string 4 is open D3 = 50, so frets 5 and 7 are 55 and 57. String 3 is open G3 = 55, so frets 5 and 7 are 60 and 62.
+diff --git a/v2/fixtures/rest-between/expected.events.json b/v2/fixtures/rest-between/expected.events.json
+new file mode 100644
+index 0000000..892737a
+--- /dev/null
++++ b/v2/fixtures/rest-between/expected.events.json
+@@ -0,0 +1,62 @@
++{
++  "ppq": 960,
++  "instrument": {
++    "tuning": [64, 59, 55, 50, 45, 40],
++    "capo": 0,
++    "frets": 24
++  },
++  "tempo": [{ "tick": 0, "bpm": 90, "seconds": 0 }],
++  "bars": [{ "index": 0, "sourceBar": 0, "startTick": 0, "endTick": 3840, "timeSig": [4, 4] }],
++  "events": [
++    {
++      "id": "0/4",
++      "tick": 0,
++      "duration": 480,
++      "string": 4,
++      "fret": 5,
++      "midi": 55,
++      "via": "pick",
++      "flags": { "palmMute": false, "letRing": false, "dead": false, "ghost": false, "staccato": false, "accent": 0 },
++      "src": { "bar": 0, "voice": 0, "beat": 0 }
++    },
++    {
++      "id": "960/4",
++      "tick": 960,
++      "duration": 960,
++      "string": 4,
++      "fret": 7,
++      "midi": 57,
++      "via": "pick",
++      "flags": { "palmMute": false, "letRing": false, "dead": false, "ghost": false, "staccato": false, "accent": 0 },
++      "src": { "bar": 0, "voice": 0, "beat": 2 }
++    },
++    {
++      "id": "2880/3",
++      "tick": 2880,
++      "duration": 480,
++      "string": 3,
++      "fret": 5,
++      "midi": 60,
++      "via": "pick",
++      "flags": { "palmMute": false, "letRing": false, "dead": false, "ghost": false, "staccato": false, "accent": 0 },
++      "src": { "bar": 0, "voice": 0, "beat": 4 }
++    },
++    {
++      "id": "3360/3",
++      "tick": 3360,
++      "duration": 480,
++      "string": 3,
++      "fret": 7,
++      "midi": 62,
++      "via": "pick",
++      "flags": { "palmMute": false, "letRing": false, "dead": false, "ghost": false, "staccato": false, "accent": 0 },
++      "src": { "bar": 0, "voice": 0, "beat": 5 }
++    }
++  ],
++  "groups": [
++    { "tick": 0, "events": [0], "bar": 0 },
++    { "tick": 960, "events": [1], "bar": 0 },
++    { "tick": 2880, "events": [2], "bar": 0 },
++    { "tick": 3360, "events": [3], "bar": 0 }
++  ]
++}
+diff --git a/v2/fixtures/rest-between/meta.json b/v2/fixtures/rest-between/meta.json
+new file mode 100644
+index 0000000..a287873
+--- /dev/null
++++ b/v2/fixtures/rest-between/meta.json
+@@ -0,0 +1,22 @@
++{
++  "name": "rest-between",
++  "description": "Notes separated by an eighth rest and a quarter rest, then two eighths back to back: rests make no event and the note before a rest keeps its written duration.",
++  "features": [
++    "rest"
++  ],
++  "track": 0,
++  "frames": [
++    {
++      "tick": 720,
++      "why": "inside the eighth rest: nothing sounding"
++    },
++    {
++      "tick": 2400,
++      "why": "inside the quarter rest: nothing sounding"
++    },
++    {
++      "tick": 3120,
++      "why": "first of the two closing eighths"
++    }
++  ]
++}
+diff --git a/v2/fixtures/rest-between/source.atex b/v2/fixtures/rest-between/source.atex
+new file mode 100644
+index 0000000..74db762
+--- /dev/null
++++ b/v2/fixtures/rest-between/source.atex
+@@ -0,0 +1,6 @@
++\title "Rest between"
++\tempo 90
++\track "Guitar"
++\staff {tabs}
++\tuning (E4 B3 G3 D3 A2 E2)
++5.4.8 r.8 7.4.4 r.4 5.3.8 7.3.8
+diff --git a/v2/packages/lens/test/frame/golden/rest-between@2400.json b/v2/packages/lens/test/frame/golden/rest-between@2400.json
+new file mode 100644
+index 0000000..be7b001
+--- /dev/null
++++ b/v2/packages/lens/test/frame/golden/rest-between@2400.json
+@@ -0,0 +1,166 @@
++{
++  "tick": 2400,
++  "seconds": 1.666667,
++  "segment": 0,
++  "title": "D minor pentatonic, box 4 (A shape)",
++  "context": [
++    {
++      "string": 6,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 6,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 5,
++      "fret": 5,
++      "role": "root",
++      "tier": "current",
++      "labels": {
++        "degree": "1",
++        "note": "D"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 5,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b3",
++        "note": "F"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 4,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "4",
++        "note": "G"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 4,
++      "fret": 7,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 3,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 3,
++      "fret": 7,
++      "role": "root",
++      "tier": "current",
++      "labels": {
++        "degree": "1",
++        "note": "D"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 2,
++      "fret": 6,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b3",
++        "note": "F"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 2,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "4",
++        "note": "G"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 1,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 1,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    }
++  ],
++  "dimmed": [],
++  "suppressed": [],
++  "visiting": [],
++  "active": [],
++  "upcoming": [
++    {
++      "eventId": "2880/3",
++      "string": 3,
++      "fret": 5,
++      "finger": 1,
++      "leadTicks": 480,
++      "next": true,
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      }
++    }
++  ],
++  "bar": {
++    "index": 0,
++    "beat": 3.5
++  },
++  "camera": {
++    "loFret": 2,
++    "hiFret": 11
++  }
++}
+diff --git a/v2/packages/lens/test/frame/golden/rest-between@3120.json b/v2/packages/lens/test/frame/golden/rest-between@3120.json
+new file mode 100644
+index 0000000..57f8533
+--- /dev/null
++++ b/v2/packages/lens/test/frame/golden/rest-between@3120.json
+@@ -0,0 +1,189 @@
++{
++  "tick": 3120,
++  "seconds": 2.166667,
++  "segment": 0,
++  "title": "D minor pentatonic, box 4 (A shape)",
++  "context": [
++    {
++      "string": 6,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 6,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 5,
++      "fret": 5,
++      "role": "root",
++      "tier": "current",
++      "labels": {
++        "degree": "1",
++        "note": "D"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 5,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b3",
++        "note": "F"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 4,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "4",
++        "note": "G"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 4,
++      "fret": 7,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 3,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 3,
++      "fret": 7,
++      "role": "root",
++      "tier": "current",
++      "labels": {
++        "degree": "1",
++        "note": "D"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 2,
++      "fret": 6,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b3",
++        "note": "F"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 2,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "4",
++        "note": "G"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 1,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 1,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    }
++  ],
++  "dimmed": [],
++  "suppressed": [],
++  "visiting": [],
++  "active": [
++    {
++      "eventId": "2880/3",
++      "string": 3,
++      "fret": 5,
++      "finger": 1,
++      "via": "pick",
++      "progress": 0.5,
++      "pitchOffset": 0,
++      "labels": {
++        "degree": "b7",
++        "note": "C",
++        "sounding": "b7"
++      },
++      "flags": {
++        "palmMute": false,
++        "letRing": false,
++        "dead": false,
++        "ghost": false,
++        "staccato": false,
++        "accent": 0
++      }
++    }
++  ],
++  "upcoming": [
++    {
++      "eventId": "3360/3",
++      "string": 3,
++      "fret": 7,
++      "finger": 3,
++      "leadTicks": 240,
++      "next": true,
++      "labels": {
++        "degree": "1",
++        "note": "D"
++      }
++    }
++  ],
++  "bar": {
++    "index": 0,
++    "beat": 4.25
++  },
++  "camera": {
++    "loFret": 2,
++    "hiFret": 11
++  }
++}
+diff --git a/v2/packages/lens/test/frame/golden/rest-between@720.json b/v2/packages/lens/test/frame/golden/rest-between@720.json
+new file mode 100644
+index 0000000..5511d52
+--- /dev/null
++++ b/v2/packages/lens/test/frame/golden/rest-between@720.json
+@@ -0,0 +1,166 @@
++{
++  "tick": 720,
++  "seconds": 0.5,
++  "segment": 0,
++  "title": "D minor pentatonic, box 4 (A shape)",
++  "context": [
++    {
++      "string": 6,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 6,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 5,
++      "fret": 5,
++      "role": "root",
++      "tier": "current",
++      "labels": {
++        "degree": "1",
++        "note": "D"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 5,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b3",
++        "note": "F"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 4,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "4",
++        "note": "G"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 4,
++      "fret": 7,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 3,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 3,
++      "fret": 7,
++      "role": "root",
++      "tier": "current",
++      "labels": {
++        "degree": "1",
++        "note": "D"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 2,
++      "fret": 6,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b3",
++        "note": "F"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 2,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "4",
++        "note": "G"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 1,
++      "fret": 5,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      },
++      "shape": "A"
++    },
++    {
++      "string": 1,
++      "fret": 8,
++      "role": "scaleTone",
++      "tier": "current",
++      "labels": {
++        "degree": "b7",
++        "note": "C"
++      },
++      "shape": "A"
++    }
++  ],
++  "dimmed": [],
++  "suppressed": [],
++  "visiting": [],
++  "active": [],
++  "upcoming": [
++    {
++      "eventId": "960/4",
++      "string": 4,
++      "fret": 7,
++      "finger": 3,
++      "leadTicks": 240,
++      "next": true,
++      "labels": {
++        "degree": "5",
++        "note": "A"
++      }
++    }
++  ],
++  "bar": {
++    "index": 0,
++    "beat": 1.75
++  },
++  "camera": {
++    "loFret": 2,
++    "hiFret": 11
++  }
++}
+diff --git a/v2/packages/timeline/test/compile/fixtures.test.ts b/v2/packages/timeline/test/compile/fixtures.test.ts
+index 876ca71..bf083c8 100644
+--- a/v2/packages/timeline/test/compile/fixtures.test.ts
++++ b/v2/packages/timeline/test/compile/fixtures.test.ts
+@@ -5,8 +5,8 @@ import { compileFixture, projectTimeline } from "./helpers.js";
+ const FIXTURES = listFixtures();
+ 
+ describe("compile: WP-04 golden tables", () => {
+-  test("TL-1 the fixture set is present (28 fixtures)", () => {
+-    expect(FIXTURES.length).toBe(28);
++  test("TL-1 the fixture set is present (29 fixtures)", () => {
++    expect(FIXTURES.length).toBe(29);
+   });
+ 
+   for (const name of FIXTURES) {
