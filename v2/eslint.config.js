@@ -2,6 +2,7 @@ import { readdirSync, existsSync } from "node:fs";
 import { builtinModules, createRequire } from "node:module";
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
+import { screenWords } from "./scripts/lint/screenWords.js";
 
 const root = `${import.meta.dirname}/`;
 // The a11y plugin is a dependency of @gt/web only (not hoisted), so resolve it from there.
@@ -30,16 +31,41 @@ const nodePatterns = [
     .map((m) => ({ group: [`${m}/*`], message: "Engine packages are pure: no Node builtins." })),
 ];
 
-const restricted = ({ allowAlphatab, banNode, banTonal }) => ({
+/**
+ * Which engine packages each package's src/ may import: the layers of the engine, lowest first. An import that is not
+ * here is a design decision: add it only when a package below cannot reasonably own the code.
+ */
+const LAYERS = {
+  contracts: [],
+  theory: ["contracts"],
+  fretboard: ["contracts", "theory"],
+  score: ["contracts", "theory", "fretboard"],
+  importers: ["contracts", "theory", "score"],
+  timeline: ["contracts", "score"],
+  lens: ["contracts", "theory", "fretboard"],
+  generators: ["contracts", "theory", "fretboard", "score"],
+  practice: ["contracts"],
+  persistence: ["contracts"],
+  audioplan: ["contracts", "timeline", "generators"],
+  viewmodels: ["contracts", "theory", "fretboard", "lens", "generators", "practice"],
+  testkit: ["contracts"],
+  // Reads a PDF into alphaTex and knows nothing of the engine.
+  pdftab: [],
+};
+
+const restricted = ({ allowAlphatab, banNode, banTonal, layer }) => ({
   "no-restricted-imports": [
     "error",
     {
       paths: [
+        ...(layer ? layer.banned.map((d) => ({ name: `@gt/${d}`, message: layer.message })) : []),
         ...(allowAlphatab ? [] : [alphatab]),
         ...(banTonal ? [tonal] : []),
         ...(banNode ? nodeBuiltinPaths : []),
       ],
       patterns: [
+        // A relative path into another package would bypass the table.
+        ...(layer ? [{ regex: `^(\\.\\./)+(packages/)?(${layer.others.join("|")})/src(/|$)`, message: layer.message }] : []),
         ...(allowAlphatab ? [] : [{ group: ["@coderline/alphatab/*"], message: alphatab.message }]),
         ...(banTonal ? [{ group: ["tonal/*", "@tonaljs/*"], message: tonal.message }] : []),
         ...(banNode ? nodePatterns : []),
@@ -83,6 +109,16 @@ const purity = {
 };
 
 const packages = dirs("packages");
+const layerOf = (name) => {
+  const allowed = LAYERS[name];
+  if (allowed === undefined) throw new Error(`packages/${name} has no row in LAYERS (eslint.config.js): say what it may import.`);
+  const others = packages.filter((d) => d !== name);
+  return {
+    others,
+    banned: others.filter((d) => !allowed.includes(d)),
+    message: `packages/${name} may import ${allowed.map((d) => `@gt/${d}`).join(", ") || "no engine package"}, by name (LAYERS in eslint.config.js).`,
+  };
+};
 const apps = dirs("apps");
 
 // apps/web import boundary (05 section 6, ledger J39). Only the runtime folders
@@ -189,6 +225,7 @@ export default tseslint.config(
       banNode: d !== "testkit",
       // testkit is dev-only (never shipped) and hosts the Tonal oracles (05 section 5).
       banTonal: d !== "testkit",
+      layer: layerOf(d),
     }),
   })),
   ...apps.map((d) => ({
@@ -196,6 +233,11 @@ export default tseslint.config(
     rules: restricted({ allowAlphatab: false, banNode: false, banTonal: true }),
   })),
   ...webConfigs,
+  {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    plugins: { gt: { rules: { "screen-words": screenWords } } },
+    rules: { "gt/screen-words": "error" },
+  },
   ...packages
     .filter((d) => d !== "testkit")
     .map((d) => ({
