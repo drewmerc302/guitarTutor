@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { GuitarAudioEvent } from "@gt/contracts";
+import { importScore } from "@gt/importers";
+import { createCore } from "../../src/session/core";
+import type { SessionDeps } from "../../src/session/deps";
+import { preparePiece } from "../../src/session/piece";
+import { createPlayer, type Loaded, type OpenResult } from "../../src/session/play";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import type { SongItem, StoredPiece } from "../../src/session/storage/types";
-import { BLUES, importFixture, must, pendingRig, sessionRig, type SessionRig } from "./rig";
+import type { Screen } from "../../src/session/types";
+import { FakeWorld, RecordingSink } from "../transport/harness";
+import { BLUES, START_EPOCH, fixtureFile, importFixture, must, pendingRig, sessionRig, type SessionRig } from "./rig";
 
 /** A rig with a fixture open in the player. */
 async function playing(name: string = BLUES): Promise<SessionRig & { id: string }> {
@@ -315,6 +322,248 @@ describe("play: around the piece", () => {
     const n = sink.handedOver().filter((h) => (h.event as GuitarAudioEvent).voice === "guitar").length;
     world.seconds(2);
     expect(sink.handedOver().filter((h) => (h.event as GuitarAudioEvent).voice === "guitar").length).toBe(n);
+  });
+});
+
+/**
+ * The player alone, with every `open` left for the test to answer, so that answers can come late, out of order or not
+ * at all. `noted` is where the last visit was.
+ */
+async function bench(noted: string | null = null) {
+  const world = new FakeWorld();
+  const sink = new RecordingSink(world.now);
+  const place = { text: noted };
+  const runtime = world.deps(sink);
+  const core = createCore({
+    clock: { epochMs: () => START_EPOCH, utcOffsetMinutes: () => 0, perfNow: () => world.perf },
+    setTimeout: () => 0,
+    clearTimeout: () => undefined,
+    openStorage: () => Promise.resolve(createMemoryStorage()),
+    unsaved: { get: () => null, set: () => undefined },
+    place: { get: () => place.text, set: (text: string | null) => void (place.text = text) },
+    audio: () => ({ runtime, resume: () => undefined }),
+    navigate: (screen: Screen) => core.setScreen(screen),
+    keepAwake: () => undefined,
+  } as unknown as SessionDeps);
+
+  const file = fixtureFile(BLUES);
+  const read = importScore(new Uint8Array(await file.arrayBuffer()), { filename: file.name });
+  if (!read.ok) throw new Error(read.reason);
+  const { score, report } = read.value;
+  const first = report.tracks.find((t) => !t.isPercussion);
+  const made = first === undefined ? undefined : preparePiece(score, first.id);
+  if (first === undefined || made?.ok !== true) throw new Error("nothing to play in the fixture");
+  const tracks = ["t1", "t2", "t3"].map((id) => ({ ...first, id }));
+  const piece = (itemId: string, trackId = "t1"): Loaded => ({
+    itemId,
+    kind: "song",
+    title: `Song ${itemId}`,
+    artist: null,
+    piece: made.value,
+    song: { report: { ...report, tracks }, trackId },
+  });
+
+  /** Every `open` asked for and not answered yet, oldest first. */
+  const asked: { answer(result?: OpenResult): void; reject(): void }[] = [];
+  const player = createPlayer(core, {
+    open: (id, trackId) =>
+      new Promise<OpenResult>((resolve, reject) => {
+        asked.push({ answer: (result) => resolve(result ?? { ok: true, loaded: piece(id, trackId) }), reject: () => reject(new Error("broken")) });
+      }),
+    silenceOthers: () => undefined,
+  });
+  const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+  const answerAll = async (order: "oldest first" | "newest first" = "oldest first"): Promise<void> => {
+    const all = asked.splice(0);
+    if (order === "newest first") all.reverse();
+    for (const one of all) {
+      one.answer();
+      await settled();
+    }
+  };
+  const now = (): readonly [string, string | null, string | null] => {
+    const s = player.getState();
+    return [s.status, s.itemId, s.tracks.find((t) => t.selected)?.id ?? null];
+  };
+  return { world, sink, place, player, piece, asked, answerAll, settled, now };
+}
+
+type Bench = Awaited<ReturnType<typeof bench>>;
+
+const noteOfA = JSON.stringify({ id: "a", bar: 2 });
+const STATES = ["empty", "opening", "opening the last visit", "ready", "switching", "failed"] as const;
+
+async function inState(state: (typeof STATES)[number]): Promise<Bench> {
+  const b = await bench(state === "opening the last visit" ? noteOfA : null);
+  if (state === "empty" || state === "opening the last visit") return b;
+  if (state === "opening") void b.player.commands.openItem("a");
+  else if (state === "failed") {
+    void b.player.commands.openItem("a");
+    b.asked.pop()?.answer({ ok: false, reason: "gone", message: "It is not there." });
+    await b.settled();
+  } else {
+    b.player.load(b.piece("a"));
+    if (state === "switching") void b.player.commands.chooseTrack("t2");
+  }
+  return b;
+}
+
+const ACTIONS = {
+  openItem: (b: Bench) => void b.player.commands.openItem("b"),
+  load: (b: Bench) => b.player.load(b.piece("b")),
+  chooseTrack: (b: Bench) => void b.player.commands.chooseTrack("t3"),
+  deleted: (b: Bench) => b.player.itemChanged("a", null),
+  restore: (b: Bench) => void b.player.restore(),
+  play: (b: Bench) => b.player.commands.play(),
+  leave: (b: Bench) => b.player.leave(),
+} as const;
+
+describe("play: what every command does while a piece is, or is not, loaded", () => {
+  type End = readonly [status: string, itemId: string | null, track: string | null];
+  const EMPTY: End = ["empty", null, null];
+  const LOADING: End = ["loading", null, null];
+  const FAILED: End = ["failed", null, null];
+  const A: End = ["ready", "a", "t1"];
+  const B: End = ["ready", "b", "t1"];
+  const A2: End = ["ready", "a", "t2"];
+  const A3: End = ["ready", "a", "t3"];
+  /** Where each ends once everything asked for has been answered. */
+  const ENDS: Record<(typeof STATES)[number], Record<keyof typeof ACTIONS, End>> = {
+    empty: { openItem: B, load: B, chooseTrack: EMPTY, deleted: EMPTY, restore: EMPTY, play: EMPTY, leave: EMPTY },
+    opening: { openItem: B, load: B, chooseTrack: A, deleted: EMPTY, restore: A, play: A, leave: A },
+    "opening the last visit": { openItem: B, load: B, chooseTrack: LOADING, deleted: EMPTY, restore: A, play: LOADING, leave: LOADING },
+    ready: { openItem: B, load: B, chooseTrack: A3, deleted: EMPTY, restore: A, play: A, leave: A },
+    switching: { openItem: B, load: B, chooseTrack: A3, deleted: EMPTY, restore: A2, play: A2, leave: A2 },
+    failed: { openItem: B, load: B, chooseTrack: FAILED, deleted: FAILED, restore: FAILED, play: FAILED, leave: FAILED },
+  };
+
+  describe.each(STATES)("%s", (state) => {
+    it.each(Object.keys(ACTIONS) as (keyof typeof ACTIONS)[])("%s", async (action) => {
+      for (const order of ["oldest first", "newest first"] as const) {
+        const b = await inState(state);
+        ACTIONS[action](b);
+        await b.answerAll(order);
+        expect(b.now(), order).toEqual(ENDS[state][action]);
+        expect(b.player.getState().transport?.playing ?? false, order).toBe(action === "play" && (state === "ready" || state === "switching"));
+      }
+    });
+  });
+
+  it("lets go of the old piece when another starts to open, and no command reaches it", async () => {
+    const b = await inState("ready");
+    b.player.commands.play();
+    void b.player.commands.openItem("b");
+    const s = b.player.getState();
+    expect(s).toMatchObject({ status: "loading", itemId: null, kind: null, nowPlaying: null, transport: null, message: null, trackPickerOpen: false });
+    expect(b.player.frame.get()).toBeNull();
+    expect(b.player.adopted()).toBeNull();
+    b.player.commands.openTrackPicker();
+    expect(b.player.getState().trackPickerOpen).toBe(false);
+    expect(b.player.commands.pinLens()).toMatchObject({ ok: false });
+    expect(b.player.commands.setClockMode("step")).toMatchObject({ ok: false });
+    expect(b.world.pending()).toEqual({ intervals: 0, frames: 0 });
+  });
+
+  it("answers an open that another has replaced by saying so", async () => {
+    const b = await bench();
+    const first = b.player.commands.openItem("a");
+    const second = b.player.commands.openItem("b");
+    await b.answerAll("newest first");
+    expect(await first).toMatchObject({ ok: false, reason: "replaced" });
+    expect(await second).toEqual({ ok: true });
+  });
+
+  it("keeps the newest of two tracks chosen, and the piece plays on meanwhile", async () => {
+    const b = await inState("ready");
+    b.player.commands.play();
+    const first = b.player.commands.chooseTrack("t2");
+    const second = b.player.commands.chooseTrack("t3");
+    b.player.commands.setSpeed(0.5);
+    expect(b.player.getState()).toMatchObject({ status: "ready", itemId: "a", transport: { playing: true, speed: 0.5 } });
+    await b.answerAll("newest first");
+    expect(await first).toMatchObject({ ok: false, reason: "replaced" });
+    expect(await second).toEqual({ ok: true });
+    expect(b.now()).toEqual(["ready", "a", "t3"]);
+    expect(b.player.getState().transport).toMatchObject({ playing: true, speed: 0.5 });
+  });
+
+  it("gives up the track being made ready when the one playing is chosen again", async () => {
+    const b = await inState("ready");
+    const other = b.player.commands.chooseTrack("t2");
+    await b.player.commands.chooseTrack("t1");
+    await b.answerAll();
+    expect(await other).toMatchObject({ ok: false, reason: "replaced" });
+    expect(b.now()).toEqual(["ready", "a", "t1"]);
+  });
+
+  it("says so in plain words when opening breaks, instead of opening for ever", async () => {
+    const b = await bench();
+    const opened = b.player.commands.openItem("a");
+    b.asked.pop()?.reject();
+    expect(await opened).toMatchObject({ ok: false, message: "That could not be opened. Try again." });
+    expect(b.player.getState()).toMatchObject({ status: "failed", message: "That could not be opened. Try again." });
+  });
+
+  it("goes on with the track it has when another cannot be made ready", async () => {
+    const b = await inState("ready");
+    b.player.commands.play();
+    const chosen = b.player.commands.chooseTrack("t2");
+    b.asked.pop()?.reject();
+    expect(await chosen).toMatchObject({ ok: false });
+    expect(b.player.getState()).toMatchObject({ status: "ready", message: "That track could not be opened. Try again.", transport: { playing: true } });
+  });
+
+  it("is empty, and forgets the note, when the last visit cannot be opened", async () => {
+    const b = await bench(noteOfA);
+    const restored = b.player.restore();
+    b.asked.pop()?.reject();
+    await restored;
+    expect(b.now()).toEqual(["empty", null, null]);
+    expect(b.place.text).toBeNull();
+  });
+
+  it("forgets the note when the piece it names is deleted while another opens", async () => {
+    const b = await inState("ready");
+    void b.player.commands.openItem("b");
+    b.player.itemChanged("a", null);
+    expect(b.place.text).toBeNull();
+    await b.answerAll();
+    expect(b.now()).toEqual(["ready", "b", "t1"]);
+  });
+
+  it("stays empty when a track is ready after its piece was deleted", async () => {
+    const b = await inState("switching");
+    b.player.itemChanged("a", null);
+    await b.answerAll();
+    expect(b.now()).toEqual(["empty", null, null]);
+    expect(b.player.frame.get()).toBeNull();
+  });
+
+  it("stays empty when it is disposed while a piece opens", async () => {
+    const b = await inState("opening");
+    b.player.dispose();
+    await b.answerAll();
+    expect(b.now()).toEqual(["empty", null, null]);
+    expect(b.world.pending()).toEqual({ intervals: 0, frames: 0 });
+  });
+
+  it("lets the measuring of the delay be stopped after the piece it borrowed from was let go", async () => {
+    const b = await inState("ready");
+    const { runtime, release } = b.player.borrowRuntime();
+    runtime.startCalibration();
+    void b.player.commands.openItem("b");
+    await b.answerAll();
+    b.player.commands.play();
+    b.sink.clear();
+    expect(() => {
+      runtime.tapAt(1);
+      runtime.finishCalibration();
+      runtime.cancelCalibration();
+      release();
+    }).not.toThrow();
+    expect(b.sink.calls).toEqual([]);
+    b.world.seconds(1);
+    expect(b.player.getState().transport?.playing).toBe(true);
   });
 });
 

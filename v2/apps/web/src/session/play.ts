@@ -86,6 +86,47 @@ interface Deck extends Loaded {
   fingersKnown: boolean;
   /** False when the import could not make out the timing: step mode only. */
   timed: boolean;
+  /** A play-through under way since the start of the piece: its slowest speed. `null` when it does not count. */
+  run: { speed: number } | null;
+}
+
+/** A track being made ready while the piece goes on playing. */
+interface Switching {
+  readonly trackId: string;
+}
+
+interface Ready {
+  readonly at: "ready";
+  readonly deck: Deck;
+  /** Why an action was refused. */
+  readonly message: string | null;
+  readonly trackPickerOpen: boolean;
+  readonly switching: Switching | null;
+}
+
+/**
+ * What is in the player. A task that waits keeps the state (or the `switching`) it started from, and goes on only if
+ * that is still the one there.
+ */
+type State =
+  | { readonly at: "empty" }
+  | { readonly at: "opening"; readonly from: "library"; readonly id: string }
+  | { readonly at: "opening"; readonly from: "last visit"; readonly id: string; readonly want: Place }
+  | Ready
+  | { readonly at: "failed"; readonly message: string };
+
+/** What the screen is told of a state, apart from the piece itself. */
+function faceOf(state: State): Pick<PlayState, "status" | "message" | "trackPickerOpen"> {
+  switch (state.at) {
+    case "empty":
+      return { status: "empty", message: null, trackPickerOpen: false };
+    case "opening":
+      return { status: "loading", message: null, trackPickerOpen: false };
+    case "ready":
+      return { status: "ready", message: state.message, trackPickerOpen: state.trackPickerOpen };
+    case "failed":
+      return { status: "failed", message: state.message, trackPickerOpen: false };
+  }
 }
 
 /** The longest id of a note that is believed; real ones are far shorter. */
@@ -145,17 +186,9 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   const frames = createEmitter();
   const memo = createMemo();
   const frameMemo = createMemo();
-  let deck: Deck | undefined;
-  let status: PlayState["status"] = "empty";
-  let message: string | null = null;
-  let trackPickerOpen = false;
   let stage = false;
   /** The frets the screen asks the neck to show; 0 for the camera's own window. */
   let wantedFrets = 0;
-  /** The newest request to open something; an older one that finishes later is dropped. */
-  let request = 0;
-  /** A play-through under way since the start of the piece: its slowest speed. `null` when it does not count. */
-  let run: { speed: number } | null = null;
   let signature = "";
   /** Goes up whenever the picture jumps instead of moving on. */
   let cut = 0;
@@ -164,8 +197,9 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   let applied = core.settings();
   /** The note of the last visit, until the piece it names is opened or given up. */
   const left = readPlace();
-  let restoring: Place | null = placeIn(left);
-  if (restoring !== null) status = "loading";
+  const last = placeIn(left);
+  /** Set by {@link move} only. */
+  let state: State = last === null ? { at: "empty" } : { at: "opening", from: "last visit", id: last.id, want: last };
   /** The note as it stands now; the bar it was last written for. */
   let noted: string | null = left;
   let notedBar = -1;
@@ -201,9 +235,30 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     );
   }
 
+  const deckNow = (): Deck | undefined => (state.at === "ready" ? state.deck : undefined);
+
+  /**
+   * The one way from one state to another. A piece that `next` does not keep is let go, after the state is set, so
+   * that whatever hears of it finds the player where it is now.
+   */
+  function move<S extends State>(next: S): S {
+    const before = deckNow();
+    state = next;
+    if (before !== undefined && before !== deckNow()) {
+      before.unsubscribe();
+      before.runtime.dispose();
+    }
+    return next;
+  }
+
+  /** Changes what goes with the piece, and keeps the piece. */
+  function amend(patch: Partial<Pick<Ready, "message" | "trackPickerOpen" | "switching">>): void {
+    if (state.at === "ready") move({ ...state, ...patch });
+  }
+
   const colorByInForce = (): ColorBy => {
     const { colorBy } = core.settings();
-    return colorBy === "finger" && deck?.fingersKnown === false ? "role" : colorBy;
+    return colorBy === "finger" && deckNow()?.fingersKnown === false ? "role" : colorBy;
   };
 
   // -------------------------------------------------------------------------
@@ -225,8 +280,9 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       lookahead: settings.lookahead,
       depiction: settings.depiction,
     }));
-    const shared = { status, message, trackPickerOpen, stage, neck, colorByInForce: colorByInForce() };
-    if (deck === undefined) {
+    const shared = { ...faceOf(state), stage, neck, colorByInForce: colorByInForce() };
+    const d = deckNow();
+    if (d === undefined) {
       return {
         ...shared,
         itemId: null,
@@ -243,7 +299,6 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         fingering: "none",
       };
     }
-    const d = deck;
     const { timeline } = d.piece;
     const s = d.runtime.getSnapshot();
     const tick = Math.max(0, s.position.tick);
@@ -303,29 +358,21 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   // -------------------------------------------------------------------------
   // Loading
 
-  function eject(): void {
-    if (deck === undefined) return;
-    deck.unsubscribe();
-    deck.runtime.dispose();
-    deck = undefined;
-    run = null;
-  }
-
   function changed(): void {
     view.refresh();
     frames.emit();
   }
 
   function onPublish(d: Deck): void {
-    if (deck !== d) return;
+    if (deckNow() !== d) return;
     const { transport, position } = d.runtime.getSnapshot();
     // Time runs back only when a loop returns: every other jump is a seek and has counted already.
     if (position.tick < shown) cut++;
     shown = position.tick;
     if (position.bar !== notedBar) remember(d);
-    if (run !== null && !transport.playing) {
-      if (transport.tick >= d.piece.timeline.endTick && d.itemId !== null) record(d, d.itemId, run.speed);
-      run = null;
+    if (d.run !== null && !transport.playing) {
+      if (transport.tick >= d.piece.timeline.endTick && d.itemId !== null) record(d, d.itemId, d.run.speed);
+      d.run = null;
     }
     const next = signatureOf(d);
     if (next !== signature) {
@@ -349,8 +396,8 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   }
 
   function load(loaded: Loaded): void {
-    request++;
-    eject();
+    // The old piece goes before the new one's runtime is made: they share the sink.
+    move({ at: "empty" });
     const { piece, song } = loaded;
     const settings = core.settings();
     const report = song?.report.tracks.find((t) => t.id === song.trackId);
@@ -364,41 +411,41 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     });
     applied = settings;
     const lenses: Lenses = { track: piece.track, resolved: piece.resolved };
-    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, ...fingersOf(piece) };
-    deck = d;
+    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, run: null, ...fingersOf(piece) };
+    move({ at: "ready", deck: d, message: null, trackPickerOpen: loaded.askTrack === true, switching: null });
     cut++;
     shown = runtime.getSnapshot().position.tick;
-    status = "ready";
-    message = null;
-    trackPickerOpen = loaded.askTrack === true;
-    restoring = null;
     signature = signatureOf(d);
     d.unsubscribe = runtime.subscribe(() => onPublish(d));
     remember(d);
     changed();
   }
 
-  function fail(text: string): void {
-    eject();
-    status = "failed";
-    message = text;
-    changed();
+  /** `open`, with a rejection turned into a refusal, so that nothing waits for ever. */
+  async function opened(id: string, trackId: string | undefined, sorry: string): Promise<OpenResult> {
+    try {
+      return await open(id, trackId);
+    } catch (error) {
+      console.error("session: opening failed", error);
+      return refuse("open-failed", sorry);
+    }
   }
 
   /** Notes why something was refused and passes it on. */
   function refused(outcome: Extract<Outcome, { ok: false }>): Outcome {
-    message = outcome.message;
+    amend({ message: outcome.message });
     view.refresh();
     return outcome;
   }
 
   function clearMessage(): void {
-    if (message === null || status === "failed") return;
-    message = null;
+    if (state.at !== "ready" || state.message === null) return;
+    amend({ message: null });
     view.refresh();
   }
 
   const NOTHING = refuse("nothing-loaded", "Open something from the Library first.");
+  const REPLACED = refuse("replaced", "Something else was opened instead.");
 
   function seek(d: Deck, target: Parameters<Runtime["seek"]>[0]): void {
     cut++;
@@ -416,9 +463,9 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
   // -------------------------------------------------------------------------
   // Commands
 
-  const withDeck = (act: (d: Deck) => void): void => {
-    if (deck !== undefined && status === "ready") act(deck);
-  };
+  /** Every command that needs a piece goes through here: `none` while there is none. */
+  const withPiece = <T>(none: T, act: (ready: Ready) => T): T => (state.at === "ready" ? act(state) : none);
+  const withDeck = (act: (d: Deck) => void): void => withPiece(undefined, ({ deck }) => act(deck));
 
   function pause(): void {
     withDeck((d) => {
@@ -435,47 +482,52 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
 
   const commands: PlayCommands = {
     async openItem(id) {
-      restoring = null;
-      const mine = ++request;
+      // Paused first, so that the old piece notes its last bar. It is let go here: nothing reaches it while the other opens.
       pause();
-      status = "loading";
-      message = null;
-      view.refresh();
+      const mine = move({ at: "opening", from: "library", id });
+      changed();
       deps.navigate("play");
-      const r = await open(id);
-      if (mine !== request) return refuse("replaced", "Something else was opened instead.");
+      const r = await opened(id, undefined, "That could not be opened. Try again.");
+      if (state !== mine) return REPLACED;
       if (!r.ok) {
-        fail(r.message);
+        move({ at: "failed", message: r.message });
+        changed();
         return r;
       }
       load(r.loaded);
       return OK;
     },
     openTrackPicker() {
-      trackPickerOpen = true;
+      amend({ trackPickerOpen: true });
       view.refresh();
     },
     closeTrackPicker() {
-      trackPickerOpen = false;
+      amend({ trackPickerOpen: false });
       view.refresh();
     },
     async chooseTrack(trackId) {
-      const d = deck;
-      if (d === undefined || d.song === null || d.itemId === null) return refused(refuse("no-tracks", "This piece has only one track."));
+      if (state.at !== "ready") return NOTHING;
+      const d = state.deck;
+      if (d.song === null || d.itemId === null) return refused(refuse("no-tracks", "This piece has only one track."));
       if (trackId === d.song.trackId) {
-        trackPickerOpen = false;
+        // Back to the one that plays: a track still being made ready is not wanted any more.
+        amend({ switching: null, trackPickerOpen: false });
         view.refresh();
         return OK;
       }
-      const mine = ++request;
-      clearMessage();
+      const mine: Switching = { trackId };
+      amend({ switching: mine, message: null });
+      view.refresh();
       // The piece goes on playing while the new track is made ready; where it is then is where the new one starts (UX-13b).
-      const r = await open(d.itemId, trackId);
-      if (mine !== request) return refuse("replaced", "Something else was opened instead.");
-      if (!r.ok) return refused(r);
+      const r = await opened(d.itemId, trackId, "That track could not be opened. Try again.");
+      if (state.at !== "ready" || state.switching !== mine) return REPLACED;
+      if (!r.ok) {
+        amend({ switching: null });
+        return refused(r);
+      }
       const { transport, position } = d.runtime.getSnapshot();
       load(r.loaded);
-      const next = deck;
+      const next = deckNow();
       if (next === undefined) return OK;
       const { timeline } = next.piece;
       if (transport.mode === "step" || next.timed) next.runtime.setMode(transport.mode);
@@ -495,23 +547,23 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     },
     seekToTick: (tick) =>
       withDeck((d) => {
-        run = null;
+        d.run = null;
         seek(d, { kind: "tick", tick });
       }),
     seekBar: (bar) =>
       withDeck((d) => {
-        run = null;
+        d.run = null;
         seek(d, { kind: "bar", bar: bar - 1 });
       }),
     backToStart: () =>
       withDeck((d) => {
         const { loop, playing, speed } = d.runtime.getSnapshot().transport;
         seek(d, { kind: "tick", tick: loop?.a ?? 0 });
-        run = playing && loop === undefined ? { speed } : null;
+        d.run = playing && loop === undefined ? { speed } : null;
       }),
     setLoop: (a, b) =>
       withDeck((d) => {
-        run = null;
+        d.run = null;
         d.runtime.setLoop({ a, b });
         remember(d);
       }),
@@ -522,7 +574,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         if (first === undefined || last === undefined || !Number.isFinite(fromBar) || !Number.isFinite(toBar)) return;
         const from = Math.min(bars.length, Math.max(1, Math.round(fromBar)));
         const to = Math.min(bars.length, Math.max(from, Math.round(toBar)));
-        run = null;
+        d.run = null;
         d.runtime.setLoop({ a: bars[from - 1]?.startTick ?? first.startTick, b: bars[to - 1]?.endTick ?? last.endTick });
         remember(d);
       }),
@@ -533,7 +585,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         const bar = bars[Math.min(bars.length - 1, Math.max(0, position.bar))];
         if (bar === undefined) return;
         const loop: LoopRange = { a: bar.startTick, b: bar.endTick };
-        run = null;
+        d.run = null;
         d.runtime.setLoop(transport.loop?.a === loop.a && transport.loop.b === loop.b ? null : loop);
         remember(d);
       }),
@@ -542,14 +594,14 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         d.runtime.setLoop(null);
         remember(d);
       }),
-    pinLens() {
-      if (deck === undefined) return refused(NOTHING);
-      const segment = deck.lenses.track[deck.runtime.getSnapshot().frame.segment];
-      const lenses = segment === undefined ? undefined : singleLens(deck.piece.timeline, segment.lens, true);
-      if (segment === undefined || lenses?.ok !== true) return refused(refuse("no-lens", "There is no shape on the neck to stay on."));
-      show(deck, { ...lenses.value, track: lenses.value.track.map((s) => ({ ...s, title: segment.title })) });
-      return OK;
-    },
+    pinLens: () =>
+      withPiece<Outcome>(NOTHING, ({ deck }) => {
+        const segment = deck.lenses.track[deck.runtime.getSnapshot().frame.segment];
+        const lenses = segment === undefined ? undefined : singleLens(deck.piece.timeline, segment.lens, true);
+        if (segment === undefined || lenses?.ok !== true) return refused(refuse("no-lens", "There is no shape on the neck to stay on."));
+        show(deck, { ...lenses.value, track: lenses.value.track.map((s) => ({ ...s, title: segment.title })) });
+        return OK;
+      }),
     unpinLens: () => withDeck((d) => show(d, d.following)),
     setCameraPolicy: (camera) => core.updateSettings({ camera }),
     setColorBy: (colorBy) => core.updateSettings({ colorBy }),
@@ -567,25 +619,25 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         if (atEnd) seek(d, { kind: "tick", tick: 0 });
         d.runtime.play();
         const started = d.runtime.getSnapshot().transport.playing;
-        run = started && transport.loop === undefined && (atEnd || transport.tick <= 0) ? { speed: transport.speed } : null;
+        d.run = started && transport.loop === undefined && (atEnd || transport.tick <= 0) ? { speed: transport.speed } : null;
       }),
     pause,
     setSpeed: (speed) =>
       withDeck((d) => {
         d.runtime.setSpeed(speed);
-        if (run !== null) run = { speed: Math.min(run.speed, d.runtime.getSnapshot().transport.speed) };
+        if (d.run !== null) d.run = { speed: Math.min(d.run.speed, d.runtime.getSnapshot().transport.speed) };
         remember(d);
       }),
     setCountIn: (countIn) => core.updateSettings({ countIn }),
-    setClockMode(mode) {
-      if (deck === undefined) return refused(NOTHING);
-      if (mode === "metric" && !deck.timed) {
-        return refused(refuse("timing-unknown", "The timing in this file cannot be trusted, so it plays step by step only."));
-      }
-      clearMessage();
-      deck.runtime.setMode(mode);
-      return OK;
-    },
+    setClockMode: (mode) =>
+      withPiece<Outcome>(NOTHING, ({ deck }) => {
+        if (mode === "metric" && !deck.timed) {
+          return refused(refuse("timing-unknown", "The timing in this file cannot be trusted, so it plays step by step only."));
+        }
+        clearMessage();
+        deck.runtime.setMode(mode);
+        return OK;
+      }),
     stepForward: () =>
       withDeck((d) => {
         void deps.audio().resume()?.catch(() => undefined);
@@ -605,7 +657,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
 
   core.onChange(() => {
     const settings = core.settings();
-    const d = deck;
+    const d = deckNow();
     if (d !== undefined && settings !== applied) {
       const before = applied;
       applied = settings;
@@ -621,7 +673,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     ...view,
     frame: {
       get() {
-        const d = deck;
+        const d = deckNow();
         if (d === undefined) return null;
         const s = d.runtime.getSnapshot();
         return frameMemo("frame", [d, d.key, s, core.settings(), wantedFrets], () => frameOf(d, s));
@@ -630,17 +682,17 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     },
     load,
     adopted() {
-      if (deck === undefined || core.screen() !== "play") return null;
-      return { instrument: deck.piece.timeline.instrument };
+      const d = deckNow();
+      if (d === undefined || core.screen() !== "play") return null;
+      return { instrument: d.piece.timeline.instrument };
     },
     async restore(loaded = true) {
-      const want = restoring;
-      restoring = null;
-      if (want === null) return;
-      const mine = ++request;
+      const mine = state;
+      if (mine.at !== "opening" || mine.from !== "last visit") return;
+      const { want } = mine;
       const giveUp = (): void => {
-        if (mine !== request) return;
-        status = "empty";
+        if (state !== mine) return;
+        move({ at: "empty" });
         writePlace(null);
         view.refresh();
       };
@@ -651,7 +703,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       } catch {
         return giveUp();
       }
-      if (mine !== request) return;
+      if (state !== mine) return;
       if (!r.ok || r.loaded.piece.timeline.bars.length < want.bar) return giveUp();
       load(r.loaded);
       if (want.speed !== undefined) commands.setSpeed(want.speed / 100);
@@ -665,26 +717,28 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       commands.closeTrackPicker();
     },
     itemChanged(id, title) {
-      if (deck?.itemId !== id) return;
       if (title === null) {
-        eject();
-        status = "empty";
-        message = null;
-        writePlace(null);
-      } else deck.title = title;
+        // The note may name it while another piece opens, or before the last visit's is back.
+        if (placeIn(noted)?.id === id) writePlace(null);
+        if ((state.at === "opening" ? state.id : deckNow()?.itemId) !== id) return;
+        move({ at: "empty" });
+      } else {
+        const d = deckNow();
+        if (d?.itemId !== id) return;
+        d.title = title;
+      }
       changed();
     },
     borrowRuntime() {
       pause();
-      if (deck !== undefined) return { runtime: deck.runtime, release: () => undefined };
+      const d = deckNow();
+      if (d !== undefined) return { runtime: d.runtime, release: () => undefined };
       const runtime = createRuntime(deps.audio().runtime, undefined, { latencyOffsetMs: core.settings().latencyMs });
       return { runtime, release: () => runtime.dispose() };
     },
     dispose() {
-      request++;
+      move({ at: "empty" });
       setStage(false);
-      eject();
-      status = "empty";
     },
   };
 }
