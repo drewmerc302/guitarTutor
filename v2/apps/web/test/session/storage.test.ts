@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import { createFallbackStorage } from "../../src/session/storage/fallback";
-import type { AppStorage, StoredItem, StoredPiece } from "../../src/session/storage/types";
+import { itemIdOf, type AppStorage, type StoredItem, type StoredPiece } from "../../src/session/storage/types";
 import { BLUES, importFixture, must, pendingRig, sessionRig } from "./rig";
 
 /** Memory storage whose profile writes are counted and can be made to fail. */
@@ -162,5 +162,174 @@ describe("without storage", () => {
     await storage.putItem(item, undefined, piece("new"));
     expect(await real.loadFile("x")).toEqual(new Uint8Array([1, 2]));
     expect(await storage.loadPiece("x")).toMatchObject({ trackId: "new" });
+  });
+});
+
+describe("when there is room again", () => {
+  /** A storage with no room for the items in `refused`, nor for a profile while `full`, that will not delete those in `stuck`; the fallback over it, and what it last told. */
+  function cramped() {
+    const base = createMemoryStorage();
+    const refused = new Set<string>();
+    const stuck = new Set<string>();
+    const noRoom = (): Promise<never> => Promise.reject(new DOMException("no room", "QuotaExceededError"));
+    const state = { full: false, notice: null as string | null };
+    const real: AppStorage = {
+      ...base,
+      putItem: (item, file, piece) => (refused.has(itemIdOf(item)) ? noRoom() : base.putItem(item, file, piece)),
+      putProfile: (doc) => (state.full ? noRoom() : base.putProfile(doc)),
+      // A deletion is answered after what was asked before it, as the browser's storage answers.
+      deleteItem: async (id) => {
+        await settled();
+        return stuck.has(id) ? noRoom() : base.deleteItem(id);
+      },
+    };
+    const storage = createFallbackStorage({
+      open: () => Promise.resolve(real),
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      onNotice: (text) => void (state.notice = text),
+    });
+    return { base, real, refused, stuck, storage, state };
+  }
+  const item = (id: string, title = id) => ({ kind: "exercise", id, title }) as unknown as StoredItem;
+  /** What follows a write is done out of sight of whoever asked for it. */
+  const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+  it("writes what was kept and takes the notice back, once a deletion has made room", async () => {
+    const { base, refused, storage, state } = cramped();
+    await storage.putItem(item("old"));
+    refused.add("new");
+    state.full = true;
+    await storage.putItem(item("new"), new Uint8Array([7]));
+    await storage.putProfile({ kept: true });
+    expect(state.notice).toMatch(/room/);
+    refused.clear();
+    state.full = false;
+    await storage.deleteItem("old");
+    await settled();
+    expect(await base.loadItems()).toEqual([item("new")]);
+    expect(await base.loadFile("new")).toEqual(new Uint8Array([7]));
+    expect(await base.loadProfile()).toEqual({ kept: true });
+    expect(state.notice).toBeNull();
+    // Nothing is left that would be read in place of the storage.
+    await base.putProfile({ kept: "later" });
+    expect(await storage.loadProfile()).toEqual({ kept: "later" });
+  });
+
+  it("keeps the notice, and loses nothing, while one item is still too big", async () => {
+    const { base, refused, storage, state } = cramped();
+    refused.add("big").add("small");
+    await storage.putItem(item("big"), new Uint8Array([1]));
+    await storage.putItem(item("small"), new Uint8Array([2]));
+    refused.delete("small");
+    await storage.putProfile({});
+    await settled();
+    expect(await base.loadItems()).toEqual([item("small")]);
+    expect(await storage.loadFile("big")).toEqual(new Uint8Array([1]));
+    expect(state.notice).toMatch(/room/);
+    refused.clear();
+    await storage.putProfile({});
+    await settled();
+    expect(await base.loadFile("big")).toEqual(new Uint8Array([1]));
+    expect(state.notice).toBeNull();
+  });
+
+  it("does not bring back an item deleted while it was kept, nor write an older copy over a newer one", async () => {
+    const { base, refused, storage, state } = cramped();
+    refused.add("gone").add("changed");
+    await storage.putItem(item("gone"), new Uint8Array([1]));
+    await storage.putItem(item("changed", "before"));
+    refused.clear();
+    // Asked for together, so that the deletion and the rewrite come while what was kept is being written.
+    await Promise.all([storage.putProfile({}), storage.deleteItem("gone"), storage.putItem(item("changed", "after"))]);
+    await settled();
+    expect(await base.loadItems()).toEqual([item("changed", "after")]);
+    expect(await base.loadFile("gone")).toBeUndefined();
+    expect(state.notice).toBeNull();
+  });
+
+  it("does not bring back an item whose write was refused after its deletion was asked for", async () => {
+    const { base, refused, storage, state } = cramped();
+    refused.add("x");
+    const piece = { version: 1, trackId: "t", piece: {} } as unknown as StoredPiece;
+    await Promise.all([storage.putItem(item("x"), new Uint8Array([1]), piece), storage.deleteItem("x")]);
+    refused.clear();
+    await storage.putProfile({});
+    await settled();
+    expect(await base.loadItems()).toEqual([]);
+    expect(state.notice).toBeNull();
+  });
+
+  it("deletes again what the storage refused to delete, and says so until it has", async () => {
+    const { base, stuck, storage, state } = cramped();
+    await storage.putItem(item("x"), new Uint8Array([1]));
+    stuck.add("x");
+    await storage.deleteItem("x");
+    await storage.putProfile({});
+    await settled();
+    expect(await base.loadItems()).toEqual([item("x")]);
+    expect(state.notice).not.toBeNull();
+    stuck.clear();
+    await storage.putProfile({});
+    await settled();
+    expect(await base.loadItems()).toEqual([]);
+    expect(await base.loadFile("x")).toBeUndefined();
+    expect(state.notice).toBeNull();
+  });
+
+  it("does not delete again what has been written since its deletion was refused", async () => {
+    const { base, stuck, storage, state } = cramped();
+    await storage.putItem(item("x"));
+    stuck.add("x");
+    await storage.deleteItem("x");
+    stuck.clear();
+    await storage.putItem(item("x", "back"));
+    await settled();
+    expect(await base.loadItems()).toEqual([item("x", "back")]);
+    expect(state.notice).toBeNull();
+  });
+
+  it.each([
+    ["the Library list could not be read", "list"],
+    ["a profile that could not be read could not be put aside", "aside"],
+  ])("keeps saying so for the visit when %s, whatever is saved after", async (_, what) => {
+    const { refused, storage, state, real } = cramped();
+    const fail = (): Promise<never> => Promise.reject(new DOMException("broken", "UnknownError"));
+    if (what === "list") {
+      real.loadItems = fail;
+      expect(await storage.loadItems()).toEqual([]);
+    } else {
+      real.keepRejectedProfile = fail;
+      await storage.keepRejectedProfile({});
+    }
+    const said = state.notice;
+    expect(said).not.toBeNull();
+    await storage.putProfile({});
+    await settled();
+    expect(state.notice).toBe(said);
+    // A refusal that is made good again gives way to the one that is not.
+    refused.add("x");
+    await storage.putItem(item("x"));
+    expect(state.notice).toMatch(/room/);
+    refused.clear();
+    await storage.putProfile({});
+    await settled();
+    expect(state.notice).toBe(said);
+  });
+
+  it("takes the notice off the screen, and leaves the one about a profile that could not be read", async () => {
+    const storage = watched();
+    await storage.putProfile({ schemaVersion: 99 });
+    const r = await sessionRig({ storage });
+    const unread = r.session.shell.getState().storageNotice;
+    expect(unread).toMatch(/could not be read/);
+    storage.full = true;
+    await importFixture(r, BLUES);
+    expect(r.session.shell.getState().storageNotice).toMatch(/room/);
+    storage.full = false;
+    await importFixture(r, BLUES);
+    await settled();
+    expect(r.session.library.commands.hasRoom()).toBe(true);
+    expect(r.session.shell.getState().storageNotice).toBe(unread);
   });
 });

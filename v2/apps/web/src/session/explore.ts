@@ -862,6 +862,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       index = 0;
     } else if (next.type !== "scale") index = 0;
     choice = next;
+    // The builder belongs to chords, and so does the toggle that turns it off; what was put down stays for later.
+    if (next.type !== "chord") designing = false;
     hidden = [];
     viewLo = null;
     if (next.type === "intervals") filter = { text: next.degrees.join(", "), error: null };

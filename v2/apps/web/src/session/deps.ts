@@ -4,7 +4,7 @@
  * the real ones.
  */
 
-import type { PdfRead } from "../import/pdf";
+import type { PdfHost } from "../import/pdfHost";
 import type { RuntimeDeps } from "../transport";
 import type { ImportHost } from "./host/importHost";
 import type { AppStorage } from "./storage/types";
@@ -24,6 +24,13 @@ export interface SoundWatch {
   running(): boolean;
   /** Calls `listener` after every change of that; returns the unsubscribe function. */
   subscribe(listener: () => void): () => void;
+}
+
+/** What one reader needs: an import host and a PDF host that are its own. */
+export interface ReaderHosts {
+  score: ImportHost;
+  /** Reads a PDF into alphaTex and a report of what it was unsure of; `title` is the file's name without its extension. Never rejects. */
+  pdf: PdfHost;
 }
 
 export interface SessionDeps {
@@ -68,11 +75,8 @@ export interface SessionDeps {
   demo?: { fileName: string; text: string };
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
-  importHost: ImportHost;
-  /** Reads a PDF into alphaTex and a report of what it was unsure of; `title` is the file's name without its extension. Never rejects. */
-  readPdf(bytes: Uint8Array, title: string): Promise<PdfRead>;
-  /** Stops the PDF read in progress (its worker is terminated); a no-op when none is. */
-  cancelPdf(): void;
+  /** New hosts, independent of those handed out before. No worker is made until a file is read. */
+  readerHosts(): ReaderHosts;
   /** Keeps the screen awake while `on`; does nothing where the browser cannot. */
   keepAwake(on: boolean): void;
   /** Puts text on the clipboard; rejects when it is not allowed to. */

@@ -211,6 +211,30 @@ test.describe("settings", () => {
     await expect(sheet).toHaveScreenshot("settings.png", SNAPSHOT);
   });
 
+  test("stays open, over a page that stays, when a song with its own tuning arrives under it", async ({ page }) => {
+    await onPlay(page);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    // The browser's storage answers late, as on a slow or busy device, so the sheet is open before the last song is back.
+    await page.addInitScript(() => {
+      const open = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (...args) {
+        const request = open.apply(this, args);
+        const listen = request.addEventListener.bind(request);
+        Object.defineProperty(request, "onsuccess", { set: (then: (e: Event) => void) => listen("success", (e) => setTimeout(() => then.call(request, e), 2000)) });
+        return request;
+      };
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Settings" }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    await expect(sheet.getByRole("group", { name: "Each string" })).toBeVisible();
+    await expect(sheet.getByText("This song brings its own tuning and capo.")).toBeVisible({ timeout: 10_000 });
+    await expect(sheet.getByRole("group", { name: "Each string" })).toHaveCount(0);
+    await expect(page.locator('[data-part="play"]')).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
+
   test("tunes a string, the capo, the hand, the labels and the delay, and the session keeps them", async ({ page }) => {
     await openApp(page);
     await page.getByRole("button", { name: "Settings" }).click();
