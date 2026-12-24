@@ -135,8 +135,8 @@ describe("the progression builder", () => {
     const many = await lane(await building(Array.from({ length: 32 }, (_, i) => ["G", "Em", "C", "D"][i % 4] ?? "G")));
     expect(many.cells).toHaveLength(32);
     expect(many.text).toContain("32 bars, 32 chords");
-    // One chord diagram a chord; the glyphs of the controls are not drawings.
-    expect(byName(many.tag, "svg").filter((s) => s.attrs["data-glyph"] === undefined).length).toBe(32);
+    // One chord diagram a chord; the glyphs of the controls are not drawings, and the circle of fifths is not the lane.
+    expect(byName(many.tag, "svg").filter((s) => s.attrs["data-glyph"] === undefined && s.attrs["aria-label"] !== "Circle of fifths").length).toBe(32);
   });
 
   it("starts from a preset: the list is the session's list", async () => {
