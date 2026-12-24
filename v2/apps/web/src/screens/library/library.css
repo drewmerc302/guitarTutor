@@ -542,6 +542,110 @@
   flex: 1 1 12rem;
 }
 
+/* The circle of fifths: the drawing, and beside it (under it where there is no room) what it shows. */
+.lib-circle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+/* With a mouse it keeps one size, in pixels of the drawing, so its wedges stay big enough to point at. */
+.lib-circle-drawing {
+  flex: 0 0 auto;
+  width: min(20rem, 100%);
+  height: auto;
+  overflow: visible;
+}
+
+/* On touch it grows to the room it has; in a low window it does not outgrow the window by much. */
+:root[data-density="touch"] .lib-circle-drawing {
+  width: min(100%, 30rem, max(20rem, 100dvh - 8rem));
+}
+
+@media (pointer: coarse), (any-pointer: coarse) and (hover: none) {
+  :root:not([data-density="mouse"]) .lib-circle-drawing {
+    width: min(100%, 30rem, max(20rem, 100dvh - 8rem));
+  }
+}
+
+.lib-circle-words {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+  max-width: 22rem;
+  font-weight: 600;
+}
+
+.lib-circle-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.4em;
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-yellow);
+  vertical-align: -0.1em;
+}
+
+.lib-wedge-face {
+  fill: var(--op-paper);
+  stroke: var(--op-ink);
+  stroke-width: 2;
+}
+
+.lib-wedge text {
+  fill: var(--op-ink);
+  font-family: var(--op-font-display);
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.lib-wedge[data-ring="major"] text {
+  font-size: 22px;
+}
+
+.lib-wedge[data-ring="minor"] text {
+  font-size: 17px;
+}
+
+.lib-wedge[data-ring="dim"] text {
+  font-size: 14px;
+}
+
+.lib-wedge[data-lit="key"] .lib-wedge-face {
+  fill: var(--op-yellow);
+}
+
+.lib-wedge[data-lit="home"] .lib-wedge-face {
+  fill: var(--op-ink);
+}
+
+.lib-wedge[data-lit="home"] text {
+  fill: var(--op-paper);
+}
+
+.lib-wedge[role="button"] {
+  cursor: pointer;
+}
+
+/* The focus ring is drawn inside the wedge, where its neighbors cannot paint over it: paper then ink, seen on any fill. */
+.op .lib-wedge:focus-visible {
+  outline: none;
+}
+
+.lib-wedge-ring {
+  display: none;
+  fill: none;
+  stroke: var(--op-ink);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 1.5px var(--op-paper)) drop-shadow(0 0 1.5px var(--op-paper));
+}
+
+.lib-wedge:focus-visible .lib-wedge-ring {
+  display: inline;
+}
+
 .lib-lane-section {
   display: flex;
   flex-direction: column;
