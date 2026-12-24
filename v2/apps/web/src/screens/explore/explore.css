@@ -107,9 +107,18 @@
   max-width: none;
 }
 
+/* In the rail beside the neck, "Arpeggio" and "Intervals" are far longer than "Scale" and "Triads", which share the first column. */
+@container explore (min-width: 56rem) {
+  .op .explore-show .op-choice-row {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) minmax(0, 6.2fr);
+  }
+}
+
+/* A column holds "Arpeggio" with its check only with the two set close and next to no padding. */
 .op .explore-show .op-choice-option > span {
   min-width: 0;
-  padding: 0 4px;
+  gap: 2px;
+  padding: 0 1px;
 }
 
 /* The key and the intervals: twelve chips, two rows of six. */
@@ -254,6 +263,62 @@
   min-width: 0;
 }
 
+/* Lowest note as a list: its name beside it, so that it is no higher than the buttons of its row. */
+.op .explore-lowest .op-field {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* Where there is no room for a caption, it is for a screen reader only. */
+.op .explore-lowest[data-terse] label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A narrow toolbar holds the systems, the stepper and the next box's button in one row only with them set close. */
+.op .explore-positions[data-snug] .op-choice-option > span,
+.op .explore-positions[data-snug] .op-pick {
+  min-width: 0;
+  padding: 0 3px;
+}
+
+.op .explore-toolbar:has(.explore-positions[data-snug]) .explore-toolbar-group,
+.op .explore-positions[data-snug],
+.op .explore-positions[data-snug] .explore-stepper {
+  gap: 4px;
+}
+
+/* Its live region has nothing to say and takes no room. */
+.op .explore-lowest .op-field > [aria-live] {
+  display: contents;
+}
+
+.op .explore-lowest .op-select {
+  width: auto;
+}
+
+.op .explore-toolbar .op-pick {
+  flex: none;
+  white-space: nowrap;
+}
+
+.op .explore-shape-group h3 {
+  margin: 0 0 var(--op-space);
+}
+
+.op .explore-shape-group + .explore-shape-group {
+  margin-top: 12px;
+}
+
 .op .explore-toolbar .op-button,
 .op .explore-toolbar .op-field-button {
   flex: none;
@@ -320,6 +385,16 @@
   clip-path: none;
   float: left;
   line-height: var(--op-control-h);
+}
+
+/* On touch a narrow toolbar has no room for the word over the pages either: it is for a screen reader only. */
+.op .explore[data-density="touch"] .explore-toolbar:has(.explore-positions[data-snug]) .explore-pager legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* More: the quieter actions, in a sheet. */

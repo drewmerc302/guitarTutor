@@ -5,7 +5,7 @@ import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../referen
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
+import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, pickHead, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type Disc, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
 import type { NeckGridOptions } from "./grid";
 import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
@@ -56,6 +56,10 @@ export interface NeckViewProps {
   overlay?: NeckOverlay | undefined;
   /** Explore: the cells of the current position, in the unit box of the neck. Each polygon is drawn behind the markers. */
   outline?: readonly (readonly Point[])[] | undefined;
+  /** Explore: the cells of the next position, drawn dashed and not filled over `outline`. */
+  nextOutline?: readonly (readonly Point[])[] | undefined;
+  /** Explore: the markers, by `MarkerVM.key`, of notes in the next position only: each a plain ring. */
+  plain?: ReadonlySet<string> | undefined;
   /** Explore: barres, each one ink bar from the center of its first string to that of its last, over the strings and under the markers. For sight only. */
   bars?: readonly { from: Point; to: Point }[] | undefined;
   /** Explore: the pick order, a dashed line under the markers from note to note; the step marked `last` ends in an arrowhead. For sight only. */
@@ -153,6 +157,7 @@ interface GlyphProps {
   colorKey: MarkerColorKey;
   membership: OverlayMembership | null;
   mode: NeckMode;
+  plain: boolean;
   label: string | null;
   trill: boolean;
   technique: Technique | null;
@@ -246,6 +251,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
       data-key={p.markerKey}
       data-kind={p.kind}
       data-tier={p.tier}
+      data-next={p.plain ? "" : undefined}
       data-color-key={p.colorKey}
       data-string={p.string}
       data-fret={p.fret}
@@ -477,13 +483,10 @@ function BendStem({ from, to }: { from: Point & { r: number }; to: Point & { r: 
   );
 }
 
-/** The arrowhead of the pick order: its tip `back` short of the center of the last note, so that it is seen at the marker's edge. */
-function PickHead({ from, to, back }: { from: Point; to: Point; back: number }): ReactNode {
-  const len = Math.hypot(to.x - from.x, to.y - from.y);
-  if (len < 1) return null;
-  const u = { x: (to.x - from.x) / len, y: (to.y - from.y) / len };
-  const on = (d: number, side = 0): string => `${fmt(to.x - u.x * d - u.y * side)},${fmt(to.y - u.y * d + u.x * side)}`;
-  return <polygon data-part="pick-head" points={`${on(back)} ${on(back + 12, 7)} ${on(back + 12, -7)}`} fill={palette.go} stroke={color.paper} strokeWidth={1.5} aria-hidden="true" pointerEvents="none" />;
+/** The arrowhead of the pick order, where it fits between the markers. */
+function PickHead({ from, to, discs }: { from: Point; to: Point; discs: readonly Disc[] }): ReactNode {
+  const head = pickHead(from, to, discs);
+  return head === null ? null : <polygon data-part="pick-head" points={pointsAttr(head)} fill={palette.go} stroke={color.paper} strokeWidth={1.5} strokeLinejoin="round" aria-hidden="true" pointerEvents="none" />;
 }
 
 const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pull: "pull", slide: "slide" };
@@ -491,7 +494,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, bars, path }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, nextOutline, plain, bars, path }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -520,7 +523,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const tight = neck.orientation === "horizontal" && spacing < SPACING_USUAL;
   const capped = mode === "explore" && !tight ? undefined : limit;
   const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
-  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, membership: overlay?.membership[m.key] ?? null }, mode);
+  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, membership: overlay?.membership[m.key] ?? null, plain: plain?.has(m.key) }, mode);
   // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
   // A bent note is measured where it rests, so that it keeps its size while it bends over to the next string, and with reduced motion; a vibrato is where it is drawn.
   const bending = new Set(ordered.filter((o) => o.kind === "bend-origin").map((o) => o.eventId));
@@ -565,6 +568,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         role={m.role}
         colorKey={m.colorKey}
         mode={mode}
+        plain={plain?.has(m.key) === true}
         label={m.label}
         trill={m.badge === "tr"}
         technique={technique}
@@ -613,6 +617,13 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
           ))}
         </g>
       )}
+      {nextOutline === undefined || nextOutline.length === 0 ? null : (
+        <g data-layer="next-outline" aria-hidden="true">
+          {nextOutline.map((poly, i) => (
+            <polygon key={i} data-part="next-outline" points={pointsAttr(poly.map(px))} fill="none" stroke={color.ink} strokeWidth={rule.plain} strokeDasharray="8 5" strokeLinejoin="round" />
+          ))}
+        </g>
+      )}
       {strings.map((s) => (
         <StringLine
           key={s.string}
@@ -647,7 +658,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
           </g>
         )}
         {lens.filter((m) => move === null || m.fret > 0).map((m) => glyph(m))}
-        {path?.map((step, i) => (step.last ? <PickHead key={i} from={px(step.from)} to={px(step.to)} back={Math.min(limit, radii.context) + 3} /> : null))}
+        {path?.map((step, i) => (step.last ? <PickHead key={i} from={px(step.from)} to={px(step.to)} discs={near.map((o) => ({ x: o.x, y: o.y, r: o.reach }))} /> : null))}
       </g>
       {move === null ? null : lens.filter((m) => m.fret === 0).map((m) => glyph(m))}
       {active.map((m) => {

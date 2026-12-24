@@ -188,11 +188,13 @@ export interface SelectProps<T extends string | number> extends FieldBase, Nativ
   onChange(value: T): void;
   /** Up to `ROW_MAX` options drawn as chips that wrap, rather than one box of options side by side. */
   chips?: boolean | undefined;
+  /** A list however few the options, where there is no room for a row. */
+  list?: boolean | undefined;
 }
 
 /** One of many options: a list. With `ROW_MAX` options or fewer it is the row of `Choice`, as every choice that short is. */
-export function Select<T extends string | number>({ label, chips, ...rest }: SelectProps<T>): ReactNode {
-  if (rest.options.length > ROW_MAX) return <List name={label} {...rest} />;
+export function Select<T extends string | number>({ label, chips, list = false, ...rest }: SelectProps<T>): ReactNode {
+  if (list || rest.options.length > ROW_MAX) return <List name={label} {...rest} />;
   const { options, value, onChange, hint, error, disabled } = rest;
   return <Row name={label} options={options} value={value} onChange={onChange} hint={hint} error={error} disabled={disabled} chips={chips} />;
 }

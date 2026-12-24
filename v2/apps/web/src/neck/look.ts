@@ -34,6 +34,8 @@ export interface LookInput {
   colorKey: MarkerColorKey;
   /** In an overlay: which of the two lenses the marker belongs to, `a` the first, `b` the one laid over it. */
   membership?: OverlayMembership | null | undefined;
+  /** Explore: a note of the next position only, printed as a plain ring. */
+  plain?: boolean | undefined;
 }
 
 /** Two lenses on one neck: which marker belongs to which, by `MarkerVM.key`, and what the lenses are called. */
@@ -99,6 +101,7 @@ export function overlayLook(membership: OverlayMembership, role: MarkerRole): Ma
 
 export function markerLook(marker: LookInput, mode: NeckMode): MarkerLook {
   const { kind, tier, shape, role, colorKey, membership } = marker;
+  if (marker.plain === true && kind === "context") return PLAIN;
   switch (kind) {
     case "active": {
       const look = inColour(colorKey);

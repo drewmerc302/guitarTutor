@@ -25,6 +25,8 @@ export interface KeyItem {
   /** The ink and role of its swatch; left out for a line with no marker of its own (pick order, fingers). */
   colorKey?: MarkerColorKey;
   role?: MarkerRole;
+  /** The swatch is the plain ring of the next position's own notes. */
+  ring?: boolean;
   /** The swatch is the dashed arrow of the pick order. */
   arrow?: boolean;
   /** In an overlay: which lens the ink stands for. */
@@ -48,15 +50,18 @@ function faintItem(markers: ExploreState["markers"], type: ExploreState["type"])
   return label === null || faint === undefined ? null : { id: "faint", label, colorKey: faint.colorKey, role: faint.role, faint: true };
 }
 
-type Keyed = Pick<ExploreState, "markers" | "membership" | "overlay" | "detail" | "type" | "pickOrder" | "fingerKey">;
+type Keyed = Pick<ExploreState, "markers" | "membership" | "overlay" | "detail" | "type" | "pickOrder" | "fingerKey"> & Partial<Pick<ExploreState, "nextPosition">>;
 
 /** What the markers on the neck mean, from the ones that are there, and what their numbers and the dashed line stand for. */
 export function keyItems(state: Keyed): KeyItem[] {
-  const { markers, pickOrder, fingerKey } = state;
+  const { markers, pickOrder, fingerKey, nextPosition } = state;
+  const next = nextPosition?.keys.length ? nextPosition : null;
   // The numbered notes are the only current ones with a label while pick order is on.
   const picked = pickOrder === true && markers.some((m) => m.tier !== "dimmed" && m.label !== null);
   return [
-    ...inkItems(state),
+    // The notes of the next position are not the faint rest.
+    ...inkItems(next === null ? state : { ...state, markers: markers.filter((m) => !next.keys.includes(m.key)) }),
+    ...(next === null ? [] : [{ id: "nextPosition", label: `Next ${next.word}`, ring: true }]),
     ...(picked ? [{ id: "pick", label: "Pick order, low to high", arrow: true }] : []),
     ...(fingerKey ? [{ id: "fingers", label: "0 open, 1 index, 2 middle, 3 ring, 4 little" }] : []),
   ];

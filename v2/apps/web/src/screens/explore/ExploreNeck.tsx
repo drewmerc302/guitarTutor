@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
-import { color, palette, useScale } from "../../design";
+import { color, palette, rule, useScale } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
 import type { ExploreCommands, ExploreState } from "../../session";
-import { endWords, heard } from "./say";
+import { endWords, heard, placeWords } from "./say";
 import { PAGE_FRETS, type DrawingSize } from "./size";
 import { useSay } from "./Status";
 import { keyItems } from "./words";
@@ -15,6 +15,15 @@ function FaintSwatch(): ReactNode {
   return (
     <svg data-part="swatch" width={24} height={24} viewBox="-16 -16 32 32" aria-hidden="true" focusable="false">
       <circle r={9} fill="none" stroke={color.faded} strokeWidth={2} strokeDasharray="0.1 4.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** A note of the next position as the key shows it: a plain ring. */
+function RingSwatch(): ReactNode {
+  return (
+    <svg data-part="swatch" width={32} height={32} viewBox="-16 -16 32 32" aria-hidden="true" focusable="false">
+      <circle r={10.5} fill={color.paper} stroke={color.ink} strokeWidth={rule.plain} />
     </svg>
   );
 }
@@ -40,6 +49,7 @@ export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
         // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
         <li key={item.id} role="listitem">
           {item.faint === true ? <FaintSwatch /> : null}
+          {item.ring === true ? <RingSwatch /> : null}
           {item.arrow === true ? <ArrowSwatch /> : null}
           {item.faint === true || item.colorKey === undefined || item.role === undefined ? null : <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />}
           <span>{item.label}</span>
@@ -113,7 +123,14 @@ export function ExploreNeck({
   const paging = usePagedPan(loFret, (lo) => commands.dragViewport(lo));
   const grid = useMemo<NeckGridOptions>(
     () => ({
-      onPlay: (string, fret) => commands.auditionNote(string, fret),
+      onPlay: (string, fret) => {
+        // A root pressed on a chord may bring another shape up, which is said as the stepper says it.
+        if (!commands.auditionNote(string, fret)) return;
+        say((s) => {
+          const now = s.voicings[s.voicingIndex];
+          return heard(now === undefined ? "" : placeWords(now.name, now.index, now.count));
+        });
+      },
       picked: state.designer.active ? state.designer.notes : undefined,
       pan: { loFret, maxFret: LAST_FRET, onPan: paged ? paging.onPan : commands.dragViewport, onEnd: (end) => say(() => heard(endWords(end))) },
     }),
@@ -123,11 +140,13 @@ export function ExploreNeck({
     () => (state.overlay === null ? undefined : { membership: state.membership, names: { a: state.detail.title, b: state.overlay.title } }),
     [state.overlay, state.membership, state.detail.title],
   );
+  const next = state.nextPosition;
+  const plain = useMemo(() => new Set(next?.keys), [next?.keys]);
   return (
     <div className="explore-neck-area">
       {/* Wider than its room (an upright neck in a narrow window keeps its strings apart): it scrolls across, says so and can be scrolled from the keys. */}
       <div ref={host} className="explore-neck" onPointerDownCapture={paging.onPointerDown} {...(size.width > across + 1 ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
-        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} bars={state.bars} path={state.pickPath} />
+        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} nextOutline={next?.outline} plain={plain} bars={state.bars} path={state.pickPath} />
       </div>
     </div>
   );

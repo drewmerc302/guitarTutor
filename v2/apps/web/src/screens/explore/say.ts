@@ -19,6 +19,11 @@ export function placeWords(name: string, index: number, count: number): string {
   return `${name}, ${index} of ${count}`;
 }
 
+/** The next position is asked for and does not fit on the neck. */
+export function noNextWords(word: string): string {
+  return `There is no next ${word} up the neck`;
+}
+
 /** How many degrees of the formula are shown. */
 export function degreeWords(shown: number, total: number): string {
   if (shown <= 0) return "No degrees shown";
@@ -41,10 +46,19 @@ export interface Words {
  * chord builder has made, or that some degrees are off. Words that are on the
  * page already (the builder's heading) are only spoken.
  */
-export function standingWords({ message, intervals, type, designer, detail, hiddenDegrees }: Pick<ExploreState, "message" | "intervals" | "type" | "designer" | "detail" | "hiddenDegrees">): Words {
+export function standingWords({
+  message,
+  intervals,
+  type,
+  designer,
+  detail,
+  hiddenDegrees,
+  nextPosition,
+}: Pick<ExploreState, "message" | "intervals" | "type" | "designer" | "detail" | "hiddenDegrees"> & Partial<Pick<ExploreState, "nextPosition">>): Words {
   // A wrong interval filter is said by its own field.
   if (message !== null && message !== intervals.error) return { text: message, seen: true };
   if (type === "chord" && designer.active) return { text: designerSay(designerWords(designer)), seen: false };
+  if (nextPosition?.none === true) return { text: noNextWords(nextPosition.word), seen: true };
   if (type !== "intervals") {
     const degrees = degreesNow({ detail, hiddenDegrees });
     if (degrees.seen) return degrees;

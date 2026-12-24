@@ -6,7 +6,7 @@ import { Band } from "./Band";
 import { MarkerKey } from "./ExploreNeck";
 import { OverlayControls, OverlaySheet } from "./Overlay";
 import { degreesNow, heard, rangeWords } from "./say";
-import { PAGE_FRETS, PAGES, WHOLE_FRETS, type Page } from "./size";
+import { PAGE_FRETS, PAGES, WHOLE_FRETS, type Page, type Tight } from "./size";
 import { StatusRegion, useSay } from "./Status";
 
 interface ToolbarProps {
@@ -15,6 +15,8 @@ interface ToolbarProps {
   onCopy(): void;
   /** The quieter actions (Practice this, Save this view, Copy link, the overlay) are in More: on touch with a narrow main column (DX-05). */
   folded: boolean;
+  /** What the position group does without where the toolbar has little room. */
+  tight: Tight;
   /** The page of 12 frets in view, where the frame shows 12 and not the whole neck (DX-06); `null` for the whole neck. */
   page: Page | null;
   onPage(page: Page): void;
@@ -67,7 +69,7 @@ function Pager({ page, onPage }: { page: Page; onPage(page: Page): void }): Reac
  * neck the lens is and the overlay, and the pager where the neck is shown in two pages. Its rows have a height the window's
  * width sets (the screen reserves it), so that the neck under it never moves when the lens changes (DX-06).
  */
-export function Toolbar({ state, commands, onCopy, folded, page, onPage }: ToolbarProps): ReactNode {
+export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }: ToolbarProps): ReactNode {
   const [more, setMore] = useState(false);
   const [overlay, setOverlay] = useState(false);
   const charted = state.type === "chord" && state.chordView === "chart";
@@ -136,7 +138,7 @@ export function Toolbar({ state, commands, onCopy, folded, page, onPage }: Toolb
         </div>
       </div>
       <div className="explore-toolbar-group">
-        <Band state={state} commands={commands} />
+        <Band state={state} commands={commands} tight={tight} />
         {folded ? null : overlayControls}
       </div>
       {page === null || charted ? null : <Pager page={page} onPage={onPage} />}

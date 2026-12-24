@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Button, Select } from "../../design";
+import { Button, ChoiceButton, Select } from "../../design";
 import { ChordDiagram, Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
-import { heard, placeWords } from "./say";
+import { heard, noNextWords, placeWords } from "./say";
 import { useSay } from "./Status";
+import type { Tight } from "./size";
 import { designerWords, positionWords } from "./words";
 
 /** The arrows of a stepper: its buttons are named in words, for a screen reader, and drawn as an arrow. */
@@ -15,10 +16,10 @@ const ON = "\u203a";
  * voicings of a chord, or what the chord designer made. One row of controls at the toolbar's height, so that the neck
  * under it stays where it is (DX-06).
  */
-export function Band({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
+export function Band({ state, commands, tight }: { state: ExploreState; commands: ExploreCommands; tight: Tight }): ReactNode {
   // The chart has its own boxes for the shapes of a chord, and no position to step through.
   if (state.type === "chord" && state.chordView === "chart") return null;
-  return state.type === "chord" ? <Voicings state={state} commands={commands} /> : <Positions state={state} commands={commands} />;
+  return state.type === "chord" ? <Voicings state={state} commands={commands} tight={tight} /> : <Positions state={state} commands={commands} tight={tight} />;
 }
 
 /** "Box 1" and "1 of 5", the words between the arrows of a stepper. */
@@ -31,17 +32,21 @@ function Place({ label, count }: { label: string; count?: string | null | undefi
   );
 }
 
-function Positions({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
+function Positions({ state, commands, tight }: { state: ExploreState; commands: ExploreCommands; tight: Tight }): ReactNode {
   const { position } = state;
   const words = positionWords(position);
   const say = useSay();
   /** Where the stepper is after the press: its name, then which of how many, and not the whole strip. */
   const step = (by: -1 | 1): void => {
     commands.stepPosition(by);
-    say((s) => heard(s.position.count < 2 ? "" : placeWords(s.position.current?.label ?? "Position", s.position.index, s.position.count)));
+    say((s) => {
+      if (s.position.count < 2) return heard("");
+      const place = placeWords(s.position.current?.label ?? "Position", s.position.index, s.position.count);
+      return s.nextPosition?.none === true ? { text: `${place}. ${noNextWords(s.nextPosition.word)}`, seen: true } : heard(place);
+    });
   };
   return (
-    <div className="explore-positions" role="group" aria-label="Position">
+    <div className="explore-positions" role="group" aria-label="Position" data-snug={tight.snug ? "" : undefined}>
       {position.systems.length < 2 ? null : <Select label="Positions" options={position.systems} value={position.system} onChange={commands.setPositionSystem} />}
       {words.kind === "many" ? (
         <div className="explore-stepper">
@@ -57,13 +62,58 @@ function Positions({ state, commands }: { state: ExploreState; commands: Explore
         // The list already says "Whole neck" where there is a list.
         <Place label={words.label} />
       )}
+      {state.nextPosition === null ? null : <ShowNext next={state.nextPosition} commands={commands} short={tight.shortNext} />}
       {words.kind === "none" ? <Button onClick={() => commands.setPositionSystem("whole")}>Show the whole neck</Button> : null}
     </div>
   );
 }
 
-function Voicings({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
-  const { designer, voicings, voicingIndex } = state;
+/** The switch for the next box, shape or position, after the stepper. */
+function ShowNext({ next, commands, short }: { next: NonNullable<ExploreState["nextPosition"]>; commands: ExploreCommands; short: boolean }): ReactNode {
+  const say = useSay();
+  return (
+    <ChoiceButton
+      pressed={next.on}
+      // Where the toolbar has little room it shows the short words only; the name stays whole.
+      aria-label={`Show the next ${next.word}`}
+      onClick={() => {
+        const on = !next.on;
+        commands.setShowNext(on);
+        say((s) => (s.nextPosition?.none === true ? { text: noNextWords(s.nextPosition.word), seen: true } : heard(on ? `Next ${next.word} shown` : `Next ${next.word} hidden`)));
+      }}
+    >
+      {short ? `Next ${next.word}` : `Show the next ${next.word}`}
+    </ChoiceButton>
+  );
+}
+
+/** Which note the shapes on offer have lowest: side by side, or a list where the toolbar has no room. */
+function LowestNote({ state, commands, tight }: { state: ExploreState; commands: ExploreCommands; tight: Tight }): ReactNode {
+  const say = useSay();
+  const { lowestNote } = state;
+  if (lowestNote === null) return null;
+  return (
+    <div className="explore-lowest" data-terse={tight.terseLowest ? "" : undefined}>
+      <Select
+        label="Lowest note"
+        list={tight.listLowest}
+        // With no caption over it, the list says what it chooses.
+        options={tight.terseLowest ? lowestNote.options.map((o) => ({ value: o.value, label: `${o.label} lowest` })) : lowestNote.options}
+        value={lowestNote.value}
+        onChange={(value) => {
+          commands.setLowestNote(value);
+          say((s) => {
+            const now = s.voicings[s.voicingIndex];
+            return heard(now === undefined ? "No playable shape" : placeWords(now.name, now.index, now.count));
+          });
+        }}
+      />
+    </div>
+  );
+}
+
+function Voicings({ state, commands, tight }: { state: ExploreState; commands: ExploreCommands; tight: Tight }): ReactNode {
+  const { designer, voicings, voicingIndex, lowestNote } = state;
   const say = useSay();
   const [all, setAll] = useState(false);
   const step = (by: -1 | 1): void => {
@@ -76,21 +126,34 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
   if (designer.active) return <Designer state={state} commands={commands} />;
   const voicing = voicings[voicingIndex];
   if (voicing === undefined) {
+    // A choice with no shapes stays where it can be changed.
+    const other = lowestNote !== null && lowestNote.value !== "1";
     return (
       <div className="explore-voicings" role="group" aria-label="Voicings">
         <p className="explore-empty">
-          <strong>No playable shape</strong> for this chord. Try another root or type.
+          <strong>No playable shape</strong>
+          {other ? " with that note lowest." : " for this chord. Try another root or type."}
         </p>
+        {other ? <LowestNote state={state} commands={commands} tight={tight} /> : null}
       </div>
     );
   }
   // The list has two ends here, even though the session would go round: a button that does nothing looks it.
   const atStart = voicingIndex <= 0;
   const atEnd = voicingIndex >= voicings.length - 1;
-  const quality = state.choice.type === "chord" ? state.choice.quality : null;
-  const shapeAt = (i: number): void => {
-    if (quality !== null) commands.showVoicing(quality, i);
-  };
+  const shapes = (from: number, count: number, label: string): ReactNode => (
+    // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
+    <ul className="explore-shapes" role="list" aria-label={label}>
+      {voicings.slice(from, from + count).map((v, i) => (
+        // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
+        <li key={v.index} role="listitem">
+          <button type="button" className="explore-chart-box" aria-pressed={from + i === voicingIndex} onClick={() => commands.pickVoicing(from + i)}>
+            <ChordDiagram vm={v} bare nameBeside />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   // The answer is on the neck, which shows the shape; here are its name, "1 of 6", the way through them and to all of them (DX-05, DX-06).
   return (
     <div className="explore-voicings" role="group" aria-label="Voicings">
@@ -104,22 +167,20 @@ function Voicings({ state, commands }: { state: ExploreState; commands: ExploreC
         </Button>
       </div>
       {voicing.count < 2 ? null : (
-        <Button aria-haspopup="dialog" onClick={() => setAll(true)}>
-          {`See all ${String(voicing.count)} shapes`}
+        <Button aria-haspopup="dialog" aria-label={`See all ${String(voicing.count)} shapes`} onClick={() => setAll(true)}>
+          {tight.shortSeeAll ? `See all ${String(voicing.count)}` : `See all ${String(voicing.count)} shapes`}
         </Button>
       )}
+      <LowestNote state={state} commands={commands} tight={tight} />
       <Sheet open={all} onClose={() => setAll(false)} title={`All ${String(voicing.count)} shapes`}>
-        {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8) */}
-        <ul className="explore-shapes" role="list" aria-label="All shapes">
-          {voicings.map((v, i) => (
-            // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
-            <li key={v.index} role="listitem">
-              <button type="button" className="explore-chart-box" aria-pressed={i === voicingIndex} onClick={() => shapeAt(i)}>
-                <ChordDiagram vm={v} bare nameBeside />
-              </button>
-            </li>
-          ))}
-        </ul>
+        {lowestNote?.groups == null
+          ? shapes(0, voicings.length, "All shapes")
+          : lowestNote.groups.map((g) => (
+              <section key={g.label} className="explore-shape-group">
+                <h3>{g.label}</h3>
+                {shapes(g.from, g.count, `${g.label} shapes`)}
+              </section>
+            ))}
       </Sheet>
     </div>
   );
