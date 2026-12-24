@@ -9,7 +9,7 @@ const root = `${import.meta.dirname}/`;
 const dirs = (parent) =>
   existsSync(`${root}${parent}`)
     ? readdirSync(`${root}${parent}`, { withFileTypes: true })
-        .filter((e) => e.isDirectory())
+        .filter((e) => e.isDirectory() && !e.name.startsWith("."))
         .map((e) => e.name)
     : [];
 

@@ -75,7 +75,7 @@ describe("the docs say what is so", () => {
   it("the README's table of packages is the packages", () => {
     const table = /\| Package \| What it does \|\n([\s\S]*?)\n\n/.exec(read("README.md"))?.[1] ?? "";
     const named = [...table.matchAll(/^\| `([a-z]+)` \|/gm)].map((m) => m[1]);
-    const real = readdirSync(join(repo, "v2/packages"), { withFileTypes: true }).filter((e) => e.isDirectory());
+    const real = readdirSync(join(repo, "v2/packages"), { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith("."));
     expect([...named].sort()).toEqual(real.map((e) => e.name).sort());
   });
 });
