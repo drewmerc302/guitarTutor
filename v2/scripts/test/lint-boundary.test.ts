@@ -108,3 +108,36 @@ describe("the words on the screen (gt/screen-words)", () => {
     expect(await says(code)).toBe(true);
   });
 });
+
+describe("property tests", () => {
+  const seeded = async (args: string): Promise<boolean> =>
+    !(await broken("packages/score/test/x.test.ts", `fc.assert(p${args});\n`)).includes("no-restricted-syntax");
+
+  it("run with the shared seed and number of cases, or name their own", async () => {
+    expect(await seeded("")).toBe(false);
+    expect(await seeded(", { numRuns: 1000 }")).toBe(false);
+    expect(await seeded(", fcParams")).toBe(true);
+    expect(await seeded(", { ...fcParams, numRuns: 200 }")).toBe(true);
+    expect(await seeded(", { numRuns: 1000, seed: 7 }")).toBe(true);
+  });
+});
+
+describe("other rules of the source", () => {
+  it.each([
+    ["packages/theory/src/x.ts", 'export function f(): void { throw new Error("no such chord"); }', "no-restricted-syntax"],
+    ["packages/theory/src/x.ts", "export const now = (): number => Date.now();", "no-restricted-properties"],
+    ["apps/web/src/import/x.ts", "export const id = (): string => crypto.randomUUID();", "no-restricted-properties"],
+    ["apps/web/src/screens/play/x.ts", "export const day = (d: Date): string => d.toLocaleDateString();", "no-restricted-properties"],
+    ["apps/web/src/screens/play/x.ts", 'export const day = new Intl.DateTimeFormat("en-US");', "no-restricted-syntax"],
+    ["apps/web/src/screens/play/x.ts", 'export const v = localStorage.getItem("x");', "no-restricted-globals"],
+    ["apps/web/src/screens/explore/x.ts", "export const f = (c: { setCapo: (n: number) => void }): void => c.setCapo(2);", "no-restricted-syntax"],
+  ])("%s refuses %s", async (path, code, rule) => {
+    expect(await broken(path, `${code}\n`)).toContain(rule);
+  });
+
+  it("lets through what is meant to be there", async () => {
+    expect(await broken("packages/theory/src/x.ts", 'export function f(): void { throw new Error("unreachable: every layer has one"); }\n')).toEqual([]);
+    expect(await broken("apps/web/src/session/browser.ts", 'export const v = localStorage.getItem("x");\n')).toEqual([]);
+    expect(await broken("apps/web/src/shell/x.ts", "export const f = (c: { setCapo: (n: number) => void }): void => c.setCapo(2);\n")).toEqual([]);
+  });
+});

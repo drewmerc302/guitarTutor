@@ -54,7 +54,8 @@ interface ExpectedLens {
 }
 
 const MIN_FRAMES = 3;
-const REQUIRED = ["source.atex", "meta.json", "expected.events.json"] as const;
+/** derivation.md is the proof that the expected numbers were worked out by hand and not copied from the compiler. */
+const REQUIRED = ["source.atex", "meta.json", "expected.events.json", "derivation.md"] as const;
 /** Folders under `v2/fixtures/` that are not fixtures. */
 const NOT_FIXTURES = new Set(["real", "node_modules"]);
 

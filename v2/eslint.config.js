@@ -74,6 +74,24 @@ const restricted = ({ allowAlphatab, banNode, banTonal, layer }) => ({
   ],
 });
 
+/** A page opened over http on the LAN, as an iPad opens the dev server, has none of these. */
+const secureOnly = ["subtle", "randomUUID"].map((property) => ({
+  object: "crypto",
+  property,
+  message: "Not there on a page served over http on the LAN: see src/import/hash.ts for plain script.",
+}));
+const dateMessage = "A date on the screen is written 2026-12-20: use src/design/dates.ts.";
+const datesInWords = ["toLocaleDateString", "toLocaleTimeString", "toDateString"].map((property) => ({ property, message: dateMessage }));
+const dateFormat = { selector: "NewExpression[callee.property.name='DateTimeFormat']", message: dateMessage };
+
+/** An engine function answers what cannot be with `{ ok: false, reason }`; a throw is for what the code itself rules out. */
+const noThrow = {
+  selector: "ThrowStatement:not([argument.arguments.0.value=/^unreachable/])",
+  message: "Engine functions return { ok: false, reason } for what music does not allow; they do not throw.",
+};
+/** These refuse from deep inside a reader and catch it at their own door. */
+const MAY_THROW = ["importers", "pdftab", "persistence", "testkit"];
+
 const purity = {
   "no-restricted-globals": [
     "error",
@@ -236,12 +254,54 @@ export default tseslint.config(
   {
     files: ["apps/web/src/**/*.{ts,tsx}"],
     plugins: { gt: { rules: { "screen-words": screenWords } } },
-    rules: { "gt/screen-words": "error" },
+    rules: {
+      "gt/screen-words": "error",
+      "no-restricted-properties": ["error", ...secureOnly, ...datesInWords],
+      "no-restricted-syntax": ["error", dateFormat],
+    },
+  },
+  {
+    // The storage of the device has one door, which knows its keys and what to do when the browser refuses.
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: ["apps/web/src/session/browser.ts"],
+    rules: {
+      "no-restricted-globals": ["error", ...["localStorage", "sessionStorage"].map((name) => ({ name, message: "Only src/session/browser.ts touches the device's storage." }))],
+    },
+  },
+  {
+    files: ["apps/web/src/screens/**/*.{ts,tsx}", "apps/web/src/parts/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        dateFormat,
+        {
+          selector: "MemberExpression[property.name=/^(setTuning|setCapo|tuneString)$/]",
+          message: "Tuning and capo are set in Settings (src/shell) and nowhere else.",
+        },
+      ],
+    },
+  },
+  {
+    // A property test that picks its own seed fails once and never again; one with the default 100 runs misses more.
+    files: ["**/test/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.object.name='fc'][callee.property.name='assert']:not([arguments.1.name='fcParams']):not(:has(> ObjectExpression.arguments:has(> Property[key.name='seed']):has(> Property[key.name='numRuns']))):not(:has(> ObjectExpression.arguments:has(> SpreadElement[argument.name='fcParams'])))",
+          message: "Property tests run with a fixed seed and 1,000 cases: pass fcParams from @gt/testkit.",
+        },
+      ],
+    },
   },
   ...packages
     .filter((d) => d !== "testkit")
     .map((d) => ({
       files: [`packages/${d}/src/**/*.{ts,tsx}`],
-      rules: purity,
+      rules: {
+        ...purity,
+        "no-restricted-syntax": [...purity["no-restricted-syntax"], ...(MAY_THROW.includes(d) ? [] : [noThrow])],
+      },
     })),
 );
