@@ -376,7 +376,8 @@
   margin-left: auto;
 }
 
-.op .explore-pager legend {
+.op .explore-pager legend,
+.op .explore-lowest legend {
   position: static;
   width: auto;
   height: auto;

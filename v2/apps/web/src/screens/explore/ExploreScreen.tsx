@@ -109,7 +109,7 @@ export function ExploreScreen(): ReactNode {
     if (page !== null && !charted && loFret !== page && hiFret - loFret === PAGE_FRETS) commands.dragViewport(page);
   }, [commands, page, charted, loFret, hiFret]);
 
-  const tight = tightness({ across: inText, paged: page !== null && !charted, oneRow: rows.top === 1, folded, overlay: state.overlay !== null, threeNps: state.position.systems.some((s) => s.value === "3nps") });
+  const tight = tightness({ across: inText, paged: page !== null && !charted, oneRow: rows.top === 1, folded, touch, overlay: state.overlay !== null, threeNps: state.position.systems.some((s) => s.value === "3nps") });
 
   // The height left for the neck, in the pixels of S = 1: the window under the neck's top, less the info row's rows and the foot of the page.
   const neckHost = useRef<HTMLDivElement>(null);
@@ -155,7 +155,7 @@ export function ExploreScreen(): ReactNode {
               <Toolbar state={state} commands={commands} onCopy={copy} folded={folded} tight={tight} page={page} onPage={(p) => commands.dragViewport(p)} />
             </div>
             {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} host={neckHost} across={neckWidth} size={size} paged={paged} />}
-            <InfoRow state={state} commands={commands} link={shownLink} short={short} />
+            <InfoRow state={state} commands={commands} link={shownLink} short={short} folded={folded} />
           </div>
         </div>
       </div>

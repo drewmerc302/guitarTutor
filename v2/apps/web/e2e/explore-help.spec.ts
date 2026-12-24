@@ -51,6 +51,23 @@ test("the button follows the key in every mode, the chart included", async ({ pa
   }
 });
 
+test.describe("where the toolbar folds into More", () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test("the button is in More and not in the info row, and closing the sheet gives More the focus back", async ({ page }) => {
+    await open(page);
+    await expect(help(page)).toHaveCount(0);
+    const more = page.getByRole("button", { name: "More actions" });
+    await more.click();
+    await help(page).click();
+    await expect(sheet(page)).toContainText("minor pentatonic");
+    await expect(page.getByRole("dialog", { name: "More" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+});
+
 test("a row of a list keeps its name and is described by its line; the everyday rows stay one line", async ({ page }) => {
   await open(page);
   const rail = page.locator(".explore-rail");
