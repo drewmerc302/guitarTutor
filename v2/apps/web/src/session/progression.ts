@@ -1,17 +1,17 @@
 /** The progression builder of the Library. */
 
 import type { ChordSymbol, Key, ProgressionPreset } from "@gt/contracts";
-import { PROGRESSION_PRESETS, SCALES, harmonise, resolvePreset, scalesForChord } from "@gt/theory";
+import { PROGRESSION_PRESETS, SCALES, harmonise, pc, resolvePreset, scalesForChord } from "@gt/theory";
 import { chordDiagramVM, progressionVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import { DEFAULT_TEMPO } from "./defaults";
 import { FIRST_KEY, keyChoice, readJson, readKey } from "./keys";
 import { PRESETS, progressionPiece, progressionRecipe, voiceChords, type VoicedChord } from "./make";
-import { chordOf, chordText, noteText } from "./music";
+import { TONICS, chordOf, chordText, noteText } from "./music";
 import type { Loaded } from "./play";
 import { createMemo } from "./store";
 import type { MadeItem, ProgressionRecipe } from "./storage/types";
-import type { LibraryCommands, LibraryState, Outcome } from "./types";
+import type { CircleWedge, LibraryCommands, LibraryState, Outcome } from "./types";
 
 const MAX_BARS = 16;
 const MAX_CHORDS = 64;
@@ -30,6 +30,43 @@ export function presetLabel(preset: ProgressionPreset, key: Key): string {
   if (named === null || resolved === undefined || !resolved.ok) return preset.name;
   const steps = progressionVM(key, resolved.value.map((chord) => ({ chord, beats: BEATS })), null).chords.map((c) => c.numeral);
   return `${named[1] ?? preset.name} (${steps.join(", ")})`;
+}
+
+/** The diminished chord on the seventh note of each major round the circle, as it is usually written. */
+const SEVENTHS = ["B", "F#", "C#", "G#", "D#", "A#", "F", "C", "G", "D", "A", "E"] as const;
+
+const RINGS = [
+  { ring: "major", quality: "maj", word: "major", suffix: "", up: 0 },
+  { ring: "minor", quality: "m", word: "minor", suffix: "m", up: 9 },
+  { ring: "dim", quality: "dim", word: "diminished", suffix: "°", up: 11 },
+] as const;
+
+/**
+ * The circle of fifths for a key: 36 places, matched to the chords of the key by pitch and quality, so a mode whose
+ * chords are not all on the circle (an augmented one) still lights the ones that are. A chord of the key is written as
+ * its chip writes it; every other major and minor as the Key list writes the key it moves to.
+ */
+export function circleOf(key: Key): CircleWedge[] {
+  const chords = harmonise(key.tonic, key.mode, "triad").flatMap((h) => (h.chord === null ? [] : [{ chord: h.chord, numeral: h.numeral.text }]));
+  // The twelve tonics of the list go round the circle from C.
+  const listed = new Map(TONICS.map((t) => [pc(t.note), t]));
+  return RINGS.flatMap(({ ring, quality, word, suffix, up }) =>
+    TONICS.map((major, at): CircleWedge => {
+      const pitch = (pc(major.note) + up) % 12;
+      const found = chords.find((c) => c.chord.quality === quality && pc(c.chord.root) === pitch);
+      const usual = listed.get(pitch as ReturnType<typeof pc>);
+      const root = found !== undefined ? noteText(found.chord.root) : ring === "dim" ? (SEVENTHS[at] ?? "") : (usual?.label ?? "");
+      return {
+        ring,
+        at,
+        text: `${root}${suffix}`,
+        words: `${root} ${word}`,
+        chord: found === undefined ? null : { name: chordText(found.chord), numeral: found.numeral },
+        home: found !== undefined && pitch === pc(key.tonic),
+        moveTo: found !== undefined || ring === "dim" || usual === undefined ? null : { tonic: usual.note, mode: ring === "major" ? "ionian" : "aeolian" },
+      };
+    }),
+  );
 }
 
 /** The strumming patterns in 4/4: the builder counts in bars of four. */
@@ -176,6 +213,7 @@ export function createProgression(
       return memo("state", [slots, picks, key, patternId, tempo, error], () => ({
         key: keyChoice(key),
         vm: progressionVM(key, slots.map((s) => ({ chord: s.chord, beats: s.bars * BEATS })), null),
+        circle: memo("circle", [key], () => circleOf(key)),
         chords: slots.map((s, i) => {
           const v = picks[i];
           const voicing = v?.options[v.pick];
