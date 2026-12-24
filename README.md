@@ -9,6 +9,14 @@ This repository holds two apps:
 
 ## What v2 does
 
+<img src="docs/screenshots/v2/play.png" alt="Play: a minor blues in B with the tab scrolling above the neck, a full bend coming up, and the ring finger on the 5th at fret 9" />
+
+<p float="left">
+  <img src="docs/screenshots/v2/explore.png" width="32%" alt="Explore: A minor pentatonic, box 1, on the whole neck" />
+  <img src="docs/screenshots/v2/practice.png" width="32%" alt="Practice: the A minor pentatonic box 1 drill at 80 bpm" />
+  <img src="docs/screenshots/v2/library.png" width="32%" alt="Library: seven pieces with Play buttons" />
+</p>
+
 **Play**
 - Opens Guitar Pro (GP3 to GP5, GPX, GP7 and later), MusicXML and alphaTex files, and PDF tabs.
 - Shows the notes on a neck that moves with the music, under a scrolling tab. Bends move the string, and the gauge shows how far.
