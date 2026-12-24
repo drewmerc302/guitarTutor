@@ -5,13 +5,17 @@ import { describe, expect, it } from "vitest";
 const v2 = fileURLToPath(new URL("../../", import.meta.url));
 const eslint = new ESLint({ cwd: v2 });
 
-/** True when a file at `path` (under apps/web/src) may import `specifier`. */
-async function allows(path: string, specifier: string): Promise<boolean> {
-  const [result] = await eslint.lintText(`import * as x from "${specifier}";\nexport const y = x;\n`, {
-    filePath: `${v2}apps/web/src/${path}`,
-  });
+/** The rules that a file at `path` (under v2) breaks when it holds `code`. */
+async function broken(path: string, code: string): Promise<(string | null)[]> {
+  const [result] = await eslint.lintText(code, { filePath: `${v2}${path}` });
   if (result === undefined) throw new Error(`${path} is not linted`);
-  return !result.messages.some((m) => m.ruleId === "no-restricted-imports");
+  return result.messages.map((m) => m.ruleId);
+}
+
+/** True when a file at `path` (under apps/web/src, or under v2 for a package) may import `specifier`. */
+async function allows(path: string, specifier: string): Promise<boolean> {
+  const file = path.startsWith("packages/") ? path : `apps/web/src/${path}`;
+  return !(await broken(file, `import * as x from "${specifier}";\nexport const y = x;\n`)).includes("no-restricted-imports");
 }
 
 /** [file, what it may import, what it may not]. */
@@ -53,5 +57,54 @@ describe("what each folder of apps/web/src may import", () => {
     for (const s of allowed) if (!(await allows(path, s))) wrong.push(`${s} is refused`);
     for (const s of banned) if (await allows(path, s)) wrong.push(`${s} is let through`);
     expect(wrong).toEqual([]);
+  });
+});
+
+/** The layers of the engine: [file, what it may import, what it may not]. */
+const LAYER_RULES: [string, string[], string[]][] = [
+  ["packages/contracts/src/x.ts", ["./notes"], ["@gt/theory", "@gt/testkit"]],
+  ["packages/theory/src/x.ts", ["@gt/contracts", "../notes"], ["@gt/fretboard", "@gt/viewmodels", "../../../fretboard/src/index", "node:fs", "tonal"]],
+  ["packages/score/src/x.ts", ["@gt/contracts", "@gt/fretboard"], ["@gt/timeline", "@gt/importers", "@coderline/alphatab"]],
+  ["packages/importers/src/x.ts", ["@gt/score", "@coderline/alphatab"], ["@gt/timeline", "@gt/pdftab"]],
+  ["packages/lens/src/frame/x.ts", ["@gt/fretboard", "../resolve/index"], ["@gt/timeline", "@gt/viewmodels", "../../../timeline/src/index"]],
+  ["packages/viewmodels/src/x.ts", ["@gt/lens", "@gt/theory"], ["@gt/persistence", "@gt/importers"]],
+  ["packages/pdftab/src/x.ts", ["./staves"], ["@gt/contracts", "@gt/importers"]],
+];
+
+describe("what each engine package may import", () => {
+  it.each(LAYER_RULES)("%s", async (path, allowed, banned) => {
+    const wrong: string[] = [];
+    for (const s of allowed) if (!(await allows(path, s))) wrong.push(`${s} is refused`);
+    for (const s of banned) if (await allows(path, s)) wrong.push(`${s} is let through`);
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("the words on the screen (gt/screen-words)", () => {
+  const says = async (code: string): Promise<boolean> =>
+    !(await broken("apps/web/src/screens/play/x.tsx", `export const X = (n: number) => (${code});\n`)).includes("gt/screen-words");
+
+  it.each([
+    "<p>Pick a lens</p>",
+    "<p>{`${n} lenses saved`}</p>",
+    '<p aria-label="Stage" />',
+    "<p>Lower</p>",
+    "<p>Your favourite scales</p>",
+    '{ message: "The colour of the root" }',
+    "<p>Played 20 Dec 2026</p>",
+    "`Played December ${n}, not December 21`",
+  ])("refuses %s", async (code) => {
+    expect(await says(code)).toBe(false);
+  });
+
+  it.each([
+    "<p>Shape on the neck</p>",
+    "<p>Played 2026-12-20</p>",
+    "<p>Dec</p>",
+    "<p>Lower frets</p>",
+    // Names of the code, which no one reads.
+    '{ kind: "lens", state: "cancelled" }',
+  ])("takes %s", async (code) => {
+    expect(await says(code)).toBe(true);
   });
 });
