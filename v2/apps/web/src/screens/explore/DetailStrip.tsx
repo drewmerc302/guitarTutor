@@ -4,6 +4,7 @@ import { Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { Band } from "./Band";
 import { MarkerKey } from "./ExploreNeck";
+import { Help } from "./Help";
 import { OverlayControls, OverlaySheet } from "./Overlay";
 import { degreesNow, heard, rangeWords } from "./say";
 import { PAGE_FRETS, PAGES, WHOLE_FRETS, type Page, type Tight } from "./size";
@@ -188,6 +189,7 @@ export function InfoRow({ state, commands, link, short }: { state: ExploreState;
     // While it scrolls, a keyboard reaches it with Tab to scroll it.
     <div ref={box} className="explore-info explore-under" role={over ? "region" : undefined} aria-label={over ? named : undefined} tabIndex={over ? 0 : undefined}>
       <MarkerKey state={state} />
+      <Help state={state} />
       {/* Each fact a list of one term, a box of its own that wraps in the row as the others do (a11y gate finding 8). */}
       {facts.map(([term, value]) => (
         <dl key={term} className="explore-facts">
