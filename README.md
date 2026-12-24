@@ -98,6 +98,8 @@ Then run one of these:
 
 The browser tests start their own server on port 5180 (set `GT_E2E_PORT` to change it), so a dev server you already have running is never reused.
 
+Heavy test runs take turns. `pnpm test`, `pnpm coverage` and the `pnpm e2e` commands share one lock across every checkout on the machine and run at low priority; a second run says it is waiting and starts by itself. To run one browser spec: `pnpm --filter @gt/web e2e:quick e2e/explore.spec.ts`.
+
 ## The command line
 
 `gt` runs the engine without a browser, which helps when a file plays wrong:

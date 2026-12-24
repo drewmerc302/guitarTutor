@@ -6,10 +6,10 @@
   "scripts": {
     "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck && tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "vitest run --passWithNoTests",
+    "test": "tsx scripts/locked.ts vitest run --passWithNoTests",
     "verify": "pnpm typecheck && pnpm api:check && pnpm lint && pnpm lint:fixtures && pnpm test",
     "lint:fixtures": "tsx fixtures/lint.ts",
-    "coverage": "vitest run --passWithNoTests --coverage --coverage.reporter=json-summary && tsx scripts/coverage-check.ts",
+    "coverage": "tsx scripts/locked.ts vitest run --passWithNoTests --coverage --coverage.reporter=json-summary && tsx scripts/coverage-check.ts",
     "api": "pnpm -r --workspace-concurrency=1 --filter \"./packages/*\" --if-present api",
     "api:check": "pnpm -r --workspace-concurrency=1 --filter \"./packages/*\" --if-present api:check",
     "gt": "tsx apps/cli/src/main.ts",
