@@ -168,6 +168,25 @@ describe("marker names say what is on the neck", () => {
     }
   });
 
+  it("names the type of the chord shown, in the chart's spoken words, and not its family", async () => {
+    const r = await rig();
+    must(r.commands.setLens({ type: "chord", root: { letter: "B", accidental: 0 }, quality: "m7b5" }));
+    has(r, "root of B minor 7 flat 5 chord");
+    must(r.commands.setLens({ type: "arpeggio", root: A, quality: "maj7" }));
+    has(r, "root of A major 7 chord");
+    must(r.commands.setLens({ type: "triads", root: A, quality: "sus4" }));
+    has(r, "root of A sus 4 chord");
+    // A type with no spoken words of its own is said as it is written, as on the chart.
+    must(r.commands.setLens({ type: "chord", root: { letter: "C", accidental: 1 }, quality: "7" }));
+    has(r, "root of C sharp 7 chord");
+    must(r.commands.setLens({ type: "chord", root: A, quality: "7" }));
+    has(r, "root of A7 chord");
+    must(r.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
+    must(r.commands.setPositionSystem("whole"));
+    must(r.commands.setOverlay({ type: "chord", root: { letter: "F", accidental: 0 }, quality: "maj7" }));
+    expect(r.state().markers.some((m) => m.a11yLabel.includes(", root of F major 7 chord"))).toBe(true);
+  });
+
   it("names a scale for the scale shown, not the key's mode, and intervals for their note", async () => {
     const r = await rig();
     must(r.commands.setLens({ type: "scale", scale: "ionian" }));

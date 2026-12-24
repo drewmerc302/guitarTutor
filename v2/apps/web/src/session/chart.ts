@@ -25,6 +25,15 @@ const SAID: Partial<Record<ChordQualityId, string>> = {
   mMaj7: "minor major 7",
 };
 
+/** A chord's name as it is said, its root by `root`; a type with no words of its own as it is written. */
+export function chordWords(chord: ChordSymbol, root: string = noteText(chord.root)): string {
+  const said = SAID[chord.quality];
+  if (said !== undefined) return `${root} ${said}`;
+  const own = noteText(chord.root);
+  // With the root in other words than the written ones, what is written after it is said apart: "C sharp 7".
+  return root === own ? chordText(chord) : `${root} ${chordText(chord).slice(own.length)}`;
+}
+
 /** Every chord type there is: the usual ones first, then the rest as the table lists them. */
 export const CHART_ORDER: readonly ChordQualityId[] = [...USUAL, ...QUALITIES.map((o) => o.value).filter((q) => !USUAL.includes(q))];
 
@@ -50,7 +59,6 @@ export function chartOf(inst: Instrument, root: NoteName): ChartChord[] {
     const chord: ChordSymbol = { root, quality };
     const shapes = shapesOf(inst, chord);
     if (shapes.length === 0) return [];
-    const said = SAID[quality];
-    return [{ quality, symbol: chordText(chord), words: said === undefined ? chordText(chord) : `${noteText(root)} ${said}`, shapes, current: null }];
+    return [{ quality, symbol: chordText(chord), words: chordWords(chord), shapes, current: null }];
   });
 }
