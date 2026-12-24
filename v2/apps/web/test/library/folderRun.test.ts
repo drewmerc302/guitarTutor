@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { runFolder } from "../../src/screens/library/folderRun";
+import type { FileLike, Outcome } from "../../src/session";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import type { AppStorage } from "../../src/session/storage/types";
-import { BLUES, sessionRig } from "../session/rig";
+import { BLUES, fixtureFile, sessionRig } from "../session/rig";
 import { entry, GP_DROP_D, GP_HAMMER } from "./support/files";
 
 const text = (name: string): string => readFileSync(new URL(`../../../../fixtures/${name}/source.atex`, import.meta.url), "utf8");
@@ -160,5 +161,27 @@ describe("runFolder", () => {
     expect(run.added).toHaveLength(1);
     expect(library.getState().rows[0]?.warning).toBe(true);
     expect(library.getState().importing.fileName).toBeNull();
+  });
+
+  it.each(["importFile", "acceptImport"] as const)("leaves alone a file that was chosen elsewhere and took over during %s", async (during) => {
+    const r = await sessionRig();
+    const { library } = r.session;
+    let other: Promise<Outcome> | undefined;
+    /** Runs the folder's command, and while it runs another file is chosen, as in Play. */
+    const takenOver = <T>(running: Promise<T>): Promise<T> => {
+      other = library.commands.importFile(fixtureFile("tap"));
+      return running;
+    };
+    const commands = {
+      ...library.commands,
+      ...(during === "importFile"
+        ? { importFile: (file: FileLike) => takenOver(library.commands.importFile(file)) }
+        : { acceptImport: (how?: "open" | "quiet") => takenOver(library.commands.acceptImport(how)) }),
+    };
+    const run = await runFolder({ entries: [piece("d", BLUES)], commands, stopped: never });
+    expect(run.added).toEqual([]);
+    expect(run.unread).toHaveLength(1);
+    expect(await other).toEqual({ ok: true });
+    expect(library.getState().importing).toMatchObject({ fileName: "tap.atex", canAccept: true });
   });
 });

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Go, Heading, TextLink } from "../../design";
 import { dateWords } from "../../design/dates";
 import { safeText } from "../../design/text";
@@ -93,12 +93,20 @@ function TabExample(): ReactNode {
  * What there is to play when nothing is open: the songs of the Library, the one
  * played last first, each opened with one press; progressions and exercises under
  * their own heading; and a file button for a new song. An empty Library says how
- * to fill it. A file chosen here is added and opened.
+ * to fill it. A file chosen here is added, and opened if the player is still here.
  */
 export function Pick(): ReactNode {
   const { state, commands } = useLibrary();
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Whether this list is still on the screen: it goes when a piece is opened or the screen is left. */
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const rows = byPlayed(state.rows.filter((r) => r.kind !== "lens"));
   /** With only the demo piece to play there is nothing of the player's own: the empty page, which offers the demo. */
   const own = rows.filter((r) => r.demo !== true);
@@ -115,16 +123,19 @@ export function Pick(): ReactNode {
     void (async () => {
       const read = await commands.importFile(file);
       if (!read.ok) {
-        commands.cancelImport();
+        // A replaced import is someone else's by now, and not this list's to cancel.
+        if (read.reason !== "replaced") commands.cancelImport();
         setNote(read.message);
         return;
       }
       const added = await commands.acceptImport();
       if (!added.ok || added.id === undefined) {
-        commands.cancelImport();
+        if (added.ok || added.reason !== "replaced") commands.cancelImport();
         setNote(added.ok ? "That file could not be added." : added.message);
         return;
       }
+      // Added, with its note; a player who has moved on is not pulled back to it.
+      if (!here.current) return;
       const opened = await commands.openItem(added.id);
       if (!opened.ok) setNote(opened.message);
     })().finally(() => setBusy(false));

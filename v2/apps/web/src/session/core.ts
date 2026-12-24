@@ -88,7 +88,9 @@ export function createCore(deps: SessionDeps): Core {
   let settingsOpen = false;
   let tempo = DEFAULT_TEMPO;
   let screen: Screen = "library";
-  let notice: string | null = null;
+  /** What the storage cannot keep, and what was wrong with the saved profile: one is taken back without the other. */
+  let storageNotice: string | null = null;
+  let unreadNotice: string | null = null;
   let toast: { id: number; text: string; undo?: boolean } | null = null;
   let toastUndo: (() => Promise<Outcome>) | null = null;
   let toastTimer: unknown;
@@ -101,8 +103,8 @@ export function createCore(deps: SessionDeps): Core {
     setTimeout: deps.setTimeout,
     clearTimeout: deps.clearTimeout,
     onNotice(text) {
-      if (notice === text) return;
-      notice = text;
+      if (storageNotice === text) return;
+      storageNotice = text;
       changed.emit();
     },
   });
@@ -220,7 +222,7 @@ export function createCore(deps: SessionDeps): Core {
       core.dismissToast();
       return undo === null ? Promise.resolve(refuse("nothing-to-undo", "There is nothing to undo.")) : undo();
     },
-    notice: () => notice,
+    notice: () => storageNotice ?? unreadNotice,
     async load() {
       const left = deps.unsaved.get();
       const newest = left === null ? undefined : importProfile(left);
@@ -232,7 +234,7 @@ export function createCore(deps: SessionDeps): Core {
         profile = newProfile();
         if (read !== undefined) {
           await storage.keepRejectedProfile(doc);
-          notice ??= "Your saved settings and practice log could not be read, so this starts with new ones. The old ones have been put aside, not deleted.";
+          unreadNotice = "Your saved settings and practice log could not be read, so this starts with new ones. The old ones have been put aside, not deleted.";
         }
       }
       const changes = early ?? [];

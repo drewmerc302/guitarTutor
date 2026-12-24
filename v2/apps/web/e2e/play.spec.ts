@@ -1902,3 +1902,38 @@ test.describe("the import notes under 1400 px, where there is no column", () => 
     });
   }
 });
+
+/** A file named slow.atex is read only when the test lets it through, as a long PDF would be: its worker's message is held. */
+function holdSlowFiles(): void {
+  const post = Worker.prototype.postMessage;
+  const held: (() => void)[] = [];
+  Object.assign(window, { readSlowFiles: () => held.splice(0).forEach((send) => send()) });
+  Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]): void {
+    const send = (): void => void Reflect.apply(post, this, args);
+    if ((args[0] as { filename?: string }).filename === "slow.atex") held.push(send);
+    else send();
+  };
+}
+
+test("a file chosen in Play is opened only if the player has not moved on while it was read; it is added either way", async ({ page }) => {
+  await page.addInitScript(holdSlowFiles);
+  await openApp(page, { demo: true, hash: "#/play" });
+  const choose = (name: string, title: string) =>
+    page.locator('input[type="file"]').setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(SONG.text.replace(/\\title "[^"]*"/, `\\title "${title}"`)) });
+  await choose("slow.atex", "Read slowly");
+  await expect(page.getByText("Reading the file.")).toBeVisible();
+  await page.getByRole("button", { name: "Try the demo blues" }).click();
+  await expect(page.locator(".play")).not.toHaveClass(/play-idle/);
+  await page.evaluate(() => void (location.hash = "#/explore"));
+  await expect(page.locator(".play")).toHaveCount(0);
+  await page.evaluate("window.readSlowFiles()");
+  await expect(page.getByText("Added Read slowly to your Library")).toBeVisible();
+  await expect(page).toHaveURL(/#\/explore$/);
+  expect(await withSession(page, (s) => s.play.getState().nowPlaying?.title)).not.toBe("Read slowly");
+
+  // A player who waits gets the file opened, also under StrictMode, which mounts the list twice.
+  await page.evaluate(() => void (location.hash = "#/play"));
+  await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
+  await choose("next.atex", "Read at once");
+  await expect(page.getByRole("heading", { level: 1, name: "Read at once" })).toBeVisible();
+});

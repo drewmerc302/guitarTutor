@@ -569,6 +569,43 @@ describe("explore: chord designer", () => {
     commands.clearDesigner();
     expect(session.explore.getState().designer).toMatchObject({ active: true, notes: [], name: null });
   });
+
+  it("is turned off when chords are left by any way, and keeps its notes; another chord leaves it on", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    const designer = () => session.explore.getState().designer;
+    must(commands.saveLens("Pentatonic"));
+    const saved = session.explore.getState().savedLenses[0]?.id ?? "";
+    const link = await commands.copyLink();
+    must(link);
+    must(commands.setLens({ type: "chord", quality: "maj" }));
+    commands.setDesigner(true);
+    commands.auditionNote(5, 3);
+    const placed = designer().notes;
+    commands.setRoot(A);
+    must(commands.setType("m7"));
+    expect(designer().active).toBe(true);
+
+    const ways: (() => unknown)[] = [
+      () => must(commands.setLens({ type: "scale", scale: "minor-pentatonic" })),
+      () => must(commands.setLens({ type: "triads", quality: "maj" })),
+      () => must(commands.setLens({ type: "arpeggio", quality: "m" })),
+      () => must(commands.setIntervalFilter("1 5")),
+      () => must(commands.openSavedLens(saved)),
+      () => must(commands.openLink(codeOf(link.link ?? ""))),
+    ];
+    for (const leave of ways) {
+      must(commands.setLens({ type: "chord", quality: "maj" }));
+      commands.setDesigner(true);
+      leave();
+      expect(designer().active).toBe(false);
+      commands.auditionNote(2, 5);
+      expect(designer().notes).toEqual(placed);
+    }
+    must(commands.setLens({ type: "chord", quality: "maj" }));
+    commands.setDesigner(true);
+    expect(designer().notes).toEqual(placed);
+  });
 });
 
 describe("explore: keeping and sharing", () => {
