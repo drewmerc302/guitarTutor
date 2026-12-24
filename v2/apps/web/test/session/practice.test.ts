@@ -402,6 +402,56 @@ describe("practice: strumming a progression", () => {
     }
   });
 
+  /** The pitch classes of the guitar notes handed to the sink from the `from`th event on. */
+  const pitchClasses = (r: SessionRig, from: number): number[] =>
+    [...new Set(r.events().slice(from).flatMap((e) => (e.voice === "guitar" ? [e.midi % 12] : [])))].sort((a, b) => a - b);
+  /** I, IV and V of A major and of E major, and the first chord of E major alone. */
+  const IN_A = [1, 2, 4, 6, 8, 9, 11];
+  const IN_E = [1, 3, 4, 6, 8, 9, 11];
+  const E_MAJOR = [4, 8, 11];
+
+  it("restarts a sounding progression in the new key at once, from its first chord, and nothing unrelated restarts it", async () => {
+    const r = await strummed("A", "ionian", "three-chord");
+    const { practice, shell } = r.session;
+    practice.commands.setTempo(120);
+    practice.commands.start("strumming");
+    r.world.seconds(10);
+    expect(pitchClasses(r, 0)).toEqual(IN_A);
+    let mark = r.events().length;
+    practice.commands.setStrumKey(note("E"), "ionian");
+    r.world.seconds(0.5);
+    expect(practice.beat.get().strumChord).toBe(0);
+    r.world.seconds(1);
+    expect(pitchClasses(r, mark)).toEqual(E_MAJOR);
+    r.world.seconds(10);
+    expect(pitchClasses(r, mark)).toEqual(IN_E);
+    const chord = practice.beat.get().strumChord;
+    expect(chord).not.toBe(0);
+    mark = r.events().length;
+    shell.commands.setLabelMode("note");
+    expect(practice.beat.get().strumChord).toBe(chord);
+    r.world.seconds(10);
+    expect(pitchClasses(r, mark)).toEqual(IN_E);
+  });
+
+  it("leaves the sound alone for the key it already has, and for any key while one chord is strummed", async () => {
+    const r = await strummed("A", "ionian", "three-chord");
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    practice.commands.start("strumming");
+    r.world.seconds(3);
+    expect(practice.beat.get().strumChord).toBe(1);
+    const started = r.sink.voices.length;
+    practice.commands.setStrumKey(note("A"), "ionian");
+    expect(practice.beat.get().strumChord).toBe(1);
+    expect(r.sink.voices.length).toBe(started);
+    practice.commands.setStrumWhat("chord");
+    r.world.seconds(3);
+    const handed = r.events().length;
+    practice.commands.setStrumKey(note("E"), "ionian");
+    expect(r.events().length).toBe(handed);
+  });
+
   it("is saved in the Library as a progression that opens again as it was", async () => {
     const r = await strummed("E", "aeolian", "andalusian");
     const { practice } = r.session;
