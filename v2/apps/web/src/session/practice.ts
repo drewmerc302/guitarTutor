@@ -1149,8 +1149,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   const commands: PracticeCommands = {
     setStrumKey(tonic, mode) {
+      const had = strumOwnKey;
+      if (tonic.letter === had.tonic.letter && tonic.accidental === had.tonic.accidental && mode === had.mode) return;
       strumOwnKey = { tonic, mode };
       keptStrum.write(JSON.stringify({ key: strumOwnKey }));
+      // Another key is another progression, which starts from its first chord; for the one chord the key does not matter.
+      if (strumWhat === "progression") restrum(true);
       view.refresh();
     },
     setExerciseRoot(root) {
@@ -1474,17 +1478,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     });
   });
 
-  let last = { tempo: core.tempo(), instrument: core.instrument(), key: strumOwnKey };
+  let last = { tempo: core.tempo(), instrument: core.instrument() };
   core.onChange(() => {
-    const now = { tempo: core.tempo(), instrument: core.instrument(), key: strumOwnKey };
+    const now = { tempo: core.tempo(), instrument: core.instrument() };
     if (!sameFields(last, now)) {
       const tempoMoved = now.tempo !== last.tempo;
       const instrumentMoved = now.instrument !== last.instrument;
       if (tempoMoved) metronome.update(config());
-      // Another key is another progression, which starts from its first chord; for the one chord the key does not matter.
-      const keyMoved = now.key !== last.key && strumWhat === "progression";
       last = now;
-      if (keyMoved || tempoMoved || instrumentMoved) restrum(keyMoved);
+      if (tempoMoved || instrumentMoved) restrum();
       // The exercise is made again for another instrument; for another tempo only its speed moves.
       if (instrumentMoved) restartExercise();
       if (tempoMoved && deck !== undefined) tuneDeck(deck);
