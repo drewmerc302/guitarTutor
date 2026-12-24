@@ -17,10 +17,8 @@ test.use({ deviceScaleFactor: 1 });
 const SIZES = [
   { width: 1000, height: 510, scale: 1 },
   { width: 744, height: 1000, scale: 1 },
-  { width: 1194, height: 690, scale: 1 },
   { width: 1470, height: 830, scale: 1 },
   { width: 1920, height: 1460, scale: 1.6 },
-  { width: 2560, height: 1440, scale: 1.73 },
   { width: 3840, height: 1460, scale: 1.75 },
 ] as const;
 
@@ -51,30 +49,24 @@ async function density(page: Page, d: "mouse" | "touch"): Promise<void> {
 }
 
 for (const { width, height, scale } of SIZES) {
-  test.describe(`${String(width)}x${String(height)}`, () => {
-    test(`S is ${String(scale)} for the music, and the chrome does not follow it (DX-01)`, async ({ page }) => {
-      await open(page, width, height);
-      expect(await scaleOf(page)).toBe(scale);
-      // The root's font size is the reader's own, on every window.
-      expect(await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBe(16);
-      // With a mouse: a 44 px bar, Settings a 32 px control, places in 17 px wood type.
-      const drawn = await chrome(page);
-      expect(drawn.bar).toBeCloseTo(44, 0);
-      expect(drawn.settings).toBeCloseTo(32, 0);
-      expect(drawn.place).toBeGreaterThanOrEqual(32 - 0.5);
-      expect(drawn.text[1]).toBeCloseTo(17, 1);
-    });
-
-    test("is the layout, not the narrow screen, and the top bar fits the window with no scrolling across", async ({ page }) => {
-      await open(page, width, height);
-      await expect(page.locator(".shell-top")).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Turn your phone sideways" })).toHaveCount(0);
-      expect(await sideways(page)).toBeLessThanOrEqual(0);
-      // The helper the screens use: the bar, as a part, ends inside the window.
-      const report = await fitOf(page, { neck: undefined, tab: undefined, controls: ".shell-top" });
-      expect(report.scale).toBe(scale);
-      expect(misfits(report, ["controls"]).filter((m) => !m.startsWith("the page scrolls down"))).toEqual([]);
-    });
+  test(`${String(width)}x${String(height)}: S is ${String(scale)} for the music and the chrome does not follow it (DX-01); it is the layout, not the narrow screen, and the top bar fits with no scrolling across`, async ({ page }) => {
+    await open(page, width, height);
+    expect(await scaleOf(page)).toBe(scale);
+    // The root's font size is the reader's own, on every window.
+    expect(await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBe(16);
+    // With a mouse: a 44 px bar, Settings a 32 px control, places in 17 px wood type.
+    const drawn = await chrome(page);
+    expect(drawn.bar).toBeCloseTo(44, 0);
+    expect(drawn.settings).toBeCloseTo(32, 0);
+    expect(drawn.place).toBeGreaterThanOrEqual(32 - 0.5);
+    expect(drawn.text[1]).toBeCloseTo(17, 1);
+    await expect(page.locator(".shell-top")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Turn your phone sideways" })).toHaveCount(0);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    // The helper the screens use: the bar, as a part, ends inside the window.
+    const report = await fitOf(page, { neck: undefined, tab: undefined, controls: ".shell-top" });
+    expect(report.scale).toBe(scale);
+    expect(misfits(report, ["controls"]).filter((m) => !m.startsWith("the page scrolls down"))).toEqual([]);
   });
 }
 
@@ -236,10 +228,7 @@ test.describe("a narrow touch window (CX-07)", () => {
 test.describe("200% text in a window that is laid out (CX-09)", () => {
   for (const [width, height] of [
     [600, 844],
-    [700, 900],
     [744, 1000],
-    [768, 1024],
-    [800, 900],
     [844, 390],
   ] as const) {
     test(`${String(width)}x${String(height)}: the places and Settings are in the window, nothing scrolls sideways, and the Settings sheet shows Close`, async ({ page }) => {

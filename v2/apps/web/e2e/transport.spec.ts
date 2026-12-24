@@ -48,7 +48,7 @@ const SMOOTHNESS_BOUND = 0.01;
 const FIXTURES = ["bend-full", "blues-12bar-bm"] as const;
 const SPEEDS = [1, 0.5] as const;
 
-test.describe("transport runtime", () => {
+test.describe("transport runtime", { tag: "@slow" }, () => {
   test.describe.configure({ timeout: 90_000 });
 
   test.beforeEach(async ({ page }) => {

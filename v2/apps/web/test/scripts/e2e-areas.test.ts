@@ -1,5 +1,6 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MATRIX, isMatrix, specsFor } from "../../scripts/e2e-areas";
+import { MATRIX, isMatrix, specsFor, unknownSpecs } from "../../scripts/e2e-areas";
 
 const SPECS = [
   "added-note.spec.ts",
@@ -8,6 +9,7 @@ const SPECS = [
   "built.spec.ts",
   "controls.spec.ts",
   "explore-chart.spec.ts",
+  "explore-help.spec.ts",
   "explore-roots.spec.ts",
   "explore.spec.ts",
   "fit-explore.spec.ts",
@@ -24,7 +26,6 @@ const SPECS = [
   "pdf.spec.ts",
   "play.spec.ts",
   "practice.spec.ts",
-  "reference.spec.ts",
   "session.spec.ts",
   "shell.spec.ts",
   "sizes.spec.ts",
@@ -37,14 +38,12 @@ const SPECS = [
 const run = (changed: string[], sizes = false) => specsFor(changed, SPECS, { sizes });
 
 describe("which specs are the size matrix", () => {
-  it("counts the fit specs, sizes, reference and hostile as the matrix, and nothing else", () => {
+  it("counts the fit specs and sizes as the matrix, and nothing else", () => {
     expect(SPECS.filter(isMatrix)).toEqual([
       "fit-explore.spec.ts",
       "fit-play.spec.ts",
       "fit-practice.spec.ts",
       "fit-shell.spec.ts",
-      "hostile.spec.ts",
-      "reference.spec.ts",
       "sizes.spec.ts",
     ]);
     expect(MATRIX.test("play.spec.ts")).toBe(false);
@@ -53,11 +52,11 @@ describe("which specs are the size matrix", () => {
 
 describe("specsFor", () => {
   it("runs nothing when nothing changed", () => {
-    expect(run([])).toEqual({ specs: [], all: false });
+    expect(run([])).toEqual({ specs: [], all: false, slow: false });
   });
 
   it("maps a Play screen file to Play's specs, without the size checks", () => {
-    expect(run(["src/screens/play/Header.tsx"])).toEqual({ specs: ["added-note.spec.ts", "play.spec.ts", "tracks.spec.ts"], all: false });
+    expect(run(["src/screens/play/Header.tsx"])).toEqual({ specs: ["added-note.spec.ts", "play.spec.ts", "tracks.spec.ts"], all: false, slow: false });
   });
 
   it("adds the screen's size checks with --sizes", () => {
@@ -76,13 +75,38 @@ describe("specsFor", () => {
     expect(run(["e2e/__screenshots__/library.spec.ts/list.png"]).specs).toEqual(["library.spec.ts"]);
   });
 
-  it("runs the reference gallery when its source changed, without --sizes", () => {
-    expect(run(["src/reference/Gallery.tsx"]).specs).toContain("reference.spec.ts");
+  it("keeps an Explore change to Explore: the session's explore file does not run Play, Practice or the Library", () => {
+    expect(run(["src/session/explore.ts", "src/session/types.ts", "src/screens/explore/words.ts"], true)).toEqual({
+      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "session.spec.ts", "sizes.spec.ts"],
+      all: false,
+      slow: false,
+    });
+  });
+
+  it("runs every screen for what every screen stands on", () => {
+    expect(run(["src/session/core.ts"]).specs).toEqual(expect.arrayContaining(["explore.spec.ts", "library.spec.ts", "play.spec.ts", "practice.spec.ts", "session.spec.ts", "shell.spec.ts", "start.spec.ts"]));
+  });
+
+  it("maps an engine package to the screens that read it, and its own unit tests to none", () => {
+    expect(run(["../../packages/fretboard/src/positions/positions.ts"]).specs).toEqual(["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "practice.spec.ts"]);
+    expect(run(["../../packages/fretboard/test/positions/positions.test.ts"])).toEqual({ specs: [], all: false, slow: false });
+  });
+
+  it("adds the slow tests where their own code changed, and only there", () => {
+    for (const file of ["src/audio/sink.ts", "src/transport/runtime.ts", "src/session/host/importHost.ts", "../../packages/importers/src/report.ts", "src/neck/NeckView.tsx"]) expect(run([file]).slow, file).toBe(true);
+    for (const file of ["src/screens/play/Header.tsx", "src/session/play.ts", "src/design/forms.tsx"]) expect(run([file]).slow, file).toBe(false);
+  });
+
+  it("names only specs that exist", () => {
+    const real = readdirSync(new URL("../../e2e/", import.meta.url)).filter((f) => f.endsWith(".spec.ts"));
+    expect(unknownSpecs(real)).toEqual([]);
+    expect([...SPECS].sort()).toEqual(real.sort());
   });
 
   it("joins the specs of several areas without repeats", () => {
     expect(run(["src/screens/explore/Explore.tsx", "src/screens/explore/Info.tsx", "src/neck/layout.ts"]).specs).toEqual([
       "explore-chart.spec.ts",
+      "explore-help.spec.ts",
       "explore-roots.spec.ts",
       "explore.spec.ts",
       "neck.spec.ts",
@@ -91,14 +115,14 @@ describe("specsFor", () => {
   });
 
   it("ignores docs and unit tests that no browser spec reads", () => {
-    expect(run(["README.md", "test/play/play.test.ts", "test/session/tracks.test.ts", "scripts/e2e-areas.ts"])).toEqual({ specs: [], all: false });
+    expect(run(["README.md", "test/play/play.test.ts", "test/session/tracks.test.ts", "scripts/e2e-areas.ts"])).toEqual({ specs: [], all: false, slow: false });
   });
 
   it("falls back to every spec outside the matrix for a file it cannot place", () => {
-    expect(run(["src/screens/play/Header.tsx", "vite.config.ts"])).toEqual({ specs: [], all: true, unplaced: "vite.config.ts" });
-    expect(run(["e2e/support/fit.ts"]).all).toBe(true);
+    expect(run(["src/screens/play/Header.tsx", "vite.config.ts"])).toEqual({ specs: [], all: true, slow: false, unplaced: "vite.config.ts" });
+    expect(run(["e2e/support/app.ts"]).all).toBe(true);
     expect(run(["test/support/takeover.ts"]).all).toBe(true);
-    expect(run(["../../packages/importers/src/report.ts"]).all).toBe(true);
+    expect(run(["../../packages/contracts/src/index.ts"]).all).toBe(true);
   });
 
   it("drops a spec that no longer exists", () => {

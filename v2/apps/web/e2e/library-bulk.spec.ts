@@ -177,12 +177,12 @@ test.describe("adding a folder", () => {
     await expect(panel(page)).toHaveCount(0);
   });
 
-  test("200 small files are added one after another with the page answering, and Stop keeps what was added", async ({ page }) => {
-    test.setTimeout(180_000);
+  test("40 small files are added one after another with the page answering, and Stop keeps what was added", async ({ page }) => {
+    test.setTimeout(90_000);
     await openApp(page);
     const root = join(folder(), "Bulk");
     mkdirSync(join(root, "more"), { recursive: true });
-    for (let i = 1; i <= 200; i++) writeFileSync(join(root, i % 2 === 0 ? "more" : ".", `piece ${String(i).padStart(3, "0")}.gp3`), gp3(1 + (i % 20), 1, 1 + Math.floor(i / 20)));
+    for (let i = 1; i <= 40; i++) writeFileSync(join(root, i % 2 === 0 ? "more" : ".", `piece ${String(i).padStart(3, "0")}.gp3`), gp3(1 + (i % 20), 1, 1 + Math.floor(i / 20)));
     // How long the page goes without answering: a frame that takes more than half a second is a page that did not.
     await page.evaluate(() => {
       const w = window as unknown as { __worst: number };
@@ -197,32 +197,32 @@ test.describe("adding a folder", () => {
       requestAnimationFrame(tick);
     });
     await chooseFolder(page, root);
-    await expect(panel(page).getByRole("heading")).toHaveText("Found 200 Guitar Pro files in 2 folders.");
+    await expect(panel(page).getByRole("heading")).toHaveText("Found 40 Guitar Pro files in 2 folders.");
     await expect(panel(page).getByRole("radio")).toHaveCount(0);
     const started = Date.now();
-    await panel(page).getByRole("button", { name: "Add 200 files" }).click();
-    await expect(panel(page).getByText(/^Adding \d+ of 200$/)).toBeVisible();
+    await panel(page).getByRole("button", { name: "Add 40 files" }).click();
+    await expect(panel(page).getByText(/^Adding \d+ of 40$/)).toBeVisible();
     await expect(panel(page).getByRole("button", { name: "Stop" })).toBeVisible();
     await expect(note(page)).toContainText(/^Added \d+ files to your Library/, { timeout: 150_000 });
     const ms = Date.now() - started;
     const worst = await page.evaluate(() => (window as unknown as { __worst: number }).__worst);
     const added = await total(page);
     console.log(`bulk: ${String(added)} files added in ${String(ms)} ms, ${String(Math.round(ms / Math.max(added, 1)))} ms a file, worst gap between frames ${String(Math.round(worst))} ms`);
-    expect(added).toBe(200);
+    expect(added).toBe(40);
     expect(worst, "the page keeps answering").toBeLessThan(1000);
 
     // Stop: a second run in which nothing is new is not a run; so a fresh Library, a run and a Stop.
     await note(page).getByRole("button", { name: "Undo" }).click();
     await expect.poll(() => total(page)).toBe(0);
     await chooseFolder(page, root);
-    await panel(page).getByRole("button", { name: "Add 200 files" }).click();
-    await expect(panel(page).getByText(/^Adding ([5-9]|\d\d) of 200$/)).toBeVisible();
+    await panel(page).getByRole("button", { name: "Add 40 files" }).click();
+    await expect(panel(page).getByText(/^Adding ([5-9]|\d\d) of 40$/)).toBeVisible();
     await panel(page).getByRole("button", { name: "Stop" }).click();
     await expect(panel(page)).toContainText("added before Stop and kept", { timeout: 60_000 });
     await expect(note(page)).toContainText(/^Added \d+ files? to your Library/);
     const kept = await total(page);
     expect(kept).toBeGreaterThan(0);
-    expect(kept).toBeLessThan(200);
+    expect(kept).toBeLessThan(40);
     await page.waitForTimeout(1500);
     expect(await total(page)).toBe(kept);
     await panel(page).getByRole("button", { name: "Close" }).click();

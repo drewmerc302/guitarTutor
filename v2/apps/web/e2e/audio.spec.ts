@@ -32,7 +32,7 @@ const pitchTable: string[] = [];
 const row = (r: { fixture: string; speed: number; source: string; events: number; frames: number; maxAbs: number; meanAbs: number }): string =>
   `${r.fixture.padEnd(18)} speed ${r.speed.toFixed(2)}  ${r.source.padEnd(7)}  events ${String(r.events).padStart(2)}  frames ${String(r.frames).padStart(4)}  max ${r.maxAbs.toFixed(4)}  mean ${r.meanAbs.toFixed(4)}`;
 
-test.describe("audio sink", () => {
+test.describe("audio sink", { tag: "@slow" }, () => {
   test.describe.configure({ timeout: 180_000 });
 
   test.beforeEach(async ({ page }) => {

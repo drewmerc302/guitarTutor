@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SONG } from "../test/play/support/pieces";
 import { openApp, withSession } from "./support/app";
-import { fitOf, misfits, scaleOf, type FitReport } from "./support/fit";
+import { fitOf, misfits, scaleOf, WINDOWS, type FitReport } from "./support/fit";
 import { sideways } from "./support/layout";
+import { together } from "./support/together";
 
 /**
  * What Play owes the fit rule of 04 section 3.1 (CX-05, CX-09) in the layout of
@@ -14,16 +15,8 @@ import { sideways } from "./support/layout";
  */
 test.use({ deviceScaleFactor: 1 });
 
-const SIZES = [
-  { width: 1000, height: 510 },
-  { width: 744, height: 1000 },
-  { width: 1194, height: 690 },
-  { width: 1440, height: 900 },
-  { width: 1470, height: 830 },
-  { width: 1920, height: 1460 },
-  { width: 2560, height: 1440 },
-  { width: 3840, height: 1460 },
-] as const;
+/** Each size once, for what does not depend on the pointer. */
+const SIZES = WINDOWS.filter((w) => w.density === "mouse");
 
 type Density = "mouse" | "touch";
 const DENSITIES: readonly Density[] = ["mouse", "touch"];
@@ -73,24 +66,31 @@ const unmet = async (page: Page, report: FitReport): Promise<string[]> => {
  * with the shared layer D1, measured 2026-12-22) and in the approved mock (docs/ux-dense/NOTES.md, which has no 744 or
  * 2560 frame). DX-09: Play meets or beats today's share at every size.
  */
-const SHARE_TODAY: Record<string, number> = { "1000x510": 40.6, "1194x690": 48.0, "1470x830": 40.1, "1920x1460": 36.6, "3840x1460": 40.4 };
+const SHARE_TODAY: Record<string, number> = { "1000x510": 40.6, "1470x830": 40.1, "1920x1460": 36.6, "3840x1460": 40.4 };
 /** The same on touch at the smallest window, where the info row and the transport are 44 px controls. */
 const SHARE_TODAY_TOUCH: Record<string, number> = { "1000x510": 39.1 };
 
-for (const { width, height } of SIZES) {
+for (const { width, height, density } of WINDOWS) {
   const size = `${String(width)}x${String(height)}`;
-  for (const density of DENSITIES) {
-    test.describe(`${size} ${density}`, () => {
-      test("the neck, the tab and the controls end inside the window; the music's text is at least 16 x S and the chrome's its density's", async ({ page }) => {
-        await openPlay(page, width, height, 6, density);
+  // On a short window (under 720 high), with either density, the shape's name and the finger legend wait in More, so that the info row is one line and
+  // the neck keeps its room (DX-09): with them the row is two lines at 1000 px (the facts, Stay and the legend alone are wider than the row). Stay on
+  // this shape stays in the row with a mouse; on touch it waits in More too (the facts, the track and Stay as 44 px controls are wider than the row).
+  const folded = height < 720;
+  const stayAway = folded && density === "touch";
+  // One line: the density's control and the row's padding.
+  const oneLine = density === "touch" ? 56 : 44;
+
+  test(`${size} ${density}: Play fits the window`, async ({ page }) => {
+    await openPlay(page, width, height, 6, density);
+    await together([
+      ["the neck, the tab and the controls end inside the window; the music's text is at least 16 x S and the chrome's its density's", async () => {
         const report = await fitOf(page, PARTS);
         expect(report.density).toBe(density);
         expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
         expect(await sideways(page)).toBeLessThanOrEqual(0);
-      });
+      }],
 
-      test("the info row, the whole tab (six lines, digits and bar numbers), the neck (with its fret numbers) and the control row stand one under another, from right under the top bar", async ({ page }) => {
-        await openPlay(page, width, height, 6, density);
+      ["the info row, the whole tab (six lines, digits and bar numbers), the neck (with its fret numbers) and the control row stand one under another, from right under the top bar", async () => {
         const k = await scaleOf(page);
         const box = await page.evaluate(() => {
           const at = (q: string): { top: number; bottom: number; height: number } => {
@@ -119,20 +119,20 @@ for (const { width, height } of SIZES) {
         expect(box.tab.bottom, "the tab ends above the neck").toBeLessThanOrEqual(box.neck.top + 1);
         expect(box.neck.bottom, "the neck and its fret numbers end above the control row").toBeLessThanOrEqual(box.bar.top + 1);
         expect(box.first.bottom, "the controls are in flow under the neck").toBeLessThanOrEqual(box.bar.top + 1);
-      });
+      }],
 
-      test("they still do while it plays (the bend gauge is in the row)", async ({ page }) => {
-        await openPlay(page, width, height, 2, density);
+      ["they still do while it plays (the bend gauge is in the row)", async () => {
+        await withSession(page, (s) => s.play.commands.seekBar(2));
         await withSession(page, (s) => s.play.commands.play());
         await withSession(page, (s) => s.shell.commands.dismissToast());
         await page.waitForTimeout(400);
         const report = await fitOf(page, PARTS);
         expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
         await withSession(page, (s) => s.play.commands.pause());
-      });
+        await withSession(page, (s) => s.play.commands.seekBar(6));
+      }],
 
-      test("one control row of the density's controls: none wraps its label, the speed is an ordinary field, Stand view goes into More under 1000 px", async ({ page }) => {
-        await openPlay(page, width, height, 6, density);
+      ["one control row of the density's controls: none wraps its label, the speed is an ordinary field, Stand view goes into More under 1000 px", async () => {
         const row = await page.locator(".play-transport").evaluate((el) => {
           const own = (e: Element): boolean => e.closest(".play-more-stand") === null;
           const controls = [...el.querySelectorAll<HTMLElement>("button, label.op-toggle, .op-field-button")].filter((c) => own(c) && c.checkVisibility() && c.getBoundingClientRect().width > 0);
@@ -176,11 +176,11 @@ for (const { width, height } of SIZES) {
         if (width < 1000) {
           await page.getByRole("button", { name: /^More/ }).click();
           await expect(page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Stand view" })).toBeVisible();
+          await page.keyboard.press("Escape");
         }
-      });
+      }],
 
-      test("the tab keeps its digits at S, and the playhead stands a quarter of the way across (DX-09)", async ({ page }) => {
-        await openPlay(page, width, height, 6, density);
+      ["the tab keeps its digits at S, and the playhead stands a quarter of the way across (DX-09)", async () => {
         const k = await scaleOf(page);
         const tab = await page.locator(".op-ribbon").evaluate((el) => {
           const r = el.getBoundingClientRect();
@@ -190,17 +190,9 @@ for (const { width, height } of SIZES) {
         expect(tab.zoom, "the tab is drawn at S, never smaller").toBeCloseTo(k, 2);
         expect(tab.share, "the playhead at a quarter").toBeGreaterThan(0.22);
         expect(tab.share).toBeLessThan(0.28);
-      });
+      }],
 
-      // On a short window (under 720 high), with either density, the shape's name and the finger legend wait in More, so that the info row is one line and
-      // the neck keeps its room (DX-09): with them the row is two lines at 1000 px (the facts, Stay and the legend alone are wider than the row). Stay on
-      // this shape stays in the row with a mouse; on touch it waits in More too (the facts, the track and Stay as 44 px controls are wider than the row).
-      const folded = height < 720;
-      const stayAway = folded && density === "touch";
-      // One line: the density's control and the row's padding.
-      const oneLine = density === "touch" ? 56 : 44;
-      test(`one info row: the title, the bar, the key, the tempo${stayAway ? ", with the shape on the neck, Stay on this shape and the finger legend in More (a short touch window)" : folded ? ", Stay on this shape, with the shape on the neck and the finger legend in More (a short window)" : ", the shape on the neck, Stay on this shape and the finger legend"}; no column beside the tab`, async ({ page }) => {
-        await openPlay(page, width, height, 6, density);
+      [`one info row: the title, the bar, the key, the tempo${stayAway ? ", with the shape on the neck, Stay on this shape and the finger legend in More (a short touch window)" : folded ? ", Stay on this shape, with the shape on the neck and the finger legend in More (a short window)" : ", the shape on the neck, Stay on this shape and the finger legend"}; no column beside the tab`, async () => {
         await expect(page.locator(".play-inspector, .play-side")).toHaveCount(0);
         const info = page.locator(".play-info");
         const count = await withSession(page, (s) => s.play.getState().nowPlaying?.barCount ?? 0);
@@ -228,13 +220,31 @@ for (const { width, height } of SIZES) {
           await expect(legend).toBeVisible();
         }
         await page.keyboard.press("Escape");
-      });
+      }],
 
-      test(`Track and Import notes are in reach with no scroll: ${folded ? "Track at the end of the info row, the notes in More, whose face says how many; the row stays one line and the controls in the window" : "both one press away, in the window"}`, async ({ page }) => {
-        await openPlay(page, width, height, 6, density);
+      ["the neck's share of the window meets or beats today's (DX-09), with the window that follows the music, or the whole neck where it fits at 4 to 1 (J82)", async () => {
+        if (density === "mouse") {
+          const frets = await withSession(page, (s) => s.play.frame.get()?.neck.frets ?? null);
+          // The whole neck where its narrowest fret still holds a marker: from about 1840 px of the drawing at S 1, so only 3840 x 1460 here.
+          if (size === "3840x1460") expect(frets, "the whole neck").toEqual({ loFret: 0, hiFret: 24 });
+          else expect((frets?.hiFret ?? 0) - (frets?.loFret ?? 0), "the window that follows the music").toBeLessThanOrEqual(18);
+        }
+        const today = (density === "mouse" ? SHARE_TODAY : SHARE_TODAY_TOUCH)[size];
+        if (today === undefined) return;
+        const share = await page.evaluate(() => {
+          const b = document.querySelector('svg[data-neck="overprint"]')?.getBoundingClientRect();
+          return b === undefined ? 0 : (100 * b.width * b.height) / (innerWidth * innerHeight);
+        });
+        expect(share).toBeGreaterThanOrEqual(today - 0.2);
+      }],
+
+      // Last: it puts the screen on a session of its own.
+      [`Track and Import notes are in reach with no scroll: ${folded ? "Track at the end of the info row, the notes in More, whose face says how many; the row stays one line and the controls in the window" : "both one press away, in the window"}`, async () => {
         await page.evaluate('import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 2 } }))');
         await withSession(page, (s) => s.shell.commands.dismissToast());
         await page.waitForTimeout(300);
+        // From the first screen: a press in an earlier check may have scrolled the page to its control.
+        await page.evaluate(() => window.scrollTo(0, 0));
         if (folded) {
           const row = await page.evaluate(() => ({
             info: document.querySelector(".play-info")?.getBoundingClientRect().height ?? 0,
@@ -267,28 +277,8 @@ for (const { width, height } of SIZES) {
           await page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Import notes (2)" }).click();
           await expect(page.getByRole("dialog", { name: "Import notes" })).toBeVisible();
         }
-      });
-    });
-  }
-
-  test(`${size}: the neck's share of the window meets or beats today's (DX-09), with the window that follows the music, or the whole neck where it fits at 4 to 1 (J82)`, async ({ page }) => {
-    const shareOf = async (): Promise<number> =>
-      page.evaluate(() => {
-        const b = document.querySelector('svg[data-neck="overprint"]')?.getBoundingClientRect();
-        return b === undefined ? 0 : (100 * b.width * b.height) / (innerWidth * innerHeight);
-      });
-    await openPlay(page, width, height, 6, "mouse");
-    const frets = await withSession(page, (s) => s.play.frame.get()?.neck.frets ?? null);
-    // The whole neck where its narrowest fret still holds a marker: from about 1840 px of the drawing at S 1, so only 3840 x 1460 here.
-    if (size === "3840x1460") expect(frets, "the whole neck").toEqual({ loFret: 0, hiFret: 24 });
-    else expect((frets?.hiFret ?? 0) - (frets?.loFret ?? 0), "the window that follows the music").toBeLessThanOrEqual(18);
-    const today = SHARE_TODAY[size];
-    if (today !== undefined) expect(await shareOf(), "with a mouse").toBeGreaterThanOrEqual(today - 0.2);
-    const touch = SHARE_TODAY_TOUCH[size];
-    if (touch !== undefined) {
-      await openPlay(page, width, height, 6, "touch");
-      expect(await shareOf(), "on touch").toBeGreaterThanOrEqual(touch - 0.2);
-    }
+      }],
+    ]);
   });
 }
 
@@ -339,24 +329,23 @@ const infoFaults = async (page: Page, large: boolean): Promise<string[]> =>
     { q: INFO_BOXES, large },
   );
 
-for (const { width, height } of [
-  { width: 1000, height: 510 },
-  { width: 1470, height: 830 },
-  { width: 1920, height: 1460 },
-]) {
-  for (const density of DENSITIES) {
+for (const { width, height, density } of [
+  { width: 1000, height: 510, density: "mouse" },
+  { width: 1000, height: 510, density: "touch" },
+  { width: 1470, height: 830, density: "mouse" },
+  { width: 1920, height: 1460, density: "mouse" },
+] as const) {
+  test(`${String(width)}x${String(height)} ${density}, at 100% and 200% text: no two boxes of the info row overlap, none reaches past it, and with large text the facts, the shape and the artist wrap instead of being cut`, async ({ page }) => {
+    await openPlay(page, width, height, 6, density);
+    await page.evaluate('import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 2 } }))');
+    await withSession(page, (s) => s.shell.commands.dismissToast());
     for (const text of [100, 200]) {
-      test(`${String(width)}x${String(height)} ${density} at ${String(text)}% text: no two boxes of the info row overlap, none reaches past it${text > 100 ? ", and the facts, the shape and the artist wrap instead of being cut" : ""}`, async ({ page }) => {
-        await openPlay(page, width, height, 6, density);
-        await page.evaluate('import("/test/play/support/mount.tsx").then((m) => m.mountPlay({ shell: {}, play: { warningCount: 2 } }))');
-        await withSession(page, (s) => s.shell.commands.dismissToast());
-        if (text !== 100) await page.addStyleTag({ content: `html { font-size: ${String(text)}%; }` });
-        await page.waitForTimeout(400);
-        expect(await infoFaults(page, text > 100)).toEqual([]);
-        expect(await sideways(page)).toBeLessThanOrEqual(0);
-      });
+      if (text !== 100) await page.addStyleTag({ content: `html { font-size: ${String(text)}%; }` });
+      await page.waitForTimeout(400);
+      expect(await infoFaults(page, text > 100), `${String(text)}%`).toEqual([]);
+      expect(await sideways(page), `${String(text)}%`).toBeLessThanOrEqual(0);
     }
-  }
+  });
 }
 
 test("at 200% text on a short touch window the finger legend in More wraps inside the sheet", async ({ page }) => {

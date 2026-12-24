@@ -698,7 +698,7 @@ test.describe("camera", () => {
   });
 });
 
-test.describe("frame rate", () => {
+test.describe("frame rate", { tag: "@slow" }, () => {
   test.describe.configure({ timeout: 60_000 });
   const measure = async (page: Page, moveCamera: boolean): Promise<Pass> => {
     const pass = await call(page, "play", 4000, moveCamera);
