@@ -182,7 +182,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           if (radios > 5) out.rowsAndLists?.push(`"${set.querySelector("legend")?.textContent ?? set.getAttribute("aria-label") ?? ""}": a row of ${String(radios)} choices`);
         }
         for (const list of s.querySelectorAll("select")) {
-          // "Lowest note" of a chord is a list where the toolbar folds or has no room for a row (ux-parity spec 3.2).
+          // "Lowest note" of a chord is a list where the toolbar folds or has no room for a row.
           if (shown(list) && !instrument(list) && list.closest(".explore-lowest") === null && list.options.length <= 5) out.rowsAndLists?.push(`"${list.labels[0]?.textContent ?? ""}": a list of ${String(list.options.length)}`);
         }
       }
