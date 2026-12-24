@@ -7,6 +7,7 @@
 import type {
   AppState,
   ArpeggioShape,
+  ChordQualityId,
   ChordSymbol,
   ContextMarker,
   DegreeLabel,
@@ -73,6 +74,7 @@ import type {
   ExploreState,
   LensChoice,
   NeckLine,
+  NextPosition,
   Option,
   Outcome,
   OverlayChoice,
@@ -161,6 +163,10 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   let inversion: TriadInversion = 0;
   /** Arpeggio: the notes of the shape are numbered in pick order. */
   let pickOrder = false;
+  /** Scale positions: the next one is shown too. */
+  let showNext = false;
+  /** Chord: the number of the tone that is lowest in the shapes on offer, 1 the root. */
+  let lowest: number | "any" = 1;
   let designing = false;
   /** How the chord lens is shown; the other lenses have the neck only. */
   let chordMode: ChordView = "neck";
@@ -247,14 +253,51 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   const at = (n: number): number => (n === 0 ? 0 : ((index % n) + n) % n);
   const place = (): Place | undefined => places()[at(places().length)];
 
-  function chordVoicings(): { chord: ChordSymbol; list: readonly Voicing[] } | null {
+  /** The shapes of the chord on offer, by the lowest note asked for; each with the name it goes by ("A/C#"). */
+  function chordVoicings(): { list: readonly Shape[]; groups: { label: string; from: number; count: number }[] } | null {
     if (choice.type !== "chord") return null;
     const c = choice;
     const inst = core.instrument();
-    return memo("voicings", [c, key, inst], () => {
+    return memo("voicings", [c, key, inst, lowest], () => {
       const chord = chordIn(c);
-      const r = voicings(inst, chord);
-      return { chord, list: r.ok ? r.value : [] };
+      const list: Shape[] = [];
+      const groups: { label: string; from: number; count: number }[] = [];
+      const spelled = spellChord(chord.root, CHORDS[chord.quality]);
+      for (const [i, tone] of tonesOf(chord.quality).entries()) {
+        if (lowest !== "any" && lowest !== tone) continue;
+        const bass = i === 0 || !spelled.ok ? undefined : spelled.value[i];
+        const named: ChordSymbol = bass === undefined ? chord : { ...chord, bass };
+        const r = voicings(inst, named);
+        const found = r.ok ? r.value : [];
+        // The root's shapes are as they always were, the open ones first; the others easiest first.
+        const sorted = i === 0 ? found : [...found].sort((a, b) => a.difficulty - b.difficulty);
+        groups.push({ label: toneWord(tone), from: list.length, count: sorted.length });
+        list.push(...sorted.map((voicing) => ({ chord: named, voicing })));
+      }
+      return { list, groups: groups.filter((g) => g.count > 0) };
+    });
+  }
+
+  const shapeNow = (): Voicing | undefined => {
+    const v = chordVoicings();
+    return v?.list[at(v.list.length)]?.voicing;
+  };
+
+  /** The position after the one on the neck (see `nextPosition`), where the switch for it is offered; `undefined` where it is not. */
+  function next(): Position | null | undefined {
+    if (choice.type !== "scale" || system === "whole" || overlay !== null) return undefined;
+    const all = places().map((p) => p.position);
+    if (all.length < 2) return undefined;
+    const c = choice;
+    const inst = core.instrument();
+    return memo("next position", [all, at(all.length), inst], () => {
+      // A CAGED shape at the nut has lost what would lie below it, which it has again an octave up: it is read six frets higher and brought back.
+      const higher = system === "caged" ? positions(inst, ((pc(key.tonic) + 6) % 12) as ReturnType<typeof pc>, c.scale, "caged") : null;
+      const full = all.map((p): Position => {
+        const up = p.loFret > 0 || higher?.ok !== true ? undefined : higher.value.find((x) => x.id === p.id);
+        return up === undefined ? p : { ...p, loFret: up.loFret - 6, hiFret: up.hiFret - 6, notes: up.notes.map((n) => ({ string: n.string, fret: n.fret - 6 })) };
+      });
+      return nextPosition(full, at(all.length), inst.frets);
     });
   }
 
@@ -266,10 +309,15 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const text = noteText(root);
     const all = memo("chart", [text, inst], () => chartOf(inst, root));
     const v = chordVoicings();
-    const place = v === null ? 0 : at(v.list.length);
+    // The chart's boxes are the root's shapes, which come first under "any": another lowest note marks none of them.
+    const now = v === null ? 0 : at(v.list.length);
+    const place = lowest === 1 || (lowest === "any" && now < (v?.groups[0]?.count ?? 0)) ? now : -1;
     const { quality } = choice;
     return memo("chart on the neck", [all, quality, place], () =>
-      all.map((c) => (c.quality === quality ? { ...c, current: Math.max(0, c.shapes.findIndex((x) => x.place === place)) } : c)),
+      all.map((c) => {
+        const found = c.shapes.findIndex((x) => x.place === place);
+        return c.quality === quality && found >= 0 ? { ...c, current: found } : c;
+      }),
     );
   }
 
@@ -382,7 +430,18 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   /** The cells the lens is limited to beyond what the engine's lens says, with what a cell adds to its marker. */
   function form(): Map<string, Partial<ContextMarker>> | null {
     if (choice.type === "arpeggio") return new Map(place()?.shape?.notes.map((n) => [cellKey(n), { finger: n.finger }]) ?? []);
-    if (choice.type === "triads") return new Map(triads().flatMap((t) => t.notes.map((n) => [cellKey(n), { inversion: t.inversion }] as const)));
+    if (choice.type === "triads") {
+      // Each triad is fingered by itself: it is what a hand holds.
+      return new Map(
+        triads().flatMap((t) => {
+          const fingers = fingersOf(t.notes, core.instrument());
+          return t.notes.map((n) => {
+            const finger = fingers[n.string - 1];
+            return [cellKey(n), { inversion: t.inversion, ...(finger === null || finger === undefined ? {} : { finger }) }] as const;
+          });
+        }),
+      );
+    }
     return null;
   }
 
@@ -433,8 +492,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       const have = new Set(r.value.map(cellKey));
       return [...r.value, ...(whole.ok ? whole.value.filter((m) => !have.has(cellKey(m))).map((m): ContextMarker => ({ ...m, tier: "dimmed" })) : [])];
     }
-    const v = chordVoicings();
-    const voicing = v?.list[at(v.list.length)];
+    const voicing = shapeNow();
     if (voicing === undefined) return r.value;
     // Each note of the chosen shape carries its finger (0 for an open string).
     const chosen = new Map(cellsOf(voicing).map((c) => [cellKey(c), voicing.fingers[c.string - 1]]));
@@ -493,14 +551,16 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       lo = p.loFret <= 2 ? 0 : p.loFret - 1;
       hi = Math.min(end, p.hiFret + 1);
     } else if (choice.type === "chord") {
-      const v = chordVoicings();
-      const frets = cellsOf(v?.list[at(v.list.length)]).map((c) => c.fret).filter((f) => f > 0);
+      const frets = cellsOf(shapeNow()).map((c) => c.fret).filter((f) => f > 0);
       const top = Math.max(0, ...frets);
       lo = top <= CHORD_VIEW_FRETS ? 0 : Math.max(0, Math.min(end - CHORD_VIEW_FRETS, Math.min(...frets) - 3));
       hi = Math.min(end, lo + CHORD_VIEW_FRETS);
     } else if (choice.type === "triads") {
       hi = Math.min(end, Math.max(CHORD_VIEW_FRETS, ...triads().flatMap((t) => t.notes.map((n) => n.fret + 1))));
     }
+    // The next position is in view to its end where the frame has room.
+    const after = showNext ? next() : undefined;
+    if (after !== undefined && after !== null) hi = Math.min(end, Math.max(hi, after.hiFret + 1));
     // A wide neck shows more frets, not wider ones: round the position, the nut in view when it is near, up to the whole neck.
     if (room >= WIDE_FROM && room > hi - lo) {
       const want = Math.min(end, room);
@@ -591,7 +651,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   function build(): ExploreState {
     const settings = core.settings();
     const inst = core.instrument();
-    const inputs = [choice, overlay, system, index, hidden, stringSet, compare, inversion, inst, key, settings.labels] as const;
+    const inputs = [choice, overlay, system, index, hidden, stringSet, compare, inversion, lowest, inst, key, settings.labels] as const;
     const window = viewport();
     const orientation = settings.orientation;
     const neck = memo("neck", [inst, window.loFret, window.hiFret, orientation, settings.handedness], () =>
@@ -611,7 +671,11 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const outside = faintWord();
     const p = place()?.position;
     const picks = memo("picks", [onNeck, pickOrder, choice, p], () => pickNumbers(onNeck.all));
-    const markers = memo("markers", [onNeck, neck, look, outside, picks, choice, overlay, key], () => {
+    const after = next();
+    const word: NextPosition["word"] = system === "box" ? "box" : system === "caged" ? "shape" : "position";
+    const shown = showNext ? (after ?? null) : null;
+    const nextCells = memo("next cells", [shown], () => new Set(shown?.notes.map(cellKey)));
+    const markers = memo("markers", [onNeck, neck, look, outside, picks, choice, overlay, key, nextCells, word], () => {
       const drawn = markerVMs(onNeck.frame, neck, look, { key, instrument: inst });
       // A note of the overlay only is counted from the overlay's own root, not the first lens's.
       const second = new Map<string, string>();
@@ -627,7 +691,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         const degree = other === null ? parts[3]?.split(" of ")[0] : second.get(k);
         parts[3] = `${degree ?? ""} of ${heardAs(other ?? choice)}`;
         // A faint note says so, as the grid and the neck name it.
-        if (outside !== null && m.tier === "dimmed") parts.push(`outside ${outside}`);
+        if (outside !== null && m.tier === "dimmed") parts.push(nextCells.has(k) ? `in the next ${word}` : `outside ${outside}`);
         const pick = picks?.get(k);
         if (pick !== undefined) parts.push(`pick ${String(pick)}`);
         return { ...m, a11yLabel: parts.join(", "), ...(picks === null ? {} : { label: pick === undefined ? null : String(pick) }) };
@@ -643,7 +707,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const pickLens = lens();
     const fingers = settings.labels === "finger";
     const bars = memo("bars", [v, index, neck, fingers, designing], (): NeckLine[] => {
-      const voicing = fingers && !designing ? v?.list[at(v.list.length)] : undefined;
+      const voicing = fingers && !designing ? v?.list[at(v.list.length)]?.voicing : undefined;
       if (voicing === undefined) return [];
       const ends = voicing.barres.map((b) => [{ string: b.fromString, fret: b.fret }, { string: b.toString, fret: b.fret }] as const);
       const where = centersOf(ends.flat(), neck);
@@ -666,6 +730,17 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         return from === undefined || to === undefined ? [] : [{ from, to, last: i === cells.length - 2 }];
       });
     });
+    const nextVM = memo("next", [after === undefined, showNext, word, shown, neck, markers], (): NextPosition | null =>
+      after === undefined
+        ? null
+        : {
+            on: showNext,
+            word,
+            none: showNext && after === null,
+            outline: shown === null ? [] : positionVM(shown, neck).outline,
+            keys: markers.filter((m) => m.tier === "dimmed" && nextCells.has(cellKey(m))).map((m) => m.key),
+          },
+    );
     return {
       message: message ?? core.borrowedNote(),
       type: choice.type,
@@ -696,7 +771,17 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         return own.filter((d) => hidden.includes((semitonesOf(d) ?? -1) % 12));
       }),
       parentScale: choice.type === "scale" ? parentScaleOf(key, choice.scale) : null,
-      voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(v.chord, x, i + 1, v.list.length)))),
+      voicings: memo("diagrams", [v], () => (v === null ? [] : v.list.map((x, i) => chordDiagramVM(x.chord, x.voicing, i + 1, v.list.length)))),
+      lowestNote: memo("lowest note", [choice, v], () =>
+        choice.type !== "chord" || v === null
+          ? null
+          : {
+              value: String(lowest),
+              options: [{ value: "any", label: "Any" }, ...tonesOf(choice.quality).map((t) => ({ value: String(t), label: toneWord(t) }))],
+              groups: lowest === "any" ? v.groups : null,
+            },
+      ),
+      nextPosition: nextVM,
       voicingIndex: v === null ? 0 : at(v.list.length),
       rootRow: memo("root row", [key, choice], () => {
         const root = pc(choice.type === "scale" || choice.type === "intervals" ? key.tonic : (choice.root ?? key.tonic));
@@ -769,6 +854,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
 
   /** Puts a new lens on the neck at its first place, or the same place when the system still fits. */
   function put(next: LensChoice): void {
+    // The choice of lowest note stays with another root or type, as long as the type has such a tone.
+    if (next.type === "chord" && lowest !== "any" && !tonesOf(next.quality).includes(lowest)) lowest = 1;
     const systems = systemsFor(next, core.instrument(), key);
     if (next.type !== choice.type || !systems.includes(system)) {
       system = systems.includes("box") ? "box" : (systems[0] ?? "whole");
@@ -911,21 +998,22 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     },
     auditionNote(string, fret) {
       const inst = core.instrument();
-      if (!noteAt(inst, string, fret).ok) return;
+      const midi = noteAt(inst, string, fret);
+      if (!midi.ok) return false;
       // Another sound stops the lens that is heard (spec 04 section 3.2).
       stopHearing();
       sound(deps, inst, [[{ string, fret }]]);
-      if (!designing) return;
+      if (!designing) return showShapeOn({ string, fret }, midi.value);
       const others = designed.filter((n) => n.string !== string);
       const was = designed.some((n) => n.string === string && n.fret === fret);
       designed = was ? others : [...others, { string, fret }].sort((a, b) => a.string - b.string);
       done();
+      return false;
     },
     auditionLens() {
       const inst = core.instrument();
       if (choice.type === "chord") {
-        const v = chordVoicings();
-        hear([cellsOf(v?.list[at(v.list.length)])], 0);
+        hear([cellsOf(shapeNow())], 0);
       } else if (choice.type === "triads") {
         hear(triads().map((t) => t.notes), CHORD_EVERY);
       } else {
@@ -958,13 +1046,34 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       const inst = core.instrument();
       const shape = shapesOf(inst, { root: chordIn(choice).root, quality }).find((x) => x.place === place);
       if (shape === undefined) return refused("no-such-shape", "That chord has no such shape.");
+      // The chart's boxes are the root's shapes.
+      lowest = 1;
       put({ type: "chord", ...(choice.root === undefined ? {} : { root: choice.root }), quality });
       index = place;
-      const v = chordVoicings();
-      // The strum cuts the lens that is heard: it is not heard any more.
-      heardOut();
-      sound(deps, inst, [cellsOf(v?.list[at(v.list.length)])], 0, true);
+      strum();
       return done();
+    },
+    pickVoicing(place) {
+      const n = chordVoicings()?.list.length ?? 0;
+      if (!Number.isInteger(place) || place < 0 || place >= n) return;
+      index = place;
+      viewLo = null;
+      strum();
+      done();
+    },
+    setLowestNote(value) {
+      if (choice.type !== "chord") return refused("not-chord", "Shapes are for a chord. Show a chord first.");
+      const tone = value === "any" ? "any" : tonesOf(choice.quality).find((t) => String(t) === value);
+      if (tone === undefined) return refused("no-such-tone", "That chord has no such note.");
+      lowest = tone;
+      index = 0;
+      viewLo = null;
+      return done();
+    },
+    setShowNext(on) {
+      showNext = on;
+      viewLo = null;
+      done();
     },
     setDesigner(on) {
       designing = on;
@@ -1047,6 +1156,37 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     },
   };
 
+  /** Sounds the shape on the neck as a strum. */
+  function strum(): void {
+    // The strum cuts the lens that is heard: it is not heard any more.
+    heardOut();
+    sound(deps, core.instrument(), [cellsOf(shapeNow())], 0, true);
+  }
+
+  /**
+   * A press on a root of the chord on the neck shows the shape built on it, from the shapes on offer: the one whose lowest
+   * note it is; else one that holds it, unless the shape in view already does; else nothing but the note. Among several,
+   * the nearest in the list. True when the shape changed.
+   */
+  function showShapeOn(cell: Cell, midi: number): boolean {
+    if (choice.type !== "chord" || chordMode !== "neck" || hidden.includes(0) || midi % 12 !== pc(chordIn(choice).root)) return false;
+    const list = chordVoicings()?.list ?? [];
+    if (list.length === 0) return false;
+    const now = at(list.length);
+    const to = shapeForRoot(core.instrument(), list.map((x) => x.voicing), now, cell);
+    if (to === now) return false;
+    index = to;
+    viewLo = null;
+    // The frets in view keep the pressed note: where the screen shows pages of 12, the page that has it.
+    const { loFret, hiFret } = viewport();
+    if (room > 0 && hiFret - loFret === 12) {
+      const page = (loFret + hiFret) / 2 > 12 ? 12 : 0;
+      if (page === 0 ? cell.fret > 12 : cell.fret <= 12) viewLo = 12 - page;
+    } else if (cell.fret < loFret || cell.fret > hiFret) viewLo = cell.fret < loFret ? cell.fret - 1 : cell.fret - (hiFret - loFret);
+    done();
+    return true;
+  }
+
   function exerciseLens(): ReturnType<Explorer["exerciseLens"]> {
     const l = lens();
     // The generator reads the scale or chord of a lens and not its hidden degrees, so a bare set of intervals would come out as a scale.
@@ -1087,6 +1227,57 @@ function choiceOf(l: Lens): LensChoice {
 }
 
 const cellsOf = (v: Voicing | undefined): Cell[] => (v?.frets ?? []).flatMap((fret, i) => (fret === null ? [] : [{ string: i + 1, fret }]));
+
+/** A shape of the chord on offer, and the chord it is named for: with a slash where its lowest note is not the root. */
+interface Shape {
+  chord: ChordSymbol;
+  voicing: Voicing;
+}
+
+/** The numbers of a chord's first four tones, in the order of its formula: 1, 3, 5, 7. */
+const tonesOf = (q: ChordQualityId): number[] => chordDegrees(q).slice(0, 4).map((d) => Number(d.replace(/\D/g, "")));
+
+const toneWord = (n: number): string => (n === 1 ? "Root" : `${String(n)}${n === 2 ? "nd" : n === 3 ? "rd" : "th"}`);
+
+/** The fingers of notes held together, by string number less one; empty where no four fingers reach them. */
+function fingersOf(cells: readonly Cell[], inst: Instrument): Voicing["fingers"] {
+  const frets = inst.tuning.map((_, i) => cells.find((c) => c.string === i + 1)?.fret ?? null);
+  const r = assignFingers({ frets, fingers: [], barres: [], baseFret: 1, toneRoles: [], omitted: [], source: "generated", difficulty: 0 });
+  return r.ok ? r.value.fingers : [];
+}
+
+/** The place in `list` a press on the root at `cell` goes to, `now` where nothing changes. */
+export function shapeForRoot(inst: Instrument, list: readonly Voicing[], now: number, cell: Cell): number {
+  const midiOf = (c: Cell): number => {
+    const r = noteAt(inst, c.string, c.fret);
+    return r.ok ? r.value : Number.POSITIVE_INFINITY;
+  };
+  const holds = (v: Voicing): boolean => v.frets[cell.string - 1] === cell.fret;
+  const lowestIn = (v: Voicing): boolean => holds(v) && midiOf(cell) === Math.min(...cellsOf(v).map(midiOf));
+  const nearest = (fits: (v: Voicing) => boolean): number | undefined =>
+    list
+      .map((v, i) => ({ v, i }))
+      .filter(({ v }) => fits(v))
+      .sort((a, b) => Math.abs(a.i - now) - Math.abs(b.i - now) || a.i - b.i)[0]?.i;
+  const built = nearest(lowestIn);
+  if (built !== undefined) return built;
+  const current = list[now];
+  if (current !== undefined && holds(current)) return now;
+  return nearest(holds) ?? now;
+}
+
+/**
+ * The position shown as the next one: the one after `at` in the stepper's order, moved by whole octaves so that it is the
+ * nearest one starting higher up the neck than the one at `at`; `null` where it then runs past the last fret.
+ */
+export function nextPosition(all: readonly Position[], at: number, lastFret: number): Position | null {
+  const now = all[at];
+  const after = all[(at + 1) % all.length];
+  if (now === undefined || after === undefined) return null;
+  const up = 12 * (Math.floor((now.loFret - after.loFret) / 12) + 1);
+  if (after.hiFret + up > lastFret) return null;
+  return { ...after, loFret: after.loFret + up, hiFret: after.hiFret + up, notes: after.notes.map((n) => ({ string: n.string, fret: n.fret + up })) };
+}
 
 const setsOf = (inst: Instrument): StringSet[] => Array.from({ length: Math.max(0, inst.tuning.length - 2) }, (_, i) => [i + 1, i + 2, i + 3]);
 const setLabel = (s: StringSet): string => `strings ${String(s[0])} to ${String(s[2])}`;

@@ -369,6 +369,71 @@ test.describe("finger numbers, all strings and pick order", () => {
   });
 });
 
+test.describe("the next box, the lowest note and a press on a root", () => {
+  const status = (page: Page): Locator => page.getByRole("main").getByRole("status");
+
+  test("the next box draws over the one on the neck, and stepping moves both", async ({ page }) => {
+    await open(page);
+    const toggle = page.getByRole("button", { name: "Show the next box" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(`${NECK} [data-part="next-outline"]`)).toHaveCount(0);
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(status(page)).toContainText("Next box shown");
+    await expect(page.locator(`${NECK} [data-part="next-outline"]`).first()).toBeAttached();
+    await expect(page.getByLabel("What the markers mean")).toContainText("Next box");
+    const next = (): Promise<string[]> => page.locator(`${NECK} [data-marker][data-next]`).evaluateAll((all) => all.map((m) => `${m.getAttribute("data-string") ?? ""}/${m.getAttribute("data-fret") ?? ""}`));
+    const before = await next();
+    expect(before.length).toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Next position", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 2 })).toContainText("box 2");
+    const after = await next();
+    expect(after.length).toBeGreaterThan(0);
+    expect(after).not.toEqual(before);
+    await toggle.click();
+    await expect(page.locator(`${NECK} [data-part="next-outline"]`)).toHaveCount(0);
+  });
+
+  test("3rd lowest is chosen, stepped through and listed; Any groups the list", async ({ page }) => {
+    await open(page);
+    await page.getByRole("radio", { name: "Chord", exact: true }).click();
+    const lowest = page.getByRole("group", { name: "Lowest note" });
+    await expect(lowest.getByRole("radio", { name: "Root" })).toBeChecked();
+    await lowest.getByRole("radio", { name: "3rd" }).check();
+    const voicings = page.getByRole("group", { name: "Voicings" });
+    await expect(voicings.locator(".explore-stepper-place")).toContainText("A/C#");
+    await voicings.getByRole("button", { name: "Next voicing" }).click();
+    await expect(voicings.locator(".explore-stepper-place")).toContainText("2 of");
+    await voicings.getByRole("button", { name: /^See all/ }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("list", { name: "All shapes" }).getByRole("button").nth(1)).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await lowest.getByRole("radio", { name: "Any" }).check();
+    await voicings.getByRole("button", { name: /^See all/ }).click();
+    for (const name of ["Root", "3rd", "5th"]) await expect(sheet.getByRole("heading", { name, exact: true })).toBeVisible();
+    await sheet.getByRole("list", { name: "5th shapes" }).getByRole("button").first().click();
+    await page.keyboard.press("Escape");
+    await expect(voicings.locator(".explore-stepper-place")).toContainText("A/E");
+  });
+
+  test("a press on a faint root shows the shape built on it; a press on a third does not", async ({ page }) => {
+    await open(page);
+    await page.getByRole("radio", { name: "Chord", exact: true }).click();
+    const place = page.getByRole("group", { name: "Voicings" }).locator(".explore-stepper-place");
+    await expect(place).toContainText("1 of");
+    // A third of the open shape, then a faint third up the neck: the note only.
+    await cell(page, 2, 2).click();
+    await cell(page, 6, 9).click();
+    await expect(place).toContainText("1 of");
+    // The root on string 6, fret 5: the barre shape on it.
+    await cell(page, 6, 5).click();
+    await expect(place).not.toContainText("1 of");
+    await expect(status(page)).toContainText(/A, \d of \d/);
+    await expect(page.locator(`${NECK} [data-marker][data-tier="current"][data-string="6"][data-fret="5"]`)).toBeAttached();
+  });
+});
+
 test.describe("overlay", () => {
   test("lays a chord over a scale in two inks and green where they meet, and takes it away", async ({ page }) => {
     await open(page);

@@ -422,3 +422,44 @@ export function amountPlace(neck: NeckVM, box: Box, ghost: Point, origin: Point,
   const x = toOrigin < 0 ? Math.max(ghost.x, origin.x + reach) : Math.min(ghost.x, origin.x - reach);
   return { at: { x: fmt(x), y: fmt(ghost.y - spacing / 2) }, px: gapPx, clear: 2 };
 }
+
+/** The arrowhead of the pick order: how long it is with room, and the shortest that still reads as a head. */
+const PICK_HEAD = { most: 12, least: 7 };
+/** Its half width to its length. */
+const PICK_HEAD_HALF = 7 / 12;
+/** Half the paper drawn round the head, which is kept off the markers too. */
+const PICK_HEAD_EDGE = 0.75;
+
+/** How far a point is from a triangle: 0 inside it. */
+export function fromTriangle(p: Point, [a, b, c]: readonly [Point, Point, Point]): number {
+  const side = (u: Point, v: Point): number => (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x);
+  const signs = [side(a, b), side(b, c), side(c, a)];
+  if (signs.every((s) => s >= 0) || signs.every((s) => s <= 0)) return 0;
+  const toSegment = (u: Point, v: Point): number => {
+    const [dx, dy] = [v.x - u.x, v.y - u.y];
+    const t = clamp(((p.x - u.x) * dx + (p.y - u.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(p.x - u.x - t * dx, p.y - u.y - t * dy);
+  };
+  return Math.min(toSegment(a, b), toSegment(b, c), toSegment(c, a));
+}
+
+/**
+ * The arrowhead at the end of the pick order, on the last step `from` one note `to` the other: tip first, at the edge of
+ * the last marker. No part of it touches any marker's face (`discs`, with how far each reaches), so it shrinks to the gap
+ * it has; `null` where that is too small for a head that can be read, and the numbers give the order.
+ */
+export function pickHead(from: Point, to: Point, discs: readonly Disc[]): [Point, Point, Point] | null {
+  const len = Math.hypot(to.x - from.x, to.y - from.y);
+  if (len < 1) return null;
+  const u = { x: (to.x - from.x) / len, y: (to.y - from.y) / len };
+  const on = (d: number, side: number): Point => ({ x: fmt(to.x - u.x * d - u.y * side), y: fmt(to.y - u.y * d + u.x * side) });
+  const reachAt = (p: Point): number => Math.max(0, ...discs.filter((d) => Math.hypot(d.x - p.x, d.y - p.y) < 1).map((d) => d.r));
+  const tip = reachAt(to) + PICK_HEAD_EDGE + 0.5;
+  for (let long = PICK_HEAD.most; long >= PICK_HEAD.least; long -= 0.5) {
+    if (tip + long >= len) continue;
+    const half = long * PICK_HEAD_HALF;
+    const head: [Point, Point, Point] = [on(tip, 0), on(tip + long, half), on(tip + long, -half)];
+    if (discs.every((d) => fromTriangle(d, head) >= d.r + PICK_HEAD_EDGE)) return head;
+  }
+  return null;
+}

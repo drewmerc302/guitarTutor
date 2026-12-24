@@ -398,6 +398,10 @@ export interface ExploreState {
   bars: readonly NeckLine[];
   /** Arpeggio lens: whether the shape's notes are numbered in the order they are picked, low to high; `null` for other lenses. */
   pickOrder: boolean | null;
+  /** Scale lens cut into positions, with two or more and no overlay: the switch that shows the next one; `null` elsewhere. */
+  nextPosition: NextPosition | null;
+  /** Chord lens: which note the shapes on offer have lowest; `null` for other lenses. */
+  lowestNote: LowestNote | null;
   /** The line through the numbered notes in order; empty while pick order is off. */
   pickPath: readonly PickStep[];
   /** Labels are on Fingers and a marker carries one: the key says what the numbers stand for. */
@@ -416,6 +420,28 @@ export interface ExploreState {
 
 /** Triads: three neighboring strings, or every such set at once. */
 export type TriadStrings = StringSet | "all";
+
+/** The position after the one on the neck, an octave up where it must be to start higher. */
+export interface NextPosition {
+  on: boolean;
+  /** What a position is called in the system on view. */
+  word: "box" | "shape" | "position";
+  /** It is on and the next one does not fit before the last fret, so nothing of it is drawn. */
+  none: boolean;
+  /** Its cells, in the unit box of `NeckVM`; empty while it is off. */
+  outline: readonly (readonly Point[])[];
+  /** The markers, by `MarkerVM.key`, of the notes in it and not in the position on the neck. */
+  keys: readonly string[];
+}
+
+/** The note lowest in a chord's shapes: its root, another of the chord's first four tones by its number, or any of them. */
+export interface LowestNote {
+  /** "any", "1" for the root, else the tone's number ("3", "5", "7"). */
+  value: string;
+  options: readonly Option<string>[];
+  /** Under "any": the shapes of `ExploreState.voicings` by their lowest note, in order; `null` otherwise. */
+  groups: readonly { label: string; from: number; count: number }[] | null;
+}
 
 /** A straight piece of decoration on the neck, its ends in the unit box of `NeckVM`. */
 export interface NeckLine {
@@ -474,11 +500,17 @@ export interface ExploreCommands {
   /** Shows every degree again. */
   showAllDegrees(): void;
   /** Sounds a note; with the designer on it also puts it down or takes it away. */
-  auditionNote(string: StringNumber, fret: FretNumber): void;
+  auditionNote(string: StringNumber, fret: FretNumber): boolean;
   /** Sounds the lens from its beginning: a scale note by note, a chord as a strum. While it sounds, `hearing` is true. */
   auditionLens(): void;
   /** Stops the lens that sounds, at once (spec 04 section 3.2, "Hear it stops"); nothing when it is over. */
   stopLens(): void;
+  /** Scale positions: shows or hides the next one along with the one on the neck. */
+  setShowNext(on: boolean): void;
+  /** Chord: keeps the shapes with this note lowest ("any", "1", "3"...; `LowestNote.options`) and goes to the first. */
+  setLowestNote(value: string): Outcome;
+  /** Chord: chooses the shape at this place of `ExploreState.voicings`, and sounds it. */
+  pickVoicing(index: number): void;
   /** Chooses the next (1) or previous (-1) voicing of a chord lens. */
   stepVoicing(direction: 1 | -1): void;
   /** Chooses how the chord lens is shown, the neck or the chart; it counts when the chord lens is on, and the chart takes the chord designer away. */

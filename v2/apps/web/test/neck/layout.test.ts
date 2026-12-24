@@ -13,6 +13,8 @@ import {
   markerLimit,
   markerRadii,
   markerScale,
+  fromTriangle,
+  pickHead,
   neckBox,
   neckSize,
   numberAt,
@@ -531,5 +533,41 @@ describe("markers that never touch on a short window (J78 round 5)", () => {
         for (const o of all) expect(room(where, o, w), `${spacing} px, all round, ${w} wide, the marker at ${o.x},${o.y}`).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+});
+
+describe("the arrowhead of the pick order", () => {
+  /** No part of the head is nearer a marker than the marker reaches, the paper round it included. */
+  const clear = (head: readonly [Point, Point, Point], discs: readonly { x: number; y: number; r: number }[]): void => {
+    for (const d of discs) expect(fromTriangle(d, head)).toBeGreaterThanOrEqual(d.r + 0.75);
+  };
+  const length = ([tip, a, b]: readonly [Point, Point, Point]): number => Math.hypot(tip.x - (a.x + b.x) / 2, tip.y - (a.y + b.y) / 2);
+
+  it("is at its full size where there is room, its tip at the edge of the last marker", () => {
+    const discs = [{ x: 0, y: 0, r: 16 }, { x: 0, y: 70, r: 16 }];
+    const head = pickHead({ x: 0, y: 70 }, { x: 0, y: 0 }, discs);
+    expect(head).not.toBeNull();
+    if (head === null) return;
+    clear(head, discs);
+    expect(length(head)).toBeCloseTo(12, 1);
+    expect(head[0].y).toBeCloseTo(17.25, 1);
+  });
+
+  it("shrinks to a smaller gap, and keeps off a third marker beside the line", () => {
+    const pair = [{ x: 0, y: 0, r: 12 }, { x: 0, y: 34, r: 12 }];
+    const head = pickHead({ x: 0, y: 34 }, { x: 0, y: 0 }, pair);
+    expect(head).not.toBeNull();
+    if (head === null) return;
+    clear(head, pair);
+    expect(length(head)).toBeLessThan(10);
+    expect(length(head)).toBeGreaterThanOrEqual(7);
+    const beside = [{ x: 0, y: 0, r: 16 }, { x: 0, y: 70, r: 16 }, { x: 20, y: 24, r: 16 }];
+    const near = pickHead({ x: 0, y: 70 }, { x: 0, y: 0 }, beside);
+    if (near !== null) clear(near, beside);
+  });
+
+  it("is left out where the gap is too small for a head that can be read", () => {
+    // Strings 20 px apart, markers of radius 9: 2 px between them.
+    expect(pickHead({ x: 0, y: 20 }, { x: 0, y: 0 }, [{ x: 0, y: 0, r: 9 }, { x: 0, y: 20, r: 9 }])).toBeNull();
   });
 });
