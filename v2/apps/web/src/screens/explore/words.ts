@@ -22,8 +22,11 @@ export function positionWords({ system, current, index, count }: ExploreState["p
 export interface KeyItem {
   id: string;
   label: string;
-  colorKey: MarkerColorKey;
-  role: MarkerRole;
+  /** The ink and role of its swatch; left out for a line with no marker of its own (pick order, fingers). */
+  colorKey?: MarkerColorKey;
+  role?: MarkerRole;
+  /** The swatch is the dashed arrow of the pick order. */
+  arrow?: boolean;
   /** In an overlay: which lens the ink stands for. */
   membership?: OverlayMembership;
   /** The faint notes round the position: drawn as they are on the neck, small and dotted. */
@@ -45,8 +48,22 @@ function faintItem(markers: ExploreState["markers"], type: ExploreState["type"])
   return label === null || faint === undefined ? null : { id: "faint", label, colorKey: faint.colorKey, role: faint.role, faint: true };
 }
 
-/** What the markers on the neck mean, from the ones that are there. */
-export function keyItems({ markers, membership, overlay, detail, type }: Pick<ExploreState, "markers" | "membership" | "overlay" | "detail" | "type">): KeyItem[] {
+type Keyed = Pick<ExploreState, "markers" | "membership" | "overlay" | "detail" | "type" | "pickOrder" | "fingerKey">;
+
+/** What the markers on the neck mean, from the ones that are there, and what their numbers and the dashed line stand for. */
+export function keyItems(state: Keyed): KeyItem[] {
+  const { markers, pickOrder, fingerKey } = state;
+  // The numbered notes are the only current ones with a label while pick order is on.
+  const picked = pickOrder === true && markers.some((m) => m.tier !== "dimmed" && m.label !== null);
+  return [
+    ...inkItems(state),
+    ...(picked ? [{ id: "pick", label: "Pick order, low to high", arrow: true }] : []),
+    ...(fingerKey ? [{ id: "fingers", label: "0 open, 1 index, 2 middle, 3 ring, 4 little" }] : []),
+  ];
+}
+
+/** The inks on the neck. */
+function inkItems({ markers, membership, overlay, detail, type }: Keyed): KeyItem[] {
   // The notes of the pattern just left are dimmed and are not in the key.
   const shown = markers.filter((m) => m.kind === "context" && m.tier !== "dimmed");
   if (overlay !== null) {

@@ -1,7 +1,9 @@
-import type { DegreeLabel } from "@gt/contracts";
+import type { DegreeLabel, TriadInversion } from "@gt/contracts";
 import { useState, type ReactNode } from "react";
 import { Choice, ChoiceButton, Rail, Select, TextField, Toggle } from "../../design";
 import { RootRow, TypeRows } from "./RootAndTypes";
+import { heard } from "./say";
+import { useSay } from "./Status";
 import { NeckSetup } from "../setup";
 import type { ExploreCommands, ExploreState, LensChoice, LensType } from "../../session";
 
@@ -66,10 +68,19 @@ function Picker({ state, commands }: { state: ExploreState; commands: ExploreCom
   }
 }
 
+const INVERSIONS: readonly { value: TriadInversion; label: string }[] = [
+  { value: 0, label: "Root" },
+  { value: 1, label: "1st" },
+  { value: 2, label: "2nd" },
+];
+
 type ChordChoice = Extract<LensChoice, { type: "chord" | "arpeggio" | "triads" }>;
 
 /** Chord, arpeggio and triads share a root row and the types; each adds its own settings. */
 function ChordPicker({ state, commands, choice }: { state: ExploreState; commands: ExploreCommands; choice: ChordChoice }): ReactNode {
+  const say = useSay();
+  // What is on the neck now is the title: said once after a press.
+  const sayTitle = (): void => say((s) => heard(s.title));
   return (
     <div className="explore-picker">
       <RootRow state={state} commands={commands} legend="Root" />
@@ -77,9 +88,38 @@ function ChordPicker({ state, commands, choice }: { state: ExploreState; command
       {choice.type === "chord" && state.chordView === "neck" ? <Toggle label="Build a chord" checked={state.designer.active} onChange={commands.setDesigner} /> : null}
       {state.triads === null ? null : (
         <>
-          <StringSets triads={state.triads} onChange={commands.setStringSet} />
-          <Toggle label="Compare inversions" checked={state.triads.compareInversions} onChange={commands.setCompareInversions} />
+          <StringSets
+            triads={state.triads}
+            onChange={(strings) => {
+              const outcome = commands.setStringSet(strings);
+              sayTitle();
+              return outcome;
+            }}
+          />
+          {state.triads.stringSet === "all" ? (
+            <Choice<TriadInversion>
+              legend="Inversion"
+              options={INVERSIONS}
+              value={state.triads.inversion}
+              onChange={(inversion) => {
+                commands.setInversion(inversion);
+                sayTitle();
+              }}
+            />
+          ) : (
+            <Toggle label="Compare inversions" checked={state.triads.compareInversions} onChange={commands.setCompareInversions} />
+          )}
         </>
+      )}
+      {state.pickOrder === null ? null : (
+        <Toggle
+          label="Show pick order"
+          checked={state.pickOrder}
+          onChange={(on) => {
+            commands.setPickOrder(on);
+            say(() => heard(on ? "Notes numbered in pick order, low to high" : "Pick order off"));
+          }}
+        />
       )}
     </div>
   );
@@ -87,7 +127,8 @@ function ChordPicker({ state, commands, choice }: { state: ExploreState; command
 
 /** A string set is a tuple, which a list holds by its place. */
 function StringSets({ triads, onChange }: { triads: NonNullable<ExploreState["triads"]>; onChange: ExploreCommands["setStringSet"] }): ReactNode {
-  const at = triads.stringSets.findIndex((s) => s.value.every((n, i) => n === triads.stringSet[i]));
+  const chosen = String(triads.stringSet);
+  const at = triads.stringSets.findIndex((s) => String(s.value) === chosen);
   return (
     <Select
       label="String set"

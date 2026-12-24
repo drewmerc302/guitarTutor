@@ -307,7 +307,7 @@ describe("Explore, arpeggio and triads", () => {
     const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "triads", root: A, quality: "maj" })));
     // Four string sets: a row of choices (UX-01a rule 4).
     const set = controls(group(out, "String set"), ["input"]);
-    expect(set.map((o) => o.name)).toEqual(["strings 1 to 3", "strings 2 to 4", "strings 3 to 5", "strings 4 to 6"]);
+    expect(set.map((o) => o.name)).toEqual(["All strings", "strings 1 to 3", "strings 2 to 4", "strings 3 to 5", "strings 4 to 6"]);
     expect(set.find((o) => checked(o.tag))?.name).toBe("strings 1 to 3");
     expect(checked(one(out, ["input"], /^Compare inversions(on|off)$/))).toBe(true);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;

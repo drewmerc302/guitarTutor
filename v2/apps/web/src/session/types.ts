@@ -15,6 +15,8 @@
  */
 
 import type {
+  TriadInversion,
+  Point,
   AccentRule,
   BendDepiction,
   BendGaugeVM,
@@ -387,8 +389,19 @@ export interface ExploreState {
   chart: readonly ChartChord[];
   /** The chord designer. */
   designer: DesignerState;
-  /** Triads lens: the string set, the sets to choose from, and the compare switch; `null` for other lenses. */
-  triads: { stringSet: StringSet; stringSets: readonly { value: StringSet; label: string }[]; compareInversions: boolean } | null;
+  /**
+   * Triads lens: the string set, the sets to choose from, the compare switch (one string set) and the inversion shown
+   * (all strings); `null` for other lenses.
+   */
+  triads: { stringSet: TriadStrings; stringSets: readonly { value: TriadStrings; label: string }[]; compareInversions: boolean; inversion: TriadInversion } | null;
+  /** Chord lens with Labels on Fingers and the designer off: the barres of the chosen shape, one bar each; empty otherwise. */
+  bars: readonly NeckLine[];
+  /** Arpeggio lens: whether the shape's notes are numbered in the order they are picked, low to high; `null` for other lenses. */
+  pickOrder: boolean | null;
+  /** The line through the numbered notes in order; empty while pick order is off. */
+  pickPath: readonly PickStep[];
+  /** Labels are on Fingers and a marker carries one: the key says what the numbers stand for. */
+  fingerKey: boolean;
   /** The twelve intervals as chips, which are on, the filter as typed, and what is wrong with it. */
   intervals: { chips: readonly { degree: DegreeLabel; on: boolean }[]; text: string; error: string | null };
   /** Saved lenses, newest first. */
@@ -399,6 +412,20 @@ export interface ExploreState {
   types: TypeList | null;
   /** True while the lens sounds after `auditionLens`, until its last note has rung or it is stopped. */
   hearing: boolean;
+}
+
+/** Triads: three neighboring strings, or every such set at once. */
+export type TriadStrings = StringSet | "all";
+
+/** A straight piece of decoration on the neck, its ends in the unit box of `NeckVM`. */
+export interface NeckLine {
+  from: Point;
+  to: Point;
+}
+
+/** One step of the pick order, from a note to the next; `last` ends at the last note and carries the arrowhead. */
+export interface PickStep extends NeckLine {
+  last: boolean;
 }
 
 /** The types of a lens in the order a guitarist reaches for them (UX-09b). Types are scales for a scale lens and chord types for the others. */
@@ -462,8 +489,12 @@ export interface ExploreCommands {
   setDesigner(on: boolean): void;
   /** Clears the notes of the designer. */
   clearDesigner(): void;
-  /** Triads: which three strings. */
-  setStringSet(strings: StringSet): Outcome;
+  /** Triads: which three strings, or all of them. */
+  setStringSet(strings: TriadStrings): Outcome;
+  /** Triads on all strings: which inversion is shown (0 root position). */
+  setInversion(inversion: TriadInversion): Outcome;
+  /** Arpeggio: numbers the notes of the shape in pick order, or goes back to the labels. */
+  setPickOrder(on: boolean): void;
   /** Triads: color by inversion (on) or by chord tone (off). */
   setCompareInversions(on: boolean): void;
   /** Intervals: a typed filter such as "b3, 5, root". */
@@ -472,7 +503,7 @@ export interface ExploreCommands {
   saveLens(name?: string): Outcome;
   /** Shows a saved lens. */
   openSavedLens(id: string): Outcome;
-  /** Puts a link to this lens on the clipboard. The string set of a triads lens is not carried. */
+  /** Puts a link to this lens on the clipboard. The string set and inversion of a triads lens are not carried. */
   copyLink(): Promise<Outcome & { link?: string }>;
   /** Shows what a link describes; parts of it that cannot be read keep their current value. */
   openLink(code: string): Outcome;

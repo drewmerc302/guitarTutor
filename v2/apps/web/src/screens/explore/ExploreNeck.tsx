@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
-import { color, useScale } from "../../design";
+import { color, palette, useScale } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { endWords, heard } from "./say";
@@ -19,6 +19,16 @@ function FaintSwatch(): ReactNode {
   );
 }
 
+/** The pick order as the key shows it: a short dashed arrow in the red of the line on the neck. */
+function ArrowSwatch(): ReactNode {
+  return (
+    <svg data-part="swatch" width={32} height={24} viewBox="0 0 32 24" aria-hidden="true" focusable="false">
+      <path d="M2,12 H21" stroke={palette.go} strokeWidth={3} strokeDasharray="5 3" fill="none" />
+      <polygon points="30,12 20,6 20,18" fill={palette.go} />
+    </svg>
+  );
+}
+
 /** The key to the markers, one line in the info row under the neck. */
 export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
   const key = keyItems(state);
@@ -29,7 +39,9 @@ export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
       {key.map((item) => (
         // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
         <li key={item.id} role="listitem">
-          {item.faint === true ? <FaintSwatch /> : <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />}
+          {item.faint === true ? <FaintSwatch /> : null}
+          {item.arrow === true ? <ArrowSwatch /> : null}
+          {item.faint === true || item.colorKey === undefined || item.role === undefined ? null : <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />}
           <span>{item.label}</span>
         </li>
       ))}
@@ -115,7 +127,7 @@ export function ExploreNeck({
     <div className="explore-neck-area">
       {/* Wider than its room (an upright neck in a narrow window keeps its strings apart): it scrolls across, says so and can be scrolled from the keys. */}
       <div ref={host} className="explore-neck" onPointerDownCapture={paging.onPointerDown} {...(size.width > across + 1 ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
-        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} />
+        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} bars={state.bars} path={state.pickPath} />
       </div>
     </div>
   );
