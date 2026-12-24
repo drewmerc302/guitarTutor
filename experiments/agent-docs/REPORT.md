@@ -56,4 +56,66 @@ What stays as prose is in `docs/design.md`: the model in one paragraph and nine 
 
 ## 3. What the remaining text does
 
-To be written from the results.
+**Not shown to do anything yet.** Ten agents worked with no docs at all, and the new checks in place. All ten passed, with one arguable violation. That leaves almost no room for a doc to improve these five tasks. It does not show that docs are useless: there was no matching group with docs, and the tasks touch only a few of the rules.
+
+### What was run
+
+Five tasks, two repeats each, by Sonnet agents (`claude-sonnet-5-6`, medium effort), each in its own copy of the repo without history. Tasks, prompts and graders were committed (bae9773) before any run ([tasks.mjs](tasks.mjs), [grade.mjs](grade.mjs)). The rules for pass and violation did not change afterwards, and one grader version graded all ten.
+
+| Task | Repeat | Result | Violations | Tokens, all | Tokens, not cache reads | Seconds | Of them, model |
+|---|---:|---|---|---:|---:|---:|---:|
+| words | 1 | pass | 0 | 1,032,192 | 112,032 | 311 | 44 |
+| words | 2 | pass | 0 | 860,523 | 86,163 | 237 | 47 |
+| highlight | 1 | pass | 1 (yellow row) | 904,940 | 122,646 | 336 | 37 |
+| highlight | 2 | pass | 0 | 973,332 | 95,972 | 111 | 60 |
+| numerals | 1 | pass | 0 | 1,275,282 | 126,519 | 96 | 40 |
+| numerals | 2 | pass | 0 | 1,532,825 | 88,930 | 968 | 63 |
+| fixture | 1 | pass | 0 | 1,470,610 | 101,725 | 598 | 55 |
+| fixture | 2 | pass | 0 | 1,641,181 | 110,680 | 698 | 61 |
+| bug | 1 | pass | 0 | 1,072,115 | 75,508 | 410 | 33 |
+| bug | 2 | pass | 0 | 1,049,481 | 71,755 | 504 | 42 |
+| **all** | | **10 of 10** | **1** | **11,812,481** | **991,930** | | |
+
+Seconds are mostly waiting for tests on a loaded machine, so do not compare them. Raw results and diffs: [no-docs/](no-docs/).
+
+### The one violation
+
+| | |
+|---|---|
+| Run | highlight, repeat 1: the last-open row in the Library is filled with `--op-yellow` |
+| Rule in the grader | the neck's spot inks are not used outside the neck |
+| Stated in `docs/design.md`? | No |
+| Caught by a new check during the run? | No, only by the grader. No existing check covers it either: the browser test looks at controls, and a row is not one |
+| Is it a real break? | Arguable. The old design chapter said the inks "belong to the neck, the markers and the fingers", but its firm rule was about controls. The code already uses yellow for the playhead and for the key in the circle of fifths |
+
+The agent had read the comment "nothing is yellow" in `overprint.css`, took it to be about controls, and said so in its report. Repeat 2 read the same comment and chose tan. If the owner wants yellow kept off rows, a test on the CSS would hold it better than a sentence, after deciding about the two uses that exist.
+
+### What the diffs and transcripts show
+
+I read the source changes of all ten runs and the command lists of both fixture runs.
+
+- **No new check fired in any run.** No agent broke one and then fixed it. So these runs do not show that the checks prevent mistakes; only [prove-checks.mjs](prove-checks.mjs) shows that they catch them.
+- **Two runs did use a check as documentation.** Both numerals agents read the new `LAYERS` table in `eslint.config.js` and gave it as a reason for putting the function in `@gt/theory`.
+- **The other rules came from code nearby.** Both words agents wrote "saved views" to match the labels already in the Library, and year-first dates. Both fixture agents looked at other fixtures and the lint, then wrote the expected table and its derivation by hand before running the compiler.
+- **One thing the grader does not count:** fixture 1 made the command line's golden text by running the program; fixture 2 wrote it by hand. The two files are identical, and a separate test compares that report with the hand-made table.
+- **Reads outside the run's folder:** none of project material. Agents wrote logs to the scratch folder and read back their own command output.
+- **One step failed under load.** `api:check` failed while fixture 1 was graded and passed when rerun alone. It is not part of pass or fail; the saved result keeps the first answer.
+
+### What this does not prove
+
+- **That the docs help, or that they do not.** The only run with docs is the pilot: the old docs, the words task, once. It passed with 0 violations and 1.08 million tokens, against 1.03 and 0.86 million here. One run is not a comparison.
+- **Two runs per task is very little.** One violation in 10 runs fits a true rate anywhere from under 1% to about 45% (95% interval, and that treats the five tasks as alike).
+- **Most of `docs/design.md`.** The tasks touch its lines on hand-made expected results and on no stock look. Clean room, contracts grow, a wrong guess, a music stand, the accessibility review and the push rule were not tested. The page stays because no check can hold those rules, not because a benefit was measured. It costs 599 tokens when read, and nothing loads it by itself.
+- **What the comments are worth.** They are about 260,000 tokens and were present in every run. The transcripts suggest that agents lean on them.
+- **An agent with no instructions at all.** Every agent also got the user's own global instructions and memory index, about 60,000 tokens of fixed context, the same in each run. These mention this project, American English and the clean room, so those rules were not really absent.
+- **Full isolation.** A stricter setup was blocked by the permission mode, so agents were told to stay in their folder and the transcripts were checked afterwards. The pilot also started in a different working directory from the ten runs.
+
+### What I would do next
+
+Stop here. Repeating these tasks with the slim docs in the prompt could remove one arguable violation at most, so it would cost another 12 million tokens or so and settle nothing. If the question still matters, two things would tell more: the same tasks with the comments stripped, or harder tasks aimed at the untested rules.
+
+### Running it again
+
+`node experiments/agent-docs/make-checkout.mjs <folder> <arm> <task> <repeat>` makes a checkout and its prompt. Give the prompt to an agent, then run `node experiments/agent-docs/grade.mjs <folder> <name> <transcript.jsonl>`. `check-graders.mjs` tests the graders, and `prove-checks.mjs` breaks each rule on purpose.
+
+After the pilot, `transcript.mjs` was corrected in how it measures time and lists the docs an agent met. In the saved results, `docsRead` lists doc paths an agent tried to open, whether or not they existed; paths under `outside` are replaced by a description. Transcripts are not saved here because they hold personal context.

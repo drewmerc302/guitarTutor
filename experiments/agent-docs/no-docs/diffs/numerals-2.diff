@@ -1,0 +1,110 @@
+diff --git a/v2/packages/theory/api/theory.api.md b/v2/packages/theory/api/theory.api.md
+index d79e17a..02a6152 100644
+--- a/v2/packages/theory/api/theory.api.md
++++ b/v2/packages/theory/api/theory.api.md
+@@ -21,6 +21,15 @@ export function characteristicTones(id: ScaleId): number[];
+ // @public (undocumented)
+ const CHORD_TYPES: Record<string, number[]>;
+ 
++// Warning: (ae-forgotten-export) The symbol "Timeline" needs to be exported by the entry point index.d.ts
++// Warning: (ae-forgotten-export) The symbol "Key" needs to be exported by the entry point index.d.ts
++//
++// @public
++export function chordNumerals(timeline: Timeline, key: Key): {
++    startTick: number;
++    numeral: string;
++}[];
++
+ // Warning: (ae-forgotten-export) The symbol "PitchClass" needs to be exported by the entry point index.d.ts
+ //
+ // @public
+@@ -180,7 +189,6 @@ export function preferFlats(tonic: PitchClass, scaleDef: ScaleDef): boolean;
+ // @public
+ export const PROGRESSION_PRESETS: readonly ProgressionPreset[];
+ 
+-// Warning: (ae-forgotten-export) The symbol "Key" needs to be exported by the entry point index.d.ts
+ // Warning: (ae-forgotten-export) The symbol "ResolvePresetFailure" needs to be exported by the entry point index.d.ts
+ //
+ // @public
+diff --git a/v2/packages/theory/src/chords/index.ts b/v2/packages/theory/src/chords/index.ts
+index 3a9c420..fccc178 100644
+--- a/v2/packages/theory/src/chords/index.ts
++++ b/v2/packages/theory/src/chords/index.ts
+@@ -19,6 +19,7 @@ import type {
+   RomanNumeral,
+   ScaleDegreeNumber,
+   SevenNoteScaleId,
++  Timeline,
+ } from "@gt/contracts";
+ import { parseNote, pc, preferFlats, spell, spellChord } from "../notes/index.js";
+ import { SCALES } from "../scales/index.js";
+@@ -327,6 +328,15 @@ export function romanNumeral(key: Key, symbol: ChordSymbol): RomanNumeral {
+   return buildNumeral(key, symbol.root, def.intervals.includes(3) ? "lower" : "upper", mark, NUMERAL_SUFFIX[symbol.quality]);
+ }
+ 
++/**
++ * Where each chord span of a timeline starts and the Roman numeral of its
++ * chord in `key` (`romanNumeral(key, chord).text`), in the timeline's order.
++ * @public
++ */
++export function chordNumerals(timeline: Timeline, key: Key): { startTick: number; numeral: string }[] {
++  return timeline.chords.map((span) => ({ startTick: span.startTick, numeral: romanNumeral(key, span.chord).text }));
++}
++
+ /** Numeral for a stack that has no quality name: case and mark from its triad, no suffix. */
+ function triadNumeral(key: Key, root: NoteName, intervals: readonly number[]): RomanNumeral {
+   const third = intervals[1];
+diff --git a/v2/packages/theory/test/chords/chords.test.ts b/v2/packages/theory/test/chords/chords.test.ts
+index 1281d09..1031835 100644
+--- a/v2/packages/theory/test/chords/chords.test.ts
++++ b/v2/packages/theory/test/chords/chords.test.ts
+@@ -1,10 +1,11 @@
+ import { describe, expect, test } from "vitest";
+ import * as fc from "fast-check";
+ import { fcParams, oracleChordPcs } from "@gt/testkit";
+-import type { ChordQualityId, ChordSymbol, Key, NoteName, PitchClass } from "@gt/contracts";
++import type { ChordQualityId, ChordSymbol, Key, NoteName, PitchClass, Timeline } from "@gt/contracts";
+ import { parseNote, pc } from "../../src/notes/index.js";
+ import {
+   CHORDS,
++  chordNumerals,
+   chordPcs,
+   chordToneRole,
+   harmonise,
+@@ -449,3 +450,36 @@ describe("chords properties", () => {
+     );
+   });
+ });
++
++describe("chordNumerals", () => {
++  const timeline = (chords: Timeline["chords"]): Timeline => ({
++    ppq: 960,
++    trackId: "t",
++    tempo: { points: [{ tick: 0, bpm: 120, seconds: 0 }] },
++    bars: [],
++    events: [],
++    groups: [],
++    chords,
++    hands: [],
++    instrument: { tuning: [64, 59, 55, 50, 45, 40], capo: 0, frets: 22 },
++    endTick: 11520,
++    confidence: { sequence: 1, timing: 1, articulation: 1 },
++  });
++
++  test("gives each chord span's start and numeral in the key, in order", () => {
++    const spans: Timeline["chords"] = [
++      { startTick: 0, endTick: 3840, chord: sym("D", "m7"), source: "file" },
++      { startTick: 3840, endTick: 7680, chord: sym("G", "7", "B"), source: "file" },
++      { startTick: 7680, endTick: 11520, chord: sym("Bb", "maj"), source: "inferred" },
++    ];
++    expect(chordNumerals(timeline(spans), key("C", "ionian"))).toEqual([
++      { startTick: 0, numeral: "ii7" },
++      { startTick: 3840, numeral: "V7" },
++      { startTick: 7680, numeral: "bVII" },
++    ]);
++  });
++
++  test("is empty for a timeline with no chords", () => {
++    expect(chordNumerals(timeline([]), key("C", "ionian"))).toEqual([]);
++  });
++});

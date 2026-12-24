@@ -1,0 +1,110 @@
+diff --git a/v2/packages/theory/api/theory.api.md b/v2/packages/theory/api/theory.api.md
+index d79e17a..17a9c23 100644
+--- a/v2/packages/theory/api/theory.api.md
++++ b/v2/packages/theory/api/theory.api.md
+@@ -21,6 +21,15 @@ export function characteristicTones(id: ScaleId): number[];
+ // @public (undocumented)
+ const CHORD_TYPES: Record<string, number[]>;
+ 
++// Warning: (ae-forgotten-export) The symbol "Timeline" needs to be exported by the entry point index.d.ts
++// Warning: (ae-forgotten-export) The symbol "Key" needs to be exported by the entry point index.d.ts
++//
++// @public
++export function chordNumerals(timeline: Timeline, key: Key): {
++    startTick: Tick;
++    numeral: string;
++}[];
++
+ // Warning: (ae-forgotten-export) The symbol "PitchClass" needs to be exported by the entry point index.d.ts
+ //
+ // @public
+@@ -180,7 +189,6 @@ export function preferFlats(tonic: PitchClass, scaleDef: ScaleDef): boolean;
+ // @public
+ export const PROGRESSION_PRESETS: readonly ProgressionPreset[];
+ 
+-// Warning: (ae-forgotten-export) The symbol "Key" needs to be exported by the entry point index.d.ts
+ // Warning: (ae-forgotten-export) The symbol "ResolvePresetFailure" needs to be exported by the entry point index.d.ts
+ //
+ // @public
+@@ -289,6 +297,10 @@ interface VoicingRegion {
+     voicing: ChordVoicing;
+ }
+ 
++// Warnings were encountered during analysis:
++//
++// dist/harmony/numerals.d.ts:9:5 - (ae-forgotten-export) The symbol "Tick" needs to be exported by the entry point index.d.ts
++
+ // (No @packageDocumentation comment for this package)
+ 
+ ```
+diff --git a/v2/packages/theory/src/harmony/index.ts b/v2/packages/theory/src/harmony/index.ts
+index 57c8378..0e8c16f 100644
+--- a/v2/packages/theory/src/harmony/index.ts
++++ b/v2/packages/theory/src/harmony/index.ts
+@@ -7,3 +7,4 @@ export { detectKey } from "./detect-key.js";
+ export { scalesForChord } from "./scales-for-chord.js";
+ export { PROGRESSION_PRESETS, resolvePreset } from "./presets.js";
+ export { OPEN_SHAPES, capoChart, transposeProgression } from "./transpose.js";
++export { chordNumerals } from "./numerals.js";
+diff --git a/v2/packages/theory/src/harmony/numerals.ts b/v2/packages/theory/src/harmony/numerals.ts
+new file mode 100644
+index 0000000..4c381b7
+--- /dev/null
++++ b/v2/packages/theory/src/harmony/numerals.ts
+@@ -0,0 +1,12 @@
++import type { Key, Tick, Timeline } from "@gt/contracts";
++import { romanNumeral } from "../chords/index.js";
++
++/**
++ * Where each chord span of a timeline starts and the Roman numeral of its
++ * chord in `key` (as `romanNumeral` writes it), in the order of
++ * `timeline.chords`.
++ * @public
++ */
++export function chordNumerals(timeline: Timeline, key: Key): { startTick: Tick; numeral: string }[] {
++  return timeline.chords.map(({ startTick, chord }) => ({ startTick, numeral: romanNumeral(key, chord).text }));
++}
+diff --git a/v2/packages/theory/test/harmony/numerals.test.ts b/v2/packages/theory/test/harmony/numerals.test.ts
+new file mode 100644
+index 0000000..1f25061
+--- /dev/null
++++ b/v2/packages/theory/test/harmony/numerals.test.ts
+@@ -0,0 +1,38 @@
++import type { Key, Timeline } from "@gt/contracts";
++import { describe, expect, it } from "vitest";
++import { chordNumerals } from "../../src/index.js";
++
++const C_MAJOR: Key = { tonic: { letter: "C", accidental: 0 }, mode: "ionian" };
++
++const timeline = (chords: Timeline["chords"]): Timeline => ({
++  ppq: 960,
++  trackId: "t",
++  tempo: { points: [{ tick: 0, bpm: 120, seconds: 0 }] },
++  bars: [],
++  events: [],
++  groups: [],
++  chords,
++  hands: [],
++  instrument: { tuning: [64, 59, 55, 50, 45, 40], capo: 0, frets: 22 },
++  endTick: 11520,
++  confidence: { sequence: 1, timing: 1, articulation: 1 },
++});
++
++describe("chordNumerals", () => {
++  it("gives each chord span's start and numeral in the key, in order", () => {
++    const spans = timeline([
++      { startTick: 0, endTick: 3840, chord: { root: { letter: "C", accidental: 0 }, quality: "maj" }, source: "file" },
++      { startTick: 3840, endTick: 7680, chord: { root: { letter: "A", accidental: 0 }, quality: "m7" }, source: "file" },
++      { startTick: 7680, endTick: 11520, chord: { root: { letter: "B", accidental: -1 }, quality: "maj" }, source: "inferred" },
++    ]);
++    expect(chordNumerals(spans, C_MAJOR)).toEqual([
++      { startTick: 0, numeral: "I" },
++      { startTick: 3840, numeral: "vi7" },
++      { startTick: 7680, numeral: "bVII" },
++    ]);
++  });
++
++  it("is empty for a timeline without chords", () => {
++    expect(chordNumerals(timeline([]), C_MAJOR)).toEqual([]);
++  });
++});

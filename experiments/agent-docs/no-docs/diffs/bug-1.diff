@@ -1,0 +1,29 @@
+diff --git a/v2/packages/practice/src/index.ts b/v2/packages/practice/src/index.ts
+index 5fb1029..4dc0554 100644
+--- a/v2/packages/practice/src/index.ts
++++ b/v2/packages/practice/src/index.ts
+@@ -152,7 +152,7 @@ export function addSession(log: PracticeLog, date: IsoDate, minutes: number, foc
+ export function streak(log: PracticeLog, today: IsoDate): number {
+   if (!isIsoDate(today)) return 0;
+   const t = dayNumber(today);
+-  const end = t;
++  const end = hasPractice(log, t) ? t : t - 1;
+   let n = end;
+   while (hasPractice(log, n)) n--;
+   return end - n;
+diff --git a/v2/packages/practice/test/practice.test.ts b/v2/packages/practice/test/practice.test.ts
+index e6de78e..e6454c1 100644
+--- a/v2/packages/practice/test/practice.test.ts
++++ b/v2/packages/practice/test/practice.test.ts
+@@ -42,6 +42,11 @@ describe("practice log", () => {
+     expect(streak(log, "2026-03-03")).toBe(3);
+   });
+ 
++  it("PR-2 a streak ending yesterday still counts before today's practice", () => {
++    const log = logWith(["2026-03-01", 5], ["2026-03-02", 5], ["2026-03-03", 5]);
++    expect(streak(log, "2026-03-04")).toBe(3);
++  });
++
+   it("PR-2 a gap of one full day resets the streak", () => {
+     const log = logWith(["2026-03-01", 5], ["2026-03-02", 5], ["2026-03-03", 5]);
+     expect(streak(log, "2026-03-05")).toBe(0);

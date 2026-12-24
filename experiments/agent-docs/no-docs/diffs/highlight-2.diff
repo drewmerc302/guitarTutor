@@ -1,0 +1,96 @@
+diff --git a/v2/apps/web/src/screens/library/LibraryList.tsx b/v2/apps/web/src/screens/library/LibraryList.tsx
+index 8f7b762..02aacd2 100644
+--- a/v2/apps/web/src/screens/library/LibraryList.tsx
++++ b/v2/apps/web/src/screens/library/LibraryList.tsx
+@@ -236,7 +236,7 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
+             selecting ? (
+               <PickRow key={row.id} row={row} chosen={sel.ids.has(row.id)} onPick={pickRow} />
+             ) : (
+-              <LibraryRow key={row.id} row={row} label={labels.get(row.id) ?? { name: row.title, open: row.title }} actions={actions} />
++              <LibraryRow key={row.id} row={row} label={labels.get(row.id) ?? { name: row.title, open: row.title }} actions={actions} last={row.stoppedAt !== undefined} />
+             ),
+           )}
+         </ul>
+diff --git a/v2/apps/web/src/screens/library/LibraryRow.tsx b/v2/apps/web/src/screens/library/LibraryRow.tsx
+index cd15e76..ae3a138 100644
+--- a/v2/apps/web/src/screens/library/LibraryRow.tsx
++++ b/v2/apps/web/src/screens/library/LibraryRow.tsx
+@@ -25,7 +25,8 @@ const VERBS: Record<Row["kind"], string> = { song: "Play", progression: "Play",
+ type Mode = "closed" | "actions" | "rename";
+ 
+ /** Two rows say the same when everything they show is the same: a rename rebuilds every row object. */
+-const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }): boolean =>
++const same = (a: { row: Row; label: RowLabel; last?: boolean }, b: { row: Row; label: RowLabel; last?: boolean }): boolean =>
++  a.last === b.last &&
+   a.label.name === b.label.name &&
+   a.label.open === b.label.open &&
+   a.row.id === b.row.id &&
+@@ -44,7 +45,7 @@ const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }
+  * behind "More". The title is text, not a control. Everything it prints from the item is untrusted text: it is cleaned,
+  * cut to length, and set apart from the text around it for the direction it reads in.
+  */
+-export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { row: Row; label: RowLabel; actions: RowActions }): ReactNode {
++export const LibraryRow = memo(function LibraryRow({ row, label, actions, last }: { row: Row; label: RowLabel; actions: RowActions; last?: boolean }): ReactNode {
+   const [mode, setMode] = useState<Mode>("closed");
+   const [draft, setDraft] = useState("");
+   const [error, setError] = useState<string | null>(null);
+@@ -102,7 +103,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
+   };
+ 
+   return (
+-    <li className="lib-row" data-kind={row.kind} data-row-id={row.id}>
++    <li className="lib-row" data-kind={row.kind} data-row-id={row.id} data-last={last ? "" : undefined}>
+       <Button data-row-verb="" aria-label={`${verb} ${label.open}`} onClick={() => actions.open(row.id)}>
+         {verb}
+       </Button>
+diff --git a/v2/apps/web/src/screens/library/library.css b/v2/apps/web/src/screens/library/library.css
+index d814b23..76ad597 100644
+--- a/v2/apps/web/src/screens/library/library.css
++++ b/v2/apps/web/src/screens/library/library.css
+@@ -200,6 +200,18 @@
+   contain-intrinsic-size: auto 4.5rem;
+ }
+ 
++/* The piece that was stopped partway: a tan face and an oxblood edge. The edge hangs outside the row, so the columns stay in line and it is clear of the focus ring. */
++.lib-row[data-last] {
++  margin-left: calc(-2 * var(--op-space));
++  border-left: calc(2 * var(--op-space)) solid var(--op-head);
++  background: var(--op-bar-mark);
++}
++
++/* Faded ink is too faint on tan. */
++.lib-row[data-last] :is(.lib-artist, .lib-quiet, .lib-fact-label) {
++  color: var(--op-ink);
++}
++
+ .lib-name {
+   display: flex;
+   flex-direction: column;
+diff --git a/v2/apps/web/test/library/rows-start.test.ts b/v2/apps/web/test/library/rows-start.test.ts
+index e9cb248..4bc9b80 100644
+--- a/v2/apps/web/test/library/rows-start.test.ts
++++ b/v2/apps/web/test/library/rows-start.test.ts
+@@ -1,7 +1,7 @@
+ import { createElement } from "react";
+ import { describe, expect, it } from "vitest";
+ import { LibraryScreen } from "../../src/screens/library";
+-import { draw, listed, row } from "./support/draw";
++import { byName, draw, listed, row } from "./support/draw";
+ 
+ /** The line under a row says what it is, when it was last played and where it stopped (UX-10a); the demo piece is marked. */
+ const screen = createElement(LibraryScreen);
+@@ -21,6 +21,14 @@ describe("where you stopped", () => {
+   });
+ });
+ 
++describe("the row you stopped in", () => {
++  it("is marked, and no other row is", async () => {
++    const { tag } = await draw(screen, { state: { library: listed([row(1), row(2, { stoppedAt: 9 }), row(3)]) } });
++    const marked = byName(tag, "li").filter((li) => li.attrs["data-last"] !== undefined);
++    expect(marked.map((li) => li.attrs["data-row-id"])).toEqual(["item-2"]);
++  });
++});
++
+ describe("the demo piece", () => {
+   it("is marked Demo in its row, and no other row is", async () => {
+     const demo = await draw(screen, { state: { library: { ...listed([row(1, { demo: true, title: "Minor blues in B", artist: null })]), demo: { id: "item-1", here: true } } } });
