@@ -44,7 +44,9 @@ const AREAS: readonly Area[] = [
   { paths: ["src/screens/library/", "test/library/support/"], specs: LIBRARY, sizes: ["sizes"] },
   { paths: ["src/screens/explore/", "test/explore/support/"], specs: EXPLORE, sizes: ["fit-explore", "sizes"] },
   { paths: ["src/screens/practice/", "test/practice/support/"], specs: ["practice"], sizes: ["fit-practice", "sizes"] },
-  { paths: ["src/screens/start/", "src/screens/setup/"], specs: ["start", "app"], sizes: ["sizes"] },
+  { paths: ["src/screens/start/"], specs: ["start", "app"], sizes: ["sizes"] },
+  // The Labels row and the tuning readout beside the necks of Explore and Practice; Settings has the same choice.
+  { paths: ["src/screens/setup/"], specs: [...EXPLORE, "practice", "shell"], sizes: ["fit-explore", "fit-practice", "sizes"] },
   { paths: ["src/shell/", "test/shell/support/"], specs: ["shell", "app"], sizes: ["fit-shell", "sizes"] },
   // Shared drawing
   { paths: ["src/neck/", "test/neck/support/"], specs: ["neck", "parts"], sizes: ["fit-explore", "fit-play", "fit-practice"], slow: true },
