@@ -590,6 +590,24 @@ describe("explore: keeping and sharing", () => {
     expect((await sessionRig({ storage })).session.explore.getState().savedLenses.length).toBe(1);
   });
 
+  it("a saved view or a link comes back with the root lowest, whatever was chosen since", async () => {
+    const { session } = await sessionRig();
+    const { commands } = session.explore;
+    const state = () => session.explore.getState();
+    must(commands.setLens({ type: "chord", root: A, quality: "maj" }));
+    const shape = state().voicings[0]?.name;
+    must(commands.saveLens("Open A"));
+    const link = await commands.copyLink();
+    must(link);
+    for (const open of [() => commands.openSavedLens(state().savedLenses[0]?.id ?? ""), () => commands.openLink(codeOf(link.link ?? ""))]) {
+      must(commands.setLowestNote("3"));
+      expect(state().voicings[0]?.name).toBe("A/C#");
+      must(open());
+      expect(state().lowestNote?.value).toBe("1");
+      expect(state().voicings[0]?.name).toBe(shape);
+    }
+  });
+
   it("a link brings back every kind of lens, its key, tuning, capo and overlay", async () => {
     const make = await sessionRig();
     const { commands } = make.session.explore;

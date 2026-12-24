@@ -35,7 +35,7 @@ import { lensTitle, resolveLens } from "@gt/lens";
 import { SCALES, CHORDS, nameChord, pc, spell, spellChord } from "@gt/theory";
 import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
 import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
-import { chartOf, shapesOf } from "./chart";
+import { chartOf, chordWords, shapesOf } from "./chart";
 import { OK, refuse, type Core } from "./core";
 import { FIRST_KEY, keyChoice } from "./keys";
 import { copyLink, readLink } from "./link";
@@ -521,7 +521,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     if (c.type === "scale") return `${spokenNote(key.tonic)} ${scaleWords(c.scale).toLowerCase()}`;
     if (c.type === "intervals") return spokenNote(key.tonic);
     const chord = chordIn(c);
-    return `${spokenNote(chord.root)} ${CHORDS[chord.quality].family} chord`;
+    return `${chordWords(chord, spokenNote(chord.root))} chord`;
   }
 
   /** Where these cells are drawn, in the unit box of the neck, by cell; a cell outside the frets in view is left out. */
@@ -876,6 +876,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   /** Works out the choice behind a lens and shows it. */
   function showLens(l: Lens): void {
     key = l.key;
+    // A saved view or a link stands for the root's shapes, whatever was chosen last.
+    lowest = 1;
     const base = choiceOf(l);
     put(base);
     hidden = base.type === "intervals" ? [] : (l.hiddenDegrees ?? []);
