@@ -9,7 +9,7 @@ const cyan: Hex = "#22a7e0";
 const yellow: Hex = "#ffd800";
 
 /**
- * Design tokens of direction B, Overprint (04-ui-design.md section 4), for the
+ * Design tokens of direction B, Overprint, for the
  * places that need values in code (SVG). `overprint.css` declares the same
  * values as custom properties; a test keeps the two equal. Light only.
  */

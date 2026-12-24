@@ -44,5 +44,4 @@ mark), more than one tab staff per system (a score with several parts), and the 
 ## Tests
 
 `test/makePdf.ts` draws PDFs from this repo's own fixtures with `pdf-lib`, laid out like a Guitar Pro export. The
-round-trip tests read them back and compare the result, after import, with the fixture's own import. No PDF or Guitar
-Pro file of anyone's is in the repository, and none may be.
+round-trip tests read them back and compare the result, after import, with the fixture's own import.

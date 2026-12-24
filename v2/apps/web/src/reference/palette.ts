@@ -3,7 +3,7 @@ import type { MarkerColorKey, ToneRole } from "@gt/contracts";
 /*
  * HARNESS-ONLY DEBUG PALETTE. These colors exist so the reference renderers
  * are legible and so the owner can compare color-by-finger with color-by-role
- * at Gate H. They are not the design palette (04-ui-design.md owns that) and
+ * at Gate H. They are not the design palette (design/tokens.ts has that) and
  * nothing here should be carried into the product UI.
  *
  * The role keys are dark, saturated hues; the finger keys are light, warm-to-

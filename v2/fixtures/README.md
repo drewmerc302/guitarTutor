@@ -1,11 +1,9 @@
-# Fixtures (WP-04)
+# Fixtures
 
-Short original pieces in alphaTex, each with a hand-derived expected timeline.
-The timeline compiler (WP-21) is tested against these tables (TL-1), so they
-encode musical truth, not the output of any implementation. Every number in an
-expected table is derived by hand from the compiler rules in
-`docs/specs/2026-12-09-guitartutor-v2/03-engine-modules.md` section 5.1; the
-non-obvious ones are explained in the fixture's `derivation.md`.
+Short original pieces in alphaTex, each with an expected timeline worked out by
+hand. They say what is musically true, so never fill them in from what the
+compiler printed. The numbers that are not obvious are explained in each
+fixture's `derivation.md`.
 
 ## Folder format
 
@@ -23,21 +21,4 @@ One kebab-case folder per fixture:
 `real/` is not a fixture: it holds Guitar Pro files only the owner can supply
 (see `real/README.md`).
 
-Conventions are the contracts': string 1 is the highest-pitched string, ticks
-are 960 per quarter note, `FretEvent.id` is `"<tick>/<string>"`, pitch is in
-semitones, frets are relative to the capo.
-
-## Lint
-
-```
-pnpm --dir v2 exec tsx fixtures/lint.ts
-```
-
-Checks every fixture folder: the three required files exist and parse; events
-are sorted by tick then string; each id is `<tick>/<string>`;
-`midi = tuning[string - 1] + capo + fret`; no two events overlap on one string;
-pitch curves start at tick 0, end at the event duration and never go back in
-time; bars are contiguous, in order and match their time signature; the tempo
-map is continuous; frame ticks lie inside the piece; groups reference existing
-events, share their tick and cover every event once. It imports no alphaTab and
-compiles nothing.
+`pnpm lint:fixtures` checks the shape of every folder; `lint.ts` is the list of what it checks.
