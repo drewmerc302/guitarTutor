@@ -6,6 +6,12 @@ import { defineConfig } from "@playwright/test";
 // beside that server; its own dependency cache (GT_VITE_CACHE) keeps the two from rewriting each other's.
 const port = Number(process.env.GT_E2E_PORT ?? 5180);
 
+// Browser runs take turns, whichever checkout they start in: two at once take every core and time out for no fault of
+// the tests (scripts/locked.ts). The pnpm scripts hold that lock; a run started around them is sent back to them.
+if (process.argv.includes("test") && !process.argv.includes("--list") && process.env.GT_TEST_LOCK_HELD === undefined) {
+  throw new Error("Start browser tests with pnpm, so that runs take turns: pnpm e2e:changed, or pnpm e2e:quick e2e/<name>.spec.ts");
+}
+
 // The size matrix: every screen at many window sizes, the reference gallery and the hostile files. About half the
 // tests; they matter when a layout or a reader changes. `pnpm e2e` runs both projects (do it once before a merge),
 // `pnpm e2e:quick` only `core`, and `pnpm e2e:changed` the specs for what changed (scripts/e2e-areas.ts).

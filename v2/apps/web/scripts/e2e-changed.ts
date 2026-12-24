@@ -7,7 +7,7 @@
  * Playwright, for example `-- --workers=2`.
  *
  * The tests start their own dev server on 5180 (playwright.config.ts), beside any dev server open on 5174. Two runs
- * at once in one checkout need different GT_E2E_PORT values.
+ * at once, from any checkout, take turns (../../scripts/locked.ts).
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -58,5 +58,6 @@ if (!plan.all && plan.specs.length === 0) {
 }
 const args = plan.all ? ["playwright", "test", "--project=core", ...passOn] : ["playwright", "test", ...plan.specs.map((s) => `e2e/${s}`), ...passOn];
 console.log(plan.all ? `${plan.unplaced ?? "A file"} is outside the area map: running every spec outside the size matrix.` : `Running: ${plan.specs.join(", ")}`);
-const result = spawnSync("npx", args, { cwd: web, stdio: "inherit" });
+// Under the lock every test run on this machine shares.
+const result = spawnSync("npx", ["tsx", "../../scripts/locked.ts", ...args], { cwd: web, stdio: "inherit" });
 process.exit(result.status ?? 1);
