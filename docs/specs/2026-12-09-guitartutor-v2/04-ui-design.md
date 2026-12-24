@@ -4,7 +4,7 @@ Part of the Guitar Tutor v2 design. Read `README.md` first. **Deferred by the ow
 
 Mockups for the four directions below (phone Explore plus tablet Play for each): https://claude.ai/artifact/AKciB95v6Upx1v1K9S3saR
 
-The generator that produced them is throwaway (`/private/tmp/claude-501/s/658936977275/scratchpad/ui/gen.py`); the tokens that matter are recorded in section 4.
+The generator that produced them was throwaway and is not kept; the tokens that matter are recorded in section 4.
 
 ---
 

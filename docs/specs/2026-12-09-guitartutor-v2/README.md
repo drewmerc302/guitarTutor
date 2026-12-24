@@ -11,7 +11,6 @@ This folder is the design for a rebuilt Guitar Tutor, written so that an orchest
 | `02-architecture.md` | the Lens x Timeline model, platform, domain types, the live fretboard contract, import pipeline, measured facts about the owner's tab library |
 | `03-engine-modules.md` | every engine module: API, algorithm, and the 196 test cases to write first. A clean-room specification |
 | `04-ui-design.md` | deferred. Principles, four design directions, screens bound to view-models |
-| `01-feature-catalogue.md` | product analysis for the owner: what the studied products visibly do, which approach is best, what to leave out, licensing. Not an implementation source |
 | `tools/library-soak.mjs` | the script behind the library measurements in chapter 02 |
 
 Design directions canvas (private to the owner): https://claude.ai/artifact/AKciB95v6Upx1v1K9S3saR

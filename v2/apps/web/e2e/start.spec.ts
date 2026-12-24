@@ -9,7 +9,6 @@ import { openApp, withSession } from "./support/app";
 test.use({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
 
 const SNAPSHOT = { animations: "disabled", maxDiffPixels: 100 } as const;
-const PICTURES = "/private/tmp/claude-501/s/313627428786/scratchpad/ux4/after";
 
 /** The page at its bare address, once the session has read what the last visit left. */
 async function firstVisit(page: Page): Promise<void> {
@@ -41,7 +40,6 @@ test.describe("a first visit", () => {
     await expect(page.getByRole("link", { name: "Guitar Tutor" })).toHaveAttribute("href", "#/start");
     await expectSilence(page);
     await expect(page.locator(".shell")).toHaveScreenshot("start-1180x820.png", SNAPSHOT);
-    await page.screenshot({ path: `${PICTURES}/start-1180x820.png` });
   });
 
   for (const [width, height] of [
@@ -66,7 +64,6 @@ test.describe("a first visit", () => {
     const row = page.locator(".lib-row", { hasText: "Minor blues in B" });
     await expect(row).toHaveCount(1);
     await expect(row.locator(".lib-demo")).toHaveText("Demo");
-    await page.screenshot({ path: `${PICTURES}/library-with-demo-1180x820.png` });
   });
 });
 
@@ -110,7 +107,6 @@ test.describe("the doors", () => {
     await expect(page).toHaveURL(/#\/play$/);
     await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Bring back the demo piece" })).toBeVisible();
-    await page.screenshot({ path: `${PICTURES}/play-empty-1180x820.png` });
   });
 });
 
@@ -157,7 +153,6 @@ test.describe("the demo piece can be deleted, and stays deleted", () => {
     await row.getByRole("button", { name: /^More/ }).click();
     await row.getByRole("button", { name: /^Delete/ }).click();
     await expect(page.locator(".lib-row", { hasText: "Minor blues in B" })).toHaveCount(0);
-    await page.screenshot({ path: `${PICTURES}/library-empty-1180x820.png` });
     await page.reload();
     await withSession(page, (s) => s.ready);
     await expect(page.locator(".lib-row")).toHaveCount(0);
@@ -188,7 +183,6 @@ test.describe("the empty screens", () => {
     await expect(page.locator('[data-part="example"]')).toHaveAttribute("aria-hidden", "true");
     const inert = await page.locator('[data-part="example"]').evaluate((el) => (el as HTMLElement).inert);
     expect(inert).toBe(true);
-    await page.screenshot({ path: `${PICTURES}/play-nothing-open-1180x820.png` });
     await page.getByRole("button", { name: "Try the demo blues" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Minor blues in B");
   });
@@ -198,7 +192,6 @@ test.describe("the empty screens", () => {
     await page.getByRole("button", { name: "History" }).click();
     await expect(page.getByText("Nothing to fill in: start any drill and it is logged by itself.")).toBeVisible();
     await expect(page.locator('[data-part="example"]')).toContainText("Example of an entry in the history");
-    await page.screenshot({ path: `${PICTURES}/history-empty-1180x820.png` });
     await page.getByRole("button", { name: "Start a drill" }).click();
     await expect(page.getByRole("button", { name: /^Start A minor/ })).toBeVisible();
   });
@@ -208,7 +201,6 @@ test.describe("the empty screens", () => {
     await page.getByRole("tab", { name: "Saved views" }).click();
     await expect(page.getByText("Save a view from Explore and it appears here.")).toBeVisible();
     await expect(page.locator('[data-part="example"]')).toContainText("Example of a saved view");
-    await page.screenshot({ path: `${PICTURES}/saved-views-empty-1180x820.png` });
     await page.getByRole("tab", { name: "All" }).click();
     await page.getByRole("searchbox").fill("mnor blus");
     await expect(page.getByText("Nothing matches \u201cmnor blus\u201d.")).toBeVisible();
@@ -217,7 +209,6 @@ test.describe("the empty screens", () => {
     await page.getByRole("searchbox").fill("zzzz");
     await page.getByRole("button", { name: "Clear the search" }).click();
     await expect(page.getByRole("searchbox")).toHaveValue("");
-    await page.screenshot({ path: `${PICTURES}/library-search-1180x820.png` });
   });
 });
 
@@ -353,7 +344,6 @@ test.describe("reopening as it was left", () => {
     await expect(line).toContainText("Back where you left off: Minor blues in B, bar 9, at 75% speed, looping bars 9 to 11.");
     expect(await withSession(page, (s) => s.play.getState().transport)).toMatchObject({ bar: 9, speed: 0.75, playing: false, loop: { fromBar: 9, toBar: 11 } });
     await expectSilence(page);
-    await page.screenshot({ path: `${PICTURES}/restored-play-1180x820.png` });
     await line.getByRole("button", { name: "Start over" }).click();
     await expect(line).toHaveCount(0);
     expect(await withSession(page, (s) => s.play.getState().transport)).toMatchObject({ bar: 1, speed: 1, playing: false, loop: null });
@@ -401,7 +391,6 @@ test.describe("reopening as it was left", () => {
       await page.goto("/");
       await expect(page.locator(".shell-restored")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.screenshot({ path: `${PICTURES}/restored-play-${String(width)}x${String(height)}.png` });
     }
   });
 });
@@ -414,6 +403,5 @@ test.describe("the Library row says where you stopped", () => {
     await page.getByRole("link", { name: "Library", exact: true }).click();
     const row = page.locator(".lib-row", { hasText: "Minor blues in B" });
     await expect(row.locator(".lib-line-under")).toContainText("stopped at bar 9");
-    await page.screenshot({ path: `${PICTURES}/library-stopped-1180x820.png` });
   });
 });
