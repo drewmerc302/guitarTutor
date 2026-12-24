@@ -1,7 +1,8 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../../design";
 import { ChordDiagram } from "../../parts";
 import type { ChartChord, ExploreCommands, ExploreState } from "../../session";
+import { CHORD_LINES } from "../../session";
 import { heard, placeWords } from "./say";
 import { useSay } from "./Status";
 import { chartWords, shapeWords } from "./words";
@@ -52,6 +53,7 @@ function Card({ chord, commands, stop, onKey, onFocus }: { chord: ChartChord; co
   const say = useSay();
   // Which shape is in view is the card's own; it starts at the one on the neck, or the open shape.
   const [looked, setLooked] = useState<number | null>(null);
+  const lineId = useId();
   const n = chord.shapes.length;
   const at = Math.min(Math.max(looked ?? chord.current ?? 0, 0), n - 1);
   const shape = chord.shapes[at];
@@ -76,7 +78,10 @@ function Card({ chord, commands, stop, onKey, onFocus }: { chord: ChartChord; co
         {chord.words}
         {on ? <strong>{" · on the neck"}</strong> : null}
       </p>
-      <button type="button" className="explore-chart-box" data-box="" onKeyDown={onKey} tabIndex={stop ? 0 : -1} aria-pressed={on} aria-label={chartWords(chord.words, shape.diagram)} onClick={press}>
+      <p className="explore-chart-line" id={lineId}>
+        {CHORD_LINES[chord.quality]}
+      </p>
+      <button type="button" className="explore-chart-box" aria-describedby={lineId} data-box="" onKeyDown={onKey} tabIndex={stop ? 0 : -1} aria-pressed={on} aria-label={chartWords(chord.words, shape.diagram)} onClick={press}>
         <ChordDiagram vm={shape.diagram} size="large" bare />
       </button>
       <p className="explore-chart-shape">

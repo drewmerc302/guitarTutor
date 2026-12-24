@@ -30,7 +30,7 @@ interface Area {
 const AREAS: readonly Area[] = [
   { paths: ["src/screens/play/", "test/play/support/"], specs: ["play", "tracks", "added-note"], sizes: ["fit-play", "sizes"] },
   { paths: ["src/screens/library/", "test/library/support/"], specs: ["library", "library-bulk", "added-note", "built"], sizes: ["sizes"] },
-  { paths: ["src/screens/explore/", "test/explore/support/"], specs: ["explore", "explore-chart", "explore-roots"], sizes: ["fit-explore", "sizes"] },
+  { paths: ["src/screens/explore/", "test/explore/support/"], specs: ["explore", "explore-chart", "explore-help", "explore-roots"], sizes: ["fit-explore", "sizes"] },
   { paths: ["src/screens/practice/", "test/practice/support/"], specs: ["practice"], sizes: ["fit-practice", "sizes"] },
   { paths: ["src/screens/start/", "src/screens/setup/"], specs: ["start", "app"], sizes: ["sizes"] },
   { paths: ["src/shell/", "test/shell/support/"], specs: ["shell", "app"], sizes: ["fit-shell", "sizes"] },

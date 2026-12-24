@@ -194,8 +194,10 @@ describe("the lines of the help sheet", () => {
     ]);
   });
 
-  it("is at most 20 words", () => {
-    expect(all.filter((l) => words(l) > 20)).toEqual([]);
+  it("is at most 20 words a sentence, and only voicing has a second sentence that takes it past that", () => {
+    expect(all.filter((l) => words(l) > 20)).toEqual([WORDS.find((w) => w.word === "voicing")?.line]);
+    expect(all.flatMap((l) => l.split(/(?<=\.) /)).filter((s) => words(s) > 20)).toEqual([]);
+    expect(WORDS.find((w) => w.word === "voicing")?.line).toContain("Tap a root on the neck to see the shape built on it.");
   });
 
   it("has no em-dash anywhere", () => {

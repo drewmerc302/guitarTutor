@@ -23,3 +23,4 @@ export type { TrackRow } from "./trackChoice";
 export type { AllCommands, FacadeHook, FacadeView } from "./react";
 export type * from "./types";
 export { noteMs, toastMs } from "./toast";
+export { CHORD_LINES, DOT_LINES, LABEL_LINES, SCALE_LINES, WORDS, type DotLineId } from "./glossary";

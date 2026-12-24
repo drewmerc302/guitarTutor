@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Glyph, Tick } from "./glyphs";
 import type { ButtonProps } from "./primitives";
 
@@ -46,6 +46,8 @@ export function ChoiceButton({ pressed, chip = false, type = "button", children,
 export interface ListRowProps extends Omit<ButtonProps, "large"> {
   /** Chosen: ink, cream lettering and a check at the end. */
   pressed: boolean;
+  /** A line of small text under the name. It describes the row and is not part of its name. */
+  line?: string | undefined;
 }
 
 /** Whether the rows of the list round a row are one choice (a radio group) or several (pressed toggles). Out of a list a row is a toggle. */
@@ -56,12 +58,23 @@ const OneOf = createContext(false);
  * DX-05). In a list of one choice it is a radio, checked when chosen, and only the checked one is a stop for Tab (a11y
  * finding 8); in a list of several it is a pressed toggle.
  */
-export function ListRow({ pressed, type = "button", children, ...rest }: ListRowProps): ReactNode {
+export function ListRow({ pressed, line, type = "button", children, ...rest }: ListRowProps): ReactNode {
+  const lineId = useId();
   const one = useContext(OneOf);
   const state = one ? { role: "radio", "aria-checked": pressed, tabIndex: pressed ? 0 : -1 } : { "aria-pressed": pressed };
   return (
-    <button type={type} className="op-row" data-control="choice" data-row="" {...state} {...rest}>
-      <span>{children}</span>
+    <button type={type} className="op-row" data-control="choice" data-row="" aria-describedby={line === undefined ? undefined : lineId} {...state} {...rest}>
+      {line === undefined ? (
+        <span>{children}</span>
+      ) : (
+        <span className="op-row-words">
+          <span>{children}</span>
+          {/* Hidden from the name; still read as the description. */}
+          <span className="op-row-line" id={lineId} aria-hidden="true">
+            {line}
+          </span>
+        </span>
+      )}
       <Tick />
     </button>
   );

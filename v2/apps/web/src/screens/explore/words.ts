@@ -18,9 +18,12 @@ export function positionWords({ system, current, index, count }: ExploreState["p
   return count === 1 ? { kind: "one", label, count: null } : { kind: "many", label, count: `${index} of ${count}` };
 }
 
+/** Every item the key can show. The help sheet has a line for each (helpLines.ts), so a new one without a line does not compile. */
+export type KeyItemId = "root" | "chordTone" | "scaleTone" | "outside" | `inversion:${0 | 1 | 2}` | "a" | "b" | "both" | "faint" | "pick" | "fingers" | "nextPosition";
+
 /** One line of the key under the neck: a swatch of the ink and what it means. */
 export interface KeyItem {
-  id: string;
+  id: KeyItemId;
   label: string;
   /** The ink and role of its swatch; left out for a line with no marker of its own (pick order, fingers). */
   colorKey?: MarkerColorKey;
@@ -33,7 +36,7 @@ export interface KeyItem {
   faint?: boolean;
 }
 
-const ROLES: readonly { role: MarkerRole; label: string }[] = [
+const ROLES: readonly { role: MarkerRole & KeyItemId; label: string }[] = [
   { role: "root", label: "Root" },
   { role: "chordTone", label: "Chord tone" },
   { role: "scaleTone", label: "Scale tone" },
@@ -57,8 +60,8 @@ export function keyItems(state: Keyed): KeyItem[] {
   const picked = pickOrder === true && markers.some((m) => m.tier !== "dimmed" && m.label !== null);
   return [
     ...inkItems(state),
-    ...(picked ? [{ id: "pick", label: "Pick order, low to high", arrow: true }] : []),
-    ...(fingerKey ? [{ id: "fingers", label: "0 open, 1 index, 2 middle, 3 ring, 4 little" }] : []),
+    ...(picked ? [{ id: "pick" as const, label: "Pick order, low to high", arrow: true }] : []),
+    ...(fingerKey ? [{ id: "fingers" as const, label: "0 open, 1 index, 2 middle, 3 ring, 4 little" }] : []),
   ];
 }
 
@@ -79,7 +82,7 @@ function inkItems({ markers, membership, overlay, detail, type }: Keyed): KeyIte
   if (inversions.length > 0) {
     return INVERSIONS.flatMap((label, i): KeyItem[] => {
       const m = inversions.find((x) => x.colorKey === `inversion:${i}`);
-      return m === undefined ? [] : [{ id: `inversion:${i}`, label, colorKey: m.colorKey, role: m.role }];
+      return m === undefined ? [] : [{ id: `inversion:${i as 0 | 1 | 2}`, label, colorKey: m.colorKey, role: m.role }];
     });
   }
   const roles = ROLES.flatMap(({ role, label }): KeyItem[] => {
