@@ -88,7 +88,7 @@ const strumKey = (id: string): string => `strum:${id}`;
 /** What the log's split of time per focus calls each kind of drill. */
 const FOCUS: Readonly<Record<DrillKind, string>> = { scale: "Scales", strumming: "Strumming", keys: "Through the keys", click: "Click" };
 
-/** One drill sounding, until it stops. */
+/** The minutes of one drill sounding, for the history, until it stops. */
 interface Run {
   /** The drill's id, and its name. */
   drill: string;
@@ -199,8 +199,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** Counts up with each use of a drill, so that the most recent has the biggest. */
   let uses = 0;
   let entries: LoggedEntry[] = readEntries(readJson(keptLog.read()));
-  /** The drill that sounds now, for the history: it is written in once it has sounded for a minute. */
-  let run: Run | undefined;
 
   const audio = (): ReturnType<Core["deps"]["audio"]>["runtime"] => core.deps.audio().runtime;
   const wake = (): void => void core.deps.audio().resume()?.catch(() => undefined);
@@ -221,17 +219,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return { ref, at, speedAt: (bars) => Math.min(1, at(bars) / ref) };
   }
 
-  let wasRunning = false;
   const metronome = createMetronome({
     audio,
     latencyMs: () => core.settings().latencyMs,
     onTick() {
-      if (metronome.running !== wasRunning) {
-        wasRunning = metronome.running;
-        // Stopped by its own timer: the drill is over.
-        if (!wasRunning) endRun();
-        view.refresh();
-      }
+      // Stopped by its own timer: the drill is over.
+      if (sounding.at === "click" && !metronome.running) end();
       refreshBeat();
     },
   });
@@ -245,13 +238,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     refreshBeat();
   }
 
-  function stopMetronome(): void {
-    metronome.stop();
-    wasRunning = false;
-    view.refresh();
-    refreshBeat();
-  }
-
   // -------------------------------------------------------------------------
   // The strum preview
 
@@ -260,9 +246,16 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
    * The piece is made at the fastest tempo of the run and played at `speed` of it, so `loopSeconds` is one round as it
    * sounds. `bars0` bars had been played at `at0` (context time): the bars since are counted on from there.
    */
-  let strumming:
-    | { piece: PreparedPiece; origin: number; loopSeconds: number; speed: number; bars: number; starts: readonly number[] | null; bars0: number; at0: number }
-    | undefined;
+  interface Strumming {
+    piece: PreparedPiece;
+    origin: number;
+    loopSeconds: number;
+    speed: number;
+    bars: number;
+    starts: readonly number[] | null;
+    bars0: number;
+    at0: number;
+  }
   let strumScheduler: ReturnType<typeof createScheduler> | undefined;
 
   /** One round of the pattern, for the preview, made at `bpm`. */
@@ -331,50 +324,35 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   /** Bars played since the start, counting what has sounded of the round now. 0 before the first bar. */
-  function strumBars(now: number): number {
-    if (strumming === undefined) return 0;
-    const barSeconds = strumming.loopSeconds / strumming.bars;
-    return strumming.bars0 + Math.max(0, now - strumming.at0) / barSeconds;
+  function strumBars(play: Strumming, now: number): number {
+    const barSeconds = play.loopSeconds / play.bars;
+    return play.bars0 + Math.max(0, now - play.at0) / barSeconds;
   }
 
   /** The speed the trainer asks for now, for a piece made at `ref`. */
   const strumSpeed = (pace: Pace, bars: number): number => Math.max(MIN_SPEED, pace.speedAt(bars));
 
   /**
-   * Starts the preview, or carries on at the same place in a changed pattern. `fresh` starts at the beginning
-   * instead: it is another piece, and it begins with the count-in of the app, if there is one. The speed trainer and
-   * the tempo move the speed of the same piece, or the piece when the fastest tempo of the run has moved.
+   * The preview from its start, or carried on at the same place from `was` in a changed pattern. `fresh` starts at the
+   * beginning instead: it is another piece, and it begins with the count-in of the app, if there is one. The speed
+   * trainer and the tempo move the speed of the same piece, or the piece when the fastest tempo of the run has moved.
+   * Nothing is heard until `sound` is called.
    */
-  function strum(fresh = false): Outcome {
+  function planStrum(was: Strumming | undefined, fresh: boolean): { ok: true; play: Strumming; sound(): void } | Extract<Outcome, { ok: false }> {
     const progression = strumWhat === "progression";
     const a = audio();
     const now = a.clock.now();
-    const carried = strumming !== undefined && !fresh;
-    const barsNow = carried ? strumBars(now) : 0;
+    const carried = was !== undefined && !fresh;
+    const barsNow = carried ? strumBars(was, now) : 0;
     const pace = paceOf(core.tempo());
     const made = progression ? strumProgression(pace.ref).made : round(pace.ref);
-    if (!made.ok) {
-      stopStrum();
-      return refuse(made.reason, made.message);
-    }
-    strumScheduler ??= createScheduler({
-      now: a.clock.now,
-      setInterval: a.setInterval,
-      clearInterval: a.clearInterval,
-      isHidden: a.isHidden,
-      ...(a.onVisibilityChange === undefined ? {} : { onVisibilityChange: a.onVisibilityChange }),
-      sink: a.sink,
-      onTick() {
-        paceStrum();
-        refreshBeat();
-      },
-    });
+    if (!made.ok) return refuse(made.reason, made.message);
     const { timeline } = made.value;
     const speed = strumSpeed(pace, barsNow);
     const seconds = ticksToSeconds(timeline.tempo, timeline.endTick);
     const loopSeconds = seconds / speed;
     const bars = Math.max(1, timeline.bars.length);
-    const done = carried && strumming !== undefined ? (((now - strumming.origin) / strumming.loopSeconds) % 1 + 1) % 1 : 0;
+    const done = carried ? (((now - was.origin) / was.loopSeconds) % 1 + 1) % 1 : 0;
     const from = done * loopSeconds;
     const barSeconds = (ticksToSeconds(timeline.tempo, timeline.bars[0]?.endTick ?? 0) - ticksToSeconds(timeline.tempo, timeline.bars[0]?.startTick ?? 0)) / speed;
     // The app's count-in is a bar or two of clicks before the first round, and nothing but clicks.
@@ -382,59 +360,78 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const lead = countIn * barSeconds;
     const origin = carried ? now - from : now + START_LEAD_SECONDS + lead;
     const strums = new Map(timeline.events.flatMap((e) => (e.strum === undefined ? [] : [[e.id, e.strum.index] as const])));
-    const cut = strumming === undefined ? "none" : "unstarted";
+    const cut = was === undefined ? "none" : "unstarted";
     const starts = progression ? chordStarts(timeline.bars, strumChords().chords.map((c) => c.bars)) : null;
     // The bars are counted on from here: from now when the round carries on, from its first bar when it is new.
-    strumming = { piece: made.value, origin, loopSeconds, speed, bars, starts, bars0: barsNow, at0: carried ? now : origin };
-    strumScheduler.start(
-      {
-        sources: {
-          timeline,
-          loop: { a: 0, b: timeline.endTick },
-          speed,
-          ...(lead > 0 || clickOn ? { metronome: { ...resolveMetronome({ bpm: pace.ref, beatsPerBar: 4, subdivision: 1, swing: 50 }), countInBars: countIn } } : {}),
+    const play: Strumming = { piece: made.value, origin, loopSeconds, speed, bars, starts, bars0: barsNow, at0: carried ? now : origin };
+    const sound = (): void => {
+      strumScheduler ??= createScheduler({
+        now: a.clock.now,
+        setInterval: a.setInterval,
+        clearInterval: a.clearInterval,
+        isHidden: a.isHidden,
+        ...(a.onVisibilityChange === undefined ? {} : { onVisibilityChange: a.onVisibilityChange }),
+        sink: a.sink,
+        onTick() {
+          paceStrum();
+          refreshBeat();
         },
-        origin,
-        from: lead > 0 ? -lead : from,
-        strumIndexOf: (id) => strums.get(id),
-        // The click comes with the strumming when it is asked for; without it only the count-in is heard.
-        ...(lead > 0 && !clickOn ? { filter: (e) => e.voice !== "click" || e.time < 0 } : {}),
-      },
-      cut,
-    );
-    return OK;
+      });
+      strumScheduler.start(
+        {
+          sources: {
+            timeline,
+            loop: { a: 0, b: timeline.endTick },
+            speed,
+            ...(lead > 0 || clickOn ? { metronome: { ...resolveMetronome({ bpm: pace.ref, beatsPerBar: 4, subdivision: 1, swing: 50 }), countInBars: countIn } } : {}),
+          },
+          origin,
+          from: lead > 0 ? -lead : from,
+          strumIndexOf: (id) => strums.get(id),
+          // The click comes with the strumming when it is asked for; without it only the count-in is heard.
+          ...(lead > 0 && !clickOn ? { filter: (e) => e.voice !== "click" || e.time < 0 } : {}),
+        },
+        cut,
+      );
+    };
+    return { ok: true, play, sound };
+  }
+
+  /** The strumming that sounds goes on, changed. One that cannot be made any more stops. */
+  function replayStrum(fresh: boolean): void {
+    if (sounding.at !== "strumming") return;
+    const next = planStrum(sounding.play, fresh);
+    if (!next.ok) {
+      end();
+      return;
+    }
+    sounding.play = next.play;
+    next.sound();
   }
 
   /** The trainer moves the tempo of a strumming that sounds, a step at a time. */
   function paceStrum(): void {
-    if (strumming === undefined || config().trainer === undefined) return;
+    if (sounding.at !== "strumming" || config().trainer === undefined) return;
     const pace = paceOf(core.tempo());
-    const speed = strumSpeed(pace, strumBars(audio().clock.now()));
-    if (Math.abs(speed - strumming.speed) > 1e-6) strum();
-  }
-
-  function stopStrum(): void {
-    if (strumming === undefined) return;
-    strumming = undefined;
-    strumScheduler?.stop("all");
+    const speed = strumSpeed(pace, strumBars(sounding.play, audio().clock.now()));
+    if (Math.abs(speed - sounding.play.speed) > 1e-6) replayStrum(false);
   }
 
   /** The tempo in force for the strumming that sounds: the trainer's step, the tempo when there is none. */
-  function strumTempo(): number {
-    if (strumming === undefined) return core.tempo();
-    const pace = paceOf(core.tempo());
-    return pace.at(strumBars(audio().clock.now()));
+  function strumTempo(play: Strumming): number {
+    return paceOf(core.tempo()).at(strumBars(play, audio().clock.now()));
   }
 
   /** The slot of the pattern and the chord of the progression that sound now, each null when none does. */
   function strumPlace(): { slot: number | null; chord: number | null } {
-    if (strumming === undefined) return { slot: null, chord: null };
+    if (sounding.at !== "strumming") return { slot: null, chord: null };
+    const { play } = sounding;
     const { clock } = audio();
-    const t = visualAudioTime(clock.now(), clock.outputLatency(), core.settings().latencyMs) - strumming.origin;
+    const t = visualAudioTime(clock.now(), clock.outputLatency(), core.settings().latencyMs) - play.origin;
     if (t < 0) return { slot: null, chord: null };
     // The round is one run of the piece at speed 1, stretched or squeezed to `loopSeconds`.
-    const tick = secondsToTicks(strumming.piece.timeline.tempo, (t % strumming.loopSeconds) * strumming.speed);
-    const { starts } = strumming;
+    const tick = secondsToTicks(play.piece.timeline.tempo, (t % play.loopSeconds) * play.speed);
+    const { starts } = play;
     if (starts === null) return { slot: strumGridVM(patternOf(preset), tick).current, chord: null };
     // The chord is the last one that has started; the pattern begins again with each.
     let chord = 0;
@@ -442,12 +439,55 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return { slot: strumGridVM(patternOf(preset), tick - (starts[chord] ?? 0)).current, chord };
   }
 
-  function silence(): void {
-    // The history is written while the tempo in force can still be read.
-    endRun();
-    stopStrum();
-    stopDeck();
-    stopMetronome();
+  // -------------------------------------------------------------------------
+  // What sounds
+
+  /**
+   * The one thing that sounds, if any. Its minutes are counted for the history while it does: they are written in once
+   * it has sounded for a minute. A drill that goes on in a changed form keeps its `run`.
+   */
+  type Sounding =
+    | { readonly at: "silent" }
+    | { readonly at: "click"; run: Run }
+    | { readonly at: "strumming"; run: Run; play: Strumming }
+    | { readonly at: "exercise"; run: Run; deck: Deck };
+  let sounding: Sounding = { at: "silent" };
+
+  /** A drill begins to sound. The state is set first: starting the audio tells listeners, and they must find it. */
+  function enter(next: Exclude<Sounding, { at: "silent" }>, start: () => void): void {
+    sounding = next;
+    start();
+    remember({ touch: true, started: true });
+  }
+
+  /** Ends what sounds, if anything: its minutes are logged and its audio stops. */
+  function end(): void {
+    const over = sounding;
+    if (over.at !== "silent") {
+      // The tempo in force is read while the drill still sounds.
+      const reached = tempoInForce();
+      // Silent before anything that can tell a listener, so that what it hears then does not end the drill twice.
+      sounding = { at: "silent" };
+      remember();
+      commit(over.run, true, () => reached);
+      stopAudio(over);
+      remember({ touch: true, started: true, reached: reached === core.tempo() ? null : reached });
+    }
+    view.refresh();
+    refreshBeat();
+  }
+
+  function stopAudio(over: Exclude<Sounding, { at: "silent" }>): void {
+    switch (over.at) {
+      case "click":
+        metronome.stop();
+        return;
+      case "strumming":
+        strumScheduler?.stop("all");
+        return;
+      case "exercise":
+        stopDeck(over.deck);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -476,18 +516,17 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     /** The tempo in force, bpm. */
     tempo: number;
   }
-  let deck: Deck | undefined;
   const frames = createEmitter();
   const frameMemo = createMemo();
   const stable = createStableVMs();
   /** Goes up whenever the picture jumps instead of moving on: a new run, and each return to the first bar. */
   let cut = 0;
 
-  function stopDeck(): void {
-    if (deck === undefined) return;
-    deck.unsubscribe();
-    deck.runtime.dispose();
-    deck = undefined;
+  const deckNow = (): Deck | undefined => (sounding.at === "exercise" ? sounding.deck : undefined);
+
+  function stopDeck(d: Deck): void {
+    d.unsubscribe();
+    d.runtime.dispose();
     frames.emit();
   }
 
@@ -522,10 +561,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   /**
-   * Starts the exercise from its first bar, after the count-in of the app. `carry` starts it where it was instead, with
-   * `bars` bars played, for a piece that is made again because the fastest tempo of the run has moved.
+   * The exercise from its first bar, after the count-in of the app. `carry` starts it where it was instead, with `bars`
+   * bars played, for a piece that is made again because the fastest tempo of the run has moved. Nothing is heard until
+   * it is given to {@link soundDeck}.
    */
-  function startExercise(carry?: { tick: number; bars: number }): Outcome {
+  function makeDeck(carry?: { tick: number; bars: number }): { ok: true; deck: Deck } | Extract<Outcome, { ok: false }> {
     const made = playable();
     if ("error" in made) return refuse(made.error.reason, made.error.message);
     const bpm = core.tempo();
@@ -536,7 +576,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (!again.ok) return refuse(again.reason, again.message);
       piece = again.value;
     }
-    stopDeck();
     const settings = core.settings();
     const bars = Math.max(1, piece.timeline.bars.length);
     const bars0 = carry?.bars ?? 0;
@@ -554,16 +593,32 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     runtime.setLoop({ fromBar: 0, toBar: bars - 1 });
     if (carry !== undefined) runtime.seek({ kind: "tick", tick: carry.tick });
     const d: Deck = { kind: made.kind, runtime, unsubscribe: () => undefined, piece, key: made.key, ref: pace.ref, bars, loops: Math.floor(bars0 / bars), last: Number.NEGATIVE_INFINITY, speed, tempo };
-    deck = d;
+    return { ok: true, deck: d };
+  }
+
+  function soundDeck(d: Deck): void {
     cut++;
-    d.unsubscribe = runtime.subscribe(() => onDeck(d));
-    runtime.play();
+    d.unsubscribe = d.runtime.subscribe(() => onDeck(d));
+    d.runtime.play();
     frames.emit();
-    return OK;
+  }
+
+  /** The exercise that sounds goes on in a new deck. One that cannot be made any more stops. */
+  function remakeDeck(carry: { tick: number; bars: number }): void {
+    if (sounding.at !== "exercise") return;
+    const made = makeDeck(carry);
+    if (!made.ok) {
+      end();
+      return;
+    }
+    const old = sounding.deck;
+    sounding.deck = made.deck;
+    stopDeck(old);
+    soundDeck(made.deck);
   }
 
   function onDeck(d: Deck): void {
-    if (deck !== d) return;
+    if (deckNow() !== d) return;
     const { tick } = d.runtime.getSnapshot().position;
     // Time runs back only when the loop returns, and the picture jumps to the first bar.
     if (tick < d.last) {
@@ -574,7 +629,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (config().trainer !== undefined) tuneDeck(d);
     // The key that sounds changes a few times a lap, and the run is counted into the history by the minute.
     if (d.kind === "keys") refreshBeat();
-    else commitRun(false);
+    else commitRun();
     frames.emit();
   }
 
@@ -584,8 +639,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const tempo = paceOf(core.tempo()).at(bars);
     if (tempo > d.ref || tempo < d.ref * MIN_SPEED - 1e-9) {
       const { tick } = d.runtime.getSnapshot().position;
-        const r = startExercise({ tick: Math.max(0, tick), bars });
-      if (!r.ok) stopDeck();
+      remakeDeck({ tick: Math.max(0, tick), bars });
       view.refresh();
       return;
     }
@@ -605,10 +659,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   /** The exercise changed under one that sounds: it starts again from its first bar, with no count-in. One that cannot be made any more stops. */
   function restartExercise(): void {
-    if (deck === undefined) return;
+    if (sounding.at !== "exercise") return;
     const made = playable();
-    if (!("error" in made) && made.key === deck.key) return;
-    if ("error" in made || !startExercise({ tick: 0, bars: 0 }).ok) stopDeck();
+    if (!("error" in made) && made.key === sounding.deck.key) return;
+    if ("error" in made) end();
+    else remakeDeck({ tick: 0, bars: 0 });
     view.refresh();
   }
 
@@ -632,8 +687,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     // Before the first note and at rest nothing sounds: the picture of a moment just before it, where it is next.
     const before = (piece: PreparedPiece): FretboardFrame =>
       frameMemo("before", [piece, settings.lookahead], () => frameAt(piece.timeline, piece.track, piece.resolved, -1, { lookahead: settings.lookahead }));
-    if (deck !== undefined) {
-      const d = deck;
+    const d = deckNow();
+    if (d !== undefined) {
       const s = d.runtime.getSnapshot();
       return frameMemo("playing", [d, s, settings, cut], () =>
         pictureOf(
@@ -673,6 +728,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const { click, bar, elapsedSeconds } = metronome.place();
     const place = strumPlace();
     const index = click === null ? null : (click.beat - 1) * cfg.subdivision + click.sub;
+    const d = deckNow();
     return {
       metronome: memo("metronome", [cfg, index, bar], () => metronomeVM(cfg, click)),
       click: index,
@@ -681,14 +737,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       strumSlot: place.slot,
       strumChord: place.chord,
       keyIndex: keyIndexNow(),
-      tempo: strumming !== undefined ? strumTempo() : deck !== undefined ? deck.tempo : core.tempo(),
+      tempo: sounding.at === "strumming" ? strumTempo(sounding.play) : d !== undefined ? d.tempo : core.tempo(),
     };
   }
 
   /** The key of a drill through the keys that sounds now, `null` before the first note and when none sounds. */
   function keyIndexNow(): number | null {
-    if (deck === undefined || deck.kind !== "keys") return null;
-    const s = deck.runtime.getSnapshot();
+    const d = deckNow();
+    if (d === undefined || d.kind !== "keys") return null;
+    const s = d.runtime.getSnapshot();
     return s.playing && !s.position.inCountIn ? s.frame.segment : null;
   }
 
@@ -701,7 +758,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function refreshBeat(): void {
     const before = beat;
     if (currentBeat() !== before) beats.emit();
-    commitRun(false);
+    commitRun();
   }
 
   // -------------------------------------------------------------------------
@@ -995,13 +1052,23 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   /** The tempo in force for whatever sounds: the trainer's step, or the tempo that is set. */
   function tempoInForce(): number {
-    return strumming !== undefined ? Math.round(strumTempo()) : deck !== undefined ? Math.round(deck.tempo) : metronome.running ? clickTempo() : core.tempo();
+    switch (sounding.at) {
+      case "silent":
+        return core.tempo();
+      case "click":
+        // Its own timer has stopped it by the time the drill is ended.
+        return metronome.running ? clickTempo() : core.tempo();
+      case "strumming":
+        return Math.round(strumTempo(sounding.play));
+      case "exercise":
+        return Math.round(sounding.deck.tempo);
+    }
   }
 
-  function beginRun(): void {
+  /** A count of minutes from now, for the drill on the page. */
+  function newRun(): Run {
     const d = drillNow();
-    run = { drill: d.id, title: d.title, focus: FOCUS[d.kind], at: core.deps.clock.perfNow(), from: core.tempo(), counted: 0, lastTo: null, date: null, entry: null };
-    remember({ touch: true, started: true });
+    return { drill: d.id, title: d.title, focus: FOCUS[d.kind], at: core.deps.clock.perfNow(), from: core.tempo(), counted: 0, lastTo: null, date: null, entry: null };
   }
 
   const keepEntries = (next: LoggedEntry[]): void => {
@@ -1010,17 +1077,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   };
 
   /**
-   * Counts the minutes of the drill that sounds into the history: nothing before it has sounded for a minute, then an
-   * entry (or the minutes added to the entry of the same drill on the same day), a minute at a time, and at the end the
-   * minutes as they were, rounded.
+   * Counts the minutes of a drill into the history: nothing before it has sounded for a minute, then an entry (or the
+   * minutes added to the entry of the same drill on the same day), a minute at a time, and at the end the minutes as
+   * they were, rounded.
    */
-  function commitRun(final: boolean): void {
-    const r = run;
-    if (r === undefined) return;
+  function commit(r: Run, final: boolean, tempo: () => number): void {
     const seconds = (core.deps.clock.perfNow() - r.at) / 1000;
     if (seconds < LOGGED_AFTER_SECONDS) return;
     const minutes = final ? Math.max(1, Math.round(seconds / 60)) : Math.floor(seconds / 60);
-    const to = tempoInForce();
+    const to = tempo();
     if (minutes === r.counted && to === r.lastTo) return;
     const date = r.date ?? core.today();
     const found = entries.find((e) => (r.entry === null ? e.drill === r.drill && e.date === date && !e.byHand : e.id === r.entry));
@@ -1029,20 +1094,16 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       found === undefined
         ? { id: core.deps.newId(), drill: r.drill, date, title: r.title, focus: r.focus, minutes: add, from: r.from, to, byHand: false }
         : { ...found, minutes: found.minutes + add, to };
-    if (add > 0) core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, date, add, r.focus) }));
+    // Noted before the profile tells anyone, so that a look from inside the telling does not count the minutes twice.
+    Object.assign(r, { counted: Math.max(r.counted, minutes), lastTo: to, date, entry: entry.id });
     keepEntries(found === undefined ? [...entries, entry] : entries.map((e) => (e === found ? entry : e)));
-    run = { ...r, counted: Math.max(r.counted, minutes), lastTo: to, date, entry: entry.id };
+    if (add > 0) core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, date, add, r.focus) }));
     view.refresh();
   }
 
-  function endRun(): void {
-    const r = run;
-    if (r === undefined) return;
-    remember();
-    const end = tempoInForce();
-    commitRun(true);
-    run = undefined;
-    remember({ touch: true, started: true, reached: end === core.tempo() ? null : end });
+  /** The minutes so far of what sounds. */
+  function commitRun(): void {
+    if (sounding.at !== "silent") commit(sounding.run, false, tempoInForce);
   }
 
   const historyOf = (): readonly HistoryEntry[] =>
@@ -1062,7 +1123,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const { items, practice: log } = core.profile();
     const today = core.today();
     const inst = core.instrument();
-    const sounding = strumming !== undefined;
+    const clicking = sounding.at === "click";
+    const strummed = sounding.at === "strumming";
     const grid = gridOf();
     const chord = memo("chord", [strumChord, inst], () => {
       const v = easiestVoicing(inst, strumChord);
@@ -1074,7 +1136,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const progression = strumWhat === "progression" ? progressionState() : null;
     const titles = deps.titles();
     return {
-      playing: metronome.running ? "click" : strumming !== undefined ? "strumming" : deck !== undefined ? deck.kind : null,
+      playing: sounding.at === "silent" ? null : sounding.at === "exercise" ? sounding.deck.kind : sounding.at,
       message: message ?? core.borrowedNote(),
       messageField,
       startFocus,
@@ -1083,8 +1145,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       recent: recentOf(),
       countIn: core.settings().countIn > 0,
       click: clickOn,
-      metronome: memo("metronome state", [cfg, metronomeInput, metronome.running], () => ({
-        running: metronome.running,
+      metronome: memo("metronome state", [cfg, metronomeInput, clicking], () => ({
+        running: clicking,
         beatsPerBar: cfg.beatsPerBar,
         subdivision: cfg.subdivision,
         swing: cfg.swing,
@@ -1095,13 +1157,13 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       })),
       exercise: memo("exercise state", [currentExercise().state, pickState()], () => ({ ...currentExercise().state, pick: pickState() })),
       keys: keysState(),
-      strumming: memo("strumming", [preset, patterns, grid, strumChord, chord, sounding, strumWhat, progression], () => ({
+      strumming: memo("strumming", [preset, patterns, grid, strumChord, chord, strummed, strumWhat, progression], () => ({
         patternId: preset.id,
         patterns,
         grid,
         chordName: chordText(strumChord),
         chord,
-        sounding,
+        sounding: strummed,
         what: strumWhat,
         progression,
       })),
@@ -1138,7 +1200,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   /** A strumming change reaches a sounding preview. */
   function restrum(fresh = false): void {
-    if (strumming !== undefined) strum(fresh);
+    replayStrum(fresh);
     refreshBeat();
   }
 
@@ -1192,45 +1254,37 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     setTimer: (seconds) => setMetronome({ timerSeconds: seconds === null || !(seconds > 0) ? undefined : seconds }),
     start(want) {
       // One that sounded already is over, and the one that starts now is counted on its own.
-      endRun();
+      end();
       deps.silencePlayer();
       wake();
       kind = want;
       if (kind === "strumming") {
-        stopMetronome();
-        stopDeck();
-        const r = strum(true);
-        if (!r.ok) return refused(r.reason, r.message);
-        beginRun();
+        const made = planStrum(undefined, true);
+        if (!made.ok) return refused(made.reason, made.message);
+        enter({ at: "strumming", run: newRun(), play: made.play }, made.sound);
         done();
         refreshBeat();
         return OK;
       }
       if (kind === "scale" || kind === "keys") {
-        stopMetronome();
-        stopStrum();
-        const r = startExercise();
-        if (!r.ok) return refused(r.reason, r.message);
-        beginRun();
+        const made = makeDeck();
+        if (!made.ok) return refused(made.reason, made.message);
+        enter({ at: "exercise", run: newRun(), deck: made.deck }, () => soundDeck(made.deck));
         done();
         refreshBeat();
         return OK;
       }
-      stopStrum();
-      stopDeck();
-      metronome.start(config());
-      wasRunning = true;
-      beginRun();
+      enter({ at: "click", run: newRun() }, () => metronome.start(config()));
       view.refresh();
       refreshBeat();
       return OK;
     },
     stop() {
-      silence();
+      end();
     },
     changeDrill(next) {
       remember();
-      silence();
+      end();
       kind = next;
       // A drill that has been practiced brings its own tempo and speed trainer back; one that has not keeps the tempo.
       const rec = remembered.find((r) => r.id === drillNow().id);
@@ -1242,7 +1296,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const rec = remembered.find((r) => r.id === id && r.started);
       if (rec === undefined) return refused("no-such-drill", "That drill is not in the list any more.");
       remember();
-      silence();
+      end();
       show(rec);
       remember({ touch: true });
       return done();
@@ -1282,10 +1336,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     setClick(on) {
       if (clickOn === on) return;
       clickOn = on;
-      if (deck !== undefined) {
+      const d = deckNow();
+      if (d !== undefined) {
         // The same round, from where it is, with the click on or off.
-        const { tick } = deck.runtime.getSnapshot().position;
-        if (!startExercise({ tick: Math.max(0, tick), bars: barsOf(deck) }).ok) stopDeck();
+        const { tick } = d.runtime.getSnapshot().position;
+        remakeDeck({ tick: Math.max(0, tick), bars: barsOf(d) });
       }
       restrum();
       view.refresh();
@@ -1293,10 +1348,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     deleteEntry(id) {
       const found = entries.find((e) => e.id === id);
       if (found === undefined) return refused("no-such-entry", "That entry is not in the history any more.");
+      // What is sounding goes on being counted, from now, into a new entry.
+      if (sounding.at !== "silent" && sounding.run.entry === id) sounding.run = { ...newRun(), from: tempoInForce() };
       keepEntries(entries.filter((e) => e !== found));
       core.updateProfile((p) => ({ ...p, practice: withoutMinutes(p.practice, found.date, found.minutes, found.focus) }));
-      // What is sounding goes on being counted into a new entry.
-      if (run?.entry === id) run = undefined;
       return done();
     },
     startFocused() {
@@ -1375,27 +1430,27 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (kind === "keys") {
         const made = keysMade();
         if (!made.ok) return refused(made.reason, made.message);
-        silence();
+        end();
         deps.play({ itemId: null, kind: "exercise", title: made.value.title, artist: null, piece: made.value.piece, song: null });
         return done();
       }
       if (kind === "scale") {
         const made = currentExercise();
         if ("error" in made) return refused(made.error.reason, made.error.message);
-        silence();
+        end();
         deps.play({ itemId: null, kind: "exercise", title: made.title, artist: null, piece: made.piece, song: null });
         return done();
       }
       if (strumWhat === "progression") {
         const { made } = strumProgression();
         if (!made.ok) return refused(made.reason, made.message);
-        silence();
+        end();
         deps.play({ itemId: null, kind: "progression", title: strumChords().title, artist: null, piece: made.value, song: null });
         return done();
       }
       const made = strumPiece(preset, strumChord, core.instrument(), core.tempo(), STRUM_BARS);
       if (!made.ok) return refused(made.reason, made.message);
-      silence();
+      end();
       deps.play({ itemId: null, kind: "exercise", title: `${preset.name} on ${chordText(strumChord)}`, artist: null, piece: made.value, song: null });
       return done();
     },
@@ -1489,7 +1544,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (tempoMoved || instrumentMoved) restrum();
       // The exercise is made again for another instrument; for another tempo only its speed moves.
       if (instrumentMoved) restartExercise();
-      if (tempoMoved && deck !== undefined) tuneDeck(deck);
+      const d = deckNow();
+      if (tempoMoved && d !== undefined) tuneDeck(d);
     }
     view.refresh();
   });
@@ -1503,7 +1559,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (r.ok) drill.showLens(r.lens);
     // A drill that was practiced before brings its tempo and choices back; a new one keeps the tempo.
     remember();
-    silence();
+    end();
     kind = "scale";
     const rec = remembered.find((x) => x.id === drillNow().id);
     if (rec !== undefined) show(rec);
@@ -1526,9 +1582,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         };
       },
     },
-    silence,
+    silence: end,
     dispose() {
-      silence();
+      end();
       metronome.dispose();
       strumScheduler?.dispose();
     },
