@@ -1,0 +1,52 @@
+/* The help sheet of Explore: what is on the neck, the dots, the labels and the words. */
+
+.op .explore-help p,
+.op .explore-help dl,
+.op .explore-help dd {
+  margin: 0;
+}
+
+.op .explore-help {
+  font-size: var(--op-text);
+  line-height: 1.4;
+}
+
+.op .explore-help h3 {
+  margin: calc(5 * var(--op-space)) 0 calc(2 * var(--op-space));
+}
+
+.op .explore-help h3:first-child {
+  margin-top: 0;
+}
+
+.op .explore-help-title {
+  font-weight: 700;
+}
+
+.op .explore-help dl {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .explore-help dt {
+  font: 800 1.0625rem / 1.2 var(--op-font-display);
+}
+
+/* A dot's entry: its swatch beside its name and line. An item with no ink of its own leaves the column empty. */
+.op .explore-help .explore-help-dots > div {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-items: start;
+  column-gap: calc(2 * var(--op-space));
+}
+
+.op .explore-help-dots svg {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.op .explore-help-dots dt,
+.op .explore-help-dots dd {
+  grid-column: 2;
+}

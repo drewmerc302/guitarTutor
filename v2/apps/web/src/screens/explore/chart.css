@@ -45,6 +45,16 @@
   font-weight: 800;
 }
 
+/* What the type is made of. Room for three lines, so that the boxes of a row of cards line up. */
+.op .explore-chart-line {
+  min-height: 3.75em;
+  max-width: 18rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  text-align: center;
+}
+
 /* The box keeps the kit's own proportions: the button is as big as the drawing and no bigger. */
 .op .explore-chart-box {
   display: block;

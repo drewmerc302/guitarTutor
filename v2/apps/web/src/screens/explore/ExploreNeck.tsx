@@ -5,7 +5,7 @@ import type { ExploreCommands, ExploreState } from "../../session";
 import { endWords, heard } from "./say";
 import { PAGE_FRETS, type DrawingSize } from "./size";
 import { useSay } from "./Status";
-import { keyItems } from "./words";
+import { keyItems, type KeyItem } from "./words";
 
 /** The last fret the neck is drawn to; the session keeps the window inside it. */
 const LAST_FRET = 24;
@@ -29,6 +29,14 @@ function ArrowSwatch(): ReactNode {
   );
 }
 
+/** The swatch of one item of the key, in the info row and in the help sheet; nothing for an item with no ink of its own. */
+export function KeySwatch({ item }: { item: KeyItem }): ReactNode {
+  if (item.faint === true) return <FaintSwatch />;
+  if (item.arrow === true) return <ArrowSwatch />;
+  if (item.colorKey === undefined || item.role === undefined) return null;
+  return <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />;
+}
+
 /** The key to the markers, one line in the info row under the neck. */
 export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
   const key = keyItems(state);
@@ -39,9 +47,7 @@ export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
       {key.map((item) => (
         // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
         <li key={item.id} role="listitem">
-          {item.faint === true ? <FaintSwatch /> : null}
-          {item.arrow === true ? <ArrowSwatch /> : null}
-          {item.faint === true || item.colorKey === undefined || item.role === undefined ? null : <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />}
+          <KeySwatch item={item} />
           <span>{item.label}</span>
         </li>
       ))}

@@ -142,7 +142,7 @@ export const WORDS: readonly { word: string; line: string }[] = [
   { word: "box", line: "A patch of a few frets where part of a scale lies across the strings." },
   { word: "CAGED", line: "A map of the neck in five movable shapes, from the open C, A, G, E and D chords." },
   { word: "three notes per string", line: "A way to lay out a seven-note scale with three notes on each string." },
-  { word: "voicing", line: "One way to arrange a chord's notes: which octaves, which strings, what order." },
+  { word: "voicing", line: "One way to arrange a chord's notes: which octaves, which strings, what order. Tap a root on the neck to see the shape built on it." },
   { word: "barre", line: "One finger laid flat across several strings at the same fret." },
   { word: "arpeggio", line: "The notes of a chord played one at a time." },
   { word: "sweep picking", line: "Moving the pick across strings in one smooth stroke, sounding each note separately." },
