@@ -33,18 +33,20 @@ function Strings(): ReactNode {
   /** The string last changed, for the line that says what it is now. */
   const [last, setLast] = useState<number | null>(null);
   const { locked, strings } = state.instrument;
+  const now = strings.find((s) => s.string === last);
+  const say = useContext(Say);
+  // A song's own tuning is not the player's to hear about as a change.
+  const heard = locked || now === undefined ? null : stringWords(now.string, now.note);
+  useEffect(() => {
+    if (heard !== null) say(heard);
+  }, [heard, say]);
+  // Below every hook: `locked` changes while the sheet is open, when a song arrives in Play.
   if (locked) return null;
   const tune = (string: number, by: number): void => {
     const outcome = commands.tuneString(string, by);
     setProblem(outcome.ok ? null : outcome.message);
     setLast(outcome.ok ? string : null);
   };
-  const now = strings.find((s) => s.string === last);
-  const say = useContext(Say);
-  const heard = now === undefined ? null : stringWords(now.string, now.note);
-  useEffect(() => {
-    if (heard !== null) say(heard);
-  }, [heard, say]);
   return (
     <fieldset className="shell-strings">
       <legend>Each string</legend>
