@@ -573,7 +573,7 @@ async function play(page: Page): Promise<string> {
 // ---------------------------------------------------------------------------
 // The tests
 
-test.describe("hostile files through the real import worker", () => {
+test.describe("hostile files through the real import worker", { tag: "@slow" }, () => {
   test.setTimeout(WEDGE_CAP_MS + 60_000);
 
   test.beforeAll(async ({ browser }, testInfo) => {

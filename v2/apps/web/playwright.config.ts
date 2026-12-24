@@ -12,10 +12,12 @@ if (process.argv.includes("test") && !process.argv.includes("--list") && process
   throw new Error("Start browser tests with pnpm, so that runs take turns: pnpm e2e:changed, or pnpm e2e:quick e2e/<name>.spec.ts");
 }
 
-// The size matrix: every screen at many window sizes, the reference gallery and the hostile files. About half the
-// tests; they matter when a layout or a reader changes. `pnpm e2e` runs both projects (do it once before a merge),
-// `pnpm e2e:quick` only `core`, and `pnpm e2e:changed` the specs for what changed (scripts/e2e-areas.ts).
-const MATRIX = /(^|\/)(fit-[a-z]+|sizes|reference|hostile)\.spec\.ts$/;
+// Three parts (scripts/e2e-areas.ts): `core`, what the screens do; `matrix`, the screens at several window sizes;
+// `slow`, the tests tagged @slow (damaged and oversized files, the audio and timing engine, the frame rate).
+// While building: `pnpm e2e:changed`, only the specs for what changed. Before a merge: `pnpm e2e`, core and matrix.
+// Before a push: `pnpm e2e:all`.
+const MATRIX = /(^|\/)(fit-[a-z]+|sizes)\.spec\.ts$/;
+const SLOW = /@slow/;
 
 const chromium = {
   browserName: "chromium" as const,
@@ -35,14 +37,15 @@ export default defineConfig({
   reporter: "list",
   retries: 0,
   use: { baseURL: `http://localhost:${port}` },
-  // Four, not half the cores: the machine stays usable while a full run goes (about 10 minutes for the whole suite).
+  // Four, not half the cores: the machine stays usable while a full run goes.
   workers: 4,
   // Tests within a file run in parallel too; otherwise the largest file (play.spec.ts, 119 tests) runs on one worker
   // and sets the length of every run. A file whose tests depend on their order says so with mode "serial".
   fullyParallel: true,
   projects: [
-    { name: "core", testIgnore: MATRIX, use: chromium },
-    { name: "matrix", testMatch: MATRIX, use: chromium },
+    { name: "core", testIgnore: MATRIX, grepInvert: SLOW, use: chromium },
+    { name: "matrix", testMatch: MATRIX, grepInvert: SLOW, use: chromium },
+    { name: "slow", grep: SLOW, use: chromium },
   ],
   webServer: {
     command: `pnpm exec vite --port ${port} --strictPort --bypass-lock`,

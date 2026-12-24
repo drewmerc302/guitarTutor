@@ -845,7 +845,7 @@ test.describe("the pinned transport", () => {
 test.describe("the neck", () => {
   const neck = (page: Page): Locator => page.locator('[data-screen="practice"] svg[data-neck]');
 
-  test("the neck plays at 60 frames a second", async ({ page }) => {
+  test("the neck plays at 60 frames a second", { tag: "@slow" }, async ({ page }) => {
     await openPractice(page);
     await withSession(page, (s) => {
       s.practice.commands.setTempo(240);
@@ -884,7 +884,7 @@ test.describe("the neck", () => {
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
-  test("the keys drill holds 60 frames a second too", async ({ page }) => {
+  test("the keys drill holds 60 frames a second too", { tag: "@slow" }, async ({ page }) => {
     await openPractice(page);
     await withSession(page, (s) => {
       s.practice.commands.changeDrill("keys");
@@ -914,7 +914,7 @@ test.describe("the neck", () => {
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
-  test("the rest of the page is not drawn again for every frame while the scale plays", async ({ page }) => {
+  test("the rest of the page is not drawn again for every frame while the scale plays", { tag: "@slow" }, async ({ page }) => {
     await page.goto("/#/harness");
     await call(page, "mountLive");
     await start(page).click();
@@ -944,7 +944,7 @@ test.describe("the neck", () => {
 });
 
 test.describe("the click on the real session", () => {
-  test("holds 60 frames a second, and the page is not drawn again every frame", async ({ page }) => {
+  test("holds 60 frames a second, and the page is not drawn again every frame", { tag: "@slow" }, async ({ page }) => {
     await page.goto("/#/harness");
     await withSession(page, (s) => s.practice.commands.changeDrill("click"));
     await call(page, "mountLive");

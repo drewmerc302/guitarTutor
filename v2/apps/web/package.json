@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.src.json --noEmit && tsc -p tsconfig.json --noEmit",
     "test": "tsx ../../scripts/locked.ts vitest run --passWithNoTests --root ../.. --project @gt/web",
-    "e2e": "tsx ../../scripts/locked.ts playwright test",
+    "e2e": "tsx ../../scripts/locked.ts playwright test --project=core --project=matrix",
+    "e2e:all": "tsx ../../scripts/locked.ts playwright test",
     "e2e:quick": "tsx ../../scripts/locked.ts playwright test --project=core",
     "e2e:changed": "tsx scripts/e2e-changed.ts"
   },

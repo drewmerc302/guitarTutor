@@ -16,6 +16,7 @@
     "bench": "tsx scripts/bench.ts",
     "soak": "tsx scripts/corpus-soak.ts",
     "e2e": "pnpm --filter @gt/web e2e",
+    "e2e:all": "pnpm --filter @gt/web e2e:all",
     "e2e:quick": "pnpm --filter @gt/web e2e:quick",
     "e2e:changed": "pnpm --filter @gt/web e2e:changed"
   },
