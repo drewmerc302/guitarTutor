@@ -45,7 +45,7 @@ test("the everyday scales are one tap each, named major and natural minor, and t
   const modes = page.getByRole("radiogroup", { name: "Modes of the major scale" });
   await expect(modes).toBeVisible();
   await modes.getByRole("radio", { name: "Dorian" }).click();
-  await expect(modes.locator('[aria-checked="true"]')).toHaveText("Dorian");
+  await expect(modes.locator('[aria-checked="true"]')).toHaveAccessibleName("Dorian");
   await expect(page.locator("body")).not.toContainText(/Aeolian/);
 });
 
