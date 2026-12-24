@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MATRIX, isMatrix, specsFor, unknownSpecs } from "../../scripts/e2e-areas";
 
@@ -85,6 +85,21 @@ describe("specsFor", () => {
 
   it("runs every screen for what every screen stands on", () => {
     expect(run(["src/session/core.ts"]).specs).toEqual(expect.arrayContaining(["explore.spec.ts", "library.spec.ts", "play.spec.ts", "practice.spec.ts", "session.spec.ts", "shell.spec.ts", "start.spec.ts"]));
+  });
+
+  it("runs a screen's own spec for what it takes from another screen's folder", () => {
+    const screens = new URL("../../src/screens/", import.meta.url);
+    const found: string[] = [];
+    for (const file of readdirSync(screens, { recursive: true, encoding: "utf8" })) {
+      const screen = file.split("/")[0] ?? "";
+      if (!/\.tsx?$/.test(file)) continue;
+      for (const [, other] of readFileSync(new URL(file, screens), "utf8").matchAll(/from "\.\.\/(\w+)(?:\/[^"]*)?"/g)) {
+        if (other === undefined || other === screen || !existsSync(new URL(`${other}/`, screens))) continue;
+        found.push(`${other} in ${screen}`);
+        expect(run([`src/screens/${other}/index.tsx`]).specs, `${file} uses ${other}`).toContain(`${screen}.spec.ts`);
+      }
+    }
+    expect(found).toContain("setup in practice");
   });
 
   it("maps an engine package to the screens that read it, and its own unit tests to none", () => {
