@@ -46,18 +46,20 @@ export async function runFolder({ entries, commands, stopped, progress }: RunOpt
       run.ended = "stopped";
       break;
     }
-    const left = (reason: string): void => {
-      run.unread.push({ path, name: file.name, reason });
-      commands.cancelImport();
+    const left = (message: string, reason?: string): void => {
+      run.unread.push({ path, name: file.name, reason: message });
+      // A replaced import is someone else's by now, and not this run's to cancel.
+      if (reason !== "replaced") commands.cancelImport();
     };
     if ((await commands.findSame(file)) !== null) run.skipped++;
     else {
       const read = await commands.importFile(file);
-      if (!read.ok) left(read.message);
+      if (!read.ok) left(read.message, read.reason);
       else {
         const added = await commands.acceptImport("quiet");
         if (added.ok && added.id !== undefined) run.added.push(added.id);
-        else left(added.ok ? "It could not be added." : added.message);
+        else if (added.ok) left("It could not be added.");
+        else left(added.message, added.reason);
       }
     }
     progress?.(i + 1, total);
