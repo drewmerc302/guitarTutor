@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import type { AudioEvent, Score } from "@gt/contracts";
 import { importScore } from "@gt/importers";
+import type { PdfHost } from "../../src/import/pdfHost";
 import type { ImportHost } from "../../src/session/host/importHost";
 import type { SessionDeps } from "../../src/session/deps";
 import { preparePiece } from "../../src/session/piece";
@@ -100,9 +101,11 @@ export interface RigOptions {
   /** The demo piece ships with the app: on for a rig that is meant to have it. A deleted one is kept in `subjects` as the page keeps it. */
   demo?: boolean;
   /** What reads a PDF (the real reader needs a browser): given, a PDF is read by it. */
-  readPdf?: SessionDeps["readPdf"];
+  readPdf?: PdfHost["read"];
   /** Called when a PDF read is canceled. */
   cancelPdf?: () => void;
+  /** Makes an import host, in place of the one that answers at once; for tests where reads overlap. */
+  importHost?: () => ImportHost;
 }
 
 /** A session that has read its storage, showing the Library. */
@@ -184,9 +187,13 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
         return () => void soundListeners.delete(listener);
       },
     },
-    importHost: inProcessImportHost(),
-    cancelPdf: options.cancelPdf ?? ((): void => undefined),
-    readPdf: options.readPdf ?? ((): ReturnType<SessionDeps["readPdf"]> => Promise.resolve({ ok: false, kind: "unreadable", message: "This rig reads no PDF." })),
+    readerHosts: () => ({
+      score: options.importHost?.() ?? inProcessImportHost(),
+      pdf: {
+        read: options.readPdf ?? ((): ReturnType<PdfHost["read"]> => Promise.resolve({ ok: false, kind: "unreadable", message: "This rig reads no PDF." })),
+        cancel: options.cancelPdf ?? ((): void => undefined),
+      },
+    }),
     keepAwake: (on) => awake.push(on),
     copyText:
       options.copyText ??
