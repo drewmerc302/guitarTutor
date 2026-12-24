@@ -64,7 +64,9 @@ const AREAS: readonly Area[] = [
   { paths: ["e2e/support/hostile.ts"], specs: ["hostile", "library-bulk"], slow: true },
   { paths: ["e2e/support/audio-check.ts", "e2e/support/transport-check.ts"], specs: ["audio", "transport"], slow: true },
   // The session, file by file: each belongs to the screens whose state it holds
-  { paths: session("explore.ts", "chart.ts", "sound.ts", "glossary.ts"), specs: [...EXPLORE, "session"] },
+  // The drill in Practice is an explorer of its own (session.ts)
+  { paths: session("explore.ts"), specs: [...EXPLORE, "practice", "session"] },
+  { paths: session("chart.ts", "sound.ts", "glossary.ts"), specs: [...EXPLORE, "session"] },
   { paths: session("play.ts", "trackChoice.ts"), specs: [...PLAY, "session"] },
   { paths: session("picture.ts", "piece.ts"), specs: [...PLAY, "practice", "session"] },
   { paths: session("practice.ts", "drill.ts", "metronome.ts"), specs: ["practice", "session"] },

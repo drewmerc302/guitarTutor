@@ -75,9 +75,9 @@ describe("specsFor", () => {
     expect(run(["e2e/__screenshots__/library.spec.ts/list.png"]).specs).toEqual(["library.spec.ts"]);
   });
 
-  it("keeps an Explore change to Explore: the session's explore file does not run Play, Practice or the Library", () => {
+  it("keeps an Explore change to Explore: the session's explore file does not run Play or the Library, only Practice, whose drill is built on it", () => {
     expect(run(["src/session/explore.ts", "src/session/types.ts", "src/screens/explore/words.ts"], true)).toEqual({
-      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "session.spec.ts", "sizes.spec.ts"],
+      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "practice.spec.ts", "session.spec.ts", "sizes.spec.ts"],
       all: false,
       slow: false,
     });
