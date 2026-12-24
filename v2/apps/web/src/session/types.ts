@@ -818,6 +818,24 @@ export interface LibraryRow {
   count?: number;
 }
 
+/** One place on the circle of fifths of the progression builder. */
+export interface CircleWedge {
+  /** Outside to inside: a major chord, its relative minor, the diminished chord on the major's seventh note. */
+  ring: "major" | "minor" | "dim";
+  /** Where on the ring: 0 is C at the top, and each step clockwise is a fifth up. */
+  at: number;
+  /** What is printed on it: "F", "Dm", "B°". */
+  text: string;
+  /** The chord in words: "F major". */
+  words: string;
+  /** The chord of the key that stands here, as its chip spells it; `null` when the key has none. */
+  chord: { name: string; numeral: string } | null;
+  /** True for the key's own chord. */
+  home: boolean;
+  /** The key a press moves to, spelled as the Key list spells it; `null` for a chord of the key and for a diminished one. */
+  moveTo: { tonic: NoteName; mode: "ionian" | "aeolian" } | null;
+}
+
 /** One chord of the progression builder. */
 export interface ProgressionChordState {
   /** Stays with the chord when it moves. */
@@ -858,6 +876,8 @@ export interface LibraryState {
     key: KeyChoice;
     /** Key and chords with numerals. */
     vm: ProgressionVM;
+    /** The circle of fifths, ring by ring from the outside, each from C: the chords of the key are the ones with a `chord`. */
+    circle: readonly CircleWedge[];
     chords: readonly ProgressionChordState[];
     /** The chords of the key, to add with one tap. */
     palette: readonly { name: string; numeral: string }[];

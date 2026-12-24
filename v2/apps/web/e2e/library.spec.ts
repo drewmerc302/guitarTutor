@@ -655,6 +655,64 @@ test.describe("the progression builder", () => {
     await expect(page.getByRole("button", { name: "A V, add to the progression", exact: true })).toBeVisible();
   });
 
+  const circle = (page: Page): Locator => page.getByRole("group", { name: "Circle of fifths" });
+  const wedge = (page: Page, name: string): Locator => circle(page).getByRole("button", { name, exact: true });
+
+  test("adds chords and moves the key on the circle of fifths, by mouse", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    await wedge(page, "F major, bVI, add to the progression").click();
+    await wedge(page, "B diminished, ii°, add to the progression").click();
+    expect(await names(page)).toEqual(["F", "Bdim"]);
+    await expect(laneStatus(page)).toHaveText("Added Bdim. 2 chords.");
+    await wedge(page, "D major, move to this key").click();
+    await expect(laneStatus(page)).toHaveText("Moved to D major.");
+    await expect(page.getByLabel("Key", { exact: true }).locator("option:checked")).toHaveText("D");
+    await expect(page.getByLabel("Mode", { exact: true }).locator("option:checked")).toHaveText("Major");
+    await expect(wedge(page, "D major, I, add to the progression")).toBeFocused();
+    expect(await names(page)).toEqual(["F", "Bdim"]);
+    // The narrowest wedge (the diminished ring) still holds a pointer target of 24 px.
+    const drawn = await circle(page).boundingBox();
+    expect(drawn?.width).toBeGreaterThanOrEqual(320);
+  });
+
+  test("works the circle of fifths from the keyboard", async ({ page }) => {
+    await openApp(page);
+    await builder(page).click();
+    await page.getByRole("button", { name: "Add", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await expect(wedge(page, "A minor, i, add to the progression")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(wedge(page, "E minor, v, add to the progression")).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(wedge(page, "G major, bVII, add to the progression")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    expect(await names(page)).toEqual(["G", "G"]);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(laneStatus(page)).toHaveText("Moved to D major.");
+    await expect(wedge(page, "D major, I, add to the progression")).toBeFocused();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    await expect(wedge(page, "B minor, vi, add to the progression")).toBeFocused();
+    // One stop: Tab leaves the circle.
+    await page.keyboard.press("Tab");
+    expect(await circle(page).evaluate((c) => c.contains(document.activeElement))).toBe(false);
+    await page.keyboard.press("Shift+Tab");
+    await expect(wedge(page, "D major, I, add to the progression")).toBeFocused();
+  });
+
+  test("folds the circle of fifths away in a low window", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openApp(page);
+    await builder(page).click();
+    await expect(circle(page)).toBeHidden();
+    await page.locator("summary", { hasText: "Circle of fifths" }).click();
+    await expect(circle(page)).toBeVisible();
+    expect(await offenders(page)).toEqual([]);
+  });
+
   test("saves under a name and shows it in the list; opens in the player", async ({ page }) => {
     await openApp(page);
     await builder(page).click();

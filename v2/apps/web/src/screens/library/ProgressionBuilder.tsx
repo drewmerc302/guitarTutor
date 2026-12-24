@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Select, Stepper, TextField } from "../../design";
-import { useLibrary } from "../../session";
+import { useLibrary, type CircleWedge } from "../../session";
 import { safeText } from "../../design/text";
 import { ChordLane } from "./ChordLane";
+import { Circle } from "./Circle";
 import { pick, useFocusSoon } from "./focus";
 
 export interface ProgressionBuilderProps {
@@ -65,6 +66,13 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
     const text = typed.trim();
     if (text === "") return;
     if (addNamed(text)) setTyped("");
+  };
+  const addChip = (chord: string): void => {
+    if (!addNamed(chord)) say("That chord could not be added.");
+  };
+  const moveKey = (to: NonNullable<CircleWedge["moveTo"]>, words: string): void => {
+    commands.setProgressionKey(to.tonic, to.mode);
+    say(`Moved to ${words}.`);
   };
   const clearAll = (): void => {
     p.chords.forEach((c) => commands.removeChord(c.id));
@@ -142,7 +150,7 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
         <ul className="lib-palette-list" aria-label="Chords of this key">
           {p.palette.map((c) => (
             <li key={c.name}>
-              <Button aria-label={`${c.name} ${c.numeral}, add to the progression`} onClick={() => !addNamed(c.name) && say("That chord could not be added.")}>
+              <Button aria-label={`${c.name} ${c.numeral}, add to the progression`} onClick={() => addChip(c.name)}>
                 <span className="lib-chip-name">{c.name}</span> <span className="lib-chip-numeral">{c.numeral}</span>
               </Button>
             </li>
@@ -154,6 +162,8 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
           <Button type="submit">Add</Button>
         </form>
       </div>
+
+      <Circle wedges={p.circle} keyLabel={keyLabel} onAdd={addChip} onMove={moveKey} />
 
       <section className="lib-lane-section" aria-label="The progression">
         <div className="lib-summary-row">
