@@ -25,6 +25,26 @@ async function expectSilence(page: Page): Promise<void> {
   expect(quiet).toEqual({ play: false, practice: null, sound: "ready" });
 }
 
+/** The browser's storage holds this many items. The Library shows a deletion at once and writes it a moment later, so a test that reloads waits for this first. */
+async function expectStored(page: Page, count: number): Promise<void> {
+  const stored = (): Promise<number> =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve, reject) => {
+          const open = indexedDB.open("guitar-tutor");
+          open.onerror = () => reject(open.error ?? new Error("the database could not be opened"));
+          open.onsuccess = () => {
+            const items = open.result.transaction("items").objectStore("items").count();
+            items.onsuccess = () => {
+              open.result.close();
+              resolve(items.result);
+            };
+          };
+        }),
+    );
+  await expect.poll(stored).toBe(count);
+}
+
 const door = (page: Page, name: RegExp) => page.locator(".start-door").filter({ hasText: name });
 
 test.describe("a first visit", () => {
@@ -153,6 +173,7 @@ test.describe("the demo piece can be deleted, and stays deleted", () => {
     await row.getByRole("button", { name: /^More/ }).click();
     await row.getByRole("button", { name: /^Delete/ }).click();
     await expect(page.locator(".lib-row", { hasText: "Minor blues in B" })).toHaveCount(0);
+    await expectStored(page, 0);
     await page.reload();
     await withSession(page, (s) => s.ready);
     await expect(page.locator(".lib-row")).toHaveCount(0);
