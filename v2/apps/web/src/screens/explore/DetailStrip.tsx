@@ -4,7 +4,7 @@ import { Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { Band } from "./Band";
 import { MarkerKey } from "./ExploreNeck";
-import { Help } from "./Help";
+import { Help, HelpButton, HelpSheet } from "./Help";
 import { OverlayControls, OverlaySheet } from "./Overlay";
 import { degreesNow, heard, rangeWords } from "./say";
 import { PAGE_FRETS, PAGES, WHOLE_FRETS, type Page, type Tight } from "./size";
@@ -14,7 +14,7 @@ interface ToolbarProps {
   state: ExploreState;
   commands: ExploreCommands;
   onCopy(): void;
-  /** The quieter actions (Practice this, Save this view, Copy link, the overlay) are in More: on touch with a narrow main column (DX-05). */
+  /** The quieter actions (Practice this, Save this view, Copy link, the overlay, the help) are in More: on touch with a narrow main column (DX-05). */
   folded: boolean;
   /** What the position group does without where the toolbar has little room. */
   tight: Tight;
@@ -73,6 +73,7 @@ function Pager({ page, onPage }: { page: Page; onPage(page: Page): void }): Reac
 export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }: ToolbarProps): ReactNode {
   const [more, setMore] = useState(false);
   const [overlay, setOverlay] = useState(false);
+  const [help, setHelp] = useState(false);
   const charted = state.type === "chord" && state.chordView === "chart";
   const actions = (
     <>
@@ -88,12 +89,13 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
     </>
   );
   const overlayControls = charted ? null : <OverlayControls state={state} commands={commands} open={overlay} onOpen={setOverlay} />;
-  // In More, a press closes it; the overlay's sheet opens after it, from here, as More's content is gone by then.
+  // In More, a press closes it; the overlay's sheet and the help open after it, from here, as More's content is gone by then.
   const fromMore = (e: MouseEvent): void => {
     const pressed = e.target instanceof Element ? e.target.closest("button") : null;
     if (pressed === null) return;
     setMore(false);
     if (pressed.hasAttribute("data-overlay-open")) setOverlay(true);
+    if (pressed.hasAttribute("data-help")) setHelp(true);
   };
   // A control that goes away with the focus on it (the actions folding into More, the pager going) hands the focus on, to
   // More or else the lens's heading, and not to the page (a11y gate finding 5). Only the toolbar's own controls: a sheet
@@ -129,9 +131,11 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
                 <div className="explore-more" onClick={fromMore}>
                   {actions}
                   {charted ? null : <OverlayControls state={state} commands={commands} open={false} onOpen={() => undefined} sheet={false} />}
+                  <HelpButton />
                 </div>
               </Sheet>
               {charted ? null : <OverlaySheet state={state} commands={commands} open={overlay} onClose={() => setOverlay(false)} />}
+              <HelpSheet state={state} open={help} onClose={() => setHelp(false)} />
             </>
           ) : (
             actions
@@ -151,7 +155,7 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
  * The info row under the neck (DX-05): the key to the markers, the formula (each degree a switch), the notes, the mood,
  * the parent scale and the chords it fits; the link to copy by hand, and the one status region of the screen.
  */
-export function InfoRow({ state, commands, link, short }: { state: ExploreState; commands: ExploreCommands; link: string | null; short: boolean }): ReactNode {
+export function InfoRow({ state, commands, link, short, folded }: { state: ExploreState; commands: ExploreCommands; link: string | null; short: boolean; folded: boolean }): ReactNode {
   const { detail, parentScale } = state;
   // A row with more in it than it shows is a region a keyboard can reach and scroll, named for the lens (a11y gate finding 3).
   const box = useRef<HTMLDivElement>(null);
@@ -189,7 +193,7 @@ export function InfoRow({ state, commands, link, short }: { state: ExploreState;
     // While it scrolls, a keyboard reaches it with Tab to scroll it.
     <div ref={box} className="explore-info explore-under" role={over ? "region" : undefined} aria-label={over ? named : undefined} tabIndex={over ? 0 : undefined}>
       <MarkerKey state={state} />
-      <Help state={state} />
+      {folded ? null : <Help state={state} />}
       {/* Each fact a list of one term, a box of its own that wraps in the row as the others do (a11y gate finding 8). */}
       {facts.map(([term, value]) => (
         <dl key={term} className="explore-facts">

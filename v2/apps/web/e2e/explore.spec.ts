@@ -400,6 +400,8 @@ test.describe("the next box, the lowest note and a press on a root", () => {
     await page.getByRole("radio", { name: "Chord", exact: true }).click();
     const lowest = page.getByRole("group", { name: "Lowest note" });
     await expect(lowest.getByRole("radio", { name: "Root" })).toBeChecked();
+    // The row says what it chooses, to the eye as well.
+    expect((await lowest.locator("legend").boundingBox())?.width ?? 0).toBeGreaterThan(20);
     await lowest.getByRole("radio", { name: "3rd" }).check();
     const voicings = page.getByRole("group", { name: "Voicings" });
     await expect(voicings.locator(".explore-stepper-place")).toContainText("A/C#");

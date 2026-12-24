@@ -91,14 +91,15 @@ const OVERLAY_WIDER = 210;
  * What fits in a toolbar `across` pixels wide in the reader's text, from the widths of its controls. The last row also
  * holds the pager where the neck is paged (`paged`); in one row (`oneRow`) it holds the title and the actions.
  */
-export function tightness({ across, paged, oneRow, folded, overlay, threeNps }: { across: number; paged: boolean; oneRow: boolean; folded: boolean; overlay: boolean; threeNps: boolean }): Tight {
+export function tightness({ across, paged, oneRow, folded, touch, overlay, threeNps }: { across: number; paged: boolean; oneRow: boolean; folded: boolean; touch: boolean; overlay: boolean; threeNps: boolean }): Tight {
   // Folded, the overlay is in More.
   const wider = overlay && !folded ? OVERLAY_WIDER : 0;
   const under = (inPages: number, inOneRow = 0): boolean => (paged && across < inPages + wider) || (oneRow && across < inOneRow + wider);
   return {
     shortNext: folded || under(threeNps ? 960 : 830, 1340),
     snug: !overlay && under(threeNps ? 960 : 860),
-    listLowest: folded || under(830, 1180),
+    // The row has its caption, and takes the list's place only where both fit; touch's controls are larger.
+    listLowest: folded || under(910, touch ? 1450 : 1250),
     terseLowest: under(folded ? 750 : 780),
     shortSeeAll: wider > 0 && under(780),
   };
