@@ -1,0 +1,81 @@
+diff --git a/v2/apps/web/src/screens/library/LensSummary.tsx b/v2/apps/web/src/screens/library/LensSummary.tsx
+new file mode 100644
+index 0000000..dea2aeb
+--- /dev/null
++++ b/v2/apps/web/src/screens/library/LensSummary.tsx
+@@ -0,0 +1,15 @@
++import type { ReactNode } from "react";
++import { dateWords } from "../../design/dates";
++import type { LibraryRow } from "../../session";
++
++/**
++ * How many saved views there are, and the latest day one of them was opened. The day is left out when no row has one:
++ * the line does not claim "never", since the session does not yet record the opening of a saved view.
++ */
++export function LensSummary({ rows }: { rows: readonly LibraryRow[] }): ReactNode {
++  if (rows.length === 0) return null;
++  // Days are year-month-day with leading zeros, so they sort as text.
++  const latest = dateWords(rows.reduce<string>((best, row) => (row.lastPlayed !== null && row.lastPlayed > best ? row.lastPlayed : best), ""));
++  const count = `${String(rows.length)} saved view${rows.length === 1 ? "" : "s"}`;
++  return <p className="lib-quiet">{latest === "" ? `${count}.` : `${count}. Last opened ${latest}.`}</p>;
++}
+diff --git a/v2/apps/web/src/screens/library/LibraryList.tsx b/v2/apps/web/src/screens/library/LibraryList.tsx
+index 8f7b762..fc70660 100644
+--- a/v2/apps/web/src/screens/library/LibraryList.tsx
++++ b/v2/apps/web/src/screens/library/LibraryList.tsx
+@@ -6,6 +6,7 @@ import { safeText } from "../../design/text";
+ import { Example } from "../../parts";
+ import { useCommands, useLibrary, type ItemKind } from "../../session";
+ import { ChooseFiles, ChooseFolder } from "./ChooseFiles";
++import { LensSummary } from "./LensSummary";
+ import { LibraryRow, type RowActions } from "./LibraryRow";
+ import { pick, useFocusSoon } from "./focus";
+ import { rowLabels } from "./labels";
+@@ -320,6 +321,8 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
+         <p className="lib-strip">Drop a file anywhere on this page to add it.</p>
+         <Tabs label="Show" tabs={KINDS} value={state.kind ?? "all"} onChange={(id) => commands.setKind(id === "all" ? null : id)}>
+           {undo}
++          {/* Not during a search: the rows are then only the matches, not all the saved views. */}
++          {state.kind === "lens" && state.search.trim() === "" ? <LensSummary rows={rows} /> : null}
+           {list}
+         </Tabs>
+       </>
+diff --git a/v2/apps/web/test/library/lens-summary.test.ts b/v2/apps/web/test/library/lens-summary.test.ts
+new file mode 100644
+index 0000000..fc744fe
+--- /dev/null
++++ b/v2/apps/web/test/library/lens-summary.test.ts
+@@ -0,0 +1,33 @@
++import { createElement } from "react";
++import { renderToStaticMarkup } from "react-dom/server";
++import { describe, expect, it } from "vitest";
++import { LibraryScreen } from "../../src/screens/library";
++import { LensSummary } from "../../src/screens/library/LensSummary";
++import type { LibraryRow, LibraryState } from "../../src/session";
++import { draw, listed, plain, row } from "./support/draw";
++
++const lens = (i: number, lastPlayed: LibraryRow["lastPlayed"] = null): LibraryRow => row(i, { kind: "lens", artist: null, source: "Saved view", lastPlayed });
++const said = (rows: readonly LibraryRow[]): string => plain(renderToStaticMarkup(createElement(LensSummary, { rows })));
++const screen = async (patch: Partial<LibraryState>): Promise<string> =>
++  (await draw(createElement(LibraryScreen), { state: { library: listed([lens(1, "2026-12-20"), lens(2)], patch) } })).text;
++
++describe("the line about saved views", () => {
++  it("says how many there are and the latest day one was opened", () => {
++    expect(said([lens(1, "2026-12-18"), lens(2), lens(3, "2026-12-20")])).toBe("3 saved views. Last opened 2026-12-20.");
++  });
++
++  it("says one in the singular, and no day when none has one", () => {
++    expect(said([lens(1)])).toBe("1 saved view.");
++  });
++
++  it("draws nothing with no rows", () => {
++    expect(said([])).toBe("");
++  });
++
++  it("is in the Library when only saved views are listed, and not during a search", async () => {
++    const line = "2 saved views. Last opened 2026-12-20.";
++    expect(await screen({ kind: "lens" })).toContain(line);
++    expect(await screen({ kind: null })).not.toContain(line);
++    expect(await screen({ kind: "lens", search: "song" })).not.toContain("saved views.");
++  });
++});
