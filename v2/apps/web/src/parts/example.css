@@ -17,8 +17,6 @@
 .op .op-example-label {
   margin-top: calc(2 * var(--op-space));
   font: 800 var(--op-type-15) / 1.2 var(--op-font-display);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 /* The picture's own parts: lines of type and rules, never boxes that look pressable. */

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
 import { fitOf, misfits, scaleOf } from "./support/fit";
-import { sideways } from "./support/layout";
+import { settled, sideways } from "./support/layout";
 
 /**
  * What the shared layer owns of the fit rule (04 sections 3.1 and 3.2): the UI
@@ -245,6 +245,7 @@ test.describe("200% text in a window that is laid out (CX-09)", () => {
       await page.getByRole("button", { name: "Settings" }).click();
       const sheet = page.getByRole("dialog", { name: "Settings" });
       await expect(sheet).toBeVisible();
+      await settled(page);
       const close = await sheet.getByRole("button", { name: "Close" }).boundingBox();
       expect((close?.x ?? -1) >= 0 && (close?.x ?? 0) + (close?.width ?? 0) <= width + 0.5, "Close is across the window").toBe(true);
       expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

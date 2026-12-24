@@ -221,8 +221,6 @@
 .lib-demo {
   border-bottom: var(--op-rule-fine) solid var(--op-ink);
   font: 800 var(--op-type-15) / 1.1 var(--op-font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 /* A long title or artist wraps, and a row grows with it: nothing is cut off with dots. */
@@ -448,8 +446,6 @@
 
 .lib-severity {
   font: 800 var(--op-type-15) / 1 var(--op-font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 /* The list of every bar is there when asked for; closed it is one quiet line, not another ruled block. */

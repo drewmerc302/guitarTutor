@@ -25,8 +25,12 @@ function keepIn(e: KeyboardEvent<HTMLDialogElement>): void {
 }
 
 function isBeside(e: PointerEvent<HTMLDialogElement>): boolean {
+  // Only the dim round the sheet: a control in it must not move away from under the press.
+  if (e.target !== e.currentTarget) return false;
+  // Such a press ends the slide in, and counts by where the sheet comes to rest: a quick second tap there must not close what the first opened.
+  for (const slide of e.currentTarget.getAnimations()) slide.finish();
   const { left, right, top, bottom } = e.currentTarget.getBoundingClientRect();
-  return e.target === e.currentTarget && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom);
+  return e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom;
 }
 
 /**

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import type { MountOptions } from "../test/shell/support/mount";
 import { openApp, withSession } from "./support/app";
-import { leastTarget } from "./support/layout";
+import { leastTarget, settled } from "./support/layout";
 
 /**
  * The shell in a real browser: navigation, context bar, settings sheet and the
@@ -254,6 +254,7 @@ test.describe("settings", () => {
   test("measures the sound delay by tapping, and ends the measurement when the sheet closes", async ({ page }) => {
     await onPlay(page);
     await page.getByRole("button", { name: "Settings" }).click();
+    await settled(page);
     const sheet = page.getByRole("dialog", { name: "Settings" });
     await sheet.getByRole("button", { name: "Measure it by tapping" }).click();
     const measuring = sheet.getByRole("group", { name: "Measuring the sound delay" });
@@ -271,6 +272,7 @@ test.describe("settings", () => {
     await openApp(page);
     await withSession(page, (s) => s.shell.commands.setHandedness("left"));
     await page.getByRole("button", { name: "Settings" }).click();
+    await settled(page);
     const sheet = page.getByRole("dialog", { name: "Settings" });
     const download = page.waitForEvent("download");
     await sheet.getByRole("button", { name: "Save a copy to a file" }).click();
@@ -787,6 +789,7 @@ test.describe("narrow windows and large text", () => {
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const check = async (where: string, within: string): Promise<void> => {
+        await settled(page);
         const found = await page.evaluate((root) => {
           const width = window.innerWidth;
           const name = (el: Element): string => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "")} ${(el.textContent ?? "").trim().slice(0, 20)}`;

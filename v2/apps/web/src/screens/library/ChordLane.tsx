@@ -15,6 +15,8 @@ const SCALES_SHOWN = 3;
 const DRAG_FROM = 4;
 const barsWords = (n: number): string => `${String(n)} bar${n === 1 ? "" : "s"}`;
 const leftWords = (n: number): string => (n === 0 ? "No chords left." : `${String(n)} chord${n === 1 ? "" : "s"} left.`);
+/** How long a chord takes to glide to its new place, milliseconds (04 section 7). */
+const GLIDE_MS = 200;
 /** Which of a chord's controls takes the focus when the chord has moved. */
 type Part = "grip" | "earlier" | "later";
 
@@ -30,6 +32,38 @@ interface Drag {
   lane: DOMRect;
   active: boolean;
   to: number;
+}
+
+/** Where each chord is drawn, from the corner of the lane, so that a scroll in between counts for nothing. */
+type Places = ReadonlyMap<string, { x: number; y: number }>;
+
+const cellsOf = (lane: HTMLElement | null): HTMLElement[] => (lane === null ? [] : [...lane.querySelectorAll<HTMLElement>("[data-cell]")]);
+
+/** The places as they are on the screen now, with a glide or a drag that is under way. */
+function placesOf(lane: HTMLElement | null): Places {
+  const corner = lane?.getBoundingClientRect();
+  return new Map(
+    cellsOf(lane).map((el) => {
+      const r = el.getBoundingClientRect();
+      return [el.dataset.cell ?? "", { x: r.left - (corner?.left ?? 0), y: r.top - (corner?.top ?? 0) }];
+    }),
+  );
+}
+
+const stopGlides = (lane: HTMLElement | null): void => {
+  for (const el of cellsOf(lane)) for (const a of el.getAnimations()) a.cancel();
+};
+
+/** Each chord goes from where it was to where it is now; at once for a player who asks for less motion. */
+function glide(lane: HTMLElement | null, from: Places): void {
+  stopGlides(lane);
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const to = placesOf(lane);
+  for (const el of cellsOf(lane)) {
+    const [a, b] = [from.get(el.dataset.cell ?? ""), to.get(el.dataset.cell ?? "")];
+    if (a === undefined || b === undefined || Math.hypot(a.x - b.x, a.y - b.y) < 1) continue;
+    el.animate([{ translate: `${String(a.x - b.x)}px ${String(a.y - b.y)}px` }, { translate: "0 0" }], { duration: GLIDE_MS, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+  }
 }
 
 /** What the controls of a chord do. The same object for as long as the lane lives. */
@@ -145,6 +179,8 @@ export function ChordLane({ chords, commands, say, onEmptied }: ChordLaneProps):
   const mark = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const focusAfter = useRef<{ id: string; part: Part } | null>(null);
+  /** Where the chords were before a move, for the glide to their new places once they are drawn there. */
+  const before = useRef<Places | null>(null);
   /** The chord whose voicing was just changed: what it is now is said when the new state arrives. */
   const cycled = useRef<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -159,6 +195,12 @@ export function ChordLane({ chords, commands, say, onEmptied }: ChordLaneProps):
     if (want === null) return;
     focusAfter.current = null;
     list.current?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(want.id)}"] [data-focus="${want.part}"]`)?.focus();
+  }, [chords]);
+
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = null;
+    if (from !== null) glide(list.current, from);
   }, [chords]);
 
   useEffect(() => {
@@ -199,6 +241,7 @@ export function ChordLane({ chords, commands, say, onEmptied }: ChordLaneProps):
           return;
         }
         focusAfter.current = { id, part: by < 0 ? "earlier" : "later" };
+        before.current = placesOf(list.current);
         c.reorder(id, to);
         tell(movedWords(name, to, now.length));
       },
@@ -218,10 +261,17 @@ export function ChordLane({ chords, commands, say, onEmptied }: ChordLaneProps):
       setDragging(null);
       return d;
     };
+    /** The press ends with the order as it was: a chord that was dragged goes back to its place. */
+    const giveUp = (): void => {
+      const from = placesOf(list.current);
+      if (finish()?.active === true) glide(list.current, from);
+    };
     return {
       down(e, id, index) {
         const ol = list.current;
         if (e.button !== 0 || ol === null) return;
+        // The places a drag is measured by are those the chords rest in.
+        stopGlides(ol);
         const cells = [...ol.querySelectorAll<HTMLElement>("[data-cell]")].map((el): Cell => {
           const r = el.getBoundingClientRect();
           return { id: el.dataset.cell ?? "", x: r.left, y: r.top, width: r.width, height: r.height };
@@ -253,21 +303,28 @@ export function ChordLane({ chords, commands, say, onEmptied }: ChordLaneProps):
         m.style.height = `${String(at.height)}px`;
       },
       up(e) {
-        if (drag.current?.pointer !== e.pointerId) return;
+        const now = drag.current;
+        if (now?.pointer !== e.pointerId) return;
+        if (!now.active || now.to === now.index) {
+          giveUp();
+          return;
+        }
+        const from = placesOf(list.current);
         const d = finish();
-        if (d === null || !d.active || d.to === d.index) return;
-        const { chords: now, commands: c, say: tell } = latest.current;
+        if (d === null) return;
+        before.current = from;
+        const { chords: all, commands: c, say: tell } = latest.current;
         focusAfter.current = { id: d.id, part: "grip" };
         c.reorder(d.id, d.to);
-        const name = now.find((x) => x.id === d.id)?.name ?? "";
-        tell(movedWords(name, d.to, now.length));
+        const name = all.find((x) => x.id === d.id)?.name ?? "";
+        tell(movedWords(name, d.to, all.length));
       },
       cancel() {
-        finish();
+        giveUp();
       },
       key(e, id, name, index) {
         if (e.key === "Escape" && drag.current !== null) {
-          finish();
+          giveUp();
           return;
         }
         const { chords: now, commands: c, say: tell } = latest.current;

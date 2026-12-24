@@ -6,6 +6,11 @@
 
 import type { Page } from "@playwright/test";
 
+/** Waits until nothing slides, unrolls or glides any more (04 section 7): what is measured, or pressed with `force`, before that is not yet in its place. */
+export async function settled(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity));
+}
+
 /**
  * Text that a box with `overflow: hidden` (or `clip`) cuts: at the top or the
  * bottom, which loses ascenders and descenders, or at a side without an

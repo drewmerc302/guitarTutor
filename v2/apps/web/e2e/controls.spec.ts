@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { SONG } from "../test/play/support/pieces";
 import { openApp, withSession } from "./support/app";
 import { audit, type Audit } from "./support/controls";
-import { textOutOfControls } from "./support/layout";
+import { settled, textOutOfControls } from "./support/layout";
 
 /**
  * The control kit on every screen (UX-01a, ledger J74; 04 section 3.2): shape
@@ -152,6 +152,7 @@ for (const [width, height, density] of [
       const start = await expectKit(page, "Practice, a scale", 1);
       expect(start.goes[0]).toMatch(/Start/);
       await page.getByRole("button", { name: /^Change drill/ }).click();
+      await settled(page);
       await expectKit(page, "Practice, the picker on a scale", 1);
       for (const kind of ["Strumming", "Through the keys", "Just a click"]) {
         await page.getByRole("dialog").getByRole("radio", { name: kind, exact: true }).check({ force: true });
