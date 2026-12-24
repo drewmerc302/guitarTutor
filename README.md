@@ -142,7 +142,7 @@ v2/
 | `viewmodels` | engine output turned into what each screen draws |
 | `testkit` | fixtures, golden frames and test helpers |
 
-The design is in [`docs/specs/2026-12-09-guitartutor-v2/`](docs/specs/2026-12-09-guitartutor-v2/README.md): the architecture, every engine module with its algorithm and tests, the screens, and the delivery plan. The engine specifications are clean room: every algorithm, constant and data shape in them is our own, worked out from music theory and how a hand moves on the neck.
+What the code cannot say for itself is in [`docs/design.md`](docs/design.md). The engine is clean room: every algorithm, constant and data shape is our own, worked out from music theory and how a hand moves on the neck.
 
 ### Sounds and fonts
 
