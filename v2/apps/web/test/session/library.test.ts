@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AudioEvent } from "@gt/contracts";
+import { createMemoryStorage } from "../../src/session/storage/memory";
 import { BLUES, fixtureFile, importFixture, must, sessionRig, textFile } from "./rig";
 
 describe("library: import", () => {
@@ -37,6 +38,48 @@ describe("library: import", () => {
     commands.cancelImport();
     expect(session.library.getState().importing).toMatchObject({ fileName: null, vm: { status: "idle" } });
     expect(session.library.getState().total).toBe(0);
+  });
+});
+
+describe("library: a file that is being saved", () => {
+  /** A read file whose saving waits until `saved` is called. */
+  async function saving(how?: "open") {
+    const storage = createMemoryStorage();
+    const put = storage.putItem.bind(storage);
+    let saved: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (saved = resolve));
+    let puts = 0;
+    storage.putItem = (...args) => (puts++ === 0 ? held.then(() => put(...args)) : put(...args));
+    const r = await sessionRig({ storage });
+    r.session.enterScreen("library");
+    const library = r.session.library.commands;
+    must(await library.importFile(fixtureFile(BLUES)));
+    const accepting = library.acceptImport(how);
+    await vi.waitFor(() => expect(puts).toBe(1));
+    return { r, library, accepting, saved };
+  }
+
+  it("is not added when it is canceled", async () => {
+    const { r, library, accepting, saved } = await saving("open");
+    library.cancelImport();
+    saved();
+    expect(await accepting).toMatchObject({ ok: false, reason: "replaced" });
+    expect(r.session.library.getState().total).toBe(0);
+    expect(await r.storage.loadItems()).toEqual([]);
+    expect(r.session.shell.getState().toast).toBeNull();
+    expect(r.session.shell.getState().screen).toBe("library");
+  });
+
+  it("is added but not opened when a newer file takes its place, also if that one is canceled", async () => {
+    const { r, library, accepting, saved } = await saving("open");
+    must(await library.importFile(fixtureFile("drop-d-capo2")));
+    library.cancelImport();
+    saved();
+    expect(await accepting).toMatchObject({ ok: true });
+    expect(r.session.library.getState().total).toBe(1);
+    expect(await r.storage.loadItems()).toHaveLength(1);
+    expect(r.session.shell.getState().toast?.text).toMatch(/^Added .+ to your Library$/);
+    expect(r.session.shell.getState().screen).toBe("library");
   });
 });
 

@@ -6,12 +6,13 @@ import { importVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
 import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
-import { PDF_FAILURE, PDF_NOTE_PREFIX, isPdf, pdfReport } from "../import/pdf";
+import { PDF_NOTE_PREFIX } from "../import/pdf";
 import { drillPiece } from "./drill";
 import { hashBytes } from "../import/hash";
 import { exercisePiece, progressionPiece } from "./make";
 import { placeIn, type Loaded, type OpenResult } from "./play";
 import { createProgression } from "./progression";
+import { REPLACED, createReader, type Reader } from "./reader";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
@@ -36,7 +37,6 @@ type Refused = Extract<Outcome, { ok: false }>;
 export const DEMO_ID = "0-demo-minor-blues-in-b";
 
 const GONE = refuse("not-found", "That is no longer in the Library.");
-const REPLACED = refuse("replaced", "Another file was opened instead.");
 
 export interface LibraryDeps {
   explorer: Explorer;
@@ -57,6 +57,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   titles(): ReadonlyMap<string, string>;
   /** Resolves when every write so far is done. */
   settled(): Promise<void>;
+  /** Ends the work of the readers. */
+  dispose(): void;
 }
 
 /** The file being imported. */
@@ -74,6 +76,12 @@ interface Incoming {
   /** The player chose a track, or was shown the list: it is not only the pick (UX-13a). */
   trackTouched: boolean;
   saving: boolean;
+}
+
+/** An accepted file while it is written to the storage, and what has happened to it since. */
+interface Storing {
+  /** Canceled: it is not to be added after all. Replaced: a newer file has the importer, and this one is added but not opened. */
+  since?: "canceled" | "replaced";
 }
 
 const IDLE: Incoming = { fileName: null, status: "idle", failure: null, words: null, report: null, title: "", artist: null, bytes: null, trackId: null, trackTouched: false, saving: false };
@@ -146,7 +154,11 @@ function songFileName(fileName: string): string {
 
 export function createLibrary(core: Core, deps: LibraryDeps): Library {
   const { storage } = core;
-  const { importHost } = core.deps;
+  /** One reader for each thing that is read, so that none of them ends another (`reader.ts`). */
+  const newReader = (): Reader => createReader(core.deps.readerHosts(), () => core.deps.clock.perfNow());
+  const importReader = newReader();
+  const songReader = newReader();
+  const demoReader = newReader();
   const memo = createMemo();
   let status: LibraryState["status"] = "loading";
   let items: readonly StoredItem[] = [];
@@ -156,10 +168,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let incoming = IDLE;
   /** The newest import; one that was replaced or canceled is dropped when it finishes. */
   let importing = 0;
-  /** A PDF is being read in its worker. */
-  let pdfReads = 0;
-  /** The file the import worker holds right now. */
-  let held: Uint8Array | undefined;
+  /** The accepted file that is being written, if any. */
+  let storing: Storing | undefined;
+  /** The demo piece on its way in. */
+  let demoComing: Promise<Outcome> | undefined;
   let writes: Promise<unknown> = Promise.resolve();
   let removed: readonly Removed[] = [];
   /** Settles once every song in the Library has the hash of its file (UX-13c): items stored before there were hashes get theirs after the list is shown. */
@@ -184,55 +196,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   // -------------------------------------------------------------------------
   // Files
 
-  /** What reading a file comes to; `words` is the reader's own sentence for a refusal. */
-  type FileRead = Awaited<ReturnType<typeof importHost.importFile>> & { words?: string };
-
-  async function readFile(bytes: Uint8Array<ArrayBuffer>, fileName: string): Promise<FileRead> {
-    held = undefined;
-    if (isPdf(bytes, fileName)) return readPdfFile(bytes, fileName);
-    // The worker takes the bytes it is given for good: it gets a copy.
-    const r = await importHost.importFile(new Uint8Array(bytes), fileName);
-    if (r.ok) held = bytes;
-    return r;
-  }
-
-  /**
-   * A PDF: the reader makes alphaTex of the drawing of its tab, the import worker imports that like any file, and the
-   * report is told what it came from and what the reader was unsure of. The PDF itself is what the Library keeps.
-   */
-  async function readPdfFile(bytes: Uint8Array<ArrayBuffer>, fileName: string): Promise<FileRead> {
-    const started = core.deps.clock.perfNow();
-    const title = fileName.replace(/\.[^.]*$/u, "");
-    // The read runs in a worker that is stopped on its time limit, on cancel and when another file replaces it.
-    pdfReads++;
-    const tab = await core.deps.readPdf(bytes, title).finally(() => pdfReads--);
-    const ms = (): number => core.deps.clock.perfNow() - started;
-    if (!tab.ok && tab.kind === "cancelled") return { ok: false, reason: "cancelled", detail: tab.message, ms: ms() };
-    if (!tab.ok) return { ok: false, reason: PDF_FAILURE[tab.kind], detail: tab.message, ms: ms(), words: tab.message };
-    const r = await importHost.importFile(new TextEncoder().encode(tab.alphaTex), `${title}.atex`);
-    if (!r.ok) return r;
-    held = bytes;
-    return { ...r, report: pdfReport(r.report, tab) };
-  }
-
   /** The track a file is added on: the session's pick, and one that can be played. */
   function playedTrackOf(report: ImportReport): string | null {
     const picked = pickTrack(report);
     if (report.tracks.some((t) => t.id === picked && !t.isPercussion)) return picked;
     return report.tracks.find((t) => !t.isPercussion)?.id ?? null;
-  }
-
-  /** Prepares a track, reading the file again when the worker no longer has it. */
-  async function prepare(bytes: Uint8Array<ArrayBuffer>, fileName: string, trackId: string): Promise<{ ok: true; piece: PreparedPiece } | Refused> {
-    let r = held === bytes ? await importHost.prepare(trackId) : undefined;
-    if (r === undefined || (!r.ok && r.reason === "reload-needed")) {
-      const read = await readFile(bytes, fileName);
-      if (!read.ok) return read.reason === "cancelled" ? REPLACED : refuse(read.reason, read.words ?? importVM({ status: "failed", failure: read.reason, report: null, selectedTrackId: null }).message ?? "");
-      r = await importHost.prepare(trackId);
-    }
-    if (r.ok) return { ok: true, piece: r.prepared };
-    if (r.reason === "cancelled") return REPLACED;
-    return refuse(r.reason, r.reason === "import-timeout" ? "This track took too long to prepare." : "This track could not be prepared for playing. Try another one.");
   }
 
   /** The track of a song was asked about or chosen: it is no longer only the pick (UX-13a). */
@@ -270,7 +238,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     }
     const bytes = storedFileOf(await storage.loadFile(entry.id));
     if (bytes === undefined) return refuse("file-missing", "The file of this song is missing. Import it again.");
-    const r = await prepare(bytes, item.fileName, trackId);
+    const r = await songReader.prepare(bytes, item.fileName, trackId);
     if (!r.ok) return r;
     const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === entry.id);
     if (now === undefined) return GONE;
@@ -369,17 +337,26 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   /** Whether the demo piece was put into the Library before: "in" once it was, "gone" when it was deleted. Kept on the device. */
   const keptDemo = core.kept("demo");
 
+  /** Puts the demo piece in; asked again while it is on its way, it is the same one. Its reader ends with it. */
+  function addDemo(): Promise<Outcome> {
+    demoComing ??= readDemo().finally(() => {
+      demoComing = undefined;
+      demoReader.dispose();
+    });
+    return demoComing;
+  }
+
   /** Reads the demo file that ships with the app into the Library, as any song is added. */
-  async function addDemo(): Promise<Outcome> {
+  async function readDemo(): Promise<Outcome> {
     const file = core.deps.demo;
     if (file === undefined) return refuse("no-demo", "There is no demo piece in this copy of the app.");
     const bytes = new TextEncoder().encode(file.text);
-    const read = await readFile(bytes, file.fileName);
+    const read = await demoReader.read(bytes, file.fileName);
     if (!read.ok) return refuse(read.reason, "The demo piece could not be read.");
     const playable = read.report.tracks.filter((t) => !t.isPercussion);
     const trackId = playable.find((t) => t.id === read.report.defaultTrackId)?.id ?? playable[0]?.id;
     if (trackId === undefined) return refuse("no-tracks", "The demo piece has no track to play.");
-    const prepared = await prepare(bytes, file.fileName, trackId);
+    const prepared = await demoReader.prepare(bytes, file.fileName, trackId);
     if (!prepared.ok) return prepared;
     const item: SongItem = {
       kind: "song",
@@ -612,8 +589,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     },
     async importFile(file) {
       const mine = ++importing;
-      // A PDF still being read for the file this one replaces is stopped, not waited for.
-      if (pdfReads > 0) core.deps.cancelPdf();
+      if (storing !== undefined) storing.since ??= "replaced";
+      // What is still read for the file this one replaces is stopped, not waited for.
+      importReader.cancel();
       message = null;
       const fileName = clipText(file.name, NAME_MAX_CHARS);
       incoming = { ...IDLE, fileName, status: "reading" };
@@ -626,7 +604,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         return mine === importing ? failImport(null) : REPLACED;
       }
       if (mine !== importing) return REPLACED;
-      const r = await readFile(bytes, file.name);
+      const r = await importReader.read(bytes, file.name);
       if (mine !== importing) return REPLACED;
       if (!r.ok) return failImport(r.reason === "cancelled" ? null : r.reason, r.words);
       const trackId = playedTrackOf(r.report);
@@ -655,7 +633,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (incoming.saving || report === null || bytes === null || trackId === null || fileName === null) return refused(refuse("nothing-to-add", "Choose a file first."));
       const mine = importing;
       setIncoming({ saving: true });
-      const r = await prepare(bytes, fileName, trackId);
+      const r = await importReader.prepare(bytes, fileName, trackId);
       if (mine !== importing) return REPLACED;
       if (!r.ok) {
         setIncoming({ saving: false });
@@ -673,14 +651,22 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         hash: hashBytes(bytes),
         ...(pending ? { trackPending: true as const } : {}),
       };
+      const mySave: Storing = {};
+      storing = mySave;
       await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: r.piece }));
+      if (storing === mySave) storing = undefined;
+      // Canceled while it was written: it was never in the list, and the storage lets go of it again.
+      if (mySave.since === "canceled") {
+        await write(storage.deleteItem(id));
+        return REPLACED;
+      }
       items = [...items, item];
       if (mine === importing) incoming = IDLE;
       const from = core.screen();
       if (how !== "quiet") core.showToast(`Added ${title} to your Library`, () => takeOut(id, from));
       done();
       // Opened after the note: the note's Undo goes back to where the player was, not to the piece.
-      if (how === "open") {
+      if (how === "open" && mySave.since !== "replaced") {
         const opened = await commands.openItem(id);
         if (!opened.ok) return { ...opened, id };
       }
@@ -688,11 +674,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     },
     cancelImport() {
       importing++;
-      if (pdfReads > 0) core.deps.cancelPdf();
-      if (incoming.status !== "idle") {
-        importHost.cancel();
-        held = undefined;
-      }
+      if (storing !== undefined) storing.since ??= "canceled";
+      importReader.cancel();
       incoming = IDLE;
       view.refresh();
     },
@@ -756,5 +739,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     },
     titles: () => memo("titles", [items], () => new Map(items.map((x) => [itemIdOf(x), titleOf(x)]))),
     settled: async () => void (await writes),
+    dispose() {
+      for (const reader of [importReader, songReader, demoReader]) reader.dispose();
+    },
   };
 }

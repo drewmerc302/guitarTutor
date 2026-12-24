@@ -38,24 +38,17 @@ export const PDF_FAILURE: Readonly<Record<PdfTabFailureKind | PdfHostFailureKind
   cancelled: "unsupported-format",
 };
 
-let host: PdfHost | undefined;
-
 /**
- * Reads a PDF's bytes in a worker of its own (pdf.js is loaded there, the first time a PDF is opened, never before).
- * Never throws: a failed start or read comes back as a refusal. A read in progress is canceled by the next one.
+ * A host that reads a PDF's bytes in a worker of its own (pdf.js is loaded there, the first time a PDF is opened,
+ * never before). Never throws: a failed start or read comes back as a refusal. A read in progress is canceled by the
+ * next one of the same host.
  */
-export function readPdf(bytes: Uint8Array, title: string): Promise<PdfRead> {
-  host ??= createPdfHost({
+export function createBrowserPdfHost(): PdfHost {
+  return createPdfHost({
     createWorker: () => new Worker(new URL("./pdfWorker.ts", import.meta.url), { type: "module" }) as unknown as PdfWorkerLike,
     setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
     clearTimeout: (handle) => globalThis.clearTimeout(handle as number),
   });
-  return host.read(bytes, title);
-}
-
-/** Stops the read in progress, if any: its worker is terminated. */
-export function cancelPdf(): void {
-  host?.cancel();
 }
 
 /** Every issue the PDF reader raises starts with this, so a screen can show the rest as the heading of the issue. */

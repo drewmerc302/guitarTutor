@@ -167,7 +167,7 @@ export function createSession(deps: SessionDeps): Session {
       practice.dispose();
       player.dispose();
       core.dismissToast();
-      deps.importHost.dispose();
+      library.dispose();
       core.storage.close();
     },
   };
