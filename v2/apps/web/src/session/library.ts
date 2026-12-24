@@ -1,6 +1,6 @@
 /** The library: imported songs, saved exercises, progressions and lenses, and the import and progression builder that fill it. */
 
-import type { ImportFailure, ImportReport, ImportVM, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
+import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
 import { PROFILE_LIMITS } from "@gt/persistence";
 import { importVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
@@ -61,30 +61,61 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   dispose(): void;
 }
 
-/** The file being imported. */
-interface Incoming {
-  fileName: string | null;
-  status: "idle" | "reading" | "done" | "failed";
-  failure: ImportFailure | null;
-  /** What to say of the failure when the reader of the file has words of its own (a PDF). */
-  words: string | null;
-  report: ImportReport | null;
-  title: string;
-  artist: string | null;
-  bytes: Uint8Array<ArrayBuffer> | null;
-  trackId: string | null;
+/** A file that was read and can be added. */
+interface ReadFile {
+  readonly fileName: string;
+  readonly report: ImportReport;
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly trackId: string;
   /** The player chose a track, or was shown the list: it is not only the pick (UX-13a). */
-  trackTouched: boolean;
-  saving: boolean;
+  readonly trackTouched: boolean;
+  readonly title: string;
+  readonly artist: string | null;
 }
 
-/** An accepted file while it is written to the storage, and what has happened to it since. */
-interface Storing {
-  /** Canceled: it is not to be added after all. Replaced: a newer file has the importer, and this one is added but not opened. */
-  since?: "canceled" | "replaced";
-}
+/** The file being imported, and how far it is. */
+type Import =
+  | { readonly at: "idle" }
+  | { readonly at: "reading"; readonly fileName: string }
+  | ({ readonly at: "ready" } & ReadFile)
+  /** Accepted: its track is being prepared. */
+  | ({ readonly at: "preparing" } & ReadFile)
+  /**
+   * Accepted: it is being written to the storage. `left` says that the importer has gone on from it meanwhile, and why:
+   * canceled, it is not to be added after all; replaced by a newer file, it is added but not opened.
+   */
+  | ({ readonly at: "storing"; left?: "canceled" | "replaced" } & ReadFile)
+  /** `words` is what the reader of the file says of the failure, when it has words of its own (a PDF). */
+  | { readonly at: "failed"; readonly fileName: string; readonly failure: ImportFailure | null; readonly words: string | null };
 
-const IDLE: Incoming = { fileName: null, status: "idle", failure: null, words: null, report: null, title: "", artist: null, bytes: null, trackId: null, trackTouched: false, saving: false };
+type In<At extends Import["at"]> = Extract<Import, { at: At }>;
+
+const IDLE: Import = { at: "idle" };
+
+/**
+ * What the screens read of the import. The view model carries the reader's own words, marked as the PDF reader's, for
+ * a refusal that has them.
+ */
+function pictureOf(state: Import): LibraryState["importing"] {
+  const none = { status: "idle", failure: null, report: null, selectedTrackId: null } as const;
+  const still = { canAccept: false, saving: false };
+  switch (state.at) {
+    case "idle":
+      return { fileName: null, vm: importVM(none), ...still };
+    case "reading":
+      return { fileName: state.fileName, vm: importVM({ ...none, status: "reading" }), ...still };
+    case "failed": {
+      const vm = importVM({ ...none, status: "failed", failure: state.failure });
+      return { fileName: state.fileName, vm: state.words === null ? vm : { ...vm, message: `${PDF_NOTE_PREFIX}${state.words}` }, ...still };
+    }
+    case "ready":
+    case "preparing":
+    case "storing": {
+      const saving = state.at !== "ready";
+      return { fileName: state.fileName, vm: importVM({ status: "done", failure: null, report: state.report, selectedTrackId: state.trackId }), canAccept: !saving, saving };
+    }
+  }
+}
 
 /** A deleted item with what it takes to put it back. */
 type RemovedOne = { row: LibraryRow } & (
@@ -141,12 +172,6 @@ function fileNameOf(stem: string, extension: string): string {
 }
 
 /** The name a song leaves with: the one its file came with, made safe. */
-/** What the import panel shows of the file in hand: the view model, with the reader's own words (marked as the PDF reader's) for a refusal that has them. */
-function importVMOf(incoming: Incoming): ImportVM {
-  const vm = importVM({ status: incoming.status, failure: incoming.failure, report: incoming.report, selectedTrackId: incoming.trackId });
-  return incoming.status === "failed" && incoming.words !== null ? { ...vm, message: `${PDF_NOTE_PREFIX}${incoming.words}` } : vm;
-}
-
 function songFileName(fileName: string): string {
   const extension = /\.[a-z0-9]{1,10}$/iu.exec(fileName)?.[0] ?? "";
   return fileNameOf(fileName.slice(0, fileName.length - extension.length), extension);
@@ -165,11 +190,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let search = "";
   let kind: ItemKind | null = null;
   let message: string | null = null;
-  let incoming = IDLE;
-  /** The newest import; one that was replaced or canceled is dropped when it finishes. */
-  let importing = 0;
-  /** The accepted file that is being written, if any. */
-  let storing: Storing | undefined;
+  /** The import. Only the functions under "The moves of an import" set it. */
+  let incoming: Import = IDLE;
   /** The demo piece on its way in. */
   let demoComing: Promise<Outcome> | undefined;
   let writes: Promise<unknown> = Promise.resolve();
@@ -321,12 +343,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       search,
       kind,
       message,
-      importing: memo("importing", [incoming], () => ({
-        fileName: incoming.fileName,
-        vm: importVMOf(incoming),
-        canAccept: incoming.status === "done" && incoming.trackId !== null && !incoming.saving,
-        saving: incoming.saving,
-      })),
+      importing: memo("importing", [incoming], () => pictureOf(incoming)),
       progression: progression.state(),
     };
   }
@@ -471,14 +488,60 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return OK;
   }
 
-  function setIncoming(patch: Partial<Incoming>): void {
-    incoming = { ...incoming, ...patch };
+  // -------------------------------------------------------------------------
+  // The moves of an import
+  //
+  // A move that is not legal from the state the import is in is refused: it changes nothing, and answers no state.
+  // The new state is in place before anybody is told of it, so that what a listener asks for in turn finds it, and the
+  // task that made the move holds the state it moved to: after an `await` it goes on only while that is still the one.
+
+  function moveTo<S extends Import>(next: S): S {
+    incoming = next;
     view.refresh();
+    return next;
   }
 
-  function failImport(failure: ImportFailure | null, words?: string): Refused {
-    setIncoming({ status: "failed", failure, words: words ?? null, report: null, bytes: null, trackId: null, trackTouched: false, saving: false });
+  /** A newer file or a cancel takes the importer. A file that is being written is told which, once: it is not the import any more. */
+  function takeOver<S extends Import>(why: "canceled" | "replaced", next: S): S {
+    if (incoming.at === "storing") incoming.left = why;
+    return moveTo(next);
+  }
+
+  const startReading = (fileName: string): In<"reading"> => takeOver("replaced", { at: "reading", fileName });
+  const clear = (): void => void takeOver("canceled", IDLE);
+
+  function readingDone(from: In<"reading">, file: ReadFile): In<"ready"> | undefined {
+    return incoming === from ? moveTo({ at: "ready", ...file }) : undefined;
+  }
+
+  /** The read of the file came to nothing; answers what is said to whoever asked for it. */
+  function readingFailed(from: In<"reading">, failure: ImportFailure | null, words?: string): Refused {
+    if (incoming !== from) return REPLACED;
+    moveTo({ at: "failed", fileName: from.fileName, failure, words: words ?? null });
     return refuse(failure ?? "unreadable", words ?? importVM({ status: "failed", failure, report: null, selectedTrackId: null }).message ?? "");
+  }
+
+  function choose(trackId: string): In<"ready"> | undefined {
+    if (incoming.at !== "ready" || !trackRows(incoming.report, null).some((t) => t.id === trackId && t.choosable)) return undefined;
+    return moveTo({ ...incoming, trackId, trackTouched: true });
+  }
+
+  function startPreparing(): In<"preparing"> | undefined {
+    return incoming.at === "ready" ? moveTo({ ...incoming, at: "preparing" }) : undefined;
+  }
+
+  /** The track could not be prepared: the file is still there, for another try. */
+  function preparingFailed(from: In<"preparing">): void {
+    if (incoming === from) moveTo({ ...from, at: "ready" });
+  }
+
+  function startStoring(from: In<"preparing">): In<"storing"> | undefined {
+    return incoming === from ? moveTo({ ...from, at: "storing" }) : undefined;
+  }
+
+  /** The file is in the Library: the importer is free, unless it has gone on to something else. */
+  function storingDone(from: In<"storing">): void {
+    if (incoming === from) moveTo(IDLE);
   }
 
   const lensById = (id: string) => core.profile().savedLenses.find((l) => l.id === id);
@@ -588,33 +651,30 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return done();
     },
     async importFile(file) {
-      const mine = ++importing;
-      if (storing !== undefined) storing.since ??= "replaced";
       // What is still read for the file this one replaces is stopped, not waited for.
       importReader.cancel();
       message = null;
       const fileName = clipText(file.name, NAME_MAX_CHARS);
-      incoming = { ...IDLE, fileName, status: "reading" };
-      view.refresh();
-      if (file.size > MAX_FILE_BYTES) return failImport("file-too-large");
+      const reading = startReading(fileName);
+      if (file.size > MAX_FILE_BYTES) return readingFailed(reading, "file-too-large");
       let bytes: Uint8Array<ArrayBuffer>;
       try {
         bytes = new Uint8Array(await file.arrayBuffer());
       } catch {
-        return mine === importing ? failImport(null) : REPLACED;
+        return readingFailed(reading, null);
       }
-      if (mine !== importing) return REPLACED;
+      if (incoming !== reading) return REPLACED;
       const r = await importReader.read(bytes, file.name);
-      if (mine !== importing) return REPLACED;
-      if (!r.ok) return failImport(r.reason === "cancelled" ? null : r.reason, r.words);
+      if (incoming !== reading) return REPLACED;
+      if (!r.ok) return readingFailed(reading, r.reason === "cancelled" ? null : r.reason, r.words);
       const trackId = playedTrackOf(r.report);
-      if (trackId === null) return failImport("no-tracks");
+      if (trackId === null) return readingFailed(reading, "no-tracks");
       const plainName = fileName.replace(/\.[^.]+$/, "");
-      setIncoming({ status: "done", report: r.report, bytes, trackId, title: r.title ?? plainName, artist: r.artist ?? null });
-      return OK;
+      const ready = readingDone(reading, { fileName, report: r.report, bytes, trackId, trackTouched: false, title: r.title ?? plainName, artist: r.artist ?? null });
+      return ready === undefined ? REPLACED : OK;
     },
     chooseTrack(trackId) {
-      if (incoming.report !== null && trackRows(incoming.report, null).some((t) => t.id === trackId && t.choosable)) setIncoming({ trackId, trackTouched: true });
+      choose(trackId);
     },
     noteAdded(ids) {
       const found = items.filter((x) => ids.includes(itemIdOf(x)));
@@ -629,17 +689,15 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       });
     },
     async acceptImport(how) {
-      const { report, bytes, trackId, fileName } = incoming;
-      if (incoming.saving || report === null || bytes === null || trackId === null || fileName === null) return refused(refuse("nothing-to-add", "Choose a file first."));
-      const mine = importing;
-      setIncoming({ saving: true });
+      const preparing = startPreparing();
+      if (preparing === undefined) return refused(refuse("nothing-to-add", "Choose a file first."));
+      const { report, bytes, trackId, fileName, title, artist, trackTouched } = preparing;
       const r = await importReader.prepare(bytes, fileName, trackId);
-      if (mine !== importing) return REPLACED;
+      if (incoming !== preparing) return REPLACED;
       if (!r.ok) {
-        setIncoming({ saving: false });
+        preparingFailed(preparing);
         return refused(r);
       }
-      const { title, artist, trackTouched } = incoming;
       const id = core.deps.newId();
       // One of several, with more than one track to play and none chosen: its list opens the first time it is played (UX-13a).
       const pending = how === "quiet" && !trackTouched && playableCount(report) > 1;
@@ -651,33 +709,29 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         hash: hashBytes(bytes),
         ...(pending ? { trackPending: true as const } : {}),
       };
-      const mySave: Storing = {};
-      storing = mySave;
+      const storing = startStoring(preparing);
+      if (storing === undefined) return REPLACED;
       await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: r.piece }));
-      if (storing === mySave) storing = undefined;
       // Canceled while it was written: it was never in the list, and the storage lets go of it again.
-      if (mySave.since === "canceled") {
+      if (storing.left === "canceled") {
         await write(storage.deleteItem(id));
         return REPLACED;
       }
       items = [...items, item];
-      if (mine === importing) incoming = IDLE;
+      storingDone(storing);
       const from = core.screen();
       if (how !== "quiet") core.showToast(`Added ${title} to your Library`, () => takeOut(id, from));
       done();
       // Opened after the note: the note's Undo goes back to where the player was, not to the piece.
-      if (how === "open" && mySave.since !== "replaced") {
+      if (how === "open" && storing.left !== "replaced") {
         const opened = await commands.openItem(id);
         if (!opened.ok) return { ...opened, id };
       }
       return { ok: true, id };
     },
     cancelImport() {
-      importing++;
-      if (storing !== undefined) storing.since ??= "canceled";
       importReader.cancel();
-      incoming = IDLE;
-      view.refresh();
+      clear();
     },
     async findSame(file) {
       await hashing;
