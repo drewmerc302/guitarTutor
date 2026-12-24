@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "rea
 import { Button, ChoiceButton, Disclosure, ListRow, ListRows } from "../../design";
 import { stepInGroup } from "../../design/kinds";
 import type { ExploreCommands, ExploreState, TypeList } from "../../session";
+import { typeLine } from "./helpLines";
 import { heard } from "./say";
 import { useSay } from "./Status";
 
@@ -100,7 +101,7 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
           </p>
           <ListRows label={g.heading}>
             {g.options.map((o) => (
-              <ListRow key={o.value} pressed={o.value === types.value} onClick={() => pick(o.value)}>
+              <ListRow key={o.value} pressed={o.value === types.value} line={typeLine(state.type, o.value)} onClick={() => pick(o.value)}>
                 <Words text={o.label} />
               </ListRow>
             ))}

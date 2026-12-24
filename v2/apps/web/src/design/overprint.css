@@ -506,6 +506,21 @@
   cursor: pointer;
 }
 
+/* A row with a line of small text under its name. */
+.op .op-row-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-block: 4px;
+}
+
+.op .op-row-line {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
 .op .op-row + .op-row {
   border-top: var(--op-rule-hair) solid var(--op-quiet);
 }
