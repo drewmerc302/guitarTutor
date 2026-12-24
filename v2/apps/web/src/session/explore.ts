@@ -18,10 +18,14 @@ import type {
   LensBase,
   LensDetailVM,
   MarkerVM,
+  NeckVM,
+  NoteName,
   OverlayMembership,
   Position,
   ScaleId,
+  Point,
   StringSet,
+  TriadInversion,
   TriadVoicing,
   Voicing,
 } from "@gt/contracts";
@@ -68,10 +72,13 @@ import type {
   ExploreFacade,
   ExploreState,
   LensChoice,
+  NeckLine,
   Option,
   Outcome,
   OverlayChoice,
+  PickStep,
   PositionChoice,
+  TriadStrings,
 } from "./types";
 
 /** Frets in view around a chord shape. */
@@ -81,6 +88,15 @@ const WIDE_FROM = 8;
 /** Seconds between the notes of an auditioned scale, and between its chords. */
 const NOTE_EVERY = 0.24;
 const CHORD_EVERY = 0.7;
+
+const INVERSION_WORDS = ["root position", "first inversion", "second inversion"] as const;
+const ACCIDENTAL_WORDS: Readonly<Record<string, string>> = { "#": " sharp", "##": " double sharp", b: " flat", bb: " double flat" };
+
+/** A note name as speech: "Bb" reads "B flat". */
+const spokenNote = (n: NoteName): string => {
+  const text = noteText(n);
+  return `${text.slice(0, 1)}${ACCIDENTAL_WORDS[text.slice(1)] ?? ""}`;
+};
 
 const SYSTEMS: Option<PositionChoice>[] = [
   { value: "caged", label: "CAGED" },
@@ -139,8 +155,12 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   let viewLo: number | null = null;
   /** How many frets the neck has room for at the width it is drawn; 0 until the screen has said. */
   let room = 0;
-  let stringSet: StringSet = [1, 2, 3];
+  let stringSet: TriadStrings = [1, 2, 3];
   let compare = true;
+  /** The inversion shown while the triads are on all strings. */
+  let inversion: TriadInversion = 0;
+  /** Arpeggio: the notes of the shape are numbered in pick order. */
+  let pickOrder = false;
   let designing = false;
   /** How the chord lens is shown; the other lenses have the neck only. */
   let chordMode: ChordView = "neck";
@@ -258,12 +278,24 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const { quality } = choice;
     const { root } = chordIn(choice);
     const inst = core.instrument();
-    const set = stringSet.every((s) => s <= inst.tuning.length) ? stringSet : ([1, 2, 3] as StringSet);
-    return memo("triads", [choice, key, inst, set], () => {
-      const [high, middle, low] = set;
-      const r = triadVoicings(inst, root, quality, [low, middle, high], inst.frets);
-      // Up the neck: the three inversions and the first one again, an octave up.
-      return r.ok ? [...r.value].sort((a, b) => a.notes[0].fret - b.notes[0].fret).slice(0, 4) : [];
+    const set = stringSet === "all" || stringSet.every((s) => s <= inst.tuning.length) ? stringSet : ([1, 2, 3] as StringSet);
+    return memo("triads", [choice, key, inst, set, inversion], () => {
+      // Every triad of one string set up to the last fret, up the neck.
+      const on = ([high, middle, low]: StringSet): TriadVoicing[] => {
+        const r = triadVoicings(inst, root, quality, [low, middle, high], inst.frets);
+        return r.ok ? [...r.value].sort((a, b) => a.notes[0].fret - b.notes[0].fret) : [];
+      };
+      // One set: the three inversions and the first one again, an octave up.
+      if (set !== "all") return on(set).slice(0, 4);
+      // All strings: every repeat of the chosen inversion on every set, from the lowest to the highest.
+      const pitch = (t: TriadVoicing): number => {
+        const midi = noteAt(inst, t.notes[0].string, t.notes[0].fret);
+        return midi.ok ? midi.value : 0;
+      };
+      return setsOf(inst)
+        .flatMap(on)
+        .filter((t) => t.inversion === inversion)
+        .sort((a, b) => pitch(a) - pitch(b));
     });
   }
 
@@ -321,7 +353,10 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       const p = place();
       return `${chordText(chordIn(choice))} arpeggio${p === undefined ? "" : `, ${p.position.label}`}`;
     }
-    if (choice.type === "triads") return `${chordText(chordIn(choice))} triads, ${setLabel(stringSet)}`;
+    if (choice.type === "triads") {
+      const where = stringSet === "all" ? `${INVERSION_WORDS[inversion]}, all strings` : setLabel(stringSet);
+      return `${chordText(chordIn(choice))} triads, ${where}`;
+    }
     const base = lens();
     if (base === null) return "";
     return readable(base, lensTitle(without(base, "overlay"), inst));
@@ -401,8 +436,51 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const v = chordVoicings();
     const voicing = v?.list[at(v.list.length)];
     if (voicing === undefined) return r.value;
-    const chosen = new Set(cellsOf(voicing).map(cellKey));
-    return r.value.map((m) => ({ ...m, tier: chosen.has(cellKey(m)) ? "current" : "dimmed" }));
+    // Each note of the chosen shape carries its finger (0 for an open string).
+    const chosen = new Map(cellsOf(voicing).map((c) => [cellKey(c), voicing.fingers[c.string - 1]]));
+    return r.value.map((m): ContextMarker => {
+      const k = cellKey(m);
+      if (!chosen.has(k)) return { ...m, tier: "dimmed" };
+      const finger = chosen.get(k);
+      return { ...m, tier: "current", ...(finger === null || finger === undefined ? {} : { finger }) };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Names and decoration
+
+  /** A frame that holds these markers only, for the view-models. */
+  function frameOf(context: ContextMarker[], dimmed: ContextMarker[]): FretboardFrame {
+    const inst = core.instrument();
+    return {
+      tick: 0, seconds: 0, segment: 0, title: title(), context, dimmed, suppressed: [], visiting: [], active: [], upcoming: [],
+      bar: { index: 0, beat: 1 }, camera: { loFret: 0, hiFret: inst.frets },
+    };
+  }
+
+  /** What the degrees of a lens are counted from, as a marker's name ends: "A major chord", "A minor pentatonic", or "A". */
+  function heardAs(c: LensChoice): string {
+    if (c.type === "scale") return `${spokenNote(key.tonic)} ${scaleWords(c.scale).toLowerCase()}`;
+    if (c.type === "intervals") return spokenNote(key.tonic);
+    const chord = chordIn(c);
+    return `${spokenNote(chord.root)} ${CHORDS[chord.quality].family} chord`;
+  }
+
+  /** Where these cells are drawn, in the unit box of the neck, by cell; a cell outside the frets in view is left out. */
+  function centersOf(cells: readonly Cell[], neck: NeckVM): Map<string, Point> {
+    const dummy = cells.map(({ string, fret }): ContextMarker => ({ string, fret, role: "root", tier: "current", labels: { degree: "1", note: "A" } }));
+    const vms = markerVMs(frameOf(dummy, []), neck, { depiction: "across", labels: "none", colorBy: "role" }, { key, instrument: core.instrument() });
+    return new Map(vms.map((m) => [cellKey(m), m.rest]));
+  }
+
+  /** Arpeggio with pick order on: the number of each note of the shape that is shown, low string to high and low fret to high. */
+  function pickNumbers(all: readonly ContextMarker[]): ReadonlyMap<string, number> | null {
+    if (choice.type !== "arpeggio" || !pickOrder) return null;
+    const shape = new Set(place()?.shape?.notes.map(cellKey));
+    const notes = all
+      .filter((m) => m.tier === "current" && m.inOverlay !== "b" && shape.has(cellKey(m)))
+      .sort((a, b) => b.string - a.string || a.fret - b.fret);
+    return new Map(notes.map((m, i) => [cellKey(m), i + 1]));
   }
 
   function viewport(): FretWindow {
@@ -513,7 +591,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   function build(): ExploreState {
     const settings = core.settings();
     const inst = core.instrument();
-    const inputs = [choice, overlay, system, index, hidden, stringSet, compare, inst, key, settings.labels] as const;
+    const inputs = [choice, overlay, system, index, hidden, stringSet, compare, inversion, inst, key, settings.labels] as const;
     const window = viewport();
     const orientation = settings.orientation;
     const neck = memo("neck", [inst, window.loFret, window.hiFret, orientation, settings.handedness], () =>
@@ -522,24 +600,39 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const onNeck = memo("on neck", inputs, () => {
       const all = markersOnNeck();
       const of = (tier: ContextMarker["tier"]): ContextMarker[] => all.filter((m) => m.tier === tier);
-      const frame: FretboardFrame = {
-        tick: 0, seconds: 0, segment: 0, title: title(), context: of("current"), dimmed: of("dimmed"), suppressed: [], visiting: [], active: [], upcoming: [],
-        bar: { index: 0, beat: 1 }, camera: { loFret: 0, hiFret: inst.frets },
-      };
-      return { frame, overlaid: new Map(all.flatMap((m) => (m.inOverlay === undefined ? [] : [[cellKey(m), m.inOverlay] as const]))) };
+      const frame = frameOf(of("current"), of("dimmed"));
+      return { all, frame, overlaid: new Map(all.flatMap((m) => (m.inOverlay === undefined ? [] : [[cellKey(m), m.inOverlay] as const]))) };
     });
-    const look = memo("look", [settings.labels, choice.type, compare], () => ({
+    const look = memo("look", [settings.labels, choice.type, compare, stringSet], () => ({
       depiction: "across" as const,
       labels: settings.labels,
-      colorBy: choice.type === "triads" && compare ? ("inversion" as const) : ("role" as const),
+      colorBy: choice.type === "triads" && compare && stringSet !== "all" ? ("inversion" as const) : ("role" as const),
     }));
     const outside = faintWord();
-    const markers = memo("markers", [onNeck, neck, look, outside], () => {
-      const all = markerVMs(onNeck.frame, neck, look, { key, instrument: inst });
-      // A faint note says so, as the grid and the neck name it.
-      return outside === null ? all : all.map((m) => (m.tier === "dimmed" ? { ...m, a11yLabel: `${m.a11yLabel}, outside ${outside}` } : m));
-    });
     const p = place()?.position;
+    const picks = memo("picks", [onNeck, pickOrder, choice, p], () => pickNumbers(onNeck.all));
+    const markers = memo("markers", [onNeck, neck, look, outside, picks, choice, overlay, key], () => {
+      const drawn = markerVMs(onNeck.frame, neck, look, { key, instrument: inst });
+      // A note of the overlay only is counted from the overlay's own root, not the first lens's.
+      const second = new Map<string, string>();
+      const over = overlay === null ? null : resolveLens(inst, overlayBase(overlay));
+      if (over?.ok === true) {
+        for (const m of markerVMs(frameOf(over.value, []), neck, look, { key, instrument: inst })) second.set(cellKey(m), m.a11yLabel.split(", ")[3]?.split(" of ")[0] ?? "");
+      }
+      return drawn.map((m) => {
+        const k = cellKey(m);
+        // "E, string 1, fret 5, fifth of ...": the fourth part is named for what is on the neck.
+        const parts = m.a11yLabel.split(", ");
+        const other = overlay !== null && onNeck.overlaid.get(k) === "b" ? overlay : null;
+        const degree = other === null ? parts[3]?.split(" of ")[0] : second.get(k);
+        parts[3] = `${degree ?? ""} of ${heardAs(other ?? choice)}`;
+        // A faint note says so, as the grid and the neck name it.
+        if (outside !== null && m.tier === "dimmed") parts.push(`outside ${outside}`);
+        const pick = picks?.get(k);
+        if (pick !== undefined) parts.push(`pick ${String(pick)}`);
+        return { ...m, a11yLabel: parts.join(", "), ...(picks === null ? {} : { label: pick === undefined ? null : String(pick) }) };
+      });
+    });
     const v = chordVoicings();
     const systems = memo("systems", [choice, inst, key], () => {
       const own = systemsFor(choice, inst, key);
@@ -548,6 +641,31 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const count = places().length;
     const current = p === undefined ? null : memo("position", [p, neck], () => positionVM(p, neck));
     const pickLens = lens();
+    const fingers = settings.labels === "finger";
+    const bars = memo("bars", [v, index, neck, fingers, designing], (): NeckLine[] => {
+      const voicing = fingers && !designing ? v?.list[at(v.list.length)] : undefined;
+      if (voicing === undefined) return [];
+      const ends = voicing.barres.map((b) => [{ string: b.fromString, fret: b.fret }, { string: b.toString, fret: b.fret }] as const);
+      const where = centersOf(ends.flat(), neck);
+      return ends.flatMap(([a, b]) => {
+        const from = where.get(cellKey(a));
+        const to = where.get(cellKey(b));
+        return from === undefined || to === undefined ? [] : [{ from, to }];
+      });
+    });
+    const pickPath = memo("pick path", [picks, neck], (): PickStep[] => {
+      // The map keeps the order the notes were numbered in.
+      const cells = [...(picks?.keys() ?? [])].map((k): Cell => {
+        const [string, fret] = k.split("/").map(Number) as [number, number];
+        return { string, fret };
+      });
+      const where = centersOf(cells, neck);
+      return cells.slice(1).flatMap((cell, i) => {
+        const from = where.get(cellKey(cells[i] ?? cell));
+        const to = where.get(cellKey(cell));
+        return from === undefined || to === undefined ? [] : [{ from, to, last: i === cells.length - 2 }];
+      });
+    });
     return {
       message: message ?? core.borrowedNote(),
       type: choice.type,
@@ -572,7 +690,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         index: count === 0 ? 0 : at(count) + 1,
         count,
       })),
-      detail: memo("detail", [choice, key, inst, p, stringSet], detail),
+      detail: memo("detail", [choice, key, inst, p, stringSet, inversion], detail),
       hiddenDegrees: memo("hidden degrees", [hidden, choice], () => {
         const own = detail().degrees;
         return own.filter((d) => hidden.includes((semitonesOf(d) ?? -1) % 12));
@@ -601,11 +719,20 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       chordView: choice.type === "chord" ? chordMode : "neck",
       chart: chart(),
       designer: memo("designer", [designing, designed, inst, key], designer),
-      triads: memo("triad sets", [choice.type, stringSet, compare, inst], () =>
+      triads: memo("triad sets", [choice.type, stringSet, compare, inversion, inst], () =>
         choice.type !== "triads"
           ? null
-          : { stringSet, compareInversions: compare, stringSets: setsOf(inst).map((value) => ({ value, label: setLabel(value) })) },
+          : {
+              stringSet,
+              compareInversions: compare,
+              inversion,
+              stringSets: [{ value: "all" as const, label: "All strings" }, ...setsOf(inst).map((value) => ({ value, label: setLabel(value) }))],
+            },
       ),
+      bars,
+      pickOrder: choice.type === "arpeggio" ? pickOrder : null,
+      pickPath,
+      fingerKey: fingers && picks === null && onNeck.all.some((m) => m.finger !== undefined),
       intervals: memo("intervals", [choice, filter], () => {
         const on = choice.type === "intervals" ? choice.degrees : [];
         return { chips: INTERVALS.map((degree) => ({ degree, on: on.includes(degree) })), ...filter };
@@ -849,13 +976,23 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     },
     setStringSet(strings) {
       if (choice.type !== "triads") return refused("not-triads", "String sets are for triads. Show triads first.");
-      if (!setsOf(core.instrument()).some((s) => s.every((x, i) => x === strings[i]))) return refused("no-such-strings", "Triads sit on three strings next to each other.");
+      if (strings !== "all" && !setsOf(core.instrument()).some((s) => s.every((x, i) => x === strings[i]))) return refused("no-such-strings", "Triads sit on three strings next to each other.");
       stringSet = strings;
+      viewLo = null;
+      return done();
+    },
+    setInversion(next) {
+      if (choice.type !== "triads") return refused("not-triads", "Inversions are chosen for triads. Show triads first.");
+      inversion = next;
       viewLo = null;
       return done();
     },
     setCompareInversions(on) {
       compare = on;
+      done();
+    },
+    setPickOrder(on) {
+      pickOrder = on;
       done();
     },
     setIntervalFilter(text) {

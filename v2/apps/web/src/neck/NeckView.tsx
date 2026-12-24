@@ -1,6 +1,6 @@
 import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, OverlayMembership, Point, StringVM } from "@gt/contracts";
 import { memo, useId, useMemo, useRef, type ReactNode } from "react";
-import { color, contrastRatio, font, rule, type Hex, type InkPattern } from "../design";
+import { color, contrastRatio, font, palette, rule, type Hex, type InkPattern } from "../design";
 import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { cameraMove, type CameraState } from "./camera";
@@ -56,6 +56,10 @@ export interface NeckViewProps {
   overlay?: NeckOverlay | undefined;
   /** Explore: the cells of the current position, in the unit box of the neck. Each polygon is drawn behind the markers. */
   outline?: readonly (readonly Point[])[] | undefined;
+  /** Explore: barres, each one ink bar from the center of its first string to that of its last, over the strings and under the markers. For sight only. */
+  bars?: readonly { from: Point; to: Point }[] | undefined;
+  /** Explore: the pick order, a dashed line under the markers from note to note; the step marked `last` ends in an arrowhead. For sight only. */
+  path?: readonly { from: Point; to: Point; last: boolean }[] | undefined;
 }
 
 /** Moves text down so that its capitals, 0.8 em high, are centered on its position. */
@@ -473,12 +477,21 @@ function BendStem({ from, to }: { from: Point & { r: number }; to: Point & { r: 
   );
 }
 
+/** The arrowhead of the pick order: its tip `back` short of the center of the last note, so that it is seen at the marker's edge. */
+function PickHead({ from, to, back }: { from: Point; to: Point; back: number }): ReactNode {
+  const len = Math.hypot(to.x - from.x, to.y - from.y);
+  if (len < 1) return null;
+  const u = { x: (to.x - from.x) / len, y: (to.y - from.y) / len };
+  const on = (d: number, side = 0): string => `${fmt(to.x - u.x * d - u.y * side)},${fmt(to.y - u.y * d + u.x * side)}`;
+  return <polygon data-part="pick-head" points={`${on(back)} ${on(back + 12, 7)} ${on(back + 12, -7)}`} fill={palette.go} stroke={color.paper} strokeWidth={1.5} aria-hidden="true" pointerEvents="none" />;
+}
+
 const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pull: "pull", slide: "slide" };
 /** The layers, back to front, by marker kind; what is drawn between them is decoration. */
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, bars, path }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -610,12 +623,31 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
       ))}
       <g clipPath={cropped}>
         <FretNumbers neck={board} box={box} place={onBoard} />
+        {bars?.map((bar, i) => {
+          const [a, b] = [px(bar.from), px(bar.to)];
+          return <line key={i} data-part="barre" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color.ink} strokeWidth={fmt(Math.min(limit, radii.context) * 0.75)} aria-hidden="true" />;
+        })}
+        {path === undefined || path.length === 0 ? null : (
+          <g data-layer="pick-order" aria-hidden="true">
+            {path.map((step, i) => {
+              const [a, b] = [px(step.from), px(step.to)];
+              const at = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+              return (
+                <g key={i}>
+                  <line {...at} stroke={color.paper} strokeWidth={6} />
+                  <line data-part="pick-step" {...at} stroke={palette.go} strokeWidth={3} strokeDasharray="6 4" />
+                </g>
+              );
+            })}
+          </g>
+        )}
         {move === null ? null : (
           <g data-part="leaving" aria-hidden="true">
             {move.leaving.markers.map((m) => glyph(m, move.place(move.leaving.neck, m.rest)))}
           </g>
         )}
         {lens.filter((m) => move === null || m.fret > 0).map((m) => glyph(m))}
+        {path?.map((step, i) => (step.last ? <PickHead key={i} from={px(step.from)} to={px(step.to)} back={Math.min(limit, radii.context) + 3} /> : null))}
       </g>
       {move === null ? null : lens.filter((m) => m.fret === 0).map((m) => glyph(m))}
       {active.map((m) => {

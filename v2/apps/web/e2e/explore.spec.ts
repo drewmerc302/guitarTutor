@@ -312,6 +312,63 @@ test.describe("the lenses", () => {
   });
 });
 
+test.describe("finger numbers, all strings and pick order", () => {
+  /** The labels of the markers that are of the chosen shape, not the faint ones. */
+  const labels = (page: Page): Promise<string[]> => page.locator(`${NECK} [data-marker][data-tier="current"]`).evaluateAll((markers) => markers.map((m) => m.querySelector('[data-part="label"]')?.textContent ?? ""));
+
+  test("with Labels on Fingers every note of the chord shape has a number, and a barre shape has its bar", async ({ page }) => {
+    await open(page);
+    await page.getByRole("radio", { name: "Chord", exact: true }).click();
+    await page.getByRole("radiogroup", { name: "Labels" }).or(page.getByRole("group", { name: "Labels" })).getByRole("radio", { name: "Fingers" }).check();
+    await expect(page.getByLabel("What the markers mean")).toContainText("0 open, 1 index, 2 middle, 3 ring, 4 little");
+    const count = await withSession(page, (s) => s.explore.getState().voicings.length);
+    let open_ = 0;
+    let barred = 0;
+    for (let i = 0; i < count; i++) {
+      const barres = await withSession(page, (s) => s.explore.getState().voicings[s.explore.getState().voicingIndex]?.barres.length ?? 0);
+      const numbers = await labels(page);
+      expect(numbers.length).toBeGreaterThan(2);
+      for (const n of numbers) expect(n).toMatch(/^[0-4]$/);
+      await expect(page.locator(`${NECK} [data-part="barre"]`)).toHaveCount(barres);
+      if (barres === 0 && numbers.includes("0")) open_++;
+      if (barres > 0) barred++;
+      if (i < count - 1) await page.getByRole("button", { name: "Next voicing" }).click();
+    }
+    expect(open_).toBeGreaterThan(0);
+    expect(barred).toBeGreaterThan(0);
+  });
+
+  test("all strings and the inversion are chosen from the keyboard", async ({ page }) => {
+    await open(page);
+    await page.getByRole("radio", { name: "Triads", exact: true }).click();
+    await page.getByRole("group", { name: "String set" }).getByRole("radio", { name: "strings 1 to 3" }).focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText("A triads, root position, all strings");
+    await expect(page.getByRole("main").getByRole("status")).toContainText("A triads, root position, all strings");
+    await expect(page.getByRole("checkbox", { name: "Compare inversions" })).toHaveCount(0);
+    await page.getByRole("group", { name: "Inversion" }).getByRole("radio", { name: "Root" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText("A triads, first inversion, all strings");
+  });
+
+  test("the pick order switch works from the keyboard: numbers, a dashed line and its arrowhead", async ({ page }) => {
+    await open(page);
+    await page.getByRole("radio", { name: "Arpeggio", exact: true }).click();
+    const toggle = page.getByRole("checkbox", { name: "Show pick order" });
+    await expect(toggle).not.toBeChecked();
+    await toggle.focus();
+    await page.keyboard.press(" ");
+    await expect(toggle).toBeChecked();
+    const numbers = (await labels(page)).map(Number).sort((a, b) => a - b);
+    expect(numbers).toEqual(numbers.map((_, i) => i + 1));
+    await expect(page.locator(`${NECK} [data-part="pick-step"]`)).toHaveCount(numbers.length - 1);
+    await expect(page.locator(`${NECK} [data-part="pick-head"]`)).toHaveCount(1);
+    await expect(page.getByLabel("What the markers mean")).toContainText("Pick order, low to high");
+    await page.keyboard.press(" ");
+    await expect(page.locator(`${NECK} [data-part="pick-step"]`)).toHaveCount(0);
+  });
+});
+
 test.describe("overlay", () => {
   test("lays a chord over a scale in two inks and green where they meet, and takes it away", async ({ page }) => {
     await open(page);

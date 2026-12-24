@@ -88,7 +88,8 @@ describe("explore: the five lenses", () => {
     must(commands.setLens({ type: "triads", root: A, quality: "maj" }));
     const s = session.explore.getState();
     expect(s.triads).toMatchObject({ stringSet: [1, 2, 3], compareInversions: true });
-    expect(s.triads?.stringSets.length).toBe(4);
+    // The four sets of three neighboring strings, and all of them together.
+    expect(s.triads?.stringSets.length).toBe(5);
     expect(s.markers.length).toBe(12);
     expect(new Set(s.markers.map((m) => m.colorKey)).size).toBe(3);
     commands.setCompareInversions(false);
