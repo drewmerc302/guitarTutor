@@ -79,4 +79,23 @@ describe("arpeggios", () => {
       }
     }
   });
+
+  test("A major with a capo at fret 2: the E form is the whole shape, from string 6 fret 3", () => {
+    const e = shapes({ ...STD, capo: 2 }, root("A"), "maj").find((s) => s.form === "E");
+    expect(e?.notes.map((n) => `${n.string}:${n.fret}`)).toEqual(["6:3", "5:2", "5:5", "4:5", "3:4", "2:3", "1:3"]);
+  });
+
+  test("with a capo, or standard moved as a whole, every shape is that of the key as fingered", () => {
+    const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const plain = (inst: Instrument, r: number, q: ArpeggioQualityId): object =>
+      Object.fromEntries(shapes(inst, root(SHARPS[((r % 12) + 12) % 12] as string), q).map((s) => [s.form, s.notes]));
+    for (const q of QUALITIES) {
+      for (let r = 0; r < 12; r++) {
+        for (let capo = 1; capo <= 12; capo++) expect(plain({ ...STD, capo }, r, q), `capo ${capo} ${SHARPS[r] as string} ${q}`).toEqual(plain(STD, r - capo, q));
+        for (const [id, by] of [["half-step-down", -1], ["whole-step-down", -2]] as const) {
+          expect(plain({ ...STD, tuning: [...TUNINGS[id].tuning] }, r, q), `${id} ${SHARPS[r] as string} ${q}`).toEqual(plain(STD, r - by, q));
+        }
+      }
+    }
+  });
 });

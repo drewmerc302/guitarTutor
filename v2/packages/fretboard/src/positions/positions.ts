@@ -115,6 +115,22 @@ function cagedWindow(letter: CagedShape, pentatonic: "major-pentatonic" | "minor
 }
 
 /**
+ * How many semitones (0 to 11, octaves ignored) a tuning lies above standard,
+ * capo not counted: the distance that more than half of its strings share,
+ * otherwise 0. Strings are compared with the six of standard tuning from the
+ * highest down; an instrument with fewer than six strings is a bass, whose
+ * highest string is the guitar's third. So half a step down is 11, drop C is
+ * 10 (five of six strings are a whole step down), drop D, seven and eight
+ * strings and basses are 0, and an open tuning, whose strings are not moved
+ * alike, keeps standard's 0.
+ */
+function tuningShift(tuning: Instrument["tuning"]): number {
+  const skip = tuning.length < 6 ? 2 : 0;
+  const shifts = REFERENCE.tuning.slice(skip, skip + tuning.length).map((ref, i) => mod12((tuning[i] as number) - ref));
+  return shifts.find((x) => shifts.filter((y) => y === x).length * 2 > shifts.length) ?? 0;
+}
+
+/**
  * CAGED shape of pentatonic box k (1 to 5) on `inst`. The open chord forms
  * live on the six strings E A D G B E, which are strings 6 to 1 of any
  * instrument with six or more strings (a seventh or eighth string only adds
@@ -148,13 +164,16 @@ function tonicPc(tonic: NoteName | PitchClass): number {
  *   tones per string (3 x string count notes). Ids `3nps-1` to `3nps-7`.
  * - `caged`: five positions, id and label by shape letter ("E shape"), in
  *   ascending fret order from the nut. The open X chord moved up `t` frets
- *   (`t = (tonic - X) mod 12`, 0 to 11) anchors shape X; the position is
+ *   (`t = (tonic - X) mod 12`, 0 to 11) anchors shape X. The tonic is taken
+ *   as it is fingered: less the capo's fret, and less the distance of a
+ *   tuning that is standard moved as a whole (see `tuningShift`), so a capo
+ *   at fret n gives the shapes of the key n semitones lower. The position is
  *   every scale note on every string inside that shape's fret window (see
  *   `cagedWindow`), clipped to the neck. Windows come from the major
  *   pentatonic boxes when the scale has a major third above the tonic,
- *   otherwise from the minor pentatonic boxes. On a 7-string or in drop D
- *   the windows are the same frets, so the extra or retuned string just adds
- *   its notes in the window.
+ *   otherwise from the minor pentatonic boxes. On a 7-string, in drop D or
+ *   in an open tuning the windows are the same frets as in standard, so the
+ *   extra or retuned strings just add their notes in the window.
  *
  * Rule for `unsupported-scale`: `box` needs a five-note scale, `3nps` a
  * seven-note scale, `caged` a scale containing a major or minor third above
@@ -192,10 +211,11 @@ export function positions(
   } else if (system === "caged") {
     const pentatonic = intervals.includes(4) ? "major-pentatonic" : intervals.includes(3) ? "minor-pentatonic" : null;
     if (pentatonic === null) return { ok: false, reason: "unsupported-scale" };
+    const fingered = t0 - inst.capo - tuningShift(inst.tuning);
     const pcs = new Set(intervals.map((i) => mod12(t0 + i)));
     for (const letter of BOX_LETTERS) {
       const [a, b] = cagedWindow(letter, pentatonic);
-      const t = mod12(t0 - LETTER_PC[letter]);
+      const t = mod12(fingered - LETTER_PC[letter]);
       const lo = Math.max(0, t + a);
       const hi = Math.min(inst.frets, t + b);
       const notes: Fretted[] = [];
