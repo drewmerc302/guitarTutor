@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_FILE_BYTES } from "../../src/session/host/protocol";
 import { BLUES, fixtureFile, must, sessionRig } from "./rig";
 
 type Rig = Awaited<ReturnType<typeof sessionRig>>;
@@ -68,5 +69,14 @@ describe("adding a file", () => {
     r.session.shell.commands.dismissToast();
     r.session.library.commands.noteAdded([]);
     expect(toast(r)).toBeNull();
+  });
+});
+
+describe("library: a file over the limit", () => {
+  it("is refused by its size alone, before any of it is read", async () => {
+    const r = await sessionRig();
+    const huge = { name: "huge.gp5", size: MAX_FILE_BYTES + 1, arrayBuffer: () => Promise.reject(new Error("it was read")) } as unknown as File;
+    expect((await r.session.library.commands.importFile(huge)).ok).toBe(false);
+    expect(r.session.library.getState().importing.vm).toMatchObject({ status: "failed", failure: "file-too-large" });
   });
 });

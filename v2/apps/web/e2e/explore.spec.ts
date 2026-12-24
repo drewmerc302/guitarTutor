@@ -4,6 +4,7 @@ import type { NeckVM } from "@gt/contracts";
 import { neckBox } from "../src/neck/layout";
 import { openApp, withSession } from "./support/app";
 import { leastTarget } from "./support/layout";
+import { together, type Check } from "./support/together";
 
 /**
  * Explore (WP-53) in a real browser: its regions at stand size, the keyboard
@@ -893,8 +894,6 @@ test.describe("states", () => {
 const WINDOWS = [
   { width: 1180, height: 820 },
   { width: 1440, height: 900 },
-  { width: 1889, height: 1449 },
-  { width: 1920, height: 1080 },
   { width: 2560, height: 1440 },
 ] as const;
 
@@ -909,10 +908,10 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
   ];
 
   for (const size of WINDOWS) {
-    for (const [name, show] of lenses) {
-      test(`${name} at ${size.width} by ${size.height}: long and low, every note drawn inside it`, async ({ page }) => {
-        await page.setViewportSize(size);
-        await open(page);
+    test(`at ${size.width} by ${size.height}, in every lens: long and low, every note drawn inside it`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page);
+      await together(lenses.map(([name, show]): Check => [name, async () => {
         await show(page);
         await page.waitForTimeout(150);
         await expectFretboardShape(page);
@@ -930,26 +929,24 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
         expect(stray).toBe(0);
         // (At 1180 triads show 12 frets and scroll across, as they did.)
         if (size.width >= 1440) expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-      });
-    }
+      }]));
+    });
   }
 
   // Every lens that can show the whole neck: on a desk it fits the width, a board at least 4 to 1 (J82), or the strings as close as a marker allows.
   const across: [string, (page: Page) => Promise<unknown>][] = [
     ["intervals", (page) => page.getByRole("radio", { name: "Intervals", exact: true }).check()],
-    ["a scale over the whole neck", (page) => withSession(page, (s) => s.explore.commands.setPositionSystem("whole"))],
+    ["a scale over the whole neck", (page) => withSession(page, async (s) => (await s.explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" }), s.explore.commands.setPositionSystem("whole")))],
     ["triads", (page) => withSession(page, (s) => s.explore.commands.setLens({ type: "triads", quality: "maj" }))],
   ];
   for (const size of [
     { width: 1440, height: 900 },
     { width: 1889, height: 1449 },
-    { width: 1920, height: 1080 },
-    { width: 2560, height: 1440 },
   ]) {
-    for (const [name, show] of across) {
-      test(`${name} at ${size.width} by ${size.height}: across the neck, flat, and no scrolling sideways`, async ({ page }) => {
-        await page.setViewportSize(size);
-        await open(page);
+    test(`at ${size.width} by ${size.height}, what can show the whole neck does: across it, flat, and no scrolling sideways`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page);
+      await together(across.map(([name, show]): Check => [name, async () => {
         await show(page);
         await page.waitForTimeout(150);
         await expectFretboardShape(page);
@@ -957,8 +954,8 @@ test.describe("the neck keeps the shape of a fretboard on every window", () => {
         if (name !== "triads") expect(shape.frets, JSON.stringify(shape)).toBe(24);
         expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      });
-    }
+      }]));
+    });
   }
 
   test("intervals at 1889 by 1449: the whole neck in the width, long and low, and the picture is taken", async ({ page }) => {

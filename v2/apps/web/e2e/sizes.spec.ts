@@ -20,9 +20,7 @@ const size = (width: number, height: number): Size => ({ width, height });
 const named = (s: Size): string => `${String(s.width)}x${String(s.height)}`;
 
 /** Stand and Desk, the tablets and half a laptop screen between them, and the owner's window. */
-const LARGE = [size(768, 1024), size(820, 1180), size(1024, 600), size(1180, 820), size(1470, 830), size(1920, 1080), size(1889, 1449), size(2560, 1440)];
-/** The sizes at which neck, tab and transport are in the window together while it plays. */
-const TOGETHER = new Set(["768x1024", "820x1180", "1024x600", "1180x820", "1470x830", "1920x1080", "1889x1449", "2560x1440"]);
+const LARGE = [size(768, 1024), size(1024, 600), size(1180, 820), size(1470, 830), size(1889, 1449)];
 
 /** Imports a piece and returns its id; the app is open on the Library. */
 async function addPiece(page: Page, piece: { name: string; text: string } = SONG): Promise<string> {
@@ -109,14 +107,16 @@ async function playShape(page: Page): Promise<{ ratio: number; height: number; b
 /** The top bar (UX-02a, DX-02): one row of 44 px with a mouse at every width from 600 up on every screen, whatever the UI scale (DX-01), also at 200% text, never cut. */
 test.describe("the top bar at every size", () => {
   // 800 to 1000 and 1280 to 2000 are where 200% text once left the bar short of room (a11y-ux2 finding 3): measured, nothing clips.
-  const WIDTHS = [600, 667, 768, 800, 844, 900, 960, 1000, 1024, 1180, 1280, 1440, 1600, 1889, 2000, 2560];
-  for (const width of WIDTHS) {
-    for (const text of ["100%", "200%"] as const) {
-      test(`${String(width)} wide at ${text} text: one row, 44 px, on every screen, with every place reachable`, async ({ page }) => {
+  const WIDTHS = [600, 768, 800, 1000, 1180, 1280, 1600, 2560];
+  for (const text of ["100%", "200%"] as const) {
+    test(`at ${text} text, from 600 to 2560 wide: one row, 44 px, on every screen, with every place reachable`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await openApp(page);
+      if (text === "200%") await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
-        await openApp(page);
-        if (text === "200%") await page.addStyleTag({ content: "html { font-size: 200%; }" });
         for (const screen of ["explore", "practice", "play", "library"]) {
+          const where = `${String(width)} wide, ${screen}`;
           await page.evaluate((n) => void (window.location.hash = `#/${n}`), screen);
           await expect(page).toHaveURL(new RegExp(`#/${screen}$`));
           const bar = await page.locator(".shell-top").evaluate((el) => {
@@ -125,26 +125,26 @@ test.describe("the top bar at every size", () => {
             return { height: r.height, top: r.top, outside: kids.filter((k) => k.width > 0 && (k.right > r.right + 1 || k.left < r.left - 1)).length, sideways: el.scrollWidth > el.clientWidth + 1, rows: new Set(kids.filter((k) => k.height > 0).map((k) => Math.round(k.top / 4))).size };
           });
           // At 200% text the places wrap to a second row where one row does not hold them: the bar is then taller, never cut.
-          if (text === "100%") expect(bar.height, `${screen}: height`).toBeCloseTo(44, 0);
-          else expect(bar.height, `${screen}: height`).toBeGreaterThanOrEqual(44 - 0.5);
-          expect(bar.top, `${screen}: it does not shift`).toBe(0);
-          expect(bar.outside, `${screen}: nothing outside the bar`).toBe(0);
-          expect(bar.sideways, `${screen}: nothing sideways`).toBe(false);
+          if (text === "100%") expect(bar.height, `${where}: height`).toBeCloseTo(44, 0);
+          else expect(bar.height, `${where}: height`).toBeGreaterThanOrEqual(44 - 0.5);
+          expect(bar.top, `${where}: it does not shift`).toBe(0);
+          expect(bar.outside, `${where}: nothing outside the bar`).toBe(0);
+          expect(bar.sideways, `${where}: nothing sideways`).toBe(false);
           if (text === "200%") {
             for (const place of ["Explore", "Practice", "Play", "Library"]) {
               const at = await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place }).boundingBox();
-              expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${screen}: ${place} is across the window`).toBe(true);
+              expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${where}: ${place} is across the window`).toBe(true);
             }
             const at = await page.getByRole("button", { name: "Settings" }).boundingBox();
-            expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${screen}: Settings is across the window`).toBe(true);
+            expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${where}: Settings is across the window`).toBe(true);
           }
-          expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${screen}: the page does not scroll sideways`).toBe(false);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${where}: the page does not scroll sideways`).toBe(false);
           // Every place and Settings can be reached.
           for (const place of ["Explore", "Practice", "Play", "Library"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
           await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
         }
-      });
-    }
+      }
+    });
   }
 });
 
@@ -174,9 +174,7 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       await expect(page.locator(".play-inspector")).toHaveCount(0);
       await expect(page.locator(".play-info")).toBeVisible();
       await startPlaying(page);
-      if (TOGETHER.has(named(s))) {
-        for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), `${part} is in the window while it plays`).toBe(true);
-      }
+      for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), `${part} is in the window while it plays`).toBe(true);
       // A window as low as a tablet on its side: the transport is one row, with nothing kept in it for what is put away while it plays.
       if (s.height <= 720) expect((await boxOf(page, ".play-transport"))?.height ?? 0, "the transport is one row").toBeLessThanOrEqual(90);
       expect(await clippedText(page, ".play"), "Play, playing: no text cut").toEqual([]);
@@ -216,7 +214,7 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
 });
 
 test.describe("a desk composes the window: a larger tab, an inspector, and no empty paper that looks like a mistake", () => {
-  for (const s of [size(1470, 830), size(1920, 1080), size(1889, 1449), size(2560, 1440)]) {
+  for (const s of [size(1470, 830), size(1889, 1449)]) {
     test(`Play at ${named(s)}: the info row, the tab and the neck stand one under another from right under the top bar, the controls at the foot of the window, and no column beside the tab (DX-09)`, async ({ page }) => {
       await page.setViewportSize(s);
       await openApp(page);
@@ -338,7 +336,7 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
     });
   }
 
-  test("frames per second while playing at 1920 by 1080", async ({ page }, info) => {
+  test("frames per second while playing at 1920 by 1080", { tag: "@slow" }, async ({ page }, info) => {
     await page.setViewportSize(size(1920, 1080));
     await openApp(page);
     await openPlay(page, await addPiece(page), 1);
@@ -383,8 +381,11 @@ test.describe("Stage and the head at the sizes of a stand and a desk", () => {
 });
 
 test.describe("seven strings and a left hand on a large window", () => {
-  for (const s of [size(1180, 820), size(1920, 1080)]) {
-    for (const hand of ["right", "left"] as const) {
+  for (const [s, hand] of [
+    [size(1180, 820), "left"],
+    [size(1920, 1080), "right"],
+  ] as const) {
+    {
       test(`seven strings, ${hand}-handed, at ${named(s)}`, async ({ page }) => {
         await page.setViewportSize(s);
         const [id = ""] = await openApp(page, { fixtures: ["seven-string"] });

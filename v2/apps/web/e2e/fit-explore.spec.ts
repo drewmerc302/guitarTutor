@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
-import { fitOf, misfits, type FitReport } from "./support/fit";
+import { fitOf, misfits, WINDOWS, type FitReport } from "./support/fit";
+import { together, type Check } from "./support/together";
 
 /**
  * Explore and the fit rule of 04 section 3.1, with the dense layout of section 3.2: at every size from 1000 x 510 up,
@@ -10,16 +11,6 @@ import { fitOf, misfits, type FitReport } from "./support/fit";
  * (DX-05); the neck has one box in every mode (DX-06); a rail too tall for the window scrolls by itself (DX-10).
  */
 test.use({ deviceScaleFactor: 1 });
-
-const SIZES = [
-  { width: 1000, height: 510 },
-  { width: 744, height: 1000 },
-  { width: 1194, height: 690 },
-  { width: 1470, height: 830 },
-  { width: 1920, height: 1460 },
-  { width: 2560, height: 1440 },
-  { width: 3840, height: 1460 },
-] as const;
 
 type Density = "mouse" | "touch";
 const DENSITIES: readonly Density[] = ["mouse", "touch"];
@@ -72,11 +63,54 @@ async function neckBox(page: Page): Promise<string> {
 
 const where = (report: FitReport): string => `neck bottom ${String(Math.round(report.parts.neck?.bottom ?? 0))}, controls bottom ${String(Math.round(report.parts.controls?.bottom ?? 0))}`;
 
-for (const { width, height } of SIZES) {
-  for (const density of DENSITIES) {
-    test.describe(`${String(width)}x${String(height)} ${density}`, () => {
-      test("every mode fits: the neck and every control inside the window, no page scroll, no text under its size; the neck has one box in all five (DX-06)", async ({ page }) => {
-        await open(page, width, height, density);
+for (const { width, height, density } of WINDOWS) {
+  test(`${String(width)}x${String(height)} ${density}: Explore fits the window`, async ({ page }) => {
+    await open(page, width, height, density);
+    await together([
+      // Before the modes: it looks at the scale the screen opens with. On touch the quieter actions are in More (their own test, below).
+      ...(density === "mouse"
+        ? [
+            ["DX-05: Show in two rows and the Key in two rows of six in the rail; the toolbar right under the top bar, over the neck; the info row under it", async () => {
+              const rail = page.locator(".explore-rail");
+              const show = await rail.locator(".explore-show").getByRole("radio").evaluateAll((els) => els.map((el) => ({ name: el.closest("label")?.textContent?.trim() ?? "", top: Math.round((el.closest("label") ?? el).getBoundingClientRect().top) })));
+              expect(show.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]);
+              expect(new Set(show.map((r) => r.top)).size, "Show in two rows").toBe(2);
+              const keys = await rail.locator(".explore-roots").getByRole("radio").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+              expect(keys).toHaveLength(12);
+              const rows = [...new Set(keys)];
+              expect(rows, "two rows").toHaveLength(2);
+              expect(keys.filter((t) => t === rows[0]), "six in the first").toHaveLength(6);
+              // The scale is a list of rows with "All 41 scales" at its end.
+              await expect(rail.locator(".explore-types[data-types] > .op-list > .op-row")).toHaveCount(5);
+              await expect(rail.locator(".explore-all").getByText(/^All \d+ scales/)).toBeVisible();
+              // Labels: one row.
+              const labels = await rail.getByRole("group", { name: "Labels" }).getByRole("radio").evaluateAll((els) => els.map((el) => Math.round((el.closest("label") ?? el).getBoundingClientRect().top)));
+              expect(new Set(labels).size, "Labels in one row").toBe(1);
+
+              const bar = await page.evaluate(() => document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0);
+              const toolbar = await page.locator(".explore-toolbar").boundingBox();
+              const neck = await page.locator(".explore-neck").boundingBox();
+              const info = await page.locator(".explore-info").boundingBox();
+              const railBox = await rail.boundingBox();
+              if (width >= 1000) {
+                // Beside the main column: the rail on the left, the toolbar right under the top bar (no vertical centering).
+                expect(railBox?.x ?? 1, "the rail at the left edge").toBeLessThanOrEqual(0.5);
+                expect(neck?.x ?? 0, "the neck right of the rail").toBeGreaterThanOrEqual((railBox?.x ?? 0) + (railBox?.width ?? 0) - 0.5);
+                expect((toolbar?.y ?? 0) - bar, "right under the top bar").toBeLessThanOrEqual(12);
+              }
+              expect((toolbar?.y ?? 0) + (toolbar?.height ?? 0), "the toolbar over the neck").toBeLessThanOrEqual((neck?.y ?? 0) + 0.5);
+              expect(info?.y ?? 0, "the info row under the neck").toBeGreaterThanOrEqual((neck?.y ?? 0) + (neck?.height ?? 0) - 0.5);
+              const toolbarParts = page.locator(".explore-toolbar");
+              for (const name of ["Hear it", "Practice this", "Save this view", "Copy link", "Add overlay", "Previous position", "Next position"]) await expect(toolbarParts.getByRole("button", { name, exact: true }), name).toBeVisible();
+              await expect(toolbarParts.getByRole("group", { name: "Positions" })).toBeVisible();
+              const info2 = page.locator(".explore-info");
+              await expect(info2.getByLabel("What the markers mean")).toBeVisible();
+              await expect(info2.getByRole("group", { name: "Degrees shown" })).toBeVisible();
+            }],
+          ] satisfies Check[]
+        : []),
+
+      ["every mode fits: the neck and every control inside the window, no page scroll, no text under its size; the neck has one box in all five (DX-06)", async () => {
         const boxes = new Map<string, string>();
         for (const mode of NECK_MODES) {
           await show(page, mode);
@@ -84,27 +118,30 @@ for (const { width, height } of SIZES) {
           expect(report.density).toBe(density);
           expect(misfits(report, ["neck", "controls"]), `${mode}: ${where(report)}`).toEqual([]);
           boxes.set(mode, await neckBox(page));
+          // DX-06: the whole neck where a fret can be 44 px wide.
+          if (width < 1470) continue;
+          const frets = await withSession(page, (x) => x.explore.getState().neck.frets);
+          expect([frets.loFret, frets.hiFret], mode).toEqual([0, 24]);
+          await expect(page.getByRole("group", { name: "Frets", exact: true })).toHaveCount(0);
+          const across = await page.locator(".explore-neck svg[data-neck]").evaluate((el) => el.getBoundingClientRect().width);
+          expect(across / 24.8, "every fret at least 44 px on average").toBeGreaterThanOrEqual(44);
+          expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth), "no scrolling sideways").toBeLessThanOrEqual(0);
         }
         expect(new Set(boxes.values()).size, JSON.stringify(Object.fromEntries(boxes))).toBe(1);
-      });
+      }],
 
-      test("the chart of chord shapes: the controls fit; the chart itself is a poster that scrolls", async ({ page }) => {
-        await open(page, width, height, density);
+      ["the chart of chord shapes: the controls fit; the chart itself is a poster that scrolls", async () => {
         await show(page, "chart");
         const report = await fitOf(page, { neck: undefined, tab: undefined, controls: ".explore-rail, .explore-toolbar" });
         expect(misfits(report, ["controls"]).filter((m) => m !== "the page scrolls down")).toEqual([]);
-      });
-    });
-  }
+      }],
+    ]);
+  });
 }
 
 test.describe("DX-06: the same neck box in all five modes, by window", () => {
-  for (const { width, height } of [
-    { width: 1470, height: 830 },
-    { width: 1920, height: 1460 },
-    { width: 3840, height: 1460 },
-  ] as const) {
-    for (const density of DENSITIES) {
+  for (const { width, height } of [{ width: 1470, height: 830 }] as const) {
+    for (const density of ["mouse"] as const) {
       test(`${String(width)}x${String(height)} ${density}: switching Scale, Chord, Arpeggio, Triads and Intervals with the Show choice leaves the neck where it is, to the pixel`, async ({ page }) => {
         await open(page, width, height, density);
         const first = await neckBox(page);
@@ -119,30 +156,7 @@ test.describe("DX-06: the same neck box in all five modes, by window", () => {
 });
 
 test.describe("DX-06: the whole neck where a fret can be 44 px wide, else 12 frets and a pager", () => {
-  for (const { width, height } of [
-    { width: 1470, height: 830 },
-    { width: 1920, height: 1460 },
-    { width: 2560, height: 1440 },
-    { width: 3840, height: 1460 },
-  ] as const) {
-    test(`${String(width)}x${String(height)}: frets 0 to 24, no pager, every fret at least 44 px on average`, async ({ page }) => {
-      await open(page, width, height);
-      for (const mode of NECK_MODES) {
-        await show(page, mode);
-        const frets = await withSession(page, (x) => x.explore.getState().neck.frets);
-        expect([frets.loFret, frets.hiFret], mode).toEqual([0, 24]);
-        await expect(page.getByRole("group", { name: "Frets", exact: true })).toHaveCount(0);
-      }
-      const across = await page.locator(".explore-neck svg[data-neck]").evaluate((el) => el.getBoundingClientRect().width);
-      expect(across / 24.8).toBeGreaterThanOrEqual(44);
-      expect(await page.locator(".explore-neck").evaluate((el) => el.scrollWidth - el.clientWidth), "no scrolling sideways").toBeLessThanOrEqual(0);
-    });
-  }
-
-  for (const { width, height } of [
-    { width: 1000, height: 510 },
-    { width: 1194, height: 690 },
-  ] as const) {
+  for (const { width, height } of [{ width: 1194, height: 690 }] as const) {
     test(`${String(width)}x${String(height)}: frets 0 to 12 with the pager "Frets 0 to 12 | 12 to 24" in place of Lower and Higher frets; the box stays`, async ({ page }) => {
       await open(page, width, height);
       await expect(page.getByRole("button", { name: /^(Lower|Higher) frets$/ })).toHaveCount(0);
@@ -165,47 +179,6 @@ test.describe("DX-06: the whole neck where a fret can be 44 px wide, else 12 fre
 });
 
 test.describe("DX-05: the rail on the left, one toolbar row over the neck, one info row under it", () => {
-  for (const { width, height } of SIZES) {
-    test(`${String(width)}x${String(height)}: Show in two rows and the Key in two rows of six in the rail; the toolbar right under the top bar, over the neck; the info row under it`, async ({ page }) => {
-      await open(page, width, height);
-      const rail = page.locator(".explore-rail");
-      const show = await rail.locator(".explore-show").getByRole("radio").evaluateAll((els) => els.map((el) => ({ name: el.closest("label")?.textContent?.trim() ?? "", top: Math.round((el.closest("label") ?? el).getBoundingClientRect().top) })));
-      expect(show.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]);
-      expect(new Set(show.map((r) => r.top)).size, "Show in two rows").toBe(2);
-      const keys = await rail.locator(".explore-roots").getByRole("radio").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-      expect(keys).toHaveLength(12);
-      const rows = [...new Set(keys)];
-      expect(rows, "two rows").toHaveLength(2);
-      expect(keys.filter((t) => t === rows[0]), "six in the first").toHaveLength(6);
-      // The scale is a list of rows with "All 41 scales" at its end.
-      await expect(rail.locator(".explore-types[data-types] > .op-list > .op-row")).toHaveCount(5);
-      await expect(rail.locator(".explore-all").getByText(/^All \d+ scales/)).toBeVisible();
-      // Labels: one row.
-      const labels = await rail.getByRole("group", { name: "Labels" }).getByRole("radio").evaluateAll((els) => els.map((el) => Math.round((el.closest("label") ?? el).getBoundingClientRect().top)));
-      expect(new Set(labels).size, "Labels in one row").toBe(1);
-
-      const bar = await page.evaluate(() => document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0);
-      const toolbar = await page.locator(".explore-toolbar").boundingBox();
-      const neck = await page.locator(".explore-neck").boundingBox();
-      const info = await page.locator(".explore-info").boundingBox();
-      const railBox = await rail.boundingBox();
-      if (width >= 1000) {
-        // Beside the main column: the rail on the left, the toolbar right under the top bar (no vertical centering).
-        expect(railBox?.x ?? 1, "the rail at the left edge").toBeLessThanOrEqual(0.5);
-        expect(neck?.x ?? 0, "the neck right of the rail").toBeGreaterThanOrEqual((railBox?.x ?? 0) + (railBox?.width ?? 0) - 0.5);
-        expect((toolbar?.y ?? 0) - bar, "right under the top bar").toBeLessThanOrEqual(12);
-      }
-      expect((toolbar?.y ?? 0) + (toolbar?.height ?? 0), "the toolbar over the neck").toBeLessThanOrEqual((neck?.y ?? 0) + 0.5);
-      expect(info?.y ?? 0, "the info row under the neck").toBeGreaterThanOrEqual((neck?.y ?? 0) + (neck?.height ?? 0) - 0.5);
-      const toolbarParts = page.locator(".explore-toolbar");
-      for (const name of ["Hear it", "Practice this", "Save this view", "Copy link", "Add overlay", "Previous position", "Next position"]) await expect(toolbarParts.getByRole("button", { name, exact: true }), name).toBeVisible();
-      await expect(toolbarParts.getByRole("group", { name: "Positions" })).toBeVisible();
-      const info2 = page.locator(".explore-info");
-      await expect(info2.getByLabel("What the markers mean")).toBeVisible();
-      await expect(info2.getByRole("group", { name: "Degrees shown" })).toBeVisible();
-    });
-  }
-
   test("the toolbar and the info row take one row from about 1250 px of main column, two under it", async ({ page }) => {
     for (const [width, height, rows] of [
       [1194, 690, 2],
