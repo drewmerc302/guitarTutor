@@ -277,6 +277,13 @@
 
 /* ---- Toast ---- */
 
+/* How much of a message is still rolled up, from its bottom edge. */
+@property --op-rolled {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
 /* A popover, for its place over everything else; what the browser draws round one is taken off. It sits at the top, clear of the neck. */
 .op .op-toast {
   position: fixed;
@@ -293,6 +300,26 @@
   align-items: flex-start;
   justify-content: center;
   pointer-events: none;
+}
+
+/*
+ * A message unrolls downward from its top edge (04 section 7). It is clipped, never moved, so that the note lies over no
+ * control of the top bar on its way. The empty box holds it rolled up: a message that takes the place of another finds it
+ * open and is cut in, and so is one that moves into a sheet.
+ */
+.op .op-toast:empty {
+  --op-rolled: 100%;
+}
+
+.op .op-toast > * {
+  /* The paper edge round it is an outline, outside its box. */
+  clip-path: inset(calc(-1 * var(--op-rule-heavy)) calc(-1 * var(--op-rule-heavy)) calc(var(--op-rolled) - var(--op-rule-heavy)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .op .op-toast {
+    transition: --op-rolled 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
 }
 
 /* Large, but sized by the window as well as by the text: a short message is a band across the top that leaves the neck visible, and a longer one wraps and is never cut off. */
@@ -381,6 +408,37 @@
   max-width: none;
   max-height: 85dvh;
   border-top-width: var(--op-rule-block);
+}
+
+/* A sheet comes in from its own edge (04 section 7). Nothing on the way out: its content goes the moment it closes. */
+@media (prefers-reduced-motion: no-preference) {
+  .op .op-sheet[open] {
+    animation: op-sheet-in 250ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .op .op-sheet[open]::backdrop {
+    animation: op-dim-in 250ms ease-out;
+  }
+}
+
+.op .op-sheet-side {
+  --op-sheet-from: 100% 0;
+}
+
+.op .op-sheet-bottom {
+  --op-sheet-from: 0 100%;
+}
+
+@keyframes op-sheet-in {
+  from {
+    translate: var(--op-sheet-from);
+  }
+}
+
+@keyframes op-dim-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .op .op-sheet-body {

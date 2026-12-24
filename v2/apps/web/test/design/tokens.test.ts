@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { color, contrastRatio, font, minimumTextContrast, minTarget, multiply, palette, rule, screenTint, spaceUnit, typeScale, type Hex } from "../../src/design";
@@ -145,6 +145,17 @@ describe("the stylesheet", () => {
       expect(u, "latin only").not.toMatch(/latin-ext|vietnamese/);
     }
     expect(withoutComments).not.toMatch(/@import|https?:/);
+  });
+
+  it("sets no letter-spaced or forced capitals in any stylesheet (04 section 1)", () => {
+    const src = fileURLToPath(new URL("../../src/", import.meta.url));
+    const sheets = globSync("**/*.css", { cwd: src });
+    expect(sheets.length).toBeGreaterThan(5);
+    const found = sheets.flatMap((file) => {
+      const text = readFileSync(`${src}${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      return [...text.matchAll(/(?:letter-spacing|text-transform):(?!\s*(?:inherit|normal|none)\s*;)[^;]+/g)].map((m) => `${file}: ${m[0]}`);
+    });
+    expect(found).toEqual([]);
   });
 
   it("keeps to the direction: no gradients or rounded corners, and no shadow but the hard print shadow of a command (UX-01a)", () => {

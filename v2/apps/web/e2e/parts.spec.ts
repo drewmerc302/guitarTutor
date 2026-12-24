@@ -481,6 +481,94 @@ test.describe("toast and sheet", () => {
   });
 });
 
+/** Records, from now on, every transition and animation that starts: its property or its name. */
+async function motions(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const log: string[] = [];
+    (window as Window & { __moved?: string[] }).__moved = log;
+    document.addEventListener("transitionrun", (e) => log.push(e.propertyName), true);
+    document.addEventListener("animationstart", (e) => log.push(`${e.animationName}${e.pseudoElement}`), true);
+  });
+  // Two frames, so that what a change sets off has started.
+  return () => page.evaluate(() => new Promise<string[]>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done([...((window as Window & { __moved?: string[] }).__moved ?? [])])))));
+}
+
+test.describe("motion of messages and sheets (04 section 7)", () => {
+  test("a message unrolls where there was none, in its place, and one that takes its place is cut in", async ({ page }) => {
+    await call(page, "mountToast", null, 60000);
+    const moved = await motions(page);
+    await call(page, "mountToast", { id: 1, text: "95 bpm" }, 60000);
+    const toast = page.locator(".op-toast p");
+    const first = await box(toast);
+    expect(await moved()).toEqual(["--op-rolled"]);
+    await expect.poll(() => page.locator(".op-toast").evaluate((el) => getComputedStyle(el).getPropertyValue("--op-rolled"))).toBe("0%");
+    expect(await box(toast)).toEqual(first);
+    await call(page, "mountToast", { id: 2, text: "96 bpm" }, 60000);
+    await expect(toast).toHaveText("96 bpm");
+    expect(await moved()).toEqual(["--op-rolled"]);
+  });
+
+  for (const from of ["side", "bottom"] as const) {
+    test(`a sheet slides in from the ${from} and ends at its edge`, async ({ page }) => {
+      await call(page, "mountSheet", from);
+      const moved = await motions(page);
+      await page.getByRole("button", { name: "Tuning and capo" }).click();
+      const sheet = page.getByRole("dialog", { name: "Tuning and capo" });
+      await expect(sheet).toBeVisible();
+      expect(await moved()).toContain("op-sheet-in");
+      const size = page.viewportSize() ?? { width: 0, height: 0 };
+      await expect
+        .poll(async () => {
+          const b = await box(sheet);
+          return Math.round(from === "side" ? b.x + b.width - size.width : b.y + b.height - size.height);
+        })
+        .toBe(0);
+    });
+  }
+
+  test("a press on its way in counts by where the sheet comes to rest", async ({ page }) => {
+    const sheet = page.getByRole("dialog", { name: "Tuning and capo" });
+    await call(page, "mountSheet", "side");
+    // Slowed down, so that both presses surely land while it slides.
+    await page.addStyleTag({ content: ".op .op-sheet[open] { animation-duration: 20s !important; }" });
+    const opener = page.getByRole("button", { name: "Tuning and capo" });
+    await opener.click();
+    await page.mouse.click(1000, 600);
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await opener.click();
+    await page.mouse.click(200, 400);
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test("a control pressed while its sheet is on the way in stays under the press", async ({ page }) => {
+    await call(page, "mountSheet", "bottom");
+    // Held halfway in.
+    await page.addStyleTag({ content: ".op .op-sheet[open] { animation: op-sheet-in 20s linear -10s paused !important; }" });
+    await page.getByRole("button", { name: "Tuning and capo" }).click();
+    const sheet = page.getByRole("dialog", { name: "Tuning and capo" });
+    expect(await sheet.evaluate((el) => el.getAnimations().map((a) => a.playState))).toEqual(["paused"]);
+    // One press with the mouse itself: `click` tries again where the first missed.
+    await sheet.getByRole("button", { name: "Close" }).hover();
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test("nothing moves for a player who asks for less motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await call(page, "mountToast", null, 60000);
+    const moved = await motions(page);
+    await call(page, "mountToast", { id: 1, text: "95 bpm" }, 60000);
+    await expect(page.locator(".op-toast p")).toBeVisible();
+    await call(page, "mountSheet", "bottom");
+    await page.getByRole("button", { name: "Tuning and capo" }).click();
+    await expect(page.getByRole("dialog", { name: "Tuning and capo" })).toBeVisible();
+    expect(await moved()).toEqual([]);
+  });
+});
+
 test.describe("sheet", () => {
   const opener = (page: Page): Locator => page.getByRole("button", { name: "Tuning and capo" });
   const dialog = (page: Page): Locator => page.getByRole("dialog", { name: "Tuning and capo" });

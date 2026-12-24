@@ -41,8 +41,12 @@ describe("the plain look", () => {
     expect(found).toEqual(["parts/parts.css: linear-gradient(", "screens/library/library.css: repeating-linear-gradient("]);
   });
 
-  it("moves only for the music or an answer: the one animation is the stripe of a file being read", () => {
-    expect(all((css) => [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1] ?? ""))).toEqual(["screens/library/library.css: lib-slide"]);
+  it("moves only for the music or an answer: a sheet that opens, the dim behind it, and the stripe of a file being read", () => {
+    expect(all((css) => [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1] ?? ""))).toEqual([
+      "parts/parts.css: op-sheet-in",
+      "parts/parts.css: op-dim-in",
+      "screens/library/library.css: lib-slide",
+    ]);
     const lifts = all((css) => [...css.matchAll(/([^{}]*:hover[^{}]*)\{([^{}]*)\}/g)].filter((m) => /\b(transform|translate|scale)\s*:/.test(m[2] ?? "")).map((m) => (m[1] ?? "").trim()));
     expect(lifts).toEqual([]);
   });

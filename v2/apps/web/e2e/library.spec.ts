@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Scenario } from "../test/library/support/mount";
 import { openApp, withSession } from "./support/app";
-import { leastTarget } from "./support/layout";
+import { leastTarget, settled } from "./support/layout";
 
 /**
  * The Library in a real browser: the list, adding files, the progression
@@ -623,6 +623,7 @@ test.describe("the progression builder", () => {
     await page.mouse.up();
     expect(await names(page)).toEqual(["F", "C", "G", "Am"]);
     // Nothing moves when the chord is dropped where it was.
+    await settled(page);
     const again = await grip(page, "F").boundingBox();
     if (again === null) throw new Error("not drawn");
     await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
@@ -631,6 +632,32 @@ test.describe("the progression builder", () => {
     await page.mouse.up();
     expect(await names(page)).toEqual(["F", "C", "G", "Am"]);
   });
+
+  for (const less of [false, true]) {
+    test(`chords ${less ? "change places at once for a player who asks for less motion" : "glide to their new places, but not from the arrow keys"} (04 section 7)`, async ({ page }) => {
+      if (less) await page.emulateMedia({ reducedMotion: "reduce" });
+      await openApp(page);
+      await builder(page).click();
+      for (const chord of ["Am", "F", "C"]) await page.getByRole("textbox", { name: "Add another chord" }).fill(chord).then(() => page.getByRole("button", { name: "Add", exact: true }).click());
+      await page.evaluate(() => {
+        const log: string[] = [];
+        (window as unknown as { __glided: string[] }).__glided = log;
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (...args) {
+          log.push(this.querySelector("[data-part=chord-name]")?.textContent ?? "?");
+          return animate.apply(this, args);
+        };
+      });
+      const glided = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __glided: string[] }).__glided.splice(0).sort());
+      await page.getByRole("button", { name: "Later: Am, chord 1 of 3" }).click();
+      expect(await names(page)).toEqual(["F", "Am", "C"]);
+      expect(await glided(), "the two that change places").toEqual(less ? [] : ["Am", "F"]);
+      await grip(page, "Am").focus();
+      await page.keyboard.press("ArrowRight");
+      expect(await names(page)).toEqual(["F", "C", "Am"]);
+      expect(await glided(), "the arrow keys move at once").toEqual([]);
+    });
+  }
 
   test("takes a chord that is typed, and says what is wrong with one that is not a chord", async ({ page }) => {
     await openApp(page);

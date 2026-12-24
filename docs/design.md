@@ -17,6 +17,7 @@ Each screen owns its subject (root, key, position). One screen passes it to anot
 - **Nothing on the screen without an engine field.** If a mockup shows something no view model holds, the mockup is wrong.
 - **Readable from a music stand.** Play, Stand view and the metronome are read from about 1 meter away with a guitar on the lap. The neck comes first and the controls stay small.
 - **No stock look.** No cream page with a serif headline, no near-black with one acid accent, no icon-only navigation, no fake device frames. A dark mode would be designed, not made by swapping tokens.
+- **Motion answers the player.** Apart from the music and the stripe of a file being read, three things move: a sheet slides in from its own edge as the page dims (250 ms), a message unrolls from its top edge where there was none (200 ms), and chords glide to their new places when dragged or moved with Earlier and Later (200 ms). Closing, replacing a message and the arrow keys are instant, and so is everything for a player who asks for less motion. No entrance of a screen or a card, no fold, no change of mode. This replaces what the old design says of motion (04 section 7).
 - **Accessibility review.** A change to a screen gets one; tests catch only part of it.
 - Do not push or merge to the default branch unless the owner asks.
 

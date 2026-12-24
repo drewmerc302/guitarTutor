@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Pass, Scenario } from "../test/practice/support/mount";
 import { openApp, withSession } from "./support/app";
+import { settled } from "./support/layout";
 
 /**
  * The Practice page (UX-04a) in a real browser: a committed picture of its
@@ -56,6 +57,7 @@ async function openPractice(page: Page): Promise<void> {
 /** Puts a kind of drill on the page through the picker, as a player does. */
 async function pick(page: Page, kind: "A scale or arpeggio" | "Strumming" | "Through the keys" | "Just a click"): Promise<void> {
   await change(page).click();
+  await settled(page);
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radio", { name: kind, exact: true }).check({ force: true });
   await sheet.getByRole("button", { name: "Done" }).click();
@@ -233,6 +235,7 @@ test.describe("the transport", () => {
     const field = page.getByRole("button", { name: /^Speed up by itself:/ });
     await expect(field).toContainText("off");
     await field.click();
+    await settled(page);
     const sheet = page.getByRole("dialog", { name: "Speed up by itself" });
     await sheet.getByRole("checkbox", { name: /Speed up by itself/ }).check({ force: true });
     await page.keyboard.press("Escape");
@@ -287,6 +290,7 @@ test.describe("Change", () => {
     await withSession(page, (s) => s.practice.commands.stop());
     await withSession(page, (s) => s.practice.commands.changeDrill("click"));
     await change(page).click();
+    await settled(page);
     const sheet = page.getByRole("dialog");
     await expect(sheet.getByRole("heading", { name: "Pick up again" })).toBeVisible();
     await expect(sheet.getByRole("button", { name: /A minor pentatonic, box 1/ })).toContainText("96 bpm");
@@ -316,6 +320,7 @@ test.describe("Change", () => {
   test("a scale, an arpeggio, strumming and the keys each have their own form", async ({ page }) => {
     await openPractice(page);
     await change(page).click();
+    await settled(page);
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("radio", { name: "A scale or arpeggio" }).check({ force: true });
     await expect(sheet.getByText("Positions", { exact: true })).toBeVisible();
@@ -336,6 +341,7 @@ test.describe("Change", () => {
   test("a chord that is not one says so under its box, without taking the cursor away", async ({ page }) => {
     await openPractice(page);
     await change(page).click();
+    await settled(page);
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("radio", { name: "Strumming" }).check({ force: true });
     const chord = sheet.getByLabel("Chord", { exact: true });
@@ -651,6 +657,7 @@ test.describe("what is said while the page is used", () => {
   test("changing the drill in the picker says what it is now", async ({ page }) => {
     await openPractice(page);
     await change(page).click();
+    await settled(page);
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("radio", { name: "Just a click", exact: true }).check({ force: true });
     await expect(sheet.locator("p[role=status]")).toHaveText("Now practicing Just a click");
