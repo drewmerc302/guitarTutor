@@ -130,7 +130,7 @@ const result = {
   files: changed.filter((f) => !f.includes("/golden/")).length,
   removed: removed.length,
   lines: diff.split("\n").filter((l) => /^[+-](?![+-]{2} )/.test(l)).length,
-  ...(said === undefined ? {} : { usage: said.usage, seconds: said.seconds, tools: said.tools, docsRead: said.docsRead, outside: said.outside, model: said.model }),
+  ...(said === undefined ? {} : { usage: said.usage, seconds: said.seconds, tools: said.tools, modelSeconds: said.modelSeconds, docsRead: said.docsRead, docsMet: said.docsMet, outside: said.outside, model: said.model }),
 };
 // Put the checkout back as the agent left it.
 if (hiddenTo !== undefined) rmSync(hiddenTo);

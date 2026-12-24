@@ -17,8 +17,19 @@ export function readTranscript(path, root) {
   let written = false;
   const fixture = { peeked: false, pasted: false };
   const name = root.split("/").pop();
+  // Prose met in the answers too: an agent finds a doc by a search over the repo more often than by opening it.
+  const met = new Set();
+  let modelMs = 0;
+  let asked = Number.NaN;
   for (const line of lines) {
+    const at = Date.parse(line.timestamp);
+    if (line.type === "user") {
+      asked = at;
+      for (const m of JSON.stringify(line.message.content).replaceAll("\\n", " ").matchAll(/([\w./-]+\.md):\d+:/g)) if (!/derivation\.md|\.api\.md|LICENSES/.test(m[1])) met.add(m[1].replace(root, "").replace(/^[./]+/, ""));
+    }
     if (line.type !== "assistant") continue;
+    if (at > asked) modelMs += at - asked;
+    asked = at;
     const { id, usage: u, content } = line.message;
     model = line.message.model;
     // A message is on several lines, each with the usage so far: the last one stands.
@@ -44,12 +55,15 @@ export function readTranscript(path, root) {
     }
   }
   const sum = (key) => [...usage.values()].reduce((n, u) => n + (u[key] ?? 0), 0);
-  const times = lines.map((l) => Date.parse(l.timestamp)).filter(Number.isFinite);
+  // The first lines can be older than the run: it starts with its prompt.
+  const times = lines.filter((l) => l.type === "user" || l.type === "assistant").map((l) => Date.parse(l.timestamp)).filter(Number.isFinite);
   return {
     model,
     usage: { calls: usage.size, input: sum("input_tokens"), cacheWrite: sum("cache_creation_input_tokens"), cacheRead: sum("cache_read_input_tokens"), output: sum("output_tokens") },
     seconds: Math.round((Math.max(...times) - Math.min(...times)) / 1000),
+    modelSeconds: Math.round(modelMs / 1000),
     tools,
+    docsMet: [...met].sort(),
     docsRead: [...docs].sort(),
     outside: [...outside],
     fixture,
