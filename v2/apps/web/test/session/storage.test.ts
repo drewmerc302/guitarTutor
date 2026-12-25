@@ -1,4 +1,6 @@
+import { exportProfile } from "@gt/persistence";
 import { describe, expect, it } from "vitest";
+import { newProfile } from "../../src/session/defaults";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import { createFallbackStorage } from "../../src/session/storage/fallback";
 import { itemIdOf, type AppStorage, type StoredItem, type StoredPiece } from "../../src/session/storage/types";
@@ -315,6 +317,161 @@ describe("when there is room again", () => {
     await storage.putProfile({});
     await settled();
     expect(state.notice).toBe(said);
+  });
+
+  const UNREADABLE = { schemaVersion: 99, precious: true };
+  const refusal = (name = "UnknownError"): Promise<never> => Promise.reject(new DOMException("refused", name));
+  /** `cramped` over a stored profile nobody can read, whose put-aside is refused while `aside` names an error. What reaches the storage is noted in `calls`. */
+  async function held(error: string | null = "UnknownError") {
+    const rig = cramped();
+    await rig.base.putProfile(UNREADABLE);
+    const calls: [string, unknown][] = [];
+    const aside = { error };
+    const put = rig.real.putProfile;
+    rig.real.putProfile = (doc) => {
+      calls.push(["put", doc]);
+      return put(doc);
+    };
+    rig.real.keepRejectedProfile = (doc) => {
+      if (aside.error !== null) return refusal(aside.error);
+      calls.push(["aside", doc]);
+      return Promise.resolve();
+    };
+    return { ...rig, calls, aside };
+  }
+
+  it("puts aside first and then writes the newest profile, once a deletion has made room", async () => {
+    const { base, storage, state, calls, aside } = await held("QuotaExceededError");
+    await storage.putItem(item("old"));
+    await storage.keepRejectedProfile(UNREADABLE);
+    expect(state.notice).toMatch(/could not be put aside.*Deleting something in the Library makes room\./);
+    await storage.putProfile({ n: 1 });
+    await storage.putProfile({ n: 2 });
+    expect(calls).toEqual([]);
+    expect(await storage.loadProfile()).toEqual({ n: 2 });
+    aside.error = null;
+    await storage.deleteItem("old");
+    await settled();
+    expect(calls).toEqual([["aside", UNREADABLE], ["put", { n: 2 }]]);
+    expect(await base.loadProfile()).toEqual({ n: 2 });
+    expect(state.notice).toBeNull();
+  });
+
+  it("saves items, and writes what else is owed, while the profile is held", async () => {
+    const { base, refused, storage, state, calls } = await held();
+    await storage.keepRejectedProfile(UNREADABLE);
+    const said = state.notice;
+    await storage.putItem(item("old"));
+    await storage.putProfile({ n: 1 });
+    refused.add("new");
+    await storage.putItem(item("new"));
+    expect(state.notice).toMatch(/^There is no room/);
+    refused.clear();
+    await storage.deleteItem("old");
+    await settled();
+    expect(await base.loadItems()).toEqual([item("new")]);
+    expect(state.notice).toBe(said);
+    // A change of settings alone tries the items again too, as it does when nothing is held.
+    refused.add("more");
+    await storage.putItem(item("more"));
+    refused.clear();
+    await storage.putProfile({ n: 2 });
+    await settled();
+    expect(await base.loadItems()).toEqual([item("new"), item("more")]);
+    expect(state.notice).toBe(said);
+    expect(calls).toEqual([]);
+    expect(await base.loadProfile()).toEqual(UNREADABLE);
+  });
+
+  it.each([
+    ["succeeds", null],
+    ["fails", "UnknownError"],
+  ])("lets the newest of two profiles win when the put-aside they wait for %s", async (_, error) => {
+    const { base, real, storage, calls, aside } = await held();
+    await storage.keepRejectedProfile(UNREADABLE);
+    const keep = real.keepRejectedProfile;
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((done) => (answer = done));
+    real.keepRejectedProfile = (doc) => answered.then(() => keep(doc));
+    aside.error = error;
+    const both = Promise.all([storage.putProfile({ n: 1 }), storage.putProfile({ n: 2 })]);
+    await settled();
+    answer();
+    await both;
+    await settled();
+    expect(calls).toEqual(error === null ? [["aside", UNREADABLE], ["put", { n: 2 }]] : []);
+    expect(await base.loadProfile()).toEqual(error === null ? { n: 2 } : UNREADABLE);
+    expect(await storage.loadProfile()).toEqual({ n: 2 });
+  });
+
+  it("leaves the notice about the Library list when a later try puts the profile aside", async () => {
+    const { real, storage, state, aside } = await held();
+    real.loadItems = () => refusal();
+    await storage.loadItems();
+    const list = state.notice;
+    await storage.keepRejectedProfile(UNREADABLE);
+    expect(state.notice).not.toBe(list);
+    aside.error = null;
+    await storage.putProfile({ n: 1 });
+    await settled();
+    expect(state.notice).toBe(list);
+  });
+
+  it("leaves a profile it could not put aside as it was, and says what that means", async () => {
+    const storage = watched();
+    await storage.putProfile(UNREADABLE);
+    storage.keepRejectedProfile = () => refusal();
+    const { session } = await sessionRig({ storage });
+    session.shell.commands.setLatency(12);
+    await session.flush();
+    await settled();
+    expect(await storage.loadProfile()).toBe(UNREADABLE);
+    expect(storage.writes).toEqual([UNREADABLE]);
+    expect(session.shell.getState().settings.latencyMs).toBe(12);
+    expect(session.shell.getState().storageNotice).toBe(
+      "Your saved settings and practice log could not be read, and they could not be put aside. They are left as they were, so what you change in your settings and practice log is gone when you close the page.",
+    );
+  });
+
+  it("says the old profile was put aside once a later try has done it", async () => {
+    const storage = watched();
+    await storage.putProfile(UNREADABLE);
+    const keep = storage.keepRejectedProfile;
+    storage.keepRejectedProfile = () => refusal("QuotaExceededError");
+    const { session } = await sessionRig({ storage });
+    session.shell.commands.setLatency(12);
+    await session.flush();
+    storage.keepRejectedProfile = keep;
+    session.shell.commands.setLatency(13);
+    await session.flush();
+    await settled();
+    expect(storage.rejected).toEqual([UNREADABLE]);
+    expect(await storage.loadProfile()).toMatchObject({ settings: { latencyMs: 13 } });
+    expect(session.shell.getState().storageNotice).toMatch(/put aside, not deleted/);
+  });
+
+  it("puts the stored profile aside before saving over it with what the last page left unsaved", async () => {
+    const storage = watched();
+    await storage.putProfile(UNREADABLE);
+    const order: string[] = [];
+    const put = storage.putProfile;
+    storage.putProfile = (doc) => {
+      order.push("put");
+      return put(doc);
+    };
+    storage.keepRejectedProfile = (doc) => {
+      order.push("aside");
+      storage.rejected.push(doc);
+      return Promise.resolve();
+    };
+    const left = newProfile();
+    const unsaved = { text: exportProfile({ ...left, settings: { ...left.settings, latencyMs: -45 } }) as string | null };
+    const { session } = await sessionRig({ storage, unsaved });
+    await session.flush();
+    expect(order).toEqual(["aside", "put"]);
+    expect(storage.rejected).toEqual([UNREADABLE]);
+    expect(await storage.loadProfile()).toMatchObject({ settings: { latencyMs: -45 } });
+    expect(session.shell.getState().storageNotice).toBeNull();
   });
 
   it("takes the notice off the screen, and leaves the one about a profile that could not be read", async () => {

@@ -228,12 +228,14 @@ export function createCore(deps: SessionDeps): Core {
       const newest = left === null ? undefined : importProfile(left);
       const doc = await storage.loadProfile();
       const read = doc === undefined ? undefined : migrate(doc);
+      // Put aside whatever is used in its place, before anything can be saved over it.
+      if (read?.ok === false) await storage.keepRejectedProfile(doc);
       if (newest?.ok === true) profile = newest.value;
       else if (read?.ok === true) profile = read.value;
       else {
         profile = newProfile();
+        // The storage's own notice stands over this one until the put-aside is done.
         if (read !== undefined) {
-          await storage.keepRejectedProfile(doc);
           unreadNotice = "Your saved settings and practice log could not be read, so this starts with new ones. The old ones have been put aside, not deleted.";
         }
       }
