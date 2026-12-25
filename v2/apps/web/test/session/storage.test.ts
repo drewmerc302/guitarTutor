@@ -474,6 +474,129 @@ describe("when there is room again", () => {
     expect(session.shell.getState().storageNotice).toBeNull();
   });
 
+  const NOT_LOADED =
+    "Your saved settings and practice log could not be read this time. They are left as they were, so what you change in your settings and practice log is gone when you close the page. Opening Guitar Tutor again may bring them back.";
+  /** A storage holding a good profile that it fails to load while `broken`. */
+  async function unloadable() {
+    const storage = watched();
+    const first = await sessionRig({ storage });
+    first.session.shell.commands.setLatency(33);
+    await first.session.flush();
+    const stored = await storage.loadProfile();
+    storage.writes = [];
+    const load = storage.loadProfile;
+    const state = { broken: true };
+    storage.loadProfile = () => (state.broken ? refusal() : load());
+    return { storage, stored, state };
+  }
+  const copyWith = (latencyMs: number): string => {
+    const left = newProfile();
+    return exportProfile({ ...left, settings: { ...left.settings, latencyMs } });
+  };
+
+  it("leaves a profile that failed to load for the next start to read", async () => {
+    const { storage, stored, state } = await unloadable();
+    const unsaved = { text: null as string | null };
+    const { session } = await sessionRig({ storage, unsaved });
+    session.shell.commands.setLatency(12);
+    await session.flush();
+    await settled();
+    expect(storage.writes).toEqual([]);
+    expect(unsaved.text).toBeNull();
+    expect(session.shell.getState().settings.latencyMs).toBe(12);
+    expect(session.shell.getState().storageNotice).toBe(NOT_LOADED);
+    state.broken = false;
+    expect(await storage.loadProfile()).toBe(stored);
+    const next = await sessionRig({ storage, unsaved });
+    expect(next.session.shell.getState().settings.latencyMs).toBe(33);
+    expect(next.session.shell.getState().storageNotice).toBeNull();
+  });
+
+  it("starts from the unsaved copy, and keeps it, when the stored profile failed to load", async () => {
+    const { storage, stored, state } = await unloadable();
+    const text = copyWith(-45);
+    const unsaved = { text: text as string | null };
+    const { session } = await sessionRig({ storage, unsaved });
+    expect(session.shell.getState().settings.latencyMs).toBe(-45);
+    session.shell.commands.setLatency(12);
+    await session.flush();
+    await settled();
+    expect(unsaved.text).toBe(text);
+    expect(storage.writes).toEqual([]);
+    state.broken = false;
+    expect(await storage.loadProfile()).toBe(stored);
+  });
+
+  it.each([
+    ["refused", (): Promise<AppStorage> => Promise.reject(new DOMException("no", "SecurityError"))],
+    ["never answers", (): Promise<AppStorage> => new Promise<AppStorage>(() => undefined)],
+  ])("neither writes nor clears the unsaved copy when the storage %s", async (_, openStorage) => {
+    for (const text of [null, copyWith(-45)]) {
+      const unsaved = { text };
+      const r = pendingRig({ openStorage, unsaved });
+      r.world.seconds(10);
+      await r.session.ready;
+      r.session.shell.commands.setLatency(12);
+      await r.session.flush();
+      await settled();
+      expect(unsaved.text).toBe(text);
+    }
+  });
+
+  it.each([
+    ["a deletion", false],
+    ["an item write", true],
+  ])("writes what is owed, and no profile, after %s, when the profile failed to load", async (_, byWrite) => {
+    const { base, real, refused, storage, state } = cramped();
+    const stored = { good: true };
+    await base.putProfile(stored);
+    await storage.putItem(item("old"));
+    let puts = 0;
+    real.putProfile = () => {
+      puts++;
+      return Promise.resolve();
+    };
+    real.loadProfile = () => refusal();
+    expect(await storage.loadProfile()).toBeUndefined();
+    await storage.putProfile({ n: 1 });
+    expect(await storage.loadProfile()).toEqual({ n: 1 });
+    refused.add("new");
+    await storage.putItem(item("new"));
+    expect(state.notice).toMatch(/^There is no room/);
+    refused.clear();
+    if (byWrite) await storage.putItem(item("other"));
+    else await storage.deleteItem("old");
+    await settled();
+    expect(await base.loadItems()).toContainEqual(item("new"));
+    expect(state.notice).toBe(NOT_LOADED);
+    expect(puts).toBe(0);
+    expect(await base.loadProfile()).toBe(stored);
+  });
+
+  it.each([
+    ["the list first", true],
+    ["the profile first", false],
+  ])("says the profile's notice when neither could be loaded, %s", async (_, listFirst) => {
+    const { real, storage, state } = cramped();
+    real.loadItems = () => refusal();
+    real.loadProfile = () => refusal();
+    const loads = [() => storage.loadItems(), () => storage.loadProfile()];
+    for (const load of listFirst ? loads : loads.reverse()) await load();
+    expect(state.notice).toBe(NOT_LOADED);
+    await storage.putProfile({});
+    await settled();
+    expect(state.notice).toBe(NOT_LOADED);
+  });
+
+  it("keeps the failed put-aside's notice when the Library list fails after it", async () => {
+    const { real, storage, state } = await held();
+    real.loadItems = () => refusal();
+    await storage.keepRejectedProfile(UNREADABLE);
+    const said = state.notice;
+    await storage.loadItems();
+    expect(state.notice).toBe(said);
+  });
+
   it("takes the notice off the screen, and leaves the one about a profile that could not be read", async () => {
     const storage = watched();
     await storage.putProfile({ schemaVersion: 99 });

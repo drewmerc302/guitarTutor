@@ -7,6 +7,8 @@ const NO_ROOM = "There is no room left to save. What you add from now on is gone
 const NOT_ASIDE =
   "Your saved settings and practice log could not be read, and they could not be put aside. They are left as they were, so what you change in your settings and practice log is gone when you close the page.";
 const NOT_ASIDE_NO_ROOM = `${NOT_ASIDE} Deleting something in the Library makes room.`;
+const NOT_LOADED =
+  "Your saved settings and practice log could not be read this time. They are left as they were, so what you change in your settings and practice log is gone when you close the page. Opening Guitar Tutor again may bring them back.";
 
 /** Longest wait for the browser's storage to open, ms. */
 const OPEN_TIMEOUT_MS = 5000;
@@ -31,8 +33,9 @@ const isQuota = (error: unknown): boolean => error instanceof DOMException && er
  * Storage that never fails: what the browser does not take is kept in memory
  * for the visit, and the player is told. The browser's storage is tried again
  * for every later write, since room can be made: once it takes one, what was
- * kept is written too. A stored profile that could not be read is never written
- * over: until it has been put aside, the new one stays in memory.
+ * kept is written too. The stored profile is held, and the new one stays in
+ * memory, while writing over it could lose it: until one that cannot be read has
+ * been put aside, and for the whole visit when it could not be loaded.
  */
 export function createFallbackStorage(deps: FallbackDeps): AppStorage {
   const memory = createMemoryStorage();
@@ -47,8 +50,11 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
     deps.onNotice(text);
   };
 
+  /** The storage never opened. */
+  let unopened = false;
   const real: Promise<AppStorage | undefined> = new Promise((resolve) => {
     const giveUp = (): void => {
+      unopened = true;
       tell(NO_STORAGE);
       resolve(undefined);
     };
@@ -83,22 +89,27 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
     });
   };
 
-  /** A stored profile that could not be read and is not put aside yet, and what to say since a try failed. */
-  let rejected: { doc: unknown; notice?: string } | undefined;
+  /**
+   * Set while the stored profile must not be written over. `notice` is what to say about it, and stands over the other
+   * lasting notices. `aside` puts it aside; without it, the profile stays held for the visit.
+   */
+  let held: { notice?: string; aside?: () => Promise<void> } | undefined;
   /** The try under way, shared by all who wait for it, so that they go on in the order they came. */
   let attempt: Promise<void> | undefined;
-  const putAside = (storage: AppStorage): Promise<void> => {
-    const held = rejected;
-    if (held === undefined) return Promise.resolve();
-    attempt ??= storage
-      .keepRejectedProfile(held.doc)
+  /** Resolves once the stored profile may be written over; rejects while it is held. */
+  const release = (): Promise<void> => {
+    const holding = held;
+    if (holding === undefined) return Promise.resolve();
+    if (holding.aside === undefined) return Promise.reject(new Error("the stored profile was not loaded"));
+    attempt ??= holding
+      .aside()
       .then(
         () => {
-          rejected = undefined;
-          if (told === held.notice) tell(lasting);
+          held = undefined;
+          if (told === holding.notice) tell(lasting);
         },
         (error: unknown) => {
-          held.notice = isQuota(error) ? NOT_ASIDE_NO_ROOM : NOT_ASIDE;
+          holding.notice = isQuota(error) ? NOT_ASIDE_NO_ROOM : NOT_ASIDE;
           throw error;
         },
       )
@@ -113,16 +124,16 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
    * so that nothing deleted comes back and no older copy lands on a newer one.
    */
   const pass = async (storage: AppStorage): Promise<void> => {
-    if (rejected !== undefined && !closed) {
+    if (held !== undefined && !closed) {
       try {
-        await putAside(storage);
+        await release();
       } catch {
-        // The profile waits for a later try; the items do not wait for it.
+        // The profile stays held; the items do not wait for it.
       }
     }
     for (const key of [...owed.keys()]) {
       if (closed) return;
-      if (key === PROFILE && rejected !== undefined) continue;
+      if (key === PROFILE && held !== undefined) continue;
       const asked = latest.get(key);
       if (asked?.over !== true || !owed.has(key)) continue;
       // Read now, not when the pass began: a newer one may have been refused since.
@@ -148,9 +159,9 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
       await (key === PROFILE ? memory.putProfile(undefined) : memory.deleteItem(key));
     }
     // A held profile is owed, but it has its own notice.
-    if (owed.size > (rejected !== undefined && owed.has(PROFILE) ? 1 : 0)) return;
+    if (owed.size > (held !== undefined && owed.has(PROFILE) ? 1 : 0)) return;
     full = false;
-    tell(rejected?.notice ?? lasting);
+    tell(held?.notice ?? lasting);
   };
   let passes = Promise.resolve();
   let passWaiting = false;
@@ -185,12 +196,13 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
     }
   };
   /** What this visit kept in memory, else what the browser has. */
-  const read = async (load: (storage: AppStorage) => Promise<unknown>): Promise<unknown> => {
+  const read = async (load: (storage: AppStorage) => Promise<unknown>, failed?: () => void): Promise<unknown> => {
     const kept = await load(memory);
     if (kept !== undefined) return kept;
     try {
       return await load((await real) ?? memory);
     } catch {
+      failed?.();
       return undefined;
     }
   };
@@ -203,11 +215,20 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
         return (await storage?.loadItems()) ?? [];
       } catch {
         lasting = NO_STORAGE;
-        tell(lasting);
+        tell(held?.notice ?? lasting);
         return [];
       }
     },
-    loadProfile: () => read((s) => s.loadProfile()),
+    profileUnread: () => unopened || (held !== undefined && held.aside === undefined),
+    loadProfile: () =>
+      read(
+        (s) => s.loadProfile(),
+        () => {
+          // It may be perfectly good: the next start reads it again.
+          held = { notice: NOT_LOADED };
+          tell(NOT_LOADED);
+        },
+      ),
     loadFile: (id) => read((s) => s.loadFile(id)),
     loadPiece: (id) => read((s) => s.loadPiece(id)),
     putItem(item, file, piece) {
@@ -251,9 +272,9 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
       asking(PROFILE, (newest) =>
         write(
           async (s) => {
-            if (rejected !== undefined) {
+            if (held !== undefined) {
               try {
-                await putAside(s);
+                await release();
               } catch (error) {
                 // No write follows that would have the items tried again.
                 if ([...owed.keys()].some((key) => key !== PROFILE)) catchUp(s);
@@ -271,19 +292,19 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
             return memory.putProfile(doc);
           },
           false,
-          () => rejected?.notice,
+          () => held?.notice,
         ),
       ),
     keepRejectedProfile: (doc) =>
       write(
         (s) => {
-          rejected = { doc };
-          return putAside(s);
+          held = { aside: () => s.keepRejectedProfile(doc) };
+          return release();
         },
         // Nothing to keep in memory: the old profile stays where it is.
         () => Promise.resolve(),
         false,
-        () => rejected?.notice,
+        () => held?.notice,
       ),
     close() {
       closed = true;

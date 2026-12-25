@@ -96,6 +96,12 @@ export interface AppStorage {
   deleteItem(id: string): Promise<void>;
   /** True while the last write to the browser's storage was refused for lack of room (it was kept in memory for the visit instead). */
   noRoom?(): boolean;
+  /**
+   * True when the stored profile could not be loaded this visit, because the load failed or the storage never opened.
+   * Whatever is stored may be good, so nothing that stands in for it may be kept past the visit. Settled once
+   * `loadProfile` has answered.
+   */
+  profileUnread?(): boolean;
   putProfile(doc: unknown): Promise<void>;
   /** Puts a profile that could not be read aside, so that the next save does not destroy it. */
   keepRejectedProfile(doc: unknown): Promise<void>;

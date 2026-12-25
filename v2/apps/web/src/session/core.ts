@@ -110,11 +110,16 @@ export function createCore(deps: SessionDeps): Core {
   });
   /** The profile the storage has; `undefined` while it has none of this visit. */
   let saved: Profile | undefined;
+  /**
+   * While the stored profile could not be loaded, the unsaved copy is left as it is: one written now could beat a good
+   * stored profile at the next start, and one already there is newer than what is stored.
+   */
+  const keepUnsaved = (): boolean => storage.profileUnread?.() === true;
   const save = async (): Promise<void> => {
     const writing = profile;
     await storage.putProfile(writing);
     saved = writing;
-    if (writing === profile) deps.unsaved.set(null);
+    if (writing === profile && !keepUnsaved()) deps.unsaved.set(null);
   };
   const saver = createSaver(save, {
     now: deps.clock.perfNow,
@@ -248,7 +253,7 @@ export function createCore(deps: SessionDeps): Core {
     },
     flush() {
       // The page may be going away, and the database may then drop the write: a copy it cannot drop, until the write is done.
-      if (early === undefined && profile !== saved) deps.unsaved.set(exportProfile(profile));
+      if (early === undefined && profile !== saved && !keepUnsaved()) deps.unsaved.set(exportProfile(profile));
       return saver.flush();
     },
     onChange: (listener) => void changed.subscribe(listener),
