@@ -302,3 +302,62 @@ export function nearestBarLine(bars: readonly RibbonBar[], x: number, end: "star
   for (const b of bars) if (best === undefined || Math.abs(line(b) - x) < Math.abs(line(best) - x)) best = b;
   return best === undefined ? undefined : best.index + 1;
 }
+
+/** The bars a loop holds, counted from 1 as the header counts them, both included. */
+export interface LoopBars {
+  fromBar: number;
+  toBar: number;
+}
+
+/** One of the two ends of a loop, on the tab and on the song map. */
+export type LoopEnd = "start" | "end";
+
+/** The bar an end of a loop stands at. */
+export const endBar = (end: LoopEnd, loop: LoopBars): number => (end === "start" ? loop.fromBar : loop.toBar);
+
+/** What an end of a loop is said to be at. */
+export const endValue = (end: LoopEnd, loop: LoopBars): string => `${end} of bar ${String(endBar(end, loop))}`;
+
+/** Each end counts in bars and cannot pass the other: the start from the first bar to the end's, the end from the start's to the `last`. */
+export const endRange = (end: LoopEnd, loop: LoopBars, last: number): { min: number; max: number } => (end === "start" ? { min: 1, max: loop.toBar } : { min: loop.fromBar, max: Math.max(loop.fromBar, last) });
+
+/** The loop with one end moved to `bar`, as far as it may go: they never pass each other, a loop holds a bar at the least. */
+export function movedEnd(end: LoopEnd, loop: LoopBars, bar: number, last: number): LoopBars {
+  const { min, max } = endRange(end, loop, last);
+  const at = Math.min(max, Math.max(min, bar));
+  return end === "start" ? { fromBar: at, toBar: loop.toBar } : { fromBar: loop.fromBar, toBar: at };
+}
+
+/**
+ * The loop after a key on one of its ends: a bar at a time (left and down back, right and up on), four bars with Page Up
+ * and Page Down, and Home and End to the limits of that end. `undefined` for any other key.
+ */
+export function keyedEnd(end: LoopEnd, loop: LoopBars, key: string, last: number): LoopBars | undefined {
+  const at = endBar(end, loop);
+  const { min, max } = endRange(end, loop, last);
+  const to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, PageDown: at - 4, PageUp: at + 4, Home: min, End: max }[key];
+  return to === undefined ? undefined : movedEnd(end, loop, to, last);
+}
+
+/** An end dragged to the side of the ribbon it is heading for: `side` 1 is the right one; the page's left end, its pixels across and the ribbon's; and the bar the end stood at when it was taken. */
+export interface DragEdge {
+  side: -1 | 1;
+  page: number;
+  wide: number;
+  width: number;
+  at: number;
+}
+
+/**
+ * The bar line an end of a loop is dragged to: the nearest to `x` on the page. At the `edge` of the ribbon it is the
+ * first line beyond what is in sight there, if the window of bars has one, so that a loop can grow past what is shown;
+ * never one short of where the pointer is, or of where the end already stood.
+ */
+export function draggedBarLine(bars: readonly RibbonBar[], x: number, end: LoopEnd, edge?: DragEdge): number | undefined {
+  const near = nearestBarLine(bars, x, end);
+  if (edge === undefined || near === undefined) return near;
+  const place = (b: RibbonBar): number => edge.page + (end === "start" ? b.x0 : b.x1) * edge.wide - LEAD;
+  const beyond = edge.side > 0 ? bars.find((b) => place(b) > edge.width) : [...bars].reverse().find((b) => place(b) < 0);
+  if (beyond === undefined) return near;
+  return (edge.side > 0 ? Math.max : Math.min)(near, beyond.index + 1, edge.at);
+}

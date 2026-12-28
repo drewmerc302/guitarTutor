@@ -7,6 +7,7 @@ import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
 import { BarField, BarForm, inertWhen, usePopup } from "./BarField";
 import { BendGauge } from "./BendGauge";
+import { LoopField, LoopForm, LoopGhost, loopWords } from "./LoopField";
 import { useDock } from "./measure";
 
 const COUNT_IN: readonly { value: CountInBars; label: string }[] = [
@@ -31,7 +32,7 @@ const COUNT_IN_WORDS: Record<CountInBars, string> = { 0: "off", 1: "1 bar", 2: "
 
 export interface TransportProps {
   /** Takes the focus when a loop is cleared while one of its ends has it. */
-  loopButton: RefObject<HTMLInputElement | null>;
+  loopButton: RefObject<HTMLElement | null>;
   /** On a phone: where the bend gauge stands, under the window. */
   more?: HTMLElement | null;
   /** Put away, over the neck of a phone on its side: out of sight and out of the tab order. */
@@ -151,14 +152,12 @@ function useRoomForBar(row: RefObject<HTMLDivElement | null>, on: boolean, watch
  * opened while the piece plays (the neck options stay within reach, UX-12l);
  * what only makes sense paused is put out of reach while it plays.
  */
-function MoreSheet({ open, onClose, onOptions, details, goToBar }: { open: boolean; onClose: () => void; onOptions: (() => void) | undefined; details: ReactNode; goToBar: boolean }): ReactNode {
+function MoreSheet({ open, onClose, onOptions, details, goToBar, loopBoxes }: { open: boolean; onClose: () => void; onOptions: (() => void) | undefined; details: ReactNode; goToBar: boolean; loopBoxes: boolean }): ReactNode {
   const t = usePlay((s) => s.transport);
   const { play } = useCommands();
   const tell = useTell();
   if (t === null) return null;
   const stepping = t.clockMode === "step";
-  const last = Math.max(1, t.barCount);
-  const loop = t.loop;
   return (
     <Sheet open={open} onClose={onClose} title="More">
       <div className="play-more">
@@ -181,13 +180,8 @@ function MoreSheet({ open, onClose, onOptions, details, goToBar }: { open: boole
         ) : (
           <p className="play-reason">The timing in this file is unclear, so it plays one note at a time.</p>
         )}
-        {/* The ends of the loop by steps, for a hand that cannot drag them (and the same bars as the arrow keys on the ends). */}
-        {loop === null ? null : (
-          <div className="play-loop-ends">
-            <Stepper label="Loop start" quiet value={loop.fromBar} min={1} max={loop.toBar} format={(v) => `bar ${String(v)}`} onChange={(v) => play.setLoopBars(v, loop.toBar)} />
-            <Stepper label="Loop end" quiet value={loop.toBar} min={loop.fromBar} max={last} format={(v) => `bar ${String(v)}`} onChange={(v) => play.setLoopBars(loop.fromBar, v)} />
-          </div>
-        )}
+        {/* Where the row has no loop panel (a phone): the same boxes and lengths here. */}
+        {loopBoxes ? <LoopForm onDone={onClose} /> : null}
         {goToBar ? <BarForm onGone={onClose} /> : null}
         {onOptions === undefined ? null : <Button onClick={onOptions}>Neck options</Button>}
         {/* On a phone the row has no room for it: it is here instead, and the row's own is out of sight. */}
@@ -211,7 +205,7 @@ function MoreSheet({ open, onClose, onOptions, details, goToBar }: { open: boole
 /**
  * Everything that moves the piece, in three groups (UX-08a): Play, with Back to
  * start (or to the loop's start); Speed, three presets and steps of 5; and
- * Loop, a toggle that names the bars, with Clear. Then More (count-in, Time or
+ * Loop, which names the bars (a field that opens the loop panel, or a toggle), with Clear. Then More (count-in, Time or
  * Step, the bar, the neck options) and Stand view. Nothing is put away while it
  * plays: a hand reaches all of it, and nothing moves. In Step there is no clock
  * to set, so Play and the speed give way to two large buttons to step with.
@@ -276,23 +270,29 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
       <Stepper label="Speed" value={percent} min={25} max={100} step={5} format={(v) => `${String(v)}%`} onChange={(v) => play.setSpeed(v / 100)} />
     </div>
   );
-  // On or off, and which bars it holds: a toggle that says its state in words. Clear keeps its place when there is nothing to clear.
-  const loopState = t.loop === null ? "off" : t.loop.fromBar === t.loop.toBar ? `bar ${String(t.loop.fromBar)}` : `bars ${String(t.loop.fromBar)} to ${String(t.loop.toBar)}`;
-  // The toggle is as wide as its longest state, on, with as many figures as the piece has bars (J66): an unseen copy of that face holds its place.
+  // On or off, and which bars it holds, said in words: in the row a field that opens the loop panel, elsewhere a toggle. Clear keeps its place when there is nothing to clear.
+  const loopState = loopWords(t.loop);
+  // It is as wide as its longest state, on, with as many figures as the piece has bars (J66): an unseen copy of that face holds its place.
   const digits = "8".repeat(String(Math.max(1, t.barCount)).length);
   const most = `bars ${digits} to ${digits}`;
   const loop = (
     <div key="loop" className="play-loop">
-      <div className="play-loop-toggle">
-        <span className="play-loop-ghost" aria-hidden="true">
-          <span>Loop</span>
-          <span className="play-loop-ghost-state">
-            <span className="play-loop-tick" />
-            {most}
-          </span>
-        </span>
-        <Toggle ref={loopButton} label="Loop" state={loopState} checked={looped} onChange={(on) => (on ? play.loopCurrentBar() : play.clearLoop())} />
-      </div>
+      {flow ? (
+        <LoopField state={loopState} looped={looped} most={most} button={loopButton} />
+      ) : (
+        <div className="play-loop-toggle">
+          <LoopGhost most={most} />
+          <Toggle
+            ref={(el: HTMLInputElement | null) => {
+              loopButton.current = el;
+            }}
+            label="Loop"
+            state={loopState}
+            checked={looped}
+            onChange={(on) => (on ? play.loopCurrentBar() : play.clearLoop())}
+          />
+        </div>
+      )}
       <Button large={big} aria-label="Clear loop" {...inertWhen(!looped, play.clearLoop)}>
         Clear
       </Button>
@@ -371,7 +371,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
-      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits} />}
+      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits} loopBoxes={!flow} />}
     </>
   );
 }

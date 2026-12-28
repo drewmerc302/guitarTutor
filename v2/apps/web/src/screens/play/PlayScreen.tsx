@@ -13,7 +13,7 @@ import { useHeightOf, useMeasure, useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
 import { Pick } from "./Pick";
 import { RibbonRegion } from "./RibbonRegion";
-import { mapHeight, SongMap } from "./SongMap";
+import { mapHeight, mapRoom, SongMap } from "./SongMap";
 import { NeckOptions, ReportSheet, TrackSheet } from "./Sheets";
 import { Transport } from "./Transport";
 import "./play.css";
@@ -178,7 +178,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const looped = usePlay((s) => s.transport?.loop != null);
   const playing = usePlay((s) => s.transport?.playing ?? false);
-  const loopButton = useRef<HTMLInputElement>(null);
+  const loopButton = useRef<HTMLElement>(null);
   const [options, setOptions] = useState(false);
   const [report, setReport] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -205,7 +205,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   useEffect(() => {
     const seen = (e: FocusEvent): void => {
       const target = e.target instanceof Element ? e.target : null;
-      onHandle.current = target?.closest(".op-ribbon-handle") != null;
+      onHandle.current = target?.closest(".op-ribbon-handle, .play-map-end") != null;
       onAway.current = target?.closest(".play-away") != null;
       onNotes.current = target?.closest('[data-part="import-notes"]') != null;
       onStay.current = target?.closest('[data-part="stay"]') != null;
@@ -247,7 +247,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     }
     el.focus();
   }, [upright, landscape, tab, root]);
-  // The ends of a loop go with the loop. If one of them had the focus, it is given to the button that made the loop.
+  // The ends of a loop, on the tab and on the song map, go with the loop. If one of them had the focus, it is given to the loop's own control.
   useLayoutEffect(() => {
     if (looped || !onHandle.current) return;
     onHandle.current = false;
@@ -296,7 +296,9 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const stayAway = short && touch;
   const warnings = usePlay((s) => s.warningCount);
   const mapped = usePlay((s) => s.songMap !== null);
+  // The map's height has in it the room over its strip for the ends of a loop, set or not, so that nothing moves.
   const mapTall = mapHeight(touch ? "touch" : "mouse", rootFont);
+  const mapOver = mapRoom(touch ? "touch" : "mouse", rootFont);
   // The import notes and Stay move between the info row and More as the window crosses the line: the focus goes with them. Going into More, More takes
   // it; coming back, the one in the row does, and a sheet of More that had it with the focus is closed first (it is no longer in it). A sheet open on
   // anything else stays open.
@@ -380,7 +382,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
         </div>
         {/* What the window has to spare stands between the neck and the controls, which keep to the foot of the window. */}
         <div className="play-pad" aria-hidden="true" />
-        {given?.map === true ? <SongMap height={mapTall} /> : null}
+        {given?.map === true ? <SongMap height={mapTall} room={mapOver} /> : null}
         <Transport
           flow
           loopButton={loopButton}

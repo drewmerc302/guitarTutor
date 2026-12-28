@@ -1,6 +1,6 @@
 import type { FretEventId, RibbonColumn, StringNumber } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
-import { barAt, nearestBarLine, nearestStop, numberBoxes, numberSide, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, tapStop, ticksInViewFor } from "../../src/parts/ribbonLayout";
+import { barAt, draggedBarLine, endRange, endValue, keyedEnd, movedEnd, nearestBarLine, nearestStop, numberBoxes, numberSide, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, tapStop, ticksInViewFor } from "../../src/parts/ribbonLayout";
 import { ribbonOf, spanOf } from "./support/piece";
 
 const BAR = 3840;
@@ -251,5 +251,42 @@ describe("ticks in view", () => {
       expect(width / (ticks / SIXTEENTH), String(width)).toBeGreaterThanOrEqual(SIXTEENTH_PX);
       expect(ticks, "never less than half a bar").toBeGreaterThanOrEqual(BAR / 2);
     }
+  });
+});
+
+describe("the ends of a loop, on the tab and on the song map", () => {
+  const loop = { fromBar: 3, toBar: 6 };
+
+  it("cannot pass each other or leave the piece: a loop holds a bar at the least", () => {
+    expect(movedEnd("start", loop, 9, 12)).toEqual({ fromBar: 6, toBar: 6 });
+    expect(movedEnd("end", loop, 1, 12)).toEqual({ fromBar: 3, toBar: 3 });
+    expect(movedEnd("start", loop, -4, 12)).toEqual({ fromBar: 1, toBar: 6 });
+    expect(movedEnd("end", loop, 99, 12)).toEqual({ fromBar: 3, toBar: 12 });
+    expect(endRange("start", loop, 12)).toEqual({ min: 1, max: 6 });
+    expect(endRange("end", loop, 12)).toEqual({ min: 3, max: 12 });
+  });
+
+  it("move by the keys of a slider and are said in words", () => {
+    const keys = ["ArrowLeft", "ArrowDown", "ArrowRight", "ArrowUp", "PageDown", "PageUp", "Home", "End"];
+    expect(keys.map((k) => keyedEnd("end", loop, k, 12)?.toBar)).toEqual([5, 5, 7, 7, 3, 10, 3, 12]);
+    expect(keys.map((k) => keyedEnd("start", loop, k, 12)?.fromBar)).toEqual([2, 2, 4, 4, 1, 6, 1, 6]);
+    expect(keyedEnd("end", loop, "l", 12)).toBeUndefined();
+    expect([endValue("start", loop), endValue("end", loop)]).toEqual(["start of bar 3", "end of bar 6"]);
+  });
+
+  it("dragged to a side of the tab, go to the first bar line beyond what is in sight there", () => {
+    // Four bars of 500 px each; 700 px of ribbon with the page's left end at -300: the lines in sight are those at 500 and 1000 on the page (less the lead).
+    const view = { page: -300, wide: 2000, width: 700 } as const;
+    const right = { ...view, side: 1, at: 2 } as const;
+    // The pointer at the right edge, over 0.45 of the page: the nearest line that closes a bar is that of bar 2, in sight. The next one out closes bar 3.
+    expect(draggedBarLine(vm.bars, 0.45, "end")).toBe(2);
+    expect(draggedBarLine(vm.bars, 0.45, "end", right)).toBe(3);
+    // Pointer further out than that, or an end that already stood further on: not pulled back.
+    expect(draggedBarLine(vm.bars, 1, "end", right)).toBe(4);
+    expect(draggedBarLine(vm.bars, 0.45, "end", { ...right, at: 4 })).toBe(4);
+    // Leftward, the start: the line that opens bar 1 is the first one off the left.
+    expect(draggedBarLine(vm.bars, 0.3, "start", { ...view, side: -1, at: 2 })).toBe(1);
+    // Nothing beyond in the window of bars: the nearest line, as anywhere else.
+    expect(draggedBarLine(vm.bars, 0.9, "end", { page: 0, wide: 600, width: 700, side: 1, at: 2 })).toBe(4);
   });
 });

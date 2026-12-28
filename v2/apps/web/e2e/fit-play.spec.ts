@@ -124,7 +124,8 @@ for (const { width, height, density } of WINDOWS) {
       [folded ? "no song map on a short window" : "the song map stands between the neck and the control row, inside the window and the width of the screen", async () => {
         const map = await page.evaluate(() => {
           const at = (q: string): DOMRect | undefined => document.querySelector(q)?.getBoundingClientRect();
-          const [m, neck, bar, play] = [at(".play-map"), at('svg[data-neck="overprint"]'), at(".play-transport"), at(".play")];
+          // The map and the room over it for the ends of a loop.
+          const [m, neck, bar, play] = [at(".play-map-wrap"), at('svg[data-neck="overprint"]'), at(".play-transport"), at(".play")];
           if (m === undefined || neck === undefined || bar === undefined || play === undefined) return null;
           return { above: m.top - neck.bottom, below: bar.top - m.bottom, height: m.height, short: play.width - m.width, end: m.bottom - innerHeight };
         });
@@ -148,6 +149,13 @@ for (const { width, height, density } of WINDOWS) {
         const report = await fitOf(page, PARTS);
         expect(await unmet(page, report), JSON.stringify(report.parts)).toEqual([]);
         await withSession(page, (s) => s.play.commands.pause());
+        // With a loop set too: the ends on the tab and on the map take no room that was not kept.
+        await withSession(page, (s) => s.play.commands.setLoopBars(3, 10));
+        await page.waitForTimeout(200);
+        const looped = await fitOf(page, PARTS);
+        expect(await unmet(page, looped), JSON.stringify(looped.parts)).toEqual([]);
+        expect(await sideways(page), "with a loop set").toBeLessThanOrEqual(0);
+        await withSession(page, (s) => s.play.commands.clearLoop());
         await withSession(page, (s) => s.play.commands.seekBar(6));
       }],
 

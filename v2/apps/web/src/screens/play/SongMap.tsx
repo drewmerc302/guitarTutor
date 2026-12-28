@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { DENSITY, type Density } from "../../design";
+import { DENSITY, useDensity, type Density } from "../../design";
+import { endBar, endRange, endValue, keyedEnd, movedEnd, type LoopBars, type LoopEnd } from "../../parts/ribbonLayout";
 import { useCommands, usePlay } from "../../session";
 import { useMeasure } from "./measure";
 
@@ -14,11 +15,61 @@ const NOW = 8;
 /** The width of one figure of the numbers, as a share of their size. */
 const FIGURE = 0.6;
 
-/** How tall the map is, numbers included: more than a control of the density, so that it is as easy to hit. */
+/**
+ * The room kept over the strip for the ends of a loop and the label beside a held one: 24 px with a mouse, and no less than
+ * the label is tall. On touch 38 px: an end is 44 to press and reaches 6 px up into the blank under the neck, since with
+ * 44 kept the map would not fit a window 1024 by 768.
+ */
+export function mapRoom(density: Density, rootFont: number): number {
+  const { text } = DENSITY[density];
+  return Math.ceil(Math.max(density === "touch" ? 38 : 24, (1.4 * text * rootFont) / 16 + 4));
+}
+
+/** How tall the map is: that room, and the strip with its numbers, which is more than a control of the density, so that it is as easy to hit. */
 export function mapHeight(density: Density, rootFont: number): number {
   const { control, text } = DENSITY[density];
   const k = rootFont / 16;
-  return Math.ceil(Math.max(control * k, BLOCK + 1.2 * text * k + FOOT));
+  return mapRoom(density, rootFont) + Math.ceil(Math.max(control * k, BLOCK + 1.2 * text * k + FOOT));
+}
+
+/** Where an end of the loop is pressed (from the left of the strip), and where its letter stands in that square. */
+export interface MapEnd {
+  left: number;
+  badge: number;
+}
+
+/**
+ * The squares of A and B, `side` across, over a strip `width` wide with bars `wide`: A on the left edge of the loop and B
+ * on the right one, their letters (`badge` across) on those edges. On a short loop B stands beside A, never over it.
+ */
+export function mapEnds(loop: LoopBars, wide: number, width: number, side: number, badge: number): Record<LoopEnd, MapEnd> {
+  const [x1, x2] = [(loop.fromBar - 1) * wide, loop.toBar * wide];
+  const within = (x: number, most: number): number => Math.min(most, Math.max(0, x));
+  const a = within(x1, width - 2 * side);
+  const b = within(Math.max(x2 - side, a + side), width - side);
+  return { start: { left: a, badge: within(x1 - a, side - badge) }, end: { left: b, badge: within(x2 - badge - b, side - badge) } };
+}
+
+/**
+ * The bar an end is dragged to, with the pointer `x` along the strip and `grab` from there to the edge of the loop that
+ * the end holds: the bar line nearest to that edge. Off either side of the strip it is the song's end.
+ */
+export function barOfEnd(end: LoopEnd, x: number, grab: number, width: number, count: number): number {
+  if (width <= 0) return 1;
+  const edge = x <= 0 ? 0 : x >= width ? width : x + grab;
+  const line = Math.round((edge / width) * count);
+  return end === "start" ? line + 1 : line;
+}
+
+/**
+ * Where the label of a held end stands, `wide` across: outside the two ends on its own side, or else on the other side of
+ * both, or between them; never over one. `before`: it ends at `left` instead of starting there.
+ */
+export function endLabelPlace(end: LoopEnd, ends: Record<LoopEnd, MapEnd>, side: number, wide: number, width: number): { left: number; before: boolean } {
+  const before = { left: ends.start.left, before: true };
+  const after = { left: ends.end.left + side, before: false };
+  const fits = (p: { before: boolean }): boolean => (p.before ? ends.start.left >= wide : ends.end.left + side + wide <= width);
+  return (end === "start" ? [before, after] : [after, before]).find(fits) ?? { left: ends.start.left + side, before: false };
 }
 
 /** The bar, from 1, under `x` pixels of a strip `width` wide with `count` bars; off either end, the end. */
@@ -57,40 +108,59 @@ const Strip = memo(function Strip({ notes, width }: { notes: readonly boolean[];
   );
 });
 
+/** A held end of the loop: which, by what pointer, how far its edge is from the pointer, and the loop as it will be. */
+interface HeldEnd {
+  end: LoopEnd;
+  pointer: number;
+  grab: number;
+  draft: LoopBars;
+}
+
 /**
  * The whole song, a block a bar (dark where the track has notes), over the row of controls. A press or a drag goes to a
- * bar, once, when it is let go; for a keyboard it is a slider with the keys of the tab's Position. It reads only the slow
- * state: while the piece plays nothing but the present bar's block moves.
+ * bar, once, when it is let go; for a keyboard it is a slider with the keys of the tab's Position. While a loop is set
+ * its ends, A and B, stand over the strip and are dragged to any bar; the loop is set once, when one is let go. It
+ * reads only the slow state: while the piece plays nothing but the present bar's block moves.
  */
-export function SongMap({ height }: { height: number }): ReactNode {
+export function SongMap({ height, room }: { height: number; room: number }): ReactNode {
   const notes = usePlay((s) => s.songMap?.notes);
   const bar = usePlay((s) => s.transport?.bar ?? 1);
   const from = usePlay((s) => s.transport?.loop?.fromBar);
   const to = usePlay((s) => s.transport?.loop?.toBar);
   const { play } = useCommands();
+  const density = useDensity();
   const [ref, size] = useMeasure<HTMLDivElement>({ width: 1180, height: 0 });
   /** Where the pointer is along the map, over it or holding it. */
   const [at, setAt] = useState<number | null>(null);
   const [held, setHeld] = useState<number | null>(null);
-  // Escape lets go without going.
+  const [taken, setTaken] = useState<HeldEnd | null>(null);
+  const holds = held !== null || taken !== null;
+  // Escape lets go without going, or without moving the end.
   useEffect(() => {
-    if (held === null) return undefined;
+    if (!holds) return undefined;
     const key = (e: globalThis.KeyboardEvent): void => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
       setHeld(null);
       setAt(null);
+      setTaken(null);
     };
     document.addEventListener("keydown", key, true);
     return () => document.removeEventListener("keydown", key, true);
-  }, [held]);
+  }, [holds]);
+  // A held end goes with its loop.
+  useEffect(() => {
+    if (from === undefined) setTaken(null);
+  }, [from]);
   if (notes === undefined || notes.length === 0) return null;
   const count = notes.length;
   const width = size.width;
   const wide = width / count;
   const figure = FIGURE * ((ref.current === null ? 0 : parseFloat(getComputedStyle(ref.current).fontSize)) || 14);
   const place = (e: PointerEvent<HTMLDivElement>): number => e.clientX - e.currentTarget.getBoundingClientRect().left;
+  /** The same along the strip, for a pointer that an end has. */
+  const along = (e: PointerEvent): number => e.clientX - (ref.current?.getBoundingClientRect().left ?? 0);
   const nowWide = Math.max(NOW, wide);
   const nowLeft = Math.min(width - nowWide, Math.max(0, (bar - 0.5) * wide - nowWide / 2));
   const keys = (e: KeyboardEvent): void => {
@@ -104,52 +174,122 @@ export function SongMap({ height }: { height: number }): ReactNode {
     if (target !== bar) play.seekBar(target);
   };
   const shown = held ?? at;
-  return (
-    <div
-      ref={ref}
-      className="play-map"
-      role="slider"
-      tabIndex={0}
-      aria-label="Song map"
-      aria-valuemin={1}
-      aria-valuemax={count}
-      aria-valuenow={bar}
-      aria-valuetext={`bar ${String(bar)} of ${String(count)}`}
-      style={{ height }}
-      onKeyDown={keys}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        setHeld(place(e));
-      }}
-      onPointerMove={(e) => {
-        const x = place(e);
-        if (held !== null) setHeld(x);
-        else if (e.pointerType === "mouse" && e.buttons === 0) setAt(x);
-      }}
-      onPointerUp={(e) => {
-        if (held === null) return;
-        play.seekBar(barAtPlace(place(e), width, count));
-        setHeld(null);
-        setAt(e.pointerType === "mouse" ? place(e) : null);
-      }}
-      onPointerCancel={() => {
-        setHeld(null);
-        setAt(null);
-      }}
-      onPointerLeave={() => setAt(null)}
-    >
-      <Strip notes={notes} width={width} />
-      <div className="play-map-now" data-part="map-now" style={{ left: nowLeft, width: nowWide }} />
-      {from === undefined || to === undefined ? null : <div className="play-map-loop" data-part="map-loop" style={{ left: (from - 1) * wide, width: (to - from + 1) * wide }} />}
-      {mapNumbers(count, width, figure).map((n) => (
-        <span key={n} className="play-map-number" aria-hidden="true" style={n === 1 ? { left: 0 } : { left: (n - 0.5) * wide, transform: "translateX(-50%)" }}>
-          {n}
+  const loop = from === undefined || to === undefined ? null : { fromBar: from, toBar: to };
+  const drawn = loop === null ? null : (taken?.draft ?? loop);
+  /** The square of an end that is pressed: its foot is on the strip, also where it is taller than the room. */
+  const side = Math.max(density === "touch" ? 44 : 24, room);
+  const [badge, tall] = side >= 44 ? [28, 26] : [20, 20];
+  const ends = drawn === null ? null : mapEnds(drawn, wide, width, side, badge);
+  const set = (next: LoopBars): void => {
+    if (next.fromBar !== from || next.toBar !== to) play.setLoopBars(next.fromBar, next.toBar);
+  };
+  const dragged = (h: HeldEnd, now: LoopBars, e: PointerEvent): LoopBars => movedEnd(h.end, now, barOfEnd(h.end, along(e), h.grab, width, count), count);
+  const handle = (end: LoopEnd, now: LoopBars, where: MapEnd): ReactNode => {
+    const { min, max } = endRange(end, now, count);
+    return (
+      <div
+        className="play-map-end"
+        role="slider"
+        tabIndex={0}
+        aria-label={end === "start" ? "Loop start on the map" : "Loop end on the map"}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={endBar(end, now)}
+        aria-valuetext={endValue(end, now)}
+        style={{ left: where.left, top: room - side, width: side, height: side }}
+        onKeyDown={(e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || loop === null) return;
+          const next = keyedEnd(end, loop, e.key, count);
+          if (next === undefined) return;
+          // Its own keys: they must not also change the speed.
+          e.preventDefault();
+          e.stopPropagation();
+          set(next);
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || taken !== null || loop === null) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const edge = end === "start" ? (loop.fromBar - 1) * wide : loop.toBar * wide;
+          setTaken({ end, pointer: e.pointerId, grab: edge - along(e), draft: loop });
+        }}
+        onPointerMove={(e) => {
+          if (taken === null || taken.pointer !== e.pointerId || loop === null) return;
+          setTaken({ ...taken, draft: dragged(taken, loop, e) });
+        }}
+        onPointerUp={(e) => {
+          if (taken === null || taken.pointer !== e.pointerId || loop === null) return;
+          set(dragged(taken, loop, e));
+          setTaken(null);
+        }}
+        onPointerCancel={() => setTaken(null)}
+      >
+        <span aria-hidden="true" style={{ left: where.badge, width: badge, height: tall }}>
+          {end === "start" ? "A" : "B"}
         </span>
-      ))}
-      {shown === null ? null : (
-        <span className="play-map-label" aria-hidden="true" style={{ left: `clamp(2.5rem, ${String(shown)}px, calc(100% - 2.5rem))` }}>
-          {`Bar ${String(barAtPlace(shown, width, count))}`}
+      </div>
+    );
+  };
+  const says = taken === null ? "" : `Bar ${String(endBar(taken.end, taken.draft))}`;
+  const label = taken === null || ends === null ? null : endLabelPlace(taken.end, ends, side, says.length * figure + 14, width);
+  return (
+    <div className="play-map-wrap" style={{ height, paddingTop: room }}>
+      <div
+        ref={ref}
+        className="play-map"
+        role="slider"
+        tabIndex={0}
+        aria-label="Song map"
+        aria-valuemin={1}
+        aria-valuemax={count}
+        aria-valuenow={bar}
+        aria-valuetext={`bar ${String(bar)} of ${String(count)}`}
+        style={{ height: height - room }}
+        onKeyDown={keys}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setHeld(place(e));
+        }}
+        onPointerMove={(e) => {
+          const x = place(e);
+          if (held !== null) setHeld(x);
+          else if (e.pointerType === "mouse" && e.buttons === 0) setAt(x);
+        }}
+        onPointerUp={(e) => {
+          if (held === null) return;
+          play.seekBar(barAtPlace(place(e), width, count));
+          setHeld(null);
+          setAt(e.pointerType === "mouse" ? place(e) : null);
+        }}
+        onPointerCancel={() => {
+          setHeld(null);
+          setAt(null);
+        }}
+        onPointerLeave={() => setAt(null)}
+      >
+        <Strip notes={notes} width={width} />
+        <div className="play-map-now" data-part="map-now" style={{ left: nowLeft, width: nowWide }} />
+        {drawn === null ? null : <div className="play-map-loop" data-part="map-loop" style={{ left: (drawn.fromBar - 1) * wide, width: (drawn.toBar - drawn.fromBar + 1) * wide }} />}
+        {mapNumbers(count, width, figure).map((n) => (
+          <span key={n} className="play-map-number" aria-hidden="true" style={n === 1 ? { left: 0 } : { left: (n - 0.5) * wide, transform: "translateX(-50%)" }}>
+            {n}
+          </span>
+        ))}
+        {shown === null ? null : (
+          <span className="play-map-label" aria-hidden="true" style={{ left: `clamp(2.5rem, ${String(shown)}px, calc(100% - 2.5rem))` }}>
+            {`Bar ${String(barAtPlace(shown, width, count))}`}
+          </span>
+        )}
+      </div>
+      {drawn === null || ends === null ? null : (
+        <>
+          {handle("start", drawn, ends.start)}
+          {handle("end", drawn, ends.end)}
+        </>
+      )}
+      {label === null ? null : (
+        <span className="play-map-end-label" aria-hidden="true" style={{ left: label.left, transform: label.before ? "translateX(-100%)" : undefined }}>
+          {says}
         </span>
       )}
     </div>

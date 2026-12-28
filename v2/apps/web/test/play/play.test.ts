@@ -200,9 +200,9 @@ describe("Play: a piece is open", () => {
     const out = draw(r.session);
     const names = buttons(transportOf(out));
     // In this order: the yellow Play first, back second; the bar; the speed steps; Clear for the loop; More; Stand view.
-    expect(names).toEqual(["Play", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Clear loop", "More, count-in: off", "Stand view"]);
-    expect(toggles(out)).toContain("Loop");
-    expect(onToggles(out)).not.toContain("Loop");
+    expect(names).toEqual(["Play", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "More, count-in: off", "Stand view"]);
+    // The loop is a field that opens its panel, no longer a toggle: nothing in the row is one.
+    expect(toggles(transportOf(out))).toEqual([]);
     // No longer 56 px (DX-02, DX-09): every control of the transport is the density's; Stand view keeps its large ones.
     const big = all(transportOf(out), (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
     expect(big).toEqual([]);
@@ -218,14 +218,14 @@ describe("Play: a piece is open", () => {
     expect(clear.attrs["aria-disabled"]).toBe("true");
   });
 
-  it("says Pause while playing, names the loop's bars on the toggle, and reads back to the loop's start", async () => {
+  it("says Pause while playing, names the loop's bars on the loop's field, and reads back to the loop's start", async () => {
     const r = await playing();
     const t = r.session.play.getState().transport;
     if (t === null) throw new Error("no transport");
     const out = await shown(r, { transport: { ...t, playing: true, loop: { fromBar: 2, toBar: 3, fromTick: 3840, toTick: 11520 } } });
     expect(buttons(out)).toContain("Pause");
     expect(buttons(out)).not.toContain("Play");
-    expect(onToggles(out)).toContain("Loopbars 2 to 3");
+    expect(buttons(out)).toContain("Loop bars 2 to 3");
     expect(words(out)).toContain("bars 2 to 3");
     expect(buttons(out)).toContain("To loop start");
     expect(buttons(out)).not.toContain("Back to start");
@@ -253,8 +253,8 @@ describe("Play: a piece is open", () => {
     if (t === null) throw new Error("no transport");
     const running = await shown(r, { transport: { ...t, playing: true } });
     expect(all(transportOf(running), (x) => x.attrs.inert !== undefined)).toEqual([]);
-    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Clear loop", "More, count-in: off", "Stand view"]);
-    expect(toggles(transportOf(running))).toEqual(["Loop"]);
+    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "More, count-in: off", "Stand view"]);
+    expect(toggles(transportOf(running))).toEqual([]);
   });
 
   it("says the count-in on More's second line, so that it is never out of sight", async () => {

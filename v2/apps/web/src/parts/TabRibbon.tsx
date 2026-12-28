@@ -1,7 +1,7 @@
 import type { TabRibbonVM, Tick } from "@gt/contracts";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useReducedMotion } from "../neck";
-import { barAt, barsInSight, both, LEAD, LINE_GAP, lineY, nearestBarLine, nearestStop, tapStop, NO_NEEDS, NO_TRIM, pagePlace, pageWidth, ribbonNeeds, ribbonTrim, sameNeeds, stopsOf, ribbonHeight, trimmedHeight, type RibbonForm, type RibbonNeeds, type RibbonSpan, type RibbonTrim } from "./ribbonLayout";
+import { barAt, barsInSight, both, draggedBarLine, endBar, endRange, endValue, keyedEnd, LEAD, LINE_GAP, lineY, movedEnd, nearestStop, tapStop, NO_NEEDS, NO_TRIM, pagePlace, pageWidth, ribbonNeeds, ribbonTrim, sameNeeds, stopsOf, ribbonHeight, trimmedHeight, type LoopBars, type LoopEnd, type RibbonForm, type RibbonNeeds, type RibbonSpan, type RibbonTrim } from "./ribbonLayout";
 import { RibbonPage } from "./RibbonPage";
 import { round } from "./type";
 
@@ -73,15 +73,12 @@ const TAP_PX = 8;
 const TARGET = 44;
 /** Side of a loop end, which is held and dragged, in pixels of the window. */
 const HANDLE = 48;
+/** A drag of an end this close to a side of the tab, in pixels of the window, asks for what is beyond it. */
+const DRAG_EDGE = 24;
 /** How far a fade goes past the page on either side, so that no edge of it shows. */
 const FADE_REACH = 4000;
 
-type LoopEnd = "start" | "end";
-/** The bars a loop holds, counted from 1 as the header counts them, both included. */
-export interface LoopBars {
-  fromBar: number;
-  toBar: number;
-}
+export type { LoopBars };
 
 /** What the pointer is doing: pressed on the tab (a tap seeks), or holding one end of the loop; and the loop so far. */
 interface Drag {
@@ -142,11 +139,15 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
     const d = drag.current;
     // Only an end that is held moves anything: a press that drags on the tab is the page's own, and scrolls it.
     if (d === null || d.pointer !== e.pointerId || !loops || d.end === undefined || (d.draft === undefined && Math.abs(e.clientX - d.downX) < TAP_PX)) return;
-    const bar = nearestBarLine(bars, under(local(e.clientX) + (d.grab ?? 0) + LEAD), d.end);
     const from = d.draft ?? loop;
-    if (bar === undefined || from === null || from === undefined) return;
-    // They never pass each other: a loop holds a bar at the least.
-    const next: LoopBars = d.end === "start" ? { fromBar: Math.min(bar, from.toBar), toBar: from.toBar } : { fromBar: from.fromBar, toBar: Math.max(bar, from.fromBar) };
+    if (from === null || from === undefined) return;
+    // At the side it is heading for, it goes on past what is in sight.
+    const box = host.current?.getBoundingClientRect();
+    const side = box === undefined ? undefined : e.clientX > d.downX && box.right - e.clientX <= DRAG_EDGE ? 1 : e.clientX < d.downX && e.clientX - box.left <= DRAG_EDGE ? -1 : undefined;
+    const edge = side === undefined ? undefined : ({ side, page: place.page, wide, width, at: endBar(d.end, loop ?? from) } as const);
+    const bar = draggedBarLine(bars, under(local(e.clientX) + (d.grab ?? 0) + LEAD), d.end, edge);
+    if (bar === undefined) return;
+    const next = movedEnd(d.end, from, bar, pieceEnd + 1);
     d.draft = next;
     setDraft(next);
   };
@@ -170,18 +171,14 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
   /** Bars the Position slider goes through, the last one's `index`. Only those of the page when the length of the piece is not known. */
   const pieceEnd = barCount === undefined ? lastBar : Math.max(barCount - 1, lastBar);
 
-  /** Keys on a loop end: a bar at a time (left and down back, right and up on), four bars with Page Up and Page Down, and Home and End to the limits of that end. */
+  /** Keys on a loop end (`keyedEnd`). */
   const nudge = (end: LoopEnd, e: KeyboardEvent): void => {
     if (loop === null || loop === undefined || held(e)) return;
-    const [min, max] = end === "start" ? [1, loop.toBar] : [loop.fromBar, pieceEnd + 1];
-    const at = end === "start" ? loop.fromBar : loop.toBar;
-    const to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, PageDown: at - 4, PageUp: at + 4, Home: min, End: max }[e.key];
-    if (to === undefined) return;
+    const next = keyedEnd(end, loop, e.key, pieceEnd + 1);
+    if (next === undefined) return;
     // The ribbon's own keys: they must not also change the tempo or step through the piece.
     e.preventDefault();
     e.stopPropagation();
-    const bar = Math.min(max, Math.max(min, to));
-    const next: LoopBars = end === "start" ? { fromBar: bar, toBar: loop.toBar } : { fromBar: loop.fromBar, toBar: bar };
     if (next.fromBar !== loop.fromBar || next.toBar !== loop.toBar) onLoop?.(next.fromBar, next.toBar);
   };
   /** Keys on the playhead: by a bar or four, or to either end of the piece; always to a first beat. */
@@ -222,12 +219,10 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
     return Math.min(room[1], Math.max(room[0], line - side));
   };
   const handle = (end: LoopEnd, loopBars: LoopBars): ReactNode => {
-    const bar = end === "start" ? loopBars.fromBar : loopBars.toBar;
     const own = lineLeft(end, loopBars);
     // On a loop narrower than an end the two would cover each other: the end of the loop is put beside the start, never over it.
     const left = end === "end" ? Math.max(own, lineLeft("start", loopBars) + side) : own;
-    // Each end counts in bars and cannot pass the other: the start from the first bar to the end's, the end from the start's to the last.
-    const [min, max] = end === "start" ? [1, loopBars.toBar] : [loopBars.fromBar, pieceEnd + 1];
+    const { min, max } = endRange(end, loopBars, pieceEnd + 1);
     return (
       <div
         className="op-ribbon-handle"
@@ -235,9 +230,9 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
         tabIndex={0}
         aria-label={end === "start" ? "Loop start" : "Loop end"}
         aria-valuemin={min}
-        aria-valuemax={Math.max(min, max)}
-        aria-valuenow={bar}
-        aria-valuetext={`${end === "start" ? "start" : "end"} of bar ${bar}`}
+        aria-valuemax={max}
+        aria-valuenow={endBar(end, loopBars)}
+        aria-valuetext={endValue(end, loopBars)}
         style={{ transform: `translateX(${round(left)}px)`, width: side, height: side }}
         onKeyDown={(e) => nudge(end, e)}
         onPointerDown={(e) => {

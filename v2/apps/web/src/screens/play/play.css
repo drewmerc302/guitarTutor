@@ -1204,13 +1204,6 @@
   min-width: 0;
 }
 
-/* The ends of the loop by steps, in More: side by side where there is room. */
-.op .play-loop-ends {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
-}
-
 /* ==== The play area (DX-09): one info row, the tab, the neck and one row of controls fit the window; the form under them scrolls ==== */
 
 /*
@@ -1733,14 +1726,15 @@
 .op .play-bar-form {
   display: flex;
   align-items: flex-start;
-  gap: var(--op-gap);
+  /* The outline of a focused box stands 6 px out from it: clear of the label and of Go. */
+  gap: calc(3 * var(--op-space));
 }
 
 .op .play-bar-form .op-field {
   display: grid;
   grid-template-columns: auto 6ch;
   align-items: center;
-  column-gap: var(--op-gap);
+  column-gap: calc(3 * var(--op-space));
 }
 
 .op .play-bar-form .op-field > label {
@@ -1767,7 +1761,148 @@
   flex-wrap: wrap;
 }
 
+/* ---- The loop: the field over its panel, and the panel's boxes and lengths (LoopField.tsx) ---- */
+
+.op .play-loop-field {
+  position: relative;
+  display: flex;
+}
+
+/* The field looks as the toggle does elsewhere: paper with its state faded and, while a loop is set, ink with the tick. No arrow. */
+.op .play[data-flow] .play-loop-toggle .op-field-button {
+  padding: 0 calc(1.5 * var(--op-space));
+  background: var(--op-paper);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.op .play[data-flow] .play-loop-toggle .op-field-button:hover {
+  background: var(--op-hover);
+}
+
+.op .play[data-flow] .play-loop-toggle .op-field-button[data-on] {
+  background: var(--op-on);
+  color: var(--op-on-ink);
+  font-weight: 700;
+}
+
+.op .play-loop-toggle .op-field-caption {
+  color: inherit;
+}
+
+.op .play-loop-toggle .op-field-button > .op-glyph {
+  display: none;
+}
+
+.op .play-loop-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--op-faded);
+}
+
+.op .play-loop-toggle .op-field-button[data-on] .play-loop-state {
+  color: inherit;
+}
+
+.op .play-loop-state .op-tick {
+  display: block;
+}
+
+.op .play-loop-pop {
+  width: max-content;
+}
+
+.op .play-loop-form {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+}
+
+/* "Loop bars" [from] "to" [to] and Loop in one line, what is wrong under them: the labels and boxes are parts of this grid. */
+.op .play-loop-boxes {
+  display: grid;
+  grid-template-columns: auto 6ch auto 6ch auto;
+  justify-content: start;
+  align-items: center;
+  column-gap: calc(3 * var(--op-space));
+}
+
+.op .play-loop-boxes .op-field {
+  display: contents;
+}
+
+.op .play-loop-boxes .op-field > label,
+.op .play-loop-base {
+  margin: 0;
+  color: var(--op-faded);
+  font-weight: 400;
+  font-size: var(--op-text);
+  white-space: nowrap;
+}
+
+.op .play-loop-boxes .op-field > div {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.op .play-loop-boxes .op-button {
+  grid-column: 5;
+  grid-row: 1;
+  white-space: nowrap;
+}
+
+.op .play-loop-boxes .op-field-error {
+  margin: var(--op-space) 0 0;
+}
+
+.op .play-loop-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .play-loop-lengths .op-pick {
+  display: inline-flex;
+  gap: var(--op-space);
+  white-space: nowrap;
+}
+
 /* ---- The song map: a block for every bar over the row of controls; its height is the screen's to give (SongMap.tsx) ---- */
+
+/* Over the strip is the room for the ends of a loop, kept also while there is none, so that nothing moves. */
+.op .play[data-flow] .play-map-wrap {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.op .play-map-end {
+  position: absolute;
+  z-index: 1;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* The letters of the tab's ends, standing on the loop's line. */
+.op .play-map-end span {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font: 900 var(--op-type-18) / 1 var(--op-font-display);
+}
+
+/* Round the whole target and inside it, as on the tab. */
+.op .play-map-end:focus-visible {
+  outline-offset: calc(-1 * var(--op-rule-plain));
+}
 
 .op .play[data-flow] .play-map {
   position: relative;
@@ -1821,17 +1956,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-.op .play-map-label {
+.op .play-map-label,
+.op .play-map-end-label {
   position: absolute;
-  bottom: 100%;
   z-index: 7;
-  transform: translateX(-50%);
   padding: 0 var(--op-space);
   border: var(--op-rule-fine) solid var(--op-ink);
   background: var(--op-paper);
   font: 700 var(--op-text) / 1.4 var(--op-font-text);
   white-space: nowrap;
   pointer-events: none;
+}
+
+.op .play-map-label {
+  bottom: 100%;
+  transform: translateX(-50%);
+}
+
+.op .play-map-end-label {
+  top: 0;
 }
 
 /* ---- What keeps its width whatever it says (J66) ---- */
@@ -1851,7 +1994,7 @@
   visibility: hidden;
 }
 
-/* The loop toggle: an unseen copy of its longest face (on, with the most figures of bars) holds its width. */
+/* The loop, toggle or field: an unseen copy of its longest face (on, with the most figures of bars) holds its width. */
 .op .play-loop-toggle {
   display: inline-grid;
 }
