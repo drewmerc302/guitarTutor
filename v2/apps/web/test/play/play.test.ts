@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlayScreen } from "../../src/screens/play";
+import { barAtPlace, mapNumbers } from "../../src/screens/play/SongMap";
 import { SessionProvider, usePlay, type LibraryRow, type PlayState, type ScreenSession } from "../../src/session";
 import { all, parse, part, type Tag } from "../neck/support/markup";
 import { fakeSession, type FakeOptions } from "../session/fake";
@@ -198,8 +199,8 @@ describe("Play: a piece is open", () => {
     const r = await playing();
     const out = draw(r.session);
     const names = buttons(transportOf(out));
-    // In this order: the yellow Play first, back second; the speed steps; Clear for the loop; More; Stand view.
-    expect(names).toEqual(["Play", "Back to start", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Clear loop", "More, count-in: off", "Stand view"]);
+    // In this order: the yellow Play first, back second; the bar; the speed steps; Clear for the loop; More; Stand view.
+    expect(names).toEqual(["Play", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Clear loop", "More, count-in: off", "Stand view"]);
     expect(toggles(out)).toContain("Loop");
     expect(onToggles(out)).not.toContain("Loop");
     // No longer 56 px (DX-02, DX-09): every control of the transport is the density's; Stand view keeps its large ones.
@@ -252,7 +253,7 @@ describe("Play: a piece is open", () => {
     if (t === null) throw new Error("no transport");
     const running = await shown(r, { transport: { ...t, playing: true } });
     expect(all(transportOf(running), (x) => x.attrs.inert !== undefined)).toEqual([]);
-    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Clear loop", "More, count-in: off", "Stand view"]);
+    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Clear loop", "More, count-in: off", "Stand view"]);
     expect(toggles(transportOf(running))).toEqual(["Loop"]);
   });
 
@@ -603,5 +604,20 @@ describe("Play on a desk", () => {
     expect(inspector(draw(r.session))).toBeUndefined();
     const fake = await fakeSession({ from: r.session, state: { play: { stage: true }, shell: { layout: "desk" } } });
     expect(inspector(draw(fake.session))).toBeUndefined();
+  });
+});
+
+describe("the song map", () => {
+  it("finds the bar under a place along the strip, and the end off either end", () => {
+    expect([0, 9.9, 10, 599].map((x) => barAtPlace(x, 600, 60))).toEqual([1, 1, 2, 60]);
+    expect([barAtPlace(-40, 600, 60), barAtPlace(700, 600, 60)]).toEqual([1, 60]);
+  });
+
+  it("numbers 1 and every 10, fewer where they would crowd, and no number past the edge", () => {
+    expect(mapNumbers(60, 1200, 8)).toEqual([1, 10, 20, 30, 40, 50, 60]);
+    // 400 bars at 2 px each: every 10 is 20 px apart, under five figures, so every 20; 400 itself would pass the edge.
+    expect(mapNumbers(400, 800, 8).slice(0, 3)).toEqual([1, 20, 40]);
+    expect(mapNumbers(400, 800, 8).at(-1)).toBe(380);
+    expect(mapNumbers(2000, 1000, 8).slice(0, 3)).toEqual([1, 100, 200]);
   });
 });

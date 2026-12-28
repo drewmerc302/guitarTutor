@@ -165,11 +165,15 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
   await withSession(page, (s) => s.play.commands.play());
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   const names = await usable(page);
-  // Stay on this shape comes first: it is in the info row over the tab (DX-09), no longer under the controls.
+  // Stay on this shape comes first: it is in the info row over the tab (DX-09), no longer under the controls. The song map is over the row.
   expect(names, "what a hand can reach while it plays").toEqual([
     "Stay on this shape",
+    "Song map",
     "Pause",
     "Back to start",
+    "Previous bar",
+    "Bar 1 of 12",
+    "Next bar",
     "\u2212 Decrease speed",
     "Speed 100%",
     "+ Increase speed",
@@ -215,7 +219,7 @@ test("More opens and closes with the focus kept: on its button, with the sheet's
   await withSession(page, (s) => s.play.commands.pause());
 });
 
-test("More holds count-in, Play by, the bar and the neck options, and says the count-in on its own second line", async ({ page }) => {
+test("More holds count-in, Play by and the neck options (the bar only where the row has no room), and says the count-in on its own second line", async ({ page }) => {
   await openFixture(page);
   await expect(moreButton(page)).toContainText("count-in: off");
   const sheet = await openMore(page);
@@ -223,7 +227,7 @@ test("More holds count-in, Play by, the bar and the neck options, and says the c
   await sheet.getByRole("radio", { name: "1 bar" }).check();
   expect((await transport(page))?.countIn).toBe(1);
   await expect(sheet.getByRole("radio", { name: "Time" })).toBeChecked();
-  await expect(sheet.getByRole("button", { name: "Decrease bar" })).toBeVisible();
+  await expect(sheet.getByRole("textbox", { name: "Go to bar" }), "it is in the row").toHaveCount(0);
   await expect(sheet.getByRole("button", { name: "Neck options" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(moreButton(page)).toContainText("count-in: 1 bar");
@@ -603,7 +607,7 @@ test("the speed is read out when it is changed, and the bar, which moves by itse
   expect((await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).filter((h) => !/^childList:(Playing|Paused)?$/.test(h))).toEqual(["characterData:95%"]);
 });
 
-test("play and pause, back to start, speed and the bar stepper work on the real player", async ({ page }) => {
+test("play and pause, back to start, speed and the bar field's step work on the real player", async ({ page }) => {
   await openFixture(page);
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect.poll(async () => (await transport(page))?.playing).toBe(true);
@@ -615,9 +619,9 @@ test("play and pause, back to start, speed and the bar stepper work on the real 
   expect((await transport(page))?.speed).toBeCloseTo(0.95, 2);
   await expect(page.locator("output", { hasText: "95%" })).toBeVisible();
 
-  const sheet = await openMore(page);
-  await sheet.getByRole("button", { name: "Increase bar" }).click();
+  await page.getByRole("button", { name: "Next bar" }).click();
   await expect.poll(async () => (await transport(page))?.bar).toBe(2);
+  const sheet = await openMore(page);
   await sheet.getByRole("radio", { name: "1 bar" }).check();
   expect((await transport(page))?.countIn).toBe(1);
   await page.keyboard.press("Escape");
@@ -1781,6 +1785,8 @@ test.describe("accessibility: Play", () => {
     const step = sheet.getByRole("radio", { name: "Step" });
     await expect(step).toHaveAttribute("aria-disabled", "true");
     await expect(sheet.getByText("Pause to change this")).toBeVisible();
+    // A forced click does not wait for the sheet to have slid in, and until then the radio is off the window.
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await step.click({ force: true });
     expect((await transport(page))?.clockMode).toBe("metric");
     await page.keyboard.press("Escape");
@@ -1956,4 +1962,164 @@ test("a file chosen in Play is opened only if the player has not moved on while 
   await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
   await choose("next.atex", "Read at once");
   await expect(page.getByRole("heading", { level: 1, name: "Read at once" })).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------
+// Going to a bar: the bar field and the song map
+// ---------------------------------------------------------------------------
+
+test.describe("going to a bar", () => {
+  /** Sixty bars of a track that comes in at bar 31 and rests from bar 45 to bar 49. */
+  const LATE_SOLO = {
+    name: "late-solo",
+    text: `\\title "Late solo"\n\\tempo 120\n\\track "Solo"\n\\staff {tabs}\n\\tuning (E4 B3 G3 D3 A2 E2)\n${Array.from({ length: 60 }, (_, i) => (i < 30 || (i >= 44 && i < 49) ? "r.1" : "7.2.4 9.3.4 7.3.4 9.4.4")).join(" | ")}\n`,
+  };
+  const openSolo = async (page: Page): Promise<void> => {
+    await openApp(page);
+    await show(page, await add(page, LATE_SOLO));
+  };
+  const bar = async (page: Page): Promise<number> => (await transport(page))?.bar ?? 0;
+  const field = (page: Page) => page.getByRole("button", { name: /^Bar \d+ of 60$/ });
+  const box$ = (page: Page) => page.getByRole("textbox", { name: "Go to bar" });
+  const map = (page: Page) => page.getByRole("slider", { name: "Song map" });
+
+  test("a number typed in the bar field and Enter goes there; a wrong one says so and stays; its keys are its own; Escape and a press outside close", async ({ page }) => {
+    await openSolo(page);
+    await expect(field(page)).toHaveAccessibleName("Bar 31 of 60");
+    const width = (await field(page).boundingBox())?.width;
+    await field(page).click();
+    await expect(box$(page)).toBeFocused();
+    await expect(box$(page)).toHaveValue("31");
+    expect(await box$(page).evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 2]);
+    await expect(box$(page)).toHaveAttribute("inputmode", "numeric");
+    await page.keyboard.type("56");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => bar(page)).toBe(56);
+    await expect(box$(page)).toHaveCount(0);
+    await expect(field(page)).toBeFocused();
+    expect((await field(page).boundingBox())?.width, "as wide at every bar").toBe(width);
+
+    await field(page).click();
+    for (const wrong of ["0", "61", "5.5", "-3", "abc", ""]) {
+      await box$(page).fill(wrong);
+      await page.keyboard.press("Enter");
+      await expect(box$(page), wrong).toHaveAccessibleDescription("Type a bar from 1 to 60");
+      await expect(box$(page)).toHaveAttribute("aria-invalid", "true");
+      expect(await bar(page), wrong).toBe(56);
+    }
+    // Space, L, F and the arrows are typing here, not the app's keys.
+    await box$(page).fill("");
+    await page.keyboard.type(" lf");
+    for (const key of ["ArrowLeft", "ArrowUp", "ArrowDown"]) await page.keyboard.press(key);
+    expect(await transport(page)).toMatchObject({ playing: false, speed: 1, loop: null });
+    await expect(page.locator(".play[data-stage]")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(box$(page)).toHaveCount(0);
+    await expect(field(page)).toBeFocused();
+    await field(page).click();
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(box$(page)).toHaveCount(0);
+    expect(await bar(page)).toBe(56);
+  });
+
+  test("the steps go a bar at a time and stop at the ends; First note goes there while it plays on, and is only there for a late track", async ({ page }) => {
+    await openSolo(page);
+    const [before, after] = [page.getByRole("button", { name: "Previous bar" }), page.getByRole("button", { name: "Next bar" })];
+    await before.click();
+    await expect.poll(() => bar(page)).toBe(30);
+    await after.click();
+    await expect.poll(() => bar(page)).toBe(31);
+    await withSession(page, (s) => s.play.commands.seekBar(1));
+    await expect(before).toHaveAttribute("aria-disabled", "true");
+    await withSession(page, (s) => s.play.commands.seekBar(60));
+    await expect(after).toHaveAttribute("aria-disabled", "true");
+    await withSession(page, (s) => s.play.commands.seekBar(52));
+    await withSession(page, (s) => s.play.commands.play());
+    await field(page).click();
+    await page.getByRole("button", { name: "First note, bar 31" }).click();
+    await expect.poll(() => bar(page)).toBeLessThan(40);
+    expect((await transport(page))?.playing).toBe(true);
+    await expect(field(page)).toBeFocused();
+    await withSession(page, (s) => s.play.commands.pause());
+
+    await show(page, await add(page, CHORDS));
+    await page.getByRole("button", { name: "Bar 1 of 12" }).click();
+    await expect(box$(page)).toBeFocused();
+    await expect(page.getByRole("button", { name: /^First note/ })).toHaveCount(0);
+  });
+
+  test("the song map: a press goes to the bar, a drag goes once when it is let go, Escape goes nowhere, and the loop is drawn over its bars", async ({ page }) => {
+    await openSolo(page);
+    const b = (await map(page).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    expect(b.height).toBeGreaterThanOrEqual(24);
+    const x = (n: number): number => b.x + ((n - 0.5) / 60) * b.width;
+    const cut = (): Promise<number> => withSession(page, (s) => s.play.frame.get()?.cut ?? 0);
+    await page.mouse.click(x(40), b.y + 12);
+    await expect.poll(() => bar(page)).toBe(40);
+
+    const seeks = await cut();
+    await page.mouse.move(x(10), b.y + 12);
+    await page.mouse.down();
+    // Off the strip upward, held: it still counts.
+    await page.mouse.move(x(50), b.y - 200, { steps: 8 });
+    await expect(page.locator(".play-map-label")).toHaveText("Bar 50");
+    expect(await bar(page), "not before it is let go").toBe(40);
+    await page.mouse.up();
+    await expect.poll(() => bar(page)).toBe(50);
+    expect(await cut(), "it went once").toBe(seeks + 1);
+
+    await page.mouse.move(x(5), b.y + 12);
+    await page.mouse.down();
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    expect(await bar(page)).toBe(50);
+    expect(await cut()).toBe(seeks + 1);
+
+    await withSession(page, (s) => s.play.commands.setLoopBars(33, 36));
+    const loop = (await page.locator('[data-part="map-loop"]').boundingBox()) ?? { x: 0, width: 0 };
+    expect(Math.abs(loop.x - (b.x + (32 / 60) * b.width))).toBeLessThan(1);
+    expect(Math.abs(loop.width - (4 / 60) * b.width)).toBeLessThan(1);
+    // The present bar's block is never narrower than 8 px, and the notes and the rests are two shades.
+    expect((await page.locator('[data-part="map-now"]').boundingBox())?.width).toBeGreaterThanOrEqual(8);
+    const fills = await page.locator(".play-map rect").evaluateAll((rects) => [rects[0], rects[30]].map((r) => (r === undefined ? "" : getComputedStyle(r).fill)));
+    expect(new Set(fills).size).toBe(2);
+  });
+
+  test("the song map's keys are those of Position, and leave the speed alone", async ({ page }) => {
+    await openSolo(page);
+    await withSession(page, (s) => s.play.commands.seekBar(56));
+    await expect(map(page)).toHaveAttribute("aria-valuetext", "bar 56 of 60");
+    await map(page).focus();
+    for (const [key, to] of [["ArrowLeft", 55], ["ArrowDown", 54], ["ArrowRight", 55], ["ArrowUp", 56], ["PageDown", 52], ["PageUp", 56], ["Home", 1], ["End", 60]] as const) {
+      await page.keyboard.press(key);
+      await expect(map(page), key).toHaveAttribute("aria-valuenow", String(to));
+    }
+    expect((await transport(page))?.speed).toBe(1);
+  });
+
+  test("where the row has no room the field is in More, with the focus, and comes back; on a phone there is no map and More has Go to bar", async ({ page }) => {
+    await openSolo(page);
+    await field(page).focus();
+    await page.setViewportSize({ width: 800, height: 900 });
+    await expect(field(page)).toHaveCount(0);
+    await expect(moreButton(page)).toBeFocused();
+    const sheet = await openMore(page);
+    await expect(sheet.getByRole("textbox", { name: "Go to bar" })).toHaveValue("31");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect(field(page)).toBeVisible();
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(map(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Previous bar" })).toHaveCount(0);
+    await openMore(page);
+    await box$(page).fill("56");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await bar(page)).toBe(56);
+    await openMore(page);
+    await page.getByRole("button", { name: "First note, bar 31" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await bar(page)).toBe(31);
+  });
 });

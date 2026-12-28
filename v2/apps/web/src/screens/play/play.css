@@ -85,12 +85,7 @@
   align-content: center;
 }
 
-/* The speed keeps the width of the longest it will say, so that nothing beside it moves as the numbers change; the bar, in More, the same. */
-.op .play-bar .op-stepper-value {
-  min-width: calc(var(--bar-chars, 8) * 1ch);
-  text-align: center;
-}
-
+/* The speed keeps the width of the longest it will say, so that nothing beside it moves as the numbers change. */
 .op .play-speed .op-stepper-value {
   min-width: 4.5ch;
   text-align: center;
@@ -1129,15 +1124,10 @@
   max-width: min(11rem, 100%);
 }
 
-/* The bar's stepper under the window: its buttons go under its figure where the width does not hold all three. */
+/* A stepper under the window: its buttons go under its figure where the width does not hold all three. */
 .op .play-transport-more .op-stepper-row {
   flex-wrap: wrap;
 }
-
-.op .play-transport-more .play-bar .op-stepper-value {
-  min-width: 0;
-}
-
 
 /* ---- Transport on a phone: two rows (Play and back; the speed, Loop and More) ---- */
 
@@ -1679,7 +1669,8 @@
 }
 
 /* The speed: a step down, the speed as a field, a step up; the presets are in a pop-up over the field. */
-.op .play[data-flow] .play-speed {
+.op .play[data-flow] .play-speed,
+.op .play[data-flow] .play-bar-field {
   position: relative;
   display: flex;
   flex-wrap: nowrap;
@@ -1687,7 +1678,8 @@
   gap: var(--op-space);
 }
 
-.op .play[data-flow] .play-speed > .op-button {
+.op .play[data-flow] .play-speed > .op-button,
+.op .play[data-flow] .play-bar-field > .op-button {
   min-width: var(--op-control-h);
   padding: 0;
 }
@@ -1696,7 +1688,8 @@
   min-width: 5.5rem;
 }
 
-.op .play-speed-pop {
+.op .play-speed-pop,
+.op .play-bar-pop {
   position: absolute;
   bottom: calc(100% + 2 * var(--op-space));
   left: 0;
@@ -1709,7 +1702,8 @@
   box-shadow: var(--op-print);
 }
 
-.op .play-speed-pop[hidden] {
+.op .play-speed-pop[hidden],
+.op .play-bar-pop[hidden] {
   display: none;
 }
 
@@ -1720,6 +1714,124 @@
   gap: var(--op-space);
   min-width: 3.5rem;
   min-height: var(--op-control-h);
+}
+
+/* The bar: put away where the row has no room for it (More has it then). */
+.op .play[data-flow] .play-bar-field[data-out] {
+  display: none;
+}
+
+.op .play-bar-field .op-field-value {
+  white-space: nowrap;
+}
+
+.op .play-bar-pop {
+  width: max-content;
+}
+
+/* Go to bar: its label beside the box, Go and First note after it; what is wrong stands under them. */
+.op .play-bar-form {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--op-gap);
+}
+
+.op .play-bar-form .op-field {
+  display: grid;
+  grid-template-columns: auto 6ch;
+  align-items: center;
+  column-gap: var(--op-gap);
+}
+
+.op .play-bar-form .op-field > label {
+  margin: 0;
+  color: var(--op-faded);
+  font-weight: 400;
+  font-size: var(--op-text);
+  white-space: nowrap;
+}
+
+.op .play-bar-form .op-field > div {
+  grid-column: 1 / -1;
+}
+
+.op .play-bar-form .op-field-error {
+  margin: var(--op-space) 0 0;
+}
+
+.op .play-bar-form .op-button {
+  white-space: nowrap;
+}
+
+.op .play-more .play-bar-form {
+  flex-wrap: wrap;
+}
+
+/* ---- The song map: a block for every bar over the row of controls; its height is the screen's to give (SongMap.tsx) ---- */
+
+.op .play[data-flow] .play-map {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.op .play-map svg {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.op .play-map-bar {
+  fill: var(--op-quiet);
+}
+
+.op .play-map-bar[data-notes] {
+  fill: var(--op-faded);
+}
+
+.op .play-map-now {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  height: 30px;
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-yellow);
+}
+
+/* The loop: a bracket in ink, as the repeat signs on the tab are. */
+.op .play-map-loop {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  height: 10px;
+  border: solid var(--op-ink);
+  border-width: var(--op-rule-plain) var(--op-rule-fine) 0;
+}
+
+.op .play-map-number {
+  position: absolute;
+  top: 30px;
+  font: 700 var(--op-text) / 1.2 var(--op-font-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.op .play-map-label {
+  position: absolute;
+  bottom: 100%;
+  z-index: 7;
+  transform: translateX(-50%);
+  padding: 0 var(--op-space);
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-paper);
+  font: 700 var(--op-text) / 1.4 var(--op-font-text);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* ---- What keeps its width whatever it says (J66) ---- */

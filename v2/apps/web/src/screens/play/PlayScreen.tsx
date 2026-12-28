@@ -13,6 +13,7 @@ import { useHeightOf, useMeasure, useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
 import { Pick } from "./Pick";
 import { RibbonRegion } from "./RibbonRegion";
+import { mapHeight, SongMap } from "./SongMap";
 import { NeckOptions, ReportSheet, TrackSheet } from "./Sheets";
 import { Transport } from "./Transport";
 import "./play.css";
@@ -294,6 +295,8 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const folded = short;
   const stayAway = short && touch;
   const warnings = usePlay((s) => s.warningCount);
+  const mapped = usePlay((s) => s.songMap !== null);
+  const mapTall = mapHeight(touch ? "touch" : "mouse", rootFont);
   // The import notes and Stay move between the info row and More as the window crosses the line: the focus goes with them. Going into More, More takes
   // it; coming back, the one in the row does, and a sheet of More that had it with the focus is closed first (it is no longer in it). A sheet open on
   // anything else stays open.
@@ -328,7 +331,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     afterSheet.current = null;
     root.current?.querySelector<HTMLElement>(`.play-info [data-part="${part}"]`)?.focus();
   });
-  const share = (): { tab: number; neck: number; spare: number } | undefined => {
+  const share = (): { tab: number; neck: number; spare: number; map: boolean } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
     const upright_ = neckVM.orientation !== "horizontal";
     const own = Math.floor(body.width / k);
@@ -339,10 +342,21 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     // The tab is drawn at S and never smaller (CX-05): it keeps its whole height, trimmed on a short window.
     const whole = trimmedHeight(lines, shown) * k;
     const tab = { full: whole, least: whole };
-    const rest = fit - info - barHeight;
-    // On a large window (the UI scaled up by 30% or more) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
-    const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + (short ? 0 : GAP) * k) : rest;
-    return playBudget({ room, tab, neck: { least, most }, gap: (short ? 0 : GAP) * k });
+    const gap = (short ? 0 : GAP) * k;
+    const shared = (taken: number): ReturnType<typeof playBudget> => {
+      const rest = fit - info - barHeight - taken;
+      // On a large window (the UI scaled up by 30% or more) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
+      const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + gap) : rest;
+      // The song map is never paid for by scrolling: with it, the room is no more than what is there.
+      return playBudget({ room: taken > 0 ? Math.min(room, rest) : room, tab, neck: { least, most }, gap });
+    };
+    // The song map takes what the window has to spare and then height of the neck; where the parts would not fit at their least with it, it is left
+    // out. The answer comes from the same numbers whether the map is showing or not, so that it does not flicker. Not on a short window.
+    if (!short && mapped) {
+      const withMap = shared(mapTall);
+      if (withMap.spare > -0.5) return { ...withMap, map: true };
+    }
+    return { ...shared(0), map: false };
   };
   const given = share();
   // Large text, or a row under 45 rem: the info row wraps its words instead of cutting them (a11y; play.css, `data-wrap`).
@@ -366,6 +380,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
         </div>
         {/* What the window has to spare stands between the neck and the controls, which keep to the foot of the window. */}
         <div className="play-pad" aria-hidden="true" />
+        {given?.map === true ? <SongMap height={mapTall} /> : null}
         <Transport
           flow
           loopButton={loopButton}

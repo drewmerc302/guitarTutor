@@ -1,10 +1,11 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
-import { useEffect, useId, useRef, useState, type RefObject, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type ReactNode } from "react";
 import { Button, Choice, ChoiceButton, FieldButton, Go, Select, Stepper, Toggle } from "../../design";
 import { createPortal } from "react-dom";
 import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
+import { BarField, BarForm, inertWhen, usePopup } from "./BarField";
 import { BendGauge } from "./BendGauge";
 import { useDock } from "./measure";
 
@@ -60,43 +61,10 @@ const MINUS = "\u2212";
  */
 function SpeedField({ percent }: { percent: number }): ReactNode {
   const { play } = useCommands();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLButtonElement>(null);
-  const pop = useRef<HTMLDivElement>(null);
+  // Opened, the focus goes to the preset that is chosen (or the first), so that Tab and the arrows start there.
+  const { open, setOpen, box, field, pop } = usePopup((shown) => (shown.querySelector<HTMLElement>('[aria-pressed="true"]') ?? shown.querySelector<HTMLElement>("button"))?.focus());
   const hint = useId();
   const id = useId();
-  // Opened, the focus goes to the preset that is chosen (or the first), so that Tab and the arrows start there.
-  useEffect(() => {
-    if (!open) return;
-    const at = pop.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? pop.current?.querySelector<HTMLElement>("button");
-    at?.focus();
-  }, [open]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const away = (e: PointerEvent): void => {
-      if (!(e.target instanceof Node) || box.current?.contains(e.target) !== true) setOpen(false);
-    };
-    const leave = (e: FocusEvent): void => {
-      if (e.relatedTarget instanceof Node && box.current?.contains(e.relatedTarget) !== true) setOpen(false);
-    };
-    const key = (e: KeyboardEvent): void => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      field.current?.focus();
-    };
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("keydown", key, true);
-    const node = box.current;
-    node?.addEventListener("focusout", leave);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("keydown", key, true);
-      node?.removeEventListener("focusout", leave);
-    };
-  }, [open]);
   const step = (off: boolean, to: number): { "aria-disabled": true | undefined; onClick: () => void } => inertWhen(off, () => play.setSpeed(Math.min(100, Math.max(25, to)) / 100));
   return (
     <div ref={box} className="play-speed" data-flow="">
@@ -130,21 +98,60 @@ function SpeedField({ percent }: { percent: number }): ReactNode {
   );
 }
 
-/** Disabled the way a stepper's limit is: it keeps the focus and does nothing. */
-const inertWhen = (off: boolean, act: () => void): { "aria-disabled": true | undefined; onClick: () => void } => ({
-  "aria-disabled": off ? true : undefined,
-  onClick: () => {
-    if (!off) act();
-  },
-});
+/**
+ * Whether the bar field has a place in the row: the row is one line with it. Worked out from the widths of the row's parts,
+ * the field's among them also while it is put away (it is laid out for the moment of the reading only), so that the answer
+ * does not turn on itself.
+ */
+function useRoomForBar(row: RefObject<HTMLDivElement | null>, on: boolean, watch: string): boolean {
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!on || el === null) return undefined;
+    const read = (): void => {
+      const field = el.querySelector<HTMLElement>(":scope > .play-bar-field");
+      if (field === null) return;
+      const out = field.hasAttribute("data-out");
+      field.removeAttribute("data-out");
+      const style = getComputedStyle(el);
+      const parts = [...el.children].filter((c) => getComputedStyle(c).display !== "none");
+      // The room for the bend gauges takes what is left: it asks for none.
+      const need = parts.reduce((sum, c) => sum + (c.classList.contains("play-middle") ? 0 : c.getBoundingClientRect().width), (parts.length - 1) * (parseFloat(style.columnGap) || 0));
+      const room = el.getBoundingClientRect().width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      if (out) field.setAttribute("data-out", "");
+      // A hair over wraps: the slack is for the arithmetic only.
+      setFits(need <= room + 0.01);
+    };
+    read();
+    // Read in the next frame: read within the observer's own delivery, the browser reports a loop as the window narrows on touch.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(read);
+    });
+    observer.observe(el);
+    for (const part of el.children) observer.observe(part);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [row, on, watch]);
+  // The field that goes to More takes the focus with it: More has it.
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (fits || el?.querySelector(":scope > .play-bar-field")?.contains(document.activeElement) !== true) return;
+    el.querySelector<HTMLElement>('[data-part="more"]')?.focus();
+  }, [row, fits]);
+  return fits;
+}
 
 /**
  * What is set once and not touched while playing: count-in, Time or Step, the
- * bar, and the way into the neck options. It is a sheet, so that it can be
+ * bar (where the row has no room for it), and the way into the neck options. It is a sheet, so that it can be
  * opened while the piece plays (the neck options stay within reach, UX-12l);
  * what only makes sense paused is put out of reach while it plays.
  */
-function MoreSheet({ open, onClose, onOptions, details }: { open: boolean; onClose: () => void; onOptions: (() => void) | undefined; details: ReactNode }): ReactNode {
+function MoreSheet({ open, onClose, onOptions, details, goToBar }: { open: boolean; onClose: () => void; onOptions: (() => void) | undefined; details: ReactNode; goToBar: boolean }): ReactNode {
   const t = usePlay((s) => s.transport);
   const { play } = useCommands();
   const tell = useTell();
@@ -181,9 +188,7 @@ function MoreSheet({ open, onClose, onOptions, details }: { open: boolean; onClo
             <Stepper label="Loop end" quiet value={loop.toBar} min={loop.fromBar} max={last} format={(v) => `bar ${String(v)}`} onChange={(v) => play.setLoopBars(loop.fromBar, v)} />
           </div>
         )}
-        <div className="play-bar">
-          <Stepper label="Bar" quiet value={t.bar} min={1} max={last} format={(v) => `${String(v)} of ${String(last)}`} onChange={play.seekBar} />
-        </div>
+        {goToBar ? <BarForm onGone={onClose} /> : null}
         {onOptions === undefined ? null : <Button onClick={onOptions}>Neck options</Button>}
         {/* On a phone the row has no room for it: it is here instead, and the row's own is out of sight. */}
         <div className="play-more-stand">
@@ -223,6 +228,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   const upright = more !== null;
   const windowHeight = useShell((s) => s.window.height);
   useDock(bar, t !== null, windowHeight, upright);
+  const fits = useRoomForBar(bar, flow, t === null ? "" : `${t.clockMode} ${String(t.barCount)} ${String(stage)}`);
   // The arrow keys change the speed and the shell says so; the output of the speed is for its own buttons, so it is told to keep quiet while a key is down.
   useEffect(() => {
     let timer: number | undefined;
@@ -255,6 +261,8 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
       </span>
     </Button>
   );
+  // The bar field, where the row has room for it; More has it where not (and on a phone).
+  const barField = flow ? <BarField key="bar" out={!fits} /> : null;
   // On a phone the transport is two rows: Play and back, then the speed, Loop and More. This is where the first ends.
   const rows = <span key="rows" className="play-rows" aria-hidden="true" />;
   // The speed shows when it is not full: the preset that was chosen is filled, or, between presets, the number stands alone between the steps.
@@ -332,6 +340,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
           Next note
         </Go>,
         back,
+        barField,
         rows,
         loop,
         moreButton,
@@ -347,6 +356,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
           </span>
         </Go>,
         back,
+        barField,
         rows,
         speed,
         loop,
@@ -361,7 +371,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
-      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} />}
+      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits} />}
     </>
   );
 }

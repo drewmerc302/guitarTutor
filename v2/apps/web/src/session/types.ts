@@ -133,6 +133,14 @@ export type Fingering =
   /** Worked out by the app: show "fingering: suggested". */
   | "suggested";
 
+/** Where the notes of the chosen track are. */
+export interface SongBars {
+  /** One per bar, in the order the header counts: a note starts in it or is still sounding into it. */
+  notes: readonly boolean[];
+  /** The bar, from 1, of the first note: where the piece starts. 1 for a track with no notes. */
+  start: number;
+}
+
 /** The Play screen, apart from what moves with every frame. */
 export interface PlayState {
   /** `empty`: nothing chosen yet; `loading`; `ready`; `failed`: `message` says why. */
@@ -145,6 +153,8 @@ export interface PlayState {
   kind: ItemKind | null;
   /** Header and form grid: title, artist, section, bar n of N, whole seconds. */
   nowPlaying: NowPlayingVM | null;
+  /** The chosen track bar by bar, worked out once per loaded piece (the same object from one state to the next); `null` when nothing is open. */
+  songMap: SongBars | null;
   /** The chord sounding now, `null` without a chord track. */
   chordName: string | null;
   /** The key the pattern on the neck is worked out from. */

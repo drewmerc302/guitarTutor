@@ -121,6 +121,25 @@ for (const { width, height, density } of WINDOWS) {
         expect(box.first.bottom, "the controls are in flow under the neck").toBeLessThanOrEqual(box.bar.top + 1);
       }],
 
+      [folded ? "no song map on a short window" : "the song map stands between the neck and the control row, inside the window and the width of the screen", async () => {
+        const map = await page.evaluate(() => {
+          const at = (q: string): DOMRect | undefined => document.querySelector(q)?.getBoundingClientRect();
+          const [m, neck, bar, play] = [at(".play-map"), at('svg[data-neck="overprint"]'), at(".play-transport"), at(".play")];
+          if (m === undefined || neck === undefined || bar === undefined || play === undefined) return null;
+          return { above: m.top - neck.bottom, below: bar.top - m.bottom, height: m.height, short: play.width - m.width, end: m.bottom - innerHeight };
+        });
+        if (folded) {
+          expect(map).toBeNull();
+          return;
+        }
+        expect(map, "the map shows").not.toBeNull();
+        expect(map?.above, "under the neck").toBeGreaterThanOrEqual(-1);
+        expect(map?.below, "over the controls").toBeGreaterThanOrEqual(-1);
+        expect(map?.height).toBeGreaterThanOrEqual(density === "touch" ? 44 : 24);
+        expect(map?.short, "as wide as the screen").toBeLessThanOrEqual(1);
+        expect(map?.end, "in the window").toBeLessThanOrEqual(0);
+      }],
+
       ["they still do while it plays (the bend gauge is in the row)", async () => {
         await withSession(page, (s) => s.play.commands.seekBar(2));
         await withSession(page, (s) => s.play.commands.play());

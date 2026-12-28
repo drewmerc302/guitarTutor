@@ -774,6 +774,26 @@ describe("play: a track that comes in late starts at the bar of its first note",
     expect(bar(r)).toBe(2);
   });
 
+  it("tells which bars hold a note, also one still sounding into a bar, and the first, in one object kept for the piece", async () => {
+    // Bar 2 is tied into bar 3 from a note of bar 2; bar 5 has a note of its own.
+    const r = await open(atex(["Solo", [REST, "r.2 7.2.2", "-.2 r.2", REST, NOTES, REST]]));
+    const map = r.session.play.getState().songMap;
+    expect(map).toEqual({ notes: [false, true, true, false, true, false], start: 2 });
+    r.session.play.commands.seekBar(5);
+    r.session.play.commands.play();
+    r.world.seconds(1);
+    expect(r.session.play.getState().songMap).toBe(map);
+  });
+
+  it("opens a last visit saved at bar 1 with a loop before the first note at the loop's start", async () => {
+    const storage = createMemoryStorage();
+    const first = await open(SOLO, { storage });
+    await first.session.flush();
+    const next = await sessionRig({ storage, place: { text: JSON.stringify({ id: first.id, bar: 1, loop: { from: 2, to: 3 } }) } });
+    expect(bar(next)).toBe(2);
+    expect(next.session.play.getState().transport?.loop).toMatchObject({ fromBar: 2, toBar: 3 });
+  });
+
   it("plays again from there at the end, and counts a run from there", async () => {
     const r = await open(SOLO);
     const best = (): number | null | undefined => r.session.library.getState().rows.find((x) => x.id === r.id)?.bestBpm;

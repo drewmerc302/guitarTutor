@@ -7,7 +7,7 @@
  * transport changes.
  */
 
-import type { ColorBy, ImportReport, Instrument, Key, LoopRange } from "@gt/contracts";
+import type { ColorBy, ImportReport, Instrument, Key, LoopRange, Timeline } from "@gt/contracts";
 import {
   METRIC_CLOCK_MIN_CONFIDENCE,
   contextVM,
@@ -25,7 +25,7 @@ import { fingersOf, pictureOf } from "./picture";
 import { singleLens, type Lenses } from "./piece";
 import { createEmitter, createMemo, createView } from "./store";
 import { startOf, switchPoint, trackRows } from "./trackChoice";
-import type { Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState } from "./types";
+import type { Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState, SongBars } from "./types";
 
 
 /** Something to play, with what the screen says about it. */
@@ -88,6 +88,7 @@ interface Deck extends Loaded {
   timed: boolean;
   /** Where the piece starts: the first tick of the bar of its first note ({@link startOf}). */
   start: number;
+  map: SongBars;
   /** A play-through under way since the start of the piece: its slowest speed. `null` when it does not count. */
   run: { speed: number } | null;
 }
@@ -163,6 +164,17 @@ function loopIn(value: unknown): { from: number; to: number } | undefined {
 function barIndexOf(bars: readonly { startTick: number; endTick: number }[], tick: number): number {
   const at = bars.findIndex((b) => tick < b.endTick);
   return at < 0 ? Math.max(0, bars.length - 1) : at;
+}
+
+/** The bars that hold a note (one starts there or still sounds there) and the bar of `start`. The events are sorted by tick. */
+function songBarsOf({ bars, events }: Pick<Timeline, "bars" | "events">, start: number): SongBars {
+  const notes = bars.map(() => false);
+  let from = 0;
+  for (const e of events) {
+    while (from < bars.length - 1 && e.tick >= (bars[from]?.endTick ?? 0)) from++;
+    for (let i = from; i < bars.length && (i === from || (bars[i]?.startTick ?? 0) < e.tick + e.duration); i++) notes[i] = true;
+  }
+  return { notes, start: barIndexOf(bars, start) + 1 };
 }
 
 /** What a note says, or `null` when it is not a place. */
@@ -290,6 +302,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         itemId: null,
         kind: null,
         nowPlaying: null,
+        songMap: null,
         chordName: null,
         keyLabel: null,
         lens: null,
@@ -318,6 +331,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       nowPlaying: memo("now playing", [d.title, d.artist, timeline, s.position.bar, seconds], () =>
         nowPlayingVM({ title: d.title, artist: d.artist }, timeline, tick, seconds),
       ),
+      songMap: d.map,
       chordName: nowNext?.now?.name ?? null,
       keyLabel: memo("key", [d.key, timeline], () => contextVM(d.key, timeline.instrument, "track").keyLabel),
       lens: memo("lens", [title, pinned], () => ({ title, pinned })),
@@ -420,7 +434,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     }
     applied = settings;
     const lenses: Lenses = { track: piece.track, resolved: piece.resolved };
-    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, start, run: null, ...fingersOf(piece) };
+    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, start, map: songBarsOf(piece.timeline, start), run: null, ...fingersOf(piece) };
     move({ at: "ready", deck: d, message: null, trackPickerOpen: loaded.askTrack === true, switching: null });
     cut++;
     shown = runtime.getSnapshot().position.tick;
@@ -720,6 +734,11 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       if (want.speed !== undefined) commands.setSpeed(want.speed / 100);
       if (want.loop !== undefined && want.loop.to <= r.loaded.piece.timeline.bars.length) commands.setLoopBars(want.loop.from, want.loop.to);
       if (want.bar > 1) commands.seekBar(want.bar);
+      else {
+        // Bar 1 is where the piece starts, which is past a loop that lies before the first note: it opens in its loop.
+        const d = deckNow();
+        if (d !== undefined && want.loop !== undefined && want.loop.from < d.map.start && d.runtime.getSnapshot().transport.loop !== undefined) commands.seekBar(want.loop.from);
+      }
     },
     pause,
     leave() {
