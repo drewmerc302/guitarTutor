@@ -119,6 +119,8 @@ export function LoopField({ state, looped, most, button }: { state: string; loop
             button.current = el;
           }}
           data-part="loop-field"
+          // It says on or off and is drawn as a toggle is.
+          data-control="toggle"
           data-on={looped ? "" : undefined}
           caption="Loop"
           value={

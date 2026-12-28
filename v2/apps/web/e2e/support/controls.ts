@@ -6,7 +6,7 @@
  * edge, and every target is as large as the density asks (DX-02: 44 px each way
  * on touch; with a mouse controls 32 px tall and list rows 28), and no larger
  * (with a mouse at most 34 and 30, on touch 46). The instruments (the neck, the tab, the form, the chord chart, the
- * strum and accent grids, the heat map, the chords of a progression) draw their
+ * map of the song, the strum and accent grids, the heat map, the chords of a progression) draw their
  * own inks and are left out.
  */
 
@@ -17,6 +17,7 @@ export const INSTRUMENTS = [
   "svg",
   ".op-ribbon",
   ".play-form",
+  ".play-map-wrap",
   '[aria-label="Chord chart"]',
   ".practice-accents",
   ".practice-heat",
@@ -105,7 +106,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         const bg = style.backgroundColor;
         const input = face.matches("input, select") ? face : face.querySelector("input");
         const chosen =
-          face.matches("[aria-pressed=true], [aria-selected=true], [aria-checked=true]") ||
+          face.matches("[aria-pressed=true], [aria-selected=true], [aria-checked=true], [data-on]") ||
           (input instanceof HTMLInputElement && (input.type === "radio" || input.type === "checkbox") && input.checked);
         const disabled = face.matches(":disabled, [aria-disabled=true]") || (input instanceof HTMLInputElement && input.disabled);
         const label = name(face);
@@ -145,7 +146,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
             if (!(face instanceof HTMLInputElement && face.type === "range") && bg !== TINT && !disabled) out.misdrawn?.push(`${label}: a field is tinted (${bg})`);
             break;
           case "toggle": {
-            const state = face.querySelector(".op-toggle-state");
+            const state = face.querySelector(".op-toggle-state, .play-loop-state");
             if (state === null || (state.textContent ?? "").trim() === "") out.misdrawn?.push(`${label}: a toggle says its state in words`);
             break;
           }
