@@ -142,6 +142,14 @@ const lensBase = fc.record(
         system: fc.constant("box" as const),
         id: fc.constantFrom("box-1", "box-5"),
       }),
+      fc.record({
+        system: fc.constant("diagonal" as const),
+        id: fc.constantFrom("diagonal-1", "diagonal-2"),
+      }),
+      fc.record({
+        system: fc.constant("blues" as const),
+        id: fc.constantFrom("blues-1", "blues-all"),
+      }),
       fc
         .tuple(fc.integer({ min: 0, max: 24 }), fc.integer({ min: 0, max: 24 }))
         .map(([a, b]) => ({
@@ -184,7 +192,8 @@ const exercise = fc.record({
   accent: fc.constantFrom("beat", "group-start", "string-change", "backbeat", "chord-tones", "none"),
   picking: fc.constantFrom("alternate", "economy"),
   legato: fc.boolean(),
-}) as fc.Arbitrary<NonNullable<AppState["exercise"]>>;
+  slides: fc.constant(true as const),
+}, { requiredKeys: ["pattern", "rhythm", "direction", "accent", "picking", "legato"] }) as fc.Arbitrary<NonNullable<AppState["exercise"]>>;
 
 const appState: fc.Arbitrary<AppState> = fc
   .record(

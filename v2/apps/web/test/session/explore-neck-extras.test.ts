@@ -214,3 +214,47 @@ describe("marker names say what is on the neck", () => {
     expect(f?.label).toBe("b6");
   });
 });
+
+describe("diagonals and blues boxes", () => {
+  it("draws a pentatonic diagonal as three blocks, the rest of the scale faint, with no next one to show", async () => {
+    const r = await rig();
+    must(r.commands.setPositionSystem("diagonal"));
+    const s = r.state();
+    expect(s.title).toBe("A minor pentatonic, Diagonal 1");
+    expect(s.position).toMatchObject({ index: 1, count: 2 });
+    expect(s.position.current?.outline).toHaveLength(3);
+    expect(s.nextPosition).toBeNull();
+    expect(keyItems(s).map((i) => i.id)).toContain("faint");
+    expect(s.boxMap).toEqual([]);
+  });
+
+  it("has the four blues boxes on one map, the one on view with its own notes and its color notes", async () => {
+    const r = await rig();
+    must(r.commands.setPositionSystem("blues"));
+    r.commands.stepPosition(1);
+    r.commands.stepPosition(1);
+    const s = r.state();
+    expect(s.title).toBe("A blues, B.B. King box");
+    expect(s.position).toMatchObject({ index: 3, count: 4 });
+    expect(s.boxMap.map((b) => [b.number, b.label, b.current])).toEqual([[1, "Minor box", false], [2, "Albert King box", false], [3, "B.B. King box", true], [4, "Major box", false]]);
+    expect(current(r).map(cell).sort()).toEqual(["1/10", "1/12", "2/10", "2/12", "3/11", "3/9"]);
+    const colors = s.markers.filter((m) => s.colorNotes.includes(m.key));
+    expect(colors.map((m) => [cell(m), m.label])).toEqual([["3/12", "b7"], ["2/13", "b3"]]);
+    for (const m of colors) expect(m.a11yLabel).toContain("color note");
+    // Two scales meet in it: the formula is the box's own, and so is the key.
+    expect(s.detail.degrees).toEqual(["1", "2", "4", "5", "6"]);
+    expect(keyItems(s).map((i) => i.label)).toEqual(["Root", "Scale tone", "Color note"]);
+    must(r.commands.toggleDegree("6"));
+    expect(current(r).map(cell)).not.toContain("3/11");
+  });
+
+  it("offers them for the scales that have them, and starts no lens in them", async () => {
+    const r = await rig();
+    const offered = () => r.state().position.systems.map((x) => x.value);
+    expect(offered()).toEqual(["caged", "box", "diagonal", "blues", "whole"]);
+    must(r.commands.setPositionSystem("blues"));
+    must(r.commands.setLens({ type: "scale", scale: "ionian" }));
+    expect(offered()).toEqual(["caged", "3nps", "diagonal", "whole"]);
+    expect(r.state().position.system).toBe("caged");
+  });
+});

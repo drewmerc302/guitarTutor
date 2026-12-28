@@ -47,7 +47,8 @@ import { isSafeText } from "./validate";
  *   3 tuning    two lowercase hex digits per string, string 1 first
  *   4 capo      decimal
  *   5 lens      base lens, then `*` and an overlay lens when present
- *   6 exercise  six digits: pattern, rhythm, direction, accent, picking, legato
+ *   6 exercise  six digits: pattern, rhythm, direction, accent, picking, legato;
+ *               then `s` when shifts are slides
  *   7 strum     `s` then escaped text; empty when absent
  *   8 bpm       decimal
  *
@@ -135,6 +136,15 @@ function encChord(c: ChordSymbol): string {
   return encNote(c.root) + idx(QUALITIES, c.quality) + (c.bass ? `-${encNote(c.bass)}` : "");
 }
 
+/** The letter each position system has in a link; `w` is a fret window. Never reuse one. */
+const SYSTEM_TAGS: readonly (readonly [string, LensPosition["system"]])[] = [
+  ["c", "caged"],
+  ["n", "3nps"],
+  ["b", "box"],
+  ["d", "diagonal"],
+  ["u", "blues"],
+];
+
 function encPosition(p: LensPosition): string {
   const sys = p.system;
   if (sys === "window") {
@@ -145,7 +155,7 @@ function encPosition(p: LensPosition): string {
     return `w${lo ?? ""}-${hi ?? ""}`;
   }
   if (p.loFret !== undefined || p.hiFret !== undefined) return refuse();
-  const tag = sys === "caged" ? "c" : sys === "3nps" ? "n" : sys === "box" ? "b" : refuse();
+  const tag = SYSTEM_TAGS.find(([, name]) => name === sys)?.[0] ?? refuse();
   if (p.id === undefined) return tag;
   // An empty id would decode as absent.
   return tag + escapeText(p.id === "" ? refuse() : ascii(p.id, MAX_ID_CHARS));
@@ -188,7 +198,8 @@ function encExercise(e: ExerciseSettings): string {
     idx(DIRECTIONS, e.direction, 1, true) +
     idx(ACCENTS, e.accent, 1, true) +
     idx(PICKINGS, e.picking, 1, true) +
-    (typeof e.legato === "boolean" ? (e.legato ? "1" : "0") : refuse())
+    (typeof e.legato === "boolean" ? (e.legato ? "1" : "0") : refuse()) +
+    (e.slides === true ? "s" : "")
   );
 }
 
@@ -331,7 +342,7 @@ function decPosition(s: string): LensPosition | undefined {
     }
     return pos;
   }
-  const system = tag === "c" ? "caged" : tag === "n" ? "3nps" : tag === "b" ? "box" : undefined;
+  const system = SYSTEM_TAGS.find(([t]) => t === tag)?.[1];
   if (system === undefined || !POSITION_SYSTEMS.includes(system)) return undefined;
   const pos: LensPosition = { system };
   if (rest !== "") {
@@ -402,7 +413,7 @@ function decLens(s: string): Lens | undefined {
 }
 
 function decExercise(s: string): ExerciseSettings | undefined {
-  const m = new RegExp(`^([0-9a-z]{1,${MAX_INDEX_CHARS}})(\\d)(\\d)(\\d)(\\d)([01])$`).exec(s);
+  const m = new RegExp(`^([0-9a-z]{1,${MAX_INDEX_CHARS}})(\\d)(\\d)(\\d)(\\d)([01])(s)?$`).exec(s);
   if (m === null) return undefined;
   const pattern = fromIdx(PATTERNS, m[1] ?? "");
   const rhythm = RHYTHMS[Number(m[2])];
@@ -418,7 +429,7 @@ function decExercise(s: string): ExerciseSettings | undefined {
   ) {
     return undefined;
   }
-  return { pattern, rhythm, direction, accent, picking, legato: m[6] === "1" };
+  return { pattern, rhythm, direction, accent, picking, legato: m[6] === "1", ...(m[7] === "s" ? { slides: true } : {}) };
 }
 
 function decTuning(s: string): number[] | undefined {

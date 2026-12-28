@@ -349,7 +349,7 @@ export interface KeyChoice {
 export type LensType = "scale" | "chord" | "arpeggio" | "triads" | "intervals";
 
 /** Which position system the neck is cut into; `whole` is the whole neck. */
-export type PositionChoice = "caged" | "3nps" | "box" | "whole";
+export type PositionChoice = "caged" | "3nps" | "box" | "diagonal" | "blues" | "whole";
 
 /** A lens as the pickers choose it. The key is Explore's own (`ExploreState.key`); `root` left out means the key's own note. */
 export type LensChoice =
@@ -434,6 +434,10 @@ export interface ExploreState {
     index: number;
     count: number;
   };
+  /** Blues boxes: all of them, in order, for the map of the neck; empty for every other system. */
+  boxMap: readonly MapBox[];
+  /** Blues boxes: the markers, by `MarkerVM.key`, of the notes borrowed for color beside the box on view. */
+  colorNotes: readonly string[];
   /** Formula, notes, mood and chords that fit. */
   detail: LensDetailVM;
   /** The degrees of `detail.degrees` the player has hidden; the formula stays whole. */
@@ -481,6 +485,18 @@ export interface ExploreState {
 
 /** Triads: three neighboring strings, or every such set at once. */
 export type TriadStrings = StringSet | "all";
+
+/** One box of the map of the blues boxes. */
+export interface MapBox {
+  /** 1-based, as it is numbered on the neck. */
+  number: number;
+  /** "B.B. King box". */
+  label: string;
+  /** The one on view: its outline is `ExploreState.position.current`'s. */
+  current: boolean;
+  /** Its cells, in the unit box of `NeckVM`. */
+  outline: readonly (readonly Point[])[];
+}
 
 /** The position after the one on the neck, an octave up where it must be to start higher. */
 export interface NextPosition {
@@ -616,6 +632,8 @@ export interface ExerciseChoice {
   accent: AccentRule;
   picking: PickingStyle;
   legato: boolean;
+  /** Diagonals: where the hand moves up or down a string it slides. */
+  slides?: boolean;
 }
 
 /** What a drill through the keys moves from key to key. */
@@ -709,6 +727,8 @@ export interface ExercisePick {
   systems: readonly Option<PositionChoice>[];
   /** The place on the neck: "n of N", and its name. `count` is 0 for the whole neck. */
   position: { index: number; count: number; label: string | null };
+  /** Blues boxes: the drill runs through all of them. */
+  connected: boolean;
 }
 
 /** The drill through the keys as the page shows it. */
@@ -870,6 +890,8 @@ export interface PracticeCommands {
   setExerciseLens(pick: { type: "scale"; scale: ScaleId } | { type: "arpeggio"; quality: ChordQualityId }): Outcome;
   /** Chooses how the neck is cut into positions for the scale drill. */
   setExerciseSystem(system: PositionChoice): Outcome;
+  /** Blues boxes: runs through all of them, one after another, or through one. */
+  setConnectBoxes(on: boolean): void;
   /** The next (1) or previous (-1) position of the scale drill. */
   stepExercisePosition(direction: 1 | -1): void;
   /** A bar of clicks before the drill, or none. */

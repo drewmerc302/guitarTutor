@@ -46,8 +46,8 @@ function Positions({ state, commands, tight }: { state: ExploreState; commands: 
     });
   };
   return (
-    <div className="explore-positions" role="group" aria-label="Position" data-snug={tight.snug ? "" : undefined}>
-      {position.systems.length < 2 ? null : <Select label="Positions" options={position.systems} value={position.system} onChange={commands.setPositionSystem} />}
+    <div className="explore-positions" role="group" aria-label="Position" data-snug={tight.snug ? "" : undefined} data-listed={tight.listSystems ? "" : undefined}>
+      {position.systems.length < 2 ? null : <Select label="Positions" list={tight.listSystems} options={position.systems} value={position.system} onChange={commands.setPositionSystem} />}
       {words.kind === "many" ? (
         <div className="explore-stepper">
           <Button onClick={() => step(-1)} aria-label="Previous position">

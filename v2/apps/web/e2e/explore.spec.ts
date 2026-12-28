@@ -129,9 +129,9 @@ test.describe("at stand size", () => {
     await page.getByRole("button", { name: "Previous position" }).click();
     await page.getByRole("button", { name: "Previous position" }).click();
     await expect(page.getByText("5 of 5")).toBeVisible();
-    // Three systems are a row of choices (UX-01a rule 4).
-    await page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: "Whole neck" }).check();
-    await expect(page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: "Whole neck" })).toBeChecked();
+    // Five systems are a list at this width, and a row where they fit.
+    await page.getByLabel("Positions", { exact: true }).selectOption("Whole neck");
+    await expect(page.getByLabel("Positions", { exact: true })).toHaveValue("whole");
     await expect(page.getByRole("button", { name: "Next position" })).toHaveCount(0);
     // DX-06: under about 1400 px a fret cannot be 44 px wide across the whole neck: it shows frets 0 to 12, and the pager has the rest (no scrolling across).
     await expect(page.locator(NECK)).toHaveAttribute("aria-label", /open strings and frets 1 to 12/);
@@ -528,8 +528,26 @@ test.describe("the position outline, and moving along the neck", () => {
     });
     expect(order.outline).toBeGreaterThan(-1);
     expect(order.outline).toBeLessThan(order.marker);
-    await page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: "Whole neck" }).check();
+    await page.getByLabel("Positions", { exact: true }).selectOption("Whole neck");
     await expect(polygons).toHaveCount(0);
+  });
+
+  test("draws a diagonal as three blocks, and the blues boxes as a map with the one on view named", async ({ page }) => {
+    await page.setViewportSize({ width: 1889, height: 820 });
+    await open(page);
+    const systems = page.getByRole("group", { name: "Positions" });
+    const outlines = page.locator(`${NECK} [data-part="position-outline"]`);
+    await systems.getByRole("radio", { name: "Diagonal" }).check();
+    await expect(outlines).toHaveCount(3);
+    await expect(screen(page)).toHaveScreenshot("explore-diagonal.png", SNAPSHOT);
+    await systems.getByRole("radio", { name: "Blues boxes" }).check();
+    await page.getByRole("button", { name: "Next position" }).click();
+    await page.getByRole("button", { name: "Next position" }).click();
+    await expect(outlines).toHaveCount(1);
+    await expect(page.locator(`${NECK} [data-part="map-outline"]`)).toHaveCount(3);
+    await expect(page.locator(`${NECK} [data-part="map-label"]`)).toHaveText(["1", "2", /^3/, "4"]);
+    await expect(page.locator(`${NECK} [data-small]`)).toHaveCount(2);
+    await expect(screen(page)).toHaveScreenshot("explore-blues-boxes.png", SNAPSHOT);
   });
 
   // DX-06: a frame of 12 frets moves by its pages; a drag turns to the other page, once a gesture.

@@ -148,11 +148,12 @@ export function ExploreNeck({
   );
   const next = state.nextPosition;
   const plain = useMemo(() => new Set(next?.keys), [next?.keys]);
+  const small = useMemo(() => new Set(state.colorNotes), [state.colorNotes]);
   return (
     <div className="explore-neck-area">
       {/* Wider than its room (an upright neck in a narrow window keeps its strings apart): it scrolls across, says so and can be scrolled from the keys. */}
       <div ref={host} className="explore-neck" onPointerDownCapture={paging.onPointerDown} {...(size.width > across + 1 ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
-        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} outlineForm={state.type === "arpeggio" ? "band" : "outline"} nextOutline={next?.outline} plain={plain} bars={state.bars} path={state.pickPath} />
+        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} outlineForm={state.type === "arpeggio" ? "band" : "outline"} nextOutline={next?.outline} plain={plain} small={small} map={state.boxMap} bars={state.bars} path={state.pickPath} />
       </div>
     </div>
   );

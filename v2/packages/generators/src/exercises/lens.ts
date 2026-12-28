@@ -11,7 +11,10 @@ export interface LensNote {
 
 /** A lens turned into what an exercise needs. */
 export interface ResolvedLens {
-  /** Distinct pitches, low to high; the same pitch on two strings keeps the lower-pitched string. */
+  /**
+   * Distinct pitches, low to high; the same pitch on two strings keeps the lower-pitched string. A position made of
+   * parts is these of each part, one part after another.
+   */
   notes: LensNote[];
   /** Pitch class of the tonic (scale) or chord root (arpeggio). */
   rootPc: number;
@@ -52,7 +55,7 @@ function empty(message: string): Result<ResolvedLens, ExerciseFailure> {
  *   any other position (or none) takes the lowest shape. Qualities outside the
  *   nine arpeggio qualities have no shapes and give `empty-lens`.
  * - Otherwise it is a scale (`lens.scale`, else the key's mode) on the key's
- *   tonic. `caged`, `3nps` and `box` positions come from `positions` by id; a
+ *   tonic. Positions of every system come from `positions` by id; a
  *   `window` is every scale note in its fret range; no position takes `box-1`
  *   (five-note scale), `3nps-1` (seven-note scale), else frets 0 to 12.
  *
@@ -99,6 +102,7 @@ function resolveScale(lens: Lens, inst: Instrument): Result<ResolvedLens, Exerci
   const tonic = pc(lens.key.tonic);
   const intervals = def.value.intervals;
   let found: readonly Fretted[];
+  let parts: readonly (readonly Fretted[])[] | undefined;
   const pos = lens.position;
   const window = (lo: number, hi: number): readonly Fretted[] => {
     const res = noteMap(inst, scalePcs(tonic, scaleId), {
@@ -115,7 +119,9 @@ function resolveScale(lens: Lens, inst: Instrument): Result<ResolvedLens, Exerci
     found = window(pos.loFret ?? 0, pos.hiFret ?? inst.frets);
   } else {
     const res = positions(inst, tonic, scaleId, pos.system);
-    found = res.ok ? (res.value.find((p) => p.id === pos.id)?.notes ?? []) : [];
+    const at = res.ok ? res.value.find((p) => p.id === pos.id) : undefined;
+    found = at?.notes ?? [];
+    parts = at?.parts;
   }
   if (found.length === 0) return empty("the position holds no scale notes");
   const third = intervals.includes(4) ? 4 : intervals.includes(3) ? 3 : undefined;
@@ -123,7 +129,7 @@ function resolveScale(lens: Lens, inst: Instrument): Result<ResolvedLens, Exerci
   return {
     ok: true,
     value: {
-      notes: toNotes(inst, found),
+      notes: (parts ?? [found]).flatMap((part) => toNotes(inst, part)),
       rootPc: tonic,
       chordTonePcs: new Set(tones.map((i) => mod12(tonic + i))),
     },

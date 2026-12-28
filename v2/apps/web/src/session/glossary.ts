@@ -109,7 +109,8 @@ export type DotLineId =
   | "faintArpeggio"
   | "fingers"
   | "pickOrder"
-  | "nextPosition";
+  | "nextPosition"
+  | "colorNote";
 
 export const DOT_LINES: Record<DotLineId, string> = {
   root: "The note the scale or chord is named after. Find these first.",
@@ -127,6 +128,7 @@ export const DOT_LINES: Record<DotLineId, string> = {
   fingers: "Fretting fingers: 1 index, 2 middle, 3 ring, 4 little. 0 is an open string.",
   pickOrder: "Numbers and a dashed line show picking order, from the lowest string to the highest.",
   nextPosition: "A dashed outline and plain rings show the next box or shape up the neck.",
+  colorNote: "A small ring beside a blues box: a note to pass through or bend to, not one to rest on.",
 };
 
 export const LABEL_LINES: Record<Exclude<LabelMode, "none">, string> = {
@@ -140,6 +142,8 @@ export const WORDS: readonly { word: string; line: string }[] = [
   { word: "interval", line: "The distance between two notes, counted in semitones." },
   { word: "semitone", line: "The distance of one fret. Twelve semitones make an octave." },
   { word: "box", line: "A patch of a few frets where part of a scale lies across the strings." },
+  { word: "diagonal", line: "A scale laid out along the neck: the same block of notes moves up as you cross the strings." },
+  { word: "blues boxes", line: "Four places blues solos are often played in. They mix the minor and the major pentatonic of one key." },
   { word: "CAGED", line: "A map of the neck in five movable shapes, from the open C, A, G, E and D chords." },
   { word: "three notes per string", line: "A way to lay out a seven-note scale with three notes on each string." },
   { word: "voicing", line: "One way to arrange a chord's notes: which octaves, which strings, what order. Tap a root on the neck to see the shape built on it." },

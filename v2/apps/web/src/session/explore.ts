@@ -74,6 +74,7 @@ import type {
   ExploreState,
   LensChoice,
   NeckLine,
+  MapBox,
   NextPosition,
   Option,
   Outcome,
@@ -104,8 +105,16 @@ const SYSTEMS: Option<PositionChoice>[] = [
   { value: "caged", label: "CAGED" },
   { value: "3nps", label: "Three notes per string" },
   { value: "box", label: "Boxes" },
+  { value: "diagonal", label: "Diagonal" },
+  { value: "blues", label: "Blues boxes" },
   { value: "whole", label: "Whole neck" },
 ];
+
+/** The system a lens starts in: boxes where it has them, then CAGED. The rest are for the player to choose. */
+const firstSystem = (systems: readonly PositionChoice[]): PositionChoice => (["box", "caged", "3nps"] as const).find((x) => systems.includes(x)) ?? "whole";
+
+/** The blues boxes one after another, which is a drill and not a place to look at. */
+export const ALL_BOXES = "blues-all";
 
 export interface Explorer extends ExploreFacade {
   refresh(): void;
@@ -119,6 +128,8 @@ export interface Explorer extends ExploreFacade {
   /** Shows a lens; its key comes along. */
   showLens(lens: Lens): void;
   title(): string;
+  /** Goes to a place of the system on view by its id; nothing where there is none. */
+  showPlace(id: string): void;
   /** What is chosen and the key it is in, without building the whole state. */
   current(): { choice: LensChoice; key: Key };
   /** Stops the lens that is heard: the screen is left (spec 04 section 3.2, "Hear it stops"). */
@@ -225,7 +236,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     return memo("places", [choice, system, inst, key], (): Place[] => {
       if (choice.type === "scale" && system !== "whole") {
         const r = positions(inst, key.tonic, choice.scale, system);
-        return r.ok ? r.value.map((position) => ({ position })) : [];
+        // The boxes run together are for the drill; Explore has them all on its map.
+        return r.ok ? r.value.filter((position) => position.id !== ALL_BOXES || subject !== "explore").map((position) => ({ position })) : [];
       }
       if (choice.type !== "arpeggio" || !isArpeggio(choice.quality)) return [];
       const r = arpeggioShapes(inst, chordIn(choice).root, choice.quality);
@@ -285,7 +297,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
 
   /** The position after the one on the neck (see `nextPosition`), where the switch for it is offered; `undefined` where it is not. */
   function next(): Position | null | undefined {
-    if (choice.type !== "scale" || system === "whole" || overlay !== null) return undefined;
+    if (choice.type !== "scale" || system === "whole" || system === "diagonal" || system === "blues" || overlay !== null) return undefined;
     const all = places().map((p) => p.position);
     if (all.length < 2) return undefined;
     const c = choice;
@@ -449,12 +461,28 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
    * What the faint notes round the position are outside of (its name), or `null`
    * where there are none: a scale or an arpeggio with a position. With an
    * overlay they are those of the first pattern only; they are gray and dotted
-   * and do not muddy the overlay's inks.
+   * and do not muddy the overlay's inks. The map of the blues boxes has none:
+   * its boxes mix two scales, and the other boxes are what is round them.
    */
   function faintWord(): string | null {
     if (choice.type !== "scale" && choice.type !== "arpeggio") return null;
     const p = place()?.position;
-    return p === undefined || (choice.type === "scale" && system === "whole") ? null : p.label;
+    return p === undefined || (choice.type === "scale" && (system === "whole" || system === "blues")) ? null : p.label;
+  }
+
+  /** Blues boxes: the notes beside the box that are borrowed for color. */
+  function colorMarkers(): ContextMarker[] {
+    const p = place()?.position;
+    if (choice.type !== "scale" || p?.color === undefined) return [];
+    const inst = core.instrument();
+    const root = pc(key.tonic);
+    return p.color.flatMap((c): ContextMarker[] => {
+      const midi = noteAt(inst, c.string, c.fret);
+      if (!midi.ok) return [];
+      const interval = (midi.value - root + 120) % 12;
+      if (hidden.includes(interval)) return [];
+      return [{ ...c, role: "scaleTone", tier: "dimmed", labels: { degree: INTERVALS[interval] ?? "1", note: noteText(spell(key, (midi.value % 12) as ReturnType<typeof pc>)) } }];
+    });
   }
 
   function markersOnNeck(): ContextMarker[] {
@@ -492,6 +520,11 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       const have = new Set(r.value.map(cellKey));
       return [...r.value, ...(whole.ok ? whole.value.filter((m) => !have.has(cellKey(m))).map((m): ContextMarker => ({ ...m, tier: "dimmed" })) : [])];
     }
+    const colors = colorMarkers();
+    if (colors.length > 0) {
+      const have = new Set(r.value.map(cellKey));
+      return [...r.value, ...colors.filter((m) => !have.has(cellKey(m)))];
+    }
     const voicing = shapeNow();
     if (voicing === undefined) return r.value;
     // Each note of the chosen shape carries its finger (0 for an open string).
@@ -518,7 +551,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
 
   /** What the degrees of a lens are counted from, as a marker's name ends: "A major chord", "A minor pentatonic", or "A". */
   function heardAs(c: LensChoice): string {
-    if (c.type === "scale") return `${spokenNote(key.tonic)} ${scaleWords(c.scale).toLowerCase()}`;
+    if (c.type === "scale") return `${spokenNote(key.tonic)} ${c === choice && system === "blues" ? "blues" : scaleWords(c.scale).toLowerCase()}`;
     if (c.type === "intervals") return spokenNote(key.tonic);
     const chord = chordIn(c);
     return `${chordWords(chord, spokenNote(chord.root))} chord`;
@@ -585,9 +618,32 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   // -------------------------------------------------------------------------
   // State
 
+  /** Blues boxes: the notes of the box on view, in semitones above the key's note; `null` elsewhere, where the scale says which there are. */
+  function boxDegrees(): readonly number[] | null {
+    const p = place()?.position;
+    if (choice.type !== "scale" || p?.system !== "blues") return null;
+    const root = pc(key.tonic);
+    const found = p.notes.flatMap((c) => {
+      const midi = noteAt(core.instrument(), c.string, c.fret);
+      return midi.ok ? [(midi.value - root + 120) % 12] : [];
+    });
+    return [...new Set(found)].sort((a, b) => a - b);
+  }
+
   function detail(): LensDetailVM {
     if (choice.type === "scale") {
       const vm = lensDetailVM({ key, scale: choice.scale, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false });
+      const box = boxDegrees();
+      if (box !== null) {
+        const root = pc(key.tonic);
+        return {
+          ...vm,
+          title: `${noteText(key.tonic)} blues`,
+          degrees: box.map((i) => INTERVALS[i] ?? "1"),
+          notes: box.map((i) => noteText(spell(key, ((root + i) % 12) as ReturnType<typeof pc>))),
+          characteristic: [],
+        };
+      }
       return { ...vm, title: readable({ key, scale: choice.scale }, vm.title) };
     }
     if (choice.type === "intervals") {
@@ -675,7 +731,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     const word: NextPosition["word"] = system === "box" ? "box" : system === "caged" ? "shape" : "position";
     const shown = showNext ? (after ?? null) : null;
     const nextCells = memo("next cells", [shown], () => new Set(shown?.notes.map(cellKey)));
-    const markers = memo("markers", [onNeck, neck, look, outside, picks, choice, overlay, key, nextCells, word], () => {
+    const markers = memo("markers", [onNeck, neck, look, outside, picks, choice, system, overlay, key, nextCells, word], () => {
       const drawn = markerVMs(onNeck.frame, neck, look, { key, instrument: inst });
       // A note of the overlay only is counted from the overlay's own root, not the first lens's.
       const second = new Map<string, string>();
@@ -692,6 +748,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         parts[3] = `${degree ?? ""} of ${heardAs(other ?? choice)}`;
         // A faint note says so, as the grid and the neck name it.
         if (outside !== null && m.tier === "dimmed") parts.push(nextCells.has(k) ? `in the next ${word}` : `outside ${outside}`);
+        else if (m.tier === "dimmed" && system === "blues") parts.push("color note");
         const pick = picks?.get(k);
         if (pick !== undefined) parts.push(`pick ${String(pick)}`);
         return { ...m, a11yLabel: parts.join(", "), ...(picks === null ? {} : { label: pick === undefined ? null : String(pick) }) };
@@ -704,6 +761,16 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     });
     const count = places().length;
     const current = p === undefined ? null : memo("position", [p, neck], () => positionVM(p, neck));
+    const onMap = choice.type === "scale" && system === "blues";
+    const boxMap = memo("box map", [onMap, onMap ? places() : null, p, neck], (): MapBox[] =>
+      onMap
+        ? places()
+            .map((x) => x.position)
+            .filter((x) => x.id !== ALL_BOXES)
+            .map((x, i) => ({ number: i + 1, label: x.label, current: x === p, outline: positionVM(x, neck).outline }))
+        : [],
+    );
+    const colorNotes = memo("color notes", [onMap, markers], () => (onMap ? markers.filter((m) => m.tier === "dimmed").map((m) => m.key) : []));
     const pickLens = lens();
     const fingers = settings.labels === "finger";
     const bars = memo("bars", [v, index, neck, fingers, designing], (): NeckLine[] => {
@@ -765,6 +832,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         index: count === 0 ? 0 : at(count) + 1,
         count,
       })),
+      boxMap,
+      colorNotes,
       detail: memo("detail", [choice, key, inst, p, stringSet, inversion], detail),
       hiddenDegrees: memo("hidden degrees", [hidden, choice], () => {
         const own = detail().degrees;
@@ -858,7 +927,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     if (next.type === "chord" && lowest !== "any" && !tonesOf(next.quality).includes(lowest)) lowest = 1;
     const systems = systemsFor(next, core.instrument(), key);
     if (next.type !== choice.type || !systems.includes(system)) {
-      system = systems.includes("box") ? "box" : (systems[0] ?? "whole");
+      system = firstSystem(systems);
       index = 0;
     } else if (next.type !== "scale") index = 0;
     choice = next;
@@ -932,7 +1001,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       key = { tonic, mode };
       // The place the neck was at may not exist in the new key: it goes to the first one that does.
       const systems = systemsFor(choice, core.instrument(), key);
-      if (!systems.includes(system)) system = systems.includes("box") ? "box" : (systems[0] ?? "whole");
+      if (!systems.includes(system)) system = firstSystem(systems);
       viewLo = null;
       done();
     },
@@ -991,7 +1060,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
         put({ type: "intervals", degrees: INTERVALS.filter((d) => (d === label ? !on : (choice as { degrees: readonly DegreeLabel[] }).degrees.includes(d))) });
         return done();
       }
-      const own = (choice.type === "scale" ? SCALES[choice.scale] : CHORDS[choice.quality]).intervals.map((i) => i % 12);
+      const own = boxDegrees() ?? (choice.type === "scale" ? SCALES[choice.scale] : CHORDS[choice.quality]).intervals.map((i) => i % 12);
       if (semitones === undefined || !own.includes(semitones)) return refused("not-in-lens", `${degree} is not part of ${title()}.`);
       hidden = hidden.includes(semitones) ? hidden.filter((s) => s !== semitones) : [...hidden, semitones].sort((a, b) => a - b);
       return done();
@@ -1198,6 +1267,14 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     return { ok: true, lens: without(l, "overlay") };
   }
 
+  function showPlace(id: string): void {
+    const found = places().findIndex((p) => p.position.id === id);
+    if (found < 0) return;
+    index = found;
+    viewLo = null;
+    done();
+  }
+
   const view = createView(build, commands);
   core.onChange(() => view.refresh());
 
@@ -1209,7 +1286,7 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     if (left !== "" && warnings.every((w) => w.code === "invalid-field")) showLens(state.lens);
   }
 
-  return { ...view, onSent: sent.subscribe, lens, exerciseLens, showLens, title, current: () => ({ choice, key }), silence: stopHearing };
+  return { ...view, onSent: sent.subscribe, lens, exerciseLens, showLens, showPlace, title, current: () => ({ choice, key }), silence: stopHearing };
 }
 
 // ---------------------------------------------------------------------------

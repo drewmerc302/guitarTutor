@@ -20,6 +20,8 @@ import { chordDegree, clone, deepFreeze, keyDegree, mod12, noteText } from "./sh
 /** The cells of a position, and its CAGED shape when it has one. */
 interface Region {
   contains(string: number, fret: number): boolean;
+  /** Pitch classes of a position that has notes of its own, whatever the scale (the blues boxes). */
+  own?: ReadonlySet<number>;
   shape?: CagedShape;
 }
 
@@ -76,6 +78,7 @@ function regionOf(inst: Instrument, owner: LensBase, pos: LensPosition | undefin
   );
   const region: Region = { contains: (s, f) => cells.has(`${s}:${f}`) };
   if (p.shape !== undefined) region.shape = p.shape;
+  if (pos.system === "blues") region.own = new Set(p.notes.map((n) => mod12((inst.tuning[n.string - 1] as number) + inst.capo + n.fret)));
   return { ok: true, value: region };
 }
 
@@ -94,7 +97,7 @@ function failureOf(l: LensBase): LensFailure | undefined {
 }
 
 function sideOf(l: LensBase, region: Region): Side {
-  const scale = isScaleLens(l) ? new Set<number>(scalePcs(pc(l.key.tonic), scaleOf(l))) : undefined;
+  const scale = isScaleLens(l) ? (region.own ?? new Set<number>(scalePcs(pc(l.key.tonic), scaleOf(l)))) : undefined;
   const chord = l.chord === undefined ? undefined : new Set<number>(chordPcs(l.chord));
   const hidden = new Set((l.hiddenDegrees ?? []).map(mod12));
   const ref = referencePc(l);
@@ -117,9 +120,10 @@ function baseOf(l: Lens): LensBase {
  *
  * - Notes: every neck cell whose pitch class is in the lens's scale (`scale`,
  *   else the key's own mode, rooted on the key tonic) or chord, filtered to
- *   `position`: `box`, `caged` and `3nps` from `positions()`, `window` a fret
- *   range (a missing bound is the nut or the last fret). `position.octave`
- *   shifts a `box`, `caged` or `3nps` pattern by 12 frets per octave (absent
+ *   `position`: `window` a fret range, the others from `positions()`; a
+ *   `blues` box shows its own notes, in the scale or not (`window` is a fret
+ *   range; a missing bound is the nut or the last fret). `position.octave`
+ *   shifts any pattern but a `window` by 12 frets per octave (absent
  *   or 0: unshifted); cells the shift moves outside 0 to the instrument's
  *   frets are dropped, so a shifted pattern may be partial. A chord lens without
  *   a scale shows only chord tones; with a scale it shows the scale and marks

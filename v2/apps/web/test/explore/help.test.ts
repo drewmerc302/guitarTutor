@@ -22,6 +22,7 @@ const EVERY: Record<KeyItemId, true> = {
   pick: true,
   fingers: true,
   nextPosition: true,
+  colorNote: true,
 };
 
 describe("the lines of the help sheet", () => {

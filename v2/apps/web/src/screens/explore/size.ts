@@ -72,6 +72,8 @@ export function frameSize(neck: NeckVM, width: number, room: number, short = fal
 
 /** What the toolbar's position group does without, so that the toolbar keeps its height (DX-06). */
 export interface Tight {
+  /** The position systems are a list and not a row. */
+  listSystems: boolean;
   /** "Next box" on the button in place of "Show the next box"; its name stays whole. */
   shortNext: boolean;
   /** The position systems and the next box's button are set closer than elsewhere. */
@@ -91,13 +93,16 @@ const OVERLAY_WIDER = 210;
  * What fits in a toolbar `across` pixels wide in the reader's text, from the widths of its controls. The last row also
  * holds the pager where the neck is paged (`paged`); in one row (`oneRow`) it holds the title and the actions.
  */
-export function tightness({ across, paged, oneRow, folded, touch, overlay, threeNps }: { across: number; paged: boolean; oneRow: boolean; folded: boolean; touch: boolean; overlay: boolean; threeNps: boolean }): Tight {
+export function tightness({ across, paged, oneRow, folded, touch, overlay, threeNps, diagonal }: { across: number; paged: boolean; oneRow: boolean; folded: boolean; touch: boolean; overlay: boolean; threeNps: boolean; diagonal: boolean }): Tight {
   // Folded, the overlay is in More.
   const wider = overlay && !folded ? OVERLAY_WIDER : 0;
   const under = (inPages: number, inOneRow = 0): boolean => (paged && across < inPages + wider) || (oneRow && across < inOneRow + wider);
+  // A pentatonic has the diagonals and the blues boxes besides, five systems in all: the longest row of them.
+  const row = diagonal ? 1030 : threeNps ? 960 : 830;
   return {
-    shortNext: folded || under(threeNps ? 960 : 830, 1340),
-    snug: !overlay && under(threeNps ? 960 : 860),
+    listSystems: diagonal && (folded || under(990)),
+    shortNext: folded || under(row, 1530),
+    snug: !overlay && under(Math.max(row, 860)),
     // The row has its caption, and takes the list's place only where both fit; touch's controls are larger.
     listLowest: folded || under(910, touch ? 1450 : 1250),
     terseLowest: under(folded ? 750 : 780),

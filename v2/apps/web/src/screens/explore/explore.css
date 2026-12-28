@@ -264,6 +264,7 @@
 }
 
 /* Lowest note as a list: its name beside it, so that it is no higher than the buttons of its row. */
+.op .explore-positions[data-listed] .op-field,
 .op .explore-lowest .op-field {
   position: relative;
   display: flex;
@@ -275,6 +276,7 @@
 }
 
 /* Where there is no room for a caption, it is for a screen reader only. */
+.op .explore-positions[data-listed] .op-field > label,
 .op .explore-lowest[data-terse] label {
   position: absolute;
   width: 1px;
@@ -298,10 +300,12 @@
 }
 
 /* Its live region has nothing to say and takes no room. */
+.op .explore-positions[data-listed] .op-field > [aria-live],
 .op .explore-lowest .op-field > [aria-live] {
   display: contents;
 }
 
+.op .explore-positions[data-listed] .op-select,
 .op .explore-lowest .op-select {
   width: auto;
 }

@@ -26,8 +26,8 @@ function open(inst: Instrument, s: number): number {
 
 /**
  * The scale walked upwards in pitch from degree `start` (0-based) on the
- * lowest string, `perString` consecutive scale tones per string, string N to
- * string 1. The first tone sits at the lowest fret of the lowest string that
+ * lowest string, `perString` consecutive scale tones per string (a list is gone
+ * through from the lowest string on, and round again), string N to string 1. The first tone sits at the lowest fret of the lowest string that
  * sounds it; when any tone would fall below the nut the whole shape moves up
  * an octave. Frets may exceed the instrument's last fret.
  */
@@ -36,7 +36,7 @@ function walk(
   intervals: readonly number[],
   tonic: number,
   start: number,
-  perString: number,
+  perString: number | readonly number[],
 ): Fretted[] {
   const n = inst.tuning.length;
   const len = intervals.length;
@@ -47,7 +47,8 @@ function walk(
   const notes: Fretted[] = [];
   for (let s = n; s >= 1; s--) {
     const base = open(inst, s);
-    for (let j = 0; j < perString; j++) {
+    const count = typeof perString === "number" ? perString : (perString[(n - s) % perString.length] as number);
+    for (let j = 0; j < count; j++) {
       notes.push({ string: s, fret: pitch - base });
       pitch += mod12(pcAt(idx + 1) - pcAt(idx));
       idx = (idx + 1) % len;
@@ -61,6 +62,16 @@ function walk(
   return notes;
 }
 
+/** The notes that are on the neck, by string (highest number first) then fret, frozen. */
+function onNeck(notes: readonly Fretted[], inst: Instrument): Fretted[] {
+  return Object.freeze(
+    notes
+      .filter((x) => x.fret >= 0 && x.fret <= inst.frets)
+      .sort((a, b) => b.string - a.string || a.fret - b.fret)
+      .map((x) => Object.freeze({ string: x.string, fret: x.fret })),
+  ) as Fretted[];
+}
+
 function freezePosition(
   system: PositionSystem,
   id: string,
@@ -68,11 +79,9 @@ function freezePosition(
   notes: Fretted[],
   inst: Instrument,
   shape?: CagedShape,
+  more: { parts?: readonly (readonly Fretted[])[]; color?: readonly Fretted[] } = {},
 ): Position {
-  const kept = notes
-    .filter((x) => x.fret >= 0 && x.fret <= inst.frets)
-    .sort((a, b) => b.string - a.string || a.fret - b.fret)
-    .map((x) => Object.freeze({ string: x.string, fret: x.fret }));
+  const kept = onNeck(notes, inst);
   const frets = kept.map((x) => x.fret);
   return Object.freeze({
     system,
@@ -80,8 +89,10 @@ function freezePosition(
     label,
     loFret: frets.length > 0 ? Math.min(...frets) : 0,
     hiFret: frets.length > 0 ? Math.max(...frets) : 0,
-    notes: Object.freeze(kept) as Fretted[],
+    notes: kept,
     ...(shape === undefined ? {} : { shape }),
+    ...(more.parts === undefined ? {} : { parts: Object.freeze(more.parts.map((x) => onNeck(x, inst)).filter((x) => x.length > 0)) as Fretted[][] }),
+    ...(more.color === undefined ? {} : { color: onNeck(more.color, inst) }),
   });
 }
 
@@ -145,6 +156,71 @@ function boxShape(inst: Instrument, k: number): CagedShape {
   return BOX_LETTERS[(k - 1 + 2 * below) % 5] as CagedShape;
 }
 
+/**
+ * The two diagonals of a pentatonic, or of it with the blue note: on which
+ * degree (0-based) each starts on the lowest string, and how many tones it
+ * takes on a string and on the next. A pair of strings holds one octave, so the
+ * same block comes back on every pair, two frets up (three over the B string).
+ * A major scale starts on the degrees of its relative minor's 7 and 3.
+ */
+const DIAGONALS: Readonly<Partial<Record<ScaleId, readonly { start: number; per: readonly [number, number] }[]>>> = Object.freeze({
+  "minor-pentatonic": [{ start: 4, per: [2, 3] }, { start: 1, per: [3, 2] }],
+  "major-pentatonic": [{ start: 3, per: [2, 3] }, { start: 0, per: [3, 2] }],
+  "minor-blues": [{ start: 5, per: [2, 4] }, { start: 1, per: [4, 2] }],
+  "major-blues": [{ start: 4, per: [2, 4] }, { start: 0, per: [4, 2] }],
+});
+
+/** The notes cut into pairs of strings, from the lowest string on. */
+function pairs(notes: readonly Fretted[], strings: number): Fretted[][] {
+  const out: Fretted[][] = [];
+  for (let s = strings; s >= 1; s -= 2) out.push(notes.filter((x) => x.string === s || x.string === s - 1));
+  return out;
+}
+
+function diagonals(inst: Instrument, scaleId: ScaleId, tonic: number): Position[] | undefined {
+  const { intervals } = SCALES[scaleId];
+  const blocks = DIAGONALS[scaleId];
+  if (blocks !== undefined) {
+    return blocks.map(({ start, per }, i) => {
+      const notes = walk(inst, intervals, tonic, start, per);
+      return freezePosition("diagonal", `diagonal-${i + 1}`, `Diagonal ${i + 1}`, notes, inst, undefined, { parts: pairs(notes, inst.tuning.length) });
+    });
+  }
+  if (intervals.length !== 7) return undefined;
+  // Four to a string from tonic to tonic: what lies above the last tonic is left off.
+  const notes = walk(inst, intervals, tonic, 0, 4);
+  return [freezePosition("diagonal", "diagonal-1", "Diagonal", notes.slice(0, Math.floor((notes.length - 1) / 7) * 7 + 1), inst)];
+}
+
+type OnString = Readonly<Record<number, readonly number[]>>;
+
+/**
+ * The blues boxes: frets counted from the tonic on string 6, by string, in
+ * standard tuning. They mix the minor and the major pentatonic, so they are the
+ * same for either; `color` holds the borrowed notes next to each box.
+ */
+const BLUES_BOXES: readonly { label: string; notes: OnString; color: OnString }[] = [
+  { label: "Minor box", notes: { 6: [0, 3], 5: [0, 2], 4: [0, 2], 3: [0, 2], 2: [0, 3], 1: [0, 3] }, color: { 3: [1], 2: [2], 1: [2] } },
+  { label: "Albert King box", notes: { 3: [4], 2: [3, 5], 1: [3, 5] }, color: { 1: [4] } },
+  { label: "B.B. King box", notes: { 3: [4, 6], 2: [5, 7], 1: [5, 7] }, color: { 3: [7], 2: [8] } },
+  { label: "Major box", notes: { 6: [9, 12], 5: [9, 11], 4: [9, 11], 3: [9, 11], 2: [10, 12], 1: [10, 12] }, color: { 4: [12], 3: [12], 2: [9], 1: [9] } },
+];
+
+const BLUES_SCALES: readonly ScaleId[] = Object.freeze(["minor-pentatonic", "major-pentatonic", "minor-blues", "major-blues"]);
+
+function bluesBoxes(inst: Instrument, tonic: number): Position[] {
+  const shift = tuningShift(inst.tuning);
+  const base = mod12(tonic - inst.capo - shift - (REFERENCE.tuning[5] as number));
+  // A string tuned unlike the others keeps the note, not the fret.
+  const moved = (s: number): number => mod12((REFERENCE.tuning[s - 1] as number) + shift - (inst.tuning[s - 1] as number) + 6) - 6;
+  const place = (on: OnString): Fretted[] => Object.entries(on).flatMap(([s, frets]) => frets.map((f) => ({ string: Number(s), fret: base + f + moved(Number(s)) })));
+  const key = (x: Fretted): string => `${x.string}:${x.fret}`;
+  const boxes = BLUES_BOXES.map((b, i) => freezePosition("blues", `blues-${i + 1}`, b.label, place(b.notes), inst, undefined, { color: place(b.color) }));
+  const all = new Map(boxes.flatMap((b) => b.notes.map((x) => [key(x), x] as const)));
+  const color = new Map(boxes.flatMap((b) => (b.color ?? []).filter((x) => !all.has(key(x))).map((x) => [key(x), x] as const)));
+  return [...boxes, freezePosition("blues", "blues-all", "All four boxes", [...all.values()], inst, undefined, { parts: boxes.map((b) => b.notes), color: [...color.values()] })];
+}
+
 function tonicPc(tonic: NoteName | PitchClass): number {
   return typeof tonic === "number" ? mod12(tonic) : pc(tonic);
 }
@@ -174,9 +250,18 @@ function tonicPc(tonic: NoteName | PitchClass): number {
  *   otherwise from the minor pentatonic boxes. On a 7-string, in drop D or
  *   in an open tuning the windows are the same frets as in standard, so the
  *   extra or retuned strings just add their notes in the window.
+ * - `diagonal`: the scale along the neck. The major and minor pentatonic and
+ *   the two blues scales have two, each one block on a pair of strings that
+ *   repeats up the neck (`parts`); a seven-note scale has one, four tones to a
+ *   string from the tonic on the lowest string to the highest tonic it reaches.
+ * - `blues`: the four boxes blues solos are played in, `blues-1` to `blues-4`,
+ *   and `blues-all`, which is them one after another (`parts`). They mix the
+ *   major and the minor pentatonic, so their notes are not all in the scale
+ *   asked for; `color` has the borrowed notes beside each.
  *
  * Rule for `unsupported-scale`: `box` needs a five-note scale, `3nps` a
- * seven-note scale, `caged` a scale containing a major or minor third above
+ * seven-note scale, `diagonal` a seven-note scale or one of the four named
+ * above, `blues` one of those four and six strings or more, `caged` a scale containing a major or minor third above
  * the tonic (the shape letter names that tonic chord's open form); also
  * returned for an id that is not in the catalogue.
  *
@@ -208,6 +293,13 @@ export function positions(
       const label = system === "box" ? `Box ${k}` : `3NPS ${k}`;
       out.push(freezePosition(system, `${system}-${k}`, label, notes, inst, system === "box" ? boxShape(inst, k) : undefined));
     }
+  } else if (system === "diagonal") {
+    const found = diagonals(inst, scaleId, t0);
+    if (found === undefined) return { ok: false, reason: "unsupported-scale" };
+    out.push(...found);
+  } else if (system === "blues") {
+    if (!BLUES_SCALES.includes(scaleId) || inst.tuning.length < 6) return { ok: false, reason: "unsupported-scale" };
+    out.push(...bluesBoxes(inst, t0));
   } else if (system === "caged") {
     const pentatonic = intervals.includes(4) ? "major-pentatonic" : intervals.includes(3) ? "minor-pentatonic" : null;
     if (pentatonic === null) return { ok: false, reason: "unsupported-scale" };

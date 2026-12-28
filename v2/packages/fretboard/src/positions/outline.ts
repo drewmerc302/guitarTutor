@@ -16,12 +16,19 @@ interface Edge {
  * follow `OutlineVertex`: the cell of fret `f` on string `s` spans `x` from
  * `f - 1` to `f` and `y` from `s - 1` to `s`. Polygons wind with the cells on
  * the left when `y` grows upwards; regions that touch only at a corner are
- * kept apart.
+ * kept apart. A position made of parts has the polygons of each part.
  * @public
  */
 export function outline(position: Position): Outline {
+  if (position.parts === undefined) return outlineOf(position.notes);
+  const all = position.parts.map(outlineOf);
+  const cells = new Map(all.flatMap((o) => o.cells.map((c) => [`${c.string}:${c.fret}`, c] as const)));
+  return { cells: [...cells.values()], polygons: all.flatMap((o) => o.polygons) };
+}
+
+function outlineOf(notes: readonly Fretted[]): Outline {
   const spans = new Map<number, [number, number]>();
-  for (const n of position.notes) {
+  for (const n of notes) {
     const span = spans.get(n.string);
     spans.set(n.string, span === undefined ? [n.fret, n.fret] : [Math.min(span[0], n.fret), Math.max(span[1], n.fret)]);
   }

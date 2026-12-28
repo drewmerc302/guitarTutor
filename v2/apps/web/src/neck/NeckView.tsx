@@ -3,7 +3,7 @@ import { memo, useId, useMemo, useRef, type ReactNode } from "react";
 import { color, contrastRatio, font, palette, rule, type Hex, type InkPattern } from "../design";
 import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
-import { NUT_HALF, shapeArea, type AreaForm } from "./area";
+import { NUT_HALF, mapLabels, shapeArea, type AreaForm } from "./area";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
 import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, pickHead, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type Disc, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
@@ -63,6 +63,13 @@ export interface NeckViewProps {
   nextOutline?: readonly (readonly Point[])[] | undefined;
   /** Explore: the markers, by `MarkerVM.key`, of notes in the next position only: each a plain ring. */
   plain?: ReadonlySet<string> | undefined;
+  /** Explore: the markers, by `MarkerVM.key`, of the color notes of a blues box: each a small plain ring. */
+  small?: ReadonlySet<string> | undefined;
+  /**
+   * Explore: several boxes on one neck, each outlined and numbered beside the first string. The current one is `outline`,
+   * and its name stands with its number where there is room; the others are dashed and not filled.
+   */
+  map?: readonly { number: number; label: string; current: boolean; outline: readonly (readonly Point[])[] }[] | undefined;
   /** Explore: barres, each one ink bar from the center of its first string to that of its last, over the strings and under the markers. For sight only. */
   bars?: readonly { from: Point; to: Point }[] | undefined;
   /** Explore: the pick order, a dashed line under the markers from note to note; the step marked `last` ends in an arrowhead. For sight only. */
@@ -160,7 +167,7 @@ interface GlyphProps {
   colorKey: MarkerColorKey;
   membership: OverlayMembership | null;
   mode: NeckMode;
-  plain: boolean;
+  plain: boolean | "small";
   label: string | null;
   trill: boolean;
   technique: Technique | null;
@@ -254,7 +261,8 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
       data-key={p.markerKey}
       data-kind={p.kind}
       data-tier={p.tier}
-      data-next={p.plain ? "" : undefined}
+      data-next={p.plain === true ? "" : undefined}
+      data-small={p.plain === "small" ? "" : undefined}
       data-color-key={p.colorKey}
       data-string={p.string}
       data-fret={p.fret}
@@ -499,7 +507,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, outlineForm = "outline", nextOutline, plain, bars, path }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, outlineForm = "outline", nextOutline, plain, small, map, bars, path }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -528,7 +536,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const tight = neck.orientation === "horizontal" && spacing < SPACING_USUAL;
   const capped = mode === "explore" && !tight ? undefined : limit;
   const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
-  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, membership: overlay?.membership[m.key] ?? null, plain: plain?.has(m.key) }, mode);
+  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, membership: overlay?.membership[m.key] ?? null, plain: plain?.has(m.key) === true || (small?.has(m.key) === true && "small") }, mode);
   // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
   // A bent note is measured where it rests, so that it keeps its size while it bends over to the next string, and with reduced motion; a vibrato is where it is drawn.
   const bending = new Set(ordered.filter((o) => o.kind === "bend-origin").map((o) => o.eventId));
@@ -573,7 +581,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         role={m.role}
         colorKey={m.colorKey}
         mode={mode}
-        plain={plain?.has(m.key) === true}
+        plain={plain?.has(m.key) === true || (small?.has(m.key) === true && "small")}
         label={m.label}
         trill={m.badge === "tr"}
         technique={technique}
@@ -609,6 +617,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const areaOf = (cells: NeckViewProps["outline"], form: AreaForm): Point[][] => (cells === undefined ? [] : shapeArea(cells.map((poly) => poly.map(px)), form, neck, box, nut));
   const area = areaOf(outline, outlineForm);
   const nextArea = areaOf(nextOutline, "outline");
+  const mapAreas = map?.map((b) => areaOf(b.outline, "outline")) ?? [];
+  const mapNames = map === undefined || map.length === 0 ? [] : mapLabels(map, mapAreas, neck, box, width);
 
   const layers = (
     <>
@@ -632,6 +642,30 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
           {area.map((poly, i) => (
             <polygon key={i} data-part="position-outline" points={pointsAttr(poly)} fill="none" stroke={color.ink} strokeWidth={rule.heavy} strokeLinejoin="round" />
           ))}
+        </g>
+      )}
+      {map === undefined || map.length === 0 ? null : (
+        <g data-layer="box-map" aria-hidden="true">
+          <clipPath id={`${clip}-map`}>
+            {/* As wide as the frets in view, and past the outer strings by the line of a box. */}
+            <rect {...(neck.orientation === "horizontal" ? { x: box.x - 3, y: 0, width: box.w + 6, height } : { x: 0, y: box.y - 3, width, height: box.h + 6 })} />
+          </clipPath>
+          <g clipPath={`url(#${clip}-map)`}>
+            {map.map((b, i) =>
+              b.current
+                ? null
+                : mapAreas[i]?.map((poly, j) => (
+                    <polygon key={`${String(b.number)}:${String(j)}`} data-part="map-outline" points={pointsAttr(poly)} fill="none" stroke={color.ink} strokeWidth={rule.plain} strokeDasharray="8 5" strokeLinejoin="round" />
+                  )),
+            )}
+          </g>
+          {mapNames.map((name, i) =>
+            name === null ? null : (
+              <WoodType key={i} part="map-label" px={name.px} fill={color.ink} weight={map[i]?.current === true ? 900 : 700} x={name.at.x} y={name.at.y}>
+                {name.text}
+              </WoodType>
+            ),
+          )}
         </g>
       )}
       {nextArea.length === 0 ? null : (

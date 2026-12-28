@@ -364,3 +364,55 @@ describe("CAGED positions with a capo or another tuning", () => {
     }
   });
 });
+
+describe("diagonals and blues boxes", () => {
+  /** The frets of a position from string 6 to string 1. */
+  const frets = (p: Position): number[][] => [6, 5, 4, 3, 2, 1].map((s) => fretsOn(p, s));
+
+  test("a pentatonic has two diagonals, each one block on a pair of strings that moves up the neck", () => {
+    const [one, two] = get(STD, 9, "minor-pentatonic", "diagonal") as [Position, Position];
+    expect(frets(one)).toEqual([[3, 5], [3, 5, 7], [5, 7], [5, 7, 9], [8, 10], [8, 10, 12]]);
+    expect(frets(two)).toEqual([[8, 10, 12], [10, 12], [10, 12, 14], [12, 14], [13, 15, 17], [15, 17]]);
+    expect(one.parts?.map((p) => p.map(key))).toEqual([["6:3", "6:5", "5:3", "5:5", "5:7"], ["4:5", "4:7", "3:5", "3:7", "3:9"], ["2:8", "2:10", "1:8", "1:10", "1:12"]]);
+    expect(outline(one).polygons).toHaveLength(3);
+    expect(get(STD, 0, "major-pentatonic", "diagonal").map(frets)).toEqual([one, two].map(frets));
+  });
+
+  test("a seven-note scale has one, three octaves from tonic to tonic", () => {
+    const [a, ...rest] = get(STD, 9, "ionian", "diagonal") as [Position];
+    expect(rest).toEqual([]);
+    expect(frets(a)).toEqual([[5, 7, 9, 10], [7, 9, 11, 12], [9, 11, 12, 14], [11, 13, 14, 16], [14, 15, 17, 19], [16, 17]]);
+    expect(outline(a).polygons).toHaveLength(1);
+  });
+
+  test("the blues boxes are the same for the minor and the major pentatonic, and end with all four in order", () => {
+    const boxes = get(STD, 9, "minor-pentatonic", "blues");
+    expect(boxes.map((p) => [p.id, p.label, p.loFret, p.hiFret])).toEqual([
+      ["blues-1", "Minor box", 5, 8],
+      ["blues-2", "Albert King box", 8, 10],
+      ["blues-3", "B.B. King box", 9, 12],
+      ["blues-4", "Major box", 14, 17],
+      ["blues-all", "All four boxes", 5, 17],
+    ]);
+    expect(frets(byId(boxes, "blues-3"))).toEqual([[], [], [], [9, 11], [10, 12], [10, 12]]);
+    expect(byId(boxes, "blues-1").color?.map(key)).toEqual(["3:6", "2:7", "1:7"]);
+    expect(byId(boxes, "blues-all").parts).toEqual(boxes.slice(0, 4).map((p) => p.notes));
+    expect(get(STD, 9, "major-pentatonic", "blues")).toEqual(boxes);
+  });
+
+  test("every key keeps the notes of the scale or the box, with a capo and a dropped string too", () => {
+    const degrees = (i: Instrument, tonic: PitchClass): number[][] => get(i, tonic, "minor-pentatonic", "blues").map((p) => p.notes.map((n) => mod12(pcOf(i, n) - tonic)));
+    for (const inst of [STD, DROP_D, build(TUNINGS.standard.tuning, 3)]) {
+      for (const t of TONICS) {
+        const scale = new Set<number>(scalePcs(t, "minor-pentatonic"));
+        for (const p of get(inst, t, "minor-pentatonic", "diagonal")) expect(p.notes.every((n) => scale.has(pcOf(inst, n)))).toBe(true);
+        // In E flat with the low string dropped the last note of the major box is past fret 24.
+        if (inst !== DROP_D || t !== 3) expect(degrees(inst, t)).toEqual(degrees(STD, 9));
+      }
+    }
+  });
+
+  test("a scale without them is refused", () => {
+    expect(positions(STD, 9, "ionian", "blues")).toEqual({ ok: false, reason: "unsupported-scale" });
+  });
+});

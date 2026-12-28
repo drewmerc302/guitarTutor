@@ -14,7 +14,7 @@ import { START_LEAD_SECONDS, createRuntime, createScheduler, type Runtime } from
 import { OK, refuse, type Core } from "./core";
 import { DEFAULT_EXERCISE } from "./defaults";
 import { drillMade, drillTitle, withNextKey, type Drilled } from "./drill";
-import type { Explorer } from "./explore";
+import { ALL_BOXES, type Explorer } from "./explore";
 import { FIRST_KEY, keyChoice, readJson, readKey, readNote } from "./keys";
 import type { PreparedPiece } from "./host/protocol";
 import { copyLink, readLink } from "./link";
@@ -777,7 +777,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const l = drill.exerciseLens();
     if (!l.ok) return l;
     const { tuning, capo } = core.instrument();
-    return { kind: "exercise", lens: l.lens, settings: exercise, bpm: core.tempo(), tuning, capo };
+    // Only a diagonal has shifts: the choice waits, and does nothing to another shape.
+    const settings = exercise.slides === true && l.lens.position?.system !== "diagonal" ? { ...exercise, slides: false } : exercise;
+    return { kind: "exercise", lens: l.lens, settings, bpm: core.tempo(), tuning, capo };
   };
 
   /** What the state tells of the exercise before the picker's part of it is added. */
@@ -826,6 +828,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       arpeggio: { value: e.choice.type === "arpeggio" ? e.choice.quality : "maj", options: e.type === "arpeggio" ? e.qualities : ARPEGGIOS },
       system: e.position.system,
       systems: e.position.systems,
+      connected: e.position.current?.id === ALL_BOXES,
       position: { index: e.position.index, count: e.position.count, label: e.position.current?.label ?? null },
       };
     });
@@ -1327,6 +1330,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     setExerciseSystem(system: PositionChoice) {
       const r = drill.commands.setPositionSystem(system);
       return r.ok ? done() : refused(r.reason, r.message);
+    },
+    setConnectBoxes(on) {
+      drill.showPlace(on ? ALL_BOXES : "blues-1");
+      done();
     },
     stepExercisePosition(direction) {
       drill.commands.stepPosition(direction);

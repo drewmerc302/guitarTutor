@@ -11,7 +11,7 @@ import type { ChordSymbol, Key, ScaleId } from "./theory";
  * Position systems a lens can filter to; `window` is a plain fret range.
  * @public
  */
-export type LensPositionSystem = "caged" | "3nps" | "box" | "window";
+export type LensPositionSystem = "caged" | "3nps" | "box" | "diagonal" | "blues" | "window";
 
 /**
  * The position filter of a lens.
@@ -19,7 +19,7 @@ export type LensPositionSystem = "caged" | "3nps" | "box" | "window";
  */
 export interface LensPosition {
   system: LensPositionSystem;
-  /** Position id for `caged`, `3nps` and `box` (see `Position.id`). */
+  /** Position id for every system but `window` (see `Position.id`). */
   id?: string;
   /** Fret range for `window`. */
   loFret?: FretNumber;

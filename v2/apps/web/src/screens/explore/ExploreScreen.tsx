@@ -20,8 +20,10 @@ interface Said {
 const FIRST_WIDTH = 916;
 /** Pixels of main column under which the toolbar and the info row each take two rows (DX-05). */
 const TWO_ROWS_UNDER = 1250;
+/** The toolbar alone keeps two rows up to this width: under it the five systems of a pentatonic do not fit in one. */
+const TWO_TOOL_ROWS_UNDER = 1440;
 /** On touch the toolbar keeps two rows up to this width: its controls are larger (DX-02). */
-const TWO_ROWS_UNDER_TOUCH = 1400;
+const TWO_ROWS_UNDER_TOUCH = 1700;
 
 /**
  * How many rows the toolbar over the neck and the info row under it are given: a number set by the width of the main
@@ -31,7 +33,7 @@ const TWO_ROWS_UNDER_TOUCH = 1400;
 export function rowsFor(across: number, touch: boolean): { top: number; below: number } {
   // `across` is the width in the text in use: pixels at a 16 px root font.
   if (touch) return { top: across < TWO_ROWS_UNDER_TOUCH ? 2 : 1, below: 2 };
-  return { top: across < TWO_ROWS_UNDER ? 2 : 1, below: across < TWO_ROWS_UNDER ? 2 : 1 };
+  return { top: across < TWO_TOOL_ROWS_UNDER ? 2 : 1, below: across < TWO_ROWS_UNDER ? 2 : 1 };
 }
 
 /**
@@ -109,7 +111,7 @@ export function ExploreScreen(): ReactNode {
     if (page !== null && !charted && loFret !== page && hiFret - loFret === PAGE_FRETS) commands.dragViewport(page);
   }, [commands, page, charted, loFret, hiFret]);
 
-  const tight = tightness({ across: inText, paged: page !== null && !charted, oneRow: rows.top === 1, folded, touch, overlay: state.overlay !== null, threeNps: state.position.systems.some((s) => s.value === "3nps") });
+  const tight = tightness({ across: inText, paged: page !== null && !charted, oneRow: rows.top === 1, folded, touch, overlay: state.overlay !== null, threeNps: state.position.systems.some((s) => s.value === "3nps"), diagonal: state.position.systems.some((s) => s.value === "diagonal") });
 
   // The height left for the neck, in the pixels of S = 1: the window under the neck's top, less the info row's rows and the foot of the page.
   const neckHost = useRef<HTMLDivElement>(null);

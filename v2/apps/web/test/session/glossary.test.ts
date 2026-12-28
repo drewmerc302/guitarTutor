@@ -189,7 +189,7 @@ describe("the lines of the help sheet", () => {
 
   it("has the words of the sheet in order", () => {
     expect(WORDS.map((w) => w.word)).toEqual([
-      "root", "interval", "semitone", "box", "CAGED", "three notes per string", "voicing", "barre",
+      "root", "interval", "semitone", "box", "diagonal", "blues boxes", "CAGED", "three notes per string", "voicing", "barre",
       "arpeggio", "sweep picking", "triad", "inversion", "mode", "key", "relative minor",
     ]);
   });

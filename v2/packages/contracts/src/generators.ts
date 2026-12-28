@@ -187,6 +187,8 @@ export interface ExerciseInput {
   picking: PickingStyle;
   /** Mark ascending same-string pairs as hammer-ons and descending as pull-offs. */
   legato: boolean;
+  /** Play the move up or down a string that is longer than a hand as a slide. Default `false`. */
+  slides?: boolean;
   /** Quarter notes per minute. */
   bpm: number;
   /** Default `[4, 4]`. */

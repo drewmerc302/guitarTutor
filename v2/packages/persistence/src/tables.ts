@@ -144,7 +144,7 @@ export const QUALITIES: readonly ChordQualityId[] = [
   "7alt",
 ];
 
-export const POSITION_SYSTEMS: readonly LensPositionSystem[] = ["caged", "3nps", "box", "window"];
+export const POSITION_SYSTEMS: readonly LensPositionSystem[] = ["caged", "3nps", "box", "window", "diagonal", "blues"];
 export const DEGREES_RELATIVE: readonly DegreesRelativeTo[] = ["key", "chord"];
 export const LABELS: readonly LabelMode[] = ["degree", "note", "finger", "none"];
 export const COLOR_BYS: readonly ColorBy[] = ["role", "finger", "inversion", "shape"];

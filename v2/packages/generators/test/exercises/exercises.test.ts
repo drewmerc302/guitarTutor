@@ -479,3 +479,26 @@ describe("exercises", () => {
     });
   });
 });
+
+describe("shapes along the neck", () => {
+  const at = (score: Score): string[] => played(score).map((p) => `${p.string}:${p.fret}`);
+
+  it("runs up through the four blues boxes in order, and back down", () => {
+    const all = lens({ scale: "minor-pentatonic", position: { system: "blues", id: "blues-all" } });
+    const boxes = positions(standard, 9, "minor-pentatonic", "blues");
+    if (!boxes.ok) throw new Error("no boxes");
+    const want = boxes.value.slice(0, 4).flatMap((p) => p.notes.map((n) => `${n.string}:${n.fret}`));
+    expect(at(build({ lens: all, direction: "up" })).slice(0, want.length)).toEqual(want);
+    expect(at(build({ lens: all })).slice(0, 2 * want.length - 1)).toEqual([...want, ...want.slice(0, -1).reverse()]);
+  });
+
+  it("slides where a diagonal moves the hand, up and down, and nowhere without the option", () => {
+    const diagonal = lens({ scale: "minor-pentatonic", position: { system: "diagonal", id: "diagonal-1" } });
+    const links = (score: Score): string[] =>
+      score.tracks.flatMap((t) => t.bars.flatMap((b) => b.voices.flatMap((v) => v.flatMap((x) => x.notes.flatMap((n) => (n.link === undefined ? [] : [`${n.string}:${n.fret} ${n.link}`]))))));
+    const up = ["5:5 slideLegato", "3:7 slideLegato", "1:10 slideLegato"];
+    expect(links(build({ lens: diagonal, direction: "up", slides: true }))).toEqual(up);
+    expect(links(build({ lens: diagonal, slides: true }))).toEqual([...up, "1:12 slideLegato", "3:9 slideLegato", "5:7 slideLegato"]);
+    expect(links(build({ lens: diagonal }))).toEqual([]);
+  });
+});

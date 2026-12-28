@@ -105,6 +105,24 @@ function nearestRoot(lens: ResolvedLens, midi: number): LensNote | undefined {
   return best;
 }
 
+/**
+ * The two notes of each string between which the hand moves, by string: a string
+ * whose notes span more than a hand's four frets has one move. The finger that
+ * plays the lowest of four notes slides on to the second; with three it is the
+ * one on the middle note that slides on to the highest.
+ */
+function shiftsOf(notes: readonly LensNote[]): ReadonlyMap<number, readonly [number, number]> {
+  const out = new Map<number, readonly [number, number]>();
+  for (const string of new Set(notes.map((n) => n.string))) {
+    const frets = [...new Set(notes.filter((n) => n.string === string).map((n) => n.fret))].sort((a, b) => a - b);
+    const last = frets.length - 1;
+    if (last < 2 || (frets[last] as number) - (frets[0] as number) < 4) continue;
+    const at = last > 2 ? 0 : last - 1;
+    out.set(string, [frets[at] as number, frets[at + 1] as number]);
+  }
+  return out;
+}
+
 interface Accenter {
   rule: AccentRule;
   lens: ResolvedLens;
@@ -159,6 +177,8 @@ function accentOf(a: Accenter, tick: number, note: LensNote, prev: LensNote | un
  * - `legato` links same-string neighbours: a rise is a hammer-on (`link:
  *   "hammer"` on the lower note), a fall a pull-off. Picks are still emitted
  *   for every note.
+ * - `slides` links the two notes between which the hand moves along a string
+ *   longer than a hand (`link: "slideLegato"`), either way, over a hammer or pull.
  *
  * Failures: `empty-lens` (the lens holds no notes), `unsupported-pattern` (the
  * lens is too small for the pattern, or the time signature or tempo is not
@@ -210,6 +230,7 @@ export function exercise(input: ExerciseInput): Result<Score, ExerciseFailure> {
     ungrouped: steps.every((_, i) => flags[i] === true),
   };
 
+  const shifts = input.slides === true ? shiftsOf(lens.notes) : undefined;
   const lastEnd = played.length * slot;
   const heldEnd = Math.ceil(lastEnd / bar) * bar;
   const events: ScoreEvent[] = played.map((n, i) => {
@@ -229,6 +250,10 @@ export function exercise(input: ExerciseInput): Result<Score, ExerciseFailure> {
     };
     if (input.legato && next !== undefined && next.string === n.string && next.fret !== n.fret) {
       note.link = next.fret > n.fret ? "hammer" : "pull";
+    }
+    const shift = shifts?.get(n.string);
+    if (shift !== undefined && next !== undefined && next.string === n.string && next.fret !== n.fret && shift.includes(n.fret) && shift.includes(next.fret)) {
+      note.link = "slideLegato";
     }
     return {
       tick,

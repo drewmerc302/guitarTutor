@@ -23,9 +23,9 @@ describe("explore: the five lenses", () => {
     const { session } = await sessionRig();
     const { commands } = session.explore;
     const systems = (): string[] => session.explore.getState().position.systems.map((x) => x.value);
-    expect(systems()).toEqual(["caged", "box", "whole"]);
+    expect(systems()).toEqual(["caged", "box", "diagonal", "blues", "whole"]);
     must(commands.setLens({ type: "scale", scale: "dorian" }));
-    expect(systems()).toEqual(["caged", "3nps", "whole"]);
+    expect(systems()).toEqual(["caged", "3nps", "diagonal", "whole"]);
     expect(session.explore.getState().parentScale).toMatch(/major|Ionian/i);
     expect(commands.setPositionSystem("box")).toMatchObject({ ok: false });
     must(commands.setPositionSystem("3nps"));

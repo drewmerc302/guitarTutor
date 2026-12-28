@@ -459,3 +459,34 @@ describe("practice: the log writes itself", () => {
     expect(history(r)).toHaveLength(0);
   });
 });
+
+describe("practice: the shapes along the neck", () => {
+  it("connects the boxes: one drill through all four, kept with it, and back to one", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.setExerciseSystem("blues"));
+    expect(practice.getState().exercise.pick).toMatchObject({ connected: false, position: { count: 5, label: "Minor box" } });
+    const one = practice.getState().drill.lapBars;
+    practice.commands.setConnectBoxes(true);
+    expect(practice.getState().exercise.pick).toMatchObject({ connected: true, position: { label: "All four boxes" } });
+    expect(practice.getState().drill).toMatchObject({ title: "A blues, All four boxes", problem: null });
+    expect(practice.getState().drill.lapBars).toBeGreaterThan(one);
+    practice.commands.setConnectBoxes(false);
+    expect(practice.getState().drill.title).toBe("A blues, Minor box");
+  });
+
+  it("slides the shifts of a diagonal, and keeps that with the drill", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.setExerciseSystem("diagonal"));
+    practice.commands.setExercise({ slides: true });
+    expect(practice.getState().drill).toMatchObject({ title: "A minor pentatonic, Diagonal 1", problem: null });
+    must(practice.commands.start("scale"));
+    r.world.seconds(1);
+    practice.commands.stop();
+    must(practice.commands.changeDrill("click"));
+    practice.commands.setExercise({ slides: false });
+    must(practice.commands.pickRecent("scale:A minor pentatonic, Diagonal 1"));
+    expect(practice.getState().exercise.choice.slides).toBe(true);
+  });
+});

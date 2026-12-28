@@ -41,7 +41,7 @@ export function HowToPlay({ rail = false }: { readonly rail?: boolean }): ReactN
 }
 
 function ScaleHow({ rail }: { readonly rail: boolean }): ReactNode {
-  const { choice } = usePractice((s) => s.exercise);
+  const { choice, pick } = usePractice((s) => s.exercise);
   const ready = usePractice((s) => s.drill.problem === null);
   const { practice } = useCommands();
   return (
@@ -55,6 +55,8 @@ function ScaleHow({ rail }: { readonly rail: boolean }): ReactNode {
       <Choice legend="Direction" options={DIRECTIONS} value={choice.direction} onChange={(direction) => practice.setExercise({ direction })} />
       <Choice legend="Picking" options={PICKING} value={choice.picking} onChange={(picking) => practice.setExercise({ picking })} />
       <Toggle label="Hammer-ons and pull-offs" checked={choice.legato} onChange={(legato) => practice.setExercise({ legato })} />
+      {pick.system === "diagonal" ? <Toggle label="Slide the shifts" checked={choice.slides === true} onChange={(slides) => practice.setExercise({ slides })} /> : null}
+      {pick.system === "blues" ? <Toggle label="Connect the boxes" checked={pick.connected} onChange={practice.setConnectBoxes} /> : null}
       {rail ? <hr className="op-rule" /> : null}
       <div className="practice-actions">
         <Button disabled={!ready} onClick={() => practice.saveExercise()}>

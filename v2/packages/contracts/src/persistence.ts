@@ -40,6 +40,8 @@ export interface ExerciseSettings {
   accent: AccentRule;
   picking: PickingStyle;
   legato: boolean;
+  /** See `ExerciseInput.slides`; absent is off. */
+  slides?: boolean;
 }
 
 /**

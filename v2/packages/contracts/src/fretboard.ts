@@ -151,7 +151,7 @@ export interface NoteMapOptions {
  * A scale position system.
  * @public
  */
-export type PositionSystem = "caged" | "3nps" | "box";
+export type PositionSystem = "caged" | "3nps" | "box" | "diagonal" | "blues";
 
 /**
  * A scale position: one playable pattern of a scale on the neck.
@@ -160,8 +160,9 @@ export type PositionSystem = "caged" | "3nps" | "box";
 export interface Position {
   system: PositionSystem;
   /**
-   * Stable within a system: `box-1` to `box-5`, `3nps-1` to `3nps-7`, and the
-   * shape letter (`C`, `A`, `G`, `E`, `D`) for CAGED.
+   * Stable within a system: `box-1` to `box-5`, `3nps-1` to `3nps-7`,
+   * `diagonal-1` and `diagonal-2`, `blues-1` to `blues-4` and `blues-all`, and
+   * the shape letter (`C`, `A`, `G`, `E`, `D`) for CAGED.
    */
   id: string;
   /** Display label, for example "Box 1" or "E shape"; CAGED is never labelled by number. */
@@ -174,9 +175,21 @@ export interface Position {
    * CAGED shape letter of the open-chord form this position grows from, set
    * by `positions()` for CAGED positions and pentatonic boxes, computed from
    * the instrument and tonic (so a 7-string box is labelled correctly).
-   * Absent for 3NPS.
+   * Absent for 3NPS, diagonals and blues boxes.
    */
   shape?: CagedShape;
+  /**
+   * The pieces a position is made of, in the order they are played: the
+   * repeating blocks of a pentatonic diagonal, or the boxes of `blues-all`.
+   * Each is outlined by itself. Together they hold `notes`; a note of two
+   * pieces is in both. Absent for a position that is one piece.
+   */
+  parts?: Fretted[][];
+  /**
+   * Blues boxes: notes beside the box that are borrowed for color, in passing
+   * or by a bend. They are not in `notes`.
+   */
+  color?: Fretted[];
 }
 
 /**

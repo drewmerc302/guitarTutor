@@ -34,7 +34,8 @@ function baseTitle(l: LensBase, inst: Instrument): string {
   if (l.chord !== undefined && l.scale === undefined) {
     head = `${chordText(l.chord)} chord`;
   } else {
-    head = `${noteText(l.key.tonic)} ${scaleName(l.scale ?? l.key.mode)}`;
+    // The blues boxes mix two scales, so they are named for neither.
+    head = `${noteText(l.key.tonic)} ${l.position?.system === "blues" ? "blues" : scaleName(l.scale ?? l.key.mode)}`;
     if (l.chord !== undefined) head += ` over ${chordText(l.chord)}`;
   }
   const position = positionText(l, inst);

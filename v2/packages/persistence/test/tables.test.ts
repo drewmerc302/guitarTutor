@@ -118,7 +118,7 @@ const FROZEN: Record<string, readonly (string | number)[]> = {
     "7b13",
     "7alt",
   ],
-  POSITION_SYSTEMS: ["caged", "3nps", "box", "window"],
+  POSITION_SYSTEMS: ["caged", "3nps", "box", "window", "diagonal", "blues"],
   DEGREES_RELATIVE: ["key", "chord"],
   LABELS: ["degree", "note", "finger", "none"],
   COLOR_BYS: ["role", "finger", "inversion", "shape"],

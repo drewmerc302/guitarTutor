@@ -116,10 +116,9 @@ describe("Explore, in its first state", () => {
 
   it("has the position stepper: the system, the position, previous and next", async () => {
     const { out } = await shown();
-    // Three systems: a row of choices (UX-01a rule 4).
-    const system = controls(group(out, "Positions"), ["input"]);
-    expect(system.map((o) => o.name)).toEqual(["CAGED", "Boxes", "Whole neck"]);
-    expect(system.filter((o) => checked(o.tag)).map((o) => o.name)).toEqual(["Boxes"]);
+    // Five systems: a list at the width the screen has before it is measured, a row where they fit.
+    const system = one(out, ["select"], "Positions");
+    expect(all(system, (t) => t.name === "option").map(text)).toEqual(["CAGED", "Boxes", "Diagonal", "Blues boxes", "Whole neck"]);
     const line = text(out);
     expect(line).toContain("Box 1");
     expect(line).toContain("1 of 5");
@@ -486,7 +485,6 @@ describe("Explore, states", () => {
     const { out } = await shown((s) => must(s.explore.commands.setPositionSystem("whole")));
     expect(text(out)).toContain("Whole neck");
     expect(has(out, ["button"], "Next position")).toBe(false);
-    expect(controls(group(out, "Positions"), ["input"]).find((o) => checked(o.tag))?.name).toBe("Whole neck");
     expect(neckOf(out).attrs["aria-label"]).toContain("open strings and frets 1 to 24");
   });
 
