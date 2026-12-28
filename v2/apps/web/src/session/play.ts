@@ -20,7 +20,7 @@ import { recordAttempt } from "@gt/practice";
 import { createRuntime, type Runtime, type RuntimeSnapshot } from "../transport";
 import { OK, refuse, type Core } from "./core";
 import type { PreparedPiece } from "./host/protocol";
-import { BOOKMARKS_MAX, bookmarkName } from "./storage/validate";
+import { BOOKMARKS_MAX, bookmarkName, sectionsIn } from "./storage/validate";
 import { createStableVMs } from "./host/stableVMs";
 import { fingersOf, pictureOf } from "./picture";
 import { singleLens, type Lenses } from "./piece";
@@ -171,7 +171,7 @@ function barIndexOf(bars: readonly { startTick: number; endTick: number }[], tic
 }
 
 /** The bars that hold a note (one starts there or still sounds there) and the bar of `start`. The events are sorted by tick. */
-function songBarsOf({ bars, events }: Pick<Timeline, "bars" | "events">, start: number): SongBars {
+function songBarsOf({ bars, events }: Pick<Timeline, "bars" | "events">, start: number, song: boolean): SongBars {
   const notes = bars.map(() => false);
   let from = 0;
   for (const e of events) {
@@ -180,7 +180,7 @@ function songBarsOf({ bars, events }: Pick<Timeline, "bars" | "events">, start: 
   }
   let name: string | null = null;
   const inSection = bars.map((b) => (name = b.section ?? name));
-  return { notes, start: barIndexOf(bars, start) + 1, inSection };
+  return { notes, start: barIndexOf(bars, start) + 1, inSection, sections: song ? sectionsIn(bars) : [] };
 }
 
 /** What a note says, or `null` when it is not a place. */
@@ -442,7 +442,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
     }
     applied = settings;
     const lenses: Lenses = { track: piece.track, resolved: piece.resolved };
-    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, start, map: songBarsOf(piece.timeline, start), run: null, ...fingersOf(piece) };
+    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, start, map: songBarsOf(piece.timeline, start, loaded.kind === "song"), run: null, ...fingersOf(piece) };
     move({ at: "ready", deck: d, message: null, trackPickerOpen: loaded.askTrack === true, switching: null });
     cut++;
     shown = runtime.getSnapshot().position.tick;

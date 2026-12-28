@@ -36,8 +36,8 @@ export const wantsKeyList = ({ key, modified, focus, repeat, letters = true }: P
 /** True while a sheet is open: the hands-free keys must not reach the page behind it. */
 export const behindSheet = (doc: Pick<Document, "querySelector">): boolean => doc.querySelector("dialog[open]") !== null;
 
-/** The key that takes back the file just added, while the Added note is up. The note names it too (parts/Toast.tsx). */
-export const UNDO_KEY = { keys: "Alt+Z", what: "Undo adding the file, while the Added note is showing." };
+/** The key of a note's Undo, while the note is up: it takes back what was just added or removed. The note names it too (parts/Toast.tsx). */
+export const UNDO_KEY = { keys: "Alt+Z", what: "Undo adding or removing, while the note that says so is showing." };
 
 /**
  * True when a press is the undo key of the Added note. Found by the key's place: on a Mac, Alt+Z types another letter.

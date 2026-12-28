@@ -1,14 +1,14 @@
-import { memo, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Glyph, TextField } from "../../design";
 import { safeText } from "../../design/text";
-import type { LibraryRow as Row, Outcome, RowBookmark } from "../../session";
+import type { LibraryRow as Row, Outcome, RowBookmark, SongPlace, SongSection } from "../../session";
 import type { RowLabel } from "./labels";
 import { dateWords } from "../../design/dates";
 
 /** What a row can ask for. The same object for as long as the list lives. */
 export interface RowActions {
   open(id: string): void;
-  openAt(id: string, mark: RowBookmark): void;
+  openAt(id: string, place: SongPlace): void;
   rename(id: string, title: string): Promise<Outcome>;
   exportItem(id: string, name: string): void;
   remove(id: string, name: string): void;
@@ -41,11 +41,16 @@ const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }
   a.row.demo === b.row.demo &&
   a.row.stoppedAt === b.row.stoppedAt &&
   a.row.warning === b.row.warning &&
-  JSON.stringify(a.row.bookmarks) === JSON.stringify(b.row.bookmarks);
+  JSON.stringify(a.row.bookmarks) === JSON.stringify(b.row.bookmarks) &&
+  // Set once for a song and carried over as it is.
+  a.row.sections === b.row.sections;
 
-/** A song's bookmarks, each a button that opens the song there. `song` is what the row's buttons call it. */
-function Marks({ id, song, marks, actions }: { id: string; song: string; marks: readonly RowBookmark[]; actions: RowActions }): ReactNode {
+/** A song's bookmarks, each a button that opens the song there, and its sections behind one field. `song` is what the row's buttons call it. */
+function Marks({ id, song, marks, sections, actions }: { id: string; song: string; marks: readonly RowBookmark[]; sections: readonly SongSection[]; actions: RowActions }): ReactNode {
   const [all, setAll] = useState(false);
+  const [listed, setListed] = useState(false);
+  const list = useId();
+  const count = `${String(sections.length)} section${sections.length === 1 ? "" : "s"}`;
   const box = useRef<HTMLDivElement>(null);
   // "More" goes with its press: the first of those it showed has the focus.
   useEffect(() => {
@@ -66,6 +71,29 @@ function Marks({ id, song, marks, actions }: { id: string; song: string; marks: 
         );
       })}
       {rest > 0 && !all ? <Button onClick={() => setAll(true)}>{`${String(rest)} more`}</Button> : null}
+      {sections.length === 0 ? null : (
+        <Button aria-label={`${count} of ${song}`} aria-expanded={listed} aria-controls={list} onClick={() => setListed((o) => !o)}>
+          {count}
+          <Glyph name="arrow-down" />
+        </Button>
+      )}
+      {sections.length === 0 ? null : (
+        <ul id={list} className="lib-sections" aria-label={`Sections of ${song}`} hidden={!listed}>
+          {listed
+            ? sections.map((s) => {
+                const name = safeText(s.name, 60);
+                return (
+                  <li key={s.bar}>
+                    <Button aria-label={`Open ${song} at ${name}, bar ${String(s.bar)}`} onClick={() => actions.openAt(id, { bar: s.bar })}>
+                      <bdi>{name}</bdi>
+                      <span className="lib-mark-where">{s.bar}</span>
+                    </Button>
+                  </li>
+                );
+              })
+            : null}
+        </ul>
+      )}
     </div>
   );
 }
@@ -159,7 +187,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
             </span>
           ) : null}
         </span>
-        {row.bookmarks === undefined ? null : <Marks id={row.id} song={label.open} marks={row.bookmarks} actions={actions} />}
+        {row.bookmarks === undefined && row.sections === undefined ? null : <Marks id={row.id} song={label.open} marks={row.bookmarks ?? []} sections={row.sections ?? []} actions={actions} />}
       </div>
       <Button
         ref={more}

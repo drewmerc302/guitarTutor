@@ -1367,3 +1367,24 @@ test("a bookmark in a song's row opens it there, paused, and the search finds th
   await expect(page.locator(".play")).toBeVisible();
   await expect.poll(() => withSession(page, (s) => s.play.getState().transport)).toMatchObject({ bar: 9, playing: false });
 });
+
+test("a song's sections are one press away in its row, and each opens it there, paused", async ({ page }) => {
+  const bar = "7.2.4 9.3.4 7.3.4 9.4.4";
+  const text = `\\title "Named"\n\\tempo 120\n\\section "Intro" ${[bar, bar, bar, bar, `\\section "Solo 1" ${bar}`, bar, bar, bar].join(" |\n")}`;
+  await openApp(page);
+  await withSession(
+    page,
+    async (s, file) => {
+      await s.library.commands.importFile(new File([file], "named.atex"));
+      const added = await s.library.commands.acceptImport("quiet");
+      return added.ok ? (added.id ?? "") : "";
+    },
+    text,
+  );
+  const field = page.getByRole("button", { name: "2 sections of Named" });
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+  await field.click();
+  await page.getByRole("button", { name: "Open Named at Solo 1, bar 5" }).click();
+  await expect(page.locator(".play")).toBeVisible();
+  await expect.poll(() => withSession(page, (s) => s.play.getState().transport)).toMatchObject({ bar: 5, playing: false });
+});

@@ -1,7 +1,7 @@
 import { useId, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, TextField, Toggle } from "../../design";
 import { safeText } from "../../design/text";
-import { useCommands, usePlay, type Bookmark } from "../../session";
+import { useCommands, usePlay, type Bookmark, type SongPlace } from "../../session";
 import { usePopup } from "./BarField";
 
 const NAME_CHARS = 60;
@@ -25,27 +25,29 @@ function Kept({ mark, track, onDone }: { mark: Bookmark; track: string | undefin
   };
   return (
     <form className="play-mark-form" noValidate aria-label={`Bookmark ${safeText(mark.name, NAME_CHARS)}`} onSubmit={submit}>
-      <TextField
-        label="Name"
-        autoComplete="off"
-        maxLength={NAME_CHARS}
-        value={name}
-        error={wrong}
-        onChange={(text) => {
-          setName(text);
-          setWrong(undefined);
-        }}
-      />
-      <Button type="submit">Save</Button>
-      <Button
-        aria-label={`Remove ${safeText(mark.name, NAME_CHARS)}`}
-        onClick={() => {
-          play.removeBookmark(mark.id);
-          onDone();
-        }}
-      >
-        Remove
-      </Button>
+      <div className="play-mark-row">
+        <TextField
+          label="Name"
+          autoComplete="off"
+          maxLength={NAME_CHARS}
+          value={name}
+          error={wrong}
+          onChange={(text) => {
+            setName(text);
+            setWrong(undefined);
+          }}
+        />
+        <Button type="submit">Save</Button>
+        <Button
+          aria-label={`Remove ${safeText(mark.name, NAME_CHARS)}`}
+          onClick={() => {
+            play.removeBookmark(mark.id);
+            onDone();
+          }}
+        >
+          Remove
+        </Button>
+      </div>
       <p className="play-mark-place">{placeWords(mark.bar, track)}</p>
     </form>
   );
@@ -97,18 +99,20 @@ export function BookmarkBoxes({ onDone }: { onDone: () => void }): ReactNode {
   return (
     <div className="play-mark-boxes">
       <form ref={form} className="play-mark-form" noValidate aria-label="New bookmark" onSubmit={submit}>
-        <TextField
-          label="Name"
-          autoComplete="off"
-          maxLength={NAME_CHARS}
-          value={name}
-          error={wrong}
-          onChange={(text) => {
-            setTyped(text);
-            setWrong(undefined);
-          }}
-        />
-        <Button type="submit">Save</Button>
+        <div className="play-mark-row">
+          <TextField
+            label="Name"
+            autoComplete="off"
+            maxLength={NAME_CHARS}
+            value={name}
+            error={wrong}
+            onChange={(text) => {
+              setTyped(text);
+              setWrong(undefined);
+            }}
+          />
+          <Button type="submit">Save</Button>
+        </div>
         <p className="play-mark-place">{placeWords(place, tracks.find((t) => t.selected)?.name)}</p>
         {at.loop === undefined ? null : (
           <Toggle label={`With the loop, ${at.loop.from === at.loop.to ? `bar ${String(at.loop.from)}` : `bars ${String(at.loop.from)} to ${String(at.loop.to)}`}`} checked={withLoop} onChange={setWithLoop} />
@@ -118,18 +122,21 @@ export function BookmarkBoxes({ onDone }: { onDone: () => void }): ReactNode {
   );
 }
 
-/** The song's bookmarks by bar, each a button that goes to it: in More, where the song map has no flags. */
-export function BookmarkList({ onGone }: { onGone: () => void }): ReactNode {
+/**
+ * The song's bookmarks by bar, and its sections, each a button that goes there: in More, where the song map does not show
+ * them (`marks`: its flags are not there; `sections`: its names are not).
+ */
+export function BookmarkList({ marks: withMarks, sections: withSections, onGone }: { marks: boolean; sections: boolean; onGone: () => void }): ReactNode {
   const marks = usePlay((s) => s.bookmarks);
+  const sections = usePlay((s) => s.songMap?.sections);
   const itemId = usePlay((s) => s.itemId);
   const { play } = useCommands();
-  if (marks === null || marks.length === 0 || itemId === null) return null;
-  return (
-    <ul className="play-mark-list" aria-label="Bookmarks">
-      {[...marks]
-        .sort((a, b) => a.bar - b.bar)
-        .map((m) => (
-          <li key={m.id}>
+  if (itemId === null) return null;
+  const list = (label: string, places: readonly (SongPlace & { name: string })[]): ReactNode =>
+    places.length === 0 ? null : (
+      <ul className="play-mark-list" aria-label={label}>
+        {places.map((m, i) => (
+          <li key={i}>
             <Button
               onClick={() => {
                 void play.openAt(itemId, m);
@@ -140,7 +147,13 @@ export function BookmarkList({ onGone }: { onGone: () => void }): ReactNode {
             </Button>
           </li>
         ))}
-    </ul>
+      </ul>
+    );
+  return (
+    <>
+      {withMarks ? list("Bookmarks", [...(marks ?? [])].sort((a, b) => a.bar - b.bar)) : null}
+      {withSections ? list("Sections", sections ?? []) : null}
+    </>
   );
 }
 

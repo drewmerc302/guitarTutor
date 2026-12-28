@@ -2279,3 +2279,38 @@ test("a bookmark is saved from the row with its loop, flags the song map, and th
   await page.getByRole("button", { name: "Remove Solo pickup" }).click();
   await expect(flag).toHaveCount(0);
 });
+
+test("the names of a file's sections stand over the song map, clear of the flags and the loop, and go to their bars", async ({ page }) => {
+  const bar = "7.2.4 9.3.4 7.3.4 9.4.4";
+  const text = `\\title "Named"\n\\tempo 120\n\\section "Intro" ${[bar, bar, bar, bar, `\\section "Solo 1" ${bar}`, bar, bar, bar].join(" |\n")}`;
+  await openApp(page);
+  const id = await withSession(
+    page,
+    async (s, file) => {
+      await s.library.commands.importFile(new File([file], "named.atex"));
+      const added = await s.library.commands.acceptImport("quiet");
+      return added.ok ? (added.id ?? "") : "";
+    },
+    text,
+  );
+  await show(page, id);
+  await withSession(page, (s) => {
+    s.play.commands.setLoopBars(5, 6);
+    s.play.commands.seekBar(5);
+    s.play.commands.addBookmark("Lick", { bar: 5 });
+  });
+  const intro = page.getByRole("button", { name: "Section Intro, bar 1" });
+  const solo = page.getByRole("button", { name: "Section Solo 1, bar 5" });
+  const boxes = await Promise.all(
+    [page.getByRole("button", { name: "Bookmark Lick, bar 5" }), page.getByRole("slider", { name: "Loop start on the map" }), solo].map((l) => l.boundingBox()),
+  );
+  const [flag, end, name] = boxes;
+  expect(flag!.y + flag!.height).toBeLessThanOrEqual(end!.y + 0.5);
+  expect(end!.y + end!.height).toBeLessThanOrEqual(name!.y + 0.5);
+  await intro.click();
+  await expect.poll(() => transport(page)).toMatchObject({ bar: 1, loop: null });
+  await page.keyboard.press("ArrowRight");
+  await expect(solo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => transport(page)).toMatchObject({ bar: 5 });
+});

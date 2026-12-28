@@ -5,7 +5,7 @@ import { emptyLog, isIsoDate } from "@gt/practice";
 import { migrate } from "@gt/persistence";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
-import type { Bookmark, DrillOrder, DrillSystem, DrillThing } from "../types";
+import type { Bookmark, DrillOrder, DrillSystem, DrillThing, SongSection } from "../types";
 import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -101,6 +101,27 @@ function bookmarksOf(v: unknown): Bookmark[] {
   return out;
 }
 
+/** The most sections a song keeps. */
+const SECTIONS_MAX = 1000;
+
+/** The sections of a song: one that makes no sense or is out of order is left out. `undefined` when there is no list, so that the piece is asked again. */
+function sectionsOf(v: unknown): SongSection[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: SongSection[] = [];
+  for (const s of v as unknown[]) {
+    if (out.length >= SECTIONS_MAX) break;
+    if (!isObj(s) || !isStr(s.name) || !isBar(s.bar) || s.bar <= (out[out.length - 1]?.bar ?? 0)) continue;
+    const name = bookmarkName(s.name);
+    if (name !== "") out.push({ name, bar: s.bar });
+  }
+  return out;
+}
+
+/** The sections named by the bars of a timeline, as they are kept. */
+export function sectionsIn(bars: readonly { section?: string }[]): SongSection[] {
+  return sectionsOf(bars.map((b, i) => ({ name: b?.section, bar: i + 1 }))) ?? [];
+}
+
 /** A library item, or `undefined` when it is not one. */
 export function storedItemOf(v: unknown): StoredItem | undefined {
   if (!isObj(v)) return undefined;
@@ -120,6 +141,7 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
     };
     const hash = isStr(v.hash) && /^[0-9a-f]+-[0-9a-f]{16}$/.test(v.hash) ? { hash: v.hash } : {};
     const bookmarks = bookmarksOf(v.bookmarks);
+    const sections = sectionsOf(v.sections);
     return {
       kind: "song",
       entry,
@@ -128,6 +150,7 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
       ...hash,
       ...(v.trackPending === true ? { trackPending: true as const } : {}),
       ...(bookmarks.length === 0 ? {} : { bookmarks }),
+      ...(sections === undefined ? {} : { sections }),
     };
   }
   // A drill through the keys is kept with the exercises.

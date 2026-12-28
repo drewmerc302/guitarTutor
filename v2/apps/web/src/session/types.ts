@@ -141,6 +141,14 @@ export interface SongBars {
   start: number;
   /** One per bar: the name the file gives the part of the song the bar is in, `null` before the first name. */
   inSection: readonly (string | null)[];
+  /** The names the file gives the parts of the song, each at its first bar, in order; none for anything but a song. */
+  sections: readonly SongSection[];
+}
+
+/** A name the file gives a part of the song, and the bar, from 1, it starts at. */
+export interface SongSection {
+  name: string;
+  bar: number;
 }
 
 /** A place in a song to open it at: a bar from 1, the track when given, and a loop (bars from 1, both included) when given. */
@@ -932,6 +940,8 @@ export interface LibraryRow {
   stoppedAt?: number;
   /** A song's bookmarks, by bar; left out when it has none. */
   bookmarks?: readonly RowBookmark[];
+  /** The sections of a song whose file names them. */
+  sections?: readonly SongSection[];
   /** Set on the one entry of the deleted items that stands for several items deleted together (UX-13d): how many. */
   count?: number;
 }

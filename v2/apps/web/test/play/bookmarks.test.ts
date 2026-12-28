@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { offeredName, placeWords } from "../../src/screens/play/BookmarkField";
-import { flagPlaces } from "../../src/screens/play/SongMap";
+import { flagPlaces, sectionBoxes } from "../../src/screens/play/SongMap";
 
 describe("a bookmark's words", () => {
   it("offers the part of the song, else the bar", () => {
@@ -28,5 +28,27 @@ describe("the flags on the song map", () => {
     expect(many[0]).toBe(0);
     expect(many[99]).toBeCloseTo(76);
     expect(apart(many, 76 / 99)).toBe(true);
+  });
+});
+
+describe("the names of the sections on the song map", () => {
+  it("reach to the next one, and leave only the tick where three letters do not fit", () => {
+    const boxes = sectionBoxes(
+      [
+        { name: "Intro", bar: 1 },
+        { name: "Verse", bar: 9 },
+        { name: "A", bar: 11 },
+        { name: "Solo", bar: 13 },
+      ],
+      10,
+      160,
+      8,
+    );
+    expect(boxes).toEqual([
+      { left: 0, width: 80, text: true },
+      { left: 80, width: 20, text: false },
+      { left: 100, width: 20, text: true },
+      { left: 120, width: 40, text: true },
+    ]);
   });
 });

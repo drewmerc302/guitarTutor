@@ -276,7 +276,20 @@
   margin-top: calc(2 * var(--op-space));
 }
 
-.lib-marks > button {
+/* The sections, opened from their field: a line of their own. */
+.lib ul.lib-sections {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+}
+
+.lib ul.lib-sections[hidden] {
+  display: none;
+}
+
+.lib-marks > button,
+.lib-sections button {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -284,6 +297,12 @@
   max-width: 100%;
   text-align: left;
   overflow-wrap: anywhere;
+}
+
+.lib-marks > button > [data-glyph="arrow-down"] {
+  flex: none;
+  width: 0.75rem;
+  height: 0.5rem;
 }
 
 .lib-mark-flag {

@@ -54,6 +54,8 @@ export interface TransportProps {
   onMoreOpen?: (open: boolean) => void;
   /** The song map shows the bookmarks: More does not list them. */
   flagged?: boolean;
+  /** The same for the names of the sections. */
+  named?: boolean;
 }
 
 const MINUS = "\u2212";
@@ -169,6 +171,7 @@ function MoreSheet({
   loopBoxes,
   markBoxes,
   markList,
+  sectionList,
 }: {
   open: boolean;
   onClose: () => void;
@@ -178,6 +181,7 @@ function MoreSheet({
   loopBoxes: boolean;
   markBoxes: boolean;
   markList: boolean;
+  sectionList: boolean;
 }): ReactNode {
   const t = usePlay((s) => s.transport);
   const { play } = useCommands();
@@ -210,7 +214,7 @@ function MoreSheet({
         {loopBoxes ? <LoopForm onDone={onClose} /> : null}
         {goToBar ? <BarForm onGone={onClose} /> : null}
         {markBoxes ? <BookmarkBoxes onDone={onClose} /> : null}
-        {markList ? <BookmarkList onGone={onClose} /> : null}
+        <BookmarkList marks={markList} sections={sectionList} onGone={onClose} />
         {onOptions === undefined ? null : <Button onClick={onOptions}>Neck options</Button>}
         {/* On a phone the row has no room for it: it is here instead, and the row's own is out of sight. */}
         <div className="play-more-stand">
@@ -238,7 +242,7 @@ function MoreSheet({
  * plays: a hand reaches all of it, and nothing moves. In Step there is no clock
  * to set, so Play and the speed give way to two large buttons to step with.
  */
-export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details, notes = 0, moreOpen: keptOpen, onMoreOpen, flagged = false }: TransportProps): ReactNode {
+export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details, notes = 0, moreOpen: keptOpen, onMoreOpen, flagged = false, named = false }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
@@ -404,7 +408,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
-      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits.bar} loopBoxes={!flow} markBoxes={song && (!flow || !fits.mark)} markList={!flagged} />}
+      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits.bar} loopBoxes={!flow} markBoxes={song && (!flow || !fits.mark)} markList={!flagged} sectionList={!named} />}
     </>
   );
 }

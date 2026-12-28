@@ -16,7 +16,7 @@ import { REPLACED, createReader, type Reader } from "./reader";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
-import { storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
+import { sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
 import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen } from "./types";
 
@@ -39,13 +39,14 @@ export const DEMO_ID = "0-demo-minor-blues-in-b";
 const GONE = refuse("not-found", "That is no longer in the Library.");
 const NO_MARKS: readonly Bookmark[] = [];
 
-/** A song's bookmarks as its row shows them, by bar. */
-function rowMarks(item: SongItem): { bookmarks?: readonly RowBookmark[] } {
-  if (item.bookmarks === undefined || item.bookmarks.length === 0) return {};
+/** A song's bookmarks, by bar, and its sections, as its row shows them. */
+function rowMarks(item: SongItem): { bookmarks?: readonly RowBookmark[]; sections?: LibraryRow["sections"] } {
+  const sections = item.sections === undefined || item.sections.length === 0 ? {} : { sections: item.sections };
+  if (item.bookmarks === undefined || item.bookmarks.length === 0) return sections;
   const tracks = trackRows(item.report, null);
   const several = tracks.filter((t) => t.choosable).length > 1;
   const marks = item.bookmarks.map((b) => ({ ...b, track: several ? (tracks.find((t) => t.id === b.trackId)?.name ?? null) : null }));
-  return { bookmarks: marks.sort((a, b) => a.bar - b.bar) };
+  return { ...sections, bookmarks: marks.sort((a, b) => a.bar - b.bar) };
 }
 
 /** What a search reads of a row. */
@@ -273,6 +274,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     const saved = trackId === entry.trackId ? storedPieceOf(await storage.loadPiece(entry.id), trackId) : undefined;
     if (saved !== undefined) {
       if (item.trackPending === true) await settleTrack(item.entry.id);
+      keepSections(entry.id, saved);
       return loadedOf(saved);
     }
     const bytes = storedFileOf(await storage.loadFile(entry.id));
@@ -281,7 +283,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     if (!r.ok) return r;
     const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === entry.id);
     if (now === undefined) return GONE;
-    const next: SongItem = { ...settledOf(now), entry: { ...now.entry, trackId } };
+    const next: SongItem = { ...settledOf(now), entry: { ...now.entry, trackId }, sections: now.sections ?? sectionsIn(r.piece.timeline.bars) };
     items = items.map((x) => (x === now ? next : x));
     void write(storage.putItem(next, undefined, { version: PREPARED_VERSION, trackId, piece: r.piece }));
     return loadedOf(r.piece);
@@ -399,6 +401,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       report: read.report,
       fileName: file.fileName,
       hash: hashBytes(bytes),
+      sections: sectionsIn(prepared.piece.timeline.bars),
     };
     await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: prepared.piece }));
     items = [...items.filter((x) => itemIdOf(x) !== DEMO_ID), item];
@@ -425,6 +428,34 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const next: SongItem = { ...now, hash };
       items = items.map((x) => (x === now ? next : x));
       void write(storage.putItem(next));
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The sections of each song
+
+  /**
+   * Gives a song stored without its sections those its piece names. Written from what the item is now, with nothing awaited in
+   * between: what was done to it while the piece was read stays, and one that was deleted is not brought back.
+   */
+  function keepSections(id: string, piece: PreparedPiece): void {
+    const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
+    if (now === undefined || now.sections !== undefined) return;
+    const next: SongItem = { ...now, sections: sectionsIn(piece.timeline.bars) };
+    items = items.map((x) => (x === now ? next : x));
+    // A row shows nothing new for a song with no names.
+    if (next.sections?.length !== 0) view.refresh();
+    void write(storage.putItem(next)).catch(() => undefined);
+  }
+
+  /** The same for every song, one at a time, from its prepared piece. One without a piece that can be read gets them when it is opened. */
+  async function fillSections(): Promise<void> {
+    const need = items.filter((x) => x.kind === "song" && x.sections === undefined).map(itemIdOf);
+    for (const id of need) {
+      const item = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
+      if (item === undefined || item.sections !== undefined || item.entry.trackId === null) continue;
+      const piece = storedPieceOf(await storage.loadPiece(id).catch(() => undefined), item.entry.trackId);
+      if (piece !== undefined) keepSections(id, piece);
     }
   }
 
@@ -725,6 +756,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         report,
         fileName,
         hash: hashBytes(bytes),
+        sections: sectionsIn(r.piece.timeline.bars),
         ...(pending ? { trackPending: true as const } : {}),
       };
       const storing = startStoring(preparing);
@@ -802,6 +834,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       view.refresh();
       // After the list is shown, and not waited for: only a question about duplicates waits for it.
       hashing = fillHashes().catch(() => undefined);
+      void hashing.then(fillSections).catch(() => undefined);
     },
     open,
     bookmarks(id) {

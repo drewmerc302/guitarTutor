@@ -2061,31 +2061,36 @@
 /* The name beside its box, the buttons after it; the place and the loop under them. */
 .op .play-mark-form {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .play-mark-row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
-  max-width: 26rem;
 }
 
-.op .play-mark-form > .op-field {
+.op .play-mark-row > .op-field {
   display: grid;
   grid-template-columns: auto 16ch;
   align-items: center;
   column-gap: calc(3 * var(--op-space));
 }
 
-.op .play-mark-form > .op-field > label {
+.op .play-mark-row > .op-field > label {
   margin: 0;
   color: var(--op-faded);
   font-weight: 400;
 }
 
-.op .play-mark-form > .op-field > div {
+.op .play-mark-row > .op-field > div {
   grid-column: 1 / -1;
 }
 
 .op .play-mark-place {
-  flex-basis: 100%;
   margin: 0;
 }
 
@@ -2153,5 +2158,67 @@
 
 .op .play-map-flag:hover span,
 .op .play-map-flag:focus span {
+  display: block;
+}
+
+/* ---- The names of the sections on the song map, each with its tick, from its first bar to the next ---- */
+
+.op .play-map-names {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.op .play-map-name {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  min-width: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 2px solid var(--op-ink);
+  background: transparent;
+  color: var(--op-ink);
+  font: 400 var(--op-text) var(--op-font-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.op .play-map-name-text {
+  display: block;
+  overflow: hidden;
+  padding: 0 2px 0 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op .play-map-name-full {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 7;
+  display: none;
+  padding: 0 var(--op-space);
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-paper);
+  font: 700 var(--op-text) / 1.4 var(--op-font-text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.op .play-map-name[data-near="end"] .play-map-name-full {
+  right: 0;
+  left: auto;
+}
+
+.op .play-map-name:hover,
+.op .play-map-name:focus-visible {
+  z-index: 1;
+}
+
+.op .play-map-name:hover .play-map-name-full,
+.op .play-map-name:focus-visible .play-map-name-full {
   display: block;
 }

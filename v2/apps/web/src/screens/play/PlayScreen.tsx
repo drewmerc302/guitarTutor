@@ -13,7 +13,7 @@ import { useHeightOf, useMeasure, useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
 import { Pick } from "./Pick";
 import { RibbonRegion } from "./RibbonRegion";
-import { flagRoom, mapHeight, mapRoom, SongMap } from "./SongMap";
+import { flagRoom, mapHeight, mapRoom, namesRoom, SongMap } from "./SongMap";
 import { NeckOptions, ReportSheet, TrackSheet } from "./Sheets";
 import { Transport } from "./Transport";
 import "./play.css";
@@ -302,6 +302,9 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   // And, while the song has bookmarks, a row for their flags over that.
   const flagged = usePlay((s) => (s.bookmarks?.length ?? 0) > 0);
   const flagTall = flagRoom(touch ? "touch" : "mouse");
+  // And, for a song whose file names its parts, a row for the names right over the strip.
+  const named = usePlay((s) => (s.songMap?.sections.length ?? 0) > 0);
+  const nameTall = namesRoom(touch ? "touch" : "mouse", rootFont);
   // The import notes and Stay move between the info row and More as the window crosses the line: the focus goes with them. Going into More, More takes
   // it; coming back, the one in the row does, and a sheet of More that had it with the focus is closed first (it is no longer in it). A sheet open on
   // anything else stays open.
@@ -336,7 +339,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     afterSheet.current = null;
     root.current?.querySelector<HTMLElement>(`.play-info [data-part="${part}"]`)?.focus();
   });
-  const share = (): { tab: number; neck: number; spare: number; map: boolean; flags: boolean } | undefined => {
+  const share = (): { tab: number; neck: number; spare: number; map: boolean; flags: boolean; names: boolean } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
     const upright_ = neckVM.orientation !== "horizontal";
     const own = Math.floor(body.width / k);
@@ -358,15 +361,13 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     // The song map takes what the window has to spare and then height of the neck; where the parts would not fit at their least with it, it is left
     // out. The answer comes from the same numbers whether the map is showing or not, so that it does not flicker. Not on a short window.
     if (!short && mapped) {
-      // The flags are left out before the map is.
-      if (flagged) {
-        const withFlags = shared(mapTall + flagTall);
-        if (withFlags.spare > -0.5) return { ...withFlags, map: true, flags: true };
+      // The names are left out first, then the flags, then the map.
+      for (const [flags, names] of [[flagged, named], [flagged, false], [false, false]] as const) {
+        const tried = shared(mapTall + (flags ? flagTall : 0) + (names ? nameTall : 0));
+        if (tried.spare > -0.5) return { ...tried, map: true, flags, names };
       }
-      const withMap = shared(mapTall);
-      if (withMap.spare > -0.5) return { ...withMap, map: true, flags: false };
     }
-    return { ...shared(0), map: false, flags: false };
+    return { ...shared(0), map: false, flags: false, names: false };
   };
   const given = share();
   // Large text, or a row under 45 rem: the info row wraps its words instead of cutting them (a11y; play.css, `data-wrap`).
@@ -390,10 +391,11 @@ function Player({ stage }: { stage: boolean }): ReactNode {
         </div>
         {/* What the window has to spare stands between the neck and the controls, which keep to the foot of the window. */}
         <div className="play-pad" aria-hidden="true" />
-        {given?.map === true ? <SongMap height={mapTall} room={mapOver} flags={given.flags ? flagTall : 0} /> : null}
+        {given?.map === true ? <SongMap height={mapTall} room={mapOver} flags={given.flags ? flagTall : 0} names={given.names ? nameTall : 0} /> : null}
         <Transport
           flow
           flagged={given?.flags === true}
+          named={given?.names === true}
           loopButton={loopButton}
           away={away}
           showTab={showTab}
