@@ -78,7 +78,7 @@ export function placeAt(chords: readonly StrumChordState[], at: number): Progres
 }
 
 /**
- * The progression as it is read while it is played: the whole of it in one line of text for every four bars, the bar
+ * The progression as it is read while it is played: the whole of it in text, a box for every bar, the one
  * that sounds marked; under it the chord to play now, large, with the bars it still lasts, and smaller beside it the
  * one that comes next. On the last bar of a chord that lasted longer the next one flashes with the beat, and on the
  * change it slides into the large place. At rest the first chord stands there, for it comes first after the count-in.
@@ -100,7 +100,7 @@ export function Chords({ progression }: { readonly progression: StrumProgression
       <ol className="practice-chart" aria-label="Chords of the progression" data-part="chords" data-cols={perRow(chords.length)}>
         {chords.map((c, i) => (
           <li key={i} aria-current={i === sounding ? "step" : undefined}>
-            <span>{c.name}</span>
+            {c.name}
           </li>
         ))}
       </ol>

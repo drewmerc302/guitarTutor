@@ -667,17 +667,17 @@
   margin: 0;
 }
 
-/* The progression in text, as a chart is written: bar lines between the names, the bar that sounds on yellow. */
+/* The progression in text: a box for every bar, the one that sounds on yellow. */
 .op .practice-chart {
   --cols: 4;
   display: grid;
   flex: none;
-  grid-template-columns: repeat(var(--cols), minmax(0, 9rem));
-  row-gap: var(--op-space);
+  grid-template-columns: repeat(var(--cols), minmax(0, 13.5rem));
+  gap: calc(1.5 * var(--op-space));
   margin: 0;
   padding: 0;
   list-style: none;
-  font: 700 var(--op-type-24) / 1.25 var(--op-font-display);
+  font: 700 var(--op-type-36) / 1.1 var(--op-font-display);
 }
 
 .op .practice-chart[data-cols="1"] {
@@ -701,18 +701,14 @@
 }
 
 .op .practice-chart > li {
+  box-sizing: border-box;
   min-width: 0;
-  padding: 0 var(--op-space);
-  border-left: var(--op-rule-plain) solid var(--op-ink);
-}
-
-.op .practice-chart > li > span {
-  display: block;
-  padding: 0 calc(2 * var(--op-space));
+  padding: var(--op-space) calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
   overflow-wrap: anywhere;
 }
 
-.op .practice-chart > li[aria-current] > span {
+.op .practice-chart > li[aria-current] {
   background: var(--op-yellow);
 }
 
@@ -720,10 +716,10 @@
 .op .practice-turn {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 50%) minmax(0, 33%);
   gap: calc(4 * var(--op-space));
   min-height: 15rem;
-  max-height: 46rem;
+  max-height: 34.5rem;
 }
 
 .op .practice-card {
@@ -743,7 +739,7 @@
 }
 
 .op .practice-card[data-at="next"] {
-  height: 64%;
+  height: 80%;
 }
 
 .op .practice-card-head {
