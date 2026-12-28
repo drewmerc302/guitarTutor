@@ -393,31 +393,33 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     return said === SCALES[id].name ? text : text.replace(`${noteText(l.key.tonic)} ${SCALES[id].name.toLowerCase()}`, `${noteText(l.key.tonic)} ${said.toLowerCase()}`);
   }
 
-  function lens(): Lens | null {
-    const p = place()?.position;
-    return memo("lens", [choice, overlay, hidden, key, core.instrument(), core.settings().labels, p, system], () => {
-      const base = baseOf(choice);
-      if (base === null) return null;
-      const position =
-        p === undefined
-          ? {}
-          : { position: choice.type === "arpeggio" ? { system: "window" as const, loFret: p.loFret, hiFret: p.hiFret } : { system: p.system, id: p.id } };
-      return { ...base, ...position, ...(overlay === null ? {} : { overlay: overlayBase(overlay) }) };
-    });
+  function lensAt(p: Position | undefined): Lens | null {
+    const base = baseOf(choice);
+    if (base === null) return null;
+    const position =
+      p === undefined
+        ? {}
+        : { position: choice.type === "arpeggio" ? { system: "window" as const, loFret: p.loFret, hiFret: p.hiFret } : { system: p.system, id: p.id } };
+    return { ...base, ...position, ...(overlay === null ? {} : { overlay: overlayBase(overlay) }) };
   }
 
-  function title(): string {
+  function lens(): Lens | null {
+    const p = place()?.position;
+    return memo("lens", [choice, overlay, hidden, key, core.instrument(), core.settings().labels, p, system], () => lensAt(p));
+  }
+
+  /** The words over the neck, for the place on view or for another one of the same system. */
+  function title(p = place()): string {
     const inst = core.instrument();
     if (choice.type === "intervals") return `${noteText(key.tonic)}: ${choice.degrees.join(", ") || "no intervals"}`;
     if (choice.type === "arpeggio") {
-      const p = place();
       return `${chordText(chordIn(choice))} arpeggio${p === undefined ? "" : `, ${p.position.label}`}`;
     }
     if (choice.type === "triads") {
       const where = stringSet === "all" ? `${INVERSION_WORDS[inversion]}, all strings` : setLabel(stringSet);
       return `${chordText(chordIn(choice))} triads, ${where}`;
     }
-    const base = lens();
+    const base = lensAt(p?.position);
     if (base === null) return "";
     return readable(base, lensTitle(without(base, "overlay"), inst));
   }
@@ -820,17 +822,19 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       roots: memo("roots", [key], () => rootsOf(key)),
       qualities: choice.type === "triads" ? TRIADS : choice.type === "arpeggio" ? ARPEGGIOS : QUALITIES,
       title: title(),
+      titles: memo("titles", [choice, key, inst, places()], () => places().map((x) => title(x))),
       overlay: overlay === null ? null : memo("overlay", [overlay, key, inst], () => ({ choice: overlay as OverlayChoice, title: readable(overlayBase(overlay as OverlayChoice), lensTitle(overlayBase(overlay as OverlayChoice), inst)) })),
       neck,
       markers,
       membership: memo("membership", [markers], () => membershipOf(markers, onNeck.overlaid)),
       strings: memo("strings", [onNeck, neck, look], () => stringVMs(onNeck.frame, neck, look)),
-      position: memo("place", [system, systems, current, count, at(count)], () => ({
+      position: memo("place", [system, systems, current, places(), at(count)], () => ({
         system,
         systems,
         current,
         index: count === 0 ? 0 : at(count) + 1,
         count,
+        labels: places().map((x) => x.position.label),
       })),
       boxMap,
       colorNotes,

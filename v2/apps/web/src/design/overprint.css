@@ -676,3 +676,14 @@
   min-width: 0;
   padding: 0 4px;
 }
+
+/* Room for the longest of the texts an element may show (`widest` in text.ts): laid out, never seen nor read out. */
+.op [data-widest]::after {
+  content: attr(data-widest);
+  content: attr(data-widest) / "";
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}

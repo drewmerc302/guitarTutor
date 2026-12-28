@@ -1,6 +1,6 @@
 import type { ChordQualityId, NoteName, ScaleId } from "@gt/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Choice, Heading, Select } from "../../design";
+import { Button, Choice, Heading, Select, widest } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, type DrillBars, type DrillKind, type DrillOrder, type DrillSystem, type DrillThing } from "../../session";
 import { ClickSettings } from "./ClickSettings";
@@ -139,7 +139,11 @@ function ScaleForm(): ReactNode {
           <Button aria-label="Previous position" onClick={() => practice.stepExercisePosition(-1)}>
             Previous
           </Button>
-          <span className="practice-position-name" data-live="">
+          <span
+            className="practice-position-name"
+            data-live=""
+            data-widest={widest(pick.position.labels.map((name) => `${name}, ${String(pick.position.count)} of ${String(pick.position.count)}`))}
+          >
             {`${pick.position.label ?? "Position"}, ${String(pick.position.index + 1)} of ${String(pick.position.count)}`}
           </span>
           <Button aria-label="Next position" onClick={() => practice.stepExercisePosition(1)}>

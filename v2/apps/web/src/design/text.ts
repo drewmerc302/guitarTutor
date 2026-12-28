@@ -20,3 +20,11 @@ export function safeText(text: string, max: number = SHOWN_CHARS): string {
   const chars = [...clean];
   return chars.length <= max ? clean : `${chars.slice(0, Math.max(0, max - 1)).join("")}\u2026`;
 }
+
+/**
+ * The value of `data-widest`: every text an element may show, a line each. The style sheet lays them out unseen, so the
+ * element is as wide as the longest and what stands after it does not move when the text changes.
+ */
+export function widest(texts: readonly string[]): string | undefined {
+  return texts.length < 2 ? undefined : texts.join("\n");
+}

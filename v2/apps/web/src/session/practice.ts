@@ -829,7 +829,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       system: e.position.system,
       systems: e.position.systems,
       connected: e.position.current?.id === ALL_BOXES,
-      position: { index: e.position.index, count: e.position.count, label: e.position.current?.label ?? null },
+      position: { index: e.position.index, count: e.position.count, label: e.position.current?.label ?? null, labels: e.position.labels },
       };
     });
   }

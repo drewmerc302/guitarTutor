@@ -343,18 +343,27 @@
 }
 
 .op .explore-stepper-place {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
   margin: 0;
+  text-align: center;
   white-space: nowrap;
 }
 
-.op .explore-stepper-place strong {
+/* The unseen line that sets the width has a space for the gap before the count: this makes up for the rest of it. */
+.op .explore-stepper-place::after {
+  padding-right: 6px;
+}
+
+.op .explore-stepper-place strong,
+.op .explore-stepper-place::after {
   font-weight: 700;
 }
 
 .op .explore-stepper-place span {
+  margin-left: 6px;
+}
+
+.op .explore-stepper-place span,
+.op .explore-stepper-place::after {
   font-variant-numeric: tabular-nums;
 }
 

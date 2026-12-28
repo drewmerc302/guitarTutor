@@ -17,5 +17,6 @@ export type { InkOutline, InkPattern, MarkerInk } from "./markerInk";
 export { applyScale, currentScale, SCALE_MAX, SCALE_MIN, uiScale, useScale, watchScale } from "./scale";
 export { Button, Heading, Stepper } from "./primitives";
 export type { ButtonProps, HeadingProps, StepperProps } from "./primitives";
+export { widest } from "./text";
 export { color, font, minTarget, palette, rule, spaceUnit, typeScale } from "./tokens";
 export type { InkName } from "./tokens";

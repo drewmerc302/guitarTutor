@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
-import { Button, Choice, ChoiceButton, FieldButton, Go, LinkButton, TextField } from "../../design";
+import { Button, Choice, ChoiceButton, FieldButton, Go, LinkButton, TextField, widest } from "../../design";
 import { Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { Band } from "./Band";
@@ -117,7 +117,7 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
   return (
     <section ref={box} className="explore-toolbar explore-result" aria-labelledby="explore-lens-title" onFocus={onFocus}>
       <div className="explore-toolbar-group">
-        <h2 className="explore-title" id="explore-lens-title" title={state.title} tabIndex={-1}>
+        <h2 className="explore-title" id="explore-lens-title" title={state.title} tabIndex={-1} data-widest={widest(state.titles)}>
           {state.title}
         </h2>
         <div className="explore-actions">

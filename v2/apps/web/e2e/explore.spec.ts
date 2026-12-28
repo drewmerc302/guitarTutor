@@ -532,6 +532,23 @@ test.describe("the position outline, and moving along the neck", () => {
     await expect(polygons).toHaveCount(0);
   });
 
+  test("keeps the arrows where they are while they step through the shapes", async ({ page }) => {
+    const next = page.getByRole("button", { name: "Next position" });
+    for (const width of [1889, 1024]) {
+      await page.setViewportSize({ width, height: 820 });
+      await open(page);
+      for (const system of ["CAGED", "Boxes", "Diagonal", "Blues boxes"]) {
+        if (width > 1500) await page.getByRole("group", { name: "Positions" }).getByRole("radio", { name: system, exact: true }).check();
+        else await page.getByLabel("Positions", { exact: true }).selectOption(system);
+        const at = await next.boundingBox();
+        for (let i = 0; i < 5; i++) {
+          await next.click();
+          expect(await next.boundingBox(), `${system} at ${String(width)}`).toEqual(at);
+        }
+      }
+    }
+  });
+
   test("draws a diagonal as three blocks, and the blues boxes as a map with the one on view named", async ({ page }) => {
     await page.setViewportSize({ width: 1889, height: 820 });
     await open(page);
@@ -960,7 +977,7 @@ test.describe("states", () => {
   });
 
   test("a lens with no positions says so and offers the whole neck", async ({ page }) => {
-    await mount(page, { patch: { position: { system: "box", systems: [{ value: "box", label: "Boxes" }], current: null, index: 0, count: 0 }, markers: [], membership: {} } });
+    await mount(page, { patch: { position: { system: "box", systems: [{ value: "box", label: "Boxes" }], current: null, index: 0, count: 0, labels: [] }, markers: [], membership: {} } });
     await expect(page.getByText("No positions to show")).toBeVisible();
     await page.getByRole("button", { name: "Show the whole neck" }).click();
   });

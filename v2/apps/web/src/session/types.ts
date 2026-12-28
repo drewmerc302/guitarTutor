@@ -415,6 +415,8 @@ export interface ExploreState {
   qualities: readonly Option<ChordQualityId>[];
   /** The lens in words. */
   title: string;
+  /** The title at every position of the system in use, in order: the toolbar keeps room for the longest. */
+  titles: readonly string[];
   /** The lens laid over it, `null` when there is none (one at most). */
   overlay: { choice: OverlayChoice; title: string } | null;
   /** The neck in view. */
@@ -433,6 +435,8 @@ export interface ExploreState {
     /** 1-based; 0 for the whole neck. */
     index: number;
     count: number;
+    /** The name of every position, in order: the stepper keeps room for the longest. */
+    labels: readonly string[];
   };
   /** Blues boxes: all of them, in order, for the map of the neck; empty for every other system. */
   boxMap: readonly MapBox[];
@@ -726,7 +730,7 @@ export interface ExercisePick {
   system: PositionChoice;
   systems: readonly Option<PositionChoice>[];
   /** The place on the neck: "n of N", and its name. `count` is 0 for the whole neck. */
-  position: { index: number; count: number; label: string | null };
+  position: { index: number; count: number; label: string | null; labels: readonly string[] };
   /** Blues boxes: the drill runs through all of them. */
   connected: boolean;
 }

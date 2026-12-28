@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, ChoiceButton, Select } from "../../design";
+import { Button, ChoiceButton, Select, widest } from "../../design";
 import { ChordDiagram, Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { heard, noNextWords, placeWords } from "./say";
@@ -22,10 +22,13 @@ export function Band({ state, commands, tight }: { state: ExploreState; commands
   return state.type === "chord" ? <Voicings state={state} commands={commands} tight={tight} /> : <Positions state={state} commands={commands} tight={tight} />;
 }
 
-/** "Box 1" and "1 of 5", the words between the arrows of a stepper. */
-function Place({ label, count }: { label: string; count?: string | null | undefined }): ReactNode {
+/**
+ * "Box 1" and "1 of 5", the words between the arrows of a stepper. With `all`, every name the arrows lead to, it is as
+ * wide as the longest, so that the arrow after it stays under the pointer.
+ */
+function Place({ label, count, all = [] }: { label: string; count?: string | null | undefined; all?: readonly string[] }): ReactNode {
   return (
-    <p className="explore-stepper-place">
+    <p className="explore-stepper-place" data-widest={widest(all.map((name) => `${name} ${String(all.length)} of ${String(all.length)}`))}>
       <strong>{label}</strong>
       {count === null || count === undefined ? null : <span>{count}</span>}
     </p>
@@ -53,7 +56,7 @@ function Positions({ state, commands, tight }: { state: ExploreState; commands: 
           <Button onClick={() => step(-1)} aria-label="Previous position">
             {BACK}
           </Button>
-          <Place label={words.label} count={words.count} />
+          <Place label={words.label} count={words.count} all={position.labels} />
           <Button onClick={() => step(1)} aria-label="Next position">
             {ON}
           </Button>
@@ -161,7 +164,7 @@ function Voicings({ state, commands, tight }: { state: ExploreState; commands: E
         <Button aria-label="Previous voicing" aria-disabled={atStart ? true : undefined} onClick={() => !atStart && step(-1)}>
           {BACK}
         </Button>
-        <Place label={voicing.name} count={`${voicing.index} of ${voicing.count}`} />
+        <Place label={voicing.name} count={`${voicing.index} of ${voicing.count}`} all={voicings.map((v) => v.name)} />
         <Button aria-label="Next voicing" aria-disabled={atEnd ? true : undefined} onClick={() => !atEnd && step(1)}>
           {ON}
         </Button>
