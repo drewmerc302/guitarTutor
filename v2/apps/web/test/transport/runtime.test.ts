@@ -310,6 +310,38 @@ describe("count-in", () => {
     expect(new Set(clicks.map((c) => c.start.toFixed(6))).size).toBe(8);
   });
 
+  it("before every pass of a loop over the whole piece when it is asked for: on the bar line, with nothing cut, until it is turned off", () => {
+    const { world, sink, runtime, timeline } = rig(BLUES, { countIn: 1, countInEachPass: true });
+    runtime.setLoop({ fromBar: 0, toBar: timeline.bars.length - 1 });
+    const start = world.now() + START_LEAD_SECONDS;
+    const body = ticksToSeconds(timeline.tempo, timeline.endTick);
+    const pass = body + 2;
+    const places: { at: number; tick: number }[] = [];
+    runtime.subscribe(() => places.push({ at: runtime.getSnapshot().visualTime, tick: runtime.getSnapshot().position.tick }));
+    runtime.play();
+    world.seconds(2 * pass + 3);
+    const at = (voice: string): number[] => sink.handedOver().filter((h) => h.event.voice === voice).map((h) => h.start - start);
+    const clicks = at("click");
+    expect(clicks.length).toBe(12);
+    clicks.forEach((c, i) => expect(c).toBeCloseTo(Math.floor(i / 4) * pass + (i % 4) * 0.5, 6));
+    const first = at("guitar").filter((t) => t < pass - 1e-6);
+    const second = at("guitar").filter((t) => t >= pass - 1e-6 && t < 2 * pass - 1e-6);
+    expect(second.length).toBe(first.length);
+    second.forEach((t, i) => expect(t - pass).toBeCloseTo(first[i] ?? 0, 6));
+    expect(sink.calls.filter((c) => c.kind !== "schedule")).toEqual([]);
+    expect(sink.late).toEqual([]);
+    // The picture is in the count-in for all of it, and in the music for the rest.
+    for (const p of places.filter((x) => x.at > start && x.at < start + 2 * pass)) {
+      const into = (p.at - start) % pass;
+      if (into > 0.01 && into < pass - 0.01) expect(p.tick < 0, `${into}`).toBe(into < 2);
+    }
+    // Off in the third pass: it goes round without one, and the music comes again right away.
+    runtime.setCountIn(0);
+    world.seconds(body + 3);
+    expect(at("click").length).toBe(12);
+    expect(at("guitar").filter((t) => t >= 3 * pass - 2 - 1e-6 && t < 3 * pass)[0]).toBeCloseTo(3 * pass - 2 + (first[0] ?? 0) - 2, 6);
+  });
+
   it("clicks through playback when the setting is on", () => {
     const { world, sink, runtime } = rig(BLUES, { clicks: true, countIn: 0 });
     runtime.play();

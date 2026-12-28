@@ -13,7 +13,7 @@ import {
   type Runtime,
   type RuntimeClock,
   type RuntimeDeps,
-  type RuntimeSettings,
+  type RuntimeOptions,
   type SchedulerSink,
 } from "../../src/transport";
 
@@ -295,7 +295,7 @@ export interface Rig {
 }
 
 /** Builds a rig for a fixture (or no piece). */
-export function rig(name: string | undefined, settings?: Partial<RuntimeSettings>, world = new FakeWorld()): Rig {
+export function rig(name: string | undefined, settings?: Partial<RuntimeOptions>, world = new FakeWorld()): Rig {
   const sink = new RecordingSink(world.now);
   const piece = name === undefined ? undefined : fixture(name);
   const runtime = createRuntime(world.deps(sink), piece, settings);

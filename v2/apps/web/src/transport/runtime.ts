@@ -49,8 +49,14 @@
  * other place the runtime makes it: the start is anchored the count-in's length
  * ahead, which `positionAt` shows as standing still at the starting tick, and the
  * clicks (the starting bar's meter and tempo, at the speed set) are handed over
- * with the plan. A loop's later passes never count in, and a change of speed or
+ * with the plan. A loop's later passes do not count in, and a change of speed or
  * loop meanwhile keeps the clicks still to come and the moment of the start.
+ *
+ * With {@link RuntimeOptions.countInEachPass} a loop over the whole piece counts in
+ * before every pass. Such a pass is planned without its loop, up to its end; once
+ * all of it has been handed over, the next one is anchored at that end, at the
+ * negative ticks of its count-in, and the picture stays with the old one until
+ * it gets there. So the count-in starts on the bar line, with no gap before it.
  */
 
 import { planWindow } from "@gt/audioplan";
@@ -144,6 +150,12 @@ export interface RuntimeSettings {
   latencyOffsetMs: number;
   /** Click through playback (the count-in always clicks). */
   clicks: boolean;
+}
+
+/** How the runtime starts: its settings, and what stays as it is for all of its life. */
+export interface RuntimeOptions extends RuntimeSettings {
+  /** A loop over the whole piece counts in before every pass, not only the first, while a count-in is set. */
+  countInEachPass: boolean;
 }
 
 /**
@@ -331,7 +343,7 @@ function metronome(bpm: number, countInBars: number): MetronomeConfig {
  * Creates a runtime. With no piece it plays an empty one bar piece, which is
  * all calibration needs. `settings` are the initial settings (clamped).
  */
-export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Partial<RuntimeSettings> = {}): Runtime {
+export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Partial<RuntimeOptions> = {}): Runtime {
   const loaded = piece ?? blankPiece();
   const { timeline } = loaded;
   let { track, resolved } = loaded;
@@ -347,6 +359,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   let camera: CameraPolicy = init.camera ?? "follow";
   let latencyOffsetMs = clampLatencyOffsetMs(init.latencyOffsetMs ?? 0);
   let clicks = init.clicks ?? false;
+  const countInEachPass = init.countInEachPass ?? false;
 
   let disposed = false;
   let dirty = true;
@@ -393,9 +406,12 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   /** Bars of count-in still to play: from the anchor of a running count-in (the setting applies from the next start). */
   const countInBarsOf = (s: TransportState): number => (s.anchor.tick < 0 ? Math.ceil(-s.anchor.tick / bar0Length) : 0);
 
-  /** The loop `positionAt` will actually fold: it only wraps while the anchor is before B. */
+  /** Whether every pass of the loop is a start of its own, with its count-in. Its anchor is then always in the pass that sounds. */
+  const passesCounted = (s: TransportState): boolean => countInEachPass && s.countIn > 0 && s.mode === "metric" && s.loop?.a === 0 && s.loop.b === timeline.endTick;
+
+  /** The loop to plan, which `positionAt` will fold as well: it only wraps while the anchor is before B, and a pass that is counted in ends at B. */
   const effectiveLoop = (s: TransportState): LoopRange | undefined =>
-    s.loop !== undefined && s.anchor.tick < s.loop.b ? s.loop : undefined;
+    s.loop !== undefined && s.anchor.tick < s.loop.b && !passesCounted(s) ? s.loop : undefined;
 
   function planKeyOf(s: TransportState): string {
     const loop = effectiveLoop(s);
@@ -627,6 +643,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
    */
   function onSchedulerTick(): void {
     if (disposed || !state.playing || state.mode !== "metric") return;
+    if (passesCounted(state)) return countNextPass();
     const visual = visualAudioTime(clock.now(), clock.outputLatency(), latencyOffsetMs);
     const next = transport(state, { type: "tick", audioTime: visual });
     const ended = !next.playing;
@@ -637,6 +654,18 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
       reconcile("none");
       publishNow();
     }
+  }
+
+  /** Once all of a counted pass has been handed over, the next one starts at its end, with its count-in. Nothing that was handed over is cut. */
+  function countNextPass(): void {
+    const end = audioEndOf(state);
+    if (scheduler.scheduledUntil() < end - END_COVERAGE_EPSILON_SECONDS) return;
+    held.push({ state, until: end });
+    const over = transport(transport(state, { type: "pause", audioTime: end }), { type: "seek", target: { kind: "tick", tick: 0 }, audioTime: end });
+    state = transport(over, { type: "play", audioTime: end });
+    planKey = planKeyOf(state);
+    scheduler.start(planOf(state), "none");
+    dirty = true;
   }
 
   // -------------------------------------------------------------------------
@@ -746,7 +775,11 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
       changed();
     },
     setMode: (mode) => act({ type: "setMode", mode, audioTime: clock.now() }, "unstarted", true),
-    setCountIn: (countIn) => act({ type: "setCountIn", countIn, audioTime: clock.now() }, "none"),
+    setCountIn(countIn) {
+      // Whether the later passes count in may change with it: what is planned goes on from here, in the pass that sounds.
+      if (countInEachPass && state.playing && countIn > 0 !== state.countIn > 0) act({ type: "setSpeed", speed: state.speed, audioTime: reanchorTime() }, "unstarted");
+      act({ type: "setCountIn", countIn, audioTime: clock.now() }, "none");
+    },
     setLookahead(next) {
       lookahead = next;
       changed();

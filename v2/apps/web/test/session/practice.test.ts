@@ -768,6 +768,33 @@ describe("practice: one Start for what the open tool is about", () => {
     }
   });
 
+  it("counts in before every pass of the exercise, again from its start at a new tempo, and not any more once it is off", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setClick(false);
+    practice.commands.setCountIn(true);
+    practice.commands.setTempo(120);
+    must(practice.commands.start("scale"));
+    const body = practice.getState().drill.lapBars * 2;
+    const pass = body + 2;
+    r.world.seconds(pass + 1.6);
+    const clicks = click(r);
+    expect(clicks.length).toBe(8);
+    expect((clicks[4] ?? 0) - (clicks[0] ?? 0)).toBeCloseTo(pass, 6);
+    expect(practice.frame.get()?.place).toBe("count-in");
+    // A faster tempo inside the count-in: four new clicks at it, then the first bar.
+    const from = r.world.now();
+    practice.commands.setTempo(240);
+    r.world.seconds(1.5);
+    const again = click(r).filter((t) => t > from);
+    expect(again.length).toBe(4);
+    expect(gaps(again)[0]).toBeCloseTo(0.25, 6);
+    expect(guitar(r).filter((g) => g.start > from)[0]?.start ?? 0).toBeCloseTo((again[0] ?? 0) + 1, 6);
+    practice.commands.setCountIn(false);
+    r.world.seconds(pass);
+    expect(click(r).filter((t) => t > from).length).toBe(4);
+  });
+
   it("is something meant to sound for the shell when it is the strumming or the exercise", async () => {
     for (const tool of ["strumming", "scale"] as const) {
       const r = await sessionRig();

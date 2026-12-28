@@ -593,9 +593,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   /**
-   * The exercise from its first bar, after the count-in of the app. `carry` starts it where it was instead, with `bars`
-   * bars played, for a piece that is made again because the fastest tempo of the run has moved. Nothing is heard until
-   * it is given to {@link soundDeck}.
+   * The exercise from its first bar, after the count-in of the app, which comes before every later pass too. `carry`
+   * starts it where it was instead, with `bars` bars played, for a piece that is made again because the fastest tempo of
+   * the run has moved; from inside a count-in (a tick below 0) it counts in again. Nothing is heard until it is given to
+   * {@link soundDeck}.
    */
   function makeDeck(carry?: { tick: number; bars: number }): { ok: true; deck: Deck } | Extract<Outcome, { ok: false }> {
     const made = playable();
@@ -615,7 +616,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const speed = Math.max(MIN_SPEED, tempo / pace.ref);
     const runtime = createRuntime(audio(), piece, {
       mode: "metric",
-      countIn: carry === undefined ? settings.countIn : 0,
+      countIn: carry === undefined || carry.tick < 0 ? settings.countIn : 0,
+      countInEachPass: true,
       lookahead: settings.lookahead,
       camera: settings.camera,
       latencyOffsetMs: settings.latencyMs,
@@ -623,7 +625,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       clicks: clickOn,
     });
     runtime.setLoop({ fromBar: 0, toBar: bars - 1 });
-    if (carry !== undefined) runtime.seek({ kind: "tick", tick: carry.tick });
+    if (carry !== undefined) runtime.seek({ kind: "tick", tick: Math.max(0, carry.tick) });
     const d: Deck = { kind: made.kind, runtime, unsubscribe: () => undefined, piece, key: made.key, ref: pace.ref, bars, loops: Math.floor(bars0 / bars), last: Number.NEGATIVE_INFINITY, speed, tempo };
     return { ok: true, deck: d };
   }
@@ -632,6 +634,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     cut++;
     d.unsubscribe = d.runtime.subscribe(() => onDeck(d));
     d.runtime.play();
+    // One that goes on where it was starts with none: its next pass has it again.
+    d.runtime.setCountIn(core.settings().countIn);
     frames.emit();
   }
 
@@ -671,7 +675,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const tempo = paceOf(core.tempo()).at(bars);
     if (tempo > d.ref || tempo < d.ref * MIN_SPEED - 1e-9) {
       const { tick } = d.runtime.getSnapshot().position;
-      remakeDeck({ tick: Math.max(0, tick), bars });
+      remakeDeck({ tick, bars });
       view.refresh();
       return;
     }
@@ -1391,7 +1395,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (d !== undefined) {
         // The same round, from where it is, with the click on or off.
         const { tick } = d.runtime.getSnapshot().position;
-        remakeDeck({ tick: Math.max(0, tick), bars: barsOf(d) });
+        remakeDeck({ tick, bars: barsOf(d) });
       }
       restrum();
       view.refresh();
@@ -1596,12 +1600,14 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     });
   });
 
-  let last = { tempo: core.tempo(), instrument: core.instrument() };
+  let last = { tempo: core.tempo(), instrument: core.instrument(), countIn: core.settings().countIn };
   core.onChange(() => {
-    const now = { tempo: core.tempo(), instrument: core.instrument() };
+    const now = { tempo: core.tempo(), instrument: core.instrument(), countIn: core.settings().countIn };
     if (!sameFields(last, now)) {
       const tempoMoved = now.tempo !== last.tempo;
       const instrumentMoved = now.instrument !== last.instrument;
+      // It holds from the next pass on; a count-in that is running goes on to its end.
+      if (now.countIn !== last.countIn) deckNow()?.runtime.setCountIn(now.countIn);
       if (tempoMoved) metronome.update(config());
       last = now;
       if (tempoMoved || instrumentMoved) restrum();

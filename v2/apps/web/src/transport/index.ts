@@ -23,6 +23,7 @@ export type {
   RuntimeClock,
   RuntimeDeps,
   RuntimePiece,
+  RuntimeOptions,
   RuntimeSettings,
   RuntimeSnapshot,
 } from "./runtime";
