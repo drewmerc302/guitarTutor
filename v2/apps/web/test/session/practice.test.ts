@@ -360,6 +360,46 @@ describe("practice: strumming a progression", () => {
     expect(r.world.pending().intervals).toBeLessThan(2);
   });
 
+  it("plays the open shape of each chord, wherever the hand was before", async () => {
+    const r = await strummed("A", "aeolian", "three-chord");
+    const shapes = progressionOf(r).chords.map((c) => [c.name, c.diagram?.baseFret, c.diagram?.open.length]);
+    expect(shapes).toEqual([["Am", 1, 2], ["Dm", 1, 1], ["Em", 1, 4]]);
+  });
+
+  it("starts from the chord that was chosen, goes round from there, and Start comes back to it", async () => {
+    const r = await strummed("A", "ionian", "twelve-bar-blues");
+    const { practice } = r.session;
+    practice.commands.setTempo(120);
+    const heard = (seconds: number): (number | null)[] => {
+      const out: (number | null)[] = [];
+      for (let i = 0; i < seconds * 4; i++) {
+        r.world.seconds(0.25);
+        const at = practice.beat.get().strumChord;
+        if (at !== null && at !== out.at(-1)) out.push(at);
+      }
+      return out;
+    };
+    practice.commands.start("strumming");
+    r.world.seconds(3);
+    // Pressed while it sounds: it goes there at once, and after the last chord comes the first.
+    must(practice.commands.startProgressionAt(8));
+    expect(practice.getState().playing).toBe("strumming");
+    expect(progressionOf(r).startAt).toBe(8);
+    expect(heard(11)).toEqual([8, 9, 10, 11, 0, 1]);
+    // What sounds is the chord that is shown: E7 has a G sharp, A7 and D7 have none.
+    practice.commands.stop();
+    const before = r.sink.handedOver().length;
+    practice.commands.start("strumming");
+    expect(heard(1.5)).toEqual([8]);
+    const first = r.sink.handedOver().slice(before).flatMap((h) => (h.event.voice === "guitar" ? [h.event.midi % 12] : []));
+    expect(first).toContain(8);
+    // The library and the player get the progression from its first bar, and another progression starts from its own.
+    expect(progressionOf(r).chords.map((c) => c.name).slice(0, 5)).toEqual(["A7", "A7", "A7", "A7", "D7"]);
+    expect(practice.commands.startProgressionAt(12)).toMatchObject({ ok: false });
+    must(practice.commands.setStrumProgression("three-chord"));
+    expect(progressionOf(r).startAt).toBe(0);
+  });
+
   it("opens in the player as a progression, in the pattern, at the tempo", async () => {
     const r = await strummed("A", "ionian", "twelve-bar-blues");
     const { practice, play } = r.session;

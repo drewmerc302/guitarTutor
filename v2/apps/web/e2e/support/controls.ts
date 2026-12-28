@@ -22,6 +22,7 @@ export const INSTRUMENTS = [
   ".practice-accents",
   ".practice-heat",
   ".practice-turn",
+  ".practice-chart",
 ] as const;
 
 /** The seven kinds. A readout is information, but a long title that opens in full is one that can be pressed. */

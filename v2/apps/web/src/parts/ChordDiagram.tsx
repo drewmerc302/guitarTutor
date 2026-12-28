@@ -18,6 +18,8 @@ export interface ChordDiagramProps {
   bare?: boolean;
   /** The chord's name is read out beside the diagram: leaves it out of the accessible name. */
   nameBeside?: boolean;
+  /** Finds the hand's place by itself: a number beside every fret, and the dots of the fretboard. */
+  placed?: boolean;
 }
 
 /** Pixels between strings and between frets, disc radius, and type sizes. */
@@ -26,13 +28,17 @@ const SIZES = {
   large: { string: 34, fret: 44, r: 15, finger: 24, name: 36, text: 24, mark: 7.5 },
 } as const;
 
+/** The frets with a dot on the fretboard, by their place in the octave; the twelfth has two. */
+const DOTTED: ReadonlySet<number> = new Set([0, 3, 5, 7, 9]);
+const dotted = (fret: number): boolean => fret > 0 && DOTTED.has(fret % 12);
+
 /** From this row down a shape drawn from the nut is no longer read by counting the frets. */
 const DEEP_ROW = 4;
 
-export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false, nameBeside = false }: ChordDiagramProps): ReactNode {
+export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false, nameBeside = false, placed = false }: ChordDiagramProps): ReactNode {
   const s = SIZES[size];
   // Beside the grid there is room for a base fret of two figures.
-  const left = 2.1 * s.text;
+  const left = (placed ? 2.6 : 2.1) * s.text;
   const top = (bare ? 0 : 1.15 * s.name) + 3.4 * s.mark;
   const [w, h] = [s.string * (vm.strings - 1), s.fret * vm.rows];
   const width = Math.ceil(left + w + s.r + 4);
@@ -43,7 +49,9 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
   const markY = round(top - 1.7 * s.mark);
   // A shape that is drawn from the nut but lies further down (the engine gives a base fret of 1 for it) is not counted by eye: each row that holds a finger is numbered.
   const held = [...new Set([...vm.dots.map((d) => d.row), ...vm.barres.map((b) => b.row)])].sort((a, b) => a - b);
-  const numbered = vm.baseFret <= 1 && held.some((row) => row >= DEEP_ROW) ? held : [];
+  const numbered = !placed && vm.baseFret <= 1 && held.some((row) => row >= DEEP_ROW) ? held : [];
+  const first = Math.max(1, vm.baseFret);
+  const frets = placed ? Array.from({ length: vm.rows }, (_, i) => ({ row: i + 1, fret: first + i })) : [];
   const middle = left + w / 2;
 
   return (
@@ -61,6 +69,9 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
         <Wood part="name" x={middle} y={s.name * 0.45} px={s.name} weight={900}>
           {vm.name}
         </Wood>
+      )}
+      {frets.flatMap(({ row, fret }) =>
+        dotted(fret) ? (fret % 12 === 0 ? [0.3, 0.7] : [0.5]).map((at) => <circle key={`${String(row)}:${String(at)}`} data-part="inlay" cx={round(left + w * at)} cy={rowY(row)} r={round(s.r * 0.4)} fill={color.ink} fillOpacity={0.3} />) : [],
       )}
       {Array.from({ length: vm.rows + 1 }, (_, i) => {
         const nut = i === 0 && vm.baseFret <= 1;
@@ -81,11 +92,16 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
       {Array.from({ length: vm.strings }, (_, i) => (
         <line key={i} data-part="string" x1={stringX(i + 1)} y1={round(top)} x2={stringX(i + 1)} y2={round(top + h)} stroke={color.ink} strokeWidth={rule.fine} />
       ))}
-      {vm.baseFret <= 1 ? null : (
+      {placed || vm.baseFret <= 1 ? null : (
         <Wood part="base-fret" x={left - s.r - 5} y={rowY(1)} px={s.text} anchor="end">
           {String(vm.baseFret)}
         </Wood>
       )}
+      {frets.map(({ row, fret }) => (
+        <Wood key={`n${String(row)}`} part="fret-number" x={left - s.r - 13} y={rowY(row)} px={s.text} weight={dotted(fret) ? 900 : 600} fill={dotted(fret) ? color.ink : color.faded} anchor="end">
+          {String(fret)}
+        </Wood>
+      ))}
       {numbered.map((row) => (
         <Wood key={row} part="fret-number" x={left - s.r - 5} y={rowY(row)} px={s.text} anchor="end">
           {String(row)}

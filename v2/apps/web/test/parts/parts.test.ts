@@ -227,6 +227,18 @@ describe("ChordDiagram", () => {
   });
 
   // A6/9 as the engine gives it: open strings and a barre on frets 4 and 5, drawn from the nut.
+  it("numbers every fret and draws the dots of the fretboard where the hand has to find its place: one on 3, 5, 7 and 9, two on 12", () => {
+    const at = (baseFret: number): { numbers: string[]; dots: number } => {
+      const out = chord({ placed: true, vm: { ...BARRE, baseFret, rows: 4 } });
+      expect(part(out, "base-fret")).toHaveLength(0);
+      return { numbers: part(out, "fret-number").map(words), dots: part(out, "inlay").length };
+    };
+    expect(at(1)).toEqual({ numbers: ["1", "2", "3", "4"], dots: 1 });
+    expect(at(2)).toEqual({ numbers: ["2", "3", "4", "5"], dots: 2 });
+    expect(at(10)).toEqual({ numbers: ["10", "11", "12", "13"], dots: 2 });
+    expect(part(chord(), "inlay")).toHaveLength(0);
+  });
+
   const DEEP: ChordDiagramVM = {
     name: "A6/9",
     strings: 6,

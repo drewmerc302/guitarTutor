@@ -701,15 +701,43 @@
 }
 
 .op .practice-chart > li {
-  box-sizing: border-box;
   min-width: 0;
-  padding: var(--op-space) calc(3 * var(--op-space));
-  border: var(--op-rule-plain) solid var(--op-ink);
-  overflow-wrap: anywhere;
 }
 
-.op .practice-chart > li[aria-current] {
+.op .practice-chart-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 calc(2 * var(--op-space));
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: var(--op-control-h);
+  margin: 0;
+  padding: var(--op-space) calc(3 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.op .practice-chart-bar:hover {
+  background: var(--op-hover);
+}
+
+.op .practice-chart > li[aria-current] > .practice-chart-bar {
   background: var(--op-yellow);
+}
+
+.op .practice-chart-start {
+  padding: 2px calc(1.5 * var(--op-space));
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font: 700 var(--op-type-13) / 1.3 var(--op-font-text);
 }
 
 /* The chord to play now, and the smaller one that comes next, level with its top. The frames stay as they are: only what is in them changes. */

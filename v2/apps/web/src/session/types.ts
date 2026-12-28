@@ -807,6 +807,8 @@ export interface PracticeState {
       title: string;
       /** The chords in order, one per step of the preset. */
       chords: readonly StrumChordState[];
+      /** Index of the chord it starts from: the first, or the one the player chose to come back to. */
+      startAt: number;
       /** Why it cannot be played, in plain words; `null` when all is well. */
       error: string | null;
     } | null;
@@ -894,6 +896,8 @@ export interface PracticeCommands {
   setStrumKey(tonic: NoteName, mode: KeyMode): void;
   /** Chooses the progression by preset id. */
   setStrumProgression(id: string): Outcome;
+  /** Starts the progression from the chord at this index, at once when it sounds already; Start comes back to it until another is chosen. */
+  startProgressionAt(chord: number): Outcome;
   /** Saves the progression, strummed in the pattern at the tempo, in the Library. */
   saveStrumProgression(name?: string): Outcome;
   /** Ticks or unticks "can play this" for a pattern. */

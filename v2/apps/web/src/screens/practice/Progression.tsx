@@ -55,6 +55,9 @@ function perRow(count: number): number {
   return count <= 6 ? Math.max(1, count) : Math.min(6, Math.ceil(count / 2));
 }
 
+/** The bar chord `at` begins in, counted from 1. */
+const barOf = (chords: readonly StrumChordState[], at: number): number => 1 + chords.slice(0, at).reduce((sum, c) => sum + c.bars, 0);
+
 /** Where the progression is: the chord to play, how many bars it still lasts (this one counted), and the chord after it, `null` when all of them are one chord. */
 export interface ProgressionPlace {
   now: StrumChordState;
@@ -81,13 +84,16 @@ export function placeAt(chords: readonly StrumChordState[], at: number): Progres
  * The progression as it is read while it is played: the whole of it in text, a box for every bar, the one
  * that sounds marked; under it the chord to play now, large, with the bars it still lasts, and smaller beside it the
  * one that comes next. On the last bar of a chord that lasted longer the next one flashes with the beat, and on the
- * change it slides into the large place. At rest the first chord stands there, for it comes first after the count-in.
+ * change it slides into the large place. At rest the chord it starts from stands there, for it comes first after the
+ * count-in. A press on a box starts from its bar, and Start comes back to it until another is pressed, so that the
+ * last bars can be practiced without the ones before them.
  */
 export function Chords({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const sounding = useSoundingChord();
   const running = usePractice((s) => s.playing !== null);
-  const { chords } = progression;
-  const place = placeAt(chords, sounding ?? 0);
+  const { practice } = useCommands();
+  const { chords, startAt } = progression;
+  const place = placeAt(chords, sounding ?? startAt);
   const now = useRef<HTMLElement>(null);
   const next = useRef<HTMLElement>(null);
   useSlide(now, next, sounding === null ? null : (place?.next?.at ?? null));
@@ -100,7 +106,20 @@ export function Chords({ progression }: { readonly progression: StrumProgression
       <ol className="practice-chart" aria-label="Chords of the progression" data-part="chords" data-cols={perRow(chords.length)}>
         {chords.map((c, i) => (
           <li key={i} aria-current={i === sounding ? "step" : undefined}>
-            {c.name}
+            <button
+              type="button"
+              className="practice-chart-bar"
+              aria-label={`Play from bar ${String(barOf(chords, i))}, ${c.name}`}
+              data-start={i === startAt ? "" : undefined}
+              onClick={() => practice.startProgressionAt(i)}
+            >
+              {c.name}
+              {i === startAt && startAt > 0 ? (
+                <span className="practice-chart-start" data-part="starts-here">
+                  Start
+                </span>
+              ) : null}
+            </button>
           </li>
         ))}
       </ol>
@@ -181,7 +200,7 @@ export function Shape({ name, diagram }: { readonly name: string; readonly diagr
     <p className="practice-shape-none">{`${name} cannot be played in this tuning.`}</p>
   ) : (
     <div className="practice-shape">
-      <ChordDiagram vm={diagram} size="large" mode="play" bare nameBeside />
+      <ChordDiagram vm={diagram} size="large" mode="play" bare nameBeside placed />
     </div>
   );
 }

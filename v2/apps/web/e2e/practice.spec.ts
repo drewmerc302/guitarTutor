@@ -360,6 +360,15 @@ test.describe("each kind of drill, playing", () => {
       if (now !== "" && now !== seen.at(-1)) seen.push(now);
     }
     expect(seen.slice(0, 6)).toEqual(["Am7 4", "Am7 3", "Am7 2", "Am7 1 flash", "Dm7 2", "Dm7 1 flash"]);
+    // A press on a box starts from its bar, and Start comes back to it.
+    await page.getByRole("button", { name: "Play from bar 9, Em7" }).click();
+    const now = page.locator('[data-part="chords"] > li[aria-current]');
+    await expect(now).toContainText("Em7");
+    await page.getByRole("button", { name: /^Stop / }).click();
+    await expect(now).toHaveCount(0);
+    await expect(turn.locator('[data-at="now"] [data-part="name"]')).toHaveText("Em7");
+    await start(page).click();
+    await expect(now).toContainText("Em7");
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
