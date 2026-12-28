@@ -737,6 +737,22 @@ describe("practice: the exercise on the neck", () => {
     expect(r.session.practice.frame.get()).toBe(frame);
   });
 
+  it("says what the colors stand for, and every note that sounds has a finger's color when it says fingers", async () => {
+    const r = await sessionRig();
+    const { practice, play } = r.session;
+    must(practice.commands.setExerciseSystem("diagonal"));
+    expect(practice.getState().neckColors).toBe("finger");
+    must(practice.commands.start("scale"));
+    const seen = new Set<string>();
+    for (let i = 0; i < 80; i++) {
+      r.world.advance(100);
+      for (const m of practice.frame.get()?.markers ?? []) if (m.kind === "active") seen.add(m.colorKey.split(":")[0] ?? "");
+    }
+    expect([...seen]).toEqual(["finger"]);
+    play.commands.setColorBy("role");
+    expect(practice.getState().neckColors).toBe("role");
+  });
+
   it("follows the exercise it is asked to practise, and says nothing for one that cannot be made", async () => {
     const r = await sessionRig();
     const a = r.session.practice.frame.get();

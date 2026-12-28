@@ -114,6 +114,44 @@
   gap: calc(2 * var(--op-space)) calc(5 * var(--op-space));
 }
 
+/* What the circles on the neck mean: one line, in the middle of the title line where there is room. */
+.op .practice-key,
+.op .practice-key-roles,
+.op .practice-key-roles li {
+  display: flex;
+  align-items: center;
+}
+
+.op .practice-key {
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--op-space) calc(3 * var(--op-space));
+  max-width: 100%;
+  font-size: var(--op-text);
+  font-weight: 600;
+}
+
+.op .practice-key-roles {
+  gap: calc(2.5 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .practice-key-roles li {
+  gap: var(--op-space);
+  white-space: nowrap;
+}
+
+.op .practice-key-roles svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.op .practice-key-label {
+  color: var(--op-faded);
+}
+
 .op .practice-next-note {
   margin: calc(3 * var(--op-space)) 0 0;
   padding: calc(2 * var(--op-space)) calc(3 * var(--op-space));
@@ -1242,6 +1280,22 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* Beside the longest titles the key to the circles has room from about 1520 px (the rail is part of that); under it, it is a line of its own over the neck. */
+@container (max-width: 95rem) {
+  .op .practice-head:has(> .practice-key) {
+    flex-wrap: wrap;
+  }
+
+  .op .practice-head:has(> .practice-key) .practice-head-title {
+    flex-basis: 0;
+  }
+
+  .op .practice-key {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 /* Under about 650 px (a narrow window, or large text, which makes the page few rems wide) there is no one line to keep: the parts wrap. */
 @container (max-width: 41rem) {
   .op .practice-head,
@@ -1264,6 +1318,43 @@
   .op .practice-transport-more,
   .op .practice-switches {
     flex-wrap: wrap;
+  }
+}
+
+/* A low window has no line to spare for the key: only the fingers, in the title line, and where that is too narrow for them (a phone on its side) the key is in More. */
+.op .practice-transport .practice-key {
+  display: none;
+}
+
+@media (max-height: 719px) {
+  .op .practice-head .practice-key {
+    order: 0;
+    flex: none;
+  }
+
+  .op .practice-head:has(> .practice-key) {
+    flex-wrap: nowrap;
+    column-gap: calc(2 * var(--op-space));
+  }
+
+  .op .practice-head .op-legend[data-compact] ul {
+    flex-wrap: nowrap;
+    column-gap: var(--op-space);
+  }
+
+  .op .practice-head .practice-key-roles:has(+ .practice-key-label),
+  .op .practice-head .practice-key-label {
+    display: none;
+  }
+
+  @container (max-width: 59.9rem) {
+    .op .practice-head .practice-key {
+      display: none;
+    }
+
+    .op .practice-transport .practice-key {
+      display: flex;
+    }
   }
 }
 

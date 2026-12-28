@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Button, FieldButton, Go, Stepper, Toggle } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
+import { NeckKey } from "./NeckKey";
 import { useSay } from "./Status";
 
 const MINUS = "\u2212";
@@ -234,6 +235,7 @@ function More({ open, onOpen, openInPlay }: { readonly open: boolean; readonly o
       <FieldButton caption="More" value={words} aria-haspopup="dialog" aria-label={`More: speed up by itself ${trainer === null ? "off" : "on"}, ${words}`} data-part="more" onClick={() => onOpen(true)} />
       <Sheet open={open} onClose={() => onOpen(false)} title="More" from="bottom">
         <div className="practice-more">
+          <NeckKey />
           <SpeedUp />
           <Switches sheet openInPlay={openInPlay} />
         </div>

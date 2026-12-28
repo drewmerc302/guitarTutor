@@ -1,0 +1,37 @@
+import type { MarkerRole } from "@gt/contracts";
+import type { ReactNode } from "react";
+import { Swatch } from "../../neck";
+import { FingerLegend } from "../../parts";
+import { usePractice } from "../../session";
+
+const ROOT = { role: "root", label: "Root" } as const;
+const ROLES: readonly { role: MarkerRole; label: string }[] = [ROOT, { role: "chordTone", label: "Chord tone" }, { role: "scaleTone", label: "Scale tone" }];
+
+/**
+ * What the circles on the neck mean: the root is black at rest, and the note that sounds takes the color of the finger
+ * that plays it (or of its role, where Color by says so or the fingers are not known). It says the same from the first
+ * note to the last, so nothing round the neck moves while the drill plays. Nothing for a drill with no neck.
+ */
+export function NeckKey(): ReactNode {
+  const colors = usePractice((s) => (s.drill.problem === null ? s.neckColors : null));
+  if (colors === null) return null;
+  const roles = colors === "finger" ? [ROOT] : ROLES;
+  return (
+    <div className="practice-key" data-part="neck-key" role="group" aria-label="What the circles mean">
+      <ul className="practice-key-roles">
+        {roles.map(({ role, label }) => (
+          <li key={role}>
+            <Swatch colorKey={`role:${role}`} role={role} />
+            {label}
+          </li>
+        ))}
+      </ul>
+      {colors === "finger" ? (
+        <>
+          <span className="practice-key-label">Playing now, by finger</span>
+          <FingerLegend compact />
+        </>
+      ) : null}
+    </div>
+  );
+}

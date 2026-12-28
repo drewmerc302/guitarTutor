@@ -766,6 +766,8 @@ export interface PracticeState {
   tempo: number;
   /** The drill on the page. It is never empty: a first visit opens on A minor pentatonic, box 1, at 80 bpm. */
   drill: DrillState;
+  /** What the color of a sounding note on the neck stands for: the finger that plays it or its role; `null` when the drill has no neck. */
+  neckColors: "finger" | "role" | null;
   /** Drills practiced before, most recent first, without the one on the page; at most five. */
   recent: readonly RecentDrill[];
   /** A bar of clicks before the drill starts: the app's own count-in setting, which this switches between none and one bar. */

@@ -4,6 +4,7 @@ import { usePractice } from "../../session";
 import { NeckSetup } from "../setup";
 import { History } from "./History";
 import { HowToPlay } from "./HowToPlay";
+import { NeckKey } from "./NeckKey";
 import { Picker } from "./Picker";
 import { SaidProvider, StatusLine } from "./Status";
 import { KeyName, Stage } from "./Stage";
@@ -201,6 +202,7 @@ function Header({ onChange, onHistory }: { readonly onChange: () => void; readon
         </div>
       </div>
       {keys && short ? <KeyName /> : null}
+      <NeckKey />
       <div className="practice-head-side">
         {summary === null ? null : <span className="practice-exercise-size">{`${String(summary.noteCount)} notes in ${String(summary.bars)} bar${summary.bars === 1 ? "" : "s"}`}</span>}
         <Readout caption="Today" className="practice-today">

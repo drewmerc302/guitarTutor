@@ -1,6 +1,6 @@
 /** Practice: metronome, exercises over the lens in Explore, strumming patterns and the log. */
 
-import type { AppState, ChordSymbol, ClickLevel, FretboardFrame, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, NoteName, PracticeLog, ScaleId, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
+import type { AppState, ChordSymbol, ClickLevel, ColorBy, FretboardFrame, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, NoteName, PracticeLog, ScaleId, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
 import { positions } from "@gt/fretboard";
 import { resolveMetronome, tempoFromTaps, trainerTempo } from "@gt/generators";
 import { frameAt, viewportFor } from "@gt/lens";
@@ -657,6 +657,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** What the exercise is made from, the tempo apart: the tempo only moves its speed. */
   const exerciseKey = (recipe: ExerciseRecipe): string => JSON.stringify({ ...recipe, bpm: 0 });
 
+  const colorsOf = (piece: PreparedPiece): ColorBy => colorByIn(core.settings().colorBy, fingersOf(piece).fingersKnown);
+
+  /** What the colors on the neck of the drill on the page stand for, as {@link exerciseFrame} draws them. */
+  function neckColors(): PracticeState["neckColors"] {
+    if (kind !== "scale" && kind !== "keys") return null;
+    const made = playable();
+    return "error" in made ? null : memo("neck colors", [made.piece, core.settings().colorBy], () => (colorsOf(made.piece) === "finger" ? "finger" : "role"));
+  }
+
   /** The exercise changed under one that sounds: it starts again from its first bar, with no count-in. One that cannot be made any more stops. */
   function restartExercise(): void {
     if (sounding.at !== "exercise") return;
@@ -678,7 +687,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       key: piece.key,
       stable,
       memo: frameMemo,
-      look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorByIn(settings.colorBy, fingersOf(piece).fingersKnown) },
+      look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorsOf(piece) },
       orientation: settings.orientation,
       handedness: settings.handedness,
       cut,
@@ -1147,6 +1156,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       startFocus,
       tempo: core.tempo(),
       drill: drillNow(),
+      neckColors: neckColors(),
       recent: recentOf(),
       countIn: core.settings().countIn > 0,
       click: clickOn,
