@@ -56,7 +56,6 @@ test.describe("frame", () => {
     await expect(page).toHaveTitle("Library | Guitar Tutor");
     const bar = (name: string): Promise<string> => nav(page).getByRole("link", { name }).evaluate((el) => getComputedStyle(el).borderBottomColor);
     for (const [name, title] of [
-      ["Explore", "Explore"],
       ["Practice", "Practice"],
       ["Play", "Play"],
       ["Library", "Library"],
@@ -68,7 +67,7 @@ test.describe("frame", () => {
       await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
       // A tan bar under the current place on the charcoal top bar (DX-03), and nothing visible under the others.
       expect(await bar(name)).toBe("rgb(216, 196, 154)");
-      for (const other of ["Play", "Explore", "Practice", "Library"].filter((n) => n !== name)) expect(await bar(other)).toBe("rgba(0, 0, 0, 0)");
+      for (const other of ["Play", "Practice", "Library"].filter((n) => n !== name)) expect(await bar(other)).toBe("rgba(0, 0, 0, 0)");
     }
   });
 
@@ -77,7 +76,7 @@ test.describe("frame", () => {
     const title = await withSession(page, (s) => s.play.getState().nowPlaying?.title ?? "");
     expect(title).not.toBe("");
     await expect(page).toHaveTitle(`${title} | Play | Guitar Tutor`);
-    await nav(page).getByRole("link", { name: "Explore" }).click();
+    await nav(page).getByRole("link", { name: "Practice" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     await page.goBack();
     await expect(page).toHaveURL(/#\/play$/);
@@ -106,11 +105,11 @@ test.describe("frame", () => {
 });
 
 test.describe("top bar", () => {
-  const screens = ["explore", "practice", "play", "library"] as const;
+  const screens = ["practice", "play", "library"] as const;
 
-  test("holds the four places in the order Explore, Practice, Play, Library and Settings, and nothing else", async ({ page }) => {
+  test("holds the three places in the order Practice, Play, Library and Settings, and nothing else", async ({ page }) => {
     await openApp(page);
-    await expect(nav(page).getByRole("link")).toHaveText(["Explore", "Practice", "Play", "Library"]);
+    await expect(nav(page).getByRole("link")).toHaveText(["Practice", "Play", "Library"]);
     await expect(top(page).getByRole("button")).toHaveText(["Settings"]);
     await expect(top(page).getByRole("combobox")).toHaveCount(0);
     await expect(top(page)).not.toContainText(/Key|Tuning|Capo|Lens|Labels/);
@@ -182,7 +181,7 @@ test.describe("top bar", () => {
   });
 
   test("a neck that is not in standard tuning says so beside it, and the readout opens Settings; a standard one says nothing", async ({ page }) => {
-    await openApp(page, { hash: "#/explore" });
+    await openApp(page, { hash: "#/practice" });
     await expect(page.locator("[data-part=tuning-readout]")).toHaveCount(0);
     await withSession(page, (s) => s.shell.commands.setTuning("drop-d"));
     await withSession(page, (s) => s.shell.commands.setCapo(2));
@@ -197,8 +196,8 @@ test.describe("top bar", () => {
     await expect(page.locator("[data-part=tuning-readout]").first()).toHaveText(/Drop D, capo 2/);
   });
 
-  test("the labels row is beside the neck on Explore, and is the same choice as Settings has", async ({ page }) => {
-    await openApp(page, { hash: "#/explore" });
+  test("the labels row is beside the neck on Practice, and is the same choice as Settings has", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
     const row = page.locator(".setup-labels").first();
     await row.getByRole("radio", { name: "Notes" }).check();
     expect(await withSession(page, (s) => s.shell.getState().settings.labels)).toBe("note");
@@ -433,17 +432,17 @@ test.describe("states", () => {
   });
 
   test("a screen that fails while it is drawn leaves the navigation, says so, and can be tried again", async ({ page }) => {
-    await mount(page, { screen: "explore" });
+    await mount(page, { screen: "practice" });
     await call(page, "crashScreen", true);
     const failed = page.getByRole("alert");
-    await expect(failed).toContainText("Explore stopped while it was being drawn.");
+    await expect(failed).toContainText("Practice stopped while it was being drawn.");
     await expect(nav(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
     await expect(failed.getByRole("link", { name: "Go to the Library" })).toHaveAttribute("href", "#/library");
     await expect(page).toHaveScreenshot("crashed.png", { ...SNAPSHOT, clip: { x: 0, y: 0, width: 1180, height: 260 } });
     // Still failing: trying again shows the same line, and the shell is still there.
     await failed.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("alert")).toContainText("Explore stopped again");
+    await expect(page.getByRole("alert")).toContainText("Practice stopped again");
     await call(page, "crashScreen", false);
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("heading", { name: "A screen" })).toBeVisible();
@@ -502,7 +501,7 @@ test.describe("the screen's heading", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(page.locator("[data-shell-heading]")).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
-    await call(page, "patchShell", { screen: "explore" });
+    await call(page, "patchShell", { screen: "practice" });
     await expect(page.getByRole("heading", { level: 1, name: "A screen" })).toBeFocused();
   });
 
@@ -511,9 +510,9 @@ test.describe("the screen's heading", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(page.locator("[data-shell-heading]")).toHaveText("Library");
     await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
-    await call(page, "patchShell", { screen: "explore" });
+    await call(page, "patchShell", { screen: "practice" });
     await expect(page.getByRole("main")).toBeFocused();
-    await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toHaveCount(1);
+    await expect(page.getByRole("heading", { level: 1, name: "Practice" })).toHaveCount(1);
     const outline = await page.getByRole("main").evaluate((el) => ({ style: getComputedStyle(el).outlineStyle, width: parseFloat(getComputedStyle(el).outlineWidth) }));
     expect(outline.style).not.toBe("none");
     expect(outline.width).toBeGreaterThanOrEqual(2);
@@ -778,7 +777,7 @@ test.describe("replacing your data", () => {
 
 test.describe("after a crash", () => {
   test("Try again says it differently each time it fails, and puts the focus on the heading when it works", async ({ page }) => {
-    await mount(page, { screen: "explore" });
+    await mount(page, { screen: "practice" });
     await call(page, "crashScreen", true);
     const alert = page.getByRole("alert");
     const first = await alert.textContent();
@@ -794,7 +793,7 @@ test.describe("after a crash", () => {
   });
 
   test("with no heading of its own the screen gets the focus on the main landmark, and one hidden heading", async ({ page }) => {
-    await mount(page, { screen: "explore", heading: false });
+    await mount(page, { screen: "practice", heading: false });
     await call(page, "crashScreen", true);
     await call(page, "crashScreen", false);
     await page.getByRole("button", { name: "Try again" }).click();
@@ -888,7 +887,7 @@ test.describe("narrow windows and large text", () => {
         expect(found.cut, `${where}: no text cut in its box`).toEqual([]);
         expect(found.broken, `${where}: no word broken across lines`).toEqual([]);
       };
-      for (const screen of ["play", "explore", "practice", "library"] as const) {
+      for (const screen of ["play", "practice", "library"] as const) {
         await page.evaluate((name) => void (window.location.hash = `#/${name}`), screen);
         await page.waitForTimeout(300);
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -929,7 +928,7 @@ test.describe("narrow windows and large text", () => {
     test(`the header is one row at ${String(size.width)} by ${String(size.height)} on every screen`, async ({ page }) => {
       await page.setViewportSize(size);
       await onPlay(page);
-      for (const screen of ["play", "explore", "practice", "library"] as const) {
+      for (const screen of ["play", "practice", "library"] as const) {
         await page.evaluate((name) => void (window.location.hash = `#/${name}`), screen);
         await page.waitForTimeout(200);
         const rows = await page.evaluate(() => {
@@ -991,7 +990,7 @@ test.describe("a page that is not there", () => {
 
 test.describe("focus and names that were off", () => {
   test("a Try again that fails again keeps the focus on Try again", async ({ page }) => {
-    await mount(page, { screen: "explore" });
+    await mount(page, { screen: "practice" });
     await call(page, "crashScreen", true);
     const again = page.getByRole("button", { name: "Try again" });
     await again.click();
@@ -1002,9 +1001,9 @@ test.describe("focus and names that were off", () => {
   });
 
   test("a screen that fails the moment it is reached is named for the address, not for the screen before it", async ({ page }) => {
-    await mount(page, { screen: "play", route: "explore" });
+    await mount(page, { screen: "play", route: "practice" });
     await call(page, "crashScreen", true);
-    await expect(page.getByRole("alert")).toContainText("Explore stopped while it was being drawn.");
+    await expect(page.getByRole("alert")).toContainText("Practice stopped while it was being drawn.");
     await expect(page.getByRole("alert")).not.toContainText("Play");
   });
 

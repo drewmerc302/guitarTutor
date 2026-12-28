@@ -11,7 +11,8 @@ import { settled } from "./support/layout";
  * real one. The baselines are macOS headless Chromium, like those of
  * neck.spec.ts.
  */
-test.use({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
+// Wide enough for the transport to hold everything in its row, as on a desk; the tests of More set their own size.
+test.use({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
 
 const SNAPSHOT = { animations: "disabled", maxDiffPixels: 100 } as const;
 
@@ -46,22 +47,18 @@ const box = async (at: Locator): Promise<{ x: number; y: number; width: number; 
 const transport = (page: Page): Locator => page.locator('[data-part="transport"]');
 const tempoBox = (page: Page): Locator => page.getByRole("textbox", { name: "Tempo in beats per minute" });
 const start = (page: Page, name: RegExp | string = /^Start /): Locator => page.getByRole("button", { name });
-const change = (page: Page): Locator => page.getByRole("button", { name: /^Change drill/ });
+/** The name of what is practiced: the title over the middle of the page, whichever kind it is. */
+const drillName = (page: Page): Locator => page.locator(".explore-title");
 
 /** The real app on Practice, with its first drill. */
 async function openPractice(page: Page): Promise<void> {
   await openApp(page, { hash: "#/practice" });
-  await expect(page.locator('[data-part="drill-name"]')).toBeVisible();
+  await expect(drillName(page)).toBeVisible();
 }
 
-/** Puts a kind of drill on the page through the picker, as a player does. */
-async function pick(page: Page, kind: "A scale or arpeggio" | "Strumming" | "Through the keys" | "Just a click"): Promise<void> {
-  await change(page).click();
-  await settled(page);
-  const sheet = page.getByRole("dialog");
-  await sheet.getByRole("radio", { name: kind, exact: true }).check({ force: true });
-  await sheet.getByRole("button", { name: "Done" }).click();
-  await expect(sheet).toBeHidden();
+/** Puts a kind of drill on the page through Show, as a player does. */
+async function pick(page: Page, kind: "Scale" | "Progression" | "Strumming" | "All 12 keys" | "Click"): Promise<void> {
+  await page.locator(".explore-show").getByRole("radio", { name: kind, exact: true }).check({ force: true });
 }
 
 test.describe("pictures", () => {
@@ -115,24 +112,8 @@ test.describe("pictures", () => {
 });
 
 test.describe("one page, and a transport that stays", () => {
-  test("the head, the neck, how to play it and the transport, in that order, and one red Start", async ({ page }) => {
-    await openPractice(page);
-    const parts = ["practice-head", "practice-stage", "practice-how", "practice-transport"];
-    // In the order of the page (the transport is pinned, so it is not in the order of the screen).
-    const inOrder = await page.evaluate(
-      (names) => names.every((n, i) => i === 0 || (document.querySelector(`.${names[i - 1] ?? ""}`)?.compareDocumentPosition(document.querySelector(`.${n}`) as Element) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING),
-      parts,
-    );
-    expect(inOrder).toBe(true);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("A minor pentatonic, box 1");
-    await expect(page.locator(".practice-caption")).toHaveText("Practicing");
-    await expect(page.getByRole("tab")).toHaveCount(0);
-    await expect(page.locator('[data-control="go"]')).toHaveCount(1);
-    // Go is the transport's large control: 32 px with a mouse, 56 on touch (DX-02); the window has a mouse here.
-    expect((await box(start(page))).height).toBeGreaterThanOrEqual(32);
-  });
-
   test("at 1180 by 820 it stays at the bottom of the window while the page scrolls under it", async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
     await openPractice(page);
     await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
     await expect(page.locator('[data-part="patterns"]')).toBeVisible();
@@ -155,13 +136,13 @@ test.describe("one page, and a transport that stays", () => {
     await expect(page.getByRole("checkbox", { name: /Count-in/ })).toHaveCount(0);
     // The row holds nothing else: Speed up by itself, Count-in, Click and Open in Play are in More.
     const row = await transport(page).locator("button, input").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""));
-    expect(row).toEqual([expect.stringMatching(/^Start /), expect.stringMatching(/^\u22125 bpm slower/), "Tempo in beats per minute", expect.stringMatching(/^\+5 bpm faster/), "Tap", expect.stringMatching(/^More/)]);
+    expect(row).toEqual([expect.stringMatching(/^Start /), expect.stringMatching(/^\u22125 bpm slower/), "Tempo in beats per minute", expect.stringMatching(/^\+5 bpm faster/), "Tap", expect.stringMatching(/^How to play it, and more/)]);
     await page.getByRole("button", { name: /^\+5 bpm faster/ }).click();
     expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(85);
     await tempoBox(page).fill("100");
     await tempoBox(page).press("Enter");
     expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(100);
-    await page.getByRole("button", { name: /^More/ }).click();
+    await page.getByRole("button", { name: /^More|, and more/ }).click();
     const sheet = page.getByRole("dialog", { name: "More" });
     await expect(sheet.getByText("Count-in")).toBeVisible();
     await expect(sheet.getByText("Click", { exact: true })).toBeVisible();
@@ -252,8 +233,9 @@ test.describe("the transport", () => {
     await openPractice(page);
     const names = async (): Promise<string[]> => transport(page).locator("button, input").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""));
     const before = await names();
-    await pick(page, "Just a click");
-    expect(await names()).toEqual(before.map((n) => n.replace("A minor pentatonic, box 1", "Just a click").replace(/Speed up by itself: .*/, (m) => m)));
+    await pick(page, "Click");
+    // A click is nothing to save either; the rest stays where it is.
+    expect(await names()).toEqual(before.filter((n) => n !== "Save this drill").map((n) => n.replace("A minor pentatonic, box 1", "Just a click")));
     await expect(page.getByRole("button", { name: "Open in Play" })).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("checkbox", { name: /Count-in/ })).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("checkbox", { name: /^Click/ })).toHaveAttribute("aria-disabled", "true");
@@ -279,28 +261,7 @@ test.describe("the transport", () => {
   });
 });
 
-test.describe("Change", () => {
-  test("opens on the drills to pick up again and the four kinds to start, and returns the focus to Change", async ({ page }) => {
-    await openPractice(page);
-    await withSession(page, (s) => {
-      s.practice.commands.setTempo(96);
-      s.practice.commands.start("scale");
-    });
-    await page.waitForTimeout(300);
-    await withSession(page, (s) => s.practice.commands.stop());
-    await withSession(page, (s) => s.practice.commands.changeDrill("click"));
-    await change(page).click();
-    await settled(page);
-    const sheet = page.getByRole("dialog");
-    await expect(sheet.getByRole("heading", { name: "Pick up again" })).toBeVisible();
-    await expect(sheet.getByRole("button", { name: /A minor pentatonic, box 1/ })).toContainText("96 bpm");
-    await expect(sheet.getByRole("heading", { name: "Start something new" })).toBeVisible();
-    await expect(sheet.getByRole("group", { name: "Kind of drill" }).getByRole("radio")).toHaveCount(4);
-    await page.keyboard.press("Escape");
-    await expect(sheet).toBeHidden();
-    await expect(change(page)).toBeFocused();
-  });
-
+test.describe("the kinds of drill", () => {
   test("picking up again brings back the drill, its tempo and its choices", async ({ page }) => {
     await openPractice(page);
     await withSession(page, (s) => {
@@ -309,42 +270,18 @@ test.describe("Change", () => {
     });
     await page.waitForTimeout(300);
     await withSession(page, (s) => s.practice.commands.stop());
-    await pick(page, "Just a click");
+    await pick(page, "Click");
     await expect(tempoBox(page)).toHaveValue("104");
-    await change(page).click();
+    await page.getByRole("button", { name: "Pick up again" }).click();
     await page.getByRole("dialog").getByRole("button", { name: /A minor pentatonic, box 1/ }).click();
-    await expect(page.locator('[data-part="drill-name"]')).toHaveText("A minor pentatonic, box 1");
+    await expect(drillName(page)).toHaveText("A minor pentatonic, box 1 (E shape)");
     await expect(tempoBox(page)).toHaveValue("104");
-  });
-
-  test("a scale, an arpeggio, strumming and the keys each have their own form", async ({ page }) => {
-    await openPractice(page);
-    await change(page).click();
-    await settled(page);
-    const sheet = page.getByRole("dialog");
-    await sheet.getByRole("radio", { name: "A scale or arpeggio" }).check({ force: true });
-    await expect(sheet.getByText("Positions", { exact: true })).toBeVisible();
-    await sheet.getByRole("radio", { name: "Arpeggio", exact: true }).check({ force: true });
-    await expect(page.locator('[data-part="drill-name"]')).toContainText("arpeggio", { ignoreCase: true });
-    await sheet.getByRole("radio", { name: "Strumming" }).check({ force: true });
-    await expect(sheet.getByLabel("Chord", { exact: true })).toHaveValue("Em");
-    await sheet.getByRole("radio", { name: "A progression" }).check({ force: true });
-    await expect(sheet.getByLabel("Key", { exact: true })).toBeVisible();
-    await expect(sheet.getByLabel("Progression", { exact: true })).toBeVisible();
-    await sheet.getByRole("radio", { name: "Through the keys" }).check({ force: true });
-    for (const legend of ["What goes through the keys", "Order", "Bars in each key"]) await expect(sheet.getByRole("group", { name: legend })).toBeVisible();
-    await sheet.getByRole("radio", { name: "Just a click" }).check({ force: true });
-    await expect(sheet.getByRole("group", { name: "Loudness of each click" })).toBeVisible();
-    await expect(sheet.getByText("Stop after")).toBeVisible();
   });
 
   test("a chord that is not one says so under its box, without taking the cursor away", async ({ page }) => {
     await openPractice(page);
-    await change(page).click();
-    await settled(page);
-    const sheet = page.getByRole("dialog");
-    await sheet.getByRole("radio", { name: "Strumming" }).check({ force: true });
-    const chord = sheet.getByLabel("Chord", { exact: true });
+    await pick(page, "Strumming");
+    const chord = page.getByRole("textbox", { name: "Chord", exact: true });
     await chord.fill("H!");
     await chord.press("Enter");
     await expect(chord).toBeFocused();
@@ -352,8 +289,7 @@ test.describe("Change", () => {
     await chord.fill("Am7");
     await chord.press("Enter");
     await expect(chord).not.toHaveAttribute("aria-invalid", "true");
-    await page.keyboard.press("Escape");
-    await expect(page.locator('[data-part="drill-name"]')).toHaveText("Strumming Am7");
+    await expect(drillName(page)).toHaveText("Strumming Am7");
   });
 });
 
@@ -404,26 +340,32 @@ test.describe("each kind of drill, playing", () => {
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
-  test("strumming moves its slot, and a progression its chord", async ({ page }) => {
+  test("a progression is one press under Show: its chords in text, the one to play now counting its bars down, and the one up next taking its place", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 860 });
     await openPractice(page);
+    await pick(page, "Progression");
     await withSession(page, (s) => {
-      s.practice.commands.changeDrill("strumming");
-      s.practice.commands.setStrumWhat("progression");
+      s.practice.commands.setStrumProgression("twelve-bar-blues");
       s.practice.commands.setTempo(240);
     });
+    await expect(page.locator('[data-part="chords"] > li')).toHaveCount(12);
+    const turn = page.locator('[data-part="turn"]');
+    await expect(turn.locator("svg[data-chord]")).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
     await start(page).click();
-    const seen = new Set<string>();
-    for (let i = 0; i < 40; i++) {
-      await page.waitForTimeout(120);
-      for (const label of await page.locator('[data-part="chords"] [aria-current="step"]').evaluateAll((els) => els.map((el) => el.textContent ?? ""))) seen.add(label);
+    const seen: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      await page.waitForTimeout(100);
+      const now = await turn.evaluate((el) => [...el.querySelectorAll('[data-sounding] [data-part="name"], [data-sounding] [data-part="left"] > :first-child, [data-part="flash"]')].map((x) => (x.matches("[data-part=flash]") ? "flash" : x.textContent)).join(" "));
+      if (now !== "" && now !== seen.at(-1)) seen.push(now);
     }
-    expect(seen.size).toBeGreaterThanOrEqual(2);
+    expect(seen.slice(0, 6)).toEqual(["Am7 4", "Am7 3", "Am7 2", "Am7 1 flash", "Dm7 2", "Dm7 1 flash"]);
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
   test("the click shows its beat in the grid, the bar and the time, and stops", async ({ page }) => {
     await openPractice(page);
-    await pick(page, "Just a click");
+    await pick(page, "Click");
     await withSession(page, (s) => s.practice.commands.setTempo(240));
     await start(page).click();
     await expect(page.locator('[data-part="accent-grid"] [data-current]')).toHaveCount(1, { timeout: 4000 });
@@ -459,13 +401,13 @@ test.describe("each kind of drill, playing", () => {
 });
 
 test.describe("the history", () => {
-  test("is one press from the head, and has a way back", async ({ page }) => {
+  test("is one press from the bar, and has a way back", async ({ page }) => {
     await openPractice(page);
     await page.getByRole("button", { name: "History" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("History");
     await expect(page.locator('[data-part="empty-log"]')).toContainText("logged by itself");
     await page.getByRole("button", { name: "Back to the drill" }).click();
-    await expect(page.locator('[data-part="drill-name"]')).toBeVisible();
+    await expect(drillName(page)).toBeVisible();
   });
 
   test("lists what the app wrote, and any entry can be deleted", async ({ page }) => {
@@ -549,54 +491,21 @@ test.describe("opening Practice", () => {
     await page.goto("/#/library");
     await page.reload();
     await page.goto("/#/practice");
-    await expect(page.locator('[data-part="drill-name"]')).toHaveText("Strumming Em");
+    await expect(drillName(page)).toHaveText("Strumming Em");
     await expect(tempoBox(page)).toHaveValue("111");
   });
 
-  test("Practice this in Explore sets the drill, with the exercise ready and the focus on Start", async ({ page }) => {
-    await openApp(page, { hash: "#/explore" });
-    await page.getByRole("button", { name: "Practice this" }).click();
-    await expect(page).toHaveURL(/#\/practice/);
-    await expect(page.locator('[data-part="drill-name"]')).toContainText("A minor pentatonic");
-    await expect(start(page)).toBeFocused();
-    expect(await withSession(page, (s) => s.practice.getState().startFocus)).toBe(false);
-  });
-
-  test("Practice does not read Explore's view by itself", async ({ page }) => {
-    await openApp(page, { hash: "#/explore" });
-    await withSession(page, (s) => s.explore.commands.setLens({ type: "scale", scale: "dorian" }));
-    await page.goto("/#/practice");
-    await expect(page.locator('[data-part="drill-name"]')).toHaveText("A minor pentatonic, box 1");
-  });
-
-  for (const type of ["chord", "arpeggio", "triads"] as const) {
-    test(`a ${type} lens sent from Explore is a drill that can be started`, async ({ page }) => {
-      await openApp(page, { hash: "#/explore" });
-      await withSession(page, (s, t) => s.explore.commands.setLens({ type: t, quality: "maj" }), type);
-      await page.getByRole("button", { name: "Practice this" }).click();
-      await expect(page.locator('[data-part="drill-name"]')).toBeVisible();
-      await expect(start(page)).toBeEnabled();
-      await expect(start(page)).toBeFocused();
-    });
-  }
-
-  test("a chord that has no exercise says so, with the way to Explore, and Start is held back but keeps the focus", async ({ page }) => {
-    await openApp(page, { hash: "#/explore" });
+  test("a chord that has no exercise says so, and Start is held back but keeps the focus; one that has one plays on the same neck", async ({ page }) => {
+    await openApp(page, { hash: "#/practice" });
     await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "sus2" }));
-    await page.getByRole("button", { name: "Practice this" }).click();
-    const problem = page.locator('[data-part="exercise-error"]');
-    await expect(problem).toContainText("Asus2");
-    await expect(problem.getByRole("button", { name: "Back to Explore" })).toBeVisible();
-    await expect(start(page)).toBeFocused();
+    await expect(page.locator('[data-part="exercise-error"]')).toContainText("Asus2");
+    await start(page).focus();
     await expect(start(page)).toHaveAttribute("aria-disabled", "true");
-  });
-
-  test("the neck of a chord sent from Explore plays", async ({ page }) => {
-    await openApp(page, { hash: "#/explore" });
+    await expect(start(page)).toBeFocused();
     await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "maj" }));
-    await page.getByRole("button", { name: "Practice this" }).click();
     await start(page).click();
     await expect(page.locator('[data-screen="practice"] svg[data-neck] [data-marker][data-kind="active"]').first()).toBeVisible();
+    await expect(page.locator("svg[data-neck]")).toHaveCount(1);
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 });
@@ -654,16 +563,6 @@ test.describe("what is said while the page is used", () => {
     await expect(tempoBox(page)).toHaveValue("20");
   });
 
-  test("changing the drill in the picker says what it is now", async ({ page }) => {
-    await openPractice(page);
-    await change(page).click();
-    await settled(page);
-    const sheet = page.getByRole("dialog");
-    await sheet.getByRole("radio", { name: "Just a click", exact: true }).check({ force: true });
-    await expect(sheet.locator("p[role=status]")).toHaveText("Now practicing Just a click");
-    await sheet.getByRole("button", { name: "Done" }).click();
-  });
-
   test("picking a drill up again says it too, where the page can be heard", async ({ page }) => {
     await openPractice(page);
     await withSession(page, (s) => {
@@ -671,9 +570,9 @@ test.describe("what is said while the page is used", () => {
     });
     await page.waitForTimeout(300);
     await withSession(page, (s) => s.practice.commands.stop());
-    await pick(page, "Just a click");
+    await pick(page, "Click");
     await listen(page);
-    await change(page).click();
+    await page.getByRole("button", { name: "Pick up again" }).click();
     await page.getByRole("dialog").getByRole("button", { name: /A minor pentatonic, box 1/ }).click();
     await expect.poll(async () => (await said(page)).at(-1)).toMatch(/^Now practicing A minor pentatonic, box 1/);
   });
@@ -726,7 +625,7 @@ test.describe("the tempo box, for a reader and a keyboard", () => {
 test.describe("the disabled controls give their reasons", () => {
   test("the click drill: Count-in, Click and Open in Play say so on the page, and are not natively disabled", async ({ page }) => {
     await openPractice(page);
-    await pick(page, "Just a click");
+    await pick(page, "Click");
     const count = page.getByRole("checkbox", { name: /Count-in/ });
     await expect(count).toHaveAttribute("aria-disabled", "true");
     expect(await count.evaluate((el) => (el as HTMLInputElement).disabled)).toBe(false);
@@ -738,9 +637,8 @@ test.describe("the disabled controls give their reasons", () => {
   });
 
   test("a drill that cannot be made: Start and Open in Play say so", async ({ page }) => {
-    await openApp(page, { hash: "#/explore" });
+    await openApp(page, { hash: "#/practice" });
     await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "sus2" }));
-    await page.getByRole("button", { name: "Practice this" }).click();
     await expect(start(page)).toHaveAccessibleDescription(/cannot be made/i);
     await expect(page.getByRole("button", { name: "Open in Play" })).toHaveAccessibleDescription(/cannot be made/i);
     await expect(page.locator("#" + (await start(page).getAttribute("aria-describedby")))).toBeVisible();
@@ -750,10 +648,9 @@ test.describe("the disabled controls give their reasons", () => {
 test.describe("the bar and More, for a reader and a keyboard (the accessibility review)", () => {
   test("More is named with Speed up by itself, and holds the reason a held drill gives, inside its sheet", async ({ page }) => {
     await page.setViewportSize({ width: 744, height: 1000 });
-    await openApp(page, { hash: "#/explore" });
+    await openApp(page, { hash: "#/practice" });
     await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "sus2" }));
-    await page.getByRole("button", { name: "Practice this" }).click();
-    const more = page.getByRole("button", { name: /^More/ });
+    const more = page.getByRole("button", { name: /^More|, and more/ });
     await expect(more).toHaveAccessibleName(/speed up by itself off/i);
     await more.click();
     const sheet = page.getByRole("dialog", { name: "More" });
@@ -763,7 +660,7 @@ test.describe("the bar and More, for a reader and a keyboard (the accessibility 
   });
 
   test("the focus stays with a control that moves from the bar to More, and a sheet that is open is not taken away", async ({ page }) => {
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ width: 1600, height: 900 });
     await openPractice(page);
     const speed = page.locator('[data-part="speed-up"]');
     await expect(speed).toBeVisible();
@@ -774,7 +671,7 @@ test.describe("the bar and More, for a reader and a keyboard (the accessibility 
     await page.locator('[data-part="more"]').click();
     const sheet = page.getByRole("dialog", { name: "More" });
     await expect(sheet).toBeVisible();
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.waitForTimeout(300);
     await expect(sheet).toBeVisible();
     await page.keyboard.press("Escape");
@@ -795,10 +692,9 @@ test.describe("the bar and More, for a reader and a keyboard (the accessibility 
   test("a title that is long goes on a second line, whole, and the keys' key name is a part of the title line", async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 900 });
     await openPractice(page);
-    const h1 = page.locator("h1").filter({ has: page.locator('[data-part="drill-name"]') });
-    expect(await h1.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await drillName(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await page.setViewportSize({ width: 1000, height: 510 });
-    await pick(page, "Through the keys");
+    await pick(page, "All 12 keys");
     const head = page.locator(".practice-head");
     await expect(head.locator('[data-part="key-name"]')).toBeVisible();
     const [k, h] = [await box(head.locator('[data-part="key-name"]')), await box(head)];

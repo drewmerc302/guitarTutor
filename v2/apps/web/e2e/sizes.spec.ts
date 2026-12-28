@@ -58,7 +58,7 @@ async function stopPlaying(page: Page): Promise<void> {
   await withSession(page, (s) => s.play.commands.pause());
 }
 
-async function openScreen(page: Page, screen: "explore" | "practice" | "library"): Promise<void> {
+async function openScreen(page: Page, screen: "practice" | "library"): Promise<void> {
   await withSession(page, (s, name) => s.shell.commands.openScreen(name), screen);
   await withSession(page, (s) => s.shell.commands.dismissToast());
   await page.waitForTimeout(200);
@@ -90,7 +90,7 @@ async function expectSound(page: Page, where: string): Promise<void> {
 
 const PLAY_REGIONS = [".play-info", ".play-ribbon", ".play-form", ".play-neck", ".play-transport"];
 /** DX-05: the rail, the toolbar over the neck, the neck, and the info row under it. */
-const EXPLORE_REGIONS = [".explore-rail", ".explore-toolbar", ".explore-neck-area", ".explore-info"];
+const PRACTICE_REGIONS = [".explore-rail", ".explore-toolbar", ".explore-neck-area", ".explore-info"];
 
 /** The board of the neck on Play: the whole drawing along, the outer strings across. */
 async function playShape(page: Page): Promise<{ ratio: number; height: number; bottom: number; transportTop: number }> {
@@ -115,7 +115,7 @@ test.describe("the top bar at every size", () => {
       if (text === "200%") await page.addStyleTag({ content: "html { font-size: 200%; }" });
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
-        for (const screen of ["explore", "practice", "play", "library"]) {
+        for (const screen of ["practice", "play", "library"]) {
           const where = `${String(width)} wide, ${screen}`;
           await page.evaluate((n) => void (window.location.hash = `#/${n}`), screen);
           await expect(page).toHaveURL(new RegExp(`#/${screen}$`));
@@ -131,7 +131,7 @@ test.describe("the top bar at every size", () => {
           expect(bar.outside, `${where}: nothing outside the bar`).toBe(0);
           expect(bar.sideways, `${where}: nothing sideways`).toBe(false);
           if (text === "200%") {
-            for (const place of ["Explore", "Practice", "Play", "Library"]) {
+            for (const place of ["Practice", "Play", "Library"]) {
               const at = await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place }).boundingBox();
               expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${where}: ${place} is across the window`).toBe(true);
             }
@@ -140,7 +140,7 @@ test.describe("the top bar at every size", () => {
           }
           expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${where}: the page does not scroll sideways`).toBe(false);
           // Every place and Settings can be reached.
-          for (const place of ["Explore", "Practice", "Play", "Library"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
+          for (const place of ["Practice", "Play", "Library"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
           await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
         }
       }
@@ -180,14 +180,14 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       expect(await clippedText(page, ".play"), "Play, playing: no text cut").toEqual([]);
       await stopPlaying(page);
 
-      // Explore.
-      await openScreen(page, "explore");
-      await expectSound(page, "Explore");
-      expect(await overlaps(page, EXPLORE_REGIONS), "Explore: nothing over anything else").toEqual([]);
+      // Practice, on the neck.
+      await openScreen(page, "practice");
+      await expectSound(page, "Practice");
+      expect(await overlaps(page, PRACTICE_REGIONS), "Practice: nothing over anything else").toEqual([]);
       if (s.width < 900) {
         // An upright tablet: the lens choices, the neck and the position in one column, the shell's bar over them in rows. What is under the position may be scrolled to; the neck and the position buttons are in the window together.
         for (const part of [".explore-neck-area", ".explore-positions"]) expect(await inWindow(page, part), `${part} is in the window`).toBe(true);
-      } else expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "Explore fits the window down").toBeLessThanOrEqual(s.height < 700 ? 400 : 0);
+      } else expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "Practice fits the window down").toBeLessThanOrEqual(s.height < 700 ? 400 : 0);
       // The lens in words and its actions are the toolbar over the neck at every size (DX-05): no column beside it.
       await expect(page.locator(".explore-result")).toHaveCount(1);
       expect((await boxOf(page, ".explore-toolbar"))?.bottom ?? Infinity, "the toolbar over the neck").toBeLessThanOrEqual(((await boxOf(page, ".explore-neck-area"))?.top ?? 0) + 0.5);
@@ -242,9 +242,9 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
       await expect(page.locator(".play-info")).toContainText(await withSession(page, (x) => x.play.getState().lens?.title ?? "no lens"));
     });
 
-    test(`Explore at ${named(s)}: the neck in its frame, the whole of it where a fret can be 44 px, the lens in the toolbar over it, and a fretboard's shape`, async ({ page }) => {
+    test(`Practice at ${named(s)}: the neck in its frame, the whole of it where a fret can be 44 px, the lens in the toolbar over it, and a fretboard's shape`, async ({ page }) => {
       await page.setViewportSize(s);
-      await openApp(page, { hash: "#/explore" });
+      await openApp(page, { hash: "#/practice" });
       // The layout has settled when the neck has kept its place and size for ten frames (the screen measures itself after it is drawn).
       await expect(async () => {
         await page.evaluate(
@@ -328,11 +328,11 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
   });
 
   for (const s of [size(1470, 830), size(1440, 900)]) {
-    test(`the Explore picture at ${named(s)}`, async ({ page }) => {
+    test(`the Practice picture at ${named(s)}`, async ({ page }) => {
       await page.setViewportSize(s);
       await openApp(page);
-      await openScreen(page, "explore");
-      await expect(page).toHaveScreenshot(`explore-${named(s)}.png`, SNAPSHOT);
+      await openScreen(page, "practice");
+      await expect(page).toHaveScreenshot(`practice-${named(s)}.png`, SNAPSHOT);
     });
   }
 
@@ -396,9 +396,9 @@ test.describe("seven strings and a left hand on a large window", () => {
         await startPlaying(page);
         for (const part of ["svg[data-neck]", ".op-ribbon", ".play-transport"]) expect(await inWindow(page, part), part).toBe(true);
         await stopPlaying(page);
-        await openScreen(page, "explore");
-        await expectSound(page, "Explore");
-        expect(await overlaps(page, EXPLORE_REGIONS)).toEqual([]);
+        await openScreen(page, "practice");
+        await expectSound(page, "Practice");
+        expect(await overlaps(page, PRACTICE_REGIONS)).toEqual([]);
       });
     }
   }
@@ -521,7 +521,7 @@ test.describe("a phone on its side", () => {
       // The tab is out of sight until it is asked for, and a button asks for it.
       await expect(page.locator(".op-ribbon")).toBeHidden();
       await expect(page.getByRole("button", { name: "Show the tab" })).toBeVisible();
-      for (const screen of ["explore", "practice", "library"] as const) {
+      for (const screen of ["practice", "library"] as const) {
         await openScreen(page, screen);
         await expectSound(page, screen);
       }
@@ -611,8 +611,8 @@ test.describe("a phone on its side", () => {
     await openApp(page);
     await openPlay(page, await addPiece(page));
     await expect(page).toHaveScreenshot("play-844x390.png", SNAPSHOT);
-    await openScreen(page, "explore");
-    await expect(page).toHaveScreenshot("explore-844x390.png", SNAPSHOT);
+    await openScreen(page, "practice");
+    await expect(page).toHaveScreenshot("practice-844x390.png", SNAPSHOT);
   });
 });
 

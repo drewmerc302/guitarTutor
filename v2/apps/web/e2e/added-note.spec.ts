@@ -152,7 +152,7 @@ test("added from Play, Undo closes the piece again and Play is as it was", async
 
 test("Escape dismisses the note, from inside it, and the focus goes back to where it was", async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
-  await openApp(page, { hash: "#/explore" });
+  await openApp(page, { hash: "#/practice" });
   await addFromLibrary(page);
   const note = page.locator(".op-note");
   await expect(note).toBeVisible();
@@ -167,7 +167,7 @@ test("Escape dismisses the note, from inside it, and the focus goes back to wher
 
 test("Escape dismisses the note when it is the newest thing, with the focus elsewhere", async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
-  await openApp(page, { hash: "#/explore" });
+  await openApp(page, { hash: "#/practice" });
   await page.getByRole("button", { name: "Settings" }).focus();
   await addFromLibrary(page);
   await expect(page.locator(".op-note")).toBeVisible();
@@ -176,7 +176,7 @@ test("Escape dismisses the note when it is the newest thing, with the focus else
 });
 
 // On a phone the note lies over nothing that can take the focus; on a window as narrow as this one the note lies over the end of the Show row of Explore (a wider one has empty paper at the top right, so at a desk size the Library and Practice, which have a control there, stand for the rule).
-for (const [width, height, hash] of [[700, 600, "#/explore"], [1180, 820, "#/library"], [1180, 820, "#/practice"], [1470, 830, "#/library"]] as const) {
+for (const [width, height, hash] of [[700, 600, "#/practice"], [1180, 820, "#/library"], [1180, 820, "#/practice"], [1470, 830, "#/library"]] as const) {
   test(`the note never covers the control that has the focus, at ${String(width)} by ${String(height)} on ${hash}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openApp(page, { hash });

@@ -19,7 +19,7 @@ const NECK = 'svg[data-neck="overprint"]';
 
 /** Opens Explore on the real session, with the commands to hear written down. */
 async function open(page: Page): Promise<void> {
-  await openApp(page, { hash: "#/explore" });
+  await openApp(page, { hash: "#/practice" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await withSession(page, (s) => {
     const heard: unknown[][] = [];
@@ -103,13 +103,13 @@ test.describe("at stand size", () => {
     await open(page);
     // 04 section 1: the share of the window gives way to the shape; the neck is no longer 55% of 820 here.
     await expectFretboardShape(page);
-    await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeAttached();
+    await expect(page.getByRole("heading", { level: 1, name: "Practice" })).toBeAttached();
     for (const lens of ["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]) await expect(page.getByRole("radio", { name: lens, exact: true })).toBeVisible();
     await expect(page.getByRole("radiogroup", { name: "Scale" }).locator('[aria-checked="true"]')).toHaveText("Minor pentatonic");
     await expect(page.getByRole("button", { name: "Next position" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("A minor pentatonic, box 1 (E shape)");
     await expect(page.getByRole("group", { name: "Degrees shown" }).getByRole("button", { pressed: true })).toHaveText(["1", "b3", "4", "5", "b7"]);
-    for (const name of ["Hear it", "Practice this", "Save this view", "Copy link"]) await expect(page.getByRole("button", { name })).toBeVisible();
+    for (const name of ["Save this view", "Copy link"]) await expect(page.getByRole("button", { name })).toBeVisible();
     await expect(screen(page)).toHaveScreenshot("explore-scale.png", SNAPSHOT);
   });
 
@@ -222,7 +222,7 @@ test.describe("the neck as a keyboard grid", () => {
     expect(names.some((n) => /fourth of A minor|root|fifth of A minor/i.test(n))).toBe(true);
     expect(names.some((n) => /^String \d, (open|fret \d+)$/.test(n))).toBe(true);
     // The markers are drawn but not read a second time.
-    await expect(page.getByRole("img")).toHaveCount(await page.locator('svg[data-neck] [role="img"]:not([aria-hidden] *)').count());
+    await expect(page.locator(".explore-neck").getByRole("img")).toHaveCount(0);
   });
 
   test("plays a note that is clicked or tapped", async ({ page }) => {
@@ -345,7 +345,7 @@ test.describe("finger numbers, all strings and pick order", () => {
     await page.getByRole("group", { name: "String set" }).getByRole("radio", { name: "strings 1 to 3" }).focus();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("A triads, root position, all strings");
-    await expect(page.getByRole("main").getByRole("status")).toContainText("A triads, root position, all strings");
+    await expect(page.locator(".explore-status")).toContainText("A triads, root position, all strings");
     await expect(page.getByRole("checkbox", { name: "Compare inversions" })).toHaveCount(0);
     await page.getByRole("group", { name: "Inversion" }).getByRole("radio", { name: "Root" }).focus();
     await page.keyboard.press("ArrowRight");
@@ -371,7 +371,7 @@ test.describe("finger numbers, all strings and pick order", () => {
 });
 
 test.describe("the next box, the lowest note and a press on a root", () => {
-  const status = (page: Page): Locator => page.getByRole("main").getByRole("status");
+  const status = (page: Page): Locator => page.locator(".explore-status");
 
   test("the next box draws over the one on the neck, and stepping moves both", async ({ page }) => {
     await open(page);
@@ -638,7 +638,7 @@ test.describe("hiding a degree", () => {
     expect(await b3.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("line-through");
     expect(await withSession(page, (s) => s.explore.getState().markers.length)).toBeLessThan(n);
     await expect(all0).not.toHaveAttribute("aria-disabled", "true");
-    await expect(screen(page).getByRole("status")).toHaveText(/4 of 5 degrees shown/);
+    await expect(screen(page).locator(".explore-status")).toHaveText(/4 of 5 degrees shown/);
     await expect(screen(page)).toHaveScreenshot("explore-degree-off.png", SNAPSHOT);
     await all0.click();
     await expect(b3).toHaveAttribute("aria-pressed", "true");
@@ -647,7 +647,7 @@ test.describe("hiding a degree", () => {
 });
 
 test.describe("what the screen says aloud, through one region", () => {
-  const region = (page: Page): Locator => screen(page).getByRole("status");
+  const region = (page: Page): Locator => screen(page).locator(".explore-status");
   /** Starts writing down every change of the region's words. */
   const watch = (page: Page): Promise<void> =>
     region(page).evaluate((el) => {
@@ -791,14 +791,15 @@ test.describe("the root of the second pattern", () => {
 });
 
 test.describe("hearing, practising, saving, sharing", () => {
-  test("Hear it plays the lens", async ({ page }) => {
+  test("Hear it plays the intervals, which have no drill", async ({ page }) => {
     await open(page);
+    await page.getByRole("radio", { name: "Intervals", exact: true }).click();
     await page.getByRole("button", { name: "Hear it" }).click();
     expect((await heard(page)).map((c) => c[0])).toEqual(["auditionLens"]);
   });
 
-  // Spec 04 section 3.2, "Hear it stops": the Go reads Stop while the lens sounds; Stop silences it at once, a second press starts it from the beginning, and leaving Explore or another sound stops it.
-  test("Hear it reads Stop while it sounds, and Stop, another note or leaving Explore silence it within 100 ms", async ({ page }) => {
+  // Spec 04 section 3.2, "Hear it stops": the Go reads Stop while the lens sounds; Stop silences it at once, a second press starts it from the beginning, and leaving the page or another sound stops it.
+  test("Hear it reads Stop while it sounds, and Stop, another note or leaving the page silence it within 100 ms", async ({ page }) => {
     // Every source the audio engine starts, with when it starts and the earliest it is told to stop, in the context's seconds.
     await page.addInitScript(() => {
       type Run = { start: number; stop: number };
@@ -829,6 +830,7 @@ test.describe("hearing, practising, saving, sharing", () => {
       };
     });
     await open(page);
+    await page.getByRole("radio", { name: "Intervals", exact: true }).click();
     const go = page.locator(".explore-toolbar [data-hear]");
     type Runs = { __runs: { start: number; stop: number }[]; __ctx?: BaseAudioContext };
     const count = (): Promise<number> => page.evaluate(() => (window as unknown as Runs).__runs.length);
@@ -880,7 +882,7 @@ test.describe("hearing, practising, saving, sharing", () => {
     await cell(page, 3, 7).click();
     await expect(go).toHaveAccessibleName("Hear it");
     expect(await ringing(noteAt + 0.15, second), "a note cuts the run").toBe(0);
-    // Leaving Explore stops it.
+    // Leaving the page stops it.
     await go.click();
     await expect(go).toHaveAccessibleName("Stop");
     await page.waitForTimeout(200);
@@ -892,14 +894,15 @@ test.describe("hearing, practising, saving, sharing", () => {
       return t;
     });
     await expect(page).toHaveURL(/#\/library/);
-    expect(await ringing(leftAt, third), "leaving Explore silences it").toBe(0);
+    expect(await ringing(leftAt, third), "leaving the page silences it").toBe(0);
     expect(await withSession(page, (s) => s.explore.getState().hearing)).toBe(false);
   });
 
   // a11y gate finding 2: what Hear it does is said through the one status region, the end of a run on its own too; the focus stays on it.
   test("Hear it says Playing and the lens, then Stopped, when pressed and when the run ends on its own", async ({ page }) => {
     await open(page);
-    const status = screen(page).getByRole("status");
+    await page.getByRole("radio", { name: "Intervals", exact: true }).click();
+    const status = screen(page).locator(".explore-status");
     const go = page.locator(".explore-toolbar [data-hear]");
     const title = await withSession(page, (s) => s.explore.getState().title);
     await go.focus();
@@ -917,19 +920,12 @@ test.describe("hearing, practising, saving, sharing", () => {
     await expect(status).toHaveText("Stopped");
   });
 
-  test("Practice this goes to Practice with the lens", async ({ page }) => {
-    await open(page);
-    await page.getByRole("button", { name: "Practice this" }).click();
-    expect((await heard(page)).map((c) => c[0])).toEqual(["sendToPractice"]);
-    await expect(page).toHaveURL(/#\/practice/);
-  });
-
   test("saves the lens and says so", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Save this view" }).click();
     // Said once, by the shell: the screen has no line of its own for it.
     await expect(page.getByText(/^Saved A minor pentatonic/)).toHaveCount(1);
-    await expect(screen(page).getByRole("status")).toHaveText("");
+    await expect(screen(page).locator(".explore-status")).toHaveText("");
     expect(await withSession(page, (s) => s.explore.getState().savedLenses.map((l) => l.title))).toEqual(["A minor pentatonic, box 1 (E shape)"]);
   });
 
@@ -938,8 +934,8 @@ test.describe("hearing, practising, saving, sharing", () => {
     await open(page);
     await page.getByRole("button", { name: "Copy link" }).click();
     await expect(page.getByText(/^Link copied/)).toHaveCount(1);
-    await expect(screen(page).getByRole("status")).toHaveText("");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/#\/explore\/.+/);
+    await expect(screen(page).locator(".explore-status")).toHaveText("");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/#\/practice\/.+/);
   });
 
   test("gives the link to copy by hand when the browser will not", async ({ page }) => {
@@ -949,7 +945,7 @@ test.describe("hearing, practising, saving, sharing", () => {
     });
     await page.getByRole("button", { name: "Copy link" }).click();
     await expect(page.getByText(/did not let the link be copied/)).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Link" })).toHaveValue(/#\/explore\/.+/);
+    await expect(page.getByRole("textbox", { name: "Link" })).toHaveValue(/#\/practice\/.+/);
   });
 });
 
@@ -1273,7 +1269,7 @@ test("makes no errors in the console", async ({ page }) => {
 async function expectNoTextOverflow(page: Page): Promise<void> {
   const over = await page.evaluate(() =>
     [...document.querySelectorAll(".explore *")]
-      .filter((el) => el.closest(".explore-neck") === null && !(el instanceof SVGElement))
+      .filter((el) => el.closest(".explore-neck, .op-ribbon") === null && !(el instanceof SVGElement))
       .filter((el) => {
         const box = el as HTMLElement;
         return box.clientWidth > 0 && box.scrollWidth > box.clientWidth + 1 && getComputedStyle(box).overflowX === "visible";

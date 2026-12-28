@@ -29,7 +29,7 @@ async function addSong(page: Page): Promise<string> {
   );
 }
 
-async function go(page: Page, screen: "play" | "explore" | "practice" | "library"): Promise<void> {
+async function go(page: Page, screen: "play" | "practice" | "library"): Promise<void> {
   await withSession(page, (s, name) => s.shell.commands.openScreen(name), screen);
   await page.waitForTimeout(150);
 }
@@ -109,12 +109,12 @@ for (const [width, height, density] of [
       await withSession(page, (s) => s.play.commands.toggleStage());
     });
 
-    test("Explore: every kind of view, the chart, an overlay and the chord designer", async ({ page }) => {
+    test("The neck: every kind of view, the chart, an overlay and the chord designer", async ({ page }) => {
       test.setTimeout(90_000);
-      await openIn(page, density, "#/explore");
+      await openIn(page, density, "#/practice");
       await page.waitForTimeout(200);
-      const scale = await expectKit(page, "Explore, a scale", 1);
-      expect(scale.goes[0]).toMatch(/Hear it/);
+      const scale = await expectKit(page, "The neck, a scale", 1);
+      expect(scale.goes[0]).toMatch(/Start/);
       for (const choice of [
         { type: "chord", quality: "maj" },
         { type: "arpeggio", quality: "m7" },
@@ -123,42 +123,35 @@ for (const [width, height, density] of [
       ] as const) {
         await withSession(page, (s, c) => s.explore.commands.setLens(c as never), choice);
         await page.waitForTimeout(150);
-        await expectKit(page, `Explore, ${choice.type}`, 1);
+        // Intervals have no drill: Start is held back, and Hear it is the one to press.
+        await expectKit(page, `The neck, ${choice.type}`, 1);
       }
       await withSession(page, (s) => {
         s.explore.commands.setLens({ type: "chord", quality: "maj" });
         s.explore.commands.setDesigner(true);
       });
-      await expectKit(page, "Explore, building a chord", 1);
+      await expectKit(page, "The neck, building a chord", 1);
       await withSession(page, (s) => {
         s.explore.commands.setDesigner(false);
         s.explore.commands.setChordView("chart");
       });
       await page.waitForTimeout(150);
-      await expectKit(page, "Explore, the chord chart", 1);
+      await expectKit(page, "The neck, the chord chart", 1);
       await withSession(page, (s) => {
         s.explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" });
         s.explore.commands.setOverlay({ type: "chord", quality: "m7" });
       });
-      await expectKit(page, "Explore, an overlay", 1);
+      await expectKit(page, "The neck, an overlay", 1);
       await page.getByRole("button", { name: "Settings" }).click();
-      await expectKit(page, "Settings over Explore", 1);
+      await expectKit(page, "Settings over Practice", 1);
     });
 
-    test("Practice: each kind of drill, the picker, the speed trainer and the history", async ({ page }) => {
+    test("Practice: each kind of drill, More and the history", async ({ page }) => {
       test.setTimeout(90_000);
       await openIn(page, density, "#/practice");
       await page.waitForTimeout(200);
       const start = await expectKit(page, "Practice, a scale", 1);
       expect(start.goes[0]).toMatch(/Start/);
-      await page.getByRole("button", { name: /^Change drill/ }).click();
-      await settled(page);
-      await expectKit(page, "Practice, the picker on a scale", 1);
-      for (const kind of ["Strumming", "Through the keys", "Just a click"]) {
-        await page.getByRole("dialog").getByRole("radio", { name: kind, exact: true }).check({ force: true });
-        await expectKit(page, `Practice, the picker on ${kind}`, 1);
-      }
-      await page.keyboard.press("Escape");
       await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
       await expectKit(page, "Practice, strumming a chord", 1);
       await withSession(page, (s) => s.practice.commands.setStrumWhat("progression"));
@@ -168,12 +161,11 @@ for (const [width, height, density] of [
         s.practice.commands.setTrainer({ step: 4, everyBars: 24, target: 140 } as never);
       });
       await expectKit(page, "Practice, through the keys", 1);
-      // On a phone on its side the transport is one row, and the trainer is in More.
-      if (width >= 1000) {
-        await page.getByRole("button", { name: /^Speed up by itself:/ }).click();
-        await expectKit(page, "Practice, the speed trainer", 1);
-        await page.keyboard.press("Escape");
-      }
+      // At these widths the transport is one row, and the trainer is in More.
+      await page.locator("[data-part=more]").click();
+      await settled(page);
+      await expectKit(page, "Practice, More with the speed trainer", 1);
+      await page.keyboard.press("Escape");
       // The pointer is still over the field that was pressed, which draws it darker: it is not what is being looked at.
       await page.mouse.move(0, 0);
       await withSession(page, (s) => {
@@ -181,6 +173,7 @@ for (const [width, height, density] of [
         s.practice.commands.setSilentBars({ play: 3, mute: 1 });
       });
       await expectKit(page, "Practice, the click", 1);
+      await page.locator("[data-part=more]").click();
       await page.getByRole("button", { name: "History" }).click();
       await expectKit(page, "Practice, the history", 0);
     });
@@ -197,7 +190,7 @@ for (const [width, height, density] of [
   test(`200% text at ${String(width)} by ${String(height)}, ${density}: no name runs out of its control on any screen`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
-    await openIn(page, density, "#/explore");
+    await openIn(page, density, "#/practice");
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     await page.waitForTimeout(200);
     const expectNoSpill = async (where: string): Promise<void> => {
@@ -205,13 +198,13 @@ for (const [width, height, density] of [
       await page.waitForTimeout(150);
       expect(await textOutOfControls(page), `${where}: no name runs out of its control`).toEqual([]);
     };
-    await expectNoSpill("Explore, a scale");
+    await expectNoSpill("The neck, a scale");
     for (const choice of [
       { type: "chord", quality: "maj" },
       { type: "intervals", degrees: ["1", "b3", "5"] },
     ] as const) {
       await withSession(page, (s, c) => s.explore.commands.setLens(c as never), choice);
-      await expectNoSpill(`Explore, ${choice.type}`);
+      await expectNoSpill(`The neck, ${choice.type}`);
     }
     await page.getByRole("button", { name: "Settings" }).click();
     await expectNoSpill("Settings");
@@ -231,7 +224,7 @@ for (const [width, height, density] of [
 
 test("the neck is drawn as it was: its pictures stay those of neck.spec.ts, and nothing in it is a control of the kit", async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
-  await openApp(page, { hash: "#/explore" });
+  await openApp(page, { hash: "#/practice" });
   await page.waitForTimeout(200);
   expect(await page.locator("svg[data-neck] [data-control]").count()).toBe(0);
 });

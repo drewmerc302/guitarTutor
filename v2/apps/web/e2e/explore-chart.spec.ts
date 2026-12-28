@@ -15,7 +15,7 @@ const A: Root = { letter: "A", accidental: 0 };
 
 /** Opens Explore on the chord lens as a chart, with the commands to hear written down. */
 async function openChart(page: Page, root: Root | null = A): Promise<void> {
-  await openApp(page, { hash: "#/explore" });
+  await openApp(page, { hash: "#/practice" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await withSession(
     page,

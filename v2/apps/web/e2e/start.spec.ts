@@ -48,12 +48,12 @@ async function expectStored(page: Page, count: number): Promise<void> {
 const door = (page: Page, name: RegExp) => page.locator(".start-door").filter({ hasText: name });
 
 test.describe("a first visit", () => {
-  test("a bare address opens the start page: the bar with no place marked, a headline, a sentence, three doors, the line about sound and a link", async ({ page }) => {
+  test("a bare address opens the start page: the bar with no place marked, a headline, a sentence, two doors, the line about sound and a link", async ({ page }) => {
     await firstVisit(page);
     await expect(page).toHaveTitle("Guitar Tutor");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pick up the guitar");
-    await expect(page.locator(".start-door")).toHaveCount(3);
-    await expect(page.locator(".start-door .start-door-title")).toHaveText(["Learn a scale or chord", "Practice with a click", "Play along with a tab"]);
+    await expect(page.locator(".start-door")).toHaveCount(2);
+    await expect(page.locator(".start-door .start-door-title")).toHaveText(["Practice a scale or chord", "Play along with a tab"]);
     await expect(page.getByText("Nothing makes a sound until you press something.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Already have a file? Add it in the Library" })).toHaveAttribute("href", "#/library");
     await expect(page.locator('.shell-top nav [aria-current="page"]')).toHaveCount(0);
@@ -66,13 +66,13 @@ test.describe("a first visit", () => {
     [1000, 700],
     [600, 844],
   ] as const) {
-    test(`the page does not break at 200% text, at ${String(width)} wide: three doors, no scrolling sideways`, async ({ page }) => {
+    test(`the page does not break at 200% text, at ${String(width)} wide: two doors, no scrolling sideways`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await firstVisit(page);
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
       const across = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
       expect(across).toBe(true);
-      await expect(page.locator(".start-door")).toHaveCount(3);
+      await expect(page.locator(".start-door")).toHaveCount(2);
       const outside = await page.evaluate(() => [...document.querySelectorAll(".start-door")].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5).length);
       expect(outside).toBe(0);
     });
@@ -88,16 +88,6 @@ test.describe("a first visit", () => {
 });
 
 test.describe("the doors", () => {
-  test("Learn a scale or chord opens Explore on A minor pentatonic, box 1, and nothing sounds", async ({ page }) => {
-    await firstVisit(page);
-    await door(page, /Learn a scale/).click();
-    await expect(page).toHaveURL(/#\/explore$/);
-    const title = await withSession(page, (s) => s.explore.getState().title);
-    expect(title).toMatch(/A minor pentatonic/);
-    expect(await withSession(page, (s) => s.explore.getState().position.index)).toBe(1);
-    await expectSilence(page);
-  });
-
   test("Practice with a click opens Practice on the same scale at 80 bpm, ready to start, and nothing sounds", async ({ page }) => {
     await firstVisit(page);
     await door(page, /Practice with a click/).click();
@@ -148,20 +138,20 @@ test.describe("a bare address and a link to a screen", () => {
     await expect(page.locator(".start")).toHaveCount(0);
     await page.getByRole("link", { name: "Guitar Tutor" }).click();
     await expect(page).toHaveURL(/#\/start$/);
-    await expect(page.locator(".start-door")).toHaveCount(3);
+    await expect(page.locator(".start-door")).toHaveCount(2);
     await expect(page.locator('.shell-top nav [aria-current="page"]')).toHaveCount(0);
     await page.goBack();
     await expect(page).toHaveURL(/#\/practice$/);
   });
 
   test("going back from a reopened screen does not come to the bare address again", async ({ page }) => {
-    await page.goto("/#/explore");
+    await page.goto("/#/practice");
     await withSession(page, (s) => s.ready);
     await page.goto("/");
-    await expect(page).toHaveURL(/#\/explore$/);
+    await expect(page).toHaveURL(/#\/practice$/);
     await page.goto("about:blank");
     await page.goBack();
-    await expect(page).toHaveURL(/#\/explore$/);
+    await expect(page).toHaveURL(/#\/practice$/);
   });
 });
 
@@ -220,7 +210,7 @@ test.describe("the empty screens", () => {
   test("Saved views with none, and a search with no matches", async ({ page }) => {
     await openApp(page, { demo: true });
     await page.getByRole("tab", { name: "Saved views" }).click();
-    await expect(page.getByText("Save a view from Explore and it appears here.")).toBeVisible();
+    await expect(page.getByText("Save a view from Practice and it appears here.")).toBeVisible();
     await expect(page.locator('[data-part="example"]')).toContainText("Example of a saved view");
     await page.getByRole("tab", { name: "All" }).click();
     await page.getByRole("searchbox").fill("mnor blus");
@@ -278,7 +268,7 @@ test.describe("what a screen reader is told (a11y review of step 4)", () => {
 
   test("a door's name is its title; where it goes is its description", async ({ page }) => {
     await firstVisit(page);
-    await expect(page.getByRole("button", { name: "Learn a scale or chord", exact: true })).toHaveAccessibleDescription("Opens Explore. A minor pentatonic, box 1, on the neck.");
+    await expect(page.getByRole("button", { name: "Practice a scale or chord", exact: true })).toHaveAccessibleDescription("Opens Practice. A minor pentatonic, box 1, on the neck.");
   });
 
   test("a long title on a phone on its side can be read whole on Play, by a press on the title there", async ({ page }) => {
@@ -385,7 +375,7 @@ test.describe("reopening as it was left", () => {
     expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(104);
   });
 
-  test("Explore: the root, the type and the position come back, and the line goes with the next screen", async ({ page }) => {
+  test("Practice: the root, the type and the position come back, and the line goes with the next screen", async ({ page }) => {
     await firstVisit(page);
     await door(page, /Learn a scale/).click();
     await withSession(page, (s) => {
@@ -394,7 +384,7 @@ test.describe("reopening as it was left", () => {
     });
     const title = await withSession(page, (s) => s.explore.getState().title);
     await page.goto("/");
-    await expect(page).toHaveURL(/#\/explore$/);
+    await expect(page).toHaveURL(/#\/practice$/);
     await expect(page.locator(".shell-restored")).toContainText(`Back where you left off: ${title}.`);
     await page.getByRole("link", { name: "Practice", exact: true }).click();
     await expect(page.locator(".shell-restored")).toHaveCount(0);

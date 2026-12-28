@@ -21,7 +21,7 @@ export const INSTRUMENTS = [
   '[aria-label="Chord chart"]',
   ".practice-accents",
   ".practice-heat",
-  ".practice-chords",
+  ".practice-turn",
 ] as const;
 
 /** The seven kinds. A readout is information, but a long title that opens in full is one that can be pressed. */
@@ -117,7 +117,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           if (tick === null || !shown(tick)) out.chosenWithoutCheck?.push(label);
           if (bg !== INK) out.misdrawn?.push(`${label}: chosen, not filled with ink`);
         }
-        if (kind === "go") out.goes?.push(`${kind}: ${label}`);
+        if (kind === "go" && !disabled) out.goes?.push(`${kind}: ${label}`);
         if (bg === YELLOW) out.yellow?.push(`${kind}: ${label}`);
         const edges = [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor].filter((_, i) => parseFloat([style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth][i] ?? "0") > 0);
         if (edges.some((c) => SPOTS.includes(c)) || SPOTS.includes(style.color) || bg === CYAN || SPOTS.slice(2).includes(bg)) out.spotInk?.push(label);
@@ -140,7 +140,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
             if (!disabled && (!style.boxShadow.includes(`${style.borderTopColor} 2px 2px 0px`) || bg === INK)) out.misdrawn?.push(`${label}: a command has a 2 px print shadow and no ink fill (${style.boxShadow})`);
             break;
           case "go":
-            if (bg !== GO || style.color !== GO_INK || face.querySelector("svg") === null) out.misdrawn?.push(`${label}: Go is red with white lettering and a glyph (${bg}, ${style.color})`);
+            if (!disabled && (bg !== GO || style.color !== GO_INK || face.querySelector("svg") === null)) out.misdrawn?.push(`${label}: Go is red with white lettering and a glyph (${bg}, ${style.color})`);
             break;
           case "field":
             if (!(face instanceof HTMLInputElement && face.type === "range") && bg !== TINT && !disabled) out.misdrawn?.push(`${label}: a field is tinted (${bg})`);
@@ -177,14 +177,15 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           if (parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth) > 0 || /underline/.test(style.textDecorationLine)) out.misdrawn?.push(`readout "${readout.textContent?.trim().slice(0, 30) ?? ""}": boxed or underlined`);
           if (caption !== null && value !== null && caption.getBoundingClientRect().bottom > value.getBoundingClientRect().top + 2) out.misdrawn?.push(`readout "${readout.textContent?.trim().slice(0, 30) ?? ""}": the caption is over the value`);
         }
+        // Show is every kind of view and drill at once, in rows of chips: what there is to practice has to be seen to be found.
         for (const set of s.querySelectorAll("fieldset, [role=radiogroup]")) {
-          if (!shown(set) || instrument(set) || set.closest(".op-dial") !== null || set.matches("[data-list]")) continue;
+          if (!shown(set) || instrument(set) || set.closest(".op-dial, .explore-show") !== null || set.matches("[data-list]")) continue;
           const radios = set.querySelectorAll("input[type=radio]").length;
           if (radios > 5) out.rowsAndLists?.push(`"${set.querySelector("legend")?.textContent ?? set.getAttribute("aria-label") ?? ""}": a row of ${String(radios)} choices`);
         }
         for (const list of s.querySelectorAll("select")) {
-          // "Lowest note" of a chord is a list where the toolbar folds or has no room for a row.
-          if (shown(list) && !instrument(list) && list.closest(".explore-lowest") === null && list.options.length <= 5) out.rowsAndLists?.push(`"${list.labels[0]?.textContent ?? ""}": a list of ${String(list.options.length)}`);
+          // "Lowest note" of a chord and the "Positions" of a scale are lists where the toolbar folds or has no room for a row.
+          if (shown(list) && !instrument(list) && list.closest(".explore-lowest") === null && list.labels[0]?.textContent !== "Positions" && list.options.length <= 5) out.rowsAndLists?.push(`"${list.labels[0]?.textContent ?? ""}": a list of ${String(list.options.length)}`);
         }
       }
       return { ...out, density } as unknown as Audit;

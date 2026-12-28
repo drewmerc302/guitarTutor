@@ -11,7 +11,7 @@ const help = (page: Page) => page.getByRole("button", { name: "What am I looking
 const sheet = (page: Page) => page.getByRole("dialog", { name: "What you're looking at" });
 
 async function open(page: Page): Promise<void> {
-  await openApp(page, { hash: "#/explore" });
+  await openApp(page, { hash: "#/practice" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
@@ -47,7 +47,7 @@ test("the button follows the key in every mode, the chart included", async ({ pa
       mode,
     );
     await expect(help(page), mode).toBeVisible();
-    expect(await help(page).evaluate((el) => el.previousElementSibling?.getAttribute("aria-label")), mode).toBe("What the markers mean");
+    expect(await help(page).evaluate((el) => el.previousElementSibling?.getAttribute("aria-label")), mode).toMatch(/^What the (markers|colors) mean/);
   }
 });
 

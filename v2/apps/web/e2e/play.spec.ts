@@ -1945,11 +1945,11 @@ test("a file chosen in Play is opened only if the player has not moved on while 
   await expect(page.getByText("Reading the file.")).toBeVisible();
   await page.getByRole("button", { name: "Try the demo blues" }).click();
   await expect(page.locator(".play")).not.toHaveClass(/play-idle/);
-  await page.evaluate(() => void (location.hash = "#/explore"));
+  await page.evaluate(() => void (location.hash = "#/practice"));
   await expect(page.locator(".play")).toHaveCount(0);
   await page.evaluate("window.readSlowFiles()");
   await expect(page.getByText("Added Read slowly to your Library")).toBeVisible();
-  await expect(page).toHaveURL(/#\/explore$/);
+  await expect(page).toHaveURL(/#\/practice$/);
   expect(await withSession(page, (s) => s.play.getState().nowPlaying?.title)).not.toBe("Read slowly");
 
   // A player who waits gets the file opened, also under StrictMode, which mounts the list twice.

@@ -93,14 +93,14 @@ test("Play: the shape on the neck, staying on it, the stand view and its keys, a
   await expectWords(page, "the list of keys");
 });
 
-test("Explore: Show, Save this view, the frets, and the scales say major and natural minor", async ({ page }) => {
-  await openApp(page, { hash: "#/explore" });
+test("Practice: Show, Save this view, the frets, and the scales say major and natural minor", async ({ page }) => {
+  await openApp(page, { hash: "#/practice" });
   await expect(page.getByRole("group", { name: "Show", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
   // DX-06: at 1180 wide the neck is a page of 12 frets, and the pager in place of Lower and Higher frets names the frets of each.
   await expect(page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio")).toHaveCount(2);
   for (const name of ["0 to 12", "12 to 24"]) await expect(page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio", { name, exact: true })).toBeAttached();
-  await expectWords(page, "Explore");
+  await expectWords(page, "Practice");
   // The scale list is one choice: a radio group of rows.
   await expect(page.getByRole("radiogroup", { name: "Scale" }).getByRole("radio")).toHaveText(["Major", "Natural minor", "Minor pentatonic", "Major pentatonic", "Blues"]);
   await page.getByText(/^All \d+ scales/).click();
@@ -111,15 +111,11 @@ test("Explore: Show, Save this view, the frets, and the scales say major and nat
 
 test("Practice and the Library: saved views, Open in Play, and every kind of drill", async ({ page }) => {
   await openApp(page, { hash: "#/practice" });
-  await expect(page.getByRole("button", { name: "Back to Explore" })).toBeVisible();
   await expectWords(page, "Practice, a scale");
-  await page.getByRole("button", { name: /^Change drill/ }).click();
-  await expectWords(page, "Practice, the picker");
   for (const kind of ["strumming", "keys", "click"] as const) {
     await withSession(page, (s, k) => s.practice.commands.changeDrill(k), kind);
     await expectWords(page, `Practice, ${kind}`);
   }
-  await page.keyboard.press("Escape");
   await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
   await page.getByRole("button", { name: "History" }).click();
   await expectWords(page, "Practice, the history");

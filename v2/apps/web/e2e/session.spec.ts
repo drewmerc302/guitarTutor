@@ -68,8 +68,8 @@ test("a change made just before the page goes away is saved", async ({ page }) =
   expect(await withSession(page, (s) => s.ready.then(() => s.shell.getState().settings.latencyMs))).toBe(-45);
 });
 
-test("an Explore link shows the same lens in another browser", async ({ page, browser }) => {
-  await openApp(page, { hash: "#/explore" });
+test("a link to Practice shows the same lens in another browser", async ({ page, browser }) => {
+  await openApp(page, { hash: "#/practice" });
   const made = await withSession(page, async (s) => {
     s.explore.commands.setKey({ letter: "D", accidental: 0 }, "ionian");
     s.shell.commands.setCapo(2);
@@ -77,9 +77,9 @@ test("an Explore link shows the same lens in another browser", async ({ page, br
     s.explore.commands.setPositionSystem("3nps");
     s.explore.commands.stepPosition(1);
     const { title, choice, position } = s.explore.getState();
-    return { link: (await s.explore.commands.copyLink()).link ?? "", title, choice, index: position.index };
+    return { link: (await s.practice.commands.copyLink()).link ?? "", title, choice, index: position.index };
   });
-  expect(made.link).toMatch(/#\/explore\/v1\./);
+  expect(made.link).toMatch(/#\/practice\/v1\./);
 
   const context = await browser.newContext();
   const other = await context.newPage();
@@ -92,16 +92,16 @@ test("an Explore link shows the same lens in another browser", async ({ page, br
       }),
     )
     .toEqual({ title: made.title, choice: made.choice, index: made.index });
-  expect(await withSession(other, (s) => ({ screen: s.shell.getState().screen, capo: s.shell.getState().instrument.capo }))).toEqual({ screen: "explore", capo: 2 });
+  expect(await withSession(other, (s) => ({ screen: s.shell.getState().screen, capo: s.shell.getState().instrument.capo }))).toEqual({ screen: "practice", capo: 2 });
   await context.close();
 });
 
 test("a damaged link changes nothing and says so", async ({ page }) => {
   await openApp(page, { hash: "#/explore/v1.nonsense%E0" });
-  await expect.poll(() => withSession(page, (s) => s.explore.getState().message)).toMatch(/link is damaged/);
+  await expect.poll(() => withSession(page, (s) => s.practice.getState().message)).toMatch(/link is damaged/);
 });
 
-for (const [screen, name] of [["play", "Play"], ["explore", "Explore"], ["practice", "Practice"], ["library", "Library"]] as const) {
+for (const [screen, name] of [["play", "Play"], ["practice", "Practice"], ["library", "Library"]] as const) {
   test(`#/${screen} opens ${name}`, async ({ page }) => {
     const problems = problemsOf(page);
     await openApp(page, { hash: `#/${screen}` });
@@ -130,7 +130,7 @@ test("keys work the player only on Play, and a text field keeps its own", async 
   expect(await playing()).toBe(false);
   await page.evaluate(() => (document.activeElement as HTMLElement).remove());
 
-  await page.goto("/#/explore");
+  await page.goto("/#/practice");
   await page.keyboard.press("Space");
   expect(await playing()).toBe(false);
 });

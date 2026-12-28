@@ -268,7 +268,7 @@ test.describe("the list", () => {
     await expect(undo.first()).toHaveAccessibleName("Undo deleting Drop D capo 2");
     // Nothing runs out: a minute on, and a trip to another screen and back, change nothing.
     await page.clock.runFor(60_000);
-    await page.getByRole("link", { name: "Explore" }).click();
+    await page.getByRole("link", { name: "Practice" }).click();
     await page.getByRole("link", { name: "Library" }).click();
     await expect(undo).toHaveCount(2);
     await undo.first().click();
