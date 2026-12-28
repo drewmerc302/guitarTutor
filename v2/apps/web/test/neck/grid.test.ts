@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { color, overlayInk } from "../../src/design";
 import { NeckView, leastHeight, neckSize, type NeckViewProps } from "../../src/neck";
+import { NUT_HALF, shapeArea } from "../../src/neck/area";
 import { cellName, edgePush, fretStep, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell } from "../../src/neck/grid";
 import { neckBox, toDrawing } from "../../src/neck/layout";
 import { markerLook } from "../../src/neck/look";
@@ -398,6 +399,33 @@ describe("NeckView with a position outline and a way to drag", () => {
     expect(markup.indexOf("position-outline")).toBeGreaterThan(-1);
     expect(markup.indexOf("position-outline")).toBeLessThan(markup.indexOf("data-string-line"));
     expect(markup.indexOf("position-outline")).toBeLessThan(markup.indexOf("data-marker"));
+  });
+
+  it("starts at the face of the nut, whichever way the neck lies, and drops a cell of an open string alone", () => {
+    for (const [orientation, handedness] of [["horizontal", "right"], ["horizontal", "left"], ["vertical", "right"]] as [Orientation, Handedness][]) {
+      const neck = bareNeck(6, 0, 7, orientation, handedness);
+      const box = neckBox(neck, neckSize(neck, 900));
+      const [far, sign] = handedness === "left" ? [600, -1] : [300, 1];
+      const lying = orientation === "horizontal";
+      const point = (a: number, b: number) => (lying ? { x: a, y: b } : { x: b, y: a });
+      const cell = (a: number, b: number, y: number) => [point(far + a * sign, y), point(far + b * sign, y), point(far + b * sign, y + 40), point(far + a * sign, y + 40)];
+      const cells = [cell(-50, 100, 0), cell(-50, 0, 80), cell(100, 200, 160)];
+      const reach = (p: { x: number; y: number }): number => ((lying ? p.x : p.y) - far) * sign;
+      const outline = shapeArea(cells, "outline", neck, box, point(far, 0));
+      expect(outline).toHaveLength(2);
+      expect(Math.min(...outline.flat().map(reach))).toBe(NUT_HALF.nut);
+      const band = shapeArea(cells, "band", neck, box, point(far, 0));
+      expect(band).toHaveLength(1);
+      expect([Math.min(...band.flat().map(reach)), Math.max(...band.flat().map(reach))]).toEqual([NUT_HALF.nut, 200]);
+      const across = band.flat().map((p) => (lying ? p.y - box.y : p.x - box.x));
+      expect(Math.max(...across) - Math.min(...across)).toBeCloseTo(lying ? box.h : box.w, 5);
+    }
+  });
+
+  it("draws a band without a line round it", () => {
+    const { svg } = draw({ outline: square, outlineForm: "band" });
+    expect(part(svg, "position-area")).toHaveLength(1);
+    expect(part(svg, "position-outline")).toHaveLength(0);
   });
 
   it("leaves a neck without one as it was", () => {

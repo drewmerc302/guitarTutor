@@ -3,6 +3,7 @@ import { memo, useId, useMemo, useRef, type ReactNode } from "react";
 import { color, contrastRatio, font, palette, rule, type Hex, type InkPattern } from "../design";
 import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
+import { NUT_HALF, shapeArea, type AreaForm } from "./area";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
 import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, pickHead, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type Disc, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
@@ -54,8 +55,10 @@ export interface NeckViewProps {
   grid?: NeckGridOptions | undefined;
   /** Explore, with a second lens laid over the first: the ink of each marker says which lens it is in. */
   overlay?: NeckOverlay | undefined;
-  /** Explore: the cells of the current position, in the unit box of the neck. Each polygon is drawn behind the markers. */
+  /** Explore: the cells of the current position, in the unit box of the neck. They are shaded under the frets, from the nut on. */
   outline?: readonly (readonly Point[])[] | undefined;
+  /** Explore: how `outline` is shown, as the cells with a line round them (when left out) or as one band over every string. */
+  outlineForm?: AreaForm | undefined;
   /** Explore: the cells of the next position, drawn dashed and not filled over `outline`. */
   nextOutline?: readonly (readonly Point[])[] | undefined;
   /** Explore: the markers, by `MarkerVM.key`, of notes in the next position only: each a plain ring. */
@@ -372,6 +375,8 @@ interface BoardProps {
   size: Size;
   /** Where a point of `neck` is drawn while the camera moves; left out, where the box puts it. */
   place?: ((p: Point) => Point) | undefined;
+  /** The position's cells are shaded on this board (Explore): nothing else is, so the open strings have no ground, and an inlay shows on the shade. */
+  shaded?: boolean | undefined;
 }
 
 /** The open strings' part of the drawing: everything behind the nut or capo. */
@@ -384,7 +389,7 @@ function openColumn(neck: NeckVM, box: Box, size: Size, nut: Point): { x: number
 }
 
 /** Open column, inlays, frets and the nut or capo: static while the neck and size are. */
-const Board = memo(function Board({ neck, box, size, place = (p) => toPx(p, box) }: BoardProps) {
+const Board = memo(function Board({ neck, box, size, place = (p) => toPx(p, box), shaded = false }: BoardProps) {
   const horizontal = neck.orientation === "horizontal";
   const wire = (line: NeckVM["fretWires"][number]["line"]): { x1: number; y1: number; x2: number; y2: number } => {
     const [a, b] = [place(line.from), place(line.to)];
@@ -392,11 +397,11 @@ const Board = memo(function Board({ neck, box, size, place = (p) => toPx(p, box)
   };
   return (
     <>
-      {neck.nut === null ? null : <rect data-part="open-column" {...openColumn(neck, box, size, place(neck.nut.line.from))} fill={color.quiet} />}
+      {neck.nut === null || shaded ? null : <rect data-part="open-column" {...openColumn(neck, box, size, place(neck.nut.line.from))} fill={color.quiet} />}
       {neck.inlays.flatMap((inlay) =>
         inlay.at.map((at, i) => {
           const c = place(at);
-          return <circle key={`${inlay.fret}:${i}`} data-part="inlay" cx={c.x} cy={c.y} r={9} fill={color.quiet} />;
+          return <circle key={`${inlay.fret}:${i}`} data-part="inlay" cx={c.x} cy={c.y} r={9} {...(shaded ? { fill: color.ink, fillOpacity: 0.14 } : { fill: color.quiet })} />;
         }),
       )}
       {neck.fretWires.map((w) => (
@@ -409,12 +414,12 @@ const Board = memo(function Board({ neck, box, size, place = (p) => toPx(p, box)
 
 /** The nut is a solid block; a capo is a clamp: wider, longer than the board is deep, with a line of paper down it. */
 function Nut({ kind, at, horizontal }: { kind: "nut" | "capo"; at: { x1: number; y1: number; x2: number; y2: number }; horizontal: boolean }): ReactNode {
-  if (kind === "nut") return <line data-part="nut" {...at} stroke={color.ink} strokeWidth={rule.block} />;
+  if (kind === "nut") return <line data-part="nut" {...at} stroke={color.ink} strokeWidth={2 * NUT_HALF.nut} />;
   const over = 8;
   const long = horizontal ? { ...at, y1: at.y1 - over, y2: at.y2 + over } : { ...at, x1: at.x1 - over, x2: at.x2 + over };
   return (
     <g data-part="capo">
-      <line {...long} stroke={color.ink} strokeWidth={18} />
+      <line {...long} stroke={color.ink} strokeWidth={2 * NUT_HALF.capo} />
       <line {...at} stroke={color.paper} strokeWidth={rule.fine} />
     </g>
   );
@@ -494,7 +499,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, nextOutline, plain, bars, path }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, outlineForm = "outline", nextOutline, plain, bars, path }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -600,6 +605,11 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const origins = ordered.filter((m) => m.kind === "bend-origin");
   const ghosts = ordered.filter((m) => m.kind === "bend-ghost");
 
+  const nut = neck.nut === null ? null : px(neck.nut.line.from);
+  const areaOf = (cells: NeckViewProps["outline"], form: AreaForm): Point[][] => (cells === undefined ? [] : shapeArea(cells.map((poly) => poly.map(px)), form, neck, box, nut));
+  const area = areaOf(outline, outlineForm);
+  const nextArea = areaOf(nextOutline, "outline");
+
   const layers = (
     <>
       {move === null ? null : (
@@ -607,20 +617,27 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
           <rect {...move.shown} />
         </clipPath>
       )}
-      <g clipPath={cropped}>
-        <Board neck={board} box={box} size={size} place={onBoard} />
-      </g>
-      {outline === undefined || outline.length === 0 ? null : (
-        <g data-layer="outline" aria-hidden="true">
-          {outline.map((poly, i) => (
-            <polygon key={i} data-part="position-outline" points={pointsAttr(poly.map(px))} fill={color.quiet} stroke={color.ink} strokeWidth={rule.plain} strokeLinejoin="round" />
+      {area.length === 0 ? null : (
+        <g data-layer="area" aria-hidden="true">
+          {area.map((poly, i) => (
+            <polygon key={i} data-part="position-area" points={pointsAttr(poly)} fill={color.quiet} />
           ))}
         </g>
       )}
-      {nextOutline === undefined || nextOutline.length === 0 ? null : (
+      <g clipPath={cropped}>
+        <Board neck={board} box={box} size={size} place={onBoard} shaded={mode === "explore"} />
+      </g>
+      {area.length === 0 || outlineForm === "band" ? null : (
+        <g data-layer="outline" aria-hidden="true">
+          {area.map((poly, i) => (
+            <polygon key={i} data-part="position-outline" points={pointsAttr(poly)} fill="none" stroke={color.ink} strokeWidth={rule.heavy} strokeLinejoin="round" />
+          ))}
+        </g>
+      )}
+      {nextArea.length === 0 ? null : (
         <g data-layer="next-outline" aria-hidden="true">
-          {nextOutline.map((poly, i) => (
-            <polygon key={i} data-part="next-outline" points={pointsAttr(poly.map(px))} fill="none" stroke={color.ink} strokeWidth={rule.plain} strokeDasharray="8 5" strokeLinejoin="round" />
+          {nextArea.map((poly, i) => (
+            <polygon key={i} data-part="next-outline" points={pointsAttr(poly)} fill="none" stroke={color.ink} strokeWidth={rule.plain} strokeDasharray="8 5" strokeLinejoin="round" />
           ))}
         </g>
       )}

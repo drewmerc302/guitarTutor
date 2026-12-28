@@ -25,7 +25,7 @@ export const color: Record<InkName | "faded" | "quiet" | "hover" | "tint", Hex> 
   green: multiply(cyan, yellow),
   /** Ink at a 68% screen: the pattern just left, disabled text. Still readable as text. */
   faded: screenTint(ink, paper, 0.68),
-  /** Ink at a 14% screen: inlays, the open column, the position's outline. Never text. */
+  /** Ink at a 14% screen: inlays, the open column, the shade under a position. Never text. */
   quiet: screenTint(ink, paper, 0.14),
   /** Ink at an 11% screen: a control under the pointer. Faded text on it still reads (4.6, a11y finding 4). Never text. */
   hover: screenTint(ink, paper, 0.11),
