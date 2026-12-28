@@ -1,48 +1,21 @@
 import type { StrumGridVM } from "@gt/contracts";
 import { useMemo, useState, type ReactNode } from "react";
-import { Button, LinkButton } from "../../design";
 import { ChordDiagram, StrumGrid } from "../../parts";
-import { useCommands, usePractice, usePracticeBeat } from "../../session";
+import { usePractice, usePracticeBeat } from "../../session";
 import { AccentGrid } from "./AccentGrid";
 import { ExerciseNeck } from "./ExerciseNeck";
+import { KeysProblem } from "./Problem";
 import { ChordNow, Chords } from "./Progression";
 import { clockWords } from "./words";
 import { useShort, useWidth } from "./useWidth";
 
-/** What the drill looks like while it is practiced: a neck and its tab, the strumming pattern, or the click (with its accent grid beside the rail, `accents`). */
-export function Stage({ accents = false }: { readonly accents?: boolean }): ReactNode {
+/** What a drill without the page's neck looks like while it is practiced: the keys on a neck of their own with its tab, the strumming pattern, or the click with its accents. */
+export function Stage(): ReactNode {
   const kind = usePractice((s) => s.drill.kind);
   return (
     <div className="practice-stage" data-part="stage" data-kind={kind}>
-      {kind === "scale" ? <ScaleStage /> : kind === "keys" ? <KeysStage /> : kind === "strumming" ? <StrumStage /> : <ClickStage accents={accents} />}
+      {kind === "keys" ? <KeysStage /> : kind === "strumming" ? <StrumStage /> : <ClickStage />}
     </div>
-  );
-}
-
-/** Why the drill cannot start, in words, with the way out. */
-function Problem({ kind }: { readonly kind: "scale" | "keys" }): ReactNode {
-  const problem = usePractice((s) => s.drill.problem);
-  const straight = usePractice((s) => s.exercise.choice.pattern === "straight");
-  const { practice } = useCommands();
-  if (problem === null) return null;
-  return (
-    <div className="practice-problem" data-part="exercise-error" role="alert">
-      <p className="op-field-error">{problem}</p>
-      <div className="practice-problem-actions">
-        {kind === "scale" && !straight ? <Button onClick={() => practice.setExercise({ pattern: "straight" })}>Use straight notes</Button> : null}
-        {kind === "scale" ? <LinkButton onClick={() => void practice.showInExplore()}>Back to Explore</LinkButton> : null}
-      </div>
-    </div>
-  );
-}
-
-function ScaleStage(): ReactNode {
-  const problem = usePractice((s) => s.drill.problem);
-  return (
-    <>
-      <Problem kind="scale" />
-      {problem === null ? <ExerciseNeck /> : null}
-    </>
   );
 }
 
@@ -74,7 +47,7 @@ function KeysStage(): ReactNode {
   return (
     <>
       {short ? null : <KeyName />}
-      <Problem kind="keys" />
+      <KeysProblem />
       {problem === null ? <ExerciseNeck /> : null}
     </>
   );
@@ -123,7 +96,7 @@ function LiveGrid({ grid, width }: { readonly grid: StrumGridVM; readonly width:
 }
 
 /** Bar and time since the start, and a silent bar when it is one: they change once a bar and once a second. */
-function ClickStage({ accents }: { readonly accents: boolean }): ReactNode {
+function ClickStage(): ReactNode {
   const bar = usePracticeBeat((b) => b.bar);
   const elapsed = usePracticeBeat((b) => b.elapsedSeconds);
   const silent = usePracticeBeat((b) => b.metronome.silent);
@@ -136,7 +109,7 @@ function ClickStage({ accents }: { readonly accents: boolean }): ReactNode {
         <span className="practice-readout-time">{`${clockWords(elapsed)}${timer === null ? "" : ` of ${clockWords(timer)}`}`}</span>
         {running && silent ? <span className="practice-readout-silent">Silent bar</span> : null}
       </p>
-      {accents ? <AccentGrid /> : null}
+      <AccentGrid />
     </>
   );
 }

@@ -201,14 +201,14 @@ describe("library: items", () => {
     expect(saved[0]?.name.length).toBeLessThanOrEqual(120);
   });
 
-  it("opens a saved lens in Explore, renames and deletes it", async () => {
+  it("opens a saved lens in Practice, renames and deletes it", async () => {
     const { session } = await sessionRig();
     const { commands } = session.library;
     must(session.explore.commands.saveLens("One"));
     const id = session.library.getState().rows[0]?.id ?? "";
     must(await commands.renameItem(id, "Two"));
     must(await commands.openItem(id));
-    expect(session.shell.getState().screen).toBe("explore");
+    expect(session.shell.getState().screen).toBe("practice");
     expect(session.explore.getState().savedLenses[0]?.name).toBe("Two");
     must(await commands.deleteItem(id));
     expect(session.library.getState().total).toBe(0);

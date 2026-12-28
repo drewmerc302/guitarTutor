@@ -25,9 +25,9 @@ describe("the key list", () => {
     ]);
   });
 
-  it("names three or four screens as a list, and all four as every screen", () => {
-    expect(keyGroups([bind("faster", "Up", "Faster.", ["play", "explore", "practice"])])[0]?.title).toBe("On Explore, Practice and Play");
-    expect(keyGroups([bind("faster", "Up", "Faster.", ["play", "explore", "practice", "library"])])[0]?.title).toBe("On every screen");
+  it("names two screens, and all three as every screen", () => {
+    expect(keyGroups([bind("faster", "Up", "Faster.", ["library", "practice"])])[0]?.title).toBe("On Practice and Library");
+    expect(keyGroups([bind("faster", "Up", "Faster.", ["play", "practice", "library"])])[0]?.title).toBe("On every screen");
   });
 });
 

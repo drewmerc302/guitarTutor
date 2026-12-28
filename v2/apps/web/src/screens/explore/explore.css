@@ -103,14 +103,23 @@
 /* Show: two rows of chips. */
 .op .explore-show .op-choice-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   max-width: none;
+}
+
+.op .explore-show .op-choice-row > * {
+  grid-column: span 2;
+}
+
+/* "Strumming" and "All 12 keys" are the long ones: the last row is theirs, half each. */
+.op .explore-show .op-choice-row > :nth-child(n + 7) {
+  grid-column: span 3;
 }
 
 /* In the rail beside the neck, "Arpeggio" and "Intervals" are far longer than "Scale" and "Triads", which share the first column. */
 @container explore (min-width: 56rem) {
   .op .explore-show .op-choice-row {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) minmax(0, 6.2fr);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 0.01fr) minmax(0, 3fr) minmax(0, 3fr) minmax(0, 0.01fr) minmax(0, 6.2fr);
   }
 }
 
@@ -456,11 +465,11 @@
   overflow-y: hidden;
 }
 
-/* ---- The info row: at least its rows, and the height the neck leaves under it (tc gate finding 1); what does not fit in it scrolls inside it ---- */
+/* ---- The info row: the height of its rows whatever the lens says, so that the tab under it keeps its place; what does not fit in it scrolls inside it ---- */
 
 .op .explore-info {
   --explore-rows: var(--explore-info-rows, 1);
-  flex: 1 1 0;
+  flex: none;
   /* The box of what is hidden inside it (the words of the status region kept for a screen reader), so that it scrolls with the row and never lengthens the page. */
   position: relative;
   display: flex;
@@ -469,7 +478,7 @@
   align-content: flex-start;
   gap: var(--op-gap) 18px;
   box-sizing: border-box;
-  min-height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
+  height: calc(var(--explore-rows) * var(--op-control-h) + (var(--explore-rows) - 1) * var(--op-gap));
   overflow-y: auto;
   font-size: var(--op-text);
 }

@@ -1,50 +1,36 @@
 import type { DegreeLabel, TriadInversion } from "@gt/contracts";
 import { useState, type ReactNode } from "react";
-import { Choice, ChoiceButton, Rail, Select, TextField, Toggle } from "../../design";
+import { Choice, ChoiceButton, Select, TextField, Toggle } from "../../design";
 import { RootRow, TypeRows } from "./RootAndTypes";
 import { heard } from "./say";
 import { useSay } from "./Status";
-import { NeckSetup } from "../setup";
-import type { ExploreCommands, ExploreState, LensChoice, LensType } from "../../session";
+import type { DrillKind, ExploreCommands, ExploreState, LensChoice, LensType } from "../../session";
 
-const LENSES: readonly { type: LensType; label: string }[] = [
-  { type: "scale", label: "Scale" },
-  { type: "chord", label: "Chord" },
-  { type: "arpeggio", label: "Arpeggio" },
-  { type: "triads", label: "Triads" },
-  { type: "intervals", label: "Intervals" },
+/** What the page shows: a lens on the neck, or one of the drills that have none. */
+export type Shown = LensType | Exclude<DrillKind, "scale">;
+
+const SHOWN: readonly { value: Shown; label: string }[] = [
+  { value: "scale", label: "Scale" },
+  { value: "chord", label: "Chord" },
+  { value: "arpeggio", label: "Arpeggio" },
+  { value: "triads", label: "Triads" },
+  { value: "intervals", label: "Intervals" },
+  { value: "click", label: "Click" },
+  { value: "strumming", label: "Strumming" },
+  { value: "keys", label: "All 12 keys" },
 ];
 
-interface RailProps {
-  state: ExploreState;
-  commands: ExploreCommands;
-}
-
-/** Show: one of five lenses, at the head of the rail in two rows of chips (DX-05). */
-export function ShowChoice({ state, onType }: { state: ExploreState; onType(type: LensType): void }): ReactNode {
+/** Show: a lens or a drill, at the head of the rail in three rows of chips (DX-05). */
+export function ShowChoice({ value, onShow }: { value: Shown; onShow(shown: Shown): void }): ReactNode {
   return (
     <div className="explore-show">
-      <Choice<LensType> legend="Show" chips options={LENSES.map(({ type, label }) => ({ value: type, label }))} value={state.type} onChange={onType} />
+      <Choice<Shown> legend="Show" chips all options={SHOWN} value={value} onChange={onShow} />
     </div>
   );
 }
 
-/**
- * The rail on the left (DX-05): Show, the key or root as twelve chips, the lens's types, its own settings, and the
- * labels. With a mouse it scrolls with the page; on touch, where its controls are taller than the window, it scrolls by
- * itself and the neck stays put (DX-10).
- */
-export function LensRail({ state, commands, onType }: RailProps & { onType(type: LensType): void }): ReactNode {
-  return (
-    <Rail label="Choose" className="explore-rail">
-      <ShowChoice state={state} onType={onType} />
-      <Picker state={state} commands={commands} />
-      <NeckSetup />
-    </Rail>
-  );
-}
-
-function Picker({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
+/** The key or root as twelve chips, the lens's types and its own settings. */
+export function LensPicker({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
   const { choice } = state;
   switch (choice.type) {
     case "scale":

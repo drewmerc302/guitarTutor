@@ -298,15 +298,19 @@ describe("explore: Hear it stops (spec 04 section 3.2)", () => {
     expect(sink.voices.map((v) => (v.event as GuitarAudioEvent).midi)).toEqual([45]);
   });
 
-  it("leaving Explore stops it", async () => {
+  it("leaving the page stops it, and so does the start of its drill", async () => {
     const { session, sink } = await sessionRig();
-    session.enterScreen("explore");
+    session.enterScreen("practice");
     session.explore.commands.auditionLens();
     const before = stops(sink);
     session.enterScreen("library");
     expect(stops(sink)).toBe(before + 1);
     expect(session.explore.getState().hearing).toBe(false);
     expect(sink.voices).toEqual([]);
+    session.enterScreen("practice");
+    session.explore.commands.auditionLens();
+    must(session.practice.commands.start("scale"));
+    expect(session.explore.getState().hearing).toBe(false);
   });
 });
 
@@ -576,7 +580,7 @@ describe("explore: chord designer", () => {
     const designer = () => session.explore.getState().designer;
     must(commands.saveLens("Pentatonic"));
     const saved = session.explore.getState().savedLenses[0]?.id ?? "";
-    const link = await commands.copyLink();
+    const link = await session.practice.commands.copyLink();
     must(link);
     must(commands.setLens({ type: "chord", quality: "maj" }));
     commands.setDesigner(true);
@@ -592,7 +596,7 @@ describe("explore: chord designer", () => {
       () => must(commands.setLens({ type: "arpeggio", quality: "m" })),
       () => must(commands.setIntervalFilter("1 5")),
       () => must(commands.openSavedLens(saved)),
-      () => must(commands.openLink(codeOf(link.link ?? ""))),
+      () => must(session.practice.commands.openLink(codeOf(link.link ?? ""))),
     ];
     for (const leave of ways) {
       must(commands.setLens({ type: "chord", quality: "maj" }));
@@ -634,9 +638,9 @@ describe("explore: keeping and sharing", () => {
     must(commands.setLens({ type: "chord", root: A, quality: "maj" }));
     const shape = state().voicings[0]?.name;
     must(commands.saveLens("Open A"));
-    const link = await commands.copyLink();
+    const link = await session.practice.commands.copyLink();
     must(link);
-    for (const open of [() => commands.openSavedLens(state().savedLenses[0]?.id ?? ""), () => commands.openLink(codeOf(link.link ?? ""))]) {
+    for (const open of [() => commands.openSavedLens(state().savedLenses[0]?.id ?? ""), () => session.practice.commands.openLink(codeOf(link.link ?? ""))]) {
       must(commands.setLowestNote("3"));
       expect(state().voicings[0]?.name).toBe("A/C#");
       must(open());
@@ -666,11 +670,11 @@ describe("explore: keeping and sharing", () => {
     for (const set of cases) {
       set();
       commands.stepPosition(1);
-      const r = await commands.copyLink();
+      const r = await make.session.practice.commands.copyLink();
       must(r);
       expect(make.copied.at(-1)).toBe(r.link);
       const open = await sessionRig();
-      must(open.session.explore.commands.openLink(codeOf(r.link ?? "")));
+      must(open.session.practice.commands.openLink(codeOf(r.link ?? "")));
       const [a, b] = [make.session.explore.getState(), open.session.explore.getState()];
       expect(b.type).toBe(a.type);
       expect(b.title).toBe(a.title);
@@ -685,25 +689,25 @@ describe("explore: keeping and sharing", () => {
     const { session } = await sessionRig();
     const title = session.explore.getState().title;
     for (const bad of ["", "v9.zzz", "v1.%%%", "x".repeat(5000)]) {
-      expect(session.explore.commands.openLink(bad)).toMatchObject({ ok: false });
+      expect(session.practice.commands.openLink(bad)).toMatchObject({ ok: false });
       expect(session.explore.getState().title).toBe(title);
-      expect(session.explore.getState().message).toMatch(/link/);
+      expect(session.practice.getState().message).toMatch(/link/);
     }
   });
 
   it("gives the link when the clipboard is not allowed", async () => {
     const { session } = await sessionRig({ copyText: () => Promise.reject(new Error("denied")) });
-    const r = await session.explore.commands.copyLink();
+    const r = await session.practice.commands.copyLink();
     expect(r).toMatchObject({ ok: false });
-    expect(r.link).toMatch(/#\/explore\//);
+    expect(r.link).toMatch(/#\/practice\//);
   });
 
-  it("sends the lens to practice as an exercise", async () => {
+  it("is a drill at once: whatever is on the neck is what Start plays", async () => {
     const { session } = await sessionRig();
-    must(session.explore.commands.sendToPractice());
-    expect(session.shell.getState().screen).toBe("practice");
     expect(session.practice.getState().exercise).toMatchObject({ lensTitle: "A minor pentatonic, box 1 (E shape)", error: null });
     expect(session.practice.getState().exercise.summary?.noteCount).toBeGreaterThan(8);
+    must(session.explore.commands.setLens({ type: "scale", scale: "dorian" }));
+    expect(session.practice.getState().drill).toMatchObject({ kind: "scale", title: "A dorian, A shape", problem: null });
   });
 });
 

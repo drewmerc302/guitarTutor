@@ -81,7 +81,7 @@ function facadeHook<State, Commands>(pick: (session: ScreenSession) => Facade<St
 
 /** Play: transport, now playing, form grid, tracks, neck settings. */
 export const usePlay = facadeHook((s) => s.play);
-/** Explore: lens, overlay, position, detail, voicings, designer. */
+/** The view on the neck of Practice: lens, overlay, position, detail, voicings, designer. */
 export const useExplore = facadeHook((s) => s.explore);
 /** Practice: metronome, exercise, strumming, log. */
 export const usePractice = facadeHook((s) => s.practice);

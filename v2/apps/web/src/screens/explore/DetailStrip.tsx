@@ -3,6 +3,7 @@ import { Button, Choice, ChoiceButton, FieldButton, Go, LinkButton, TextField, w
 import { Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { Band } from "./Band";
+import { FingerKey } from "../practice/NeckKey";
 import { MarkerKey } from "./ExploreNeck";
 import { Help, HelpButton, HelpSheet } from "./Help";
 import { OverlayControls, OverlaySheet } from "./Overlay";
@@ -14,7 +15,7 @@ interface ToolbarProps {
   state: ExploreState;
   commands: ExploreCommands;
   onCopy(): void;
-  /** The quieter actions (Practice this, Save this view, Copy link, the overlay, the help) are in More: on touch with a narrow main column (DX-05). */
+  /** The quieter actions (Save this view, Copy link, the overlay, the help) are in More: on touch with a narrow main column (DX-05). */
   folded: boolean;
   /** What the position group does without where the toolbar has little room. */
   tight: Tight;
@@ -66,7 +67,7 @@ function Pager({ page, onPage }: { page: Page; onPage(page: Page): void }): Reac
 }
 
 /**
- * The toolbar over the neck (DX-05): the lens in words, Hear it, Practice this, Save this view, Copy link, where on the
+ * The toolbar over the neck (DX-05): the lens in words, Hear it (a set of intervals only: Start plays the others), Save this view, Copy link, where on the
  * neck the lens is and the overlay, and the pager where the neck is shown in two pages. Its rows have a height the window's
  * width sets (the screen reserves it), so that the neck under it never moves when the lens changes (DX-06).
  */
@@ -77,7 +78,6 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
   const charted = state.type === "chord" && state.chordView === "chart";
   const actions = (
     <>
-      {state.type === "intervals" ? null : <Button onClick={commands.sendToPractice}>Practice this</Button>}
       <Button
         onClick={() => {
           commands.saveLens();
@@ -121,7 +121,7 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
           {state.title}
         </h2>
         <div className="explore-actions">
-          <HearIt state={state} commands={commands} />
+          {state.type === "intervals" ? <HearIt state={state} commands={commands} /> : null}
           {folded ? (
             <>
               <FieldButton value="More" aria-haspopup="dialog" aria-label="More actions" data-part="more" onClick={() => setMore(true)} />
@@ -193,6 +193,7 @@ export function InfoRow({ state, commands, link, short, folded }: { state: Explo
     // While it scrolls, a keyboard reaches it with Tab to scroll it.
     <div ref={box} className="explore-info explore-under" role={over ? "region" : undefined} aria-label={over ? named : undefined} tabIndex={over ? 0 : undefined}>
       <MarkerKey state={state} />
+      <FingerKey />
       {folded ? null : <Help state={state} />}
       {/* Each fact a list of one term, a box of its own that wraps in the row as the others do (a11y gate finding 8). */}
       {facts.map(([term, value]) => (

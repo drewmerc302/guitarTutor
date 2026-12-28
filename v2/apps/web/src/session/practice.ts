@@ -1,6 +1,6 @@
-/** Practice: metronome, exercises over the lens in Explore, strumming patterns and the log. */
+/** Practice: the metronome, exercises over the view on the neck, strumming patterns and the log. */
 
-import type { AppState, ChordSymbol, ClickLevel, ColorBy, FretboardFrame, ExerciseSettings, IsoDate, Key, MetronomeConfig, MetronomeInput, NoteName, PracticeLog, ScaleId, SpeedTrainer, SilentBars, Subdivision } from "@gt/contracts";
+import type { AppState, ChordSymbol, ClickLevel, ColorBy, FretboardFrame, ExerciseSettings, IsoDate, Key, Lens, MetronomeConfig, MetronomeInput, NoteName, PracticeLog, ScaleId, SpeedTrainer, SilentBars, Subdivision, FretWindow } from "@gt/contracts";
 import { positions } from "@gt/fretboard";
 import { resolveMetronome, tempoFromTaps, trainerTempo } from "@gt/generators";
 import { frameAt, viewportFor } from "@gt/lens";
@@ -37,13 +37,11 @@ import type {
   DrillState,
   DrillSystem,
   DrillThing,
-  ExercisePick,
   HistoryEntry,
   KeysState,
   Option,
   Outcome,
   PlayFrame,
-  PositionChoice,
   PracticeBeat,
   PracticeCommands,
   PracticeFacade,
@@ -120,10 +118,8 @@ const minorThird = (thing: DrillThing): boolean =>
   thing.kind === "scale" ? Object.hasOwn(SCALES, thing.scale) && SCALES[thing.scale].intervals[2] === 3 : thing.kind === "chord" || thing.kind === "arpeggio" ? /^m(?!aj)/.test(thing.quality) || thing.quality === "dim" : false;
 
 export interface PracticeDeps {
-  /** Explore's own view: Practice reads it only when it is handed over ("Practice this"), and hands a copy back ("Show in Explore"). */
+  /** The view of the neck on the page. The drill of a scale, a chord or an arpeggio is made from it. */
   explorer: Explorer;
-  /** The drill's own view, which Practice owns: its lens, position and key. Nothing Explore shows is read from it. */
-  drill: Explorer;
   /** Loads a piece into the player and shows it. */
   play(loaded: Loaded): void;
   /** Pauses the player. */
@@ -136,6 +132,8 @@ export interface PracticeDeps {
 
 export interface Practice extends PracticeFacade {
   refresh(): void;
+  /** Whether a drill sounds. */
+  sounds(): boolean;
   /** Stops the metronome and the strum preview. */
   silence(): void;
   dispose(): void;
@@ -165,16 +163,18 @@ function withoutDay(log: PracticeLog, date: IsoDate): PracticeLog {
 }
 
 export function createPractice(core: Core, deps: PracticeDeps): Practice {
-  const { explorer, drill } = deps;
+  /** The view of the neck on the page: the drill of a scale, a chord or an arpeggio is made from it. */
+  const drill = deps.explorer;
   const keptStrum = core.kept("practice-strumming");
   const memo = createMemo();
   const beats = createEmitter();
   let message: string | null = null;
   let messageField: string | null = null;
-  let startFocus = false;
   let metronomeInput: MetronomeInput = { beatsPerBar: 4, subdivision: 1, swing: 50 };
   let taps: number[] = [];
   let exercise: ExerciseSettings = DEFAULT_EXERCISE;
+  /** Blues boxes: the drill runs through all of them, whichever is on view. */
+  let connect = false;
   let preset = PRESETS[0] as (typeof PRESETS)[number];
   let strumChord: ChordSymbol = { root: { letter: "E", accidental: 0 }, quality: "m" };
   let strumWhat: "chord" | "progression" = "chord";
@@ -655,7 +655,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   /** What the exercise is made from, the tempo apart: the tempo only moves its speed. */
-  const exerciseKey = (recipe: ExerciseRecipe): string => JSON.stringify({ ...recipe, bpm: 0 });
+  // Nor do the labels, or a degree that is hidden: they are for the eye, and the drill goes on.
+  const exerciseKey = (recipe: ExerciseRecipe): string => JSON.stringify({ ...recipe, bpm: 0, lens: { ...recipe.lens, labels: undefined, hiddenDegrees: undefined } });
 
   const colorsOf = (piece: PreparedPiece): ColorBy => colorByIn(core.settings().colorBy, fingersOf(piece).fingersKnown);
 
@@ -692,14 +693,21 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       handedness: settings.handedness,
       cut,
       nowMs,
+      ...(kind === "scale" && drill.room() > 0 ? shownFrets(piece) : {}),
     });
+    // The scale is played on the neck that is on the page, which stays where it is while all of the drill is on it; else one as long follows the drill.
+    const shownFrets = (piece: PreparedPiece): { still: FretWindow } | { frets: number } => {
+      const { loFret, hiFret } = drill.viewport();
+      const inView = piece.resolved.every((span) => span.every((m) => m.tier === "dimmed" || (m.fret >= loFret && m.fret <= hiFret)));
+      return inView ? { still: { loFret, hiFret } } : { frets: hiFret - loFret + 1 };
+    };
     // Before the first note and at rest nothing sounds: the picture of a moment just before it, where it is next.
     const before = (piece: PreparedPiece): FretboardFrame =>
       frameMemo("before", [piece, settings.lookahead], () => frameAt(piece.timeline, piece.track, piece.resolved, -1, { lookahead: settings.lookahead }));
     const d = deckNow();
     if (d !== undefined) {
       const s = d.runtime.getSnapshot();
-      return frameMemo("playing", [d, s, settings, cut], () =>
+      return frameMemo("playing", [d, s, settings, cut, drill.room(), drill.viewport().loFret], () =>
         pictureOf(
           {
             // The key that comes next shows faintly in the last beats of a key.
@@ -716,7 +724,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
     const made = playable();
     if ("error" in made) return null;
-    return frameMemo("rest", [made.piece, settings], () => {
+    return frameMemo("rest", [made.piece, settings, drill.room(), drill.viewport().loFret], () => {
       const shown = {
         frame: before(made.piece),
         camera: viewportFor(made.piece.timeline, 0, settings.camera),
@@ -775,15 +783,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   // -------------------------------------------------------------------------
   // Exercises
 
-  /** The root of the drill's own lens, as the form says it: a chord's root, or else the key note. */
-  function rootOfDrill(): PracticeState["exercise"]["root"] {
-    const { choice: c, key } = drill.current();
-    const note = c.type !== "scale" && c.type !== "intervals" && c.root !== undefined ? c.root : key.tonic;
-    return { note, label: noteText(note), notes: TONICS };
-  }
-
   const recipeOf = (): ExerciseRecipe | Extract<Outcome, { ok: false }> => {
-    const l = drill.exerciseLens();
+    const l = drill.exerciseLens(connect);
     if (!l.ok) return l;
     const { tuning, capo } = core.instrument();
     // Only a diagonal has shifts: the choice waits, and does nothing to another shape.
@@ -791,8 +792,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return { kind: "exercise", lens: l.lens, settings, bpm: core.tempo(), tuning, capo };
   };
 
-  /** What the state tells of the exercise before the picker's part of it is added. */
-  type ExerciseView = Omit<PracticeState["exercise"], "pick">;
+  type ExerciseView = PracticeState["exercise"];
 
   interface ExerciseMade {
     recipe: ExerciseRecipe;
@@ -802,10 +802,13 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   function currentExercise(): ExerciseMade | { error: Extract<Outcome, { ok: false }>; state: ExerciseView } {
-    const l = drill.exerciseLens();
-    return memo("exercise", [l.ok ? drill.lens() : null, drill.current().choice, drill.current().key, exercise, core.tempo(), core.instrument()], () => {
-      const lensTitle = drill.title();
-      const none = { lensTitle, root: rootOfDrill(), choice: exercise, summary: null, preview: null };
+    const l = drill.exerciseLens(connect);
+    return memo("exercise", [l.ok ? drill.lens() : null, drill.current().choice, drill.current().key, exercise, connect, core.tempo(), core.instrument()], () => {
+      const lensTitle = drill.title(connect);
+      // The two settings that only one kind of shape has.
+      const system = drill.lens()?.position?.system;
+      const shape = system === "diagonal" || system === "blues" ? system : null;
+      const none = { lensTitle, shape, connected: connect, choice: exercise, summary: null, preview: null };
       const recipe = recipeOf();
       if ("ok" in recipe) return { error: recipe, state: { ...none, error: recipe.message } };
       const made = exercisePiece(recipe);
@@ -817,28 +820,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         recipe,
         title: summary.title,
         piece: made.value,
-        state: { lensTitle, root: rootOfDrill(), choice: exercise, summary, preview: { ribbon: tabRibbonVM(timeline, { startTick: 0, endTick, tick: 0 }), span: { startTick: 0, endTick } }, error: null },
-      };
-    });
-  }
-
-  /** What the picker offers of the drill's scale or arpeggio, from the drill's own view of the neck. */
-  function pickState(): ExercisePick {
-    // The state of the drill's view is built in full, with every saved view of the Library in it, so it is asked for
-    // only when what is chosen has changed: this runs at each refresh, and so does the shell's watch of the sound.
-    const lens = drill.lens();
-    const code = lens === null ? null : encodeState(appState(lens));
-    const signature = code?.ok === true ? code.value : JSON.stringify(drill.current());
-    return memo("pick", [signature, core.instrument()], () => {
-      const e = drill.getState();
-      return {
-      type: e.type,
-      scale: { value: e.picker.scale ?? "minor-pentatonic", options: e.picker.scales.map((s) => ({ value: s.id, label: s.name })) },
-      arpeggio: { value: e.choice.type === "arpeggio" ? e.choice.quality : "maj", options: e.type === "arpeggio" ? e.qualities : ARPEGGIOS },
-      system: e.position.system,
-      systems: e.position.systems,
-      connected: e.position.current?.id === ALL_BOXES,
-      position: { index: e.position.index, count: e.position.count, label: e.position.current?.label ?? null, labels: e.position.labels },
+        state: { ...none, summary, preview: { ribbon: tabRibbonVM(timeline, { startTick: 0, endTick, tick: 0 }), span: { startTick: 0, endTick } }, error: null },
       };
     });
   }
@@ -932,7 +914,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function dataOf(): unknown {
     switch (kind) {
       case "scale": {
-        const lens = drill.lens();
+        const r = drill.exerciseLens(connect);
+        const lens = r.ok ? r.lens : drill.lens();
         if (lens === null) return null;
         const code = encodeState(appState(lens));
         return code.ok ? code.value : null;
@@ -948,17 +931,24 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
   }
 
+  /** Puts the lens of a drill on the neck. The blues boxes run together are a choice of the drill, and the neck opens on the first of them. */
+  function showDrillLens(lens: Lens): void {
+    connect = lens.position?.id === ALL_BOXES;
+    drill.showLens(lens);
+  }
+
   const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
   /** Sets up the drill of `rec` as it was left. What cannot be read is left as it is: a device's text is never believed without a look. */
-  function applyData(rec: RememberedDrill): void {
+  function applyData(rec: RememberedDrill, view = true): void {
     const { data } = rec;
     if (rec.kind === "scale") {
       if (typeof data !== "string" || data === "") return;
       const plain = drill.lens() ?? { key: drill.current().key, degreesRelativeTo: "key" as const, labels: "degree" as const, colorBy: "role" as const, ghosts: false };
       const { state, warnings } = decodeState(data, appState(plain));
       if (!warnings.every((w) => w.code === "invalid-field")) return;
-      drill.showLens(state.lens);
+      if (view) showDrillLens(state.lens);
+      else connect = state.lens.position?.id === ALL_BOXES;
       exercise = state.exercise ?? exercise;
       return;
     }
@@ -1004,15 +994,28 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   let written = "";
+  /** The drill the page has come to and what it was set to then; `set` is `null` once that has been kept. */
+  let arrived: { id: string; set: string | null } = { id: "", set: null };
 
   /**
    * Keeps what the drill on the page is set up with, on the device, under its own id: its tempo, its choices, and
-   * (when it has sounded) its place in the list of drills to pick up again.
+   * (when it has sounded) its place in the list of drills to pick up again. A drill that has sounded and is only come
+   * past, on the way through the keys or the boxes, stays as it was practiced.
    */
   function remember(patch: { touch?: boolean; started?: boolean; reached?: number | null } = {}): void {
     const d = drillNow();
     const before = remembered.find((r) => r.id === d.id);
     const tempo = core.tempo();
+    const trainer = config().trainer ?? null;
+    const data = dataOf();
+    const set = JSON.stringify([tempo, trainer, data]);
+    const asked = patch.touch === true || patch.started === true || patch.reached !== undefined;
+    if (arrived.id !== d.id) arrived = { id: d.id, set };
+    if (!asked && before?.started === true && arrived.set === set) {
+      keepDrills(d.id, remembered);
+      return;
+    }
+    arrived = { id: d.id, set: null };
     const rec: RememberedDrill = {
       id: d.id,
       kind: d.kind,
@@ -1021,21 +1024,35 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       reached: patch.reached !== undefined ? patch.reached : before !== undefined && before.tempo === tempo ? before.reached : null,
       at: patch.touch === true || before === undefined ? uses + 1 : before.at,
       started: patch.started === true || before?.started === true,
-      trainer: config().trainer ?? null,
-      data: dataOf(),
+      trainer,
+      data,
     };
-    const next = [rec, ...remembered.filter((r) => r.id !== d.id)].sort((a, b) => b.at - a.at).slice(0, MAX_REMEMBERED);
-    const text = JSON.stringify({ v: 1, current: d.id, drills: next });
+    // Of the drills that were only looked at, the last of each kind is enough: they must not push out those that were practiced.
+    const looked = new Set<DrillKind>();
+    const next = [rec, ...remembered.filter((r) => r.id !== d.id)]
+      .sort((a, b) => b.at - a.at)
+      .filter((r) => {
+        if (r.started || r === rec) return true;
+        const first = !looked.has(r.kind) && r.kind !== rec.kind;
+        looked.add(r.kind);
+        return first;
+      })
+      .slice(0, MAX_REMEMBERED);
+    uses = Math.max(uses, rec.at);
+    keepDrills(d.id, next);
+  }
+
+  function keepDrills(current: string, drills: RememberedDrill[]): void {
+    const text = JSON.stringify({ v: 1, current, drills });
     if (text === written) return;
     written = text;
-    uses = Math.max(uses, rec.at);
-    remembered = next;
+    remembered = drills;
     keptDrills.write(text);
   }
 
-  /** Puts the drill of `rec` on the page: its choices, its tempo and its speed trainer. */
-  function show(rec: RememberedDrill): void {
-    applyData(rec);
+  /** Puts the drill of `rec` on the page: its choices, its tempo and its speed trainer. Without `view` the neck stays as it is. */
+  function show(rec: RememberedDrill, view = true): void {
+    applyData(rec, view);
     kind = rec.kind;
     metronomeInput = { ...metronomeInput, ...(rec.trainer === null ? {} : { trainer: rec.trainer }) };
     if (rec.trainer === null) delete metronomeInput.trainer;
@@ -1153,7 +1170,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       playing: sounding.at === "silent" ? null : sounding.at === "exercise" ? sounding.deck.kind : sounding.at,
       message: message ?? core.borrowedNote(),
       messageField,
-      startFocus,
       tempo: core.tempo(),
       drill: drillNow(),
       neckColors: neckColors(),
@@ -1170,7 +1186,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         silentBars: cfg.silentBars ?? null,
         timerSeconds: cfg.timerSeconds ?? null,
       })),
-      exercise: memo("exercise state", [currentExercise().state, pickState()], () => ({ ...currentExercise().state, pick: pickState() })),
+      exercise: currentExercise().state,
       keys: keysState(),
       strumming: memo("strumming", [preset, patterns, grid, strumChord, chord, strummed, strumWhat, progression], () => ({
         patternId: preset.id,
@@ -1234,19 +1250,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (strumWhat === "progression") restrum(true);
       view.refresh();
     },
-    setExerciseRoot(root) {
-      const { choice, key } = drill.current();
-      if (choice.type === "scale" || choice.type === "intervals") drill.commands.setKey(root, key.mode);
-      else drill.commands.setLens({ ...choice, root });
-    },
-    showInExplore() {
-      // The view as the drill has it, whether or not an exercise can be made of it: that is what going back to look at it is for.
-      const lens = drill.lens();
-      if (lens === null) return refused("nothing-to-show", "There is no view to show.");
-      explorer.showLens(lens);
-      core.deps.navigate("explore");
-      return OK;
-    },
     setTempo: (bpm) => core.setTempo(bpm),
     tap(atMs) {
       const now = atMs ?? core.deps.clock.perfNow();
@@ -1270,6 +1273,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     start(want) {
       // One that sounded already is over, and the one that starts now is counted on its own.
       end();
+      drill.silence();
       deps.silencePlayer();
       wake();
       kind = want;
@@ -1303,7 +1307,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       kind = next;
       // A drill that has been practiced brings its own tempo and speed trainer back; one that has not keeps the tempo.
       const rec = remembered.find((r) => r.id === drillNow().id);
-      if (rec !== undefined) show(rec);
+      // The neck is there already, as it was left.
+      if (rec !== undefined) show(rec, false);
       else remember({ touch: true });
       return done();
     },
@@ -1333,20 +1338,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       restartExercise();
       return done();
     },
-    setExerciseLens(pick) {
-      const r = pick.type === "scale" ? drill.commands.setLens({ type: "scale", scale: pick.scale }) : drill.commands.setLens({ type: "arpeggio", quality: pick.quality });
-      return r.ok ? done() : refused(r.reason, r.message);
-    },
-    setExerciseSystem(system: PositionChoice) {
-      const r = drill.commands.setPositionSystem(system);
-      return r.ok ? done() : refused(r.reason, r.message);
-    },
     setConnectBoxes(on) {
-      drill.showPlace(on ? ALL_BOXES : "blues-1");
+      connect = on;
+      restartExercise();
       done();
-    },
-    stepExercisePosition(direction) {
-      drill.commands.stepPosition(direction);
     },
     setCountIn(on) {
       const now = core.settings().countIn;
@@ -1372,11 +1367,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       keepEntries(entries.filter((e) => e !== found));
       core.updateProfile((p) => ({ ...p, practice: withoutMinutes(p.practice, found.date, found.minutes, found.focus) }));
       return done();
-    },
-    startFocused() {
-      if (!startFocus) return;
-      startFocus = false;
-      view.refresh();
     },
     setExercise(patch) {
       exercise = { ...exercise, ...patch };
@@ -1502,8 +1492,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     async copyLink() {
       const lens = drill.lens();
-      if (lens === null) return refused("no-scale", "The intervals in Explore cannot go in a link. Choose another view there first.");
-      const r = await copyLink(core, "practice", appState(lens));
+      if (lens === null) return refused("no-scale", "No scale holds all of these intervals, so this set can be shown but not kept or shared. Take one away.");
+      const r = await copyLink(core, appState(lens));
       message = r.ok ? null : r.message;
       messageField = null;
       view.refresh();
@@ -1515,7 +1505,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const r = readLink(core, code, appState(lens));
       if (!r.ok) return refused(r.reason, r.message);
       const { state } = r;
-      drill.showLens(state.lens);
+      if (kind !== "scale") end();
+      kind = "scale";
+      showDrillLens(state.lens);
       exercise = state.exercise ?? exercise;
       preset = PRESETS.find((p) => p.text === state.strumPattern) ?? preset;
       if (state.bpm !== undefined) core.setTempo(state.bpm);
@@ -1536,11 +1528,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   uses = Math.max(0, ...remembered.map((r) => r.at));
   for (const each of ["scale", "strumming", "keys", "click"] as const) {
     const latest = remembered.filter((r) => r.kind === each).sort((a, b) => b.at - a.at)[0];
-    if (latest !== undefined) applyData(latest);
+    // The neck comes back as it was left, which may be another view than that of the last scale drilled.
+    if (latest !== undefined) applyData(latest, !drill.restored);
   }
   const onThePage = remembered.find((r) => r.id === left.current);
   if (onThePage === undefined) core.setTempo(FIRST_TEMPO);
-  else show(onThePage);
+  else show(onThePage, !drill.restored);
   // Written once after a burst of changes, not at every refresh: a refresh is cheap and this is not.
   let remembering = false;
   view.onStale(() => {
@@ -1568,21 +1561,16 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
     view.refresh();
   });
+  // Another key, scale or shape: the drill is another one at once, and one that sounds goes on in it from its first bar.
   drill.onStale(() => {
     restartExercise();
     view.refresh();
   });
-  // Practice this in Explore: the exercise is ready, and Start is where the focus goes.
-  explorer.onSent(() => {
-    const r = explorer.exerciseLens();
-    if (r.ok) drill.showLens(r.lens);
-    // A drill that was practiced before brings its tempo and choices back; a new one keeps the tempo.
-    remember();
-    end();
-    kind = "scale";
-    const rec = remembered.find((x) => x.id === drillNow().id);
-    if (rec !== undefined) show(rec);
-    startFocus = true;
+  drill.onOpened(() => {
+    if (kind !== "scale") {
+      end();
+      kind = "scale";
+    }
     view.refresh();
   });
 
@@ -1601,6 +1589,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         };
       },
     },
+    sounds: () => sounding.at !== "silent",
     silence: end,
     dispose() {
       end();

@@ -2,7 +2,7 @@
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ExploreScreen } from "../../../src/screens/explore";
+import { PracticeScreen } from "../../../src/screens/practice";
 import { SessionProvider, type ScreenSession } from "../../../src/session";
 import { all, parse, type Tag } from "../../neck/support/markup";
 
@@ -11,7 +11,7 @@ export const text = (tag: Tag): string => (tag.text + tag.children.map(text).joi
 
 /** The screen inside an `op` panel, drawn on `session`. */
 export function render(session: ScreenSession): Tag {
-  return parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement("div", { className: "op" }, createElement(ExploreScreen)))));
+  return parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement("div", { className: "op" }, createElement(PracticeScreen)))));
 }
 
 /** Every tag with `id`. */

@@ -42,10 +42,10 @@ const AREAS: readonly Area[] = [
   // Screens
   { paths: ["src/screens/play/", "test/play/support/"], specs: PLAY, sizes: ["fit-play", "sizes"] },
   { paths: ["src/screens/library/", "test/library/support/"], specs: LIBRARY, sizes: ["sizes"] },
-  { paths: ["src/screens/explore/", "test/explore/support/"], specs: EXPLORE, sizes: ["fit-explore", "sizes"] },
-  { paths: ["src/screens/practice/", "test/practice/support/"], specs: ["practice"], sizes: ["fit-practice", "sizes"] },
+  // One page, Practice, made of two folders: the neck with its lenses, and the drill.
+  { paths: ["src/screens/explore/", "src/screens/practice/", "test/explore/support/", "test/practice/support/"], specs: [...EXPLORE, "practice"], sizes: ["fit-explore", "fit-practice", "sizes"] },
   { paths: ["src/screens/start/"], specs: ["start", "app"], sizes: ["sizes"] },
-  // The Labels row and the tuning readout beside the necks of Explore and Practice; Settings has the same choice.
+  // The Labels row and the tuning readout beside the neck of Practice; Settings has the same choice.
   { paths: ["src/screens/setup/"], specs: [...EXPLORE, "practice", "shell"], sizes: ["fit-explore", "fit-practice", "sizes"] },
   { paths: ["src/shell/", "test/shell/support/"], specs: ["shell", "app"], sizes: ["fit-shell", "sizes"] },
   // Shared drawing
@@ -64,7 +64,7 @@ const AREAS: readonly Area[] = [
   { paths: ["e2e/support/hostile.ts"], specs: ["hostile", "library-bulk"], slow: true },
   { paths: ["e2e/support/audio-check.ts", "e2e/support/transport-check.ts"], specs: ["audio", "transport"], slow: true },
   // The session, file by file: each belongs to the screens whose state it holds
-  // The drill in Practice is an explorer of its own (session.ts)
+  // The drill in Practice is made from the view on its neck (session.ts)
   { paths: session("explore.ts"), specs: [...EXPLORE, "practice", "session"] },
   { paths: session("chart.ts", "sound.ts", "glossary.ts"), specs: [...EXPLORE, "session"] },
   { paths: session("play.ts", "trackChoice.ts"), specs: [...PLAY, "session"] },

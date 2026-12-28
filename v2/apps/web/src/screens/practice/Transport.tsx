@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Button, FieldButton, Go, Stepper, Toggle } from "../../design";
+import { Button, FieldButton, Go, LinkButton, Readout, Stepper, Toggle } from "../../design";
 import { Sheet } from "../../parts";
-import { useCommands, usePractice, usePracticeBeat, useShell } from "../../session";
-import { NeckKey } from "./NeckKey";
+import { useCommands, usePractice, usePracticeBeat } from "../../session";
+import { ScaleHow } from "./HowToPlay";
+import { PickUpAgain } from "./Picker";
 import { useSay } from "./Status";
+import { minutesWords } from "./words";
 
 const MINUS = "\u2212";
 const FASTEST = 400;
@@ -64,17 +66,13 @@ function useStayClear(bar: { readonly current: HTMLElement | null }): void {
 
 /**
  * The transport (UX-04a rule 2): the same for every drill and in the same place. A control that does not apply to the
- * drill is disabled where it is, never taken away. Beside the rail Open in Play is the rail's (DX-08, `openInPlay`
- * false), and the bar keeps the rest.
+ * drill is disabled where it is, never taken away. At its end are what the drill can be kept as and what was practiced:
+ * the drills to pick up again, today's minutes and the history.
  */
-export function Transport({ openInPlay = true }: { readonly openInPlay?: boolean }): ReactNode {
+export function Transport({ how, onHistory }: { readonly how: boolean; readonly onHistory: () => void }): ReactNode {
   const drill = usePractice((s) => s.drill);
   const running = usePractice((s) => s.playing !== null);
-  const wanted = usePractice((s) => s.startFocus);
   const { practice } = useCommands();
-  // The shell puts the focus on the heading of a screen it has moved to; Start takes it from there, once the shell has.
-  const arrived = useShell((s) => s.screen === "practice");
-  const start = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const held = drill.problem !== null;
   const tempo = usePractice((s) => s.tempo);
@@ -88,13 +86,7 @@ export function Transport({ openInPlay = true }: { readonly openInPlay?: boolean
     say(running ? `Started ${drill.title} at ${String(Math.round(tempo))} bpm` : "Stopped");
   }, [running]);
   useStayClear(bar);
-  // Practice this in Explore: Start is where the focus goes, so that one press plays it.
-  useEffect(() => {
-    if (!wanted || !arrived) return;
-    start.current?.focus();
-    practice.startFocused();
-  }, [wanted, arrived, practice]);
-  // Where the bar has the room (57.5 rem of its own, measured) the row holds Speed up by itself, Count-in, Click and Open in Play; else they are in More.
+  // Where the bar has the room (`INLINE_REM` of its own, measured) the row holds everything; else what follows Tap is in More.
   // A sheet that is open is never taken away: the row changes when it is closed.
   const row = useRef<HTMLDivElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -109,7 +101,6 @@ export function Transport({ openInPlay = true }: { readonly openInPlay?: boolean
       <div ref={row} className="practice-transport-row">
         <div className="practice-transport-main">
           <Go
-            ref={start}
             large
             glyph={running ? "stop" : "play"}
             aria-label={running ? `Stop ${drill.title}` : `Start ${drill.title}`}
@@ -128,10 +119,11 @@ export function Transport({ openInPlay = true }: { readonly openInPlay?: boolean
         {roomy ? (
           <div className="practice-transport-more">
             <SpeedUp onOpen={setSpeedOpen} />
-            <Switches openInPlay={openInPlay} />
+            <Switches />
+            <Kept onHistory={onHistory} />
           </div>
         ) : (
-          <More open={moreOpen} onOpen={setMoreOpen} openInPlay={openInPlay} />
+          <More open={moreOpen} onOpen={setMoreOpen} how={how} onHistory={onHistory} />
         )}
       </div>
       {roomy && drill.kind === "click" ? <ClickWhy /> : null}
@@ -144,8 +136,8 @@ export function Transport({ openInPlay = true }: { readonly openInPlay?: boolean
   );
 }
 
-/** How wide the bar must be, in rem, to hold Start to Open in Play in one row (920 px at the UI scale 1 and text of 100 percent). */
-const INLINE_REM = 57.5;
+/** How wide the bar must be, in rem, to hold Start to History in one row (1280 px at the UI scale 1 and text of 100 percent). */
+const INLINE_REM = 80;
 
 /**
  * Whether the bar has the room for the whole row: its own width in rem (so large text and the UI scale both count),
@@ -223,8 +215,8 @@ function TapButton(): ReactNode {
   return <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap</Button>;
 }
 
-/** Speed up by itself, Count-in, Click and Open in Play, in a sheet, where the bar has not the room for them. */
-function More({ open, onOpen, openInPlay }: { readonly open: boolean; readonly onOpen: (open: boolean) => void; readonly openInPlay: boolean }): ReactNode {
+/** Everything after Tap, in a sheet, where the bar has not the room for it. */
+function More({ open, onOpen, how, onHistory }: { readonly open: boolean; readonly onOpen: (open: boolean) => void; readonly how: boolean; readonly onHistory: () => void }): ReactNode {
   const countIn = usePractice((s) => s.countIn);
   const click = usePractice((s) => s.click);
   const trainer = usePractice((s) => s.metronome.trainer);
@@ -232,20 +224,52 @@ function More({ open, onOpen, openInPlay }: { readonly open: boolean; readonly o
   const words = isClick ? "the click drill" : `click ${click ? "on" : "off"}, count-in ${countIn ? "on" : "off"}`;
   return (
     <>
-      <FieldButton caption="More" value={words} aria-haspopup="dialog" aria-label={`More: speed up by itself ${trainer === null ? "off" : "on"}, ${words}`} data-part="more" onClick={() => onOpen(true)} />
-      <Sheet open={open} onClose={() => onOpen(false)} title="More" from="bottom">
+      <FieldButton caption={how ? "How to play it" : "More"} value={how ? "and more" : words} aria-haspopup="dialog" aria-label={`${how ? "How to play it, and more" : "More"}: speed up by itself ${trainer === null ? "off" : "on"}, ${words}`} data-part="more" onClick={() => onOpen(true)} />
+      <Sheet open={open} onClose={() => onOpen(false)} title={how ? "How to play it, and more" : "More"} from="bottom">
         <div className="practice-more">
-          <NeckKey />
+          {how ? <ScaleHow /> : null}
           <SpeedUp />
-          <Switches sheet openInPlay={openInPlay} />
+          <Switches sheet />
+          <Kept sheet onHistory={onHistory} />
         </div>
       </Sheet>
     </>
   );
 }
 
-/** Count-in, Click and Open in Play: always there (Open in Play in the rail where there is one). Open in Play is the same control for every kind of drill (UX-12i). */
-function Switches({ sheet = false, openInPlay }: { readonly sheet?: boolean; readonly openInPlay: boolean }): ReactNode {
+/** What the drill can be kept as, and what was practiced. */
+function Kept({ sheet = false, onHistory }: { readonly sheet?: boolean; readonly onHistory: () => void }): ReactNode {
+  const minutes = usePractice((s) => s.log.todayMinutes);
+  return (
+    <div className="practice-kept">
+      <SaveDrill />
+      <OpenInPlay sheet={sheet} />
+      <PickUpAgain />
+      <Readout caption="Today" className="practice-today">
+        <span data-part="today">{minutesWords(minutes)}</span>
+      </Readout>
+      <LinkButton data-part="history-link" onClick={onHistory}>
+        History
+      </LinkButton>
+    </div>
+  );
+}
+
+/** Keeps the drill in the Library: the exercise, the keys or the progression. One chord strummed, and a click, are nothing to keep. */
+function SaveDrill(): ReactNode {
+  const { practice } = useCommands();
+  const progression = usePractice((s) => s.strumming.what === "progression");
+  const { kind, problem } = usePractice((s) => s.drill);
+  if (kind === "click" || (kind === "strumming" && !progression)) return null;
+  return (
+    <Button disabled={problem !== null} onClick={() => (kind === "strumming" ? practice.saveStrumProgression() : practice.saveExercise())}>
+      Save this drill
+    </Button>
+  );
+}
+
+/** Count-in and Click. */
+function Switches({ sheet = false }: { readonly sheet?: boolean }): ReactNode {
   const { practice } = useCommands();
   const kind = usePractice((s) => s.drill.kind);
   const countIn = usePractice((s) => s.countIn);
@@ -264,7 +288,6 @@ function Switches({ sheet = false, openInPlay }: { readonly sheet?: boolean; rea
           aria-describedby={isClick ? CLICK_WHY : undefined}
           onChange={practice.setClick}
         />
-        {openInPlay ? <OpenInPlay sheet={sheet} /> : null}
       </div>
       {sheet && problem !== null ? (
         <p className="practice-why" id={HELD_WHY_SHEET} data-part="why-held-sheet">
@@ -280,7 +303,7 @@ function Switches({ sheet = false, openInPlay }: { readonly sheet?: boolean; rea
  * Open in Play: the drill as a piece in the player. It says why where it does not apply (the click drill, a drill that
  * cannot be made); the reasons are the transport's, which is on the page with it.
  */
-export function OpenInPlay({ sheet = false }: { readonly sheet?: boolean }): ReactNode {
+function OpenInPlay({ sheet = false }: { readonly sheet?: boolean }): ReactNode {
   const { practice } = useCommands();
   const isClick = usePractice((s) => s.drill.kind === "click");
   const problem = usePractice((s) => s.drill.problem);

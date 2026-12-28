@@ -12,10 +12,9 @@ interface DoorWords {
   line: string;
 }
 
-/** The three doors, each to a screen that is already doing something. What the line says is what opens. */
+/** The two doors, each to a screen that is already doing something. What the line says is what opens. */
 const doors = (demoHere: boolean): readonly DoorWords[] => [
-  { door: "learn", title: "Learn a scale or chord", goes: "Explore", line: "A minor pentatonic, box 1, on the neck." },
-  { door: "practice", title: "Practice with a click", goes: "Practice", line: "A minor pentatonic, box 1, at 80 bpm, ready to start." },
+  { door: "practice", title: "Practice a scale or chord", goes: "Practice", line: "A minor pentatonic, box 1, on the neck, at 80 bpm, ready to start." },
   {
     door: "play",
     title: "Play along with a tab",
@@ -25,7 +24,7 @@ const doors = (demoHere: boolean): readonly DoorWords[] => [
 ];
 
 /**
- * The start page (UX-05a): a headline, one sentence, three doors, the line about sound and one link for people who
+ * The start page (UX-05a): a headline, one sentence, two doors, the line about sound and one link for people who
  * already have a file. No questions, no sign-up, no tour. Each door is one command, the whole card; nothing sounds
  * until something is pressed on the screen it opens.
  */
@@ -38,7 +37,7 @@ export function StartScreen(): ReactNode {
       <h1 tabIndex={-1} className="op-heading op-heading-56 start-title">
         Pick up the guitar
       </h1>
-      <p className="start-lead">Learn the notes, drill with a click, or play along with a tab. Choose one to begin.</p>
+      <p className="start-lead">Learn the notes and drill them with a click, or play along with a tab. Choose one to begin.</p>
       <div className="start-doors">
         {doors(demoHere).map(({ door, title, goes, line }) => (
           <button

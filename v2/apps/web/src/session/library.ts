@@ -608,7 +608,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     async openItem(id) {
       if (lensById(id) !== undefined) {
         const r = deps.explorer.commands.openSavedLens(id);
-        if (r.ok) core.deps.navigate("explore");
+        if (r.ok) core.deps.navigate("practice");
         return r;
       }
       if (!items.some((x) => itemIdOf(x) === id)) return refused(GONE);

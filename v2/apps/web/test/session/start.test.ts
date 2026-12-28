@@ -23,9 +23,14 @@ describe("the screen the last visit ended on", () => {
     first.session.enterScreen("practice");
     const next = await sessionRig({ subjects: first.subjects });
     expect(next.session.left).toBe("practice");
-    next.session.enterScreen("explore");
+    next.session.enterScreen("library");
     const third = await sessionRig({ subjects: first.subjects });
-    expect(third.session.left).toBe("explore");
+    expect(third.session.left).toBe("library");
+  });
+
+  it("is Practice for a visit that ended on Explore, when that was a screen", async () => {
+    const r = await sessionRig({ subjects: new Map([["screen", "explore"]]) });
+    expect(r.session.left).toBe("practice");
   });
 
   it("ignores a note that is not a screen", async () => {
@@ -119,22 +124,14 @@ describe("the demo piece", () => {
 });
 
 describe("the doors", () => {
-  it("Learn a scale or chord: Explore, on A minor pentatonic, box 1, whatever it was on", async () => {
+  it("Practice a scale or chord: A minor pentatonic, box 1, at 80 bpm, ready to start, whatever it was on", async () => {
     const r = await sessionRig();
     r.session.explore.commands.setLens({ type: "chord", quality: "maj" });
     r.session.explore.commands.setKey({ letter: "D", accidental: 0 }, "ionian");
-    must(await r.session.shell.commands.openDoor("learn"));
-    expect(r.session.shell.getState().screen).toBe("explore");
-    expect(r.session.explore.getState()).toMatchObject({ type: "scale", key: { tonic: { letter: "A", accidental: 0 } } });
-    expect(r.session.explore.getState().title).toMatch(/^A minor pentatonic, box 1/);
-    silent(r);
-  });
-
-  it("Practice with a click: Practice, the same scale as a drill at 80 bpm, ready to start", async () => {
-    const r = await sessionRig();
     r.session.practice.commands.setTempo(130);
     r.session.practice.commands.changeDrill("click");
     must(await r.session.shell.commands.openDoor("practice"));
+    expect(r.session.explore.getState().title).toMatch(/^A minor pentatonic, box 1/);
     const state = r.session.practice.getState();
     expect(r.session.shell.getState().screen).toBe("practice");
     expect(state.drill).toMatchObject({ kind: "scale", problem: null });
@@ -142,14 +139,6 @@ describe("the doors", () => {
     expect(state.tempo).toBe(80);
     expect(state.metronome.trainer).toBeNull();
     silent(r);
-  });
-
-  it("Practice with a click leaves Explore as it was: nothing is shared", async () => {
-    const r = await sessionRig();
-    r.session.explore.commands.setLens({ type: "chord", quality: "maj" });
-    const before = r.session.explore.getState().title;
-    must(await r.session.shell.commands.openDoor("practice"));
-    expect(r.session.explore.getState().title).toBe(before);
   });
 
   it("Play along with a tab: Play, the demo open, paused at bar 1, at full speed", async () => {
@@ -239,17 +228,18 @@ describe("reopening as it was left", () => {
     silent(r);
   });
 
-  it("Explore: the root, the type and the position come back", async () => {
+  it("Practice: the root, the type and the position on the neck come back", async () => {
     const first = await sessionRig();
-    first.session.enterScreen("explore");
+    first.session.enterScreen("practice");
     first.session.explore.commands.setLens({ type: "scale", scale: "dorian" });
     first.session.explore.commands.setKey({ letter: "E", accidental: 0 }, "dorian");
     first.session.explore.commands.stepPosition(1);
     const title = first.session.explore.getState().title;
     const r = await sessionRig({ subjects: first.subjects });
-    await expect(r.session.restore()).resolves.toBe("explore");
+    await expect(r.session.restore()).resolves.toBe("practice");
     expect(r.session.explore.getState().title).toBe(title);
-    expect(r.session.shell.getState().restored).toEqual({ screen: "explore", text: `Back where you left off: ${title}.` });
+    expect(r.session.shell.getState().restored).toMatchObject({ screen: "practice" });
+    expect(r.session.shell.getState().restored?.text).toMatch(/^Back where you left off: E dorian/);
     silent(r);
   });
 
@@ -267,7 +257,7 @@ describe("reopening as it was left", () => {
     await r.session.restore();
     r.session.enterScreen("play");
     expect(r.session.shell.getState().restored).not.toBeNull();
-    r.session.enterScreen("explore");
+    r.session.enterScreen("practice");
     expect(r.session.shell.getState().restored).toBeNull();
   });
 
@@ -306,17 +296,6 @@ describe("reopening as it was left", () => {
     expect(r.session.practice.getState().tempo).toBe(80);
     expect(r.session.shell.getState().restored).toBeNull();
     silent(r);
-  });
-
-  it("start over in Explore: A minor pentatonic, box 1", async () => {
-    const first = await sessionRig();
-    first.session.enterScreen("explore");
-    first.session.explore.commands.setLens({ type: "chord", quality: "maj" });
-    const r = await sessionRig({ subjects: first.subjects });
-    await r.session.restore();
-    r.session.shell.commands.startOver();
-    expect(r.session.explore.getState().title).toMatch(/^A minor pentatonic, box 1/);
-    expect(r.session.shell.getState().restored).toBeNull();
   });
 });
 

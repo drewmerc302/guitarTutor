@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } fr
 import { useScale } from "../../design";
 import { leastHeight, NeckView, neckHeight, neckSize, uprightLeast, uprightLength } from "../../neck";
 import { TabRibbon } from "../../parts";
-import { usePracticeFrame, type PlayFrame } from "../../session";
+import { usePractice, usePracticeFrame, type PlayFrame } from "../../session";
+import { ScaleProblem } from "./Problem";
 import { ticksAcross } from "./ticksAcross";
 import { SHORT, useWidth } from "./useWidth";
 
@@ -13,8 +14,7 @@ const ROOM = 360;
 /**
  * The pixels of the window that the neck may have: what is left of the window after everything else of the play area
  * (the title line, the tab, the control bar and what is between them). The page is measured, not guessed, so that it
- * follows the window, S and the text size. Beside the rail (DX-08) the page is the window's height and the bar is at its
- * bottom; the neck is then the room that the other parts of the main column leave. Until it has been measured it is `ROOM`.
+ * follows the window, S and the text size. Until it has been measured it is `ROOM`.
  */
 function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): { room: number; short: boolean } {
   const [room, setRoom] = useState(ROOM * scale);
@@ -26,34 +26,19 @@ function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): { room
     const read = (): void => {
       const bar = page.querySelector<HTMLElement>('[data-part="transport"]');
       const neck = el.querySelector<HTMLElement>(".practice-neck");
-      const top = page.querySelector<HTMLElement>(".practice-top");
-      const play = page.querySelector<HTMLElement>(".practice-play");
-      const drill = page.querySelector<HTMLElement>(".practice-stack");
-      if (bar === null || neck === null || top === null || play === null || drill === null) return;
+      if (bar === null || neck === null) return;
       const own = neck.offsetHeight;
-      let next: number;
-      if (page.dataset.rail !== undefined) {
-        // Beside the rail the page is the window's height: the title line, the play area and the bar, one under the other, in the main column.
-        const style = getComputedStyle(drill);
-        const gap = Number.parseFloat(style.rowGap) || 0;
-        const space = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
-        // The play area's cell takes the height that is left; what is drawn in it (the stage) is as high as its content.
-        const stage = play.querySelector<HTMLElement>(".practice-stage") ?? play;
-        const others = top.offsetHeight + stage.offsetHeight - own + bar.offsetHeight + 2 * gap;
-        next = drill.clientHeight - space - others;
-      } else {
-        // The bar is pinned to the bottom of the window: the neck has the window from its own top to the bar.
-        const bottom = Number.parseFloat(getComputedStyle(bar).bottom);
-        const above = el.getBoundingClientRect().top + window.scrollY;
-        const under = el.offsetHeight - own;
-        next = window.innerHeight - above - under - bar.offsetHeight - (Number.isFinite(bottom) ? bottom : 0);
-      }
+      // The bar is pinned to the bottom of the window: the neck has the window from its own top to the bar.
+      const bottom = Number.parseFloat(getComputedStyle(bar).bottom);
+      const above = el.getBoundingClientRect().top + window.scrollY;
+      const under = el.offsetHeight - own;
+      const next = window.innerHeight - above - under - bar.offsetHeight - (Number.isFinite(bottom) ? bottom : 0);
       setRoom(Math.max(0, Math.floor(next)));
       setShort(window.innerHeight < SHORT);
     };
     read();
     const watcher = new ResizeObserver(read);
-    for (const target of [page, page.querySelector(".practice-top"), page.querySelector(".practice-settings"), page.querySelector('[data-part="transport"]')]) if (target !== null) watcher.observe(target);
+    for (const target of [page, page.querySelector('[data-part="transport"]')]) if (target !== null) watcher.observe(target);
     window.addEventListener("resize", read);
     return () => {
       watcher.disconnect();
@@ -83,6 +68,33 @@ export function ExerciseNeck(): ReactNode {
   );
 }
 
+/**
+ * The tab of the drill made from the view on the neck, or why there is none. `across` is the width of the column in
+ * pixels of the window. It reads the frame, so it is drawn again for every one and nothing round it is.
+ */
+export function DrillTab({ across, trimmed }: { readonly across: number; readonly trimmed: boolean }): ReactNode {
+  const scale = useScale();
+  const none = usePractice((s) => s.drill.problem !== null);
+  const frame = usePracticeFrame((f) => (none ? null : f));
+  return (
+    <div className="practice-tab" data-part="exercise-picture">
+      {frame === null ? <ScaleProblem /> : <Tab frame={frame} width={Math.floor(across / scale)} trimmed={trimmed} />}
+    </div>
+  );
+}
+
+function Tab({ frame, width, trimmed }: { readonly frame: PlayFrame; readonly width: number; readonly trimmed: boolean }): ReactNode {
+  const scale = useScale();
+  // The tab is drawn again for every frame, its window of bars only when the bars change.
+  const { ribbon, span } = frame;
+  const across = useMemo(() => ticksAcross(ribbon, span, width), [ribbon.bars, span, width]);
+  return (
+    <div className="practice-preview">
+      <TabRibbon form="full" ribbon={ribbon} span={span} width={width} scale={scale} ticksInView={across} trimmed={trimmed} piece={frame.title} title="The exercise as tab" />
+    </div>
+  );
+}
+
 function Drawn({ frame, width: measured, room, short }: { readonly frame: PlayFrame; readonly width: number; readonly room: number; readonly short: boolean }): ReactNode {
   // Worked out in the pixels of a window at the UI scale 1, and shown S times larger (CX-09); the tab below is worked out the same way.
   const scale = useScale();
@@ -96,9 +108,6 @@ function Drawn({ frame, width: measured, room, short }: { readonly frame: PlayFr
   const size = upright ? { width: Math.max(width, uprightLeast(frame.neck.strings)), height: uprightLength() } : { width: drawn.width, height: lying };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
   const wide = size.width > width;
-  // The tab is drawn again for every frame, its window of bars only when the bars change.
-  const { ribbon, span } = frame;
-  const across = useMemo(() => ticksAcross(ribbon, span, width), [ribbon.bars, span, width]);
   return (
     <>
       <div className="practice-neck" style={{ height: Math.round(size.height * scale) }}>
@@ -118,9 +127,7 @@ function Drawn({ frame, width: measured, room, short }: { readonly frame: PlayFr
           />
         </div>
       </div>
-      <div className="practice-preview">
-        <TabRibbon form="full" ribbon={ribbon} span={span} width={width} scale={scale} ticksInView={across} trimmed={short} piece={frame.title} title="The exercise as tab" />
-      </div>
+      <Tab frame={frame} width={width} trimmed={short} />
     </>
   );
 }

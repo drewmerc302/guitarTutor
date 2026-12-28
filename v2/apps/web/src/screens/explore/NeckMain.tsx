@@ -1,14 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useDensity, useScale } from "../../design";
-import { useExplore, type LensChoice, type LensType } from "../../session";
+import { useCommands, usePractice, type ExploreCommands, type ExploreState } from "../../session";
+import { DrillTab } from "../practice/ExerciseNeck";
+import { ScaleHow } from "../practice/HowToPlay";
 import { InfoRow, Toolbar } from "./DetailStrip";
 import { ExploreChart } from "./ExploreChart";
 import { ExploreNeck } from "./ExploreNeck";
-import { LensRail } from "./LensRail";
 import { frameFrets, frameSize, PAGE_FRETS, pageOf, SHORT_WINDOW, tightness, type Page } from "./size";
-import { StatusProvider } from "./Status";
 import { useWidth } from "./useMeasure";
-import "./explore.css";
 
 /** What a refused copy gave instead, so that it goes when the lens changes. */
 interface Said {
@@ -33,51 +32,42 @@ const TWO_ROWS_UNDER_TOUCH = 1700;
 export function rowsFor(across: number, touch: boolean): { top: number; below: number } {
   // `across` is the width in the text in use: pixels at a 16 px root font.
   if (touch) return { top: across < TWO_ROWS_UNDER_TOUCH ? 2 : 1, below: 2 };
-  return { top: across < TWO_TOOL_ROWS_UNDER ? 2 : 1, below: across < TWO_ROWS_UNDER ? 2 : 1 };
+  return { top: across < TWO_TOOL_ROWS_UNDER ? 2 : 1, below: 2 };
+}
+
+/** Pixels of main column, in the reader's text, from which how to play it is a row of its own controls; under it they are in the transport's More. */
+const HOW_ROW_FROM = 1170;
+/** Windows lower than this have the tab trimmed to what its notes need. */
+const LOW_WINDOW = 860;
+
+interface NeckMainProps {
+  state: ExploreState;
+  commands: ExploreCommands;
+  /** What stands over the toolbar when there is something to say: the note from last time, a refusal. */
+  notes: ReactNode;
+  /** The bar at the foot of the page; `how` when it must hold how to play the drill as well. */
+  bar(how: boolean): ReactNode;
 }
 
 /**
- * Explore: look at a scale, chord, arpeggio, triads or a set of intervals on the neck, hear it, keep it, or practice it.
- * The neck here is a keyboard grid (04 section 8).
+ * The main column with a neck: the toolbar over it (the lens in words, what can be done with it, where on the neck it
+ * is), the neck, the info row under it, and then the drill made from the same lens: its tab, how to play it and the
+ * transport.
  *
- * The rail on the left holds the choices; the main column has one toolbar row over the neck (the lens in words and
- * what can be done with it), the neck, and one info row under it (the key to the markers and the lens in words), each
- * two rows on a narrow column (DX-05). The neck has one box for every mode at a given window (DX-06): the whole neck
- * where a fret can be 44 px wide on average, else frets 0 to 12 or 12 to 24 with a pager. Content starts right under
- * the top bar.
+ * The neck has one box for every mode at a given window (DX-06): the whole neck where a fret can be 44 px wide on
+ * average, else frets 0 to 12 or 12 to 24 with a pager. It stays where it is while the drill plays.
  */
-export function ExploreScreen(): ReactNode {
-  const { state, commands } = useExplore();
+export function NeckMain({ state, commands, notes, bar: foot }: NeckMainProps): ReactNode {
+  const { practice } = useCommands();
   const scale = useScale();
   const density = useDensity();
   const touch = density === "touch";
-  // Each kind of lens comes back as it was left.
-  const left = useRef<Partial<Record<LensType, LensChoice>>>({});
-  useEffect(() => {
-    left.current[state.type] = state.choice;
-  }, [state.type, state.choice]);
   const [link, setLink] = useState<Said | null>(null);
-
-  // Leaving the screen stops the lens that is heard; so does the session when another screen is entered.
-  useEffect(() => () => commands.stopLens(), [commands]);
-
-  const first = (type: LensType): LensChoice => {
-    switch (type) {
-      case "scale": {
-        const scale = state.picker.scales[0];
-        return scale === undefined ? { type: "scale", scale: "minor-pentatonic" } : { type: "scale", scale: scale.id };
-      }
-      case "intervals":
-        return { type, degrees: ["1", "3", "5"] };
-      default:
-        return { type, quality: "maj" };
-    }
-  };
 
   // Saving and copying are announced by the shell, once; what is left here is the link a browser would not copy.
   const copy = (): void => {
     const title = state.title;
-    void commands.copyLink().then((r) => {
+    void practice.copyLink().then((r) => {
       if (r.ok) setLink(null);
       else if (r.link !== undefined) setLink({ text: r.link, title });
     });
@@ -85,7 +75,6 @@ export function ExploreScreen(): ReactNode {
 
   // The lens chart: a long page of boxes in place of the neck.
   const charted = state.type === "chord" && state.chordView === "chart";
-  const onType = (type: LensType): void => void commands.setLens(left.current[type] ?? first(type));
   const shownLink = link !== null && link.title === state.title ? link.text : null;
 
   // The width of the main column, which the toolbar spans: it sets the rows over and under the neck and the frets of its frame.
@@ -117,16 +106,19 @@ export function ExploreScreen(): ReactNode {
   const neckHost = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<number>(0);
+  const [low, setLow] = useState(() => typeof window !== "undefined" && window.innerHeight < LOW_WINDOW);
   useLayoutEffect(() => {
     const measure = (): void => {
       const font = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
       setText((was) => (was === font ? was : font));
       const el = main.current;
       const neck = neckHost.current;
-      const info = el?.querySelector(".explore-info");
-      if (el === null || neck === null || info === null || info === undefined) return;
+      if (el === null || neck === null) return;
       const style = getComputedStyle(el);
-      const below = parseFloat(getComputedStyle(info).minHeight) + (parseFloat(style.rowGap) || 0) + (parseFloat(style.paddingBottom) || 0);
+      // Everything under the neck: the info row, the tab, how to play it and the transport.
+      const under = [...el.children].slice([...el.children].findIndex((c) => c.contains(neck)) + 1) as HTMLElement[];
+      const below = under.reduce((sum, c) => sum + c.offsetHeight, 0) + under.length * (parseFloat(style.rowGap) || 0) + (parseFloat(style.paddingBottom) || 0);
+      setLow(window.innerHeight < LOW_WINDOW);
       const top = neck.getBoundingClientRect().top + window.scrollY;
       const next = Math.max(0, Math.floor((window.innerHeight - top - below) / scale));
       setRoom((was) => (was === next ? was : next));
@@ -135,7 +127,7 @@ export function ExploreScreen(): ReactNode {
     window.addEventListener("resize", measure);
     // The rows over and under the neck change height with the density and the text size, which no render announces.
     const watch = new ResizeObserver(measure);
-    for (const el of [bar.current, main.current?.querySelector(".explore-info"), main.current?.querySelector(".explore-title")]) if (el !== null && el !== undefined) watch.observe(el);
+    for (const el of [bar.current, ...(main.current?.children ?? []), main.current?.querySelector(".explore-title")]) if (el !== null && el !== undefined) watch.observe(el);
     return () => {
       window.removeEventListener("resize", measure);
       watch.disconnect();
@@ -146,21 +138,24 @@ export function ExploreScreen(): ReactNode {
   const size = frameSize(state.neck, neckWidth, room, short);
 
   const style = { "--explore-top-rows": rows.top, "--explore-info-rows": rows.below } as CSSProperties;
+  // Where the page is longer than the window (a phone on its side) Start brings the neck into view.
+  const playing = usePractice((s) => s.playing === "scale");
+  useEffect(() => {
+    const at = neckHost.current?.getBoundingClientRect();
+    if (playing && at !== undefined && (at.top < 0 || at.bottom > window.innerHeight)) neckHost.current?.scrollIntoView({ block: "start" });
+  }, [playing]);
+  const sheeted = inText < HOW_ROW_FROM;
   return (
-    <StatusProvider state={state}>
-      <div className="explore-host">
-        <div className="explore" data-chart={charted ? "" : undefined} data-density={density}>
-          <h1 className="explore-h1">Explore</h1>
-          <LensRail state={state} commands={commands} onType={onType} />
-          <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below}>
-            <div className="explore-bar-host" ref={bar}>
-              <Toolbar state={state} commands={commands} onCopy={copy} folded={folded} tight={tight} page={page} onPage={(p) => commands.dragViewport(p)} />
-            </div>
-            {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} host={neckHost} across={neckWidth} size={size} paged={paged} />}
-            <InfoRow state={state} commands={commands} link={shownLink} short={short} folded={folded} />
-          </div>
-        </div>
+    <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below}>
+      {notes}
+      <div className="explore-bar-host" ref={bar}>
+        <Toolbar state={state} commands={commands} onCopy={copy} folded={folded} tight={tight} page={page} onPage={(p) => commands.dragViewport(p)} />
       </div>
-    </StatusProvider>
+      {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} host={neckHost} across={neckWidth} size={size} paged={paged} />}
+      <InfoRow state={state} commands={commands} link={shownLink} short={short} folded={folded} />
+      {charted ? null : <DrillTab across={across} trimmed={low} />}
+      {charted || sheeted ? null : <ScaleHow />}
+      {foot(sheeted)}
+    </div>
   );
 }

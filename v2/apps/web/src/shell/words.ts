@@ -1,9 +1,8 @@
 import type { LabelMode } from "@gt/contracts";
 import type { Screen } from "../session";
 
-/** The four destinations, in the order you use them: look something up, drill it, play it (UX-02a). */
+/** The three destinations, in the order you use them: look something up and drill it, play it (UX-02a). */
 export const PLACES: readonly { screen: Screen; name: string }[] = [
-  { screen: "explore", name: "Explore" },
   { screen: "practice", name: "Practice" },
   { screen: "play", name: "Play" },
   { screen: "library", name: "Library" },

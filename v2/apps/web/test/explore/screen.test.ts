@@ -23,15 +23,15 @@ async function patched(setup: (session: ScreenSession) => void, patch: Partial<E
 }
 
 const neckOf = (out: Tag): Tag => all(out, (t) => t.name === "svg" && t.attrs["data-neck"] === "overprint")[0] as Tag;
-const status = (out: Tag): string => text(all(out, (t) => t.attrs["role"] === "status")[0] as Tag).trim();
+const status = (out: Tag): string => text(all(out, (t) => t.attrs["role"] === "status" && t.attrs["data-part"] !== "status")[0] as Tag).trim();
 
 describe("Explore, in its first state", () => {
-  it("has the five lenses in a rail, with the scale chosen", async () => {
+  it("has the five lenses and the three other drills in a rail, with the scale chosen", async () => {
     const { out } = await shown();
     const lens = group(out, "Show");
     const radios = controls(lens, ["input"]);
-    expect(radios.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals"]);
-    expect(radios.map((r) => checked(r.tag))).toEqual([true, false, false, false, false]);
+    expect(radios.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals", "Click", "Strumming", "All 12 keys"]);
+    expect(radios.map((r) => checked(r.tag))).toEqual([true, false, false, false, false, false, false, false]);
   });
 
   it("gives the scale a row of twelve roots and five everyday scales, with the rest behind All 41 scales", async () => {
@@ -142,9 +142,10 @@ describe("Explore, in its first state", () => {
     expect(entry("Chords it fits")).toBe("Am, Am7, A5, A7");
   });
 
-  it("has the four actions, and no key line under the neck apart from what is on it", async () => {
+  it("has the two actions, leaves the sound to Start, and has no key line under the neck apart from what is on it", async () => {
     const { out } = await shown();
-    for (const name of ["Hear it", "Practice this", "Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    for (const name of ["Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    expect(has(out, ["button"], "Hear it")).toBe(false);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0];
     expect(key).toBeDefined();
     expect(all(key as Tag, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root", "Scale tone", "Rest of the scale"]);
@@ -249,7 +250,7 @@ describe("Explore, the chord designer", () => {
 });
 
 describe("Explore, one status region", () => {
-  const regions = (out: Tag): Tag[] => all(out, (t) => t.attrs["role"] === "status");
+  const regions = (out: Tag): Tag[] => all(out, (t) => t.attrs["role"] === "status" && t.attrs["data-part"] !== "status");
   const chord = (s: ScreenSession): void => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "maj" }));
   const design = (notes: number, name: string | null) => ({
     active: true,
@@ -259,7 +260,7 @@ describe("Explore, one status region", () => {
     diagram: null,
   });
 
-  it("is one polite region for the whole screen, mounted all the time, with nothing else live", async () => {
+  it("is one polite region for the view on the neck, mounted all the time, with nothing else live", async () => {
     for (const setup of [() => undefined, chord, (s: ScreenSession) => must(s.explore.commands.setLens({ type: "intervals", degrees: ["1", "3", "5"] }))]) {
       const { out } = await shown(setup);
       expect(regions(out)).toHaveLength(1);
@@ -338,9 +339,9 @@ describe("Explore, intervals", () => {
     expect(text(out)).toContain('"h9" is not an interval. Write them like b3, 5, root.');
   });
 
-  it("leaves out Practice this: an interval set cannot be sent", async () => {
+  it("has Hear it, for an interval set has no drill, and says so where the tab would be", async () => {
     const { out } = await shown(intervals);
-    expect(has(out, ["button"], "Practice this")).toBe(false);
+    expect(text(out)).toContain("A set of intervals has no drill");
     for (const name of ["Hear it", "Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
   });
 
@@ -513,9 +514,9 @@ describe("Explore, words and names", () => {
     }
   });
 
-  it("has one top heading, Explore, and one lens title under it", async () => {
+  it("has one top heading, Practice, and one lens title under it", async () => {
     const { out } = await shown();
-    expect(all(out, (t) => t.name === "h1").map(text)).toEqual(["Explore"]);
+    expect(all(out, (t) => t.name === "h1").map(text)).toEqual(["Practice"]);
     expect(all(out, (t) => t.name === "h2")).toHaveLength(1);
   });
 

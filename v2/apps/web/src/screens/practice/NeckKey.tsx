@@ -26,12 +26,27 @@ export function NeckKey(): ReactNode {
           </li>
         ))}
       </ul>
-      {colors === "finger" ? (
-        <>
-          <span className="practice-key-label">Playing now, by finger</span>
-          <FingerLegend compact />
-        </>
-      ) : null}
+      {colors === "finger" ? <Fingers /> : null}
+    </div>
+  );
+}
+
+function Fingers(): ReactNode {
+  return (
+    <>
+      <span className="practice-key-label">Playing now, by finger</span>
+      <FingerLegend compact />
+    </>
+  );
+}
+
+/** The fingers alone, beside a key that has the notes already. */
+export function FingerKey(): ReactNode {
+  const shown = usePractice((s) => s.drill.problem === null && s.neckColors === "finger");
+  if (!shown) return null;
+  return (
+    <div className="practice-key" data-part="neck-key" role="group" aria-label="What the colors mean while it plays">
+      <Fingers />
     </div>
   );
 }

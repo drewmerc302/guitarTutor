@@ -45,14 +45,14 @@ async function draw({ route, screen = "library", layout = "stand", shell = {}, t
 
 describe("the wordmark", () => {
   it("is a link to the start page, beside the places and not one of them", async () => {
-    const { page } = await draw({ screen: "explore" });
+    const { page } = await draw({ screen: "practice" });
     const top = named(page, "header")[0] as Tag;
     const mark = named(top, "a").filter((a) => words(a) === "Guitar Tutor");
     expect(mark).toHaveLength(1);
     expect(mark[0]?.attrs.href).toBe("#/start");
     const nav = named(top, "nav")[0] as Tag;
-    expect(named(nav, "a").map(words)).toEqual(["Explore", "Practice", "Play", "Library"]);
-    expect(named(nav, "a").filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Explore"]);
+    expect(named(nav, "a").map(words)).toEqual(["Practice", "Play", "Library"]);
+    expect(named(nav, "a").filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Practice"]);
   });
 
 });
@@ -60,10 +60,10 @@ describe("the wordmark", () => {
 describe("the start page's frame", () => {
   it("marks no place as the current one, on a desk and in a short window", async () => {
     for (const layout of ["stand", "hand-landscape"] as const) {
-      const { page } = await draw({ route: "start", screen: "explore", layout });
+      const { page } = await draw({ route: "start", screen: "practice", layout });
       const nav = named(page, "nav").filter((n) => n.attrs["aria-label"] === "Main");
       expect(nav, layout).toHaveLength(1);
-      expect(named(nav[0] as Tag, "a").map(words), layout).toEqual(["Explore", "Practice", "Play", "Library"]);
+      expect(named(nav[0] as Tag, "a").map(words), layout).toEqual(["Practice", "Play", "Library"]);
       // The places are none of them current; the wordmark is, because the page is the start page (a11y 8).
       const current = all(page, (t) => t.attrs["aria-current"] !== undefined);
       expect(current.map((t) => words(t)), layout).toEqual(["Guitar Tutor"]);
@@ -72,7 +72,7 @@ describe("the start page's frame", () => {
   });
 
   it("does not mark the wordmark as current on a screen", async () => {
-    const { page } = await draw({ screen: "explore" });
+    const { page } = await draw({ screen: "practice" });
     expect(withClass(named(page, "header")[0] as Tag, "shell-wordmark")[0]?.attrs["aria-current"]).toBeUndefined();
   });
 });
@@ -101,7 +101,7 @@ describe("the line about what was restored (UX-07b)", () => {
   });
 
   it("is not shown over another screen than the one it is about, or in Stage", async () => {
-    expect(withClass((await draw({ screen: "explore", shell: { restored } })).page, "shell-restored")).toHaveLength(0);
+    expect(withClass((await draw({ screen: "practice", shell: { restored } })).page, "shell-restored")).toHaveLength(0);
   });
 });
 

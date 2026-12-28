@@ -82,10 +82,10 @@ import type { TrackRow } from "./trackChoice";
 export type Outcome = { ok: true } | { ok: false; reason: string; message: string; field?: string };
 
 /** The four destinations. */
-export type Screen = "play" | "explore" | "practice" | "library";
+export type Screen = "play" | "practice" | "library";
 
 /** The three doors of the start page (UX-05a). */
-export type Door = "learn" | "practice" | "play";
+export type Door = "practice" | "play";
 
 /** One option of a picker. */
 export interface Option<T extends string | number = string> {
@@ -328,12 +328,12 @@ export interface PlayCommands {
 }
 
 // ---------------------------------------------------------------------------
-// Explore
+// The neck of Practice: the view on it
 // ---------------------------------------------------------------------------
 
 /**
  * A key a screen owns (UX-03a): the note and the mode, in words, and the choices for each. Every owner of a key
- * (Explore's view, a drill, the progression builder) has one of its own; none is shared.
+ * (the view on the neck, the strumming, the progression builder) has one of its own; none is shared.
  */
 export interface KeyChoice {
   tonic: NoteName;
@@ -351,7 +351,7 @@ export type LensType = "scale" | "chord" | "arpeggio" | "triads" | "intervals";
 /** Which position system the neck is cut into; `whole` is the whole neck. */
 export type PositionChoice = "caged" | "3nps" | "box" | "diagonal" | "blues" | "whole";
 
-/** A lens as the pickers choose it. The key is Explore's own (`ExploreState.key`); `root` left out means the key's own note. */
+/** A lens as the pickers choose it. The key is the neck's own (`ExploreState.key`); `root` left out means the key's own note. */
 export type LensChoice =
   | { type: "scale"; scale: ScaleId }
   | { type: "chord"; root?: NoteName; quality: ChordQualityId }
@@ -401,7 +401,7 @@ export interface ChartChord {
 export interface ExploreState {
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
-  /** Explore's own key: nothing set on another screen changes it. */
+  /** The neck's own key: nothing set on another screen changes it. */
   key: KeyChoice;
   /** Which kind of lens is on the neck. */
   type: LensType;
@@ -550,11 +550,11 @@ export interface TypeList {
 }
 
 export interface ExploreCommands {
-  /** Moves the lens on view to another root and keeps its type: C sharp m7, then D, gives D m7. A scale or a set of intervals takes the note as Explore's key. */
+  /** Moves the lens on view to another root and keeps its type: C sharp m7, then D, gives D m7. A scale or a set of intervals takes the note as the neck's key. */
   setRoot(note: NoteName): void;
   /** Shows another type (a scale id, or a chord type) of the lens on view, on the same root. Refused for intervals. */
   setType(type: string): Outcome;
-  /** Sets Explore's own key. Another screen's key is not touched. */
+  /** Sets the neck's own key. Another screen's key is not touched. */
   setKey(tonic: NoteName, mode: KeyMode): void;
   /** Shows a chord by its name ("Am7") as the chord lens: what a chord under "Chords it fits" opens. Refused when the name is not a chord. */
   showChord(name: string): Outcome;
@@ -616,12 +616,6 @@ export interface ExploreCommands {
   saveLens(name?: string): Outcome;
   /** Shows a saved lens. */
   openSavedLens(id: string): Outcome;
-  /** Puts a link to this lens on the clipboard. The string set and inversion of a triads lens are not carried. */
-  copyLink(): Promise<Outcome & { link?: string }>;
-  /** Shows what a link describes; parts of it that cannot be read keep their current value. */
-  openLink(code: string): Outcome;
-  /** Makes an exercise of the lens and its position and opens Practice. */
-  sendToPractice(): Outcome;
 }
 
 // ---------------------------------------------------------------------------
@@ -721,20 +715,6 @@ export interface HistoryEntry {
   byHand: boolean;
 }
 
-/** What can be picked of a scale or an arpeggio drill; the rest of the lens is the drill's own root, and its position. */
-export interface ExercisePick {
-  /** Which kind of lens the drill has; the picker offers a scale and an arpeggio, and anything else came from Explore. */
-  type: LensType;
-  scale: { value: ScaleId; options: readonly Option<ScaleId>[] };
-  arpeggio: { value: ChordQualityId; options: readonly Option<ChordQualityId>[] };
-  system: PositionChoice;
-  systems: readonly Option<PositionChoice>[];
-  /** The place on the neck: "n of N", and its name. `count` is 0 for the whole neck. */
-  position: { index: number; count: number; label: string | null; labels: readonly string[] };
-  /** Blues boxes: the drill runs through all of them. */
-  connected: boolean;
-}
-
 /** The drill through the keys as the page shows it. */
 export interface KeysState {
   /** What was chosen; `start` is always a note. */
@@ -760,8 +740,6 @@ export interface PracticeState {
   message: string | null;
   /** The input that `message` is about (`minutes`, `focus` or `chord`), `null` when it is about no one input. */
   messageField: string | null;
-  /** Explore sent an exercise: the screen puts the focus on Start, then says so with `startFocused`. */
-  startFocus: boolean;
   /** The tempo of the drill on the page, bpm; each drill keeps its own on the device. */
   tempo: number;
   /** The drill on the page. It is never empty: a first visit opens on A minor pentatonic, box 1, at 80 bpm. */
@@ -790,16 +768,16 @@ export interface PracticeState {
   exercise: {
     /** The lens the exercise runs over, in words. */
     lensTitle: string;
-    /** The root of the drill's own lens: its key note for a scale, the chord's root for a chord. Practice's own; Explore's is not read. */
-    root: { note: NoteName; label: string; notes: readonly { note: NoteName; label: string }[] };
+    /** The shapes that have a setting of their own: a diagonal can slide its shifts, the blues boxes can be run together. */
+    shape: "diagonal" | "blues" | null;
+    /** Blues boxes: the drill runs through all of them. */
+    connected: boolean;
     choice: ExerciseChoice;
     /** Title, note count and bars, `null` when the lens is too small for the pattern (`error` says so). */
     summary: ExerciseVM | null;
     /** The first bars as tab: the `ribbon` and `span` of a still `TabRibbon`. */
     preview: { ribbon: TabRibbonVM; span: TickSpan } | null;
     error: string | null;
-    /** What the picker offers of the drill's scale or arpeggio. */
-    pick: ExercisePick;
   };
   keys: KeysState;
   strumming: {
@@ -892,14 +870,8 @@ export interface PracticeCommands {
   pickRecent(id: string): Outcome;
   /** Chooses what the drill through the keys moves, the order, the bars to a key or the first key; what is left out stays. */
   setKeys(choice: Partial<Omit<DrillChoice, "start">> & { start?: NoteName }): Outcome;
-  /** Chooses the scale or the arpeggio of the scale drill; the root is {@link PracticeCommands.setExerciseRoot}. */
-  setExerciseLens(pick: { type: "scale"; scale: ScaleId } | { type: "arpeggio"; quality: ChordQualityId }): Outcome;
-  /** Chooses how the neck is cut into positions for the scale drill. */
-  setExerciseSystem(system: PositionChoice): Outcome;
   /** Blues boxes: runs through all of them, one after another, or through one. */
   setConnectBoxes(on: boolean): void;
-  /** The next (1) or previous (-1) position of the scale drill. */
-  stepExercisePosition(direction: 1 | -1): void;
   /** A bar of clicks before the drill, or none. */
   setCountIn(on: boolean): void;
   /** The click that goes with a scale or the keys, on or off. */
@@ -908,8 +880,6 @@ export interface PracticeCommands {
   deleteEntry(id: string): Outcome;
   /** Stops whatever sounds. */
   stop(): void;
-  /** The screen has put the focus on Start, as `startFocus` asked. */
-  startFocused(): void;
   /** Changes the exercise; what is left out stays. */
   setExercise(choice: Partial<ExerciseChoice>): void;
   /** Saves the exercise in the Library. */
@@ -922,10 +892,6 @@ export interface PracticeCommands {
   setStrumWhat(what: "chord" | "progression"): void;
   /** Sets the strumming's own key (the progression's chords follow it). No other screen's key is touched. */
   setStrumKey(tonic: NoteName, mode: KeyMode): void;
-  /** Sets the root of the exercise's own lens: the key note of a scale, the root of a chord. Explore is not touched. */
-  setExerciseRoot(root: NoteName): void;
-  /** Hands a copy of the exercise's view to Explore and goes there. After that the two are independent. */
-  showInExplore(): Outcome;
   /** Chooses the progression by preset id. */
   setStrumProgression(id: string): Outcome;
   /** Saves the progression, strummed in the pattern at the tempo, in the Library. */
@@ -1058,7 +1024,7 @@ export interface LibraryCommands {
   setSearch(text: string): void;
   /** Shows one kind, or all with `null`. */
   setKind(kind: ItemKind | null): void;
-  /** Opens an item: a lens in Explore, anything else in the player. */
+  /** Opens an item: a lens in Practice, anything else in the player. */
   openItem(id: string): Promise<Outcome>;
   /** Removes an item and its practice figures. Until the page closes it can be put back: see `removed`. */
   deleteItem(id: string): Promise<Outcome>;
@@ -1271,12 +1237,12 @@ export interface ShellCommands {
   /** Replaces them with a file saved earlier; nothing changes when it cannot be read. */
   importProfile(file: FileLike): Promise<Outcome>;
   /**
-   * A door of the start page (UX-05a) opens its screen already doing something, and never starts sound: `learn` is
-   * Explore on A minor pentatonic, box 1; `practice` the same scale as a drill at 80 bpm; `play` the demo piece open
+   * A door of the start page (UX-05a) opens its screen already doing something, and never starts sound: `practice`
+   * is A minor pentatonic, box 1, as a drill at 80 bpm; `play` the demo piece open
    * at bar 1 and full speed, or Play's empty state when the demo piece was deleted.
    */
   openDoor(door: Door): Promise<Outcome>;
-  /** Puts the screen that was restored (UX-07b) back to a beginning: Play to where the piece starts, at full speed with no loop, Practice and Explore to A minor pentatonic, box 1. Takes the line about the restore away. */
+  /** Puts the screen that was restored (UX-07b) back to a beginning: Play to where the piece starts, at full speed with no loop, Practice to A minor pentatonic, box 1. Takes the line about the restore away. */
   startOver(): void;
   /** Takes the line about the restore away and leaves everything as it is. */
   dismissRestored(): void;

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { color, palette, rule, useScale } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
-import type { ExploreCommands, ExploreState } from "../../session";
+import type { MarkerVM } from "@gt/contracts";
+import { usePractice, usePracticeFrame, type ExploreCommands, type ExploreState, type PlayFrame } from "../../session";
 import { endWords, heard, placeWords } from "./say";
 import { PAGE_FRETS, type DrawingSize } from "./size";
 import { useSay } from "./Status";
@@ -50,6 +51,8 @@ export function KeySwatch({ item }: { item: KeyItem }): ReactNode {
 /** The key to the markers, one line in the info row under the neck. */
 export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
   const key = keyItems(state);
+  // While the drill plays the notes of the lens are in ink alone: the root black, the others white.
+  const playing = usePractice((s) => s.playing === "scale");
   if (key.length === 0) return null;
   return (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
@@ -57,7 +60,7 @@ export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
       {key.map((item) => (
         // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
         <li key={item.id} role="listitem">
-          <KeySwatch item={item} />
+          {playing && item.role !== undefined && item.role !== "root" && item.faint !== true ? <RingSwatch /> : <KeySwatch item={playing && item.id === "colorNote" ? { ...item, ring: false, faint: true, role: "scaleTone", colorKey: "role:scaleTone" } : item} />}
           <span>{item.label}</span>
         </li>
       ))}
@@ -97,6 +100,18 @@ function usePagedPan(loFret: number, onPage: (lo: number) => void): { onPan: (to
     drag.current = now.current.loFret;
   }, []);
   return { onPan, onPointerDown };
+}
+
+/**
+ * The markers while the drill plays: those of the lens where they were, and over them the note that sounds and the one
+ * that comes next. A note of an overlay alone is left out: with no color it would look like a note of the drill.
+ */
+function played(state: ExploreState, frame: PlayFrame): readonly MarkerVM[] {
+  const moving = frame.markers.filter((m) => m.kind !== "context");
+  const taken = new Set(moving.map((m) => `${String(m.string)}/${String(m.fret)}`));
+  const still = state.markers.filter((m) => state.membership[m.key] !== "b" && !taken.has(`${String(m.string)}/${String(m.fret)}`));
+  // The color notes of a blues box are not in the drill: faint, as the rest of the scale is.
+  return [...still.map((m) => (state.colorNotes.includes(m.key) ? { ...m, tier: "dimmed" as const } : m)), ...moving];
 }
 
 /**
@@ -149,11 +164,29 @@ export function ExploreNeck({
   const next = state.nextPosition;
   const plain = useMemo(() => new Set(next?.keys), [next?.keys]);
   const small = useMemo(() => new Set(state.colorNotes), [state.colorNotes]);
+  // While the drill plays the neck stays as it is and its notes light on it. A neck shown in part follows the drill, with nothing drawn round the position.
+  const playing = usePractice((s) => s.playing === "scale");
+  const live = usePracticeFrame((f) => (playing ? f : null));
+  const held = live === null || (live.neck.frets.loFret === state.neck.frets.loFret && live.neck.frets.hiFret === state.neck.frets.hiFret);
   return (
     <div className="explore-neck-area">
       {/* Wider than its room (an upright neck in a narrow window keeps its strings apart): it scrolls across, says so and can be scrolled from the keys. */}
       <div ref={host} className="explore-neck" onPointerDownCapture={paging.onPointerDown} {...(size.width > across + 1 ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
-        <NeckView neck={state.neck} markers={state.markers} strings={state.strings} size={size} title={state.title} scale={scale} mode="explore" grid={grid} overlay={overlay} outline={state.position.current?.outline} outlineForm={state.type === "arpeggio" ? "band" : "outline"} nextOutline={next?.outline} plain={plain} small={small} map={state.boxMap} bars={state.bars} path={state.pickPath} />
+        <NeckView
+          neck={live === null || held ? state.neck : live.neck}
+          markers={live === null ? state.markers : held ? played(state, live) : live.markers}
+          strings={live === null ? state.strings : live.strings}
+          size={size}
+          title={state.title}
+          scale={scale}
+          mode={live === null ? "explore" : "play"}
+          openGround={false}
+          grid={grid}
+          plain={plain}
+          small={small}
+          {...(live === null ? { overlay } : { nowMs: live.nowMs, cut: live.cut, bends: live.bends, vibrato: live.vibrato })}
+          {...(held ? { outline: state.position.current?.outline, outlineForm: state.type === "arpeggio" ? ("band" as const) : ("outline" as const), nextOutline: next?.outline, map: state.boxMap, bars: state.bars, path: state.pickPath } : {})}
+        />
       </div>
     </div>
   );

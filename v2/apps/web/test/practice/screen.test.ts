@@ -1,15 +1,16 @@
-import { createElement, type ComponentType } from "react";
+import { createElement, type ComponentType, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { dayWords } from "../../src/screens/practice/words";
 import { ClickSettings } from "../../src/screens/practice/ClickSettings";
 import { Heatmap } from "../../src/screens/practice/Heatmap";
 import { History } from "../../src/screens/practice/History";
-import { HowToPlay } from "../../src/screens/practice/HowToPlay";
+import { DrillTab } from "../../src/screens/practice/ExerciseNeck";
+import { ScaleHow, StrumHow } from "../../src/screens/practice/HowToPlay";
 import { PracticeScreen } from "../../src/screens/practice/PracticeScreen";
 import { StrumWhat } from "../../src/screens/practice/StrumSetup";
 import { Stage } from "../../src/screens/practice/Stage";
-import { Transport, trainerWords } from "../../src/screens/practice/Transport";
+import { Transport as Bar, trainerWords } from "../../src/screens/practice/Transport";
 import { SessionProvider, type PracticeState, type ScreenSession } from "../../src/session";
 import { all, parse, part, type Tag } from "../neck/support/markup";
 import { fakeSession } from "../session/fake";
@@ -18,6 +19,10 @@ import { TODAY, span } from "./support/days";
 
 const draw = <P extends object = object>(session: ScreenSession, node: ComponentType<P>, props?: P): Tag =>
   parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(node, props))));
+/** The transport as a wide page has it, with nothing folded into More. */
+const Transport = (): ReactElement => createElement(Bar, { how: false, onHistory: () => undefined });
+/** The tab of the drill, as wide as a desk has it. */
+const ScaleTab = (): ReactElement => createElement(DrillTab, { across: 1200, trimmed: false });
 const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
 const byName = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.name === name);
 const buttons = (tag: Tag): string[] => byName(tag, "button").map((b) => b.attrs["aria-label"] ?? words(b));
@@ -114,7 +119,9 @@ describe("the transport", () => {
     const same = async (kind: "scale" | "strumming" | "keys" | "click"): Promise<string[]> =>
       byName(draw(await drilling(kind), Transport), "button")
         .filter((b) => !b.attrs["aria-label"]?.startsWith("Start"))
-        .map((b) => words(b) || (b.attrs["aria-label"] ?? ""));
+        .map((b) => words(b) || (b.attrs["aria-label"] ?? ""))
+        // One chord strummed, and a click, are nothing to keep.
+        .filter((name) => name !== "Save this drill");
     const scale = await same("scale");
     expect(await same("strumming")).toEqual(scale);
     expect(await same("keys")).toEqual(scale);
@@ -246,42 +253,37 @@ describe("the click", () => {
 });
 
 describe("a scale drill", () => {
-  it("names the drill as the title, shows its neck over its tab, and can open or save it", async () => {
-    const rig = await sessionRig();
-    const screen = draw(rig.session, PracticeScreen);
-    expect(words(part(screen, "drill-name")[0] as Tag)).toBe("A minor pentatonic, box 1");
-    expect(byName(screen, "h1").map(words)).toEqual(["A minor pentatonic, box 1"]);
-    const stage = draw(rig.session, Stage);
-    expect(all(stage, (t) => t.attrs["data-form"] === "full")).toHaveLength(1);
-    const necks = all(stage, (t) => t.attrs["data-neck"] !== undefined);
-    expect(necks).toHaveLength(1);
-    expect(all(necks[0] as Tag, (t) => t.attrs["data-marker"] !== undefined).length).toBeGreaterThan(0);
-    expect(buttons(screen)).toEqual(expect.arrayContaining(["Open in Play", "Save to library", "Change drill, now A minor pentatonic, box 1"]));
+  it("names what is on the neck as the title, has one neck with the drill's tab under it, and can open or save it", async () => {
+    const screen = draw((await sessionRig()).session, PracticeScreen);
+    expect(byName(screen, "h1").map(words)).toEqual(["Practice"]);
+    expect(byName(screen, "h2").map(words)).toEqual(["A minor pentatonic, box 1 (E shape)"]);
+    expect(all(screen, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
+    expect(all(screen, (t) => t.attrs["data-form"] === "full")).toHaveLength(1);
+    expect(buttons(screen)).toEqual(expect.arrayContaining(["Open in Play", "Save this drill"]));
   });
 
   it("has a control for the pattern, the rhythm, the direction, the accents and the picking", async () => {
-    const out = draw((await sessionRig()).session, HowToPlay);
+    const out = draw((await sessionRig()).session, ScaleHow);
     const text = words(out);
     for (const word of ["Pattern", "Rhythm", "Direction", "Accents", "Picking", "Hammer-ons and pull-offs"]) expect(text).toContain(word);
     expect(byName(out, "select").map((s) => byName(s, "option").length)).toEqual([12, 6]);
     expect(byName(out, "input").map((i) => i.attrs.type)).toEqual(expect.arrayContaining(["radio", "checkbox"]));
-    expect(words(out)).toContain("How to play it");
+    expect(labelled(out, "How to play it")).toBeDefined();
   });
 
   it("says why a drill cannot start, offers the nearest one, and does not pretend to draw it", async () => {
     const message = "This pattern does not fit this view. Try another pattern, or a view with more notes.";
     const session = await shown((s) => ({ drill: { ...s.drill, problem: message }, exercise: { ...s.exercise, choice: { ...s.exercise.choice, pattern: "thirds" }, summary: null, preview: null, error: message } }));
-    const stage = draw(session, Stage);
+    const stage = draw(session, ScaleTab);
     expect(words(part(stage, "exercise-error")[0] as Tag)).toContain(message);
     expect(buttons(stage)).toContain("Use straight notes");
-    expect(buttons(stage).filter((b) => b === "Back to Explore")).toHaveLength(1);
-    expect(all(stage, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(0);
-    expect(byName(draw(session, HowToPlay), "button").filter((b) => b.attrs.disabled !== undefined).map(words)).toEqual(["Save to library"]);
+    expect(all(stage, (t) => t.attrs["data-form"] !== undefined)).toHaveLength(0);
+    expect(byName(draw(session, Transport), "button").filter((b) => b.attrs.disabled !== undefined).map(words)).toEqual(["Save this drill"]);
   });
 
   it("offers no nearer exercise when the plain one is the one that fails", async () => {
     const session = await shown((s) => ({ drill: { ...s.drill, problem: "This view has no notes to practice. Choose another position or scale." } }));
-    expect(buttons(draw(session, Stage))).not.toContain("Use straight notes");
+    expect(buttons(draw(session, ScaleTab))).not.toContain("Use straight notes");
   });
 });
 
@@ -295,7 +297,7 @@ describe("a drill through the keys", () => {
   });
 
   it("can be saved to the library from the page", async () => {
-    expect(buttons(draw(await drilling("keys"), HowToPlay))).toContain("Save to library");
+    expect(buttons(draw(await drilling("keys"), Transport))).toContain("Save this drill");
   });
 });
 
@@ -303,7 +305,7 @@ describe("strumming", () => {
   it("lists the patterns, easiest first, with the chosen one marked", async () => {
     const rig = await sessionRig();
     must(rig.session.practice.commands.changeDrill("strumming"));
-    const out = draw(rig.session, HowToPlay);
+    const out = draw(rig.session, StrumHow);
     const radios = byName(part(out, "patterns")[0] as Tag, "input");
     expect(radios).toHaveLength(rig.session.practice.getState().strumming.patterns.length);
     expect(radios.filter((r) => r.attrs.checked !== undefined)).toHaveLength(1);
@@ -324,9 +326,9 @@ describe("strumming", () => {
     must(rig.session.practice.commands.changeDrill("strumming"));
     const [first] = rig.session.practice.getState().strumming.patterns;
     const done = (out: Tag): Tag | undefined => byName(out, "label").find((l) => words(l).includes("I can play this"))?.children.find((c) => c.name === "input");
-    expect(done(draw(rig.session, HowToPlay))?.attrs.checked).toBeUndefined();
+    expect(done(draw(rig.session, StrumHow))?.attrs.checked).toBeUndefined();
     rig.session.practice.commands.toggleDone(first?.id ?? "");
-    const after = draw(rig.session, HowToPlay);
+    const after = draw(rig.session, StrumHow);
     expect(done(after)?.attrs.checked).toBeDefined();
     expect(words(part(after, "patterns")[0] as Tag)).toContain("can play this");
   });
@@ -339,7 +341,7 @@ describe("strumming", () => {
     const stage = draw(session, Stage);
     expect(words(part(stage, "pattern-error")[0] as Tag)).toContain("This pattern could not be read");
     expect(all(stage, (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(0);
-    expect(byName(part(draw(session, HowToPlay), "patterns")[0] as Tag, "input").length).toBeGreaterThan(1);
+    expect(byName(part(draw(session, StrumHow), "patterns")[0] as Tag, "input").length).toBeGreaterThan(1);
   });
 
   it("says when a chord cannot be played in this tuning", async () => {
@@ -436,16 +438,17 @@ describe("strumming a progression", () => {
   it("keeps the pattern as the grid, the tick for it, and offers to save it", async () => {
     const session = await progressionShown("three-chord");
     expect(all(draw(session, Stage), (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(1);
-    const how = draw(session, HowToPlay);
+    const how = draw(session, StrumHow);
     expect(byName(part(how, "patterns")[0] as Tag, "input").length).toBeGreaterThan(5);
-    expect(buttons(how)).toContain("Save to library");
+    expect(buttons(draw(session, Transport))).toContain("Save this drill");
     expect(byName(how, "label").some((l) => words(l).includes("I can play this"))).toBe(true);
     expect(byName(how, "label").some((l) => words(l).includes("Say each chord"))).toBe(true);
   });
 
   it("has no save button and no announcing box when one chord is strummed", async () => {
-    const out = draw(await drilling("strumming"), HowToPlay);
-    expect(buttons(out)).not.toContain("Save to library");
+    const session = await drilling("strumming");
+    const out = draw(session, StrumHow);
+    expect(buttons(draw(session, Transport))).not.toContain("Save this drill");
     expect(byName(out, "label").some((l) => words(l).includes("Say each chord"))).toBe(false);
   });
 
@@ -620,17 +623,24 @@ describe("the whole screen", () => {
     expect(part(quiet, "next-note")).toHaveLength(0);
   });
 
-  it("is one page: the caption and the drill as the title with Change beside it, today and History at the right, then the neck, how to play it and the transport", async () => {
+  it("is one page: what to show at the left, then the neck, its tab and the transport, with today and History at its end", async () => {
     const out = draw((await sessionRig()).session, PracticeScreen);
-    expect(words(all(out, (t) => t.attrs.class === "practice-caption")[0] as Tag)).toBe("Practicing");
-    expect(byName(out, "h1").map(words)).toEqual(["A minor pentatonic, box 1"]);
-    expect(buttons(out)).toEqual(expect.arrayContaining(["Change drill, now A minor pentatonic, box 1", "History"]));
+    expect(byName(all(out, (t) => t.attrs.class === "explore-show")[0] as Tag, "input")).toHaveLength(8);
+    expect(buttons(out)).toContain("History");
     expect(words(part(out, "today")[0] as Tag)).toBe("0 minutes");
-    expect(all(out, (t) => t.attrs.role === "tab")).toHaveLength(0);
-    const order = ["practice-head", "practice-stage", "practice-how", "practice-transport"].map((c) => all(out, (t) => t.attrs.class?.split(" ").includes(c) === true)).map((found) => found.length);
-    expect(order).toEqual([1, 1, 1, 1]);
     const html = renderToStaticMarkup(createElement(SessionProvider, { session: (await sessionRig()).session }, createElement(PracticeScreen)));
-    expect(["practice-head", "practice-stage", "practice-how", "practice-transport"].map((c) => html.indexOf(c))).toEqual(["practice-head", "practice-stage", "practice-how", "practice-transport"].map((c) => html.indexOf(c)).sort((a, b) => a - b));
+    const at = ['class="explore-show"', "data-neck=", 'class="practice-tab"', 'class="practice-transport"', 'data-part="today"'].map((c) => html.indexOf(c));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it.each(["strumming", "keys", "click"] as const)("has %s with what it is made of at the left and a main column of its own", async (kind) => {
+    const session = await drilling(kind);
+    const out = draw(session, PracticeScreen);
+    expect(words(part(out, "drill-name")[0] as Tag)).toBe(session.practice.getState().drill.title);
+    expect(all(out, (t) => t.attrs.class?.split(" ").includes("practice-rail") === true)).toHaveLength(1);
+    expect(all(out, (t) => t.attrs.class?.split(" ").includes("practice-stage") === true)).toHaveLength(1);
+    expect(all(out, (t) => t.attrs.class?.split(" ").includes("explore-toolbar") === true)).toHaveLength(0);
   });
 
   it("has one yellow Go: Start", async () => {

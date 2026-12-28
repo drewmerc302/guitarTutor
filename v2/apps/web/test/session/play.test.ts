@@ -260,7 +260,7 @@ describe("play: around the piece", () => {
     expect(session.shell.getState().instrument).toMatchObject({ capo: 2, locked: true, words: "Drop D, capo 2" });
     session.play.commands.play();
     world.seconds(0.5);
-    session.enterScreen("explore");
+    session.enterScreen("practice");
     expect(session.play.getState().transport?.playing).toBe(false);
     expect(session.shell.getState().instrument).toMatchObject({ capo: 0, locked: false });
     session.enterScreen("play");

@@ -18,39 +18,6 @@
   min-width: 0;
 }
 
-/* The drill page: the title line, the play area, the settings and the transport, one under the other. */
-.op .practice-stack {
-  display: flex;
-  flex-direction: column;
-  gap: calc(2 * var(--op-space));
-  min-width: 0;
-}
-
-.op .practice-top {
-  display: grid;
-  gap: calc(2 * var(--op-space));
-  min-width: 0;
-}
-
-.op .practice-play {
-  min-width: 0;
-}
-
-/* Settings below the play area keep room under them, so that nothing hides under the pinned bar (CX-04a). */
-.op .practice-settings {
-  display: grid;
-  gap: calc(4 * var(--op-space));
-  align-content: start;
-  min-width: 0;
-  padding: calc(4 * var(--op-space)) 0 calc(8 * var(--op-space));
-}
-
-.op .practice-settings > .setup-neck:empty {
-  display: none;
-}
-
-/* ---- The head: caption, the drill and Change; today and History ---- */
-
 .op .practice-head {
   display: flex;
   flex-wrap: nowrap;
@@ -207,15 +174,6 @@
   font-weight: 400;
 }
 
-.op .practice-how {
-  display: grid;
-  gap: calc(3 * var(--op-space));
-}
-
-.op .practice-how > h2 {
-  margin: 0;
-}
-
 .op .practice-form {
   display: grid;
   gap: calc(3 * var(--op-space));
@@ -227,17 +185,6 @@
   max-width: 100%;
 }
 
-/* Pattern and Accents share a row (DX-08). */
-.op .practice-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 14rem));
-  gap: var(--op-gap);
-}
-
-.op .practice-rail .practice-pair {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 /* Rhythm is a field (DX-08): a header over the field that opens the rhythms. */
 .op .practice-rhythm {
   display: grid;
@@ -246,10 +193,6 @@
 
 .op .practice-rhythm > .op-header {
   margin-bottom: var(--op-space);
-}
-
-.op .practice-rail .practice-rhythm {
-  justify-items: stretch;
 }
 
 /* ---- The transport: pinned under the page, and the same for every drill ---- */
@@ -707,17 +650,17 @@
 }
 
 /* Beside the rail the diagram stands beside the chords, so that the grid, the chords and the diagram are in the window together. */
-.op .practice[data-rail] .practice-strum-side:has(> .practice-chords) {
+.op .practice .practice-strum-side:has(> .practice-chords) {
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: calc(4 * var(--op-gap));
   align-items: start;
 }
 
-.op .practice[data-rail] .practice-strum-side:has(> .practice-chords) > .practice-chords {
+.op .practice .practice-strum-side:has(> .practice-chords) > .practice-chords {
   grid-row: 1 / span 2;
 }
 
-.op .practice[data-rail] .practice-strum-side:has(> .practice-chords) > :not(.practice-chords) {
+.op .practice .practice-strum-side:has(> .practice-chords) > :not(.practice-chords) {
   grid-column: 2;
 }
 
@@ -1166,68 +1109,12 @@
   }
 }
 
-/* ---- From about 1250 px wide (DX-08): the settings in a rail on the left, the neck first, the tab, the transport at the bottom ---- */
+/* ---- In the rail: what a drill with no neck of the page's own is made of ---- */
 
-/* The page is the window's height under the top bar: the shell is the window's height and its main area takes the rest, with no air of its own. */
-.shell:has(> .shell-main > .practice[data-rail]) {
-  height: 100dvh;
-}
-
-.shell .shell-main:has(> .practice[data-rail]) {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 0;
-}
-
-.op .practice[data-rail] {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  max-width: none;
-  margin: 0;
-}
-
-/* The rail spans the height; beside it the head, the music and the bar, one under the other. The page is in that order too: the rail, the head, the music, the bar. */
-.op .practice[data-rail] .practice-stack {
-  display: grid;
-  box-sizing: border-box;
-  height: 100%;
-  grid-template-columns: var(--op-rail-w) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "rail top"
-    "rail play"
-    "rail bar";
-  column-gap: calc(2 * var(--op-gap) + 4px);
-  row-gap: var(--op-gap);
-  padding: var(--op-gap) calc(2 * var(--op-gap) + 4px) 0 0;
-}
-
-.op .practice[data-rail] .practice-top {
-  grid-area: top;
-}
-
-.op .practice[data-rail] .practice-play {
-  grid-area: play;
-  min-height: 0;
-}
-
-.op .practice[data-rail] .practice-transport {
-  grid-area: bar;
-  position: static;
-}
-
-/* The rail runs from the top bar to the bottom of the window; what does not fit its height scrolls in it, and the music stays put (DX-10). */
 .op .practice-rail {
-  grid-area: rail;
-  margin-top: calc(-1 * var(--op-gap));
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  display: grid;
   gap: calc(1.5 * var(--op-gap));
-  padding: var(--op-gap) var(--op-pad) calc(2 * var(--op-gap));
+  min-width: 0;
 }
 
 .op .practice-rail > *,
@@ -1235,17 +1122,6 @@
   max-width: 100%;
 }
 
-/* The heading is for a reader: the rail's own headers name what is in it. */
-.op .practice-rail .practice-how > h2 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.op .practice-rail .practice-how,
 .op .practice-rail .practice-form {
   gap: calc(1.5 * var(--op-gap));
 }
@@ -1365,11 +1241,6 @@
     padding-block: 0;
   }
 
-  .op .practice-stack {
-    position: relative;
-    gap: 0;
-  }
-
   .op .practice-picture {
     gap: 0;
   }
@@ -1411,5 +1282,101 @@
 
   .op .practice-head .practice-keyname-now {
     font-size: 2.25rem;
+  }
+}
+
+/* ---- The page: under the neck its tab, how to play it, and the transport at the foot ---- */
+
+.op .practice-page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The room the window has left is over and under the tab; the neck never moves for it. */
+.op .practice-tab {
+  min-width: 0;
+  margin-block: auto;
+}
+
+.op .practice-how-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--op-gap) 18px;
+}
+
+/* With all seven in it the row just fits the column of a window 1440 wide. */
+@container (max-width: 92rem) {
+  .op .practice-how-row {
+    column-gap: 8px;
+  }
+}
+
+.op .practice-how-row > * {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* At the end of the bar: what the drill is kept as, and what was practiced. */
+.op .practice-transport-more {
+  flex: 1 1 auto;
+}
+
+.op .practice-transport-more > .practice-kept {
+  margin-left: auto;
+}
+
+.op .practice-kept .practice-today {
+  margin-left: calc(2 * var(--op-gap));
+}
+
+.op .practice-kept {
+  display: flex;
+  align-items: center;
+  gap: var(--op-gap);
+  white-space: nowrap;
+}
+
+.op .practice-more .practice-kept {
+  flex-wrap: wrap;
+}
+
+/* The bar is at the bottom of the window, and stays there while a page that is longer scrolls under it. */
+.op .explore-main > .practice-transport {
+  margin-top: auto;
+  margin-bottom: -10px;
+}
+
+.op .explore-main :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-bottom: var(--practice-transport-h, 0px);
+}
+
+/* A drill that is not made from the page's neck has the column to itself. */
+.op .explore-main.practice {
+  max-width: none;
+  margin-inline: 0;
+  gap: var(--op-gap);
+}
+
+.op .practice-page > .practice {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+}
+
+/* In the info row the fingers follow the notes. */
+.op .explore-info .practice-key {
+  order: 0;
+  flex: 0 1 auto;
+  min-height: var(--op-control-h);
+}
+
+/* Where the row is narrow the fingers speak for themselves. */
+@container (max-width: 70rem) {
+  .op .explore-info .practice-key-label {
+    display: none;
   }
 }

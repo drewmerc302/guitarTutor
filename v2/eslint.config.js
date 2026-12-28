@@ -209,6 +209,15 @@ const webConfigs = jsxA11y
         ]),
       },
       {
+        // Practice is one page made of two folders: the neck with its lenses (screens/explore) and the drill (screens/practice). They may read each other, and no other screen.
+        files: ["apps/web/src/screens/{explore,practice}/**/*.{ts,tsx}"],
+        rules: webRestricted(webNotThemed, `apps/web/src/screens and src/shell ${webThemedOnly}`, [
+          webFolders(["app", "audio", "harness", "reference", "transport", "screens", "shell"], webScreenFolders),
+          { regex: "^\\.\\./(play|library)(/|$)", message: webScreenFolders },
+          { regex: "^(\\.\\./)+session/.", message: "Import from src/session itself: the rest of the folder is not for screens." },
+        ]),
+      },
+      {
         // Shared parts are drawn from props alone.
         files: ["apps/web/src/parts/**/*.{ts,tsx}"],
         rules: webRestricted(webNotThemed, `apps/web/src/parts ${webThemedOnly}`, [

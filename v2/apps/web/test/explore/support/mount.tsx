@@ -7,7 +7,7 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { appSession } from "../../../src/app/session";
-import { ExploreScreen } from "../../../src/screens/explore";
+import { PracticeScreen } from "../../../src/screens/practice";
 import { SessionProvider, type ExploreCommands, type ExploreState } from "../../../src/session";
 import { fakeSession, type FakeCall } from "../../session/fake";
 import { takeOver } from "../../support/takeover";
@@ -53,7 +53,7 @@ export async function mountExplore({ steps = [], patch = {}, rootsInSecond = fal
   flushSync(() =>
     root?.render(
       <SessionProvider session={fake.session}>
-        <ExploreScreen />
+        <PracticeScreen />
       </SessionProvider>,
     ),
   );

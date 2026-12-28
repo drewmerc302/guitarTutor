@@ -38,7 +38,6 @@ import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, position
 import { chartOf, chordWords, shapesOf } from "./chart";
 import { OK, refuse, type Core } from "./core";
 import { FIRST_KEY, keyChoice } from "./keys";
-import { copyLink, readLink } from "./link";
 import {
   ARPEGGIOS,
   INTERVALS,
@@ -119,17 +118,22 @@ export const ALL_BOXES = "blues-all";
 export interface Explorer extends ExploreFacade {
   refresh(): void;
   onStale(listener: () => void): () => void;
-  /** Called when the lens was sent to Practice, once it is known that there is an exercise to start. */
-  onSent(listener: () => void): () => void;
+  /** Called when a saved view was opened: it is a lens to look at, whatever drill was on the page. */
+  onOpened(listener: () => void): () => void;
   /** The lens as the engine takes it, `null` for a set of intervals that no scale holds. */
   lens(): Lens | null;
-  /** The lens an exercise can run over, or why there is none. */
-  exerciseLens(): { ok: true; lens: Lens } | Extract<Outcome, { ok: false }>;
+  /** The lens an exercise can run over, or why there is none; with `connect` the blues boxes run together, not the one on view. */
+  exerciseLens(connect?: boolean): { ok: true; lens: Lens } | Extract<Outcome, { ok: false }>;
   /** Shows a lens; its key comes along. */
   showLens(lens: Lens): void;
-  title(): string;
-  /** Goes to a place of the system on view by its id; nothing where there is none. */
-  showPlace(id: string): void;
+  /** The name of what is on view; with `connect`, of the blues boxes run together. */
+  title(connect?: boolean): string;
+  /** How many frets the neck has room for, 0 until the screen has said. */
+  room(): number;
+  /** The frets on view. */
+  viewport(): FretWindow;
+  /** True when the last visit left a view that could be read. */
+  readonly restored: boolean;
   /** What is chosen and the key it is in, without building the whole state. */
   current(): { choice: LensChoice; key: Key };
   /** Stops the lens that is heard: the screen is left (spec 04 section 3.2, "Hear it stops"). */
@@ -149,14 +153,14 @@ const NO_CHART: readonly ChartChord[] = [];
 const cellKey = (c: Cell): string => `${String(c.string)}/${String(c.fret)}`;
 
 /**
- * One view of the neck with a key of its own. Explore is one of these; the drill in Practice is another, so that
- * nothing set on one screen changes the other (UX-03a). `subject` names where each keeps itself on the device.
+ * The view of the neck in Practice, with a key of its own. The drill is made from it, so what is chosen here is what is
+ * practiced. `busy` says that a drill sounds: a chord is then shown and not strummed over it.
  */
-export function createExplorer(core: Core, subject = "explore"): Explorer {
+export function createExplorer(core: Core, busy: () => boolean = () => false): Explorer {
   const { deps } = core;
-  const kept = core.kept(subject);
+  const kept = core.kept("explore");
   const memo = createMemo();
-  const sent = createEmitter();
+  const opened = createEmitter();
   let key: Key = FIRST_KEY;
   let choice: LensChoice = { type: "scale", scale: "minor-pentatonic" };
   let overlay: OverlayChoice | null = null;
@@ -236,8 +240,8 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     return memo("places", [choice, system, inst, key], (): Place[] => {
       if (choice.type === "scale" && system !== "whole") {
         const r = positions(inst, key.tonic, choice.scale, system);
-        // The boxes run together are for the drill; Explore has them all on its map.
-        return r.ok ? r.value.filter((position) => position.id !== ALL_BOXES || subject !== "explore").map((position) => ({ position })) : [];
+        // The boxes run together are for the drill; the neck has them all on its map.
+        return r.ok ? r.value.filter((position) => position.id !== ALL_BOXES).map((position) => ({ position })) : [];
       }
       if (choice.type !== "arpeggio" || !isArpeggio(choice.quality)) return [];
       const r = arpeggioShapes(inst, chordIn(choice).root, choice.quality);
@@ -264,6 +268,13 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
   /** `index` brought into a list of `n`. */
   const at = (n: number): number => (n === 0 ? 0 : ((index % n) + n) % n);
   const place = (): Place | undefined => places()[at(places().length)];
+
+  /** The blues boxes as one run; nothing where the boxes are not on view. */
+  function allBoxes(): Position | undefined {
+    if (choice.type !== "scale" || system !== "blues") return undefined;
+    const r = positions(core.instrument(), key.tonic, choice.scale, "blues");
+    return r.ok ? r.value.find((p) => p.id === ALL_BOXES) : undefined;
+  }
 
   /** The shapes of the chord on offer, by the lowest note asked for; each with the name it goes by ("A/C#"). */
   function chordVoicings(): { list: readonly Shape[]; groups: { label: string; from: number; count: number }[] } | null {
@@ -768,7 +779,6 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       onMap
         ? places()
             .map((x) => x.position)
-            .filter((x) => x.id !== ALL_BOXES)
             .map((x, i) => ({ number: i + 1, label: x.label, current: x === p, outline: positionVM(x, neck).outline }))
         : [],
     );
@@ -1205,36 +1215,14 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
       const saved = core.profile().savedLenses.find((s) => s.id === id);
       if (saved === undefined) return refused("not-found", "That saved view is no longer in the Library.");
       showLens(saved.lens);
+      opened.emit();
       return OK;
-    },
-    async copyLink() {
-      const l = lens();
-      if (l === null) return noLens();
-      const r = await copyLink(core, "explore", appState(l));
-      message = r.ok ? null : r.message;
-      view.refresh();
-      return r;
-    },
-    openLink(code) {
-      const l = lens() ?? { key: key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false };
-      const r = readLink(core, code, appState(l));
-      if (!r.ok) return refused(r.reason, r.message);
-      showLens(r.state.lens);
-      message = r.note;
-      view.refresh();
-      return OK;
-    },
-    sendToPractice() {
-      const r = exerciseLens();
-      if (!r.ok) return refused(r.reason, r.message);
-      sent.emit();
-      deps.navigate("practice");
-      return done();
     },
   };
 
   /** Sounds the shape on the neck as a strum. */
   function strum(): void {
+    if (busy()) return;
     // The strum cuts the lens that is heard: it is not heard any more.
     heardOut();
     sound(deps, core.instrument(), [cellsOf(shapeNow())], 0, true);
@@ -1264,19 +1252,12 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
     return true;
   }
 
-  function exerciseLens(): ReturnType<Explorer["exerciseLens"]> {
-    const l = lens();
+  function exerciseLens(connect = false): ReturnType<Explorer["exerciseLens"]> {
+    const all = connect ? allBoxes() : undefined;
+    const l = all === undefined ? lens() : memo("every box", [lens()], () => lensAt(all));
     // The generator reads the scale or chord of a lens and not its hidden degrees, so a bare set of intervals would come out as a scale.
-    if (l === null || choice.type === "intervals") return refuse("intervals", "Exercises run over a scale, chord or arpeggio. Choose one in Explore.");
+    if (l === null || choice.type === "intervals") return refuse("intervals", "Exercises run over a scale, chord or arpeggio. Choose one under Show.");
     return { ok: true, lens: without(l, "overlay") };
-  }
-
-  function showPlace(id: string): void {
-    const found = places().findIndex((p) => p.position.id === id);
-    if (found < 0) return;
-    index = found;
-    viewLo = null;
-    done();
   }
 
   const view = createView(build, commands);
@@ -1284,13 +1265,22 @@ export function createExplorer(core: Core, subject = "explore"): Explorer {
 
   // What the last visit left on this screen, if it left anything that can be read.
   const left = kept.read();
+  let restored = false;
   if (left !== null) {
     const plain = { key, degreesRelativeTo: "key" as const, labels: "degree" as const, colorBy: "role" as const, ghosts: false };
     const { state, warnings } = decodeState(left, appState(plain));
-    if (left !== "" && warnings.every((w) => w.code === "invalid-field")) showLens(state.lens);
+    if (left !== "" && warnings.every((w) => w.code === "invalid-field")) {
+      showLens(state.lens);
+      restored = true;
+    }
   }
 
-  return { ...view, onSent: sent.subscribe, lens, exerciseLens, showLens, showPlace, title, current: () => ({ choice, key }), silence: stopHearing };
+  const titleOf = (connect = false): string => {
+    const all = connect ? allBoxes() : undefined;
+    return all === undefined ? title() : title({ position: all });
+  };
+
+  return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens, title: titleOf, room: () => room, viewport, restored, current: () => ({ choice, key }), silence: stopHearing };
 }
 
 // ---------------------------------------------------------------------------

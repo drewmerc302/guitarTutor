@@ -28,6 +28,8 @@ export interface NeckViewProps {
   /** What the drawing shows, normally the lens title. Its accessible name is this and the frets in view; the markers inside carry their own. */
   title: string;
   mode: NeckMode;
+  /** Whether the open strings have a ground of their own. Left out, they have in every mode but that of a lens. */
+  openGround?: boolean | undefined;
   /**
    * Wall-clock milliseconds, supplied each frame while playing: drives the
    * note-on pulse, the 120 ms link cues and the camera move. Left out (paused,
@@ -507,7 +509,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, outlineForm = "outline", nextOutline, plain, small, map, bars, path }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, outlineForm = "outline", nextOutline, plain, small, map, bars, path }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -639,7 +641,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         </g>
       )}
       <g clipPath={cropped}>
-        <Board neck={board} box={box} size={size} place={onBoard} shaded={mode === "explore"} />
+        <Board neck={board} box={box} size={size} place={onBoard} shaded={!openGround} />
       </g>
       {area.length === 0 || outlineForm === "band" ? null : (
         <g data-layer="outline" aria-hidden="true">

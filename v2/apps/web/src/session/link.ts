@@ -1,4 +1,4 @@
-/** Links to an Explore or Practice state. */
+/** Links to a state of Practice. */
 
 import type { AppState } from "@gt/contracts";
 import { decodeState, encodeState } from "@gt/persistence";
@@ -6,10 +6,10 @@ import { playableInstrument, refuse, type Core } from "./core";
 import type { Outcome } from "./types";
 
 /** Makes the link and puts it on the clipboard; the link comes back even when the clipboard refuses. */
-export async function copyLink(core: Core, screen: "explore" | "practice", state: AppState): Promise<Outcome & { link?: string }> {
+export async function copyLink(core: Core, state: AppState): Promise<Outcome & { link?: string }> {
   const code = encodeState(state);
   if (!code.ok) return refuse(code.reason, "This is too much to put in a link.");
-  const link = core.deps.linkTo(screen, code.value);
+  const link = core.deps.linkTo("practice", code.value);
   try {
     await core.deps.copyText(link);
   } catch {

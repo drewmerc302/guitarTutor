@@ -192,19 +192,33 @@ describe("practice: pick up again", () => {
   });
 });
 
-describe("practice: Practice this puts a drill on the page", () => {
-  it("lands on the scale drill with the lens of Explore copied, and the focus on Start", async () => {
+describe("practice: the drill follows the neck", () => {
+  it("goes on from its first bar when the key or the scale changes under it, and keeps its tempo", async () => {
     const r = await sessionRig();
     const { practice, explore } = r.session;
-    must(practice.commands.changeDrill("click"));
-    must(explore.commands.setLens({ type: "scale", scale: "dorian" }));
-    must(explore.commands.sendToPractice());
-    const s = practice.getState();
-    expect(s.drill).toMatchObject({ kind: "scale", title: "A dorian, A shape", problem: null });
-    expect(s.startFocus).toBe(true);
-    // Explore's view is not read again: a change there does not move the drill.
-    must(explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
-    expect(practice.getState().drill.title).toBe("A dorian, A shape");
+    practice.commands.setTempo(120);
+    must(practice.commands.start("scale"));
+    r.world.seconds(3);
+    explore.commands.setKey({ letter: "E", accidental: 0 }, "aeolian");
+    expect(practice.getState()).toMatchObject({ playing: "scale", tempo: 120, drill: { title: "E minor pentatonic, box 1", problem: null } });
+    expect(practice.frame.get()?.tick).toBeLessThan(960);
+    // A chord that has no drill stops it.
+    must(explore.commands.setLens({ type: "chord", quality: "sus2" }));
+    expect(practice.getState().playing).toBeNull();
+  });
+
+  it("keeps the neck that is on the page still from the first note to the last", async () => {
+    const r = await sessionRig();
+    const { practice, explore } = r.session;
+    explore.commands.setRoom(24);
+    must(practice.commands.start("scale"));
+    const seen = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      r.world.advance(200);
+      const { loFret, hiFret } = practice.frame.get()?.neck.frets ?? { loFret: -1, hiFret: -1 };
+      seen.add(`${String(loFret)} to ${String(hiFret)}`);
+    }
+    expect([...seen]).toEqual(["0 to 24"]);
   });
 });
 
@@ -464,11 +478,11 @@ describe("practice: the shapes along the neck", () => {
   it("connects the boxes: one drill through all four, kept with it, and back to one", async () => {
     const r = await sessionRig();
     const { practice } = r.session;
-    must(practice.commands.setExerciseSystem("blues"));
-    expect(practice.getState().exercise.pick).toMatchObject({ connected: false, position: { count: 5, label: "Minor box" } });
+    must(r.session.explore.commands.setPositionSystem("blues"));
+    expect(practice.getState().exercise).toMatchObject({ shape: "blues", connected: false });
     const one = practice.getState().drill.lapBars;
     practice.commands.setConnectBoxes(true);
-    expect(practice.getState().exercise.pick).toMatchObject({ connected: true, position: { label: "All four boxes" } });
+    expect(practice.getState().exercise).toMatchObject({ shape: "blues", connected: true });
     expect(practice.getState().drill).toMatchObject({ title: "A blues, All four boxes", problem: null });
     expect(practice.getState().drill.lapBars).toBeGreaterThan(one);
     practice.commands.setConnectBoxes(false);
@@ -478,7 +492,7 @@ describe("practice: the shapes along the neck", () => {
   it("slides the shifts of a diagonal, and keeps that with the drill", async () => {
     const r = await sessionRig();
     const { practice } = r.session;
-    must(practice.commands.setExerciseSystem("diagonal"));
+    must(r.session.explore.commands.setPositionSystem("diagonal"));
     practice.commands.setExercise({ slides: true });
     expect(practice.getState().drill).toMatchObject({ title: "A minor pentatonic, Diagonal 1", problem: null });
     must(practice.commands.start("scale"));

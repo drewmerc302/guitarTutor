@@ -21,11 +21,11 @@ const KINDS: readonly { id: KindTab; label: string }[] = [
 ];
 
 /** What an empty kind says, and where to go from there. */
-const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "explore" | "practice" } }> = {
+const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "practice" } }> = {
   song: { line: "No songs yet." },
   progression: { line: "No progressions yet." },
   exercise: { line: "No exercises yet. Save one from Practice.", go: { label: "Go to Practice", screen: "practice" } },
-  lens: { line: "Save a view from Explore and it appears here.", go: { label: "Go to Explore", screen: "explore" } },
+  lens: { line: "Save a view from Practice and it appears here.", go: { label: "Go to Practice", screen: "practice" } },
 };
 
 /** A faded list of three rows, for the empty Library: what it looks like once it holds something. */

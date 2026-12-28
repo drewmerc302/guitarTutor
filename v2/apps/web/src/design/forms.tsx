@@ -171,6 +171,8 @@ export interface ChoiceProps<T extends string | number> {
   onChange(value: T): void;
   /** Up to `ROW_MAX` options drawn as chips that wrap, rather than one box of options side by side. */
   chips?: boolean | undefined;
+  /** Every option in sight however many: what a whole page shows, which is no place for a list. */
+  all?: boolean | undefined;
 }
 
 /**
@@ -178,8 +180,8 @@ export interface ChoiceProps<T extends string | number> {
  * everywhere (UX-01a rule 4): up to `ROW_MAX` options are a row of choices,
  * flat, with ink and a check on the chosen one; more are a list.
  */
-export function Choice<T extends string | number>({ legend, chips, ...rest }: ChoiceProps<T>): ReactNode {
-  return rest.options.length > ROW_MAX ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} {...rest} />;
+export function Choice<T extends string | number>({ legend, chips, all = false, ...rest }: ChoiceProps<T>): ReactNode {
+  return rest.options.length > ROW_MAX && !all ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} {...rest} />;
 }
 
 export interface SelectProps<T extends string | number> extends FieldBase, Native<"select"> {

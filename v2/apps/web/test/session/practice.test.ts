@@ -97,7 +97,6 @@ describe("practice: metronome", () => {
 
   it("stops the player when it starts", async () => {
     const { session, world } = await sessionRig();
-    must(session.explore.commands.sendToPractice());
     must(session.practice.commands.openInPlayer());
     session.play.commands.play();
     world.seconds(0.5);
@@ -126,26 +125,11 @@ describe("practice: exercises", () => {
     expect(events().length).toBeGreaterThan(4);
   });
 
-  it("asks for the focus to be on Start when Explore sent the exercise, and only then, and once", async () => {
-    const { session } = await sessionRig();
-    const { practice } = session;
-    expect(practice.getState().startFocus).toBe(false);
-    must(session.explore.commands.sendToPractice());
-    expect(practice.getState().startFocus).toBe(true);
-    practice.commands.startFocused();
-    expect(practice.getState().startFocus).toBe(false);
-    // A refused one asks for nothing: there is no exercise to start.
-    must(session.explore.commands.setIntervalFilter("1"));
-    expect(session.explore.commands.sendToPractice()).toMatchObject({ ok: false });
-    expect(practice.getState().startFocus).toBe(false);
-  });
-
   it("makes a playable exercise of a chord, an arpeggio or a triads lens that has one", async () => {
     for (const type of ["chord", "arpeggio", "triads"] as const) {
       for (const quality of ["maj", "m", "dim", "aug"] as const) {
         const { session } = await sessionRig();
         must(session.explore.commands.setLens({ type, quality }));
-        must(session.explore.commands.sendToPractice());
         const e = session.practice.getState().exercise;
         expect(e.error, `${type} ${quality}`).toBeNull();
         expect(e.summary?.noteCount, `${type} ${quality}`).toBeGreaterThan(2);
@@ -157,7 +141,6 @@ describe("practice: exercises", () => {
     for (const quality of ["sus2", "sus4", "5", "6", "9", "mMaj7"] as const) {
       const { session } = await sessionRig();
       must(session.explore.commands.setLens({ type: "chord", quality }));
-      must(session.explore.commands.sendToPractice());
       const e = session.practice.getState().exercise;
       expect(e.summary, quality).toBeNull();
       expect(e.error, quality).toMatch(new RegExp(`A${quality}`));
@@ -165,13 +148,11 @@ describe("practice: exercises", () => {
     }
   });
 
-  it("takes a copy of Explore's view with Practice this, and says when a pattern does not fit", async () => {
+  it("is made of the view on the neck, and says when a pattern does not fit", async () => {
     const { session } = await sessionRig();
     must(session.explore.commands.setLens({ type: "scale", scale: "dorian" }));
-    must(session.explore.commands.sendToPractice());
     expect(session.practice.getState().exercise.lensTitle).toMatch(/dorian/i);
     must(session.explore.commands.setIntervalFilter("1"));
-    session.explore.commands.sendToPractice();
     session.practice.commands.setExercise({ pattern: "thirds" });
     const e = session.practice.getState().exercise;
     expect(e.summary === null).toBe(e.error !== null);
@@ -605,7 +586,7 @@ describe("practice: one Start for what the open tool is about", () => {
     must(practice.commands.start("click"));
     expect(practice.getState().playing).toBe("click");
     r.world.seconds(1);
-    must(r.session.explore.commands.sendToPractice());
+    must(practice.commands.changeDrill("scale"));
     must(practice.commands.openInPlayer());
     r.session.play.commands.play();
     r.world.seconds(0.5);
@@ -616,7 +597,6 @@ describe("practice: one Start for what the open tool is about", () => {
   it("says why an exercise that cannot be made does not start, and plays nothing", async () => {
     const r = await sessionRig();
     must(r.session.explore.commands.setLens({ type: "chord", quality: "sus2" }));
-    must(r.session.explore.commands.sendToPractice());
     const refused = r.session.practice.commands.start("scale");
     expect(refused).toMatchObject({ ok: false });
     expect(r.session.practice.getState()).toMatchObject({ playing: null });
@@ -740,7 +720,7 @@ describe("practice: the exercise on the neck", () => {
   it("says what the colors stand for, and every note that sounds has a finger's color when it says fingers", async () => {
     const r = await sessionRig();
     const { practice, play } = r.session;
-    must(practice.commands.setExerciseSystem("diagonal"));
+    must(r.session.explore.commands.setPositionSystem("diagonal"));
     expect(practice.getState().neckColors).toBe("finger");
     must(practice.commands.start("scale"));
     const seen = new Set<string>();
@@ -753,16 +733,14 @@ describe("practice: the exercise on the neck", () => {
     expect(practice.getState().neckColors).toBe("role");
   });
 
-  it("follows the exercise it is asked to practise, and says nothing for one that cannot be made", async () => {
+  it("follows the view on the neck, and says nothing for one that cannot be made", async () => {
     const r = await sessionRig();
     const a = r.session.practice.frame.get();
     let told = 0;
     r.session.practice.frame.subscribe(() => told++);
     must(r.session.explore.commands.setLens({ type: "chord", quality: "sus2" }));
-    must(r.session.explore.commands.sendToPractice());
     expect(r.session.practice.frame.get()).toBeNull();
     must(r.session.explore.commands.setLens({ type: "scale", scale: "dorian" }));
-    must(r.session.explore.commands.sendToPractice());
     const b = r.session.practice.frame.get();
     expect(b).not.toBeNull();
     expect(b).not.toBe(a);

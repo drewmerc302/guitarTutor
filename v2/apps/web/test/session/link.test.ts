@@ -6,11 +6,11 @@ const DROP_D = TUNINGS["drop-d"].tuning;
 const hex = (tuning: readonly number[]): string => tuning.map((m) => m.toString(16).padStart(2, "0")).join("");
 
 /** A link somebody else made, with their strings in it, as someone could also write it by hand. */
-async function linkCode(tuning: readonly number[], capo: number, screen: "explore" | "practice"): Promise<string> {
+async function linkCode(tuning: readonly number[], capo: number): Promise<string> {
   const make = await sessionRig();
   must(make.session.shell.commands.setTuning("drop-d"));
   must(make.session.shell.commands.setCapo(2));
-  const r = await make.session[screen].commands.copyLink();
+  const r = await make.session.practice.commands.copyLink();
   must(r);
   const code = (r.link ?? "").split("/").at(-1) ?? "";
   const before = `.${hex(DROP_D)}.2.`;
@@ -23,14 +23,14 @@ const shown = (r: SessionRig): { tuningId: string | null; capo: number } => {
   return { tuningId: instrument.tuningId, capo: instrument.capo };
 };
 
-describe.each(["explore", "practice"] as const)("a link to %s made with another tuning", (screen) => {
+describe("a link made with another tuning", () => {
   it("shows that tuning and never saves it over the player's own", async () => {
     const r = await sessionRig();
     must(r.session.shell.commands.setTuning("dadgad"));
-    r.session.enterScreen(screen);
-    must(r.session[screen].commands.openLink(await linkCode(DROP_D, 2, screen)));
+    r.session.enterScreen("practice");
+    must(r.session.practice.commands.openLink(await linkCode(DROP_D, 2)));
     expect(shown(r)).toEqual({ tuningId: "drop-d", capo: 2 });
-    expect(r.session[screen].getState().message).toMatch(/link.*tuning.*yours/i);
+    expect(r.session.practice.getState().message).toMatch(/link.*tuning.*yours/i);
     await r.session.flush();
     const saved = (await r.storage.loadProfile()) as { settings: { tuning: number[]; capo: number } };
     expect(saved.settings).toMatchObject({ tuning: TUNINGS.dadgad.tuning, capo: 0 });
@@ -38,33 +38,32 @@ describe.each(["explore", "practice"] as const)("a link to %s made with another 
 
   it.each(["library", "play"] as const)("gives the player's own back in %s", async (next) => {
     const r = await sessionRig();
-    r.session.enterScreen(screen);
-    must(r.session[screen].commands.openLink(await linkCode(DROP_D, 2, screen)));
-    r.session.enterScreen(screen === "explore" ? "practice" : "explore");
+    r.session.enterScreen("practice");
+    must(r.session.practice.commands.openLink(await linkCode(DROP_D, 2)));
     expect(shown(r)).toEqual({ tuningId: "drop-d", capo: 2 });
     r.session.enterScreen(next);
     expect(shown(r)).toEqual({ tuningId: "standard", capo: 0 });
-    r.session.enterScreen(screen);
-    expect(r.session[screen].getState().message).toBeNull();
+    r.session.enterScreen("practice");
+    expect(r.session.practice.getState().message).toBeNull();
   });
 
   it("becomes the player's own only when they change it", async () => {
     const r = await sessionRig();
-    r.session.enterScreen(screen);
-    must(r.session[screen].commands.openLink(await linkCode(DROP_D, 2, screen)));
+    r.session.enterScreen("practice");
+    must(r.session.practice.commands.openLink(await linkCode(DROP_D, 2)));
     must(r.session.shell.commands.setCapo(3));
     expect(shown(r)).toEqual({ tuningId: "drop-d", capo: 3 });
-    expect(r.session[screen].getState().message).toBeNull();
+    expect(r.session.practice.getState().message).toBeNull();
     r.session.enterScreen("library");
     expect(shown(r)).toEqual({ tuningId: "drop-d", capo: 3 });
   });
 
   it("does not use strings that cannot be tuned like that, and says so", async () => {
     const r = await sessionRig();
-    r.session.enterScreen(screen);
-    must(r.session[screen].commands.openLink(await linkCode([127, 127, 127, 127, 127, 127], 0, screen)));
+    r.session.enterScreen("practice");
+    must(r.session.practice.commands.openLink(await linkCode([127, 127, 127, 127, 127, 127], 0)));
     expect(shown(r)).toEqual({ tuningId: "standard", capo: 0 });
-    expect(r.session[screen].getState().message).toMatch(/could not be read/);
+    expect(r.session.practice.getState().message).toMatch(/could not be read/);
   });
 
   it("holds when the page opens on the link, before the profile is read", async () => {
@@ -72,8 +71,8 @@ describe.each(["explore", "practice"] as const)("a link to %s made with another 
     must(first.session.shell.commands.setTuning("dadgad"));
     await first.session.flush();
     const r = pendingRig({ storage: first.storage });
-    r.session.enterScreen(screen);
-    must(r.session[screen].commands.openLink(await linkCode(DROP_D, 2, screen)));
+    r.session.enterScreen("practice");
+    must(r.session.practice.commands.openLink(await linkCode(DROP_D, 2)));
     await r.session.ready;
     expect(shown(r)).toEqual({ tuningId: "drop-d", capo: 2 });
     r.session.enterScreen("library");

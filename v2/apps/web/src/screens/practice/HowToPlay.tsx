@@ -1,11 +1,9 @@
 import type { AccentRule, ExerciseDirection, ExercisePattern, ExerciseRhythm, PickingStyle } from "@gt/contracts";
 import { memo, useId, useRef, useState, type ReactNode } from "react";
-import { Button, Choice, FieldButton, Heading, LinkButton, Select, Tick, Toggle } from "../../design";
+import { Choice, FieldButton, Select, Tick, Toggle } from "../../design";
 import { Sheet } from "../../parts";
-import { useCommands, usePractice, type PracticeState } from "../../session";
-import { ClickSettings } from "./ClickSettings";
+import { useCommands, useExplore, usePractice, type PracticeState } from "../../session";
 import { ChordSaid } from "./Progression";
-import { OpenInPlay } from "./Transport";
 import { ACCENT_LABELS, DIRECTION_LABELS, PATTERN_LABELS, RHYTHM_LABELS } from "./words";
 
 /** The options of a picker, in the order of its label table. */
@@ -22,49 +20,22 @@ const PICKING: readonly { value: PickingStyle; label: string }[] = [
   { value: "economy", label: "Economy" },
 ];
 
-/**
- * "How to play it": what changes how the drill is played. Under the neck and above the transport, or in the rail
- * beside the music (`rail`, DX-08), where Open in Play is too and the heading is for a reader only.
- */
-export function HowToPlay({ rail = false }: { readonly rail?: boolean }): ReactNode {
-  const kind = usePractice((s) => s.drill.kind);
-  const heading = useId();
-  return (
-    // In the rail it is the Drill settings landmark's own content, not a region of its own inside it (a11y-dense-d3 6).
-    <section className="practice-how" aria-labelledby={rail ? undefined : heading} data-part="how-to-play">
-      <Heading level={2} size={24}>
-        <span id={heading}>How to play it</span>
-      </Heading>
-      {kind === "scale" ? <ScaleHow rail={rail} /> : kind === "strumming" ? <StrumHow rail={rail} /> : kind === "keys" ? <KeysHow rail={rail} /> : <ClickHow rail={rail} />}
-    </section>
-  );
-}
-
-function ScaleHow({ rail }: { readonly rail: boolean }): ReactNode {
-  const { choice, pick } = usePractice((s) => s.exercise);
-  const ready = usePractice((s) => s.drill.problem === null);
+/** How to play the drill of a scale: a row over the transport or, where that has no room, in the transport's More. */
+export function ScaleHow(): ReactNode {
+  const none = useExplore((s) => s.type === "intervals");
+  const { choice, shape, connected } = usePractice((s) => s.exercise);
   const { practice } = useCommands();
+  if (none) return null;
   return (
-    <div className="practice-form" data-part="scale-how">
-      {/* Pattern and Accents share a row (DX-08). */}
-      <div className="practice-pair">
-        <Select label="Pattern" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
-        <Select label="Accents" options={ACCENTS} value={choice.accent} onChange={(accent) => practice.setExercise({ accent })} />
-      </div>
+    <div className="practice-how-row" role="group" aria-label="How to play it" data-part="scale-how">
+      <Select label="Pattern" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
+      <Select label="Accents" options={ACCENTS} value={choice.accent} onChange={(accent) => practice.setExercise({ accent })} />
       <RhythmField value={choice.rhythm} onChange={(rhythm) => practice.setExercise({ rhythm })} />
       <Choice legend="Direction" options={DIRECTIONS} value={choice.direction} onChange={(direction) => practice.setExercise({ direction })} />
       <Choice legend="Picking" options={PICKING} value={choice.picking} onChange={(picking) => practice.setExercise({ picking })} />
       <Toggle label="Hammer-ons and pull-offs" checked={choice.legato} onChange={(legato) => practice.setExercise({ legato })} />
-      {pick.system === "diagonal" ? <Toggle label="Slide the shifts" checked={choice.slides === true} onChange={(slides) => practice.setExercise({ slides })} /> : null}
-      {pick.system === "blues" ? <Toggle label="Connect the boxes" checked={pick.connected} onChange={practice.setConnectBoxes} /> : null}
-      {rail ? <hr className="op-rule" /> : null}
-      <div className="practice-actions">
-        <Button disabled={!ready} onClick={() => practice.saveExercise()}>
-          Save to library
-        </Button>
-        {rail ? <OpenInPlay /> : null}
-      </div>
-      <LinkButton onClick={() => void practice.showInExplore()}>Back to Explore</LinkButton>
+      {shape === "diagonal" ? <Toggle label="Slide the shifts" checked={choice.slides === true} onChange={(slides) => practice.setExercise({ slides })} /> : null}
+      {shape === "blues" ? <Toggle label="Connect the boxes" checked={connected} onChange={practice.setConnectBoxes} /> : null}
     </div>
   );
 }
@@ -110,45 +81,11 @@ function RhythmField({ value, onChange }: { readonly value: ExerciseRhythm; read
   );
 }
 
-const ORDER_WORDS = { fourths: "fourths", fifths: "fifths", "half-steps": "half steps" } as const;
-
-function KeysHow({ rail }: { readonly rail: boolean }): ReactNode {
-  const keys = usePractice((s) => s.keys);
-  const ready = usePractice((s) => s.drill.problem === null);
-  const { practice } = useCommands();
-  const { order, bars, start } = keys.choice;
-  const startName = keys.names[0] ?? "";
-  return (
-    <div className="practice-form" data-part="keys-how">
-      <p className="practice-hint">{`Twelve keys in ${ORDER_WORDS[order]}, ${String(bars)} bar${bars === 1 ? "" : "s"} in each, starting on ${startName === "" ? start.letter : startName}. Change what goes round with Change.`}</p>
-      <div className="practice-actions">
-        <Button disabled={!ready} onClick={() => practice.saveExercise()}>
-          Save to library
-        </Button>
-        {rail ? <OpenInPlay /> : null}
-      </div>
-    </div>
-  );
-}
-
-function ClickHow({ rail }: { readonly rail: boolean }): ReactNode {
-  return (
-    <>
-      <ClickSettings grid={!rail} />
-      {rail ? (
-        <div className="practice-actions">
-          <OpenInPlay />
-        </div>
-      ) : null}
-    </>
-  );
-}
-
 type Patterns = PracticeState["strumming"]["patterns"];
 
-function StrumHow({ rail }: { readonly rail: boolean }): ReactNode {
-  const { patternId, patterns, what, progression } = usePractice((s) => s.strumming);
-  const playable = usePractice((s) => s.drill.problem === null);
+/** The strumming patterns, and what goes with the one chosen. */
+export function StrumHow(): ReactNode {
+  const { patternId, patterns, progression } = usePractice((s) => s.strumming);
   const { practice } = useCommands();
   const [said, setSaid] = useState(false);
   const current = patterns.find((p) => p.id === patternId);
@@ -162,16 +99,6 @@ function StrumHow({ rail }: { readonly rail: boolean }): ReactNode {
           <ChordSaid progression={progression} on={said} />
         </>
       )}
-      {what === "progression" || rail ? (
-        <div className="practice-actions">
-          {what === "progression" ? (
-            <Button disabled={!playable} onClick={() => practice.saveStrumProgression()}>
-              Save to library
-            </Button>
-          ) : null}
-          {rail ? <OpenInPlay /> : null}
-        </div>
-      ) : null}
     </div>
   );
 }

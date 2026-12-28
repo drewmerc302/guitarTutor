@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { LABEL_WORDS, PLACES, capoWords, delayWords, pageTitle, replaceWords, tapWords } from "../../src/shell/words";
 
 describe("words of the shell", () => {
-  it("names the four destinations in the order of the navigation", () => {
-    expect(PLACES.map((p) => p.screen)).toEqual(["explore", "practice", "play", "library"]);
-    expect(PLACES.map((p) => p.name)).toEqual(["Explore", "Practice", "Play", "Library"]);
+  it("names the three destinations in the order of the navigation", () => {
+    expect(PLACES.map((p) => p.screen)).toEqual(["practice", "play", "library"]);
+    expect(PLACES.map((p) => p.name)).toEqual(["Practice", "Play", "Library"]);
   });
 
   it("puts the song before the screen in the title of the page, and the app last", () => {

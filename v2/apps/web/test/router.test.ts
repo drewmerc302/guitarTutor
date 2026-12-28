@@ -14,17 +14,18 @@ describe("parseRoute", () => {
 
   it("has no link into the start page, and a link to a screen never opens the start page first", () => {
     expect(parseRoute("#/start/x").kind).toBe("not-found");
-    for (const screen of ["play", "explore", "practice", "library"] as const) expect(parseRoute(screenHash(screen))).toMatchObject({ kind: "screen", screen });
+    for (const screen of ["play", "practice", "library"] as const) expect(parseRoute(screenHash(screen))).toMatchObject({ kind: "screen", screen });
   });
 
-  it.each(["play", "explore", "practice", "library"] as const)("opens %s at its own address", (screen) => {
+  it.each(["play", "practice", "library"] as const)("opens %s at its own address", (screen) => {
     expect(screenHash(screen)).toBe(`#/${screen}`);
     expect(parseRoute(screenHash(screen))).toEqual({ kind: "screen", screen, link: undefined });
   });
 
-  it("carries the code of a shared Explore or Practice link as it is", () => {
+  it("carries the code of a shared link as it is, and opens the addresses of Explore, which is a part of Practice now", () => {
     const code = "v1.e.x%41~_-.1";
-    expect(parseRoute(screenHash("explore", code))).toEqual({ kind: "screen", screen: "explore", link: code });
+    expect(parseRoute("#/explore")).toEqual({ kind: "screen", screen: "practice", link: undefined });
+    expect(parseRoute(`#/explore/${code}`)).toEqual({ kind: "screen", screen: "practice", link: code });
     expect(parseRoute(screenHash("practice", code))).toEqual({ kind: "screen", screen: "practice", link: code });
   });
 

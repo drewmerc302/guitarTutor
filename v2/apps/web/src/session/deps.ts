@@ -83,8 +83,8 @@ export interface SessionDeps {
   copyText(text: string): Promise<void>;
   /** Hands a file to the player as a download. */
   saveFile(name: string, mime: string, data: string | Uint8Array<ArrayBuffer>): void;
-  /** The full address of a shared Explore or Practice state. */
-  linkTo(screen: "explore" | "practice", code: string): string;
+  /** The full address of a shared state of Practice. */
+  linkTo(screen: "practice", code: string): string;
   /** Changes the address to a screen; the app frame answers with `enterScreen`. */
   navigate(screen: Screen): void;
   /** A new unique id. */

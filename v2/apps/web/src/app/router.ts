@@ -20,9 +20,11 @@ const decode = (segment: string): string => {
   }
 };
 
-const SCREENS: readonly Screen[] = ["play", "explore", "practice", "library"];
+const SCREENS: readonly Screen[] = ["play", "practice", "library"];
 /** The screens whose state fits in a link. */
-const LINKED: readonly Screen[] = ["explore", "practice"];
+const LINKED: readonly Screen[] = ["practice"];
+/** What a screen was called before: links and bookmarks made then still open. */
+const RENAMED: Readonly<Record<string, Screen>> = { explore: "practice" };
 
 /** Pure hash router: never throws, whatever the input. */
 export function parseRoute(hash: string): Route {
@@ -36,7 +38,7 @@ export function parseRoute(hash: string): Route {
   // A leading "/" yields an empty first segment: ["", "reference", ...].
   const [start, first, second, ...more] = path.split("/");
   if (start === "" && more.length === 0) {
-    const screen = SCREENS.find((s) => s === first);
+    const screen = first !== undefined && Object.hasOwn(RENAMED, first) ? RENAMED[first] : SCREENS.find((s) => s === first);
     if (screen !== undefined && second === undefined) return { kind: "screen", screen, link: undefined };
     // The code of a link is handed on as it is; the session says what is wrong with a damaged one.
     if (screen !== undefined && second !== "" && LINKED.includes(screen)) return { kind: "screen", screen, link: second };

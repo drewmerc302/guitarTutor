@@ -1,4 +1,4 @@
-/** The chord chart of Explore: every chord type of one root with the ways to play it. */
+/** The chord chart of Practice: every chord type of one root with the ways to play it. */
 
 import type { ChordDiagramVM, ChordQualityId, ChordSymbol, Instrument, NoteName } from "@gt/contracts";
 import { voicings } from "@gt/fretboard";

@@ -29,7 +29,7 @@
 
 .start-doors {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: calc(5 * var(--op-space));
   align-self: stretch;
   margin-top: calc(2 * var(--op-space));
