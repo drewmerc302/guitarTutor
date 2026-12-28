@@ -1,11 +1,11 @@
 import type { StrumGridVM } from "@gt/contracts";
-import { useMemo, useState, type ReactNode } from "react";
-import { ChordDiagram, StrumGrid } from "../../parts";
+import { useMemo, type ReactNode } from "react";
+import { StrumGrid } from "../../parts";
 import { usePractice, usePracticeBeat } from "../../session";
 import { AccentGrid } from "./AccentGrid";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { KeysProblem } from "./Problem";
-import { ChordNow, Chords } from "./Progression";
+import { Chords, Shape } from "./Progression";
 import { clockWords } from "./words";
 import { useShort, useWidth } from "./useWidth";
 
@@ -53,13 +53,11 @@ function KeysStage(): ReactNode {
   );
 }
 
-/** The pattern with the slot that sounds, and the chord or the chords of the progression. */
+/** The pattern with the slot that sounds, and under it the chord as large as the page allows, or the progression with its chord of now and the next. */
 function StrumStage(): ReactNode {
   const { grid, chordName, chord, progression } = usePractice((s) => s.strumming);
   const problem = usePractice((s) => s.drill.problem);
   const [host, width] = useWidth<HTMLDivElement>();
-  const [looked, setLooked] = useState(0);
-  const picked = progression === null ? 0 : Math.min(looked, Math.max(0, progression.chords.length - 1));
   return (
     <>
       {problem === null ? null : (
@@ -70,20 +68,14 @@ function StrumStage(): ReactNode {
       <div ref={host} className="practice-grid">
         {grid.slots.length > 0 ? <LiveGrid grid={grid} width={width} /> : null}
       </div>
-      <div className="practice-strum-side">
-        {progression === null ? (
-          chord === null ? (
-            <p>{`${chordName} cannot be played in this tuning.`}</p>
-          ) : (
-            <ChordDiagram vm={chord} size="large" mode="play" />
-          )
-        ) : (
-          <>
-            <Chords progression={progression} picked={picked} onPick={setLooked} />
-            <ChordNow progression={progression} picked={picked} />
-          </>
-        )}
-      </div>
+      {progression === null ? (
+        <div className="practice-one-chord">
+          <p className="practice-chord-name">{chordName}</p>
+          <Shape name={chordName} diagram={chord} />
+        </div>
+      ) : (
+        <Chords progression={progression} />
+      )}
     </>
   );
 }

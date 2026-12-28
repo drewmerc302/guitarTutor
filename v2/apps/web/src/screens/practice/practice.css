@@ -627,41 +627,11 @@
   padding: calc(2 * var(--op-space)) 0;
 }
 
-.op .practice-strum-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(6 * var(--op-space));
-  align-items: start;
-}
-
-.op .practice-strum-side {
-  display: grid;
-  gap: calc(3 * var(--op-space));
-  justify-items: start;
-}
-
-.op .practice-strum-side form {
-  width: 100%;
-}
-
-/* The chords of a progression take the width, six to a row; the diagram keeps its own size. */
-.op .practice-strum-side > .practice-chords {
-  justify-self: stretch;
-}
-
-/* Beside the rail the diagram stands beside the chords, so that the grid, the chords and the diagram are in the window together. */
-.op .practice .practice-strum-side:has(> .practice-chords) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: calc(4 * var(--op-gap));
-  align-items: start;
-}
-
-.op .practice .practice-strum-side:has(> .practice-chords) > .practice-chords {
-  grid-row: 1 / span 2;
-}
-
-.op .practice .practice-strum-side:has(> .practice-chords) > :not(.practice-chords) {
-  grid-column: 2;
+/* The pattern on top, and the chords in all the room that is left: they are what the eyes are on. */
+.op .practice-stage[data-kind="strumming"] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
 }
 
 /* A progression: the key, the mode and the choice, and under them the chords in order. */
@@ -697,78 +667,190 @@
   margin: 0;
 }
 
-/* Up to six to a row; more than six are shared out over two rows or more, so that twelve bars are two rows of six. Narrower, fewer fit. */
-.op .practice-chords {
-  --cols: 6;
+/* The progression in text, as a chart is written: bar lines between the names, the bar that sounds on yellow. */
+.op .practice-chart {
+  --cols: 4;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(6.5rem, calc((100% - (var(--cols) - 1) * 2 * var(--op-space)) / var(--cols)))), 1fr));
-  gap: calc(2 * var(--op-space));
+  flex: none;
+  grid-template-columns: repeat(var(--cols), minmax(0, 9rem));
+  row-gap: var(--op-space);
   margin: 0;
   padding: 0;
   list-style: none;
+  font: 700 var(--op-type-24) / 1.25 var(--op-font-display);
 }
 
-.op .practice-chords[data-cols="4"] {
-  --cols: 4;
+.op .practice-chart[data-cols="1"] {
+  --cols: 1;
 }
 
-.op .practice-chords[data-cols="5"] {
+.op .practice-chart[data-cols="2"] {
+  --cols: 2;
+}
+
+.op .practice-chart[data-cols="3"] {
+  --cols: 3;
+}
+
+.op .practice-chart[data-cols="5"] {
   --cols: 5;
 }
 
-.op .practice-chord-item {
-  display: flex;
-  min-width: 0;
+.op .practice-chart[data-cols="6"] {
+  --cols: 6;
 }
 
-/* One chord: its step over its name. The one that sounds is in reverse; the one that the diagram shows at rest has a heavy rule under it. */
-.op .practice-chord {
+.op .practice-chart > li {
+  min-width: 0;
+  padding: 0 var(--op-space);
+  border-left: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.op .practice-chart > li > span {
+  display: block;
+  padding: 0 calc(2 * var(--op-space));
+  overflow-wrap: anywhere;
+}
+
+.op .practice-chart > li[aria-current] > span {
+  background: var(--op-yellow);
+}
+
+/* The chord to play now, and the smaller one that comes next, level with its top. The frames stay as they are: only what is in them changes. */
+.op .practice-turn {
   display: grid;
-  flex: 1;
-  align-content: center;
-  justify-items: center;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: calc(4 * var(--op-space));
+  min-height: 15rem;
+  max-height: 46rem;
+}
+
+.op .practice-card {
+  container: card / size;
+  position: relative;
   box-sizing: border-box;
   min-width: 0;
-  min-height: 4.5rem;
-  padding: calc(2 * var(--op-space));
+  overflow: hidden;
   border: var(--op-rule-plain) solid var(--op-ink);
   background: var(--op-paper);
-  color: var(--op-ink);
-  font: inherit;
-  cursor: pointer;
+  transform-origin: 0 0;
 }
 
-.op .practice-chord:hover {
-  background: var(--op-hover);
+.op .practice-card[data-at="now"] {
+  z-index: 1;
+  border-width: calc(2 * var(--op-rule-plain));
 }
 
-.op .practice-chord[data-picked] {
-  border-bottom-width: var(--op-rule-block);
+.op .practice-card[data-at="next"] {
+  height: 64%;
 }
 
-.op .practice-chord[data-sounding],
-.op .practice-chord[data-sounding]:hover {
+.op .practice-card-head {
+  position: absolute;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--op-space);
+  width: 34%;
+  padding: calc(3 * var(--op-space));
+}
+
+.op .practice-card[data-sounding] .practice-card-head {
+  background: var(--op-yellow);
+}
+
+.op .practice-card-head > p {
+  max-width: 100%;
+  margin: 0;
+}
+
+.op .practice-card-at {
+  padding: 2px calc(2 * var(--op-space));
   background: var(--op-ink);
   color: var(--op-paper);
-}
-
-.op .practice-chord-numeral {
-  font: 600 var(--op-type-15) / 1.1 var(--op-font-text);
+  font: 700 var(--op-type-15) / 1.3 var(--op-font-text);
 }
 
 .op .practice-chord-name {
   max-width: 100%;
+  margin: 0;
   font: 800 var(--op-type-36) / 1 var(--op-font-display);
   overflow-wrap: anywhere;
 }
 
-.op .practice-chord-bars {
-  font-size: var(--op-type-15);
+.op .practice-card .practice-chord-name {
+  font-size: clamp(var(--op-type-36), min(26cqh, 14cqw), var(--op-type-96));
 }
 
-.op .practice-chord-now {
+.op .practice-card-numeral {
+  font: 600 var(--op-type-15) / 1.1 var(--op-font-text);
+}
+
+/* The bars left stand at the foot of the card, in one place whatever the chord is called. */
+.op .practice-card-head > .practice-card-left {
+  margin-top: auto;
+  font: 600 var(--op-type-18) / 1 var(--op-font-text);
+}
+
+.op .practice-card-left > :first-child {
+  font: 800 clamp(var(--op-type-36), 26cqh, var(--op-type-96)) / 0.9 var(--op-font-display);
+}
+
+.op .practice-card-flash {
+  position: absolute;
+  inset: 0;
+  background: var(--op-yellow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .op .practice-card-flash {
+    animation: practice-flash 0.75s linear infinite;
+  }
+}
+
+@keyframes practice-flash {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.op .practice-shape {
+  position: absolute;
+  inset: calc(3 * var(--op-space)) calc(3 * var(--op-space)) calc(3 * var(--op-space)) 36%;
+}
+
+.op .practice-shape > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.op .practice-shape-none {
+  position: absolute;
+  inset: auto calc(3 * var(--op-space)) calc(3 * var(--op-space)) 38%;
   margin: 0;
-  font-weight: 600;
+}
+
+/* One chord strummed over and over: the same card, alone. */
+.op .practice-one-chord {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 12rem;
+  max-height: 32rem;
+}
+
+.op .practice-one-chord > .practice-chord-name {
+  font-size: calc(1.6 * var(--op-type-36));
+}
+
+.op .practice-one-chord > .practice-shape {
+  inset: 0;
 }
 
 .op .practice-patterns {
@@ -1098,15 +1180,6 @@
   display: block;
   height: calc(2.5 * var(--op-space));
   background: var(--op-ink);
-}
-
-/* ---- Wide and low windows ---- */
-
-/* A wide page: the stage and how to play it side by side only when there is room for both. */
-@container (min-width: 60rem) {
-  .op .practice-strum-body {
-    grid-template-columns: minmax(0, 1fr) 16rem;
-  }
 }
 
 /* ---- In the rail: what a drill with no neck of the page's own is made of ---- */

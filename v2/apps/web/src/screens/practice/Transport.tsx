@@ -139,6 +139,12 @@ export function Transport({ how, onHistory }: { readonly how: boolean; readonly 
 /** How wide the bar must be, in rem, to hold Start to History in one row (1280 px at the UI scale 1 and text of 100 percent). */
 const INLINE_REM = 80;
 
+/** The width of an element in the reader's rem. */
+function remWide(el: HTMLElement): number {
+  const font = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return el.getBoundingClientRect().width / (Number.isFinite(font) && font > 0 ? font : 16);
+}
+
 /**
  * Whether the bar has the room for the whole row: its own width in rem (so large text and the UI scale both count),
  * and whether the row, once shown, did not fit anyway (it wrapped or overflowed), which keeps it in More until the bar
@@ -150,10 +156,7 @@ function useRoomy(bar: RefObject<HTMLElement | null>, row: RefObject<HTMLElement
   useLayoutEffect(() => {
     const el = bar.current;
     if (el === null) return;
-    const read = (): void => {
-      const font = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      setRem(el.getBoundingClientRect().width / (Number.isFinite(font) && font > 0 ? font : 16));
-    };
+    const read = (): void => setRem(remWide(el));
     read();
     window.addEventListener("resize", read);
     if (typeof ResizeObserver === "undefined") return () => window.removeEventListener("resize", read);
@@ -173,7 +176,7 @@ function useRoomy(bar: RefObject<HTMLElement | null>, row: RefObject<HTMLElement
       // The controls of the two groups (a note under them, the click drill's reason, may stand on a row of its own and does not count).
       const [first, last] = [at.querySelector("button, input"), Array.from(at.querySelectorAll(".practice-transport-more button, .practice-transport-more input")).at(-1)];
       const wrapped = first !== null && last !== undefined && last.getBoundingClientRect().top - first.getBoundingClientRect().top > 24;
-      if (wrapped || at.scrollWidth > at.clientWidth + 1) setCramped(rem);
+      if (wrapped || at.scrollWidth > at.clientWidth + 1) setCramped(remWide(at)); // as wide as it is now: the window may have changed since the width was last read
     });
     return () => cancelAnimationFrame(frame);
   });

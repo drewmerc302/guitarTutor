@@ -365,27 +365,18 @@ async function progressionShown(preset: string, tonic: "A" | "E" | "G" = "G", mo
 }
 
 const chordCells = (out: Tag): Tag[] => byName(labelled(out, "Chords of the progression") as Tag, "li");
-const cell = (c: Tag): string => `${words(part(c, "numeral")[0] as Tag)} ${words(part(c, "name")[0] as Tag)}`;
+/** The two cards under the chart: what each says of its chord, and the bars left on the first. */
+const cards = (out: Tag): string[] =>
+  (part(out, "turn")[0]?.children ?? []).filter((c): c is Tag => typeof c !== "string").map((c) => ["at", "name", "numeral", "left"].flatMap((p) => part(c, p).flatMap((t) => (p === "left" ? byName(t, "span") : [t]).map(words))).join(" "));
 
 describe("strumming a progression", () => {
-  it("offers one chord or a progression in the picker, with the one chord chosen at first and its box", async () => {
-    const out = draw(await drilling("strumming"), StrumWhat);
-    const choice = byName(out, "fieldset").find((f) => words(f).startsWith("What to strum"));
-    expect(byName(choice as Tag, "input").map((i) => i.attrs.checked !== undefined)).toEqual([true, false]);
-    expect(words(choice as Tag)).toContain("One chord");
-    expect(words(choice as Tag)).toContain("A progression");
-    expect(byName(out, "input").find((i) => i.attrs.type === "text")?.attrs.value).toBe("Em");
-    expect(labelled(out, "Chords of the progression")).toBeUndefined();
-  });
-
-  it("shows the key, the mode and the progression to choose in the picker, and no box for a chord", async () => {
+  it("shows the key, the mode and the progression to choose in the rail, no box for a chord, and the chords only in the middle of the page", async () => {
     const out = draw(await progressionShown("three-chord"), StrumWhat);
     const labels = byName(out, "label").map((l) => words(l));
     for (const name of ["Key", "Mode", "Progression"]) expect(labels).toContain(name);
     expect(byName(out, "select")).toHaveLength(3);
     expect(byName(out, "input").filter((i) => i.attrs.type === "text")).toHaveLength(0);
-    const choice = byName(out, "fieldset").find((f) => words(f).startsWith("What to strum"));
-    expect(byName(choice as Tag, "input").map((i) => i.attrs.checked !== undefined)).toEqual([false, true]);
+    expect(labelled(out, "Chords of the progression")).toBeUndefined();
   });
 
   it("writes the progression's steps as the key has them: minor numerals with commas (UX-12h)", async () => {
@@ -397,42 +388,28 @@ describe("strumming a progression", () => {
     expect(presets(minor).join("|")).not.toContain("I-IV-V");
   });
 
-  it("lists the chords in order with their numerals", async () => {
-    const out = draw(await progressionShown("three-chord"), Stage);
-    expect(chordCells(out).map(cell)).toEqual(["I G", "IV C", "V D"]);
-  });
-
-  it("writes flat steps and minor numerals as the key has them: the Andalusian cadence in A minor", async () => {
+  it("writes the progression in text, one name to a bar, and draws only the first chord and the one after it", async () => {
     const out = draw(await progressionShown("andalusian", "A", "aeolian"), Stage);
-    expect(chordCells(out).map(cell)).toEqual(["i Am", "bVII G", "bVI F", "V E"]);
+    expect(chordCells(out).map(words)).toEqual(["Am", "G", "F", "E"]);
+    expect(cards(out)).toEqual(["First Am i", "Up next G bVII"]);
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(2);
+    expect(chordCells(out).map((c) => c.attrs["aria-current"])).toEqual([undefined, undefined, undefined, undefined]);
   });
 
-  it("lists twelve bars of blues, one chord to a bar", async () => {
-    const out = draw(await progressionShown("twelve-bar-blues", "A"), Stage);
-    expect(chordCells(out).map(cell)).toEqual(["I7 A7", "I7 A7", "I7 A7", "I7 A7", "IV7 D7", "IV7 D7", "I7 A7", "I7 A7", "V7 E7", "IV7 D7", "I7 A7", "V7 E7"]);
-  });
-
-  it("marks no chord while silent, and shows the first chord's diagram", async () => {
-    const out = draw(await progressionShown("three-chord"), Stage);
-    expect(chordCells(out).filter((c) => all(c, (t) => t.attrs["aria-current"] !== undefined).length > 0)).toHaveLength(0);
-    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(1);
-    expect(words(part(out, "chord-now")[0] as Tag)).toContain("Chord 1 of 3");
-  });
-
-  it("marks the chord that sounds with the step, in words as well as in ink, and shows its diagram", async () => {
-    const out = draw(await progressionShown("three-chord", "G", "ionian", { strumChord: 1, strumSlot: 2 }), Stage);
-    const marked = chordCells(out).flatMap((c, i) => (all(c, (t) => t.attrs["aria-current"] === "step").length > 0 ? [i] : []));
-    expect(marked).toEqual([1]);
-    expect(words(chordCells(out)[1] as Tag)).toContain("sounding");
-    expect(words(part(out, "chord-now")[0] as Tag)).toContain("sounding now");
-  });
-
-  it("has a real button for each chord, a name of words, and nothing live that follows the clicks", async () => {
-    const out = draw(await progressionShown("three-chord", "G", "ionian", { strumChord: 2, strumSlot: 1 }), Stage);
-    expect(chordCells(out).every((c) => byName(c, "button").length === 1)).toBe(true);
-    expect(all(out, (t) => t.attrs["aria-live"] !== undefined || t.attrs.role === "status" || t.attrs.role === "alert")).toHaveLength(
-      all(draw(await progressionShown("three-chord"), Stage), (t) => t.attrs["aria-live"] !== undefined || t.attrs.role === "status" || t.attrs.role === "alert").length,
-    );
+  it("counts the bars of a chord that repeats, up next being the chord it changes to, and flashes that on the last bar", async () => {
+    const at = async (preset: string, strumChord: number): Promise<{ cards: string[]; flash: boolean; bar: number }> => {
+      const session = await progressionShown(preset, "A", "ionian", { strumChord, strumSlot: 2 });
+      const { session: playing } = await fakeSession({ from: session, state: { practice: { playing: "strumming" } } });
+      const out = draw(playing, Stage);
+      return { cards: cards(out), flash: part(out, "flash").length > 0, bar: chordCells(out).findIndex((c) => c.attrs["aria-current"] === "step") };
+    };
+    const blues = "twelve-bar-blues";
+    expect(await at(blues, 0)).toEqual({ cards: ["Now A7 I7 4 bars left", "Up next D7 IV7"], flash: false, bar: 0 });
+    expect(await at(blues, 2)).toEqual({ cards: ["Now A7 I7 2 bars left", "Up next D7 IV7"], flash: false, bar: 2 });
+    expect(await at(blues, 3)).toEqual({ cards: ["Now A7 I7 1 bar left", "Up next D7 IV7"], flash: true, bar: 3 });
+    // One bar of a chord has nothing to count; after the last comes the first.
+    expect(await at(blues, 9)).toEqual({ cards: ["Now D7 IV7", "Up next A7 I7"], flash: false, bar: 9 });
+    expect(await at(blues, 11)).toEqual({ cards: ["Now E7 V7", "Up next A7 I7"], flash: false, bar: 11 });
   });
 
   it("keeps the pattern as the grid, the tick for it, and offers to save it", async () => {
@@ -473,7 +450,7 @@ describe("strumming a progression", () => {
     const patched = (await fakeSession({ from: session, state: { practice: { strumming: { ...session.practice.getState().strumming, progression: { ...p, chords: p.chords.map((c, i) => (i === 0 ? { ...c, diagram: null } : c)) } } } } })).session;
     const out = draw(patched, Stage);
     expect(words(out)).toContain("G cannot be played in this tuning");
-    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(0);
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined)).toHaveLength(1);
   });
 });
 
@@ -625,7 +602,7 @@ describe("the whole screen", () => {
 
   it("is one page: what to show at the left, then the neck, its tab and the transport, with today and History at its end", async () => {
     const out = draw((await sessionRig()).session, PracticeScreen);
-    expect(byName(all(out, (t) => t.attrs.class === "explore-show")[0] as Tag, "input")).toHaveLength(8);
+    expect(byName(all(out, (t) => t.attrs.class === "explore-show")[0] as Tag, "input")).toHaveLength(9);
     expect(buttons(out)).toContain("History");
     expect(words(part(out, "today")[0] as Tag)).toBe("0 minutes");
     const html = renderToStaticMarkup(createElement(SessionProvider, { session: (await sessionRig()).session }, createElement(PracticeScreen)));

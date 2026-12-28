@@ -6,8 +6,8 @@ import { heard } from "./say";
 import { useSay } from "./Status";
 import type { DrillKind, ExploreCommands, ExploreState, LensChoice, LensType } from "../../session";
 
-/** What the page shows: a lens on the neck, or one of the drills that have none. */
-export type Shown = LensType | Exclude<DrillKind, "scale">;
+/** What the page shows: a lens on the neck, or one of the drills that have none. A progression is strumming too, under a name of its own so that it is found. */
+export type Shown = LensType | "progression" | Exclude<DrillKind, "scale">;
 
 const SHOWN: readonly { value: Shown; label: string }[] = [
   { value: "scale", label: "Scale" },
@@ -15,8 +15,9 @@ const SHOWN: readonly { value: Shown; label: string }[] = [
   { value: "arpeggio", label: "Arpeggio" },
   { value: "triads", label: "Triads" },
   { value: "intervals", label: "Intervals" },
-  { value: "click", label: "Click" },
+  { value: "progression", label: "Progression" },
   { value: "strumming", label: "Strumming" },
+  { value: "click", label: "Click" },
   { value: "keys", label: "All 12 keys" },
 ];
 

@@ -103,7 +103,7 @@ function KeysForm(): ReactNode {
   };
   return (
     <div className="practice-form" data-part="keys-form">
-      <Choice legend="What goes through the keys" options={THINGS} value={thing.kind} onChange={choose} />
+      <Choice legend="What goes through the keys" chips options={THINGS} value={thing.kind} onChange={choose} />
       {thing.kind === "chord" ? (
         <Select<ChordQualityId> label="Chord" options={keys.chords} value={thing.quality} onChange={(quality) => practice.setKeys({ thing: { kind: "chord", quality } })} />
       ) : null}
@@ -113,9 +113,9 @@ function KeysForm(): ReactNode {
       {thing.kind === "scale" ? (
         <>
           <Select<ScaleId> label="Scale" options={keys.scales} value={thing.scale} onChange={(scale) => practice.setKeys({ thing: { ...thing, scale } })} />
-          <Choice<DrillSystem> legend="Positions" options={keys.systems} value={thing.system} onChange={(system) => practice.setKeys({ thing: { ...thing, system, position: "" } })} />
+          <Choice<DrillSystem> legend="Positions" chips options={keys.systems} value={thing.system} onChange={(system) => practice.setKeys({ thing: { ...thing, system, position: "" } })} />
           {keys.positions.length === 0 ? null : (
-            <Select label="Position" options={keys.positions} value={thing.position} onChange={(position) => practice.setKeys({ thing: { ...thing, position } })} />
+            <Select label="Position" chips options={keys.positions} value={thing.position} onChange={(position) => practice.setKeys({ thing: { ...thing, position } })} />
           )}
         </>
       ) : null}

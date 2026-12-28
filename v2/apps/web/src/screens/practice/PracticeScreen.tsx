@@ -81,6 +81,7 @@ function DrillPage({ onHistory }: { readonly onHistory: () => void }): ReactNode
   const { state, commands } = useExplore();
   const { practice } = useCommands();
   const kind = usePractice((s) => s.drill.kind);
+  const strummed = usePractice((s) => s.strumming.what);
   const density = useDensity();
   // Each kind of lens comes back as it was left.
   const left = useRef<Partial<Record<LensType, LensChoice>>>({});
@@ -90,7 +91,12 @@ function DrillPage({ onHistory }: { readonly onHistory: () => void }): ReactNode
   // Leaving the page stops the lens that is heard; so does the session when another screen is entered.
   useEffect(() => () => commands.stopLens(), [commands]);
   const show = (shown: Shown): void => {
-    if (shown === "strumming" || shown === "keys" || shown === "click") {
+    if (shown === "strumming" || shown === "progression") {
+      practice.setStrumWhat(shown === "strumming" ? "chord" : "progression");
+      if (kind !== "strumming") practice.changeDrill("strumming");
+      return;
+    }
+    if (shown === "keys" || shown === "click") {
       if (shown !== kind) practice.changeDrill(shown);
       return;
     }
@@ -104,7 +110,7 @@ function DrillPage({ onHistory }: { readonly onHistory: () => void }): ReactNode
         <div className="explore" data-drill={kind} data-chart={kind === "scale" && state.type === "chord" && state.chordView === "chart" ? "" : undefined} data-density={density}>
           <h1 className="explore-h1">Practice</h1>
           <Rail label="Choose" className="explore-rail">
-            <ShowChoice value={kind === "scale" ? state.type : kind} onShow={show} />
+            <ShowChoice value={kind === "scale" ? state.type : kind === "strumming" && strummed === "progression" ? "progression" : kind} onShow={show} />
             {kind === "scale" ? <LensPicker state={state} commands={commands} /> : <DrillPicker key={kind} kind={kind} />}
             {kind === "scale" || kind === "keys" ? <NeckSetup /> : null}
           </Rail>

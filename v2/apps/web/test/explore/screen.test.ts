@@ -26,12 +26,12 @@ const neckOf = (out: Tag): Tag => all(out, (t) => t.name === "svg" && t.attrs["d
 const status = (out: Tag): string => text(all(out, (t) => t.attrs["role"] === "status" && t.attrs["data-part"] !== "status")[0] as Tag).trim();
 
 describe("Explore, in its first state", () => {
-  it("has the five lenses and the three other drills in a rail, with the scale chosen", async () => {
+  it("has the five lenses and the four other drills in a rail, with the scale chosen", async () => {
     const { out } = await shown();
     const lens = group(out, "Show");
     const radios = controls(lens, ["input"]);
-    expect(radios.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals", "Click", "Strumming", "All 12 keys"]);
-    expect(radios.map((r) => checked(r.tag))).toEqual([true, false, false, false, false, false, false, false]);
+    expect(radios.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals", "Progression", "Strumming", "Click", "All 12 keys"]);
+    expect(radios.map((r) => checked(r.tag))).toEqual([true, false, false, false, false, false, false, false, false]);
   });
 
   it("gives the scale a row of twelve roots and five everyday scales, with the rest behind All 41 scales", async () => {

@@ -1,50 +1,30 @@
-import type { KeyMode } from "@gt/contracts";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ChordDiagramVM, KeyMode } from "@gt/contracts";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Select } from "../../design";
 import { ChordDiagram } from "../../parts";
-import { useCommands, usePracticeBeat, type PracticeState } from "../../session";
+import { useCommands, usePractice, usePracticeBeat, type PracticeState } from "../../session";
 import { useSay } from "./Status";
 
 export type StrumProgression = NonNullable<PracticeState["strumming"]["progression"]>;
+type StrumChordState = StrumProgression["chords"][number];
 
 /** The chord that sounds: the one thing of a progression that moves with the clicks. `null` when the preview is quiet. */
 const useSoundingChord = (): number | null => usePracticeBeat((b) => b.strumChord);
 
-/** The chord shown: the one that sounds, and when none does the one the player looked at. */
-function useShownChord(progression: StrumProgression, picked: number): number {
-  const sounding = useSoundingChord();
-  const last = progression.chords.length - 1;
-  return Math.min(Math.max(0, sounding ?? picked), Math.max(0, last));
-}
-
-/** The key, the mode and the progression to choose, why it cannot be played, and the chords in order with their numerals. */
-export function ProgressionLane({
-  progression,
-  picked,
-  onPick,
-}: {
-  readonly progression: StrumProgression;
-  readonly picked: number;
-  readonly onPick: (index: number) => void;
-}): ReactNode {
+/** The key, the mode and the progression to choose, and why it cannot be played. Its chords are in the middle of the page. */
+export function ProgressionLane({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const { practice } = useCommands();
   return (
     <div className="practice-prog" data-part="progression">
       <div className="practice-prog-pick">
         <KeyPick own={progression.key} />
-        <Select
-          label="Progression"
-          options={progression.presets}
-          value={progression.presetId}
-          onChange={(id) => practice.setStrumProgression(id)}
-        />
+        <Select label="Progression" options={progression.presets} value={progression.presetId} onChange={(id) => practice.setStrumProgression(id)} />
       </div>
       {progression.error === null ? null : (
         <p className="op-field-error" data-part="progression-error">
           {progression.error}
         </p>
       )}
-      <Chords progression={progression} picked={picked} onPick={onPick} />
     </div>
   );
 }
@@ -69,55 +49,140 @@ function KeyPick({ own }: { readonly own: StrumProgression["key"] }): ReactNode 
   );
 }
 
-/** How many chords to a row when there are more than six: shared out over two rows, at most six to a row (the style says 6 when this says nothing). */
-function perRow(count: number): number | undefined {
-  return count <= 6 ? undefined : Math.min(6, Math.ceil(count / 2));
+/** How many bars to a line: four where that comes out even, as a chart is written (twelve bars are three lines of four), else one line of up to six, or two lines. */
+function perRow(count: number): number {
+  if (count % 4 === 0) return 4;
+  return count <= 6 ? Math.max(1, count) : Math.min(6, Math.ceil(count / 2));
 }
 
-/** The chords as a row of buttons that wraps: the one that sounds in reverse, the one looked at with a heavy rule. */
-export function Chords({ progression, picked, onPick }: { readonly progression: StrumProgression; readonly picked: number; readonly onPick: (index: number) => void }): ReactNode {
+/** Where the progression is: the chord to play, how many bars it still lasts (this one counted), and the chord after it, `null` when all of them are one chord. */
+export interface ProgressionPlace {
+  now: StrumChordState;
+  left: number;
+  next: { at: number; chord: StrumChordState } | null;
+}
+
+/** The place at chord `at`. The same chord in a row is one chord that lasts longer, round the end of the progression too, for it is played round and round. */
+export function placeAt(chords: readonly StrumChordState[], at: number): ProgressionPlace | null {
+  const now = chords[at];
+  if (now === undefined) return null;
+  let left = now.bars;
+  for (let i = 1; i < chords.length; i++) {
+    const next = (at + i) % chords.length;
+    const chord = chords[next];
+    if (chord === undefined) break;
+    if (chord.name !== now.name) return { now, left, next: { at: next, chord } };
+    left += chord.bars;
+  }
+  return { now, left, next: null };
+}
+
+/**
+ * The progression as it is read while it is played: the whole of it in one line of text for every four bars, the bar
+ * that sounds marked; under it the chord to play now, large, with the bars it still lasts, and smaller beside it the
+ * one that comes next. On the last bar of a chord that lasted longer the next one flashes with the beat, and on the
+ * change it slides into the large place. At rest the first chord stands there, for it comes first after the count-in.
+ */
+export function Chords({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const sounding = useSoundingChord();
+  const running = usePractice((s) => s.playing !== null);
+  const { chords } = progression;
+  const place = placeAt(chords, sounding ?? 0);
+  const now = useRef<HTMLElement>(null);
+  const next = useRef<HTMLElement>(null);
+  useSlide(now, next, sounding === null ? null : (place?.next?.at ?? null));
+  // A chord that lasts one bar has no countdown and no flash: with a change in every bar they would never stop.
+  const before = sounding === null ? undefined : chords[(sounding + chords.length - 1) % chords.length];
+  const last = place !== null && place.left === 1 && before?.name === place.now.name;
+  const counted = place !== null && (place.left > 1 || last);
   return (
-    <ol className="practice-chords" aria-label="Chords of the progression" data-part="chords" data-cols={perRow(progression.chords.length)}>
-      {progression.chords.map((c, i) => (
-        <li key={i} className="practice-chord-item">
-          <button
-            type="button"
-            className="practice-chord"
-            data-sounding={i === sounding ? "" : undefined}
-            data-picked={i === picked ? "" : undefined}
-            aria-current={i === sounding ? "step" : undefined}
-            aria-pressed={i === picked}
-            onClick={() => onPick(i)}
-          >
-            <span className="practice-chord-numeral" data-part="numeral">
-              {c.numeral}
-            </span>
-            <span className="practice-chord-name" data-part="name">
-              {c.name}
-            </span>
-            {c.bars > 1 ? <span className="practice-chord-bars">{`${String(c.bars)} bars`}</span> : null}
-            {i === sounding ? <span className="op-hidden">, sounding</span> : null}
-          </button>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className="practice-chart" aria-label="Chords of the progression" data-part="chords" data-cols={perRow(chords.length)}>
+        {chords.map((c, i) => (
+          <li key={i} aria-current={i === sounding ? "step" : undefined}>
+            <span>{c.name}</span>
+          </li>
+        ))}
+      </ol>
+      {place === null ? null : (
+        <div className="practice-turn" data-part="turn">
+          <section ref={now} className="practice-card" data-at="now" data-sounding={sounding === null ? undefined : ""} aria-label="Chord to play now">
+            <Head at={sounding === null ? "First" : "Now"} chord={place.now}>
+              {counted ? (
+                <p className="practice-card-left" data-part="left">
+                  <span>{place.left}</span> <span>{`${place.left === 1 ? "bar" : "bars"}${running ? " left" : ""}`}</span>
+                </p>
+              ) : null}
+            </Head>
+            <Shape name={place.now.name} diagram={place.now.diagram} />
+          </section>
+          {place.next === null ? null : (
+            <section ref={next} className="practice-card" data-at="next" aria-label="Chord up next">
+              {last ? <Flash /> : null}
+              <Head at="Up next" chord={place.next.chord} />
+              <Shape name={place.next.chord.name} diagram={place.next.chord.diagram} />
+            </section>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
-/** Which chord the diagram is of, and the diagram. */
-export function ChordNow({ progression, picked }: { readonly progression: StrumProgression; readonly picked: number }): ReactNode {
-  const sounding = useSoundingChord();
-  const shown = useShownChord(progression, picked);
-  const chord = progression.chords[shown];
-  if (chord === undefined) return null;
+/** What a card says of its chord: its place, its name and its step in the key. */
+function Head({ at, chord, children }: { readonly at: string; readonly chord: StrumChordState; readonly children?: ReactNode }): ReactNode {
   return (
-    <>
-      <p className="practice-chord-now" data-part="chord-now">
-        {`Chord ${String(shown + 1)} of ${String(progression.chords.length)}${sounding === null ? "" : ", sounding now"}`}
+    <div className="practice-card-head">
+      <p className="practice-card-at" data-part="at">
+        {at}
       </p>
-      {chord.diagram === null ? <p>{`${chord.name} cannot be played in this tuning.`}</p> : <ChordDiagram vm={chord.diagram} size="large" mode="play" />}
-    </>
+      <p className="practice-chord-name" data-part="name">
+        {chord.name}
+      </p>
+      <p className="practice-card-numeral" data-part="numeral">
+        {chord.numeral}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+/** The shortest time from one flash to the next, in seconds: never more than two and a half in a second, however fast the tempo. */
+const FLASH_LEAST = 0.4;
+
+/** The ground of the card flashing with the beat: it comes with the first beat of the bar, so it keeps time from there. */
+function Flash(): ReactNode {
+  const tempo = usePracticeBeat((b) => b.tempo);
+  let every = 60 / tempo;
+  while (every < FLASH_LEAST) every *= 2;
+  return <span className="practice-card-flash" data-part="flash" style={{ animationDuration: `${every.toFixed(3)}s` }} />;
+}
+
+const SLIDE: KeyframeAnimationOptions = { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+
+/** When the chord changes, the card of the next one is seen to go to the large place, and a new one comes in from the right. `change` is what is up next, `null` when nothing sounds. */
+function useSlide(now: RefObject<HTMLElement | null>, next: RefObject<HTMLElement | null>, change: number | null): void {
+  const before = useRef(change);
+  useLayoutEffect(() => {
+    const [was, large, small] = [before.current, now.current, next.current];
+    before.current = change;
+    if (was === null || change === null || was === change || large === null || small === null) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const [to, from] = [large.getBoundingClientRect(), small.getBoundingClientRect()];
+    const start = `translate(${String(from.left - to.left)}px, ${String(from.top - to.top)}px) scale(${String(from.width / Math.max(1, to.width))})`;
+    large.animate([{ transform: start }, { transform: "none" }], SLIDE);
+    small.animate([{ transform: "translateX(40%)", opacity: 0 }, { transform: "none", opacity: 1 }], SLIDE);
+  }, [now, next, change]);
+}
+
+/** A chord's diagram as large as the room it is given, its name beside it; or that this tuning has no way to play it. */
+export function Shape({ name, diagram }: { readonly name: string; readonly diagram: ChordDiagramVM | null }): ReactNode {
+  return diagram === null ? (
+    <p className="practice-shape-none">{`${name} cannot be played in this tuning.`}</p>
+  ) : (
+    <div className="practice-shape">
+      <ChordDiagram vm={diagram} size="large" mode="play" bare nameBeside />
+    </div>
   );
 }
 

@@ -111,8 +111,8 @@
   grid-column: span 2;
 }
 
-/* "Strumming" and "All 12 keys" are the long ones: the last row is theirs, half each. */
-.op .explore-show .op-choice-row > :nth-child(n + 7) {
+/* From the fourth on, two to a row: "Progression", "Strumming" and "All 12 keys" are the long ones. */
+.op .explore-show .op-choice-row > :nth-child(n + 4) {
   grid-column: span 3;
 }
 
@@ -629,9 +629,9 @@
 }
 
 /* Inside the info row, which scrolls by itself, a control scrolled to stands a gap clear of its edges (a11y gate finding 3). */
-.explore .explore-info button,
-.explore .explore-info input,
-.explore .explore-info a {
+.op .explore .explore-info button,
+.op .explore .explore-info input,
+.op .explore .explore-info a {
   scroll-margin-block: var(--op-gap);
 }
 
