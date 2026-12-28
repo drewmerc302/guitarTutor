@@ -134,6 +134,43 @@ test.describe("top bar", () => {
     expect(new Set(shapes).size).toBe(1);
   });
 
+  test("the volume in the bar is kept over a reload and is the sink's gain; its keys are not the app's", async ({ page }) => {
+    // The sink's master gain is the first gain node the page's audio context makes.
+    await page.addInitScript(() => {
+      const make = AudioContext.prototype.createGain;
+      AudioContext.prototype.createGain = function () {
+        const node = make.call(this);
+        (window as unknown as { master?: GainNode }).master ??= node;
+        return node;
+      };
+    });
+    const gain = (): Promise<number | undefined> => page.evaluate(() => (window as unknown as { master?: GainNode }).master?.gain.value);
+    await onPlay(page);
+    const slider = top(page).getByRole("slider", { name: "Volume" });
+    const speed = (): Promise<number | undefined> => withSession(page, (s) => s.play.getState().transport?.speed);
+    const before = await speed();
+    await slider.focus();
+    // The keys that would slow the piece and start it.
+    for (const key of ["ArrowLeft", "ArrowDown", "PageDown", " ", "Home", "End", "PageUp"]) await page.keyboard.press(key);
+    expect(await playing(page)).toBe(false);
+    expect(await speed()).toBe(before);
+    // A pointer lets go of the slider: after a drag, Space starts the piece.
+    const box = (await slider.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect(slider).not.toBeFocused();
+    await page.keyboard.press(" ");
+    await expect.poll(() => playing(page)).toBe(true);
+    await slider.fill("50");
+    await expect(slider).toHaveAttribute("aria-valuetext", "50%");
+    await expect.poll(gain).toBeCloseTo(0.25, 2);
+    await page.reload();
+    await expect(slider).toHaveValue("50");
+    await expect.poll(gain).toBeCloseTo(0.25, 2);
+  });
+
   test("Settings opens from the bar as a command, and Close gives the focus back to it", async ({ page }) => {
     await openApp(page);
     const button = page.getByRole("button", { name: "Settings" });

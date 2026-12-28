@@ -247,7 +247,7 @@ export interface RangeProps {
   min: number;
   max: number;
   step?: number;
-  /** Printed after the typed value and spoken with it, for example "%" or "ms". */
+  /** Printed after the typed value and spoken with it, for example "%" or "ms"; "%" is spoken with no space before it. */
   unit?: string;
   /** What is wrong with the value, in words. What the box does not accept it says by itself. */
   error?: string | undefined;
@@ -310,7 +310,7 @@ export function Range({ label, value, min, max, step = 1, unit = "", error, disa
           step={step}
           value={value}
           disabled={disabled}
-          aria-valuetext={`${value}${unit === "" ? "" : ` ${unit}`}`}
+          aria-valuetext={`${value}${unit === "" || unit === "%" ? unit : ` ${unit}`}`}
           {...(error === undefined || now?.wrong === true ? {} : described)}
           onChange={(e) => {
             setTyped(null);

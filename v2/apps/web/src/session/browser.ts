@@ -10,6 +10,7 @@ import { openIndexedDb } from "./storage/indexedDb";
 import { focusOf } from "./focus";
 import { createIds } from "./ids";
 import type { Session } from "./types";
+import { keepVolumeIn, type VolumeNote } from "./volume";
 
 /** What the app frame knows and the session does not: the addresses. */
 export type AddressDeps = Pick<SessionDeps, "linkTo" | "navigate">;
@@ -132,6 +133,28 @@ const subject: NonNullable<SessionDeps["subject"]> = {
     }
   },
 };
+
+const VOLUME_KEY = "guitar-tutor-volume";
+
+/** The app's volume on this device (volume.ts). */
+const volumeNote: VolumeNote = {
+  get() {
+    try {
+      return localStorage.getItem(VOLUME_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(text) {
+    try {
+      localStorage.setItem(VOLUME_KEY, text);
+    } catch {
+      // Blocked or full: it lasts as long as the page does.
+    }
+  },
+};
+
+keepVolumeIn(volumeNote);
 
 /** Keeps the screen on while asked to. The browser drops the lock when the page is hidden, so it is taken again after that. */
 function createWakeLock(): (on: boolean) => void {

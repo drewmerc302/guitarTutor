@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { Button, Choice, FilePicker, Heading, Range, Toggle } from "../design";
 import { safeText } from "../design/text";
 import type { Handedness } from "@gt/contracts";
-import { useCalibrationFlash, useCommands, useLibrary, useShell } from "../session";
+import { setVolume, useCalibrationFlash, useCommands, useLibrary, useShell, useVolume, VOLUME_STEP } from "../session";
 import { KeyList } from "./KeyList";
 import { LabelPicker, TuningPicker } from "./Pickers";
 import { delayWords, replaceWords, stringWords, tapWords } from "./words";
@@ -142,6 +142,11 @@ function Measuring({ onDone, onCancel }: { readonly onDone: () => void; readonly
 /** Where the focus goes when a step of the measurement is over and its button is gone. */
 type After = "start" | "slider" | "result";
 
+/** The app's volume, the same as in the top bar, which leaves it out where it has no room. */
+function Volume(): ReactNode {
+  return <Range label="Volume" value={useVolume()} min={0} max={100} step={VOLUME_STEP} unit="%" onChange={setVolume} />;
+}
+
 /** The sound delay: a number to set, and a way to measure it. */
 function Delay(): ReactNode {
   const { state, commands } = useShell();
@@ -168,6 +173,8 @@ function Delay(): ReactNode {
   }, [calibration.running, calibration.suggestedMs, calibration.message]);
   return (
     <Section title="Sound">
+      {/* Outside the box below, whose own slider takes the focus after a measurement. */}
+      <Volume />
       <div ref={box} className="shell-delay">
         <Range label="Sound delay" value={settings.latencyMs} min={-300} max={300} unit="ms" disabled={calibration.running} onChange={commands.setLatency} />
         {calibration.running ? (

@@ -6,6 +6,7 @@
  */
 
 import { createSink, loadSampleSet, synthSampleSet, unlockAudio, type Sink } from "../../audio";
+import { getVolume, subscribeVolume, volumeGain } from "../volume";
 
 export interface AudioEngine {
   ctx: AudioContext;
@@ -27,7 +28,9 @@ function setStatus(next: SampleStatus): void {
 export function getAudio(): AudioEngine {
   if (engine !== undefined) return engine;
   const ctx = new AudioContext({ latencyHint: "interactive" });
-  const sink = createSink(ctx, synthSampleSet(ctx));
+  // In force before the first sound, and followed from then on.
+  const sink = createSink(ctx, synthSampleSet(ctx), { gain: volumeGain(getVolume()) });
+  subscribeVolume(() => sink.setGain(volumeGain(getVolume())));
   unlockAudio(ctx);
   loadSampleSet(ctx)
     .then((set) => {

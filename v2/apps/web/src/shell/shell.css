@@ -161,6 +161,83 @@ body:has(.shell) {
   box-shadow: none;
 }
 
+/* The volume, left of Settings: cream on the charcoal, its slider drawn as the app's sliders are. */
+.shell .shell-volume {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: calc(2 * var(--op-space));
+  margin-left: auto;
+  font: 600 1.0625rem / 1 var(--op-font-display);
+  white-space: nowrap;
+}
+
+.shell .shell-volume input {
+  --thumb-h: calc(0.75 * min(var(--op-control-h), calc(var(--op-top-h) - 8px)));
+  width: 7rem;
+  height: min(var(--op-control-h), calc(var(--op-top-h) - 8px));
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.shell .shell-volume input::-webkit-slider-runnable-track {
+  height: var(--op-rule-plain);
+  background: var(--op-bar-ink);
+}
+
+.shell .shell-volume input::-moz-range-track {
+  height: var(--op-rule-plain);
+  background: var(--op-bar-ink);
+}
+
+.shell .shell-volume input::-webkit-slider-thumb {
+  box-sizing: border-box;
+  width: calc(0.5 * var(--op-control-h) + 4px);
+  height: var(--thumb-h);
+  margin-top: calc((var(--op-rule-plain) - var(--thumb-h)) / 2);
+  border: 0 solid var(--op-bar);
+  border-width: 0 var(--op-space);
+  border-radius: 0;
+  background: var(--op-bar-ink);
+  appearance: none;
+}
+
+.shell .shell-volume input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: calc(0.5 * var(--op-control-h) + 4px);
+  height: var(--thumb-h);
+  border: 0 solid var(--op-bar);
+  border-width: 0 var(--op-space);
+  border-radius: 0;
+  background: var(--op-bar-ink);
+}
+
+/* As wide as "100%", so that the figure's width moves nothing. */
+.shell .shell-volume-figure {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Settings stays at the right end by the volume's own margin. */
+.shell .shell-top > .shell-volume + .op-button {
+  margin-left: 0;
+}
+
+/* A bar with no room for it in its one row. */
+@container shell-top (max-width: 48rem) {
+  .shell .shell-volume {
+    display: none;
+  }
+
+  .shell .shell-top > .shell-volume + .op-button {
+    margin-left: auto;
+  }
+}
+
 /* A bar narrower than a small laptop's: the wordmark gives way first, then the places are set tighter. */
 @container shell-top (max-width: 36rem) {
   .shell .shell-wordmark {

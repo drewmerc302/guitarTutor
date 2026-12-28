@@ -18,6 +18,7 @@ export {
   useShell,
 } from "./react";
 export { focusOf } from "./focus";
+export { setVolume, useVolume, VOLUME_STEP } from "./volume";
 export { playableCount, trackRows } from "./trackChoice";
 export type { TrackRow } from "./trackChoice";
 export type { AllCommands, FacadeHook, FacadeView } from "./react";
