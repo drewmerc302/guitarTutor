@@ -31,21 +31,17 @@ describe("neckVM", () => {
     expect(neck.openColumn).toBeNull();
   });
 
-  test("VM-1 proportional spacing for a 15-fret viewport from the nut, fret 12 at half the scale length", () => {
-    const neck = neckVM(input(0, 15));
+  test("VM-1 the frets of a whole neck taper evenly, the last half as wide as the first", () => {
+    const neck = neckVM(input(0, 24));
     expect(neck.nut).not.toBeNull();
     expect(neck.nut?.kind).toBe("nut");
     const nutX = neck.nut?.line.from.x as number;
     const xs = wireXs(neck);
-    const x12 = xs.get(12) as number;
-    const x15 = xs.get(15) as number;
-    // Scale length S is fixed by the equal-temperament position of wire 15.
-    const scale = (x15 - nutX) / (1 - 2 ** (-15 / 12));
-    expect(Math.abs(x12 - nutX - scale / 2)).toBeLessThan(EPS);
-    // Spacing shrinks toward the bridge.
-    const gap1 = (xs.get(1) as number) - nutX;
-    const gap2 = (xs.get(2) as number) - (xs.get(1) as number);
-    expect(gap1).toBeGreaterThan(gap2);
+    const gaps = Array.from({ length: 24 }, (_, i) => (xs.get(i + 1) as number) - (i === 0 ? nutX : (xs.get(i) as number)));
+    const share = (gaps[1] as number) / (gaps[0] as number);
+    for (let i = 1; i < gaps.length; i++) expect(Math.abs((gaps[i] as number) / (gaps[i - 1] as number) - share)).toBeLessThan(EPS);
+    // 23 steps from the first fret to the last, and 24 to exactly half.
+    expect(Math.abs(share ** 24 - 0.5)).toBeLessThan(EPS);
     expect(neck.openColumn).not.toBeNull();
   });
 

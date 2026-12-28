@@ -1,5 +1,5 @@
 import type { Handedness, NeckVM, Orientation, Point, Rect, Segment } from "@gt/contracts";
-import { OPEN_COLUMN_WIDTH, PROPORTIONAL_FROM_FRETS } from "./constants.js";
+import { FRETS_TO_HALF, OPEN_COLUMN_WIDTH, PROPORTIONAL_FROM_FRETS } from "./constants.js";
 import { nz } from "./util.js";
 
 /**
@@ -43,13 +43,12 @@ export function nutVisible(l: Layout): boolean {
 }
 
 /**
- * Distance of wire `n` from the nut: the equal-temperament position
- * `1 - 2^(-n/12)` of a unit scale length (the exact value the classic rule of
- * 18 approximates, so fret 12 is exactly half the scale length), or `n` when
- * spacing is uniform.
+ * Distance of wire `n` from the nut: `1 - 2^(-n / FRETS_TO_HALF)` of a unit
+ * length, so that every fret is narrower than the one before it by the same
+ * share, or `n` when spacing is uniform.
  */
 function distance(l: Layout, n: number): number {
-  return l.proportional ? 1 - 2 ** (-n / 12) : n;
+  return l.proportional ? 1 - 2 ** (-n / FRETS_TO_HALF) : n;
 }
 
 /**

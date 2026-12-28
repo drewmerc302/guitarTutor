@@ -17,8 +17,9 @@ const MOST_NECK_FRETS = 24;
 const WHOLE = 99;
 
 /**
- * The least length of a drawing of the whole neck, frets 0 to `last`, with no fret narrower than a marker needs: the
- * frets are spaced by equal temperament, so the last is the narrowest.
+ * The least length of a drawing of the whole neck, frets 0 to `last`. It is worked out from the spacing of a real neck,
+ * whose last fret is narrower than the one drawn (`FRETS_TO_HALF` in the view-models): a marker fits sooner than this,
+ * but the whole neck in a small window makes everything on it small.
  */
 export function wholeLength(last: number = MOST_NECK_FRETS): number {
   const span = 1 - 2 ** (-last / 12);

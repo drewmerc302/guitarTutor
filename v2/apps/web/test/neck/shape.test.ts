@@ -101,11 +101,11 @@ describe("the shape of a neck (04 section 3, Shape; J82)", () => {
 
   it("measures a drawing held to its length when asked: frets narrower than the drawing would grow to, so that it fits the width", () => {
     const neck = bareNeck(6, 0, 24);
-    expect(neckSize(neck, 1585).width).toBeGreaterThan(1585);
-    const held = largestAcross(neck, 1585, "screen", false);
-    expect(held).toBeLessThan(largestAcross(neck, 1585, "screen"));
-    expect(shapeOf(neck, 1585, held)).toBeGreaterThanOrEqual(4 - 1e-9);
-    expect(shapeOf(neck, 1585, held + 1)).toBeLessThan(4);
+    expect(neckSize(neck, 1200).width).toBeGreaterThan(1200);
+    const held = largestAcross(neck, 1200, "screen", false);
+    expect(held).toBeLessThan(largestAcross(neck, 1200, "screen"));
+    expect(shapeOf(neck, 1200, held)).toBeGreaterThanOrEqual(4 - 1e-9);
+    expect(shapeOf(neck, 1200, held + 1)).toBeLessThan(4);
   });
 
   it("does not count the fret numbers and paddings across", () => {

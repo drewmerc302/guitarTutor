@@ -104,7 +104,7 @@ describe("shownFretNumbers (DX-07)", () => {
   it("numbers only the inlay frets where the frets are too narrow for every number: 12 and 24 frets, drawn narrow", () => {
     for (const [lo, hi, width] of [
       [0, 24, 1000],
-      [0, 24, 1200],
+      [0, 24, 900],
       [0, 12, 330],
     ] as const) {
       const frets = shown(lo, hi, width).map((n) => n.fret);

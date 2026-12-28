@@ -7,7 +7,14 @@
 /** Width of the open-string column, as a fraction of the neck length. */
 export const OPEN_COLUMN_WIDTH = 0.05;
 
-/** With this many frets visible or more, wires are spaced by the equal-temperament rule; fewer are spaced uniformly. */
+/**
+ * Frets over which the space of a fret halves, where the frets taper. On a real neck it is 12, which leaves the first
+ * frets more room than a marker needs and the last ones less: at 24 the neck still thins out toward the bridge, the
+ * last fret half as wide as the first, and the markers of the high positions do not run into each other.
+ */
+export const FRETS_TO_HALF = 24;
+
+/** With this many frets visible or more, the frets taper (`FRETS_TO_HALF`); fewer are spaced uniformly. */
 export const PROPORTIONAL_FROM_FRETS = 12;
 
 /** Across-the-strings bend depiction: string spacings of deflection per semitone. */
