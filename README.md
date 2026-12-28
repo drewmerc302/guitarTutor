@@ -92,9 +92,10 @@ Then run one of these:
 
 | Command | Runs |
 |---|---|
-| `pnpm e2e:changed` | while building: only the browser tests for what changed since `v2-ui` (`--base <ref>` to compare with another branch, `--sizes` to add the window-size checks) |
+| `pnpm e2e:quick play.spec -g "loop"` | while building: one screen's tests, picked by words in their names |
+| `pnpm e2e:changed` | before a merge of a larger change: the browser tests for what changed since `v2-ui` (`--base <ref>` to compare with another branch, `--sizes` to add the window-size checks) |
 | `pnpm e2e:quick` | what the screens do, without the window-size checks |
-| `pnpm e2e` | before a merge: that and the window-size checks |
+| `pnpm e2e` | that and the window-size checks |
 | `pnpm e2e:all` | before a push: everything, with the damaged files, the audio and timing engine and the frame rate |
 
 The browser tests start their own server on port 5180 (set `GT_E2E_PORT` to change it), so a dev server you already have running is never reused.
