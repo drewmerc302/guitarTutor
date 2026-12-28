@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { offeredName, placeWords } from "../../src/screens/play/BookmarkField";
+import { flagPlaces } from "../../src/screens/play/SongMap";
+
+describe("a bookmark's words", () => {
+  it("offers the part of the song, else the bar", () => {
+    expect(offeredName("Solo 1", 55)).toBe("Solo 1");
+    expect(offeredName(null, 55)).toBe("Bar 55");
+    expect(offeredName("  ", 55)).toBe("Bar 55");
+    expect(placeWords(55, "Guitar 2")).toBe("Bar 55, Guitar 2");
+  });
+});
+
+describe("the flags on the song map", () => {
+  const apart = (places: number[], by: number): boolean => places.every((p, i) => i === 0 || p - (places[i - 1] ?? 0) >= by - 0.001);
+
+  it("stand over their bars, pushed apart where they are neighbors, inside the strip", () => {
+    expect(flagPlaces([50], 10, 1000, 24)).toEqual([483]);
+    const near = flagPlaces([50, 51, 52], 10, 1000, 24);
+    expect(apart(near, 24)).toBe(true);
+    const ends = flagPlaces([1, 1, 100, 100], 10, 1000, 24);
+    expect(apart(ends, 24)).toBe(true);
+    expect([ends[0], ends[3]]).toEqual([0, 976]);
+  });
+
+  it("overlap evenly when there is no room for all of them", () => {
+    const many = flagPlaces(Array.from({ length: 100 }, (_, i) => i + 1), 1, 100, 24);
+    expect(many[0]).toBe(0);
+    expect(many[99]).toBeCloseTo(76);
+    expect(apart(many, 76 / 99)).toBe(true);
+  });
+});

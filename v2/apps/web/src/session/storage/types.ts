@@ -6,7 +6,7 @@
 
 import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName } from "@gt/contracts";
 import type { PreparedPiece } from "../host/protocol";
-import type { DrillBars, DrillOrder, DrillThing } from "../types";
+import type { Bookmark, DrillBars, DrillOrder, DrillThing } from "../types";
 
 /** Changes when the way a piece is prepared changes: older prepared data is then made again from the file. */
 export const PREPARED_VERSION = 1;
@@ -62,6 +62,8 @@ export interface SongItem {
    * played (UX-13a). Left out once a track was chosen, and on every item stored before this existed, so that those count as chosen.
    */
   trackPending?: true;
+  /** The places the player named; left out on items stored before there were any. */
+  bookmarks?: readonly Bookmark[];
 }
 
 /** A saved exercise (also a drill through the keys) or progression. The contract's `LibraryEntry` needs a file format, so these carry their own few fields. */

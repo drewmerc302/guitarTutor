@@ -181,6 +181,7 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
     "+ Increase speed",
     "Loop off",
     "Clear loop",
+    "Bookmark",
     "More, count-in: off",
     "Stand view",
   ]);
@@ -2249,4 +2250,32 @@ test.describe("going to a bar", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await bar(page)).toBe(31);
   });
+});
+
+test("a bookmark is saved from the row with its loop, flags the song map, and the flag goes back to it", async ({ page }) => {
+  await openFixture(page);
+  await withSession(page, (s) => {
+    s.play.commands.setLoopBars(5, 6);
+    s.play.commands.seekBar(5);
+  });
+  const button = page.getByRole("button", { name: "Bookmark", exact: true });
+  await button.click();
+  const name = page.getByRole("textbox", { name: "Name" });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Bar 5");
+  // Typing is typing: the space does not start the piece.
+  await page.keyboard.type("Solo pickup");
+  await page.keyboard.press("Enter");
+  await expect(button).toBeFocused();
+  expect((await transport(page))?.playing).toBe(false);
+  await withSession(page, (s) => {
+    s.play.commands.clearLoop();
+    s.play.commands.seekBar(1);
+  });
+  const flag = page.getByRole("button", { name: "Bookmark Solo pickup, bar 5" });
+  await flag.click();
+  await expect.poll(() => transport(page)).toMatchObject({ bar: 5, loop: { fromBar: 5, toBar: 6 } });
+  await button.click();
+  await page.getByRole("button", { name: "Remove Solo pickup" }).click();
+  await expect(flag).toHaveCount(0);
 });

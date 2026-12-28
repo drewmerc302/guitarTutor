@@ -1,13 +1,14 @@
 import { memo, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Button, TextField } from "../../design";
+import { Button, Glyph, TextField } from "../../design";
 import { safeText } from "../../design/text";
-import type { LibraryRow as Row, Outcome } from "../../session";
+import type { LibraryRow as Row, Outcome, RowBookmark } from "../../session";
 import type { RowLabel } from "./labels";
 import { dateWords } from "../../design/dates";
 
 /** What a row can ask for. The same object for as long as the list lives. */
 export interface RowActions {
   open(id: string): void;
+  openAt(id: string, mark: RowBookmark): void;
   rename(id: string, title: string): Promise<Outcome>;
   exportItem(id: string, name: string): void;
   remove(id: string, name: string): void;
@@ -18,6 +19,8 @@ export interface RowActions {
 }
 
 const TITLE_CHARS = 120;
+/** How many bookmarks a row shows before "more". */
+const MARKS_SHOWN = 6;
 
 /** The verb says where a row goes: a song or a progression is played, an exercise is practiced, a saved view is opened (UX-10a). */
 const VERBS: Record<Row["kind"], string> = { song: "Play", progression: "Play", exercise: "Practice", lens: "Open" };
@@ -37,7 +40,35 @@ const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }
   a.row.lastPlayed === b.row.lastPlayed &&
   a.row.demo === b.row.demo &&
   a.row.stoppedAt === b.row.stoppedAt &&
-  a.row.warning === b.row.warning;
+  a.row.warning === b.row.warning &&
+  JSON.stringify(a.row.bookmarks) === JSON.stringify(b.row.bookmarks);
+
+/** A song's bookmarks, each a button that opens the song there. `song` is what the row's buttons call it. */
+function Marks({ id, song, marks, actions }: { id: string; song: string; marks: readonly RowBookmark[]; actions: RowActions }): ReactNode {
+  const [all, setAll] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // "More" goes with its press: the first of those it showed has the focus.
+  useEffect(() => {
+    if (all) box.current?.querySelectorAll("button")[MARKS_SHOWN]?.focus();
+  }, [all]);
+  const rest = marks.length - MARKS_SHOWN;
+  return (
+    <div ref={box} className="lib-marks">
+      {(all ? marks : marks.slice(0, MARKS_SHOWN)).map((m) => {
+        const name = safeText(m.name, 60);
+        const bars = m.loop !== undefined && m.loop.to > m.bar ? `bar ${String(m.bar)} to ${String(m.loop.to)}` : `bar ${String(m.bar)}`;
+        return (
+          <Button key={m.id} aria-label={`Open ${song} at ${name}, ${bars}`} onClick={() => actions.openAt(id, m)}>
+            <Glyph name="bookmark" className="lib-mark-flag" />
+            <bdi>{name}</bdi>
+            <span className="lib-mark-where">{m.track === null ? bars : `${bars}, ${safeText(m.track, 60)}`}</span>
+          </Button>
+        );
+      })}
+      {rest > 0 && !all ? <Button onClick={() => setAll(true)}>{`${String(rest)} more`}</Button> : null}
+    </div>
+  );
+}
 
 /**
  * One item: a verb button, the title with one line under it, and More. Rename, export and delete are one step away,
@@ -128,6 +159,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
             </span>
           ) : null}
         </span>
+        {row.bookmarks === undefined ? null : <Marks id={row.id} song={label.open} marks={row.bookmarks} actions={actions} />}
       </div>
       <Button
         ref={more}

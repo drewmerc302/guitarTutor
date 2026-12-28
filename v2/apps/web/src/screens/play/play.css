@@ -2035,3 +2035,123 @@
   display: inline-block;
   width: 0.8em;
 }
+
+/* ---- Bookmarks: the button and its boxes (BookmarkField.tsx), and the flags on the song map ---- */
+
+.op .play-mark-field {
+  position: relative;
+  display: flex;
+}
+
+.op .play[data-flow] .play-mark-field[data-out] {
+  display: none;
+}
+
+.op .play-mark-pop {
+  width: max-content;
+}
+
+.op .play-mark-boxes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(3 * var(--op-space));
+}
+
+/* The name beside its box, the buttons after it; the place and the loop under them. */
+.op .play-mark-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  max-width: 26rem;
+}
+
+.op .play-mark-form > .op-field {
+  display: grid;
+  grid-template-columns: auto 16ch;
+  align-items: center;
+  column-gap: calc(3 * var(--op-space));
+}
+
+.op .play-mark-form > .op-field > label {
+  margin: 0;
+  color: var(--op-faded);
+  font-weight: 400;
+}
+
+.op .play-mark-form > .op-field > div {
+  grid-column: 1 / -1;
+}
+
+.op .play-mark-place {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.op .play-mark-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--op-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .play-map-flag {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--op-go);
+  cursor: pointer;
+}
+
+.op .play-map-flag .op-glyph {
+  width: 12px;
+  height: 16px;
+}
+
+.op .play-map-flag span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 7;
+  display: none;
+  transform: translateX(-50%);
+  padding: 0 var(--op-space);
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font: 700 var(--op-text) / 1.4 var(--op-font-text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.op .play-map-flag[data-near="start"] span {
+  left: 0;
+  transform: none;
+}
+
+.op .play-map-flag[data-near="end"] span {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.op .play-map-flag:hover,
+.op .play-map-flag:focus {
+  z-index: 2;
+}
+
+.op .play-map-flag:hover span,
+.op .play-map-flag:focus span {
+  display: block;
+}

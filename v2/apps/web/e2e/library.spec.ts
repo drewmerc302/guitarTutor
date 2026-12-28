@@ -1348,3 +1348,22 @@ test.describe("at the stand", () => {
     expect(await offenders(page)).toEqual([]);
   });
 });
+
+test("a bookmark in a song's row opens it there, paused, and the search finds the song by it", async ({ page }) => {
+  const [id = ""] = await openApp(page, { fixtures: ["blues-12bar-bm"] });
+  await withSession(
+    page,
+    async (s, item) => {
+      await s.play.commands.openItem(item);
+      s.play.commands.addBookmark("Turnaround", { bar: 9 });
+      s.play.commands.seekBar(1);
+      s.shell.commands.openScreen("library");
+    },
+    id,
+  );
+  await page.getByRole("searchbox").fill("turnar");
+  await expect(items(page)).toHaveCount(1);
+  await page.getByRole("button", { name: /^Open .* at Turnaround, bar 9$/ }).click();
+  await expect(page.locator(".play")).toBeVisible();
+  await expect.poll(() => withSession(page, (s) => s.play.getState().transport)).toMatchObject({ bar: 9, playing: false });
+});

@@ -18,7 +18,7 @@ import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
 import { storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
-import type { ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, Screen } from "./types";
+import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
   gp3: "Guitar Pro 3",
@@ -37,6 +37,19 @@ type Refused = Extract<Outcome, { ok: false }>;
 export const DEMO_ID = "0-demo-minor-blues-in-b";
 
 const GONE = refuse("not-found", "That is no longer in the Library.");
+const NO_MARKS: readonly Bookmark[] = [];
+
+/** A song's bookmarks as its row shows them, by bar. */
+function rowMarks(item: SongItem): { bookmarks?: readonly RowBookmark[] } {
+  if (item.bookmarks === undefined || item.bookmarks.length === 0) return {};
+  const tracks = trackRows(item.report, null);
+  const several = tracks.filter((t) => t.choosable).length > 1;
+  const marks = item.bookmarks.map((b) => ({ ...b, track: several ? (tracks.find((t) => t.id === b.trackId)?.name ?? null) : null }));
+  return { bookmarks: marks.sort((a, b) => a.bar - b.bar) };
+}
+
+/** What a search reads of a row. */
+const searched = (r: LibraryRow): string => `${r.title} ${r.artist ?? ""} ${(r.bookmarks ?? []).map((b) => b.name).join(" ")}`.toLowerCase();
 
 export interface LibraryDeps {
   explorer: Explorer;
@@ -52,6 +65,10 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   load(): Promise<void>;
   /** Reads an item for the player. */
   open(id: string, trackId?: string): Promise<OpenResult>;
+  /** The bookmarks of a song, the same list until they change; `null` when the item is not a song. */
+  bookmarks(id: string): readonly Bookmark[] | null;
+  /** Changes the bookmarks of a song and writes it; false when there is no such song. */
+  setBookmarks(id: string, change: (marks: readonly Bookmark[]) => readonly Bookmark[]): boolean;
   add(item: MadeItem): void;
   /** Titles of everything that can be played, by id. */
   titles(): ReadonlyMap<string, string>;
@@ -309,6 +326,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
               artist: item.entry.artist ?? null,
               source: FORMAT_NAMES[item.entry.format],
               warning: item.report.issues.some((i) => i.severity !== "info"),
+              ...rowMarks(item),
               ...(id === DEMO_ID ? { demo: true } : {}),
             }
           : { ...shared, ...at, artist: null, source: KIND_NAMES[item.kind], warning: false };
@@ -327,11 +345,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       status,
       demo: { id: DEMO_ID, here: items.some((x) => itemIdOf(x) === DEMO_ID) },
       rows: memo("found", [all, words, kind], () =>
-        all.filter((r) => (kind === null || r.kind === kind) && `${r.title} ${r.artist ?? ""}`.toLowerCase().includes(words)),
+        all.filter((r) => (kind === null || r.kind === kind) && searched(r).includes(words)),
       ),
       total: all.length,
       closest: memo("closest", [all, words, kind], () => {
-        if (words === "" || all.some((r) => (kind === null || r.kind === kind) && `${r.title} ${r.artist ?? ""}`.toLowerCase().includes(words))) return [];
+        if (words === "" || all.some((r) => (kind === null || r.kind === kind) && searched(r).includes(words))) return [];
         return all
           .map((r) => ({ id: r.id, title: r.title, score: Math.max(likeness(words, r.title), likeness(words, `${r.title} ${r.artist ?? ""}`)) }))
           .filter((r) => r.score >= 0.3)
@@ -786,6 +804,20 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       hashing = fillHashes().catch(() => undefined);
     },
     open,
+    bookmarks(id) {
+      const item = items.find((x) => itemIdOf(x) === id);
+      return item?.kind === "song" ? (item.bookmarks ?? NO_MARKS) : null;
+    },
+    setBookmarks(id, change) {
+      const item = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
+      if (item === undefined) return false;
+      // In place at once, so that a second save starts from this one.
+      const next: SongItem = { ...item, bookmarks: change(item.bookmarks ?? NO_MARKS) };
+      items = items.map((x) => (x === item ? next : x));
+      view.refresh();
+      void write(storage.putItem(next));
+      return true;
+    },
     add(item) {
       items = [...items, item];
       view.refresh();

@@ -366,6 +366,8 @@ async function bench(noted: string | null = null) {
   /** Every `open` asked for and not answered yet, oldest first. */
   const asked: { answer(result?: OpenResult): void; reject(): void }[] = [];
   const player = createPlayer(core, {
+    bookmarks: () => null,
+    setBookmarks: () => false,
     open: (id, trackId) =>
       new Promise<OpenResult>((resolve, reject) => {
         asked.push({ answer: (result) => resolve(result ?? { ok: true, loaded: piece(id, trackId) }), reject: () => reject(new Error("broken")) });
@@ -778,7 +780,7 @@ describe("play: a track that comes in late starts at the bar of its first note",
     // Bar 2 is tied into bar 3 from a note of bar 2; bar 5 has a note of its own.
     const r = await open(atex(["Solo", [REST, "r.2 7.2.2", "-.2 r.2", REST, NOTES, REST]]));
     const map = r.session.play.getState().songMap;
-    expect(map).toEqual({ notes: [false, true, true, false, true, false], start: 2 });
+    expect(map).toMatchObject({ notes: [false, true, true, false, true, false], start: 2 });
     r.session.play.commands.seekBar(5);
     r.session.play.commands.play();
     r.world.seconds(1);

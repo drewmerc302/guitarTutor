@@ -7,6 +7,7 @@ import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
 import { BarField, BarForm, inertWhen, usePopup } from "./BarField";
 import { BendGauge } from "./BendGauge";
+import { BookmarkBoxes, BookmarkField, BookmarkList } from "./BookmarkField";
 import { LoopField, LoopForm, LoopGhost, loopWords } from "./LoopField";
 import { useDock } from "./measure";
 
@@ -51,6 +52,8 @@ export interface TransportProps {
   /** More's sheet, open or not, where the screen keeps it (to close it when the import notes leave it with the focus); the transport's own otherwise. */
   moreOpen?: boolean;
   onMoreOpen?: (open: boolean) => void;
+  /** The song map shows the bookmarks: More does not list them. */
+  flagged?: boolean;
 }
 
 const MINUS = "\u2212";
@@ -100,28 +103,33 @@ function SpeedField({ percent }: { percent: number }): ReactNode {
 }
 
 /**
- * Whether the bar field has a place in the row: the row is one line with it. Worked out from the widths of the row's parts,
- * the field's among them also while it is put away (it is laid out for the moment of the reading only), so that the answer
- * does not turn on itself.
+ * What has a place in the row: the bar field and Bookmark, the row staying one line with them; Bookmark goes to More
+ * first. Worked out from the widths of the row's parts, theirs among them also while they are put away (they are laid
+ * out for the moment of the reading only), so that the answer does not turn on itself.
  */
-function useRoomForBar(row: RefObject<HTMLDivElement | null>, on: boolean, watch: string): boolean {
-  const [fits, setFits] = useState(true);
+function useRoomInRow(row: RefObject<HTMLDivElement | null>, on: boolean, watch: string): { bar: boolean; mark: boolean } {
+  const [bar, setBar] = useState(true);
+  const [mark, setMark] = useState(true);
   useLayoutEffect(() => {
     const el = row.current;
     if (!on || el === null) return undefined;
     const read = (): void => {
       const field = el.querySelector<HTMLElement>(":scope > .play-bar-field");
       if (field === null) return;
-      const out = field.hasAttribute("data-out");
-      field.removeAttribute("data-out");
+      const bookmark = el.querySelector<HTMLElement>(":scope > .play-mark-field");
+      const away = [field, bookmark].filter((f): f is HTMLElement => f?.hasAttribute("data-out") === true);
+      for (const f of away) f.removeAttribute("data-out");
       const style = getComputedStyle(el);
+      const gap = parseFloat(style.columnGap) || 0;
       const parts = [...el.children].filter((c) => getComputedStyle(c).display !== "none");
       // The room for the bend gauges takes what is left: it asks for none.
-      const need = parts.reduce((sum, c) => sum + (c.classList.contains("play-middle") ? 0 : c.getBoundingClientRect().width), (parts.length - 1) * (parseFloat(style.columnGap) || 0));
+      const need = parts.reduce((sum, c) => sum + (c.classList.contains("play-middle") ? 0 : c.getBoundingClientRect().width), (parts.length - 1) * gap);
       const room = el.getBoundingClientRect().width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-      if (out) field.setAttribute("data-out", "");
+      const spare = bookmark === null ? 0 : bookmark.getBoundingClientRect().width + gap;
+      for (const f of away) f.setAttribute("data-out", "");
       // A hair over wraps: the slack is for the arithmetic only.
-      setFits(need <= room + 0.01);
+      setMark(need <= room + 0.01);
+      setBar(need - spare <= room + 0.01);
     };
     read();
     // Read in the next frame: read within the observer's own delivery, the browser reports a loop as the window narrows on touch.
@@ -137,13 +145,13 @@ function useRoomForBar(row: RefObject<HTMLDivElement | null>, on: boolean, watch
       cancelAnimationFrame(frame);
     };
   }, [row, on, watch]);
-  // The field that goes to More takes the focus with it: More has it.
+  // What goes to More takes the focus with it: More has it.
   useLayoutEffect(() => {
     const el = row.current;
-    if (fits || el?.querySelector(":scope > .play-bar-field")?.contains(document.activeElement) !== true) return;
+    if (el === null || ![...el.querySelectorAll(":scope > [data-out]")].some((f) => f.contains(document.activeElement))) return;
     el.querySelector<HTMLElement>('[data-part="more"]')?.focus();
-  }, [row, fits]);
-  return fits;
+  }, [row, bar, mark]);
+  return { bar, mark };
 }
 
 /**
@@ -152,7 +160,25 @@ function useRoomForBar(row: RefObject<HTMLDivElement | null>, on: boolean, watch
  * opened while the piece plays (the neck options stay within reach, UX-12l);
  * what only makes sense paused is put out of reach while it plays.
  */
-function MoreSheet({ open, onClose, onOptions, details, goToBar, loopBoxes }: { open: boolean; onClose: () => void; onOptions: (() => void) | undefined; details: ReactNode; goToBar: boolean; loopBoxes: boolean }): ReactNode {
+function MoreSheet({
+  open,
+  onClose,
+  onOptions,
+  details,
+  goToBar,
+  loopBoxes,
+  markBoxes,
+  markList,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onOptions: (() => void) | undefined;
+  details: ReactNode;
+  goToBar: boolean;
+  loopBoxes: boolean;
+  markBoxes: boolean;
+  markList: boolean;
+}): ReactNode {
   const t = usePlay((s) => s.transport);
   const { play } = useCommands();
   const tell = useTell();
@@ -183,6 +209,8 @@ function MoreSheet({ open, onClose, onOptions, details, goToBar, loopBoxes }: { 
         {/* Where the row has no loop panel (a phone): the same boxes and lengths here. */}
         {loopBoxes ? <LoopForm onDone={onClose} /> : null}
         {goToBar ? <BarForm onGone={onClose} /> : null}
+        {markBoxes ? <BookmarkBoxes onDone={onClose} /> : null}
+        {markList ? <BookmarkList onGone={onClose} /> : null}
         {onOptions === undefined ? null : <Button onClick={onOptions}>Neck options</Button>}
         {/* On a phone the row has no room for it: it is here instead, and the row's own is out of sight. */}
         <div className="play-more-stand">
@@ -210,7 +238,7 @@ function MoreSheet({ open, onClose, onOptions, details, goToBar, loopBoxes }: { 
  * plays: a hand reaches all of it, and nothing moves. In Step there is no clock
  * to set, so Play and the speed give way to two large buttons to step with.
  */
-export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details, notes = 0, moreOpen: keptOpen, onMoreOpen }: TransportProps): ReactNode {
+export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details, notes = 0, moreOpen: keptOpen, onMoreOpen, flagged = false }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
@@ -222,7 +250,9 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   const upright = more !== null;
   const windowHeight = useShell((s) => s.window.height);
   useDock(bar, t !== null, windowHeight, upright);
-  const fits = useRoomForBar(bar, flow, t === null ? "" : `${t.clockMode} ${String(t.barCount)} ${String(stage)}`);
+  // Bookmarks are kept for a song of the Library.
+  const song = usePlay((s) => s.bookmarks !== null);
+  const fits = useRoomInRow(bar, flow, t === null ? "" : `${t.clockMode} ${String(t.barCount)} ${String(stage)} ${String(song)}`);
   // The arrow keys change the speed and the shell says so; the output of the speed is for its own buttons, so it is told to keep quiet while a key is down.
   useEffect(() => {
     let timer: number | undefined;
@@ -256,7 +286,8 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
     </Button>
   );
   // The bar field, where the row has room for it; More has it where not (and on a phone).
-  const barField = flow ? <BarField key="bar" out={!fits} /> : null;
+  const barField = flow ? <BarField key="bar" out={!fits.bar} /> : null;
+  const markField = flow && song ? <BookmarkField key="bookmark" out={!fits.mark} /> : null;
   // On a phone the transport is two rows: Play and back, then the speed, Loop and More. This is where the first ends.
   const rows = <span key="rows" className="play-rows" aria-hidden="true" />;
   // The speed shows when it is not full: the preset that was chosen is filled, or, between presets, the number stands alone between the steps.
@@ -343,6 +374,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         barField,
         rows,
         loop,
+        markField,
         moreButton,
         upright ? null : middle,
         tab,
@@ -360,6 +392,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         rows,
         speed,
         loop,
+        markField,
         moreButton,
         upright ? null : middle,
         tab,
@@ -371,7 +404,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
-      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits} loopBoxes={!flow} />}
+      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits.bar} loopBoxes={!flow} markBoxes={song && (!flow || !fits.mark)} markList={!flagged} />}
     </>
   );
 }

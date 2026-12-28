@@ -20,12 +20,13 @@ import { recordAttempt } from "@gt/practice";
 import { createRuntime, type Runtime, type RuntimeSnapshot } from "../transport";
 import { OK, refuse, type Core } from "./core";
 import type { PreparedPiece } from "./host/protocol";
+import { BOOKMARKS_MAX, bookmarkName } from "./storage/validate";
 import { createStableVMs } from "./host/stableVMs";
 import { fingersOf, pictureOf } from "./picture";
 import { singleLens, type Lenses } from "./piece";
 import { createEmitter, createMemo, createView } from "./store";
 import { startOf, switchPoint, trackRows } from "./trackChoice";
-import type { Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState, SongBars } from "./types";
+import type { Bookmark, Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState, SongBars, SongPlace } from "./types";
 
 
 /** Something to play, with what the screen says about it. */
@@ -49,6 +50,9 @@ export interface PlayerDeps {
   open(id: string, trackId?: string): Promise<OpenResult>;
   /** Stops whatever else is sounding. */
   silenceOthers(): void;
+  /** The bookmarks of a song of the Library (`null` for anything else), and the way to change them. */
+  bookmarks(id: string): readonly Bookmark[] | null;
+  setBookmarks(id: string, change: (marks: readonly Bookmark[]) => readonly Bookmark[]): boolean;
 }
 
 export interface Player extends PlayFacade {
@@ -174,7 +178,9 @@ function songBarsOf({ bars, events }: Pick<Timeline, "bars" | "events">, start: 
     while (from < bars.length - 1 && e.tick >= (bars[from]?.endTick ?? 0)) from++;
     for (let i = from; i < bars.length && (i === from || (bars[i]?.startTick ?? 0) < e.tick + e.duration); i++) notes[i] = true;
   }
-  return { notes, start: barIndexOf(bars, start) + 1 };
+  let name: string | null = null;
+  const inSection = bars.map((b) => (name = b.section ?? name));
+  return { notes, start: barIndexOf(bars, start) + 1, inSection };
 }
 
 /** What a note says, or `null` when it is not a place. */
@@ -195,7 +201,7 @@ export function placeIn(text: string | null): Place | null {
   return { id, bar, ...(s === undefined ? {} : { speed: s }), ...(l === undefined ? {} : { loop: l }) };
 }
 
-export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): Player {
+export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBookmarks }: PlayerDeps): Player {
   const { deps } = core;
   const frames = createEmitter();
   const memo = createMemo();
@@ -303,6 +309,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         kind: null,
         nowPlaying: null,
         songMap: null,
+        bookmarks: null,
         chordName: null,
         keyLabel: null,
         lens: null,
@@ -332,6 +339,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         nowPlayingVM({ title: d.title, artist: d.artist }, timeline, tick, seconds),
       ),
       songMap: d.map,
+      bookmarks: d.kind === "song" && d.itemId !== null ? bookmarks(d.itemId) : null,
       chordName: nowNext?.now?.name ?? null,
       keyLabel: memo("key", [d.key, timeline], () => contextVM(d.key, timeline.instrument, "track").keyLabel),
       lens: memo("lens", [title, pinned], () => ({ title, pinned })),
@@ -503,21 +511,110 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     view.refresh();
   }
 
-  const commands: PlayCommands = {
-    async openItem(id) {
-      // Paused first, so that the old piece notes its last bar. It is let go here: nothing reaches it while the other opens.
-      pause();
-      const mine = move({ at: "opening", from: "library", id });
-      changed();
-      deps.navigate("play");
-      const r = await opened(id, undefined, "That could not be opened. Try again.");
+  /** Opens a library item in place of what is there, on `trackId` when given and the file still has it. */
+  async function openFresh(id: string, trackId: string | undefined): Promise<Outcome> {
+    // Paused first, so that the old piece notes its last bar. It is let go here: nothing reaches it while the other opens.
+    pause();
+    const mine = move({ at: "opening", from: "library", id });
+    changed();
+    deps.navigate("play");
+    const sorry = "That could not be opened. Try again.";
+    let r = await opened(id, trackId, sorry);
+    if (state !== mine) return REPLACED;
+    if (!r.ok && (r.reason === "no-such-track" || r.reason === "no-notes")) {
+      r = await opened(id, undefined, sorry);
       if (state !== mine) return REPLACED;
-      if (!r.ok) {
-        move({ at: "failed", message: r.message });
-        changed();
-        return r;
+    }
+    if (!r.ok) {
+      move({ at: "failed", message: r.message });
+      changed();
+      return r;
+    }
+    load(r.loaded);
+    return OK;
+  }
+
+  /** Puts the loaded piece at a place, with its loop or none. */
+  function goTo(d: Deck, place: SongPlace): void {
+    const last = d.piece.timeline.bars.length;
+    if (place.loop !== undefined && place.loop.to <= last) commands.setLoopBars(place.loop.from, place.loop.to);
+    else commands.clearLoop();
+    commands.seekBar(Math.min(last, Math.max(1, place.bar)));
+  }
+
+  /** The open song and its id, when bookmarks can be kept for what is loaded. */
+  function marked(): { d: Deck; id: string; trackId: string; marks: readonly Bookmark[] } | undefined {
+    const d = deckNow();
+    if (d === undefined || d.kind !== "song" || d.itemId === null || d.song === null) return undefined;
+    const marks = bookmarks(d.itemId);
+    return marks === null ? undefined : { d, id: d.itemId, trackId: d.song.trackId, marks };
+  }
+
+  const NO_SONG = refuse("no-song", "Open a song from the Library first.");
+  const NO_MARK = refuse("not-found", "That bookmark is gone.");
+  const NO_NAME = refuse("no-name", "Give it a name.");
+  const FULL = refuse("bookmarks-full", `This song has ${String(BOOKMARKS_MAX)} bookmarks already.`);
+
+  const commands: PlayCommands = {
+    openItem: (id) => openFresh(id, undefined),
+    async openAt(id, place) {
+      if (deckNow()?.itemId === id) {
+        // Coming from the Library it is paused; on the Play screen it goes on.
+        if (core.screen() === "library") pause();
+        const d = deckNow();
+        const there = d?.song !== null && d?.song !== undefined && place.trackId !== undefined && trackRows(d.song.report, d.song.trackId).some((t) => t.id === place.trackId && t.choosable);
+        if (there && place.trackId !== undefined) {
+          const r = await commands.chooseTrack(place.trackId);
+          if (!r.ok) return r;
+        }
+        deps.navigate("play");
+      } else {
+        const r = await openFresh(id, place.trackId);
+        if (!r.ok) return r;
       }
-      load(r.loaded);
+      const d = deckNow();
+      if (d?.itemId !== id) return REPLACED;
+      goTo(d, place);
+      return OK;
+    },
+    addBookmark(text, place) {
+      const song = marked();
+      if (song === undefined) return NO_SONG;
+      const name = bookmarkName(text);
+      if (name === "") return refused(NO_NAME);
+      if (song.marks.length >= BOOKMARKS_MAX) return refused(FULL);
+      const last = song.d.piece.timeline.bars.length;
+      const bar = Math.min(last, Math.max(1, Math.round(place.bar)));
+      const loop = place.loop === undefined ? {} : { loop: { from: place.loop.from, to: place.loop.to } };
+      const mark: Bookmark = { id: core.deps.newId(), name, bar, trackId: song.trackId, ...loop };
+      setBookmarks(song.id, (marks) => [...marks, mark]);
+      core.showToast(`Bookmarked ${name}`);
+      return OK;
+    },
+    renameBookmark(markId, text) {
+      const song = marked();
+      if (song === undefined) return NO_SONG;
+      if (!song.marks.some((m) => m.id === markId)) return refused(NO_MARK);
+      const name = bookmarkName(text);
+      if (name === "") return refused(NO_NAME);
+      setBookmarks(song.id, (marks) => marks.map((m) => (m.id === markId ? { ...m, name } : m)));
+      return OK;
+    },
+    removeBookmark(markId) {
+      const song = marked();
+      if (song === undefined) return NO_SONG;
+      const at = song.marks.findIndex((m) => m.id === markId);
+      const mark = song.marks[at];
+      if (mark === undefined) return refused(NO_MARK);
+      setBookmarks(song.id, (marks) => marks.filter((m) => m.id !== markId));
+      core.showToast(`Removed bookmark ${mark.name}`, async () => {
+        const now = bookmarks(song.id);
+        if (now === null) return refuse("not-found", "That song is no longer in the Library.");
+        if (now.some((m) => m.id === markId)) return OK;
+        if (now.length >= BOOKMARKS_MAX) return FULL;
+        setBookmarks(song.id, (marks) => [...marks.slice(0, at), mark, ...marks.slice(at)]);
+        return OK;
+      });
       return OK;
     },
     openTrackPicker() {

@@ -139,6 +139,28 @@ export interface SongBars {
   notes: readonly boolean[];
   /** The bar, from 1, of the first note: where the piece starts. 1 for a track with no notes. */
   start: number;
+  /** One per bar: the name the file gives the part of the song the bar is in, `null` before the first name. */
+  inSection: readonly (string | null)[];
+}
+
+/** A place in a song to open it at: a bar from 1, the track when given, and a loop (bars from 1, both included) when given. */
+export interface SongPlace {
+  bar: number;
+  trackId?: string;
+  loop?: { from: number; to: number };
+}
+
+/** A named place in a song (kept with the song). */
+export interface Bookmark extends SongPlace {
+  id: string;
+  name: string;
+  trackId: string;
+}
+
+/** A bookmark as a row of the Library shows it. */
+export interface RowBookmark extends Bookmark {
+  /** The name of its track when the song has more than one to play, else `null`. */
+  track: string | null;
 }
 
 /** The Play screen, apart from what moves with every frame. */
@@ -155,6 +177,8 @@ export interface PlayState {
   nowPlaying: NowPlayingVM | null;
   /** The chosen track bar by bar, worked out once per loaded piece (the same object from one state to the next); `null` when nothing is open. */
   songMap: SongBars | null;
+  /** The bookmarks of the open song, in the order they were saved; `null` for anything but a song of the Library. */
+  bookmarks: readonly Bookmark[] | null;
   /** The chord sounding now, `null` without a chord track. */
   chordName: string | null;
   /** The key the pattern on the neck is worked out from. */
@@ -221,6 +245,19 @@ export interface PlayCommands {
    * or bar 1 when it has no notes. Bar 1 can always be sought.
    */
   openItem(id: string): Promise<Outcome>;
+  /**
+   * Opens a song at a place and shows it in the player. The song that is open already is not opened again (another
+   * track is chosen first) and goes on playing if it was; from anywhere else it ends paused. The place's loop is set,
+   * or the loop is cleared when it has none. A track that is gone gives the song's own, a bar past the end the last
+   * bar, and a loop that does not fit is left out.
+   */
+  openAt(id: string, place: SongPlace): Promise<Outcome>;
+  /** Keeps a place of the open song under a name, on the track that plays. */
+  addBookmark(name: string, place: Omit<SongPlace, "trackId">): Outcome;
+  /** Gives a bookmark of the open song another name. */
+  renameBookmark(id: string, name: string): Outcome;
+  /** Removes a bookmark of the open song; the note that says so offers to undo it. */
+  removeBookmark(id: string): Outcome;
   /** Shows the track picker. */
   openTrackPicker(): void;
   /** Hides the track picker. */
@@ -893,6 +930,8 @@ export interface LibraryRow {
   demo?: boolean;
   /** The bar the player stopped at (counted from 1) when this was the last piece open in Play, past the first bar; else `null`. */
   stoppedAt?: number;
+  /** A song's bookmarks, by bar; left out when it has none. */
+  bookmarks?: readonly RowBookmark[];
   /** Set on the one entry of the deleted items that stands for several items deleted together (UX-13d): how many. */
   count?: number;
 }
@@ -977,7 +1016,7 @@ export interface FileLike {
 }
 
 export interface LibraryCommands {
-  /** Filters the list by title and artist. */
+  /** Filters the list by title, artist and the names of bookmarks. */
   setSearch(text: string): void;
   /** Shows one kind, or all with `null`. */
   setKind(kind: ItemKind | null): void;

@@ -33,7 +33,12 @@ export function createSession(deps: SessionDeps): Session {
     onItemChanged: (id, title) => parts.player?.itemChanged(id, title),
   });
   parts.library = library;
-  const player = createPlayer(core, { open: library.open, silenceOthers: () => parts.practice?.silence() });
+  const player = createPlayer(core, {
+    open: library.open,
+    silenceOthers: () => parts.practice?.silence(),
+    bookmarks: library.bookmarks,
+    setBookmarks: library.setBookmarks,
+  });
   parts.player = player;
   const practice = createPractice(core, {
     explorer,
@@ -45,6 +50,7 @@ export function createSession(deps: SessionDeps): Session {
   });
   parts.practice = practice;
   library.onStale(practice.refresh);
+  library.onStale(player.refresh);
   /** A minor pentatonic, box 1, on a view of the neck: the first thing Explore and the drill show. */
   const aMinorBox1 = (view: Explorer): void => {
     view.commands.setLens({ type: "scale", scale: "minor-pentatonic" });

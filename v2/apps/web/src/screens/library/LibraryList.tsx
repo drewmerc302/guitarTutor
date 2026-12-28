@@ -87,7 +87,7 @@ export interface LibraryListProps {
  */
 export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: LibraryListProps): ReactNode {
   const { state, commands } = useLibrary();
-  const { shell } = useCommands();
+  const { shell, play } = useCommands();
   const box = useRef<HTMLDivElement>(null);
   const focusSoon = useFocusSoon(box);
 
@@ -155,6 +155,7 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
   const actions = useMemo<RowActions>(
     () => ({
       open: (id) => void commands.openItem(id),
+      openAt: (id, mark) => void play.openAt(id, mark),
       rename: (id, title) => commands.renameItem(id, title),
       exportItem(id, name) {
         void commands.exportItem(id).then((r) => say(r.ok ? `Exported \u201c${name}\u201d.` : r.message));
@@ -170,7 +171,7 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
       shown: onShown,
       say,
     }),
-    [commands, say, focusSoon, onShown],
+    [commands, play, say, focusSoon, onShown],
   );
 
   const restore = (id: string, name: string): void => {

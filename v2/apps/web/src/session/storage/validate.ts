@@ -5,7 +5,7 @@ import { emptyLog, isIsoDate } from "@gt/practice";
 import { migrate } from "@gt/persistence";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
-import type { DrillOrder, DrillSystem, DrillThing } from "../types";
+import type { Bookmark, DrillOrder, DrillSystem, DrillThing } from "../types";
 import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -74,6 +74,33 @@ function progressionOf(v: Obj): ProgressionRecipe | undefined {
   return { kind: "progression", key: v.key as unknown as Key, chords, patternId: v.patternId, bpm: v.bpm, tuning: v.tuning, capo: v.capo };
 }
 
+/** The most bookmarks a song keeps, and the longest name of one. */
+export const BOOKMARKS_MAX = 100;
+export const BOOKMARK_NAME_MAX = 60;
+
+/** The name of a bookmark as it is kept: cleaned as titles are, trimmed, and cut to length; `""` when nothing is left. */
+export const bookmarkName = (text: string): string => clipText(text.trim(), BOOKMARK_NAME_MAX).trim();
+
+const isBar = (v: unknown): v is number => isNum(v) && Number.isSafeInteger(v) && v >= 1;
+
+/** The bookmarks of a song: one that makes no sense is left out, and so is a loop that makes none. */
+function bookmarksOf(v: unknown): Bookmark[] {
+  if (!Array.isArray(v)) return [];
+  const out: Bookmark[] = [];
+  const seen = new Set<string>();
+  for (const b of v as unknown[]) {
+    if (out.length >= BOOKMARKS_MAX) break;
+    if (!isObj(b) || !isStr(b.id) || b.id === "" || seen.has(b.id) || !isStr(b.name) || !isBar(b.bar) || !isStr(b.trackId) || b.trackId === "") continue;
+    const name = bookmarkName(b.name);
+    if (name === "") continue;
+    seen.add(b.id);
+    const l = b.loop;
+    const loop = isObj(l) && isBar(l.from) && isBar(l.to) && l.to >= l.from ? { loop: { from: l.from, to: l.to } } : {};
+    out.push({ id: b.id, name, bar: b.bar, trackId: b.trackId, ...loop });
+  }
+  return out;
+}
+
 /** A library item, or `undefined` when it is not one. */
 export function storedItemOf(v: unknown): StoredItem | undefined {
   if (!isObj(v)) return undefined;
@@ -92,7 +119,16 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
       trackId: e.trackId,
     };
     const hash = isStr(v.hash) && /^[0-9a-f]+-[0-9a-f]{16}$/.test(v.hash) ? { hash: v.hash } : {};
-    return { kind: "song", entry, report, fileName: isStr(v.fileName) ? v.fileName : entry.title, ...hash, ...(v.trackPending === true ? { trackPending: true as const } : {}) };
+    const bookmarks = bookmarksOf(v.bookmarks);
+    return {
+      kind: "song",
+      entry,
+      report,
+      fileName: isStr(v.fileName) ? v.fileName : entry.title,
+      ...hash,
+      ...(v.trackPending === true ? { trackPending: true as const } : {}),
+      ...(bookmarks.length === 0 ? {} : { bookmarks }),
+    };
   }
   // A drill through the keys is kept with the exercises.
   const drill = v.kind === "exercise" && isObj(v.recipe) && v.recipe.kind === "drill";

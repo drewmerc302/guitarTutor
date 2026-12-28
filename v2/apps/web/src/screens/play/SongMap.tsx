@@ -1,7 +1,8 @@
 import { memo, useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { DENSITY, useDensity, type Density } from "../../design";
+import { DENSITY, Glyph, useDensity, type Density } from "../../design";
 import { endBar, endRange, endValue, keyedEnd, movedEnd, type LoopBars, type LoopEnd } from "../../parts/ribbonLayout";
-import { useCommands, usePlay } from "../../session";
+import { safeText } from "../../design/text";
+import { useCommands, usePlay, type Bookmark } from "../../session";
 import { useMeasure } from "./measure";
 
 /** Pixels: the present bar's block, which stands this much over and under the strip; the strip itself; the paper under the numbers. */
@@ -30,6 +31,76 @@ export function mapHeight(density: Density, rootFont: number): number {
   const { control, text } = DENSITY[density];
   const k = rootFont / 16;
   return mapRoom(density, rootFont) + Math.ceil(Math.max(control * k, BLOCK + 1.2 * text * k + FOOT));
+}
+
+/** The row over that room for the flags of the bookmarks, kept only while the song has some. */
+export const flagRoom = (density: Density): number => (density === "touch" ? 38 : 24);
+
+/**
+ * Where the flags stand (the left of each, `side` across), for bars in order over a strip `width` wide with bars `wide`:
+ * over its bar, and pushed off its neighbors so that each can be pressed. Where there is not room for all side by side,
+ * they overlap evenly.
+ */
+export function flagPlaces(bars: readonly number[], wide: number, width: number, side: number): number[] {
+  const apart = Math.min(side, (width - side) / Math.max(1, bars.length - 1));
+  const out: number[] = [];
+  for (const bar of bars) out.push(Math.max((bar - 0.5) * wide - side / 2, out.length === 0 ? 0 : (out[out.length - 1] ?? 0) + apart));
+  for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i] ?? 0, width - side - (out.length - 1 - i) * apart);
+  return out;
+}
+
+/** Near an end of the strip the name of a flag does not reach past it. */
+const NEAR = 120;
+
+/** The bookmarks as flags over their bars: one tab stop, the arrows among them, a press or Enter to go. */
+function Flags({ wide, width, side, top }: { wide: number; width: number; side: number; top: number }): ReactNode {
+  const marks = usePlay((s) => s.bookmarks);
+  const itemId = usePlay((s) => s.itemId);
+  const { play } = useCommands();
+  const [held, setHeld] = useState<string | null>(null);
+  if (marks === null || marks.length === 0 || itemId === null) return null;
+  const sorted: readonly Bookmark[] = [...marks].sort((a, b) => a.bar - b.bar);
+  const places = flagPlaces(
+    sorted.map((m) => m.bar),
+    wide,
+    width,
+    side,
+  );
+  const stop = sorted.some((m) => m.id === held) ? held : sorted[0]?.id;
+  return (
+    <div className="play-map-flags" role="group" aria-label="Bookmarks on the map">
+      {sorted.map((m, i) => {
+        const left = places[i] ?? 0;
+        const name = safeText(m.name, 60);
+        return (
+          <button
+            key={m.id}
+            type="button"
+            className="play-map-flag"
+            data-near={left < NEAR ? "start" : left > width - NEAR ? "end" : undefined}
+            tabIndex={m.id === stop ? 0 : -1}
+            aria-label={`Bookmark ${name}, bar ${String(m.bar)}`}
+            style={{ left, top, width: side, height: side }}
+            onFocus={() => setHeld(m.id)}
+            onClick={() => void play.openAt(itemId, m)}
+            onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => {
+              if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+              const next = { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: sorted.length - 1 }[e.key];
+              if (next === undefined) return;
+              // Its own keys: they must not also change the speed.
+              e.preventDefault();
+              e.stopPropagation();
+              const to = Math.min(sorted.length - 1, Math.max(0, next));
+              (e.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus();
+            }}
+          >
+            <Glyph name="bookmark" />
+            <span aria-hidden="true">{name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Where an end of the loop is pressed (from the left of the strip), and where its letter stands in that square. */
@@ -122,7 +193,7 @@ interface HeldEnd {
  * its ends, A and B, stand over the strip and are dragged to any bar; the loop is set once, when one is let go. It
  * reads only the slow state: while the piece plays nothing but the present bar's block moves.
  */
-export function SongMap({ height, room }: { height: number; room: number }): ReactNode {
+export function SongMap({ height, room, flags }: { height: number; room: number; flags: number }): ReactNode {
   const notes = usePlay((s) => s.songMap?.notes);
   const bar = usePlay((s) => s.transport?.bar ?? 1);
   const from = usePlay((s) => s.transport?.loop?.fromBar);
@@ -196,7 +267,7 @@ export function SongMap({ height, room }: { height: number; room: number }): Rea
         aria-valuemax={max}
         aria-valuenow={endBar(end, now)}
         aria-valuetext={endValue(end, now)}
-        style={{ left: where.left, top: room - side, width: side, height: side }}
+        style={{ left: where.left, top: flags + room - side, width: side, height: side }}
         onKeyDown={(e) => {
           if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || loop === null) return;
           const next = keyedEnd(end, loop, e.key, count);
@@ -232,7 +303,9 @@ export function SongMap({ height, room }: { height: number; room: number }): Rea
   const says = taken === null ? "" : `Bar ${String(endBar(taken.end, taken.draft))}`;
   const label = taken === null || ends === null ? null : endLabelPlace(taken.end, ends, side, says.length * figure + 14, width);
   return (
-    <div className="play-map-wrap" style={{ height, paddingTop: room }}>
+    <div className="play-map-wrap" style={{ height: height + flags, paddingTop: flags + room }}>
+      {/* Their foot is over the room, and over an end of a loop where that reaches higher. */}
+      {flags > 0 ? <Flags wide={wide} width={width} side={density === "touch" ? 44 : 24} top={flags + Math.min(0, room - side) - (density === "touch" ? 44 : 24)} /> : null}
       <div
         ref={ref}
         className="play-map"
@@ -288,7 +361,7 @@ export function SongMap({ height, room }: { height: number; room: number }): Rea
         </>
       )}
       {label === null ? null : (
-        <span className="play-map-end-label" aria-hidden="true" style={{ left: label.left, transform: label.before ? "translateX(-100%)" : undefined }}>
+        <span className="play-map-end-label" aria-hidden="true" style={{ top: flags, left: label.left, transform: label.before ? "translateX(-100%)" : undefined }}>
           {says}
         </span>
       )}
