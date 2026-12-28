@@ -206,13 +206,19 @@ export interface PlayFrame {
 }
 
 export interface PlayCommands {
-  /** Opens a library item by id and shows it in the player. */
+  /**
+   * Opens a library item by id and shows it in the player, paused where the piece starts: the bar of its first note,
+   * or bar 1 when it has no notes. Bar 1 can always be sought.
+   */
   openItem(id: string): Promise<Outcome>;
   /** Shows the track picker. */
   openTrackPicker(): void;
   /** Hides the track picker. */
   closeTrackPicker(): void;
-  /** Switches to another track of the same file, from the start. */
+  /**
+   * Switches to another track of the same file, at the same place in the song. Where that place is before the bar of
+   * the new track's first note and no loop is set, it goes to that bar.
+   */
   chooseTrack(trackId: string): Promise<Outcome>;
   /** Enters or leaves Stage mode; the screen is kept awake while in it. */
   toggleStage(): void;
@@ -225,7 +231,7 @@ export interface PlayCommands {
   seekToTick(tick: Tick): void;
   /** Jumps to the start of a bar (1-based). */
   seekBar(bar: number): void;
-  /** Goes back to the start of the loop, or of the piece. */
+  /** Goes back to the start of the loop, or of the piece: the bar of its first note. */
   backToStart(): void;
   /** Loops from tick `a` up to tick `b`; the ends move outward to the nearest note or bar line. */
   setLoop(a: Tick, b: Tick): void;
@@ -1183,7 +1189,7 @@ export interface ShellCommands {
    * at bar 1 and full speed, or Play's empty state when the demo piece was deleted.
    */
   openDoor(door: Door): Promise<Outcome>;
-  /** Puts the screen that was restored (UX-07b) back to a beginning: Play to bar 1 at full speed with no loop, Practice and Explore to A minor pentatonic, box 1. Takes the line about the restore away. */
+  /** Puts the screen that was restored (UX-07b) back to a beginning: Play to where the piece starts, at full speed with no loop, Practice and Explore to A minor pentatonic, box 1. Takes the line about the restore away. */
   startOver(): void;
   /** Takes the line about the restore away and leaves everything as it is. */
   dismissRestored(): void;

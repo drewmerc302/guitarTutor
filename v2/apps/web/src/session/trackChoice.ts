@@ -3,7 +3,7 @@
  * track that is not percussion) is not used as it is: it picked an empty first track and played silence. The web session picks here, in one place.
  */
 
-import type { ImportReport, ImportTrackSummary } from "@gt/contracts";
+import type { ImportReport, ImportTrackSummary, Timeline } from "@gt/contracts";
 
 type Tracks = Pick<ImportReport, "tracks" | "defaultTrackId">;
 
@@ -74,11 +74,19 @@ export function trackRows(report: Tracks, selectedId: string | null): TrackRow[]
 }
 
 /**
- * Where a piece goes on from when its track is changed: the point it was at; the start of the last bar when that is past the end of the new track;
- * the start in a count-in, which is before the first tick.
+ * Where a piece starts: the first tick of the bar that holds its first note, so that a track that comes in late does not
+ * open on bars of silence. Tick 0 when it has no notes. Every event of a timeline is a note that sounds.
  */
-export function switchPoint(bars: readonly { startTick: number }[], endTick: number, tick: number): number {
-  if (tick < 0) return 0;
-  if (tick < endTick) return tick;
-  return bars[bars.length - 1]?.startTick ?? 0;
+export function startOf({ bars, events }: Pick<Timeline, "bars" | "events">): number {
+  const first = events.reduce((tick, e) => Math.min(tick, e.tick), Number.POSITIVE_INFINITY);
+  return bars.find((b) => b.startTick <= first && first < b.endTick)?.startTick ?? 0;
+}
+
+/**
+ * Where a piece goes on from when its track is changed: the point it was at; the start of the last bar when that is past the end of the new track;
+ * the start in a count-in, which is before the first tick. Never before `from`, where the new track starts (0 to allow any place, as with a loop).
+ */
+export function switchPoint(bars: readonly { startTick: number }[], endTick: number, tick: number, from = 0): number {
+  const at = tick < endTick ? tick : (bars[bars.length - 1]?.startTick ?? 0);
+  return Math.max(from, at);
 }

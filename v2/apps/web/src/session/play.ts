@@ -24,7 +24,7 @@ import { createStableVMs } from "./host/stableVMs";
 import { fingersOf, pictureOf } from "./picture";
 import { singleLens, type Lenses } from "./piece";
 import { createEmitter, createMemo, createView } from "./store";
-import { switchPoint, trackRows } from "./trackChoice";
+import { startOf, switchPoint, trackRows } from "./trackChoice";
 import type { Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState } from "./types";
 
 
@@ -53,7 +53,7 @@ export interface PlayerDeps {
 
 export interface Player extends PlayFacade {
   /**
-   * Opens the piece the last visit was at, paused at its bar, once the Library has been read (`loaded`
+   * Opens the piece the last visit was at, paused at its bar (bar 1 is where the piece starts), once the Library has been read (`loaded`
    * false when it could not be). Quietly does nothing, and forgets the note, when it cannot.
    */
   restore(loaded?: boolean): Promise<void>;
@@ -86,6 +86,8 @@ interface Deck extends Loaded {
   fingersKnown: boolean;
   /** False when the import could not make out the timing: step mode only. */
   timed: boolean;
+  /** Where the piece starts: the first tick of the bar of its first note ({@link startOf}). */
+  start: number;
   /** A play-through under way since the start of the piece: its slowest speed. `null` when it does not count. */
   run: { speed: number } | null;
 }
@@ -402,16 +404,23 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     const settings = core.settings();
     const report = song?.report.tracks.find((t) => t.id === song.trackId);
     const timed = (report?.confidence.timing ?? 1) >= METRIC_CLOCK_MIN_CONFIDENCE;
+    const mode = timed ? "metric" : "step";
+    const start = startOf(piece.timeline);
     const runtime = createRuntime(deps.audio().runtime, piece, {
-      mode: timed ? "metric" : "step",
+      mode: start > 0 ? "metric" : mode,
       countIn: settings.countIn,
       lookahead: settings.lookahead,
       camera: settings.camera,
       latencyOffsetMs: settings.latencyMs,
     });
+    // Before anything is shown. A seek in step mode sounds what it lands on, so the mode is set after it.
+    if (start > 0) {
+      runtime.seek({ kind: "tick", tick: start });
+      runtime.setMode(mode);
+    }
     applied = settings;
     const lenses: Lenses = { track: piece.track, resolved: piece.resolved };
-    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, run: null, ...fingersOf(piece) };
+    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, start, run: null, ...fingersOf(piece) };
     move({ at: "ready", deck: d, message: null, trackPickerOpen: loaded.askTrack === true, switching: null });
     cut++;
     shown = runtime.getSnapshot().position.tick;
@@ -533,7 +542,9 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
       if (transport.mode === "step" || next.timed) next.runtime.setMode(transport.mode);
       if (transport.speed !== next.runtime.getSnapshot().transport.speed) next.runtime.setSpeed(transport.speed);
       if (transport.loop !== undefined) next.runtime.setLoop({ a: transport.loop.a, b: transport.loop.b });
-      seek(next, { kind: "tick", tick: switchPoint(timeline.bars, timeline.endTick, position.tick) });
+      // A loop keeps the place as it is, even before the new track's first note.
+      const from = next.runtime.getSnapshot().transport.loop === undefined ? next.start : 0;
+      seek(next, { kind: "tick", tick: switchPoint(timeline.bars, timeline.endTick, position.tick, from) });
       if (transport.playing) commands.play();
       else remember(next);
       return OK;
@@ -558,7 +569,7 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
     backToStart: () =>
       withDeck((d) => {
         const { loop, playing, speed } = d.runtime.getSnapshot().transport;
-        seek(d, { kind: "tick", tick: loop?.a ?? 0 });
+        seek(d, { kind: "tick", tick: loop?.a ?? d.start });
         d.run = playing && loop === undefined ? { speed } : null;
       }),
     setLoop: (a, b) =>
@@ -616,10 +627,10 @@ export function createPlayer(core: Core, { open, silenceOthers }: PlayerDeps): P
         if (transport.playing) return;
         touch(d);
         const atEnd = transport.tick >= d.piece.timeline.endTick;
-        if (atEnd) seek(d, { kind: "tick", tick: 0 });
+        if (atEnd) seek(d, { kind: "tick", tick: d.start });
         d.runtime.play();
         const started = d.runtime.getSnapshot().transport.playing;
-        d.run = started && transport.loop === undefined && (atEnd || transport.tick <= 0) ? { speed: transport.speed } : null;
+        d.run = started && transport.loop === undefined && (atEnd || transport.tick <= d.start) ? { speed: transport.speed } : null;
       }),
     pause,
     setSpeed: (speed) =>

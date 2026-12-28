@@ -1,6 +1,6 @@
-import type { ImportReport, ImportTrackSummary } from "@gt/contracts";
+import type { ImportReport, ImportTrackSummary, Timeline } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
-import { pickTrack, switchPoint, trackRows } from "../../src/session/trackChoice";
+import { pickTrack, startOf, switchPoint, trackRows } from "../../src/session/trackChoice";
 
 /** A track as the importer summarizes it; only what the rule reads. */
 function track(id: string, name: string, over: Partial<ImportTrackSummary> = {}): ImportTrackSummary {
@@ -84,5 +84,28 @@ describe("where the piece goes on when the track changes (UX-13b)", () => {
 
   it("starts from the beginning in a count-in, which has no point yet", () => {
     expect(switchPoint(bars, 3840, -480)).toBe(0);
+  });
+
+  it("is never before where the new track starts", () => {
+    expect(switchPoint(bars, 3840, 500, 1920)).toBe(1920);
+    expect(switchPoint(bars, 3840, -480, 1920)).toBe(1920);
+    expect(switchPoint(bars, 3840, 1920, 1920)).toBe(1920);
+    expect(switchPoint(bars, 3840, 2500, 1920)).toBe(2500);
+  });
+});
+
+describe("where a piece starts", () => {
+  const bars = [0, 1, 2, 3].map((i) => ({ startTick: i * 960, endTick: (i + 1) * 960 }));
+  const at = (...ticks: number[]): number => startOf({ bars, events: ticks.map((tick) => ({ tick })) } as unknown as Timeline);
+
+  it("is the first tick of the bar of the first note", () => {
+    expect(at(2160, 3000)).toBe(1920);
+    expect(at(1920)).toBe(1920);
+    expect(at(1919)).toBe(960);
+  });
+
+  it("is tick 0 with a note in the first bar, or with no notes", () => {
+    expect(at(480, 2000)).toBe(0);
+    expect(at()).toBe(0);
   });
 });

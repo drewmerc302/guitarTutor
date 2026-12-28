@@ -1,6 +1,6 @@
 import type { FretEventId, RibbonColumn, StringNumber } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
-import { barAt, nearestBarLine, nearestStop, numberBoxes, numberSide, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, ticksInViewFor } from "../../src/parts/ribbonLayout";
+import { barAt, nearestBarLine, nearestStop, numberBoxes, numberSide, pagePlace, pageWidth, PLAYHEAD_NEAR, ribbonHeight, ribbonNeeds, ribbonTrim, trimmedHeight, both, NO_NEEDS, sameNeeds, SIXTEENTH_PX, stopsOf, tapStop, ticksInViewFor } from "../../src/parts/ribbonLayout";
 import { ribbonOf, spanOf } from "./support/piece";
 
 const BAR = 3840;
@@ -191,6 +191,33 @@ describe("stops", () => {
 
   it("snap to the nearest", () => {
     expect(nearestStop(stops, 0.12)?.tick).toBe(1920);
+  });
+
+  it("a tap to one side of the playhead always goes that way, and on it takes the nearest", () => {
+    // Stops at quarters of the page: the one stood on is at 0.5.
+    const four = [0, 0.25, 0.5, 0.75, 1].map((x, i) => ({ tick: i * BAR, x, bar: i + 1, note: null }));
+    const tap = (x: number, here = 0.5): number | undefined => tapStop(four, x, here, 0.05)?.x;
+    expect(tap(0.4)).toBe(0.25);
+    expect(tap(0.44)).toBe(0.25);
+    expect(tap(0.6)).toBe(0.75);
+    expect(tap(0.02)).toBe(0);
+    expect(tap(0.47)).toBe(0.5);
+    expect(tap(0.53)).toBe(0.5);
+    // Within a rounding of the playhead a stop is the one stood on.
+    expect(tap(0.4, 0.5 + 1e-9)).toBe(0.25);
+    expect(tap(0.6, 0.5 - 1e-9)).toBe(0.75);
+    // Between stops, during playback, the one just passed is earlier.
+    expect(tap(0.5, 0.57)).toBe(0.5);
+    // Nothing on that side.
+    expect(tap(-0.2, 0)).toBeUndefined();
+    expect(tap(1.2, 1)).toBeUndefined();
+  });
+
+  it("goes back past an empty bar whose line is off the page", () => {
+    // Playing from the line at 0.5; the bar before is empty, its line at 0.1, and the page shows only from 0.4.
+    const gap = [0.1, 0.5, 0.6].map((x, i) => ({ tick: i * BAR, x, bar: i + 1, note: null }));
+    expect(nearestStop(gap, 0.41)?.x).toBe(0.5);
+    expect(tapStop(gap, 0.41, 0.5, 0.02)?.x).toBe(0.1);
   });
 
   it("snap to bar lines for the ends of a loop: a start to the start of a bar, an end to the end of one, counted from 1", () => {

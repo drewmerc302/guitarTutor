@@ -1,7 +1,7 @@
 import type { TabRibbonVM, Tick } from "@gt/contracts";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useReducedMotion } from "../neck";
-import { barAt, barsInSight, both, LEAD, LINE_GAP, lineY, nearestBarLine, nearestStop, NO_NEEDS, NO_TRIM, pagePlace, pageWidth, ribbonNeeds, ribbonTrim, sameNeeds, stopsOf, ribbonHeight, trimmedHeight, type RibbonForm, type RibbonNeeds, type RibbonSpan, type RibbonTrim } from "./ribbonLayout";
+import { barAt, barsInSight, both, LEAD, LINE_GAP, lineY, nearestBarLine, nearestStop, tapStop, NO_NEEDS, NO_TRIM, pagePlace, pageWidth, ribbonNeeds, ribbonTrim, sameNeeds, stopsOf, ribbonHeight, trimmedHeight, type RibbonForm, type RibbonNeeds, type RibbonSpan, type RibbonTrim } from "./ribbonLayout";
 import { RibbonPage } from "./RibbonPage";
 import { round } from "./type";
 
@@ -159,7 +159,8 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
     if (d.draft !== undefined) {
       if (d.draft.fromBar !== loop?.fromBar || d.draft.toBar !== loop.toBar) onLoop?.(d.draft.fromBar, d.draft.toBar);
     } else if (d.end === undefined && Math.abs(e.clientX - d.downX) < TAP_PX) {
-      const stop = nearestStop(stops, under(local(e.clientX)));
+      // Half a touch target either side of the playhead counts as on it.
+      const stop = tapStop(stops, under(local(e.clientX)), playheadX, target / 2 / wide);
       if (stop !== undefined) onSeek?.(stop.tick);
     }
   };

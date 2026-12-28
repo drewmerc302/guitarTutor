@@ -679,6 +679,26 @@ test("tapping the ribbon seeks", async ({ page }) => {
   await expect.poll(async () => (await transport(page))?.bar).toBeGreaterThan(1);
 });
 
+test("a piece that starts late opens on its first note's bar, and taps to the left of the playhead go back past empty bars to bar 1", async ({ page }) => {
+  await openApp(page);
+  const rest = "r.1";
+  const notes = "7.2.4 9.3.4 7.3.4 9.4.4";
+  const bars = [rest, rest, rest, notes, rest, rest, notes, rest, rest, notes];
+  const text = `\\title "Late"\n\\tempo 100\n\\track "Solo"\n\\staff {tabs}\n\\tuning (E4 B3 G3 D3 A2 E2)\n${bars.join(" | ")}\n`;
+  await show(page, await add(page, { name: "late", text }));
+  const bar = async (): Promise<number> => (await transport(page))?.bar ?? 0;
+  expect(await bar()).toBe(4);
+  await withSession(page, (s) => s.play.commands.seekBar(10));
+  const ribbon = await box(page, ".op-ribbon");
+  // Every tap at the left edge goes back, also where the bar before is empty and its line is off the page.
+  for (let taps = 0; taps < 20 && (await bar()) > 1; taps++) {
+    const before = await withSession(page, (s) => s.play.frame.get()?.tick ?? 0);
+    await page.mouse.click(ribbon.x + 6, ribbon.y + 100);
+    await expect.poll(() => withSession(page, (s) => s.play.frame.get()?.tick ?? 0)).toBeLessThan(before);
+  }
+  expect(await bar()).toBe(1);
+});
+
 test("the neck options are out of the way until asked for, and show what the session has", async ({ page }) => {
   await openFixture(page);
   await expect(page.getByRole("radio", { name: "Along the string" })).toHaveCount(0);

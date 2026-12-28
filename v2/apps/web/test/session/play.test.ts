@@ -9,7 +9,7 @@ import { createMemoryStorage } from "../../src/session/storage/memory";
 import type { SongItem, StoredPiece } from "../../src/session/storage/types";
 import type { Screen } from "../../src/session/types";
 import { FakeWorld, RecordingSink } from "../transport/harness";
-import { BLUES, START_EPOCH, fixtureFile, importFixture, must, pendingRig, sessionRig, type SessionRig } from "./rig";
+import { BLUES, START_EPOCH, fixtureFile, importFixture, must, pendingRig, sessionRig, textFile, type SessionRig } from "./rig";
 
 /** A rig with a fixture open in the player. */
 async function playing(name: string = BLUES): Promise<SessionRig & { id: string }> {
@@ -710,6 +710,137 @@ describe("play: where the player was", () => {
     const { storage, id } = await firstVisit();
     const r = await sessionRig({ storage, place: { text: JSON.stringify({ id, bar: 5000 }) } });
     expect(r.place.text).toBeNull();
+  });
+});
+
+describe("play: a track that comes in late starts at the bar of its first note", () => {
+  const REST = "r.1";
+  const NOTES = "7.2.4 9.3.4 7.3.4 9.4.4";
+  const atex = (...tracks: [string, string[]][]): string =>
+    `\\title "Late"\n\\tempo 120\n` + tracks.map(([name, bars]) => `\\track "${name}"\n\\staff {tabs}\n\\tuning (E4 B3 G3 D3 A2 E2)\n${bars.join(" | ")}\n`).join("");
+  const LATE = [REST, REST, REST, NOTES, REST, NOTES];
+  const SOLO = atex(["Solo", LATE]);
+  const TWO = atex(["Lead", Array.from({ length: 6 }, () => NOTES)], ["Solo", LATE]);
+
+  async function open(text: string, options: Parameters<typeof sessionRig>[0] = {}): Promise<SessionRig & { id: string }> {
+    const r = await sessionRig(options);
+    must(await r.session.library.commands.importFile(textFile("late.atex", text)));
+    const accepted = await r.session.library.commands.acceptImport();
+    must(accepted);
+    const id = accepted.ok ? (accepted.id ?? "") : "";
+    must(await r.session.play.commands.openItem(id));
+    return { ...r, id };
+  }
+  const bar = (r: SessionRig): number | undefined => r.session.play.getState().transport?.bar;
+  const notedBar = (r: SessionRig): unknown => (JSON.parse(r.place.text ?? "null") as { bar?: number } | null)?.bar;
+  const trackNamed = (r: SessionRig, name: string): string => r.session.play.getState().tracks.find((t) => t.name === name)?.id ?? "";
+
+  it("opens there, paused, with the header, the tab and the note agreeing from the first picture", async () => {
+    const r = await sessionRig();
+    must(await r.session.library.commands.importFile(textFile("late.atex", SOLO)));
+    const accepted = await r.session.library.commands.acceptImport();
+    must(accepted);
+    const seen: (string | undefined)[] = [];
+    r.session.play.subscribe(() => {
+      if (r.session.play.getState().status === "ready") seen.push(r.session.play.frame.get()?.place);
+    });
+    must(await r.session.play.commands.openItem(accepted.ok ? (accepted.id ?? "") : ""));
+    expect(new Set(seen)).toEqual(new Set(["bar 4, beat 1"]));
+    expect(r.session.play.getState().nowPlaying?.bar).toBe(4);
+    expect(r.session.play.getState().transport).toMatchObject({ bar: 4, playing: false });
+    expect(notedBar(r)).toBe(4);
+    expect(r.events()).toEqual([]);
+  });
+
+  it("goes back there with Back to start and start over, while bar 1 can still be sought", async () => {
+    const r = await open(SOLO);
+    const { commands } = r.session.play;
+    commands.seekBar(1);
+    expect(bar(r)).toBe(1);
+    commands.backToStart();
+    expect(bar(r)).toBe(4);
+    commands.seekToTick(0);
+    expect(bar(r)).toBe(1);
+    r.session.shell.commands.startOver();
+    expect(bar(r)).toBe(4);
+  });
+
+  it("with a loop goes back to the loop's start", async () => {
+    const r = await open(SOLO);
+    const { commands } = r.session.play;
+    commands.setLoopBars(2, 3);
+    commands.seekBar(6);
+    commands.backToStart();
+    expect(bar(r)).toBe(2);
+  });
+
+  it("plays again from there at the end, and counts a run from there", async () => {
+    const r = await open(SOLO);
+    const best = (): number | null | undefined => r.session.library.getState().rows.find((x) => x.id === r.id)?.bestBpm;
+    r.session.play.commands.play();
+    r.world.seconds(30);
+    expect(r.session.play.getState().transport?.playing).toBe(false);
+    expect(best()).toBe(120);
+    r.session.play.commands.play();
+    expect(r.session.play.getState().transport).toMatchObject({ bar: 4, playing: true });
+  });
+
+  it("is where a last visit saved at bar 1 opens, and a later bar wins", async () => {
+    const storage = createMemoryStorage();
+    const first = await open(SOLO, { storage });
+    await first.session.flush();
+    for (const [saved, opened] of [
+      [1, 4],
+      [2, 2],
+      [6, 6],
+    ] as const) {
+      const next = await sessionRig({ storage, place: { text: JSON.stringify({ id: first.id, bar: saved }) } });
+      expect(bar(next), `saved at bar ${String(saved)}`).toBe(opened);
+      expect(notedBar(next)).toBe(opened);
+    }
+  });
+
+  it.each([false, true])("is where a late track is taken up from before its first note (playing: %s)", async (playing) => {
+    const r = await open(TWO);
+    expect(bar(r)).toBe(1);
+    r.session.play.commands.seekBar(2);
+    if (playing) r.session.play.commands.play();
+    must(await r.session.play.commands.chooseTrack(trackNamed(r, "Solo")));
+    expect(r.session.play.getState().transport).toMatchObject({ bar: 4, playing });
+  });
+
+  it("keeps the place in a late track after its first note, and with a loop before it", async () => {
+    const r = await open(TWO);
+    const { commands } = r.session.play;
+    const lead = trackNamed(r, "Lead");
+    commands.seekBar(5);
+    must(await commands.chooseTrack(trackNamed(r, "Solo")));
+    expect(bar(r)).toBe(5);
+    must(await commands.chooseTrack(lead));
+    commands.setLoopBars(1, 2);
+    commands.seekBar(2);
+    must(await commands.chooseTrack(trackNamed(r, "Solo")));
+    expect(bar(r)).toBe(2);
+  });
+
+  it("is bar 1 for a track with no notes", async () => {
+    const r = await open(atex(["Silent", [REST, REST, REST]]));
+    expect(bar(r)).toBe(1);
+    r.session.play.commands.seekBar(3);
+    r.session.play.commands.backToStart();
+    expect(bar(r)).toBe(1);
+  });
+
+  it("opens there silently when the piece can only be stepped through", async () => {
+    const b = await bench();
+    const read = importScore(new TextEncoder().encode(SOLO), { filename: "late.atex" });
+    if (!read.ok) throw new Error(read.reason);
+    const made = preparePiece(read.value.score, read.value.report.tracks[0]?.id ?? "");
+    if (!made.ok) throw new Error(made.reason);
+    const tracks = read.value.report.tracks.map((t) => ({ ...t, confidence: { ...t.confidence, timing: 0 } }));
+    b.player.load({ ...b.piece("a"), piece: made.value, song: { report: { ...read.value.report, tracks }, trackId: tracks[0]?.id ?? "" } });
+    expect(b.player.getState().transport).toMatchObject({ bar: 4, clockMode: "step", playing: false });
+    expect(b.sink.handedOver()).toEqual([]);
   });
 });
 

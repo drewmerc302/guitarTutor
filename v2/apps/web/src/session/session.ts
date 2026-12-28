@@ -91,7 +91,8 @@ export function createSession(deps: SessionDeps): Session {
         player.commands.pause();
         player.commands.clearLoop();
         player.commands.setSpeed(1);
-        player.commands.seekBar(1);
+        // The loop is gone, so this is the start of the piece.
+        player.commands.backToStart();
       } else if (screen === "practice") firstDrill();
       else if (screen === "explore") aMinorBox1(explorer);
     },

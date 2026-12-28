@@ -278,6 +278,20 @@ export function nearestStop(stops: readonly Stop[], x: number): Stop | undefined
 }
 
 /**
+ * The stop a tap at `x` seeks to, when the playhead is at `here` (all in places on the page). Within `reach` of the
+ * playhead it is the nearest stop of all; further left it is the nearest of those earlier than the playhead, further
+ * right the nearest of those later, so that a tap to one side always goes that way, also past an empty bar whose line
+ * is off the page. `undefined` when there is no stop on that side. The stop stood on is neither earlier nor later.
+ */
+export function tapStop(stops: readonly Stop[], x: number, here: number, reach: number): Stop | undefined {
+  if (Math.abs(x - here) <= reach) return nearestStop(stops, x);
+  return nearestStop(
+    stops.filter((s) => (x < here ? s.x < here - EDGE : s.x > here + EDGE)),
+    x,
+  );
+}
+
+/**
  * The number (from 1) of the bar whose line is nearest to a place on the page,
  * for an end of a loop: a start goes to the line that opens a bar, an end to the
  * one that closes a bar. A start is never the line that closes the last bar.
