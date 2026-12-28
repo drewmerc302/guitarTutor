@@ -111,7 +111,7 @@ export interface NeckVM {
   handedness: Handedness;
   strings: number;
   frets: FretWindow;
-  /** Rule of 18 when 12 or more frets are visible, uniform spacing otherwise. */
+  /** Tapering evenly toward the bridge when 12 or more frets are visible, uniform spacing otherwise. */
   fretWires: { fret: FretNumber; line: Segment }[];
   /** One per string; `string` 1 is the highest-pitched. */
   stringLines: { string: StringNumber; line: Segment }[];

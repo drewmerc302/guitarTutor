@@ -6,7 +6,7 @@ import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkA
 import { NUT_HALF, mapLabels, shapeArea, type AreaForm } from "./area";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, pickHead, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type Disc, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
+import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, openAt, openRoom, pickHead, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type Disc, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
 import type { NeckGridOptions } from "./grid";
 import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
 import { useReducedMotion } from "./motion";
@@ -551,7 +551,11 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const ringsOf = (m: MarkerVM): SoundingRings => {
     // The bend's origin and target are this note's own.
     const others = near.filter((o) => o.key !== m.key && (m.eventId === undefined || o.eventId !== m.eventId));
-    return soundingRings(radii.active, soundingRoom(measured(m), radii.active, spacing, others), spacing, lookOf(m).double);
+    const at = measured(m);
+    const fromNut = neck.orientation === "vertical" ? at.y : nutLast(neck) ? width - at.x : at.x;
+    // An open string's ring stays between the end of the drawing and the nut.
+    const most = neck.nut !== null && Math.abs(fromNut - openAt(neck, height)) < 1 ? openRoom(neck, height) : Number.POSITIVE_INFINITY;
+    return soundingRings(radii.active, Math.min(most, soundingRoom(at, radii.active, spacing, others)), spacing, lookOf(m).double);
   };
   const rings = new Map(active.map((m) => [m.key, ringsOf(m)]));
   // A finger badge stands just under its marker and to the left, unless it would cover a marker or a ring there: then on the side away from its neighbors, or in a free corner.

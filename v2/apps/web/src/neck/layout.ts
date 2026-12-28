@@ -22,8 +22,6 @@ export interface MarkerRadii {
   active: number;
 }
 
-/** Where the nut is drawn, in pixels from the nut end: behind it is room for a sounding open string and its ring. */
-const NUT_AT = 98;
 const BRIDGE_END = 28;
 
 /** Whether the nut is at the far end of the drawing: on the right for a left-handed player. An upright neck always has it on top. */
@@ -64,6 +62,33 @@ function acrossMargins(strings: number, height: number | undefined): { top: numb
 /** The least height of a neck of `strings` strings, with the strings `SPACING_USUAL` apart, or `SPACING_SHORT` on a short window. */
 export const leastAcross = (strings: number, short: boolean): number => (short ? heightWith(strings, SPACING_SHORT, ACROSS_SHORT) : heightWith(strings, SPACING_USUAL, ACROSS_USUAL));
 
+/** The center of an open-string marker on an upright neck, and on a whole neck lying down, in pixels from the nut end. */
+const OPEN_UPRIGHT = 50;
+const OPEN_WHOLE = 30;
+/** From this many frets in view a neck is a whole one: more than the window that follows the music ever has. */
+const WHOLE_FROM_FRETS = 20;
+const isWhole = (neck: NeckVM): boolean => neck.orientation === "horizontal" && neck.frets.hiFret - neck.frets.loFret >= WHOLE_FROM_FRETS;
+
+/**
+ * Center of an open-string marker, in pixels from the nut end of a drawing `height` pixels high. Behind the nut there
+ * are only the open strings, so it is as near the end as a sounding one can be with its ring whole, at the size the
+ * strings give it. On a whole neck, which needs its length for the high frets, it is nearer, and the ring closes in
+ * (`openRoom`).
+ */
+export function openAt(neck: NeckVM, height?: number): number {
+  if (neck.orientation === "vertical") return OPEN_UPRIGHT;
+  if (isWhole(neck)) return OPEN_WHOLE;
+  const m = acrossMargins(neck.strings, height);
+  const spacing = height === undefined ? STRING_SPACING : (height - m.top - m.bottom) / Math.max(1, neck.strings);
+  return clamp(0.415 * spacing, MIN_ACTIVE_RADIUS, MAX_ACTIVE_RADIUS) + 18;
+}
+
+/** Where the nut is drawn, in pixels from the nut end: as far past the open strings' markers as they are from the end. */
+export const nutAt = (neck: NeckVM, height?: number): number => (neck.orientation === "vertical" ? 98 : 2 * openAt(neck, height) + 2);
+
+/** The most a sounding open string may reach, paper included: up to the end of the drawing, and to the nut. */
+export const openRoom = (neck: NeckVM, height?: number): number => openAt(neck, height) - 2;
+
 /**
  * Margins of a drawing `length` pixels long: fret numbers below, open strings
  * and the neck running on at the ends. With the nut in view the margin takes up
@@ -72,7 +97,7 @@ export const leastAcross = (strings: number, short: boolean): number => (short ?
  */
 function margins(neck: NeckVM, length: number, height?: number): Pad {
   const share = openShare(neck);
-  const nutEnd = neck.nut === null ? 84 : (NUT_AT - share * (length - BRIDGE_END)) / (1 - share);
+  const nutEnd = neck.nut === null ? 84 : (nutAt(neck, height) - share * (length - BRIDGE_END)) / (1 - share);
   const [first, last] = nutLast(neck) ? [BRIDGE_END, nutEnd] : [nutEnd, BRIDGE_END];
   return neck.orientation === "horizontal"
     ? { left: first, right: last, ...acrossMargins(neck.strings, height) }
@@ -138,7 +163,7 @@ function narrowestFret(neck: NeckVM): number {
  */
 export function neckSize(neck: NeckVM, length: number): Size {
   const board = MIN_FRET_SPACE / narrowestFret(neck);
-  const least = Math.ceil(board * (1 - openShare(neck)) + (neck.nut === null ? 84 : NUT_AT) + BRIDGE_END);
+  const least = Math.ceil(board * (1 - openShare(neck)) + (neck.nut === null ? 84 : nutAt(neck)) + BRIDGE_END);
   const long = Math.max(length, least);
   const pad = margins(neck, long);
   const across = STRING_SPACING * neck.strings;
@@ -152,9 +177,6 @@ export function neckBox(neck: NeckVM, size: Size): Box {
   const horizontal = neck.orientation === "horizontal";
   return innerBox(size, margins(neck, horizontal ? size.width : size.height, horizontal ? size.height : undefined));
 }
-
-/** Center of an open-string marker, in pixels from the nut end of the drawing. */
-export const OPEN_AT = 50;
 
 /**
  * A point of the unit box in pixels. Along the neck the view-model puts open
@@ -170,7 +192,8 @@ export function toDrawing(neck: NeckVM, box: Box, size: Size, p: Point): Point {
   const along = horizontal ? at.x : at.y;
   const fromNut = mirrored ? length - along : along;
   const share = mirrored ? 1 - (horizontal ? p.x : p.y) : horizontal ? p.x : p.y;
-  const placed = share < openShare(neck) ? OPEN_AT : Math.max(OPEN_AT, fromNut);
+  const open = openAt(neck, size.height);
+  const placed = share < openShare(neck) ? open : Math.max(open, fromNut);
   const final = fmt(mirrored ? length - placed : placed);
   return horizontal ? { x: final, y: at.y } : { x: at.x, y: final };
 }

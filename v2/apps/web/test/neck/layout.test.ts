@@ -18,6 +18,8 @@ import {
   neckBox,
   neckSize,
   numberAt,
+  openAt,
+  openRoom,
   ringRadius,
   SLIP,
   soundingRings,
@@ -25,6 +27,7 @@ import {
   stringPoints,
   stringSpacing,
   stringWeight,
+  toDrawing,
 } from "../../src/neck/layout";
 import { fmt, toPx } from "../../src/reference/geometry";
 import { leastHeight } from "../../src/neck/height";
@@ -76,6 +79,28 @@ describe("numberAt", () => {
       expect(across - half).toBeGreaterThanOrEqual(0);
       expect(across + half).toBeLessThanOrEqual(end);
     }
+  });
+});
+
+describe("behind the nut", () => {
+  it("is as wide as a sounding open string needs with its ring whole, and no wider", () => {
+    for (const height of [250, 300, 340, 500]) {
+      const neck = bareNeck(6, 0, 10);
+      const box = neckBox(neck, { width: 1180, height });
+      const { active } = markerRadii(neck, box);
+      expect(openRoom(neck, height), String(height)).toBeGreaterThanOrEqual(active + 16 - 1e-9);
+      expect(openAt(neck, height), String(height)).toBeLessThan(48);
+    }
+  });
+
+  it("is narrower on a whole neck, about as wide as its first fret", () => {
+    const neck = bareNeck(6, 0, 24);
+    const size = { width: 1100, height: 300 };
+    const box = neckBox(neck, size);
+    const nut = toDrawing(neck, box, size, neck.nut?.line.from as Point).x;
+    const first = toDrawing(neck, box, size, neck.fretWires[0]?.line.from as Point).x;
+    expect(nut).toBeCloseTo(62, 0);
+    expect(nut).toBeLessThan(1.3 * (first - nut));
   });
 });
 

@@ -1,7 +1,7 @@
 import type { MarkerVM, NeckVM, Point } from "@gt/contracts";
 import { neckVM } from "@gt/viewmodels";
 import { fmt, toPx, type Size } from "../reference/geometry";
-import { markerRadii, neckBox, nutLast, OPEN_AT, type MarkerRadii } from "./layout";
+import { markerRadii, neckBox, nutLast, openAt, type MarkerRadii } from "./layout";
 
 /** Length of a camera move in wall-clock milliseconds. */
 export const CAMERA_MS = 400;
@@ -203,7 +203,7 @@ export function cameraMove(state: CameraState, view: CameraView, still: boolean)
       placesOf.set(of, own);
       const at = placeIn(own, alongOf(of, p));
       // Behind the nut there are only open strings, and those keep their place in the margin.
-      const along = at < -1e-9 ? OPEN_AT : pixelAt(wires, at);
+      const along = at < -1e-9 ? openAt(neck, size.height) : pixelAt(wires, at);
       const final = fmt(mirrored ? total - along : along);
       const across = toPx(p, box);
       return horizontal ? { x: final, y: across.y } : { x: across.x, y: final };
