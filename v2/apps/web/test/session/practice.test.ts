@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClickAudioEvent } from "@gt/contracts";
 import type { PracticeState } from "../../src/session/types";
+import { readShapes } from "../../src/session/shapes";
 import { DAY_MS, must, sessionRig, type SessionRig } from "./rig";
 
 const clicksOf = (r: SessionRig): { start: number; level: string }[] =>
@@ -366,6 +367,40 @@ describe("practice: strumming a progression", () => {
     expect(shapes).toEqual([["Am", 1, 2], ["Dm", 1, 1], ["Em", 1, 4]]);
   });
 
+  it("plays the chords as triads on three strings in a part of the neck, and goes on from the same place in other shapes", async () => {
+    const r = await strummed("A", "aeolian", "twelve-bar-blues");
+    const { practice } = r.session;
+    const shape = (i: number): unknown => {
+      const c = progressionOf(r).chords[i];
+      const d = c?.diagram;
+      return [c?.name, c?.triad, d?.dots.map((x) => [x.string, d.baseFret + x.row - 1]).sort()];
+    };
+    must(practice.commands.setProgressionShapes({ as: "triads", strings: [4, 3, 2], area: "middle" }));
+    // Am as 7-5-5 and Dm as 7-7-6 on D, G and B, and the same shape wherever the chord comes again.
+    expect(shape(0)).toEqual(["Am7", "Am", [[2, 5], [3, 5], [4, 7]]]);
+    expect(shape(4)).toEqual(["Dm7", "Dm", [[2, 6], [3, 7], [4, 7]]]);
+    expect(shape(6)).toEqual(shape(0));
+    practice.commands.setTempo(120);
+    practice.commands.start("strumming");
+    r.world.seconds(9);
+    expect(practice.beat.get().strumChord).toBe(4);
+    must(practice.commands.setProgressionShapes({ area: "high" }));
+    r.world.seconds(0.5);
+    expect(practice.beat.get().strumChord).toBe(4);
+    practice.commands.stop();
+    // What sounds is what is shown: A, C and E and nothing else.
+    must(practice.commands.setProgressionShapes({ area: "middle" }));
+    const before = r.sink.handedOver().length;
+    practice.commands.start("strumming");
+    r.world.seconds(1);
+    const heard = r.sink.handedOver().slice(before).flatMap((h) => (h.event.voice === "guitar" ? [h.event.midi] : []));
+    expect(new Set(heard)).toEqual(new Set([57, 60, 64]));
+    // Full chords in the same place: the barre at the fifth fret. Strings the instrument does not have are refused.
+    must(practice.commands.setProgressionShapes({ as: "full" }));
+    expect(progressionOf(r).chords[0]).toMatchObject({ name: "Am7", triad: null, diagram: { baseFret: 5, open: [], muted: [] } });
+    expect(practice.commands.setProgressionShapes({ strings: [8, 7, 6] })).toMatchObject({ ok: false });
+  });
+
   it("starts from the chord that was chosen, goes round from there, and Start comes back to it", async () => {
     const r = await strummed("A", "ionian", "twelve-bar-blues");
     const { practice } = r.session;
@@ -488,6 +523,22 @@ describe("practice: strumming a progression", () => {
     must(practice.commands.saveStrumProgression("My cadence"));
     await r.session.flush();
     expect(r.session.library.getState().rows.map((x) => x.title)).toContain("My cadence");
+  });
+
+  it("is saved with its shapes, and is heard in them when it opens again", async () => {
+    const r = await strummed("A", "aeolian", "three-chord");
+    must(r.session.practice.commands.setProgressionShapes({ as: "triads", strings: [4, 3, 2], area: "middle" }));
+    must(r.session.practice.commands.saveStrumProgression());
+    await r.session.flush();
+    const again = await sessionRig({ storage: r.storage });
+    must(await again.session.library.commands.openItem(again.session.library.getState().rows[0]?.id ?? ""));
+    again.session.play.commands.play();
+    again.world.seconds(1.5);
+    const heard = again.sink.handedOver().flatMap((h) => (h.event.voice === "guitar" ? [h.event.midi] : []));
+    // Am at the fifth fret on D, G and B, not the open chord.
+    expect(new Set(heard)).toEqual(new Set([57, 60, 64]));
+    // The choice is there the next time too.
+    expect(readShapes(JSON.parse(JSON.stringify(progressionOf(r).shapes)))).toEqual({ as: "triads", strings: [4, 3, 2], area: "middle" });
   });
 
   it("saves only a progression", async () => {

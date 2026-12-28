@@ -37,11 +37,11 @@ export interface DrillRecipe {
   capo: number;
 }
 
-/** What a progression is made from. Chords are names ("Am7"); `voicing` is the index of a fixed voicing. */
+/** What a progression is made from. Chords are names ("Am7"); `voicing` is the index of a fixed voicing; `frets`, by string from the first, is the shape itself where it is another one. */
 export interface ProgressionRecipe {
   kind: "progression";
   key: Key;
-  chords: { name: string; bars: number; voicing: number | null }[];
+  chords: { name: string; bars: number; voicing: number | null; frets?: (number | null)[] }[];
   patternId: string;
   bpm: number;
   tuning: MidiNote[];

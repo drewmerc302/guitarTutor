@@ -741,9 +741,25 @@
 }
 
 /* The chord to play now, and the smaller one that comes next, level with its top. The frames stay as they are: only what is in them changes. */
+/* The two chords, and the neck under them where there is room for both: the height is what the window leaves, and what is in it follows. */
+.op .practice-turn-room {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: calc(4 * var(--op-space));
+  min-width: 0;
+  min-height: 15rem;
+}
+
+.op .practice-turn-neck {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .op .practice-turn {
   display: grid;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   grid-template-columns: minmax(0, 50%) minmax(0, 33%);
   gap: calc(4 * var(--op-space));
   min-height: 15rem;

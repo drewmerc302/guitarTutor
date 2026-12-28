@@ -1,7 +1,7 @@
 /** Pieces the app makes itself: exercises, strumming patterns and progressions, from what is saved of them. */
 
 import type { ChordSymbol, ExerciseInput, Instrument, Key, Result, Score, StrumPattern, Track, Voicing } from "@gt/contracts";
-import { assignFingers, selectVoicings, voicings } from "@gt/fretboard";
+import { assignFingers, describeVoicing, selectVoicings, voicings } from "@gt/fretboard";
 import { STRUM_PATTERNS, exercise, parsePattern, strumScore, type StrumPreset } from "@gt/generators";
 import { instrumentOf } from "./core";
 import type { PreparedPiece } from "./host/protocol";
@@ -111,18 +111,41 @@ export function voiceChords(instrument: Instrument, chords: readonly { chord: Ch
   return all.map((c) => ({ chord: c.chord, options: c.options, pick: picks.get(c) ?? -1 }));
 }
 
-/** What a progression is made from: the chords for their bars, each in the voicing that `picks` chose, strummed in a pattern at a tempo. */
+/** A shape given by its frets, with its fingers and the tone on each string. `null` where the hand cannot hold it. */
+export function shapeOf(instrument: Instrument, chord: ChordSymbol, frets: Voicing["frets"]): Voicing | null {
+  const held = frets.filter((f): f is number => f !== null && f > 0);
+  const bare: Voicing = {
+    frets: [...frets],
+    fingers: frets.map((f) => (f === 0 ? 0 : null)),
+    barres: [],
+    baseFret: held.length === 0 || frets.includes(0) || Math.max(...held) <= 4 ? 1 : Math.min(...held),
+    toneRoles: [],
+    omitted: [],
+    source: "generated",
+    difficulty: 0,
+  };
+  const { roles, omitted } = describeVoicing(bare, chord, instrument);
+  const r = assignFingers({ ...bare, toneRoles: roles, omitted: omitted.map((o) => o.interval) });
+  return r.ok ? r.value : null;
+}
+
+/** What a progression is made from: the chords for their bars, each in the voicing that `picks` chose, strummed in a pattern at a tempo. `exact` keeps the shapes by their frets, where they are not the ones a chord is known by. */
 export function progressionRecipe(
   key: Key,
   chords: readonly { chord: ChordSymbol; bars: number }[],
   picks: readonly VoicedChord[],
   strum: { patternId: string; bpm: number },
   { tuning, capo }: Instrument,
+  exact = false,
 ): ProgressionRecipe {
   return {
     kind: "progression",
     key,
-    chords: chords.map((c, i) => ({ name: chordText(c.chord), bars: c.bars, voicing: Math.max(0, picks[i]?.pick ?? 0) })),
+    chords: chords.map((c, i) => {
+      const v = picks[i];
+      const frets = exact ? v?.options[v.pick]?.frets : undefined;
+      return { name: chordText(c.chord), bars: c.bars, voicing: Math.max(0, v?.pick ?? 0), ...(frets === undefined ? {} : { frets: [...frets] }) };
+    }),
     patternId: strum.patternId,
     bpm: strum.bpm,
     tuning,
@@ -175,7 +198,8 @@ export function progressionScore(recipe: ProgressionRecipe, title: string): Made
   }
   const parts: Score[] = [];
   for (const [i, v] of voiceChords(instrument, chords).entries()) {
-    const voicing = v.options[v.pick];
+    const frets = recipe.chords[i]?.frets;
+    const voicing = (frets === undefined ? null : shapeOf(instrument, v.chord, frets)) ?? v.options[v.pick];
     if (voicing === undefined) return no("no-voicing", `${chordText(v.chord)} cannot be played in this tuning.`);
     const fingered = assignFingers(voicing);
     const r = strumScore(patternOf(preset), fingered.ok ? fingered.value : voicing, {

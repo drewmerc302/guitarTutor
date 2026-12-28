@@ -8,7 +8,7 @@ import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
 import { addSession, emptyItemStats, streak } from "@gt/practice";
 import { secondsToTicks, ticksToSeconds } from "@gt/timeline";
 import { PROGRESSION_PRESETS, SCALES, resolvePreset } from "@gt/theory";
-import { chordDiagramVM, exerciseVM, metronomeVM, practiceLogVM, progressionVM, strumGridVM, tabRibbonVM } from "@gt/viewmodels";
+import { chordDiagramVM, exerciseVM, metronomeVM, neckVM, practiceLogVM, progressionVM, strumGridVM, tabRibbonVM } from "@gt/viewmodels";
 import { visualAudioTime } from "../audio";
 import { START_LEAD_SECONDS, createRuntime, createScheduler, type Runtime } from "../transport";
 import { OK, refuse, type Core } from "./core";
@@ -21,6 +21,7 @@ import { copyLink, readLink } from "./link";
 import { PRESETS, easiestVoicing, exerciseInput, exercisePiece, patternOf, progressionPiece, progressionRecipe, strumPiece, voiceChords, type Made, type VoicedChord } from "./make";
 import { createMetronome } from "./metronome";
 import { presetLabel } from "./progression";
+import { FIRST_SHAPES, NECK_AREAS, isFirst, readShapes, sameStrings, shapesFor, stringSets, triadOf, type ChordShapes } from "./shapes";
 import { ARPEGGIOS, QUALITIES, TONICS, chordOf, chordText, noteText } from "./music";
 import type { Loaded } from "./play";
 import { createEmitter, createMemo, createView, sameFields } from "./store";
@@ -183,6 +184,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   let strumFrom = 0;
   /** The key of the strummed progression: Practice's own, kept on the device. */
   let strumOwnKey: Key = readKey((readJson(keptStrum.read()) as { key?: unknown } | undefined)?.key) ?? FIRST_KEY;
+  /** How its chords are played: open chords until the player chooses. */
+  let strumShapes: ChordShapes = readShapes((readJson(keptStrum.read()) as { shapes?: unknown } | undefined)?.shapes) ?? FIRST_SHAPES;
+  const keepStrum = (): void => keptStrum.write(JSON.stringify({ key: strumOwnKey, shapes: strumShapes }));
   /** What the drills keep of themselves, and the entries the app wrote into the history, both on the device. */
   const keptDrills = core.kept("practice-drills");
   const keptLog = core.kept("practice-log");
@@ -279,8 +283,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     error: string | null;
   }
 
+  /** The choice as this instrument can have it: strings it does not have give way to its first group. */
+  const shapesNow = (): ChordShapes => {
+    const sets = stringSets(core.instrument());
+    const has = sets.some((s) => sameStrings(s.value, strumShapes.strings));
+    return has || sets[0] === undefined ? strumShapes : { ...strumShapes, strings: sets[0].value };
+  };
+
   const strumChords = (): StrumChords =>
-    memo("strum chords", [strumProgressionId, strumOwnKey, core.instrument()], () => {
+    memo("strum chords", [strumProgressionId, strumOwnKey, strumShapes, core.instrument()], () => {
       const key = strumOwnKey;
       const found = PROGRESSION_PRESETS.find((p) => p.id === strumProgressionId);
       const resolved = found === undefined ? undefined : resolvePreset(found, key);
@@ -289,13 +300,16 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         return { found, key, chords: [], picks: [], shown: [], keyLabel: label, title: label, error: "This progression does not exist in this key." };
       }
       const chords = resolved.value.map((chord, i) => ({ chord, bars: found.bars?.[i] ?? 1 }));
-      // The first shape of each chord: the open one where there is one, and otherwise the lowest on the neck.
-      const picks = voiceChords(core.instrument(), chords.map((c) => ({ chord: c.chord, voicing: 0 })));
+      // The first shape of each chord is the open one where there is one, and otherwise the lowest on the neck.
+      const picks = isFirst(strumShapes)
+        ? voiceChords(core.instrument(), chords.map((c) => ({ chord: c.chord, voicing: 0 })))
+        : shapesFor(core.instrument(), chords.map((c) => c.chord), shapesNow());
       const vm = progressionVM(key, chords.map((c) => ({ chord: c.chord, beats: c.bars })), null);
       const shown = vm.chords.map((c, i) => {
         const v = picks[i];
         const voicing = v?.options[v.pick];
-        return { name: c.name, numeral: c.numeral, bars: chords[i]?.bars ?? 1, diagram: voicing === undefined || v === undefined ? null : chordDiagramVM(v.chord, voicing) };
+        const triad = strumShapes.as === "triads" && v !== undefined ? triadOf(v.chord) : null;
+        return { name: c.name, numeral: c.numeral, triad: triad === null || chordText(triad) === c.name ? null : chordText(triad), bars: chords[i]?.bars ?? 1, diagram: voicing === undefined || v === undefined ? null : chordDiagramVM(v.chord, voicing) };
       });
       return { found, key, chords, picks, shown, keyLabel: vm.keyLabel, title: `${presetLabel(found, key)} in ${vm.keyLabel}`, error: null };
     });
@@ -309,7 +323,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     // One memo for the piece as set, one for the piece as played under a trainer: they would only push each other out.
     return memo(bpm === core.tempo() && first === 0 ? "strum progression" : "strum progression, as played", [c, preset, bpm, first, core.instrument()], () => {
       if (c.error !== null) return { recipe: null, made: { ok: false as const, reason: "no-such-progression", message: c.error } };
-      const recipe = progressionRecipe(c.key, roundFrom(c.chords, first), roundFrom(c.picks, first), { patternId: preset.id, bpm }, core.instrument());
+      const recipe = progressionRecipe(c.key, roundFrom(c.chords, first), roundFrom(c.picks, first), { patternId: preset.id, bpm }, core.instrument(), !isFirst(strumShapes));
       return { recipe, made: progressionPiece(recipe, c.title) };
     });
   };
@@ -320,7 +334,13 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const made = strumProgression().made;
     const key = strumOwnKey;
     const presets = memo("strum presets", [key], () => PROGRESSION_PRESETS.filter((p) => resolvePreset(p, key).ok).map((p) => ({ value: p.id, label: presetLabel(p, key) })));
-    return memo("strum progression state", [c, presets, strumFrom, made.ok ? null : made.message], () => ({
+    const inst = core.instrument();
+    const { handedness } = core.settings();
+    // As far as the highest part goes and a fret on, and further where a shape does.
+    const hiFret = Math.min(inst.frets, Math.max(15, ...c.picks.flatMap((v) => (v.options[v.pick]?.frets ?? []).map((f) => f ?? 0))));
+    const neck = memo("strum neck", [inst, handedness, hiFret], () => neckVM({ instrument: inst, viewport: { loFret: 0, hiFret }, orientation: "horizontal", handedness }));
+    const shapes = memo("strum shapes", [strumShapes, inst], () => ({ ...shapesNow(), stringSets: stringSets(inst), areas: NECK_AREAS.map(({ value, label }) => ({ value, label })) }));
+    return memo("strum progression state", [c, presets, strumFrom, shapes, neck, made.ok ? null : made.message], () => ({
       presetId: strumProgressionId,
       presets,
       key: keyChoice(c.key),
@@ -328,6 +348,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       title: c.title,
       chords: c.shown,
       startAt: strumFrom,
+      shapes,
+      area: NECK_AREAS.find((a) => a.value === shapes.area) ?? { from: 1, to: 5 },
+      neck,
       error: made.ok ? null : made.message,
     }));
   }
@@ -930,7 +953,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         return code.ok ? code.value : null;
       }
       case "strumming":
-        return { pattern: preset.id, what: strumWhat, chord: chordText(strumChord), progression: strumProgressionId, key: strumOwnKey };
+        return { pattern: preset.id, what: strumWhat, chord: chordText(strumChord), progression: strumProgressionId, key: strumOwnKey, shapes: strumShapes };
       case "keys":
         return { thing: keysChoice.thing, order: keysChoice.order, bars: keysChoice.bars, start: keysChoice.start };
       default: {
@@ -974,8 +997,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const key = readKey(data.key);
       if (key !== undefined) {
         strumOwnKey = key;
-        keptStrum.write(JSON.stringify({ key }));
       }
+      // A drill kept before there was a choice was played in open chords.
+      if (strumWhat === "progression") strumShapes = readShapes(data.shapes) ?? FIRST_SHAPES;
+      keepStrum();
       return;
     }
     if (rec.kind === "keys") {
@@ -1257,7 +1282,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const had = strumOwnKey;
       if (tonic.letter === had.tonic.letter && tonic.accidental === had.tonic.accidental && mode === had.mode) return;
       strumOwnKey = { tonic, mode };
-      keptStrum.write(JSON.stringify({ key: strumOwnKey }));
+      keepStrum();
       // Another key is another progression, which starts from its first chord; for the one chord the key does not matter.
       if (strumWhat === "progression") restrum(true);
       view.refresh();
@@ -1432,6 +1457,14 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (strumWhat !== "progression" || strumChords().chords[chord] === undefined) return refused("no-such-chord", "The progression has no such bar.");
       strumFrom = chord;
       return commands.start("strumming");
+    },
+    setProgressionShapes(patch) {
+      const next = { ...shapesNow(), ...patch };
+      if (readShapes(next) === undefined || !stringSets(core.instrument()).some((s) => sameStrings(s.value, next.strings))) return refused("no-such-shapes", "These strings cannot be used.");
+      strumShapes = next;
+      keepStrum();
+      restrum();
+      return done();
     },
     saveStrumProgression(name) {
       if (strumWhat !== "progression") return refused("no-progression", "Choose a progression to strum first.");

@@ -68,6 +68,7 @@ import type {
   TransportVM,
   TuningId,
 } from "@gt/contracts";
+import type { ChordShapes, NeckArea } from "./shapes";
 import type { TrackRow } from "./trackChoice";
 
 // ---------------------------------------------------------------------------
@@ -668,6 +669,8 @@ export interface StrumChordState {
   name: string;
   /** Its step in the key: I, IV, V7, or i, iv, bVI. */
   numeral: string;
+  /** The triad that is played for it when it has more notes than that ("Am" for Am7), else `null`. */
+  triad: string | null;
   /** Bars it lasts. */
   bars: number;
   /** The way it is played in the preview, `null` when the chord cannot be played in this tuning. */
@@ -809,6 +812,12 @@ export interface PracticeState {
       chords: readonly StrumChordState[];
       /** Index of the chord it starts from: the first, or the one the player chose to come back to. */
       startAt: number;
+      /** How the chords are played, and what there is to choose. */
+      shapes: ChordShapes & { stringSets: readonly { value: StringSet; label: string }[]; areas: readonly { value: NeckArea; label: string }[] };
+      /** The part of the neck, by its first and last fret. */
+      area: { from: FretNumber; to: FretNumber };
+      /** The neck the shapes are shown on: from the nut to past the highest part, and lying down whatever the setting. */
+      neck: NeckVM;
       /** Why it cannot be played, in plain words; `null` when all is well. */
       error: string | null;
     } | null;
@@ -898,6 +907,8 @@ export interface PracticeCommands {
   setStrumProgression(id: string): Outcome;
   /** Starts the progression from the chord at this index, at once when it sounds already; Start comes back to it until another is chosen. */
   startProgressionAt(chord: number): Outcome;
+  /** How the chords are played: full or as triads, on which strings, and where on the neck. What sounds goes on in the new shapes. */
+  setProgressionShapes(patch: Partial<ChordShapes>): Outcome;
   /** Saves the progression, strummed in the pattern at the tempo, in the Library. */
   saveStrumProgression(name?: string): Outcome;
   /** Ticks or unticks "can play this" for a pattern. */

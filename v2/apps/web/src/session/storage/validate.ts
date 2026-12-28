@@ -62,6 +62,9 @@ function drillOf(v: Obj): DrillRecipe | undefined {
   };
 }
 
+const isShape = (v: unknown, strings: number): v is (number | null)[] =>
+  Array.isArray(v) && v.length === strings && v.some((f) => f !== null) && v.every((f) => f === null || (isNum(f) && Number.isInteger(f) && f >= 0 && f <= 24));
+
 function progressionOf(v: Obj): ProgressionRecipe | undefined {
   if (!isObj(v.key) || !isObj(v.key.tonic) || !isStr(v.key.tonic.letter) || !isNum(v.key.tonic.accidental) || !isStr(v.key.mode)) return undefined;
   if (!Array.isArray(v.chords) || v.chords.length === 0 || v.chords.length > 200) return undefined;
@@ -69,7 +72,9 @@ function progressionOf(v: Obj): ProgressionRecipe | undefined {
   const chords: ProgressionRecipe["chords"] = [];
   for (const c of v.chords as unknown[]) {
     if (!isObj(c) || !isStr(c.name) || !isNum(c.bars) || (c.voicing !== null && !isNum(c.voicing))) return undefined;
-    chords.push({ name: c.name, bars: c.bars, voicing: c.voicing });
+    // A shape that makes no sense in the tuning is left out: the chord is then played by its index.
+    const frets = isShape(c.frets, v.tuning.length) ? { frets: c.frets } : {};
+    chords.push({ name: c.name, bars: c.bars, voicing: c.voicing, ...frets });
   }
   return { kind: "progression", key: v.key as unknown as Key, chords, patternId: v.patternId, bpm: v.bpm, tuning: v.tuning, capo: v.capo };
 }

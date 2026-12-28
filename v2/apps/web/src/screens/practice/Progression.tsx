@@ -1,7 +1,8 @@
 import type { ChordDiagramVM, KeyMode } from "@gt/contracts";
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { Select } from "../../design";
+import { Choice, Select } from "../../design";
 import { ChordDiagram } from "../../parts";
+import { ProgressionNeck, useNeckHeight } from "./ProgressionNeck";
 import { useCommands, usePractice, usePracticeBeat, type PracticeState } from "../../session";
 import { useSay } from "./Status";
 
@@ -11,15 +12,39 @@ type StrumChordState = StrumProgression["chords"][number];
 /** The chord that sounds: the one thing of a progression that moves with the clicks. `null` when the preview is quiet. */
 const useSoundingChord = (): number | null => usePracticeBeat((b) => b.strumChord);
 
-/** The key, the mode and the progression to choose, and why it cannot be played. Its chords are in the middle of the page. */
+/** The key, the mode and the progression to choose, how and where its chords are played, and why it cannot be played. Its chords are in the middle of the page. */
 export function ProgressionLane({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const { practice } = useCommands();
+  const { shapes } = progression;
   return (
     <div className="practice-prog" data-part="progression">
       <div className="practice-prog-pick">
         <KeyPick own={progression.key} />
         <Select label="Progression" options={progression.presets} value={progression.presetId} onChange={(id) => practice.setStrumProgression(id)} />
       </div>
+      <Choice
+        legend="Play it as"
+        chips
+        options={[
+          { value: "full", label: "Full chords" },
+          { value: "triads", label: "Triads" },
+        ]}
+        value={shapes.as}
+        onChange={(as) => practice.setProgressionShapes({ as })}
+      />
+      {shapes.as === "full" ? null : (
+        <Choice
+          legend="Strings"
+          chips
+          options={shapes.stringSets.map((s, i) => ({ value: i, label: s.label }))}
+          value={shapes.stringSets.findIndex((s) => String(s.value) === String(shapes.strings))}
+          onChange={(i) => {
+            const strings = shapes.stringSets[i]?.value;
+            if (strings !== undefined) practice.setProgressionShapes({ strings });
+          }}
+        />
+      )}
+      <Choice legend="Where on the neck" chips options={shapes.areas} value={shapes.area} onChange={(area) => practice.setProgressionShapes({ area })} />
       {progression.error === null ? null : (
         <p className="op-field-error" data-part="progression-error">
           {progression.error}
@@ -86,7 +111,8 @@ export function placeAt(chords: readonly StrumChordState[], at: number): Progres
  * one that comes next. On the last bar of a chord that lasted longer the next one flashes with the beat, and on the
  * change it slides into the large place. At rest the chord it starts from stands there, for it comes first after the
  * count-in. A press on a box starts from its bar, and Start comes back to it until another is pressed, so that the
- * last bars can be practiced without the ones before them.
+ * last bars can be practiced without the ones before them. Where the window has the room, both chords stand on the neck
+ * under their diagrams: how far the hand goes from one to the next is seen there.
  */
 export function Chords({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const sounding = useSoundingChord();
@@ -96,6 +122,7 @@ export function Chords({ progression }: { readonly progression: StrumProgression
   const place = placeAt(chords, sounding ?? startAt);
   const now = useRef<HTMLElement>(null);
   const next = useRef<HTMLElement>(null);
+  const [room, neckHigh] = useNeckHeight(progression.neck.strings);
   useSlide(now, next, sounding === null ? null : (place?.next?.at ?? null));
   // A chord that lasts one bar has no countdown and no flash: with a change in every bar they would never stop.
   const before = sounding === null ? undefined : chords[(sounding + chords.length - 1) % chords.length];
@@ -123,27 +150,31 @@ export function Chords({ progression }: { readonly progression: StrumProgression
           </li>
         ))}
       </ol>
-      {place === null ? null : (
-        <div className="practice-turn" data-part="turn">
-          <section ref={now} className="practice-card" data-at="now" data-sounding={sounding === null ? undefined : ""} aria-label="Chord to play now">
-            <Head at={sounding === null ? "First" : "Now"} chord={place.now}>
-              {counted ? (
-                <p className="practice-card-left" data-part="left">
-                  <span>{place.left}</span> <span>{`${place.left === 1 ? "bar" : "bars"}${running ? " left" : ""}`}</span>
-                </p>
-              ) : null}
-            </Head>
-            <Shape name={place.now.name} diagram={place.now.diagram} />
-          </section>
-          {place.next === null ? null : (
-            <section ref={next} className="practice-card" data-at="next" aria-label="Chord up next">
-              {last ? <Flash /> : null}
-              <Head at="Up next" chord={place.next.chord} />
-              <Shape name={place.next.chord.name} diagram={place.next.chord.diagram} />
+      {/* Always there, for its height is measured from the start: a progression may have no chords in one key and have them in the next. */}
+      <div ref={room} className="practice-turn-room">
+        {place === null ? null : (
+          <div className="practice-turn" data-part="turn">
+            <section ref={now} className="practice-card" data-at="now" data-sounding={sounding === null ? undefined : ""} aria-label="Chord to play now">
+              <Head at={sounding === null ? "First" : "Now"} chord={place.now}>
+                {counted ? (
+                  <p className="practice-card-left" data-part="left">
+                    <span>{place.left}</span> <span>{`${place.left === 1 ? "bar" : "bars"}${running ? " left" : ""}`}</span>
+                  </p>
+                ) : null}
+              </Head>
+              <Shape name={place.now.name} diagram={place.now.diagram} />
             </section>
-          )}
-        </div>
-      )}
+            {place.next === null ? null : (
+              <section ref={next} className="practice-card" data-at="next" aria-label="Chord up next">
+                {last ? <Flash /> : null}
+                <Head at="Up next" chord={place.next.chord} />
+                <Shape name={place.next.chord.name} diagram={place.next.chord.diagram} />
+              </section>
+            )}
+          </div>
+        )}
+        {place === null || neckHigh === 0 ? null : <ProgressionNeck progression={progression} now={place.now} next={place.next?.chord ?? null} sounding={sounding !== null} height={neckHigh} />}
+      </div>
     </>
   );
 }
@@ -159,7 +190,7 @@ function Head({ at, chord, children }: { readonly at: string; readonly chord: St
         {chord.name}
       </p>
       <p className="practice-card-numeral" data-part="numeral">
-        {chord.numeral}
+        {chord.triad === null ? chord.numeral : `${chord.numeral}, played as ${chord.triad}`}
       </p>
       {children}
     </div>
