@@ -73,6 +73,8 @@ export interface SchedulePlan {
   origin: number;
   /** Playback-clock seconds to plan from (the position the plan starts at). */
   from: number;
+  /** Events before `from` that lead up to it (a count-in), in time order: those not past are handed over when the plan starts. */
+  before?: readonly AudioEvent[];
   strumIndexOf?: (id: FretEventId) => number | undefined;
   /** Keeps only the events it returns true for. */
   filter?: (event: AudioEvent) => boolean;
@@ -150,6 +152,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       cut(how);
       plan = next;
       cursor = next.from;
+      const now = deps.now();
+      const ahead = next.before?.filter((e) => next.origin + e.time >= now) ?? [];
+      if (ahead.length > 0) deps.sink.schedule(ahead, next.origin);
       unsubscribeVisibility ??= deps.onVisibilityChange?.(onVisibility);
       handle ??= deps.setInterval(() => {
         planNext();

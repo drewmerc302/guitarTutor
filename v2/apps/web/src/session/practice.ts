@@ -699,6 +699,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
             position: s.position,
             loop: s.transport.loop,
             playing: s.playing,
+            countingIn: s.countingIn,
           },
           world(d.piece, s.playing ? core.deps.clock.perfNow() : undefined),
         ),
@@ -713,6 +714,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         position: { tick: 0, bar: 0, beat: 1, inCountIn: false },
         loop: undefined,
         playing: false,
+        countingIn: false,
       };
       return pictureOf(shown, world(made.piece, undefined));
     });

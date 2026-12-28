@@ -44,6 +44,13 @@
  * which the new one takes over, and publishes `positionAt(previous,
  * visualTime)` until the visual clock reaches that time: the position is
  * continuous across the change. Play, seek and step show their result at once.
+ *
+ * Count-in. At tick 0 it is the reducer's: a prelude at negative ticks. From any
+ * other place the runtime makes it: the start is anchored the count-in's length
+ * ahead, which `positionAt` shows as standing still at the starting tick, and the
+ * clicks (the starting bar's meter and tempo, at the speed set) are handed over
+ * with the plan. A loop's later passes never count in, and a change of speed or
+ * loop meanwhile keeps the clicks still to come and the moment of the start.
  */
 
 import { planWindow } from "@gt/audioplan";
@@ -160,6 +167,8 @@ export interface RuntimeSnapshot {
   transport: TransportState;
   settings: RuntimeSettings;
   playing: boolean;
+  /** True while the picture is in a count-in, to tick 0 or to any other place. */
+  countingIn: boolean;
   /** Frames per second over the last second of rAF callbacks (0 until two frames). */
   fps: number;
   /**
@@ -216,7 +225,8 @@ export interface CalibrationResult {
 export interface Runtime {
   getSnapshot(): RuntimeSnapshot;
   subscribe(listener: () => void): () => void;
-  play(): void;
+  /** Plays, after the count-in when one is set. `countIn: false` goes on without one from any place but tick 0. */
+  play(options?: { countIn?: boolean }): void;
   pause(): void;
   seek(target: SeekTarget): void;
   /** Step mode: the next or previous group, its events played at nominal tempo. */
@@ -345,6 +355,8 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   let frameHandle: unknown;
   let planKey: string | undefined;
   let stepKey: string | undefined;
+  /** The clicks of a count-in to a place other than tick 0: times in context seconds, all before `until`, where the music starts. */
+  let countIn: { clicks: readonly AudioEvent[]; until: number } | undefined;
   let calibration: { bpm: number; clicks: number[]; taps: number[] } | undefined;
   /** Base of the smoothed audio clock: a context time and the `performance.now()` it was read at. */
   let clockBase: { contextTime: number; performanceTime: number } | undefined;
@@ -393,20 +405,33 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   /** The metric plan of a playing state: where the playback clock sits in context time, and what to plan. */
   function planOf(s: TransportState): SchedulePlan {
     const from = ticksToSeconds(tempo, s.anchor.tick) / s.speed;
-    const countIn = countInBarsOf(s);
+    const bars = countInBarsOf(s);
+    const origin = s.anchor.audioTime - from;
     const sources: AudioSources = { timeline, speed: s.speed };
     const loop = effectiveLoop(s);
     if (loop !== undefined) sources.loop = loop;
-    if (clicks || countIn > 0) sources.metronome = metronome(120, countIn);
+    if (clicks || bars > 0) sources.metronome = metronome(120, bars);
     // With the click setting off only the count-in (negative playback time) clicks.
     const filter = clicks ? undefined : (e: AudioEvent): boolean => e.voice !== "click" || e.time < 0;
     return {
       sources,
-      origin: s.anchor.audioTime - from,
+      origin,
       from,
       strumIndexOf,
+      ...(countIn === undefined ? {} : { before: countIn.clicks.map((e) => ({ ...e, time: e.time - origin })) }),
       ...(filter === undefined ? {} : { filter }),
     };
+  }
+
+  /** The clicks of the count-in set, before a start at `tick`: that bar's meter at the tempo there. Their times count up to 0, where the music starts. */
+  function countInTo(tick: number): { clicks: AudioEvent[]; seconds: number } {
+    const bar = timeline.bars.filter((b) => b.startTick <= tick).at(-1);
+    if (bar === undefined) return { clicks: [], seconds: 0 };
+    const bpm = (tempo.points.filter((p) => p.tick <= tick).at(-1) ?? tempo.points[0])?.bpm ?? 120;
+    const only = { ...bar, index: 0, startTick: 0, endTick: bar.endTick - bar.startTick };
+    const alone: Timeline = { ...timeline, tempo: { points: [{ tick: 0, bpm, seconds: 0 }] }, bars: [only], events: [], groups: [], chords: [], hands: [], endTick: only.endTick };
+    const seconds = (state.countIn * ticksToSeconds(alone.tempo, only.endTick)) / state.speed;
+    return { clicks: planWindow({ timeline: alone, speed: state.speed, metronome: metronome(bpm, state.countIn) }, -seconds - 1, 0), seconds };
   }
 
   /** Step mode: the group the anchor landed on, its guitar events at nominal tempo (speed 1), from the anchor's context time. */
@@ -536,6 +561,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
       transport: state,
       settings: { speed: state.speed, mode: state.mode, countIn: state.countIn, lookahead, camera, latencyOffsetMs, clicks },
       playing: state.playing,
+      countingIn: position.inCountIn || (countIn !== undefined && s.visualTime < countIn.until),
       fps: lastFps,
       offsetMs: s.offsetMs,
       flash: flashAt(s.visualTime),
@@ -641,11 +667,24 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     ensureLoop();
     const before = state;
     state = transport(state, action);
+    // It lasts as long as the start it leads to: a change of speed or loop keeps that, anything else moves it.
+    if (countIn !== undefined && !(state.playing && state.anchor.audioTime === countIn.until)) countIn = undefined;
     hold(before, action);
     dirty = true;
     if (resetCamera) prevCamera = undefined;
     reconcile(how);
     publishNow();
+  }
+
+  function play(counted: boolean): void {
+    if (disposed || calibration !== undefined || state.playing) return;
+    const at = clock.now() + START_LEAD_SECONDS;
+    const { playing, anchor } = transport(state, { type: "play", audioTime: at });
+    if (!counted || !playing || state.countIn === 0 || anchor.tick <= 0) return act({ type: "play", audioTime: at }, "none");
+    const lead = countInTo(anchor.tick);
+    const until = at + lead.seconds;
+    countIn = { clicks: lead.clicks.map((e) => ({ ...e, time: until + e.time })), until };
+    act({ type: "play", audioTime: until }, "none");
   }
 
   function changed(): void {
@@ -690,7 +729,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
         listeners.delete(listener);
       };
     },
-    play: () => act({ type: "play", audioTime: clock.now() + START_LEAD_SECONDS }, "none"),
+    play: (options) => play(options?.countIn !== false),
     pause: () => act({ type: "pause", audioTime: reanchorTime() }, "unstarted"),
     seek: (target) => act({ type: "seek", target, audioTime: clock.now() + START_LEAD_SECONDS }, "all", true),
     step: (direction) => act({ type: "step", direction, audioTime: clock.now() + START_LEAD_SECONDS }, "all", true),
@@ -735,6 +774,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
       if (scheduler.running) scheduler.stop("none");
       calibration = undefined;
       state = transport(state, { type: "pause", audioTime: reanchorTime() });
+      countIn = undefined;
       held.length = 0;
       planKey = undefined;
       stepKey = undefined;

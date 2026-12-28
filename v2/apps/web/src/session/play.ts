@@ -289,7 +289,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
     const s = d.runtime.getSnapshot();
     const { playing, mode, speed, countIn, loop } = s.transport;
     const { bar, beat, inCountIn } = s.position;
-    return [playing, mode, speed, countIn, loop?.a, loop?.b, bar, Math.floor(beat), inCountIn, Math.floor(s.frame.seconds), s.frame.segment].join("|");
+    return [playing, mode, speed, countIn, loop?.a, loop?.b, bar, Math.floor(beat), inCountIn, s.countingIn, Math.floor(s.frame.seconds), s.frame.segment].join("|");
   }
 
   function build(): PlayState {
@@ -363,7 +363,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
   function frameOf(d: Deck, s: RuntimeSnapshot): PlayFrame {
     const settings = core.settings();
     return pictureOf(
-      { frame: s.frame, camera: s.camera, position: s.position, loop: s.transport.loop, playing: s.playing },
+      { frame: s.frame, camera: s.camera, position: s.position, loop: s.transport.loop, countingIn: s.countingIn, playing: s.playing },
       {
         timeline: d.piece.timeline,
         key: d.key,
@@ -555,6 +555,22 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
   const NO_NAME = refuse("no-name", "Give it a name.");
   const FULL = refuse("bookmarks-full", `This song has ${String(BOOKMARKS_MAX)} bookmarks already.`);
 
+  /** Plays from where it stands, or from its start when it is at its end; with `countIn` false it goes on without one. */
+  const start = (countIn: boolean): void =>
+    withDeck((d) => {
+      silenceOthers();
+      clearMessage();
+      void deps.audio().resume()?.catch(() => undefined);
+      const { transport } = d.runtime.getSnapshot();
+      if (transport.playing) return;
+      touch(d);
+      const atEnd = transport.tick >= d.piece.timeline.endTick;
+      if (atEnd) seek(d, { kind: "tick", tick: d.start });
+      d.runtime.play({ countIn });
+      const started = d.runtime.getSnapshot().transport.playing;
+      d.run = started && transport.loop === undefined && (atEnd || transport.tick <= d.start) ? { speed: transport.speed } : null;
+    });
+
   const commands: PlayCommands = {
     openItem: (id) => openFresh(id, undefined),
     async openAt(id, place) {
@@ -656,7 +672,8 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
       // A loop keeps the place as it is, even before the new track's first note.
       const from = next.runtime.getSnapshot().transport.loop === undefined ? next.start : 0;
       seek(next, { kind: "tick", tick: switchPoint(timeline.bars, timeline.endTick, position.tick, from) });
-      if (transport.playing) commands.play();
+      // It goes on in the middle of the music: no count-in.
+      if (transport.playing) start(false);
       else remember(next);
       return OK;
     },
@@ -729,20 +746,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
     setColorBy: (colorBy) => core.updateSettings({ colorBy }),
     setLookahead: (lookahead) => core.updateSettings({ lookahead }),
     setBendDepiction: (depiction) => core.updateSettings({ depiction }),
-    play: () =>
-      withDeck((d) => {
-        silenceOthers();
-        clearMessage();
-        void deps.audio().resume()?.catch(() => undefined);
-        const { transport } = d.runtime.getSnapshot();
-        if (transport.playing) return;
-        touch(d);
-        const atEnd = transport.tick >= d.piece.timeline.endTick;
-        if (atEnd) seek(d, { kind: "tick", tick: d.start });
-        d.runtime.play();
-        const started = d.runtime.getSnapshot().transport.playing;
-        d.run = started && transport.loop === undefined && (atEnd || transport.tick <= d.start) ? { speed: transport.speed } : null;
-      }),
+    play: () => start(true),
     pause,
     setSpeed: (speed) =>
       withDeck((d) => {

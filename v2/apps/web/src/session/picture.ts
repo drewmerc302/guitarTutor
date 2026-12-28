@@ -26,6 +26,7 @@ export interface Shown {
   position: TransportPosition;
   loop: LoopRange | undefined;
   playing: boolean;
+  countingIn: boolean;
 }
 
 /** What is drawn of a frame beyond the frame itself. */
@@ -81,7 +82,7 @@ export function pictureOf(s: Shown, w: PictureWorld): PlayFrame {
     tick,
     span: w.memo("span", [startTick, endTick], () => ({ startTick, endTick })),
     cut: w.cut,
-    place: s.position.inCountIn ? "count-in" : `bar ${String(current + 1)}, beat ${String(Math.max(1, Math.floor(s.position.beat)))}`,
+    place: s.countingIn ? "count-in" : `bar ${String(current + 1)}, beat ${String(Math.max(1, Math.floor(s.position.beat)))}`,
     nowMs: w.nowMs,
   };
   return frame;

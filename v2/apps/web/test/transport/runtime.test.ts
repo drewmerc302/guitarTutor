@@ -72,15 +72,19 @@ describe("pause", () => {
     expect(runtime.getSnapshot().position.tick).toBe(tick);
   });
 
-  it("play after a pause resumes from the paused tick without a count-in", () => {
+  it("play after a pause resumes from the paused tick, after a count-in when it is asked for", () => {
     const { world, runtime } = rig(BLUES, { countIn: 1 });
     runtime.play();
     world.seconds(3);
     runtime.pause();
     const tick = runtime.getSnapshot().transport.tick;
     expect(tick).toBeGreaterThan(0);
+    runtime.play({ countIn: false });
+    expect(runtime.getSnapshot().transport.anchor).toEqual({ tick, audioTime: world.now() + START_LEAD_SECONDS });
+    runtime.pause();
     runtime.play();
     expect(runtime.getSnapshot().transport.anchor.tick).toBe(tick);
+    expect(runtime.getSnapshot().transport.anchor.audioTime).toBeCloseTo(world.now() + START_LEAD_SECONDS + 2, 9);
   });
 });
 
@@ -251,6 +255,48 @@ describe("count-in", () => {
     none.runtime.play();
     none.world.seconds(4);
     expect(none.sink.handedOver().filter((h) => h.event.voice === "click").length).toBe(0);
+  });
+
+  it("counts in to any bar: a bar of its clicks at the speed set, the picture still there, and none on a loop's later passes", () => {
+    const { world, sink, runtime, timeline } = rig(BLUES, { countIn: 1, speed: 0.5 });
+    runtime.setLoop({ fromBar: 5, toBar: 5 });
+    runtime.seek({ kind: "bar", bar: 5 });
+    const calls = sink.calls.length;
+    const from = world.now();
+    runtime.play();
+    const start = from + START_LEAD_SECONDS + 4;
+    world.seconds(3);
+    expect(runtime.getSnapshot()).toMatchObject({ playing: true, countingIn: true, position: { tick: timeline.bars[5]?.startTick, bar: 5, beat: 1 } });
+    world.seconds(12);
+    expect(runtime.getSnapshot()).toMatchObject({ countingIn: false, position: { bar: 5 } });
+    const heard = sink.schedules().filter((c) => sink.calls.indexOf(c) >= calls).flatMap((c) => c.events.map((e) => ({ voice: e.voice, level: e.voice === "click" ? e.level : "", at: c.origin + e.time })));
+    const clicks = heard.filter((h) => h.voice === "click");
+    expect(clicks.map((c) => c.level)).toEqual(["accent", "normal", "normal", "normal"]);
+    clicks.forEach((c, i) => expect(c.at).toBeCloseTo(start - 4 + i, 9));
+    expect(Math.min(...heard.filter((h) => h.voice === "guitar").map((h) => h.at))).toBeCloseTo(start, 9);
+    expect(sink.late).toEqual([]);
+  });
+
+  it("to a later bar: a new speed keeps the clicks to come and the start, a pause ends it where it stood", () => {
+    const { world, sink, runtime, timeline } = rig(BLUES, { countIn: 1 });
+    const sounded = (): number[] => sink.voices.filter((v) => v.event.voice === "click").map((v) => v.start);
+    runtime.seek({ kind: "bar", bar: 5 });
+    const start = world.now() + START_LEAD_SECONDS + 2;
+    runtime.play();
+    world.seconds(0.7);
+    runtime.setSpeed(0.5);
+    expect(runtime.getSnapshot().transport.anchor.audioTime).toBeCloseTo(start, 9);
+    world.seconds(2);
+    expect(sounded().map((t) => Math.round((start - t) * 1000))).toEqual([2000, 1500, 1000, 500]);
+    runtime.seek({ kind: "bar", bar: 5 });
+    runtime.pause();
+    const before = sounded().length;
+    runtime.play();
+    world.seconds(0.5);
+    runtime.pause();
+    world.seconds(6);
+    expect(sounded().length).toBe(before + 1);
+    expect(runtime.getSnapshot()).toMatchObject({ playing: false, countingIn: false, position: { tick: timeline.bars[5]?.startTick } });
   });
 
   it("changing the count-in during a count-in neither drops nor doubles its clicks", () => {
