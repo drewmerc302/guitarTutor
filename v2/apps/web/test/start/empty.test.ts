@@ -70,10 +70,10 @@ describe("the Library", () => {
     expect(text).toContain("Demo");
   });
 
-  it("with no saved views says to save one from Explore, goes there, and shows an example of a saved view", async () => {
+  it("with no saved views says to save one from Practice, goes there, and shows an example of a saved view", async () => {
     const { tag, text } = await draw(library, { state: { library: { ...listed([row(1)]), kind: "lens" as const, rows: [] as never[], total: 1 } } });
-    expect(text).toContain("Save a view from Explore and it appears here.");
-    expect(buttons(tag)).toContain("Go to Explore");
+    expect(text).toContain("Save a view from Practice and it appears here.");
+    expect(buttons(tag)).toContain("Go to Practice");
     expectExample(tag, "a saved view");
   });
 

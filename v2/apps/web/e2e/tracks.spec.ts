@@ -98,6 +98,8 @@ test.describe("the track a file opens on (UX-13a)", () => {
     await expect(items.nth(1)).toHaveText(/Bass, 4 strings, 32 notes/);
     await expect(items.nth(4)).toHaveText(/Click, 6 strings, No notes/);
     await expect(items.nth(4)).toHaveAttribute("aria-disabled", "true");
+    // The sheet slides in, and a forced press does not wait for it.
+    await expect(items.nth(4)).toBeInViewport({ ratio: 1 });
     await items.nth(4).click({ force: true });
     await expect(sheet).toBeVisible();
     expect(await withSession(page, (s) => s.play.getState().tracks.find((t) => t.selected)?.name)).toBe("Guitar");

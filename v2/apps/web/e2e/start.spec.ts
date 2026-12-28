@@ -88,11 +88,11 @@ test.describe("a first visit", () => {
 });
 
 test.describe("the doors", () => {
-  test("Practice with a click opens Practice on the same scale at 80 bpm, ready to start, and nothing sounds", async ({ page }) => {
+  test("Practice a scale or chord opens Practice on a scale at 80 bpm, ready to start, and nothing sounds", async ({ page }) => {
     await firstVisit(page);
-    await door(page, /Practice with a click/).click();
+    await door(page, /Practice a scale/).click();
     await expect(page).toHaveURL(/#\/practice$/);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("A minor pentatonic, box 1");
+    await expect(page.getByRole("heading", { level: 2 }).first()).toContainText("A minor pentatonic, box 1");
     await expect(page.getByRole("button", { name: /^Start A minor pentatonic, box 1/ })).toBeVisible();
     expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(80);
     await expectSilence(page);
@@ -200,6 +200,7 @@ test.describe("the empty screens", () => {
 
   test("Practice's History with no sessions", async ({ page }) => {
     await openApp(page, { hash: "#/practice" });
+    await page.locator('[data-part="more"]').click();
     await page.getByRole("button", { name: "History" }).click();
     await expect(page.getByText("Nothing to fill in: start any drill and it is logged by itself.")).toBeVisible();
     await expect(page.locator('[data-part="example"]')).toContainText("Example of an entry in the history");
@@ -268,7 +269,7 @@ test.describe("what a screen reader is told (a11y review of step 4)", () => {
 
   test("a door's name is its title; where it goes is its description", async ({ page }) => {
     await firstVisit(page);
-    await expect(page.getByRole("button", { name: "Practice a scale or chord", exact: true })).toHaveAccessibleDescription("Opens Practice. A minor pentatonic, box 1, on the neck.");
+    await expect(page.getByRole("button", { name: "Practice a scale or chord", exact: true })).toHaveAccessibleDescription("Opens Practice. A minor pentatonic, box 1, on the neck, at 80 bpm, ready to start.");
   });
 
   test("a long title on a phone on its side can be read whole on Play, by a press on the title there", async ({ page }) => {
@@ -287,9 +288,9 @@ test.describe("what a screen reader is told (a11y review of step 4)", () => {
 });
 
 test.describe("the heading is whole after the restore line is answered, and on a direct load", () => {
-  /** The heading is under the bar, with nothing over it: the element at its top corner is the heading itself. */
-  async function expectWhole(page: Page, where: string): Promise<void> {
-    const h1 = page.getByRole("heading", { level: 1 });
+  /** The heading is under the bar, with nothing over it: the element at its top corner is the heading itself. On Practice it is the name of the drill, for the page's own is only read out. */
+  async function expectWhole(page: Page, where: string, level: 1 | 2 = 1): Promise<void> {
+    const h1 = page.getByRole("heading", { level }).first();
     await expect(h1, where).toBeVisible();
     const shape = await h1.evaluate((el) => {
       const r = el.getBoundingClientRect();
@@ -311,13 +312,13 @@ test.describe("the heading is whole after the restore line is answered, and on a
       test(`${answer} at ${String(width)} by ${String(height)}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await firstVisit(page);
-        await door(page, /Practice with a click/).click();
+        await door(page, /Practice a scale/).click();
         await withSession(page, (s) => s.practice.commands.setTempo(104));
         await page.goto("/");
         await expect(page.locator(".shell-restored")).toBeVisible();
         await page.locator(".shell-restored").getByRole("button", { name: answer }).click();
         await expect(page.locator(".shell-restored")).toHaveCount(0);
-        await expectWhole(page, `Practice, ${answer}`);
+        await expectWhole(page, `Practice, ${answer}`, 2);
       });
     }
   }
@@ -363,7 +364,7 @@ test.describe("reopening as it was left", () => {
 
   test("Practice: the drill and its tempo come back, and nothing sounds", async ({ page }) => {
     await firstVisit(page);
-    await door(page, /Practice with a click/).click();
+    await door(page, /Practice a scale/).click();
     await withSession(page, (s) => s.practice.commands.setTempo(104));
     await page.goto("/");
     await expect(page).toHaveURL(/#\/practice$/);
@@ -377,7 +378,7 @@ test.describe("reopening as it was left", () => {
 
   test("Practice: the root, the type and the position come back, and the line goes with the next screen", async ({ page }) => {
     await firstVisit(page);
-    await door(page, /Learn a scale/).click();
+    await door(page, /Practice a scale/).click();
     await withSession(page, (s) => {
       s.explore.commands.setLens({ type: "chord", quality: "m7" });
       s.explore.commands.setRoot({ letter: "D", accidental: 0 });
@@ -385,8 +386,8 @@ test.describe("reopening as it was left", () => {
     const title = await withSession(page, (s) => s.explore.getState().title);
     await page.goto("/");
     await expect(page).toHaveURL(/#\/practice$/);
-    await expect(page.locator(".shell-restored")).toContainText(`Back where you left off: ${title}.`);
-    await page.getByRole("link", { name: "Practice", exact: true }).click();
+    await expect(page.locator(".shell-restored")).toContainText(`Back where you left off: ${title}, at 80 bpm.`);
+    await page.getByRole("link", { name: "Library", exact: true }).click();
     await expect(page.locator(".shell-restored")).toHaveCount(0);
   });
 

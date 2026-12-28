@@ -117,10 +117,13 @@ test("Practice and the Library: saved views, Open in Play, and every kind of dri
     await expectWords(page, `Practice, ${kind}`);
   }
   await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
+  await page.locator('[data-part="more"]').click();
   await page.getByRole("button", { name: "History" }).click();
   await expectWords(page, "Practice, the history");
   await page.getByRole("button", { name: "Back to the drill" }).click();
+  await page.locator('[data-part="more"]').click();
   await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await withSession(page, (s) => s.shell.commands.openScreen("library"));
   await expect(page.getByText("Song title", { exact: true })).toBeVisible();
   await expectWords(page, "the empty Library");

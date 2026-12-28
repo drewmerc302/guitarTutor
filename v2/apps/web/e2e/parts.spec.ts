@@ -515,7 +515,7 @@ test.describe("motion of messages and sheets (04 section 7)", () => {
       await page.getByRole("button", { name: "Tuning and capo" }).click();
       const sheet = page.getByRole("dialog", { name: "Tuning and capo" });
       await expect(sheet).toBeVisible();
-      expect(await moved()).toContain("op-sheet-in");
+      await expect.poll(moved).toContain("op-sheet-in");
       const size = page.viewportSize() ?? { width: 0, height: 0 };
       await expect
         .poll(async () => {
