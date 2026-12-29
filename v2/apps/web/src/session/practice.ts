@@ -14,7 +14,7 @@ import { START_LEAD_SECONDS, createRuntime, createScheduler, type Runtime } from
 import { clickSound } from "./clickSound";
 import { OK, refuse, type Core } from "./core";
 import { DEFAULT_EXERCISE } from "./defaults";
-import { drillMade, drillTitle, keyFrets, withNextKey, type Drilled } from "./drill";
+import { TURNS, UP, drillMade, drillTitle, hasShape, keyFrets, stringNames, withNextKey, type Drilled } from "./drill";
 import { ALL_BOXES, choiceOf, type Explorer } from "./explore";
 import { FIRST_KEY, keyChoice, readJson, readKey, readNote } from "./keys";
 import type { PreparedPiece } from "./host/protocol";
@@ -25,7 +25,7 @@ import { chordCount } from "../import/sheet";
 import { songChords, songState, type SheetSong } from "./song";
 import { createMetronome } from "./metronome";
 import { LEAST_CHANGES, counted, withTaps, type SongTiming } from "./timing";
-import { MAX_BARS, MAX_TOTAL, NO_PROGRESSION, circleOf, inKey, joined, moved, ownTitle, paletteOf, presetLabel, readOwn, scalesOf, totalBars, writeOwn, type OwnProgression, type Slot } from "./progression";
+import { MAX_BARS, MAX_TOTAL, NO_PROGRESSION, circleOf, inKey, joined, moved, ownTitle, paletteOf, presetLabel, presetName, presetSteps, readOwn, scalesOf, totalBars, writeOwn, type OwnProgression, type Slot } from "./progression";
 import { FIRST_SHAPES, NECK_AREAS, isFirst, readShapes, sameStrings, shapesFor, stringSets, triadOf, type ChordShapes } from "./shapes";
 import { ARPEGGIOS, QUALITIES, TONICS, chordOf, chordText, noteText, scaleWords } from "./music";
 import type { Loaded } from "./play";
@@ -37,8 +37,8 @@ import type { DrillRecipe, ExerciseRecipe, MadeItem, ProgressionRecipe } from ".
 import { drillThingOf } from "./storage/validate";
 import { typed, typedFocus } from "./typed";
 import type {
-  DrillBars,
   DrillKind,
+  DrillChordShape,
   DrillOrder,
   DrillState,
   DrillSystem,
@@ -134,13 +134,15 @@ const KEYS_SYSTEMS: readonly Option<DrillSystem>[] = [
   { value: "3nps", label: "Three notes a string" },
   { value: "caged", label: "CAGED shapes" },
 ];
-const KEYS_AREAS: KeysState["areas"] = [{ value: "each", label: "Each in turn" }, ...NECK_AREAS.map(({ value, label }) => ({ value, label }))];
+/** The note cycle 4 starts on. */
+const CYCLE_START: NoteName = { letter: "C", accidental: 0 };
 /** What each kind of thing opens on in the drill through the keys. */
 const FIRST_THINGS: KeysState["last"] = {
-  note: { kind: "note", area: "each" },
-  chord: { kind: "chord", quality: "maj" },
-  arpeggio: { kind: "arpeggio", quality: "maj" },
-  scale: { kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-1" },
+  note: { kind: "note", pace: 1 },
+  chord: { kind: "chord", quality: "maj", shape: "up", pace: 1 },
+  arpeggio: { kind: "arpeggio", quality: "m7", shape: "E", pace: 2 },
+  scale: { kind: "scale", scale: "minor-pentatonic", system: "box", position: UP, pace: 2 },
+  lick: { kind: "lick" },
 };
 /** What the Scales page opens on in each session. */
 const FIRST_SCALE: Lens = {
@@ -171,10 +173,9 @@ const FIRST_LENS: Readonly<Record<LensType, LensChoice>> = {
 /** Drills to pick up again on the page all of them start from. */
 const HUB_SHOWN = 4;
 const ORDERS: readonly DrillOrder[] = ["fourths", "fifths", "half-steps"];
-const BARS: readonly DrillBars[] = [1, 2, 4];
 /** The notes of a scale or an arpeggio are spelled in a minor key when the third is a minor one. */
 const minorThird = (thing: DrillThing): boolean =>
-  thing.kind === "scale" ? Object.hasOwn(SCALES, thing.scale) && SCALES[thing.scale].intervals[2] === 3 : thing.kind === "chord" || thing.kind === "arpeggio" ? /^m(?!aj)/.test(thing.quality) || thing.quality === "dim" : false;
+  thing.kind === "scale" ? Object.hasOwn(SCALES, thing.scale) && SCALES[thing.scale].intervals[2] === 3 : thing.kind === "chord" || thing.kind === "arpeggio" ? /^m(?!aj)/.test(thing.quality) || thing.quality === "dim" : thing.kind === "lick";
 
 export interface PracticeDeps {
   /** The view of the neck on the page. The drill of a scale, a chord or an arpeggio is made from it. */
@@ -287,10 +288,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   let clickOn = true;
   /** What the drill through the keys moves: its own choices, which no other screen reads. */
   let keysChoice: KeysState["choice"] = {
-    thing: FIRST_THINGS.scale,
+    thing: FIRST_THINGS.note,
     order: "fourths",
-    bars: 2,
-    start: { letter: "A", accidental: 0 },
+    start: CYCLE_START,
   };
   /** What was last chosen of each kind of thing that goes through the keys. */
   let lastThings = FIRST_THINGS;
@@ -550,7 +550,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const c = strumChords();
     const made = strumProgression().made;
     const key = strumOwnKey;
-    const presets = memo("strum presets", [key], () => PROGRESSION_PRESETS.filter((p) => resolvePreset(p, key).ok).map((p) => ({ value: p.id, label: presetLabel(p, key) })));
+    const presets = memo("strum presets", [key], () => PROGRESSION_PRESETS.filter((p) => resolvePreset(p, key).ok).map((p) => ({ value: p.id, label: presetLabel(p, key), name: presetName(p), steps: presetSteps(p, key) })));
     const inst = core.instrument();
     const { handedness } = core.settings();
     // As far as the highest part goes and a fret on, and further where a shape does.
@@ -566,7 +566,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     });
     return memo("strum progression state", [c, chords, tapped, presets, strumProgressionId, own, strumFrom, shapes, neck, made.ok ? null : made.message], () => ({
       presetId: c.song === null ? strumProgressionId : `${SONG}${c.song.id}`,
-      name: c.song !== null ? c.song.title : strumProgressionId === OWN ? "Your progression" : (PROGRESSION_PRESETS.find((p) => p.id === strumProgressionId)?.name.replace(/ \([^)]*\)$/, "") ?? ""),
+      name: c.song !== null ? c.song.title : strumProgressionId === OWN ? "Your progression" : (presets.find((p) => p.value === strumProgressionId)?.name ?? ""),
       ownWaits: strumProgressionId !== OWN && own.slots.length > 0,
       presets,
       song: c.song,
@@ -626,7 +626,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const countIn = fresh ? core.settings().countIn : 0;
     const lead = countIn * barSeconds;
     const origin = carried ? now - from : now + START_LEAD_SECONDS + lead - into;
-    const strums = new Map(timeline.events.flatMap((e) => (e.strum === undefined ? [] : [[e.id, e.strum.index] as const])));
+    const strums = new Map(timeline.events.flatMap((e) => (e.strum === undefined ? [] : [[e.id, e.strum] as const])));
     const cut = was === undefined ? "none" : "unstarted";
     const starts = songBeats !== null ? beatStarts(roundFrom(songBeats, strumFrom), intoBar(songBeats, strumFrom)) : chordStarts(timeline.bars, roundFrom(strumChords().chords, strumFrom).map((c) => c.bars));
     // The bars are counted on from here: from now when the round carries on, from its first bar when it is new.
@@ -654,7 +654,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
           },
           origin,
           from: lead > 0 ? -lead : from + into,
-          strumIndexOf: (id) => strums.get(id),
+          strumOf: (id) => strums.get(id),
           // The click comes with the strumming when it is asked for; without it only the count-in is heard.
           ...(lead > 0 && !clickOn ? { filter: (e) => e.voice !== "click" || e.time < 0 } : {}),
         },
@@ -1000,7 +1000,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       key: piece.key,
       stable,
       memo: frameMemo,
-      look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorsOf(piece) },
+      look: { depiction: settings.depiction, labels: kind === "keys" && keysChoice.thing.kind === "note" ? "note" : settings.labels, colorBy: colorsOf(piece) },
       orientation: settings.orientation,
       handedness: settings.handedness,
       cut,
@@ -1169,8 +1169,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** The notes of a scale or an arpeggio are spelled in the minor key when its third is a minor one. */
   const keysRecipe = (bpm: number): DrillRecipe => {
     const { tuning, capo } = core.instrument();
-    const { thing, order, bars, start } = keysChoice;
-    return { kind: "drill", thing, order, bars, start, mode: minorThird(thing) ? "aeolian" : "ionian", bpm, tuning, capo };
+    const { thing, order, start } = keysChoice;
+    return { kind: "drill", thing, order, start, mode: minorThird(thing) ? "aeolian" : "ionian", bpm, tuning, capo };
   };
 
   /** The drill as made at `bpm`: at the tempo that is set for what the page shows, and at the fastest of a run for what sounds. */
@@ -1181,13 +1181,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function keysPositions(thing: DrillThing, start: NoteName): readonly Option<string>[] {
     if (thing.kind !== "scale" || !Object.hasOwn(SCALES, thing.scale)) return [];
     const found = positions(core.instrument(), start, thing.scale, thing.system);
-    return found.ok ? found.value.map((p) => ({ value: p.id, label: p.label })) : [];
+    return found.ok ? [{ value: UP, label: "All, up the neck" }, ...found.value.map((p) => ({ value: p.id, label: p.label }))] : [];
   }
 
   /** The ways this scale is cut into positions on this neck. */
   const keysSystems = (scale: ScaleId): readonly Option<DrillSystem>[] => KEYS_SYSTEMS.filter((s) => positions(core.instrument(), FIRST_KEY.tonic, scale, s.value).ok);
   /** A scale that is not cut the way asked for, in the first way it is; one that is not cut at all gives way to the first scale. */
   function playableThing(thing: DrillThing, start: NoteName): DrillThing {
+    if (thing.kind === "chord") return hasShape(core.instrument(), thing.quality, thing.shape) ? thing : { ...thing, quality: "maj" };
+    if (thing.kind === "note" && thing.string !== undefined && core.instrument().tuning[thing.string - 1] === undefined) return { kind: "note", pace: thing.pace };
     if (thing.kind !== "scale") return thing;
     const ways = keysSystems(thing.scale);
     if (ways[0] === undefined) return FIRST_THINGS.scale;
@@ -1199,16 +1201,21 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** The scales that have positions at all: the others cannot be moved through the keys. */
   const keysScales = (): readonly Option<ScaleId>[] => memo("keys scales", [core.instrument()], () => SCALE_OPTIONS.filter((s) => keysSystems(s.value).length > 0));
 
+  /** The kinds of chord that can be moved through the keys in this shape. */
+  const keysChords = (shape: DrillChordShape): KeysState["chords"] =>
+    memo("keys chords", [shape, core.instrument()], () => QUALITIES.filter((q) => hasShape(core.instrument(), q.value, shape)));
+
   function keysState(): KeysState {
     const made = keysMade();
     return memo("keys state", [keysChoice, made, lastThings, core.instrument()], () => ({
       choice: keysChoice,
       roots: TONICS,
-      chords: QUALITIES,
+      chords: keysChords(keysChoice.thing.kind === "chord" ? keysChoice.thing.shape : "near"),
       arpeggios: ARPEGGIOS,
       scales: keysScales(),
       systems: keysChoice.thing.kind === "scale" ? keysSystems(keysChoice.thing.scale) : [],
-      areas: KEYS_AREAS,
+      turns: keysChoice.thing.kind === "chord" && keysChoice.thing.shape !== "near" ? TURNS[keysChoice.thing.shape].map((q) => QUALITIES.find((o) => o.value === q)?.label ?? q) : [],
+      strings: stringNames(core.instrument()).map(({ value, label }) => ({ value: String(value), label })),
       last: lastThings,
       positions: keysPositions(keysChoice.thing, keysChoice.start),
       names: made.ok ? made.value.keys : [],
@@ -1252,7 +1259,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         const made = keysMade();
         title = made.ok ? made.value.title : drillTitle(keysRecipe(core.tempo()));
         id = `keys:${title}`;
-        lapBars = (made.ok ? made.value.keys.length : 12) * keysChoice.bars;
+        lapBars = made.ok ? Math.max(1, made.value.piece.timeline.bars.length) : 12;
         problem = made.ok ? null : made.message;
         break;
       }
@@ -1279,7 +1286,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       case "strumming":
         return { pattern: preset.id, progression: strumProgressionId, song: strumSong, key: strumOwnKey, shapes: strumShapes, ...(strumProgressionId === OWN ? { own: writeOwn(own) } : {}) };
       case "keys":
-        return { thing: keysChoice.thing, order: keysChoice.order, bars: keysChoice.bars, start: keysChoice.start };
+        return { thing: keysChoice.thing, order: keysChoice.order, start: keysChoice.start };
       default: {
         const c = config();
         return { beats: c.beatsPerBar, subdivision: c.subdivision, swing: c.swing, levels: c.levels, silentBars: c.silentBars ?? null, timerSeconds: c.timerSeconds ?? null };
@@ -1332,12 +1339,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
     if (rec.kind === "keys") {
       const thing = drillThingOf(data.thing);
-      const start = readNote(data.start);
+      // A drill kept while it still had bars to a key is from before this was the cycle 4 routine, which starts on C.
+      const start = "bars" in data ? CYCLE_START : readNote(data.start);
       const order = ORDERS.find((o) => o === data.order);
-      const bars = BARS.find((b) => b === data.bars);
-      if (thing === undefined || start === undefined || order === undefined || bars === undefined) return;
+      if (thing === undefined || start === undefined || order === undefined) return;
       const playable = playableThing(thing, start);
-      keysChoice = { thing: playable, order, bars, start };
+      keysChoice = { thing: playable, order, start };
       lastThings = { ...lastThings, [playable.kind]: playable };
       return;
     }
@@ -1782,9 +1789,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (kind !== "keys") return;
       if (deckNow() === undefined && !commands.start("keys").ok) return;
       const d = deckNow();
-      const bar = d?.piece.timeline.bars[place * keysChoice.bars];
+      const step = d?.piece.track[place];
       // The first key is where it starts by itself, after its count-in.
-      if (d !== undefined && bar !== undefined && !(place === 0 && d.last < 0)) goOnFrom(d, bar.startTick);
+      if (d !== undefined && step !== undefined && !(place === 0 && d.last < 0)) goOnFrom(d, step.startTick);
     },
     start(want) {
       // One that sounded already is over, and the one that starts now is counted on its own.
@@ -1881,10 +1888,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const start = patch.start ?? keysChoice.start;
       let thing = patch.thing ?? keysChoice.thing;
       const order = patch.order ?? keysChoice.order;
-      const bars = patch.bars ?? keysChoice.bars;
-      if (drillThingOf(thing) === undefined || !ORDERS.includes(order) || !BARS.includes(bars)) return refused("bad-drill", "That is not something the keys can be drilled in.");
+      if (drillThingOf(thing) === undefined || !ORDERS.includes(order)) return refused("bad-drill", "That is not something the keys can be drilled in.");
       thing = playableThing(thing, start);
-      keysChoice = { thing, order, bars, start };
+      keysChoice = { thing, order, start };
       lastThings = { ...lastThings, [thing.kind]: thing };
       restartExercise();
       return done();
@@ -1976,7 +1982,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         strumOwnKey = own.key;
       });
     },
-    addProgressionChord(name) {
+    addProgressionChord(name, at) {
       const chord = chordOf(name);
       if (chord === undefined) return refuse("unknown-chord", `"${name.slice(0, 20)}" is not a chord the app knows. Write it like Am7.`);
       if (totalBars(strumChords().slots) >= MAX_TOTAL) {
@@ -1984,7 +1990,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         core.showToast(words);
         return refuse("too-many-chords", words);
       }
-      changeOwn((slots) => joined([...slots, { chord, bars: 1, voicing: null }]));
+      changeOwn((slots) => joined([...slots.slice(0, at), { chord, bars: 1, voicing: null }, ...(at === undefined ? [] : slots.slice(at))]));
       return OK;
     },
     removeProgressionChord: (box) => changeOwn((slots) => joined(slots.filter((_, i) => i !== box))),

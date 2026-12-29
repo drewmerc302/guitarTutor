@@ -1,6 +1,6 @@
 /**
- * Converts the recorded FreePats sample sets into v2/apps/web/public/samples:
- * the clean electric guitar (every recorded pitch, its normal layer), the nylon
+ * Converts the recorded sample sets into v2/apps/web/public/samples: the
+ * Gretsch (a note every 3 semitones, two layers, two or three takes), the nylon
  * guitar (thinned to a sample every 2 to 3 semitones), the finger bass and
  * eight pieces of the Muldjord drum kit, plus the synthesized clicks and dead
  * note (src/audio/sampleFiles.ts), manifest.json, LICENSES.md and a copy of
@@ -203,7 +203,7 @@ function level(takes: Take[], gain: (t: Take) => number, fit: boolean): void {
  * bass and a six-string comping strum on one beat) keeps its peaks under full
  * scale.
  */
-const NOTE_RMS_DB = { electric: -17.5, nylon: -17.5, bass: -19.5 } as const;
+const NOTE_RMS_DB = { gretsch: -17.5, nylon: -17.5, bass: -19.5 } as const;
 
 /** Pitched takes: every note's first 400 ms at `rmsDb`, lowered together if a peak would pass {@link PEAK}. */
 const matchLoudness = (takes: Take[], rmsDb: number): void => level(takes, (t) => 10 ** (rmsDb / 20) / rms(t.pcm, 0, ms(400)), false);
@@ -212,12 +212,11 @@ const matchLoudness = (takes: Take[], rmsDb: number): void => level(takes, (t) =
 // The sets
 
 /** Length caps in seconds. */
-const CAP = { electric: 4, nylon: 3.5, bass: 3 } as const;
+const CAP = { nylon: 3.5, bass: 3 } as const;
 
-function pitched(id: "electric" | "nylon" | "bass", pick: (roots: number[]) => number[]): Take[] {
+function pitched(id: "nylon" | "bass", pick: (roots: number[]) => number[]): Take[] {
   const { dir, regions } = setFolder(id);
-  // One sample per recorded pitch: from its loudest velocity layer (highest `lovel`; the full clean electric
-  // has a soft layer under the normal one up to E4 and only the normal one above), and its first take.
+  // One sample per recorded pitch: from its loudest velocity layer (highest `lovel`), and its first take.
   const byRoot = new Map<number, string>();
   const vel = (r: Region): number => Number(r.op.lovel ?? 0);
   const take = (r: Region): number => Number(r.op.lorand ?? 0);
@@ -232,6 +231,47 @@ function pitched(id: "electric" | "nylon" | "bass", pick: (roots: number[]) => n
   });
   matchLoudness(takes, NOTE_RMS_DB[id]);
   return takes;
+}
+
+/** The lowest note kept of the Gretsch, its highest, and the semitones between two. */
+const GRETSCH = { low: 40, high: 85, step: 3 } as const;
+/** The takes kept of a note picked hard and softly: a third hard one costs less than it gives, a third soft one does not. */
+const GRETSCH_LAYERS = [
+  { layer: "loud", mark: "f", takes: 3 },
+  { layer: "soft", mark: "mf", takes: 2 },
+] as const;
+const FLAT_NAMES = ["c", "db", "d", "eb", "e", "f", "gb", "g", "ab", "a", "bb", "b"] as const;
+
+/** Rounds off what passes 3.6 times the note's own level (its pick), never letting it past 5: the snap of a high string is up to 9. */
+function roundOff(x: Float32Array): void {
+  const body = rms(x, 0, ms(400));
+  const [knee, top] = [3.6 * body, 5 * body];
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i] as number;
+    if (Math.abs(v) > knee) x[i] = Math.sign(v) * (knee + (top - knee) * Math.tanh((Math.abs(v) - knee) / (top - knee)));
+  }
+}
+
+/** The Gretsch. Its files say what they hold (twang_a3_f_rr1.wav), an octave over the usual numbering: its e3 is the low E string. */
+function gretsch(): Take[] {
+  const dir = join(setsDir, (RECORDED_SETS.find((s) => s.id === "gretsch") as RecordedSet).folder, "Samples/green/ord");
+  const out: Take[] = [];
+  for (let midi = GRETSCH.low; midi <= GRETSCH.high; midi += GRETSCH.step) {
+    for (const { layer, mark, takes } of GRETSCH_LAYERS) {
+      for (let take = 1; take <= takes; take++) {
+        const source = `twang_${FLAT_NAMES[midi % 12] as string}${String(Math.floor(midi / 12))}_${mark}_rr${String(take)}.wav`;
+        // The highest notes have two takes.
+        if (!existsSync(join(dir, source))) continue;
+        // A low string rings on, a high one is soon over.
+        const cap = 3.6 - (1.6 * (midi - GRETSCH.low)) / (GRETSCH.high - GRETSCH.low);
+        const pcm = trim(decode(join(dir, source)), cap);
+        roundOff(pcm);
+        out.push({ entry: { file: `guitar-gretsch-${String(midi)}-${layer}-${String(take)}.wav`, kind: "guitar", sound: "gretsch", midi, layer }, pcm, source });
+      }
+    }
+  }
+  matchLoudness(out, NOTE_RMS_DB.gretsch);
+  return out;
 }
 
 /** Thins ascending `roots` to a sample at most `step` semitones after the last, always keeping the lowest and highest. */
@@ -302,7 +342,7 @@ function kit(): { takes: Take[]; layers: string[] } {
 if (!existsSync(setsDir)) throw new Error(`no sample sets at ${setsDir} (pass the folder as the first argument)`);
 mkdirSync(join(outDir, "licenses"), { recursive: true });
 
-const electric = pitched("electric", (r) => r);
+const electric = gretsch();
 const nylon = pitched("nylon", (r) => thin(r, 3));
 const bass = pitched("bass", (r) => r);
 const drums = kit();
@@ -338,7 +378,7 @@ for (const s of RECORDED_SETS) copyFileSync(join(setsDir, s.folder, s.licenseFil
 
 const kb = (n: number): string => `${(n / 1024).toFixed(0).padStart(5)} KB`;
 const group = (name: string): string =>
-  name.startsWith("guitar-electric") ? "electric guitar" : name.startsWith("guitar-nylon") ? "nylon guitar" : name.startsWith("bass") ? "bass" : name.startsWith("drum") ? "drums" : "other";
+  name.startsWith("guitar-gretsch") ? "electric guitar" : name.startsWith("guitar-nylon") ? "nylon guitar" : name.startsWith("bass") ? "bass" : name.startsWith("drum") ? "drums" : "other";
 const totals = new Map<string, { count: number; bytes: number }>();
 for (const f of files) {
   const t = totals.get(group(f.name)) ?? { count: 0, bytes: 0 };

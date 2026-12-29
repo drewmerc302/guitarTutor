@@ -33,13 +33,15 @@ export function KeyName(): ReactNode {
   const at = usePracticeBeat((b) => b.keyIndex);
   const here = at ?? 0;
   const now = names[here];
-  const next = names.length === 0 ? undefined : names[(here + 1) % names.length];
+  // Where a key has several shapes the next one here is the next key: the neck shows the next shape.
+  const next = [...names.slice(here + 1), ...names.slice(0, here)].find((name) => name !== now);
   return (
     <div className="practice-keyname" data-part="key-name" data-live="">
       <p className="practice-keyname-now" aria-label={now === undefined ? undefined : `Key ${now}`}>
         <Swatch {...NOW} />
         {now ?? ""}
       </p>
+      {where[here] === undefined ? null : <p className="practice-keyname-where">{where[here]}</p>}
       {next === undefined ? null : (
         <p className="practice-keyname-next" data-part="next-key">
           <span className="practice-keyname-label">Next</span>
@@ -47,7 +49,6 @@ export function KeyName(): ReactNode {
           {next}
         </p>
       )}
-      {where[here] === undefined ? null : <p className="practice-keyname-where">{where[here]} on the neck</p>}
     </div>
   );
 }
@@ -55,12 +56,13 @@ export function KeyName(): ReactNode {
 function KeysStage(): ReactNode {
   const problem = usePractice((s) => s.drill.problem);
   const chord = usePractice((s) => s.keys.choice.thing.kind === "chord");
+  const oneNote = usePractice((s) => s.keys.choice.thing.kind === "note");
   const short = useShort();
   return (
     <>
       {short ? null : <KeyName />}
       <KeysProblem />
-      {problem === null ? <ExerciseNeck under={chord ? <KeyBoxes low={short} /> : undefined} /> : null}
+      {problem === null ? <ExerciseNeck under={chord ? <KeyBoxes low={short} /> : undefined} whole={oneNote} /> : null}
     </>
   );
 }

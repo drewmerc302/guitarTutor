@@ -91,7 +91,7 @@ function areaOf(neck: NeckVM, { from, to }: { from: number; to: number }): Point
 }
 
 /**
- * The chord to play now on the neck, by its fingers, and the one that comes next, dashed; a note they share is drawn
+ * The chord to play now on the neck, by its fingers, and the one that is about to come, dashed; a note they share is drawn
  * once. For sight only: the diagrams over it say the same shapes in words.
  */
 export function ProgressionNeck({

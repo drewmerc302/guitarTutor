@@ -369,7 +369,9 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         </div>
         {shelf === "songs" ? (
           <>
-            <p className="lib-strip">Drop a file anywhere on this page to add it.</p>
+            <p className="lib-strip">
+              <strong>Drop a file here</strong> <span>or anywhere on this page</span>
+            </p>
             {types.length > 1 ? (
               <Tabs
                 label="Show"

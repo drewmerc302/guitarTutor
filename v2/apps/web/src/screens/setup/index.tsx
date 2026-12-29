@@ -39,11 +39,11 @@ export function TuningReadout(): ReactNode {
   );
 }
 
-/** What sits beside every neck: the labels row, and the tuning readout when it is not the standard one. */
-export function NeckSetup(): ReactNode {
+/** What sits beside every neck: the labels row, unless what is on it has its own labels, and the tuning readout when it is not the standard one. */
+export function NeckSetup({ labels = true }: { readonly labels?: boolean }): ReactNode {
   return (
     <div className="setup-neck">
-      <LabelsRow />
+      {labels ? <LabelsRow /> : null}
       <TuningReadout />
     </div>
   );

@@ -29,7 +29,7 @@
  */
 
 import { planWindow } from "@gt/audioplan";
-import type { AudioEvent, AudioSources, FretEventId } from "@gt/contracts";
+import type { AudioEvent, AudioSources, EventStrum, FretEventId } from "@gt/contracts";
 import { MAX_LATE_SECONDS, type ScheduleOptions } from "../audio";
 
 /** Milliseconds between scheduler ticks (02 section 7: a 25 ms tick). */
@@ -75,7 +75,7 @@ export interface SchedulePlan {
   from: number;
   /** Events before `from` that lead up to it (a count-in), in time order: those not past are handed over when the plan starts. */
   before?: readonly AudioEvent[];
-  strumIndexOf?: (id: FretEventId) => number | undefined;
+  strumOf?: (id: FretEventId) => EventStrum | undefined;
   /** Keeps only the events it returns true for. */
   filter?: (event: AudioEvent) => boolean;
   /** Sees every batch handed to the sink, with its origin. */
@@ -126,8 +126,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const planned = planWindow(p.sources, t0, t1);
     const events = p.filter === undefined ? planned : planned.filter(p.filter);
     if (events.length > 0) {
-      const strumIndexOf = p.strumIndexOf;
-      deps.sink.schedule(events, p.origin, strumIndexOf === undefined ? {} : { strumIndexOf });
+      const strumOf = p.strumOf;
+      deps.sink.schedule(events, p.origin, strumOf === undefined ? {} : { strumOf });
       p.observe?.(events, p.origin);
     }
     cursor = t1;

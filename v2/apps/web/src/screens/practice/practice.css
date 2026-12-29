@@ -868,30 +868,108 @@
   width: 100%;
 }
 
-.op .practice-prog-name {
-  font: 800 var(--op-type-20, 1.25rem) / 1.1 var(--op-font-display);
+/* The steps are what is practiced here: wherever a chord is named its step comes first and is the heavier of the two. */
+.op .practice-prog-numeral {
+  font: 850 var(--op-type-24) / 1.1 var(--op-font-display);
+  white-space: nowrap;
 }
 
-.op .practice-prog-numeral {
-  overflow: hidden;
-  color: var(--op-faded);
-  font: 400 0.875rem / 1.2 var(--op-font-text);
-  text-overflow: ellipsis;
+.op .practice-prog-name {
+  font: 500 1.0625rem / 1.1 var(--op-font-text);
   white-space: nowrap;
 }
 
 .op .practice-prog-head {
-  margin-top: var(--op-space);
+  min-height: 2.75rem;
+}
+
+.op .practice-prog-steps {
+  margin: 0 calc(2 * var(--op-space)) 0 0;
+  font: 850 var(--op-type-36) / 1.1 var(--op-font-display);
+}
+
+.op .practice-prog-step {
+  display: inline-block;
+  padding: 0 calc(1.5 * var(--op-space));
+}
+
+.op .practice-prog-steps > :first-child > .practice-prog-step {
+  margin-left: calc(-1.5 * var(--op-space));
+}
+
+.op .practice-prog-step[data-now] {
+  background: var(--op-yellow);
+  box-shadow: inset 0 0 0 3px var(--op-ink);
 }
 
 .op .practice-prog-title {
-  margin: 0 calc(2 * var(--op-space)) 0 0;
+  margin: 0;
   font: 800 1.5rem / 1.15 var(--op-font-text);
 }
 
+.op .practice-prog-in {
+  margin: 0;
+  font: 400 1.25rem / 1.15 var(--op-font-text);
+}
+
+/* Each common progression by its steps, with its name after them. What is practiced is chosen here: the row is taller than the ones under it. */
+.op .practice-prog-top > [data-part="presets"] {
+  --practice-pick-h: calc(1.375 * var(--op-control-h));
+  margin-bottom: var(--op-space);
+}
+
+.op .practice-prog-common .op-chip {
+  gap: calc(1.5 * var(--op-space));
+  height: var(--practice-pick-h);
+  padding: 0 calc(2.5 * var(--op-space));
+  font-size: 0.9375rem;
+}
+
+/* The others are behind a menu that looks like the button it is; while one of them is on the page it is chosen, as a chip is. */
 .op .practice-prog-presets {
-  width: 14rem;
-  max-width: 100%;
+  position: relative;
+  flex: 1 1 9.5rem;
+  box-sizing: border-box;
+  width: 9.5rem;
+  max-width: 17rem;
+  height: var(--practice-pick-h);
+  background: var(--op-paper);
+  box-shadow: var(--op-print);
+}
+
+.op .practice-prog-presets:hover {
+  background: var(--op-hover);
+}
+
+.op .practice-prog-presets > .op-select {
+  width: 100%;
+  height: 100%;
+  background-color: transparent;
+  font: 800 1.125rem / 1 var(--op-font-display);
+}
+
+.op .practice-prog-presets[data-on] {
+  background: var(--op-ink);
+  box-shadow: none;
+  color: var(--op-paper);
+}
+
+.op .practice-prog-presets[data-on] > .op-tick {
+  position: absolute;
+  top: calc(50% - 0.35em);
+  left: calc(2.5 * var(--op-space));
+  display: block;
+}
+
+.op .practice-prog-presets[data-on] > .op-select {
+  padding-left: calc(8 * var(--op-space));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10l-5 6z' fill='%23e5e2da'/%3E%3C/svg%3E");
+  color: inherit;
+}
+
+.op .practice-prog-presets option {
+  background: var(--op-paper);
+  color: var(--op-ink);
 }
 
 .op :is(.practice-prog-other, .practice-prog-edit) {
@@ -966,14 +1044,80 @@
   box-shadow: inset 0 0 0 4px var(--op-ink);
 }
 
-/* All of the box plays from its chord; the two small buttons lie over it. */
+/* All of the box plays from its chord, and can be dragged; the two small buttons lie over it. */
 .op .practice-box-play {
   position: absolute;
   inset: 0;
   padding: 0;
   border: 0;
   background: none;
-  cursor: pointer;
+  cursor: grab;
+}
+
+.op :is(.practice-box, .practice-prog-chords) {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* A box that is dragged stays, faint, where it was; the bar in the gap says where it goes. */
+.op .practice-box[data-dragged] {
+  opacity: 0.35;
+}
+
+.op .practice-box:is([data-drop="before"], [data-drop="after"])::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1.25 * var(--op-space) - 4px);
+  width: 8px;
+  background: var(--op-go);
+}
+
+.op .practice-box[data-drop="after"]::after {
+  right: calc(-1.25 * var(--op-space) - 4px);
+  left: auto;
+}
+
+.op .practice-box[data-drop="join"] {
+  box-shadow: inset 0 0 0 5px var(--op-go);
+}
+
+.op .practice-box-join {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: var(--op-space) calc(3 * var(--op-space));
+  background: var(--op-go);
+  color: var(--op-go-ink);
+  font: 700 1.125rem / 1.3 var(--op-font-text);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.op .practice-box-first[data-drop] {
+  border-color: var(--op-go);
+}
+
+.op .practice-drag {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: baseline;
+  gap: calc(1.5 * var(--op-space));
+  padding: calc(1.5 * var(--op-space)) calc(3 * var(--op-space));
+  background: var(--op-yellow);
+  box-shadow: inset 0 0 0 3px var(--op-ink);
+  pointer-events: none;
+}
+
+.op .practice-box-grip {
+  flex: none;
+  width: 8px;
+  height: 14px;
+  fill: currentcolor;
 }
 
 .op .practice-box > :not(.practice-box-play) {
@@ -994,14 +1138,21 @@
   padding-right: 1.25rem;
 }
 
-.op .practice-box-head .practice-prog-name {
-  font-size: 1.625rem;
-  white-space: nowrap;
+.op .practice-box-head .practice-prog-numeral {
+  font-size: 2.25rem;
+  line-height: 1;
 }
 
-.op .practice-box .practice-prog-numeral {
-  flex: 0 1 auto;
-  color: inherit;
+.op .practice-box-head .practice-prog-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.op .practice-prog-triad {
+  overflow: hidden;
+  font-size: var(--op-type-15);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .op .practice-box-tag {
@@ -2140,10 +2291,9 @@
   min-width: 0;
 }
 
-/* The room the window has left is over and under the tab; the neck never moves for it. */
+/* The tab stands right under the neck and how to play it right under the tab: the room the window has left is below them. */
 .op .practice-tab {
   min-width: 0;
-  margin-block: auto;
 }
 
 .op .practice-how-row {

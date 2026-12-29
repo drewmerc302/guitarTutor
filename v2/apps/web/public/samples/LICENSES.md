@@ -1,7 +1,7 @@
 # Sample licenses
 
 The guitar, bass and drum sounds in this folder are recordings from four
-FreePats sample sets, trimmed and converted by
+sample sets, one by Karoryfer Samples and three by FreePats, trimmed and converted by
 `v2/apps/web/scripts/samples/convert.ts`. The metronome clicks and the
 dead-note burst are our own work, synthesized in this repository by
 `v2/apps/web/src/audio/synth.ts` (MIT, the same as the repository's LICENSE).
@@ -14,11 +14,11 @@ one velocity layer, mixed to mono, resampled, trimmed, faded and level-matched.
 
 ## Recorded sets
 
-### Electric Guitar FSBS (clean), bridge pickup
+### Black And Green Guitars, the green one (Gretsch Anniversary)
 
-- Source: https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html (FreePats; downloaded as `EGuitarFSBS-clean-SFZ+FLAC-20260807`)
-- Made by: FreePats (direct sampling of a Fender electric guitar)
-- License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); the set's license text is in `licenses/electric-guitar-fsbs-LICENSE.txt`
+- Source: https://github.com/sfzinstruments/karoryfer.black-and-green-guitars (Karoryfer Samples; downloaded as `karoryfer.black-and-green-guitars`)
+- Made by: Brian Wood (recordings), for Karoryfer Samples
+- License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); the set's license text is in `licenses/black-and-green-guitars-LICENSE.txt`
 
 ### Spanish classical guitar
 
@@ -49,6 +49,7 @@ pnpm --dir v2 exec tsx apps/web/scripts/samples/convert.ts [sets-folder]
 
 Every recording is mixed to mono, resampled with ffmpeg, cut to start at its attack,
 capped in length with a fade to silence, and level-matched within its instrument;
+the electric guitar keeps two velocity layers, two or three takes of each, with the sharpest snap of the pick rounded off;
 the drums keep one velocity layer (the loudest but one) and one or two takes per piece.
 The synthesized files are deterministic and byte-identical on every run with the
 repository's pinned Node and V8 (the synthesis uses Math.* functions, whose last-ulp
@@ -58,25 +59,83 @@ Format: mono 16-bit PCM WAV at 32000 Hz. `manifest.json` lists the files for the
 
 | File | Sound | MIDI | From |
 |---|---|---|---|
-| guitar-electric-36.wav | electric guitar | 36 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-40.wav | electric guitar | 40 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-41.wav | electric guitar | 41 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-45.wav | electric guitar | 45 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-48.wav | electric guitar | 48 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-50.wav | electric guitar | 50 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-52.wav | electric guitar | 52 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-55.wav | electric guitar | 55 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-59.wav | electric guitar | 59 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-61.wav | electric guitar | 61 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-64.wav | electric guitar | 64 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-67.wav | electric guitar | 67 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-71.wav | electric guitar | 71 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-72.wav | electric guitar | 72 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-74.wav | electric guitar | 74 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-77.wav | electric guitar | 77 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-80.wav | electric guitar | 80 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-82.wav | electric guitar | 82 | Electric Guitar FSBS (clean), bridge pickup |
-| guitar-electric-85.wav | electric guitar | 85 | Electric Guitar FSBS (clean), bridge pickup |
+| guitar-gretsch-40-loud-1.wav | gretsch guitar, picked hard | 40 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-40-loud-2.wav | gretsch guitar, picked hard | 40 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-40-loud-3.wav | gretsch guitar, picked hard | 40 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-40-soft-1.wav | gretsch guitar, picked softly | 40 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-40-soft-2.wav | gretsch guitar, picked softly | 40 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-43-loud-1.wav | gretsch guitar, picked hard | 43 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-43-loud-2.wav | gretsch guitar, picked hard | 43 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-43-loud-3.wav | gretsch guitar, picked hard | 43 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-43-soft-1.wav | gretsch guitar, picked softly | 43 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-43-soft-2.wav | gretsch guitar, picked softly | 43 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-46-loud-1.wav | gretsch guitar, picked hard | 46 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-46-loud-2.wav | gretsch guitar, picked hard | 46 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-46-loud-3.wav | gretsch guitar, picked hard | 46 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-46-soft-1.wav | gretsch guitar, picked softly | 46 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-46-soft-2.wav | gretsch guitar, picked softly | 46 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-49-loud-1.wav | gretsch guitar, picked hard | 49 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-49-loud-2.wav | gretsch guitar, picked hard | 49 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-49-loud-3.wav | gretsch guitar, picked hard | 49 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-49-soft-1.wav | gretsch guitar, picked softly | 49 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-49-soft-2.wav | gretsch guitar, picked softly | 49 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-52-loud-1.wav | gretsch guitar, picked hard | 52 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-52-loud-2.wav | gretsch guitar, picked hard | 52 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-52-loud-3.wav | gretsch guitar, picked hard | 52 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-52-soft-1.wav | gretsch guitar, picked softly | 52 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-52-soft-2.wav | gretsch guitar, picked softly | 52 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-55-loud-1.wav | gretsch guitar, picked hard | 55 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-55-loud-2.wav | gretsch guitar, picked hard | 55 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-55-loud-3.wav | gretsch guitar, picked hard | 55 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-55-soft-1.wav | gretsch guitar, picked softly | 55 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-55-soft-2.wav | gretsch guitar, picked softly | 55 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-58-loud-1.wav | gretsch guitar, picked hard | 58 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-58-loud-2.wav | gretsch guitar, picked hard | 58 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-58-loud-3.wav | gretsch guitar, picked hard | 58 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-58-soft-1.wav | gretsch guitar, picked softly | 58 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-58-soft-2.wav | gretsch guitar, picked softly | 58 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-61-loud-1.wav | gretsch guitar, picked hard | 61 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-61-loud-2.wav | gretsch guitar, picked hard | 61 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-61-loud-3.wav | gretsch guitar, picked hard | 61 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-61-soft-1.wav | gretsch guitar, picked softly | 61 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-61-soft-2.wav | gretsch guitar, picked softly | 61 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-64-loud-1.wav | gretsch guitar, picked hard | 64 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-64-loud-2.wav | gretsch guitar, picked hard | 64 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-64-loud-3.wav | gretsch guitar, picked hard | 64 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-64-soft-1.wav | gretsch guitar, picked softly | 64 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-64-soft-2.wav | gretsch guitar, picked softly | 64 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-67-loud-1.wav | gretsch guitar, picked hard | 67 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-67-loud-2.wav | gretsch guitar, picked hard | 67 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-67-loud-3.wav | gretsch guitar, picked hard | 67 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-67-soft-1.wav | gretsch guitar, picked softly | 67 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-67-soft-2.wav | gretsch guitar, picked softly | 67 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-70-loud-1.wav | gretsch guitar, picked hard | 70 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-70-loud-2.wav | gretsch guitar, picked hard | 70 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-70-loud-3.wav | gretsch guitar, picked hard | 70 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-70-soft-1.wav | gretsch guitar, picked softly | 70 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-70-soft-2.wav | gretsch guitar, picked softly | 70 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-73-loud-1.wav | gretsch guitar, picked hard | 73 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-73-loud-2.wav | gretsch guitar, picked hard | 73 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-73-loud-3.wav | gretsch guitar, picked hard | 73 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-73-soft-1.wav | gretsch guitar, picked softly | 73 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-73-soft-2.wav | gretsch guitar, picked softly | 73 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-76-loud-1.wav | gretsch guitar, picked hard | 76 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-76-loud-2.wav | gretsch guitar, picked hard | 76 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-76-loud-3.wav | gretsch guitar, picked hard | 76 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-76-soft-1.wav | gretsch guitar, picked softly | 76 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-76-soft-2.wav | gretsch guitar, picked softly | 76 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-79-loud-1.wav | gretsch guitar, picked hard | 79 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-79-loud-2.wav | gretsch guitar, picked hard | 79 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-79-soft-1.wav | gretsch guitar, picked softly | 79 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-79-soft-2.wav | gretsch guitar, picked softly | 79 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-82-loud-1.wav | gretsch guitar, picked hard | 82 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-82-loud-2.wav | gretsch guitar, picked hard | 82 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-82-soft-1.wav | gretsch guitar, picked softly | 82 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-82-soft-2.wav | gretsch guitar, picked softly | 82 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-85-loud-1.wav | gretsch guitar, picked hard | 85 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-85-loud-2.wav | gretsch guitar, picked hard | 85 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-85-soft-1.wav | gretsch guitar, picked softly | 85 | Black And Green Guitars, the green one (Gretsch Anniversary) |
+| guitar-gretsch-85-soft-2.wav | gretsch guitar, picked softly | 85 | Black And Green Guitars, the green one (Gretsch Anniversary) |
 | guitar-nylon-31.wav | nylon guitar | 31 | Spanish classical guitar |
 | guitar-nylon-34.wav | nylon guitar | 34 | Spanish classical guitar |
 | guitar-nylon-37.wav | nylon guitar | 37 | Spanish classical guitar |

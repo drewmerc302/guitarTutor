@@ -403,11 +403,17 @@
   gap: 8px;
   min-width: 0;
   min-height: 285px;
+  max-height: var(--explore-shape-room);
   overflow: hidden auto;
 }
 
 .op .explore-shape-strip[data-low] {
   min-height: 231px;
+}
+
+/* The chords of the keys drill are one row in a low window. */
+.op .explore-shape-strip[data-low][data-inked] {
+  min-height: 176px;
 }
 
 /* A chord has its strumming pattern under its boxes, which leaves them one row in a low window. */
@@ -636,6 +642,7 @@
   .op .explore-shape-strip {
     container-type: inline-size;
     flex: none;
+    max-height: none;
   }
 
   .op .explore-shape svg {

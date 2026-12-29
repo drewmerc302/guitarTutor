@@ -337,9 +337,10 @@ describe("Explore, intervals", () => {
     expect(text(out)).toContain('"h9" is not an interval. Write them like b3, 5, root.');
   });
 
-  it("has Hear it, for an interval set has no drill, and says so where the tab would be", async () => {
+  it("has Hear it, for an interval set has no drill, and says so at Start", async () => {
     const { out } = await shown(intervals);
-    expect(text(out)).toContain("A set of intervals has no drill");
+    expect(text(out)).toContain("Intervals have no drill to start");
+    expect(text(out)).not.toContain("A set of intervals");
     for (const name of ["Hear it", "Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
   });
 

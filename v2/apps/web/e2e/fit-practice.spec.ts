@@ -63,7 +63,7 @@ async function oversized(page: Page, density: Density): Promise<string[]> {
     ({ most, row, instruments }) => {
       const out: string[] = [];
       for (const el of document.querySelectorAll('[data-screen="practice"] [data-control], .practice-rail [data-control]')) {
-        if (instruments.some((q) => el.closest(q) !== null) || !el.checkVisibility() || el.matches("textarea, [data-control=readout], .explore-shape")) continue;
+        if (instruments.some((q) => el.closest(q) !== null) || !el.checkVisibility() || el.matches("textarea, [data-control=readout], .explore-shape, [data-part=presets] *")) continue;
         const kind = el.getAttribute("data-control") ?? "";
         // A choice or a toggle is drawn on the face over its hidden input.
         const face = el.matches("label") ? (el.querySelector(":scope > span, .op-toggle-face") ?? el) : el;

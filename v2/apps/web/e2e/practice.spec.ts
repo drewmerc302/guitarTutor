@@ -276,17 +276,17 @@ test.describe("each kind of drill, playing", () => {
     await openPractice(page);
     await withSession(page, (s) => {
       s.practice.commands.changeDrill("keys");
-      s.practice.commands.setKeys({ thing: { kind: "chord", quality: "m" }, bars: 1 });
+      s.practice.commands.setKeys({ thing: { kind: "chord", quality: "m", shape: "near", pace: 4 } });
       s.practice.commands.setTempo(240);
     });
     const now = page.locator(".practice-keyname-now");
     const next = page.locator('[data-part="next-key"]');
-    await expect(now).toHaveText("Am");
+    await expect(now).toHaveText("Cm");
     // A box for each key: the one that sounds is marked, and a press goes there.
     const boxes = page.locator(".explore-shape");
     await expect(boxes).toHaveCount(12);
     await expect(boxes.first()).toHaveAttribute("aria-pressed", "true");
-    await expect(next).toContainText("Dm");
+    await expect(next).toContainText("Fm");
     await expect(page.locator("svg[data-neck]")).toBeVisible();
     await start(page).click();
     const seen = new Set<string>();
@@ -308,7 +308,7 @@ test.describe("each kind of drill, playing", () => {
     await page.setViewportSize({ width: 1440, height: 860 });
     await openPractice(page);
     await pick(page, "Progression");
-    await page.getByRole("combobox", { name: "Common progressions" }).selectOption("twelve-bar-blues");
+    await page.getByRole("radio", { name: /Twelve-bar blues/ }).click();
     await withSession(page, (s) => s.practice.commands.setTempo(240));
     const boxes = page.locator('[data-part="chords"] > li');
     await expect(boxes).toHaveCount(7);
@@ -319,11 +319,13 @@ test.describe("each kind of drill, playing", () => {
       await page.waitForTimeout(100);
       const now = await page.evaluate(() => {
         const box = document.querySelector('[data-part="chords"] > li[aria-current]');
-        return box === null ? "" : `${box.querySelector('[data-part="name"]')?.textContent ?? ""} ${String(box.querySelectorAll("[data-done]").length)}`;
+        // The coming chord is on the neck, dashed, in the last bar of the one of now alone.
+        const coming = document.querySelector('[data-part="progression-neck"] svg [stroke-dasharray]') === null ? "" : " then the next";
+        return box === null ? "" : `${box.querySelector('[data-part="name"]')?.textContent ?? ""} ${String(box.querySelectorAll("[data-done]").length)}${coming}`;
       });
       if (now !== "" && now !== seen.at(-1)) seen.push(now);
     }
-    expect(seen.slice(0, 6)).toEqual(["A7 1", "A7 2", "A7 3", "A7 4", "D7 1", "D7 2"]);
+    expect(seen.slice(0, 6)).toEqual(["A7 1", "A7 2", "A7 3", "A7 4 then the next", "D7 1", "D7 2 then the next"]);
     // A press on a box starts from its bar, and Start comes back to it.
     await page.getByRole("button", { name: "Play from bar 9, E7, 1 bar" }).click();
     const now = page.locator('[data-part="chords"] > li[aria-current]');
@@ -336,6 +338,32 @@ test.describe("each kind of drill, playing", () => {
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
+  test("a chord is dragged in among the boxes, beside the same chord it makes that one longer, and a box is dragged to another place", async ({ page }) => {
+    await openPractice(page);
+    await pick(page, "Progression");
+    const boxes = page.locator(".practice-box");
+    const drag = async (from: Locator, to: Locator, side: "left" | "right"): Promise<void> => {
+      const [a, b] = [await from.boundingBox(), await to.boundingBox()];
+      if (a === null || b === null) throw new Error("nothing to drag");
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(side === "left" ? b.x + 8 : b.x + b.width - 8, b.y + b.height / 2, { steps: 5 });
+      await expect(page.locator(".practice-box[data-drop]")).toHaveCount(1);
+      await page.mouse.up();
+    };
+    const names = (): Promise<string[]> => boxes.evaluateAll((all) => all.map((b) => `${b.querySelector("[data-part=name]")?.textContent ?? ""} ${String(b.querySelectorAll("[data-part=bars] > span").length)}`));
+    await expect(boxes).toHaveCount(3);
+    await drag(page.getByRole("button", { name: "Add F#m, vi" }), boxes.nth(1), "left");
+    await expect.poll(names).toEqual(["A 1", "F#m 1", "D 1", "E 1"]);
+    await drag(page.getByRole("button", { name: "Add A, I" }), boxes.nth(0), "right");
+    await expect.poll(names).toEqual(["A 2", "F#m 1", "D 1", "E 1"]);
+    await drag(boxes.nth(1), boxes.nth(3), "right");
+    await expect.poll(names).toEqual(["A 2", "D 1", "E 1", "F#m 1"]);
+    // Letting go is not also a press on the box: nothing plays.
+    await expect(start(page)).toBeVisible();
+    await expect(page.locator("[data-part=drill-name]")).toHaveText("Your progression");
+  });
+
   test("a progression as triads on three strings in the middle of the neck, with the neck in the room under the chords", async ({ page }) => {
     await page.setViewportSize({ width: 1866, height: 1330 });
     await openPractice(page);
@@ -344,7 +372,7 @@ test.describe("each kind of drill, playing", () => {
     const rail = page.locator(".practice-prog");
     await expect(rail.getByRole("radio", { name: "D G B" })).toHaveCount(0);
     for (const name of ["Triads", "D G B", "Middle 5–9"]) await rail.locator("label", { hasText: name }).click();
-    await expect(page.locator('[data-part="chords"] > li').first().locator('[data-part="numeral"]')).toHaveText("I7, as A");
+    await expect(page.locator('[data-part="chords"] > li').first().locator(".practice-box-head")).toHaveText("I7A7as A");
     const neck = page.locator("[data-part=\"progression-neck\"]");
     await expect(neck.locator("svg")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
@@ -493,7 +521,7 @@ test.describe("opening Practice", () => {
   test("a view that has no exercise says so, and Start is held back but keeps the focus; one that has one plays on the same neck", async ({ page }) => {
     await openApp(page, { hash: "#/practice/scales" });
     await withSession(page, (s) => s.explore.commands.setIntervalFilter("b3, 5"));
-    await expect(page.locator(".practice-hint")).toContainText("A set of intervals has no drill");
+    await expect(page.locator('[data-part="why-held"]')).toContainText("Intervals have no drill to start");
     await start(page).focus();
     await expect(start(page)).toHaveAttribute("aria-disabled", "true");
     await expect(start(page)).toBeFocused();
@@ -622,10 +650,10 @@ test.describe("the disabled controls give their reasons", () => {
   test("a drill that cannot be made: Start and See it as a song say so", async ({ page }) => {
     await openApp(page, { hash: "#/practice/scales" });
     await withSession(page, (s) => s.explore.commands.setIntervalFilter("b3, 5"));
-    await expect(start(page)).toHaveAccessibleDescription(/cannot be made/i);
+    await expect(start(page)).toHaveAccessibleDescription(/Intervals have no drill to start/);
     await expect(page.locator("#" + (await start(page).getAttribute("aria-describedby")))).toBeVisible();
     await openMore(page);
-    await expect(page.getByRole("button", { name: "See it as a song" })).toHaveAccessibleDescription(/cannot be made/i);
+    await expect(page.getByRole("button", { name: "See it as a song" })).toHaveAccessibleDescription(/Intervals have no drill to start/);
   });
 });
 
@@ -741,7 +769,7 @@ test.describe("the neck", () => {
     await openPractice(page);
     await withSession(page, (s) => {
       s.practice.commands.changeDrill("keys");
-      s.practice.commands.setKeys({ thing: { kind: "chord", quality: "m" }, bars: 1 });
+      s.practice.commands.setKeys({ thing: { kind: "chord", quality: "m", shape: "near", pace: 4 } });
       s.practice.commands.setTempo(240);
     });
     await start(page).click();

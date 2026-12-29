@@ -7,6 +7,7 @@
 
 import { createSink, loadSampleSet, synthClicks, synthSampleSet, unlockAudio, type Sink } from "../../audio";
 import { clickSound } from "../clickSound";
+import { guitarFinish } from "../guitarFinish";
 import { volume, volumeGain } from "../volume";
 
 export interface AudioEngine {
@@ -35,6 +36,9 @@ export function getAudio(): AudioEngine {
   const giveClicks = (): void => sink.setClicks(synthClicks(ctx, clickSound.get()));
   giveClicks();
   clickSound.subscribe(giveClicks);
+  const giveFinish = (): void => sink.setAmp(guitarFinish.get() === "amp");
+  giveFinish();
+  guitarFinish.subscribe(giveFinish);
   unlockAudio(ctx);
   loadSampleSet(ctx)
     .then((set) => {

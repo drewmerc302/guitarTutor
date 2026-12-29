@@ -12,6 +12,7 @@ import { focusOf } from "./focus";
 import { createIds } from "./ids";
 import type { Session } from "./types";
 import { clickSound } from "./clickSound";
+import { guitarFinish } from "./guitarFinish";
 import type { KeptNote } from "./kept";
 import { volume } from "./volume";
 
@@ -158,6 +159,7 @@ const keptAs = (key: string): KeptNote => ({
 
 volume.keepIn(keptAs("guitar-tutor-volume"));
 clickSound.keepIn(keptAs("guitar-tutor-click-sound"));
+guitarFinish.keepIn(keptAs("guitar-tutor-guitar-finish"));
 
 /** Keeps the screen on while asked to. The browser drops the lock when the page is hidden, so it is taken again after that. */
 function createWakeLock(): (on: boolean) => void {

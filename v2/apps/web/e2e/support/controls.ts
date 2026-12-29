@@ -50,7 +50,7 @@ export interface Audit {
    * Rule 6 the other way: taller than the density's control (DX-02). With a mouse a control is at most 34 px tall and
    * a list row 30; on touch at most 46. A large command, and a control of a transport (04 section 3: at least 56 px on
    * touch), may be as tall as the density's large control and 2 px more: 34 with a mouse, 58 on touch. Left out: what
-   * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone, a card of the hub).
+   * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone, a card of the hub), and the row the progressions are picked from.
    */
   large: string[];
   /** A choice that is not exactly the density's height, a row's or a control's (DX-02: no 33 px from an edge that rounds). */
@@ -135,10 +135,12 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         if (face.closest("[inert]") === null && (box.width < across - 0.5 || box.height < down - 0.5)) out.small?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
         const large = face.matches(".op-button-large") || face.closest(".play-transport, .practice-transport") !== null;
         const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
-        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .explore-shape");
+        // The progressions are what their page is about, and taller than the rows under them.
+        const picker = face.closest("[data-part=presets]") !== null;
+        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .explore-shape") || picker;
         if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
         const exact = density === "touch" ? 44 : row ? 28 : 32;
-        if (kind === "choice" && !large && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);
+        if (kind === "choice" && !large && !picker && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);
 
         switch (kind) {
           case "command":

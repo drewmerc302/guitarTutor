@@ -2,7 +2,7 @@
  * The web audio sink (02 section 7, WP-41): renders `@gt/audioplan` plans
  * into a BaseAudioContext. What the transport runtime (WP-42) uses:
  *
- * - `createSink(ctx, buffers, opts)`: `schedule(events, origin, { strumIndexOf })`,
+ * - `createSink(ctx, buffers, opts)`: `schedule(events, origin, { strumOf })`,
  *   `stopAll`, `cancelAfter`, `setGain`, `setBuffers`, `setClicks`.
  * - `synthSampleSet(ctx)` to start playing at once, `loadSampleSet(ctx)` for
  *   the sample files: recorded electric guitar (or `{ guitar: "nylon" }`),
@@ -22,12 +22,13 @@ export {
   PALM_CUTOFF_HZ,
   PALM_DECAY_SECONDS,
   RELEASE_SECONDS,
+  STROKE,
   STRUM_SPREAD_SECONDS,
   createSink,
 } from "./sink";
 export type { ScheduleOptions, Sink, SinkOptions } from "./sink";
 export { DEFAULT_GUITAR_SOUND, DRUM_KIT_PIECE, KIT_PIECES, drumGain, loadSampleSet, nearestSampleMidi, synthClicks, synthSampleSet } from "./samples";
-export type { GuitarSound, KitPiece, LoadOptions, PitchedSample, SampleEntry, SampleKind, SampleManifest, SampleSet } from "./samples";
+export type { GuitarSound, KitPiece, LoadOptions, PitchedSample, SampleEntry, SampleKind, SampleLayer, SampleManifest, SampleSet } from "./samples";
 export {
   DEFAULT_SEED,
   PLUCK_SAMPLE_MIDIS,

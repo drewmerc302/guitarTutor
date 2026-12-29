@@ -19,6 +19,7 @@ export {
 } from "./react";
 export { focusOf } from "./focus";
 export { CLICK_SOUNDS, useClickSound, type ClickSound } from "./clickSound";
+export { GUITAR_FINISHES, setGuitarFinish, useGuitarFinish, type GuitarFinish } from "./guitarFinish";
 export { TOUR_STEPS, tour, useTour } from "./tour";
 export { setVolume, useVolume, VOLUME_STEP } from "./volume";
 export { playableCount, trackRows } from "./trackChoice";

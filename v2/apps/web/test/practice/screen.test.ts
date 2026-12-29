@@ -104,7 +104,7 @@ describe("the transport", () => {
       const out = draw(await drilling(kind as "scale"), Transport);
       expect(buttons(out), kind).toContain(name);
     }
-    expect(buttons(draw(await drilling("keys"), Transport)).find((b) => b.startsWith("Start "))).toMatch(/^Start .*from A$/);
+    expect(buttons(draw(await drilling("keys"), Transport)).find((b) => b.startsWith("Start "))).toMatch(/^Start .*from C$/);
   });
 
   it("is the same controls for every drill, but for the click, which has no click or count-in of its own to turn off", async () => {
@@ -268,8 +268,8 @@ describe("a drill through the keys", () => {
   it("names the key that sounds, large, and the next one, faint", async () => {
     const out = draw(await drilling("keys"), Stage);
     const name = part(out, "key-name")[0] as Tag;
-    expect(words(all(name, (t) => t.attrs.class === "practice-keyname-now")[0] as Tag)).toBe("A");
-    expect(words(part(out, "next-key")[0] as Tag)).toContain("D");
+    expect(words(all(name, (t) => t.attrs.class === "practice-keyname-now")[0] as Tag)).toBe("C");
+    expect(words(part(out, "next-key")[0] as Tag)).toContain("F");
     expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
   });
 
@@ -342,15 +342,20 @@ describe("strumming a progression", () => {
     expect(keys.filter((k) => k.attrs["aria-checked"] === "true").map((k) => k.text)).toEqual(["G"]);
     expect(buttons(part(out, "palette")[0] as Tag)).toEqual(["Add G, I", "Add Am, ii", "Add Bm, iii", "Add C, IV", "Add D, V", "Add Em, vi", "Add F#dim, vii°"]);
     expect(words(part(out, "drill-name")[0] as Tag)).toBe("Three-chord rock");
+    expect(words(part(out, "steps")[0] as Tag).replaceAll(" ", "")).toBe("I-IV-V");
   });
 
-  it("writes the progression's steps as the key has them: minor numerals with commas (UX-12h)", async () => {
+  it("has a button for each common progression with its steps as the key has them, the one on the page chosen, and a menu with the others", async () => {
+    const common = (out: Tag): string[] => all(labelled(out, "Progression") as Tag, (t) => t.attrs.role === "radio").map((t) => `${byName(t, "span").map(words).filter((w) => w.trim() !== "").join(" ")}${t.attrs["aria-checked"] === "true" ? ", chosen" : ""}`);
+    const others = (out: Tag): string[] => byName(labelled(out, "More progressions") as Tag, "option").map(words);
     const major = draw(await progressionShown("three-chord"), Stage);
-    const minor = draw(await progressionShown("three-chord", "A", "aeolian"), Stage);
-    const presets = (out: Tag): string[] => byName(labelled(out, "Common progressions") as Tag, "option").map(words);
-    expect(presets(major)).toContain("Three-chord rock (I, IV, V)");
-    expect(presets(minor)).toContain("Three-chord rock (i, iv, v)");
-    expect(presets(minor).join("|")).not.toContain("I-IV-V");
+    expect(common(major)).toEqual(["I IV V Three-chord rock, chosen", "I V vi IV Four-chord pop", "I vi IV V Fifties ballad", "I7 IV7 V7 Twelve-bar blues"]);
+    expect(others(major)[0]).toBe("More progressions");
+    expect(others(major)).toContain("Minor circle (i, iv, bVII, bIII)");
+    // One from the menu stands in it by name, and no button is chosen.
+    const minor = draw(await progressionShown("minor-circle", "A", "aeolian"), Stage);
+    expect(common(minor)).toEqual(["i iv v Three-chord rock", "i bVI bIII bVII Minor rock loop", "i bVII bVI V Andalusian cadence", "i7 iv7 v7 Twelve-bar blues"]);
+    expect(others(minor)).not.toContain("More progressions");
   });
 
   it("draws a box for each chord, a run of one chord being one box with a mark for every bar", async () => {

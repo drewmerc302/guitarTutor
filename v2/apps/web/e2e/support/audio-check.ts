@@ -109,7 +109,7 @@ function sampleSet(failLoading: boolean): Promise<SampleSet> {
 
 interface RenderOptions {
   failLoading?: boolean;
-  strumIndexOf?: (id: FretEventId) => number | undefined;
+  strumOf?: (id: FretEventId) => FretEvent["strum"];
 }
 
 /** Renders `events` with the event at playback time `t` landing at `origin + t` seconds of the render. */
@@ -122,7 +122,7 @@ async function render(
   const set = await sampleSet(opts.failLoading === true);
   const ctx = new OfflineAudioContext({ numberOfChannels: 1, length: Math.ceil(seconds * SR), sampleRate: SR });
   const sink = createSink(ctx, set, { gain: 1 });
-  sink.schedule(events, origin, opts.strumIndexOf === undefined ? {} : { strumIndexOf: opts.strumIndexOf });
+  sink.schedule(events, origin, opts.strumOf === undefined ? {} : { strumOf: opts.strumOf });
   const buffer = await ctx.startRendering();
   return { pcm: buffer.getChannelData(0), source: set.source };
 }
@@ -522,13 +522,13 @@ export interface StrumRow {
 export async function strumReport(name: string): Promise<{ fixture: string; spreadMs: number; rows: StrumRow[] }> {
   const p = fixture(name);
   const byId = new Map<string, FretEvent>(p.timeline.events.map((e) => [e.id, e]));
-  const strumIndexOf = (id: FretEventId): number | undefined => byId.get(id)?.strum?.index;
+  const strumOf = (id: FretEventId): FretEvent["strum"] => byId.get(id)?.strum;
   const events = guitarEvents(p.timeline, { t0: -1, t1: horizon(p.timeline, 1) });
   const rows: StrumRow[] = [];
   for (const e of events) {
     const strum = byId.get(e.eventId)?.strum;
     if (strum === undefined) continue;
-    const { pcm } = await renderAlone(e, { strumIndexOf });
+    const { pcm } = await renderAlone(e, { strumOf });
     const onset = detectOnsets(pcm, SR)[0];
     rows.push({
       eventId: e.eventId,
@@ -1400,4 +1400,23 @@ export async function denseReport() {
     if (a >= 1) atFullScale++;
   }
   return { source, events: events.length, voices: [...voices].sort(), seconds, peak, peakDb: 20 * Math.log10(peak), atFullScale, finite };
+}
+
+/** One note played four times a second apart, dry and through the amp: how far each time is from the first (0 is the same sound), and what is left just after the note has ended. */
+export async function takesReport() {
+  const set = await sampleSet(false);
+  const one = async (amp: boolean): Promise<{ apart: number[]; after: number; peak: number }> => {
+    const ctx = new OfflineAudioContext({ numberOfChannels: 1, length: Math.ceil((LEAD + 4) * SR), sampleRate: SR });
+    const sink = createSink(ctx, set, { gain: 1 });
+    sink.setAmp(amp);
+    const note = { voice: "guitar", duration: 0.5, velocity: 0.7, midi: 57, string: 3, harmonic: false } as const;
+    sink.schedule([0, 1, 2, 3].map((time) => ({ ...note, time, eventId: `n${String(time)}` as FretEventId })), LEAD);
+    const pcm = (await ctx.startRendering()).getChannelData(0);
+    const part = (from: number, to: number): Float32Array => pcm.subarray(Math.round((LEAD + from) * SR), Math.round((LEAD + to) * SR));
+    const level = (x: Float32Array): number => Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length);
+    const first = part(0, 0.4);
+    const apart = [1, 2, 3].map((t) => level(part(t, t + 0.4).map((v, i) => v - (first[i] as number))) / level(first));
+    return { apart, after: level(part(0.56, 0.6)) / level(first), peak: pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0) };
+  };
+  return { source: set.source, dry: await one(false), amp: await one(true) };
 }

@@ -21,6 +21,7 @@ import type {
   BendDepiction,
   BendGaugeVM,
   CameraPolicy,
+  CagedShape,
   ChordDiagramVM,
   ChordQualityId,
   ClickLevel,
@@ -635,17 +636,22 @@ export interface ExerciseChoice {
 
 /** What a drill through the keys moves from key to key. */
 export type DrillThing =
-  /** One note, in every place it has in a part of the neck; without one, in each part in turn. The note is the key. */
-  | { kind: "note"; area?: DrillArea }
-  /** One kind of chord, a voicing in each key, each chosen to stay near the one before. */
-  | { kind: "chord"; quality: ChordQualityId }
-  /** One kind of arpeggio, the shape in each key that lies nearest the one before. */
-  | { kind: "arpeggio"; quality: ChordQualityId }
-  /** One position of one scale: the same system and the same number in every key. */
-  | { kind: "scale"; scale: ScaleId; system: DrillSystem; position: string };
+  /** One note, the note being the key: every place it has, up the neck, or its place on one string. `pace` is notes to a beat. */
+  | { kind: "note"; string?: number; pace: DrillPace }
+  /** One kind of chord, or with `turn` one kind after another, a lap of the keys each. `pace` is beats to a chord. */
+  | { kind: "chord"; quality: ChordQualityId; shape: DrillChordShape; turn?: boolean; pace: DrillPace }
+  /** One kind of arpeggio in one CAGED shape, or in all of them up the neck in each key. */
+  | { kind: "arpeggio"; quality: ChordQualityId; shape: CagedShape | "up"; pace: DrillPace }
+  /** One scale in one position, the same system and number in every key, or with the position "up" in all of them up the neck. */
+  | { kind: "scale"; scale: ScaleId; system: DrillSystem; position: string; pace: DrillPace }
+  /** A blues lick, in the first box of each key. */
+  | { kind: "lick" };
 
-/** The part of the neck one note is looked for in: the first five frets, the middle, higher up, or each of them in turn. */
-export type DrillArea = "low" | "middle" | "high" | "each";
+/** How a chord goes through the keys: all its CAGED shapes up the neck in each key, one barre shape with its root on the sixth or the fifth string, or in each key the shape nearest the last. */
+export type DrillChordShape = "up" | "E" | "A" | "near";
+
+/** Notes to a beat, or beats to a chord. */
+export type DrillPace = 1 | 2 | 4;
 
 /** How the neck is cut into the positions of a scale: five boxes, three notes a string, or the CAGED shapes. */
 export type DrillSystem = "box" | "3nps" | "caged";
@@ -653,14 +659,10 @@ export type DrillSystem = "box" | "3nps" | "caged";
 /** The order the keys come in: each a fourth above the last, each a fifth above, or each a half step above. */
 export type DrillOrder = "fourths" | "fifths" | "half-steps";
 
-/** Bars spent in each key. */
-export type DrillBars = 1 | 2 | 4;
-
 /** What the player chose of a drill through the keys. */
 export interface DrillChoice {
   thing: DrillThing;
   order: DrillOrder;
-  bars: DrillBars;
   /** The first key; `null` is the key of the app, wherever it is set. */
   start: NoteName | null;
 }
@@ -768,15 +770,17 @@ export interface KeysState {
   systems: readonly Option<DrillSystem>[];
   /** The positions of the chosen scale in the chosen system, in the first key. */
   positions: readonly Option<string>[];
-  /** The parts of the neck one note may be looked for in. */
-  areas: readonly Option<DrillArea>[];
+  /** The kinds of chord that come one after another in the chosen shape, in words; empty where they cannot. */
+  turns: readonly string[];
+  /** The strings of the neck by name, the lowest first. */
+  strings: readonly Option<string>[];
   /** What was last chosen of each kind of thing, or what it opens on. */
   last: { readonly [K in DrillThing["kind"]]: Extract<DrillThing, { kind: K }> };
-  /** Each key as it is named large, in the order played, one lap; empty when the drill cannot be made. */
+  /** Each step as it is named large, in the order played, one lap: a key, or a shape where a key has several; empty when the drill cannot be made. */
   names: readonly string[];
-  /** The shape of each key as a box, for a chord; empty for the rest. */
+  /** The shape of each step as a box, for chords; empty for the rest. */
   diagrams: readonly ChordDiagramVM[];
-  /** The part of the neck each key is in, where the drill goes through more than one; empty for the rest. */
+  /** Which shape or position each step is, where a key has several; empty for the rest. */
   where: readonly string[];
   /** Why it cannot be made, in plain words; `null` when it can. */
   error: string | null;
@@ -852,8 +856,8 @@ export interface PracticeState {
       name: string;
       /** The player has chords of their own while a preset is on the page. */
       ownWaits: boolean;
-      /** The presets, by name. */
-      presets: readonly Option[];
+      /** The presets: each with its name alone, and the step of every bar as the key has it. */
+      presets: readonly (Option & { name: string; steps: readonly string[] })[];
       /** The song whose chords these are, with its words; `null` for a preset. */
       song: SongSheetState | null;
       /** Set while the player taps the chords of the song along with the recording; nothing of the app sounds then. */
@@ -978,8 +982,8 @@ export interface PracticeCommands {
   setStrumProgression(id: string): Outcome;
   /** Opens the page on the player's own progression, which is empty the first time. */
   openOwnProgression(): void;
-  /** Adds a chord by its name ("Am7") at the end; the chord that is last there already lasts a bar longer. This and the commands after it change a preset into the player's own. */
-  addProgressionChord(name: string): Outcome;
+  /** Adds a chord by its name ("Am7") at the end, or before the box at `at` (0-based); beside the same chord, that one lasts a bar longer. This and the commands after it change a preset into the player's own. */
+  addProgressionChord(name: string, at?: number): Outcome;
   /** Takes the box at this place away. */
   removeProgressionChord(box: number): void;
   /** Puts the box at one place at another (0-based). */

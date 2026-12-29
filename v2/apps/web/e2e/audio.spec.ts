@@ -70,6 +70,19 @@ test.describe("audio sink", { tag: "@slow" }, () => {
     }
   });
 
+  test("a note that comes again is another take of it, and the amp gives it a room to end in", async ({ page }) => {
+    const r = await call(page, "takesReport");
+    console.log(`takes: ${JSON.stringify(r)}`);
+    expect(r.source).toBe("samples");
+    // Three takes go round: the second and third are other recordings, the fourth is the first again.
+    expect(r.dry.apart[0]).toBeGreaterThan(0.1);
+    expect(r.dry.apart[1]).toBeGreaterThan(0.1);
+    expect(r.dry.apart[2]).toBeLessThan(0.01);
+    expect(r.dry.after).toBeLessThan(0.001);
+    expect(r.amp.after).toBeGreaterThan(0.01);
+    expect(Math.max(r.dry.peak, r.amp.peak)).toBeLessThan(1);
+  });
+
   test("onsets: the click track of tempo-change has its onsets on the beats, accent louder than normal", async ({ page }) => {
     const r = await call(page, "clickReport", "tempo-change");
     console.log(`clicks tempo-change: ${r.matched}/${r.expected} beats matched, max error ${r.maxErrorMs} ms`);
@@ -230,7 +243,9 @@ test.describe("audio sink", { tag: "@slow" }, () => {
     expect(r.bass.highShare, "the bass is lowpassed").toBeLessThan(r.bass.guitarHighShare);
     expect(r.comping.peak).toBeGreaterThan(0.02);
     expect(Math.abs(r.comping.pitchError), "comping pitch in semitones off").toBeLessThan(0.3);
-    expect(r.comping.levelVsGuitar, "comping sits under the guitar").toBeCloseTo(0.6, 1);
+    // At 0.6 of its level, from the soft recordings: a little under or over that by peak.
+    expect(r.comping.levelVsGuitar, "comping sits under the guitar").toBeGreaterThan(0.4);
+    expect(r.comping.levelVsGuitar, "comping sits under the guitar").toBeLessThan(0.7);
     expect(r.harmonic.peak).toBeGreaterThan(0.02);
     expect(r.harmonic.peak, "a harmonic stays within unity").toBeLessThanOrEqual(1);
     expect(Math.abs(r.harmonic.pitchError), "harmonic pitch in semitones off").toBeLessThan(0.3);

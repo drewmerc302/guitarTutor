@@ -127,12 +127,24 @@
   text-wrap: balance;
 }
 
-/* The drop zone when there are items: a quiet dashed strip of one line. */
-.lib-strip {
-  margin: 0;
-  padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
-  border: var(--op-rule-hair) dashed var(--op-ink);
+/* The drop zone when there are items: a dashed box in the middle, a quarter of the page wide. */
+.lib .lib-strip {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--op-space);
+  box-sizing: border-box;
+  width: max(25%, min(100%, 17rem));
+  min-height: 7rem;
+  margin: 0 auto;
+  padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
+  border: var(--op-rule-plain) dashed var(--op-ink);
   font-size: var(--op-type-15);
+  text-align: center;
+}
+
+.lib-strip strong {
+  font: 800 var(--op-type-24) / 1.2 var(--op-font-display);
 }
 
 .lib-none {

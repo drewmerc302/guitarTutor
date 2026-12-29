@@ -23,7 +23,7 @@ const GROUPS: readonly { name: string; topics: readonly { topic: Topic; line: st
     topics: [
       { topic: "progressions", line: "Strum common chord changes, like a 12-bar blues. The next chord is always shown." },
       { topic: "metronome", line: "Just a click, with silent bars and a timer. For anything you practice on your own." },
-      { topic: "keys", line: "Take one scale, chord or note through every key, until none of them feels strange." },
+      { topic: "keys", line: "Notes, chords, scales and arpeggios through every key in cycle 4, up the whole neck." },
     ],
   },
 ];

@@ -15,16 +15,23 @@ const BEATS = 4;
 const MAX_SCALES = 4;
 const TITLE_CHORDS = 6;
 
+/** The step of each bar of a preset as the key has it: I, IV, V in a major key, i, iv, v in a minor one. None where the key has no chord for one. */
+export function presetSteps(preset: ProgressionPreset, key: Key): string[] {
+  const resolved = resolvePreset(preset, key);
+  return resolved.ok ? progressionVM(key, resolved.value.map((chord) => ({ chord, beats: BEATS })), null).chords.map((c) => c.numeral) : [];
+}
+
+/** A preset's name without the steps in its brackets. */
+export const presetName = (preset: ProgressionPreset): string => preset.name.replace(/ \([^)]*\)$/, "");
+
 /**
  * A preset's name with the steps in its brackets written as the key has them (UX-12h): "Three-chord rock (i, iv, v)"
  * in a minor key, "(I, IV, V)" in a major one. A name with no steps in brackets stays as it is.
  */
 export function presetLabel(preset: ProgressionPreset, key: Key): string {
-  const named = /^(.*?) \(([^)]*)\)$/.exec(preset.name);
-  const resolved = named === null ? undefined : resolvePreset(preset, key);
-  if (named === null || resolved === undefined || !resolved.ok) return preset.name;
-  const steps = progressionVM(key, resolved.value.map((chord) => ({ chord, beats: BEATS })), null).chords.map((c) => c.numeral);
-  return `${named[1] ?? preset.name} (${steps.join(", ")})`;
+  const name = presetName(preset);
+  const steps = name === preset.name ? [] : presetSteps(preset, key);
+  return steps.length === 0 ? preset.name : `${name} (${steps.join(", ")})`;
 }
 
 /** The diminished chord on the seventh note of each major round the circle, as it is usually written. */

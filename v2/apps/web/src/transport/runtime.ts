@@ -66,6 +66,7 @@ import type {
   CameraPolicy,
   ClockMode,
   CountInBars,
+  EventStrum,
   FretEventId,
   FretboardFrame,
   LensTrack,
@@ -384,9 +385,9 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   const listeners = new Set<() => void>();
   const fps = createFpsMeter();
 
-  const strum = new Map<FretEventId, number>();
-  for (const e of timeline.events) if (e.strum !== undefined) strum.set(e.id, e.strum.index);
-  const strumIndexOf = (id: FretEventId): number | undefined => strum.get(id);
+  const strum = new Map<FretEventId, EventStrum>();
+  for (const e of timeline.events) if (e.strum !== undefined) strum.set(e.id, e.strum);
+  const strumOf = (id: FretEventId): EventStrum | undefined => strum.get(id);
 
   const bar0Length = ((timeline.bars[1]?.startTick ?? timeline.endTick) - (timeline.bars[0]?.startTick ?? 0)) || 3840;
 
@@ -433,7 +434,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
       sources,
       origin,
       from,
-      strumIndexOf,
+      strumOf,
       ...(countIn === undefined ? {} : { before: countIn.clicks.map((e) => ({ ...e, time: e.time - origin })) }),
       ...(filter === undefined ? {} : { filter }),
     };
@@ -456,7 +457,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     if (!timeline.groups.some((g) => g.tick === tick)) return;
     const nominal = ticksToSeconds(tempo, tick);
     const events = planWindow({ timeline, speed: 1 }, nominal, nominal + GROUP_WINDOW_SECONDS).filter((e) => e.voice === "guitar");
-    if (events.length > 0) sink.schedule(events, s.anchor.audioTime - nominal, { strumIndexOf });
+    if (events.length > 0) sink.schedule(events, s.anchor.audioTime - nominal, { strumOf });
   }
 
   /**

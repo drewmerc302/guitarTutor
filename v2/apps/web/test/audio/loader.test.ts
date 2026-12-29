@@ -31,8 +31,8 @@ function serve(manifest: unknown, fetched: string[] = []): (url: string) => Prom
 }
 
 const base: SampleEntry[] = [
-  { file: "guitar-electric-52.wav", kind: "guitar", sound: "electric", midi: 52 },
-  { file: "guitar-electric-64.wav", kind: "guitar", sound: "electric", midi: 64 },
+  { file: "guitar-gretsch-52.wav", kind: "guitar", sound: "gretsch", midi: 52 },
+  { file: "guitar-gretsch-64.wav", kind: "guitar", sound: "gretsch", midi: 64 },
   { file: "guitar-nylon-55.wav", kind: "guitar", sound: "nylon", midi: 55 },
   { file: "bass-33.wav", kind: "bass", midi: 33 },
   { file: "drum-kick-1.wav", kind: "drum", piece: "kick" },
@@ -56,7 +56,7 @@ describe("loadSampleSet", () => {
     const fetched: string[] = [];
     const set = await loadSampleSet(fakeContext(), { baseUrl: "/samples/", fetch: serve(manifestOf(base), fetched) });
     expect(set.source).toBe("samples");
-    expect(set.guitarSound).toBe("electric");
+    expect(set.guitarSound).toBe("gretsch");
     expect(set.guitar.map((p) => p.midi)).toEqual([52, 64]);
     expect(set.bass.map((p) => p.midi)).toEqual([33]);
     expect(set.kit.kick?.length).toBe(2);
@@ -66,7 +66,21 @@ describe("loadSampleSet", () => {
     expect(set.kit.crash).toBeUndefined();
     // The nylon guitar is not fetched unless asked for.
     expect(fetched).not.toContain("/samples/guitar-nylon-55.wav");
-    expect(fetched).toContain("/samples/guitar-electric-52.wav");
+    expect(fetched).toContain("/samples/guitar-gretsch-52.wav");
+  });
+
+  it("keeps every take of a note together, the hard ones apart from the soft", async () => {
+    const more: SampleEntry[] = [
+      { file: "guitar-gretsch-52-loud-2.wav", kind: "guitar", sound: "gretsch", midi: 52, layer: "loud" },
+      { file: "guitar-gretsch-52-soft-1.wav", kind: "guitar", sound: "gretsch", midi: 52, layer: "soft" },
+    ];
+    const set = await loadSampleSet(fakeContext(), { baseUrl: "/samples/", fetch: serve(manifestOf([...base, ...more])) });
+    expect(set.reason).toBeUndefined();
+    expect(set.guitar.map((g) => [g.midi, g.loud?.length, g.soft?.length])).toEqual([
+      [52, 2, 1],
+      [64, undefined, undefined],
+    ]);
+    expect(set.guitar[0]?.loud?.[0]).toBe(set.guitar[0]?.buffer);
   });
 
   it("loads the nylon guitar instead when asked, and only its guitar files", async () => {
@@ -75,7 +89,7 @@ describe("loadSampleSet", () => {
     expect(set.source).toBe("samples");
     expect(set.guitarSound).toBe("nylon");
     expect(set.guitar.map((p) => p.midi)).toEqual([55]);
-    expect(fetched.filter((u) => u.includes("guitar-electric"))).toEqual([]);
+    expect(fetched.filter((u) => u.includes("guitar-gretsch"))).toEqual([]);
   });
 
   it.each([1e9, -1, 128, 127.5, Number.NaN])("falls back to the synthesized set when a guitar sample's MIDI note is %s", async (midi) => {
@@ -95,7 +109,7 @@ describe("loadSampleSet", () => {
     ["no bass sample", base.filter((s) => s.kind !== "bass"), /bass/],
     ["no snare", base.filter((s) => s.piece !== "snare"), /snare/],
     ["no closed hat", base.filter((s) => s.piece !== "hat-closed"), /hat-closed/],
-    ["no electric guitar", base.filter((s) => s.sound !== "electric"), /guitar/],
+    ["no electric guitar", base.filter((s) => s.sound !== "gretsch"), /guitar/],
     ["an unknown kit piece", [...base, { file: "drum-cowbell-1.wav", kind: "drum", piece: "cowbell" }], /piece/],
     ["a guitar with no sound", [...base, { file: "guitar-x-60.wav", kind: "guitar", midi: 60 }], /sound/],
     ["an old version-1 pluck entry", [...base, { file: "pluck-31.wav", kind: "pluck", midi: 31 }], /kind/],

@@ -90,6 +90,8 @@ function TopicPage({ topic, opens }: { readonly topic: Topic; readonly opens: Vi
 function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHistory: () => void }): ReactNode {
   const { state, commands } = useExplore();
   const kind = usePractice((s) => s.drill.kind);
+  // One note is always labeled by its name.
+  const oneNote = usePractice((s) => s.keys.choice.thing.kind === "note");
   // The song that was left is on its way while the Library is still being read.
   const songOpen = usePractice((s) => s.topic === "songs" && s.strumming.progression?.song != null);
   const density = useDensity();
@@ -106,7 +108,7 @@ function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHis
             <Transport onHistory={onHistory} />
             {kind === "scale" ? <LensPicker state={state} commands={commands} /> : <DrillPicker key={kind} kind={kind} />}
             {kind === "scale" && state.type === "chord" && state.chordView !== "chart" ? <StrumHow /> : null}
-            {kind === "scale" || kind === "keys" ? <NeckSetup /> : null}
+            {kind === "scale" || kind === "keys" ? <NeckSetup labels={kind === "scale" || !oneNote} /> : null}
           </Rail>
           {kind === "scale" ? <NeckMain state={state} commands={commands} notes={<Notes said={state.message} />} /> : <DrillMain />}
         </div>

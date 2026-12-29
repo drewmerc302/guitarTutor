@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { FretEvent, NoteName } from "@gt/contracts";
+import type { ChordQualityId, FretEvent, NoteName } from "@gt/contracts";
 import { TUNINGS, positions } from "@gt/fretboard";
 import { frameAt } from "@gt/lens";
 import { pc } from "@gt/theory";
-import { drillKeys, drillMade, drillPiece, withNextKey, type Drilled } from "../../src/session/drill";
+import { TURNS, drillKeys, drillMade, drillPiece, hasShape, withNextKey, type Drilled } from "../../src/session/drill";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import { must, sessionRig } from "./rig";
 import { instrumentOf } from "../../src/session/core";
@@ -13,11 +13,11 @@ import { storedItemOf } from "../../src/session/storage/validate";
 
 const STANDARD = [...TUNINGS.standard.tuning];
 const note = (letter: NoteName["letter"], accidental: NoteName["accidental"] = 0): NoteName => ({ letter, accidental });
-const G = note("G");
+const C = note("C");
 const A = note("A");
 
 function recipeOf(thing: DrillThing, over: Partial<DrillRecipe> = {}): DrillRecipe {
-  return { kind: "drill", thing, order: "fourths", bars: 1, start: G, mode: "ionian", bpm: 80, tuning: STANDARD, capo: 0, ...over };
+  return { kind: "drill", thing, order: "fourths", start: C, mode: "ionian", bpm: 80, tuning: STANDARD, capo: 0, ...over };
 }
 
 function made(recipe: DrillRecipe): Drilled {
@@ -35,7 +35,7 @@ const names = (keys: readonly NoteName[]): string[] => keys.map((k) => `${k.lett
 
 describe("drill: the keys", () => {
   it("goes round in fourths from the owner's own list, in fifths the other way, and in half steps", () => {
-    expect(names(drillKeys("fourths", note("C")))).toEqual(["C", "F", "Bb", "Eb", "Ab", "Db", "Gb", "B", "E", "A", "D", "G"]);
+    expect(names(drillKeys("fourths", note("C")))).toEqual(["C", "F", "Bb", "Eb", "Ab", "Db", "F#", "B", "E", "A", "D", "G"]);
     expect(names(drillKeys("fifths", note("C")))).toEqual(["C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F"]);
     expect(names(drillKeys("half-steps", note("E")))).toEqual(["E", "F", "Gb", "G", "Ab", "A", "Bb", "B", "C", "Db", "D", "Eb"]);
   });
@@ -50,160 +50,173 @@ describe("drill: the keys", () => {
   });
 });
 
-describe("drill: one note", () => {
-  it("stays in one part of the neck through all twelve keys, then moves to the next part up", () => {
-    const d = made(recipeOf({ kind: "note" }));
-    expect(d.keys).toHaveLength(36);
-    expect(d.keys.slice(0, 12)).toEqual(["G", "C", "F", "Bb", "Eb", "Ab", "Db", "Gb", "B", "E", "A", "D"]);
-    expect(d.keys.slice(12, 24)).toEqual(d.keys.slice(0, 12));
-    const { timeline, track } = d.piece;
-    expect(timeline.bars).toHaveLength(36);
-    expect(timeline.tempo.points[0]?.bpm).toBe(80);
-    track.forEach((segment, i) => {
-      const [from, to] = ([[0, 5], [5, 9], [9, 14]] as const)[Math.floor(i / 12)] ?? [0, 0];
-      const events = inKey(timeline.events, segment.startTick, segment.endTick);
-      // On the beat, and never outside its part.
-      expect(events).toHaveLength(4);
-      expect(events.every((e) => e.midi % 12 === pc(drillKeys("fourths", G)[i % 12] as NoteName))).toBe(true);
-      expect(events.every((e) => e.fret >= from && e.fret <= to)).toBe(true);
-    });
-    expect(new Set(d.where).size).toBe(3);
+/** What is played in each step, as "string/fret", one entry for a strike. */
+function strikes(d: Drilled): string[][] {
+  const { timeline, track } = d.piece;
+  return track.map((segment) => {
+    const at = new Map<number, string[]>();
+    for (const e of inKey(timeline.events, segment.startTick, segment.endTick)) at.set(e.tick, [...(at.get(e.tick) ?? []), `${String(e.string)}/${String(e.fret)}`]);
+    return [...at.entries()].sort(([x], [y]) => x - y).map(([, cells]) => cells.join(" "));
+  });
+}
+
+const BEAT = 960;
+const UP_THE_NECK: DrillThing[] = [
+  { kind: "note", pace: 1 },
+  { kind: "chord", quality: "maj", shape: "up", pace: 1 },
+  { kind: "arpeggio", quality: "m7", shape: "up", pace: 2 },
+  { kind: "scale", scale: "minor-pentatonic", system: "box", position: "up", pace: 2 },
+];
+
+describe("drill: every note up the neck", () => {
+  it("picks every place of the note once, the open strings too, one at a time from the lowest hand position to the highest", () => {
+    const d = made(recipeOf({ kind: "note", pace: 1 }));
+    expect(d.keys).toEqual(["C", "F", "Bb", "Eb", "Ab", "Db", "F#", "B", "E", "A", "D", "G"]);
+    expect(d.title).toBe("Every note up the neck, cycle 4 from C");
+    const played = strikes(d);
+    expect(played[0]).toEqual(["5/3", "2/1", "3/5", "6/8", "4/10", "1/8", "5/15", "2/13", "3/17", "6/20", "4/22", "1/20"]);
+    // E: the open strings come first, and no two strings sound at once.
+    expect(played[8]?.slice(0, 3)).toEqual(["6/0", "4/2", "1/0"]);
+    expect(played.flat().every((strike) => !strike.includes(" "))).toBe(true);
   });
 
-  it("goes over the places from the lowest string to the highest and back, for as long as the key lasts", () => {
-    const d = made(recipeOf({ kind: "note", area: "low" }, { bars: 2 }));
-    expect(d.keys).toHaveLength(12);
-    expect(d.rhythm).toBe("quarters");
-    expect(d.where).toEqual([]);
-    const strings = inKey(d.piece.timeline.events, 0, d.piece.track[0]?.endTick ?? 0).map((e) => e.string);
-    expect(strings).toHaveLength(8);
-    expect(strings.slice(1).every((s, i) => s !== strings[i])).toBe(true);
-    expect(strings[0]).toBe(Math.max(...strings));
+  it.each(UP_THE_NECK)("goes on without a pause from the first key to the last: $kind", (thing) => {
+    const { timeline, track } = made(recipeOf(thing)).piece;
+    const starts = [...new Set(timeline.events.map((e) => e.tick))].sort((x, y) => x - y);
+    const gaps = starts.slice(1).map((t, i) => t - (starts[i] ?? t));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(BEAT);
+    expect(track.every((segment, i) => i === 0 || segment.startTick === track[i - 1]?.endTick)).toBe(true);
+    // The lap ends with its bar.
+    expect(track.at(-1)?.endTick).toBe(timeline.endTick);
   });
 
-  it("shows the whole neck for one note, and leaves the camera to the player for the rest", () => {
-    expect(made(recipeOf({ kind: "note" })).camera).toBe("full");
-    expect(made(recipeOf({ kind: "chord", quality: "7" })).camera).toBeNull();
-  });
-
-  it("makes the same piece from the same recipe", () => {
-    const a = made(recipeOf({ kind: "note" }, { order: "fifths", start: A }));
-    const b = made(recipeOf({ kind: "note" }, { order: "fifths", start: A }));
-    expect(b.piece.timeline.events).toEqual(a.piece.timeline.events);
-    expect(b.keys).toEqual(a.keys);
-    expect(a.title).toBe("One note, up the neck, in fifths from A");
+  it("shows the next note only when it is about to come", () => {
+    const { piece } = made(recipeOf({ kind: "note", pace: 1 }));
+    const first = piece.track[0];
+    if (first === undefined) throw new Error("no key");
+    const at = (tick: number): number => withNextKey(piece, frameAt(piece.timeline, piece.track, piece.resolved, tick, { lookahead: "off" })).dimmed.length;
+    expect(at(0)).toBe(0);
+    expect(at(first.endTick - 3 * BEAT)).toBeGreaterThan(8);
   });
 });
 
-describe("drill: a kind of chord", () => {
-  it("strums one voicing of the chord in each key for two bars, dominant sevenths in fifths", () => {
-    const d = made(recipeOf({ kind: "chord", quality: "7" }, { order: "fifths", bars: 2 }));
-    expect(d.keys).toEqual(["G7", "D7", "A7", "E7", "B7", "F#7", "Db7", "Ab7", "Eb7", "Bb7", "F7", "C7"]);
-    expect(d.piece.timeline.bars).toHaveLength(24);
-    expect(d.rhythm).toBeNull();
-    const inst = instrumentOf(STANDARD, 0);
-    if (inst === undefined) throw new Error("no instrument");
-    d.piece.track.forEach((segment, i) => {
+describe("drill: notes on one string", () => {
+  it("has a new note on every beat, all on the string that was chosen", () => {
+    const d = made(recipeOf({ kind: "note", string: 6, pace: 1 }));
+    expect(strikes(d).flat()).toEqual(["6/8", "6/1", "6/6", "6/11", "6/4", "6/9", "6/2", "6/7", "6/0", "6/5", "6/10", "6/3"]);
+    expect(d.piece.timeline.bars).toHaveLength(3);
+    expect(d.title).toBe("Notes on the low E string, cycle 4 from C");
+  });
+});
+
+describe("drill: chords", () => {
+  it("plays the five CAGED shapes up the neck in each key, a beat each", () => {
+    const d = made(recipeOf({ kind: "chord", quality: "maj", shape: "up", pace: 1 }));
+    expect(d.keys).toHaveLength(60);
+    expect(d.keys.slice(3, 7)).toEqual(["C", "C", "F", "F"]);
+    expect(d.where.slice(0, 5)).toEqual(["C shape", "A shape", "G shape", "E shape", "D shape"]);
+    expect(d.diagrams).toHaveLength(60);
+    expect(d.piece.timeline.bars).toHaveLength(15);
+  });
+
+  it("moves one barre shape along the string of its root, never as an open chord", () => {
+    const low = (d: Drilled): (string | undefined)[] => strikes(d).map((s) => s[0]?.split(" ").sort().at(-1));
+    expect(low(made(recipeOf({ kind: "chord", quality: "maj", shape: "E", pace: 1 })))).toEqual(["6/8", "6/1", "6/6", "6/11", "6/4", "6/9", "6/2", "6/7", "6/12", "6/5", "6/10", "6/3"]);
+    expect(low(made(recipeOf({ kind: "chord", quality: "m7", shape: "A", pace: 1 })))[9]).toBe("5/12");
+  });
+
+  it.each(["up", "E", "A"] as const)("goes through one kind after another, a lap of the keys each, in the right notes: %s", (shape) => {
+    const d = made(recipeOf({ kind: "chord", quality: "maj", shape, turn: true, pace: 1 }));
+    expect(new Set(d.keys).size).toBe(12 * TURNS[shape].length);
+    const tones: Partial<Record<ChordQualityId, number[]>> = { maj: [0, 4, 7], "7": [0, 4, 7, 10], m: [0, 3, 7], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], "7sus4": [0, 5, 7, 10], m7b5: [0, 3, 6, 10] };
+    d.piece.track.forEach((segment) => {
+      const chord = segment.lens.chord;
+      if (chord === undefined) throw new Error("no chord");
+      const want = new Set((tones[chord.quality] ?? []).map((n) => (pc(chord.root) + n) % 12));
       const events = inKey(d.piece.timeline.events, segment.startTick, segment.endTick);
       expect(events.length).toBeGreaterThan(2);
-      const tones = new Set([0, 4, 7, 10].map((n) => (pc(drillKeys("fifths", G)[i] as NoteName) + n) % 12));
-      expect(events.every((e) => tones.has(e.midi % 12))).toBe(true);
+      expect(events.every((e) => want.has(e.midi % 12))).toBe(true);
     });
   });
 
-  it("chooses each voicing near the one before, coming back to the first", () => {
-    const d = made(recipeOf({ kind: "chord", quality: "7" }, { order: "fifths", bars: 1 }));
-    const middle = d.piece.track.map((segment) => {
-      const frets = inKey(d.piece.timeline.events, segment.startTick, segment.endTick).map((e) => e.fret).filter((f) => f > 0);
-      return frets.reduce((a, b) => a + b, 0) / Math.max(1, frets.length);
-    });
-    middle.forEach((m, i) => expect(Math.abs(m - (middle[(i + 1) % middle.length] ?? m))).toBeLessThanOrEqual(8));
+  it("strums a chord on each of its beats, and in the nearest shapes stays near the chord before", () => {
+    const d = made(recipeOf({ kind: "chord", quality: "9", shape: "near", pace: 4 }));
+    expect(d.piece.timeline.bars).toHaveLength(12);
+    expect(strikes(d).every((s) => s.length === 4 && new Set(s).size === 1)).toBe(true);
   });
 
-  it("refuses a chord this tuning cannot play, and says what to choose instead", () => {
-    const r = drillMade(recipeOf({ kind: "chord", quality: "13" }, { tuning: [55, 50, 45, 40] }));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.message).toMatch(/Choose another/);
-  });
-});
-
-describe("drill: an arpeggio", () => {
-  it("plays the shape of the arpeggio in each key that lies nearest the one before, up and back down", () => {
-    const d = made(recipeOf({ kind: "arpeggio", quality: "m7" }, { order: "half-steps", bars: 2, start: A }));
-    expect(d.keys).toHaveLength(12);
-    expect(d.keys[0]).toBe("Am7");
-    expect(d.upAndBack).toBe(true);
-    const means = d.piece.track.map((segment, i) => {
-      const events = inKey(d.piece.timeline.events, segment.startTick, segment.endTick);
-      const tones = new Set([0, 3, 7, 10].map((n) => (pc(drillKeys("half-steps", A)[i] as NoteName) + n) % 12));
-      expect(events.every((e) => tones.has(e.midi % 12))).toBe(true);
-      return events.reduce((a, e) => a + e.fret, 0) / events.length;
-    });
-    means.slice(1).forEach((m, i) => expect(Math.abs(m - (means[i] ?? m))).toBeLessThan(7));
-  });
-
-  it("refuses an arpeggio of a kind that has no shapes, in words that name the ones that do", () => {
-    const r = drillMade(recipeOf({ kind: "arpeggio", quality: "sus2" }));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.message).toMatch(/Choose major, minor/);
-  });
-});
-
-describe("drill: a position of a scale", () => {
-  const inst = instrumentOf(STANDARD, 0);
-
-  it("plays box 1 of A minor pentatonic in every key, in half steps, with the same shape each time", () => {
+  it("offers a shape only for the kinds of chord that have it, and says what to choose for the others", () => {
+    const inst = instrumentOf(STANDARD, 0);
     if (inst === undefined) throw new Error("no instrument");
-    const d = made(recipeOf({ kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-1" }, { order: "half-steps", bars: 2, start: A, mode: "aeolian" }));
-    expect(d.keys).toEqual(["A", "Bb", "B", "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab"]);
-    expect(d.upAndBack).toBe(true);
-    expect(d.rhythm).toBe("triplets");
-    expect(d.title).toBe("Minor pentatonic, box 1, in half steps from A");
-    d.piece.track.forEach((segment, i) => {
-      const key = drillKeys("half-steps", A)[i] as NoteName;
-      const box = positions(inst, key, "minor-pentatonic", "box");
-      const cells = new Set((box.ok ? (box.value.find((p) => p.id === "box-1")?.notes ?? []) : []).map((n) => `${n.string}:${n.fret}`));
-      const events = inKey(d.piece.timeline.events, segment.startTick, segment.endTick);
-      expect(events.length).toBeGreaterThan(10);
-      expect(events.every((e) => cells.has(`${e.string}:${e.fret}`))).toBe(true);
-      // The neck shows the box and nothing else of the key.
-      expect(d.piece.resolved[i]?.length).toBe(cells.size);
+    expect([hasShape(inst, "m7b5", "A"), hasShape(inst, "9", "E"), hasShape(inst, "9", "near")]).toEqual([true, false, true]);
+    const r = drillMade(recipeOf({ kind: "chord", quality: "9", shape: "up", pace: 1 }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/Choose Nearest/);
+  });
+});
+
+describe("drill: arpeggios and scales", () => {
+  it("goes up and back down one shape in each key", () => {
+    const d = made(recipeOf({ kind: "arpeggio", quality: "m7", shape: "E", pace: 2 }));
+    expect(d.title).toBe("m7 arpeggios, E shape, cycle 4 from C");
+    const [first] = strikes(d);
+    expect(first?.slice(0, 2)).toEqual(["6/8", "6/11"]);
+    expect(first).toEqual([...(first ?? [])].reverse());
+  });
+
+  it("goes up one position and down the next, up the whole neck in each key", () => {
+    const d = made(recipeOf({ kind: "scale", scale: "minor-pentatonic", system: "box", position: "up", pace: 2 }));
+    expect(d.keys.slice(0, 6)).toEqual(["C", "C", "C", "C", "C", "F"]);
+    expect(d.where.slice(0, 5)).toEqual(["Box 3", "Box 4", "Box 5", "Box 1", "Box 2"]);
+    d.piece.track.slice(0, 5).forEach((segment, i) => {
+      const pitches = inKey(d.piece.timeline.events, segment.startTick, segment.endTick).map((e) => e.midi);
+      const up = [...pitches].sort((x, y) => x - y);
+      expect(pitches).toEqual(i % 2 === 0 ? up : up.reverse());
     });
   });
 
-  it("goes up only when up and back would not fit the bar", () => {
-    const d = made(recipeOf({ kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-1" }, { bars: 1, start: A, mode: "aeolian" }));
-    expect(d.upAndBack).toBe(false);
-    const events = inKey(d.piece.timeline.events, 0, d.piece.track[0]?.endTick ?? 0);
-    expect(events.map((e) => e.midi)).toEqual([...events.map((e) => e.midi)].sort((a, b) => a - b));
+  it("keeps one position in every key when one is chosen", () => {
+    const inst = instrumentOf(STANDARD, 0);
+    if (inst === undefined) throw new Error("no instrument");
+    const d = made(recipeOf({ kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-1", pace: 2 }, { order: "half-steps", start: A, mode: "aeolian" }));
+    expect(d.keys).toEqual(["A", "Bb", "B", "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab"]);
+    expect(d.title).toBe("Minor pentatonic, box 1, in half steps from A");
+    d.piece.track.forEach((_, i) => {
+      const box = positions(inst, drillKeys("half-steps", A)[i] as NoteName, "minor-pentatonic", "box");
+      const cells = box.ok ? (box.value.find((p) => p.id === "box-1")?.notes ?? []) : [];
+      expect(d.piece.resolved[i]?.length).toBe(cells.length);
+    });
   });
 
-  it("refuses a way of cutting the neck the scale does not have, and names the ways it has", () => {
-    const r = drillMade(recipeOf({ kind: "scale", scale: "ionian", system: "box", position: "box-1" }));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.message).toMatch(/five boxes.*Choose another/);
+  it("refuses what has no shapes or positions, in words that name the ones there are", () => {
+    const message = (thing: DrillThing): string => {
+      const r = drillMade(recipeOf(thing));
+      return r.ok ? "" : r.message;
+    };
+    expect(message({ kind: "arpeggio", quality: "sus2", shape: "up", pace: 2 })).toMatch(/Choose major, minor/);
+    expect(message({ kind: "scale", scale: "ionian", system: "box", position: "box-1", pace: 2 })).toMatch(/five boxes.*Choose another/);
+    expect(message({ kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-9", pace: 2 })).toMatch(/Choose one of Box 1, Box 2/);
   });
+});
 
-  it("refuses a position that is not there, and names the ones that are", () => {
-    const r = drillMade(recipeOf({ kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-9" }));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.message).toMatch(/Choose one of Box 1, Box 2/);
-  });
-
-  it("refuses more notes than a key's bars hold, and says how many bars to choose", () => {
-    const thing: DrillThing = { kind: "scale", scale: "ionian", system: "3nps", position: "3nps-1" };
-    const one = drillMade(recipeOf(thing, { bars: 1 }));
-    expect(one.ok).toBe(false);
-    if (!one.ok) expect(one.message).toMatch(/2 or 4 bars/);
-    expect(drillMade(recipeOf(thing, { bars: 2 })).ok).toBe(true);
+describe("drill: the blues lick", () => {
+  it("is one bar in each key, in the same place against the root, in notes of the blues scale", () => {
+    const d = made(recipeOf({ kind: "lick" }, { mode: "aeolian" }));
+    expect(d.piece.timeline.bars).toHaveLength(12);
+    d.piece.track.forEach((segment, i) => {
+      const root = pc(drillKeys("fourths", C)[i] as NoteName);
+      const events = inKey(d.piece.timeline.events, segment.startTick, segment.endTick);
+      expect(events.every((e) => [0, 3, 5, 6, 7, 10].includes((e.midi - root + 12) % 12))).toBe(true);
+      expect(((events.at(-1)?.midi ?? 0) - root) % 12).toBe(0);
+    });
   });
 });
 
 describe("drill: the next key shows with the one that sounds", () => {
   const cells = (list: readonly { string: number; fret: number }[]): Set<string> => new Set(list.map((m) => `${String(m.string)}/${String(m.fret)}`));
 
-  it.each([{ kind: "note" }, { kind: "chord", quality: "maj" }, { kind: "arpeggio", quality: "maj" }, { kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-1" }] as const)("shows both for $kind, from the first key to the last and round again", (thing) => {
-    const { piece } = made(recipeOf(thing, { bars: 2 }));
+  it.each([{ kind: "note", string: 5, pace: 1 }, { kind: "chord", quality: "maj", shape: "up", pace: 1 }, { kind: "arpeggio", quality: "maj", shape: "E", pace: 2 }, { kind: "scale", scale: "minor-pentatonic", system: "box", position: "up", pace: 2 }] as const)("shows both for $kind, from the first key to the last and round again", (thing) => {
+    const { piece } = made(recipeOf(thing));
     const at = (key: number): ReturnType<typeof frameAt> => withNextKey(piece, frameAt(piece.timeline, piece.track, piece.resolved, piece.track[key]?.startTick ?? 0, { lookahead: "off" }));
     for (const key of [0, 5, piece.track.length - 1]) {
       const shown = at(key);
@@ -217,12 +230,14 @@ describe("drill: the next key shows with the one that sounds", () => {
 
 describe("drill: kept in the library", () => {
   it("is kept with the exercises, opens again from its recipe, and is refused when what is stored makes no sense", () => {
-    const recipe = recipeOf({ kind: "chord", quality: "m7" }, { bars: 2, order: "fifths" });
+    const recipe = recipeOf({ kind: "chord", quality: "m7", shape: "near", pace: 4 }, { order: "fifths" });
     const item = storedItemOf({ kind: "exercise", id: "d1", title: "Minor sevenths", addedOn: "2026-12-21", recipe });
-    expect(item).toMatchObject({ kind: "exercise", recipe: { kind: "drill", bars: 2, order: "fifths" } });
+    expect(item).toMatchObject({ kind: "exercise", recipe });
+    // One kept before there was a choice of shape and pace still opens.
+    expect(storedItemOf({ kind: "exercise", id: "d1", title: "Minor sevenths", addedOn: "2026-12-21", recipe: { ...recipe, thing: { kind: "chord", quality: "m7" }, bars: 2 } })).toMatchObject({ recipe });
     const piece = drillPiece(recipe, "Minor sevenths");
     expect(piece.ok).toBe(true);
-    for (const bad of [{ ...recipe, bars: 3 }, { ...recipe, order: "sevenths" }, { ...recipe, thing: { kind: "scale", scale: "x" } }, { ...recipe, start: "G" }]) {
+    for (const bad of [{ ...recipe, order: "sevenths" }, { ...recipe, thing: { kind: "scale", scale: "x" } }, { ...recipe, start: "G" }]) {
       expect(storedItemOf({ kind: "exercise", id: "d1", title: "x", addedOn: "2026-12-21", recipe: bad })).toBeUndefined();
     }
     expect(storedItemOf({ kind: "progression", id: "d1", title: "x", addedOn: "2026-12-21", recipe })).toBeUndefined();
@@ -230,32 +245,12 @@ describe("drill: kept in the library", () => {
 
   it("opens again from the library in the player, with its twelve keys, and is listed with the exercises", async () => {
     const storage = createMemoryStorage();
-    const recipe = recipeOf({ kind: "note" }, { bars: 2, bpm: 90 });
+    const recipe = recipeOf({ kind: "note", pace: 1 }, { bpm: 90 });
     await storage.putItem({ kind: "exercise", id: "drill-1", title: "Every note", addedOn: "2026-12-21", recipe });
     const r = await sessionRig({ storage });
     expect(r.session.library.getState().rows[0]).toMatchObject({ id: "drill-1", kind: "exercise", title: "Every note" });
     must(await r.session.library.commands.openItem("drill-1"));
     expect(r.session.play.getState()).toMatchObject({ status: "ready", kind: "exercise", itemId: "drill-1" });
     expect(r.session.play.getState().transport?.tempo).toBe(90);
-  });
-
-  it("makes something of every kind of drill in every order and every bar count, or says why not", () => {
-    const things: DrillThing[] = [
-      { kind: "note" },
-      { kind: "chord", quality: "maj" },
-      { kind: "arpeggio", quality: "7" },
-      { kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-3" },
-    ];
-    for (const thing of things) {
-      for (const order of ["fourths", "fifths", "half-steps"] as const) {
-        for (const bars of [1, 2, 4] as const) {
-          const r = drillMade(recipeOf(thing, { order, bars }));
-          // A note, a chord and an arpeggio are always playable at 2 bars or more.
-          if (thing.kind !== "scale" && bars >= 2) expect(r.ok).toBe(true);
-          if (r.ok) expect(r.value.piece.timeline.bars).toHaveLength((thing.kind === "note" ? 36 : 12) * bars);
-          else expect(r.message.length).toBeGreaterThan(10);
-        }
-      }
-    }
   });
 });

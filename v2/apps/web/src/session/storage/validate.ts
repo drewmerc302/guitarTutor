@@ -1,13 +1,13 @@
 /** Checks on what storage gives back: it may be from an older version, damaged, or edited by hand. */
 
-import type { ChordQualityId, ExerciseSettings, IsoDate, Key, KeyMode, Lens, LibraryEntry, NoteName, ScaleId } from "@gt/contracts";
+import type { CagedShape, ChordQualityId, ExerciseSettings, IsoDate, Key, KeyMode, Lens, LibraryEntry, NoteName, ScaleId } from "@gt/contracts";
 import { emptyLog, isIsoDate } from "@gt/practice";
 import { migrate } from "@gt/persistence";
 import { chordCount, sheetOf } from "../../import/sheet";
 import { timingIn } from "../timing";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
-import type { Bookmark, DrillArea, DrillOrder, DrillSystem, DrillThing, SongSection } from "../types";
+import type { Bookmark, DrillChordShape, DrillOrder, DrillPace, DrillSystem, DrillThing, SongSection } from "../types";
 import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -34,15 +34,23 @@ function exerciseOf(v: Obj): ExerciseRecipe | undefined {
 const SYSTEMS: readonly unknown[] = ["box", "3nps", "caged"];
 const ORDERS: readonly unknown[] = ["fourths", "fifths", "half-steps"];
 
-/** The thing a drill through the keys moves, as stored; `undefined` when it is not one. */
-const AREAS: readonly unknown[] = ["low", "middle", "high", "each"] satisfies DrillArea[];
+const CHORD_SHAPES: readonly unknown[] = ["up", "E", "A", "near"] satisfies DrillChordShape[];
+const ARPEGGIO_SHAPES: readonly unknown[] = ["up", "C", "A", "G", "E", "D"];
+const paceOf = (v: unknown, usual: DrillPace): DrillPace => (v === 1 || v === 2 || v === 4 ? v : usual);
 
+/** The thing a drill through the keys moves, as stored; `undefined` when it is not one. One kept before there was a choice of shape or pace gets the nearest to what it was. */
 export function drillThingOf(v: unknown): DrillThing | undefined {
   if (!isObj(v)) return undefined;
-  if (v.kind === "note") return AREAS.includes(v.area) ? { kind: "note", area: v.area as DrillArea } : { kind: "note" };
-  if ((v.kind === "chord" || v.kind === "arpeggio") && isStr(v.quality)) return { kind: v.kind, quality: v.quality as ChordQualityId };
+  if (v.kind === "lick") return { kind: "lick" };
+  if (v.kind === "note") return { kind: "note", ...(isNum(v.string) ? { string: v.string } : {}), pace: paceOf(v.pace, 1) };
+  if (v.kind === "chord" && isStr(v.quality)) {
+    return { kind: "chord", quality: v.quality as ChordQualityId, shape: CHORD_SHAPES.includes(v.shape) ? (v.shape as DrillChordShape) : "near", ...(v.turn === true ? { turn: true } : {}), pace: paceOf(v.pace, 4) };
+  }
+  if (v.kind === "arpeggio" && isStr(v.quality)) {
+    return { kind: "arpeggio", quality: v.quality as ChordQualityId, shape: ARPEGGIO_SHAPES.includes(v.shape) ? (v.shape as CagedShape | "up") : "E", pace: paceOf(v.pace, 2) };
+  }
   if (v.kind === "scale" && isStr(v.scale) && SYSTEMS.includes(v.system) && isStr(v.position)) {
-    return { kind: "scale", scale: v.scale as ScaleId, system: v.system as DrillSystem, position: v.position };
+    return { kind: "scale", scale: v.scale as ScaleId, system: v.system as DrillSystem, position: v.position, pace: paceOf(v.pace, 2) };
   }
   return undefined;
 }
@@ -50,14 +58,13 @@ export function drillThingOf(v: unknown): DrillThing | undefined {
 function drillOf(v: Obj): DrillRecipe | undefined {
   const thing = drillThingOf(v.thing);
   const start = v.start;
-  if (thing === undefined || !ORDERS.includes(v.order) || (v.bars !== 1 && v.bars !== 2 && v.bars !== 4)) return undefined;
+  if (thing === undefined || !ORDERS.includes(v.order)) return undefined;
   if (!isObj(start) || !isStr(start.letter) || !isNum(start.accidental) || !isStr(v.mode)) return undefined;
   if (!isNum(v.bpm) || !isTuning(v.tuning) || !isNum(v.capo)) return undefined;
   return {
     kind: "drill",
     thing,
     order: v.order as DrillOrder,
-    bars: v.bars,
     start: start as unknown as NoteName,
     mode: v.mode as KeyMode,
     bpm: v.bpm,

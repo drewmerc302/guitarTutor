@@ -34,8 +34,8 @@ describe("practice: the drill on the page", () => {
     expect(practice.getState().drill).toMatchObject({ kind: "strumming", title: "Three-chord rock (I, IV, V) in A major", problem: null });
     expect(practice.getState().drill.lapBars).toBe(3);
     must(practice.commands.changeDrill("keys"));
-    expect(practice.getState().drill).toMatchObject({ kind: "keys", lapBars: 24, problem: null });
-    expect(practice.getState().drill.title).toContain("from A");
+    expect(practice.getState().drill).toMatchObject({ kind: "keys", lapBars: 35, problem: null });
+    expect(practice.getState().drill.title).toContain("from C");
     must(practice.commands.changeDrill("click"));
     expect(practice.getState().drill).toMatchObject({ kind: "click", title: "Just a click", lapBars: 1, problem: null });
   });
@@ -57,11 +57,11 @@ describe("practice: the drill on the page", () => {
     const r = await sessionRig();
     const { practice } = r.session;
     must(practice.commands.changeDrill("keys"));
-    must(practice.commands.setKeys({ thing: { kind: "note" }, bars: 1 }));
+    must(practice.commands.setKeys({ thing: { kind: "note", pace: 1 } }));
     expect(practice.getState().keys.error).toBeNull();
-    // More notes than the bars of a key hold: it says what to choose instead.
-    must(practice.commands.setKeys({ thing: { kind: "scale", scale: "ionian", system: "3nps", position: "x" }, bars: 1 }));
-    expect(practice.getState().drill.problem).toMatch(/too many notes/i);
+    // An arpeggio that has no shapes: it says what to choose instead.
+    must(practice.commands.setKeys({ thing: { kind: "arpeggio", quality: "sus2", shape: "up", pace: 2 } }));
+    expect(practice.getState().drill.problem).toMatch(/no arpeggio shape/i);
     expect(practice.getState().keys.error).toBe(practice.getState().drill.problem);
     expect(practice.commands.start("keys")).toMatchObject({ ok: false });
     expect(practice.getState().playing).toBeNull();
@@ -97,7 +97,7 @@ describe("practice: each drill remembers its tempo and choices", () => {
     const first = await sessionRig();
     const { commands } = first.session.practice;
     must(commands.changeDrill("keys"));
-    must(commands.setKeys({ order: "fifths", bars: 4, start: E }));
+    must(commands.setKeys({ order: "fifths", start: E }));
     commands.setTempo(72);
     must(commands.changeDrill("strumming"));
     commands.setStrumProgression("three-chord");
@@ -111,7 +111,7 @@ describe("practice: each drill remembers its tempo and choices", () => {
     expect(s.strumming.progression?.presetId).toBe("three-chord");
     // The other kinds are as they were last set up.
     must(second.session.practice.commands.changeDrill("keys"));
-    expect(second.session.practice.getState().keys.choice).toMatchObject({ order: "fifths", bars: 4, start: E });
+    expect(second.session.practice.getState().keys.choice).toMatchObject({ order: "fifths", start: E });
     expect(second.session.practice.getState().tempo).toBe(72);
   });
 
@@ -145,6 +145,13 @@ describe("practice: each drill remembers its tempo and choices", () => {
     const drills = [kept("strum:Em", { pattern: "S05", what: "chord", chord: "Em" }), kept("strum:three-chord:A:aeolian", { pattern: "S05", what: "progression", progression: "three-chord" })];
     const { practice } = (await sessionRig({ subjects: new Map([["practice-drills", JSON.stringify({ v: 1, current: "strum:Em", drills })]]) })).session;
     expect(practice.getState()).toMatchObject({ topic: "scales", hub: { recent: [{ id: "strum:three-chord:A:aeolian" }] } });
+  });
+
+  it("opens a drill through the keys that was kept with bars to a key as the cycle 4 routine, from C", async () => {
+    const drills = [{ id: "keys", kind: "keys", title: "One note", tempo: 90, at: 1, started: true, data: { thing: { kind: "note", area: "each" }, order: "fourths", bars: 2, start: A } }];
+    const { practice } = (await sessionRig({ subjects: new Map([["practice-drills", JSON.stringify({ v: 1, current: "keys", drills })]]) })).session;
+    must(practice.commands.changeDrill("keys"));
+    expect(practice.getState().keys).toMatchObject({ error: null, choice: { thing: { kind: "note", pace: 1 }, start: { letter: "C", accidental: 0 } } });
   });
 
   it("does not believe what the device kept: damage and nonsense leave the first drill", async () => {
@@ -263,24 +270,24 @@ describe("practice: the drill through the keys on the page", () => {
     must(practice.commands.changeDrill("keys"));
     const first = practice.getState().keys;
     expect(first.names).toHaveLength(12);
-    expect(first.names.slice(0, 3)).toEqual(["A", "D", "G"]);
+    expect(first.names.slice(0, 3)).toEqual(["C", "F", "Bb"]);
     must(practice.commands.setKeys({ order: "half-steps", start: E }));
     expect(practice.getState().keys.names.slice(0, 3)).toEqual(["E", "F", "Gb"]);
-    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "7" }, bars: 2 }));
+    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "7", shape: "near", pace: 4 } }));
     // The major scale has no five boxes: it is taken in a way it has, and the page is never without a drill.
-    must(practice.commands.setKeys({ thing: { kind: "scale", scale: "ionian", system: "box", position: "" } }));
+    must(practice.commands.setKeys({ thing: { kind: "scale", scale: "ionian", system: "box", position: "", pace: 2 } }));
     expect(practice.getState().keys).toMatchObject({ error: null, choice: { thing: { scale: "ionian" } } });
     expect(practice.getState().keys.choice.thing).not.toMatchObject({ system: "box" });
-    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "7" }, bars: 2 }));
+    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "7", shape: "near", pace: 4 } }));
     expect(practice.getState().keys.names[0]).toBe("E7");
-    expect(practice.commands.setKeys({ bars: 3 as never })).toMatchObject({ ok: false });
+    expect(practice.commands.setKeys({ order: "sevenths" as never })).toMatchObject({ ok: false });
   });
 
   it("keeps the same position number when the system changes, or takes the first the new system has", async () => {
     const r = await sessionRig();
     const { practice } = r.session;
     must(practice.commands.changeDrill("keys"));
-    must(practice.commands.setKeys({ thing: { kind: "scale", scale: "minor-pentatonic", system: "caged", position: "box-1" }, start: A, bars: 4 }));
+    must(practice.commands.setKeys({ thing: { kind: "scale", scale: "minor-pentatonic", system: "caged", position: "box-1", pace: 2 }, start: A }));
     const s = practice.getState().keys;
     expect(s.choice.thing).toMatchObject({ system: "caged" });
     expect(s.positions.some((p) => p.value === (s.choice.thing as { position: string }).position)).toBe(true);
@@ -290,7 +297,7 @@ describe("practice: the drill through the keys on the page", () => {
     const r = await sessionRig();
     const { practice } = r.session;
     must(practice.commands.changeDrill("keys"));
-    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "m" }, bars: 1, order: "fifths" }));
+    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "m", shape: "near", pace: 4 }, order: "fifths" }));
     practice.commands.setTempo(240);
     must(practice.commands.start("keys"));
     const seen = new Set<number | null>();
@@ -310,7 +317,7 @@ describe("practice: the drill through the keys on the page", () => {
     const r = await sessionRig();
     const { practice } = r.session;
     must(practice.commands.changeDrill("keys"));
-    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "m" }, bars: 1 }));
+    must(practice.commands.setKeys({ thing: { kind: "chord", quality: "m", shape: "near", pace: 4 } }));
     practice.commands.setTempo(240);
     practice.commands.setTrainer({ step: 20, everyBars: 12, target: 300 });
     must(practice.commands.start("keys"));
@@ -332,7 +339,7 @@ describe("practice: the drill through the keys on the page", () => {
     const r = await sessionRig();
     const { practice } = r.session;
     must(practice.commands.changeDrill("keys"));
-    must(practice.commands.setKeys({ thing: { kind: "note" }, bars: 1 }));
+    must(practice.commands.setKeys({ thing: { kind: "note", pace: 1 } }));
     expect(practice.frame.get()).not.toBeNull();
   });
 });

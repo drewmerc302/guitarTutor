@@ -1,8 +1,8 @@
 import type { ChordQualityId, NoteName, ScaleId } from "@gt/contracts";
 import { useState, type ReactNode } from "react";
-import { Button, Choice, Select } from "../../design";
+import { Button, Choice, Select, Toggle } from "../../design";
 import { Sheet } from "../../parts";
-import { useCommands, usePractice, type DrillArea, type DrillBars, type DrillKind, type DrillOrder, type DrillSystem, type DrillThing } from "../../session";
+import { useCommands, usePractice, type DrillChordShape, type DrillKind, type DrillOrder, type DrillPace, type DrillSystem, type DrillThing } from "../../session";
 import { StrumHow } from "./HowToPlay";
 import { ProgressionLane } from "./Progression";
 import { useSay } from "./Status";
@@ -68,55 +68,91 @@ export function DrillPicker({ kind }: { readonly kind: Exclude<DrillKind, "scale
 }
 
 const THINGS: readonly { value: DrillThing["kind"]; label: string }[] = [
-  { value: "note", label: "A note" },
-  { value: "chord", label: "A chord" },
-  { value: "scale", label: "A scale" },
-  { value: "arpeggio", label: "An arpeggio" },
+  { value: "note", label: "Notes" },
+  { value: "chord", label: "Chords" },
+  { value: "scale", label: "Scales" },
+  { value: "arpeggio", label: "Arpeggios" },
+  { value: "lick", label: "Blues lick" },
 ];
 
 const ORDERS: readonly { value: DrillOrder; label: string }[] = [
-  { value: "fourths", label: "Fourths" },
+  { value: "fourths", label: "Cycle 4" },
   { value: "fifths", label: "Fifths" },
   { value: "half-steps", label: "Half steps" },
 ];
 
-const BARS: readonly { value: DrillBars; label: string }[] = [
-  { value: 1, label: "1 bar" },
-  { value: 2, label: "2 bars" },
-  { value: 4, label: "4 bars" },
+const PLACES = [
+  { value: "neck", label: "Up the neck" },
+  { value: "string", label: "On one string" },
+] as const;
+
+const CHORD_SHAPES: readonly { value: DrillChordShape; label: string }[] = [
+  { value: "up", label: "Up the neck" },
+  { value: "E", label: "Root on string 6" },
+  { value: "A", label: "Root on string 5" },
+  { value: "near", label: "Nearest" },
 ];
 
-/** Through the keys (J70): what goes round, in what order, how long in each key, and where it starts. */
+const ARPEGGIO_SHAPES: readonly { value: Extract<DrillThing, { kind: "arpeggio" }>["shape"]; label: string }[] = [
+  { value: "up", label: "Up the neck" },
+  { value: "C", label: "C" },
+  { value: "A", label: "A" },
+  { value: "G", label: "G" },
+  { value: "E", label: "E" },
+  { value: "D", label: "D" },
+];
+
+const PACES: readonly { value: DrillPace; label: string }[] = [
+  { value: 1, label: "1" },
+  { value: 2, label: "2" },
+  { value: 4, label: "4" },
+];
+
+/** Through the keys (J70): what goes round, where on the neck, how fast, in what order, and where it starts. */
 function KeysForm(): ReactNode {
   const keys = usePractice((s) => s.keys);
   const { practice } = useCommands();
-  const { thing, order, bars, start } = keys.choice;
+  const { thing, order, start } = keys.choice;
+  const set = (next: DrillThing): void => {
+    practice.setKeys({ thing: next });
+  };
   const choose = (kind: DrillThing["kind"]): void => {
-    if (kind !== thing.kind) practice.setKeys({ thing: keys.last[kind] });
+    if (kind !== thing.kind) set(keys.last[kind]);
   };
   return (
     <div className="practice-form" data-part="keys-form">
       <Choice legend="What goes through the keys" chips options={THINGS} value={thing.kind} onChange={choose} />
-      {thing.kind === "note" ? <Choice<DrillArea> legend="Part of the neck" chips options={keys.areas} value={thing.area ?? "each"} onChange={(area) => practice.setKeys({ thing: { kind: "note", area } })} /> : null}
+      {thing.kind === "note" ? (
+        <>
+          <Choice legend="Where" chips options={PLACES} value={thing.string === undefined ? "neck" : "string"} onChange={(where) => set({ kind: "note", pace: thing.pace, ...(where === "string" ? { string: Number(keys.strings[0]?.value ?? 1) } : {}) })} />
+          {thing.string === undefined ? null : <Choice legend="String" chips options={keys.strings} value={String(thing.string)} onChange={(string) => set({ ...thing, string: Number(string) })} />}
+        </>
+      ) : null}
       {thing.kind === "chord" ? (
-        <Select<ChordQualityId> label="Chord" options={keys.chords} value={thing.quality} onChange={(quality) => practice.setKeys({ thing: { kind: "chord", quality } })} />
+        <>
+          <Choice<DrillChordShape> legend="Shape" chips options={CHORD_SHAPES} value={thing.shape} onChange={(shape) => set({ ...thing, shape })} />
+          {thing.turn === true && thing.shape !== "near" ? null : <Select<ChordQualityId> label="Chord" options={keys.chords} value={thing.quality} onChange={(quality) => set({ ...thing, quality })} />}
+          {keys.turns.length === 0 ? null : <Toggle label="One kind after another" checked={thing.turn === true} onChange={(turn) => set({ ...thing, turn })} />}
+          {keys.turns.length === 0 || thing.turn !== true ? null : <p className="op-field-hint">{`A lap of the keys in each: ${keys.turns.join(", ")}.`}</p>}
+        </>
       ) : null}
       {thing.kind === "arpeggio" ? (
-        <Select<ChordQualityId> label="Arpeggio" options={keys.arpeggios} value={thing.quality} onChange={(quality) => practice.setKeys({ thing: { kind: "arpeggio", quality } })} />
+        <>
+          <Select<ChordQualityId> label="Arpeggio" options={keys.arpeggios} value={thing.quality} onChange={(quality) => set({ ...thing, quality })} />
+          <Choice legend="Shape" chips options={ARPEGGIO_SHAPES} value={thing.shape} onChange={(shape) => set({ ...thing, shape })} />
+        </>
       ) : null}
       {thing.kind === "scale" ? (
         <>
-          <Select<ScaleId> label="Scale" options={keys.scales} value={thing.scale} onChange={(scale) => practice.setKeys({ thing: { ...thing, scale } })} />
-          <Choice<DrillSystem> legend="Positions" chips options={keys.systems} value={thing.system} onChange={(system) => practice.setKeys({ thing: { ...thing, system, position: "" } })} />
-          {keys.positions.length === 0 ? null : (
-            <Select label="Position" chips options={keys.positions} value={thing.position} onChange={(position) => practice.setKeys({ thing: { ...thing, position } })} />
-          )}
+          <Select<ScaleId> label="Scale" options={keys.scales} value={thing.scale} onChange={(scale) => set({ ...thing, scale })} />
+          <Choice<DrillSystem> legend="Positions" chips options={keys.systems} value={thing.system} onChange={(system) => set({ ...thing, system })} />
+          {keys.positions.length === 0 ? null : <Select label="Position" chips options={keys.positions} value={thing.position} onChange={(position) => set({ ...thing, position })} />}
         </>
       ) : null}
+      {thing.kind === "lick" ? null : <Choice<DrillPace> legend={thing.kind === "chord" ? "Beats on each chord" : "Notes to a beat"} options={PACES} value={thing.pace} onChange={(pace) => set({ ...thing, pace })} />}
       <Choice legend="Order" options={ORDERS} value={order} onChange={(next) => practice.setKeys({ order: next })} />
-      <Choice legend="Bars in each key" options={BARS} value={bars} onChange={(next) => practice.setKeys({ bars: next })} />
       <Select
-        label="Start in"
+        label="Start on"
         options={keys.roots.map((r) => ({ value: r.label, label: r.label }))}
         value={keys.roots.find((r) => sameNote(r.note, start))?.label ?? ""}
         onChange={(label) => {

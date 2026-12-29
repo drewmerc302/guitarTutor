@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { must, sessionRig, type SessionRig } from "./rig";
 
 /** An arpeggio with no shape on the neck: the drill through the keys cannot be made of it. */
-const NO_SHAPE = { kind: "arpeggio", quality: "maj9" } as const;
+const NO_SHAPE = { kind: "arpeggio", quality: "maj9", shape: "up", pace: 2 } as const;
 /** Long enough for the click's timer to stop it, a little after the minute that is logged first. */
 const TIMER_SECONDS = 70;
 

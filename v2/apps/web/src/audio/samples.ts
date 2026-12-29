@@ -14,13 +14,13 @@ import type { DrumPiece } from "@gt/contracts";
 import { PLUCK_SAMPLE_MIDIS, SAMPLE_RATE, synthClick, synthClickSound, synthDeadNoise, synthDrum, synthPluck, type ClickSound } from "./synth";
 import { decodeWav } from "./wav";
 
-/** A recorded guitar sound: the clean electric (the default) or the nylon-string classical guitar. */
-export type GuitarSound = "electric" | "nylon";
+/** A recorded guitar sound: the hollow-body electric (the default) or the nylon-string classical guitar. */
+export type GuitarSound = "gretsch" | "nylon";
 
 /** The guitar sound {@link loadSampleSet} loads when none is asked for. */
-export const DEFAULT_GUITAR_SOUND: GuitarSound = "electric";
+export const DEFAULT_GUITAR_SOUND: GuitarSound = "gretsch";
 
-const GUITAR_SOUNDS: readonly GuitarSound[] = ["electric", "nylon"];
+const GUITAR_SOUNDS: readonly GuitarSound[] = ["gretsch", "nylon"];
 
 /** A piece of the recorded drum kit. */
 export type KitPiece = "kick" | "snare" | "hat-closed" | "hat-open" | "ride" | "crash" | "tom-high" | "tom-low";
@@ -37,6 +37,9 @@ const REQUIRED_PIECES: readonly KitPiece[] = [...new Set(Object.values(DRUM_KIT_
 /** What a sample file holds. */
 export type SampleKind = "guitar" | "bass" | "drum" | "click-accent" | "click-normal" | "dead";
 
+/** How hard a string was picked. Both are leveled alike: they differ in tone, and the velocity makes the loudness. */
+export type SampleLayer = "loud" | "soft";
+
 /** One entry of public/samples/manifest.json. */
 export interface SampleEntry {
   /** File name inside the samples folder. */
@@ -46,6 +49,8 @@ export interface SampleEntry {
   midi?: number;
   /** Which guitar; present exactly for `guitar`. */
   sound?: GuitarSound;
+  /** How hard the string was picked, for a guitar recorded both ways (several takes of one note may be listed); absent is `loud`. */
+  layer?: SampleLayer;
   /** Which kit piece; present exactly for `drum` (several takes of one piece may be listed). */
   piece?: KitPiece;
 }
@@ -62,6 +67,10 @@ export interface SampleManifest {
 export interface PitchedSample {
   midi: number;
   buffer: AudioBuffer;
+  /** Every take of the note picked hard, `buffer` the first of them, when there is more than one. The sink goes round them. */
+  loud?: AudioBuffer[];
+  /** The takes of the note picked softly, when it was recorded so. */
+  soft?: AudioBuffer[];
 }
 
 /** The decoded sounds a sink plays. */
@@ -227,6 +236,7 @@ function checkManifest(value: unknown): SampleManifest {
       throw new Error(`${e.kind} sample ${e.file} has no whole MIDI note from 0 to ${MIDI_MAX}`);
     }
     if (e.kind === "guitar" && !GUITAR_SOUNDS.includes(e.sound as GuitarSound)) throw new Error(`guitar sample ${e.file} has no known sound`);
+    if (e.layer !== undefined && !(e.kind === "guitar" && (e.layer === "loud" || e.layer === "soft"))) throw new Error(`sample ${e.file} has no known layer`);
     if (e.kind === "drum" && !KIT_PIECES.includes(e.piece as KitPiece)) throw new Error(`drum sample ${e.file} has no known kit piece`);
   }
   return m as SampleManifest;
@@ -268,9 +278,19 @@ export async function loadSampleSet(ctx: BaseAudioContext, opts: LoadOptions = {
       return hit.buffer;
     };
     const pitched = (kind: "guitar" | "bass"): PitchedSample[] => {
-      const list = decoded
-        .filter((d) => d.entry.kind === kind)
-        .map((d) => ({ midi: d.entry.midi as number, buffer: d.buffer }))
+      const takes = new Map<number, Record<SampleLayer, AudioBuffer[]>>();
+      for (const { entry, buffer } of decoded) {
+        if (entry.kind !== kind) continue;
+        const midi = entry.midi as number;
+        const at = takes.get(midi) ?? { loud: [], soft: [] };
+        at[entry.layer ?? "loud"].push(buffer);
+        takes.set(midi, at);
+      }
+      const list = [...takes]
+        .flatMap(([midi, { loud, soft }]): PitchedSample[] => {
+          const buffer = loud[0] ?? soft[0];
+          return buffer === undefined ? [] : [{ midi, buffer, ...(loud.length > 1 ? { loud } : {}), ...(soft.length > 0 ? { soft } : {}) }];
+        })
         .sort((a, b) => a.midi - b.midi);
       if (list.length === 0) throw new Error(kind === "guitar" ? `no ${sound} guitar samples` : "no bass samples");
       return list;

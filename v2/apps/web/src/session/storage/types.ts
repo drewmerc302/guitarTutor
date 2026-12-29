@@ -8,7 +8,7 @@ import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, 
 import type { ChordSheet } from "@gt/pdftab";
 import type { SongTiming } from "../timing";
 import type { PreparedPiece } from "../host/protocol";
-import type { Bookmark, DrillBars, DrillOrder, DrillThing, SongSection } from "../types";
+import type { Bookmark, DrillOrder, DrillThing, SongSection } from "../types";
 
 /** Changes when the way a piece is prepared changes: older prepared data is then made again from the file. */
 export const PREPARED_VERSION = 1;
@@ -24,14 +24,13 @@ export interface ExerciseRecipe {
 }
 
 /**
- * What a drill through the keys is made from: one thing moved through twelve keys, `bars` bars each. It is kept with the
+ * What a drill through the keys is made from: one thing moved through twelve keys. It is kept with the
  * exercises. `mode` is the mode of the key the app was in, which the notes of a scale are spelled in.
  */
 export interface DrillRecipe {
   kind: "drill";
   thing: DrillThing;
   order: DrillOrder;
-  bars: DrillBars;
   start: NoteName;
   mode: KeyMode;
   bpm: number;

@@ -44,10 +44,10 @@ describe("public/samples", () => {
     for (const [i, f] of files.entries()) expect(Buffer.from(again[i]!.bytes).equals(Buffer.from(f.bytes)), f.name).toBe(true);
   });
 
-  it("is a version-2 manifest: the recorded electric (19 pitches) and nylon guitars, the finger bass (E1 to Eb2) and the kit", () => {
+  it("is a version-2 manifest: the recorded electric (77 takes) and nylon guitars, the finger bass (E1 to Eb2) and the kit", () => {
     expect(manifest.version).toBe(2);
     const guitar = (sound: string) => manifest.samples.filter((s) => s.kind === "guitar" && s.sound === sound);
-    expect(guitar("electric").length).toBe(19);
+    expect(guitar("gretsch").length).toBe(77);
     expect(guitar("nylon").length).toBeGreaterThanOrEqual(15);
     expect(manifest.samples.filter((s) => s.kind === "bass").map((s) => s.midi)).toEqual([28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]);
     for (const s of manifest.samples) {
@@ -73,7 +73,6 @@ describe("public/samples", () => {
     for (const s of recorded) {
       const x = decoded.get(s.file)!.wav!.data;
       const sr = manifest.sampleRate;
-      // The clean amp compresses the low electric notes, so their peak can come late; the attack must still be at the start.
       expect(peak(x.subarray(0, Math.round(0.015 * sr))), `${s.file} attack`).toBeGreaterThan(peak(x) * 10 ** (-10 / 20));
       expect(Math.abs(x[0] as number), `${s.file} first sample`).toBeLessThan(0.05);
       expect(Math.abs(x[x.length - 1] as number), `${s.file} last sample`).toBeLessThan(1e-3);
@@ -89,7 +88,7 @@ describe("public/samples", () => {
       const x = decoded.get(s.file)!.wav!.data;
       (groups[key] ??= []).push(rmsDb(x, 0, Math.round(0.4 * manifest.sampleRate)));
     }
-    expect(Object.keys(groups).sort()).toEqual(["bass", "guitar-electric", "guitar-nylon"]);
+    expect(Object.keys(groups).sort()).toEqual(["bass", "guitar-gretsch", "guitar-nylon"]);
     for (const [key, levels] of Object.entries(groups)) {
       const median = [...levels].sort((a, b) => a - b)[Math.floor(levels.length / 2)] as number;
       for (const l of levels) expect(Math.abs(l - median), key).toBeLessThanOrEqual(1.5);
@@ -103,12 +102,12 @@ describe("public/samples", () => {
     }
   });
 
-  it("keeps the payload bounded: under 13 MB in all, under 9 MB for what loads by default (no nylon)", () => {
+  it("keeps the payload bounded: under 21 MB in all, under 17 MB for what loads by default (no nylon)", () => {
     const size = (s: { file: string }) => statSync(`${samplesDir}${s.file}`).size;
     const total = manifest.samples.reduce((n, s) => n + size(s), 0);
     const byDefault = manifest.samples.filter((s) => s.sound !== "nylon").reduce((n, s) => n + size(s), 0);
-    expect(total).toBeLessThan(13 * 1024 * 1024);
-    expect(byDefault).toBeLessThan(9 * 1024 * 1024);
+    expect(total).toBeLessThan(21 * 1024 * 1024);
+    expect(byDefault).toBeLessThan(17 * 1024 * 1024);
   });
 });
 
@@ -119,13 +118,11 @@ describe("LICENSES.md and licenses/", () => {
     expect(text).toBe(licensesMarkdown(manifest));
   });
 
-  it("names each recorded set, its FreePats page and its license, and copies the set's license file", () => {
-    expect(RECORDED_SETS.map((s) => s.id).sort()).toEqual(["bass", "electric", "kit", "nylon"]);
-    // The electric guitar is the full clean set (bridge pickup), not the small build.
-    expect(RECORDED_SETS.find((s) => s.id === "electric")?.folder).toMatch(/^EGuitarFSBS-clean-SFZ\+FLAC-/);
+  it("names each recorded set, its page and its license, and copies the set's license file", () => {
+    expect(RECORDED_SETS.map((s) => s.id).sort()).toEqual(["bass", "gretsch", "kit", "nylon"]);
     for (const set of RECORDED_SETS) {
       expect(text).toContain(set.title);
-      expect(set.url).toMatch(/^https:\/\/freepats\.zenvoid\.org\//);
+      expect(set.url).toMatch(set.id === "gretsch" ? /^https:\/\/github\.com\/sfzinstruments\// : /^https:\/\/freepats\.zenvoid\.org\//);
       expect(text).toContain(set.url);
       expect(text).toContain(set.license);
       const copy = readFileSync(`${samplesDir}${set.licenseCopy}`, "utf8");

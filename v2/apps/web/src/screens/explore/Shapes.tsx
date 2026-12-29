@@ -2,7 +2,11 @@ import type { ChordDiagramVM } from "@gt/contracts";
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import { ChordDiagram } from "../../parts";
 import { ScaleProblem } from "../practice/Problem";
+import { useWidth } from "./useMeasure";
 import { useCommands, usePractice, usePracticeBeat, usePracticeFrame, type ExploreCommands, type ExploreState } from "../../session";
+
+/** The pixels of 1 rem, which follow the reader's text size and the size of the app. */
+const rootSize = (): number => (typeof window === "undefined" ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
 /** Fret rows a box has at the most before the frets between the nut and the hand are left out of it. */
 const ROWS = 5;
@@ -28,12 +32,35 @@ interface Row {
   boxes: readonly { diagram: ChordDiagramVM; caption?: string }[];
 }
 
+/** Pixels round a diagram: the frame of its box, a caption over it, and the gaps between boxes. */
+const FRAME = 16;
+const CAPTION = 28;
+const GAP = 8;
+const HEADING = 28;
+
+/**
+ * The height, in pixels, that the boxes take in a strip this wide, so that what comes after them stands right under them.
+ * It follows the sizes in explore.css: a diagram is 1.27 times as wide as it is tall, and no smaller or larger than there.
+ */
+export function boxesHeight(rows: readonly { boxes: number; heading: boolean }[], width: number, captioned: boolean, rem: number): number {
+  const grouped = rows.length > 1 || rows.some((r) => r.heading);
+  const least = (grouped ? (captioned ? 6 : 6.5) : 8) * rem;
+  const fits = (width / Math.max(1, ...rows.map((r) => r.boxes)) - 24) / 1.27;
+  const tall = Math.max(least, Math.min(fits, 17 * rem));
+  const across = Math.max(1, Math.floor((width + GAP) / (tall * 1.27 + 24)));
+  const box = tall + FRAME + (captioned ? CAPTION : 0) + GAP;
+  // What the rule in explore.css takes off for a row, its heading with it: with less than that the diagrams would shrink.
+  const row = tall + (grouped ? (captioned ? 52 : 48) : captioned ? 42 : 14);
+  return Math.ceil(rows.reduce((sum, r) => sum + Math.max(row, box * (fits >= least ? 1 : Math.ceil(r.boxes / across)) + (r.heading ? HEADING : 0)), 0));
+}
+
 /**
  * Shapes as boxes under the neck, where the other lenses have the tab of their drill. A box is a button. They are as
  * large as lets all of them be seen; where there are too many for that they wrap, and scroll in their own strip.
  */
 function Boxes({ rows, marked, next, onPress, low, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; children?: ReactNode }): ReactNode {
   const strip = useRef<HTMLDivElement>(null);
+  const width = useWidth(strip, 1200);
   // The marked shape may also be chosen on the neck, stepped to or played: its box is brought into view, inside the strip alone.
   useEffect(() => {
     const el = strip.current;
@@ -41,7 +68,7 @@ function Boxes({ rows, marked, next, onPress, low, children }: { rows: readonly 
   }, [rows, marked]);
   const grouped = rows.length > 1 || rows.some((r) => r.heading !== undefined);
   const captioned = rows.some((r) => r.boxes.some((b) => b.caption !== undefined));
-  const fit = { "--explore-shape-count": Math.max(1, ...rows.map((r) => r.boxes.length)), "--explore-shape-rows": Math.max(1, rows.length) } as CSSProperties;
+  const fit = { "--explore-shape-count": Math.max(1, ...rows.map((r) => r.boxes.length)), "--explore-shape-rows": Math.max(1, rows.length), "--explore-shape-room": `${String(boxesHeight(rows.map((r) => ({ boxes: r.boxes.length, heading: r.heading !== undefined })), width, captioned, rootSize()))}px` } as CSSProperties;
   const list = ({ name, boxes }: Row, from: number): ReactNode => (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
     <ul className="explore-shapes" role="list" aria-label={name}>
@@ -111,17 +138,44 @@ export function TriadBoxes({ triads, commands, low }: { triads: NonNullable<Expl
 const KEYS_IN_A_ROW = 6;
 
 /**
- * The chord in each of the twelve keys, in the order it is played: the one that sounds is marked in the ink it has on the
- * neck, the next one in its own. A press goes on from that key, or starts there.
+ * The chords of the drill through the keys, in the order they are played: the one that sounds is marked in the ink it has on
+ * the neck, the next one in its own. One chord a key: the twelve keys. Several shapes a key: the shapes of this key and of the
+ * next one, each key keeping its row until its turn is over. A low window has room for one row. A press goes on from that
+ * chord, or starts there.
  */
 export function KeyBoxes({ low }: { low: boolean }): ReactNode {
   const { practice } = useCommands();
   const diagrams = usePractice((s) => s.keys.diagrams);
   const names = usePractice((s) => s.keys.names);
+  const where = usePractice((s) => s.keys.where);
   const at = usePracticeBeat((b) => b.keyIndex) ?? 0;
-  const rows = useMemo((): Row[] => {
-    const boxes = diagrams.map((d, i) => ({ diagram: atHand(d), caption: names[i] ?? "" }));
-    return [boxes.slice(0, KEYS_IN_A_ROW), boxes.slice(KEYS_IN_A_ROW)].flatMap((b, i) => (b.length === 0 ? [] : [{ name: i === 0 ? "The first six keys" : "The last six keys", boxes: b }]));
-  }, [diagrams, names]);
-  return <Boxes rows={rows} marked={at} next={(at + 1) % Math.max(1, diagrams.length)} onPress={practice.playKey} low={low} />;
+  // The chords by key; without shapes to tell apart, by six of the keys.
+  const groups = useMemo((): number[][] => {
+    const out: number[][] = [];
+    diagrams.forEach((_, i) => {
+      const last = out.at(-1);
+      if (last === undefined || (where.length > 0 ? names[i] !== names[i - 1] : last.length === KEYS_IN_A_ROW)) out.push([i]);
+      else last.push(i);
+    });
+    return out;
+  }, [diagrams, names, where]);
+  const g = Math.max(0, groups.findIndex((group) => group.includes(at)));
+  const pair = where.length > 0 ? (g % 2 === 0 ? [g, g + 1] : [(g + 1) % groups.length, g]) : [g - (g % 2), g - (g % 2) + 1];
+  const [top, bottom] = [pair[0] ?? 0, pair[1] ?? 0];
+  const shown = useMemo(() => (low ? [groups[g] ?? []] : [groups[top] ?? [], groups[bottom] ?? []]), [groups, low, g, top, bottom]);
+  const rows = useMemo(
+    (): Row[] =>
+      shown.flatMap((group) => {
+        const boxes = group.flatMap((n) => {
+          const d = diagrams[n];
+          return d === undefined ? [] : [{ diagram: atHand(d), caption: where[n] === undefined ? (names[n] ?? "") : `${names[n] ?? ""} (${where[n]})` }];
+        });
+        const name = names[group[0] ?? 0] ?? "";
+        if (boxes.length === 0) return [];
+        return [{ name: where.length > 0 ? `${name} up the neck` : `Six keys from ${name}`, boxes }];
+      }),
+    [shown, diagrams, names, where],
+  );
+  const order = shown.flat();
+  return <Boxes rows={rows} marked={order.indexOf(at)} next={order.indexOf((at + 1) % Math.max(1, diagrams.length))} onPress={(i) => practice.playKey(order[i] ?? 0)} low={low} />;
 }

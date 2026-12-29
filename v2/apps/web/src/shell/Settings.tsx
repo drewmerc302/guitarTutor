@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { Button, Choice, FilePicker, Heading, Range, Toggle } from "../design";
 import { safeText } from "../design/text";
 import type { Handedness } from "@gt/contracts";
-import { setVolume, useCalibrationFlash, useCommands, useLibrary, useShell, useVolume, VOLUME_STEP } from "../session";
+import { GUITAR_FINISHES, setGuitarFinish, setVolume, useCalibrationFlash, useCommands, useGuitarFinish, useLibrary, useShell, useVolume, VOLUME_STEP, type GuitarFinish } from "../session";
 import { KeyList } from "./KeyList";
 import { LabelPicker, TuningPicker } from "./Pickers";
 import { delayWords, replaceWords, stringWords, tapWords } from "./words";
@@ -147,6 +147,11 @@ function Volume(): ReactNode {
   return <Range label="Volume" value={useVolume()} min={0} max={100} step={VOLUME_STEP} unit="%" onChange={setVolume} />;
 }
 
+/** The guitar the app plays: dry, or through an amp in a room. Heard at once, also in what is playing. */
+function Finish(): ReactNode {
+  return <Choice<GuitarFinish> legend="Guitar sound" options={GUITAR_FINISHES} value={useGuitarFinish()} onChange={setGuitarFinish} />;
+}
+
 /** The sound delay: a number to set, and a way to measure it. */
 function Delay(): ReactNode {
   const { state, commands } = useShell();
@@ -175,6 +180,7 @@ function Delay(): ReactNode {
     <Section title="Sound">
       {/* Outside the box below, whose own slider takes the focus after a measurement. */}
       <Volume />
+      <Finish />
       <div ref={box} className="shell-delay">
         <Range label="Sound delay" value={settings.latencyMs} min={-300} max={300} unit="ms" disabled={calibration.running} onChange={commands.setLatency} />
         {calibration.running ? (

@@ -23,7 +23,7 @@ export interface SampleFile {
 
 /** A recorded sample set the conversion script reads, and how it is credited. */
 export interface RecordedSet {
-  id: "electric" | "nylon" | "bass" | "kit";
+  id: "gretsch" | "nylon" | "bass" | "kit";
   /** Name in LICENSES.md. */
   title: string;
   /** Folder of the set as downloaded (the version is part of the name). */
@@ -38,6 +38,8 @@ export interface RecordedSet {
   licenseCopy: string;
   /** Who made the recordings, as the set's readme states it. */
   author: string;
+  /** Who published it; FreePats when absent. */
+  from?: string;
 }
 
 const CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
@@ -46,15 +48,16 @@ const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
 /** The recorded sets of public/samples, in the order LICENSES.md lists them. */
 export const RECORDED_SETS: readonly RecordedSet[] = Object.freeze([
   {
-    id: "electric",
-    title: "Electric Guitar FSBS (clean), bridge pickup",
-    folder: "EGuitarFSBS-clean-SFZ+FLAC-20260807/EGuitarFSBS-clean SFZ+FLAC-20260807",
-    url: "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html",
+    id: "gretsch",
+    title: "Black And Green Guitars, the green one (Gretsch Anniversary)",
+    folder: "karoryfer.black-and-green-guitars",
+    url: "https://github.com/sfzinstruments/karoryfer.black-and-green-guitars",
+    from: "Karoryfer Samples",
     license: "CC0 1.0",
     licenseUrl: CC0,
-    licenseFile: "LICENSE.txt",
-    licenseCopy: "licenses/electric-guitar-fsbs-LICENSE.txt",
-    author: "FreePats (direct sampling of a Fender electric guitar)",
+    licenseFile: "LICENSE",
+    licenseCopy: "licenses/black-and-green-guitars-LICENSE.txt",
+    author: "Brian Wood (recordings), for Karoryfer Samples",
   },
   {
     id: "nylon",
@@ -114,7 +117,7 @@ export function manifestBytes(manifest: SampleManifest): Uint8Array {
 }
 
 const setOf = (e: SampleEntry): RecordedSet["id"] | undefined =>
-  e.kind === "guitar" ? (e.sound === "nylon" ? "nylon" : "electric") : e.kind === "bass" ? "bass" : e.kind === "drum" ? "kit" : undefined;
+  e.kind === "guitar" ? (e.sound === "nylon" ? "nylon" : "gretsch") : e.kind === "bass" ? "bass" : e.kind === "drum" ? "kit" : undefined;
 
 /** LICENSES.md for `manifest`: each recorded set with its source, license and credit, then every file. */
 export function licensesMarkdown(manifest: SampleManifest): string {
@@ -122,7 +125,7 @@ export function licensesMarkdown(manifest: SampleManifest): string {
   const sets = RECORDED_SETS.flatMap((s) => [
     `### ${s.title}`,
     "",
-    `- Source: ${s.url} (FreePats; downloaded as \`${s.folder.split("/")[0] as string}\`)`,
+    `- Source: ${s.url} (${s.from ?? "FreePats"}; downloaded as \`${s.folder.split("/")[0] as string}\`)`,
     `- Made by: ${s.author}`,
     `- License: ${s.license} (${s.licenseUrl}); the set's license text is in \`${s.licenseCopy}\``,
     "",
@@ -131,7 +134,7 @@ export function licensesMarkdown(manifest: SampleManifest): string {
     const set = setOf(e);
     const what =
       e.kind === "guitar"
-        ? `${e.sound} guitar`
+        ? `${e.sound} guitar${e.layer === undefined ? "" : `, picked ${e.layer === "loud" ? "hard" : "softly"}`}`
         : e.kind === "bass"
           ? "finger bass"
           : e.kind === "drum"
@@ -144,7 +147,7 @@ export function licensesMarkdown(manifest: SampleManifest): string {
     "# Sample licenses",
     "",
     "The guitar, bass and drum sounds in this folder are recordings from four",
-    "FreePats sample sets, trimmed and converted by",
+    "sample sets, one by Karoryfer Samples and three by FreePats, trimmed and converted by",
     "`v2/apps/web/scripts/samples/convert.ts`. The metronome clicks and the",
     "dead-note burst are our own work, synthesized in this repository by",
     "`v2/apps/web/src/audio/synth.ts` (MIT, the same as the repository's LICENSE).",
@@ -169,6 +172,7 @@ export function licensesMarkdown(manifest: SampleManifest): string {
     "",
     "Every recording is mixed to mono, resampled with ffmpeg, cut to start at its attack,",
     "capped in length with a fade to silence, and level-matched within its instrument;",
+    "the electric guitar keeps two velocity layers, two or three takes of each, with the sharpest snap of the pick rounded off;",
     "the drums keep one velocity layer (the loudest but one) and one or two takes per piece.",
     "The synthesized files are deterministic and byte-identical on every run with the",
     "repository's pinned Node and V8 (the synthesis uses Math.* functions, whose last-ulp",

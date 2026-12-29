@@ -16,11 +16,13 @@ import type {
   ClickAudioEvent,
   CompingAudioEvent,
   DrumAudioEvent,
+  EventStrum,
   FretEventId,
   GuitarAudioEvent,
   PitchAutomation,
 } from "@gt/contracts";
 import { DRUM_KIT_PIECE, drumGain, nearestSampleMidi, type KitPiece, type PitchedSample, type SampleSet } from "./samples";
+import { createGuitarBus } from "./amp";
 import { midiToHz } from "./synth";
 
 /**
@@ -29,6 +31,26 @@ import { midiToHz } from "./synth";
  * spread: not scaled by playback speed.
  */
 export const STRUM_SPREAD_SECONDS = 0.02;
+
+/**
+ * What tells a stroke from the other by ear. In order alone, at 20 ms a string, the two sound the same: the hand leans
+ * on the strings it meets first. A downstroke has its weight on the low strings. An upstroke catches the high ones,
+ * is lighter, loses more on the way, and has little body: a highpass takes the low end and a shelf adds the pick.
+ */
+export const STROKE = Object.freeze({
+  down: Object.freeze({ first: 1.1, last: 0.6 }),
+  up: Object.freeze({ first: 0.85, last: 0.35, highpassHz: 420, shelfHz: 2200, shelfDb: 6 }),
+});
+
+/** A guitar note at this velocity or over is played from the recordings that were picked hard, one under it from the soft ones, as an upstroke is. */
+export const HARD_VELOCITY = 0.7;
+
+/** How loud a note of a strum is against the same note picked alone; 1 for a strum of one string. */
+export function strokeLevel(strum: EventStrum): number {
+  if (!(strum.of > 1)) return 1;
+  const { first, last } = STROKE[strum.dir];
+  return first + (last - first) * Math.min(1, Math.max(0, strum.index / (strum.of - 1)));
+}
 
 /** Linear fade-in of every pitched note, seconds (no click at the start). */
 export const ATTACK_SECONDS = 0.002;
@@ -112,12 +134,11 @@ export interface SinkOptions {
 /** Options of {@link Sink.schedule}. */
 export interface ScheduleOptions {
   /**
-   * Position of a guitar event inside its strum (0 first), or `undefined`
-   * when it is not strummed. The runtime builds it from
-   * `timeline.events[].strum.index`; note i of a strum starts
-   * `i * STRUM_SPREAD_SECONDS` late.
+   * The stroke a guitar event is part of and its place in it (0 first), or
+   * `undefined` when it is not strummed: `timeline.events[].strum`. Note i of
+   * a strum starts `i * STRUM_SPREAD_SECONDS` late and sounds as {@link STROKE} has it.
    */
-  strumIndexOf?: (eventId: FretEventId) => number | undefined;
+  strumOf?: (eventId: FretEventId) => EventStrum | undefined;
 }
 
 /** A sink bound to one audio context. */
@@ -147,6 +168,8 @@ export interface Sink {
   setBuffers(buffers: SampleSet): void;
   /** Another sound for the clicks scheduled from now on, whatever the sample set; `undefined` is the set's own. */
   setClicks(clicks: SampleSet["clicks"] | undefined): void;
+  /** Whether the guitar goes through a clean amp and a small room (amp.ts), what sounds now included; off at first. */
+  setAmp(on: boolean): void;
 }
 
 interface Voice {
@@ -221,7 +244,8 @@ function sanitize(e: AudioEvent): AudioEvent | undefined {
  *   `min(duration, 60 ms)` after its start. `harmonic`: the note at `midi`
  *   (the fret event's pitch, as the audioplan TSDoc defines it) through a
  *   bandpass at its fundamental, a purer bell-like tone.
- * - strum: note i of a strum (from `strumIndexOf`) starts `i * 20 ms` late.
+ * - strum: note i of a strum (from `strumOf`) starts `i * 20 ms` late, and is as loud and as
+ *   bright as {@link STROKE} makes it for a downstroke or an upstroke.
  * - click: the accent or normal sample (soft plays the normal one) at its
  *   velocity. Drums: the kit piece of {@link DRUM_KIT_PIECE} (kick, snare,
  *   closed hat) at gain {@link drumGain} of its velocity, alternating
@@ -247,6 +271,10 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   let cosine: PeriodicWave | undefined;
   /** Hits so far per kit piece, to alternate between its takes. */
   const hits = new Map<KitPiece, number>();
+  /** Notes so far from each list of takes, to go round them. */
+  const turns = new WeakMap<AudioBuffer[], number>();
+  // The guitar and its comping have a way of their own to the master, with or without the amp.
+  const guitarBus = createGuitarBus(ctx, output);
   /** The nodes the event being scheduled has created so far (torn down if building it fails). */
   let made: AudioNode[] = [];
   const track = <T extends AudioNode>(node: T): T => {
@@ -294,10 +322,10 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     }
   };
 
-  const voiceOut = (node: AudioNode, start: number, end: number, sources: AudioScheduledSourceNode[]): Voice => {
+  const voiceOut = (node: AudioNode, start: number, end: number, sources: AudioScheduledSourceNode[], to: AudioNode = output): Voice => {
     const cut = track(ctx.createGain());
     node.connect(cut);
-    cut.connect(output);
+    cut.connect(to);
     const nodes = made;
     const v: Voice = { start, end, sources, cut, nodes };
     // Once every source has ended nothing flows through the voice any more: release its nodes.
@@ -366,7 +394,21 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     palm?: boolean;
     harmonic?: boolean;
     lowpass?: number;
+    upstroke?: boolean;
+    /** From the soft recordings, where there are any. */
+    soft?: boolean;
+    /** Where the voice goes; default the master. */
+    to?: AudioNode;
   }
+
+  /** The recording a note is played from: the next take of its loudness, so that a note that comes again is not the same sound again. */
+  const takeOf = (sample: PitchedSample, soft: boolean): AudioBuffer => {
+    const takes = (soft ? sample.soft : undefined) ?? sample.loud;
+    if (takes === undefined) return sample.buffer;
+    const turn = turns.get(takes) ?? 0;
+    turns.set(takes, turn + 1);
+    return takes[turn % takes.length] ?? sample.buffer;
+  };
 
   const pitched = (n: Pitched): Voice | undefined => {
     const { sampleMidi, shift } = nearestSampleMidi(
@@ -376,21 +418,26 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     const sample = n.samples.find((p) => p.midi === sampleMidi);
     if (sample === undefined) return undefined;
     const src = track(ctx.createBufferSource());
-    src.buffer = sample.buffer;
+    src.buffer = takeOf(sample, n.soft === true);
     src.playbackRate.value = 2 ** (shift / 12);
 
     let node: AudioNode = src;
-    const filter = (type: BiquadFilterType, hz: number, q: number): void => {
+    const filter = (type: BiquadFilterType, hz: number, q: number, db = 0): void => {
       const f = track(ctx.createBiquadFilter());
       f.type = type;
       f.frequency.value = Math.min(hz, ctx.sampleRate / 2 - 1);
       f.Q.value = q;
+      f.gain.value = db;
       node.connect(f);
       node = f;
     };
     let level = n.level;
     if (n.palm === true) filter("lowpass", PALM_CUTOFF_HZ, 0.707);
     if (n.lowpass !== undefined) filter("lowpass", n.lowpass, 0.707);
+    if (n.upstroke === true) {
+      filter("highpass", STROKE.up.highpassHz, 0.5);
+      filter("highshelf", STROKE.up.shelfHz, 0, STROKE.up.shelfDb);
+    }
     if (n.harmonic === true) {
       filter("bandpass", midiToHz(n.midi), 2);
       // The bandpass thins the tone: make up for it, but never past unity.
@@ -420,7 +467,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     }
     src.start(at);
     src.stop(stopAt);
-    return voiceOut(env, at, stopAt, sources);
+    return voiceOut(env, at, stopAt, sources, n.to);
   };
 
   const oneShot = (buffer: AudioBuffer, at: number, level: number): void => {
@@ -444,17 +491,18 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     env.gain.linearRampToValueAtTime(0, at + length);
     src.start(at);
     src.stop(at + length);
-    return voiceOut(env, at, at + length, [src]);
+    return voiceOut(env, at, at + length, [src], guitarBus.input);
   };
 
   /** Start of a guitar event: its time plus the strum spread of its position in the strum. */
   const guitarStart = (e: GuitarAudioEvent, origin: number, options: ScheduleOptions): number => {
-    const index = options.strumIndexOf?.(e.eventId);
+    const index = options.strumOf?.(e.eventId)?.index;
     const delay = index !== undefined && Number.isFinite(index) && index > 0 ? index * STRUM_SPREAD_SECONDS : 0;
     return origin + e.time + delay;
   };
 
-  const guitar = (e: GuitarAudioEvent, at: number): void => {
+  const guitar = (event: GuitarAudioEvent, at: number, strum: EventStrum | undefined): void => {
+    const e = strum === undefined ? event : { ...event, velocity: unit(event.velocity * strokeLevel(strum)) };
     // A new note cuts the previous one on its string, also when both start at the same time.
     const previous = onString.get(e.string);
     if (previous !== undefined && previous.start <= at) silence(previous, at);
@@ -470,6 +518,9 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
             automation: e.pitchAutomation,
             palm: e.mute === "palm",
             harmonic: e.harmonic,
+            upstroke: strum?.dir === "up" && strum.of > 1,
+            soft: strum?.dir === "up" || event.velocity < HARD_VELOCITY,
+            to: guitarBus.input,
           });
     if (v !== undefined) onString.set(e.string, v);
   };
@@ -479,7 +530,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   };
 
   const comping = (e: CompingAudioEvent, at: number): void => {
-    pitched({ samples: set.guitar, at, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL });
+    pitched({ samples: set.guitar, at, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL, soft: true, to: guitarBus.input });
   };
 
   const click = (e: ClickAudioEvent, at: number): void => {
@@ -503,7 +554,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     if (!Number.isFinite(at) || at < now - MAX_LATE_SECONDS) return;
     switch (e.voice) {
       case "guitar":
-        guitar(e, at);
+        guitar(e, at, options.strumOf?.(e.eventId));
         break;
       case "bass":
         bass(e, at);
@@ -557,5 +608,6 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     setClicks(clicks) {
       otherClicks = clicks;
     },
+    setAmp: guitarBus.setAmp,
   };
 }

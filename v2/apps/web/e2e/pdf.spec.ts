@@ -214,7 +214,7 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   // A song has a page of its own: Progressions is as the player left it, and the song is with the others in Songs.
   await page.getByRole("link", { name: "Practice", exact: true }).click();
   await page.getByRole("link", { name: "Progressions", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "Common progressions" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "More progressions" })).toBeVisible();
   await expect(song).toHaveCount(0);
   await page.getByRole("link", { name: "Songs", exact: true }).click();
   await page.getByRole("button", { name: /^Practice Paper Boats/ }).click();

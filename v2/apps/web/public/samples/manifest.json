@@ -3,118 +3,543 @@
   "sampleRate": 32000,
   "samples": [
     {
-      "file": "guitar-electric-36.wav",
+      "file": "guitar-gretsch-40-loud-1.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 36
+      "sound": "gretsch",
+      "midi": 40,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-40.wav",
+      "file": "guitar-gretsch-40-loud-2.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 40
+      "sound": "gretsch",
+      "midi": 40,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-41.wav",
+      "file": "guitar-gretsch-40-loud-3.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 41
+      "sound": "gretsch",
+      "midi": 40,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-45.wav",
+      "file": "guitar-gretsch-40-soft-1.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 45
+      "sound": "gretsch",
+      "midi": 40,
+      "layer": "soft"
     },
     {
-      "file": "guitar-electric-48.wav",
+      "file": "guitar-gretsch-40-soft-2.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 48
+      "sound": "gretsch",
+      "midi": 40,
+      "layer": "soft"
     },
     {
-      "file": "guitar-electric-50.wav",
+      "file": "guitar-gretsch-43-loud-1.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 50
+      "sound": "gretsch",
+      "midi": 43,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-52.wav",
+      "file": "guitar-gretsch-43-loud-2.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 52
+      "sound": "gretsch",
+      "midi": 43,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-55.wav",
+      "file": "guitar-gretsch-43-loud-3.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 55
+      "sound": "gretsch",
+      "midi": 43,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-59.wav",
+      "file": "guitar-gretsch-43-soft-1.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 59
+      "sound": "gretsch",
+      "midi": 43,
+      "layer": "soft"
     },
     {
-      "file": "guitar-electric-61.wav",
+      "file": "guitar-gretsch-43-soft-2.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 61
+      "sound": "gretsch",
+      "midi": 43,
+      "layer": "soft"
     },
     {
-      "file": "guitar-electric-64.wav",
+      "file": "guitar-gretsch-46-loud-1.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 64
+      "sound": "gretsch",
+      "midi": 46,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-67.wav",
+      "file": "guitar-gretsch-46-loud-2.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 67
+      "sound": "gretsch",
+      "midi": 46,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-71.wav",
+      "file": "guitar-gretsch-46-loud-3.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 71
+      "sound": "gretsch",
+      "midi": 46,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-72.wav",
+      "file": "guitar-gretsch-46-soft-1.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 72
+      "sound": "gretsch",
+      "midi": 46,
+      "layer": "soft"
     },
     {
-      "file": "guitar-electric-74.wav",
+      "file": "guitar-gretsch-46-soft-2.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 74
+      "sound": "gretsch",
+      "midi": 46,
+      "layer": "soft"
     },
     {
-      "file": "guitar-electric-77.wav",
+      "file": "guitar-gretsch-49-loud-1.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 77
+      "sound": "gretsch",
+      "midi": 49,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-80.wav",
+      "file": "guitar-gretsch-49-loud-2.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 80
+      "sound": "gretsch",
+      "midi": 49,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-82.wav",
+      "file": "guitar-gretsch-49-loud-3.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 82
+      "sound": "gretsch",
+      "midi": 49,
+      "layer": "loud"
     },
     {
-      "file": "guitar-electric-85.wav",
+      "file": "guitar-gretsch-49-soft-1.wav",
       "kind": "guitar",
-      "sound": "electric",
-      "midi": 85
+      "sound": "gretsch",
+      "midi": 49,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-49-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 49,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-52-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 52,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-52-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 52,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-52-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 52,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-52-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 52,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-52-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 52,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-55-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 55,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-55-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 55,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-55-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 55,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-55-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 55,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-55-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 55,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-58-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 58,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-58-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 58,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-58-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 58,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-58-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 58,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-58-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 58,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-61-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 61,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-61-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 61,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-61-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 61,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-61-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 61,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-61-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 61,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-64-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 64,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-64-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 64,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-64-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 64,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-64-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 64,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-64-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 64,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-67-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 67,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-67-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 67,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-67-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 67,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-67-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 67,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-67-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 67,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-70-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 70,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-70-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 70,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-70-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 70,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-70-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 70,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-70-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 70,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-73-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 73,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-73-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 73,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-73-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 73,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-73-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 73,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-73-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 73,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-76-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 76,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-76-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 76,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-76-loud-3.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 76,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-76-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 76,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-76-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 76,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-79-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 79,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-79-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 79,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-79-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 79,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-79-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 79,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-82-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 82,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-82-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 82,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-82-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 82,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-82-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 82,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-85-loud-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 85,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-85-loud-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 85,
+      "layer": "loud"
+    },
+    {
+      "file": "guitar-gretsch-85-soft-1.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 85,
+      "layer": "soft"
+    },
+    {
+      "file": "guitar-gretsch-85-soft-2.wav",
+      "kind": "guitar",
+      "sound": "gretsch",
+      "midi": 85,
+      "layer": "soft"
     },
     {
       "file": "guitar-nylon-31.wav",

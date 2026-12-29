@@ -19,11 +19,11 @@ function Problem({ straight }: { readonly straight: boolean }): ReactNode {
   );
 }
 
-/** For the drill made from the view on the neck. A set of intervals has none, which is no fault: Hear it plays it. */
+/** For the drill made from the view on the neck. A set of intervals has none, which is no fault: the transport says so at Start. */
 export function ScaleProblem(): ReactNode {
   const straight = usePractice((s) => s.exercise.choice.pattern === "straight");
   const intervals = useExplore((s) => s.type === "intervals");
-  if (intervals) return <p className="practice-hint">A set of intervals has no drill. Hear it plays the notes; choose a scale, chord or arpeggio to practice one.</p>;
+  if (intervals) return null;
   return <Problem straight={!straight} />;
 }
 

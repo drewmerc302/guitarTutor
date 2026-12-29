@@ -46,6 +46,16 @@ describe("the player's own progression", () => {
     expect(boxes(r)).toEqual(["D 1", "C 4"]);
   });
 
+  it("takes a chord in at any place, and beside the same chord makes that one longer", async () => {
+    const r = await own("G", "C", "D");
+    const { commands } = r.session.practice;
+    must(commands.addProgressionChord("Em", 1));
+    expect(boxes(r)).toEqual(["G 1", "Em 1", "C 1", "D 1"]);
+    must(commands.addProgressionChord("G", 0));
+    must(commands.addProgressionChord("C", 2));
+    expect(boxes(r)).toEqual(["G 2", "Em 1", "C 2", "D 1"]);
+  });
+
   it("holds 64 bars and no more", async () => {
     const r = await own("G", "C", "G", "C");
     for (const i of [0, 1, 2, 3]) must(r.session.practice.commands.setProgressionBars(i, 16));

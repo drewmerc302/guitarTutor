@@ -10,6 +10,8 @@ import { SHORT, useWidth } from "./useWidth";
 /** The most a neck is drawn high until the room it has has been measured. */
 const ROOM = 360;
 
+/** How much too long a neck with few notes on it may be and still be drawn in the width there is. */
+const NARROWER = 1.2;
 
 /**
  * The pixels of the window that the neck may have: what is left of the window after everything else of the play area
@@ -53,14 +55,14 @@ function useNeckRoom(host: RefObject<HTMLElement | null>, scale: number): { room
  * the screen is. The neck is as high as its shape allows from the first frame to
  * the last (one height for the whole exercise), so nothing moves while it plays.
  */
-export function ExerciseNeck({ under }: { /** What stands under the neck in place of the tab. */ readonly under?: ReactNode }): ReactNode {
+export function ExerciseNeck({ under, whole = false }: { /** What stands under the neck in place of the tab. */ readonly under?: ReactNode; /** All of the neck is in use, with few notes on it: its frets may be somewhat narrower than usual, so that all of them are in sight. */ readonly whole?: boolean }): ReactNode {
   const [host, width] = useWidth<HTMLDivElement>();
   const scale = useScale();
   const { room, short } = useNeckRoom(host, scale);
   const frame = usePracticeFrame((f) => f);
   return (
     <div ref={host} className="practice-picture" data-part="exercise-picture">
-      {frame === null ? null : <Drawn frame={frame} width={width} room={room} short={short} under={under} />}
+      {frame === null ? null : <Drawn frame={frame} width={width} room={room} short={short} under={under} whole={whole} />}
     </div>
   );
 }
@@ -105,7 +107,7 @@ function Tab({ frame, width, trimmed }: { readonly frame: PlayFrame; readonly wi
   );
 }
 
-function Drawn({ frame, width: measured, room, short, under }: { readonly frame: PlayFrame; readonly width: number; readonly room: number; readonly short: boolean; readonly under: ReactNode }): ReactNode {
+function Drawn({ frame, width: measured, room, short, under, whole }: { readonly frame: PlayFrame; readonly width: number; readonly room: number; readonly short: boolean; readonly under: ReactNode; readonly whole: boolean }): ReactNode {
   // Worked out in the pixels of a window at the UI scale 1, and shown S times larger (CX-09); the tab below is worked out the same way.
   const scale = useScale();
   const width = Math.floor(measured / scale);
@@ -115,7 +117,7 @@ function Drawn({ frame, width: measured, room, short, under }: { readonly frame:
   // On a short window the strings go closer than the usual least (20 px apart, J78) where the room is under it; the tab is trimmed to what its bars need.
   const own = room / scale;
   const lying = short && own < leastHeight(frame.neck.strings) ? Math.min(neckHeight(frame.neck, width, Number.MAX_SAFE_INTEGER, false), Math.max(leastHeight(frame.neck.strings, true), Math.floor(own))) : neckHeight(frame.neck, width, own, false);
-  const size = upright ? { width: Math.max(width, uprightLeast(frame.neck.strings)), height: uprightLength() } : { width: drawn.width, height: lying };
+  const size = upright ? { width: Math.max(width, uprightLeast(frame.neck.strings)), height: uprightLength() } : { width: whole && drawn.width <= width * NARROWER ? width : drawn.width, height: lying };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
   const wide = size.width > width;
   return (
