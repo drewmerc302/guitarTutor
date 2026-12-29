@@ -7,6 +7,34 @@ import { ScaleProblem } from "./Problem";
 import { AFTER_PX, FIRST_NOTE_PX, ticksAcross } from "./ticksAcross";
 import { SHORT, useWidth } from "./useWidth";
 
+/** The room kept beside a note that is brought into sight on a neck that is wider than its place, in pixels. */
+const NOTE_ROOM = 48;
+
+/** Moves a neck that is wider than its place so that the note that sounds is in sight, and the next one too where both fit. It moves only when one of them is not. */
+function useNoteInSight(strip: RefObject<HTMLDivElement | null>, wide: boolean, markers: PlayFrame["markers"], playing: boolean): void {
+  const still = useReducedMotion();
+  const at = markers.flatMap((m) => (m.kind === "active" || m.kind === "upcoming" ? [`${m.kind} ${String(m.string)}/${String(m.fret)}`] : [])).join(" ");
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (el === null || !wide || !playing) return;
+    const from = el.getBoundingClientRect().left - el.scrollLeft;
+    const middles = (kind: string): number[] =>
+      [...el.querySelectorAll(`[data-kind="${kind}"]`)].map((m) => {
+        const { left, width } = m.getBoundingClientRect();
+        return left + width / 2 - from;
+      });
+    const now = middles("active");
+    if (now.length === 0) return;
+    const both = [...now, ...middles("upcoming")];
+    const fit = (list: number[]): boolean => Math.max(...list) - Math.min(...list) + 2 * NOTE_ROOM <= el.clientWidth;
+    const want = fit(both) ? both : now;
+    const lo = Math.min(...want) - NOTE_ROOM;
+    const hi = Math.max(...want) + NOTE_ROOM;
+    if (lo >= el.scrollLeft && hi <= el.scrollLeft + el.clientWidth) return;
+    el.scrollTo({ left: (lo + hi - el.clientWidth) / 2, behavior: still ? "auto" : "smooth" });
+  }, [strip, wide, playing, still, at]);
+}
+
 /** The most a neck is drawn high until the room it has has been measured. */
 const ROOM = 360;
 
@@ -120,10 +148,12 @@ function Drawn({ frame, width: measured, room, short, under, whole }: { readonly
   const size = upright ? { width: Math.max(width, uprightLeast(frame.neck.strings)), height: uprightLength() } : { width: whole && drawn.width <= width * NARROWER ? width : drawn.width, height: lying };
   // A window too narrow for the frets to stay readable scrolls sideways instead of shrinking the markers.
   const wide = size.width > width;
+  const strip = useRef<HTMLDivElement>(null);
+  useNoteInSight(strip, wide, frame.markers, frame.nowMs !== undefined);
   return (
     <>
       <div className="practice-neck" style={{ height: Math.round(size.height * scale) }}>
-        <div className="practice-neck-scroll" {...(wide ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
+        <div ref={strip} className="practice-neck-scroll" {...(wide ? { role: "region", tabIndex: 0, "aria-label": "Neck, scrolls sideways" } : {})}>
           <NeckView
             neck={frame.neck}
             markers={frame.markers}

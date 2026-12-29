@@ -544,3 +544,25 @@ describe("practice: the shapes along the neck", () => {
     expect(practice.getState().exercise.choice.slides).toBe(true);
   });
 });
+
+describe("practice: the fingers of an arpeggio", () => {
+  it("are the same while it plays as on the neck at rest", async () => {
+    const r = await sessionRig();
+    const { practice, explore, shell } = r.session;
+    practice.commands.openTopic("arpeggios");
+    shell.commands.setLabelMode("finger");
+    const fingers = new Map<string, string | null>(explore.getState().markers.flatMap((m) => (m.tier === "dimmed" ? [] : [[`${String(m.string)}/${String(m.fret)}`, m.label] as const])));
+    must(practice.commands.start("scale"));
+    const seen = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      r.world.seconds(0.2);
+      for (const m of practice.frame.get()?.markers ?? []) {
+        if (m.kind !== "active") continue;
+        const at = `${String(m.string)}/${String(m.fret)}`;
+        seen.add(at);
+        expect(m.label, at).toBe(fingers.get(at));
+      }
+    }
+    expect(seen.size).toBeGreaterThan(3);
+  });
+});

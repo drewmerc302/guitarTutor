@@ -4,7 +4,7 @@ import type { ShortcutKeys } from "@gt/contracts";
 import type { KeyBinding, KeyPress, Screen } from "./types";
 
 export const KEY_MAP: readonly KeyBinding[] = [
-  { action: "toggle-play", keys: [" "], keyLabel: "Space", label: "Play or pause. In Step mode: the next note.", screens: ["play"] },
+  { action: "toggle-play", keys: [" "], keyLabel: "Space", label: "Play or pause a song, start or stop a drill. In Step mode: the next note.", screens: ["play", "practice"] },
   { action: "advance", keys: ["PageDown"], keyLabel: "Page Down (pedal right)", label: "Play or pause. In Step mode: the next note.", screens: ["play"] },
   { action: "back", keys: ["PageUp"], keyLabel: "Page Up (pedal left)", label: "Back to the start, or to the start of the loop. In Step mode: the note before.", screens: ["play"] },
   { action: "faster", keys: ["ArrowUp", "ArrowRight"], keyLabel: "Up or Right arrow", label: "Faster. In Step mode: the next note.", screens: ["play"] },

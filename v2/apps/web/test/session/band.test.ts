@@ -118,7 +118,7 @@ describe("the band of a progression", () => {
     expect(r.session.practice.getState().tempo).toBe(tempo);
   });
 
-  it("is kept with a saved progression, which plays with it in the player; one saved without it has none", async () => {
+  it("is kept with a saved progression, which plays with it on its page; one saved without it has none", async () => {
     const storage = createMemoryStorage();
     const r = await sessionRig({ storage });
     const { commands } = r.session.practice;
@@ -130,11 +130,11 @@ describe("the band of a progression", () => {
     const again = await sessionRig({ storage });
     const id = (title: string): string => again.session.library.getState().rows.find((x) => x.title === title)?.id ?? "";
     must(await again.session.library.commands.openItem(id("Alone")));
-    again.session.play.commands.play();
+    must(again.session.practice.commands.start("strumming"));
     again.world.seconds(4);
     expect(heard(again, "drum")).toEqual([]);
     must(await again.session.library.commands.openItem(id("Together")));
-    again.session.play.commands.play();
+    must(again.session.practice.commands.start("strumming"));
     again.world.seconds(4);
     expect(heard(again, "drum").length).toBeGreaterThan(4);
     expect(heard(again, "bass").length).toBeGreaterThan(0);

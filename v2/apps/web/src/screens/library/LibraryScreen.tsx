@@ -64,9 +64,18 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
   const shown = useRef(false);
   const fileName = state.importing.fileName;
   const latestName = useRef(fileName);
+  const failed = useRef(false);
   useEffect(() => {
     latestName.current = fileName;
+    failed.current = state.importing.vm.status === "failed";
   });
+  // What was wrong with a file is not told again on another page, nor on this one after another visit.
+  useEffect(
+    () => () => {
+      if (failed.current) commands.cancelImport();
+    },
+    [shelf, commands],
+  );
 
   /** A file added on its own that the Library already has (UX-13c): said, with Open. */
   const [duplicate, setDuplicate] = useState<{ id: string; title: string } | null>(null);

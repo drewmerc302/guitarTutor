@@ -182,6 +182,19 @@ describe("shell: hands-free keys", () => {
     session.enterScreen("library");
     expect(pressKey(press(" "))).toBe(false);
   });
+
+  it("starts and stops the drill of the page that is open, and nothing on the page of the cards", async () => {
+    const { session } = await sessionRig();
+    const { pressKey, setDrillKey } = session.shell.commands;
+    session.enterScreen("practice");
+    let pressed = 0;
+    expect(pressKey(press(" "))).toBe(false);
+    setDrillKey(() => void pressed++);
+    expect(pressKey(press(" "))).toBe(true);
+    expect(pressed).toBe(1);
+    setDrillKey(null);
+    expect(pressKey(press(" "))).toBe(false);
+  });
 });
 
 describe("shell: layout", () => {

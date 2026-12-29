@@ -24,7 +24,7 @@ const TITLE_CHARS = 120;
 const MARKS_SHOWN = 6;
 
 /** The verb says where a row goes: a song or a progression is played, an exercise is practiced, a saved view is opened (UX-10a). */
-const VERBS: Record<Row["kind"], string> = { song: "Play", progression: "Play", exercise: "Practice", lens: "Open" };
+const VERBS: Record<Row["kind"], string> = { song: "Play", progression: "Practice", exercise: "Practice", lens: "Open" };
 
 type Mode = "closed" | "actions" | "rename";
 
@@ -99,6 +99,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const more = useRef<HTMLButtonElement>(null);
+  const extra = useRef<HTMLDivElement>(null);
   /** The actions have just been closed from the inside: the focus goes back to More. */
   const back = useRef(false);
 
@@ -112,6 +113,8 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
     if (mode === "rename") form.current?.querySelector("input")?.focus();
     else if (back.current) more.current?.focus();
     back.current = false;
+    // On the last row they would open under the edge of the window.
+    if (mode !== "closed") extra.current?.scrollIntoView({ block: "nearest" });
   }, [mode]);
 
   // A refusal that is shown in the box need not be said again above the list.
@@ -191,7 +194,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
         More
       </Button>
       {mode === "actions" ? (
-        <div className="lib-extra">
+        <div ref={extra} className="lib-extra">
           <Button aria-label={`Rename ${name}`} onKeyDown={escape} onClick={startRename}>
             Rename
           </Button>

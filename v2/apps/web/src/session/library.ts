@@ -19,7 +19,7 @@ import type { SheetSong } from "./song";
 import type { SongTiming } from "./timing";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
-import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
+import { PREPARED_VERSION, itemIdOf, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
 import { sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
 import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow } from "./types";
@@ -35,6 +35,15 @@ const FORMAT_NAMES: Record<ScoreFormat, string> = {
   pdf: "PDF",
 };
 const KIND_NAMES: Record<Exclude<ItemKind, "song">, string> = { exercise: "Exercise", progression: "Progression", lens: "Saved view" };
+
+/** Whether it is a progression with a page of its own to open on: not one chord, or its triads, drilled on the neck, which keeps its very shapes. */
+const hasPage = (recipe: ProgressionRecipe): boolean => recipe.page !== undefined || recipe.chords.every((c) => c.frets === undefined);
+/** What an item is to the player: a drill on a chord is an exercise, though it is made as a progression is. */
+const kindOf = (item: MadeItem): MadeItem["kind"] => (item.recipe.kind === "progression" && !hasPage(item.recipe) ? "exercise" : item.kind);
+
+/** A recipe as one text, whatever order its parts are in. */
+const recipeText = (recipe: MadeItem["recipe"]): string =>
+  JSON.stringify(recipe, (_, v: unknown) => (typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 
 type Refused = Extract<Outcome, { ok: false }>;
 /** The id of the demo piece. It sorts as the oldest item, so that the player's own files come first. */
@@ -71,6 +80,8 @@ export interface LibraryDeps {
   openInPlayer(id: string): Promise<Outcome>;
   /** Puts a song that is a chord sheet up in Practice. */
   openSheet(id: string): Outcome;
+  /** Puts a saved progression up on its page in Practice. */
+  openProgression(title: string, recipe: ProgressionRecipe): Outcome;
   /** An item was renamed (`title`) or removed (`null`). */
   onItemChanged(id: string, title: string | null): void;
 }
@@ -89,7 +100,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   bookmarks(id: string): readonly Bookmark[] | null;
   /** Changes the bookmarks of a song and writes it; false when there is no such song. */
   setBookmarks(id: string, change: (marks: readonly Bookmark[]) => readonly Bookmark[]): boolean;
-  add(item: MadeItem): void;
+  /** Adds what was made in Practice. When the very same was saved before, nothing is added and its title comes back. */
+  add(item: MadeItem, named?: boolean): string | null;
   /** Titles of everything that can be played, by id. */
   titles(): ReadonlyMap<string, string>;
   /** Resolves when every write so far is done. */
@@ -344,7 +356,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
               ...(isDemo(id) ? { demo: true } : {}),
               ...(item.sheet === undefined ? {} : { sheet: true }),
             }
-          : { ...shared, ...at, artist: null, source: KIND_NAMES[item.kind], warning: false };
+          : { ...shared, ...at, kind: kindOf(item), artist: null, source: KIND_NAMES[kindOf(item)], warning: false };
       });
       for (const l of savedLenses) {
         all.push({ id: l.id, kind: "lens", title: l.name, artist: null, source: KIND_NAMES.lens, bestBpm: null, lastPlayed: null, warning: false });
@@ -692,6 +704,14 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         if (r.ok) core.deps.navigate("practice");
         return r;
       }
+      if (item.kind === "progression" && item.recipe.kind === "progression" && hasPage(item.recipe)) {
+        const r = deps.openProgression(item.title, item.recipe);
+        if (r.ok) {
+          core.updateStats(id, (s) => ({ ...s, lastPlayed: core.today() }));
+          core.deps.navigate("practice");
+        }
+        return r;
+      }
       return deps.openInPlayer(id);
     },
     async deleteItem(id) {
@@ -966,10 +986,14 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       void write(storage.putItem(next));
       return true;
     },
-    add(item) {
+    add(item, named = false) {
+      const text = recipeText(item.recipe);
+      const there = items.find((x): x is MadeItem => x.kind !== "song" && recipeText(x.recipe) === text && (!named || x.title === item.title));
+      if (there !== undefined) return there.title;
       items = [...items, item];
       view.refresh();
       void write(storage.putItem(item));
+      return null;
     },
     titles: () => memo("titles", [items], () => new Map(items.map((x) => [itemIdOf(x), titleOf(x)]))),
     settled: async () => void (await writes),

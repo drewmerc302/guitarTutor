@@ -890,6 +890,12 @@
   white-space: nowrap;
 }
 
+/* The shape gives way before the word "Now" is cut. */
+.op .play[data-stage] .op-card-now > div:first-child {
+  flex: none;
+  min-width: 3.75rem;
+}
+
 /* What the card says it is for may take two lines: the box is as tall either way. */
 .op .play[data-stage] .op-card .op-card-when {
   line-height: 1.1;

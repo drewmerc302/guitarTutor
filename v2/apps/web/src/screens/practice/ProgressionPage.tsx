@@ -442,7 +442,7 @@ function Boxes({ progression, sounding, here, after, drag }: { readonly progress
                 onPointerDown={(e) => drag.grab(e, { box: i, name: box.name, numeral: box.numeral })}
                 onClick={() => practice.startProgressionAt(box.from)}
               />
-              <p className="practice-box-head">
+              <p className="practice-box-head" data-long={box.numeral.length + box.name.length > 7 ? "" : undefined}>
                 <span className="practice-prog-numeral" data-part="numeral">
                   {box.numeral}
                 </span>

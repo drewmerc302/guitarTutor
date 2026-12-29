@@ -1157,8 +1157,21 @@
 }
 
 .op .practice-box-head .practice-prog-name {
+  min-width: 0;
+  overflow: hidden;
   font-size: 1.25rem;
   font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A name with more to it than a letter or two: both smaller, so that they stay in the box. */
+.op .practice-box-head[data-long] .practice-prog-numeral {
+  font-size: 1.375rem;
+}
+
+.op .practice-box-head[data-long] .practice-prog-name {
+  font-size: 1rem;
 }
 
 .op .practice-prog-triad {
@@ -1275,6 +1288,17 @@
   border-radius: var(--op-corner);
   font-weight: 600;
   text-align: center;
+}
+
+/* As tall as the boxes it stands beside: taller, it takes the neck its place. */
+@media (max-height: 899px) {
+  .op :is(.practice-box-next, .practice-box-first) {
+    height: 10.5rem;
+  }
+}
+
+.op .explore[data-density="touch"] :is(.practice-box-next, .practice-box-first) {
+  height: 14rem;
 }
 
 .op :is(.practice-box-next, .practice-box-first) > span {

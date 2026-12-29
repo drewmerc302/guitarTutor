@@ -13,8 +13,10 @@ export interface Measure {
 export function useMeasure<T extends HTMLElement>(initial: Measure): [RefObject<T | null>, Measure] {
   const ref = useRef<T>(null);
   const [size, setSize] = useState(initial);
+  // The element as last drawn: a screen that comes back (from Stand view) has a new one, and the one that is gone measures 0.
+  const [el, setEl] = useState<T | null>(null);
+  useLayoutEffect(() => setEl(ref.current));
   useLayoutEffect(() => {
-    const el = ref.current;
     if (el === null) return undefined;
     const read = (): void => {
       const next = { width: el.clientWidth, height: el.clientHeight };
@@ -24,7 +26,7 @@ export function useMeasure<T extends HTMLElement>(initial: Measure): [RefObject<
     const watch = new ResizeObserver(read);
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [el]);
   return [ref, size];
 }
 

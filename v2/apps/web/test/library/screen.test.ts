@@ -55,7 +55,7 @@ describe("the list", () => {
     expect(items.map((li) => byName(li, "button").map(nameOf)[0])).toEqual(["Play Minor blues in B by The Fixtures", "Play Bends and trouble by Artist 4"]);
     // What was saved while practicing is on a page of its own, and is not a song.
     const saved = await draw(savedPage, { state: { library: listed(rows) } });
-    expect(buttons(saved.tag).filter((n) => /^(Play|Open|Practice) /.test(n))).toEqual(["Play Am F C G", "Open Morning box"]);
+    expect(buttons(saved.tag).filter((n) => /^(Play|Open|Practice) /.test(n))).toEqual(["Practice Am F C G", "Open Morning box"]);
   });
 
   it("gives title, artist, last played and best tempo of each item", async () => {

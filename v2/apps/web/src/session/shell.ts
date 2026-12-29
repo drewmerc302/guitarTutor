@@ -69,6 +69,8 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
   let calibration = NOT_MEASURING;
   let lent: { runtime: Runtime; stop(): void } | undefined;
   let flash = false;
+  /** Starts or stops the drill of the page that is open; `null` where there is none. */
+  let drill: (() => void) | null = null;
   let soundLocked = false;
   let lockTimer: unknown;
   let said: { id: number; text: string } | null = null;
@@ -355,9 +357,19 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
     unlockSound() {
       void core.deps.audio().resume()?.catch(() => undefined);
     },
+    setDrillKey(toggle) {
+      drill = toggle;
+    },
     pressKey(press) {
       const binding = bindingFor(press, core.screen(), keyMapOf(core.settings().shortcutKeys ?? "all"));
-      if (binding === undefined || lent !== undefined || player.getState().status !== "ready") return false;
+      if (binding === undefined || lent !== undefined) return false;
+      if (core.screen() === "practice") {
+        // The page of the practice cards has nothing to start.
+        if (drill === null) return false;
+        drill();
+        return true;
+      }
+      if (player.getState().status !== "ready") return false;
       run(binding.action);
       return true;
     },

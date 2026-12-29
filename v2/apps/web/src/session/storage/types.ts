@@ -50,6 +50,8 @@ export interface ProgressionRecipe {
   capo: number;
   /** What plays along; left out when it is the strumming alone, as in every progression saved before there was a band. */
   band?: Band;
+  /** How the Progressions page was set up, to open it so again. Left out on a drill on one chord, and on what was saved before it was kept. */
+  page?: Record<string, unknown>;
 }
 
 /** An imported song: the contract's entry and the import report. */

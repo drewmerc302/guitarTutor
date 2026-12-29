@@ -168,6 +168,11 @@ describe("play: transport", () => {
     commands.setLoopBars(6, 2);
     expect(session.play.getState().transport?.loop).toMatchObject({ fromBar: 6, toBar: 6 });
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) expect(() => commands.setLoopBars(bad, bad)).not.toThrow();
+    // Set from further on, it goes back to its first bar and does not play on to the end.
+    commands.clearLoop();
+    commands.seekBar(6);
+    commands.setLoopBars(2, 3);
+    expect(session.play.getState().transport?.bar).toBe(2);
   });
 
   it("sets speed and count-in; the count-in is remembered for the next piece", async () => {

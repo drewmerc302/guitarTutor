@@ -1,5 +1,5 @@
 import type { AccentRule, ExerciseDirection, ExercisePattern, ExerciseRhythm, PickingStyle } from "@gt/contracts";
-import { memo, useId, useRef, useState, type ReactNode } from "react";
+import { memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Choice, FieldButton, Select, Tick, Toggle } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, useExplore, usePractice, type PracticeState } from "../../session";
@@ -111,11 +111,20 @@ const PatternList = memo(function PatternList({ patterns, patternId }: { readonl
   const { practice } = useCommands();
   const group = useId();
   const levels = [...new Set(patterns.map((p) => p.level))];
+  // The one that is chosen is in sight in the list, which scrolls by itself; the page stays where it is.
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = list.current;
+    const row = el?.querySelector("input:checked")?.closest("label");
+    if (el === null || row === null || row === undefined) return;
+    const top = row.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    if (top < 0 || top + row.offsetHeight > el.clientHeight) el.scrollTop += top - (el.clientHeight - row.offsetHeight) / 2;
+  }, [patternId]);
   return (
     // A list of choices, not a row: each says whether it can be played, and the levels head their patterns, which a list box could not (UX-01a rule 4, the one list kept).
     <fieldset className="practice-patterns" data-part="patterns" data-list="">
       <legend>Pattern</legend>
-      <div className="practice-patterns-list">
+      <div ref={list} className="practice-patterns-list">
         {levels.map((level) => (
           <div key={level} className="practice-pattern-level-group" role="group" aria-labelledby={`${group}-level-${String(level)}`}>
             <p className="practice-pattern-level" id={`${group}-level-${String(level)}`}>{`Level ${String(level)}`}</p>

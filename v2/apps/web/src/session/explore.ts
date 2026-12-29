@@ -180,6 +180,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   let system: PositionChoice = "box";
   /** 0-based place among the positions, shapes or voicings; brought into range when read. */
   let index = 0;
+  /** The view a scale or a key without it took away: it is back with the next one that has it. */
+  let waiting: { system: PositionChoice; index: number } | null = null;
   /** Degrees hidden, as semitones above the lens's own root. */
   let hidden: readonly number[] = [];
   let viewLo: number | null = null;
@@ -940,15 +942,32 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     return refuse(reason, text);
   }
 
+  /** Keeps to the view that was chosen as far as these systems have it. */
+  function keepSystem(systems: readonly PositionChoice[]): void {
+    if (waiting !== null && systems.includes(waiting.system)) {
+      ({ system, index } = waiting);
+      waiting = null;
+    } else if (!systems.includes(system)) {
+      waiting ??= { system, index };
+      system = firstSystem(systems);
+      index = 0;
+    }
+  }
+
   /** Puts a new lens on the neck at its first place, or the same place when the system still fits. */
   function put(next: LensChoice): void {
     // The choice of lowest note stays with another root or type, as long as the type has such a tone.
     if (next.type === "chord" && lowest !== "any" && !tonesOf(next.quality).includes(lowest)) lowest = 1;
     const systems = systemsFor(next, core.instrument(), key);
-    if (next.type !== choice.type || !systems.includes(system)) {
+    if (next.type !== choice.type) {
+      waiting = null;
       system = firstSystem(systems);
       index = 0;
-    } else if (next.type !== "scale") index = 0;
+    } else if (next.type === "scale") keepSystem(systems);
+    else {
+      if (!systems.includes(system)) system = firstSystem(systems);
+      index = 0;
+    }
     choice = next;
     picked = null;
     // The builder belongs to chords, and so does the toggle that turns it off; what was put down stays for later.
@@ -971,6 +990,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     lowest = 1;
     const base = choiceOf(l);
     put(base);
+    waiting = null;
     hidden = base.type === "intervals" ? [] : (l.hiddenDegrees ?? []);
     const pos = l.position;
     if (base.type === "scale") {
@@ -1017,8 +1037,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     setKey(tonic, mode) {
       key = { tonic, mode };
       // The place the neck was at may not exist in the new key: it goes to the first one that does.
-      const systems = systemsFor(choice, core.instrument(), key);
-      if (!systems.includes(system)) system = firstSystem(systems);
+      keepSystem(systemsFor(choice, core.instrument(), key));
       viewLo = null;
       done();
     },
@@ -1038,6 +1057,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
         return refused("no-such-positions", `The choice ${SYSTEMS.find((s) => s.value === next)?.label ?? "of positions"} does not fit this view.`);
       }
       system = next;
+      waiting = null;
       index = 0;
       viewLo = null;
       return done();

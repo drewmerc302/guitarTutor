@@ -22,7 +22,7 @@ import type { PreparedPiece } from "./host/protocol";
 import { BAND_PARTS, NO_BAND, bandPlan, bandPlays, beatFor, beatsFor, isBand, mixOf, readBand, swingWith, type Band } from "./band";
 import { copyLink, readLink } from "./link";
 import type { StrumPreset } from "@gt/generators";
-import { PRESETS, barBeats, changesPiece, exerciseInput, exercisePiece, patternOf, progressionPiece, progressionRecipe, voiceChords, type Made, type VoicedChord } from "./make";
+import { PRESETS, barBeats, changesPiece, exerciseInput, exercisePiece, homeKey, patternOf, progressionPiece, progressionRecipe, voiceChords, type Made, type VoicedChord } from "./make";
 import { chordCount } from "../import/sheet";
 import { songChords, songState, type SheetSong } from "./song";
 import { createMetronome } from "./metronome";
@@ -192,8 +192,8 @@ export interface PracticeDeps {
   play(loaded: Loaded): void;
   /** Pauses the player. */
   silencePlayer(): void;
-  /** Adds an exercise to the library. */
-  add(item: MadeItem): void;
+  /** Adds an exercise to the library. The title of the one that is there already when it was saved before, and then nothing is added. */
+  add(item: MadeItem, named?: boolean): string | null;
   /** Titles of the library items by id. */
   titles(): ReadonlyMap<string, string>;
   /** A song of the library that has a chord sheet; `null` when there is none, `undefined` while the library is still being read. */
@@ -208,6 +208,8 @@ export interface Practice extends PracticeFacade {
   refresh(): void;
   /** Puts a song of the library up as the progression, from its first chord. */
   openSong(id: string): Outcome;
+  /** Puts a saved progression back on its page as it was saved. */
+  openProgression(title: string, recipe: ProgressionRecipe): Outcome;
   /** A song was taken out of the library. */
   songGone(id: string): void;
   /** Whether a drill sounds. */
@@ -1049,6 +1051,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     // The scale is played on the neck that is on the page, which stays where it is while all of the drill is on it; else one as long follows the drill.
     const shownFrets = (piece: PreparedPiece): { still: FretWindow } | { frets: number } => {
       const { loFret, hiFret } = drill.viewport();
+      // Triads stand for a bar each: the page of the neck turns with them (NeckMain), and does not slide between two pages.
+      if (TRIADS_IN_INK()) return { still: { loFret, hiFret } };
       const inView = piece.resolved.every((span) => span.every((m) => m.tier === "dimmed" || (m.fret >= loFret && m.fret <= hiFret)));
       return inView ? { still: { loFret, hiFret } } : { frets: hiFret - loFret + 1 };
     };
@@ -1156,9 +1160,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function struckRecipe(): ProgressionRecipe | null {
     const one = drill.chordShape();
     const shapes = one === null ? drill.triadShapes() : [one];
-    if (shapes.length === 0) return null;
+    const [first] = shapes;
+    if (first === undefined) return null;
     return progressionRecipe(
-      drill.current().key,
+      homeKey(first.chord),
       shapes.map(({ chord }) => ({ chord, bars: one === null ? 1 : CHORD_BARS })),
       shapes.map(({ chord, voicing }) => ({ chord, options: [voicing], pick: 0 })),
       { patternId: one === null ? EVERY_BEAT : chordPattern.id, bpm: core.tempo() },
@@ -1309,6 +1314,16 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   // -------------------------------------------------------------------------
   // What each drill remembers of itself
 
+  /** How the Progressions page is set up. */
+  const pageOf = (): Record<string, unknown> => ({
+    pattern: preset.id,
+    progression: strumProgressionId,
+    song: strumSong,
+    key: strumOwnKey,
+    shapes: strumShapes,
+    ...(strumProgressionId === OWN ? { own: writeOwn(own) } : {}),
+  });
+
   /** What a drill is set up with, apart from its tempo: read back by `applyData`. */
   function dataOf(): unknown {
     switch (kind) {
@@ -1320,7 +1335,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         return code.ok ? code.value : null;
       }
       case "strumming":
-        return { pattern: preset.id, progression: strumProgressionId, song: strumSong, key: strumOwnKey, shapes: strumShapes, ...(strumProgressionId === OWN ? { own: writeOwn(own) } : {}) };
+        return pageOf();
       case "keys":
         return { thing: keysChoice.thing, order: keysChoice.order, start: keysChoice.start };
       default: {
@@ -1766,6 +1781,57 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     keepStrum();
   }
 
+  /** Keeps a drill in the library and says so, or that it was there. */
+  function keepItem(item: MadeItem, name: string | undefined): { ok: true } {
+    const there = deps.add(item, name !== undefined);
+    core.showToast(there === null ? `Saved ${item.title}` : `Already saved: ${there}`);
+    return done();
+  }
+
+  function openProgression(title: string, recipe: ProgressionRecipe): Outcome {
+    const page = recipe.page ?? {};
+    // Saved before the page was kept with it: its chords, in the shapes that come by themselves.
+    const slots = recipe.chords.flatMap(({ name, bars }) => {
+      const chord = chordOf(name);
+      return chord === undefined ? [] : [{ chord, bars, voicing: null }];
+    });
+    const common = PROGRESSION_PRESETS.find((x) => x.id === page.progression);
+    const next = common !== undefined ? own : (readOwn(page.own) ?? { key: recipe.key, slots: joined(slots) });
+    if (common === undefined && next.slots.length === 0) return refuse("no-chords", "The chords of this progression could not be read.");
+    const had = own;
+    unopened.delete("progressions");
+    goTo(() => {
+      kind = "strumming";
+      strumSong = null;
+      own = next;
+      strumProgressionId = common?.id ?? OWN;
+      strumOwnKey = common === undefined ? next.key : recipe.key;
+    });
+    // After what the page remembers of a progression with the same name.
+    strumFrom = 0;
+    strumShapes = readShapes(page.shapes) ?? FIRST_SHAPES;
+    preset = patternById(recipe.patternId) ?? preset;
+    band = recipe.band ?? NO_BAND;
+    core.setTempo(recipe.bpm);
+    keepStrum();
+    remember({ touch: true });
+    refreshBeat();
+    // There is one progression of the player's own: the chords that were there can be had back.
+    if (had.slots.length > 0 && JSON.stringify(writeOwn(had)) !== JSON.stringify(writeOwn(own))) {
+      core.showToast(`Opened ${title}. It takes the place of the chords you had`, () => {
+        own = had;
+        strumProgressionId = OWN;
+        strumOwnKey = had.key;
+        strumFrom = 0;
+        keepStrum();
+        restrum("fresh");
+        done();
+        return Promise.resolve(OK);
+      });
+    }
+    return done();
+  }
+
   function openSong(id: string): Outcome {
     const song = deps.song(id);
     if (!song) return refuse("not-found", "That song is no longer in your songs.");
@@ -1993,17 +2059,13 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         const keys = keysMade();
         if (!keys.ok) return refused(keys.reason, keys.message);
         const title = name?.trim() || keys.value.title;
-        deps.add({ kind: "exercise", id: core.deps.newId(), title, addedOn: core.today(), recipe: keysRecipe(core.tempo()) });
-        core.showToast(`Saved ${title}`);
-        return done();
+        return keepItem({ kind: "exercise", id: core.deps.newId(), title, addedOn: core.today(), recipe: keysRecipe(core.tempo()) }, name);
       }
       const made = currentExercise();
       if ("error" in made) return refused(made.error.reason, made.error.message);
       const title = name?.trim() || made.title;
       const kept = { id: core.deps.newId(), title, addedOn: core.today() };
-      deps.add(made.recipe.kind === "progression" ? { kind: "progression", ...kept, recipe: made.recipe } : { kind: "exercise", ...kept, recipe: made.recipe });
-      core.showToast(`Saved ${title}`);
-      return done();
+      return keepItem(made.recipe.kind === "progression" ? { kind: "progression", ...kept, recipe: made.recipe } : { kind: "exercise", ...kept, recipe: made.recipe }, name);
     },
     setPattern(id) {
       const next = patternById(id);
@@ -2154,9 +2216,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const { recipe, made } = strumProgression();
       if (recipe === null || !made.ok) return refused(made.ok ? "no-progression" : made.reason, made.ok ? "Choose a progression to strum first." : made.message);
       const title = name?.trim() || strumChords().title;
-      deps.add({ kind: "progression", id: core.deps.newId(), title, addedOn: core.today(), recipe: withBand(recipe) });
-      core.showToast(`Saved ${title}`);
-      return done();
+      return keepItem({ kind: "progression", id: core.deps.newId(), title, addedOn: core.today(), recipe: { ...withBand(recipe), page: pageOf() } }, name);
     },
     toggleDone(patternId) {
       if (!PRESETS.some((p) => p.id === patternId)) return;
@@ -2332,6 +2392,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       },
     },
     openSong,
+    openProgression,
     songGone(id) {
       if (lastSong === id) lastSong = null;
       if (strumSong !== id) return;

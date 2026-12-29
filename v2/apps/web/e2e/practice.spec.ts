@@ -882,3 +882,18 @@ test.describe("the click on the real session", () => {
     expect(pass.commits).toBe(0);
   });
 });
+
+test("Space starts and stops the drill, also after a button was pressed with the mouse, and the neck of All 12 keys follows its notes", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openApp(page);
+  await goTopic(page, "keys");
+  await page.getByRole("button", { name: "+5" }).click();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: /^Stop / })).toBeVisible();
+  // On a neck wider than its place the first notes go up past its right edge.
+  await expect
+    .poll(() => page.locator(".practice-neck-scroll").evaluate((e) => e.scrollLeft), { timeout: 10_000 })
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: /^Start / })).toBeVisible();
+});

@@ -90,7 +90,7 @@ function progressionOf(v: Obj): ProgressionRecipe | undefined {
   }
   // A band that makes no sense is left out: the strumming is then heard alone.
   const band = readBand(v.band);
-  return { kind: "progression", key: v.key as unknown as Key, chords, patternId: v.patternId, bpm: v.bpm, tuning: v.tuning, capo: v.capo, ...(band === undefined ? {} : { band }) };
+  return { kind: "progression", key: v.key as unknown as Key, chords, patternId: v.patternId, bpm: v.bpm, tuning: v.tuning, capo: v.capo, ...(band === undefined ? {} : { band }), ...(isObj(v.page) ? { page: v.page } : {}) };
 }
 
 /** The most bookmarks a song keeps, and the longest name of one. */

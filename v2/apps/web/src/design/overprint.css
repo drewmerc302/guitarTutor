@@ -672,6 +672,16 @@
   color: var(--op-rail-ink);
 }
 
+/* A sheet that a control of the rail opens is paper, not a part of the rail. */
+.op .op-rail .op-sheet {
+  --op-header: var(--op-head);
+  --op-caption: var(--op-faded);
+}
+
+.op .op-rail .op-sheet .op-link {
+  color: var(--op-ink);
+}
+
 .op .op-rail hr,
 .op .op-rail .op-rule {
   height: 0;

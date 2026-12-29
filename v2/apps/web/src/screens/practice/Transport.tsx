@@ -39,13 +39,21 @@ const RANGE_HINT = "practice-tempo-range";
 export function Transport({ onHistory }: { readonly onHistory: () => void }): ReactNode {
   const drill = usePractice((s) => s.drill);
   const running = usePractice((s) => s.playing !== null);
-  const { practice } = useCommands();
+  const { practice, shell } = useCommands();
   const held = drill.problem !== null;
   const why = useWhyHeld();
   // The page says it large where the first chord goes; here it is for who does not see that.
   const empty = usePractice((s) => s.drill.kind === "strumming" && s.strumming.progression.song === null && s.strumming.progression.presetId === "own" && s.strumming.progression.chords.length === 0);
   const tempo = usePractice((s) => s.tempo);
   const say = useSay();
+  const toggle = (): void => {
+    if (running) practice.stop();
+    else if (!held) practice.start(drill.kind);
+  };
+  useEffect(() => {
+    shell.setDrillKey(toggle);
+    return () => shell.setDrillKey(null);
+  });
   // Starting and stopping are said once, whoever or whatever did it (a timer ends a drill too).
   const was = useRef(running);
   useEffect(() => {
@@ -62,10 +70,7 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
         aria-label={running ? `Stop ${drill.title}` : `Start ${drill.title}`}
         aria-disabled={held && !running ? true : undefined}
         aria-describedby={held && !running ? HELD_WHY : undefined}
-        onClick={() => {
-          if (running) practice.stop();
-          else if (!held) practice.start(drill.kind);
-        }}
+        onClick={toggle}
       >
         {running ? "Stop" : "Start"}
       </Go>

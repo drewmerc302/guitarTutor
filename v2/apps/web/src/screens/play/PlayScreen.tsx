@@ -500,6 +500,12 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   );
 }
 
+/** A song pressed far down the list opens at the top of its own page. */
+function FromTheTop(): null {
+  useLayoutEffect(() => void window.scrollTo(0, 0), []);
+  return null;
+}
+
 /**
  * Play: the tab and the neck of the piece that is open, its transport and, in
  * Stage, little else. This component reads only what changes now and then;
@@ -509,5 +515,5 @@ function Player({ stage }: { stage: boolean }): ReactNode {
 export function PlayScreen(): ReactNode {
   const status = usePlay((s) => s.status);
   const stage = usePlay((s) => s.stage);
-  return <Announcer>{status === "ready" ? <Player stage={stage} /> : <Idle status={status} />}{status === "ready" && !stage ? <Tour /> : null}</Announcer>;
+  return <Announcer><FromTheTop />{status === "ready" ? <Player stage={stage} /> : <Idle status={status} />}{status === "ready" && !stage ? <Tour /> : null}</Announcer>;
 }

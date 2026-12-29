@@ -1354,6 +1354,8 @@ export interface ShellCommands {
   undoToast(): Promise<Outcome>;
   /** Runs what a key is bound to; true when it did something (the caller then stops the browser's own action). */
   pressKey(press: KeyPress): boolean;
+  /** What Space does on the drill page that is open; `null` when it closes. */
+  setDrillKey(toggle: (() => void) | null): void;
   /** Asks the browser to let the sound through; call it from a tap. */
   unlockSound(): void;
 }

@@ -163,8 +163,8 @@ export function formatWords(format: ScoreFormat): string {
 }
 
 const FAILURES: Record<ImportFailure, { what: string; next: string }> = {
-  "unrecognised-format": { what: "This is not a guitar score file.", next: "Use a Guitar Pro, MusicXML or alphaTex file." },
-  "unsupported-format": { what: "This kind of file cannot be read yet.", next: "Use a Guitar Pro, MusicXML or alphaTex file instead." },
+  "unrecognised-format": { what: "This is not a guitar score file.", next: "Use a Guitar Pro, PDF, MusicXML, alphaTex or chord sheet file." },
+  "unsupported-format": { what: "This kind of file cannot be read yet.", next: "Use a Guitar Pro, PDF, MusicXML, alphaTex or chord sheet file instead." },
   "corrupt-file": { what: "The file is damaged.", next: "Download it again, or export it again from the program that made it." },
   "file-too-large": { what: "The file is bigger than 20 MB.", next: "Export only the guitar tracks and try again." },
   "import-timeout": { what: "Reading the file took too long.", next: "Try again, or use a smaller file." },

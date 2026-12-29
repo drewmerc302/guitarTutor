@@ -28,9 +28,9 @@ describe("a row", () => {
     return pages.flatMap(({ tag }) => byName(tag, "ul").filter((u) => ["Your songs", "Saved practice"].includes(u.attrs["aria-label"] ?? "")).flatMap((u) => byName(u, "li")));
   };
 
-  it("starts with the verb that says where it goes: Play, Play, Practice, Open", async () => {
+  it("starts with the verb that says where it goes: Play, Practice, Practice, Open", async () => {
     const items = await itemsOf(rows);
-    expect(items.map((li) => byName(li, "button")[0]?.text)).toEqual(["Play", "Play", "Practice", "Open"]);
+    expect(items.map((li) => byName(li, "button")[0]?.text)).toEqual(["Play", "Practice", "Practice", "Open"]);
   });
 
   it("has two controls and no more: the verb and More; the title is text", async () => {

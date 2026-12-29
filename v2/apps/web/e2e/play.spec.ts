@@ -648,6 +648,8 @@ test("L loops the bar and F enters and leaves Stage; the buttons do the same", a
   await page.getByRole("button", { name: "Clear loop" }).click();
   expect((await transport(page))?.loop).toBeNull();
 
+  const rows = await page.locator(".play-map, .play-form-cell").count();
+  expect(rows).toBeGreaterThan(0);
   await page.keyboard.press("f");
   await expect(page.locator(".play[data-stage]")).toBeVisible();
   await expect(page.getByRole("button", { name: "Leave stand view" })).toBeVisible();
@@ -657,6 +659,8 @@ test("L loops the bar and F enters and leaves Stage; the buttons do the same", a
   await expect(page.locator(".play[data-stage]")).toBeVisible();
   await page.getByRole("button", { name: "Leave stand view" }).click();
   await expect(page.locator(".play[data-stage]")).toHaveCount(0);
+  // The map of the bars is back as it was.
+  await expect(page.locator(".play-map, .play-form-cell")).toHaveCount(rows);
 });
 
 test("entering Stage puts the focus on Leave Stage, leaving it puts the focus back on Stage, by button and by key", async ({ page }) => {

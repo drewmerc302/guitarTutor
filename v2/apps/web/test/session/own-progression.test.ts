@@ -126,7 +126,21 @@ describe("the player's own progression", () => {
     const row = next.session.library.getState().rows.find((x) => x.kind === "progression");
     expect(row?.title).toContain("G Em");
     must(await next.session.library.commands.openItem(row?.id ?? ""));
-    expect(next.session.play.getState()).toMatchObject({ kind: "progression", chordName: "G" });
-    expect(next.session.play.getState().nowPlaying?.barCount).toBe(3);
+    expect(next.session.shell.getState().screen).toBe("practice");
+    expect(boxes(next)).toEqual(["G 1", "Em 2"]);
+  });
+
+  it("is saved once, and takes the place of other chords when it opens, which Undo brings back", async () => {
+    const r = await own("G", "Em");
+    const { practice, library, shell } = r.session;
+    must(practice.commands.saveStrumProgression());
+    must(practice.commands.saveStrumProgression());
+    expect(shell.getState().toast?.text).toMatch(/^Already saved: /);
+    expect(library.getState().rows).toHaveLength(1);
+    must(practice.commands.addProgressionChord("C"));
+    must(await library.commands.openItem(library.getState().rows[0]?.id ?? ""));
+    expect(boxes(r)).toEqual(["G 1", "Em 1"]);
+    must(await shell.commands.undoToast());
+    expect(boxes(r)).toEqual(["G 1", "Em 1", "C 1"]);
   });
 });

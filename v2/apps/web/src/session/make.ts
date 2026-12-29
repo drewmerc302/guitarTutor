@@ -1,14 +1,17 @@
 /** Pieces the app makes itself: exercises, strumming patterns and progressions, from what is saved of them. */
 
 import type { ChordSymbol, ExerciseInput, Instrument, Key, Lens, Result, Score, StrumChange, StrumPattern, Track, Voicing } from "@gt/contracts";
-import { assignFingers, describeVoicing, selectVoicings, voicings } from "@gt/fretboard";
+import { arpeggioShapes, assignFingers, describeVoicing, selectVoicings, voicings } from "@gt/fretboard";
 import { STRUM_PATTERNS, exercise, parsePattern, strumChanges, strumScore, type StrumPreset } from "@gt/generators";
 import { bandPlan, mixOf, swingWith } from "./band";
 import { instrumentOf } from "./core";
 import type { PreparedPiece } from "./host/protocol";
-import { chordOf, chordText } from "./music";
+import { chordOf, chordText, isArpeggio } from "./music";
 import { preparePiece } from "./piece";
 import type { ExerciseRecipe, ProgressionRecipe } from "./storage/types";
+
+/** The key a chord is home in: what a drill on one chord is called in the player, whatever key the scales were left in. */
+export const homeKey = ({ root, quality }: ChordSymbol): Key => ({ tonic: root, mode: /^m(?!aj)/.test(quality) || quality === "dim" ? "aeolian" : "ionian" });
 
 /** A piece, or why there is none in words for the player. */
 export type Made<T = PreparedPiece> = { ok: true; value: T } | { ok: false; reason: string; message: string };
@@ -41,7 +44,27 @@ export function exercisePiece(recipe: ExerciseRecipe): Made {
       ? no(r.reason, "This view has no notes to practice. Choose another position or scale.")
       : no(r.reason, `${chordText(chord)} has no shape to practice on yet. Choose a major, minor, diminished, augmented or seventh chord, or a scale.`);
   }
-  return fromResult(preparePiece(r.value, TRACK, { key: recipe.lens.key, lens: recipe.lens }));
+  const { chord, scale, key } = recipe.lens;
+  const made = fromResult(preparePiece(r.value, TRACK, { key: chord !== undefined && scale === undefined ? homeKey(chord) : key, lens: recipe.lens }));
+  return made.ok ? { ok: true, value: inShape(made.value, recipe.lens, instrument) } : made;
+}
+
+/** An arpeggio in the fingers of its shape, which the neck shows before it plays: a note has the same finger at rest and while it sounds. */
+function inShape(piece: PreparedPiece, { chord, scale, position }: Lens, instrument: Instrument): PreparedPiece {
+  if (chord === undefined || scale !== undefined || position?.system !== "window" || !isArpeggio(chord.quality)) return piece;
+  const r = arpeggioShapes(instrument, chord.root, chord.quality);
+  const shape = r.ok
+    ? r.value.find(({ notes }) => {
+        const frets = notes.map((n) => n.fret);
+        return Math.min(...frets) === position.loFret && Math.max(...frets) === position.hiFret;
+      })
+    : undefined;
+  if (shape === undefined) return piece;
+  const events = piece.timeline.events.map((e) => {
+    const finger = shape.notes.find((n) => n.string === e.string && n.fret === e.fret)?.finger;
+    return finger === undefined ? e : { ...e, finger, fingerSource: "inferred" as const, fingerConfidence: 1 };
+  });
+  return { ...piece, timeline: { ...piece.timeline, events } };
 }
 
 // ---------------------------------------------------------------------------

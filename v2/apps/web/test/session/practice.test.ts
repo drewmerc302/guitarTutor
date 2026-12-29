@@ -552,8 +552,9 @@ describe("practice: strumming a progression", () => {
     const row = again.session.library.getState().rows[0];
     expect(row).toMatchObject({ kind: "progression", title: "Andalusian cadence (i, bVII, bVI, V) in E minor" });
     must(await again.session.library.commands.openItem(row?.id ?? ""));
-    expect(again.session.play.getState()).toMatchObject({ kind: "progression", chordName: "Em", itemId: row?.id });
-    expect(again.session.play.getState().transport?.tempo).toBe(100);
+    expect(progressionOf(again)).toMatchObject({ presetId: "andalusian" });
+    expect(progressionOf(again).chords[0]?.name).toBe("Em");
+    expect(again.session.practice.getState().tempo).toBe(100);
     must(practice.commands.saveStrumProgression("My cadence"));
     await r.session.flush();
     expect(r.session.library.getState().rows.map((x) => x.title)).toContain("My cadence");
@@ -566,7 +567,7 @@ describe("practice: strumming a progression", () => {
     await r.session.flush();
     const again = await sessionRig({ storage: r.storage });
     must(await again.session.library.commands.openItem(again.session.library.getState().rows[0]?.id ?? ""));
-    again.session.play.commands.play();
+    must(again.session.practice.commands.start("strumming"));
     again.world.seconds(1.5);
     const heard = again.sink.handedOver().flatMap((h) => (h.event.voice === "guitar" ? [h.event.midi] : []));
     // Am at the fifth fret on D, G and B, not the open chord.

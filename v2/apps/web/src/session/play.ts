@@ -565,7 +565,8 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
       if (transport.playing) return;
       touch(d);
       const atEnd = transport.tick >= d.piece.timeline.endTick;
-      if (atEnd) seek(d, { kind: "tick", tick: d.start });
+      // With a loop set, it is the loop that is wanted.
+      if (atEnd) seek(d, { kind: "tick", tick: transport.loop?.a ?? d.start });
       d.runtime.play({ countIn });
       const started = d.runtime.getSnapshot().transport.playing;
       d.run = started && transport.loop === undefined && (atEnd || transport.tick <= d.start) ? { speed: transport.speed } : null;
@@ -714,8 +715,11 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
         const from = Math.min(bars.length, Math.max(1, Math.round(fromBar)));
         const to = Math.min(bars.length, Math.max(from, Math.round(toBar)));
         d.run = null;
-        d.runtime.setLoop({ a: bars[from - 1]?.startTick ?? first.startTick, b: bars[to - 1]?.endTick ?? last.endTick });
-        remember(d);
+        const loop: LoopRange = { a: bars[from - 1]?.startTick ?? first.startTick, b: bars[to - 1]?.endTick ?? last.endTick };
+        d.runtime.setLoop(loop);
+        // Past the loop it would play on to the end of the song and never come to it.
+        if (d.runtime.getSnapshot().transport.tick >= loop.b) seek(d, { kind: "tick", tick: loop.a });
+        else remember(d);
       }),
     loopCurrentBar: () =>
       withDeck((d) => {

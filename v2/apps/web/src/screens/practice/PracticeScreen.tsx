@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Heading, LinkButton, Rail, useDensity } from "../../design";
 import { useCommands, useExplore, usePractice, type PracticeState, type Topic } from "../../session";
 import { safeText } from "../../design/text";
@@ -51,6 +51,9 @@ function TopicPage({ topic, opens }: { readonly topic: Topic; readonly opens: Vi
   const [view, setView] = useState<View>(opens);
   const page = useRef<HTMLDivElement>(null);
   const was = useRef(opens);
+  const { practice } = useCommands();
+  // The page of cards may have been scrolled down to this one's.
+  useLayoutEffect(() => void window.scrollTo(0, 0), [topic]);
   // Moving between the drill and History moves the focus with it: to the heading of the new view, and back to the link that was pressed.
   useEffect(() => {
     if (was.current === view) return;
@@ -81,7 +84,12 @@ function TopicPage({ topic, opens }: { readonly topic: Topic; readonly opens: Vi
           <History onStart={() => setView("drill")} />
         </div>
       ) : (
-        <DrillPage topic={topic} onHistory={() => setView("history")} />
+        <DrillPage topic={topic} onHistory={() => {
+            // Its Stop button stays behind.
+            practice.stop();
+            setView("history");
+          }}
+        />
       )}
     </div>
   );

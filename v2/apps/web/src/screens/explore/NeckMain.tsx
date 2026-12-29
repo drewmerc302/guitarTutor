@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useDensity, useScale } from "../../design";
-import { useCommands, usePractice, type ExploreCommands, type ExploreState } from "../../session";
+import { useCommands, usePractice, usePracticeFrame, type ExploreCommands, type ExploreState } from "../../session";
 import { DrillTab } from "../practice/ExerciseNeck";
 import { ScaleHow } from "../practice/HowToPlay";
 import { PatternGrid } from "../practice/PatternGrid";
@@ -96,6 +96,18 @@ export function NeckMain({ state, commands, notes }: NeckMainProps): ReactNode {
   useLayoutEffect(() => {
     if (page !== null && !charted && loFret !== page && hiFret - loFret === PAGE_FRETS) commands.dragViewport(page);
   }, [commands, page, charted, loFret, hiFret]);
+
+  // Triads go up the neck: the page turns to the one the triad that sounds is on, and its switch with it.
+  const triads = state.triads !== null;
+  const turnTo = usePracticeFrame((f) => {
+    if (page === null || !triads || f === null) return null;
+    const frets = f.markers.filter((m) => m.kind === "active").map((m) => m.fret);
+    if (frets.every((x) => x >= loFret && x <= hiFret)) return null;
+    return pageOf(Math.min(...frets), Math.max(...frets));
+  });
+  useLayoutEffect(() => {
+    if (turnTo !== null) commands.dragViewport(turnTo);
+  }, [commands, turnTo]);
 
   const tight = tightness({ across: inText, paged: page !== null && !charted, oneRow: rows.top === 1, folded, touch, threeNps: state.position.systems.some((s) => s.value === "3nps"), diagonal: state.position.systems.some((s) => s.value === "diagonal") });
 

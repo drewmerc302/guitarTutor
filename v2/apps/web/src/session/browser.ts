@@ -197,10 +197,18 @@ export function connectPage(session: Session): () => void {
   /** A touch screen: a coarse pointer and nothing to hover with (a phone or a tablet, not a laptop or a desktop, whatever its zoom). */
   const touchScreen = (): boolean => window.matchMedia("(pointer: coarse) and (hover: none)").matches;
   const onResize = (): void => session.setWindowSize(window.innerWidth, window.innerHeight, textSize(), touchScreen());
+  // A button that was pressed with a pointer has the focus only because of that: Space is then the player's, not another press of it. Who goes
+  // from control to control with Tab has Space press them.
+  let pointed = false;
+  const onPointer = (): void => void (pointed = true);
+  const onTab = (event: KeyboardEvent): void => {
+    if (event.key === "Tab") pointed = false;
+  };
   const onKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented) return;
     const { key, repeat, ctrlKey, altKey, metaKey } = event;
-    if (session.shell.commands.pressKey({ key, repeat, modified: ctrlKey || altKey || metaKey, focus: focusOf(event.target) })) event.preventDefault();
+    const at = focusOf(event.target);
+    if (session.shell.commands.pressKey({ key, repeat, modified: ctrlKey || altKey || metaKey, focus: at === "control" && pointed ? "none" : at })) event.preventDefault();
   };
   const save = (): void => void session.flush();
   const onHide = (): void => {
@@ -215,6 +223,8 @@ export function connectPage(session: Session): () => void {
   document.body.append(probe);
   const text = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(onResize);
   text?.observe(probe);
+  window.addEventListener("pointerdown", onPointer, true);
+  window.addEventListener("keydown", onTab, true);
   window.addEventListener("keydown", onKey);
   window.addEventListener("pagehide", save);
   document.addEventListener("visibilitychange", onHide);
@@ -222,6 +232,8 @@ export function connectPage(session: Session): () => void {
     window.removeEventListener("resize", onResize);
     text?.disconnect();
     probe.remove();
+    window.removeEventListener("pointerdown", onPointer, true);
+    window.removeEventListener("keydown", onTab, true);
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("pagehide", save);
     document.removeEventListener("visibilitychange", onHide);
