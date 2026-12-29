@@ -1232,6 +1232,11 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     saveLens(name) {
       const l = lens();
       if (l === null) return noLens();
+      const there = name === undefined ? core.profile().savedLenses.find((s) => JSON.stringify(s.lens) === JSON.stringify(l)) : undefined;
+      if (there !== undefined) {
+        core.showToast(`Already saved: ${there.name}`);
+        return done();
+      }
       if (core.profile().savedLenses.length >= PROFILE_LIMITS.savedLenses) return refused("library-full", LENSES_FULL);
       const saved = { id: deps.newId(), name: typed(name ?? "", PROFILE_LIMITS.nameChars) || typed(title(), PROFILE_LIMITS.nameChars), lens: l };
       core.updateProfile((p) => ({ ...p, savedLenses: [...p.savedLenses, saved] }));

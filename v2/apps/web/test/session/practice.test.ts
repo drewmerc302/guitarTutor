@@ -67,6 +67,13 @@ describe("practice: metronome", () => {
     commands.setSwing(66);
     expect(session.practice.getState().metronome).toMatchObject({ beatsPerBar: 3, subdivision: 2, swing: 66 });
     expect(session.practice.getState().metronome.levels).toEqual(["accent", "soft", "normal", "soft", "normal", "soft"]);
+    // A beat that was made softer stays so with other beats in the bar and another division.
+    commands.cycleAccent(0);
+    const [first] = session.practice.getState().metronome.levels;
+    expect(first).not.toBe("accent");
+    commands.setBeats(4);
+    commands.setSubdivision(1);
+    expect(session.practice.getState().metronome.levels).toEqual([first, "normal", "normal", "normal"]);
     commands.setTempo(9999);
     expect(session.practice.getState().tempo).toBe(400);
     commands.setTempo(Number.NaN);
@@ -105,6 +112,7 @@ describe("practice: metronome", () => {
     practice.commands.start("click");
     r.world.seconds(2.5);
     expect(practice.beat.get().metronome).toMatchObject({ bpm: 180, silent: true });
+    expect(practice.beat.get().tempo).toBe(180);
     r.world.seconds(5);
     expect(practice.getState().metronome.running).toBe(false);
     expect(practice.beat.get().elapsedSeconds).toBe(6);

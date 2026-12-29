@@ -356,6 +356,19 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     refreshBeat();
   }
 
+  /** Other beats in the bar, or another division of them: the beats that stay sound as loud as they were made. */
+  function setClicks(patch: Pick<MetronomeInput, "beatsPerBar"> | Pick<MetronomeInput, "subdivision">): void {
+    const was = config();
+    const plain = resolveMetronome({ ...metronomeInput, ...patch, levels: [] });
+    const levels = plain.levels.map((level, i) => {
+      const beat = Math.floor(i / plain.subdivision);
+      const sub = i % plain.subdivision;
+      if (sub > 0 && plain.subdivision !== was.subdivision) return level;
+      return was.levels[beat * was.subdivision + sub] ?? level;
+    });
+    setMetronome({ ...patch, levels });
+  }
+
   // -------------------------------------------------------------------------
   // The strum preview
 
@@ -1111,7 +1124,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       strumChord: place.chord,
       strumLeft: place.left,
       keyIndex: keyIndexNow(),
-      tempo: sounding.at === "strumming" ? strumTempo(sounding.play) : d !== undefined ? d.tempo : core.tempo(),
+      tempo: sounding.at === "strumming" ? strumTempo(sounding.play) : d !== undefined ? d.tempo : click !== null ? trainerTempo(cfg, bar) : core.tempo(),
     };
   }
 
@@ -1874,7 +1887,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const r = tempoFromTaps(taps, now);
       if (r.ok) core.setTempo(r.value);
     },
-    setBeats: (beatsPerBar) => setMetronome({ beatsPerBar, levels: undefined }),
+    setBeats: (beatsPerBar) => setClicks({ beatsPerBar }),
     setClickSound(next) {
       clickSound.set(next);
       if (sounding.at !== "silent") return;
@@ -1890,7 +1903,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         { metronome: true },
       );
     },
-    setSubdivision: (subdivision: Subdivision) => setMetronome({ subdivision, levels: undefined }),
+    setSubdivision: (subdivision: Subdivision) => setClicks({ subdivision }),
     setSwing: (swing) => setMetronome({ swing }),
     cycleAccent(index) {
       const { levels } = config();

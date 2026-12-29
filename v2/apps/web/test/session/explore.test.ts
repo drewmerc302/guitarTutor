@@ -611,6 +611,10 @@ describe("explore: keeping and sharing", () => {
     commands.stepPosition(1);
     const title = session.explore.getState().title;
     must(commands.saveLens("My shape"));
+    // The same view again, with no name of its own, is not kept twice.
+    must(commands.saveLens());
+    expect(session.explore.getState().savedLenses).toHaveLength(1);
+    expect(session.shell.getState().toast?.text).toBe("Already saved: My shape");
     must(commands.setLens({ type: "chord", root: A, quality: "m" }));
     const saved = session.explore.getState().savedLenses[0];
     expect(saved).toMatchObject({ name: "My shape", title });
