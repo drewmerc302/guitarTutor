@@ -336,6 +336,29 @@ export interface StrumScoreOptions {
 }
 
 /**
+ * One chord of `strumChanges`: how it is held, and for how long.
+ * @public
+ */
+export interface StrumChange {
+  voicing: Voicing;
+  chord?: ChordSymbol;
+  /** Whole ticks at 960 to the quarter note, more than 0. It need not be a whole bar. */
+  ticks: number;
+}
+
+/**
+ * Options for `strumChanges`.
+ * @public
+ */
+export interface StrumChangesOptions {
+  instrument: Instrument;
+  /** Quarter notes per minute. */
+  bpm: number;
+  /** Silence before the first chord, in ticks, so that it can begin inside a bar. */
+  lead?: number;
+}
+
+/**
  * Failure codes of `strumScore`.
  * @public
  */

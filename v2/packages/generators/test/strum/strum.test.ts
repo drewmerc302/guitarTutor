@@ -10,6 +10,7 @@ import {
   hand,
   parsePattern,
   slotTicks,
+  strumChanges,
   strumScore,
 } from "../../src/strum/index.js";
 
@@ -243,5 +244,33 @@ describe("WP-27 gate fixes", () => {
     const p = mustParse("DUDUDUDU", [4, 4], 2);
     expect(() => countLabels(p)).not.toThrow();
     expect(slotTicks(p).every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe("strumChanges", () => {
+  const instrument = { tuning: [64, 59, 55, 50, 45, 40], capo: 0, frets: 22 };
+  const shape = (frets: (number | null)[]): Voicing => ({ frets, fingers: frets.map(() => null), barres: [], baseFret: 1, toneRoles: [], omitted: [], source: "generated", difficulty: 0 });
+  const em = shape([0, 0, 0, 2, 2, 0]);
+  const am = shape([0, 1, 2, 2, 0, null]);
+  const parsed = parsePattern("D.......", { meter: [4, 4], slotsPerBeat: 2 });
+  const pattern = parsed.ok ? parsed.value : undefined;
+
+  it("lets a chord begin inside a bar, with a strum of its own where the pattern has none, and fills the last bar", () => {
+    if (pattern === undefined) throw new Error("no pattern");
+    const r = strumChanges(pattern, [{ voicing: em, ticks: 1920 }, { voicing: am, ticks: 3840 }], { instrument, bpm: 90 });
+    if (!r.ok) throw new Error(r.reason);
+    const bars = r.value.tracks[0]?.bars ?? [];
+    expect(bars).toHaveLength(2);
+    const strings = bars.map((bar) => (bar.voices[0] ?? []).filter((b) => b.notes.length > 0).map((b) => b.notes.length));
+    // Six strings of E minor, then five of A minor on beat 3 and again where the pattern strums.
+    expect(strings).toEqual([[6, 5], [5]]);
+  });
+
+  it("leaves the beats before the first chord silent, and refuses lengths that are none", () => {
+    if (pattern === undefined) throw new Error("no pattern");
+    const r = strumChanges(pattern, [{ voicing: em, ticks: 1920 }], { instrument, bpm: 90, lead: 1920 });
+    expect(r.ok && r.value.tracks[0]?.bars[0]?.voices[0]?.[0]?.notes).toEqual([]);
+    expect(strumChanges(pattern, [{ voicing: em, ticks: 0 }], { instrument, bpm: 90 }).ok).toBe(false);
+    expect(strumChanges(pattern, [], { instrument, bpm: 90 }).ok).toBe(false);
   });
 });

@@ -15,6 +15,7 @@ import { placeIn, type Loaded, type OpenResult } from "./play";
 import { createProgression } from "./progression";
 import { REPLACED, createReader, type Reader } from "./reader";
 import type { SheetSong } from "./song";
+import type { SongTiming } from "./timing";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
@@ -72,6 +73,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   open(id: string, trackId?: string): Promise<OpenResult>;
   /** The song with this id that has a chord sheet; `null` when there is none, `undefined` while the Library is still being read. */
   sheet(id: string): SheetSong | null | undefined;
+  /** Keeps how long the chords of a song last; `null` forgets it. */
+  setTiming(id: string, timing: SongTiming | null): void;
   /** The bookmarks of a song, the same list until they change; `null` when the item is not a song. */
   bookmarks(id: string): readonly Bookmark[] | null;
   /** Changes the bookmarks of a song and writes it; false when there is no such song. */
@@ -858,7 +861,17 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     sheet(id) {
       const item = items.find((x) => itemIdOf(x) === id);
       if (item === undefined) return status === "loading" ? undefined : null;
-      return item.kind === "song" && item.sheet !== undefined ? { id, title: item.entry.title, artist: item.entry.artist ?? null, sheet: item.sheet } : null;
+      return item.kind === "song" && item.sheet !== undefined ? { id, title: item.entry.title, artist: item.entry.artist ?? null, sheet: item.sheet, timing: item.timing ?? null } : null;
+    },
+    setTiming(id, timing) {
+      const item = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
+      if (item === undefined) return;
+      const next: SongItem = { ...item };
+      if (timing === null) delete next.timing;
+      else next.timing = timing;
+      items = items.map((x) => (x === item ? next : x));
+      view.refresh();
+      void write(storage.putItem(next));
     },
     bookmarks(id) {
       const item = items.find((x) => itemIdOf(x) === id);

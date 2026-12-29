@@ -46,7 +46,7 @@ Everything stays on your device in the browser's storage. There are no accounts.
 
 A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is read into notes, rhythm and techniques. A tab typed in plain text (`e|--3h5--|`) is read too, but its rhythm is a guess, and the import report says so. Scans and PDFs made of pictures are refused with a plain message.
 
-A chord sheet (chord names over the words) becomes a song in the Library that opens in Practice: the words scroll along, the chord to play now and the one up next are shown large, and a press on a part or a chord plays from there. The sheet does not say how long a chord lasts, so each gets one bar. The app's sound does not follow a capo the sheet asks for.
+A chord sheet (chord names over the words) becomes a song in the Library that opens in Practice: the words scroll along, the chord to play now and the one up next are shown large, and a press on a part or a chord plays from there. The sheet does not say how long a chord lasts, so each gets one bar until you tap the chords along with the recording once (space bar or button): the app finds the tempo and the beats of each chord, and keeps them with the song. The app's sound does not follow a capo the sheet asks for.
 
 ## Running v2
 

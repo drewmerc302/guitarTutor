@@ -48,6 +48,7 @@ export function createSession(deps: SessionDeps): Session {
     add: library.add,
     titles: library.titles,
     song: library.sheet,
+    setTiming: library.setTiming,
   });
   parts.practice = practice;
   library.onStale(practice.refresh);

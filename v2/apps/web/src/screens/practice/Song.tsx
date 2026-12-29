@@ -1,4 +1,5 @@
-import { memo, useLayoutEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Button } from "../../design";
 import { useCommands, usePracticeBeat, type SongSheetState } from "../../session";
 import { Turn, placeAt, type StrumProgression } from "./Progression";
 
@@ -15,28 +16,23 @@ const holds = ({ from, to }: { from: number; to: number }, at: number): boolean 
  * A song from its chord sheet: its parts, each a button that plays from there; the words with the chords over them,
  * where the chord to play is on yellow, the next one in a dashed box and the lines already played are faded; and beside
  * them the chord to play now, large, with the one that comes next under it. The words follow the music by themselves.
- * A press on a chord plays from it, and Start comes back to it until another is pressed.
+ * A press on a chord plays from it, and Start comes back to it until another is pressed. The chords last a bar each until
+ * the player has tapped them along with the recording once.
  */
 export function Song({ progression, song }: { readonly progression: StrumProgression; readonly song: SongSheetState }): ReactNode {
   const { practice } = useCommands();
   const sounding = usePracticeBeat((b) => b.strumChord);
-  const { chords, startAt } = progression;
-  const at = sounding ?? startAt;
-  const next = chords.length > 1 ? (at + 1) % chords.length : null;
+  const { chords, startAt, tapping } = progression;
+  // While the chords are tapped along with the recording, the taps say where the song is.
+  const at = tapping?.at ?? sounding ?? startAt;
+  const on = tapping?.at ?? sounding;
+  const next = tapping !== null ? tapping.next : chords.length > 1 ? (at + 1) % chords.length : null;
   const words = useRef<HTMLDivElement>(null);
   useFollow(words, at);
   return (
     <div className="practice-song" data-part="song">
       <div className="practice-song-sheet">
-        <div className="practice-song-parts" role="group" aria-label="Play from a part of the song" data-part="song-parts">
-          {song.sections.map((s, i) =>
-            s.from === s.to ? null : (
-              <button key={i} type="button" className="practice-song-part" aria-current={holds(s, at) ? "step" : undefined} onClick={() => practice.startProgressionAt(s.from)}>
-                <bdi>{sectionName(s)}</bdi>
-              </button>
-            ),
-          )}
-        </div>
+        {tapping === null ? <Parts song={song} at={at} /> : <TapBar progression={progression} tapping={tapping} />}
         {/* The words have a scroll of their own: the keyboard must reach it. */}
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <div ref={words} className="practice-song-words" role="region" aria-label="Words and chords" tabIndex={0} data-part="song-words">
@@ -53,16 +49,93 @@ export function Song({ progression, song }: { readonly progression: StrumProgres
                   line={line}
                   chords={chords}
                   now={holds(line, at) ? at : null}
-                  next={next !== null && holds(line, next) ? next : null}
-                  played={sounding !== null && sounding >= line.to}
-                  onPlay={practice.startProgressionAt}
+                  next={next !== null && next !== at && holds(line, next) ? next : null}
+                  played={on !== null && on >= line.to}
+                  onPlay={tapping === null ? practice.startProgressionAt : practice.startTapping}
                 />
               ))}
             </section>
           ))}
         </div>
       </div>
-      <Turn chords={chords} place={placeAt(chords, at)} sounding={sounding} />
+      <Turn chords={chords} place={placeAt(chords, at)} sounding={on} counts={tapping === null} />
+    </div>
+  );
+}
+
+/** The parts of the song, each a button that plays from there, and how its chords are timed. */
+function Parts({ song, at }: { readonly song: SongSheetState; readonly at: number }): ReactNode {
+  const { practice } = useCommands();
+  return (
+    <div className="practice-song-top">
+      <div className="practice-song-parts" role="group" aria-label="Play from a part of the song" data-part="song-parts">
+        {song.sections.map((s, i) =>
+          s.from === s.to ? null : (
+            <button key={i} type="button" className="practice-song-part" aria-current={holds(s, at) ? "step" : undefined} onClick={() => practice.startProgressionAt(s.from)}>
+              <bdi>{sectionName(s)}</bdi>
+            </button>
+          ),
+        )}
+      </div>
+      <div className="practice-song-timing" role="group" aria-label="Timing of the song" data-part="song-timing">
+        {song.bpm === null ? (
+          <p>One bar for each chord</p>
+        ) : (
+          <>
+            <p>{`Tapped at ${String(song.bpm)} bpm`}</p>
+            <Button onClick={() => practice.countSong(0.5)}>{`Count at ${String(Math.round(song.bpm / 2))}`}</Button>
+            <Button onClick={() => practice.countSong(2)}>{`Count at ${String(song.bpm * 2)}`}</Button>
+          </>
+        )}
+        <Button onClick={() => practice.startTapping()}>{song.bpm === null ? "Tap the timing" : "Tap again"}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** What the player taps with: the large button, and the space bar wherever the focus is. The recording plays somewhere else, and the app is silent. */
+function TapBar({ progression, tapping }: { readonly progression: StrumProgression; readonly tapping: NonNullable<StrumProgression["tapping"]> }): ReactNode {
+  const { practice } = useCommands();
+  const { chords } = progression;
+  const { at, next } = tapping;
+  useEffect(() => {
+    // Ahead of every other listener: the space bar starts and stops the drill, and presses the button that has the focus.
+    const key = (e: KeyboardEvent): void => {
+      if (e.ctrlKey || e.altKey || e.metaKey || (e.key !== " " && e.key !== "Backspace")) return;
+      if (e.target instanceof Element && e.target.closest("input, select, textarea, dialog") !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type !== "keydown" || e.repeat) return;
+      if (e.key === " ") practice.tapChord(e.timeStamp);
+      else practice.undoTap();
+    };
+    document.addEventListener("keydown", key, true);
+    document.addEventListener("keyup", key, true);
+    return () => {
+      document.removeEventListener("keydown", key, true);
+      document.removeEventListener("keyup", key, true);
+    };
+  }, [practice]);
+  const name = next === null ? "" : (chords[next]?.name ?? "");
+  return (
+    <div className="practice-song-tap" role="group" aria-label="Tapping the timing" data-part="tap-bar">
+      <button
+        type="button"
+        className="practice-song-tap-button"
+        onPointerDown={(e) => practice.tapChord(e.timeStamp)}
+        // A press that is not one of a pointer: a screen reader's.
+        onClick={(e) => (e.detail === 0 ? practice.tapChord(e.timeStamp) : undefined)}
+      >
+        Tap
+      </button>
+      <div className="practice-song-tap-words">
+        <p data-part="tap-what">{at === null ? `Play the recording. Tap when ${name} begins.` : next === null ? "Tap when the last chord ends." : `Tap when ${name} begins.`}</p>
+        <p>{`${at === null ? "" : `Chord ${String(at + 1)} of ${String(chords.length)}. `}Space taps, Backspace takes a tap back. Press a chord to begin at it.`}</p>
+      </div>
+      <Button disabled={at === null} onClick={practice.undoTap}>
+        Undo tap
+      </Button>
+      {at === null ? <Button onClick={practice.cancelTapping}>Cancel</Button> : <Button onClick={() => practice.finishTapping()}>Done</Button>}
     </div>
   );
 }

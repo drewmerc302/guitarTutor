@@ -711,6 +711,7 @@ export interface ExerciseInput {
     picking: PickingStyle;
     // (undocumented)
     rhythm: ExerciseRhythm;
+    slides?: boolean;
     timeSig?: TimeSignature;
 }
 
@@ -734,6 +735,7 @@ export interface ExerciseSettings {
     picking: PickingStyle;
     // (undocumented)
     rhythm: ExerciseRhythm;
+    slides?: boolean;
 }
 
 // @beta
@@ -1219,7 +1221,7 @@ export interface LensPosition {
 }
 
 // @public
-export type LensPositionSystem = "caged" | "3nps" | "box" | "window";
+export type LensPositionSystem = "caged" | "3nps" | "box" | "diagonal" | "blues" | "window";
 
 // @public
 export interface LensSegment {
@@ -1711,6 +1713,7 @@ export interface Point {
 
 // @public
 export interface Position {
+    color?: Fretted[];
     // (undocumented)
     hiFret: FretNumber;
     id: string;
@@ -1718,6 +1721,7 @@ export interface Position {
     // (undocumented)
     loFret: FretNumber;
     notes: Fretted[];
+    parts?: Fretted[][];
     shape?: CagedShape;
     // (undocumented)
     system: PositionSystem;
@@ -1743,7 +1747,7 @@ export interface PositionMatch {
 export type PositionsFailure = "unsupported-scale";
 
 // @public
-export type PositionSystem = "caged" | "3nps" | "box";
+export type PositionSystem = "caged" | "3nps" | "box" | "diagonal" | "blues";
 
 // @beta
 export interface PositionVM {
@@ -2194,6 +2198,23 @@ export interface StringVM {
     line: Segment;
     // (undocumented)
     string: StringNumber;
+}
+
+// @public
+export interface StrumChange {
+    // (undocumented)
+    chord?: ChordSymbol;
+    ticks: number;
+    // (undocumented)
+    voicing: Voicing;
+}
+
+// @public
+export interface StrumChangesOptions {
+    bpm: number;
+    // (undocumented)
+    instrument: Instrument;
+    lead?: number;
 }
 
 // @public

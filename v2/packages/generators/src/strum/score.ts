@@ -3,6 +3,8 @@ import type {
   Result,
   Score,
   ScoreEvent,
+  StrumChange,
+  StrumChangesOptions,
   StrumChar,
   StrumPattern,
   StrumScoreFailure,
@@ -61,19 +63,14 @@ export function strumScore(
   if (!Number.isFinite(bpm) || bpm <= 0 || !Number.isInteger(opts.bars) || opts.bars < 1 || opts.bars > MAX_BARS) {
     return { ok: false, reason: "invalid-pattern" };
   }
-  // Sounded strings, lowest-pitched (highest string number) first.
-  const sounded: { string: number; fret: number }[] = [];
-  voicing.frets.forEach((fret, i) => {
-    if (fret !== null && i < instrument.tuning.length) sounded.push({ string: i + 1, fret });
-  });
-  sounded.sort((a, b) => b.string - a.string);
+  const sounded = soundedStrings(voicing, instrument);
   if (sounded.length === 0) return { ok: false, reason: "empty-voicing" };
 
   const h = hand(pattern);
   const perBar = slotsPerBar(pattern);
   const spans = slotSpans(pattern, perBar);
   const bt = barTicks(pattern.meter);
-  const gapTicks = Math.max(1, Math.round(STRING_GAP_MS * bpm * (TICKS_PER_QUARTER / 60000)));
+  const gapTicks = stringGap(bpm);
 
   const events: ScoreEvent[] = [];
   let first = true;
@@ -109,6 +106,79 @@ export function strumScore(
   });
   if (!built.ok) return { ok: false, reason: "invalid-pattern", message: built.reason };
   return built;
+}
+
+/**
+ * Render a pattern as one strummed Score over chords that each last their own
+ * time. The pattern runs on over the bars whatever the chords do, so a chord
+ * may begin inside a bar. Where a chord begins and the pattern has no strum, a
+ * downstroke is added, or the change would not be heard. A strum ends where
+ * the next chord begins. After the last chord the bar is filled with it.
+ * Fails as `strumScore` does; more than 1,000 bars is `invalid-pattern`.
+ * @public
+ */
+export function strumChanges(
+  pattern: StrumPattern,
+  changes: readonly StrumChange[],
+  opts: StrumChangesOptions,
+): Result<Score, StrumScoreFailure> {
+  const { instrument, bpm, lead = 0 } = opts;
+  const invalid = { ok: false, reason: "invalid-pattern" } as const;
+  if (!validPattern(pattern) || !Number.isFinite(bpm) || bpm <= 0) return invalid;
+  if (changes.length === 0 || !Number.isInteger(lead) || lead < 0) return invalid;
+  if (changes.some((c) => !Number.isInteger(c.ticks) || c.ticks < 1)) return invalid;
+  const bt = barTicks(pattern.meter);
+  const bars = Math.ceil(changes.reduce((sum, c) => sum + c.ticks, lead) / bt);
+  if (bars > MAX_BARS) return invalid;
+
+  const perBar = slotsPerBar(pattern);
+  const { slots } = hand(pattern);
+  const spans = slotSpans(pattern, perBar);
+  const gapTicks = stringGap(bpm);
+  const events: ScoreEvent[] = [];
+  let from = lead;
+  for (const [i, { voicing, chord, ticks }] of changes.entries()) {
+    const to = i === changes.length - 1 ? bars * bt : from + ticks;
+    const sounded = soundedStrings(voicing, instrument);
+    if (sounded.length === 0) return { ok: false, reason: "empty-voicing" };
+    const strum = (tick: number, end: number, symbol: StrumChar, dir: "down" | "up", accent: boolean): void => {
+      const duration = Math.min(end, to) - tick;
+      const picked = pickStrings(symbol, dir, sounded);
+      const spread = picked.length > 1 ? Math.min((picked.length - 1) * gapTicks, Math.floor(duration / 2)) : 0;
+      const notes = picked.map((s) => makeNote(s, symbol, accent, instrument));
+      events.push({ tick, duration, notes, strum: { dir, spread }, ...(tick === from && chord ? { chord } : {}) });
+    };
+    for (let b = Math.floor(from / bt); b * bt < to; b++) {
+      for (let j = 0; j < perBar; j++) {
+        const span = spans[j];
+        const slot = slots[(b % pattern.bars.length) * perBar + j];
+        if (!span || !slot) continue;
+        const tick = b * bt + span.offset;
+        const end = tick + span.length;
+        if (tick >= to || end <= from) continue;
+        if (tick >= from && slot.contact) strum(tick, end, slot.symbol, slotDir(slot.symbol, slot.dir), slot.accent);
+        else if (tick <= from) strum(from, end, "D", "down", false);
+      }
+    }
+    from = to;
+  }
+
+  const built = scoreFromEvents(events, { title: "Strumming", instrument, timeSig: pattern.meter, bpm, generator: "strum", bars });
+  return built.ok ? built : { ok: false, reason: "invalid-pattern", message: built.reason };
+}
+
+/** Sounded strings, lowest-pitched (highest string number) first. */
+function soundedStrings(voicing: Voicing, instrument: StrumScoreOptions["instrument"]): { string: number; fret: number }[] {
+  const sounded: { string: number; fret: number }[] = [];
+  voicing.frets.forEach((fret, i) => {
+    if (fret !== null && i < instrument.tuning.length) sounded.push({ string: i + 1, fret });
+  });
+  return sounded.sort((a, b) => b.string - a.string);
+}
+
+/** Ticks between one string of a strum and the next. */
+function stringGap(bpm: number): number {
+  return Math.max(1, Math.round(STRING_GAP_MS * bpm * (TICKS_PER_QUARTER / 60000)));
 }
 
 function slotDir(symbol: StrumChar, pendulum: "down" | "up"): "down" | "up" {

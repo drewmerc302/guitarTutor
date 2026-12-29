@@ -211,3 +211,24 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   await expect(page.locator('[data-part="drill-name"]')).toHaveText("Paper Boats");
   await expect(song).toBeVisible();
 });
+
+test("the chords of a song are tapped along with the space bar once, and then last as long as they were tapped", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await openApp(page);
+  await page.locator('input[type="file"]').setInputFiles([sheetFile()]);
+  await page.getByRole("button", { name: "Tap the timing" }).click();
+  const what = page.locator('[data-part="tap-what"]');
+  await expect(what).toHaveText("Play the recording. Tap when G begins.");
+  // Nine chords, and one tap more for the end of the last. The button that has the focus is not pressed by them, nor does the drill start.
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(250);
+  }
+  await expect(what).toHaveText("Tap when the last chord ends.");
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Space");
+  await expect(page.locator('[data-part="tap-bar"]')).toHaveCount(0);
+  await expect(page.locator('[data-part="song-timing"]')).toContainText(/Tapped at \d+ bpm/);
+  await expect(page.locator('[data-at="now"] [data-part="left"]')).toContainText(/beat/);
+  await expect(page.getByRole("button", { name: /^Start / })).toBeVisible();
+});

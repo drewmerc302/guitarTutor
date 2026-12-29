@@ -1,8 +1,8 @@
 /** Pieces the app makes itself: exercises, strumming patterns and progressions, from what is saved of them. */
 
-import type { ChordSymbol, ExerciseInput, Instrument, Key, Result, Score, StrumPattern, Track, Voicing } from "@gt/contracts";
+import type { ChordSymbol, ExerciseInput, Instrument, Key, Result, Score, StrumChange, StrumPattern, Track, Voicing } from "@gt/contracts";
 import { assignFingers, describeVoicing, selectVoicings, voicings } from "@gt/fretboard";
-import { STRUM_PATTERNS, exercise, parsePattern, strumScore, type StrumPreset } from "@gt/generators";
+import { STRUM_PATTERNS, exercise, parsePattern, strumChanges, strumScore, type StrumPreset } from "@gt/generators";
 import { instrumentOf } from "./core";
 import type { PreparedPiece } from "./host/protocol";
 import { chordOf, chordText } from "./music";
@@ -177,6 +177,36 @@ function join(parts: readonly Score[], title: string): Score | undefined {
     }
   }
   return { ...first, title, masterBars: parts.flatMap((p) => p.masterBars), tracks: [{ ...track, bars }] };
+}
+
+const QUARTER = 960;
+
+/** The quarter notes in a bar of a pattern, which is what a beat of a song is counted in. */
+export const barBeats = ({ meter }: StrumPreset): number => (meter[0] * 4) / meter[1];
+
+/** Chords that each last their own number of beats, strummed in a pattern that runs on over the bars, with `lead` beats of silence before the first. */
+export function changesPiece(
+  key: Key,
+  chords: readonly { pick: VoicedChord; beats: number }[],
+  { preset, bpm, lead }: { preset: StrumPreset; bpm: number; lead: number },
+  instrument: Instrument,
+  title: string,
+): Made {
+  const held = new Map<Voicing, Voicing>();
+  const changes: StrumChange[] = [];
+  for (const { pick, beats } of chords) {
+    const voicing = pick.options[pick.pick];
+    if (voicing === undefined) return no("no-voicing", `${chordText(pick.chord)} cannot be played in this tuning.`);
+    let fingered = held.get(voicing);
+    if (fingered === undefined) {
+      const r = assignFingers(voicing);
+      fingered = r.ok ? r.value : voicing;
+      held.set(voicing, fingered);
+    }
+    changes.push({ voicing: fingered, chord: pick.chord, ticks: beats * QUARTER });
+  }
+  const r = strumChanges(patternOf(preset), changes, { instrument, bpm, lead: lead * QUARTER });
+  return r.ok ? fromResult(preparePiece({ ...r.value, title }, TRACK, { key })) : no(r.reason, "This strumming pattern could not be played on these chords.");
 }
 
 export function progressionPiece(recipe: ProgressionRecipe, title: string): Made {

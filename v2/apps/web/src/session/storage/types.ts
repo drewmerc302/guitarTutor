@@ -6,6 +6,7 @@
 
 import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName } from "@gt/contracts";
 import type { ChordSheet } from "@gt/pdftab";
+import type { SongTiming } from "../timing";
 import type { PreparedPiece } from "../host/protocol";
 import type { Bookmark, DrillBars, DrillOrder, DrillThing, SongSection } from "../types";
 
@@ -69,6 +70,8 @@ export interface SongItem {
   sections?: readonly SongSection[];
   /** The words and chords of a song that came as a chord sheet. It has no track: Practice plays it, not the player. */
   sheet?: ChordSheet;
+  /** How long each of its chords lasts, once the player has tapped them along with the recording. */
+  timing?: SongTiming;
 }
 
 /** A saved exercise (also a drill through the keys) or progression. The contract's `LibraryEntry` needs a file format, so these carry their own few fields. */

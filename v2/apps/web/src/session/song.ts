@@ -6,6 +6,7 @@ import type { ChordSheet } from "@gt/pdftab";
 import { detectKey } from "@gt/theory";
 import { FIRST_KEY } from "./keys";
 import { chordOf, chordText } from "./music";
+import type { SongTiming } from "./timing";
 import type { SongSheetState } from "./types";
 
 /** A song of the Library that has a chord sheet. */
@@ -14,6 +15,8 @@ export interface SheetSong {
   title: string;
   artist: string | null;
   sheet: ChordSheet;
+  /** How long its chords last, `null` until they were tapped. */
+  timing: SongTiming | null;
 }
 
 /** What a chord can be played as, the nearest to its name first: without its bass note, then without what its name ends in. */
@@ -71,7 +74,7 @@ export function songChords(sheet: ChordSheet, instrument: Instrument): { chords:
 }
 
 /** The song as it is drawn: each line in pieces that begin where a chord stands. Chords go by their place in the song. */
-export function songState({ id, title, artist, sheet }: SheetSong): SongSheetState {
+export function songState({ id, title, artist, sheet, timing }: SheetSong): SongSheetState {
   let next = 0;
   const sections = sheet.sections.map((s) => {
     const from = next;
@@ -86,5 +89,5 @@ export function songState({ id, title, artist, sheet }: SheetSong): SongSheetSta
     });
     return { name: s.name, from, to: next, lines };
   });
-  return { id, title, artist, capo: sheet.capo, sections };
+  return { id, title, artist, capo: sheet.capo, bpm: timing === null ? null : Math.round(timing.bpm), sections };
 }

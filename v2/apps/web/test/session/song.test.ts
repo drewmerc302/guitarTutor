@@ -25,7 +25,7 @@ const readPdf = () => Promise.resolve({ ok: true as const, sheet: SHEET });
 
 describe("a song from a chord sheet", () => {
   it("cuts each line where a chord stands, and counts the chords through the song", () => {
-    const { sections } = songState({ id: "a", title: "Paper Boats", artist: null, sheet: SHEET });
+    const { sections } = songState({ id: "a", title: "Paper Boats", artist: null, sheet: SHEET, timing: null });
     expect(sections.map((s) => [s.name, s.from, s.to])).toEqual([["Intro", 0, 2], ["Verse 1", 2, 4], ["Chorus", 4, 6]]);
     expect(sections[1]?.lines[0]?.pieces).toEqual([
       { text: "Paper ", chord: null },

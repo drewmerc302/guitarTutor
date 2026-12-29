@@ -18,9 +18,11 @@ import { ALL_BOXES, type Explorer } from "./explore";
 import { FIRST_KEY, keyChoice, readJson, readKey, readNote } from "./keys";
 import type { PreparedPiece } from "./host/protocol";
 import { copyLink, readLink } from "./link";
-import { PRESETS, easiestVoicing, exerciseInput, exercisePiece, patternOf, progressionPiece, progressionRecipe, strumPiece, voiceChords, type Made, type VoicedChord } from "./make";
+import { PRESETS, barBeats, changesPiece, easiestVoicing, exerciseInput, exercisePiece, patternOf, progressionPiece, progressionRecipe, strumPiece, voiceChords, type Made, type VoicedChord } from "./make";
+import { chordCount } from "../import/sheet";
 import { songChords, songState, type SheetSong } from "./song";
 import { createMetronome } from "./metronome";
+import { LEAST_CHANGES, counted, withTaps, type SongTiming } from "./timing";
 import { presetLabel } from "./progression";
 import { FIRST_SHAPES, NECK_AREAS, isFirst, readShapes, sameStrings, shapesFor, stringSets, triadOf, type ChordShapes } from "./shapes";
 import { ARPEGGIOS, QUALITIES, TONICS, chordOf, chordText, noteText } from "./music";
@@ -86,6 +88,8 @@ interface Pace {
 /** Where "can play this" is kept among the practice figures. */
 const strumKey = (id: string): string => `strum:${id}`;
 
+/** Two taps closer than this are one, in milliseconds. */
+const BOUNCE_MS = 90;
 /** What a song is called among the progressions to choose, and its drill among the drills: this before its id. */
 const SONG = "song:";
 const songDrill = (id: string): string => `strum:${SONG}${id}`;
@@ -137,6 +141,8 @@ export interface PracticeDeps {
   titles(): ReadonlyMap<string, string>;
   /** A song of the library that has a chord sheet; `null` when there is none, `undefined` while the library is still being read. */
   song(id: string): SheetSong | null | undefined;
+  /** Keeps how long the chords of a song last; `null` forgets it. */
+  setTiming(id: string, timing: SongTiming | null): void;
 }
 
 export interface Practice extends PracticeFacade {
@@ -159,6 +165,16 @@ function chordStarts(bars: readonly { startTick: number }[], lengths: readonly n
     const at = bars[bar]?.startTick ?? 0;
     bar += length;
     return at;
+  });
+}
+
+/** The same for chords that last their own number of beats, the first after `lead` beats. */
+function beatStarts(beats: readonly number[], lead: number): number[] {
+  let at = lead;
+  return beats.map((n) => {
+    const start = at * 960;
+    at += n;
+    return start;
   });
 }
 
@@ -197,6 +213,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   let lastSong: string | null = null;
   /** The chord of the progression it starts from, by index. Another progression starts from its first again. */
   let strumFrom = 0;
+  /** The taps of a song's chords along with the recording: when each began, the first of them the chord at `from`. */
+  let tapping: { readonly song: string; readonly from: number; readonly times: readonly number[] } | null = null;
   /** The key of the strummed progression: Practice's own, kept on the device. */
   let strumOwnKey: Key = readKey((readJson(keptStrum.read()) as { key?: unknown } | undefined)?.key) ?? FIRST_KEY;
   /** How its chords are played: open chords until the player chooses. */
@@ -274,6 +292,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     speed: number;
     bars: number;
     starts: readonly number[] | null;
+    /** Whether the pattern runs on over the bars, whatever the chords do, instead of beginning again with each. */
+    through: boolean;
     /** Index of the chord the piece begins with: the piece is the progression, gone round to where it starts from. */
     first: number;
     bars0: number;
@@ -288,6 +308,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** The chords of the progression in the key, with what is shown of each. Nothing here depends on the tempo or the pattern. */
   interface StrumChords {
     song: SongSheetState | null;
+    /** The beats each chord of a tapped song lasts, 0 for a bar, and its exact tempo. */
+    timing: SongTiming | null;
     key: Key;
     chords: { chord: ChordSymbol; bars: number }[];
     picks: readonly VoicedChord[];
@@ -325,18 +347,18 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (v !== undefined && voicing !== undefined && !diagrams.has(voicing)) diagrams.set(voicing, chordDiagramVM(v.chord, voicing));
       const triad = strumShapes.as === "triads" && v !== undefined ? triadOf(v.chord) : null;
       const played = triad === null || chordText(triad) === c.name ? (written?.[i]?.instead ?? null) : chordText(triad);
-      return { name: written?.[i]?.name ?? c.name, numeral: c.numeral, triad: played, bars: chords[i]?.bars ?? 1, diagram: voicing === undefined ? null : (diagrams.get(voicing) ?? null) };
+      return { name: written?.[i]?.name ?? c.name, numeral: c.numeral, triad: played, bars: chords[i]?.bars ?? 1, beats: null, diagram: voicing === undefined ? null : (diagrams.get(voicing) ?? null) };
     });
     return { shown, keyLabel: vm.keyLabel };
   }
 
   /** The chords of a song, a bar for each: a sheet says which chord comes on which word, and nothing of how long it lasts. */
   const chordsOfSong = (song: SheetSong): StrumChords =>
-    memo("song chords", [song.sheet, song.title, song.artist, strumShapes, core.instrument()], () => {
+    memo("song chords", [song.sheet, song.title, song.artist, song.timing, strumShapes, core.instrument()], () => {
       const { chords: written, key } = songChords(song.sheet, core.instrument());
       const chords = written.map(({ chord }) => ({ chord, bars: 1 }));
       const picks = picksFor(chords.map((c) => c.chord));
-      return { song: songState(song), key, chords, picks, ...shownOf(key, chords, picks, written), title: song.title, error: null };
+      return { song: songState(song), timing: song.timing, key, chords, picks, ...shownOf(key, chords, picks, written), title: song.title, error: null };
     });
 
   const strumChords = (): StrumChords => {
@@ -351,16 +373,30 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const resolved = found === undefined ? undefined : resolvePreset(found, key);
       if (found === undefined || resolved === undefined || !resolved.ok) {
         const label = progressionVM(key, [], null).keyLabel;
-        return { song: null, key, chords: [], picks: [], shown: [], keyLabel: label, title: label, error: "This progression does not exist in this key." };
+        return { song: null, timing: null, key, chords: [], picks: [], shown: [], keyLabel: label, title: label, error: "This progression does not exist in this key." };
       }
       const chords = resolved.value.map((chord, i) => ({ chord, bars: found.bars?.[i] ?? 1 }));
       const picks = picksFor(chords.map((c) => c.chord));
       const { shown, keyLabel } = shownOf(key, chords, picks);
-      return { song: null, key, chords, picks, shown, keyLabel, title: `${presetLabel(found, key)} in ${keyLabel}`, error: null };
+      return { song: null, timing: null, key, chords, picks, shown, keyLabel, title: `${presetLabel(found, key)} in ${keyLabel}`, error: null };
     });
 
   /** The list gone round so that it begins with the item at `first`. */
   const roundFrom = <T>(list: readonly T[], first: number): T[] => [...list.slice(first), ...list.slice(0, first)];
+
+  /** The beats the chords of a tapped song last with the pattern as it is: the untapped ones a bar, and the last one to the end of its bar. `null` for any other progression. */
+  const beatsOf = ({ timing }: StrumChords): readonly number[] | null => {
+    if (timing === null) return null;
+    const bar = barBeats(preset);
+    return memo("song beats", [timing, bar], () => {
+      const beats = timing.beats.map((n) => n || bar);
+      const over = beats.reduce((a, b) => a + b, 0) % bar;
+      return over === 0 ? beats : [...beats.slice(0, -1), (beats.at(-1) ?? 0) + bar - over];
+    });
+  };
+
+  /** The beats of its bar that are over when the chord at `first` begins: 0 where it begins the bar. */
+  const intoBar = (beats: readonly number[], first: number): number => beats.slice(0, first).reduce((a, b) => a + b, 0) % barBeats(preset);
 
   /** The progression as one piece, strummed in the pattern at `bpm`, the way the builder of the Library makes it; `first` is the chord it begins with when it is played from there. */
   const strumProgression = (bpm: number = core.tempo(), first = 0): { recipe: ProgressionRecipe | null; made: Made } => {
@@ -368,6 +404,13 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     // One memo for the piece as set, one for the piece as played under a trainer: they would only push each other out.
     return memo(bpm === core.tempo() && first === 0 ? "strum progression" : "strum progression, as played", [c, preset, bpm, first, core.instrument()], () => {
       if (c.error !== null) return { recipe: null, made: { ok: false as const, reason: "no-such-progression", message: c.error } };
+      const beats = beatsOf(c);
+      if (beats !== null && c.timing !== null) {
+        const chords = roundFrom(c.picks.map((pick, i) => ({ pick, beats: beats[i] ?? 1 })), first);
+        // The tempo that is shown is a whole number; at the song's own, the song goes as fast as the recording to the hundredth.
+        const exact = (bpm * c.timing.bpm) / Math.round(c.timing.bpm);
+        return { recipe: null, made: changesPiece(c.key, chords, { preset, bpm: exact, lead: intoBar(beats, first) }, core.instrument(), c.title) };
+      }
       const recipe = progressionRecipe(c.key, roundFrom(c.chords, first), roundFrom(c.picks, first), { patternId: preset.id, bpm }, core.instrument(), !isFirst(strumShapes, c.chords.map((x) => x.chord)));
       return { recipe, made: progressionPiece(recipe, c.title) };
     });
@@ -389,14 +432,22 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const hiFret = Math.min(inst.frets, Math.max(15, ...c.picks.flatMap((v) => (v.options[v.pick]?.frets ?? []).map((f) => f ?? 0))));
     const neck = memo("strum neck", [inst, handedness, hiFret], () => neckVM({ instrument: inst, viewport: { loFret: 0, hiFret }, orientation: "horizontal", handedness }));
     const shapes = memo("strum shapes", [strumShapes, inst], () => ({ ...shapesNow(), stringSets: stringSets(inst), areas: NECK_AREAS.map(({ value, label }) => ({ value, label })) }));
-    return memo("strum progression state", [c, presets, strumFrom, shapes, neck, made.ok ? null : made.message], () => ({
+    const beats = beatsOf(c);
+    const chords = memo("strum chords shown", [c, beats], () => (beats === null ? c.shown : c.shown.map((s, i) => ({ ...s, beats: beats[i] ?? null }))));
+    const tapped = memo("tapping", [tapping, chords.length], () => {
+      if (tapping === null) return null;
+      const next = tapping.from + tapping.times.length;
+      return { at: tapping.times.length === 0 ? null : next - 1, next: next < chords.length ? next : null };
+    });
+    return memo("strum progression state", [c, chords, tapped, presets, strumFrom, shapes, neck, made.ok ? null : made.message], () => ({
       presetId: c.song === null ? strumProgressionId : `${SONG}${c.song.id}`,
       presets,
       song: c.song,
+      tapping: tapped,
       key: keyChoice(c.key),
       keyLabel: c.keyLabel,
       title: c.title,
-      chords: c.shown,
+      chords,
       startAt: strumFrom,
       shapes,
       area: NECK_AREAS.find((a) => a.value === shapes.area) ?? { from: 1, to: 5 },
@@ -437,15 +488,19 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const done = carried ? (((now - was.origin) / was.loopSeconds) % 1 + 1) % 1 : 0;
     const from = done * loopSeconds;
     const barSeconds = (ticksToSeconds(timeline.tempo, timeline.bars[0]?.endTick ?? 0) - ticksToSeconds(timeline.tempo, timeline.bars[0]?.startTick ?? 0)) / speed;
+    const { timing } = strumChords();
+    const songBeats = progression && timing !== null ? beatsOf(strumChords()) : null;
+    // A chord that begins inside a bar is heard at once; after a count-in, which ends with a bar, the beats before it are left to pass.
+    const into = songBeats === null || !fresh || core.settings().countIn > 0 ? 0 : ticksToSeconds(timeline.tempo, intoBar(songBeats, strumFrom) * 960) / speed;
     // The app's count-in is a bar or two of clicks before the first round, and nothing but clicks.
     const countIn = fresh ? core.settings().countIn : 0;
     const lead = countIn * barSeconds;
-    const origin = carried ? now - from : now + START_LEAD_SECONDS + lead;
+    const origin = carried ? now - from : now + START_LEAD_SECONDS + lead - into;
     const strums = new Map(timeline.events.flatMap((e) => (e.strum === undefined ? [] : [[e.id, e.strum.index] as const])));
     const cut = was === undefined ? "none" : "unstarted";
-    const starts = progression ? chordStarts(timeline.bars, roundFrom(strumChords().chords, strumFrom).map((c) => c.bars)) : null;
+    const starts = songBeats !== null ? beatStarts(roundFrom(songBeats, strumFrom), intoBar(songBeats, strumFrom)) : progression ? chordStarts(timeline.bars, roundFrom(strumChords().chords, strumFrom).map((c) => c.bars)) : null;
     // The bars are counted on from here: from now when the round carries on, from its first bar when it is new.
-    const play: Strumming = { piece: made.value, origin, loopSeconds, speed, bars, starts, first: progression ? strumFrom : 0, bars0: barsNow, at0: carried ? now : origin };
+    const play: Strumming = { piece: made.value, origin, loopSeconds, speed, bars, starts, through: songBeats !== null, first: progression ? strumFrom : 0, bars0: barsNow, at0: carried ? now : origin };
     const sound = (): void => {
       strumScheduler ??= createScheduler({
         now: a.clock.now,
@@ -468,7 +523,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
             ...(lead > 0 || clickOn ? { metronome: { ...resolveMetronome({ bpm: pace.ref, beatsPerBar: 4, subdivision: 1, swing: 50 }), countInBars: countIn } } : {}),
           },
           origin,
-          from: lead > 0 ? -lead : from,
+          from: lead > 0 ? -lead : from + into,
           strumIndexOf: (id) => strums.get(id),
           // The click comes with the strumming when it is asked for; without it only the count-in is heard.
           ...(lead > 0 && !clickOn ? { filter: (e) => e.voice !== "click" || e.time < 0 } : {}),
@@ -505,20 +560,27 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   /** The slot of the pattern and the chord of the progression that sound now, each null when none does. */
-  function strumPlace(): { slot: number | null; chord: number | null } {
-    if (sounding.at !== "strumming") return { slot: null, chord: null };
+  function strumPlace(): { slot: number | null; chord: number | null; left: number | null } {
+    const none = { slot: null, chord: null, left: null };
+    if (sounding.at !== "strumming") return none;
     const { play } = sounding;
     const { clock } = audio();
     const t = visualAudioTime(clock.now(), clock.outputLatency(), core.settings().latencyMs) - play.origin;
-    if (t < 0) return { slot: null, chord: null };
+    if (t < 0) return none;
     // The round is one run of the piece at speed 1, stretched or squeezed to `loopSeconds`.
     const tick = secondsToTicks(play.piece.timeline.tempo, (t % play.loopSeconds) * play.speed);
     const { starts } = play;
-    if (starts === null) return { slot: strumGridVM(patternOf(preset), tick).current, chord: null };
+    if (starts === null) return { slot: strumGridVM(patternOf(preset), tick).current, chord: null, left: null };
+    // The beats before a chord that begins inside a bar.
+    if (tick < (starts[0] ?? 0)) return none;
     // The chord is the last one that has started; the pattern begins again with each.
     let chord = 0;
     while (chord + 1 < starts.length && (starts[chord + 1] ?? Infinity) <= tick) chord++;
-    return { slot: strumGridVM(patternOf(preset), tick - (starts[chord] ?? 0)).current, chord: (chord + play.first) % starts.length };
+    return {
+      slot: strumGridVM(patternOf(preset), play.through ? tick : tick - (starts[chord] ?? 0)).current,
+      chord: (chord + play.first) % starts.length,
+      left: play.through ? Math.max(1, Math.ceil(((starts[chord + 1] ?? play.piece.timeline.endTick) - tick) / 960)) : null,
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -542,8 +604,29 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     remember({ touch: true, started: true });
   }
 
+  /** Ends the tapping of a song, if there is one, and keeps the lengths of its chords. Says why when there are too few. */
+  function keepTaps(): Outcome {
+    if (tapping === null) return OK;
+    const { song: id, from, times } = tapping;
+    tapping = null;
+    const song = deps.song(id);
+    if (!song || times.length < 2) return OK;
+    const timing = withTaps(song.timing, chordCount(song.sheet), from, times, barBeats(preset));
+    if (timing === null) return refuse("few-taps", `Tap at least ${String(LEAST_CHANGES)} chord changes, and one more for the end of the last: fewer do not tell the tempo.`);
+    const was = song.timing;
+    strumFrom = from;
+    deps.setTiming(id, timing);
+    core.setTempo(timing.bpm);
+    core.showToast(`Kept the timing of ${song.title}, at ${String(Math.round(timing.bpm))} bpm`, () => {
+      deps.setTiming(id, was);
+      return Promise.resolve(OK);
+    });
+    return OK;
+  }
+
   /** Ends what sounds, if anything: its minutes are logged and its audio stops. */
   function end(): void {
+    keepTaps();
     const over = sounding;
     if (over.at !== "silent") {
       // The tempo in force is read while the drill still sounds.
@@ -841,6 +924,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       elapsedSeconds,
       strumSlot: place.slot,
       strumChord: place.chord,
+      strumLeft: place.left,
       keyIndex: keyIndexNow(),
       tempo: sounding.at === "strumming" ? strumTempo(sounding.play) : d !== undefined ? d.tempo : core.tempo(),
     };
@@ -1506,6 +1590,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     setStrumWhat(what) {
       if (what === strumWhat) return;
+      keepTaps();
       strumWhat = what;
       restrum(true);
       done();
@@ -1513,6 +1598,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     setStrumProgression(id) {
       const song = lastSong !== null && id === `${SONG}${lastSong}` && deps.song(lastSong) ? lastSong : null;
       if (song === null && !PROGRESSION_PRESETS.some((p) => p.id === id)) return refused("no-such-progression", "That progression does not exist.");
+      keepTaps();
       strumSong = song;
       if (song === null) strumProgressionId = id;
       strumFrom = 0;
@@ -1523,6 +1609,48 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (strumWhat !== "progression" || strumChords().chords[chord] === undefined) return refused("no-such-chord", "The progression has no such bar.");
       strumFrom = chord;
       return commands.start("strumming");
+    },
+    startTapping(from = strumFrom) {
+      const song = strumWhat === "progression" ? songNow() : null;
+      if (song === null || strumChords().chords[from] === undefined) return refused("no-song", "Open a song from the Library first.");
+      end();
+      deps.silencePlayer();
+      strumFrom = from;
+      tapping = { song: song.id, from, times: [] };
+      return done();
+    },
+    tapChord(atMs) {
+      if (tapping === null) return;
+      const at = atMs ?? core.deps.clock.perfNow();
+      const { from, times } = tapping;
+      // A key that bounces is one tap.
+      if (!Number.isFinite(at) || at - (times.at(-1) ?? -Infinity) < BOUNCE_MS) return;
+      tapping = { ...tapping, times: [...times, at] };
+      if (from + times.length === strumChords().chords.length) commands.finishTapping();
+      else view.refresh();
+    },
+    undoTap() {
+      if (tapping === null) return;
+      tapping = { ...tapping, times: tapping.times.slice(0, -1) };
+      view.refresh();
+    },
+    finishTapping() {
+      const r = keepTaps();
+      return r.ok ? done() : refused(r.reason, r.message);
+    },
+    cancelTapping() {
+      tapping = null;
+      done();
+    },
+    countSong(times) {
+      const song = songNow();
+      const next = song?.timing ? counted(song.timing, times) : null;
+      if (song === null || next === null) return refused("no-such-count", "This song cannot be counted that way: the tempo or the beats would be out of what the app plays.");
+      const tempo = core.tempo();
+      deps.setTiming(song.id, next);
+      core.setTempo(tempo * times);
+      restrum(true);
+      return done();
     },
     setProgressionShapes(patch) {
       const next = { ...shapesNow(), ...patch };
@@ -1720,13 +1848,17 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       strumFrom = 0;
       // One that was practiced before comes back in its tempo and its shapes.
       const rec = remembered.find((r) => r.id === songDrill(id));
-      if (rec === undefined) remember({ touch: true });
-      else show(rec, false);
+      if (rec === undefined) {
+        const { timing } = deps.song(id) ?? {};
+        if (timing) core.setTempo(timing.bpm);
+        remember({ touch: true });
+      } else show(rec, false);
       return done();
     },
     songGone(id) {
       if (lastSong === id) lastSong = null;
       if (strumSong !== id) return;
+      tapping = null;
       if (sounding.at === "strumming" && strumWhat === "progression") end();
       strumSong = null;
       strumFrom = 0;

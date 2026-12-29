@@ -87,6 +87,13 @@ export function slotTicks(pattern: StrumPattern): number[];
 // @public
 export const STRUM_PATTERNS: readonly StrumPreset[];
 
+// Warning: (ae-forgotten-export) The symbol "StrumChange" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "StrumChangesOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "StrumScoreFailure" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function strumChanges(pattern: StrumPattern, changes: readonly StrumChange[], opts: StrumChangesOptions): Result<Score, StrumScoreFailure>;
+
 // @public
 export interface StrumPreset {
     // (undocumented)
@@ -112,7 +119,6 @@ export interface StrumPreset {
 
 // Warning: (ae-forgotten-export) The symbol "Voicing" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "StrumScoreOptions" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "StrumScoreFailure" needs to be exported by the entry point index.d.ts
 //
 // @public
 export function strumScore(pattern: StrumPattern, voicing: Voicing, opts: StrumScoreOptions): Result<Score, StrumScoreFailure>;

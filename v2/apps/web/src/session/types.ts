@@ -672,6 +672,8 @@ export interface SongSheetState {
   artist: string | null;
   /** The fret the sheet asks for a capo on; 0 for none. */
   capo: number;
+  /** The tempo of the recording its chords were tapped along with, rounded; `null` until they were. */
+  bpm: number | null;
   sections: readonly {
     /** "Verse 1"; empty for lines that stand before any heading. */
     name: string;
@@ -696,6 +698,8 @@ export interface StrumChordState {
   triad: string | null;
   /** Bars it lasts. */
   bars: number;
+  /** Beats it lasts, in a song whose chords were tapped along with the recording; `null` where bars are counted. */
+  beats: number | null;
   /** The way it is played in the preview, `null` when the chord cannot be played in this tuning. */
   diagram: ChordDiagramVM | null;
 }
@@ -827,6 +831,13 @@ export interface PracticeState {
       presets: readonly Option[];
       /** The song whose chords these are, with its words; `null` for a preset. */
       song: SongSheetState | null;
+      /** Set while the player taps the chords of the song along with the recording; nothing of the app sounds then. */
+      tapping: {
+        /** The chord that was tapped last, `null` before the first tap. */
+        at: number | null;
+        /** The chord the next tap is for, `null` when it is for the end of the last chord. */
+        next: number | null;
+      } | null;
       /** The strumming's own key, as the drill keeps it. A song has the key its chords are in, and this one is not used. */
       key: KeyChoice;
       /** The key the chords are in, in words ("A major"). */
@@ -869,6 +880,8 @@ export interface PracticeBeat {
   strumSlot: number | null;
   /** Index into the strummed progression's chords of the one sounding now, `null` when silent or when one chord is strummed. */
   strumChord: number | null;
+  /** Beats that chord still lasts, the one that sounds counted, in a song whose chords were tapped; else `null`. */
+  strumLeft: number | null;
   /** Index into the keys of a drill through the keys of the one sounding now, `null` when none sounds. */
   keyIndex: number | null;
   /** The tempo in force for whatever sounds, bpm: the speed trainer's step, or the tempo when there is none or nothing sounds. */
@@ -932,6 +945,18 @@ export interface PracticeCommands {
   setStrumProgression(id: string): Outcome;
   /** Starts the progression from the chord at this index, at once when it sounds already; Start comes back to it until another is chosen. */
   startProgressionAt(chord: number): Outcome;
+  /** Begins to take the taps of a song's chords, the first of them for the chord at this index. What sounds stops. */
+  startTapping(from?: number): Outcome;
+  /** One tap: the next chord begins now, or the last one ends. `atMs` is the event's `timeStamp` (now when left out). */
+  tapChord(atMs?: number): void;
+  /** Takes the last tap back. */
+  undoTap(): void;
+  /** Ends the tapping and keeps the lengths of the chords tapped so far. The tap for the end of the last chord does it too, and so does anything that starts or leaves. */
+  finishTapping(): Outcome;
+  /** Ends the tapping and keeps nothing of it. */
+  cancelTapping(): void;
+  /** Counts a tapped song in beats half (0.5) or twice (2) as fast: the chords last as long as before. */
+  countSong(times: 0.5 | 2): Outcome;
   /** How the chords are played: full or as triads, on which strings, and where on the neck. What sounds goes on in the new shapes. */
   setProgressionShapes(patch: Partial<ChordShapes>): Outcome;
   /** Saves the progression, strummed in the pattern at the tempo, in the Library. */

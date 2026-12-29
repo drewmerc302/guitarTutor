@@ -88,6 +88,8 @@ const barOf = (chords: readonly StrumChordState[], at: number): number => 1 + ch
 export interface ProgressionPlace {
   now: StrumChordState;
   left: number;
+  /** The beats from the beginning of the chord to the end of it and of the same chords after it; `null` where bars are counted. */
+  beats: number | null;
   next: { at: number; chord: StrumChordState } | null;
 }
 
@@ -96,14 +98,16 @@ export function placeAt(chords: readonly StrumChordState[], at: number): Progres
   const now = chords[at];
   if (now === undefined) return null;
   let left = now.bars;
+  let { beats } = now;
   for (let i = 1; i < chords.length; i++) {
     const next = (at + i) % chords.length;
     const chord = chords[next];
     if (chord === undefined) break;
-    if (chord.name !== now.name) return { now, left, next: { at: next, chord } };
+    if (chord.name !== now.name) return { now, left, beats, next: { at: next, chord } };
     left += chord.bars;
+    if (beats !== null) beats += chord.beats ?? 0;
   }
-  return { now, left, next: null };
+  return { now, left, beats, next: null };
 }
 
 /**
@@ -152,24 +156,33 @@ export function Chords({ progression }: { readonly progression: StrumProgression
   );
 }
 
-/** The two cards: the chord to play now, large, with the bars it still lasts, and the one that comes next. */
-export function Turn({ chords, place, sounding }: { readonly chords: readonly StrumChordState[]; readonly place: ProgressionPlace | null; readonly sounding: number | null }): ReactNode {
+/** From this many beats on a chord lasts long enough to be warned of its end, and this many before it the next one flashes. */
+const LONG_BEATS = 8;
+const WARN_BEATS = 4;
+
+/** The two cards: the chord to play now, large, with the bars it still lasts (the beats in a song that was tapped), and the one that comes next. `counts` is false where nothing is known of that. */
+export function Turn({ chords, place, sounding, counts = true }: { readonly chords: readonly StrumChordState[]; readonly place: ProgressionPlace | null; readonly sounding: number | null; readonly counts?: boolean }): ReactNode {
   const running = usePractice((s) => s.playing !== null);
+  const inChord = usePracticeBeat((b) => b.strumLeft);
   const now = useRef<HTMLElement>(null);
   const next = useRef<HTMLElement>(null);
   useSlide(now, next, sounding === null ? null : (place?.next?.at ?? null));
   if (place === null) return null;
   // A chord that lasts one bar has no countdown and no flash: with a change in every bar they would never stop.
   const before = sounding === null ? undefined : chords[(sounding + chords.length - 1) % chords.length];
-  const last = place.left === 1 && before?.name === place.now.name;
-  const counted = place.left > 1 || last;
+  const inBeats = place.beats !== null;
+  // The beats left of the chord that sounds, and those of the same chords after it.
+  const left = place.beats === null ? place.left : place.beats - (inChord === null ? 0 : (place.now.beats ?? 0) - inChord);
+  const last = counts && (place.beats === null ? left === 1 && before?.name === place.now.name : left <= WARN_BEATS && (place.beats >= LONG_BEATS || before?.name === place.now.name));
+  const counted = counts && (inBeats || left > 1 || last);
+  const unit = inBeats ? "beat" : "bar";
   return (
     <div className="practice-turn" data-part="turn">
       <section ref={now} className="practice-card" data-at="now" data-sounding={sounding === null ? undefined : ""} aria-label="Chord to play now">
         <Head at={sounding === null ? "First" : "Now"} chord={place.now}>
           {counted ? (
             <p className="practice-card-left" data-part="left">
-              <span>{place.left}</span> <span>{`${place.left === 1 ? "bar" : "bars"}${running ? " left" : ""}`}</span>
+              <span>{Math.ceil(left)}</span> <span>{`${left === 1 ? unit : `${unit}s`}${running ? " left" : ""}`}</span>
             </p>
           ) : null}
         </Head>

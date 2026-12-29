@@ -45,6 +45,9 @@ export function sheetOf(v: unknown): ChordSheet | undefined {
   return { title: clipText(v.title, NAME_MAX_CHARS).trim(), artist: clipText(v.artist, NAME_MAX_CHARS).trim(), capo, sections };
 }
 
+/** How many chords a sheet has. */
+export const chordCount = (sheet: ChordSheet): number => sheet.sections.reduce((n, s) => s.lines.reduce((m, l) => m + l.chords.length, n), 0);
+
 /** What the Library keeps as the report of a chord sheet: a PDF without a track, for there is none, and nothing to warn about. */
 export const SHEET_REPORT: ImportReport = {
   format: "pdf",

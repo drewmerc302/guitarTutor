@@ -104,19 +104,19 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
     const sounding = progression.chord !== null;
     return {
       state: { playing: sounding ? "strumming" : null, strumming: { ...s.strumming, sounding } },
-      beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: progression.slot, strumChord: progression.chord, keyIndex: null, tempo: 90 },
+      beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: progression.slot, strumChord: progression.chord, strumLeft: null, keyIndex: null, tempo: 90 },
     };
   }
   switch (name) {
     case "playing":
       return {
         state: { playing: "click", metronome: { ...s.metronome, running: true } },
-        beat: { metronome: metronomeVM({ currentBeat: 3 }), click: 2, bar: 3, elapsedSeconds: 85, strumSlot: null, strumChord: null, keyIndex: null, tempo: 90 },
+        beat: { metronome: metronomeVM({ currentBeat: 3 }), click: 2, bar: 3, elapsedSeconds: 85, strumSlot: null, strumChord: null, strumLeft: null, keyIndex: null, tempo: 90 },
       };
     case "trainer":
       return {
         state: { tempo: 90, playing: "click", metronome: { ...s.metronome, running: true, trainer: { step: 5, everyBars: 4, target: 120 }, silentBars: { play: 3, mute: 1 }, timerSeconds: 600 } },
-        beat: { metronome: metronomeVM({ bpm: 100, currentBeat: 1, trainer: { target: 120, nextChangeBar: 9 } }), click: 0, bar: 7, elapsedSeconds: 62, strumSlot: null, strumChord: null, keyIndex: null, tempo: 90 },
+        beat: { metronome: metronomeVM({ bpm: 100, currentBeat: 1, trainer: { target: 120, nextChangeBar: 9 } }), click: 0, bar: 7, elapsedSeconds: 62, strumSlot: null, strumChord: null, strumLeft: null, keyIndex: null, tempo: 90 },
       };
     case "exercise-cannot":
       return {
@@ -132,7 +132,7 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
         },
       };
     case "strumming":
-      return { state: { playing: "strumming", strumming: { ...s.strumming, sounding: true } }, beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: 2, strumChord: null, keyIndex: null, tempo: 90 } };
+      return { state: { playing: "strumming", strumming: { ...s.strumming, sounding: true } }, beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: 2, strumChord: null, strumLeft: null, keyIndex: null, tempo: 90 } };
     case "strumming-unparsed":
       return { state: { strumming: { ...s.strumming, grid: { ...s.strumming.grid, slots: [] } } } };
     case "strumming-no-chord":
