@@ -62,6 +62,7 @@ import {
 } from "./music";
 import { silence as silenceAll, sound, type Cell } from "./sound";
 import { createEmitter, createMemo, createView } from "./store";
+import { presetName, sameInstrument } from "./tuning";
 import { LENSES_FULL, typed } from "./typed";
 import type {
   ChartChord,
@@ -1232,13 +1233,14 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     saveLens(name) {
       const l = lens();
       if (l === null) return noLens();
-      const there = name === undefined ? core.profile().savedLenses.find((s) => JSON.stringify(s.lens) === JSON.stringify(l)) : undefined;
+      const { tuning, capo } = core.instrument();
+      const there = name === undefined ? core.profile().savedLenses.find((s) => JSON.stringify([s.lens, s.tuning ?? tuning, s.capo ?? capo]) === JSON.stringify([l, tuning, capo])) : undefined;
       if (there !== undefined) {
         core.showToast(`Already saved: ${there.name}`);
         return done();
       }
       if (core.profile().savedLenses.length >= PROFILE_LIMITS.savedLenses) return refused("library-full", LENSES_FULL);
-      const saved = { id: deps.newId(), name: typed(name ?? "", PROFILE_LIMITS.nameChars) || typed(title(), PROFILE_LIMITS.nameChars), lens: l };
+      const saved = { id: deps.newId(), name: typed(name ?? "", PROFILE_LIMITS.nameChars) || typed(title(), PROFILE_LIMITS.nameChars), lens: l, tuning: [...tuning], capo };
       core.updateProfile((p) => ({ ...p, savedLenses: [...p.savedLenses, saved] }));
       core.showToast(`Saved ${saved.name}`);
       return done();
@@ -1246,6 +1248,12 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     openSavedLens(id) {
       const saved = core.profile().savedLenses.find((s) => s.id === id);
       if (saved === undefined) return refused("not-found", "That saved view is no longer here.");
+      const now = core.instrument();
+      const kept = { ...now, tuning: [...(saved.tuning ?? now.tuning)], capo: saved.capo ?? now.capo };
+      if (!sameInstrument(kept, now)) {
+        core.updateSettings({ tuning: kept.tuning, capo: kept.capo });
+        core.showToast(`Now in ${presetName(kept.tuning) ?? "your own tuning"}${kept.capo > 0 ? `, capo ${String(kept.capo)}` : ""}, as it was saved`);
+      }
       showLens(saved.lens);
       opened.emit();
       return OK;

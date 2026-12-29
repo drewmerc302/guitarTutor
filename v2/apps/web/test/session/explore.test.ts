@@ -615,6 +615,10 @@ describe("explore: keeping and sharing", () => {
     must(commands.saveLens());
     expect(session.explore.getState().savedLenses).toHaveLength(1);
     expect(session.shell.getState().toast?.text).toBe("Already saved: My shape");
+    // It opens in the tuning it was saved in.
+    must(session.shell.commands.setTuning("drop-d"));
+    must(commands.openSavedLens(session.explore.getState().savedLenses[0]?.id ?? ""));
+    expect(session.shell.getState().instrument.tuningId).toBe("standard");
     must(commands.setLens({ type: "chord", root: A, quality: "m" }));
     const saved = session.explore.getState().savedLenses[0];
     expect(saved).toMatchObject({ name: "My shape", title });

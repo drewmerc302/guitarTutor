@@ -237,7 +237,17 @@ function Data(): ReactNode {
   }, [file, busy]);
   return (
     <Section title="Your data">
-      <Button onClick={() => void commands.exportProfile()}>Save a copy to a file</Button>
+      <Button
+        onClick={() => {
+          if (!commands.exportProfile().ok) return;
+          const words = "Saved a copy. Look in your downloads for the file that starts with guitar-tutor-profile.";
+          setProblem(undefined);
+          setSaid(words);
+          say(words);
+        }}
+      >
+        Save a copy to a file
+      </Button>
       <p>The copy holds your settings, practice log, best tempos and saved views, not your songs.</p>
       <div ref={box}>
         <FilePicker
@@ -248,7 +258,16 @@ function Data(): ReactNode {
           onFile={(chosen) => {
             setProblem(undefined);
             setSaid(null);
-            setFile(chosen);
+            setBusy(true);
+            back.current = true;
+            void commands.checkProfile(chosen).then((outcome) => {
+              setBusy(false);
+              if (outcome.ok) setFile(chosen);
+              else {
+                setProblem(outcome.message);
+                say(outcome.message);
+              }
+            });
           }}
         />
       </div>

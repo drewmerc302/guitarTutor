@@ -1991,11 +1991,14 @@ export interface RomanNumeral {
 // @public
 export interface SavedLens {
     // (undocumented)
+    capo?: number;
+    // (undocumented)
     id: string;
     // (undocumented)
     lens: Lens;
     // (undocumented)
     name: string;
+    tuning?: readonly number[];
 }
 
 // @public

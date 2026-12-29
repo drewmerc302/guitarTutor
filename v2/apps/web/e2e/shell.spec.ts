@@ -760,16 +760,16 @@ test.describe("replacing your data", () => {
     await expect(page.locator(".op-toast p")).toHaveCount(0);
 
     await picker(sheet).setInputFiles({ name: "not-a-profile.json", mimeType: "application/json", buffer: Buffer.from('{"hello": 1}') });
-    await ask.getByRole("button", { name: "Replace my data" }).click();
+    // A wrong file is turned down before anybody is asked to replace anything.
     await expect(sheet.locator(".op-field-error").filter({ hasText: "This is not a Guitar Tutor profile, so nothing was changed." })).toBeVisible();
     await expect(picker(sheet)).toBeFocused();
   });
 
-  test("a long file name with direction marks is cleaned, cut at 80 characters, and wraps inside the sheet", async ({ page }) => {
+  test("a long file name with direction marks is cleaned, cut at 80 characters, and wraps inside the sheet", async ({ page }, info) => {
     await openApp(page);
     const sheet = await settings(page);
     const name = `${"long-name-".repeat(20)}\u202Eexe.json`;
-    await picker(sheet).setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from("{}") });
+    await picker(sheet).setInputFiles({ name, mimeType: "application/json", buffer: readFileSync(await profile(page, sheet, info)) });
     const shown = await sheet.locator(".shell-confirm bdi").textContent();
     expect([...(shown ?? "")].length).toBeLessThanOrEqual(80);
     expect(shown).not.toContain("\u202E");

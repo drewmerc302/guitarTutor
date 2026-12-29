@@ -256,7 +256,13 @@ function parseSavedLenses(v: unknown): SavedLens[] | undefined {
     const lens = parseLens(get(entry, "lens"));
     if (!isSafeText(id, MAX_KEY_CHARS) || name === undefined) return undefined;
     if (lens === undefined) return undefined;
-    out.push({ id, name, lens });
+    // Newer than some saved profiles: may be missing, but not wrong.
+    const rawTuning = get(entry, "tuning");
+    const rawCapo = get(entry, "capo");
+    const tuning = rawTuning === undefined ? undefined : parseTuning(rawTuning);
+    if (rawTuning !== undefined && tuning === undefined) return undefined;
+    if (rawCapo !== undefined && !isInt(rawCapo, 0, MAX_FRET)) return undefined;
+    out.push({ id, name, lens, ...(tuning === undefined ? {} : { tuning }), ...(rawCapo === undefined ? {} : { capo: rawCapo }) });
   }
   return out;
 }

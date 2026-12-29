@@ -1332,6 +1332,8 @@ export interface ShellCommands {
   applyCalibration(): void;
   /** Saves settings, practice log, best tempos and saved lenses as one file. */
   exportProfile(): Outcome;
+  /** Whether a file is one that was saved here, before anybody is asked to replace anything. */
+  checkProfile(file: FileLike): Promise<Outcome>;
   /** Replaces them with a file saved earlier; nothing changes when it cannot be read. */
   importProfile(file: FileLike): Promise<Outcome>;
   /**

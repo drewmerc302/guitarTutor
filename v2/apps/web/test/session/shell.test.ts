@@ -90,6 +90,8 @@ describe("shell: context and settings", () => {
     must(await other.shell.commands.importProfile(textFile("profile.json", saved[0]?.data as string)));
     expect(other.practice.getState().log.todayMinutes).toBe(25);
     expect(other.explore.getState().savedLenses.length).toBe(1);
+    expect(await other.shell.commands.checkProfile(textFile("x.json", "{}"))).toMatchObject({ ok: false });
+    expect(await other.shell.commands.checkProfile(textFile("profile.json", saved[0]?.data as string))).toMatchObject({ ok: true });
     expect(await other.shell.commands.importProfile(textFile("x.json", "{}"))).toMatchObject({ ok: false });
     expect(await other.shell.commands.importProfile(textFile("x.json", "not json"))).toMatchObject({ ok: false });
     expect(other.practice.getState().log.todayMinutes).toBe(25);

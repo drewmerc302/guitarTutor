@@ -14,7 +14,7 @@ import type { Practice } from "./practice";
 import { SHORT, layoutOf } from "./responsive";
 import { createEmitter, createMemo, createView } from "./store";
 import { presetName, sameInstrument } from "./tuning";
-import type { Door, KeyAction, LayoutClass, Option, Outcome, Screen, ShellCommands, ShellFacade, ShellState } from "./types";
+import type { Door, FileLike, KeyAction, LayoutClass, Option, Outcome, Screen, ShellCommands, ShellFacade, ShellState } from "./types";
 
 const MAX_CAPO = 12;
 /** Taps before a measurement counts. */
@@ -193,6 +193,21 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
     return OK;
   }
 
+  /** The profile in a file, or why there is none. */
+  async function profileIn(file: FileLike) {
+    const unreadable = refuse("not-a-profile", "This is not a Guitar Tutor profile, so nothing was changed.");
+    if (file.size > MAX_PROFILE_CHARS) return unreadable;
+    let text: string;
+    try {
+      text = new TextDecoder().decode(await file.arrayBuffer());
+    } catch {
+      return refuse("unreadable", "The file could not be read.");
+    }
+    const r = importProfile(text);
+    if (r.ok) return r;
+    return r.reason === "unknown-version" ? refuse(r.reason, "This profile comes from a newer Guitar Tutor, so nothing was changed.") : unreadable;
+  }
+
   // -------------------------------------------------------------------------
   // Keys
 
@@ -316,17 +331,13 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
       core.deps.saveFile(`guitar-tutor-profile-${core.today()}.json`, "application/json", exportProfile(core.profile()));
       return OK;
     },
+    async checkProfile(file) {
+      const r = await profileIn(file);
+      return r.ok ? OK : r;
+    },
     async importProfile(file) {
-      const unreadable = refuse("not-a-profile", "This is not a Guitar Tutor profile, so nothing was changed.");
-      if (file.size > MAX_PROFILE_CHARS) return unreadable;
-      let text: string;
-      try {
-        text = new TextDecoder().decode(await file.arrayBuffer());
-      } catch {
-        return refuse("unreadable", "The file could not be read.");
-      }
-      const r = importProfile(text);
-      if (!r.ok) return r.reason === "unknown-version" ? refuse(r.reason, "This profile comes from a newer Guitar Tutor, so nothing was changed.") : unreadable;
+      const r = await profileIn(file);
+      if (!r.ok) return r;
       core.updateProfile(() => r.value);
       return OK;
     },

@@ -156,6 +156,9 @@ export interface SavedLens {
   id: string;
   name: string;
   lens: Lens;
+  /** The open strings and capo it was saved in. Newer than some saved profiles: may be missing. */
+  tuning?: readonly number[];
+  capo?: number;
 }
 
 /**
