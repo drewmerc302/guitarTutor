@@ -26,7 +26,7 @@ export {
   STRUM_SPREAD_SECONDS,
   createSink,
 } from "./sink";
-export type { ScheduleOptions, Sink, SinkOptions } from "./sink";
+export type { Mix, ScheduleOptions, Sink, SinkOptions } from "./sink";
 export { DEFAULT_GUITAR_SOUND, DRUM_KIT_PIECE, KIT_PIECES, drumGain, loadSampleSet, nearestSampleMidi, synthClicks, synthSampleSet } from "./samples";
 export type { GuitarSound, KitPiece, LoadOptions, PitchedSample, SampleEntry, SampleKind, SampleLayer, SampleManifest, SampleSet } from "./samples";
 export {

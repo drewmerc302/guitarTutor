@@ -8,6 +8,7 @@ import { timingIn } from "../timing";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
 import type { Bookmark, DrillChordShape, DrillOrder, DrillPace, DrillSystem, DrillThing, SongSection } from "../types";
+import { readBand } from "../band";
 import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -87,7 +88,9 @@ function progressionOf(v: Obj): ProgressionRecipe | undefined {
     const frets = isShape(c.frets, v.tuning.length) ? { frets: c.frets } : {};
     chords.push({ name: c.name, bars: c.bars, voicing: c.voicing, ...frets });
   }
-  return { kind: "progression", key: v.key as unknown as Key, chords, patternId: v.patternId, bpm: v.bpm, tuning: v.tuning, capo: v.capo };
+  // A band that makes no sense is left out: the strumming is then heard alone.
+  const band = readBand(v.band);
+  return { kind: "progression", key: v.key as unknown as Key, chords, patternId: v.patternId, bpm: v.bpm, tuning: v.tuning, capo: v.capo, ...(band === undefined ? {} : { band }) };
 }
 
 /** The most bookmarks a song keeps, and the longest name of one. */

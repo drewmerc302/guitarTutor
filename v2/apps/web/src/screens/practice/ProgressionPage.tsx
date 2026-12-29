@@ -1,8 +1,8 @@
 import type { ChordQualityId, KeyMode, NoteName } from "@gt/contracts";
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Button, Select, Stepper, TextField, Tick } from "../../design";
+import { Button, ChoiceButton, Select, Stepper, TextField, Tick } from "../../design";
 import { ChordDiagram, Sheet } from "../../parts";
-import { useCommands, usePractice, usePracticeBeat, type Outcome, type ProgressionBox } from "../../session";
+import { BAND_STEP, useCommands, usePractice, usePracticeBeat, type Outcome, type ProgressionBox } from "../../session";
 import { Chip, RadioChips } from "../explore";
 import { DragMark, dropMark, useChordDrag, type ChordDrag } from "./chordDrag";
 import { Circle } from "./Circle";
@@ -75,6 +75,7 @@ export function ProgressionPage({ progression }: { readonly progression: StrumPr
       </div>
       <Boxes progression={progression} sounding={sounding} here={here} after={after} drag={drag} />
       <DragMark drag={drag} />
+      <BandRow />
       <PatternGrid low />
       {/* Always there, for its height is measured from the start. */}
       <div ref={room} className="practice-neck-room">
@@ -319,6 +320,60 @@ function NameRow({ progression, here }: { readonly progression: StrumProgression
           <Button onClick={() => practice.saveStrumProgression()}>Save</Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Who plays along: the beat, and the drums, the bass and the guitar, each on or off with a level of its own. */
+function BandRow(): ReactNode {
+  const { beat, beats, parts } = usePractice((s) => s.strumming.band);
+  const { practice } = useCommands();
+  const say = useSay();
+  return (
+    <div className="practice-prog-row practice-band" role="group" aria-label="Band" data-part="band">
+      <p className="practice-caption" aria-hidden="true">
+        Band
+      </p>
+      <label className="practice-band-beat" data-control="field">
+        <span>Beat:</span>
+        <select
+          className="op-input op-select"
+          value={beat}
+          onChange={(e) => {
+            const r = practice.setBeat(e.target.value);
+            if (!r.ok) say(r.message);
+          }}
+        >
+          {beats.map((b) => (
+            <option key={b.value} value={b.value}>
+              {b.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {parts.map(({ part, label, on, level }) => (
+        <div key={part} className="practice-band-part" data-off={on ? undefined : ""}>
+          <ChoiceButton pressed={on} onClick={() => practice.setBandPart(part, { on: !on })}>
+            {label}
+          </ChoiceButton>
+          <input
+            className="op-range"
+            data-control="field"
+            type="range"
+            min={0}
+            max={100}
+            step={BAND_STEP}
+            value={level}
+            aria-label={`${label} level`}
+            aria-valuetext={`${String(level)}%${on ? "" : ", off"}`}
+            // A level that is moved is one to be heard.
+            onChange={(e) => practice.setBandPart(part, { on: true, level: Number(e.target.value) })}
+            // A pointer lets go of the focus, so that Space starts and stops again; the keyboard keeps it.
+            onPointerUp={(e) => e.currentTarget.blur()}
+            onPointerCancel={(e) => e.currentTarget.blur()}
+          />
+        </div>
+      ))}
     </div>
   );
 }

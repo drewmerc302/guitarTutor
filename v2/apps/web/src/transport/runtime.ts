@@ -63,6 +63,7 @@ import { planWindow } from "@gt/audioplan";
 import type {
   AudioEvent,
   AudioSources,
+  BackingPlan,
   CameraPolicy,
   ClockMode,
   CountInBars,
@@ -89,6 +90,7 @@ import {
   deviceOutputLatency,
   userOffsetFromCalibration,
   visualAudioTime,
+  type Mix,
   type TapCalibration,
 } from "../audio";
 import {
@@ -137,6 +139,8 @@ export interface RuntimePiece {
   timeline: Timeline;
   track: LensTrack;
   resolved: ResolvedLensTrack;
+  /** What plays along with it, and how loud each part is. */
+  band?: { readonly backing: BackingPlan; readonly mix: Mix };
 }
 
 /** User settings the runtime owns (the loop, speed and mode also live in the transport state). */
@@ -346,7 +350,7 @@ function metronome(bpm: number, countInBars: number): MetronomeConfig {
  */
 export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Partial<RuntimeOptions> = {}): Runtime {
   const loaded = piece ?? blankPiece();
-  const { timeline } = loaded;
+  const { timeline, band } = loaded;
   let { track, resolved } = loaded;
   const { clock, sink } = deps;
   const tempo = timeline.tempo;
@@ -424,7 +428,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     const from = ticksToSeconds(tempo, s.anchor.tick) / s.speed;
     const bars = countInBarsOf(s);
     const origin = s.anchor.audioTime - from;
-    const sources: AudioSources = { timeline, speed: s.speed };
+    const sources: AudioSources = { timeline, speed: s.speed, ...(band === undefined ? {} : { backing: band.backing }) };
     const loop = effectiveLoop(s);
     if (loop !== undefined) sources.loop = loop;
     if (clicks || bars > 0) sources.metronome = metronome(120, bars);
@@ -435,6 +439,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
       origin,
       from,
       strumOf,
+      ...(band === undefined ? {} : { mix: band.mix }),
       ...(countIn === undefined ? {} : { before: countIn.clicks.map((e) => ({ ...e, time: e.time - origin })) }),
       ...(filter === undefined ? {} : { filter }),
     };

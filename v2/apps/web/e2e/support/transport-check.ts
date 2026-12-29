@@ -90,6 +90,7 @@ async function recording() {
       calls.push({ kind: "cancelAfter", at: ctx.currentTime, time });
       sink.cancelAfter(time);
     },
+    setMix: (mix) => sink.setMix(mix),
   };
   return { ctx, sink, calls, recorder };
 }

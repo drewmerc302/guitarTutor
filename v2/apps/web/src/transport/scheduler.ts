@@ -30,7 +30,7 @@
 
 import { planWindow } from "@gt/audioplan";
 import type { AudioEvent, AudioSources, EventStrum, FretEventId } from "@gt/contracts";
-import { MAX_LATE_SECONDS, type ScheduleOptions } from "../audio";
+import { MAX_LATE_SECONDS, type Mix, type ScheduleOptions } from "../audio";
 
 /** Milliseconds between scheduler ticks (02 section 7: a 25 ms tick). */
 export const SCHEDULER_TICK_MS = 25;
@@ -46,6 +46,7 @@ export interface SchedulerSink {
   schedule(events: readonly AudioEvent[], origin: number, options?: ScheduleOptions): void;
   stopAll(atCtxTime?: number): void;
   cancelAfter(ctxTime: number): void;
+  setMix(mix: Mix): void;
 }
 
 /** Which sound a (re)start or stop cuts: nothing, voices that have not started, or everything. */
@@ -76,6 +77,8 @@ export interface SchedulePlan {
   /** Events before `from` that lead up to it (a count-in), in time order: those not past are handed over when the plan starts. */
   before?: readonly AudioEvent[];
   strumOf?: (id: FretEventId) => EventStrum | undefined;
+  /** The levels of the band that plays: set as it starts, and its events go through them. */
+  mix?: Mix;
   /** Keeps only the events it returns true for. */
   filter?: (event: AudioEvent) => boolean;
   /** Sees every batch handed to the sink, with its origin. */
@@ -127,7 +130,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const events = p.filter === undefined ? planned : planned.filter(p.filter);
     if (events.length > 0) {
       const strumOf = p.strumOf;
-      deps.sink.schedule(events, p.origin, strumOf === undefined ? {} : { strumOf });
+      deps.sink.schedule(events, p.origin, { ...(strumOf === undefined ? {} : { strumOf }), ...(p.mix === undefined ? {} : { mix: true }) });
       p.observe?.(events, p.origin);
     }
     cursor = t1;
@@ -152,6 +155,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       cut(how);
       plan = next;
       cursor = next.from;
+      if (next.mix !== undefined) deps.sink.setMix(next.mix);
       const now = deps.now();
       const ahead = next.before?.filter((e) => next.origin + e.time >= now) ?? [];
       if (ahead.length > 0) deps.sink.schedule(ahead, next.origin);

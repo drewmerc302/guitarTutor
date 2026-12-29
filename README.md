@@ -116,12 +116,13 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
 ### Practice: progressions
 
 - Common progressions to pick from by their steps (I-IV-V and so on), or your own: choose a key, press its chords to add them or drag them where you want them, move the boxes about, and set how many bars each one lasts.
+- A band to play with: pick a beat, then turn the drums, the bass and the guitar on or off, each with its own level. Turn the guitar off to play that part yourself.
 - The chord to play now is yellow and the next one is framed, with the strumming arrows and the neck under them. Press any box to start from there.
 - Play the chords full or as triads on three strings, low, in the middle or high on the neck.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression.png" alt="Progressions: a twelve-bar blues in A, the third bar of A7 now and D7 next" /><br /><b>A twelve-bar blues, playing</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression.png" alt="Progressions: a twelve-bar blues in A, the third bar of A7 now and D7 next, with drums, bass and guitar playing a shuffle" /><br /><b>A twelve-bar blues, playing with the band</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression-own.png" alt="Progressions: G, E minor, C and D added in G major, with room for the next chord" /><br /><b>Build your own from the chords of a key</b></td>
   </tr>
   <tr>

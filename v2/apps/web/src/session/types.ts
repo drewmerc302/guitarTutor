@@ -67,6 +67,7 @@ import type {
   TransportVM,
   TuningId,
 } from "@gt/contracts";
+import type { BandPart } from "./band";
 import type { ClickSound } from "./clickSound";
 import type { ChordShapes, NeckArea } from "./shapes";
 import type { TrackRow } from "./trackChoice";
@@ -840,6 +841,12 @@ export interface PracticeState {
   };
   keys: KeysState;
   strumming: {
+    /** Who plays along with a progression: the beat, those that go with the pattern, and each part with its level, 0 to 100. */
+    band: {
+      beat: string;
+      beats: readonly Option<string>[];
+      parts: readonly { part: BandPart; label: string; on: boolean; level: number }[];
+    };
     /** The pattern of the page: a chord has its own, the progressions and the songs share one. */
     patternId: string;
     /** Every pattern, easiest first, with the "can play this" tick. */
@@ -964,7 +971,11 @@ export interface PracticeCommands {
   setConnectBoxes(on: boolean): void;
   /** A bar of clicks before the drill, or none. */
   setCountIn(on: boolean): void;
-  /** The click that goes with a scale or the keys, on or off. */
+  /** The beat the drums and the bass play, one of `beats`. With neither on it brings the drums in. */
+  setBeat(id: string): Outcome;
+  /** Turns a part of the band on or off, or sets its level. The drums take the place of the click, which can be turned on again. */
+  setBandPart(part: BandPart, patch: { on?: boolean; level?: number }): void;
+  /** The click that goes with a scale, the keys or the strumming, on or off. */
   setClick(on: boolean): void;
   /** Takes one entry out of the history, with its minutes. */
   deleteEntry(id: string): Outcome;

@@ -6,6 +6,7 @@
 
 import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName } from "@gt/contracts";
 import type { ChordSheet } from "@gt/pdftab";
+import type { Band } from "../band";
 import type { SongTiming } from "../timing";
 import type { PreparedPiece } from "../host/protocol";
 import type { Bookmark, DrillOrder, DrillThing, SongSection } from "../types";
@@ -47,6 +48,8 @@ export interface ProgressionRecipe {
   bpm: number;
   tuning: MidiNote[];
   capo: number;
+  /** What plays along; left out when it is the strumming alone, as in every progression saved before there was a band. */
+  band?: Band;
 }
 
 /** An imported song: the contract's entry and the import report. */

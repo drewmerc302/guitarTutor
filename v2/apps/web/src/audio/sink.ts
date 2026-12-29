@@ -123,6 +123,9 @@ const BASS_CUTOFF_HZ = 1200;
 /** Level of a comping note relative to its velocity (backing sits under the guitar). */
 const COMPING_LEVEL = 0.6;
 
+/** A level of a band moves with this time constant, seconds: at once to the ear, and no click. */
+const MIX_SECONDS = 0.008;
+
 /** Options of {@link createSink}. */
 export interface SinkOptions {
   /** Where the master limiter goes; default `ctx.destination`. */
@@ -131,8 +134,17 @@ export interface SinkOptions {
   gain?: number;
 }
 
+/** How loud each player of a band is, as a gain from 0 to 1. */
+export interface Mix {
+  readonly drums: number;
+  readonly bass: number;
+  readonly guitar: number;
+}
+
 /** Options of {@link Sink.schedule}. */
 export interface ScheduleOptions {
+  /** The events are those of a band: its drums, bass and guitar go through the levels of {@link Sink.setMix}. */
+  mix?: boolean;
   /**
    * The stroke a guitar event is part of and its place in it (0 first), or
    * `undefined` when it is not strummed: `timeline.events[].strum`. Note i of
@@ -168,6 +180,8 @@ export interface Sink {
   setBuffers(buffers: SampleSet): void;
   /** Another sound for the clicks scheduled from now on, whatever the sample set; `undefined` is the set's own. */
   setClicks(clicks: SampleSet["clicks"] | undefined): void;
+  /** The levels of a band, what sounds of it now included: a part at 0 is silent at once. Only what is scheduled with `mix` goes through them. */
+  setMix(mix: Mix): void;
   /** Whether the guitar goes through a clean amp and a small room (amp.ts), what sounds now included; off at first. */
   setAmp(on: boolean): void;
 }
@@ -275,6 +289,14 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   const turns = new WeakMap<AudioBuffer[], number>();
   // The guitar and its comping have a way of their own to the master, with or without the amp.
   const guitarBus = createGuitarBus(ctx, output);
+  // The players of a band each have a level of their own on the way.
+  const levels = { drums: ctx.createGain(), bass: ctx.createGain(), guitar: ctx.createGain() };
+  levels.drums.connect(output);
+  levels.bass.connect(output);
+  levels.guitar.connect(guitarBus.input);
+  /** Where the events of the batch being scheduled go. */
+  const straight = { drums: output, bass: output, guitar: guitarBus.input };
+  let to: { drums: AudioNode; bass: AudioNode; guitar: AudioNode } = straight;
   /** The nodes the event being scheduled has created so far (torn down if building it fails). */
   let made: AudioNode[] = [];
   const track = <T extends AudioNode>(node: T): T => {
@@ -470,14 +492,14 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     return voiceOut(env, at, stopAt, sources, n.to);
   };
 
-  const oneShot = (buffer: AudioBuffer, at: number, level: number): void => {
+  const oneShot = (buffer: AudioBuffer, at: number, level: number, out: AudioNode = output): void => {
     const src = track(ctx.createBufferSource());
     src.buffer = buffer;
     const g = track(ctx.createGain());
     g.gain.value = level;
     src.connect(g);
     src.start(at);
-    voiceOut(g, at, at + buffer.duration, [src]);
+    voiceOut(g, at, at + buffer.duration, [src], out);
   };
 
   const dead = (e: GuitarAudioEvent, at: number): Voice => {
@@ -491,7 +513,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     env.gain.linearRampToValueAtTime(0, at + length);
     src.start(at);
     src.stop(at + length);
-    return voiceOut(env, at, at + length, [src], guitarBus.input);
+    return voiceOut(env, at, at + length, [src], to.guitar);
   };
 
   /** Start of a guitar event: its time plus the strum spread of its position in the strum. */
@@ -520,17 +542,17 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
             harmonic: e.harmonic,
             upstroke: strum?.dir === "up" && strum.of > 1,
             soft: strum?.dir === "up" || event.velocity < HARD_VELOCITY,
-            to: guitarBus.input,
+            to: to.guitar,
           });
     if (v !== undefined) onString.set(e.string, v);
   };
 
   const bass = (e: BassAudioEvent, at: number): void => {
-    pitched({ samples: set.bass, at, duration: e.duration, midi: e.midi, level: e.velocity, lowpass: BASS_CUTOFF_HZ });
+    pitched({ samples: set.bass, at, duration: e.duration, midi: e.midi, level: e.velocity, lowpass: BASS_CUTOFF_HZ, to: to.bass });
   };
 
   const comping = (e: CompingAudioEvent, at: number): void => {
-    pitched({ samples: set.guitar, at, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL, soft: true, to: guitarBus.input });
+    pitched({ samples: set.guitar, at, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL, soft: true, to: to.guitar });
   };
 
   const click = (e: ClickAudioEvent, at: number): void => {
@@ -544,7 +566,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     if (takes === undefined || takes.length === 0) return;
     const n = hits.get(piece) ?? 0;
     hits.set(piece, n + 1);
-    oneShot(takes[n % takes.length] as AudioBuffer, at, drumGain(e.velocity));
+    oneShot(takes[n % takes.length] as AudioBuffer, at, drumGain(e.velocity), to.drums);
   };
 
   /** Schedules one validated event. */
@@ -575,6 +597,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     output,
     schedule(events, origin, options = {}) {
       prune();
+      to = options.mix === true ? levels : straight;
       const now = ctx.currentTime;
       for (const raw of events) {
         made = [];
@@ -607,6 +630,11 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     },
     setClicks(clicks) {
       otherClicks = clicks;
+    },
+    setMix(mix) {
+      for (const part of ["drums", "bass", "guitar"] as const) {
+        if (Number.isFinite(mix[part])) levels[part].gain.setTargetAtTime(unit(mix[part]), ctx.currentTime, MIX_SECONDS);
+      }
     },
     setAmp: guitarBus.setAmp,
   };

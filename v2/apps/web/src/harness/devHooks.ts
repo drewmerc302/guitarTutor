@@ -69,5 +69,6 @@ export function observedSink(sink: SchedulerSink): SchedulerSink {
     },
     stopAll: (atCtxTime) => sink.stopAll(atCtxTime),
     cancelAfter: (ctxTime) => sink.cancelAfter(ctxTime),
+    setMix: (mix) => sink.setMix(mix),
   };
 }

@@ -17,6 +17,7 @@ export {
   usePracticeFrame,
   useShell,
 } from "./react";
+export { BAND_STEP } from "./band";
 export { focusOf } from "./focus";
 export { CLICK_SOUNDS, useClickSound, type ClickSound } from "./clickSound";
 export { GUITAR_FINISHES, setGuitarFinish, useGuitarFinish, type GuitarFinish } from "./guitarFinish";

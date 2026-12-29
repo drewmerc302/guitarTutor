@@ -16,6 +16,7 @@ import {
   type RuntimeOptions,
   type SchedulerSink,
 } from "../../src/transport";
+import type { Mix } from "../../src/audio";
 
 const prepared = new Map<string, Prepared>();
 
@@ -246,7 +247,14 @@ export class RecordingSink implements SchedulerSink {
   /** Events handed over that start more than 20 ms before the call (the real sink would skip them). */
   late: Voice[] = [];
 
+  /** The levels of the band, as they were set last. */
+  mix: Mix | undefined;
+
   constructor(private readonly now: () => number) {}
+
+  setMix(mix: Mix): void {
+    this.mix = mix;
+  }
 
   schedule(events: readonly AudioEvent[], origin: number, options?: { strumOf?: unknown }): void {
     const at = this.now();

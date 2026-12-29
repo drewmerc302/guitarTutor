@@ -1031,6 +1031,13 @@
   box-shadow: inset 0 0 0 2px var(--op-ink);
 }
 
+/* A window under 900 px tall: a little lower, as the arrows are (PatternGrid), so that the neck keeps its place. */
+@media (max-height: 899px) {
+  .op .practice-box {
+    height: 10.5rem;
+  }
+}
+
 .op .practice-box:hover {
   background: var(--op-hover);
 }
@@ -1318,6 +1325,59 @@
 .op .practice-grid[data-low] > svg {
   width: 100%;
   height: auto;
+}
+
+/* The band: the beat, and a box for each part with its name and its level in it. */
+.op .practice-band {
+  flex: none;
+}
+
+.op .practice-band-beat {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--op-control-h);
+  padding-left: calc(2.5 * var(--op-space));
+  border: var(--op-rule-edge) solid var(--op-ink);
+  background: var(--op-tint);
+  font: 600 var(--op-text) / 1 var(--op-font-text);
+}
+
+/* As wide as the longest beat, whichever is chosen. */
+.op .practice-band-beat > .op-select {
+  width: 9.75rem;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  padding-left: calc(1.5 * var(--op-space));
+  background-color: transparent;
+  font-weight: 600;
+}
+
+.op .practice-band-part {
+  display: flex;
+  flex: 1 1 8.75rem;
+  max-width: 12rem;
+  align-items: center;
+  box-sizing: border-box;
+  box-shadow: inset 0 0 0 var(--op-rule-edge) var(--op-ink);
+}
+
+/* As wide with its check as without, so that turning one on moves nothing. */
+.op .practice-band-part > .op-pick {
+  min-width: 5.5rem;
+}
+
+.op .practice-band-part > .op-range {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 2rem;
+  margin: 0 calc(2 * var(--op-space));
+}
+
+.op .practice-band-part[data-off] > .op-range {
+  opacity: 0.45;
 }
 
 /* The neck has what is left of the window, and gives way first. */

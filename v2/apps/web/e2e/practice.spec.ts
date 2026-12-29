@@ -338,6 +338,34 @@ test.describe("each kind of drill, playing", () => {
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
+  test("the band: a beat brings the drums in for the click, each part has its level, and it is there on the next visit", async ({ page }) => {
+    await openPractice(page);
+    await pick(page, "Progression");
+    const band = page.getByRole("group", { name: "Band" });
+    const part = (name: string): Locator => band.getByRole("button", { name, exact: true });
+    const click = page.getByRole("checkbox", { name: /^Click/ });
+    const places = (): Promise<number[]> => band.locator("> *").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().x));
+    const before = await places();
+    await expect(part("Drums")).toHaveAttribute("aria-pressed", "false");
+    await expect(click).toBeChecked();
+    await start(page).click();
+    await band.getByRole("combobox", { name: "Beat" }).selectOption("Shuffle");
+    await expect(part("Drums")).toHaveAttribute("aria-pressed", "true");
+    await expect(click).not.toBeChecked();
+    // A level that is moved is one to be heard.
+    await band.getByRole("slider", { name: "Bass level" }).fill("60");
+    await expect(part("Bass")).toHaveAttribute("aria-pressed", "true");
+    await part("Guitar").click();
+    await expect(part("Guitar")).toHaveAttribute("aria-pressed", "false");
+    expect(await places()).toEqual(before);
+    await expect(page.locator("[data-part=chords] > li[aria-current]")).toHaveCount(1);
+    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.reload();
+    await expect(band.getByRole("combobox", { name: "Beat" })).toHaveValue("shuffle");
+    await expect(band.getByRole("slider", { name: "Bass level" })).toHaveValue("60");
+    await expect(part("Guitar")).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("a chord is dragged in among the boxes, beside the same chord it makes that one longer, and a box is dragged to another place", async ({ page }) => {
     await openPractice(page);
     await pick(page, "Progression");

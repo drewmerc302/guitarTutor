@@ -3,6 +3,7 @@
 import type { ChordSymbol, ExerciseInput, Instrument, Key, Lens, Result, Score, StrumChange, StrumPattern, Track, Voicing } from "@gt/contracts";
 import { assignFingers, describeVoicing, selectVoicings, voicings } from "@gt/fretboard";
 import { STRUM_PATTERNS, exercise, parsePattern, strumChanges, strumScore, type StrumPreset } from "@gt/generators";
+import { bandPlan, mixOf, swingWith } from "./band";
 import { instrumentOf } from "./core";
 import type { PreparedPiece } from "./host/protocol";
 import { chordOf, chordText } from "./music";
@@ -50,14 +51,15 @@ export function exercisePiece(recipe: ExerciseRecipe): Made {
 export const PRESETS: readonly StrumPreset[] = [...STRUM_PATTERNS].sort((a, b) => a.level - b.level);
 
 const patterns = new Map<string, StrumPattern>();
-/** A pattern of the list, ready for the generator. */
-export function patternOf(preset: StrumPreset): StrumPattern {
-  const hit = patterns.get(preset.id);
+/** A pattern of the list, ready for the generator; `swing` is that of the beat it is played to, and its own when left out. */
+export function patternOf(preset: StrumPreset, swing = preset.swing): StrumPattern {
+  const id = `${preset.id} ${String(swing)}`;
+  const hit = patterns.get(id);
   if (hit !== undefined) return hit;
-  const { meter, slotsPerBeat, swing, tripletHand } = preset;
+  const { meter, slotsPerBeat, tripletHand } = preset;
   const r = parsePattern(preset.text, { meter, slotsPerBeat, swing, tripletHand });
   if (!r.ok) throw new Error(`strumming pattern ${preset.id} is broken: ${r.reason}`);
-  patterns.set(preset.id, r.value);
+  patterns.set(id, r.value);
   return r.value;
 }
 
@@ -215,18 +217,34 @@ export function changesPiece(
   return r.ok ? fromResult(preparePiece({ ...r.value, title }, TRACK, { key })) : no(r.reason, "This strumming pattern could not be played on these chords.");
 }
 
-/** `lens` is what the neck shows while it plays; left out, each chord in turn. */
-export function progressionPiece(recipe: ProgressionRecipe, title: string, lens?: Lens): Made {
-  const score = progressionScore(recipe, title);
-  return score.ok ? fromResult(preparePiece(score.value, TRACK, { key: recipe.key, ...(lens === undefined ? {} : { lens }) })) : score;
+/** The band of a recipe, for the player: what it plays under the chords, and how loud each part is. */
+function bandOf({ band, chords, patternId, tuning, capo }: ProgressionRecipe): Pick<PreparedPiece, "band"> {
+  const preset = PRESETS.find((p) => p.id === patternId) ?? PRESETS[0];
+  const instrument = instrumentOf(tuning, capo);
+  if (band === undefined || preset === undefined || instrument === undefined) return {};
+  const named = chords.flatMap(({ name, bars }) => {
+    const chord = chordOf(name);
+    return chord === undefined ? [] : [{ chord, bars }];
+  });
+  const plan = bandPlan(band, preset, named, patternOf(preset), instrument);
+  return { band: { backing: plan ?? { ppq: 960, meter: preset.meter, bars: 0, drums: [], comping: [], bass: [] }, mix: mixOf(band) } };
 }
 
-/** The chords of a progression strummed, one after the other, as one score; the drill through the keys is made of it too. */
-export function progressionScore(recipe: ProgressionRecipe, title: string): Made<Score> {
+/** `lens` is what the neck shows while it plays; left out, each chord in turn. `swing` is as in {@link progressionScore}. */
+export function progressionPiece(recipe: ProgressionRecipe, title: string, lens?: Lens, swing?: number): Made {
+  const score = progressionScore(recipe, title, swing);
+  if (!score.ok) return score;
+  const made = fromResult(preparePiece(score.value, TRACK, { key: recipe.key, ...(lens === undefined ? {} : { lens }) }));
+  return made.ok ? { ok: true, value: { ...made.value, ...bandOf(recipe) } } : made;
+}
+
+/** The chords of a progression strummed, one after the other, as one score; the drill through the keys is made of it too. It swings as `swing` says, else as its band does, else as its pattern is written. */
+export function progressionScore(recipe: ProgressionRecipe, title: string, swing?: number): Made<Score> {
   const instrument = instrumentOf(recipe.tuning, recipe.capo);
   if (instrument === undefined) return NO_INSTRUMENT;
   const preset = PRESETS.find((p) => p.id === recipe.patternId) ?? PRESETS[0];
   if (preset === undefined || recipe.chords.length === 0) return no("no-chords", "Add at least one chord first.");
+  const strum = patternOf(preset, swing ?? (recipe.band === undefined ? undefined : swingWith(recipe.band, preset)));
   const chords: { chord: ChordSymbol; voicing: number | null }[] = [];
   for (const c of recipe.chords) {
     const chord = chordOf(c.name);
@@ -241,7 +259,7 @@ export function progressionScore(recipe: ProgressionRecipe, title: string): Made
     const voicing = known ?? (frets === undefined ? null : shapeOf(instrument, v.chord, frets)) ?? v.options[v.pick];
     if (voicing === undefined) return no("no-voicing", `${chordText(v.chord)} cannot be played in this tuning.`);
     const fingered = known === undefined ? assignFingers(voicing) : { ok: true as const, value: known };
-    const r = strumScore(patternOf(preset), fingered.ok ? fingered.value : voicing, {
+    const r = strumScore(strum, fingered.ok ? fingered.value : voicing, {
       instrument,
       bpm: recipe.bpm,
       bars: recipe.chords[i]?.bars ?? 1,

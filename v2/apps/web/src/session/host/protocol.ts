@@ -3,7 +3,8 @@
  * Everything crosses by structured clone; the file bytes are transferred.
  */
 
-import type { ImportFailure, ImportReport, Key, LensTrack, ResolvedLensTrack, Timeline } from "@gt/contracts";
+import type { BackingPlan, ImportFailure, ImportReport, Key, LensTrack, ResolvedLensTrack, Timeline } from "@gt/contracts";
+import type { Mix } from "../../audio";
 
 /** One track made ready to play: what `createRuntime` takes, plus the key. */
 export interface PreparedPiece {
@@ -11,6 +12,8 @@ export interface PreparedPiece {
   track: LensTrack;
   resolved: ResolvedLensTrack;
   key: Key;
+  /** What plays along with it, and how loud each part is: a progression that was saved with a band. */
+  band?: { readonly backing: BackingPlan; readonly mix: Mix };
 }
 
 /** A request to the worker. `id` is echoed in the reply. */
