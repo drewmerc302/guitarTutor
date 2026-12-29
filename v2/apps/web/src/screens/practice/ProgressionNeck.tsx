@@ -66,6 +66,7 @@ function markersOf(neck: NeckVM, notes: readonly Held[], kind: MarkerVM["kind"],
       {
         key: `${kind}:${String(string)}:${String(fret)}`,
         kind,
+        ...(kind === "visiting" ? { tier: "dimmed" as const } : {}),
         string,
         fret,
         rest: at,
@@ -91,7 +92,7 @@ function areaOf(neck: NeckVM, { from, to }: { from: number; to: number }): Point
 }
 
 /**
- * The chord to play now on the neck, by its fingers, and the one that is about to come, dashed; a note they share is drawn
+ * The chord to play now on the neck, by its fingers, and the one that is about to come, dashed, thin and faded; a note they share is drawn
  * once. For sight only: the diagrams over it say the same shapes in words.
  */
 export function ProgressionNeck({

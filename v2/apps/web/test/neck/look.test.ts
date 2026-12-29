@@ -11,6 +11,7 @@ const QUIET: [string, MarkerKind, { tier?: MarkerTier; shape?: MarkerShape }][] 
   ["context", "context", { tier: "current" }],
   ["dimmed", "context", { tier: "dimmed" }],
   ["visiting", "visiting", { tier: "current" }],
+  ["about to come", "visiting", { tier: "dimmed" }],
   ["upcoming next", "upcoming", { shape: "ring" }],
   ["upcoming later", "upcoming", { shape: "dot" }],
   ["bend origin", "bend-origin", { shape: "ring" }],

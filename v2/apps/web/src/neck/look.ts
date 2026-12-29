@@ -87,7 +87,8 @@ export function markerLook(marker: LookInput, mode: NeckMode): MarkerLook {
       if (mode !== "explore" && !groups(colorKey)) return { ...PLAIN, ...reversed(role) };
       return inColour(colorKey);
     case "visiting":
-      return { ...PLAIN, dash: "dashed" };
+      // Dimmed, it is not to be played yet: the chord about to come, thin and faded beside the one of now.
+      return tier === "dimmed" ? { ...PLAIN, edge: color.faded, label: color.faded, edgeWidth: rule.edge, dash: "dashed", size: "small" } : { ...PLAIN, dash: "dashed" };
     case "upcoming":
       return shape === "dot" ? { ...PLAIN, ground: color.ink, label: color.paper, size: "dot" } : { ...(groups(colorKey) ? inColour(colorKey) : { ...PLAIN, ...reversed(role) }), landing: true, numeral: markerInk(colorKey).numeral };
     case "bend-origin":
