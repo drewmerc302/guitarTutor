@@ -342,7 +342,6 @@ test.describe("settings", () => {
     const { writeFileSync } = await import("node:fs");
     writeFileSync(path, '{"hello": 1}');
     await sheet.locator('input[type="file"]').setInputFiles(path);
-    await sheet.getByRole("button", { name: "Replace my data" }).click();
     await expect(sheet.locator(".op-field-error").filter({ hasText: "This is not a Guitar Tutor profile, so nothing was changed." })).toBeVisible();
   });
 });
