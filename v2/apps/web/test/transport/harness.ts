@@ -221,7 +221,7 @@ export class FakeWorld {
 
 /** One thing handed to the sink. */
 export type SinkCall =
-  | { kind: "schedule"; at: number; origin: number; events: AudioEvent[]; strumOf?: unknown }
+  | { kind: "schedule"; at: number; origin: number; events: AudioEvent[]; strumOf?: unknown; metronome?: boolean }
   | { kind: "stopAll"; at: number; arg: number | undefined }
   | { kind: "cancelAfter"; at: number; time: number };
 
@@ -256,9 +256,9 @@ export class RecordingSink implements SchedulerSink {
     this.mix = mix;
   }
 
-  schedule(events: readonly AudioEvent[], origin: number, options?: { strumOf?: unknown }): void {
+  schedule(events: readonly AudioEvent[], origin: number, options?: { strumOf?: unknown; metronome?: boolean }): void {
     const at = this.now();
-    this.calls.push({ kind: "schedule", at, origin, events: [...events], strumOf: options?.strumOf });
+    this.calls.push({ kind: "schedule", at, origin, events: [...events], strumOf: options?.strumOf, metronome: options?.metronome === true });
     for (const event of events) {
       const voice = { start: origin + event.time, origin, event, scheduledAt: at };
       this.voices.push(voice);

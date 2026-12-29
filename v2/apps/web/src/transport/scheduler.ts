@@ -70,6 +70,8 @@ export interface SchedulerDeps {
 /** One thing to schedule: sources on the playback clock and where that clock sits in context time. */
 export interface SchedulePlan {
   sources: AudioSources;
+  /** The clicks are those of the metronome, in the sound chosen for it (`ScheduleOptions.metronome`). */
+  metronome?: boolean;
   /** Context time at which playback-clock time 0 sounds. */
   origin: number;
   /** Playback-clock seconds to plan from (the position the plan starts at). */
@@ -130,7 +132,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const events = p.filter === undefined ? planned : planned.filter(p.filter);
     if (events.length > 0) {
       const strumOf = p.strumOf;
-      deps.sink.schedule(events, p.origin, { ...(strumOf === undefined ? {} : { strumOf }), ...(p.mix === undefined ? {} : { mix: true }) });
+      deps.sink.schedule(events, p.origin, { ...(strumOf === undefined ? {} : { strumOf }), ...(p.mix === undefined ? {} : { mix: true }), ...(p.metronome === true ? { metronome: true } : {}) });
       p.observe?.(events, p.origin);
     }
     cursor = t1;

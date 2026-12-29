@@ -11,6 +11,20 @@ const clicksOf = (r: SessionRig): { start: number; level: string }[] =>
     .map((h) => ({ start: h.start, level: (h.event as ClickAudioEvent).level }));
 
 describe("practice: metronome", () => {
+  it("has the chosen sound to itself: the click under the strumming is the plain one", async () => {
+    const r = await sessionRig();
+    const { commands } = r.session.practice;
+    const ofMetronome = (): boolean[] => [...new Set(r.sink.schedules().filter((c) => c.events.some((e) => e.voice === "click")).map((c) => c.metronome === true))];
+    commands.start("click");
+    r.world.seconds(3);
+    expect(ofMetronome()).toEqual([true]);
+    commands.stop();
+    r.sink.calls.length = 0;
+    commands.start("strumming");
+    r.world.seconds(3);
+    expect(ofMetronome()).toEqual([false]);
+  });
+
   it("clicks on the audio clock at the tempo, with the accents chosen, and shows where it is", async () => {
     const r = await sessionRig();
     const { practice } = r.session;

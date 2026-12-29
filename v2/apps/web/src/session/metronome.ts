@@ -61,7 +61,7 @@ export function createMetronome(deps: MetronomeDeps): Metronome {
   }
 
   function plan(c: MetronomeConfig, from: number, cut: "none" | "unstarted"): void {
-    scheduler?.start({ sources: { metronome: c, speed: 1 }, origin, from }, cut);
+    scheduler?.start({ sources: { metronome: c, speed: 1 }, metronome: true, origin, from }, cut);
   }
 
   function stop(): void {

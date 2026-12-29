@@ -145,6 +145,8 @@ export interface Mix {
 export interface ScheduleOptions {
   /** The events are those of a band: its drums, bass and guitar go through the levels of {@link Sink.setMix}. */
   mix?: boolean;
+  /** The clicks are those of the metronome: they have the sound of {@link Sink.setClicks}, where there is one. */
+  metronome?: boolean;
   /**
    * The stroke a guitar event is part of and its place in it (0 first), or
    * `undefined` when it is not strummed: `timeline.events[].strum`. Note i of
@@ -178,7 +180,7 @@ export interface Sink {
   setGain(value: number, atCtxTime?: number): void;
   /** Replaces the sample set for voices scheduled from now on (for example when the files finish loading). */
   setBuffers(buffers: SampleSet): void;
-  /** Another sound for the clicks scheduled from now on, whatever the sample set; `undefined` is the set's own. */
+  /** Another sound for the clicks scheduled with `metronome` from now on, whatever the sample set; `undefined` is the set's own, which every other click has. */
   setClicks(clicks: SampleSet["clicks"] | undefined): void;
   /** The levels of a band, what sounds of it now included: a part at 0 is silent at once. Only what is scheduled with `mix` goes through them. */
   setMix(mix: Mix): void;
@@ -555,8 +557,8 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     pitched({ samples: set.guitar, at, duration: e.duration, midi: e.midi, level: e.velocity * COMPING_LEVEL, soft: true, to: to.guitar });
   };
 
-  const click = (e: ClickAudioEvent, at: number): void => {
-    const clicks = otherClicks ?? set.clicks;
+  const click = (e: ClickAudioEvent, at: number, options: ScheduleOptions): void => {
+    const clicks = (options.metronome === true ? otherClicks : undefined) ?? set.clicks;
     oneShot(e.level === "accent" ? clicks.accent : clicks.normal, at, e.velocity);
   };
 
@@ -585,7 +587,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
         comping(e, at);
         break;
       case "click":
-        click(e, at);
+        click(e, at, options);
         break;
       case "drum":
         drum(e, at);

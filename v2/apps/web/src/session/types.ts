@@ -937,7 +937,7 @@ export interface PracticeCommands {
   tap(atMs?: number): void;
   /** Beats in a bar, 1 to 16. */
   setBeats(beatsPerBar: number): void;
-  /** What every click of the app sounds like. At rest it is heard once, loud and then normal. */
+  /** What the metronome of the Metronome page sounds like; every other click stays the plain one. At rest it is heard once, loud and then normal. */
   setClickSound(sound: ClickSound): void;
   /** Clicks per beat. */
   setSubdivision(subdivision: Subdivision): void;

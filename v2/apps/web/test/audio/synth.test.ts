@@ -160,7 +160,7 @@ describe("clicks, drums and the dead-note noise", () => {
 });
 
 describe("click sounds", () => {
-  it.each(["wood", "chime", "drum", "snare"] as const)("%s: starts and ends in silence, the accent is the louder, and it is over before a fast beat is", (sound) => {
+  it.each(["wood", "chime", "snare"] as const)("%s: starts and ends in silence, the accent is the louder, and it is over before a fast beat is", (sound) => {
     const [accent, normal] = [synthClickSound(sound, "accent"), synthClickSound(sound, "normal")];
     const peak = (x: Float32Array): number => x.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
     expect(peak(accent)).toBeCloseTo(0.9, 5);

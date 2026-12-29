@@ -329,6 +329,8 @@ function BandRow(): ReactNode {
   const { beat, beats, parts } = usePractice((s) => s.strumming.band);
   const { practice } = useCommands();
   const say = useSay();
+  /** Whether the list was opened with a pointer, which lets go of the focus when it has chosen: Space starts and stops again. */
+  const pointed = useRef(false);
   return (
     <div className="practice-prog-row practice-band" role="group" aria-label="Band" data-part="band">
       <p className="practice-caption" aria-hidden="true">
@@ -339,9 +341,16 @@ function BandRow(): ReactNode {
         <select
           className="op-input op-select"
           value={beat}
+          onPointerDown={() => {
+            pointed.current = true;
+          }}
+          onKeyDown={() => {
+            pointed.current = false;
+          }}
           onChange={(e) => {
             const r = practice.setBeat(e.target.value);
             if (!r.ok) say(r.message);
+            if (pointed.current) e.currentTarget.blur();
           }}
         >
           {beats.map((b) => (

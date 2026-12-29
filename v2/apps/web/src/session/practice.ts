@@ -1821,6 +1821,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
           { ...one, time: 0.4, velocity: 0.75, level: "normal" },
         ],
         clock.now() + START_LEAD_SECONDS,
+        { metronome: true },
       );
     },
     setSubdivision: (subdivision: Subdivision) => setMetronome({ subdivision, levels: undefined }),

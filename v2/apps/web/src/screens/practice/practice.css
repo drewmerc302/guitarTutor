@@ -1344,6 +1344,16 @@
   font: 600 var(--op-text) / 1 var(--op-font-text);
 }
 
+/* The box is the control, so the ring of the focus goes round it, not round the list inside. */
+.op .practice-band-beat:has(:focus-visible) {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: var(--op-rule-plain);
+}
+
+.op .practice-band-beat > .op-select:focus-visible {
+  outline: none;
+}
+
 /* As wide as the longest beat, whichever is chosen. */
 .op .practice-band-beat > .op-select {
   width: 9.75rem;

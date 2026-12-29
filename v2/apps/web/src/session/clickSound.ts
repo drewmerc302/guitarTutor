@@ -1,4 +1,4 @@
-/** What every click of the app sounds like, the count-in with it, kept on this device (kept.ts). */
+/** What the metronome of the Metronome page sounds like, kept on this device (kept.ts). Every other click of the app, the count-in with it, is the plain one. */
 
 import type { ClickSound } from "../audio";
 import { createKept } from "./kept";
@@ -9,7 +9,6 @@ export const CLICK_SOUNDS: readonly { value: ClickSound; label: string }[] = [
   { value: "click", label: "Click" },
   { value: "wood", label: "Wood block" },
   { value: "chime", label: "Chime" },
-  { value: "drum", label: "Drum" },
   { value: "snare", label: "Snare" },
 ];
 
