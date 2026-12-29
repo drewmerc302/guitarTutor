@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
-import { color, palette, rule, useScale } from "../../design";
+import { color, rule, useScale } from "../../design";
 import { NeckView, Swatch, type NeckGridOptions } from "../../neck";
 import type { MarkerVM } from "@gt/contracts";
 import { usePractice, usePracticeFrame, type ExploreCommands, type ExploreState, type PlayFrame } from "../../session";
@@ -33,8 +33,8 @@ function RingSwatch(): ReactNode {
 function ArrowSwatch(): ReactNode {
   return (
     <svg data-part="swatch" width={32} height={24} viewBox="0 0 32 24" aria-hidden="true" focusable="false">
-      <path d="M2,12 H21" stroke={palette.go} strokeWidth={3} strokeDasharray="5 3" fill="none" />
-      <polygon points="30,12 20,6 20,18" fill={palette.go} />
+      <path d="M2,12 H21" stroke={color.go} strokeWidth={3} strokeDasharray="5 3" fill="none" />
+      <polygon points="30,12 20,6 20,18" fill={color.go} />
     </svg>
   );
 }

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { color, contrastRatio, minimumTextContrast, type Hex } from "../../src/design";
+import { color, contrastRatio, minimumTextContrast, type Color } from "../../src/design";
 import { NeckView, neckSize, type NeckViewProps } from "../../src/neck";
 import { goldenNames, scene, type SceneOptions } from "./support/frames";
 import { all, parse, part, type Tag } from "./support/markup";
@@ -70,11 +70,11 @@ describe("NeckView", () => {
             const label = part(m, "label")[0];
             expect(label?.text ?? null, `${name} ${m.attrs["data-key"]}`).toBe(byKey.get(m.attrs["data-key"] ?? "") ?? null);
             if (label === undefined) continue;
-            const ground = disc(m).attrs["fill"] as Hex;
-            expect(ground).toMatch(/^#[0-9a-f]{6}$/);
+            const ground = disc(m).attrs["fill"] as Color;
+            expect(ground).toMatch(/^var\(--op-[a-z]+\)$/);
             expect(disc(m).attrs["fill-opacity"]).toBeUndefined();
             const px = num(label, "font-size");
-            expect(contrastRatio(label.attrs["fill"] as Hex, ground), `${name} ${mode} ${m.attrs["data-key"]} at ${px} px`).toBeGreaterThanOrEqual(
+            expect(contrastRatio(label.attrs["fill"] as Color, ground), `${name} ${mode} ${m.attrs["data-key"]} at ${px} px`).toBeGreaterThanOrEqual(
               minimumTextContrast(px),
             );
           }

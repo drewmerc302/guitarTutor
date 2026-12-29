@@ -57,7 +57,7 @@ const Slot = memo(function Slot({ x, width, name, dir, contact, accent, light, c
   const across = (top + bottom) / 2 + (dir === "down" ? -8 : 8);
   return (
     <g data-part="slot" role="img" aria-label={name} aria-current={current ? "true" : undefined} transform={`translate(${x} 0)`}>
-      {current ? <rect data-part="current" y={2} width={width} height={HEIGHT - 10} fill={color.yellow} /> : null}
+      {current ? <rect data-part="current" y={2} width={width} height={HEIGHT - 10} fill={color.now} /> : null}
       {current ? <rect y={HEIGHT - 8} width={width} height={8} fill={color.ink} /> : null}
       {beat ? <line y1={2} y2={HEIGHT - 8} stroke={color.ink} strokeWidth={rule.fine} /> : null}
       <g transform={`translate(${middle} 0)`}>
@@ -70,7 +70,7 @@ const Slot = memo(function Slot({ x, width, name, dir, contact, accent, light, c
           strokeWidth={rule.fine}
           {...(contact ? {} : { strokeDasharray: "4 4" })}
         />
-        {chuck ? <path data-part="chuck" d={`M-13,${across - 13} L13,${across + 13} M-13,${across + 13} L13,${across - 13}`} stroke={current ? color.yellow : color.paper} strokeWidth={11} /> : null}
+        {chuck ? <path data-part="chuck" d={`M-13,${across - 13} L13,${across + 13} M-13,${across + 13} L13,${across - 13}`} stroke={current ? color.now : color.paper} strokeWidth={11} /> : null}
         {chuck ? <path d={`M-13,${across - 13} L13,${across + 13} M-13,${across + 13} L13,${across - 13}`} stroke={color.ink} strokeWidth={rule.heavy} /> : null}
       </g>
       {word === "" ? null : (

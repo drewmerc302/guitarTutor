@@ -123,6 +123,7 @@
   margin: calc(3 * var(--op-space)) 0 0;
   padding: calc(2 * var(--op-space)) calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -433,6 +434,7 @@
   height: var(--practice-click-h);
   padding: 0 calc(1.5 * var(--op-space)) calc(2 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   border-bottom-width: var(--op-rule-plain);
   background: var(--op-paper);
   color: var(--op-ink);
@@ -536,6 +538,7 @@
   max-height: 26rem;
   padding: calc(2 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   color: var(--op-ink);
   cursor: pointer;
@@ -567,7 +570,7 @@
 }
 
 .op .practice-arm-bob {
-  fill: var(--op-yellow);
+  fill: var(--op-now);
   stroke: var(--op-ink);
   stroke-width: 5;
 }
@@ -596,7 +599,7 @@
 
 @keyframes practice-arm-light {
   from {
-    fill: var(--op-yellow);
+    fill: var(--op-now);
   }
 
   35% {
@@ -670,6 +673,7 @@
   min-width: 0;
   padding: 12px 14px;
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
 }
 
 .op .practice-setting .practice-hint {
@@ -898,7 +902,7 @@
 }
 
 .op .practice-prog-step[data-now] {
-  background: var(--op-yellow);
+  background: var(--op-now);
   box-shadow: inset 0 0 0 3px var(--op-ink);
 }
 
@@ -933,6 +937,7 @@
   width: 9.5rem;
   max-width: 17rem;
   height: var(--practice-pick-h);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   box-shadow: var(--op-print);
 }
@@ -963,7 +968,6 @@
 
 .op .practice-prog-presets[data-on] > .op-select {
   padding-left: calc(8 * var(--op-space));
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10l-5 6z' fill='%23e5e2da'/%3E%3C/svg%3E");
   color: inherit;
 }
 
@@ -1021,6 +1025,7 @@
 
 /* The frame is drawn inside, so that a heavier one moves nothing. */
 .op .practice-box {
+  border-radius: var(--op-corner);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1043,7 +1048,7 @@
 }
 
 .op .practice-box[data-at="now"] {
-  background: var(--op-yellow);
+  background: var(--op-now);
   box-shadow: inset 0 0 0 5px var(--op-ink);
 }
 
@@ -1107,6 +1112,7 @@
 }
 
 .op .practice-drag {
+  border-radius: var(--op-corner);
   position: fixed;
   z-index: 20;
   top: 0;
@@ -1115,7 +1121,7 @@
   align-items: baseline;
   gap: calc(1.5 * var(--op-space));
   padding: calc(1.5 * var(--op-space)) calc(3 * var(--op-space));
-  background: var(--op-yellow);
+  background: var(--op-now);
   box-shadow: inset 0 0 0 3px var(--op-ink);
   pointer-events: none;
 }
@@ -1167,6 +1173,7 @@
   top: 0;
   right: 0;
   padding: 3px calc(2 * var(--op-space));
+  border-radius: 0 var(--op-corner);
   background: var(--op-ink);
   color: var(--op-paper);
   font: 700 0.875rem / 1.3 var(--op-font-text);
@@ -1265,6 +1272,7 @@
   box-sizing: border-box;
   height: 12.25rem;
   border: 3px dashed var(--op-faded);
+  border-radius: var(--op-corner);
   font-weight: 600;
   text-align: center;
 }
@@ -1277,7 +1285,7 @@
 .op .practice-box-first {
   grid-column: 1 / span 3;
   border-color: var(--op-ink);
-  background: color-mix(in srgb, var(--op-yellow) 35%, var(--op-paper));
+  background: color-mix(in srgb, var(--op-now) 35%, var(--op-paper));
 }
 
 .op .practice-box-first > strong {
@@ -1333,6 +1341,7 @@
 }
 
 .op .practice-band-beat {
+  border-radius: var(--op-corner);
   display: flex;
   flex: none;
   align-items: center;
@@ -1366,6 +1375,7 @@
 }
 
 .op .practice-band-part {
+  border-radius: var(--op-corner);
   display: flex;
   flex: 1 1 8.75rem;
   max-width: 12rem;
@@ -1440,7 +1450,7 @@
   height: 0.9em;
   margin-right: 0.4em;
   border: var(--op-rule-fine) solid var(--op-ink);
-  background: var(--op-yellow);
+  background: var(--op-now);
   vertical-align: -0.1em;
 }
 
@@ -1470,7 +1480,7 @@
 }
 
 .practice-wedge[data-lit="key"] .practice-wedge-face {
-  fill: var(--op-yellow);
+  fill: var(--op-now);
 }
 
 .practice-wedge[data-lit="home"] .practice-wedge-face {
@@ -1524,6 +1534,7 @@
   min-width: 0;
   overflow: hidden;
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   transform-origin: 0 0;
 }
@@ -1550,7 +1561,7 @@
 }
 
 .op .practice-card[data-sounding] .practice-card-head {
-  background: var(--op-yellow);
+  background: var(--op-now);
 }
 
 .op .practice-card-head > p {
@@ -1593,7 +1604,7 @@
 .op .practice-card-flash {
   position: absolute;
   inset: 0;
-  background: var(--op-yellow);
+  background: var(--op-now);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1659,6 +1670,7 @@
   margin: 0;
   padding: var(--op-space) calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: none;
   color: inherit;
   font: 700 var(--op-type-18) / 1.1 var(--op-font-display);
@@ -1673,7 +1685,7 @@
 
 .op .practice-song-part[aria-current],
 .op .practice-song-chord[aria-current] {
-  background: var(--op-yellow);
+  background: var(--op-now);
 }
 
 /* The parts, and how the chords are timed at the end of the row where there is room. */
@@ -1714,7 +1726,8 @@
   min-width: 9rem;
   min-height: calc(2 * var(--op-control-h));
   border: calc(2 * var(--op-rule-plain)) solid var(--op-ink);
-  background: var(--op-yellow);
+  border-radius: var(--op-corner);
+  background: var(--op-now);
   color: var(--op-ink);
   font: 800 var(--op-type-36) / 1 var(--op-font-display);
   cursor: pointer;
@@ -1789,6 +1802,7 @@
   margin: 0 var(--op-space) 0 0;
   padding: 0 calc(1.5 * var(--op-space));
   border: var(--op-rule-plain) solid transparent;
+  border-radius: var(--op-corner);
   background: none;
   color: inherit;
   font: 700 calc(var(--size) * var(--op-type-24)) / 1.2 var(--op-font-display);
@@ -1810,6 +1824,7 @@
 
 .op .practice-song-chord[data-next] {
   border: var(--op-rule-plain) dashed var(--op-ink);
+  border-radius: var(--op-corner);
 }
 
 /* A chord with no word under it stands level with the others. */
@@ -1890,6 +1905,7 @@
   max-height: 19rem;
   overflow-y: auto;
   border: var(--op-rule-edge) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   color: var(--op-ink);
 }
@@ -2333,6 +2349,7 @@
     padding: calc(1 * var(--op-space)) calc(3 * var(--op-space));
     background: var(--op-paper);
     border: var(--op-rule-plain) solid var(--op-ink);
+    border-radius: var(--op-corner);
     font-family: var(--op-font-display);
     font-size: var(--op-type-24);
     font-weight: 700;
@@ -2631,7 +2648,7 @@
 }
 
 .op .hub-box[data-now] {
-  fill: var(--op-yellow);
+  fill: var(--op-now);
 }
 
 .op .hub-beat[data-first] rect,
@@ -2644,6 +2661,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 35rem);
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
 }
 
 .op .song-band-words {
@@ -2698,7 +2716,7 @@
   margin-right: 0.4em;
   border: 2px solid var(--op-ink);
   border-radius: 50%;
-  background: var(--op-yellow);
+  background: var(--op-now);
   content: counter(step);
   font: 900 0.9rem / 1 var(--op-font-display);
 }
@@ -2780,7 +2798,7 @@
 }
 
 .op .song-here {
-  fill: var(--op-yellow);
+  fill: var(--op-now);
 }
 
 .op .song-inlay circle {

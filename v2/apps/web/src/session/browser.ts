@@ -2,6 +2,7 @@
 
 import demoText from "../assets/amazing-grace.atex?raw";
 import risingSun from "../assets/house-of-the-rising-sun.cho?raw";
+import { keepLook } from "../design/theme";
 import { browserRuntimeDeps } from "../transport";
 import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
@@ -160,6 +161,7 @@ const keptAs = (key: string): KeptNote => ({
 volume.keepIn(keptAs("guitar-tutor-volume"));
 clickSound.keepIn(keptAs("guitar-tutor-click-sound"));
 guitarFinish.keepIn(keptAs("guitar-tutor-guitar-finish"));
+keepLook(keptAs("guitar-tutor-look"), location.search);
 
 /** Keeps the screen on while asked to. The browser drops the lock when the page is hidden, so it is taken again after that. */
 function createWakeLock(): (on: boolean) => void {

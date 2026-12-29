@@ -48,6 +48,7 @@
 .lib-alert {
   padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -73,7 +74,8 @@
   display: grid;
   place-items: center;
   border: var(--op-rule-block) dashed var(--op-ink);
-  background: rgb(229 226 218 / 94%);
+  border-radius: var(--op-corner);
+  background: color-mix(in srgb, var(--op-paper) 94%, transparent);
   pointer-events: none;
 }
 
@@ -139,6 +141,7 @@
   margin: 0 auto;
   padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
   border: var(--op-rule-plain) dashed var(--op-ink);
+  border-radius: var(--op-corner);
   font-size: var(--op-type-15);
   text-align: center;
 }
@@ -189,6 +192,7 @@
   gap: calc(3 * var(--op-space));
   padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   font-weight: 600;
 }
 
@@ -391,6 +395,7 @@
   width: 100%;
   height: calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   border-radius: 0;
   background-color: var(--op-paper);
   appearance: none;
@@ -635,6 +640,7 @@
   gap: calc(3 * var(--op-space));
   padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   font-weight: 600;
   overflow-wrap: anywhere;
 }

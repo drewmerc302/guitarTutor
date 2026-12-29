@@ -1,9 +1,28 @@
 import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { color, contrastRatio, font, minimumTextContrast, minTarget, multiply, palette, rule, screenTint, spaceUnit, typeScale, type Hex } from "../../src/design";
+import {
+  color,
+  contrastRatio,
+  DEFAULT_THEME,
+  hardToRead,
+  hexOf,
+  minTarget,
+  multiply,
+  readLook,
+  rule,
+  screenTint,
+  setLook,
+  spaceUnit,
+  themeColors,
+  themes,
+  themeVars,
+  typeScale,
+  type Theme,
+} from "../../src/design";
 
-const css = readFileSync(fileURLToPath(new URL("../../src/design/overprint.css", import.meta.url)), "utf8");
+const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
+const css = readFileSync(`${SRC}design/overprint.css`, "utf8");
 const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** Value of a custom property as the stylesheet declares it. */
@@ -11,13 +30,11 @@ function cssVar(name: string): string | undefined {
   return new RegExp(`--op-${name}:\\s*([^;]+);`).exec(withoutComments)?.[1]?.trim();
 }
 
+const poster: Theme = themes.poster;
+
 describe("tokens", () => {
   it("are the Overprint values of 04 section 4", () => {
-    expect(color.paper).toBe("#e5e2da");
-    expect(color.ink).toBe("#121212");
-    expect(color.cyan).toBe("#22a7e0");
-    expect(color.yellow).toBe("#ffd800");
-    expect(color.magenta).toBe("#e0338a");
+    expect(themeColors(poster)).toMatchObject({ paper: "#e5e2da", ink: "#121212", cyan: "#22a7e0", yellow: "#ffd800", magenta: "#e0338a", now: "#ffd800" });
     expect(typeScale).toEqual([13, 15, 18, 24, 36, 56, 96]);
     expect(spaceUnit).toBe(4);
     expect(minTarget).toBe(44);
@@ -25,98 +42,68 @@ describe("tokens", () => {
 
   it("derive the green from the two inks that make it, and the greys from ink on paper", () => {
     expect(multiply("#22a7e0", "#ffd800")).toBe("#228d00");
-    expect(color.green).toBe(multiply(color.cyan, color.yellow));
     expect(multiply("#ffffff", "#e0338a")).toBe("#e0338a");
-    expect(multiply("#000000", "#e0338a")).toBe("#000000");
     expect(screenTint("#000000", "#ffffff", 0)).toBe("#ffffff");
     expect(screenTint("#000000", "#ffffff", 1)).toBe("#000000");
-    // The two greys lie between ink and paper, the faded one nearer the ink.
-    const level = (hex: string): number => parseInt(hex.slice(1, 3), 16);
-    expect(level(color.faded)).toBeGreaterThan(level(color.ink));
-    expect(level(color.quiet)).toBeGreaterThan(level(color.faded));
-    expect(level(color.paper)).toBeGreaterThan(level(color.quiet));
+    expect(themeColors(poster)).toMatchObject({ green: "#228d00", faded: "#565552", quiet: "#c7c5be", hover: "#cecbc4", tint: "#d6d3cc" });
   });
 
-  it("tint a field: ink at a 7% screen, between the paper and the hover grey (UX-01a)", () => {
-    expect(color.tint).toBe(screenTint(color.ink, color.paper, 0.07));
-    expect(color.tint).toBe("#d6d3cc");
-  });
-
-  it("put a control under the pointer on ink at an 11% screen, where faded text still reads (a11y finding 4); the 14% grey stays the neck's", () => {
-    expect(color.hover).toBe(screenTint(color.ink, color.paper, 0.11));
-    expect(color.hover).toBe("#cecbc4");
-    expect(contrastRatio(color.faded, color.hover)).toBeGreaterThanOrEqual(4.5);
-    // The neck's greys never change (04 section 3.2): faded and quiet are what they were.
-    expect(color.faded).toBe("#565552");
-    expect(color.quiet).toBe("#c7c5be");
-  });
-
-  it("are declared with the same values in the stylesheet", () => {
-    for (const [name, hex] of Object.entries(color)) expect(cssVar(name), name).toBe(hex);
+  it("have the type and the sizes in the stylesheet, and the rules in the look", () => {
     // Type and targets grow with the reader's text size; at the default root of 16 px they are the same pixels.
     for (const px of typeScale) expect(cssVar(`type-${px}`), `type ${px}`).toBe(`${px / 16}rem`);
-    for (const [name, px] of Object.entries(rule)) expect(cssVar(`rule-${name}`), name).toBe(`${px}px`);
-    // Only the music scales (DX-01): the spacing unit is the same pixels on every window, and a target is the control height of the density (DX-02).
     expect(cssVar("space")).toBe(`${spaceUnit}px`);
     expect(cssVar("target")).toBe("var(--op-control-h)");
-    expect(cssVar("font-display")).toBe(font.display);
-    expect(cssVar("font-text")).toBe(font.text);
-  });
-
-  it("keep the smallest touch target at 44 px, the touch control height (6.1 rule 6)", () => {
-    expect(minTarget).toBe(44);
+    for (const [name, px] of Object.entries(rule)) expect(themeVars(poster)[`--op-rule-${name}`], name).toBe(`${px}px`);
   });
 });
 
-describe("palette D, amp tolex (DX-03, DX-04)", () => {
-  it("has the values of the spec", () => {
-    expect(palette).toEqual({
-      bar: "#1e1c1a",
-      barInk: "#efe4cc",
-      barMark: "#d8c49a",
-      railBg: "#2e2b28",
-      railInk: "#efe4cc",
-      railHead: "#d8c49a",
-      railFaded: "#bdb3a0",
-      railRule: "#d8c49a",
-      head: "#8e1c16",
-      on: "#121212",
-      onInk: "#efe4cc",
-      onEdge: "#d8c49a",
-      go: "#b3261e",
-      goInk: "#ffffff",
+describe("the looks", () => {
+  const every = Object.entries(themes) as [string, Theme][];
+
+  it.each(every)("%s: every text reads on its background (WCAG AA)", (_, theme) => {
+    expect(hardToRead(theme)).toEqual([]);
+  });
+
+  it("say what would be hard to read", () => {
+    expect(hardToRead({ ...poster, highlight: "#2b2b2b" })).toEqual(["Text on the highlight"]);
+  });
+
+  // This is what makes a look one place to change: a color written in a stylesheet or a drawing would stay behind.
+  it("are the only place a color is written", () => {
+    const files = globSync("**/*.{css,ts,tsx}", { cwd: SRC }).filter((f) => !/^(harness|reference)\//.test(f) && !/^design\/(color|themes?)\.ts$/.test(f));
+    expect(files.length).toBeGreaterThan(50);
+    const found = files.flatMap((f) => {
+      const text = readFileSync(`${SRC}${f}`, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+      return [...text.matchAll(/#[0-9a-f]{6}\b|%23[0-9a-f]{3,6}\b|\b(?:rgba?|hsla?|oklch|oklab)\(|(?:color|background|fill|stroke): (?:#[0-9a-f]{3}\b|white|black)/gi)].map((m) => `${f}: ${m[0]}`);
     });
+    expect(found).toEqual([]);
   });
 
-  it("is declared with the same values in the stylesheet", () => {
-    const kebab = (name: string): string => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-    for (const [name, hex] of Object.entries(palette)) expect(cssVar(kebab(name)), name).toBe(hex);
+  it("set every property the stylesheets and drawings ask for", () => {
+    const text = globSync("**/*.{css,ts,tsx}", { cwd: SRC })
+      .map((f) => readFileSync(`${SRC}${f}`, "utf8"))
+      .join("\n");
+    const set = new Set([...Object.keys(themeVars(poster)), "--op-s", ...[...text.matchAll(/(--op-[a-z0-9-]+)"?:/g)].map((m) => m[1])]);
+    const asked = new Set([...text.matchAll(/var\((--op-[a-z0-9-]+)[),]/g)].map((m) => m[1]));
+    expect([...asked].filter((name) => !set.has(name))).toEqual([]);
   });
 
-  it("puts no yellow on a control: Go is the palette's red (DX-04)", () => {
-    expect(palette.go).not.toBe(color.yellow);
-    expect(Object.values(palette)).not.toContain(color.yellow);
-    expect(Object.values(palette)).not.toContain(color.cyan);
+  it("change the colors of the drawings with them", () => {
+    expect(hexOf(color.ink)).toBe("#121212");
+    setLook({ id: "night", changes: { ink: "#ffffff" } });
+    expect([hexOf(color.ink), hexOf(color.paper)]).toEqual(["#ffffff", themes.night.background]);
+    expect(contrastRatio(color.ink, color.paper)).toBeGreaterThan(10);
+    setLook({ id: DEFAULT_THEME, changes: {} });
   });
 
-  // Every pair of text and ground the palette prints, at its smallest size: all of it meets WCAG AA.
-  const pairs: [name: string, text: string, ground: string, px: number][] = [
-    ["places and Settings on the bar", "#efe4cc", "#1e1c1a", 14],
-    ["text on the rail", "#efe4cc", "#2e2b28", 12],
-    ["headers on the rail", "#d8c49a", "#2e2b28", 12],
-    ["faded text on the rail", "#bdb3a0", "#2e2b28", 12],
-    ["headers on paper", "#8e1c16", "#e5e2da", 12],
-    ["faded text on a control under the pointer", "#565552", "#cecbc4", 12],
-    ["a chosen choice", "#efe4cc", "#121212", 12],
-    ["Go", "#ffffff", "#b3261e", 14],
-  ];
-  it.each(pairs)("%s passes AA", (_name, text, ground, px) => {
-    expect(contrastRatio(text as Hex, ground as Hex)).toBeGreaterThanOrEqual(minimumTextContrast(px));
-  });
-
-  it("marks the current place and a chosen choice on the rail with a tan that stands off its ground", () => {
-    expect(contrastRatio(palette.barMark, palette.bar)).toBeGreaterThanOrEqual(3);
-    expect(contrastRatio(palette.onEdge, palette.railBg)).toBeGreaterThanOrEqual(3);
+  it("come back from the last visit, without what is not a look", () => {
+    const first = { id: DEFAULT_THEME, changes: {}, trying: false };
+    expect(readLook(null)).toEqual(first);
+    expect(readLook("{")).toEqual(first);
+    expect(readLook(JSON.stringify({ id: "toString" }))).toEqual(first);
+    const kept = { id: "night", changes: { ink: "#ffffff", bar: "url(x)", corners: "9", lines: 2, other: 1 }, trying: true };
+    expect(readLook(JSON.stringify(kept))).toEqual({ id: "night", changes: { ink: "#ffffff", lines: 2 }, trying: true });
+    expect(readLook(JSON.stringify({ id: "night" }), "?look=clean").id).toBe("clean");
   });
 });
 
@@ -133,8 +120,8 @@ describe("the stylesheet", () => {
     }
   });
 
-  it("is light only, and says so to the browser's own controls and scrollbars", () => {
-    expect(/\.op\s*\{([^}]*)\}/.exec(withoutComments)?.[1]).toMatch(/color-scheme:\s*light;/);
+  it("tells the browser if the look is light or dark, for its own controls and scrollbars", () => {
+    expect(/\.op\s*\{([^}]*)\}/.exec(withoutComments)?.[1]).toMatch(/color-scheme:\s*var\(--op-scheme\);/);
   });
 
   it("loads fonts from the installed packages only", () => {
@@ -158,8 +145,9 @@ describe("the stylesheet", () => {
     expect(found).toEqual([]);
   });
 
-  it("keeps to the direction: no gradients or rounded corners, and no shadow but the hard print shadow of a command (UX-01a)", () => {
-    expect(withoutComments).not.toMatch(/text-shadow|gradient|border-radius|letter-spacing/);
+  it("keeps to the direction: no gradients, corners only as round as the look has them, and no shadow but the hard print shadow of a command (UX-01a)", () => {
+    expect(withoutComments).not.toMatch(/text-shadow|gradient|letter-spacing/);
+    for (const m of withoutComments.matchAll(/radius:\s*([^;]+);/g)) expect(m[1]).toBe("var(--op-corner)");
     const shadows = [...withoutComments.matchAll(/box-shadow:\s*([^;]+);/g)].map((m) => m[1]?.trim());
     expect(shadows.length).toBeGreaterThan(0);
     // An offset print in ink with no blur, a heavy bar drawn inside, or none.

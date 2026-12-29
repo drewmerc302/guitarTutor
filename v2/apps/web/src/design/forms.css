@@ -28,7 +28,7 @@
   margin: 0;
   padding: 0 8px;
   border: var(--op-rule-edge) solid var(--op-ink);
-  border-radius: 0;
+  border-radius: var(--op-corner);
   background: var(--op-tint);
   color: var(--op-ink);
   font: 400 var(--op-text) / 1.2 var(--op-font-text);
@@ -105,9 +105,11 @@
 
 .op .op-select {
   padding-right: 28px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10l-5 6z' fill='%23121212'/%3E%3C/svg%3E");
+  /* The arrow, in ink: two triangles that meet. */
+  background-image: linear-gradient(to top right, transparent 50%, currentcolor 50%), linear-gradient(to top left, transparent 50%, currentcolor 50%);
   background-repeat: no-repeat;
-  background-position: right 9px center;
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 6px;
   font-weight: 600;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -182,6 +184,7 @@
   position: relative;
   padding: calc(3 * var(--op-space));
   border: var(--op-rule-edge) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   box-shadow: var(--op-print);
   text-align: center;
@@ -252,6 +255,7 @@
   margin: var(--op-space) 0;
   padding: 0 var(--op-pad);
   border: var(--op-rule-edge) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   color: var(--op-ink);
   font: 800 var(--op-command-text) / 1 var(--op-font-display);

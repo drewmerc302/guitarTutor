@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { color, palette } from "../../src/design";
+import { DEFAULT_THEME, themes } from "../../src/design";
 
 const web = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const html = readFileSync(web("index.html"), "utf8");
@@ -24,8 +24,8 @@ describe("the Home Screen install (CX-06)", () => {
     expect(manifest.short_name.length).toBeGreaterThan(0);
     expect(manifest.display).toBe("standalone");
     expect(manifest.start_url).toMatch(/^\.\/?(#\/start)?$|^\/$|^\.\/#/);
-    expect(manifest.theme_color, "the bar charcoal (DX-03)").toBe(palette.bar);
-    expect(manifest.background_color).toBe(color.paper);
+    expect(manifest.theme_color, "the bar charcoal (DX-03)").toBe(themes[DEFAULT_THEME].bar);
+    expect(manifest.background_color).toBe(themes[DEFAULT_THEME].background);
   });
 
   it("has icons at 180, 192 and 512 pixels, and the files are there", () => {

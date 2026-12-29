@@ -1,6 +1,6 @@
 import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, Point, StringVM } from "@gt/contracts";
 import { memo, useId, useMemo, useRef, type ReactNode } from "react";
-import { color, contrastRatio, font, palette, rule, type Hex, type InkPattern } from "../design";
+import { color, contrastRatio, font, rule, type Color, type InkPattern } from "../design";
 import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
 import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkArc";
 import { NUT_HALF, mapLabels, shapeArea, type AreaForm } from "./area";
@@ -84,14 +84,14 @@ interface TypeProps {
   /** Accessible name, where the letters alone would not make sense; `null` hides them. */
   spoken?: string | null;
   px: number;
-  fill: Hex;
+  fill: Color;
   weight?: number;
   x?: number;
   y?: number;
   /** Clears this many pixels of paper around the letters. */
   clear?: number;
   /** The color cleared round the letters, where it is not paper: a patterned ink keeps its pattern off them. */
-  halo?: Hex;
+  halo?: Color;
   children: string;
 }
 
@@ -543,7 +543,7 @@ function BendStem({ from, to }: { from: Point & { r: number }; to: Point & { r: 
 /** The arrowhead of the pick order, where it fits between the markers. */
 function PickHead({ from, to, discs }: { from: Point; to: Point; discs: readonly Disc[] }): ReactNode {
   const head = pickHead(from, to, discs);
-  return head === null ? null : <polygon data-part="pick-head" points={pointsAttr(head)} fill={palette.go} stroke={color.paper} strokeWidth={1.5} strokeLinejoin="round" aria-hidden="true" pointerEvents="none" />;
+  return head === null ? null : <polygon data-part="pick-head" points={pointsAttr(head)} fill={color.go} stroke={color.paper} strokeWidth={1.5} strokeLinejoin="round" aria-hidden="true" pointerEvents="none" />;
 }
 
 const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pull: "pull", slide: "slide" };
@@ -748,7 +748,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
               return (
                 <g key={i}>
                   <line {...at} stroke={color.paper} strokeWidth={6} />
-                  <line data-part="pick-step" {...at} stroke={palette.go} strokeWidth={3} strokeDasharray="6 4" />
+                  <line data-part="pick-step" {...at} stroke={color.go} strokeWidth={3} strokeDasharray="6 4" />
                 </g>
               );
             })}

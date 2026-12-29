@@ -36,9 +36,9 @@ describe("the plain look", () => {
     expect(isSoft("2px 2px 0 var(--op-bar-ink)")).toBe(false);
   });
 
-  it("shades nothing: the two gradients are hard stripes and the fade at the ends of the tab", () => {
+  it("shades nothing: the gradients are the two triangles of a list's arrow, hard stripes and the fade at the ends of the tab", () => {
     const found = all((css) => css.match(/[a-z-]*gradient\(/g) ?? []);
-    expect(found).toEqual(["parts/parts.css: linear-gradient(", "screens/library/library.css: repeating-linear-gradient("]);
+    expect(found).toEqual(["design/forms.css: linear-gradient(", "design/forms.css: linear-gradient(", "parts/parts.css: linear-gradient(", "screens/library/library.css: repeating-linear-gradient("]);
   });
 
   it("moves only for the music or an answer: a sheet that opens, the dim behind it, and the stripe of a file being read", () => {

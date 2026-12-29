@@ -1,5 +1,5 @@
 import type { MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier } from "@gt/contracts";
-import { color, markerInk, rule, type Hex, type InkPattern } from "../design";
+import { color, markerInk, rule, type Color, type InkPattern } from "../design";
 
 /** Explore prints the lens in color; Play prints it in ink only, so color means "sounding now". */
 export type NeckMode = "explore" | "play";
@@ -7,9 +7,9 @@ export type NeckMode = "explore" | "play";
 /** How a marker is printed. Everything that tells two markers apart apart from color is in here too. */
 export interface MarkerLook {
   /** Fill of the opaque disc under the label. */
-  ground: Hex;
+  ground: Color;
   pattern: InkPattern;
-  edge: Hex;
+  edge: Color;
   edgeWidth: number;
   dash: "none" | "dashed" | "dotted";
   /** A second ring round the outline, outside the disc so that it never touches the label. */
@@ -17,9 +17,9 @@ export interface MarkerLook {
   /** An empty ring of the sounding size around the disc: where the next note lands. */
   landing: boolean;
   /** The second print, out of register behind the disc; null for everything that is not sounding. */
-  plate: Hex | null;
+  plate: Color | null;
   size: "active" | "context" | "small" | "dot";
-  label: Hex;
+  label: Color;
   /** Finger numeral printed beside the marker, or null. */
   numeral: string | null;
 }
@@ -77,7 +77,7 @@ export function markerLook(marker: LookInput, mode: NeckMode): MarkerLook {
     case "active": {
       const look = inColour(colorKey);
       // A root sounding by role is ink over yellow; an open or outside note, which has no ink of its own, is paper over ink.
-      const plate = look.ground === color.ink ? color.yellow : look.ground === color.paper ? color.ink : look.ground;
+      const plate = look.ground === color.ink ? color.now : look.ground === color.paper ? color.ink : look.ground;
       return { ...look, edgeWidth: rule.heavy, plate, size: "active" };
     }
     case "context":

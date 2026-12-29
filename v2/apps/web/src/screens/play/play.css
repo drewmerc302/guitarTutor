@@ -47,6 +47,7 @@
   margin: 0;
   padding: var(--op-space) calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   font-weight: 600;
 }
@@ -321,6 +322,7 @@
   max-width: min(44rem, 100%);
   padding: var(--op-space) calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   font-size: var(--op-type-24);
   line-height: 1.1;
@@ -1697,6 +1699,7 @@
   gap: var(--op-gap);
   padding: calc(2 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   box-shadow: var(--op-print);
 }
@@ -1942,7 +1945,7 @@
   box-sizing: border-box;
   height: 30px;
   border: var(--op-rule-fine) solid var(--op-ink);
-  background: var(--op-yellow);
+  background: var(--op-now);
 }
 
 /* The loop: a bracket in ink, as the repeat signs on the tab are. */
@@ -2208,6 +2211,7 @@
   display: none;
   padding: 0 var(--op-space);
   border: var(--op-rule-fine) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   font: 700 var(--op-text) / 1.4 var(--op-font-text);
   white-space: nowrap;
@@ -2233,13 +2237,13 @@
 .op .tour-spot {
   position: fixed;
   z-index: 8;
-  border: 4px solid var(--op-yellow);
+  border: 4px solid var(--op-now);
   box-shadow: 0 0 0 2px var(--op-ink);
   pointer-events: none;
 }
 
 .op .tour-spot[data-dim] {
-  box-shadow: 0 0 0 2px var(--op-ink), 0 0 0 200vmax rgb(18 18 18 / 45%);
+  box-shadow: 0 0 0 2px var(--op-ink), 0 0 0 200vmax color-mix(in srgb, var(--op-shade) 45%, transparent);
 }
 
 .op .tour-card {
@@ -2249,6 +2253,7 @@
   width: min(27rem, calc(100vw - 24px));
   padding: calc(4 * var(--op-space));
   border: 3px solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
 }
 

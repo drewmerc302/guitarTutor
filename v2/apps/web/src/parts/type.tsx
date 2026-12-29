@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { color, font, type Hex } from "../design";
+import { color, font, type Color } from "../design";
 
 /** Rounds to two decimals, so that drawings are short and stable; never -0. */
 export function round(n: number): number {
@@ -12,7 +12,7 @@ export interface WoodProps {
   x: number;
   y: number;
   px: number;
-  fill?: Hex;
+  fill?: Color;
   weight?: number;
   anchor?: "start" | "middle" | "end";
   /** Clears this many pixels of paper round the letters. */

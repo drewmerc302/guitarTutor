@@ -4,6 +4,7 @@ import { Sheet, Toast } from "../parts";
 import { focusOf, noteMs, toastMs, useCommands, usePlay, usePractice, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
 import { KeyList } from "./KeyList";
+import { LookPanel } from "./Looks";
 import { TurnSideways } from "./Narrow";
 import { Settings } from "./Settings";
 import { behindSheet, wantsKeyList, wantsUndo } from "./keys";
@@ -302,6 +303,7 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
           {children}
         </ScreenBoundary>
       </main>
+      <LookPanel />
       <Sheet open={state.settingsOpen} onClose={closeSettings} title={TITLES.settings} from="side">
         <Settings />
       </Sheet>

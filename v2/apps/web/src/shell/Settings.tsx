@@ -4,6 +4,7 @@ import { safeText } from "../design/text";
 import type { Handedness } from "@gt/contracts";
 import { GUITAR_FINISHES, setGuitarFinish, setVolume, useCalibrationFlash, useCommands, useGuitarFinish, useLibrary, useShell, useVolume, VOLUME_STEP, type GuitarFinish } from "../session";
 import { KeyList } from "./KeyList";
+import { LookSettings } from "./Looks";
 import { LabelPicker, TuningPicker } from "./Pickers";
 import { delayWords, replaceWords, stringWords, tapWords } from "./words";
 
@@ -357,6 +358,9 @@ export function Settings(): ReactNode {
         <LabelPicker />
       </Section>
       <Delay />
+      <Section title="Look">
+        <LookSettings onTry={commands.closeSettings} />
+      </Section>
       <Data />
       <Device />
       <Section title="Hands-free keys">

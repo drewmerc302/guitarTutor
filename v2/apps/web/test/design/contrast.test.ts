@@ -1,6 +1,6 @@
 import type { MarkerColorKey } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
-import { color, contrastRatio, markerInk, minimumTextContrast, type Hex } from "../../src/design";
+import { color, contrastRatio, markerInk, minimumTextContrast, type Color } from "../../src/design";
 import { EVERY_KEY } from "./keys";
 
 describe("contrastRatio", () => {
@@ -29,7 +29,7 @@ describe("text on ink", () => {
   });
 
   // Every other pair of text and ground the design prints, at its smallest size.
-  const pairs: [name: string, text: Hex, ground: Hex, px: number][] = [
+  const pairs: [name: string, text: Color, ground: Color, px: number][] = [
     ["headlines, body text, context labels, fret numbers", color.ink, color.paper, 13],
     ["reversed labels, solid buttons, the tr badge", color.paper, color.ink, 13],
     ["labels of the pattern just left, disabled controls", color.faded, color.paper, 13],

@@ -1,6 +1,6 @@
 import type { MarkerKind, MarkerRole, MarkerShape, MarkerTier } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
-import { color, contrastRatio, type Hex } from "../../src/design";
+import { color, contrastRatio, type Color } from "../../src/design";
 import { markerLook, type LookInput, type MarkerLook } from "../../src/neck/look";
 import { EVERY_KEY } from "../design/keys";
 
@@ -25,7 +25,7 @@ const withoutColour = (l: MarkerLook): string =>
 
 describe("markerLook in Play", () => {
   it("prints everything that is not sounding in ink on paper, whatever its colour key, but for the inks that tell shapes and keys apart", () => {
-    const mono: Hex[] = [color.ink, color.paper, color.faded, color.quiet];
+    const mono: Color[] = [color.ink, color.paper, color.faded, color.quiet];
     for (const [name, kind, rest] of QUIET) {
       for (const colorKey of EVERY_KEY) {
         for (const role of ROLES) {

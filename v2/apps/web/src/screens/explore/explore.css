@@ -458,6 +458,7 @@
   display: block;
   padding: 4px 6px;
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
   color: var(--op-ink);
   cursor: pointer;

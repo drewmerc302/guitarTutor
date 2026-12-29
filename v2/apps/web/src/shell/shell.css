@@ -35,6 +35,7 @@ body:has(.shell) {
   z-index: 2;
   padding: 0 calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
 }
 
@@ -353,6 +354,7 @@ body:has(.shell) {
   gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
   padding: calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
 }
 
 .shell .shell-failed p {
@@ -505,6 +507,7 @@ body:has(.shell) {
 .shell .shell-confirm {
   padding: calc(3 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
 }
 
 .shell .shell-measure-row {
@@ -551,4 +554,78 @@ body:has(.shell) {
   flex: 1 1 8rem;
   min-width: 0;
   margin: 0;
+}
+
+/* The panel for trying looks: over the page, folded by its title, so that every page can be seen in the look. */
+.shell .shell-looks {
+  position: fixed;
+  right: calc(3 * var(--op-space));
+  bottom: calc(3 * var(--op-space));
+  z-index: 25;
+  width: 17rem;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+}
+
+.shell .shell-looks:not([open]) {
+  width: auto;
+}
+
+.shell .shell-looks > summary {
+  padding: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  font: 800 var(--op-command-text) / 1.2 var(--op-font-display);
+  cursor: pointer;
+}
+
+.shell-looks-body {
+  display: grid;
+  gap: calc(3 * var(--op-space));
+  max-height: min(34rem, 100dvh - 9rem);
+  padding: 0 calc(3 * var(--op-space)) calc(3 * var(--op-space));
+  overflow-y: auto;
+}
+
+.shell-looks-body fieldset {
+  display: grid;
+  gap: var(--op-space);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shell-looks-body legend {
+  margin-bottom: var(--op-space);
+  color: var(--op-header);
+  font-weight: 700;
+}
+
+.shell-looks-body fieldset label {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
+}
+
+.shell-looks-body input[type="color"] {
+  box-sizing: border-box;
+  width: 3rem;
+  height: var(--op-control-h);
+  padding: 2px;
+  border: var(--op-rule-edge) solid var(--op-ink);
+  background: var(--op-tint);
+  cursor: pointer;
+}
+
+/* The unit stays beside its number. */
+.shell-looks-body .op-field-row {
+  flex-wrap: nowrap;
+}
+
+.shell-looks-body textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: var(--op-rule-edge) solid var(--op-ink);
+  background: var(--op-tint);
+  color: var(--op-ink);
+  font: 0.8125rem / 1.3 monospace;
 }

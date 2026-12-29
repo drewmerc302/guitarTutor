@@ -1041,11 +1041,11 @@ test.describe("the rest of the scale, faint round the position", () => {
     expect(await faint(page).count()).toBeGreaterThan(15);
     await expect(page.getByLabel("What the markers mean")).toContainText("Rest of the scale");
     // The outline is ink, heavier than a fret, round a grey ground; the faint notes are grey and dotted, small, and have no ground of their own.
-    const outline = await page.locator(`${NECK} [data-part="position-outline"]`).first().evaluate((el) => ({ stroke: el.getAttribute("stroke"), width: Number(el.getAttribute("stroke-width")) }));
-    expect(outline.stroke?.toLowerCase()).toBe("#121212");
+    const outline = await page.locator(`${NECK} [data-part="position-outline"]`).first().evaluate((el) => ({ stroke: getComputedStyle(el).stroke, width: Number(el.getAttribute("stroke-width")) }));
+    expect(outline.stroke).toBe("rgb(18, 18, 18)");
     const discs = await faint(page).evaluateAll((ms) => ms.map((m) => ({ stroke: m.querySelector("[data-part=disc]")?.getAttribute("stroke")?.toLowerCase() ?? null, dash: m.querySelector("[data-part=disc]")?.getAttribute("stroke-dasharray") ?? null })));
     for (const d of discs) {
-      expect(d.stroke).not.toBe("#121212");
+      expect(d.stroke).not.toBe("var(--op-ink)");
       expect(d.dash).not.toBeNull();
     }
     await expect(screen(page)).toHaveScreenshot("explore-faint.png", SNAPSHOT);

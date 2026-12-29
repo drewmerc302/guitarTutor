@@ -2,8 +2,12 @@ import "./overprint.css";
 import "./forms.css";
 import "./scale.css";
 
-export { contrastRatio, minimumTextContrast, multiply, screenTint } from "./color";
+export { minimumTextContrast, multiply, screenTint } from "./color";
 export type { Hex } from "./color";
+export { contrastRatio, currentLook, hardToRead, hexOf, keepLook, lookTheme, readLook, rule, setLook, themeColors, themeVars, useLook } from "./theme";
+export type { Color, Look, Paint } from "./theme";
+export { DEFAULT_THEME, themes } from "./themes";
+export type { Theme, ThemeId } from "./themes";
 export { Check, Choice, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField, Toggle } from "./forms";
 export type { CheckProps, ChoiceProps, DisclosureProps, FilePickerProps, RangeProps, SelectProps, TabsProps, TextFieldProps, ToggleProps } from "./forms";
 export { Glyph, Tick } from "./glyphs";
@@ -18,5 +22,5 @@ export { applyScale, currentScale, SCALE_MAX, SCALE_MIN, uiScale, useScale, watc
 export { Button, Heading, Stepper } from "./primitives";
 export type { ButtonProps, HeadingProps, StepperProps } from "./primitives";
 export { widest } from "./text";
-export { color, font, minTarget, palette, rule, spaceUnit, typeScale } from "./tokens";
+export { color, font, minTarget, spaceUnit, typeScale } from "./tokens";
 export type { InkName } from "./tokens";
