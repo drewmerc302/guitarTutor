@@ -322,8 +322,8 @@ test.describe("removing many", () => {
     await expect(page.locator(".lib-count")).toHaveText("6 selected");
     await withSession(page, async (s) => {
       s.explore.commands.saveLens("Blues box");
-      s.library.commands.addChord("Am");
-      await s.library.commands.saveProgression("One chord");
+      s.practice.commands.changeDrill("strumming");
+      s.practice.commands.saveStrumProgression("One chord");
       s.shell.commands.dismissToast();
     });
     await page.goto("/#/saved");

@@ -34,6 +34,8 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
   const running = usePractice((s) => s.playing !== null);
   const { practice } = useCommands();
   const held = drill.problem !== null;
+  // The page says it large where the first chord goes; here it is for who does not see that.
+  const empty = usePractice((s) => s.drill.kind === "strumming" && s.strumming.progression.song === null && s.strumming.progression.presetId === "own" && s.strumming.progression.chords.length === 0);
   const tempo = usePractice((s) => s.tempo);
   const say = useSay();
   // Starting and stopping are said once, whoever or whatever did it (a timer ends a drill too).
@@ -60,8 +62,8 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
         {running ? "Stop" : "Start"}
       </Go>
       {held && !running ? (
-        <p className="practice-why" id={HELD_WHY} data-part="why-held">
-          This drill cannot be made yet. See the note on the page.
+        <p className={empty ? "op-hidden" : "practice-why"} id={HELD_WHY} data-part="why-held">
+          {empty ? "Add a chord first." : "This drill cannot be made yet. See the note on the page."}
         </p>
       ) : null}
       <Tempo steps />

@@ -30,7 +30,7 @@ describe("the plain look", () => {
     expect(all((css) => declared(css, "box-shadow").filter(isSoft))).toEqual([]);
     expect(all((css) => declared(css, "text-shadow").filter((v) => v !== "none"))).toEqual([]);
     // The paper halo that keeps the focus ring of the circle readable on ink.
-    const halo = "screens/library/library.css: drop-shadow(0 0 1.5px var(--op-paper)";
+    const halo = "screens/practice/practice.css: drop-shadow(0 0 1.5px var(--op-paper)";
     expect(all((css) => css.match(/drop-shadow\([^)]*\)/g) ?? [])).toEqual([halo, halo]);
     expect(isSoft("0 4px 12px rgba(0, 0, 0, 0.3)")).toBe(true);
     expect(isSoft("2px 2px 0 var(--op-bar-ink)")).toBe(false);

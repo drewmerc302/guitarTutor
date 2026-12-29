@@ -4,7 +4,6 @@ import { Button } from "../../design";
 import { safeText } from "../../design/text";
 import { ImportPanel } from "./ImportPanel";
 import { LibraryList } from "./LibraryList";
-import { ProgressionBuilder } from "./ProgressionBuilder";
 import { useFolderAdd } from "./FolderPanel";
 import { usePageDrop } from "./drop";
 import { howToAdd, needsConfirm } from "./addFlow";
@@ -12,8 +11,6 @@ import { pick, useFocusSoon } from "./focus";
 import { enqueue, finishOne, forgetOne, NO_BATCH, placeWords, takeNext, type Batch } from "./queue";
 import { cancelledWords, importSaid } from "./report";
 import "./library.css";
-
-type View = "list" | "builder";
 
 /** Something told to the player. A new `n` makes the same words be told again. */
 interface Said {
@@ -41,7 +38,7 @@ function OpenSong(): ReactNode {
 
 /**
  * The library, on two pages. `songs`: what has been added, adding a file (dropped anywhere on the page, or
- * chosen). `saved`: the progressions, exercises and views saved while practicing, and the progression builder. Files that come together are read one after
+ * chosen). `saved`: the progressions, exercises and views saved while practicing. Files that come together are read one after
  * another, each with its own report to accept or cancel.
  */
 export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): ReactNode {
@@ -49,7 +46,6 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
   const notice = useShell((s) => s.storageNotice);
   const root = useRef<HTMLDivElement>(null);
   const focusSoon = useFocusSoon(root);
-  const [view, setView] = useState<View>("list");
   const [batch, setBatch] = useState<Batch<File>>(NO_BATCH);
   const [size, setSize] = useState<number | null>(null);
   /** The refusal an open name box shows: it is not told again above the list. */
@@ -84,7 +80,6 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
     // A folder being added has the importer; the files wait for the player to ask again.
     if (folder.busy) return say("A folder is being added. Wait for it, or stop it, and add the files then.");
     setDuplicate(null);
-    setView("list");
     // A report or a failure still on screen gives way to the files that come after it.
     if (inHand.current !== null && state.importing.vm.status === "failed") {
       replacing.current = true;
@@ -177,20 +172,6 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
 
   const cancelRest = (): void => setBatch({ waiting: [], total: 1, done: 0 });
 
-  const toBuilder = (): void => {
-    setView("builder");
-    focusSoon((box) => pick(box, "h1"));
-  };
-  const toList = (): void => {
-    setView("list");
-    focusSoon((box) => pick(box, "[data-builder-button]"));
-  };
-  // That it was saved is the shell's notice to say.
-  const saved = (id: string | undefined): void => {
-    setView("list");
-    focusSoon((box) => (id === undefined ? pick(box, "[data-builder-button]") : pick(box, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`)));
-  };
-
   const told = folder.busy ? "" : fileName !== null ? importSaid(fileName, state.importing.vm, placeWords(batch), size) : after !== null && after.at === served ? after.text : "";
   // An open name box that is awaiting its answer ("") or shows the same words takes them: they are not said twice.
   const alert = state.message !== null && state.message !== shownError && shownError !== "" ? state.message : null;
@@ -210,78 +191,72 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
       <div role="status" className="op-hidden" data-list-status="">
         <span key={said.n}>{said.text}</span>
       </div>
-      {view === "builder" ? (
-        <ProgressionBuilder onBack={toList} onSaved={saved} />
-      ) : (
-        <>
-          {shelf === "songs" ? null : (
-            <a className="op-link topic-back" data-control="link" href="#/practice">
-              <span aria-hidden="true">{"\u2039"}</span>
-              <span className="op-link-text">All practice</span>
-            </a>
-          )}
-          <h1 tabIndex={-1} className="op-heading op-heading-36 op-heading-ruled">
-            {shelf === "songs" ? "Songs" : "Saved practice"}
-          </h1>
-          {shelf === "songs" ? <OpenSong /> : null}
-          {notice === null ? null : (
-            <p role="status" className="lib-notice">
-              {notice}
-            </p>
-          )}
-          {alert === null ? null : (
-            <p role="alert" className="lib-alert">
-              {alert}
-            </p>
-          )}
-          {folder.panel}
-          {duplicate === null ? null : (
-            <div className="lib-note" data-duplicate="">
-              <p className="lib-line">
-                Already in your songs: <bdi>{safeText(duplicate.title, 120)}</bdi>
-              </p>
-              <div className="lib-buttons">
-                <Button
-                  onClick={() => {
-                    setDuplicate(null);
-                    void commands.openItem(duplicate.id);
-                  }}
-                >
-                  Open
-                </Button>
-                <Button
-                  onClick={() => {
-                    setDuplicate(null);
-                    focusSoon((box) => pick(box, "[data-add-file]"));
-                  }}
-                >
-                  Close
-                </Button>
-              </div>
-            </div>
-          )}
-          {/* A folder being added reads its files through the importer itself: what it shows of each file is not for the page. */}
-          {folder.busy ? null : <ImportPanel
-            place={placeWords(batch)}
-            size={size}
-            waiting={batch.waiting.length}
-            onCancelRest={cancelRest}
-            onFiles={add}
-            onAdded={(id, quiet) => {
-              if (quiet) keep(id);
-              // The note from the session says that it was added.
-              setAfter(null);
-              focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`)));
-            }}
-            onClosed={(name, failed) => {
-              // A file that could not be read was not canceled: closing it says nothing.
-              setAfter(failed ? null : { at: served, text: cancelledWords(name) });
-              focusSoon((box) => pick(box, "[data-add-file]"));
-            }}
-          />}
-          <LibraryList shelf={shelf} onBuilder={toBuilder} onFiles={add} onFolder={folder.picked} onShown={setShownError} say={say} />
-        </>
+      {shelf === "songs" ? null : (
+        <a className="op-link topic-back" data-control="link" href="#/practice">
+          <span aria-hidden="true">{"\u2039"}</span>
+          <span className="op-link-text">All practice</span>
+        </a>
       )}
+      <h1 tabIndex={-1} className="op-heading op-heading-36 op-heading-ruled">
+        {shelf === "songs" ? "Songs" : "Saved practice"}
+      </h1>
+      {shelf === "songs" ? <OpenSong /> : null}
+      {notice === null ? null : (
+        <p role="status" className="lib-notice">
+          {notice}
+        </p>
+      )}
+      {alert === null ? null : (
+        <p role="alert" className="lib-alert">
+          {alert}
+        </p>
+      )}
+      {folder.panel}
+      {duplicate === null ? null : (
+        <div className="lib-note" data-duplicate="">
+          <p className="lib-line">
+            Already in your songs: <bdi>{safeText(duplicate.title, 120)}</bdi>
+          </p>
+          <div className="lib-buttons">
+            <Button
+              onClick={() => {
+                setDuplicate(null);
+                void commands.openItem(duplicate.id);
+              }}
+            >
+              Open
+            </Button>
+            <Button
+              onClick={() => {
+                setDuplicate(null);
+                focusSoon((box) => pick(box, "[data-add-file]"));
+              }}
+            >
+              Close
+            </Button>
+          </div>
+        </div>
+      )}
+      {/* A folder being added reads its files through the importer itself: what it shows of each file is not for the page. */}
+      {folder.busy ? null : <ImportPanel
+        place={placeWords(batch)}
+        size={size}
+        waiting={batch.waiting.length}
+        onCancelRest={cancelRest}
+        onFiles={add}
+        onAdded={(id, quiet) => {
+          if (quiet) keep(id);
+          // The note from the session says that it was added.
+          setAfter(null);
+          focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`)));
+        }}
+        onClosed={(name, failed) => {
+          // A file that could not be read was not canceled: closing it says nothing.
+          setAfter(failed ? null : { at: served, text: cancelledWords(name) });
+          focusSoon((box) => pick(box, "[data-add-file]"));
+        }}
+      />}
+      <LibraryList shelf={shelf} onFiles={add} onFolder={folder.picked} onShown={setShownError} say={say} />
     </div>
     </>
   );

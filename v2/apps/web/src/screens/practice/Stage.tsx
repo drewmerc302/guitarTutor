@@ -8,7 +8,7 @@ import { ClickSettings } from "./ClickSettings";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { KeysProblem } from "./Problem";
 import { PatternGrid } from "./PatternGrid";
-import { Chords } from "./Progression";
+import { ProgressionPage } from "./ProgressionPage";
 import { Song } from "./Song";
 import { clockWords } from "./words";
 import { useShort } from "./useWidth";
@@ -65,19 +65,27 @@ function KeysStage(): ReactNode {
   );
 }
 
-/** The pattern with the slot that sounds, and under it the progression with its chord of now and the next. */
+/** The page of the progressions, or the pattern with the slot that sounds and under it the song. */
 function StrumStage(): ReactNode {
   const progression = usePractice((s) => s.strumming.progression);
   const problem = usePractice((s) => s.drill.problem);
+  // One that is empty has its own words, in the place of the first chord.
+  const empty = progression.song === null && progression.presetId === "own" && progression.chords.length === 0;
   return (
     <>
-      {problem === null ? null : (
+      {problem === null || empty ? null : (
         <p className="op-field-error" role="alert" data-part="pattern-error">
           {problem}
         </p>
       )}
-      <PatternGrid />
-      {progression.song === null ? <Chords progression={progression} /> : <Song progression={progression} song={progression.song} />}
+      {progression.song === null ? (
+        <ProgressionPage progression={progression} />
+      ) : (
+        <>
+          <PatternGrid />
+          <Song progression={progression} song={progression.song} />
+        </>
+      )}
     </>
   );
 }

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Scenario } from "../test/library/support/mount";
 import { openApp, withSession } from "./support/app";
-import { leastTarget, settled } from "./support/layout";
+import { leastTarget } from "./support/layout";
 
 /**
  * The Library in a real browser: the list, adding files, the progression
@@ -179,9 +179,10 @@ test.describe("the list", () => {
   test("shows the songs, and what was saved while practicing on a page of its own; the verb opens it", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2", "seven-string"] });
     await withSession(page, (s) => {
-      s.library.commands.setProgressionKey({ letter: "A", accidental: 0 }, "aeolian");
-      for (const name of ["Am", "F", "C", "G"]) s.library.commands.addChord(name);
-      void s.library.commands.saveProgression("Am F C G");
+      s.practice.commands.openOwnProgression();
+      s.practice.commands.setStrumKey({ letter: "A", accidental: 0 }, "aeolian");
+      for (const name of ["Am", "F", "C", "G"]) s.practice.commands.addProgressionChord(name);
+      s.practice.commands.saveStrumProgression("Am F C G");
       s.explore.commands.saveLens("Morning box");
     });
     await withSession(page, (s) => s.shell.commands.dismissToast());
@@ -552,257 +553,7 @@ test.describe("when nothing can be saved", () => {
   });
 });
 
-test.describe("the progression builder", () => {
-  const builder = (page: Page): Locator => page.getByRole("button", { name: "Progression builder" });
-  const lane = (page: Page): Locator => page.getByRole("list", { name: "Chords in order" }).getByRole("listitem");
-  /** What the lane says about what just happened. */
-  const laneStatus = (page: Page): Locator => page.locator(".lib-lane-section [role=status]");
-  const grip = (page: Page, chord: string): Locator => page.getByRole("button", { name: new RegExp(`^Move ${chord}, chord \\d+ of \\d+$`) });
-  const names = async (page: Page): Promise<string[]> => lane(page).evaluateAll((els) => els.map((e) => e.querySelector("[data-part=chord-name]")?.textContent ?? ""));
-
-  test("builds a line of chords from a preset, with voicings, bars and scales", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await withSession(page, (s) => s.library.commands.setProgressionKey({ letter: "G", accidental: 0 }, "ionian"));
-    await builder(page).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Progression builder" })).toBeVisible();
-    await expect(page.getByText("No chords yet. Choose a chord above, or start from a preset.")).toBeVisible();
-    await page.getByRole("button", { name: "G I, add to the progression", exact: true }).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
-    await expect(lane(page)).toHaveCount(4);
-    expect(await names(page)).toEqual(["G", "D", "Em", "C"]);
-    await expect(lane(page).first().locator("[data-part=count]")).toHaveText(/\d+ of \d+/);
-    await expect(lane(page).first().locator("[data-part=scale]").first()).toBeVisible();
-
-    await lane(page).nth(1).getByRole("button", { name: "Plus, more bars for D, chord 2 of 4" }).click();
-    await expect(lane(page).nth(1).locator("[data-part=bars]")).toHaveText("2 bars");
-    await expect(page.getByText("5 bars, 4 chords")).toBeVisible();
-
-    const lock = lane(page).nth(2).getByRole("checkbox", { name: /^Lock voicing for Em, chord 3 of 4, (on|off)$/ });
-    await expect(lock).not.toBeChecked();
-    const place = lane(page).nth(2).locator("[data-part=count]");
-    const before = await place.textContent();
-    await lane(page).nth(2).getByRole("button", { name: "Next voicing for Em, chord 3 of 4" }).click();
-    await expect(lock).toBeChecked();
-    await expect(place).not.toHaveText(before ?? "");
-    await expect(place).toHaveText(/\d+ of \d+/);
-    await lock.uncheck();
-    await expect(lock).not.toBeChecked();
-    await expect(page.locator(".lib")).toHaveScreenshot("builder.png", SNAPSHOT);
-  });
-
-  test("reorders with the arrow keys, and says where the chord went", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    for (const chord of ["Am", "F", "C", "G"]) await page.getByRole("textbox", { name: "Add another chord" }).fill(chord).then(() => page.getByRole("button", { name: "Add", exact: true }).click());
-    expect(await names(page)).toEqual(["Am", "F", "C", "G"]);
-    const am = grip(page, "Am");
-    await am.focus();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    expect(await names(page)).toEqual(["F", "C", "Am", "G"]);
-    await expect(am).toBeFocused();
-    await expect(am).toHaveAccessibleName("Move Am, chord 3 of 4");
-    // Not every <output> on the page: only the one that speaks of moves.
-    await expect(page.locator("[role=status]", { hasText: "is now chord" })).toHaveText("Am is now chord 3 of 4.");
-    await page.keyboard.press("Home");
-    expect(await names(page)).toEqual(["Am", "F", "C", "G"]);
-    await page.keyboard.press("ArrowLeft");
-    expect(await names(page)).toEqual(["Am", "F", "C", "G"]);
-    await expect(laneStatus(page)).toHaveText("Am is already the first chord.");
-    await page.keyboard.press("End");
-    await page.keyboard.press("ArrowRight");
-    await expect(laneStatus(page)).toHaveText("Am is already the last chord.");
-  });
-
-  test("reorders by dragging a chord", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    for (const chord of ["Am", "F", "C", "G"]) await page.getByRole("textbox", { name: "Add another chord" }).fill(chord).then(() => page.getByRole("button", { name: "Add", exact: true }).click());
-    const from = await grip(page, "Am").boundingBox();
-    const last = await lane(page).nth(3).boundingBox();
-    if (from === null || last === null) throw new Error("not drawn");
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(last.x + last.width * 0.8, last.y + last.height / 2, { steps: 12 });
-    await page.mouse.up();
-    expect(await names(page)).toEqual(["F", "C", "G", "Am"]);
-    // Nothing moves when the chord is dropped where it was.
-    await settled(page);
-    const again = await grip(page, "F").boundingBox();
-    if (again === null) throw new Error("not drawn");
-    await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(again.x + again.width / 2 + 6, again.y + again.height / 2, { steps: 3 });
-    await page.mouse.up();
-    expect(await names(page)).toEqual(["F", "C", "G", "Am"]);
-  });
-
-  for (const less of [false, true]) {
-    test(`chords ${less ? "change places at once for a player who asks for less motion" : "glide to their new places, but not from the arrow keys"} (04 section 7)`, async ({ page }) => {
-      if (less) await page.emulateMedia({ reducedMotion: "reduce" });
-      await openApp(page, { hash: "#/saved" });
-      await builder(page).click();
-      for (const chord of ["Am", "F", "C"]) await page.getByRole("textbox", { name: "Add another chord" }).fill(chord).then(() => page.getByRole("button", { name: "Add", exact: true }).click());
-      await page.evaluate(() => {
-        const log: string[] = [];
-        (window as unknown as { __glided: string[] }).__glided = log;
-        const animate = Element.prototype.animate;
-        Element.prototype.animate = function (...args) {
-          log.push(this.querySelector("[data-part=chord-name]")?.textContent ?? "?");
-          return animate.apply(this, args);
-        };
-      });
-      const glided = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __glided: string[] }).__glided.splice(0).sort());
-      await page.getByRole("button", { name: "Later: Am, chord 1 of 3" }).click();
-      expect(await names(page)).toEqual(["F", "Am", "C"]);
-      expect(await glided(), "the two that change places").toEqual(less ? [] : ["Am", "F"]);
-      await grip(page, "Am").focus();
-      await page.keyboard.press("ArrowRight");
-      expect(await names(page)).toEqual(["F", "C", "Am"]);
-      expect(await glided(), "the arrow keys move at once").toEqual([]);
-    });
-  }
-
-  test("takes a chord that is typed, and says what is wrong with one that is not a chord", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    const box = page.getByRole("textbox", { name: "Add another chord" });
-    await box.fill("Q9");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByText(/Q9.*not a chord/)).toBeVisible();
-    await expect(box).toHaveAttribute("aria-invalid", "true");
-    await box.fill("Am7");
-    await box.press("Enter");
-    expect(await names(page)).toEqual(["Am7"]);
-    await expect(box).toHaveValue("");
-  });
-
-  test("changes the key, and the chords on offer follow", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await page.getByLabel("Key", { exact: true }).selectOption({ label: "D" });
-    await page.getByLabel("Mode", { exact: true }).selectOption({ label: "Major" });
-    await expect(page.getByRole("button", { name: "D I, add to the progression", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "A V, add to the progression", exact: true })).toBeVisible();
-  });
-
-  const circle = (page: Page): Locator => page.getByRole("group", { name: "Circle of fifths" });
-  const wedge = (page: Page, name: string): Locator => circle(page).getByRole("button", { name, exact: true });
-
-  test("adds chords and moves the key on the circle of fifths, by mouse", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await wedge(page, "F major, bVI, add to the progression").click();
-    await wedge(page, "B diminished, ii°, add to the progression").click();
-    expect(await names(page)).toEqual(["F", "Bdim"]);
-    await expect(laneStatus(page)).toHaveText("Added Bdim. 2 chords.");
-    await wedge(page, "D major, move to this key").click();
-    await expect(laneStatus(page)).toHaveText("Moved to D major.");
-    await expect(page.getByLabel("Key", { exact: true }).locator("option:checked")).toHaveText("D");
-    await expect(page.getByLabel("Mode", { exact: true }).locator("option:checked")).toHaveText("Major");
-    await expect(wedge(page, "D major, I, add to the progression")).toBeFocused();
-    expect(await names(page)).toEqual(["F", "Bdim"]);
-    // The narrowest wedge (the diminished ring) still holds a pointer target of 24 px.
-    const drawn = await circle(page).boundingBox();
-    expect(drawn?.width).toBeGreaterThanOrEqual(320);
-  });
-
-  test("works the circle of fifths from the keyboard", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await page.getByRole("button", { name: "Add", exact: true }).focus();
-    await page.keyboard.press("Tab");
-    await expect(wedge(page, "A minor, i, add to the progression")).toBeFocused();
-    await page.keyboard.press("ArrowRight");
-    await expect(wedge(page, "E minor, v, add to the progression")).toBeFocused();
-    await page.keyboard.press("ArrowUp");
-    await expect(wedge(page, "G major, bVII, add to the progression")).toBeFocused();
-    await page.keyboard.press("Enter");
-    await page.keyboard.press("Space");
-    expect(await names(page)).toEqual(["G", "G"]);
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Enter");
-    await expect(laneStatus(page)).toHaveText("Moved to D major.");
-    await expect(wedge(page, "D major, I, add to the progression")).toBeFocused();
-    await page.keyboard.press("Home");
-    await page.keyboard.press("ArrowDown");
-    await expect(wedge(page, "B minor, vi, add to the progression")).toBeFocused();
-    // One stop: Tab leaves the circle.
-    await page.keyboard.press("Tab");
-    expect(await circle(page).evaluate((c) => c.contains(document.activeElement))).toBe(false);
-    await page.keyboard.press("Shift+Tab");
-    await expect(wedge(page, "D major, I, add to the progression")).toBeFocused();
-  });
-
-  test("folds the circle of fifths away in a low window", async ({ page }) => {
-    await page.setViewportSize({ width: 844, height: 390 });
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await expect(circle(page)).toBeHidden();
-    await page.locator("summary", { hasText: "Circle of fifths" }).click();
-    await expect(circle(page)).toBeVisible();
-    expect(await offenders(page)).toEqual([]);
-  });
-
-  test("saves under a name and shows it in the list; opens in the player", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
-    await page.getByRole("textbox", { name: "Name" }).fill("My pop line");
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(open(page, "My pop line")).toBeVisible();
-    // The shell's notice says it; the screen does not say it a second time.
-    await expect(page.locator(".op-toast")).toContainText("Saved My pop line");
-    await expect(listStatus(page)).toHaveText("");
-    await expect(open(page, "My pop line")).toBeFocused();
-    await builder(page).click();
-    await page.getByRole("button", { name: "Play it" }).click();
-    await expect(page).toHaveURL(/#\/play$/);
-  });
-
-  test("clears the chords, and goes back to the list", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
-    await expect(lane(page)).toHaveCount(4);
-    await page.getByRole("button", { name: "Clear all chords" }).click();
-    await page.getByRole("button", { name: "Yes, clear all 4 chords" }).click();
-    await expect(lane(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Back to the list" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Saved practice" })).toBeVisible();
-  });
-
-  test("holds one chord and thirty-two, without breaking the page", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await page.getByRole("textbox", { name: "Add another chord" }).fill("Am");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(lane(page)).toHaveCount(1);
-    expect(await offenders(page)).toEqual([]);
-    await withSession(page, (s) => {
-      for (let i = 0; i < 31; i++) s.library.commands.addChord(["G", "Em", "C", "D"][i % 4] ?? "G");
-    });
-    await expect(lane(page)).toHaveCount(32);
-    expect(await offenders(page)).toEqual([]);
-    await expect(page.getByText("32 bars, 32 chords")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
-    await lane(page).nth(31).scrollIntoViewIfNeeded();
-    await expect(lane(page).nth(31).getByRole("button", { name: "Remove C, chord 32 of 32" })).toBeVisible();
-  });
-});
-
 test.describe("where the focus goes, and what is said", () => {
-  const builder = (page: Page): Locator => page.getByRole("button", { name: "Progression builder" });
-  const lane = (page: Page): Locator => page.getByRole("list", { name: "Chords in order" }).getByRole("listitem");
-  const laneStatus = (page: Page): Locator => page.locator(".lib-lane-section [role=status]");
-  const names = async (page: Page): Promise<string[]> => lane(page).evaluateAll((els) => els.map((e) => e.querySelector("[data-part=chord-name]")?.textContent ?? ""));
-  const typeChords = async (page: Page, chords: string[]): Promise<void> => {
-    for (const chord of chords) {
-      await page.getByRole("textbox", { name: "Add another chord" }).fill(chord);
-      await page.getByRole("button", { name: "Add", exact: true }).click();
-    }
-  };
-
   test("files added without a confirm never leave the focus on the page body: it lands on a row's verb", async ({ page }) => {
     await openApp(page);
     await choose(page, file("a.atex", fixture("blues-12bar-bm")), file("b.atex", CLEAN_TWO));
@@ -814,117 +565,6 @@ test.describe("where the focus goes, and what is said", () => {
         return a === null || a === document.body ? "body" : a.hasAttribute("data-row-verb") ? "row verb" : (a.getAttribute("data-add-file") ?? "") === "" ? `other ${a.tagName}` : "add file";
       });
     await expect.poll(where).toMatch(/row verb|add file/);
-  });
-
-  test("moving between the list and the builder puts the focus on the heading, and back on the button", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Progression builder" })).toBeFocused();
-    await page.getByRole("button", { name: "Back to the list" }).click();
-    await expect(builder(page)).toBeFocused();
-    await expect(page.getByRole("heading", { level: 1, name: "Saved practice" })).toBeVisible();
-  });
-
-  test("a saved progression is announced, and the focus is on its row", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.locator(".op-toast")).toContainText("Saved ");
-    await expect(listStatus(page)).toHaveText("");
-    await expect(items(page).first().getByRole("button", { name: /^(Play|Practice|Open) / })).toBeFocused();
-  });
-
-  test("a chord is moved earlier or later with buttons, and each end says so", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await typeChords(page, ["Am", "F", "C"]);
-    const button = (name: string): Locator => page.getByRole("button", { name, exact: true });
-    // As large as the density asks: 44 px on touch, 32 px tall with a mouse (6.1 rule 6, DX-02).
-    const least = await leastTarget(page);
-    for (const target of [button("Earlier: Am, chord 1 of 3"), button("Later: C, chord 3 of 3")]) {
-      const box = await target.boundingBox();
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(least.down);
-      expect(box?.width ?? 0).toBeGreaterThanOrEqual(least.across);
-    }
-    // A button that cannot move the chord is still a button: it answers, so that the click is forced past the check for a disabled one.
-    await button("Earlier: Am, chord 1 of 3").click({ force: true });
-    await expect(laneStatus(page)).toHaveText("Am is already the first chord.");
-    expect(await names(page)).toEqual(["Am", "F", "C"]);
-    await button("Later: Am, chord 1 of 3").click();
-    expect(await names(page)).toEqual(["F", "Am", "C"]);
-    await expect(laneStatus(page)).toHaveText("Am is now chord 2 of 3.");
-    await expect(button("Later: Am, chord 2 of 3")).toBeFocused();
-    await button("Later: Am, chord 2 of 3").click();
-    await button("Later: Am, chord 3 of 3").click({ force: true });
-    await expect(laneStatus(page)).toHaveText("Am is already the last chord.");
-    expect(await names(page)).toEqual(["F", "C", "Am"]);
-  });
-
-  test("Remove goes on to the next chord, or the heading of the lane, and says what is left", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await typeChords(page, ["Am", "F", "C"]);
-    await page.getByRole("button", { name: "Remove F, chord 2 of 3", exact: true }).click();
-    await expect(laneStatus(page)).toHaveText("Removed F. 2 chords left.");
-    expect(await names(page)).toEqual(["Am", "C"]);
-    await expect(page.getByRole("button", { name: "Move C, chord 2 of 2", exact: true })).toBeFocused();
-    await page.getByRole("button", { name: "Remove C, chord 2 of 2", exact: true }).click();
-    await expect(laneStatus(page)).toHaveText("Removed C. 1 chord left.");
-    await expect(page.getByRole("button", { name: "Move Am, chord 1 of 1", exact: true })).toBeFocused();
-    await page.getByRole("button", { name: "Remove Am, chord 1 of 1", exact: true }).click();
-    await expect(laneStatus(page)).toHaveText("Removed Am. No chords left.");
-    await expect(page.locator("[data-lane-heading]")).toBeFocused();
-  });
-
-  test("Clear asks first, in place, and then the focus is on the palette", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await typeChords(page, ["Am", "F", "C", "G", "Em"]);
-    const clear = page.getByRole("button", { name: "Clear all chords", exact: true });
-    await clear.click();
-    await expect(page.getByRole("group", { name: "Clear all 5 chords?" })).toBeVisible();
-    await expect(lane(page)).toHaveCount(5);
-    await page.keyboard.press("Escape");
-    await expect(clear).toBeFocused();
-    await expect(lane(page)).toHaveCount(5);
-    await clear.click();
-    await page.getByRole("button", { name: "No, keep them" }).click();
-    await expect(clear).toBeFocused();
-    await clear.click();
-    await page.getByRole("button", { name: "Yes, clear all 5 chords" }).click();
-    await expect(lane(page)).toHaveCount(0);
-    await expect(laneStatus(page)).toHaveText("Cleared all chords.");
-    await expect(page.getByRole("list", { name: "Chords of this key" }).getByRole("button").first()).toBeFocused();
-  });
-
-  test("bars, voicings, locks, added chords and presets are said by the lane, once each", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await withSession(page, (s) => s.library.commands.setProgressionKey({ letter: "G", accidental: 0 }, "ionian"));
-    await builder(page).click();
-    // Count what the region is told: its text is replaced for each event.
-    await page.evaluate(() => {
-      const region = document.querySelector(".lib-lane-section [role=status]");
-      const log: string[] = [];
-      (window as unknown as { __said: string[] }).__said = log;
-      if (region === null) return;
-      new MutationObserver(() => {
-        const text = (region.textContent ?? "").trim();
-        if (text !== "") log.push(text);
-      }).observe(region, { childList: true, characterData: true, subtree: true });
-    });
-    const said = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
-    await page.getByRole("button", { name: "G I, add to the progression", exact: true }).click();
-    await expect(laneStatus(page)).toHaveText("Added G. 1 chord.");
-    await page.getByRole("button", { name: "Plus, more bars for G, chord 1 of 1", exact: true }).click();
-    await expect(laneStatus(page)).toHaveText("G, 2 bars.");
-    await page.getByRole("button", { name: "Next voicing for G, chord 1 of 1", exact: true }).click();
-    await expect(laneStatus(page)).toHaveText(/^G, voicing \d+ of \d+, locked\.$/);
-    await page.getByRole("checkbox", { name: /^Lock voicing for G, chord 1 of 1, (on|off)$/ }).uncheck();
-    await expect(laneStatus(page)).toHaveText("G, voicing unlocked.");
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
-    await expect(laneStatus(page)).toHaveText("Four-chord pop (I, V, vi, IV): 4 chords.");
-    expect(await said()).toEqual(["Added G. 1 chord.", "G, 2 bars.", expect.stringMatching(/^G, voicing \d+ of \d+, locked\.$/), "G, voicing unlocked.", "Four-chord pop (I, V, vi, IV): 4 chords."]);
   });
 
   test("the file in hand has one status region, which says what is read, what was read, and what was added", async ({ page }) => {
@@ -1036,61 +676,6 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(line).toHaveCount(0);
   });
 
-  test("Save keeps the focus while it saves and after it fails, and the reason is tied to it", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
-    await withSession(page, (s) => {
-      s.library.commands.saveProgression = async () => {
-        await new Promise((done) => setTimeout(done, 400));
-        return { ok: false, reason: "storage", message: "The browser would not keep it. Try again." };
-      };
-    });
-    const save = page.getByRole("button", { name: "Save", exact: true });
-    await save.focus();
-    await save.press("Enter");
-    await expect(save).toHaveAttribute("aria-disabled", "true");
-    await expect(save).toBeFocused();
-    await expect(page.getByText("The browser would not keep it. Try again.")).toBeVisible();
-    await expect(save).not.toHaveAttribute("aria-disabled", "true");
-    await expect(save).toBeFocused();
-    await expect(save).toHaveAccessibleDescription(/The browser would not keep it/);
-  });
-
-  test("Save, Open in player and Clear all chords say why not while there are no chords", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    for (const name of ["Save", "Play it", "Clear all chords"]) {
-      const button = page.getByRole("button", { name, exact: true });
-      await expect(button).toHaveAttribute("aria-disabled", "true");
-      await expect(button).toHaveAccessibleDescription(/chord/i);
-    }
-    // A press on one of them does nothing, and the focus stays.
-    const save = page.getByRole("button", { name: "Save", exact: true });
-    await save.focus();
-    await save.press("Enter");
-    await expect(save).toBeFocused();
-    await expect(page.locator(".lib-lane-section")).toBeVisible();
-    await typeChords(page, ["Am"]);
-    for (const name of ["Save", "Play it", "Clear all chords"]) await expect(page.getByRole("button", { name, exact: true })).not.toHaveAttribute("aria-disabled", "true");
-  });
-
-  test("buttons that show a word or a sign are called by what a person says", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await builder(page).click();
-    await typeChords(page, ["Am", "F"]);
-    const cell = lane(page).first();
-    await expect(cell.getByRole("button", { name: "Remove Am, chord 1 of 2", exact: true })).toHaveText("Remove");
-    await expect(cell.getByRole("button", { name: "Plus, more bars for Am, chord 1 of 2", exact: true })).toHaveText("+");
-    await expect(cell.getByRole("button", { name: "Minus, fewer bars for Am, chord 1 of 2", exact: true })).toHaveText("\u2212");
-    // The order of the buttons in the page is the order they are seen in.
-    const boxes = await cell.getByRole("button").evaluateAll((els) => els.map((e) => ({ name: e.getAttribute("aria-label") ?? "", ...(({ top, left }) => ({ top, left }))(e.getBoundingClientRect()) })));
-    for (let i = 1; i < boxes.length; i++) {
-      const [before, now] = [boxes[i - 1], boxes[i]];
-      if (before === undefined || now === undefined) continue;
-      expect(now.top > before.top - 1 || now.left >= before.left, `${now.name} after ${before.name}`).toBe(true);
-    }
-  });
   test("the storage notice is a status", async ({ page }) => {
     await scenario(page, "storage-notice");
     await expect(page.locator("[role=status]", { hasText: "This browser is not letting Guitar Tutor save." })).toHaveCount(1);
@@ -1113,7 +698,6 @@ test.describe("where the focus goes, and what is said", () => {
 });
 
 test.describe("text that is long, text that is big, and a window that is small", () => {
-  const builder = (page: Page): Locator => page.getByRole("button", { name: "Progression builder" });
   const LONG_ARTIST = "The Extraordinarily Long Named Fixtures and Friends of the Orchestra";
   const LONG_TITLE = "A very long title that has to wrap onto several lines instead of ending in dots";
 
@@ -1142,20 +726,6 @@ test.describe("text that is long, text that is big, and a window that is small",
       await longRows(page);
       await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
       await expect(page.locator(".lib-name").filter({ hasText: LONG_TITLE }).first()).toBeVisible();
-      expect(await clipped(page)).toEqual([]);
-      expect(await offenders(page)).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    });
-
-    test(`the builder fits the window: ${label}`, async ({ page }) => {
-      await page.setViewportSize(size);
-      await openApp(page, { hash: "#/saved" });
-      await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
-      await builder(page).click();
-      await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
-      const heading = page.getByRole("heading", { level: 1, name: "Progression builder" });
-      await expect(heading).toBeVisible();
-      expect(await heading.evaluate((h) => h.scrollWidth <= h.clientWidth + 1 && h.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)).toBe(true);
       expect(await clipped(page)).toEqual([]);
       expect(await offenders(page)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -1333,13 +903,6 @@ test.describe("narrow sizes", () => {
       expect(await offenders(page)).toEqual([]);
       expect(await smallTargets(page)).toEqual([]);
       await panel(page).getByRole("button", { name: "Cancel" }).click();
-
-      await page.goto("/#/saved");
-      await page.getByRole("button", { name: "Progression builder" }).click();
-      await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
-      await expect(page.getByRole("list", { name: "Chords in order" }).getByRole("listitem")).toHaveCount(4);
-      expect(await offenders(page)).toEqual([]);
-      expect(await smallTargets(page)).toEqual([]);
     });
   }
 });
@@ -1350,8 +913,6 @@ test.describe("at the stand", () => {
     expect(await smallTargets(page)).toEqual([]);
     expect(await offenders(page)).toEqual([]);
     await page.goto("/#/saved");
-    await page.getByRole("button", { name: "Progression builder" }).click();
-    await page.getByLabel("Start from a preset").selectOption({ label: "Four-chord pop (I, V, vi, IV)" });
     expect(await smallTargets(page)).toEqual([]);
     expect(await offenders(page)).toEqual([]);
   });

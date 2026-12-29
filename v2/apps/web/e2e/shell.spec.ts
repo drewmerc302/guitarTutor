@@ -76,6 +76,8 @@ test.describe("frame", () => {
     expect(title).not.toBe("");
     await expect(page).toHaveTitle(`${title} | Play along | Guitar Tutor`);
     await nav(page).getByRole("link", { name: "Practice" }).click();
+    // The player keeps its song; the other pages do not name it.
+    await expect(page).toHaveTitle("Practice | Guitar Tutor");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     await page.goBack();
     await expect(page).toHaveURL(/#\/play$/);

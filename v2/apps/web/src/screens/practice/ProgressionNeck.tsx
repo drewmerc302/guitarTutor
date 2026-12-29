@@ -8,15 +8,12 @@ import { useWidth } from "./useWidth";
 type StrumProgression = NonNullable<PracticeState["strumming"]["progression"]>;
 type StrumChordState = StrumProgression["chords"][number];
 
-/** The least the two chords keep of the height before the neck gets any, and the gap between them, in pixels of the window: the cards do not grow with the UI scale. */
-const CARDS_LEAST = 300;
-const GAP = 16;
 /** Narrower than this the 15 frets are too close for their markers. */
 const LEAST_WIDTH = 720;
 /** From this height on the neck is drawn larger, up to the UI scale, rather than its strings further apart. */
 const USUAL_HEIGHT = 260;
 
-/** How high the neck under the chords is, in pixels of the window: what they leave of the room, and 0 where that is too little for one. */
+/** How high the neck under the chords is, in pixels of the window: all of the room that is left, and 0 where that is too little for one. */
 export function useNeckHeight(strings: number): [RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement>(null);
   const scale = useScale();
@@ -26,11 +23,8 @@ export function useNeckHeight(strings: number): [RefObject<HTMLDivElement | null
     if (el === null) return;
     const read = (): void => {
       const { width, height: room } = el.getBoundingClientRect();
-      const left = Math.floor(room) - CARDS_LEAST - GAP;
-      const least = leastHeight(strings);
-      // The chords get as much as the neck does of what is over.
-      const own = Math.min(mostHeight(strings) * scale, Math.floor(least + (left - least) / 2));
-      setHeight(left < least || width < LEAST_WIDTH ? 0 : own);
+      const left = Math.floor(room);
+      setHeight(left < leastHeight(strings) || width < LEAST_WIDTH ? 0 : Math.min(mostHeight(strings) * scale, left));
     };
     read();
     const watcher = new ResizeObserver(read);

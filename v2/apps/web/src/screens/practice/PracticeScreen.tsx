@@ -152,7 +152,8 @@ function DrillMain(): ReactNode {
   return (
     <div className="explore-main practice" data-drill={kind}>
       <Notes />
-      <header className="practice-head">
+      {/* A progression has its name with its chords. */}
+      {kind === "strumming" && song === null ? null : <header className="practice-head">
         <div className="practice-head-title">
           <h2 className="explore-title" title={title}>
             <span data-part="drill-name">{title}</span>
@@ -162,7 +163,7 @@ function DrillMain(): ReactNode {
         </div>
         {kind === "keys" && short ? <KeyName /> : null}
         <NeckKey />
-      </header>
+      </header>}
       <Stage />
     </div>
   );

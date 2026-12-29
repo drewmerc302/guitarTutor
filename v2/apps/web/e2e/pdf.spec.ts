@@ -194,6 +194,7 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   const line = song.getByRole("region", { name: "Words and chords" }).locator("p").nth(1);
   expect((await line.locator("bdi").allTextContents()).join("")).toBe("Paper boats are sailing");
   await expect(page.locator('[data-part="drill-name"]')).toHaveText("Paper Boats");
+  await expect(page).toHaveTitle("Paper Boats | Songs | Guitar Tutor");
   expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
   await expect(page).toHaveScreenshot("song-sheet.png");
   await withSession(page, (s) => s.practice.commands.setTempo(240));
@@ -213,7 +214,7 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   // A song has a page of its own: Progressions is as the player left it, and the song is with the others in Songs.
   await page.getByRole("link", { name: "Practice", exact: true }).click();
   await page.getByRole("link", { name: "Progressions", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "Progression" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Common progressions" })).toBeVisible();
   await expect(song).toHaveCount(0);
   await page.getByRole("link", { name: "Songs", exact: true }).click();
   await page.getByRole("button", { name: /^Practice Paper Boats/ }).click();

@@ -1,16 +1,5 @@
-import { useId, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Disclosure } from "../../design";
+import { useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { CircleWedge } from "../../session";
-
-/** A window lower than this keeps the circle folded away: it would push the progression out of sight. */
-const SHORT_QUERY = "(max-height: 499px)";
-
-const subscribe = (listener: () => void): (() => void) => {
-  const query = window.matchMedia(SHORT_QUERY);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-};
-const useShort = (): boolean => useSyncExternalStore(subscribe, () => window.matchMedia(SHORT_QUERY).matches, () => false);
 
 // The drawing, in its own units (one is a pixel at its size with a mouse). Every ring is at least 40 deep, and the
 // narrowest wedge still holds a circle of 24 across.
@@ -85,8 +74,6 @@ export interface CircleProps {
 
 /** The circle of fifths with the chords of the key lit, and what a press on it does. */
 export function Circle({ wedges, keyLabel, onAdd, onMove }: CircleProps): ReactNode {
-  const short = useShort();
-  const heading = useId();
   const items = useRef<(SVGGElement | null)[]>([]);
   // The wedge the focus was last on while it is in the circle: the one stop for Tab. Outside, the key's own chord is.
   const [at, setAt] = useState<number | null>(null);
@@ -113,9 +100,9 @@ export function Circle({ wedges, keyLabel, onAdd, onMove }: CircleProps): ReactN
     if (!e.currentTarget.contains(e.relatedTarget)) setAt(null);
   };
 
-  const body = (
-    <div className="lib-circle">
-      <svg className="lib-circle-drawing" viewBox={`0 0 ${String(SIZE)} ${String(SIZE)}`} role="group" aria-label="Circle of fifths" onBlur={left}>
+  return (
+    <div className="practice-circle">
+      <svg className="practice-circle-drawing" viewBox={`0 0 ${String(SIZE)} ${String(SIZE)}`} role="group" aria-label="Circle of fifths" onBlur={left}>
         {wedges.map((w, i) => {
           const control = isControl(w);
           return (
@@ -124,7 +111,7 @@ export function Circle({ wedges, keyLabel, onAdd, onMove }: CircleProps): ReactN
               ref={(el) => {
                 items.current[i] = el;
               }}
-              className="lib-wedge"
+              className="practice-wedge"
               data-ring={w.ring}
               data-lit={w.home ? "home" : w.chord !== null ? "key" : undefined}
               {...(control
@@ -142,8 +129,8 @@ export function Circle({ wedges, keyLabel, onAdd, onMove }: CircleProps): ReactN
                   }
                 : { "aria-hidden": true })}
             >
-              <path className="lib-wedge-face" d={wedgePath(w.ring, w.at)} />
-              {control ? <path className="lib-wedge-ring" d={wedgePath(w.ring, w.at, 3.5)} /> : null}
+              <path className="practice-wedge-face" d={wedgePath(w.ring, w.at)} />
+              {control ? <path className="practice-wedge-ring" d={wedgePath(w.ring, w.at, 3.5)} /> : null}
               <text x={point(LABEL_AT[w.ring], w.at * 30).split(" ")[0]} y={point(LABEL_AT[w.ring], w.at * 30).split(" ")[1]} textAnchor="middle" dominantBaseline="central" aria-hidden="true">
                 {w.text}
               </text>
@@ -151,22 +138,15 @@ export function Circle({ wedges, keyLabel, onAdd, onMove }: CircleProps): ReactN
           );
         })}
       </svg>
-      <div className="lib-circle-words">
-        {short ? null : (
-          <h2 id={heading} className="lib-sub">
-            Circle of fifths
-          </h2>
-        )}
+      <div className="practice-circle-words">
         <p>Majors on the outside, their relative minors inside them, the diminished chord in the middle.</p>
         <p>
-          <span className="lib-circle-swatch" aria-hidden="true" />
+          <span className="practice-circle-swatch" aria-hidden="true" />
           {`The lit chords belong to ${keyLabel}, its own chord in black. Press one to add it.`}
         </p>
-        <p>Press any other major or minor to move the key there; the chords above follow.</p>
+        <p>Press any other major or minor to move the key there.</p>
         <p>{"Capital numerals are major, small ones minor, °\u00a0diminished."}</p>
       </div>
     </div>
   );
-
-  return short ? <Disclosure summary="Circle of fifths">{body}</Disclosure> : <section aria-labelledby={heading}>{body}</section>;
 }

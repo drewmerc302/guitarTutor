@@ -131,9 +131,9 @@ test("Practice and what was saved: saved views, See it as a song, and every kind
   await page.getByRole("tab", { name: "Saved views" }).click();
   await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
   await expectWords(page, "what was saved");
-  await page.getByRole("button", { name: "Progression builder" }).click();
-  await expect(page.getByRole("button", { name: "Play it" })).toBeVisible();
-  await expectWords(page, "the progression builder");
+  await page.getByRole("link", { name: "Build a progression" }).click();
+  await expect(page.getByText("Press a chord above to start")).toBeVisible();
+  await expectWords(page, "your own progression");
   await page.getByRole("button", { name: "Settings" }).click();
   await expectWords(page, "Settings");
 });

@@ -6,6 +6,7 @@ import type { ChordSheet } from "@gt/pdftab";
 import { detectKey } from "@gt/theory";
 import { FIRST_KEY } from "./keys";
 import { chordOf, chordText } from "./music";
+import type { SongOpening } from "./demoSheet";
 import type { SongTiming } from "./timing";
 import type { SongSheetState } from "./types";
 
@@ -17,6 +18,8 @@ export interface SheetSong {
   sheet: ChordSheet;
   /** How long its chords last, `null` until they were tapped. */
   timing: SongTiming | null;
+  /** How it is strummed the first time, where that is known. */
+  opening?: SongOpening | null;
 }
 
 /** What a chord can be played as, the nearest to its name first: without its bass note, then without what its name ends in. */

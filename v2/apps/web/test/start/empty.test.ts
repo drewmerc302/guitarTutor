@@ -26,7 +26,7 @@ const demoRow = row(0, { id: "demo", title: "Minor blues in B", artist: null, so
 
 describe("Play with nothing open", () => {
   const play = createElement(PlayScreen);
-  const state = (rows: readonly ReturnType<typeof row>[], here: boolean) => ({ play: { status: "empty" as const }, library: { ...listed(rows), demo: { id: "demo", here } } });
+  const state = (rows: readonly ReturnType<typeof row>[], here: boolean) => ({ play: { status: "empty" as const }, library: { ...listed(rows), demo: { id: "demo", here, all: here } } });
 
   it("says what a tab does here, adds a file, and tries the demo blues as the one yellow button, with an example of a tab", async () => {
     const { tag, text } = await draw(play, { state: state([demoRow], true) });
@@ -39,7 +39,7 @@ describe("Play with nothing open", () => {
 
   it("offers to bring the demo piece back when it was deleted, and then has no yellow button", async () => {
     const { tag } = await draw(play, { state: state([], false) });
-    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Bring back the demo piece"]));
+    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Bring back the demo songs"]));
     expect(buttons(tag)).not.toContain("Try the demo song");
     expect(yellow(tag)).toEqual([]);
     expectExample(tag, "a tab");
@@ -56,15 +56,15 @@ describe("the page of songs", () => {
   const library = createElement(LibraryScreen);
 
   it("empty says what lives here, adds a file, brings the demo piece back, and shows an example of the list", async () => {
-    const { tag, text } = await draw(library, { state: { library: { ...listed([]), demo: { id: "demo", here: false } } } });
+    const { tag, text } = await draw(library, { state: { library: { ...listed([]), demo: { id: "demo", here: false, all: false } } } });
     expect(text).toContain("No songs yet.");
-    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Bring back the demo piece"]));
+    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Bring back the demo songs"]));
     expect(yellow(tag)).toEqual([]);
     expectExample(tag, "your songs");
   });
 
   it("with only the demo piece in it is a list like any other", async () => {
-    const { tag, text } = await draw(library, { state: { library: { ...listed([demoRow]), demo: { id: "demo", here: true } } } });
+    const { tag, text } = await draw(library, { state: { library: { ...listed([demoRow]), demo: { id: "demo", here: true, all: true } } } });
     expect(part(tag, "example")).toEqual([]);
     expect(text).toContain("Minor blues in B");
     expect(text).toContain("Demo");
@@ -100,7 +100,7 @@ describe("every empty screen", () => {
   it("has the example once and no more than one yellow button", async () => {
     const screens = [createElement(PlayScreen), createElement(LibraryScreen)];
     for (const node of screens) {
-      const { tag } = await draw(node, { state: { play: { status: "empty" as const }, library: { ...listed([]), demo: { id: "demo", here: false } } } });
+      const { tag } = await draw(node, { state: { play: { status: "empty" as const }, library: { ...listed([]), demo: { id: "demo", here: false, all: false } } } });
       expect(part(tag, "example")).toHaveLength(1);
       expect(yellow(tag).length).toBeLessThanOrEqual(1);
       expect(byName(tag, "h1")).toHaveLength(1);

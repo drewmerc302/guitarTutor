@@ -111,6 +111,27 @@ describe("the demo piece", () => {
     expect(next.session.library.getState().demo.here).toBe(true);
   });
 
+  it("comes with a song to strum, which opens in Practice in its own meter and tempo; deleted, it stays gone until it is had back", async () => {
+    const storage = createMemoryStorage();
+    const first = await sessionRig({ demo: true, demoSheets: true, storage });
+    const { library, practice } = first.session;
+    const sheets = library.getState().rows.filter((row) => row.sheet === true);
+    expect(sheets.map((row) => row.title)).toEqual(["House of the Rising Sun"]);
+    const id = sheets[0]?.id ?? "";
+    must(await library.commands.openItem(id));
+    const { drill, tempo, strumming } = practice.getState();
+    expect(drill.problem).toBeNull();
+    expect(strumming.progression.chords.every((c) => c.diagram !== null)).toBe(true);
+    expect([strumming.progression.keyLabel, strumming.grid.slots.length, tempo]).toEqual(["A minor", 6, 76]);
+    must(await library.commands.deleteItem(id));
+    expect(library.getState().demo).toMatchObject({ here: true, all: false });
+    await first.session.flush();
+    const next = await sessionRig({ demo: true, demoSheets: true, storage, subjects: first.subjects });
+    expect(next.session.library.getState().rows).toHaveLength(1);
+    must(await next.session.library.commands.bringBackDemo());
+    expect(next.session.library.getState()).toMatchObject({ total: 2, demo: { all: true } });
+  });
+
   it("takes the place of the demo piece the app came with before, which stays only where bars were marked in it", async () => {
     for (const marked of [false, true]) {
       const storage = createMemoryStorage();
@@ -299,20 +320,21 @@ describe("reopening as it was left", () => {
     silent(r);
   });
 
-  it("Progressions opens on the twelve-bar blues in A minor, low on the neck, in each session", async () => {
+  it("Progressions opens on I, IV and V in A, low on the neck, in each session", async () => {
     const first = await sessionRig();
     first.session.enterScreen("practice");
     const { commands } = first.session.practice;
     commands.openTopic("progressions");
-    commands.setStrumProgression("three-chord");
+    expect(first.session.practice.getState().strumming.progression.boxes.map((c) => c.name)).toEqual(["A", "D", "E"]);
+    commands.setStrumProgression("andalusian");
     commands.setProgressionShapes({ area: "middle" });
     commands.openTopic("scales");
     commands.openTopic("progressions");
-    expect(first.session.practice.getState().strumming.progression).toMatchObject({ presetId: "three-chord", shapes: { area: "middle" } });
+    expect(first.session.practice.getState().strumming.progression).toMatchObject({ presetId: "andalusian", shapes: { area: "middle" } });
     await Promise.resolve();
     const { practice } = (await sessionRig({ subjects: first.subjects })).session;
-    expect(practice.getState().drill.title).toBe("Twelve-bar blues in A minor");
-    expect(practice.getState().strumming.progression).toMatchObject({ presetId: "twelve-bar-blues", shapes: { as: "full", area: "low" } });
+    expect(practice.getState().drill.title).toBe("Three-chord rock (I, IV, V) in A major");
+    expect(practice.getState().strumming.progression).toMatchObject({ presetId: "three-chord", shapes: { as: "full", area: "low" } });
   });
 
   it("the Library says nothing: there is nothing in it to start over", async () => {

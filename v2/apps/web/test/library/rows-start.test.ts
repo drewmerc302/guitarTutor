@@ -23,7 +23,7 @@ describe("where you stopped", () => {
 
 describe("the demo piece", () => {
   it("is marked Demo in its row, and no other row is", async () => {
-    const demo = await draw(screen, { state: { library: { ...listed([row(1, { demo: true, title: "Minor blues in B", artist: null })]), demo: { id: "item-1", here: true } } } });
+    const demo = await draw(screen, { state: { library: { ...listed([row(1, { demo: true, title: "Minor blues in B", artist: null })]), demo: { id: "item-1", here: true, all: true } } } });
     expect(demo.text).toMatch(/Minor blues in B.*Demo/);
     const plain = await draw(screen, { state: { library: listed([row(1), row(2)]) } });
     expect(plain.text).not.toContain("Demo");

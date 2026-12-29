@@ -4,13 +4,16 @@ import { StrumGrid } from "../../parts";
 import { usePractice, usePracticeBeat } from "../../session";
 import { useWidth } from "./useWidth";
 
-/** The strumming pattern of the page as arrows, with the slot that sounds. */
-export function PatternGrid(): ReactNode {
+/** How much smaller it is drawn where it is one part of a page. */
+const LOW = 1.4;
+
+/** The strumming pattern of the page as arrows, with the slot that sounds. `low` leaves the height to what is round it. */
+export function PatternGrid({ low = false }: { readonly low?: boolean }): ReactNode {
   const grid = usePractice((s) => s.strumming.grid);
   const [host, width] = useWidth<HTMLDivElement>();
   return (
-    <div ref={host} className="practice-grid" data-part="pattern-grid">
-      {grid.slots.length > 0 ? <LiveGrid grid={grid} width={width} /> : null}
+    <div ref={host} className="practice-grid" data-part="pattern-grid" data-low={low ? "" : undefined}>
+      {grid.slots.length > 0 ? <LiveGrid grid={grid} width={low ? Math.floor(width * LOW) : width} /> : null}
     </div>
   );
 }

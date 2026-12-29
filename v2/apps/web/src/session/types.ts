@@ -53,7 +53,6 @@ import type {
   PickingStyle,
   PositionVM,
   PracticeLogVM,
-  ProgressionVM,
   ScaleId,
   SilentBars,
   SpeedTrainer,
@@ -336,7 +335,7 @@ export interface PlayCommands {
 
 /**
  * A key a screen owns (UX-03a): the note and the mode, in words, and the choices for each. Every owner of a key
- * (the view on the neck, the strumming, the progression builder) has one of its own; none is shared.
+ * (the view on the neck, the strumming) has one of its own; none is shared.
  */
 export interface KeyChoice {
   tonic: NoteName;
@@ -847,8 +846,12 @@ export interface PracticeState {
     sounding: boolean;
     /** The progression in the key. */
     progression: {
-      /** The preset in use, one of `presets`. */
+      /** The preset in use, one of `presets`; "own" for the one the player made. */
       presetId: string;
+      /** What it is called over its chords: the preset without its steps, or that it is the player's. */
+      name: string;
+      /** The player has chords of their own while a preset is on the page. */
+      ownWaits: boolean;
       /** The presets, by name. */
       presets: readonly Option[];
       /** The song whose chords these are, with its words; `null` for a preset. */
@@ -866,8 +869,14 @@ export interface PracticeState {
       keyLabel: string;
       /** What it is called in the player and in the library: the preset and its key. */
       title: string;
-      /** The chords in order, one per step of the preset. */
+      /** The chords in order, one per bar; in a song one per change. */
       chords: readonly StrumChordState[];
+      /** The same with every run of one chord as a box. Empty for a song. */
+      boxes: readonly ProgressionBox[];
+      /** The chords of the key, to add with one press. */
+      palette: readonly { name: string; numeral: string }[];
+      /** The circle of fifths, ring by ring from the outside, each from C: the chords of the key are the ones with a `chord`. */
+      circle: readonly CircleWedge[];
       /** Index of the chord it starts from: the first, or the one the player chose to come back to. */
       startAt: number;
       /** How the chords are played, and what there is to choose. */
@@ -963,10 +972,24 @@ export interface PracticeCommands {
   saveExercise(name?: string): Outcome;
   /** Chooses a strumming pattern by id: on the page of a chord the chord's, everywhere else that of the progressions and the songs. */
   setPattern(id: string): Outcome;
-  /** Sets the strumming's own key (the progression's chords follow it). No other screen's key is touched. */
+  /** Sets the strumming's own key. The chords go along: a preset is made anew, the player's own move to another note and stay in another mode. No other screen's key is touched. */
   setStrumKey(tonic: NoteName, mode: KeyMode): void;
-  /** Chooses the progression, one of `presets`. A song is put away. */
+  /** Chooses the progression, one of `presets`, or "own" for the player's. A song is put away. */
   setStrumProgression(id: string): Outcome;
+  /** Opens the page on the player's own progression, which is empty the first time. */
+  openOwnProgression(): void;
+  /** Adds a chord by its name ("Am7") at the end; the chord that is last there already lasts a bar longer. This and the commands after it change a preset into the player's own. */
+  addProgressionChord(name: string): Outcome;
+  /** Takes the box at this place away. */
+  removeProgressionChord(box: number): void;
+  /** Puts the box at one place at another (0-based). */
+  moveProgressionChord(box: number, to: number): void;
+  /** How many bars the box lasts, 1 to 16. */
+  setProgressionBars(box: number, bars: number): Outcome;
+  /** The next shape of the chord in the box. */
+  nextProgressionShape(box: number): void;
+  /** Takes every chord away. It can be undone from the notice. */
+  clearProgression(): void;
   /** Puts the song on the page away, if there is one: the progression is the preset that was there before it, in the tempo and the shapes it was last practiced in. */
   closeSong(): void;
   /** Sets up what a page is for, as it was left there. Nothing changes when it is there already, and for the songs when none has been opened yet. */
@@ -1035,7 +1058,7 @@ export interface LibraryRow {
   count?: number;
 }
 
-/** One place on the circle of fifths of the progression builder. */
+/** One place on the circle of fifths. */
 export interface CircleWedge {
   /** Outside to inside: a major chord, its relative minor, the diminished chord on the major's seventh note. */
   ring: "major" | "minor" | "dim";
@@ -1053,17 +1076,18 @@ export interface CircleWedge {
   moveTo: { tonic: NoteName; mode: "ionian" | "aeolian" } | null;
 }
 
-/** One chord of the progression builder. */
-export interface ProgressionChordState {
-  /** Stays with the chord when it moves. */
-  id: string;
+/** One box of the progression on the page: a chord, for as many bars as it stands. */
+export interface ProgressionBox {
+  /** Index of its first bar among `chords`. */
+  from: number;
+  bars: number;
   name: string;
   numeral: string;
-  bars: number;
-  /** The voicing in use with its "n of N", `null` when the chord cannot be played in this tuning. */
+  /** As in {@link StrumChordState}. */
+  triad: string | null;
   diagram: ChordDiagramVM | null;
-  /** True when the player fixed the voicing. */
-  locked: boolean;
+  /** The shape in use and how many there are to go through, counted from 1; `null` where there is one at most. */
+  shape: { at: number; of: number } | null;
   /** Scales that fit the chord, best first. */
   scales: readonly string[];
 }
@@ -1075,7 +1099,7 @@ export interface LibraryState {
   /** `loading` until the saved library has been read. */
   status: "loading" | "ready";
   /** The demo piece (UX-05a): its id, and whether it is in the Library now (it can be deleted, and brought back). */
-  demo: { id: string; here: boolean };
+  demo: { id: string; here: boolean; /** Whether everything that comes with the app is in the Library, the chord sheet as well. */ all: boolean };
   /** Rows that match the search and kind, newest first. */
   rows: readonly LibraryRow[];
   /** Items in the library before searching. */
@@ -1093,23 +1117,6 @@ export interface LibraryState {
   message: string | null;
   /** The import in progress: format, tracks, report; `fileName` is `null` when there is none. */
   importing: { fileName: string | null; vm: ImportVM; canAccept: boolean; saving: boolean };
-  progression: {
-    /** The progression's own key: the builder owns it. */
-    key: KeyChoice;
-    /** Key and chords with numerals. */
-    vm: ProgressionVM;
-    /** The circle of fifths, ring by ring from the outside, each from C: the chords of the key are the ones with a `chord`. */
-    circle: readonly CircleWedge[];
-    chords: readonly ProgressionChordState[];
-    /** The chords of the key, to add with one tap. */
-    palette: readonly { name: string; numeral: string }[];
-    presets: readonly Option[];
-    /** Strumming patterns that fit (4/4 ones). */
-    patterns: readonly Option[];
-    patternId: string;
-    tempo: number;
-    error: string | null;
-  };
 }
 
 /** A file as the browser hands it over (a `File` fits). */
@@ -1163,30 +1170,6 @@ export interface LibraryCommands {
   noteFolderAdded(ids: readonly string[], unread: number): void;
   /** Removes several items at once (UX-13d): one entry among the deleted items, put back whole by one `restoreItem` of its id, with one note and its Undo. */
   deleteItems(ids: readonly string[]): Promise<Outcome & { id?: string }>;
-  /** Adds a chord by name ("Am7", or one from the palette) for one bar. */
-  addChord(name: string): Outcome;
-  /** Removes a chord. */
-  removeChord(id: string): void;
-  /** How many bars a chord lasts, 1 to 16. The engine has no part bars here. */
-  setBars(id: string, bars: number): void;
-  /** Moves a chord to another place (0-based). */
-  reorder(id: string, to: number): void;
-  /** The next voicing of a chord; it is locked so that the others arrange themselves around it. */
-  cycleVoicing(id: string): void;
-  /** Fixes a chord's voicing, or lets it be chosen again. */
-  lockVoicing(id: string, locked: boolean): void;
-  /** Sets the key of the progression being built. The chords stay as they are. */
-  setProgressionKey(tonic: NoteName, mode: KeyMode): void;
-  /** Replaces the chords with a preset, in the current key. */
-  applyPreset(id: string): Outcome;
-  /** Tempo of the progression, 20 to 400 bpm. */
-  setProgressionTempo(bpm: number): void;
-  /** Strumming pattern of the progression. */
-  setProgressionPattern(id: string): Outcome;
-  /** Saves the progression in the library. */
-  saveProgression(name?: string): Promise<Outcome & { id?: string }>;
-  /** Opens the progression in the player. It is strummed; drums and bass wait for the player to take a backing plan. */
-  openInPlayer(): Outcome;
 }
 
 // ---------------------------------------------------------------------------

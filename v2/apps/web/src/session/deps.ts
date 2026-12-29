@@ -64,7 +64,7 @@ export interface SessionDeps {
   place?: { get(): string | null; set(text: string | null): void };
   /**
    * What each screen keeps of its own subject on this device (UX-03a): Explore's view, Practice's
-   * drill, the progression builder's key. One text a screen, by name; the same promise as `place`:
+   * drill. One text a screen, by name; the same promise as `place`:
    * never throws, and where the browser allows none, nothing is kept. Left out, nothing is.
    */
   subject?: { get(name: string): string | null; set(name: string, text: string | null): void };
@@ -73,6 +73,8 @@ export interface SessionDeps {
    * was deleted is kept on the device (`subject`, "demo"), so that a deleted one stays gone. Left out, there is no demo.
    */
   demo?: { fileName: string; text: string };
+  /** The chord sheets that ship with it (`demoSheet.ts`), in the same way ("demo-sheet"). A sheet is known by its file name. */
+  demoSheets?: readonly { fileName: string; text: string }[];
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
   /** New hosts, independent of those handed out before. No worker is made until a file is read. */

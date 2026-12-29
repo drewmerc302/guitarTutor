@@ -6,7 +6,7 @@ import { byName, draw, tagText } from "../library/support/draw";
 
 /** The start page (UX-05a): the headline, one sentence, two doors, the line about sound, one link. Nothing else. */
 const screen = createElement(StartScreen);
-const demo = (here: boolean) => ({ library: { demo: { id: "demo", here } } });
+const demo = (here: boolean) => ({ library: { demo: { id: "demo", here, all: here } } });
 
 describe("the start page", () => {
   it("holds a headline, one sentence, two doors, the line about sound and one link, and nothing else", async () => {

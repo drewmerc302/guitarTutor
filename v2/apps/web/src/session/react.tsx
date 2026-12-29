@@ -85,7 +85,7 @@ export const usePlay = facadeHook((s) => s.play);
 export const useExplore = facadeHook((s) => s.explore);
 /** Practice: metronome, exercise, strumming, log. */
 export const usePractice = facadeHook((s) => s.practice);
-/** Library: rows, import, progression builder. */
+/** Library: rows, import. */
 export const useLibrary = facadeHook((s) => s.library);
 /** Shell: context bar, settings, messages, layout class. */
 export const useShell = facadeHook((s) => s.shell);

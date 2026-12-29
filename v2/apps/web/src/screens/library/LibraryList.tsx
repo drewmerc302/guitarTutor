@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PickRow } from "./PickRow";
 import { chosenIn, deleteWords, NONE as NO_SELECTION, rangeTo, selectAll, selectedWords, toggle, type Selection } from "./select";
-import { Button, Check, LinkButton, SearchField, Tabs } from "../../design";
+import { Button, Check, LinkButton, SearchField, Tabs, TextLink } from "../../design";
 import { safeText } from "../../design/text";
 import { Example } from "../../parts";
 import { useCommands, useLibrary, type ItemKind, type Shelf } from "../../session";
@@ -76,7 +76,6 @@ const resultsWords = (n: number): string => (n === 0 ? "No results" : `${String(
 export interface LibraryListProps {
   /** Which page this is. */
   shelf: Shelf;
-  onBuilder(): void;
   onFiles(files: readonly File[]): void;
   /** A folder chosen in the folder dialog. */
   onFolder(files: readonly File[]): void;
@@ -91,7 +90,7 @@ export interface LibraryListProps {
  * drop zone and its button. A delete is made at once; what was deleted since the page
  * opened stays in a list of its own, each with an Undo.
  */
-export function LibraryList({ shelf, onBuilder, onFiles, onFolder, onShown, say }: LibraryListProps): ReactNode {
+export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryListProps): ReactNode {
   const { state, commands } = useLibrary();
   const { shell, play } = useCommands();
   const box = useRef<HTMLDivElement>(null);
@@ -254,8 +253,8 @@ export function LibraryList({ shelf, onBuilder, onFiles, onFolder, onShown, say 
             <div className="lib-empty-actions">
               <ChooseFiles label="Add a file" large onFiles={onFiles} />
               <ChooseFolder onFiles={onFolder} />
-              <Button large onClick={() => void commands.bringBackDemo().then((r) => say(r.ok ? "The demo piece is back." : r.message))}>
-                Bring back the demo piece
+              <Button large onClick={() => void commands.bringBackDemo().then((r) => say(r.ok ? "The demo songs are back." : r.message))}>
+                Bring back the demo songs
               </Button>
             </div>
           </div>
@@ -363,9 +362,7 @@ export function LibraryList({ shelf, onBuilder, onFiles, onFolder, onShown, say 
                 Select
               </Button>
               {shelf === "songs" ? null : (
-                <Button data-builder-button="" onClick={onBuilder}>
-                  Progression builder
-                </Button>
+                <TextLink href="#/practice/progressions/own">Build a progression</TextLink>
               )}
             </div>
           )}
@@ -404,9 +401,7 @@ export function LibraryList({ shelf, onBuilder, onFiles, onFolder, onShown, say 
     <div ref={box} className="lib-contents">
       {state.status === "ready" && total === 0 && shelf === "saved" ? (
         <div className="lib-bar lib-bar-end">
-          <Button data-builder-button="" onClick={onBuilder}>
-            Progression builder
-          </Button>
+          <TextLink href="#/practice/progressions/own">Build a progression</TextLink>
         </div>
       ) : null}
       {body}

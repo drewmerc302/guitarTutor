@@ -1,6 +1,7 @@
 /** The session's dependencies in a browser page, and the page events it listens to. */
 
 import demoText from "../assets/amazing-grace.atex?raw";
+import risingSun from "../assets/house-of-the-rising-sun.cho?raw";
 import { browserRuntimeDeps } from "../transport";
 import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
@@ -44,6 +45,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     place,
     subject,
     demo: { fileName: "amazing-grace.atex", text: demoText },
+    demoSheets: [{ fileName: "house-of-the-rising-sun.cho", text: risingSun }],
     audio() {
       if (audio === undefined) {
         const { ctx, sink } = getAudio();

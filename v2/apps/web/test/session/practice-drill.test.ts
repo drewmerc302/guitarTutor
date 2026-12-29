@@ -31,7 +31,7 @@ describe("practice: the drill on the page", () => {
     const r = await sessionRig();
     const { practice } = r.session;
     must(practice.commands.changeDrill("strumming"));
-    expect(practice.getState().drill).toMatchObject({ kind: "strumming", title: "Three-chord rock (i, iv, v) in A minor", problem: null });
+    expect(practice.getState().drill).toMatchObject({ kind: "strumming", title: "Three-chord rock (I, IV, V) in A major", problem: null });
     expect(practice.getState().drill.lapBars).toBe(3);
     must(practice.commands.changeDrill("keys"));
     expect(practice.getState().drill).toMatchObject({ kind: "keys", lapBars: 24, problem: null });
@@ -100,7 +100,7 @@ describe("practice: each drill remembers its tempo and choices", () => {
     must(commands.setKeys({ order: "fifths", bars: 4, start: E }));
     commands.setTempo(72);
     must(commands.changeDrill("strumming"));
-    commands.setStrumProgression("twelve-bar-blues");
+    commands.setStrumProgression("three-chord");
     commands.setTempo(104);
     // What is kept is written once the changes of the moment are over.
     await Promise.resolve();
@@ -108,7 +108,7 @@ describe("practice: each drill remembers its tempo and choices", () => {
     const s = second.session.practice.getState();
     expect(s.drill).toMatchObject({ kind: "strumming" });
     expect(s.tempo).toBe(104);
-    expect(s.strumming.progression?.presetId).toBe("twelve-bar-blues");
+    expect(s.strumming.progression?.presetId).toBe("three-chord");
     // The other kinds are as they were last set up.
     must(second.session.practice.commands.changeDrill("keys"));
     expect(second.session.practice.getState().keys.choice).toMatchObject({ order: "fifths", bars: 4, start: E });
@@ -125,7 +125,7 @@ describe("practice: each drill remembers its tempo and choices", () => {
     const arpeggio = practice.getState().drill.title;
     practice.commands.openTopic("progressions");
     expect(practice.getState().playing).toBeNull();
-    must(practice.commands.setStrumProgression("twelve-bar-blues"));
+    must(practice.commands.setStrumProgression("three-chord"));
     await Promise.resolve();
     practice.commands.openTopic("metronome");
     practice.commands.openTopic("scales");
@@ -137,7 +137,7 @@ describe("practice: each drill remembers its tempo and choices", () => {
     again.commands.openTopic("arpeggios");
     expect(again.getState()).toMatchObject({ topic: "arpeggios", drill: { title: arpeggio } });
     again.commands.openTopic("progressions");
-    expect(again.getState().strumming.progression?.presetId).toBe("twelve-bar-blues");
+    expect(again.getState().strumming.progression?.presetId).toBe("three-chord");
   });
 
   it("lets go of a chord strummed on the page that is gone, and opens on Scales", async () => {

@@ -28,21 +28,21 @@ const GROUPS: readonly { name: string; topics: readonly { topic: Topic; line: st
   },
 ];
 
-/** What was saved while practicing, a few to open at once, and the way to all of it and to the progression builder. */
+/** What was saved while practicing, a few to open at once, the way to all of it, and to a progression of their own. */
 function Saved(): ReactNode {
   const { count, last } = useLibrary((s) => s.shelves.saved);
   const { library } = useCommands();
-  const name = useId();
   return (
-    <div className="hub-again" role="group" aria-labelledby={name} data-part="hub-saved">
-      <p id={name}>Saved</p>
+    <div className="hub-again" role="group" aria-label="Saved, and your own progressions" data-part="hub-saved">
+      {count === 0 ? null : <p>Saved</p>}
       {last.map((row) => (
         <Button key={row.id} onClick={() => void library.openItem(row.id)}>
           <bdi className="hub-again-name">{safeText(row.title, 60)}</bdi>
           <span className="hub-again-tempo">{row.source}</span>
         </Button>
       ))}
-      <TextLink href="#/saved">{count === 0 ? "Build a progression of your own" : `All ${String(count)} saved, and the progression builder`}</TextLink>
+      {count === 0 ? null : <TextLink href="#/saved">{`All ${String(count)} saved`}</TextLink>}
+      <TextLink href="#/practice/progressions/own">Build a progression of your own</TextLink>
     </div>
   );
 }

@@ -115,8 +115,8 @@ test.describe("the doors", () => {
     await expect(door(page, /Play along/)).toContainText("Add a file of your own");
     await door(page, /Play along/).click();
     await expect(page).toHaveURL(/#\/library$/);
-    await expect(page.getByText("No songs yet.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Bring back the demo piece" })).toBeVisible();
+    // The song to strum that comes with the app is still there.
+    await expect(page.locator(".lib-row")).toHaveCount(1);
   });
 });
 
@@ -162,13 +162,12 @@ test.describe("the demo piece can be deleted, and stays deleted", () => {
     await row.getByRole("button", { name: /^More/ }).click();
     await row.getByRole("button", { name: /^Delete/ }).click();
     await expect(page.locator(".lib-row", { hasText: "Amazing Grace" })).toHaveCount(0);
-    await expectStored(page, 0);
+    await expectStored(page, 1);
     await page.reload();
     await withSession(page, (s) => s.ready);
-    await expect(page.locator(".lib-row")).toHaveCount(0);
-    await expect(page.getByText("No songs yet.")).toBeVisible();
+    await expect(page.locator(".lib-row")).toHaveCount(1);
     await page.getByRole("button", { name: "Settings" }).click();
-    const bring = page.getByRole("dialog").getByRole("button", { name: "Bring back the demo piece" });
+    const bring = page.getByRole("dialog").getByRole("button", { name: "Bring back the demo songs" });
     await bring.click();
     await page.keyboard.press("Escape");
     await expect(page.locator(".lib-row", { hasText: "Amazing Grace" })).toHaveCount(1);
@@ -198,8 +197,8 @@ test.describe("the empty screens", () => {
   test("Saved views with none, and a search with no matches", async ({ page }) => {
     await openApp(page, { demo: true });
     await withSession(page, async (s) => {
-      s.library.commands.addChord("Am");
-      await s.library.commands.saveProgression("A progression");
+      s.practice.commands.changeDrill("strumming");
+      s.practice.commands.saveStrumProgression("A progression");
     });
     await page.goto("/#/saved");
     await page.getByRole("tab", { name: "Saved views" }).click();
@@ -231,9 +230,11 @@ test.describe("what a screen reader is told (a11y review of step 4)", () => {
 
   test("the example pictures read at 4.5 to 1 or better", async ({ page }) => {
     await firstVisit(page);
-    await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
+    await withSession(page, async (s) => {
+      for (const { id } of s.library.getState().rows) await s.library.commands.deleteItem(id);
+    });
     await page.goto("/#/library");
-    await page.getByRole("button", { name: "Bring back the demo piece" }).waitFor();
+    await page.getByRole("button", { name: "Bring back the demo songs" }).waitFor();
     const ratio = await page.locator('[data-part="example"]').evaluate((el) => {
       const channels = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
       const lum = ([r, g, b]: number[]): number => {
@@ -317,7 +318,9 @@ test.describe("the heading is whole after the restore line is answered, and on a
     await page.goto("/");
     await page.locator(".shell-restored").getByRole("button", { name: "Start over" }).click();
     await expectWhole(page, "Play, Start over");
-    await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
+    await withSession(page, async (s) => {
+      for (const { id } of s.library.getState().rows) await s.library.commands.deleteItem(id);
+    });
     await page.goto("/#/library");
     await page.goto("about:blank");
     await page.goto("/#/play");

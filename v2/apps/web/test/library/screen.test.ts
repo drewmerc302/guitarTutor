@@ -19,7 +19,7 @@ describe("an empty library", () => {
     expect(text).toContain("No songs yet.");
     expect(text).toContain("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.");
     // The demo piece is offered back, since the Library is empty only when it was deleted (UX-06a).
-    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Bring back the demo piece"]);
+    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Bring back the demo songs"]);
     const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");
     expect(input).toHaveLength(1);
     expect(input[0]?.attrs.multiple).toBeDefined();
@@ -93,10 +93,10 @@ describe("the list", () => {
   it("adds a file from the top of the songs, and builds a progression from the top of what was saved", async () => {
     const songs = buttons((await draw(screen, { state: { library: listed(rows) } })).tag);
     expect(songs).toContain("Add a file");
-    expect(songs).not.toContain("Progression builder");
-    const saved = buttons((await draw(savedPage, { state: { library: listed(rows) } })).tag);
-    expect(saved).toContain("Progression builder");
-    expect(saved).not.toContain("Add a file");
+    expect(songs).not.toContain("Build a progression");
+    const { tag } = await draw(savedPage, { state: { library: listed(rows) } });
+    expect(byName(tag, "a").find((l) => nameOf(l) === "Build a progression")?.attrs.href).toBe("#/practice/progressions/own");
+    expect(buttons(tag)).not.toContain("Add a file");
   });
 });
 

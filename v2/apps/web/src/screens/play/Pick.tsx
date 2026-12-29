@@ -163,7 +163,7 @@ export function Pick(): ReactNode {
                 </Go>
               ) : (
                 <Button large onClick={() => void commands.bringBackDemo().then((r) => setNote(r.ok ? null : r.message))}>
-                  Bring back the demo piece
+                  Bring back the demo songs
                 </Button>
               )}
             </div>

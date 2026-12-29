@@ -128,7 +128,7 @@ export function progressionRecipe(
     chords: chords.map((c, i) => {
       const v = picks[i];
       const frets = exact ? v?.options[v.pick]?.frets : undefined;
-      return { name: chordText(c.chord), bars: c.bars, voicing: Math.max(0, v?.pick ?? 0), ...(frets === undefined ? {} : { frets: [...frets] }) };
+      return { name: chordText(c.chord), bars: c.bars, voicing: exact ? 0 : Math.max(0, v?.pick ?? 0), ...(frets === undefined ? {} : { frets: [...frets] }) };
     }),
     patternId: strum.patternId,
     bpm: strum.bpm,

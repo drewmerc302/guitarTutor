@@ -104,31 +104,31 @@ describe("the line about what was restored (UX-07b)", () => {
 
 describe("Settings", () => {
   const settings = async (demoHere: boolean): Promise<{ page: Tag; fake: FakeSession }> => {
-    const fake = await fakeSession({ state: { library: { demo: { id: "demo", here: demoHere } } } });
+    const fake = await fakeSession({ state: { library: { demo: { id: "demo", here: demoHere, all: demoHere } } } });
     const markup = renderToStaticMarkup(createElement(SessionProvider, { session: fake.session }, createElement(Settings)));
     return { page: parse(markup), fake };
   };
 
   it("offers to bring back the demo piece once it was deleted, and says it is there while it is", async () => {
     const gone = (await settings(false)).page;
-    const bring = named(gone, "button").filter((b) => words(b) === "Bring back the demo piece");
+    const bring = named(gone, "button").filter((b) => words(b) === "Bring back the demo songs");
     expect(bring).toHaveLength(1);
     expect(bring[0]?.attrs.disabled).toBeUndefined();
     const here = (await settings(true)).page;
-    const same = named(here, "button").filter((b) => words(b) === "Bring back the demo piece");
+    const same = named(here, "button").filter((b) => words(b) === "Bring back the demo songs");
     expect(same).toHaveLength(1);
     expect(same[0]?.attrs["aria-disabled"]).toBe("true");
-    expect(words(here)).toContain("The demo piece is in your songs.");
+    expect(words(here)).toContain("The demo songs are in your songs.");
   });
 
   it("ties the disabled Bring back button to its reason, which is on the page (a11y 7)", async () => {
     const here = (await settings(true)).page;
-    const bring = named(here, "button").filter((b) => words(b) === "Bring back the demo piece")[0] as Tag;
+    const bring = named(here, "button").filter((b) => words(b) === "Bring back the demo songs")[0] as Tag;
     const id = bring.attrs["aria-describedby"];
     expect(id).toBeTruthy();
     const reason = all(here, (t) => t.attrs.id === id);
     expect(reason).toHaveLength(1);
-    expect(words(reason[0] as Tag)).toBe("The demo piece is in your songs.");
+    expect(words(reason[0] as Tag)).toBe("The demo songs are in your songs.");
   });
 
   it("says that where you left off is kept on this device only", async () => {

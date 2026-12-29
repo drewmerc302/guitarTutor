@@ -100,6 +100,8 @@ export interface RigOptions {
   subjects?: Map<string, string>;
   /** The demo piece ships with the app: on for a rig that is meant to have it. A deleted one is kept in `subjects` as the page keeps it. */
   demo?: boolean;
+  /** The chord sheets that ship with it. */
+  demoSheets?: boolean;
   /** What reads a PDF (the real reader needs a browser): given, a PDF is read by it. */
   readPdf?: PdfHost["read"];
   /** Called when a PDF read is canceled. */
@@ -179,6 +181,9 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
       },
     },
     ...(options.demo === true ? { demo: { fileName: "amazing-grace.atex", text: readFileSync(new URL("../../src/assets/amazing-grace.atex", import.meta.url), "utf8") } } : {}),
+    ...(options.demoSheets === true
+      ? { demoSheets: ["house-of-the-rising-sun.cho"].map((fileName) => ({ fileName, text: readFileSync(new URL(`../../src/assets/${fileName}`, import.meta.url), "utf8") })) }
+      : {}),
     audio: () => audio,
     soundWatch: {
       running: () => sound.running,

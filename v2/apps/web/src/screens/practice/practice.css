@@ -802,121 +802,483 @@
   flex-direction: column;
 }
 
-/* A progression: the key, the mode and the choice, and under them the chords in order. */
+/* How the chords are played, in the rail. */
 .op .practice-prog {
   display: grid;
   gap: calc(3 * var(--op-space));
-}
-
-.op .practice-prog-pick {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: calc(3 * var(--op-space)) calc(4 * var(--op-space));
-}
-
-.op .practice-prog-pick > * {
-  min-width: 0;
-}
-
-.op .practice-prog-pick > :nth-child(1) {
-  flex: 0 1 8rem;
-}
-
-.op .practice-prog-pick > :nth-child(2) {
-  flex: 1 1 12rem;
-}
-
-.op .practice-prog-pick > :nth-child(3) {
-  flex: 3 1 18rem;
 }
 
 .op .practice-prog .op-field-error {
   margin: 0;
 }
 
-/* The progression in text: a box for every bar, the one that sounds on yellow. */
-.op .practice-chart {
-  --cols: 4;
+/* The page of the progressions: the key, the chords to add, the boxes, the arrows, and the neck in what is left. */
+.op .practice-prog-top {
   display: grid;
-  flex: none;
-  grid-template-columns: repeat(var(--cols), minmax(0, 13.5rem));
-  gap: calc(1.5 * var(--op-space));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font: 700 var(--op-type-36) / 1.1 var(--op-font-display);
+  gap: calc(2 * var(--op-space));
 }
 
-.op .practice-chart[data-cols="1"] {
-  --cols: 1;
-}
-
-.op .practice-chart[data-cols="2"] {
-  --cols: 2;
-}
-
-.op .practice-chart[data-cols="3"] {
-  --cols: 3;
-}
-
-.op .practice-chart[data-cols="5"] {
-  --cols: 5;
-}
-
-.op .practice-chart[data-cols="6"] {
-  --cols: 6;
-}
-
-.op .practice-chart > li {
-  min-width: 0;
-}
-
-.op .practice-chart-bar {
+.op .practice-prog-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0 calc(2 * var(--op-space));
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  min-height: var(--op-control-h);
-  margin: 0;
-  padding: var(--op-space) calc(3 * var(--op-space));
-  border: var(--op-rule-plain) solid var(--op-ink);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
+  gap: calc(1.5 * var(--op-space));
+  min-width: 0;
 }
 
-.op .practice-chart-bar:hover {
+.op .practice-prog-row > .practice-caption {
+  width: 6.5rem;
+}
+
+.op .practice-prog-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(1.5 * var(--op-space));
+}
+
+.op .practice-prog-row > .practice-prog-keys + .practice-prog-keys {
+  margin-left: calc(3 * var(--op-space));
+}
+
+.op .practice-prog-keys .op-chip {
+  min-width: clamp(2.25rem, 3.6cqi, 2.75rem);
+  padding: 0 calc(1.5 * var(--op-space));
+}
+
+.op .practice-prog-end {
+  margin-left: auto;
+}
+
+.op .practice-prog-chords {
+  display: flex;
+  flex: 1 1 24rem;
+  flex-wrap: wrap;
+  gap: calc(1.5 * var(--op-space));
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .practice-prog-chords > li {
+  flex: 1 1 5.5rem;
+}
+
+.op .practice-prog-chords .op-button {
+  width: 100%;
+}
+
+.op .practice-prog-name {
+  font: 800 var(--op-type-20, 1.25rem) / 1.1 var(--op-font-display);
+}
+
+.op .practice-prog-numeral {
+  overflow: hidden;
+  color: var(--op-faded);
+  font: 400 0.875rem / 1.2 var(--op-font-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op .practice-prog-head {
+  margin-top: var(--op-space);
+}
+
+.op .practice-prog-title {
+  margin: 0 calc(2 * var(--op-space)) 0 0;
+  font: 800 1.5rem / 1.15 var(--op-font-text);
+}
+
+.op .practice-prog-presets {
+  width: 14rem;
+  max-width: 100%;
+}
+
+.op :is(.practice-prog-other, .practice-prog-edit) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(5 * var(--op-space));
+}
+
+.op :is(.practice-prog-other, .practice-prog-edit) .practice-caption {
+  margin-bottom: calc(1.5 * var(--op-space));
+}
+
+.op .practice-circle {
+  margin-bottom: calc(4 * var(--op-space));
+}
+
+.op .practice-circle-words > p {
+  margin: 0;
+}
+
+.op .practice-prog-edit > svg {
+  align-self: center;
+  max-width: 100%;
+  height: auto;
+}
+
+.op .practice-prog-edit ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .practice-prog-typed {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .practice-chart {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.375rem, 100%), 1fr));
+  gap: calc(2.5 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The frame is drawn inside, so that a heavier one moves nothing. */
+.op .practice-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 12.25rem;
+  min-width: 0;
+  padding: calc(2 * var(--op-space)) calc(2.5 * var(--op-space));
+  box-shadow: inset 0 0 0 2px var(--op-ink);
+}
+
+.op .practice-box:hover {
   background: var(--op-hover);
 }
 
-.op .practice-chart > li[aria-current] > .practice-chart-bar {
+.op .practice-box[data-at="now"] {
   background: var(--op-yellow);
+  box-shadow: inset 0 0 0 5px var(--op-ink);
 }
 
-.op .practice-chart-start {
-  padding: 2px calc(1.5 * var(--op-space));
+.op .practice-box[data-at="next"] {
+  box-shadow: inset 0 0 0 4px var(--op-ink);
+}
+
+/* All of the box plays from its chord; the two small buttons lie over it. */
+.op .practice-box-play {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.op .practice-box > :not(.practice-box-play) {
+  z-index: 1;
+}
+
+.op .practice-box > :not(button) {
+  pointer-events: none;
+}
+
+.op .practice-box-head {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: calc(1.5 * var(--op-space));
+  margin: 0;
+  /* Clear of the button that removes it. */
+  padding-right: 1.25rem;
+}
+
+.op .practice-box-head .practice-prog-name {
+  font-size: 1.625rem;
+  white-space: nowrap;
+}
+
+.op .practice-box .practice-prog-numeral {
+  flex: 0 1 auto;
+  color: inherit;
+}
+
+.op .practice-box-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 3px calc(2 * var(--op-space));
   background: var(--op-ink);
   color: var(--op-paper);
-  font: 700 var(--op-type-13) / 1.3 var(--op-font-text);
+  font: 700 0.875rem / 1.3 var(--op-font-text);
 }
 
-/* The chord to play now, and the smaller one that comes next, level with its top. The frames stay as they are: only what is in them changes. */
-/* The two chords, and the neck under them where there is room for both: the height is what the window leaves, and what is in it follows. */
-.op .practice-turn-room {
+.op .practice-box[data-at="start"] .practice-box-tag {
+  top: auto;
+  right: calc(2.5 * var(--op-space));
+  bottom: 2.5rem;
+}
+
+.op .practice-box :is(.practice-box-remove, .practice-box-edit) {
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 0.875rem / 1 var(--op-font-text);
+  cursor: pointer;
+}
+
+.op .practice-box-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.op .practice-chart[data-running] .practice-box-remove {
+  visibility: hidden;
+}
+
+.op .practice-box :is(.practice-box-remove, .practice-box-edit):hover {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .practice-box-shape {
   display: flex;
   flex: 1 1 0;
+  justify-content: center;
+  min-height: 0;
+  padding: 2px 0;
+}
+
+.op .practice-box-shape > svg {
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+}
+
+.op .practice-box-none {
+  flex: 1 1 0;
+  margin: 0;
+  font-size: var(--op-type-15);
+}
+
+.op .practice-box-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(1.5 * var(--op-space));
+  height: 1.5rem;
+}
+
+.op .practice-box-foot > button {
+  pointer-events: auto;
+}
+
+.op .practice-box-bars {
+  display: flex;
+  flex: 1 1 0;
+  gap: 3px;
+}
+
+.op .practice-box-bars > span {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  height: 0.5rem;
+  border: 1.5px solid var(--op-ink);
+}
+
+.op .practice-box-bars > [data-done] {
+  background: var(--op-ink);
+}
+
+.op :is(.practice-box-next, .practice-box-first) {
+  display: flex;
   flex-direction: column;
-  gap: calc(4 * var(--op-space));
+  align-items: center;
+  justify-content: center;
+  gap: var(--op-space);
+  box-sizing: border-box;
+  height: 12.25rem;
+  border: 3px dashed var(--op-faded);
+  font-weight: 600;
+  text-align: center;
+}
+
+.op :is(.practice-box-next, .practice-box-first) > span {
+  font-size: 2.25rem;
+  line-height: 1;
+}
+
+.op .practice-box-first {
+  grid-column: 1 / span 3;
+  border-color: var(--op-ink);
+  background: color-mix(in srgb, var(--op-yellow) 35%, var(--op-paper));
+}
+
+.op .practice-box-first > strong {
+  font-size: 1.125rem;
+}
+
+/* A finger needs more: the two small buttons grow, and the box with them. */
+.op .explore[data-density="touch"] .practice-prog-keys .op-chip {
+  min-width: 2.75rem;
+}
+
+.op .explore[data-density="touch"] .practice-box {
+  height: 14rem;
+}
+
+.op .explore[data-density="touch"] .practice-box :is(.practice-box-remove, .practice-box-edit) {
+  min-width: 2.75rem;
+  height: 2.75rem;
+}
+
+.op .explore[data-density="touch"] .practice-box-remove {
+  top: 0;
+  right: 0;
+}
+
+.op .explore[data-density="touch"] .practice-box-foot {
+  height: 2.5rem;
+}
+
+.op .explore[data-density="touch"] .practice-box-head {
+  padding-right: 2.25rem;
+}
+
+@container (max-width: 34rem) {
+  .op .practice-box-first {
+    grid-column: 1 / -1;
+  }
+}
+
+.op .practice-grid[data-low] {
+  flex: none;
+  padding: var(--op-space) 0;
+}
+
+.op .practice-grid[data-low] > svg {
+  width: 100%;
+  height: auto;
+}
+
+/* The neck has what is left of the window, and gives way first. */
+.op .practice-neck-room {
+  flex: 1 1 0;
   min-width: 0;
-  min-height: 15rem;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The circle of fifths: the drawing, and beside it (under it where there is no room) what it shows. */
+.practice-circle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+/* With a mouse it keeps one size, in pixels of the drawing, so its wedges stay big enough to point at. */
+.practice-circle-drawing {
+  flex: 0 0 auto;
+  width: min(20rem, 100%);
+  height: auto;
+  overflow: visible;
+}
+
+/* On touch it grows to the room it has; in a low window it does not outgrow the window by much. */
+:root[data-density="touch"] .practice-circle-drawing {
+  width: min(100%, 30rem, max(20rem, 100dvh - 8rem));
+}
+
+@media (pointer: coarse), (any-pointer: coarse) and (hover: none) {
+  :root:not([data-density="mouse"]) .practice-circle-drawing {
+    width: min(100%, 30rem, max(20rem, 100dvh - 8rem));
+  }
+}
+
+.practice-circle-words {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: calc(2 * var(--op-space));
+  max-width: 22rem;
+  font-weight: 600;
+}
+
+.practice-circle-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.4em;
+  border: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-yellow);
+  vertical-align: -0.1em;
+}
+
+.practice-wedge-face {
+  fill: var(--op-paper);
+  stroke: var(--op-ink);
+  stroke-width: 2;
+}
+
+.practice-wedge text {
+  fill: var(--op-ink);
+  font-family: var(--op-font-display);
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.practice-wedge[data-ring="major"] text {
+  font-size: 22px;
+}
+
+.practice-wedge[data-ring="minor"] text {
+  font-size: 17px;
+}
+
+.practice-wedge[data-ring="dim"] text {
+  font-size: 14px;
+}
+
+.practice-wedge[data-lit="key"] .practice-wedge-face {
+  fill: var(--op-yellow);
+}
+
+.practice-wedge[data-lit="home"] .practice-wedge-face {
+  fill: var(--op-ink);
+}
+
+.practice-wedge[data-lit="home"] text {
+  fill: var(--op-paper);
+}
+
+.practice-wedge[role="button"] {
+  cursor: pointer;
+}
+
+/* The focus ring is drawn inside the wedge, where its neighbors cannot paint over it: paper then ink, seen on any fill. */
+.op .practice-wedge:focus-visible {
+  outline: none;
+}
+
+.practice-wedge-ring {
+  display: none;
+  fill: none;
+  stroke: var(--op-ink);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 1.5px var(--op-paper)) drop-shadow(0 0 1.5px var(--op-paper));
+}
+
+.practice-wedge:focus-visible .practice-wedge-ring {
+  display: inline;
 }
 
 .op .practice-turn-neck {

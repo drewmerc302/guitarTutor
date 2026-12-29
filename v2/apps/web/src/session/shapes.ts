@@ -111,7 +111,7 @@ function fullFor(instrument: Instrument, chord: ChordSymbol, area: { from: numbe
 
 const isPower = (chord: ChordSymbol): boolean => chord.quality === "5";
 
-/** Whether these are the open chords, which are found by their place in the list as the builder of the Library finds them. The first of a power chord is seldom one to strum. */
+/** Whether these are the open chords, which are found by their place in the list. The first of a power chord is seldom one to strum. */
 export const isFirst = (how: ChordShapes, chords: readonly ChordSymbol[]): boolean => how.as === "full" && how.area === "low" && !chords.some(isPower);
 
 /** A shape for each chord, the same one wherever the chord comes again, so that the hand moves as little as it can between them. */
@@ -138,8 +138,7 @@ export function shapesFor(instrument: Instrument, chords: readonly ChordSymbol[]
   const picks = new Map(playable.map((c, i) => [c, r.ok ? (r.value.picks[i] ?? 0) : 0]));
   return chords.map((chord) => {
     const c = each.get(chordText(chord));
-    const v = c?.options[picks.get(c) ?? 0];
-    return v === undefined ? { chord, options: [], pick: -1 } : { chord, options: [v], pick: 0 };
+    return c === undefined || c.options.length === 0 ? { chord, options: [], pick: -1 } : { chord, options: c.options, pick: picks.get(c) ?? 0 };
   });
 }
 

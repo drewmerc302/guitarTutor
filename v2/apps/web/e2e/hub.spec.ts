@@ -80,3 +80,29 @@ test("what was practiced is there to pick up again, the sound stops on the way o
   await page.goBack();
   await expect(page.locator(".explore-title")).toContainText("A minor pentatonic, box 1");
 });
+
+test("the link to a progression of your own opens an empty one: chords are added with a press, changed, played and saved", async ({ page }) => {
+  await openApp(page, { hash: "#/practice" });
+  await page.getByRole("link", { name: "Build a progression of your own" }).click();
+  await expect(page).toHaveURL(/#\/practice\/progressions$/);
+  await expect(page.getByText("Press a chord above to start")).toBeVisible();
+  for (const name of ["Add G, I", "Add D, V", "Add Em, vi", "Add C, IV"]) await page.getByRole("button", { name, exact: true }).click();
+  const names = page.locator('[data-part="chords"] [data-part="name"]');
+  await expect(names).toHaveText(["G", "D", "Em", "C"]);
+  await page.getByRole("button", { name: "Edit D, box 2" }).click();
+  await page.getByRole("button", { name: "Move later" }).click();
+  await page.getByRole("button", { name: /Increase/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(names).toHaveText(["G", "Em", "D", "C"]);
+  // The one after it takes the focus.
+  await page.getByRole("button", { name: "Remove Em, box 2" }).click();
+  await expect(page.getByRole("button", { name: "Remove D, box 2" })).toBeFocused();
+  await page.getByRole("radiogroup", { name: "Key" }).getByRole("radio", { name: "A", exact: true }).click();
+  await expect(names).toHaveText(["A", "E", "D"]);
+  await page.getByRole("button", { name: "Play from bar 2, E, 2 bars" }).click();
+  await expect(page.locator('[data-part="chords"] > li[aria-current]')).toContainText("Now");
+  await page.getByRole("button", { name: /^Stop / }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: "All practice" }).click();
+  await expect(page.getByRole("link", { name: "All 1 saved" })).toBeVisible();
+});

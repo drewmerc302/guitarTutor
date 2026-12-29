@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AudioEvent } from "@gt/contracts";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import { BLUES, fixtureFile, importFixture, must, sessionRig, textFile } from "./rig";
 
@@ -212,76 +211,5 @@ describe("library: items", () => {
     expect(session.explore.getState().savedLenses[0]?.name).toBe("Two");
     must(await commands.deleteItem(id));
     expect(session.library.getState().total).toBe(0);
-  });
-});
-
-describe("library: progression builder", () => {
-  it("offers the chords of the key and builds a line of them with bars, order and voicings", async () => {
-    const { session } = await sessionRig();
-    const { commands } = session.library;
-    const p = () => session.library.getState().progression;
-    session.library.commands.setProgressionKey({ letter: "G", accidental: 0 }, "ionian");
-    expect(p().palette.map((c) => c.name)).toEqual(["G", "Am", "Bm", "C", "D", "Em", "F#dim"]);
-    expect(p().palette[1]?.numeral).toBe("ii");
-    for (const name of ["G", "Em", "C", "D7"]) must(commands.addChord(name));
-    expect(commands.addChord("Q9")).toMatchObject({ ok: false });
-    expect(p().error).toMatch(/Q9/);
-    expect(p().chords.map((c) => c.numeral)).toEqual(["I", "vi", "IV", "V7"]);
-    const [g, em] = p().chords;
-    commands.setBars(em?.id ?? "", 2);
-    commands.reorder(g?.id ?? "", 3);
-    expect(p().chords.map((c) => [c.name, c.bars])).toEqual([["Em", 2], ["C", 1], ["D7", 1], ["G", 1]]);
-    expect(p().chords.every((c) => c.scales.length > 0)).toBe(true);
-    expect(p().vm.chords.map((c) => c.beats)).toEqual([8, 4, 4, 4]);
-    const before = p().chords[1]?.diagram;
-    expect(before?.count).toBeGreaterThan(1);
-    commands.cycleVoicing(p().chords[1]?.id ?? "");
-    const after = p().chords[1];
-    expect(after?.diagram?.index).toBe(((before?.index ?? 0) % (before?.count ?? 1)) + 1);
-    expect(after?.locked).toBe(true);
-    commands.lockVoicing(after?.id ?? "", false);
-    expect(p().chords[1]?.locked).toBe(false);
-    commands.removeChord(p().chords[0]?.id ?? "");
-    expect(p().chords.length).toBe(3);
-  });
-
-  it("applies every preset it lists in the current key", async () => {
-    const { session } = await sessionRig();
-    const { commands } = session.library;
-    for (const mode of ["ionian", "aeolian"] as const) {
-      session.library.commands.setProgressionKey({ letter: "E", accidental: 0 }, mode);
-      const { presets } = session.library.getState().progression;
-      expect(presets.length).toBeGreaterThan(5);
-      for (const preset of presets) {
-        must(commands.applyPreset(preset.value));
-        expect(session.library.getState().progression.chords.length).toBeGreaterThan(1);
-      }
-    }
-  });
-
-  it("plays every chord where it belongs, and is saved and opened again", async () => {
-    const { session, storage, world, events } = await sessionRig();
-    const { commands } = session.library;
-    expect(commands.openInPlayer()).toMatchObject({ ok: false });
-    must(commands.addChord("Am"));
-    must(commands.addChord("F"));
-    commands.setBars(session.library.getState().progression.chords[0]?.id ?? "", 2);
-    commands.setProgressionTempo(120);
-    must(commands.openInPlayer());
-    expect(session.play.getState()).toMatchObject({ status: "ready", kind: "progression", itemId: null, chordName: "Am" });
-    expect(session.play.getState().nowPlaying?.barCount).toBe(3);
-    session.play.commands.seekBar(3);
-    expect(session.play.getState().chordName).toBe("F");
-    session.play.commands.backToStart();
-    session.play.commands.play();
-    world.seconds(7);
-    const heard = events() as AudioEvent[];
-    expect(heard.length).toBeGreaterThan(10);
-    const r = await commands.saveProgression("Two chords");
-    must(r);
-    const again = await sessionRig({ storage });
-    must(await again.session.library.commands.openItem(r.id ?? ""));
-    expect(again.session.play.getState()).toMatchObject({ kind: "progression", chordName: "Am", itemId: r.id });
-    expect(again.session.play.getState().nowPlaying?.title).toBe("Two chords");
   });
 });

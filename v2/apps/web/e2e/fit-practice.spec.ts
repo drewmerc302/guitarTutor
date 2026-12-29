@@ -82,7 +82,7 @@ const KINDS: readonly { name: string; ready: string; set(p: Page): Promise<unkno
   { name: "a chord", ready: ".explore-shape svg", set: (p) => withSession(p, (s) => s.practice.commands.openTopic("chords")) },
   {
     name: "a progression of twelve bars",
-    ready: ".practice-turn svg",
+    ready: ".practice-chart svg",
     set: (p) =>
       withSession(p, (s) => {
         s.practice.commands.openTopic("progressions");

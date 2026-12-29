@@ -37,9 +37,8 @@ describe("what the shared parts need from the session", () => {
     const { neck, markers, strings, title, nowMs, cut, bends, vibrato } = f;
     const size = { width: 1180, height: 400 };
     expect(renderToString(createElement(NeckView, { neck, markers, strings, size, title, mode: "play", nowMs, cut, bends, vibrato }))).toContain("svg");
-    const { commands } = r.session.library;
-    must(commands.addChord("Am"));
-    must(commands.openInPlayer());
+    must(practice.commands.changeDrill("strumming"));
+    must(practice.commands.openInPlayer());
     const { nowNext } = play.getState();
     if (nowNext === null) throw new Error("a progression has chords");
     expect(renderToString(createElement(NowNext, { vm: nowNext }))).toContain("Now");

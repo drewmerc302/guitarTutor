@@ -1,8 +1,7 @@
-import type { ChordDiagramVM, KeyMode } from "@gt/contracts";
+import type { ChordDiagramVM } from "@gt/contracts";
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { Choice, Select } from "../../design";
+import { Choice } from "../../design";
 import { ChordDiagram } from "../../parts";
-import { ProgressionNeck, useNeckHeight } from "./ProgressionNeck";
 import { useCommands, usePractice, usePracticeBeat, type PracticeState } from "../../session";
 import { useSay } from "./Status";
 
@@ -12,19 +11,12 @@ type StrumChordState = StrumProgression["chords"][number];
 /** The chord that sounds: the one thing of a progression that moves with the clicks. `null` when the preview is quiet. */
 const useSoundingChord = (): number | null => usePracticeBeat((b) => b.strumChord);
 
-/** The key, the mode and the progression to choose, how and where its chords are played, and why it cannot be played. Its chords are in the middle of the page. */
+/** How and where the chords of a progression or a song are played, and why it cannot be played. What the chords are is in the middle of the page. */
 export function ProgressionLane({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const { practice } = useCommands();
   const { shapes } = progression;
   return (
     <div className="practice-prog" data-part="progression">
-      {/* A song has its own chords, in their own key. */}
-      {progression.song === null ? (
-        <div className="practice-prog-pick">
-          <KeyPick own={progression.key} />
-          <Select label="Progression" options={progression.presets} value={progression.presetId} onChange={(id) => practice.setStrumProgression(id)} />
-        </div>
-      ) : null}
       <Choice
         legend="Play it as"
         chips
@@ -48,7 +40,7 @@ export function ProgressionLane({ progression }: { readonly progression: StrumPr
         />
       )}
       <Choice legend="Where on the neck" chips options={shapes.areas} value={shapes.area} onChange={(area) => practice.setProgressionShapes({ area })} />
-      {progression.error === null ? null : (
+      {progression.error === null || (progression.presetId === "own" && progression.chords.length === 0) ? null : (
         <p className="op-field-error" data-part="progression-error">
           {progression.error}
         </p>
@@ -56,35 +48,6 @@ export function ProgressionLane({ progression }: { readonly progression: StrumPr
     </div>
   );
 }
-
-/** The key note and the mode: the strumming's own key, set here and nowhere else (UX-03a). */
-function KeyPick({ own }: { readonly own: StrumProgression["key"] }): ReactNode {
-  const { setStrumKey } = useCommands().practice;
-  const label = own.tonics.find((t) => t.note.letter === own.tonic.letter && t.note.accidental === own.tonic.accidental)?.label ?? "";
-  return (
-    <>
-      <Select
-        label="Key"
-        value={label}
-        options={own.tonics.map((t) => ({ value: t.label, label: t.label }))}
-        onChange={(chosen) => {
-          const found = own.tonics.find((t) => t.label === chosen);
-          if (found !== undefined) setStrumKey(found.note, own.mode);
-        }}
-      />
-      <Select<KeyMode> label="Mode" value={own.mode} options={own.modes} onChange={(mode) => setStrumKey(own.tonic, mode)} />
-    </>
-  );
-}
-
-/** How many bars to a line: four where that comes out even, as a chart is written (twelve bars are three lines of four), else one line of up to six, or two lines. */
-function perRow(count: number): number {
-  if (count % 4 === 0) return 4;
-  return count <= 6 ? Math.max(1, count) : Math.min(6, Math.ceil(count / 2));
-}
-
-/** The bar chord `at` begins in, counted from 1. */
-const barOf = (chords: readonly StrumChordState[], at: number): number => 1 + chords.slice(0, at).reduce((sum, c) => sum + c.bars, 0);
 
 /** Where the progression is: the chord to play, how many bars it still lasts (this one counted), and the chord after it, `null` when all of them are one chord. */
 export interface ProgressionPlace {
@@ -110,52 +73,6 @@ export function placeAt(chords: readonly StrumChordState[], at: number): Progres
     if (beats !== null) beats += chord.beats ?? 0;
   }
   return { now, left, beats, next: null };
-}
-
-/**
- * The progression as it is read while it is played: the whole of it in text, a box for every bar, the one
- * that sounds marked; under it the chord to play now, large, with the bars it still lasts, and smaller beside it the
- * one that comes next. On the last bar of a chord that lasted longer the next one flashes with the beat, and on the
- * change it slides into the large place. At rest the chord it starts from stands there, for it comes first after the
- * count-in. A press on a box starts from its bar, and Start comes back to it until another is pressed, so that the
- * last bars can be practiced without the ones before them. Where the window has the room, both chords stand on the neck
- * under their diagrams: how far the hand goes from one to the next is seen there.
- */
-export function Chords({ progression }: { readonly progression: StrumProgression }): ReactNode {
-  const sounding = useSoundingChord();
-  const { practice } = useCommands();
-  const { chords, startAt } = progression;
-  const place = placeAt(chords, sounding ?? startAt);
-  const [room, neckHigh] = useNeckHeight(progression.neck.strings);
-  return (
-    <>
-      <ol className="practice-chart" aria-label="Chords of the progression" data-part="chords" data-cols={perRow(chords.length)}>
-        {chords.map((c, i) => (
-          <li key={i} aria-current={i === sounding ? "step" : undefined}>
-            <button
-              type="button"
-              className="practice-chart-bar"
-              aria-label={`Play from bar ${String(barOf(chords, i))}, ${c.name}`}
-              data-start={i === startAt ? "" : undefined}
-              onClick={() => practice.startProgressionAt(i)}
-            >
-              {c.name}
-              {i === startAt && startAt > 0 ? (
-                <span className="practice-chart-start" data-part="starts-here">
-                  Start
-                </span>
-              ) : null}
-            </button>
-          </li>
-        ))}
-      </ol>
-      {/* Always there, for its height is measured from the start: a progression may have no chords in one key and have them in the next. */}
-      <div ref={room} className="practice-turn-room">
-        <Turn chords={chords} place={place} sounding={sounding} />
-        {place === null || neckHigh === 0 ? null : <ProgressionNeck progression={progression} now={place.now} next={place.next?.chord ?? null} sounding={sounding !== null} height={neckHigh} />}
-      </div>
-    </>
-  );
 }
 
 /** From this many beats on a chord lasts long enough to be warned of its end, and this many before it the next one flashes. */

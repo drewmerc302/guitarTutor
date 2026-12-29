@@ -304,39 +304,39 @@ test.describe("each kind of drill, playing", () => {
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
-  test("a progression has a page of its own: its chords in text, the one to play now counting its bars down, and the one up next taking its place", async ({ page }) => {
+  test("a progression plays through its boxes: the one of now fills its bars, the next one is marked, and a press on a box starts there", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 860 });
     await openPractice(page);
     await pick(page, "Progression");
-    await withSession(page, (s) => {
-      s.practice.commands.setStrumProgression("twelve-bar-blues");
-      s.practice.commands.setTempo(240);
-    });
-    await expect(page.locator('[data-part="chords"] > li')).toHaveCount(12);
-    const turn = page.locator('[data-part="turn"]');
-    await expect(turn.locator("svg[data-chord]")).toHaveCount(2);
+    await page.getByRole("combobox", { name: "Common progressions" }).selectOption("twelve-bar-blues");
+    await withSession(page, (s) => s.practice.commands.setTempo(240));
+    const boxes = page.locator('[data-part="chords"] > li');
+    await expect(boxes).toHaveCount(7);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
     await start(page).click();
     const seen: string[] = [];
     for (let i = 0; i < 60; i++) {
       await page.waitForTimeout(100);
-      const now = await turn.evaluate((el) => [...el.querySelectorAll('[data-sounding] [data-part="name"], [data-sounding] [data-part="left"] > :first-child, [data-part="flash"]')].map((x) => (x.matches("[data-part=flash]") ? "flash" : x.textContent)).join(" "));
+      const now = await page.evaluate(() => {
+        const box = document.querySelector('[data-part="chords"] > li[aria-current]');
+        return box === null ? "" : `${box.querySelector('[data-part="name"]')?.textContent ?? ""} ${String(box.querySelectorAll("[data-done]").length)}`;
+      });
       if (now !== "" && now !== seen.at(-1)) seen.push(now);
     }
-    expect(seen.slice(0, 6)).toEqual(["Am7 4", "Am7 3", "Am7 2", "Am7 1 flash", "Dm7 2", "Dm7 1 flash"]);
+    expect(seen.slice(0, 6)).toEqual(["A7 1", "A7 2", "A7 3", "A7 4", "D7 1", "D7 2"]);
     // A press on a box starts from its bar, and Start comes back to it.
-    await page.getByRole("button", { name: "Play from bar 9, Em7" }).click();
+    await page.getByRole("button", { name: "Play from bar 9, E7, 1 bar" }).click();
     const now = page.locator('[data-part="chords"] > li[aria-current]');
-    await expect(now).toContainText("Em7");
+    await expect(now).toContainText("E7");
     await page.getByRole("button", { name: /^Stop / }).click();
     await expect(now).toHaveCount(0);
-    await expect(turn.locator('[data-at="now"] [data-part="name"]')).toHaveText("Em7");
+    await expect(boxes.nth(3)).toContainText("Start");
     await start(page).click();
-    await expect(now).toContainText("Em7");
+    await expect(now).toContainText("E7");
     await page.getByRole("button", { name: /^Stop / }).click();
   });
 
-  test("a progression as triads on three strings in the middle of the neck: the two chords, and where there is room both on the neck under them", async ({ page }) => {
+  test("a progression as triads on three strings in the middle of the neck, with the neck in the room under the chords", async ({ page }) => {
     await page.setViewportSize({ width: 1866, height: 1330 });
     await openPractice(page);
     await pick(page, "Progression");
@@ -344,15 +344,15 @@ test.describe("each kind of drill, playing", () => {
     const rail = page.locator(".practice-prog");
     await expect(rail.getByRole("radio", { name: "D G B" })).toHaveCount(0);
     for (const name of ["Triads", "D G B", "Middle 5–9"]) await rail.locator("label", { hasText: name }).click();
-    await expect(page.locator("[data-at=\"now\"] [data-part=\"numeral\"]")).toHaveText("i7, played as Am");
+    await expect(page.locator('[data-part="chords"] > li').first().locator('[data-part="numeral"]')).toHaveText("I7, as A");
     const neck = page.locator("[data-part=\"progression-neck\"]");
     await expect(neck.locator("svg")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
     await expect(page).toHaveScreenshot("progression-triads.png");
-    // A lower window keeps the chords and leaves the neck out.
-    await page.setViewportSize({ width: 1440, height: 860 });
+    // A lower window keeps the chords and the arrows, and leaves the neck out.
+    await page.setViewportSize({ width: 1440, height: 640 });
     await expect(neck).toHaveCount(0);
-    await expect(page.locator("[data-part=\"turn\"] svg[data-chord]")).toHaveCount(2);
+    await expect(page.locator('[data-part="chords"] svg[data-chord]')).toHaveCount(7);
   });
 
   test("the click shows its beat in the grid, the bar and the time, and stops", async ({ page }) => {

@@ -298,7 +298,7 @@ function Data(): ReactNode {
 /** What belongs to this device: where you left off (UX-07b), and the demo piece that comes with the app (UX-05a). */
 function Device(): ReactNode {
   const { library } = useCommands();
-  const here = useLibrary((s) => s.demo.here);
+  const here = useLibrary((s) => s.demo.all);
   const [problem, setProblem] = useState<string | null>(null);
   const say = useContext(Say);
   const reason = useId();
@@ -312,13 +312,13 @@ function Device(): ReactNode {
           if (here) return;
           void library.bringBackDemo().then((r) => {
             setProblem(r.ok ? null : r.message);
-            say(r.ok ? "The demo piece is back in your songs." : r.message);
+            say(r.ok ? "The demo songs are back." : r.message);
           });
         }}
       >
-        Bring back the demo piece
+        Bring back the demo songs
       </Button>
-      <p id={reason}>{here ? "The demo piece is in your songs." : "The demo piece was deleted. This puts it back."}</p>
+      <p id={reason}>{here ? "The demo songs are in your songs." : "A demo song was deleted. This puts it back."}</p>
       {problem === null ? null : (
         <p role="alert" className="shell-problem">
           {problem}

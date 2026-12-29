@@ -12,7 +12,7 @@ import { navigate, screenHash, topicHash, useRoute } from "./router";
 import { appSession } from "./session";
 
 /** The three screens in the shell, on the page's session. */
-function ScreenView({ screen, link, topic, shelf }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly shelf: Shelf }) {
+function ScreenView({ screen, link, topic, own, shelf }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly own: boolean; readonly shelf: Shelf }) {
   const session = appSession();
 
   useEffect(() => {
@@ -43,6 +43,12 @@ function ScreenView({ screen, link, topic, shelf }: { readonly screen: Screen; r
       shell.commands.dismissRestored();
       return undefined;
     }
+    if (own) {
+      practice.commands.openOwnProgression();
+      // As for a link: left in the address, it would bring back what the player has since put away.
+      navigate(topicHash(topic), "replace");
+      return undefined;
+    }
     practice.commands.openTopic(topic);
     // A press on the page may bring up what is on another one (a chord that fits the scale): the address goes along, once
     // all of the change is made. The songs are a list to choose from while none is open.
@@ -56,7 +62,7 @@ function ScreenView({ screen, link, topic, shelf }: { readonly screen: Screen; r
       on = false;
       off();
     };
-  }, [session, screen, link, topic]);
+  }, [session, screen, link, topic, own]);
 
   // The player, and the page of a song sheet, with nothing open: the songs are where one is chosen. Not before the last visit's is back.
   const needsSong = screen === "play" || (screen === "practice" && topic === "songs");
@@ -148,7 +154,7 @@ export function App() {
     case "start":
       return <StartView bare={route.bare} />;
     case "screen":
-      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} shelf={route.shelf ?? "songs"} />;
+      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} />;
     case "harness":
       return (
         <Workbench>

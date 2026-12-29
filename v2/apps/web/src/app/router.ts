@@ -7,7 +7,7 @@ export type NeckStyle = "wireframe" | "overprint";
 export type Route =
   /** The start page: at a bare address it shows only while nothing has been saved, and after that the screen that was left opens. */
   | { readonly kind: "start"; readonly bare: boolean }
-  | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined; /** The page of Practice; without one it is the page all of them start from. */ readonly topic?: Topic; /** Which page of the library: what was saved while practicing, or the songs when left out. */ readonly shelf?: "saved" }
+  | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined; /** The page of Practice; without one it is the page all of them start from. */ readonly topic?: Topic; /** The progressions, opened on the one the player made. */ readonly own?: true; /** Which page of the library: what was saved while practicing, or the songs when left out. */ readonly shelf?: "saved" }
   | { readonly kind: "harness"; readonly neck: NeckStyle }
   | { readonly kind: "reference"; readonly name: string | undefined }
   | { readonly kind: "not-found"; readonly path: string };
@@ -42,6 +42,7 @@ export function parseRoute(hash: string): Route {
   }
   // A leading "/" yields an empty first segment: ["", "reference", ...].
   if (path === "/saved") return { kind: "screen", screen: "library", link: undefined, shelf: "saved" };
+  if (path === "/practice/progressions/own") return { kind: "screen", screen: "practice", link: undefined, topic: "progressions", own: true };
   const [start, first, second, ...more] = path.split("/");
   if (start === "" && more.length === 0) {
     const screen = first !== undefined && Object.hasOwn(RENAMED, first) ? RENAMED[first] : SCREENS.find((s) => s === first);

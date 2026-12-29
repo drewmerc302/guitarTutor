@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Button, TextLink } from "../design";
 import { Sheet, Toast } from "../parts";
-import { focusOf, noteMs, toastMs, useCommands, usePlay, useShell, type Screen } from "../session";
+import { focusOf, noteMs, toastMs, useCommands, usePlay, usePractice, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
 import { KeyList } from "./KeyList";
 import { TurnSideways } from "./Narrow";
@@ -101,7 +101,8 @@ export function Shell(props: { readonly children: ReactNode; readonly route?: Sc
 
 function Framed({ children, route, place: page }: { readonly children: ReactNode; readonly route?: Screen | "start"; /** The page in the address, where a screen has more than one. */ readonly place?: string }): ReactNode {
   const { state, commands } = useShell();
-  const song = usePlay((s) => s.nowPlaying?.title ?? null);
+  const playing = usePlay((s) => s.nowPlaying?.title ?? null);
+  const strummed = usePractice((s) => s.strumming.progression.song?.title ?? null);
   const stage = usePlay((s) => s.stage);
   const { screen, layout } = state;
   /** The screen of the address: it is ahead of the session for a moment when the screen is changed. */
@@ -136,8 +137,10 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
   }, [noted, state.toast?.id]);
 
   useEffect(() => {
-    document.title = start ? APP_NAME : pageTitle(screen, song);
-  }, [screen, song, start]);
+    // A song is named on its own page only: the player keeps its song open behind the other pages.
+    const sheet = page === "practice/songs";
+    document.title = start ? APP_NAME : pageTitle(sheet ? "library" : screen, sheet ? strummed : screen === "play" ? playing : null);
+  }, [screen, page, playing, strummed, start]);
 
   // Moving on puts the focus on the new screen's heading, or on the screen itself when it has none; an address typed in or a back button does the same.
   const main = useRef<HTMLElement>(null);

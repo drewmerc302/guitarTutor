@@ -639,8 +639,8 @@ describe("play: where the player was", () => {
     expect(r.session.play.getState().status).toBe("empty");
     expect(r.place.text).toBeNull();
     const again = await playing();
-    again.session.library.commands.addChord("Am");
-    must(again.session.library.commands.openInPlayer());
+    must(again.session.practice.commands.changeDrill("strumming"));
+    must(again.session.practice.commands.openInPlayer());
     expect(again.session.play.getState()).toMatchObject({ status: "ready", itemId: null });
     expect(again.place.text).toBeNull();
   });

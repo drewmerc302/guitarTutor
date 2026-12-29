@@ -1,4 +1,4 @@
-/** The library: imported songs, saved exercises, progressions and lenses, and the import and progression builder that fill it. */
+/** The library: imported songs, saved exercises, progressions and lenses, and the import that fills it. */
 
 import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
 import { PROFILE_LIMITS } from "@gt/persistence";
@@ -10,9 +10,10 @@ import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./
 import { PDF_NOTE_PREFIX } from "../import/pdf";
 import { drillPiece } from "./drill";
 import { hashBytes } from "../import/hash";
+import { SHEET_REPORT } from "../import/sheet";
+import { demoSheetOf } from "./demoSheet";
 import { exercisePiece, progressionPiece } from "./make";
 import { placeIn, type Loaded, type OpenResult } from "./play";
-import { createProgression } from "./progression";
 import { REPLACED, createReader, type Reader } from "./reader";
 import type { SheetSong } from "./song";
 import type { SongTiming } from "./timing";
@@ -38,6 +39,9 @@ const KIND_NAMES: Record<Exclude<ItemKind, "song">, string> = { exercise: "Exerc
 type Refused = Extract<Outcome, { ok: false }>;
 /** The id of the demo piece. It sorts as the oldest item, so that the player's own files come first. */
 export const DEMO_ID = "0-demo-amazing-grace";
+/** The ids of the chord sheets that come with the app begin with this: they are after the demo piece in the list. */
+const DEMO_SHEETS = "0-demo-a-";
+const isDemo = (id: string): boolean => id === DEMO_ID || id.startsWith(DEMO_SHEETS);
 /** The demo piece the app came with before this one. */
 const OLD_DEMO_ID = "0-demo-minor-blues-in-b";
 /** How many items a page of the library offers to go on with. */
@@ -234,16 +238,6 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   /** Settles once every song in the Library has the hash of its file (UX-13c): items stored before there were hashes get theirs after the list is shown. */
   let hashing: Promise<void> = Promise.resolve();
 
-  const progression = createProgression(core, {
-    onChange: () => view.refresh(),
-    play: deps.play,
-    async add(item) {
-      items = [...items, item];
-      view.refresh();
-      await write(storage.putItem(item));
-    },
-  });
-
   /** Remembers a write so that a flush can wait for it. */
   function write(p: Promise<void>): Promise<void> {
     writes = Promise.all([writes, p.catch(() => undefined)]);
@@ -347,7 +341,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
               source: item.sheet === undefined ? FORMAT_NAMES[item.entry.format] : "Chord sheet",
               warning: item.report.issues.some((i) => i.severity !== "info"),
               ...rowMarks(item),
-              ...(id === DEMO_ID ? { demo: true } : {}),
+              ...(isDemo(id) ? { demo: true } : {}),
               ...(item.sheet === undefined ? {} : { sheet: true }),
             }
           : { ...shared, ...at, artist: null, source: KIND_NAMES[item.kind], warning: false };
@@ -359,12 +353,14 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     });
   };
 
+  const has = (id: string): boolean => items.some((x) => itemIdOf(x) === id);
+
   function build(): LibraryState {
     const all = rows();
     const words = search.trim().toLowerCase();
     return {
       status,
-      demo: { id: DEMO_ID, here: items.some((x) => itemIdOf(x) === DEMO_ID) },
+      demo: { id: DEMO_ID, here: has(DEMO_ID), all: (core.deps.demo === undefined || has(DEMO_ID)) && shippedSheets.every((s) => has(s.id)) },
       rows: memo("found", [all, words, kind], () =>
         all.filter((r) => (kind === null || r.kind === kind) && searched(r).includes(words)),
       ),
@@ -393,7 +389,6 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       kind,
       message,
       importing: memo("importing", [incoming], () => pictureOf(incoming)),
-      progression: progression.state(),
     };
   }
 
@@ -402,6 +397,24 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
 
   /** Whether the demo piece was put into the Library before: "in" once it was, "gone" when it was deleted. Kept on the device. */
   const keptDemo = core.kept("demo");
+  /** The chord sheets that come with the app. */
+  const shippedSheets = (core.deps.demoSheets ?? []).map(({ fileName, text }) => {
+    const bytes = new TextEncoder().encode(text);
+    return { id: `${DEMO_SHEETS}${fileName.replace(/\.\w+$/, "")}`, fileName, bytes, hash: hashBytes(bytes), ...demoSheetOf(text) };
+  });
+  type ShippedSheet = (typeof shippedSheets)[number];
+  /** The ones that were put into the Library before, by id: one of them that is not there was deleted, and stays gone. */
+  const keptSheets = core.kept("demo-sheet");
+  const seenSheets = (): readonly string[] => {
+    const text = keptSheets.read();
+    if (text === "gone") return shippedSheets.map((s) => s.id);
+    try {
+      const v: unknown = JSON.parse(text ?? "[]");
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  };
 
   /** Puts the demo piece in; asked again while it is on its way, it is the same one. Its reader ends with it. */
   function addDemo(): Promise<Outcome> {
@@ -436,6 +449,37 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     items = [...items.filter((x) => itemIdOf(x) !== DEMO_ID), item];
     keptDemo.write("in");
     return OK;
+  }
+
+  /** Puts a chord sheet that comes with the app in. */
+  async function addDemoSheet({ id, fileName, bytes, hash, sheet }: ShippedSheet): Promise<void> {
+    const item: SongItem = {
+      kind: "song",
+      entry: { id, title: sheet.title, ...(sheet.artist === "" ? {} : { artist: sheet.artist }), format: SHEET_REPORT.format, size: bytes.length, addedOn: core.today(), trackId: null },
+      report: SHEET_REPORT,
+      fileName,
+      hash,
+      sheet,
+    };
+    await write(storage.putItem(item, bytes));
+    items = [...items.filter((x) => itemIdOf(x) !== id), item];
+    keptSheets.write(JSON.stringify([...new Set([...seenSheets(), id])]));
+  }
+
+  /** The first visit after the app got a sheet puts it in. One that changed takes the place of the old one, unless the player tapped it; one that ships no more goes. */
+  async function shipSheets(): Promise<void> {
+    if (shippedSheets.length === 0) return;
+    const seen = seenSheets();
+    for (const shipped of shippedSheets) {
+      const now = items.find((x) => itemIdOf(x) === shipped.id);
+      const stale = now === undefined ? !seen.includes(shipped.id) : now.kind === "song" && now.hash !== shipped.hash && now.timing === undefined;
+      if (stale) await addDemoSheet(shipped);
+    }
+    for (const id of items.map(itemIdOf)) {
+      if (!id.startsWith(DEMO_SHEETS) || shippedSheets.some((s) => s.id === id)) continue;
+      items = items.filter((x) => itemIdOf(x) !== id);
+      await storage.deleteItem(id);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -625,7 +669,6 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   const lensById = (id: string) => core.profile().savedLenses.find((l) => l.id === id);
 
   const commands: LibraryCommands = {
-    ...progression.commands,
     setSearch(text) {
       search = text;
       view.refresh();
@@ -692,10 +735,12 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return OK;
     },
     async bringBackDemo() {
-      if (items.some((x) => itemIdOf(x) === DEMO_ID)) return OK;
-      const added = await addDemo();
-      if (!added.ok) return refused(added);
-      removed = removed.filter((r) => r.row.id !== DEMO_ID);
+      if (!has(DEMO_ID)) {
+        const added = await addDemo();
+        if (!added.ok) return refused(added);
+      }
+      for (const s of shippedSheets) if (!has(s.id)) await addDemoSheet(s);
+      removed = removed.filter((r) => !isDemo(r.row.id));
       return done();
     },
     async renameItem(id, title) {
@@ -878,6 +923,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
           await storage.deleteItem(OLD_DEMO_ID).catch(() => undefined);
         }
       }
+      await shipSheets().catch(() => undefined);
       status = "ready";
       view.refresh();
       // After the list is shown, and not waited for: only a question about duplicates waits for it.
@@ -888,7 +934,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     sheet(id) {
       const item = items.find((x) => itemIdOf(x) === id);
       if (item === undefined) return status === "loading" ? undefined : null;
-      return item.kind === "song" && item.sheet !== undefined ? { id, title: item.entry.title, artist: item.entry.artist ?? null, sheet: item.sheet, timing: item.timing ?? null } : null;
+      return item.kind === "song" && item.sheet !== undefined ? { id, title: item.entry.title, artist: item.entry.artist ?? null, sheet: item.sheet, timing: item.timing ?? null, opening: shippedSheets.find((s) => s.id === id)?.opening ?? null } : null;
     },
     sheets: () =>
       memo("sheets", [items], () =>

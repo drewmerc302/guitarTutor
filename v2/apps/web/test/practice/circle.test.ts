@@ -1,12 +1,11 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { circleStep } from "../../src/screens/library/Circle";
-import { ProgressionBuilder } from "../../src/screens/library/ProgressionBuilder";
+import { Circle, circleStep } from "../../src/screens/practice/Circle";
 import type { KeyMode } from "@gt/contracts";
 import type { CircleWedge } from "../../src/session";
 import { TONICS } from "../../src/session/music";
-import { must, sessionRig } from "../session/rig";
-import { byName, byRole, draw, nameOf } from "./support/draw";
+import { sessionRig } from "../session/rig";
+import { byName, byRole, draw, nameOf } from "../library/support/draw";
 
 const rig = async () => (await sessionRig()).session;
 
@@ -17,8 +16,8 @@ describe("the circle of fifths", () => {
     const session = await rig();
     for (const mode of ["ionian", "aeolian"] as const) {
       for (const { note, label } of TONICS) {
-        session.library.commands.setProgressionKey(note, mode);
-        const { circle, palette } = session.library.getState().progression;
+        session.practice.commands.setStrumKey(note, mode);
+        const { circle, palette } = session.practice.getState().strumming.progression;
         const key = `${label} ${mode}`;
         expect(lit(circle), key).toHaveLength(7);
         expect(lit(circle).map((w) => `${w.chord?.name ?? ""} ${w.chord?.numeral ?? ""}`).sort(), key).toEqual(palette.map((c) => `${c.name} ${c.numeral}`).sort());
@@ -30,15 +29,15 @@ describe("the circle of fifths", () => {
 
   it("moves to any other major or minor with the Key list's own spelling, and leaves an unlit diminished chord alone", async () => {
     const session = await rig();
-    session.library.commands.setProgressionKey({ letter: "A", accidental: 0 }, "aeolian");
-    const circle = session.library.getState().progression.circle;
+    session.practice.commands.setStrumKey({ letter: "A", accidental: 0 }, "aeolian");
+    const circle = session.practice.getState().strumming.progression.circle;
     expect(circle).toHaveLength(36);
     expect(circle.filter((w) => w.ring === "major").map((w) => w.words.split(" ")[0])).toEqual(TONICS.map((t) => t.label));
     expect(circle.filter((w) => w.ring === "dim" && w.chord === null).every((w) => w.moveTo === null)).toBe(true);
     for (const w of circle) {
       if (w.moveTo === null) continue;
-      session.library.commands.setProgressionKey(w.moveTo.tonic, w.moveTo.mode);
-      const { key, palette, circle: after } = session.library.getState().progression;
+      session.practice.commands.setStrumKey(w.moveTo.tonic, w.moveTo.mode);
+      const { key, palette, circle: after } = session.practice.getState().strumming.progression;
       const listed = key.tonics.find((t) => t.note.letter === key.tonic.letter && t.note.accidental === key.tonic.accidental)?.label;
       expect(w.words.startsWith(`${listed ?? ""} `), w.words).toBe(true);
       // The wedge pressed is now the key's own chord, under the same name.
@@ -50,16 +49,16 @@ describe("the circle of fifths", () => {
   it("lights the chords it has a place for in a mode with augmented ones", async () => {
     const session = await rig();
     for (const mode of ["harmonic-minor", "lydian-augmented", "locrian"] as KeyMode[]) {
-      session.library.commands.setProgressionKey({ letter: "A", accidental: 0 }, mode);
-      const { circle, palette } = session.library.getState().progression;
+      session.practice.commands.setStrumKey({ letter: "A", accidental: 0 }, mode);
+      const { circle, palette } = session.practice.getState().strumming.progression;
       expect(lit(circle).map((w) => w.chord?.name).sort(), mode).toEqual(palette.map((c) => c.name).filter((n) => !n.endsWith("aug")).sort());
     }
   });
 
   it("goes round a ring and between rings with the arrow keys, passing over what is not a control", async () => {
     const session = await rig();
-    session.library.commands.setProgressionKey({ letter: "C", accidental: 0 }, "ionian");
-    const circle = session.library.getState().progression.circle;
+    session.practice.commands.setStrumKey({ letter: "C", accidental: 0 }, "ionian");
+    const circle = session.practice.getState().strumming.progression.circle;
     const at = (text: string): number => circle.findIndex((w) => w.text === text);
     const go = (from: string, key: string): string => circle[circleStep(circle, at(from), key)]?.text ?? "";
     expect(go("C", "ArrowRight")).toBe("G");
@@ -75,9 +74,9 @@ describe("the circle of fifths", () => {
 
   it("is one stop for Tab, on the key's own chord, and names each control by what a press does", async () => {
     const session = await rig();
-    session.library.commands.setProgressionKey({ letter: "A", accidental: 0 }, "aeolian");
-    must(session.library.commands.addChord("Am"));
-    const { tag, text } = await draw(createElement(ProgressionBuilder, { onBack: () => undefined }), { from: session });
+    session.practice.commands.setStrumKey({ letter: "A", accidental: 0 }, "aeolian");
+    const { circle, keyLabel } = session.practice.getState().strumming.progression;
+    const { tag, text } = await draw(createElement(Circle, { wedges: circle, keyLabel, onAdd: () => undefined, onMove: () => undefined }), { from: session });
     const svg = byName(tag, "svg").find((s) => s.attrs["aria-label"] === "Circle of fifths");
     if (svg === undefined) throw new Error("no circle");
     const controls = byRole(svg, "button");

@@ -73,9 +73,9 @@ for (const [width, height, density] of [
       test.setTimeout(90_000);
       await openIn(page, density);
       await expectKit(page, "Library, empty", 0);
-      await page.goto("/#/saved");
-      await page.getByRole("button", { name: "Progression builder" }).click();
-      await expectKit(page, "the progression builder", 0);
+      await page.goto("/#/practice/progressions/own");
+      await page.getByRole("button", { name: "Add G, I" }).click();
+      await expectKit(page, "your own progression", 1);
 
       const id = await addSong(page);
       await go(page, "library");

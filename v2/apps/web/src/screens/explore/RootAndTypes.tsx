@@ -28,7 +28,7 @@ export function RootRow({ state, commands, legend }: { state: Pick<ExploreState,
 }
 
 /** One chip of a group of one choice: a radio, checked when chosen, the one stop for Tab in its group. */
-function Chip({ on, onClick, children }: { on: boolean; onClick(): void; children: ReactNode }): ReactNode {
+export function Chip({ on, onClick, children }: { on: boolean; onClick(): void; children: ReactNode }): ReactNode {
   return (
     <ChoiceButton chip pressed={on} role="radio" aria-checked={on} aria-pressed={undefined} tabIndex={on ? 0 : -1} onClick={onClick}>
       {children}
@@ -45,7 +45,7 @@ const chipsOf = (box: HTMLElement | null): HTMLButtonElement[] =>
  * finding 4). Tab reaches its checked chip, or its first where none is; the arrow keys, Home and End move to a chip and
  * choose it.
  */
-function RadioChips({ label, className, children, ...rest }: { label: string; className: string; children: ReactNode; "data-twelve"?: string }): ReactNode {
+export function RadioChips({ label, className, children, ...rest }: { label: string; className: string; children: ReactNode; "data-twelve"?: string }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const chips = chipsOf(box.current);

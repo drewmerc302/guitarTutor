@@ -39,7 +39,7 @@ export function SongBand(): ReactNode {
   return (
     <section className="song-band" data-part="song-band" data-own={own ? "" : undefined} aria-labelledby="song-band-name">
       <div className="song-band-words">
-        <h2 id="song-band-name">Play along with real songs</h2>
+        <h2 id="song-band-name">Play along with your Guitar Pro and PDF song files</h2>
         <p>Open a tab and watch every note light up on the neck as the song plays, with the finger to use. As slow as you need.</p>
         {own ? (
           <div className="song-band-row" role="group" aria-label="Songs played last">
