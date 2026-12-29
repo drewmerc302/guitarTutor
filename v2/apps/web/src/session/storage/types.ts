@@ -5,6 +5,7 @@
  */
 
 import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName } from "@gt/contracts";
+import type { ChordSheet } from "@gt/pdftab";
 import type { PreparedPiece } from "../host/protocol";
 import type { Bookmark, DrillBars, DrillOrder, DrillThing, SongSection } from "../types";
 
@@ -66,6 +67,8 @@ export interface SongItem {
   bookmarks?: readonly Bookmark[];
   /** The names in the file, empty when it has none; left out on items stored before they were kept, until they are read from the piece. */
   sections?: readonly SongSection[];
+  /** The words and chords of a song that came as a chord sheet. It has no track: Practice plays it, not the player. */
+  sheet?: ChordSheet;
 }
 
 /** A saved exercise (also a drill through the keys) or progression. The contract's `LibraryEntry` needs a file format, so these carry their own few fields. */

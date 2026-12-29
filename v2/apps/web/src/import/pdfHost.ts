@@ -8,13 +8,14 @@
  * Nothing here loads pdf.js: the worker does, and only when a PDF is opened. Nothing here throws to the caller.
  */
 
-import type { PdfTabFailureKind, PdfTabResult } from "@gt/pdftab";
+import type { PdfSongResult, PdfTabFailureKind } from "@gt/pdftab";
+import { sheetOf } from "./sheet";
 
 /** Why a read failed that the reader itself did not say: the host's own reasons. */
 export type PdfHostFailureKind = "cancelled" | "no-worker" | "unavailable";
 
 /** What the reader makes of a PDF. */
-export type PdfRead = PdfTabResult | { ok: false; kind: PdfHostFailureKind; message: string };
+export type PdfRead = PdfSongResult | { ok: false; kind: PdfHostFailureKind; message: string };
 
 /** How long a read may take, ms: the worker is terminated after it (the reader stops itself a little sooner). */
 export const PDF_TIMEOUT_MS = 30_000;
@@ -82,6 +83,10 @@ const MESSAGE_MAX = 300;
 function validResult(value: unknown): PdfRead | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const r = value as Record<string, unknown>;
+  if (r.ok === true && r.sheet !== undefined) {
+    const sheet = sheetOf(r.sheet);
+    return sheet === undefined ? undefined : { ok: true, sheet };
+  }
   if (r.ok === true) {
     const { alphaTex, title, artist, report } = r;
     if (typeof alphaTex !== "string" || alphaTex.length > ALPHATEX_MAX || typeof title !== "string" || typeof artist !== "string" || typeof report !== "object" || report === null) return undefined;

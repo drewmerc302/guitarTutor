@@ -159,7 +159,7 @@ describe("a success the worker sends", () => {
   it("keeps the alphaTex under a cap, and clips the title and the artist", async () => {
     expect(await send(good({ alphaTex: "x".repeat(5_000_000) }))).toMatchObject({ ok: false, kind: "unreadable" });
     const clipped = await send(good({ title: "t".repeat(5000), artist: "a".repeat(5000) }));
-    if (!clipped.ok) throw new Error("refused");
+    if (!("alphaTex" in clipped)) throw new Error("refused");
     expect(clipped.title.length).toBeLessThanOrEqual(300);
     expect(clipped.artist.length).toBeLessThanOrEqual(300);
   });

@@ -67,11 +67,13 @@ describe("the add flow", () => {
   });
 
   it("always confirms a PDF, even when the reader has no warning: it is a reading of a drawing, and the page should be checked", () => {
-    const pdf = (...severities: string[]): ImportReport => ({ format: "pdf", issues: severities.map((severity) => ({ severity })) }) as unknown as ImportReport;
+    const pdf = (...severities: string[]): ImportReport => ({ format: "pdf", tracks: [{}], issues: severities.map((severity) => ({ severity })) }) as unknown as ImportReport;
     expect(needsConfirm(pdf())).toBe(true);
     expect(needsConfirm(pdf("info"))).toBe(true);
     expect(needsConfirm(pdf("warn"))).toBe(true);
     expect(needsConfirm({ format: "gp5", issues: [] } as unknown as ImportReport)).toBe(false);
+    // A chord sheet has no track, and no notes to check.
+    expect(needsConfirm({ format: "pdf", tracks: [], issues: [] } as unknown as ImportReport)).toBe(false);
   });
 
   it("confirms one file on its own that has more than one track to play, with nothing to warn about, and never one of several (UX-13a)", () => {

@@ -27,7 +27,11 @@ export function createSession(deps: SessionDeps): Session {
     explorer,
     play: showInPlayer,
     openInPlayer: (id) => player.commands.openItem(id),
-    onItemChanged: (id, title) => parts.player?.itemChanged(id, title),
+    openSheet: (id) => practice.openSong(id),
+    onItemChanged(id, title) {
+      parts.player?.itemChanged(id, title);
+      if (title === null) parts.practice?.songGone(id);
+    },
   });
   parts.library = library;
   const player = createPlayer(core, {
@@ -43,6 +47,7 @@ export function createSession(deps: SessionDeps): Session {
     silencePlayer: player.pause,
     add: library.add,
     titles: library.titles,
+    song: library.sheet,
   });
   parts.practice = practice;
   library.onStale(practice.refresh);

@@ -3,6 +3,7 @@
 import type { ChordQualityId, ExerciseSettings, IsoDate, Key, KeyMode, Lens, LibraryEntry, NoteName, ScaleId } from "@gt/contracts";
 import { emptyLog, isIsoDate } from "@gt/practice";
 import { migrate } from "@gt/persistence";
+import { sheetOf } from "../../import/sheet";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
 import type { Bookmark, DrillOrder, DrillSystem, DrillThing, SongSection } from "../types";
@@ -147,6 +148,7 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
     const hash = isStr(v.hash) && /^[0-9a-f]+-[0-9a-f]{16}$/.test(v.hash) ? { hash: v.hash } : {};
     const bookmarks = bookmarksOf(v.bookmarks);
     const sections = sectionsOf(v.sections);
+    const sheet = sheetOf(v.sheet);
     return {
       kind: "song",
       entry,
@@ -156,6 +158,7 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
       ...(v.trackPending === true ? { trackPending: true as const } : {}),
       ...(bookmarks.length === 0 ? {} : { bookmarks }),
       ...(sections === undefined ? {} : { sections }),
+      ...(sheet === undefined ? {} : { sheet }),
     };
   }
   // A drill through the keys is kept with the exercises.

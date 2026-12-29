@@ -261,7 +261,8 @@ function Kept({ sheet = false, onHistory }: { readonly sheet?: boolean; readonly
 /** Keeps the drill in the Library: the exercise, the keys or the progression. One chord strummed, and a click, are nothing to keep. */
 function SaveDrill(): ReactNode {
   const { practice } = useCommands();
-  const progression = usePractice((s) => s.strumming.what === "progression");
+  // A song is in the Library already.
+  const progression = usePractice((s) => s.strumming.progression !== null && s.strumming.progression.song === null);
   const { kind, problem } = usePractice((s) => s.drill);
   if (kind === "click" || (kind === "strumming" && !progression)) return null;
   return (

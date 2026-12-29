@@ -19,7 +19,7 @@ const LINE = /^\s*([A-Ga-g][#b]?)?\s*[|:]?([-0-9a-zA-Z/\\~()<>*.|^ ]*)$/;
 
 const count = (s: string, ch: string): number => s.split(ch).length - 1;
 
-function isTabLine(s: string): boolean {
+export function isTabLine(s: string): boolean {
   const t = s.trimEnd();
   if (!LINE.test(t)) return false;
   return (count(t, "-") >= 8 && t.includes("|")) || count(t, "-") >= 16;

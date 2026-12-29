@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Heading, LinkButton, Rail, useDensity } from "../../design";
-import { useCommands, useExplore, usePractice, type ExploreState, type LensChoice, type LensType } from "../../session";
+import { useCommands, useExplore, usePractice, type ExploreState, type LensChoice, type LensType, type PracticeState } from "../../session";
+import { safeText } from "../../design/text";
 import { LensPicker, NeckMain, ShowChoice, StatusProvider, type Shown } from "../explore";
 import { NeckSetup } from "../setup";
 import { History } from "./History";
@@ -142,9 +143,17 @@ function Notes({ said = null }: { readonly said?: string | null }): ReactNode {
   );
 }
 
+/** What is said of a song after its title: whose it is, the key its chords are in, and the capo its sheet asks for. */
+function songWords(progression: PracticeState["strumming"]["progression"]): string | null {
+  if (progression === null || progression.song === null) return null;
+  const { artist, capo } = progression.song;
+  return [...(artist === null ? [] : [safeText(artist, 60)]), progression.keyLabel, ...(capo === 0 ? [] : [`capo ${String(capo)}`])].join(", ");
+}
+
 /** The main column of a drill that is not made from the neck: its name, what it looks like, and the transport. */
 function DrillMain({ bar }: { readonly bar: ReactNode }): ReactNode {
   const { title, kind } = usePractice((s) => s.drill);
+  const song = usePractice((s) => (s.drill.kind === "strumming" ? songWords(s.strumming.progression) : null));
   const short = useShort();
   return (
     <div className="explore-main practice" data-drill={kind}>
@@ -153,6 +162,7 @@ function DrillMain({ bar }: { readonly bar: ReactNode }): ReactNode {
         <div className="practice-head-title">
           <h2 className="explore-title" title={title}>
             <span data-part="drill-name">{title}</span>
+            {song === null ? null : <span className="practice-from-sheet">{song}</span>}
           </h2>
         </div>
         {kind === "keys" && short ? <KeyName /> : null}

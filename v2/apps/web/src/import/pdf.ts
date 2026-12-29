@@ -9,8 +9,8 @@ import { createPdfHost, type PdfHost, type PdfHostFailureKind, type PdfRead, typ
 
 export type { PdfRead };
 
-/** A successful read. */
-export type PdfReadOk = Extract<PdfRead, { ok: true }>;
+/** A tab that was read. */
+export type PdfReadOk = Extract<PdfRead, { alphaTex: string }>;
 
 /**
  * A PDF opens with `%PDF-`: at the very start, or within the first few bytes (a byte order mark or a stray newline).

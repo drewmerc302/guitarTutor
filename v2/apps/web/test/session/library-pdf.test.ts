@@ -6,7 +6,7 @@ import { BLUES, must, sessionRig, textFile } from "./rig";
 const tex = (name: string): string => readFileSync(new URL(`../../../../fixtures/${name}/source.atex`, import.meta.url), "utf8");
 
 /** What the reader says for a PDF that reads well. */
-const clean = (alphaTex: string, over: Partial<Extract<PdfRead, { ok: true }>["report"]> = {}): PdfRead => ({
+const clean = (alphaTex: string, over: Partial<Extract<PdfRead, { alphaTex: string }>["report"]> = {}): PdfRead => ({
   ok: true,
   alphaTex,
   title: "Minor blues in B",

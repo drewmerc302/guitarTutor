@@ -18,7 +18,7 @@ This repository holds two apps:
 </p>
 
 **Play**
-- Opens Guitar Pro (GP3 to GP5, GPX, GP7 and later), MusicXML and alphaTex files, and PDF tabs.
+- Opens Guitar Pro (GP3 to GP5, GPX, GP7 and later), MusicXML and alphaTex files, PDF tabs, and PDF chord sheets.
 - Shows the notes on a neck that moves with the music, under a scrolling tab. Bends move the string, and the gauge shows how far.
 - Marks what you are playing inside the scale or chord shape it belongs to, labeled by degree, note name or finger.
 - Lets you set the speed (25 to 100%), loop any run of bars, add a count-in, or step one note at a time.
@@ -45,6 +45,8 @@ Everything stays on your device in the browser's storage. There are no accounts.
 ### PDF tabs
 
 A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is read into notes, rhythm and techniques. A tab typed in plain text (`e|--3h5--|`) is read too, but its rhythm is a guess, and the import report says so. Scans and PDFs made of pictures are refused with a plain message.
+
+A chord sheet (chord names over the words) becomes a song in the Library that opens in Practice: the words scroll along, the chord to play now and the one up next are shown large, and a press on a part or a chord plays from there. The sheet does not say how long a chord lasts, so each gets one bar. The app's sound does not follow a capo the sheet asks for.
 
 ## Running v2
 
@@ -133,7 +135,7 @@ v2/
 | `fretboard` | instruments and tunings, positions (CAGED, 3NPS, boxes), voicings, voice leading |
 | `score` | the score model: validation, repeats, transposition, slicing |
 | `importers` | Guitar Pro, MusicXML and alphaTex files to a score, through alphaTab |
-| `pdftab` | PDF tabs to alphaTex, through pdf.js |
+| `pdftab` | PDF tabs to alphaTex and PDF chord sheets to words and chords, through pdf.js |
 | `timeline` | a score to timed note events, the transport, inferred fingering |
 | `lens` | what the neck shows: the scale or chord in view, and each frame of the animation |
 | `audioplan` | timed audio events, with pitch bends, for the player |

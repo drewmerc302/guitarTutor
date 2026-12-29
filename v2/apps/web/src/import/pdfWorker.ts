@@ -12,7 +12,7 @@
 
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { readPdfTab, type PdfJsModule } from "@gt/pdftab";
+import { readPdfSong, type PdfJsModule } from "@gt/pdftab";
 import { workerFailure, type PdfRead, type PdfWorkerReply, type PdfWorkerRequest } from "./pdfHost";
 
 interface WorkerScope {
@@ -42,7 +42,7 @@ async function read(request: PdfWorkerRequest): Promise<PdfRead> {
     // An explicit worker, from a port: pdf.js uses nothing else, so it cannot fall back to this thread.
     const worker = pdfjs.PDFWorker.create({ port: started });
     return await Promise.race([
-      readPdfTab(request.bytes, pdfjs as unknown as PdfJsModule, { title: request.title, documentOptions: { worker }, now: () => performance.now(), timeLimitMs: request.timeLimitMs }),
+      readPdfSong(request.bytes, pdfjs as unknown as PdfJsModule, { title: request.title, documentOptions: { worker }, now: () => performance.now(), timeLimitMs: request.timeLimitMs }),
       stopped,
     ]);
   } catch (error) {

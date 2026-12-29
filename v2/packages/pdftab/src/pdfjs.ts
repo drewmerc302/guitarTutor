@@ -155,8 +155,23 @@ interface OpGlyph {
 
 const isGlyph = (v: unknown): v is OpGlyph => typeof v === "object" && v !== null;
 
+/** What the reader needs of a font: its real name, and the size of the unit its widths are in, in ems. */
+interface FontFacts {
+  name: string;
+  unit: number;
+}
+
+const THOUSANDTH = 1 / 1000;
+
+/** The facts of a font as pdf.js has loaded it. A font drawn by the file itself (Type 3) has a unit of its own; all others count in thousandths. */
+function factsOf(font: unknown, id: string): FontFacts {
+  const f = typeof font === "object" && font !== null ? (font as { name?: unknown; isType3Font?: unknown; fontMatrix?: unknown }) : {};
+  const own = f.isType3Font === true ? matrixOf(f.fontMatrix)?.[0] : undefined;
+  return { name: typeof f.name === "string" ? f.name : id, unit: own !== undefined && own > 0 ? own : THOUSANDTH };
+}
+
 /** What one pass over a page's operators found: the drawing, the characters, and the number of pictures. */
-function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, args: ArrayLike<unknown>, view: Matrix, names: ReadonlyMap<string, string>, budget: Budget): { drawn: Drawn; images: number; chars: Glyph[] } {
+function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, args: ArrayLike<unknown>, view: Matrix, fonts: ReadonlyMap<string, FontFacts>, budget: Budget): { drawn: Drawn; images: number; chars: Glyph[] } {
   const drawn: Drawn = { hs: [], vs: [], beams: [], curves: [], diag: [] };
   const chars: Glyph[] = [];
   let images = 0;
@@ -229,7 +244,7 @@ function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, a
       tlm = mul([1, 0, 0, 1, 0, -st.leading], tlm);
       tm = tlm;
     } else if (op === ops.showText && Array.isArray(a) && Array.isArray(a[0])) {
-      const font = names.get(st.font) ?? st.font;
+      const { name: font, unit } = fonts.get(st.font) ?? { name: st.font, unit: THOUSANDTH };
       const music = isMusicFont(font);
       for (const item of a[0] as unknown[]) {
         if (typeof item === "number") {
@@ -243,11 +258,12 @@ function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, a
         const px = st.rise * full[2] + full[4];
         const py = st.rise * full[3] + full[5];
         const size = st.size * Math.hypot(full[2], full[3]);
-        const adv = ((width / 1000) * st.size + st.charSpace + (item.isSpace === true ? st.wordSpace : 0)) * st.hScale;
-        const reach = (width / 1000) * st.size * st.hScale * Math.hypot(full[0], full[1]);
+        const adv = (width * unit * st.size + st.charSpace + (item.isSpace === true ? st.wordSpace : 0)) * st.hScale;
+        const reach = width * unit * st.size * st.hScale * Math.hypot(full[0], full[1]);
         const text = typeof item.unicode === "string" ? item.unicode : "";
         budget.addGlyphs(1);
-        if (text.trim() !== "" && item.isSpace !== true) {
+        // Not `isSpace`: that is the code 32, which a font made for one page may give to any letter.
+        if (text.trim() !== "") {
           // Characters that follow one another on one baseline, in one font and size, are one run (a word, a number).
           const prev = chars[chars.length - 1];
           const gap = prev === undefined ? 0 : px - prev.x1;
@@ -374,20 +390,19 @@ export async function readPages(
       }
       budget.addText(letters);
       // The real name of each font: only known once the operator list has loaded them.
-      const names = new Map<string, string>();
+      const fonts = new Map<string, FontFacts>();
       for (let k = 0; k < ol.fnArray.length; k++) {
         budget.tick();
         const a = ol.argsArray[k];
-        if (ol.fnArray[k] !== pdfjs.OPS.setFont || !Array.isArray(a) || typeof a[0] !== "string" || names.has(a[0])) continue;
+        if (ol.fnArray[k] !== pdfjs.OPS.setFont || !Array.isArray(a) || typeof a[0] !== "string" || fonts.has(a[0])) continue;
         try {
           const font = page.commonObjs.get(a[0]);
-          const name = typeof font === "object" && font !== null && "name" in font ? (font as { name: unknown }).name : undefined;
-          if (typeof name === "string") names.set(a[0], name);
+          fonts.set(a[0], factsOf(font, a[0]));
         } catch {
           // a font that did not load keeps its id
         }
       }
-      const { chars, drawn, images } = readOps(pdfjs.OPS, ol.fnArray, ol.argsArray, view, names, budget);
+      const { chars, drawn, images } = readOps(pdfjs.OPS, ol.fnArray, ol.argsArray, view, fonts, budget);
       const text = textOf(content.items);
       pages.push({ number: n, width: viewport.width, height: viewport.height, chars, drawn, images, text });
       page.cleanup?.();

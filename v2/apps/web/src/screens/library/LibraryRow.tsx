@@ -116,7 +116,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
   const artist = row.artist === null ? "" : safeText(row.artist, TITLE_CHARS);
   const played = dateWords(row.lastPlayed);
   const { name } = label;
-  const verb = VERBS[row.kind];
+  const verb = row.sheet === true ? VERBS.exercise : VERBS[row.kind];
 
   useEffect(() => {
     if (mode === "rename") form.current?.querySelector("input")?.focus();

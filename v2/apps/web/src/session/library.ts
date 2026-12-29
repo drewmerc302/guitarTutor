@@ -2,6 +2,7 @@
 
 import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
 import { PROFILE_LIMITS } from "@gt/persistence";
+import type { ChordSheet } from "@gt/pdftab";
 import { importVM } from "@gt/viewmodels";
 import { OK, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
@@ -13,6 +14,7 @@ import { exercisePiece, progressionPiece } from "./make";
 import { placeIn, type Loaded, type OpenResult } from "./play";
 import { createProgression } from "./progression";
 import { REPLACED, createReader, type Reader } from "./reader";
+import type { SheetSong } from "./song";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
@@ -58,6 +60,8 @@ export interface LibraryDeps {
   play(loaded: Loaded): void;
   /** Opens an item in the player by id. */
   openInPlayer(id: string): Promise<Outcome>;
+  /** Puts a song that is a chord sheet up in Practice. */
+  openSheet(id: string): Outcome;
   /** An item was renamed (`title`) or removed (`null`). */
   onItemChanged(id: string, title: string | null): void;
 }
@@ -66,6 +70,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   load(): Promise<void>;
   /** Reads an item for the player. */
   open(id: string, trackId?: string): Promise<OpenResult>;
+  /** The song with this id that has a chord sheet; `null` when there is none, `undefined` while the Library is still being read. */
+  sheet(id: string): SheetSong | null | undefined;
   /** The bookmarks of a song, the same list until they change; `null` when the item is not a song. */
   bookmarks(id: string): readonly Bookmark[] | null;
   /** Changes the bookmarks of a song and writes it; false when there is no such song. */
@@ -84,7 +90,9 @@ interface ReadFile {
   readonly fileName: string;
   readonly report: ImportReport;
   readonly bytes: Uint8Array<ArrayBuffer>;
-  readonly trackId: string;
+  /** `null` for a chord sheet, which has no track. */
+  readonly trackId: string | null;
+  readonly sheet?: ChordSheet;
   /** The player chose a track, or was shown the list: it is not only the pick (UX-13a). */
   readonly trackTouched: boolean;
   readonly title: string;
@@ -261,6 +269,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
 
   async function openSong(item: SongItem, wanted: string | undefined): Promise<OpenResult> {
     const { entry, report } = item;
+    if (item.sheet !== undefined) return refuse("chord-sheet", "This is a chord sheet. It is played in Practice: open it from the Library.");
     const trackId = wanted ?? entry.trackId ?? pickTrack(report);
     const track = report.tracks.find((t) => t.id === trackId && !t.isPercussion);
     if (trackId === null || track === undefined) return refuse("no-such-track", "That track is not in this file.");
@@ -326,10 +335,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
               ...shared,
               ...at,
               artist: item.entry.artist ?? null,
-              source: FORMAT_NAMES[item.entry.format],
+              source: item.sheet === undefined ? FORMAT_NAMES[item.entry.format] : "Chord sheet",
               warning: item.report.issues.some((i) => i.severity !== "info"),
               ...rowMarks(item),
               ...(id === DEMO_ID ? { demo: true } : {}),
+              ...(item.sheet === undefined ? {} : { sheet: true }),
             }
           : { ...shared, ...at, artist: null, source: KIND_NAMES[item.kind], warning: false };
       });
@@ -611,9 +621,15 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         if (r.ok) core.deps.navigate("practice");
         return r;
       }
-      if (!items.some((x) => itemIdOf(x) === id)) return refused(GONE);
+      const item = items.find((x) => itemIdOf(x) === id);
+      if (item === undefined) return refused(GONE);
       message = null;
       view.refresh();
+      if (item.kind === "song" && item.sheet !== undefined) {
+        const r = deps.openSheet(id);
+        if (r.ok) core.deps.navigate("practice");
+        return r;
+      }
       return deps.openInPlayer(id);
     },
     async deleteItem(id) {
@@ -716,10 +732,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const r = await importReader.read(bytes, file.name);
       if (incoming !== reading) return REPLACED;
       if (!r.ok) return readingFailed(reading, r.reason === "cancelled" ? null : r.reason, r.words);
+      const { sheet } = r;
       const trackId = playedTrackOf(r.report);
-      if (trackId === null) return readingFailed(reading, "no-tracks");
+      if (trackId === null && sheet === undefined) return readingFailed(reading, "no-tracks");
       const plainName = fileName.replace(/\.[^.]+$/, "");
-      const ready = readingDone(reading, { fileName, report: r.report, bytes, trackId, trackTouched: false, title: r.title ?? plainName, artist: r.artist ?? null });
+      const ready = readingDone(reading, { fileName, report: r.report, bytes, trackId, trackTouched: false, title: r.title ?? plainName, artist: r.artist ?? null, ...(sheet === undefined ? {} : { sheet }) });
       return ready === undefined ? REPLACED : OK;
     },
     chooseTrack(trackId) {
@@ -740,10 +757,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     async acceptImport(how) {
       const preparing = startPreparing();
       if (preparing === undefined) return refused(refuse("nothing-to-add", "Choose a file first."));
-      const { report, bytes, trackId, fileName, title, artist, trackTouched } = preparing;
-      const r = await importReader.prepare(bytes, fileName, trackId);
+      const { report, bytes, trackId, fileName, title, artist, trackTouched, sheet } = preparing;
+      const r = trackId === null ? null : await importReader.prepare(bytes, fileName, trackId);
       if (incoming !== preparing) return REPLACED;
-      if (!r.ok) {
+      if (r !== null && !r.ok) {
         preparingFailed(preparing);
         return refused(r);
       }
@@ -756,12 +773,13 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         report,
         fileName,
         hash: hashBytes(bytes),
-        sections: sectionsIn(r.piece.timeline.bars),
+        ...(r === null ? {} : { sections: sectionsIn(r.piece.timeline.bars) }),
+        ...(sheet === undefined ? {} : { sheet }),
         ...(pending ? { trackPending: true as const } : {}),
       };
       const storing = startStoring(preparing);
       if (storing === undefined) return REPLACED;
-      await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: r.piece }));
+      await write(storage.putItem(item, bytes, r === null || trackId === null ? undefined : { version: PREPARED_VERSION, trackId, piece: r.piece }));
       // Canceled while it was written: it was never in the list, and the storage lets go of it again.
       if (storing.left === "canceled") {
         await write(storage.deleteItem(id));
@@ -837,6 +855,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       void hashing.then(fillSections).catch(() => undefined);
     },
     open,
+    sheet(id) {
+      const item = items.find((x) => itemIdOf(x) === id);
+      if (item === undefined) return status === "loading" ? undefined : null;
+      return item.kind === "song" && item.sheet !== undefined ? { id, title: item.entry.title, artist: item.entry.artist ?? null, sheet: item.sheet } : null;
+    },
     bookmarks(id) {
       const item = items.find((x) => itemIdOf(x) === id);
       return item?.kind === "song" ? (item.bookmarks ?? NO_MARKS) : null;

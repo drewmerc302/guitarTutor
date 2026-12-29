@@ -4,6 +4,17 @@
 
 ```ts
 
+// @public
+export interface ChordSheet {
+    // (undocumented)
+    artist: string;
+    capo: number;
+    // (undocumented)
+    sections: SheetSection[];
+    // (undocumented)
+    title: string;
+}
+
 // @public (undocumented)
 export const DEFAULT_LIMITS: Readonly<PdfTabLimits>;
 
@@ -18,6 +29,12 @@ export const MAX_FRET = 30;
 
 // @public
 export const MAX_PAGES = 60;
+
+// @public (undocumented)
+export const MAX_SHEET_CHORDS = 1000;
+
+// @public
+export const MAX_SHEET_LINES = 1000;
 
 // @public
 export interface PdfJsDocument {
@@ -68,6 +85,12 @@ export interface PdfJsPage {
 }
 
 // @public
+export type PdfSongResult = PdfTabResult | {
+    ok: true;
+    sheet: ChordSheet;
+};
+
+// @public
 export type PdfTabFailureKind = "pictures" | "scan" | "unreadable" | "no-tab" | "too-big" | "heavy" | "timeout";
 
 // @public
@@ -116,6 +139,9 @@ export type PdfTabResult = {
 };
 
 // @public
+export function readPdfSong(bytes: Uint8Array, pdfjs: PdfJsModule, options?: ReadPdfTabOptions): Promise<PdfSongResult>;
+
+// @public
 export function readPdfTab(bytes: Uint8Array, pdfjs: PdfJsModule, options?: ReadPdfTabOptions): Promise<PdfTabResult>;
 
 // @public
@@ -125,6 +151,27 @@ export interface ReadPdfTabOptions {
     now?: () => number;
     timeLimitMs?: number;
     title?: string;
+}
+
+// @public
+export interface SheetChord {
+    at: number;
+    name: string;
+}
+
+// @public
+export interface SheetLine {
+    // (undocumented)
+    chords: SheetChord[];
+    // (undocumented)
+    words: string;
+}
+
+// @public (undocumented)
+export interface SheetSection {
+    // (undocumented)
+    lines: SheetLine[];
+    name: string;
 }
 
 ```

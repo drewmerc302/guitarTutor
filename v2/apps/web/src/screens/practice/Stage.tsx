@@ -6,6 +6,7 @@ import { AccentGrid } from "./AccentGrid";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { KeysProblem } from "./Problem";
 import { Chords, Shape } from "./Progression";
+import { Song } from "./Song";
 import { clockWords } from "./words";
 import { useShort, useWidth } from "./useWidth";
 
@@ -73,8 +74,10 @@ function StrumStage(): ReactNode {
           <p className="practice-chord-name">{chordName}</p>
           <Shape name={chordName} diagram={chord} />
         </div>
-      ) : (
+      ) : progression.song === null ? (
         <Chords progression={progression} />
+      ) : (
+        <Song progression={progression} song={progression.song} />
       )}
     </>
   );

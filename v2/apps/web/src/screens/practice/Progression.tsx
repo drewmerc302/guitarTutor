@@ -19,7 +19,8 @@ export function ProgressionLane({ progression }: { readonly progression: StrumPr
   return (
     <div className="practice-prog" data-part="progression">
       <div className="practice-prog-pick">
-        <KeyPick own={progression.key} />
+        {/* A song is in the key of its chords. */}
+        {progression.song === null ? <KeyPick own={progression.key} /> : null}
         <Select label="Progression" options={progression.presets} value={progression.presetId} onChange={(id) => practice.setStrumProgression(id)} />
       </div>
       <Choice
@@ -116,18 +117,10 @@ export function placeAt(chords: readonly StrumChordState[], at: number): Progres
  */
 export function Chords({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const sounding = useSoundingChord();
-  const running = usePractice((s) => s.playing !== null);
   const { practice } = useCommands();
   const { chords, startAt } = progression;
   const place = placeAt(chords, sounding ?? startAt);
-  const now = useRef<HTMLElement>(null);
-  const next = useRef<HTMLElement>(null);
   const [room, neckHigh] = useNeckHeight(progression.neck.strings);
-  useSlide(now, next, sounding === null ? null : (place?.next?.at ?? null));
-  // A chord that lasts one bar has no countdown and no flash: with a change in every bar they would never stop.
-  const before = sounding === null ? undefined : chords[(sounding + chords.length - 1) % chords.length];
-  const last = place !== null && place.left === 1 && before?.name === place.now.name;
-  const counted = place !== null && (place.left > 1 || last);
   return (
     <>
       <ol className="practice-chart" aria-label="Chords of the progression" data-part="chords" data-cols={perRow(chords.length)}>
@@ -152,30 +145,44 @@ export function Chords({ progression }: { readonly progression: StrumProgression
       </ol>
       {/* Always there, for its height is measured from the start: a progression may have no chords in one key and have them in the next. */}
       <div ref={room} className="practice-turn-room">
-        {place === null ? null : (
-          <div className="practice-turn" data-part="turn">
-            <section ref={now} className="practice-card" data-at="now" data-sounding={sounding === null ? undefined : ""} aria-label="Chord to play now">
-              <Head at={sounding === null ? "First" : "Now"} chord={place.now}>
-                {counted ? (
-                  <p className="practice-card-left" data-part="left">
-                    <span>{place.left}</span> <span>{`${place.left === 1 ? "bar" : "bars"}${running ? " left" : ""}`}</span>
-                  </p>
-                ) : null}
-              </Head>
-              <Shape name={place.now.name} diagram={place.now.diagram} />
-            </section>
-            {place.next === null ? null : (
-              <section ref={next} className="practice-card" data-at="next" aria-label="Chord up next">
-                {last ? <Flash /> : null}
-                <Head at="Up next" chord={place.next.chord} />
-                <Shape name={place.next.chord.name} diagram={place.next.chord.diagram} />
-              </section>
-            )}
-          </div>
-        )}
+        <Turn chords={chords} place={place} sounding={sounding} />
         {place === null || neckHigh === 0 ? null : <ProgressionNeck progression={progression} now={place.now} next={place.next?.chord ?? null} sounding={sounding !== null} height={neckHigh} />}
       </div>
     </>
+  );
+}
+
+/** The two cards: the chord to play now, large, with the bars it still lasts, and the one that comes next. */
+export function Turn({ chords, place, sounding }: { readonly chords: readonly StrumChordState[]; readonly place: ProgressionPlace | null; readonly sounding: number | null }): ReactNode {
+  const running = usePractice((s) => s.playing !== null);
+  const now = useRef<HTMLElement>(null);
+  const next = useRef<HTMLElement>(null);
+  useSlide(now, next, sounding === null ? null : (place?.next?.at ?? null));
+  if (place === null) return null;
+  // A chord that lasts one bar has no countdown and no flash: with a change in every bar they would never stop.
+  const before = sounding === null ? undefined : chords[(sounding + chords.length - 1) % chords.length];
+  const last = place.left === 1 && before?.name === place.now.name;
+  const counted = place.left > 1 || last;
+  return (
+    <div className="practice-turn" data-part="turn">
+      <section ref={now} className="practice-card" data-at="now" data-sounding={sounding === null ? undefined : ""} aria-label="Chord to play now">
+        <Head at={sounding === null ? "First" : "Now"} chord={place.now}>
+          {counted ? (
+            <p className="practice-card-left" data-part="left">
+              <span>{place.left}</span> <span>{`${place.left === 1 ? "bar" : "bars"}${running ? " left" : ""}`}</span>
+            </p>
+          ) : null}
+        </Head>
+        <Shape name={place.now.name} diagram={place.now.diagram} />
+      </section>
+      {place.next === null ? null : (
+        <section ref={next} className="practice-card" data-at="next" aria-label="Chord up next">
+          {last ? <Flash /> : null}
+          <Head at="Up next" chord={place.next.chord} />
+          <Shape name={place.next.chord.name} diagram={place.next.chord.diagram} />
+        </section>
+      )}
+    </div>
   );
 }
 

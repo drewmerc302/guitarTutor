@@ -2,7 +2,7 @@
 
 import type { ChordSymbol, FretNumber, Instrument, StringSet, TriadQualityId, Voicing } from "@gt/contracts";
 import { selectVoicings, triadVoicings, voicings } from "@gt/fretboard";
-import { CHORDS } from "@gt/theory";
+import { CHORDS, pc } from "@gt/theory";
 import { shapeOf, voiceChords, type VoicedChord } from "./make";
 import { chordText } from "./music";
 
@@ -80,6 +80,23 @@ function triadsFor(instrument: Instrument, chord: ChordSymbol, strings: StringSe
   return nearest(shapes, area);
 }
 
+/** A power chord as a hand holds it: the root on one of the two lowest strings with its fifth and its octave over it, or on an open string. */
+function powerFor(instrument: Instrument, chord: ChordSymbol, area: { from: number; to: number }): Voicing[] {
+  const { tuning } = instrument;
+  const root = pc(chord.root);
+  const shapes = tuning.flatMap((open, i) => {
+    const fret = (((root - open) % 12) + 12) % 12;
+    if (i < tuning.length - 3 || (i === tuning.length - 3 && fret > 0)) return [];
+    return [fret, fret + 12].flatMap((at) => {
+      const over = [7, 12].map((up, n) => open + at + up - (tuning[i - n - 1] ?? 0));
+      if (at + 4 > instrument.frets || over.some((f) => f < at || f > at + 4)) return [];
+      const frets: Voicing["frets"] = tuning.map((_, s) => (s === i ? at : s === i - 1 ? (over[0] ?? null) : s === i - 2 ? (over[1] ?? null) : null));
+      return shapeOf(instrument, chord, frets) ?? [];
+    });
+  });
+  return nearest(shapes, area);
+}
+
 /** Full chords in a part of the neck away from the nut: the shapes players know by their place first, then any other. */
 function fullFor(instrument: Instrument, chord: ChordSymbol, area: { from: number; to: number }): Voicing[] {
   const r = voicings(instrument, chord, { maxResults: 60 });
@@ -92,8 +109,10 @@ function fullFor(instrument: Instrument, chord: ChordSymbol, area: { from: numbe
   return nearest(r.value, area).slice(0, 6);
 }
 
-/** Whether these are the open chords, which are found by their place in the list as the builder of the Library finds them. */
-export const isFirst = (how: ChordShapes): boolean => how.as === "full" && how.area === "low";
+const isPower = (chord: ChordSymbol): boolean => chord.quality === "5";
+
+/** Whether these are the open chords, which are found by their place in the list as the builder of the Library finds them. The first of a power chord is seldom one to strum. */
+export const isFirst = (how: ChordShapes, chords: readonly ChordSymbol[]): boolean => how.as === "full" && how.area === "low" && !chords.some(isPower);
 
 /** A shape for each chord, the same one wherever the chord comes again, so that the hand moves as little as it can between them. */
 export function shapesFor(instrument: Instrument, chords: readonly ChordSymbol[], how: ChordShapes): VoicedChord[] {
@@ -107,7 +126,8 @@ export function shapesFor(instrument: Instrument, chords: readonly ChordSymbol[]
   for (const chord of chords) {
     if (each.has(chordText(chord))) continue;
     const triads = how.as === "triads" ? triadsFor(instrument, chord, how.strings, area) : [];
-    each.set(chordText(chord), { chord, options: triads.length > 0 ? triads : how.area === "low" ? open(chord) : fullFor(instrument, chord, area) });
+    const power = isPower(chord) ? powerFor(instrument, chord, area) : [];
+    each.set(chordText(chord), { chord, options: triads.length > 0 ? triads : power.length > 0 ? power : how.area === "low" ? open(chord) : fullFor(instrument, chord, area) });
   }
   const playable = [...each.values()].filter((c) => c.options.length > 0);
   const r = selectVoicings(

@@ -5,7 +5,9 @@
  */
 
 import { importVM } from "@gt/viewmodels";
+import type { ChordSheet } from "@gt/pdftab";
 import { PDF_FAILURE, isPdf, pdfReport } from "../import/pdf";
+import { SHEET_REPORT } from "../import/sheet";
 import { refuse } from "./core";
 import type { ReaderHosts } from "./deps";
 import type { ImportOutcome } from "./host/importHost";
@@ -17,8 +19,8 @@ type Refused = Extract<Outcome, { ok: false }>;
 /** What is said to whoever asked for a file that another one, or a cancel, has taken the place of. */
 export const REPLACED = refuse("replaced", "Another file was opened instead.");
 
-/** What reading a file comes to; `words` is the reader's own sentence for a refusal. */
-export type FileRead = ImportOutcome & { words?: string };
+/** What reading a file comes to; `words` is the reader's own sentence for a refusal, and `sheet` a chord sheet, which has no track to prepare. */
+export type FileRead = ImportOutcome & { words?: string; sheet?: ChordSheet };
 
 export interface Reader {
   /** Reads a file; what this reader was still doing is stopped. */
@@ -80,6 +82,10 @@ export function createReader(hosts: ReaderHosts, now: () => number): Reader {
     if (mine !== newest) return overtaken(started);
     if (!tab.ok && tab.kind === "cancelled") return { ok: false, reason: "cancelled", detail: tab.message, ms: now() - started };
     if (!tab.ok) return { ok: false, reason: PDF_FAILURE[tab.kind], detail: tab.message, ms: now() - started, words: tab.message };
+    if ("sheet" in tab) {
+      const { title: name, artist } = tab.sheet;
+      return { ok: true, report: SHEET_REPORT, ...(name === "" ? {} : { title: name }), ...(artist === "" ? {} : { artist }), ms: now() - started, sheet: tab.sheet };
+    }
     const r = await score.importFile(new TextEncoder().encode(tab.alphaTex), `${title}.atex`);
     if (mine !== newest) return overtaken(started);
     if (!r.ok) return r;

@@ -168,3 +168,46 @@ test("canceling while a PDF reads stops its worker, and a second PDF afterwards 
   await page.locator('input[type="file"]').setInputFiles([await pdfFile("real.pdf")]);
   await expect(panel(page).getByText(/Check it against the page/)).toBeVisible({ timeout: 15_000 });
 });
+
+/** A chord sheet of made-up words, typed in Courier. */
+const SHEET = ["[Intro]", "G   D/F#", "", "[Verse 1]", "G           Em", "Paper boats are sailing", "     C        D", "down a gutter", "", "[Chorus]", "C        G", "Row them home", "D", "over the puddle"];
+
+function sheetFile(): { name: string; mimeType: string; buffer: Buffer } {
+  const text = `BT /F1 10 Tf 14 TL 40 780 Td ${SHEET.map((l) => `(${l}) Tj T*`).join(" ")} ET`;
+  const objects = [
+    "<</Type/Catalog/Pages 2 0 R>>",
+    "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+    "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+    `<</Length ${String(text.length)}>>stream\n${text}\nendstream`,
+    "<</Type/Font/Subtype/Type1/BaseFont/Courier>>",
+  ];
+  return { name: "Nobody - Paper Boats - chords.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n${objects.map((o, i) => `${String(i + 1)} 0 obj${o}endobj\n`).join("")}trailer<</Root 1 0 R>>\n%%EOF`) };
+}
+
+test("a chord sheet opens in Practice with its words, plays from a part or a chord that is pressed, and is there after a reload", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await openApp(page);
+  await page.locator('input[type="file"]').setInputFiles([sheetFile()]);
+  await expect(page).toHaveURL(/#\/practice$/);
+  const song = page.locator('[data-part="song"]');
+  // The chords stand between the words in the page: the words alone make the line.
+  const line = song.getByRole("region", { name: "Words and chords" }).locator("p").nth(1);
+  expect((await line.locator("bdi").allTextContents()).join("")).toBe("Paper boats are sailing");
+  await expect(page.locator('[data-part="drill-name"]')).toHaveText("Paper Boats");
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  await expect(page).toHaveScreenshot("song-sheet.png");
+  await withSession(page, (s) => s.practice.commands.setTempo(240));
+  const now = song.locator('.practice-song-chord[aria-current="step"]');
+  const card = song.locator('[data-at="now"] [data-part="name"]');
+  await song.getByRole("button", { name: "Chorus" }).click();
+  await expect(card).toHaveText("C");
+  await expect(song.getByRole("button", { name: "Chorus" })).toHaveAttribute("aria-current", "step");
+  // It moves on by itself, a bar for each chord.
+  await expect(now).toHaveText("G", { timeout: 5000 });
+  await song.getByRole("button", { name: "Play from Em" }).click();
+  await expect(card).toHaveText("Em");
+  await page.getByRole("button", { name: /^Stop / }).click();
+  await page.reload();
+  await expect(page.locator('[data-part="drill-name"]')).toHaveText("Paper Boats");
+  await expect(song).toBeVisible();
+});

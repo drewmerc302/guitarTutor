@@ -664,12 +664,35 @@ export interface DrillChoice {
   start: NoteName | null;
 }
 
+/** A song from its chord sheet: its words, and where each chord stands over them. Chords are given by their place in the progression. */
+export interface SongSheetState {
+  /** Its id in the Library. */
+  id: string;
+  title: string;
+  artist: string | null;
+  /** The fret the sheet asks for a capo on; 0 for none. */
+  capo: number;
+  sections: readonly {
+    /** "Verse 1"; empty for lines that stand before any heading. */
+    name: string;
+    /** Its chords: from the first, up to and not including `to`. The two are the same where it has none. */
+    from: number;
+    to: number;
+    lines: readonly {
+      from: number;
+      to: number;
+      /** The words, cut where a chord stands: it stands over the start of its piece. */
+      pieces: readonly { text: string; chord: number | null }[];
+    }[];
+  }[];
+}
+
 /** One chord of the progression that is strummed in Practice. */
 export interface StrumChordState {
   name: string;
   /** Its step in the key: I, IV, V7, or i, iv, bVI. */
   numeral: string;
-  /** The triad that is played for it when it has more notes than that ("Am" for Am7), else `null`. */
+  /** What is played for it when that is another chord: the triad of one with more notes ("Am" for Am7), or the nearest to one the app does not know; else `null`. */
   triad: string | null;
   /** Bars it lasts. */
   bars: number;
@@ -802,7 +825,9 @@ export interface PracticeState {
       presetId: string;
       /** The presets, by name. */
       presets: readonly Option[];
-      /** The strumming's own key, as the drill keeps it. */
+      /** The song whose chords these are, with its words; `null` for a preset. */
+      song: SongSheetState | null;
+      /** The strumming's own key, as the drill keeps it. A song has the key its chords are in, and this one is not used. */
       key: KeyChoice;
       /** The key the chords are in, in words ("A major"). */
       keyLabel: string;
@@ -903,7 +928,7 @@ export interface PracticeCommands {
   setStrumWhat(what: "chord" | "progression"): void;
   /** Sets the strumming's own key (the progression's chords follow it). No other screen's key is touched. */
   setStrumKey(tonic: NoteName, mode: KeyMode): void;
-  /** Chooses the progression by preset id. */
+  /** Chooses the progression, one of `presets`: a preset, or the song that was opened last. */
   setStrumProgression(id: string): Outcome;
   /** Starts the progression from the chord at this index, at once when it sounds already; Start comes back to it until another is chosen. */
   startProgressionAt(chord: number): Outcome;
@@ -943,6 +968,8 @@ export interface LibraryRow {
   lastPlayed: IsoDate | null;
   /** True when the import found something the player should know. */
   warning: boolean;
+  /** True for a song that is a chord sheet: it opens in Practice. */
+  sheet?: boolean;
   /** True for the demo piece that comes with the app (UX-05a): it is marked, and it can be deleted. */
   demo?: boolean;
   /** The bar the player stopped at (counted from 1) when this was the last piece open in Play, past the first bar; else `null`. */
@@ -1039,7 +1066,7 @@ export interface LibraryCommands {
   setSearch(text: string): void;
   /** Shows one kind, or all with `null`. */
   setKind(kind: ItemKind | null): void;
-  /** Opens an item: a lens in Practice, anything else in the player. */
+  /** Opens an item: a lens and a chord sheet in Practice, anything else in the player. */
   openItem(id: string): Promise<Outcome>;
   /** Removes an item and its practice figures. Until the page closes it can be put back: see `removed`. */
   deleteItem(id: string): Promise<Outcome>;
