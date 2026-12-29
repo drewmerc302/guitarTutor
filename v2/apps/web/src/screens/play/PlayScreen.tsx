@@ -5,7 +5,7 @@ import { leastHeight, uprightLength } from "../../neck";
 import { playMost } from "./shape";
 import { useLibrary, usePlay, usePlayFrame, useShell } from "../../session";
 import { Announcer } from "./Announce";
-import { FormGrid } from "./FormGrid";
+import { FormGrid, formHeight } from "./FormGrid";
 import { Header, MoreNotes } from "./Header";
 import { LensRow } from "./LensRow";
 import { playBudget } from "./budget";
@@ -15,6 +15,7 @@ import { Pick } from "./Pick";
 import { RibbonRegion } from "./RibbonRegion";
 import { flagRoom, mapHeight, mapRoom, namesRoom, SongMap } from "./SongMap";
 import { NeckOptions, ReportSheet, TrackSheet } from "./Sheets";
+import { Tour } from "./Tour";
 import { Transport } from "./Transport";
 import "./play.css";
 
@@ -33,7 +34,7 @@ function Idle({ status }: { status: "empty" | "loading" | "failed" }): ReactNode
   return (
     <div ref={root} className="play play-idle">
       <Heading level={1} ruled>
-        Play
+        Play along
       </Heading>
       {status === "loading" ? null : (
         <>
@@ -168,7 +169,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const rootFont = typeof document !== "undefined" ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 16;
   // What stands under the window: everything but the tab, the neck and the transport.
   const under = hand;
-  // The layout of DX-09: one info row, the tab, the neck and one row of controls fit the window; the form under them scrolls.
+  // The layout of DX-09: one info row, the tab, the neck, the chords bar by bar and one row of controls fit the window, the controls lowest.
   const flow = !stage && !hand;
   const [more, setMore] = useState<HTMLElement | null>(null);
   const [tab, setTab] = useState(false);
@@ -282,7 +283,6 @@ function Player({ stage }: { stage: boolean }): ReactNode {
   const [bodyRef, body] = useMeasure<HTMLDivElement>({ width: 1180, height: 0 });
   const info = useHeightOf(root, ".play-info", flow);
   const barHeight = useHeightOf(root, ".play-transport", flow);
-  const underHeight = useHeightOf(root, ".play-below", flow);
   // CX-05: on a short window the tab is as tall as its bars need (the paper nothing is written on is left off), and says so here.
   const [trim, setTrim] = useState<RibbonTrim>(NO_TRIM);
   const short = fit !== undefined && window.innerHeight < SHORT;
@@ -339,7 +339,10 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     afterSheet.current = null;
     root.current?.querySelector<HTMLElement>(`.play-info [data-part="${part}"]`)?.focus();
   });
-  const share = (): { tab: number; neck: number; spare: number; map: boolean; flags: boolean; names: boolean } | undefined => {
+  // And, for a piece short enough that names its chords, a row of its bars right over the controls.
+  const formBars = usePlay((s) => s.nowPlaying?.formGrid?.cells.length ?? 0);
+  const formTall = formBars === 0 ? 0 : formHeight(formBars, touch ? "touch" : "mouse", rootFont, body.width);
+  const share = (): { tab: number; neck: number; spare: number; map: boolean; flags: boolean; names: boolean; form: boolean } | undefined => {
     if (!flow || fit === undefined || neckVM === null) return undefined;
     const upright_ = neckVM.orientation !== "horizontal";
     const own = Math.floor(body.width / k);
@@ -352,22 +355,27 @@ function Player({ stage }: { stage: boolean }): ReactNode {
     const tab = { full: whole, least: whole };
     const gap = (short ? 0 : GAP) * k;
     const shared = (taken: number): ReturnType<typeof playBudget> => {
-      const rest = fit - info - barHeight - taken;
-      // On a large window (the UI scaled up by 30% or more) what is under the controls is kept in view too, at the cost of up to a quarter of the neck's height; on a small one it is what the page scrolls to.
-      const room = k > 1.3 ? Math.max(rest - underHeight, tab.full + 0.75 * most + gap) : rest;
-      // The song map is never paid for by scrolling: with it, the room is no more than what is there.
-      return playBudget({ room: taken > 0 ? Math.min(room, rest) : room, tab, neck: { least, most }, gap });
+      return playBudget({ room: fit - info - barHeight - taken, tab, neck: { least, most }, gap });
     };
-    // The song map takes what the window has to spare and then height of the neck; where the parts would not fit at their least with it, it is left
-    // out. The answer comes from the same numbers whether the map is showing or not, so that it does not flicker. Not on a short window.
+    // The song map and the row of chords take what the window has to spare and then height of the neck; where the parts would not fit at their least
+    // with them, they are left out: neither is paid for by scrolling. The answer comes from the same numbers whether they are showing or not, so that
+    // it does not flicker. The map is not on a short window.
     if (!short && mapped) {
-      // The names are left out first, then the flags, then the map.
-      for (const [flags, names] of [[flagged, named], [flagged, false], [false, false]] as const) {
-        const tried = shared(mapTall + (flags ? flagTall : 0) + (names ? nameTall : 0));
-        if (tried.spare > -0.5) return { ...tried, map: true, flags, names };
+      // The chords are left out before the names, which are buttons and which the tour points at; then the names, the flags and the map.
+      const tries = [
+        { flags: flagged, names: named, form: formTall > 0 },
+        { flags: flagged, names: named, form: false },
+        { flags: flagged, names: false, form: false },
+        { flags: false, names: false, form: false },
+      ];
+      for (const kept of tries) {
+        const tried = shared(mapTall + (kept.flags ? flagTall : 0) + (kept.names ? nameTall : 0) + (kept.form ? formTall : 0));
+        if (tried.spare > -0.5) return { ...tried, map: true, ...kept };
       }
     }
-    return { ...shared(0), map: false, flags: false, names: false };
+    const alone = shared(formTall);
+    if (formTall > 0 && alone.spare > -0.5) return { ...alone, map: false, flags: false, names: false, form: true };
+    return { ...shared(0), map: false, flags: false, names: false, form: false };
   };
   const given = share();
   // Large text, or a row under 45 rem: the info row wraps its words instead of cutting them (a11y; play.css, `data-wrap`).
@@ -389,9 +397,12 @@ function Player({ stage }: { stage: boolean }): ReactNode {
             <NeckRegion {...(given === undefined ? {} : { height: Math.round(given.neck) })} />
           </div>
         </div>
-        {/* What the window has to spare stands between the neck and the controls, which keep to the foot of the window. */}
-        <div className="play-pad" aria-hidden="true" />
         {given?.map === true ? <SongMap height={mapTall} room={mapOver} flags={given.flags ? flagTall : 0} names={given.names ? nameTall : 0} /> : null}
+        {given?.form === false ? null : (
+          <div className="play-chords" style={given === undefined ? undefined : { height: formTall }}>
+            <FormGrid />
+          </div>
+        )}
         <Transport
           flow
           flagged={given?.flags === true}
@@ -414,9 +425,6 @@ function Player({ stage }: { stage: boolean }): ReactNode {
             ) : null
           }
         />
-        <div className="play-below">
-          <FormGrid />
-        </div>
         <NeckOptions open={options} onClose={() => setOptions(false)} />
         <ReportSheet open={report} onClose={() => setReport(false)} />
         <TrackSheet />
@@ -501,5 +509,5 @@ function Player({ stage }: { stage: boolean }): ReactNode {
 export function PlayScreen(): ReactNode {
   const status = usePlay((s) => s.status);
   const stage = usePlay((s) => s.stage);
-  return <Announcer>{status === "ready" ? <Player stage={stage} /> : <Idle status={status} />}</Announcer>;
+  return <Announcer>{status === "ready" ? <Player stage={stage} /> : <Idle status={status} />}{status === "ready" && !stage ? <Tour /> : null}</Announcer>;
 }

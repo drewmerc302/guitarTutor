@@ -4,15 +4,15 @@ import "./scale.css";
 
 export { contrastRatio, minimumTextContrast, multiply, screenTint } from "./color";
 export type { Hex } from "./color";
-export { Choice, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField, Toggle } from "./forms";
-export type { ChoiceProps, DisclosureProps, FilePickerProps, RangeProps, SelectProps, TabsProps, TextFieldProps, ToggleProps } from "./forms";
+export { Check, Choice, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField, Toggle } from "./forms";
+export type { CheckProps, ChoiceProps, DisclosureProps, FilePickerProps, RangeProps, SelectProps, TabsProps, TextFieldProps, ToggleProps } from "./forms";
 export { Glyph, Tick } from "./glyphs";
 export type { GlyphName } from "./glyphs";
 export { ChoiceButton, FieldButton, Go, LinkButton, ListRow, ListRows, Rail, Readout, ROW_MAX, TextLink } from "./kinds";
 export type { ChoiceButtonProps, FieldButtonProps, GoProps, ListRowProps, ListRowsProps, RailProps, ReadoutProps } from "./kinds";
 export { currentDensity, DENSITY, DENSITY_ATTRIBUTE, densityOf, TOUCH_QUERY, useDensity } from "./density";
 export type { Density } from "./density";
-export { markerInk, overlayInk } from "./markerInk";
+export { markerInk } from "./markerInk";
 export type { InkOutline, InkPattern, MarkerInk } from "./markerInk";
 export { applyScale, currentScale, SCALE_MAX, SCALE_MIN, uiScale, useScale, watchScale } from "./scale";
 export { Button, Heading, Stepper } from "./primitives";

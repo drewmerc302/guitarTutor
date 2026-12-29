@@ -83,8 +83,8 @@ function RhythmField({ value, onChange }: { readonly value: ExerciseRhythm; read
 
 type Patterns = PracticeState["strumming"]["patterns"];
 
-/** The strumming patterns, and what goes with the one chosen. */
-export function StrumHow(): ReactNode {
+/** The strumming patterns, and what goes with the one chosen. `spoken` offers to say the chords of the progression as they change. */
+export function StrumHow({ spoken = false }: { readonly spoken?: boolean }): ReactNode {
   const { patternId, patterns, progression } = usePractice((s) => s.strumming);
   const { practice } = useCommands();
   const [said, setSaid] = useState(false);
@@ -93,12 +93,12 @@ export function StrumHow(): ReactNode {
     <div className="practice-form" data-part="strum-how">
       <PatternList patterns={patterns} patternId={patternId} />
       {current === undefined ? null : <Toggle label="I can play this" checked={current.done} onChange={() => practice.toggleDone(current.id)} />}
-      {progression === null ? null : (
+      {spoken ? (
         <>
           <Toggle label="Say each chord as it changes" checked={said} onChange={setSaid} />
           <ChordSaid progression={progression} on={said} />
         </>
-      )}
+      ) : null}
     </div>
   );
 }

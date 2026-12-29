@@ -45,9 +45,10 @@ describe("what the shared parts need from the session", () => {
     expect(renderToString(createElement(NowNext, { vm: nowNext }))).toContain("Now");
 
     const { exercise, strumming } = practice.getState();
-    if (exercise.preview === null || strumming.chord === null) throw new Error("nothing to preview");
+    const diagram = strumming.progression.chords[0]?.diagram ?? null;
+    if (exercise.preview === null || diagram === null) throw new Error("nothing to preview");
     expect(renderToString(createElement(TabRibbon, { ...exercise.preview, form: "still", width: 600 }))).toContain("svg");
-    expect(renderToString(createElement(ChordDiagram, { vm: strumming.chord }))).toContain("svg");
+    expect(renderToString(createElement(ChordDiagram, { vm: diagram }))).toContain("svg");
     expect(renderToString(createElement(StrumGrid, { vm: { ...strumming.grid, current: practice.beat.get().strumSlot } }))).toContain("svg");
     expect(renderToString(createElement(Toast, { message: shell.getState().toast }))).toContain("status");
   });

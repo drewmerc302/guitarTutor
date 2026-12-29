@@ -4,31 +4,7 @@ import { Choice, ChoiceButton, Select, TextField, Toggle } from "../../design";
 import { RootRow, TypeRows } from "./RootAndTypes";
 import { heard } from "./say";
 import { useSay } from "./Status";
-import type { DrillKind, ExploreCommands, ExploreState, LensChoice, LensType } from "../../session";
-
-/** What the page shows: a lens on the neck, or one of the drills that have none. A progression is strumming too, under a name of its own so that it is found. */
-export type Shown = LensType | "progression" | Exclude<DrillKind, "scale">;
-
-const SHOWN: readonly { value: Shown; label: string }[] = [
-  { value: "scale", label: "Scale" },
-  { value: "chord", label: "Chord" },
-  { value: "arpeggio", label: "Arpeggio" },
-  { value: "triads", label: "Triads" },
-  { value: "intervals", label: "Intervals" },
-  { value: "progression", label: "Progression" },
-  { value: "strumming", label: "Strumming" },
-  { value: "click", label: "Click" },
-  { value: "keys", label: "All 12 keys" },
-];
-
-/** Show: a lens or a drill, at the head of the rail in three rows of chips (DX-05). */
-export function ShowChoice({ value, onShow }: { value: Shown; onShow(shown: Shown): void }): ReactNode {
-  return (
-    <div className="explore-show">
-      <Choice<Shown> legend="Show" chips all options={SHOWN} value={value} onChange={onShow} />
-    </div>
-  );
-}
+import type { ExploreCommands, ExploreState, LensChoice } from "../../session";
 
 /** The key or root as twelve chips, the lens's types and its own settings. */
 export function LensPicker({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {

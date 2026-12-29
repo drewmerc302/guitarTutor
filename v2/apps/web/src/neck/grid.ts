@@ -178,9 +178,9 @@ export function startCell(rows: readonly GridRow[], markers: readonly MarkerVM[]
   return { string: rows[0]?.string ?? 1, fret: rows[0]?.cells[0]?.fret ?? 0 };
 }
 
-/** What a position is called: its note's own name, and the lens it is in when there are two; else the place. */
-export function cellName(cell: GridCell, marker: MarkerVM | undefined, lens?: string): string {
-  if (marker !== undefined) return lens === undefined ? marker.a11yLabel : `${marker.a11yLabel}, ${lens}`;
+/** What a position is called: its note's own name, else the place. */
+export function cellName(cell: GridCell, marker: MarkerVM | undefined): string {
+  if (marker !== undefined) return marker.a11yLabel;
   return `String ${cell.string}, ${cell.fret === 0 ? "open" : `fret ${cell.fret}`}`;
 }
 

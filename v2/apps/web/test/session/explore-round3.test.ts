@@ -58,7 +58,7 @@ describe("the next position", () => {
     expect(nextPosition(all, last, up.hiFret - 1)).toBeNull();
   });
 
-  it("is offered for a scale cut into positions, with no overlay, and starts off", async () => {
+  it("is offered for a scale cut into positions, and starts off", async () => {
     const r = await rig();
     expect(r.state().nextPosition).toMatchObject({ on: false, word: "box", none: false, outline: [], keys: [] });
     must(r.commands.setPositionSystem("caged"));
@@ -68,8 +68,6 @@ describe("the next position", () => {
     must(r.commands.setLens({ type: "scale", scale: "ionian" }));
     must(r.commands.setPositionSystem("3nps"));
     expect(r.state().nextPosition?.word).toBe("position");
-    must(r.commands.setOverlay({ type: "chord", quality: "maj" }));
-    expect(r.state().nextPosition).toBeNull();
     must(r.commands.setLens({ type: "chord", quality: "maj" }));
     expect(r.state().nextPosition).toBeNull();
   });

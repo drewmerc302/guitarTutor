@@ -1,5 +1,5 @@
 import type { ClickLevel } from "@gt/contracts";
-import { memo, useCallback, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useCallback, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useCommands, usePractice, usePracticeBeat } from "../../session";
 import { clickName } from "./words";
 
@@ -76,7 +76,7 @@ export function AccentGrid(): ReactNode {
 
   return (
     <div className="practice-accents-group">
-      <div ref={grid} className="practice-accents" data-part="accent-grid" data-live="" role="group" aria-label="Loudness of each click" aria-describedby={hint}>
+      <div ref={grid} className="practice-accents" data-part="accent-grid" data-live="" role="group" aria-label="Loudness of each click" aria-describedby={hint} style={{ "--practice-clicks": subdivision } as CSSProperties}>
         {Array.from({ length: beats }, (_, beat) => (
           <div key={beat} className="practice-beat">
             {levels.slice(beat * subdivision, (beat + 1) * subdivision).map((level, within) => {

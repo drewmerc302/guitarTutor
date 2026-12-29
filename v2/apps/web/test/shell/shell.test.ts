@@ -28,15 +28,14 @@ async function draw({ screen = "library", layout = "stand", shell = {}, instrume
 }
 
 describe("the frame", () => {
-  it("has real links to the three screens, and marks the current one for a screen reader", async () => {
+  it("has real links to the two places, and marks the current one for a screen reader", async () => {
     const { page } = await draw({ screen: "practice" });
     const nav = named(page, "nav").filter((n) => n.attrs["aria-label"] === "Main");
     expect(nav).toHaveLength(1);
     const links = named(nav[0] as Tag, "a");
     expect(links.map((a) => [words(a), a.attrs.href])).toEqual([
       ["Practice", "#/practice"],
-      ["Play", "#/play"],
-      ["Library", "#/library"],
+      ["Songs", "#/library"],
     ]);
     expect(links.filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Practice"]);
   });
@@ -119,11 +118,11 @@ describe("the sound", () => {
 describe("the top bar", () => {
   const bar = (page: Tag): Tag => named(page, "header")[0] as Tag;
 
-  it("holds the three places and Settings, and nothing about key, tuning, lens or labels", async () => {
+  it("holds the two places and Settings, and nothing about key, tuning, lens or labels", async () => {
     const { page } = await draw({ screen: "practice", instrument: { words: "Drop D, capo 2", standard: false, labels: "note" } });
     const top = bar(page);
-    // The wordmark is a link to the start page, ahead of the three places (UX-05a).
-    expect(named(top, "a").map(words)).toEqual(["Guitar Tutor", "Practice", "Play", "Library"]);
+    // The wordmark is a link to the page all practice starts from, ahead of the two places.
+    expect(named(top, "a").map(words)).toEqual(["Guitar Tutor", "Practice", "Songs"]);
     expect(named(top, "button").map(words)).toEqual(["Settings"]);
     expect(words(top)).not.toMatch(/Key|Tuning|Capo|Labels|Lens/);
   });
@@ -141,7 +140,8 @@ describe("the top bar", () => {
     for (const screen of ["practice", "play", "library"] as const) {
       const { page } = await draw({ screen });
       const current = named(bar(page), "a").filter((a) => a.attrs["aria-current"] === "page").map((a) => a.attrs.href);
-      expect(current).toEqual([`#/${screen}`]);
+      // The player is a part of Songs.
+      expect(current).toEqual([screen === "practice" ? "#/practice" : "#/library"]);
     }
   });
 
@@ -169,11 +169,11 @@ describe("what is said quietly", () => {
 });
 
 describe("a page that is not there", () => {
-  it("is a page of its own: a heading, a way to Play and the Library, and nothing of the harness", () => {
+  it("is a page of its own: a heading, a way to Practice and the songs, and nothing of the harness", () => {
     const page = parse(renderToStaticMarkup(createElement(NotFound, { path: "#/nowhere" })));
     expect(named(page, "main")).toHaveLength(1);
     expect(named(page, "h1").map(words)).toEqual(["Page not found"]);
-    expect(named(page, "a").map((a) => a.attrs.href)).toEqual(["#/play", "#/library"]);
+    expect(named(page, "a").map((a) => a.attrs.href)).toEqual(["#/practice", "#/library"]);
     expect(words(page)).toContain("#/nowhere");
     expect(JSON.stringify(page)).not.toMatch(/harness|reference/i);
   });

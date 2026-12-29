@@ -23,13 +23,13 @@ const withoutColour = (l: MarkerLook): string =>
   [l.ground === color.ink ? "reversed" : "open", l.pattern, l.edgeWidth, l.dash, l.double, l.landing, l.plate !== null, l.size, l.numeral !== null].join("/");
 
 describe("markerLook in Play", () => {
-  it("prints everything that is not sounding in ink on paper, whatever its colour key", () => {
+  it("prints everything that is not sounding in ink on paper, whatever its colour key, but for the inks that tell shapes and keys apart", () => {
     const mono: Hex[] = [color.ink, color.paper, color.faded, color.quiet];
     for (const [name, kind, rest] of QUIET) {
       for (const colorKey of EVERY_KEY) {
         for (const role of ROLES) {
           const l = look(kind, { ...rest, colorKey, role });
-          for (const c of [l.ground, l.edge, l.label]) expect(mono, `${name} ${colorKey}`).toContain(c);
+          if (!colorKey.startsWith("inversion:")) for (const c of [l.ground, l.edge, l.label]) expect(mono, `${name} ${colorKey}`).toContain(c);
           expect(l.plate, name).toBeNull();
         }
       }

@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { appSession } from "../../../src/app/session";
 import { LibraryScreen } from "../../../src/screens/library";
+import { listed } from "./draw";
 import { SessionProvider, type LibraryRow, type LibraryState } from "../../../src/session";
 import { fakeSession } from "../../session/fake";
 import { takeOver } from "../../support/takeover";
@@ -43,7 +44,7 @@ export type Scenario = "storage-notice" | "no-guitar-track" | "big-report" | "re
 export async function showScenario(name: Scenario, width = 1180): Promise<void> {
   takeOver();
   const notice = "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page.";
-  let library: Partial<LibraryState> = { status: "ready", rows: SOME_ROWS, total: SOME_ROWS.length };
+  let library: Partial<LibraryState> = listed(SOME_ROWS);
   let shell: { storageNotice?: string } = {};
   const live = appSession();
   if (name === "storage-notice") shell = { storageNotice: notice };

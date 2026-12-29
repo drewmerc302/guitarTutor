@@ -6,7 +6,7 @@
  * edge, and every target is as large as the density asks (DX-02: 44 px each way
  * on touch; with a mouse controls 32 px tall and list rows 28), and no larger
  * (with a mouse at most 34 and 30, on touch 46). The instruments (the neck, the tab, the form, the chord chart, the
- * map of the song, the strum and accent grids, the heat map, the chords of a progression) draw their
+ * map of the song, the strum and accent grids, the arm of the metronome, the heat map, the chords of a progression) draw their
  * own inks and are left out.
  */
 
@@ -20,13 +20,14 @@ export const INSTRUMENTS = [
   ".play-map-wrap",
   '[aria-label="Chord chart"]',
   ".practice-accents",
+  ".practice-arm",
   ".practice-heat",
   ".practice-turn",
   ".practice-chart",
 ] as const;
 
 /** The seven kinds. A readout is information, but a long title that opens in full is one that can be pressed. */
-export const KINDS = ["command", "go", "choice", "toggle", "field", "place", "link", "readout"] as const;
+export const KINDS = ["command", "go", "choice", "toggle", "check", "field", "place", "link", "readout"] as const;
 
 export interface Audit {
   /** Controls that are not drawn as one of the kinds. */
@@ -49,7 +50,7 @@ export interface Audit {
    * Rule 6 the other way: taller than the density's control (DX-02). With a mouse a control is at most 34 px tall and
    * a list row 30; on touch at most 46. A large command, and a control of a transport (04 section 3: at least 56 px on
    * touch), may be as tall as the density's large control and 2 px more: 34 with a mouse, 58 on touch. Left out: what
-   * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone).
+   * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone, a card of the hub).
    */
   large: string[];
   /** A choice that is not exactly the density's height, a row's or a control's (DX-02: no 33 px from an edge that rounds). */
@@ -118,6 +119,10 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           if (tick === null || !shown(tick)) out.chosenWithoutCheck?.push(label);
           if (bg !== INK) out.misdrawn?.push(`${label}: chosen, not filled with ink`);
         }
+        if (chosen && kind === "check") {
+          const tick = face.querySelector(".op-tick");
+          if (tick === null || !shown(tick)) out.chosenWithoutCheck?.push(label);
+        }
         if (kind === "go" && !disabled) out.goes?.push(`${kind}: ${label}`);
         if (bg === YELLOW) out.yellow?.push(`${kind}: ${label}`);
         const edges = [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor].filter((_, i) => parseFloat([style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth][i] ?? "0") > 0);
@@ -130,7 +135,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         if (face.closest("[inert]") === null && (box.width < across - 0.5 || box.height < down - 0.5)) out.small?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
         const large = face.matches(".op-button-large") || face.closest(".play-transport, .practice-transport") !== null;
         const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
-        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file");
+        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .explore-shape");
         if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
         const exact = density === "touch" ? 44 : row ? 28 : 32;
         if (kind === "choice" && !large && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);
@@ -138,7 +143,8 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         switch (kind) {
           case "command":
             // A hard 2 px print shadow in the color of its edge: ink on paper, cream on the charcoal bar (DX-03).
-            if (!disabled && (!style.boxShadow.includes(`${style.borderTopColor} 2px 2px 0px`) || bg === INK)) out.misdrawn?.push(`${label}: a command has a 2 px print shadow and no ink fill (${style.boxShadow})`);
+            // A box with a shape in it is a picture to press: the picked one has a heavy frame instead.
+            if (!disabled && !face.matches(".explore-shape") && (!style.boxShadow.includes(`${style.borderTopColor} 2px 2px 0px`) || bg === INK)) out.misdrawn?.push(`${label}: a command has a 2 px print shadow and no ink fill (${style.boxShadow})`);
             break;
           case "go":
             if (!disabled && (bg !== GO || style.color !== GO_INK || face.querySelector("svg") === null)) out.misdrawn?.push(`${label}: Go is red with white lettering and a glyph (${bg}, ${style.color})`);
@@ -178,11 +184,11 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           if (parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth) > 0 || /underline/.test(style.textDecorationLine)) out.misdrawn?.push(`readout "${readout.textContent?.trim().slice(0, 30) ?? ""}": boxed or underlined`);
           if (caption !== null && value !== null && caption.getBoundingClientRect().bottom > value.getBoundingClientRect().top + 2) out.misdrawn?.push(`readout "${readout.textContent?.trim().slice(0, 30) ?? ""}": the caption is over the value`);
         }
-        // Show is every kind of view and drill at once, in rows of chips: what there is to practice has to be seen to be found.
         for (const set of s.querySelectorAll("fieldset, [role=radiogroup]")) {
-          if (!shown(set) || instrument(set) || set.closest(".op-dial, .explore-show") !== null || set.matches("[data-list]")) continue;
+          if (!shown(set) || instrument(set) || set.closest(".op-dial") !== null || set.matches("[data-list]")) continue;
           const radios = set.querySelectorAll("input[type=radio]").length;
-          if (radios > 5) out.rowsAndLists?.push(`"${set.querySelector("legend")?.textContent ?? set.getAttribute("aria-label") ?? ""}": a row of ${String(radios)} choices`);
+          // What a page shows whole on purpose says so.
+          if (radios > 5 && set.querySelector(".op-choice-row[data-all]") === null) out.rowsAndLists?.push(`"${set.querySelector("legend")?.textContent ?? set.getAttribute("aria-label") ?? ""}": a row of ${String(radios)} choices`);
         }
         for (const list of s.querySelectorAll("select")) {
           // "Lowest note" of a chord and the "Positions" of a scale are lists where the toolbar folds or has no room for a row.

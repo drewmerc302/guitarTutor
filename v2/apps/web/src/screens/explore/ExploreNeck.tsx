@@ -45,14 +45,14 @@ export function KeySwatch({ item }: { item: KeyItem }): ReactNode {
   if (item.ring === true) return <RingSwatch />;
   if (item.arrow === true) return <ArrowSwatch />;
   if (item.colorKey === undefined || item.role === undefined) return null;
-  return <Swatch colorKey={item.colorKey} role={item.role} membership={item.membership} />;
+  return <Swatch colorKey={item.colorKey} role={item.role} />;
 }
 
 /** The key to the markers, one line in the info row under the neck. */
 export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
   const key = keyItems(state);
-  // While the drill plays the notes of the lens are in ink alone: the root black, the others white.
-  const playing = usePractice((s) => s.playing === "scale");
+  // While the drill plays the notes of the lens are in ink alone: the root black, the others white. Triads keep their colors.
+  const playing = usePractice((s) => s.playing === "scale") && state.triads === null;
   if (key.length === 0) return null;
   return (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
@@ -104,12 +104,16 @@ function usePagedPan(loFret: number, onPage: (lo: number) => void): { onPan: (to
 
 /**
  * The markers while the drill plays: those of the lens where they were, and over them the note that sounds and the one
- * that comes next. A note of an overlay alone is left out: with no color it would look like a note of the drill.
+ * that comes next. A triad's notes keep its color when they sound, so that the three of them are seen to belong together.
  */
 function played(state: ExploreState, frame: PlayFrame): readonly MarkerVM[] {
-  const moving = frame.markers.filter((m) => m.kind !== "context");
-  const taken = new Set(moving.map((m) => `${String(m.string)}/${String(m.fret)}`));
-  const still = state.markers.filter((m) => state.membership[m.key] !== "b" && !taken.has(`${String(m.string)}/${String(m.fret)}`));
+  const cellOf = (m: MarkerVM): string => `${String(m.string)}/${String(m.fret)}`;
+  const inks = state.triads === null ? null : new Map(state.markers.map((m) => [cellOf(m), m.colorKey]));
+  // A chord struck again and again is its own next one: what sounds is drawn, and not the next stroke under it.
+  const sounding = new Set(frame.markers.filter((m) => m.kind === "active").map(cellOf));
+  const moving = frame.markers.filter((m) => m.kind !== "context" && !(m.kind === "upcoming" && sounding.has(cellOf(m)))).map((m) => ({ ...m, colorKey: inks?.get(cellOf(m)) ?? m.colorKey }));
+  const taken = new Set(moving.map(cellOf));
+  const still = state.markers.filter((m) => !taken.has(cellOf(m)));
   // The color notes of a blues box are not in the drill: faint, as the rest of the scale is.
   return [...still.map((m) => (state.colorNotes.includes(m.key) ? { ...m, tier: "dimmed" as const } : m)), ...moving];
 }
@@ -157,10 +161,6 @@ export function ExploreNeck({
     }),
     [commands, say, state.designer.active, state.designer.notes, loFret, paged, paging.onPan],
   );
-  const overlay = useMemo(
-    () => (state.overlay === null ? undefined : { membership: state.membership, names: { a: state.detail.title, b: state.overlay.title } }),
-    [state.overlay, state.membership, state.detail.title],
-  );
   const next = state.nextPosition;
   const plain = useMemo(() => new Set(next?.keys), [next?.keys]);
   const small = useMemo(() => new Set(state.colorNotes), [state.colorNotes]);
@@ -184,7 +184,7 @@ export function ExploreNeck({
           grid={grid}
           plain={plain}
           small={small}
-          {...(live === null ? { overlay } : { nowMs: live.nowMs, cut: live.cut, bends: live.bends, vibrato: live.vibrato })}
+          {...(live === null ? {} : { nowMs: live.nowMs, cut: live.cut, bends: live.bends, vibrato: live.vibrato })}
           {...(held ? { outline: state.position.current?.outline, outlineForm: state.type === "arpeggio" ? ("band" as const) : ("outline" as const), nextOutline: next?.outline, map: state.boxMap, bars: state.bars, path: state.pickPath } : {})}
         />
       </div>

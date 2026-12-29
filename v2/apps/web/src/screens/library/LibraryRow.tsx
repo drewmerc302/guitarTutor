@@ -1,9 +1,10 @@
-import { memo, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Glyph, TextField } from "../../design";
 import { safeText } from "../../design/text";
 import type { LibraryRow as Row, Outcome, RowBookmark, SongPlace, SongSection } from "../../session";
 import type { RowLabel } from "./labels";
 import { dateWords } from "../../design/dates";
+import { TypeWord } from "./TypeWord";
 
 /** What a row can ask for. The same object for as long as the list lives. */
 export interface RowActions {
@@ -45,12 +46,9 @@ const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }
   // Set once for a song and carried over as it is.
   a.row.sections === b.row.sections;
 
-/** A song's bookmarks, each a button that opens the song there, and its sections behind one field. `song` is what the row's buttons call it. */
+/** A song's bookmarks, each a button that opens the song there, and its sections, each a button too. `song` is what the row's buttons call it. */
 function Marks({ id, song, marks, sections, actions }: { id: string; song: string; marks: readonly RowBookmark[]; sections: readonly SongSection[]; actions: RowActions }): ReactNode {
   const [all, setAll] = useState(false);
-  const [listed, setListed] = useState(false);
-  const list = useId();
-  const count = `${String(sections.length)} section${sections.length === 1 ? "" : "s"}`;
   const box = useRef<HTMLDivElement>(null);
   // "More" goes with its press: the first of those it showed has the focus.
   useEffect(() => {
@@ -72,26 +70,18 @@ function Marks({ id, song, marks, sections, actions }: { id: string; song: strin
       })}
       {rest > 0 && !all ? <Button onClick={() => setAll(true)}>{`${String(rest)} more`}</Button> : null}
       {sections.length === 0 ? null : (
-        <Button aria-label={`${count} of ${song}`} aria-expanded={listed} aria-controls={list} onClick={() => setListed((o) => !o)}>
-          {count}
-          <Glyph name="arrow-down" />
-        </Button>
-      )}
-      {sections.length === 0 ? null : (
-        <ul id={list} className="lib-sections" aria-label={`Sections of ${song}`} hidden={!listed}>
-          {listed
-            ? sections.map((s) => {
-                const name = safeText(s.name, 60);
-                return (
-                  <li key={s.bar}>
-                    <Button aria-label={`Open ${song} at ${name}, bar ${String(s.bar)}`} onClick={() => actions.openAt(id, { bar: s.bar })}>
-                      <bdi>{name}</bdi>
-                      <span className="lib-mark-where">{s.bar}</span>
-                    </Button>
-                  </li>
-                );
-              })
-            : null}
+        <ul className="lib-sections" aria-label={`Sections of ${song}`}>
+          {sections.map((s) => {
+            const name = safeText(s.name, 60);
+            return (
+              <li key={s.bar}>
+                <Button aria-label={`Open ${song} at ${name}, bar ${String(s.bar)}`} onClick={() => actions.openAt(id, { bar: s.bar })}>
+                  <bdi>{name}</bdi>
+                  <span className="lib-mark-where">{s.bar}</span>
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -169,8 +159,6 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
         <bdi className="lib-title">{title}</bdi>
         {artist === "" ? null : <bdi className="lib-artist">{artist}</bdi>}
         <span className="lib-line-under">
-          <bdi>{safeText(row.source, 40)}</bdi>
-          {row.demo === true ? <span className="lib-demo">Demo</span> : null}
           {row.bestBpm === null ? null : (
             <span className="lib-best">
               <span className="lib-fact-label">Best</span> <span className="lib-num">{row.bestBpm}</span> bpm
@@ -189,6 +177,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
         </span>
         {row.bookmarks === undefined && row.sections === undefined ? null : <Marks id={row.id} song={label.open} marks={row.bookmarks ?? []} sections={row.sections ?? []} actions={actions} />}
       </div>
+      <TypeWord row={row} />
       <Button
         ref={more}
         aria-label={`More for ${name}`}

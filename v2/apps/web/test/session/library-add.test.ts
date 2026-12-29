@@ -12,7 +12,7 @@ async function read(r: Rig, name = BLUES): Promise<void> {
 const toast = (r: Rig): { text: string; undo?: boolean } | null => r.session.shell.getState().toast;
 
 /**
- * Adding a file (UX-10a): the note says "to your Library"; a single file can
+ * Adding a file (UX-10a): the note says "to your songs"; a single file can
  * be opened in Play at once, with Undo going back; a run of files is told about
  * once and opens nothing.
  */
@@ -23,7 +23,7 @@ describe("adding a file", () => {
     await read(r);
     const added = await r.session.library.commands.acceptImport();
     must(added);
-    expect(toast(r)?.text).toMatch(/^Added .+ to your Library$/);
+    expect(toast(r)?.text).toMatch(/^Added .+ to your songs$/);
     expect(r.session.shell.getState().screen).toBe("library");
   });
 
@@ -35,7 +35,7 @@ describe("adding a file", () => {
     must(added);
     expect(r.session.shell.getState().screen).toBe("play");
     expect(r.session.play.getState().status).toBe("ready");
-    expect(toast(r)).toMatchObject({ text: expect.stringMatching(/^Added .+ to your Library$/) as unknown, undo: true });
+    expect(toast(r)).toMatchObject({ text: expect.stringMatching(/^Added .+ to your songs$/) as unknown, undo: true });
     must(await r.session.shell.commands.undoToast());
     expect(r.session.shell.getState().screen).toBe("library");
     expect(r.session.library.getState().total).toBe(0);
@@ -53,7 +53,7 @@ describe("adding a file", () => {
       ids.push(added.id ?? "");
     }
     r.session.library.commands.noteAdded(ids);
-    expect(toast(r)).toMatchObject({ text: "Added 3 files to your Library", undo: true });
+    expect(toast(r)).toMatchObject({ text: "Added 3 files to your songs", undo: true });
     expect(r.session.shell.getState().screen).toBe("library");
     must(await r.session.shell.commands.undoToast());
     expect(r.session.library.getState().total).toBe(0);
@@ -65,7 +65,7 @@ describe("adding a file", () => {
     await read(r);
     const added = await r.session.library.commands.acceptImport("quiet");
     r.session.library.commands.noteAdded([added.id ?? ""]);
-    expect(toast(r)?.text).toMatch(/^Added .+ to your Library$/);
+    expect(toast(r)?.text).toMatch(/^Added .+ to your songs$/);
     r.session.shell.commands.dismissToast();
     r.session.library.commands.noteAdded([]);
     expect(toast(r)).toBeNull();

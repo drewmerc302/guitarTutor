@@ -312,13 +312,13 @@ function Device(): ReactNode {
           if (here) return;
           void library.bringBackDemo().then((r) => {
             setProblem(r.ok ? null : r.message);
-            say(r.ok ? "The demo piece is back in your Library." : r.message);
+            say(r.ok ? "The demo piece is back in your songs." : r.message);
           });
         }}
       >
         Bring back the demo piece
       </Button>
-      <p id={reason}>{here ? "The demo piece is in your Library." : "The demo piece was deleted. This puts it back."}</p>
+      <p id={reason}>{here ? "The demo piece is in your songs." : "The demo piece was deleted. This puts it back."}</p>
       {problem === null ? null : (
         <p role="alert" className="shell-problem">
           {problem}

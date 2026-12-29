@@ -1,24 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PickRow } from "./PickRow";
 import { chosenIn, deleteWords, NONE as NO_SELECTION, rangeTo, selectAll, selectedWords, toggle, type Selection } from "./select";
-import { Button, LinkButton, SearchField, Tabs } from "../../design";
+import { Button, Check, LinkButton, SearchField, Tabs } from "../../design";
 import { safeText } from "../../design/text";
 import { Example } from "../../parts";
-import { useCommands, useLibrary, type ItemKind } from "../../session";
+import { useCommands, useLibrary, type ItemKind, type Shelf } from "../../session";
 import { ChooseFiles, ChooseFolder } from "./ChooseFiles";
 import { LibraryRow, type RowActions } from "./LibraryRow";
 import { pick, useFocusSoon } from "./focus";
 import { rowLabels } from "./labels";
+import { itemType, typesIn } from "./itemType";
 
 type KindTab = "all" | ItemKind;
 
+/** What is saved while practicing, by kind; songs are a page of their own. */
 const KINDS: readonly { id: KindTab; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "song", label: "Songs" },
   { id: "progression", label: "Progressions" },
   { id: "exercise", label: "Exercises" },
   { id: "lens", label: "Saved views" },
 ];
+
+/** The first of the types, which shows every song. */
+const ALL_TYPES = "All";
 
 /** What an empty kind says, and where to go from there. */
 const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "practice" } }> = {
@@ -28,15 +32,15 @@ const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "prac
   lens: { line: "Save a view from Practice and it appears here.", go: { label: "Go to Practice", screen: "practice" } },
 };
 
-/** A faded list of three rows, for the empty Library: what it looks like once it holds something. */
+/** A faded list of three rows, for the page with no songs: what it looks like once it holds something. */
 function ListExample(): ReactNode {
   const rows: readonly [string, string, string][] = [
     ["Song title", "Guitar Pro", "Played 2026-12-20, stopped at bar 9"],
-    ["A progression", "Progression", "Played 2026-12-18"],
-    ["An exercise", "Exercise", "Not played yet"],
+    ["Another song", "PDF tab", "Played 2026-12-18"],
+    ["A song with words", "Chord sheet", "Not played yet"],
   ];
   return (
-    <Example of="the Library">
+    <Example of="your songs">
       {rows.map(([title, what, when]) => (
         <div key={title} className="op-example-row">
           <span className="op-example-title">{title}</span>
@@ -70,6 +74,8 @@ const PAUSE_MS = 600;
 const resultsWords = (n: number): string => (n === 0 ? "No results" : `${String(n)} result${n === 1 ? "" : "s"}`);
 
 export interface LibraryListProps {
+  /** Which page this is. */
+  shelf: Shelf;
   onBuilder(): void;
   onFiles(files: readonly File[]): void;
   /** A folder chosen in the folder dialog. */
@@ -85,13 +91,29 @@ export interface LibraryListProps {
  * drop zone and its button. A delete is made at once; what was deleted since the page
  * opened stays in a list of its own, each with an Undo.
  */
-export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: LibraryListProps): ReactNode {
+export function LibraryList({ shelf, onBuilder, onFiles, onFolder, onShown, say }: LibraryListProps): ReactNode {
   const { state, commands } = useLibrary();
   const { shell, play } = useCommands();
   const box = useRef<HTMLDivElement>(null);
   const focusSoon = useFocusSoon(box);
 
-  const { rows, removed } = state;
+  const onShelf = (r: { kind: ItemKind }): boolean => (r.kind === "song") === (shelf === "songs");
+  // The songs by type: offered once there are two, and a type that is gone shows them all again.
+  const [wanted, setWanted] = useState(ALL_TYPES);
+  const { sources } = state.shelves.songs;
+  const types = useMemo(() => (shelf === "songs" ? typesIn(sources) : []), [sources, shelf]);
+  const type = types.length > 1 && types.some((t) => t.type === wanted) ? wanted : ALL_TYPES;
+  const rows = useMemo(() => state.rows.filter((r) => onShelf(r) && (type === ALL_TYPES || (r.demo !== true && itemType(r.source) === type))), [state.rows, shelf, type]);
+  const removed = useMemo(() => state.removed.filter(onShelf), [state.removed, shelf]);
+  const closest = state.closest.filter(onShelf);
+  // The kind and the search are for the page they were made on.
+  useEffect(
+    () => () => {
+      commands.setKind(null);
+      commands.setSearch("");
+    },
+    [commands],
+  );
 
   // Select mode (UX-13d): what is chosen counts only while it is shown.
   const [selecting, setSelecting] = useState(false);
@@ -142,7 +164,7 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
   });
 
   // How many items match, once the search or the kind has changed and stayed so for a moment.
-  const key = `${state.kind ?? "all"}|${state.search}`;
+  const key = `${state.kind ?? "all"}|${type}|${state.search}`;
   const lastKey = useRef<string | null>(null);
   useEffect(() => {
     const before = lastKey.current;
@@ -204,17 +226,30 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
       </>
     );
 
-  const total = state.total;
+  const total = state.shelves[shelf].count;
   const search = safeText(state.search, 40);
   let body: ReactNode;
   if (state.status === "loading") body = <p className="lib-quiet">Reading the library.</p>;
-  else if (total === 0) {
+  else if (total === 0 && shelf === "saved") {
     body = (
       <>
         {undo}
         <div className="lib-empty">
           <div className="lib-empty-text">
-            <p className="lib-line">Songs, progressions, exercises and saved views live here.</p>
+            <p className="lib-line">Nothing saved yet.</p>
+            <p className="lib-quiet">Save this view on a page of Practice, or build a progression, and it waits here.</p>
+          </div>
+          <ViewExample />
+        </div>
+      </>
+    );
+  } else if (total === 0) {
+    body = (
+      <>
+        {undo}
+        <div className="lib-empty">
+          <div className="lib-empty-text">
+            <p className="lib-line">No songs yet.</p>
             <p className="lib-quiet">Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.</p>
             <div className="lib-empty-actions">
               <ChooseFiles label="Add a file" large onFiles={onFiles} />
@@ -231,8 +266,8 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
   } else {
     let list: ReactNode;
     if (rows.length > 0) {
-      list = (
-        <ul className="lib-list" aria-label="Library items">
+      const items = (
+        <ul className="lib-list" aria-label={shelf === "songs" ? "Your songs" : "Saved practice"}>
           {rows.map((row) =>
             selecting ? (
               <PickRow key={row.id} row={row} chosen={sel.ids.has(row.id)} onPick={pickRow} />
@@ -241,6 +276,19 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
             ),
           )}
         </ul>
+      );
+      const all = count === shownIds.length;
+      list = selecting ? (
+        <div>
+          <div className="lib-pick-head">
+            <Check data-select-all="" label="Select all" checked={all} mixed={count > 0 && !all} onChange={() => setSel(all ? NO_SELECTION : selectAll(sel, shownIds))} />
+            <span className="lib-count">{selectedWords(count)}</span>
+            {count > 0 ? <Button onClick={deleteChosen}>{deleteWords(count)}</Button> : null}
+          </div>
+          {items}
+        </div>
+      ) : (
+        items
       );
     } else if (search !== "") {
       // The search box has the one button that empties it.
@@ -256,14 +304,15 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
           >
             Clear the search
           </Button>
-          {state.closest.length === 0 ? null : (
+          {closest.length === 0 ? null : (
             <div className="lib-closest">
               <p className="lib-fact-label">Closest names</p>
               <ul>
-                {state.closest.map((c) => (
+                {closest.map((c) => (
                   <li key={c.id}>
                     <LinkButton
                       onClick={() => {
+                        setWanted(ALL_TYPES);
                         commands.setSearch(c.title);
                         // The name goes with the message: the focus is on the first thing it found.
                         focusSoon((root) => pick(root, ".lib-list [data-row-verb]"));
@@ -294,15 +343,16 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
           <SearchField label="Search" value={state.search} maxLength={80} autoComplete="off" spellCheck={false} onChange={commands.setSearch} />
           {selecting ? (
             <div className="lib-buttons">
-              <Button data-select-all="" onClick={() => setSel(selectAll(sel, shownIds))}>Select all</Button>
-              <span className="lib-count">{selectedWords(count)}</span>
-              {count > 0 ? <Button onClick={deleteChosen}>{deleteWords(count)}</Button> : null}
               <Button onClick={leave}>Done</Button>
             </div>
           ) : (
             <div className="lib-buttons">
-              <ChooseFiles label="Add a file" onFiles={onFiles} />
-              <ChooseFolder onFiles={onFolder} />
+              {shelf === "saved" ? null : (
+                <>
+                  <ChooseFiles label="Add a file" onFiles={onFiles} />
+                  <ChooseFolder onFiles={onFolder} />
+                </>
+              )}
               <Button
                 data-select=""
                 onClick={() => {
@@ -312,24 +362,47 @@ export function LibraryList({ onBuilder, onFiles, onFolder, onShown, say }: Libr
               >
                 Select
               </Button>
-              <Button data-builder-button="" onClick={onBuilder}>
-                Progression builder
-              </Button>
+              {shelf === "songs" ? null : (
+                <Button data-builder-button="" onClick={onBuilder}>
+                  Progression builder
+                </Button>
+              )}
             </div>
           )}
         </div>
-        <p className="lib-strip">Drop a file anywhere on this page to add it.</p>
-        <Tabs label="Show" tabs={KINDS} value={state.kind ?? "all"} onChange={(id) => commands.setKind(id === "all" ? null : id)}>
-          {undo}
-          {list}
-        </Tabs>
+        {shelf === "songs" ? (
+          <>
+            <p className="lib-strip">Drop a file anywhere on this page to add it.</p>
+            {types.length > 1 ? (
+              <Tabs
+                label="Show"
+                tabs={[{ id: ALL_TYPES, label: `All (${String(total)})` }, ...types.map((t) => ({ id: t.type, label: `${t.type} (${String(t.count)})` }))]}
+                value={type}
+                onChange={setWanted}
+              >
+                {undo}
+                {list}
+              </Tabs>
+            ) : (
+              <>
+                {undo}
+                {list}
+              </>
+            )}
+          </>
+        ) : (
+          <Tabs label="Show" tabs={KINDS} value={state.kind ?? "all"} onChange={(id) => commands.setKind(id === "all" ? null : id)}>
+            {undo}
+            {list}
+          </Tabs>
+        )}
       </>
     );
   }
 
   return (
     <div ref={box} className="lib-contents">
-      {state.status === "ready" && total === 0 ? (
+      {state.status === "ready" && total === 0 && shelf === "saved" ? (
         <div className="lib-bar lib-bar-end">
           <Button data-builder-button="" onClick={onBuilder}>
             Progression builder

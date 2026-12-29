@@ -15,18 +15,18 @@ describe("the key list", () => {
     ]);
     expect(groups).toEqual([
       {
-        title: "On Play",
+        title: "On Play along",
         rows: [
           { keys: "Space", what: "Play or pause." },
           { keys: "L", what: "Loop this bar." },
         ],
       },
-      { title: "On Practice and Play", rows: [{ keys: "Up", what: "Faster." }] },
+      { title: "On Practice and Play along", rows: [{ keys: "Up", what: "Faster." }] },
     ]);
   });
 
   it("names two screens, and all three as every screen", () => {
-    expect(keyGroups([bind("faster", "Up", "Faster.", ["library", "practice"])])[0]?.title).toBe("On Practice and Library");
+    expect(keyGroups([bind("faster", "Up", "Faster.", ["library", "practice"])])[0]?.title).toBe("On Practice and Songs");
     expect(keyGroups([bind("faster", "Up", "Faster.", ["play", "practice", "library"])])[0]?.title).toBe("On every screen");
   });
 });

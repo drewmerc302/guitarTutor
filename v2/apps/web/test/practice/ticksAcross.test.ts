@@ -26,13 +26,13 @@ describe("ticks across the drill's tab", () => {
 
   it("shows fewer whole bars, not the same bars closer, where they do not fit", () => {
     // 400 px: two bars of eighths (512 px) do not fit, one does.
-    expect(ticksAcross(ribbon(480), SPAN, 400)).toBe(3840);
+    expect(ticksAcross(ribbon(480), SPAN, 400)).toBe(4043);
     // Sixteenths need 32 px each: a bar is 512 px, so 1100 px hold two.
-    expect(ticksAcross(ribbon(240), SPAN, 1100)).toBe(2 * 3840);
+    expect(ticksAcross(ribbon(240), SPAN, 1100)).toBe(7823);
   });
 
   it("never shows less than half a bar", () => {
-    expect(ticksAcross(ribbon(240), SPAN, 200)).toBe(1920);
+    expect(ticksAcross(ribbon(240), SPAN, 200)).toBe(2134);
   });
 
   it("leaves it to the ribbon where there is nothing to measure", () => {

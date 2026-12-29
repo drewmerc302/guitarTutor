@@ -147,6 +147,7 @@
  *   go        a command in the palette's red with white lettering and a play glyph; one on a screen, for sound
  *   choice    flat, slab text; chosen takes ink, cream lettering and a check
  *   toggle    the name and its state in words on one line
+ *   check     a box to tick and a name, for a row of a list; ticked, the box takes ink
  *   field     tinted, an ink edge, an arrow when it opens a list
  *   place     wood type with no box; the current one has a bar under it
  *   link      underlined, with an arrow
@@ -424,6 +425,69 @@
 .op .op-toggle input[aria-invalid="true"] + .op-toggle-face {
   outline: var(--op-rule-plain) solid var(--op-ink);
   outline-offset: calc(-1 * var(--op-rule-plain));
+}
+
+/* A box to tick at the start of a row, and its name. The real input covers both, so that a press anywhere on them counts. */
+.op .op-check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: var(--op-control-h);
+  min-height: var(--op-control-h);
+  cursor: pointer;
+}
+
+.op .op-check input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.op .op-check-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-on-ink);
+}
+
+.op .op-check:hover .op-check-box {
+  background: var(--op-hover);
+}
+
+.op .op-check input:checked + .op-check-box {
+  background: var(--op-on);
+}
+
+.op .op-check input:checked + .op-check-box .op-tick {
+  display: block;
+}
+
+.op .op-check-box[data-mixed]::after {
+  content: "";
+  width: 60%;
+  height: var(--op-rule-plain);
+  background: var(--op-ink);
+}
+
+.op .op-check input:focus-visible + .op-check-box {
+  outline: var(--op-rule-plain) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-rule-plain));
+}
+
+.op .op-check-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* A field that opens a list in a sheet: its caption and its value on one line where they fit, wrapping at large text (a11y finding 6), the arrow after both. */

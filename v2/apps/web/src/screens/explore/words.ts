@@ -1,4 +1,4 @@
-import type { ChordDiagramVM, MarkerColorKey, MarkerRole, MarkerVM, OverlayMembership } from "@gt/contracts";
+import type { ChordDiagramVM, MarkerColorKey, MarkerRole, MarkerVM } from "@gt/contracts";
 import type { DesignerState, ExploreState } from "../../session";
 
 /** What the chord designer says about the notes put down. */
@@ -19,7 +19,7 @@ export function positionWords({ system, current, index, count }: ExploreState["p
 }
 
 /** Every item the key can show. The help sheet has a line for each (helpLines.ts), so a new one without a line does not compile. */
-export type KeyItemId = "root" | "chordTone" | "scaleTone" | "outside" | `inversion:${0 | 1 | 2}` | "a" | "b" | "both" | "faint" | "pick" | "fingers" | "nextPosition" | "colorNote";
+export type KeyItemId = "root" | "chordTone" | "scaleTone" | "outside" | `inversion:${0 | 1 | 2}` | "faint" | "pick" | "fingers" | "nextPosition" | "colorNote";
 
 /** One line of the key under the neck: a swatch of the ink and what it means. */
 export interface KeyItem {
@@ -32,8 +32,6 @@ export interface KeyItem {
   ring?: boolean;
   /** The swatch is the dashed arrow of the pick order. */
   arrow?: boolean;
-  /** In an overlay: which lens the ink stands for. */
-  membership?: OverlayMembership;
   /** The faint notes round the position: drawn as they are on the neck, small and dotted. */
   faint?: boolean;
 }
@@ -53,7 +51,7 @@ function faintItem(markers: ExploreState["markers"], type: ExploreState["type"])
   return label === null || faint === undefined ? null : { id: "faint", label, colorKey: faint.colorKey, role: faint.role, faint: true };
 }
 
-type Keyed = Pick<ExploreState, "markers" | "membership" | "overlay" | "detail" | "type" | "pickOrder" | "fingerKey"> & Partial<Pick<ExploreState, "nextPosition" | "colorNotes">>;
+type Keyed = Pick<ExploreState, "markers" | "type" | "pickOrder" | "fingerKey"> & Partial<Pick<ExploreState, "nextPosition" | "colorNotes">>;
 
 /** What the markers on the neck mean, from the ones that are there, and what their numbers and the dashed line stand for. */
 export function keyItems(state: Keyed): KeyItem[] {
@@ -73,18 +71,10 @@ export function keyItems(state: Keyed): KeyItem[] {
 }
 
 /** The inks on the neck. */
-function inkItems({ markers, membership, overlay, detail, type }: Keyed): KeyItem[] {
+function inkItems({ markers, type }: Keyed): KeyItem[] {
   // The notes of the pattern just left are dimmed and are not in the key.
-  const shown = markers.filter((m) => m.kind === "context" && m.tier !== "dimmed");
-  if (overlay !== null) {
-    const names: Record<OverlayMembership, string> = { a: detail.title, b: overlay.title, both: "Both" };
-    const inks = (["a", "b", "both"] as const).flatMap((which): KeyItem[] => {
-      const m = shown.find((x) => membership[x.key] === which);
-      return m === undefined ? [] : [{ id: which, label: names[which], colorKey: m.colorKey, role: m.role, membership: which }];
-    });
-    const rest = faintItem(markers, type);
-    return rest === null ? inks : [...inks, rest];
-  }
+  // Triads are all in it, also while one is shown alone: the key keeps its length, and what is under it its place.
+  const shown = markers.filter((m) => m.kind === "context" && (m.tier !== "dimmed" || type === "triads"));
   const inversions = shown.filter((m) => m.colorKey.startsWith("inversion:"));
   if (inversions.length > 0) {
     return INVERSIONS.flatMap((label, i): KeyItem[] => {

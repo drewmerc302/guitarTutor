@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { GuitarAudioEvent, NoteName } from "@gt/contracts";
+import type { GuitarAudioEvent, MidiNote, NoteName } from "@gt/contracts";
+import { decodeState, encodeState } from "@gt/persistence";
 import { sessionRig, must } from "./rig";
 
 const A: NoteName = { letter: "A", accidental: 0 };
@@ -121,22 +122,20 @@ describe("explore: the five lenses", () => {
   });
 });
 
-describe("explore: overlay, degrees and view", () => {
-  it("lays one lens over the other and says which marker belongs to which", async () => {
+describe("explore: degrees and view", () => {
+  it("opens a lens stored with an overlay without it", async () => {
     const { session } = await sessionRig();
-    const { commands } = session.explore;
-    must(commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
-    let s = session.explore.getState();
-    expect(s.overlay?.title).toContain("Am7");
-    const kinds = new Set(s.markers.map((m) => s.membership[m.key]));
-    expect(kinds.has("both")).toBe(true);
-    must(commands.setOverlay({ type: "scale", scale: "dorian" }));
-    s = session.explore.getState();
-    expect(s.overlay?.choice).toEqual({ type: "scale", scale: "dorian" });
-    commands.clearOverlay();
-    s = session.explore.getState();
-    expect(s.overlay).toBeNull();
-    expect(s.membership).toEqual({});
+    const key = { tonic: A, mode: "aeolian" } as const;
+    const plain = { key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false } as const;
+    const lens = { ...plain, scale: "dorian", overlay: { ...plain, chord: { root: A, quality: "m7" }, degreesRelativeTo: "chord" } } as const;
+    const code = encodeState({ screen: "explore", key, tuning: [64, 59, 55, 50, 45, 40] as MidiNote[], capo: 0, lens });
+    if (!code.ok) throw new Error(code.message);
+    expect(decodeState(code.value, { screen: "explore", key, tuning: [], capo: 0, lens: plain }).state.lens.overlay).toBeDefined();
+    must(session.practice.commands.openLink(code.value));
+    expect(session.explore.getState().choice).toEqual({ type: "scale", scale: "dorian" });
+    expect(session.explore.getState().title).toContain("dorian");
+    must(session.explore.commands.saveLens());
+    expect(session.explore.getState().savedLenses[0]?.title).not.toContain("Am7");
   });
 
   it("hides and shows a degree", async () => {
@@ -536,15 +535,6 @@ describe("explore: the rest of the scale, faint round the position", () => {
     expect(cells(session, "dimmed")).toEqual([]);
   });
 
-  it("keeps the faint notes of the first pattern, and only of it, while an overlay is on: they are grey and dotted, and the overlay's notes carry no faint mark", async () => {
-    const session = await rig();
-    const before = cells(session, "dimmed");
-    must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
-    expect(cells(session, "dimmed")).toEqual(before);
-    for (const m of state(session).markers.filter((x) => x.tier === "current")) expect(m.a11yLabel).not.toMatch(/outside/);
-    for (const m of state(session).markers.filter((x) => x.tier === "dimmed")) expect(state(session).membership[m.key]).toBeUndefined();
-  });
-
   it("sounds the position only when the lens is heard, and not the faint notes", async () => {
     const { session, sink } = await sessionRig();
     session.explore.commands.auditionLens();
@@ -649,7 +639,7 @@ describe("explore: keeping and sharing", () => {
     }
   });
 
-  it("a link brings back every kind of lens, its key, tuning, capo and overlay", async () => {
+  it("a link brings back every kind of lens, its key, tuning and capo", async () => {
     const make = await sessionRig();
     const { commands } = make.session.explore;
     const { shell } = make.session;
@@ -662,10 +652,7 @@ describe("explore: keeping and sharing", () => {
       () => must(commands.setLens({ type: "arpeggio", root: A, quality: "m7" })),
       () => must(commands.setLens({ type: "triads", root: A, quality: "m" })),
       () => must(commands.setIntervalFilter("1 b3 5")),
-      () => {
-        must(commands.setLens({ type: "scale", scale: "aeolian" }));
-        must(commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
-      },
+      () => must(commands.setLens({ type: "scale", scale: "aeolian" })),
     ];
     for (const set of cases) {
       set();
@@ -680,7 +667,6 @@ describe("explore: keeping and sharing", () => {
       expect(b.title).toBe(a.title);
       expect(b.position.index).toBe(a.position.index);
       expect(b.markers).toEqual(a.markers);
-      expect(b.membership).toEqual(a.membership);
       expect(open.session.explore.getState().key).toEqual(make.session.explore.getState().key);
     }
   });

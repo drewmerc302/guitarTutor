@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openApp, withSession } from "./support/app";
+import { goTopic, openApp, withSession } from "./support/app";
 
 /**
  * The root row and the grouped types of Explore (UX-09b), the answer to a
@@ -12,13 +12,13 @@ const rail = (page: Page) => page.locator(".explore-rail");
 const pressed = (page: Page, label: string) => page.getByRole("radiogroup", { name: label }).locator('[aria-checked="true"]');
 
 async function open(page: Page): Promise<void> {
-  await openApp(page, { hash: "#/practice" });
+  await openApp(page, { hash: "#/practice/scales" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
 test("a root is one tap and the type stays: C sharp m7, then D, gives D m7", async ({ page }) => {
   await open(page);
-  await page.getByRole("radio", { name: "Chord" }).check();
+  await goTopic(page, "chords");
   await page.getByRole("radiogroup", { name: "Root" }).getByRole("radio", { name: "C#", exact: true }).click();
   await page.getByRole("radiogroup", { name: "Type" }).getByRole("radio", { name: "m7", exact: true }).click();
   // The chord's name is in the toolbar over the neck (DX-05), the shape on the neck.
@@ -52,9 +52,9 @@ test("the everyday scales are one tap each, named major and natural minor, and t
 /**
  * DX-05 and DX-06: the answer is in the toolbar over the neck, one row high, and the neck draws the shape; the 180 px
  * box beside it (UX-09a) would make the toolbar's height depend on the lens and move the neck. All the shapes, each a
- * box, are in a sheet.
+ * box, are under the neck.
  */
-test("the answer to a chord is its name and 1 of N in the toolbar, the shape on the neck, and the way to all N shapes in a sheet", async ({ page }) => {
+test("the answer to a chord is its name and 1 of N in the toolbar, the shape on the neck, and all N shapes in boxes under it", async ({ page }) => {
   await open(page);
   await withSession(page, (s) => void s.explore.commands.setLens({ type: "chord", quality: "m7" }));
   const answer = page.getByRole("group", { name: "Voicings" });
@@ -67,9 +67,7 @@ test("the answer to a chord is its name and 1 of N in the toolbar, the shape on 
   await expect(answer).toContainText(`1 of ${String(n)}`);
   await answer.getByRole("button", { name: "Next voicing" }).click();
   await expect(answer).toContainText(`2 of ${String(n)}`);
-  await answer.getByRole("button", { name: `See all ${String(n)} shapes` }).click();
-  const sheet = page.getByRole("dialog", { name: `All ${String(n)} shapes` });
-  const shapes = sheet.getByRole("list", { name: "All shapes" }).getByRole("button");
+  const shapes = page.locator('[data-part="shapes"]').getByRole("list", { name: "All shapes" }).getByRole("button");
   await expect(shapes).toHaveCount(n);
   // The name of a shape is the text alternative of its diagram, which says which shape it is and how it is fingered (1.1.1).
   for (let i = 0; i < n; i++) {
@@ -78,7 +76,6 @@ test("the answer to a chord is its name and 1 of N in the toolbar, the shape on 
   }
   await shapes.first().click();
   await expect(answer).toContainText(`1 of ${String(n)}`);
-  await sheet.getByRole("button", { name: "Close" }).click();
   await expect(answer).toHaveScreenshot("answer.png", SNAPSHOT);
 });
 
@@ -101,10 +98,10 @@ test("each group of roots and types is a radio group with one tab stop, and the 
   await open(page);
   const inGroup = (): Promise<string | null | undefined> => page.evaluate(() => document.activeElement?.closest('[role="radiogroup"]')?.getAttribute("aria-label"));
   for (const [lens, labels] of [
-    ["Scale", ["Key"]],
-    ["Chord", ["Root", "Type"]],
+    ["scales", ["Key"]],
+    ["chords", ["Root", "Type"]],
   ] as const) {
-    await page.locator(".explore-show").getByRole("radio", { name: lens, exact: true }).check();
+    await goTopic(page, lens);
     for (const label of labels) {
       const group = page.getByRole("radiogroup", { name: label });
       const chips = group.getByRole("radio");

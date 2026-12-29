@@ -197,7 +197,7 @@ test.describe("fret numbers never collide (DX-07)", () => {
     test(`${String(width)}x${String(height)}: Explore with the whole neck, and Play`, async ({ page }) => {
       test.setTimeout(60_000);
       await page.setViewportSize({ width, height });
-      await openApp(page, { hash: "#/practice" });
+      await openApp(page, { hash: "#/practice/scales" });
       await withSession(page, (s) => s.explore.commands.setPositionSystem("whole"));
       await page.waitForTimeout(250);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -254,7 +254,7 @@ test.describe("the neck is a board at least 4 to 1 for any number of frets, the 
     test(`${String(width)}x${String(height)}: Practice as it opens, the whole neck, and Play`, async ({ page }) => {
       test.setTimeout(60_000);
       await page.setViewportSize({ width, height });
-      await openApp(page, { hash: "#/practice" });
+      await openApp(page, { hash: "#/practice/scales" });
       await page.waitForTimeout(250);
       const shapes: [string, { ratio: number; spacing: number; length: number }][] = [["Practice", await boardOf(page, ".explore-neck")]];
       await withSession(page, (s) => s.explore.commands.setPositionSystem("whole"));

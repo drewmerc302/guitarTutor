@@ -21,8 +21,8 @@ export function NotFound({ path }: { readonly path: string }): ReactNode {
           There is nothing at <bdi>{safeText(path, 80)}</bdi>.
         </p>
         <p className="shell-links">
-          <TextLink href="#/play">Go to Play</TextLink>
-          <TextLink href="#/library">Go to the Library</TextLink>
+          <TextLink href="#/practice">Go to Practice</TextLink>
+          <TextLink href="#/library">Go to your songs</TextLink>
         </p>
       </main>
     </div>

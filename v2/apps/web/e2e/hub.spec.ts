@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+import { openApp, withSession } from "./support/app";
+
+/** The page all practice starts from, and the page of each thing that can be practiced. */
+const PAGES = [
+  ["Chords", "chords"],
+  ["Scales", "scales"],
+  ["Triads", "triads"],
+  ["Arpeggios", "arpeggios"],
+  ["Intervals", "intervals"],
+  ["Progressions", "progressions"],
+  ["Metronome", "metronome"],
+  ["All 12 keys", "keys"],
+] as const;
+
+test("Practice opens on a card for each thing to practice, and each goes to a page of its own and back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await openApp(page);
+  const nav = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Practice" });
+  await nav.click();
+  await expect(page).toHaveURL(/#\/practice$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to practice?");
+  await expect(page.locator(".hub-card-name")).toHaveText(PAGES.map(([name]) => name));
+  await expect(page.getByRole("link", { name: "Triads", exact: true })).toHaveAccessibleDescription(/^Three-note chords/);
+  // Nothing was practiced yet, and all of it is in the window.
+  await expect(page.getByRole("group", { name: "Pick up again" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  await expect(page.locator(".shell")).toHaveScreenshot("hub.png", { animations: "disabled", maxDiffPixels: 100 });
+  for (const [name, slug] of PAGES) {
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`#/practice/${slug}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    await (slug === "scales" ? page.getByRole("link", { name: "All practice" }) : nav).click();
+    await expect(page.locator(".hub-card")).toHaveCount(8);
+  }
+});
+
+test("the songs are over the drills, and Show me opens the demo with a tour of five steps, each at its control", async ({ page }) => {
+  await openApp(page, { hash: "#/practice", demo: true });
+  const band = page.locator('[data-part="song-band"]');
+  await expect(band.getByRole("link", { name: "Add a song" })).toHaveAttribute("href", "#/library");
+  await band.getByRole("button", { name: /^Show me/ }).click();
+  await expect(page).toHaveURL(/#\/play$/);
+  const tour = page.locator('[data-part="tour"]');
+  for (const [step, name] of ["Play along", "Jump to the solo", "Slow it down", "Loop the hard bars", "Now a song of yours"].entries()) {
+    await expect(tour).toContainText(`Step ${String(step + 1)} of 5`);
+    await expect(tour.getByRole("heading")).toHaveText(name);
+    await expect(page.locator(".tour-spot")).toBeVisible();
+    // Every control works while the card shows.
+    if (step === 1) await page.getByRole("button", { name: "Section Solo, bar 3" }).click();
+    if (step === 1) expect(await withSession(page, (s) => s.play.getState().transport?.bar)).toBe(3);
+    if (step < 4) await tour.getByRole("button", { name: "Next" }).click();
+  }
+  await tour.getByRole("button", { name: "Add a song" }).click();
+  await expect(page).toHaveURL(/#\/library$/);
+  await expect(tour).toHaveCount(0);
+  await expect(page.locator('[data-part="open-song"]')).toContainText("Back to Amazing Grace");
+  // Nothing open in the player: its address gives way to the songs.
+  await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
+  await page.goto("/#/play");
+  await expect(page).toHaveURL(/#\/library$/);
+});
+
+test("what was practiced is there to pick up again, the sound stops on the way out, and a drill of another kind goes to its page", async ({ page }) => {
+  await openApp(page, { hash: "#/practice/scales" });
+  await page.getByRole("button", { name: /^Start / }).click();
+  await expect.poll(() => withSession(page, (s) => s.practice.getState().playing)).toBe("scale");
+  await page.getByRole("link", { name: "All practice" }).click();
+  await expect.poll(() => withSession(page, (s) => s.practice.getState().playing)).toBeNull();
+  await expect(page.locator('[data-part="last"]')).toHaveText(["Last time: A minor pentatonic, box 1, 80 bpm"]);
+  await page.getByRole("link", { name: "Metronome", exact: true }).click();
+  await page.goBack();
+  await page.getByRole("group", { name: "Pick up again" }).getByRole("button", { name: /^A minor pentatonic/ }).click();
+  await expect(page).toHaveURL(/#\/practice\/scales$/);
+  await expect(page.locator(".explore-title")).toContainText("A minor pentatonic, box 1");
+  // A chord that fits the scale is on the page for chords, and Back returns to the scale.
+  await page.getByRole("button", { name: "Am7", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chords");
+  await expect(page).toHaveURL(/#\/practice\/chords$/);
+  await page.goBack();
+  await expect(page.locator(".explore-title")).toContainText("A minor pentatonic, box 1");
+});

@@ -21,7 +21,7 @@ import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type SongItem, type StoredItem } from "./storage/types";
 import { sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
-import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen } from "./types";
+import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
   gp3: "Guitar Pro 3",
@@ -37,9 +37,13 @@ const KIND_NAMES: Record<Exclude<ItemKind, "song">, string> = { exercise: "Exerc
 
 type Refused = Extract<Outcome, { ok: false }>;
 /** The id of the demo piece. It sorts as the oldest item, so that the player's own files come first. */
-export const DEMO_ID = "0-demo-minor-blues-in-b";
+export const DEMO_ID = "0-demo-amazing-grace";
+/** The demo piece the app came with before this one. */
+const OLD_DEMO_ID = "0-demo-minor-blues-in-b";
+/** How many items a page of the library offers to go on with. */
+const LAST_SHOWN = { songs: 3, saved: 3 } as const;
 
-const GONE = refuse("not-found", "That is no longer in the Library.");
+const GONE = refuse("not-found", "That is no longer here.");
 const NO_MARKS: readonly Bookmark[] = [];
 
 /** A song's bookmarks, by bar, and its sections, as its row shows them. */
@@ -73,6 +77,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   open(id: string, trackId?: string): Promise<OpenResult>;
   /** The song with this id that has a chord sheet; `null` when there is none, `undefined` while the Library is still being read. */
   sheet(id: string): SheetSong | null | undefined;
+  /** Every song that has a chord sheet, by title. */
+  sheets(): readonly SheetRow[];
   /** Keeps how long the chords of a song last; `null` forgets it. */
   setTiming(id: string, timing: SongTiming | null): void;
   /** The bookmarks of a song, the same list until they change; `null` when the item is not a song. */
@@ -272,7 +278,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
 
   async function openSong(item: SongItem, wanted: string | undefined): Promise<OpenResult> {
     const { entry, report } = item;
-    if (item.sheet !== undefined) return refuse("chord-sheet", "This is a chord sheet. It is played in Practice: open it from the Library.");
+    if (item.sheet !== undefined) return refuse("chord-sheet", "This is a chord sheet. It is played in Practice: open it from your songs.");
     const trackId = wanted ?? entry.trackId ?? pickTrack(report);
     const track = report.tracks.find((t) => t.id === trackId && !t.isPercussion);
     if (trackId === null || track === undefined) return refuse("no-such-track", "That track is not in this file.");
@@ -363,14 +369,24 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         all.filter((r) => (kind === null || r.kind === kind) && searched(r).includes(words)),
       ),
       total: all.length,
+      shelves: memo("shelves", [all], () => {
+        const songs = all.filter((r) => r.kind === "song");
+        const saved = all.filter((r) => r.kind !== "song");
+        // The sort keeps newest added first among songs that were never played.
+        const played = songs.filter((r) => r.demo !== true).sort((a, b) => (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? ""));
+        return {
+          songs: { count: songs.length, last: played.slice(0, LAST_SHOWN.songs), sources: played.map((r) => r.source) },
+          saved: { count: saved.length, last: saved.slice(0, LAST_SHOWN.saved), sources: saved.map((r) => r.source) },
+        };
+      }),
       closest: memo("closest", [all, words, kind], () => {
         if (words === "" || all.some((r) => (kind === null || r.kind === kind) && searched(r).includes(words))) return [];
         return all
-          .map((r) => ({ id: r.id, title: r.title, score: Math.max(likeness(words, r.title), likeness(words, `${r.title} ${r.artist ?? ""}`)) }))
+          .map((r) => ({ id: r.id, title: r.title, kind: r.kind, score: Math.max(likeness(words, r.title), likeness(words, `${r.title} ${r.artist ?? ""}`)) }))
           .filter((r) => r.score >= 0.3)
           .sort((a, b) => b.score - a.score)
           .slice(0, 3)
-          .map(({ id, title }) => ({ id, title }));
+          .map(({ id, title, kind }) => ({ id, title, kind }));
       }),
       removed: memo("removed", [removed], () => removed.map((r) => r.row)),
       search,
@@ -410,7 +426,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     if (!prepared.ok) return prepared;
     const item: SongItem = {
       kind: "song",
-      entry: { id: DEMO_ID, title: read.title ?? "Minor blues in B", format: read.report.format, size: bytes.length, addedOn: core.today(), trackId },
+      entry: { id: DEMO_ID, title: read.title ?? "Amazing Grace", format: read.report.format, size: bytes.length, addedOn: core.today(), trackId },
       report: read.report,
       fileName: file.fileName,
       hash: hashBytes(bytes),
@@ -751,7 +767,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const [only] = found;
       if (only === undefined) return;
       const from = core.screen();
-      const text = found.length === 1 ? `Added ${titleOf(only)} to your Library` : `Added ${String(found.length)} files to your Library`;
+      const text = found.length === 1 ? `Added ${titleOf(only)} to your songs` : `Added ${String(found.length)} files to your songs`;
       core.showToast(text, async () => {
         for (const id of added) await takeOut(id, from);
         return OK;
@@ -791,7 +807,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       items = [...items, item];
       storingDone(storing);
       const from = core.screen();
-      if (how !== "quiet") core.showToast(`Added ${title} to your Library`, () => takeOut(id, from));
+      if (how !== "quiet") core.showToast(`Added ${title} to your songs`, () => takeOut(id, from));
       done();
       // Opened after the note: the note's Undo goes back to where the player was, not to the piece.
       if (how === "open" && storing.left !== "replaced") {
@@ -829,7 +845,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (added.length === 0) return;
       const from = core.screen();
       const files = `${String(added.length)} file${added.length === 1 ? "" : "s"}`;
-      core.showToast(`Added ${files} to your Library.${unread > 0 ? ` ${String(unread)} could not be read.` : ""}`, async () => {
+      core.showToast(`Added ${files} to your songs.${unread > 0 ? ` ${String(unread)} could not be read.` : ""}`, async () => {
         for (const id of added) await takeOut(id, from);
         return OK;
       });
@@ -850,6 +866,17 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (core.deps.demo !== undefined && keptDemo.read() === null) {
         if (items.some((x) => itemIdOf(x) === DEMO_ID)) keptDemo.write("in");
         else await addDemo().catch(() => undefined);
+      } else if (core.deps.demo !== undefined && keptDemo.read() === "in") {
+        // A device that has another demo piece, the one before or this one as it was, gets this one in its place; not where the player marked bars in it.
+        const shipped = hashBytes(new TextEncoder().encode(core.deps.demo.text));
+        const marked = (x: StoredItem | undefined): boolean => x?.kind === "song" && (x.bookmarks?.length ?? 0) > 0;
+        const old = items.find((x) => itemIdOf(x) === OLD_DEMO_ID);
+        const now = items.find((x) => itemIdOf(x) === DEMO_ID);
+        const stale = now === undefined ? old !== undefined : now.kind === "song" && now.hash !== shipped && !marked(now);
+        if (stale && (await addDemo().catch(() => undefined))?.ok === true && old !== undefined && !marked(old)) {
+          items = items.filter((x) => x !== old);
+          await storage.deleteItem(OLD_DEMO_ID).catch(() => undefined);
+        }
       }
       status = "ready";
       view.refresh();
@@ -863,6 +890,12 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (item === undefined) return status === "loading" ? undefined : null;
       return item.kind === "song" && item.sheet !== undefined ? { id, title: item.entry.title, artist: item.entry.artist ?? null, sheet: item.sheet, timing: item.timing ?? null } : null;
     },
+    sheets: () =>
+      memo("sheets", [items], () =>
+        items
+          .flatMap((x) => (x.kind === "song" && x.sheet !== undefined ? [{ id: x.entry.id, title: x.entry.title, artist: x.entry.artist ?? null }] : []))
+          .sort((a, b) => a.title.localeCompare(b.title, "en")),
+      ),
     setTiming(id, timing) {
       const item = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
       if (item === undefined) return;

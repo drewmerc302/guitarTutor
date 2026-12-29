@@ -111,7 +111,7 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
         <h1 tabIndex={-1} className="op-heading op-heading-36 op-heading-ruled">
           Progression builder
         </h1>
-        <Button onClick={onBack}>Back to the Library</Button>
+        <Button onClick={onBack}>Back to the list</Button>
       </div>
 
       <div className="lib-key">
@@ -204,7 +204,7 @@ export function ProgressionBuilder({ onBack, onSaved }: ProgressionBuilderProps)
         <TextField label="Name" value={name} onChange={setName} maxLength={NAME_CHARS} autoComplete="off" hint="Leave empty to name it from its chords." />
         <div className="lib-buttons">
           <Button large aria-disabled={empty ? true : undefined} aria-describedby={empty ? needWhy : undefined} onClick={() => !empty && commands.openInPlayer()}>
-            Open in Play
+            Play it
           </Button>
           <Button aria-disabled={empty || saving ? true : undefined} aria-describedby={saving ? savingWhy : empty ? needWhy : failure === null ? undefined : failWhy} onClick={save}>
             Save

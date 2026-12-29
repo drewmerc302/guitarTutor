@@ -6,7 +6,6 @@ import { Band } from "./Band";
 import { FingerKey } from "../practice/NeckKey";
 import { MarkerKey } from "./ExploreNeck";
 import { Help, HelpButton, HelpSheet } from "./Help";
-import { OverlayControls, OverlaySheet } from "./Overlay";
 import { degreesNow, heard, rangeWords } from "./say";
 import { PAGE_FRETS, PAGES, WHOLE_FRETS, type Page, type Tight } from "./size";
 import { StatusRegion, useSay } from "./Status";
@@ -15,7 +14,7 @@ interface ToolbarProps {
   state: ExploreState;
   commands: ExploreCommands;
   onCopy(): void;
-  /** The quieter actions (Save this view, Copy link, the overlay, the help) are in More: on touch with a narrow main column (DX-05). */
+  /** The quieter actions (Save this view, Copy link, the help) are in More: on touch with a narrow main column (DX-05). */
   folded: boolean;
   /** What the position group does without where the toolbar has little room. */
   tight: Tight;
@@ -68,12 +67,11 @@ function Pager({ page, onPage }: { page: Page; onPage(page: Page): void }): Reac
 
 /**
  * The toolbar over the neck (DX-05): the lens in words, Hear it (a set of intervals only: Start plays the others), Save this view, Copy link, where on the
- * neck the lens is and the overlay, and the pager where the neck is shown in two pages. Its rows have a height the window's
+ * neck the lens is, and the pager where the neck is shown in two pages. Its rows have a height the window's
  * width sets (the screen reserves it), so that the neck under it never moves when the lens changes (DX-06).
  */
 export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }: ToolbarProps): ReactNode {
   const [more, setMore] = useState(false);
-  const [overlay, setOverlay] = useState(false);
   const [help, setHelp] = useState(false);
   const charted = state.type === "chord" && state.chordView === "chart";
   const actions = (
@@ -88,13 +86,11 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
       <Button onClick={onCopy}>Copy link</Button>
     </>
   );
-  const overlayControls = charted ? null : <OverlayControls state={state} commands={commands} open={overlay} onOpen={setOverlay} />;
-  // In More, a press closes it; the overlay's sheet and the help open after it, from here, as More's content is gone by then.
+  // In More, a press closes it; the help opens after it, from here, as More's content is gone by then.
   const fromMore = (e: MouseEvent): void => {
     const pressed = e.target instanceof Element ? e.target.closest("button") : null;
     if (pressed === null) return;
     setMore(false);
-    if (pressed.hasAttribute("data-overlay-open")) setOverlay(true);
     if (pressed.hasAttribute("data-help")) setHelp(true);
   };
   // A control that goes away with the focus on it (the actions folding into More, the pager going) hands the focus on, to
@@ -130,11 +126,9 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
                 {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
                 <div className="explore-more" onClick={fromMore}>
                   {actions}
-                  {charted ? null : <OverlayControls state={state} commands={commands} open={false} onOpen={() => undefined} sheet={false} />}
                   <HelpButton />
                 </div>
               </Sheet>
-              {charted ? null : <OverlaySheet state={state} commands={commands} open={overlay} onClose={() => setOverlay(false)} />}
               <HelpSheet state={state} open={help} onClose={() => setHelp(false)} />
             </>
           ) : (
@@ -144,7 +138,6 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
       </div>
       <div className="explore-toolbar-group">
         <Band state={state} commands={commands} tight={tight} />
-        {folded ? null : overlayControls}
       </div>
       {page === null || charted ? null : <Pager page={page} onPage={onPage} />}
     </section>

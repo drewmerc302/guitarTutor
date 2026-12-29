@@ -26,12 +26,11 @@ const neckOf = (out: Tag): Tag => all(out, (t) => t.name === "svg" && t.attrs["d
 const status = (out: Tag): string => text(all(out, (t) => t.attrs["role"] === "status" && t.attrs["data-part"] !== "status")[0] as Tag).trim();
 
 describe("Explore, in its first state", () => {
-  it("has the five lenses and the four other drills in a rail, with the scale chosen", async () => {
+  it("has the name of the page at the head of the rail, and the way back to all of them", async () => {
     const { out } = await shown();
-    const lens = group(out, "Show");
-    const radios = controls(lens, ["input"]);
-    expect(radios.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals", "Progression", "Strumming", "Click", "All 12 keys"]);
-    expect(radios.map((r) => checked(r.tag))).toEqual([true, false, false, false, false, false, false, false, false]);
+    const head = all(out, (t) => t.attrs["data-part"] === "topic")[0] as Tag;
+    expect(all(head, (t) => t.name === "h1").map(text)).toEqual(["Scales"]);
+    expect(all(head, (t) => t.name === "a").map((t) => t.attrs["href"])).toEqual(["#/practice"]);
   });
 
   it("gives the scale a row of twelve roots and five everyday scales, with the rest behind All 41 scales", async () => {
@@ -163,7 +162,7 @@ describe("Explore, the chord lens", () => {
 
   it("has a root, a chord type, and the chord designer switch", async () => {
     const { out } = await shown(chord);
-    expect(checked(one(group(out, "Show"), ["input"], "Chord"))).toBe(true);
+    expect(all(out, (t) => t.name === "h1").map(text)).toEqual(["Chords"]);
     expect(radios(radiogroup(out, "Root")).filter((r) => r.checked).map((r) => r.name)).toEqual(["A"]);
     const type = radios(radiogroup(out, "Type"));
     expect(type.map((r) => r.name)).toEqual(["major", "minor", "7", "m7", "maj7", "sus4", "dim"]);
@@ -171,11 +170,10 @@ describe("Explore, the chord lens", () => {
     expect(checked(one(out, ["input"], /^Build a chord(on|off)$/))).toBe(false);
   });
 
-  // DX-06: the toolbar is one row high, so the shape is on the neck and not in a diagram beside it.
-  it("is a carousel of voicings, each \"n of N\", the shape on the neck", async () => {
+  it("is a carousel of voicings, each \"n of N\", the shape on the neck and all of them in boxes under it", async () => {
     const { out, session } = await shown(chord);
     const n = session.explore.getState().voicings.length;
-    expect(all(out, (t) => t.name === "svg" && t.attrs["data-chord"] !== undefined)).toHaveLength(0);
+    expect(all(out, (t) => t.name === "svg" && t.attrs["data-chord"] !== undefined)).toHaveLength(n);
     expect(neckOf(out).attrs["aria-label"]).toContain(session.explore.getState().title);
     expect(has(out, ["button"], "Previous voicing")).toBe(true);
     expect(has(out, ["button"], "Next voicing")).toBe(true);
@@ -401,46 +399,6 @@ describe("Explore, saying a thing once", () => {
   });
 });
 
-describe("Explore, overlay", () => {
-  const over = (s: ScreenSession): void => must(s.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
-
-  it("offers to lay a lens over the first, one at most", async () => {
-    const { out } = await shown();
-    expect(has(out, ["button"], "Add overlay")).toBe(true);
-    expect(has(out, ["button"], "Remove overlay")).toBe(false);
-  });
-
-  it("says what is laid over, with a way to take it away, and prints the key of the three inks", async () => {
-    const { out, session } = await shown(over);
-    expect(text(out)).toContain("Am7 chord");
-    expect(has(out, ["button"], "Remove overlay")).toBe(true);
-    expect(has(out, ["button"], "Change overlay")).toBe(true);
-    // Am7 is inside the pentatonic: only the lens and where they meet have notes in this box, so only those are in the key.
-    const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
-    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual([session.explore.getState().detail.title, "Both", "Rest of the scale"]);
-  });
-
-  it("prints the key of all three inks when each has notes", async () => {
-    const { out, session } = await shown((s) => {
-      must(s.explore.commands.setPositionSystem("whole"));
-      must(s.explore.commands.setOverlay({ type: "chord", root: A, quality: "maj" }));
-    });
-    const state = session.explore.getState();
-    const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
-    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual([state.detail.title, state.overlay?.title, "Both"]);
-  });
-
-  it("draws every note in the ink of its lens, green where the two meet", async () => {
-    const { out, session } = await shown(over);
-    const { membership } = session.explore.getState();
-    const drawn = all(neckOf(out), (t) => t.attrs["data-marker"] !== undefined);
-    const inks = new Set(drawn.map((g) => (part(g, "disc")[0] as Tag).attrs["fill"]?.toLowerCase()));
-    expect(Object.values(membership)).toContain("both");
-    expect(inks.size).toBeGreaterThanOrEqual(2);
-    expect(inks.has("#228d00")).toBe(true);
-  });
-});
-
 describe("Explore, the position outline and moving along the neck", () => {
   it("draws the outline of the position behind the markers, and none for the whole neck", async () => {
     const { out, session } = await shown();
@@ -474,7 +432,7 @@ describe("Explore, states", () => {
   it("says so for a lens that has no positions, and offers the whole neck", async () => {
     const { session } = await sessionRig();
     const s = session.explore.getState();
-    const out = await patched(() => undefined, { position: { ...s.position, current: null, index: 0, count: 0 }, markers: [], membership: {} });
+    const out = await patched(() => undefined, { position: { ...s.position, current: null, index: 0, count: 0 }, markers: [] });
     expect(text(out)).toContain("No positions to show");
     expect(has(out, ["button"], "Show the whole neck")).toBe(true);
     expect(has(out, ["button"], "Next position")).toBe(false);
@@ -502,7 +460,6 @@ describe("Explore, words and names", () => {
     ["arpeggio", (s) => must(s.explore.commands.setLens({ type: "arpeggio", quality: "m7" }))],
     ["triads", (s) => must(s.explore.commands.setLens({ type: "triads", quality: "m" }))],
     ["intervals", (s) => must(s.explore.commands.setIntervalFilter("b3, 5"))],
-    ["overlay", (s) => must(s.explore.commands.setOverlay({ type: "scale", scale: "dorian" }))],
   ];
 
   it("names every control, and has no dash that reads as a machine's", async () => {
@@ -514,9 +471,9 @@ describe("Explore, words and names", () => {
     }
   });
 
-  it("has one top heading, Practice, and one lens title under it", async () => {
+  it("has one top heading, the name of the page, and one lens title under it", async () => {
     const { out } = await shown();
-    expect(all(out, (t) => t.name === "h1").map(text)).toEqual(["Practice"]);
+    expect(all(out, (t) => t.name === "h1").map(text)).toEqual(["Scales"]);
     expect(all(out, (t) => t.name === "h2")).toHaveLength(1);
   });
 

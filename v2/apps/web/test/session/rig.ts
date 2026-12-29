@@ -178,7 +178,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
         else subjects.set(name, text);
       },
     },
-    ...(options.demo === true ? { demo: { fileName: "minor-blues-in-b.atex", text: readFileSync(new URL("../../src/assets/minor-blues-in-b.atex", import.meta.url), "utf8") } } : {}),
+    ...(options.demo === true ? { demo: { fileName: "amazing-grace.atex", text: readFileSync(new URL("../../src/assets/amazing-grace.atex", import.meta.url), "utf8") } } : {}),
     audio: () => audio,
     soundWatch: {
       running: () => sound.running,

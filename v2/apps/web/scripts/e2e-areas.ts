@@ -43,7 +43,7 @@ const AREAS: readonly Area[] = [
   { paths: ["src/screens/play/", "test/play/support/"], specs: PLAY, sizes: ["fit-play", "sizes"] },
   { paths: ["src/screens/library/", "test/library/support/"], specs: LIBRARY, sizes: ["sizes"] },
   // One page, Practice, made of two folders: the neck with its lenses, and the drill.
-  { paths: ["src/screens/explore/", "src/screens/practice/", "test/explore/support/", "test/practice/support/"], specs: [...EXPLORE, "practice"], sizes: ["fit-explore", "fit-practice", "sizes"] },
+  { paths: ["src/screens/explore/", "src/screens/practice/", "test/explore/support/", "test/practice/support/"], specs: [...EXPLORE, "practice", "hub"], sizes: ["fit-explore", "fit-practice", "sizes"] },
   { paths: ["src/screens/start/"], specs: ["start", "app"], sizes: ["sizes"] },
   // The Labels row and the tuning readout beside the neck of Practice; Settings has the same choice.
   { paths: ["src/screens/setup/"], specs: [...EXPLORE, "practice", "shell"], sizes: ["fit-explore", "fit-practice", "sizes"] },
@@ -69,7 +69,7 @@ const AREAS: readonly Area[] = [
   { paths: session("chart.ts", "sound.ts", "glossary.ts"), specs: [...EXPLORE, "session"] },
   { paths: session("play.ts", "trackChoice.ts"), specs: [...PLAY, "session"] },
   { paths: session("picture.ts", "piece.ts"), specs: [...PLAY, "practice", "session"] },
-  { paths: session("practice.ts", "drill.ts", "metronome.ts"), specs: ["practice", "session"] },
+  { paths: session("practice.ts", "drill.ts", "metronome.ts"), specs: ["practice", "session", "hub"] },
   { paths: session("library.ts"), specs: [...LIBRARY, "start", "session"] },
   { paths: session("progression.ts", "make.ts"), specs: ["library", "practice", "session"] },
   { paths: session("shell.ts", "responsive.ts", "keymap.ts"), specs: ["shell", "app", "session"], sizes: ["fit-shell"] },
@@ -79,7 +79,7 @@ const AREAS: readonly Area[] = [
   { paths: session("storage/"), specs: ["session", "library", "practice", "start"] },
   // What every screen stands on: core.ts, store.ts, session.ts and the rest
   { paths: ["src/session/"], specs: ["session", ...PLAY, ...LIBRARY, "practice", ...EXPLORE, "shell", "start"] },
-  { paths: ["src/app/"], specs: ["app", "start", "shell", "mount-takeover"] },
+  { paths: ["src/app/"], specs: ["app", "start", "shell", "hub", "mount-takeover"] },
   // The engine. Its own unit tests prove the music; these prove the screens still read it.
   { paths: pkg("importers", "score"), specs: IMPORT, slow: true },
   { paths: pkg("pdftab"), specs: ["pdf"] },

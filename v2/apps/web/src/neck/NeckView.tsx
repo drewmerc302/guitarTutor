@@ -1,4 +1,4 @@
-import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, OverlayMembership, Point, StringVM } from "@gt/contracts";
+import type { BendGaugeVM, FretEventId, MarkerColorKey, MarkerKind, MarkerRole, MarkerShape, MarkerTier, MarkerVM, NeckVM, Point, StringVM } from "@gt/contracts";
 import { memo, useId, useMemo, useRef, type ReactNode } from "react";
 import { color, contrastRatio, font, palette, rule, type Hex, type InkPattern } from "../design";
 import { fmt, inZOrder, pointsAttr, toPx, type Box, type Size } from "../reference/geometry";
@@ -6,11 +6,11 @@ import { linkArcVisible, trackFirstSeen, type LinkVia } from "../reference/linkA
 import { NUT_HALF, mapLabels, shapeArea, type AreaForm } from "./area";
 import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
-import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, openAt, openRoom, pickHead, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type Disc, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
+import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, nutAt, numberAt, OPEN_BREAK, openAt, openRoom, pickHead, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type Disc, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
 import type { NeckGridOptions } from "./grid";
-import { markerLook, type MarkerLook, type NeckMode, type NeckOverlay } from "./look";
+import { markerLook, type MarkerLook, type NeckMode } from "./look";
 import { useReducedMotion } from "./motion";
-import { bendName, neckName, overlayWords } from "./names";
+import { bendName, neckName } from "./names";
 import { NeckGrid } from "./NeckGrid";
 
 /**
@@ -55,8 +55,6 @@ export interface NeckViewProps {
    * only drawn. Left out (Play), the markers are read out one by one.
    */
   grid?: NeckGridOptions | undefined;
-  /** Explore, with a second lens laid over the first: the ink of each marker says which lens it is in. */
-  overlay?: NeckOverlay | undefined;
   /** Explore: the cells of the current position, in the unit box of the neck. They are shaded under the frets, from the nut on. */
   outline?: readonly (readonly Point[])[] | undefined;
   /** Explore: how `outline` is shown, as the cells with a line round them (when left out) or as one band over every string. */
@@ -167,7 +165,6 @@ interface GlyphProps {
   shape: MarkerShape;
   role: MarkerRole;
   colorKey: MarkerColorKey;
-  membership: OverlayMembership | null;
   mode: NeckMode;
   plain: boolean | "small";
   label: string | null;
@@ -292,7 +289,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
           )}
         </g>
         {slips ? <Body data-part="outline" shape={p.shape} r={r} fill="none" {...edge} /> : null}
-        {look.double ? <circle data-part="ring" r={fmt(r + edgeW / 2 + ringGap)} fill="none" stroke={look.ring ?? look.edge} strokeWidth={1.5} /> : null}
+        {look.double ? <circle data-part="ring" r={fmt(r + edgeW / 2 + ringGap)} fill="none" stroke={look.edge} strokeWidth={1.5} /> : null}
         {p.label === null ? null : (
           <WoodType part="label" px={px} fill={look.label} weight={dark ? 900 : 800} {...(look.pattern !== "solid" ? { clear: LABEL_HALO, halo: look.ground } : dark ? { clear: DARK_HALO } : {})}>
             {p.label}
@@ -435,6 +432,51 @@ function Nut({ kind, at, horizontal }: { kind: "nut" | "capo"; at: { x1: number;
   );
 }
 
+/**
+ * The open strings where the board starts higher up: the ground and the nut they have at the first fret, in the same
+ * place, and a break after them, since the frets between are left out. While the camera moves the frets go under it.
+ */
+const OpenEnd = memo(function OpenEnd({ neck, box, size }: Pick<BoardProps, "neck" | "box" | "size">) {
+  const horizontal = neck.orientation === "horizontal";
+  const nut = nutAt(neck, size.height);
+  const [from, to] = [nut, nut + OPEN_BREAK - rule.plain];
+  // `a` to `b` along the neck, over the board and a little past it.
+  const strip = (a: number, b: number, past = 0): { x: number; y: number; width: number; height: number } => {
+    if (!horizontal) return { x: box.x - past, y: a, width: box.w + 2 * past, height: b - a };
+    return { x: nutLast(neck) ? size.width - b : a, y: box.y - past, width: b - a, height: box.h + 2 * past };
+  };
+  return (
+    <g data-part="open-end" aria-hidden="true">
+      <rect {...strip(0, to, 2)} fill={color.paper} />
+      <rect data-part="open-column" {...strip(0, from)} fill={color.quiet} />
+      <rect data-part="nut" {...strip(from - NUT_HALF.nut, from + NUT_HALF.nut)} fill={color.ink} />
+    </g>
+  );
+});
+
+/** The paper over the strings between the nut of the open strings and the first fret in view. */
+function openBreak(neck: NeckVM, box: Box, size: Size): { x: number; y: number; width: number; height: number } {
+  const from = nutAt(neck, size.height) + NUT_HALF.nut + 3;
+  const wide = OPEN_BREAK - NUT_HALF.nut - 3 - 5;
+  if (neck.orientation === "vertical") return { x: box.x - 2, y: from, width: box.w + 4, height: wide };
+  return { x: nutLast(neck) ? size.width - from - wide : from, y: box.y - 2, width: wide, height: box.h + 4 };
+}
+
+/** What the ground of the open strings is called, in the row of the fret numbers; beside an upright neck there is room for the figure the tab writes. */
+function OpenLabel({ neck, box, size }: Pick<BoardProps, "neck" | "box" | "size">): ReactNode {
+  const along = openAt(neck, size.height);
+  const horizontal = neck.orientation === "horizontal";
+  const at = numberAt(neck, horizontal ? { x: nutLast(neck) ? size.width - along : along, y: box.y + box.h } : { x: numbersEdge(neck, box), y: along });
+  return (
+    <WoodType part="open-label" spoken={null} px={horizontal ? 18 : FRET_NUMBER_PX} fill={color.faded} weight={700} {...at}>
+      {horizontal ? "Open" : "0"}
+    </WoodType>
+  );
+}
+
+/** The side of an upright neck that its numbers stand on. */
+const numbersEdge = (neck: NeckVM, box: Box): number => toPx(neck.fretNumbers[0]?.at ?? { x: 1, y: 0 }, box).x;
+
 /** Fret numbers; the frets with an inlay are set heavier, as the dots are what a player counts by. Where the frets are too narrow for every number, only the inlay frets are numbered (DX-07). */
 const FretNumbers = memo(function FretNumbers({ neck, box, place = (p) => toPx(p, box) }: Omit<BoardProps, "size">) {
   const marked = new Set<number>(neck.inlays.map((i) => i.fret));
@@ -509,7 +551,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, overlay, outline, outlineForm = "outline", nextOutline, plain, small, map, bars, path }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, outline, outlineForm = "outline", nextOutline, plain, small, map, bars, path }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -538,7 +580,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const tight = neck.orientation === "horizontal" && spacing < SPACING_USUAL;
   const capped = mode === "explore" && !tight ? undefined : limit;
   const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
-  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, membership: overlay?.membership[m.key] ?? null, plain: plain?.has(m.key) === true || (small?.has(m.key) === true && "small") }, mode);
+  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, plain: plain?.has(m.key) === true || (small?.has(m.key) === true && "small") }, mode);
   // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
   // A bent note is measured where it rests, so that it keeps its size while it bends over to the next string, and with reduced motion; a vibrato is where it is drawn.
   const bending = new Set(ordered.filter((o) => o.kind === "bend-origin").map((o) => o.eventId));
@@ -556,7 +598,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
     const at = measured(m);
     const fromNut = neck.orientation === "vertical" ? at.y : nutLast(neck) ? width - at.x : at.x;
     // An open string's ring stays between the end of the drawing and the nut.
-    const most = neck.nut !== null && Math.abs(fromNut - openAt(neck, height)) < 1 ? openRoom(neck, height) : Number.POSITIVE_INFINITY;
+    const most = Math.abs(fromNut - openAt(neck, height)) < 1 ? openRoom(neck, height) : Number.POSITIVE_INFINITY;
     return soundingRings(radii.active, Math.min(most, soundingRoom(at, radii.active, spacing, others)), spacing, lookOf(m).double);
   };
   const rings = new Map(active.map((m) => [m.key, ringsOf(m)]));
@@ -575,7 +617,6 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
     const own = sounding ? rings.get(m.key) : undefined;
     const activeRadius = own === undefined || own.tight ? radii.active : own.disc;
     const limitOf = own === undefined ? capped : own.tight ? own.paper : undefined;
-    const membership = overlay?.membership[m.key] ?? null;
     const technique = !still || !sounding ? null : m.eventId !== undefined && vibrato?.includes(m.eventId) === true ? "vibrato" : m.link === undefined ? null : LINK_TECHNIQUE[m.link.via];
     return (
       <Glyph
@@ -591,8 +632,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         label={m.label}
         trill={m.badge === "tr"}
         technique={technique}
-        membership={membership}
-        a11yLabel={membership === null || overlay === undefined ? m.a11yLabel : `${m.a11yLabel}, ${overlayWords(membership, overlay.names)}`}
+        a11yLabel={m.a11yLabel}
         string={m.string}
         fret={m.fret}
         x={(at ?? place(m)).x}
@@ -613,12 +653,14 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const cropped = move === null ? undefined : `url(#${clip})`;
   const board = move?.board ?? neck;
   const onBoard = move === null ? undefined : (p: Point): Point => move.place(board, p);
-  const nutAt = board.nut === null || onBoard === undefined ? null : onBoard(board.nut.line.from);
-  const moving = move === null ? undefined : { nut: nutAt !== null && nutAt.x > 0 && nutAt.y > 0 && nutAt.x < width && nutAt.y < height ? nutAt : null, place: px };
+  const nutOn = board.nut === null || onBoard === undefined ? null : onBoard(board.nut.line.from);
+  const moving = move === null ? undefined : { nut: nutOn !== null && nutOn.x > 0 && nutOn.y > 0 && nutOn.x < width && nutOn.y < height ? nutOn : null, place: px };
 
   const origins = ordered.filter((m) => m.kind === "bend-origin");
   const ghosts = ordered.filter((m) => m.kind === "bend-ghost");
 
+  // The open strings keep their nut where the window is higher up, and until a move from or to there is over.
+  const openEnd = openGround && (neck.nut === null || move !== null);
   const nut = neck.nut === null ? null : px(neck.nut.line.from);
   const areaOf = (cells: NeckViewProps["outline"], form: AreaForm): Point[][] => (cells === undefined ? [] : shapeArea(cells.map((poly) => poly.map(px)), form, neck, box, nut));
   const area = areaOf(outline, outlineForm);
@@ -681,6 +723,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
           ))}
         </g>
       )}
+      {openEnd ? <OpenEnd neck={neck} box={box} size={size} /> : null}
       {strings.map((s) => (
         <StringLine
           key={s.string}
@@ -689,6 +732,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
           points={pointsAttr(stringPoints(neck, s.line, still ? undefined : s.deflection, box, size, moving))}
         />
       ))}
+      {openEnd ? <rect data-part="open-break" {...openBreak(neck, box, size)} fill={color.paper} /> : null}
+      {openGround ? <OpenLabel neck={neck} box={box} size={size} /> : null}
       <g clipPath={cropped}>
         <FretNumbers neck={board} box={box} place={onBoard} />
         {bars?.map((bar, i) => {
@@ -783,7 +828,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
           <g aria-hidden="true" data-layer="board">
             {layers}
           </g>
-          <NeckGrid neck={neck} box={box} size={size} markers={markers} grid={grid} overlay={overlay} />
+          <NeckGrid neck={neck} box={box} size={size} markers={markers} grid={grid} />
         </>
       )}
     </svg>

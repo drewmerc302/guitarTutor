@@ -1208,16 +1208,10 @@
 
 /*
  * The screen is as tall as the rest of the window (the screen sets it). Content starts right under the top bar: the
- * info row, the tab and the neck one under another; what is left of the height stands between the neck and the
- * controls, which keep to the foot of the window. The chrome has the density's sizes on every window (DX-01, DX-02).
+ * info row, the tab, the neck, the song map and the controls one under another, and the form takes what is left. The chrome has the density's sizes on every window (DX-01, DX-02).
  */
 .op .play[data-flow] {
   gap: 0;
-}
-
-.op .play[data-flow] .play-pad {
-  flex: 1 1 0;
-  min-height: 0;
 }
 
 .op .play[data-flow] .play-first {
@@ -1600,16 +1594,28 @@
   font-size: 0.75rem;
 }
 
-/* What is under the controls: the form, bar by bar. */
-.op .play[data-flow] .play-below {
-  display: flex;
+/* Over the controls: the chords, bar by bar. */
+.op .play[data-flow] .play-chords {
   flex: none;
-  flex-direction: column;
-  gap: calc(2 * var(--op-space));
-  padding-block: calc(1.5 * var(--op-space));
+  box-sizing: border-box;
+  position: relative;
+  padding-block: 2px 14px;
 }
 
-.op .play[data-flow] .play-below:empty {
+/* The line over the controls, with as much air under it as over it. It is drawn here and not by the controls, so that they are as tall with the chords as without: the height is shared out by that. */
+.op .play[data-flow] .play-chords::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 3px;
+  height: var(--op-rule-fine);
+  background: var(--op-bar);
+}
+
+.op .play[data-flow] .play-chords + .play-transport {
+  border-top-color: transparent;
+}
+
+.op .play[data-flow] .play-chords:empty {
   display: none;
 }
 
@@ -2221,4 +2227,49 @@
 .op .play-map-name:hover .play-map-name-full,
 .op .play-map-name:focus-visible .play-map-name-full {
   display: block;
+}
+
+/* The tour: a card beside the control it is about, over everything the player draws and under the sheets. */
+.op .tour-spot {
+  position: fixed;
+  z-index: 8;
+  border: 4px solid var(--op-yellow);
+  box-shadow: 0 0 0 2px var(--op-ink);
+  pointer-events: none;
+}
+
+.op .tour-spot[data-dim] {
+  box-shadow: 0 0 0 2px var(--op-ink), 0 0 0 200vmax rgb(18 18 18 / 45%);
+}
+
+.op .tour-card {
+  position: fixed;
+  z-index: 9;
+  box-sizing: border-box;
+  width: min(27rem, calc(100vw - 24px));
+  padding: calc(4 * var(--op-space));
+  border: 3px solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.op .tour-card p,
+.op .tour-card h2 {
+  margin: 0;
+}
+
+.op .tour-card h2 {
+  margin: calc(1 * var(--op-space)) 0 calc(2 * var(--op-space));
+  font: 900 1.75rem / 1 var(--op-font-display);
+}
+
+.op .tour-count {
+  color: var(--op-head);
+  font: 700 var(--op-type-13) / 1.2 var(--op-font-text);
+}
+
+.op .tour-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+  margin-top: calc(3 * var(--op-space));
 }

@@ -78,7 +78,7 @@ describe("library: a file that is being saved", () => {
     expect(await accepting).toMatchObject({ ok: true });
     expect(r.session.library.getState().total).toBe(1);
     expect(await r.storage.loadItems()).toHaveLength(1);
-    expect(r.session.shell.getState().toast?.text).toMatch(/^Added .+ to your Library$/);
+    expect(r.session.shell.getState().toast?.text).toMatch(/^Added .+ to your songs$/);
     expect(r.session.shell.getState().screen).toBe("library");
   });
 });

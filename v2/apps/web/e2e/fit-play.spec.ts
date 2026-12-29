@@ -260,7 +260,9 @@ for (const { width, height, density } of WINDOWS) {
         if (today === undefined) return;
         const share = await page.evaluate(() => {
           const b = document.querySelector('svg[data-neck="overprint"]')?.getBoundingClientRect();
-          return b === undefined ? 0 : (100 * b.width * b.height) / (innerWidth * innerHeight);
+          // The chords bar by bar are over the controls (Drew, 2026-12-29), in the window and no longer under it: their height is the neck's to give, and no more than that.
+          const chords = document.querySelector(".play-chords")?.getBoundingClientRect().height ?? 0;
+          return b === undefined ? 0 : (100 * b.width * (b.height + chords)) / (innerWidth * innerHeight);
         });
         expect(share).toBeGreaterThanOrEqual(today - 0.2);
       }],
@@ -392,7 +394,7 @@ test("at 200% text on a short touch window the finger legend in More wraps insid
   expect(fit.scroll, "the sheet does not scroll sideways").toBeLessThanOrEqual(0);
 });
 
-test("on a tall window the play area starts right under the top bar, and what is left of the height stands between the neck and the controls at the foot of the window", async ({ page }) => {
+test("on a tall window the play area starts right under the top bar, and the controls follow the neck, with no blank between them", async ({ page }) => {
   await openPlay(page, 3840, 1800);
   const gaps = await page.evaluate(() => {
     const top = document.querySelector(".shell-top")?.getBoundingClientRect();
@@ -404,7 +406,7 @@ test("on a tall window the play area starts right under the top bar, and what is
   });
   expect(gaps.scrolls, JSON.stringify(gaps)).toBe(false);
   expect(gaps.above, "no paper above the play area").toBeLessThanOrEqual(1);
-  expect(gaps.spare, "the spare height is above the controls").toBeGreaterThan(100);
+  expect(gaps.spare, "only the song map stands between the neck and the controls").toBeLessThan(200);
 });
 
 test("on a short window the loop ends, their A and B badges, the playhead and the position slider stay whole inside the trimmed tab", async ({ page }) => {
@@ -436,10 +438,7 @@ test("on a short window the loop ends, their A and B badges, the playhead and th
   }
 });
 
-/** Where the whole of Play (the form grid under the controls too) is kept in the window, the page does not scroll at all. */
-const WHOLE = new Set(["744x1000", "1920x1460", "2560x1440", "3840x1460"]);
-
-test("Play never page-scrolls for the tab, the neck or the controls: where the window holds the whole page it does not scroll, and elsewhere the page goes on only as far as the form grid under the controls", async ({ page }) => {
+test("Play never page-scrolls: the tab, the neck, the chords bar by bar and the controls fit the window, with the controls the lowest thing on the page", async ({ page }) => {
   for (const { width, height } of SIZES) {
     const size = `${String(width)}x${String(height)}`;
     await openPlay(page, width, height);
@@ -447,11 +446,12 @@ test("Play never page-scrolls for the tab, the neck or the controls: where the w
       page: document.documentElement.scrollHeight,
       window: innerHeight,
       controls: document.querySelector(".play-transport")?.getBoundingClientRect().bottom ?? 0,
-      below: document.querySelector(".play-below")?.getBoundingClientRect().bottom ?? 0,
+      chords: document.querySelector(".play-chords")?.getBoundingClientRect().bottom ?? 0,
+      top: document.querySelector(".play-transport")?.getBoundingClientRect().top ?? 0,
     }));
     expect(m.controls, `${size}: the controls are in the first screen`).toBeLessThanOrEqual(m.window + 1);
-    expect(m.page, `${size}: nothing but the form grid makes the page longer`).toBeLessThanOrEqual(Math.max(m.window, m.below) + 1);
-    if (WHOLE.has(size)) expect(m.page, `${size}: the page does not scroll`).toBeLessThanOrEqual(m.window + 1);
+    expect(m.chords, `${size}: the chords are over the controls`).toBeLessThanOrEqual(m.top + 1);
+    expect(m.page, `${size}: the page does not scroll`).toBeLessThanOrEqual(m.window + 1);
   }
 });
 

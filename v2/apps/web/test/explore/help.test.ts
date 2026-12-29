@@ -15,9 +15,6 @@ const EVERY: Record<KeyItemId, true> = {
   "inversion:0": true,
   "inversion:1": true,
   "inversion:2": true,
-  a: true,
-  b: true,
-  both: true,
   faint: true,
   pick: true,
   fingers: true,
@@ -54,8 +51,6 @@ describe("the lines of the help sheet", () => {
     must(commands.setLens({ type: "intervals", degrees: ["1", "3", "5"] }));
     seen();
     must(commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
-    seen();
-    must(commands.setOverlay({ type: "chord", root, quality: "maj" }));
     seen();
   });
 

@@ -3,7 +3,7 @@
  * into a BaseAudioContext. What the transport runtime (WP-42) uses:
  *
  * - `createSink(ctx, buffers, opts)`: `schedule(events, origin, { strumIndexOf })`,
- *   `stopAll`, `cancelAfter`, `setGain`, `setBuffers`.
+ *   `stopAll`, `cancelAfter`, `setGain`, `setBuffers`, `setClicks`.
  * - `synthSampleSet(ctx)` to start playing at once, `loadSampleSet(ctx)` for
  *   the sample files: recorded electric guitar (or `{ guitar: "nylon" }`),
  *   bass and drum kit, synthesized clicks (falls back to the synthesized set
@@ -26,7 +26,7 @@ export {
   createSink,
 } from "./sink";
 export type { ScheduleOptions, Sink, SinkOptions } from "./sink";
-export { DEFAULT_GUITAR_SOUND, DRUM_KIT_PIECE, KIT_PIECES, drumGain, loadSampleSet, nearestSampleMidi, synthSampleSet } from "./samples";
+export { DEFAULT_GUITAR_SOUND, DRUM_KIT_PIECE, KIT_PIECES, drumGain, loadSampleSet, nearestSampleMidi, synthClicks, synthSampleSet } from "./samples";
 export type { GuitarSound, KitPiece, LoadOptions, PitchedSample, SampleEntry, SampleKind, SampleManifest, SampleSet } from "./samples";
 export {
   DEFAULT_SEED,
@@ -35,11 +35,12 @@ export {
   midiToHz,
   pluckSeconds,
   synthClick,
+  synthClickSound,
   synthDeadNoise,
   synthDrum,
   synthPluck,
 } from "./synth";
-export type { PluckOptions } from "./synth";
+export type { ClickSound, PluckOptions } from "./synth";
 export { setPlaybackAudioSession, unlockAudio } from "./unlock";
 export type { AudioUnlock, UnlockOptions } from "./unlock";
 export {

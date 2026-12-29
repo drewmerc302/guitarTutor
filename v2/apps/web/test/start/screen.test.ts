@@ -13,10 +13,10 @@ describe("the start page", () => {
     const { tag, text } = await draw(screen, { state: demo(true) });
     expect(byName(tag, "h1")).toHaveLength(1);
     expect(byName(tag, "p").map(tagText)).toEqual([
-      "Learn the notes and drill them with a click, or play along with a tab. Choose one to begin.",
+      "Learn the notes and drill them with a click, or play along with a song. Choose one to begin.",
       "Nothing makes a sound until you press something.",
       // The link's own line.
-      "Already have a file? Add it in the Library",
+      "Already have a tab of a song? Add it here",
     ]);
     expect(byName(tag, "button")).toHaveLength(2);
     expect(byName(tag, "a")).toHaveLength(1);
@@ -29,7 +29,7 @@ describe("the start page", () => {
     // The name is the title; where it goes and what is on it are its description (a11y 6), so the three are not run together.
     const doors = byName(tag, "button");
     const byId = (id: string) => all(tag, (t) => t.attrs.id === id);
-    expect(doors.map((d) => tagText(byId(d.attrs["aria-labelledby"] ?? "")[0] as Tag))).toEqual(["Practice a scale or chord", "Play along with a tab"]);
+    expect(doors.map((d) => tagText(byId(d.attrs["aria-labelledby"] ?? "")[0] as Tag))).toEqual(["Practice a scale or chord", "Play along with a song"]);
     const said = doors.map((d) => {
       const id = d.attrs["aria-describedby"] ?? "";
       const described = all(tag, (t) => t.attrs.id === id);
@@ -39,19 +39,19 @@ describe("the start page", () => {
     });
     expect(said).toEqual([
       "Opens Practice. A minor pentatonic, box 1, on the neck, at 80 bpm, ready to start.",
-      "Opens Play. Minor blues in B, paused at bar 1, at full speed.",
+      "Opens Songs. Amazing Grace, paused at bar 1, at full speed.",
     ]);
   });
 
   it("says in each door what opens, in the words of what does open", async () => {
     const { text } = await draw(screen, { state: demo(true) });
     expect(text).toContain("A minor pentatonic, box 1, on the neck, at 80 bpm, ready to start");
-    expect(text).toContain("Minor blues in B, paused at bar 1, at full speed");
+    expect(text).toContain("Amazing Grace, paused at bar 1, at full speed");
   });
 
   it("says what Play will open with when the demo piece is gone", async () => {
     const { text } = await draw(screen, { state: demo(false) });
-    expect(text).not.toContain("Minor blues in B");
+    expect(text).not.toContain("Amazing Grace");
     expect(text).toContain("Add a file of your own to play along with");
   });
 
@@ -63,10 +63,10 @@ describe("the start page", () => {
     }
   });
 
-  it("has one link, for people who already have a file, to the Library", async () => {
+  it("has one link, for people who already have a file, to their songs", async () => {
     const { tag } = await draw(screen, { state: demo(true) });
     const link = byName(tag, "a")[0];
     expect(link?.attrs.href).toBe("#/library");
-    expect(tagText(link ?? tag)).toBe("Already have a file? Add it in the Library");
+    expect(tagText(link ?? tag)).toBe("Already have a tab of a song? Add it here");
   });
 });

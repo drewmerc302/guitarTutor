@@ -74,32 +74,10 @@ describe("what the key under the neck lists", () => {
     expect(keyItems(session.explore.getState()).map((i) => i.label)).toEqual(["Root", "Chord tone"]);
   });
 
-  it("names the two lenses of an overlay and where they meet", async () => {
-    const { session } = await sessionRig();
-    // A major chord has a note (C sharp) that the minor pentatonic has not, so the three inks all print: on the whole neck, as a box may not reach one.
-    must(session.explore.commands.setPositionSystem("whole"));
-    must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "maj" }));
-    const s = session.explore.getState();
-    const items = keyItems(s);
-    expect(s.overlay?.title).toBeTruthy();
-    expect(items.map((i) => i.label)).toEqual([s.detail.title, s.overlay?.title, "Both"]);
-    expect(items.map((i) => i.membership)).toEqual(["a", "b", "both"]);
-  });
-
-  it("lists the rest of the scale last, in an overlay too, where the faint notes are the first pattern's", async () => {
+  it("lists the rest of the scale last", async () => {
     const { session } = await sessionRig();
     session.explore.commands.setRoom(12);
-    must(session.explore.commands.setOverlay({ type: "chord", root: A, quality: "m7" }));
     const items = keyItems(session.explore.getState());
     expect(items.at(-1)).toMatchObject({ label: "Rest of the scale", faint: true });
-    expect(items.slice(0, -1).every((i) => i.membership !== undefined)).toBe(true);
-  });
-
-  it("leaves out a lens that has no note on the neck", async () => {
-    const { session } = await sessionRig();
-    must(session.explore.commands.setOverlay({ type: "scale", scale: "minor-pentatonic" }));
-    const s = session.explore.getState();
-    // The same scale laid over itself: every note is in both (and the faint rest of it has no ink of its own).
-    expect(keyItems(s).filter((i) => i.faint !== true).map((i) => i.membership)).toEqual(["both"]);
   });
 });

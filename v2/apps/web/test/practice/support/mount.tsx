@@ -56,7 +56,6 @@ export type Scenario =
   /** The pattern is sounding, on its third slot. */
   | "strumming"
   | "strumming-unparsed"
-  | "strumming-no-chord"
   /** Three-chord rock in G, on its second chord. */
   | "strumming-rock"
   /** The twelve-bar blues in A, on the D7 of bar 5. */
@@ -135,8 +134,6 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
       return { state: { playing: "strumming", strumming: { ...s.strumming, sounding: true } }, beat: { metronome: metronomeVM({}), click: null, bar: 0, elapsedSeconds: 0, strumSlot: 2, strumChord: null, strumLeft: null, keyIndex: null, tempo: 90 } };
     case "strumming-unparsed":
       return { state: { strumming: { ...s.strumming, grid: { ...s.strumming.grid, slots: [] } } } };
-    case "strumming-no-chord":
-      return { state: { strumming: { ...s.strumming, chord: null, chordName: "C13b9" } } };
     case "log":
       return {
         state: {
@@ -196,10 +193,8 @@ export async function mountScenario(name: Scenario): Promise<void> {
   const live = appSession();
   live.practice.commands.changeDrill(kindOf(name));
   const progression = PROGRESSIONS[name];
-  if (progression === undefined) live.practice.commands.setStrumWhat("chord");
-  else {
+  if (progression !== undefined) {
     live.practice.commands.setStrumKey({ letter: progression.tonic, accidental: 0 }, progression.mode);
-    live.practice.commands.setStrumWhat("progression");
     live.practice.commands.setStrumProgression(progression.preset);
   }
   const base = await fakeSession({ from: live });

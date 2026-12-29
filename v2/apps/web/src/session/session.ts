@@ -3,6 +3,7 @@
 import { OK, createCore, refuse } from "./core";
 import type { SessionDeps } from "./deps";
 import { createExplorer } from "./explore";
+import { tour } from "./tour";
 import { DEMO_ID, createLibrary, type Library } from "./library";
 import { createPlayer, type Loaded, type Player } from "./play";
 import { FIRST_TEMPO, createPractice, type Practice } from "./practice";
@@ -48,6 +49,7 @@ export function createSession(deps: SessionDeps): Session {
     add: library.add,
     titles: library.titles,
     song: library.sheet,
+    sheets: library.sheets,
     setTiming: library.setTiming,
   });
   parts.practice = practice;
@@ -129,7 +131,9 @@ export function createSession(deps: SessionDeps): Session {
       return say(parts.join(", "));
     }
     if (screen === "practice") {
-      const { drill: now, tempo, metronome } = practice.getState();
+      const { drill: now, topic, tempo, metronome } = practice.getState();
+      // These two open on the same thing in every session.
+      if (topic === "scales" || topic === "progressions") return null;
       return say(`${now.title}, at ${String(tempo)} bpm${metronome.trainer === null ? "" : ", speeding up by itself"}`);
     }
     return null;
@@ -154,7 +158,10 @@ export function createSession(deps: SessionDeps): Session {
       shell.shown(screen);
       const from = core.screen();
       if (from === screen) return;
-      if (from === "play") player.leave();
+      if (from === "play") {
+        player.leave();
+        tour.show(null);
+      }
       if (from === "practice") {
         practice.silence();
         explorer.silence();

@@ -188,7 +188,7 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   await page.setViewportSize({ width: 1440, height: 860 });
   await openApp(page);
   await page.locator('input[type="file"]').setInputFiles([sheetFile()]);
-  await expect(page).toHaveURL(/#\/practice$/);
+  await expect(page).toHaveURL(/#\/practice\/songs$/);
   const song = page.locator('[data-part="song"]');
   // The chords stand between the words in the page: the words alone make the line.
   const line = song.getByRole("region", { name: "Words and chords" }).locator("p").nth(1);
@@ -209,6 +209,19 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   await page.getByRole("button", { name: /^Stop / }).click();
   await page.reload();
   await expect(page.locator('[data-part="drill-name"]')).toHaveText("Paper Boats");
+  await expect(song).toBeVisible();
+  // A song has a page of its own: Progressions is as the player left it, and the song is with the others in Songs.
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await page.getByRole("link", { name: "Progressions", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Progression" })).toBeVisible();
+  await expect(song).toHaveCount(0);
+  await page.getByRole("link", { name: "Songs", exact: true }).click();
+  await page.getByRole("button", { name: /^Practice Paper Boats/ }).click();
+  await expect(song).toBeVisible();
+  await page.getByRole("button", { name: "All songs" }).click();
+  await expect(song).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Songs" })).toBeFocused();
+  await page.getByRole("button", { name: /^Practice Paper Boats/ }).click();
   await expect(song).toBeVisible();
 });
 

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { hasTabStop } from "./focus";
 import { Glyph, Tick } from "./glyphs";
 import { ROW_MAX } from "./kinds";
@@ -102,17 +102,19 @@ interface OneOfProps<T extends string | number> {
   disabled?: boolean | undefined;
   /** A row of chips, each option a box of its own with a gap to the next, that wraps; else one box of options side by side. */
   chips?: boolean | undefined;
+  /** Every option in sight, more than a row is meant to have. */
+  all?: boolean | undefined;
 }
 
 /** The row: radio inputs in a fieldset, each one under a flat box that takes ink and a check when it is chosen. */
-function Row<T extends string | number>({ name, options, value, onChange, hint, error, disabled, chips = false }: OneOfProps<T>): ReactNode {
+function Row<T extends string | number>({ name, options, value, onChange, hint, error, disabled, chips = false, all = false }: OneOfProps<T>): ReactNode {
   const group = useId();
   const { notes, tie } = useNotes({ hint, error });
   const described = { "aria-describedby": tie["aria-describedby"], "aria-invalid": tie["aria-invalid"] };
   return (
     <fieldset className="op-choice" {...described}>
       <legend>{name}</legend>
-      <div className="op-choice-row" data-chips={chips ? "" : undefined}>
+      <div className="op-choice-row" data-chips={chips ? "" : undefined} data-all={all ? "" : undefined}>
         {options.map((o) => (
           <label key={String(o.value)} className="op-choice-option" data-control="choice">
             <input
@@ -137,7 +139,7 @@ function Row<T extends string | number>({ name, options, value, onChange, hint, 
 }
 
 /** The list: a native select, tinted, with an arrow. */
-function List<T extends string | number>({ name, options, value, onChange, hint, error, ...rest }: Omit<OneOfProps<T>, "chips"> & Native<"select">): ReactNode {
+function List<T extends string | number>({ name, options, value, onChange, hint, error, ...rest }: Omit<OneOfProps<T>, "chips" | "all"> & Native<"select">): ReactNode {
   const { notes, tie } = useNotes({ hint, error });
   return (
     <div className="op-field">
@@ -181,7 +183,7 @@ export interface ChoiceProps<T extends string | number> {
  * flat, with ink and a check on the chosen one; more are a list.
  */
 export function Choice<T extends string | number>({ legend, chips, all = false, ...rest }: ChoiceProps<T>): ReactNode {
-  return rest.options.length > ROW_MAX && !all ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} {...rest} />;
+  return rest.options.length > ROW_MAX && !all ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} all={all} {...rest} />;
 }
 
 export interface SelectProps<T extends string | number> extends FieldBase, Native<"select"> {
@@ -240,6 +242,34 @@ export function Toggle({ label, state, error, checked, onChange, disabled, ...re
       </label>
       {notes}
     </div>
+  );
+}
+
+export interface CheckProps extends Native<"input"> {
+  label: string;
+  checked: boolean;
+  /** Some of what it stands for is chosen and some is not: a dash in the box. */
+  mixed?: boolean | undefined;
+  /** A fact about the row, at its far end. */
+  note?: ReactNode;
+  onChange(checked: boolean): void;
+}
+
+/** A box to tick with its name after it, for choosing among the rows of a list: the box says the state, so there are no words for it. */
+export function Check({ label, checked, mixed = false, note, onChange, ...rest }: CheckProps): ReactNode {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current !== null) box.current.indeterminate = mixed;
+  }, [mixed]);
+  return (
+    <label className="op-check" data-control="check">
+      <input ref={box} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} {...rest} />
+      <span className="op-check-box" data-mixed={mixed ? "" : undefined}>
+        <Tick />
+      </span>
+      <span className="op-check-name">{label}</span>{" "}
+      {note}
+    </label>
   );
 }
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
 import { clippedText, leastTarget } from "./support/layout";
-import { CHORDS, BASS, LONG_TITLE, ONE_BAR, RING, RING_PLAIN, SONG, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
+import { CHORDS, BASS, LONG_TITLE, RING, RING_PLAIN, SONG, TORTURE, FOUR_TRACKS, SWEEP } from "../test/play/support/pieces";
 
 /**
  * The Play screen in a real browser, at the stand size, on the real session:
@@ -759,44 +759,14 @@ test("a bend: the gauge shows the step, and with reduced motion it fills while t
 });
 
 test("opening is said in the status region that was already there, and a failure is an alert", async ({ page }) => {
-  await openApp(page, { hash: "#/play" });
+  // With nothing open the address of the player goes to Songs: a song is open first.
+  await openFixture(page);
   const region = await page.locator(".play-status").elementHandle();
   expect(region).not.toBeNull();
   const opened = withSession(page, (s) => s.play.commands.openItem("nothing-with-this-id"));
   expect(await opened).toMatchObject({ ok: false });
   await expect(page.getByRole("alert")).toContainText(/\w+/);
   expect(await page.locator(".play-status").elementHandle().then((h) => h?.evaluate((el, was) => el === was, region))).toBe(true);
-});
-
-test("with nothing open and an empty Library the screen says how to add a song, with the file button there", async ({ page }) => {
-  await openApp(page, { hash: "#/play" });
-  await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toBeVisible();
-  expect(await page.locator(".play-status").count(), "the status region is there before there is anything to say").toBe(1);
-  await expect(play(page)).toHaveScreenshot("empty.png", SNAPSHOT);
-  await expect(page.getByRole("button", { name: "Open the Library" })).toHaveCount(0);
-  // A file chosen there is added and opened in the player.
-  await page.locator("input[type=file]").setInputFiles({ name: "one-bar.atex", mimeType: "text/plain", buffer: Buffer.from(ONE_BAR.text) });
-  await expect(page.locator("svg[data-neck]")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "One bar" })).toBeVisible();
-});
-
-test("with nothing open the songs of the Library are there, the one played last first, and one press opens one", async ({ page }) => {
-  const [first = "", second = ""] = await openApp(page, { fixtures: ["blues-12bar-bm", "seven-string"] });
-  // Played first, though added first: it goes to the top.
-  await withSession(page, (s, id) => s.play.commands.openItem(id), first);
-  await withSession(page, (s) => s.play.commands.play());
-  await withSession(page, (s) => s.play.commands.pause());
-  await page.goto("/#/play");
-  // The piece just played would open by itself on this visit (see below); without it the list is there.
-  await page.evaluate((key) => localStorage.removeItem(key), PLACE_KEY);
-  await page.reload();
-  const opens = page.getByRole("button", { name: /^Open / });
-  await expect(opens).toHaveCount(2);
-  await expect(opens.first()).toHaveAccessibleName(/blues/i);
-  await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toHaveCount(0);
-  expect(second).not.toBe("");
-  await opens.nth(1).click();
-  await expect(page.locator("svg[data-neck]")).toBeVisible();
 });
 
 test("a reload opens the piece that was open, paused at the bar it was at, and shows nothing of it being opened", async ({ page }) => {
@@ -829,14 +799,14 @@ test("a reload on another screen opens the piece in the player without going to 
   expect(new URL(page.url()).hash).toBe("#/library");
 });
 
-test("a note of a piece that is gone, a bar that is not there, or no sense at all shows the list, with nothing said", async ({ page }) => {
+test("a note of a piece that is gone, a bar that is not there, or no sense at all shows the songs, with nothing said", async ({ page }) => {
   const [id = ""] = await openApp(page, { fixtures: [BLUES] });
   const notes = [JSON.stringify({ id: "gone", bar: 3 }), JSON.stringify({ id, bar: 5000 }), "{broken"];
   for (const note of notes) {
     await page.evaluate(([key, text]) => localStorage.setItem(key ?? "", text ?? ""), [PLACE_KEY, note]);
     await page.goto("/#/play");
     await page.reload();
-    await expect(page.getByRole("button", { name: /^Open / })).toHaveCount(1);
+    await expect(page).toHaveURL(/#\/library$/);
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(await withSession(page, (s) => ({ status: s.play.getState().status, message: s.play.getState().message }))).toEqual({ status: "empty", message: null });
   }
@@ -1486,8 +1456,8 @@ test.describe("the neck keeps the shape of a fretboard: at least 4 times as long
           const spacing = (s.neck.height - 64 * scale) / (fixture === "seven-string" ? 7 : 6);
           const most = !stage && spacing >= 46 * scale - 0.5;
           expect(s.ratio <= (stage ? 3 : 4) + 0.06 || (stage && s.perFret <= 1.5 + 0.03) || s.transportTop - neckBottom <= 12 || s.neck.height <= least + 1 || most, `no flatter than the rule: ${JSON.stringify({ ...s, spacing })}`).toBe(true);
-          // The transport stays at the foot of the window: in Stage, and in Play too, where what is left of the height stands between the neck and the controls (DX-09).
-          expect(Math.abs(s.transportBottom - s.inner), "the transport is at the bottom of the window").toBeLessThanOrEqual(2);
+          // In Stage the transport stays at the foot of the window; in Play it follows the neck and the song map, inside the window.
+          expect(stage ? Math.abs(s.transportBottom - s.inner) : s.transportBottom - s.inner, "the transport is where it belongs").toBeLessThanOrEqual(2);
           if (!stage && s.lensBottom !== null) expect(s.neck.top - s.lensBottom, "the neck is right under the tab").toBeLessThanOrEqual(12);
           if (!stage) expect(s.neck.height, "the strings at most 46 apart").toBeLessThanOrEqual(((fixture === "seven-string" ? 46 * 7 : 46 * 6) + 64) * scale + 1);
         });
@@ -1922,41 +1892,6 @@ test.describe("the import notes under 1400 px, where there is no column", () => 
       await expect(page.getByText("The whammy bar was left out here, number 5.")).toBeVisible();
     });
   }
-});
-
-/** A file named slow.atex is read only when the test lets it through, as a long PDF would be: its worker's message is held. */
-function holdSlowFiles(): void {
-  const post = Worker.prototype.postMessage;
-  const held: (() => void)[] = [];
-  Object.assign(window, { readSlowFiles: () => held.splice(0).forEach((send) => send()) });
-  Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]): void {
-    const send = (): void => void Reflect.apply(post, this, args);
-    if ((args[0] as { filename?: string }).filename === "slow.atex") held.push(send);
-    else send();
-  };
-}
-
-test("a file chosen in Play is opened only if the player has not moved on while it was read; it is added either way", async ({ page }) => {
-  await page.addInitScript(holdSlowFiles);
-  await openApp(page, { demo: true, hash: "#/play" });
-  const choose = (name: string, title: string) =>
-    page.locator('input[type="file"]').setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(SONG.text.replace(/\\title "[^"]*"/, `\\title "${title}"`)) });
-  await choose("slow.atex", "Read slowly");
-  await expect(page.getByText("Reading the file.")).toBeVisible();
-  await page.getByRole("button", { name: "Try the demo blues" }).click();
-  await expect(page.locator(".play")).not.toHaveClass(/play-idle/);
-  await page.evaluate(() => void (location.hash = "#/practice"));
-  await expect(page.locator(".play")).toHaveCount(0);
-  await page.evaluate("window.readSlowFiles()");
-  await expect(page.getByText("Added Read slowly to your Library")).toBeVisible();
-  await expect(page).toHaveURL(/#\/practice$/);
-  expect(await withSession(page, (s) => s.play.getState().nowPlaying?.title)).not.toBe("Read slowly");
-
-  // A player who waits gets the file opened, also under StrictMode, which mounts the list twice.
-  await page.evaluate(() => void (location.hash = "#/play"));
-  await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
-  await choose("next.atex", "Read at once");
-  await expect(page.getByRole("heading", { level: 1, name: "Read at once" })).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------

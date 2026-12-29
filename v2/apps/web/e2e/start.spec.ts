@@ -53,11 +53,11 @@ test.describe("a first visit", () => {
     await expect(page).toHaveTitle("Guitar Tutor");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pick up the guitar");
     await expect(page.locator(".start-door")).toHaveCount(2);
-    await expect(page.locator(".start-door .start-door-title")).toHaveText(["Practice a scale or chord", "Play along with a tab"]);
+    await expect(page.locator(".start-door .start-door-title")).toHaveText(["Practice a scale or chord", "Play along with a song"]);
     await expect(page.getByText("Nothing makes a sound until you press something.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Already have a file? Add it in the Library" })).toHaveAttribute("href", "#/library");
+    await expect(page.getByRole("link", { name: "Already have a tab of a song? Add it here" })).toHaveAttribute("href", "#/library");
     await expect(page.locator('.shell-top nav [aria-current="page"]')).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Guitar Tutor" })).toHaveAttribute("href", "#/start");
+    await expect(page.getByRole("link", { name: "Guitar Tutor" })).toHaveAttribute("href", "#/practice");
     await expectSilence(page);
     await expect(page.locator(".shell")).toHaveScreenshot("start-1180x820.png", SNAPSHOT);
   });
@@ -80,10 +80,10 @@ test.describe("a first visit", () => {
 
   test("the demo piece is in the Library, marked Demo", async ({ page }) => {
     await firstVisit(page);
-    await page.getByRole("link", { name: "Library", exact: true }).click();
-    const row = page.locator(".lib-row", { hasText: "Minor blues in B" });
+    await page.getByRole("link", { name: "Songs", exact: true }).click();
+    const row = page.locator(".lib-row", { hasText: "Amazing Grace" });
     await expect(row).toHaveCount(1);
-    await expect(row.locator(".lib-demo")).toHaveText("Demo");
+    await expect(row.locator(".lib-type")).toHaveText("Demo");
   });
 });
 
@@ -91,7 +91,7 @@ test.describe("the doors", () => {
   test("Practice a scale or chord opens Practice on a scale at 80 bpm, ready to start, and nothing sounds", async ({ page }) => {
     await firstVisit(page);
     await door(page, /Practice a scale/).click();
-    await expect(page).toHaveURL(/#\/practice$/);
+    await expect(page).toHaveURL(/#\/practice\/scales$/);
     await expect(page.getByRole("heading", { level: 2 }).first()).toContainText("A minor pentatonic, box 1");
     await expect(page.getByRole("button", { name: /^Start A minor pentatonic, box 1/ })).toBeVisible();
     expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(80);
@@ -102,20 +102,20 @@ test.describe("the doors", () => {
     await firstVisit(page);
     await door(page, /Play along/).click();
     await expect(page).toHaveURL(/#\/play$/);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Minor blues in B");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Amazing Grace");
     const transport = await withSession(page, (s) => s.play.getState().transport);
     expect(transport).toMatchObject({ bar: 1, speed: 1, loop: null, playing: false });
     await expectSilence(page);
   });
 
-  test("with the demo piece deleted, Play along with a tab lands on Play's empty state", async ({ page }) => {
+  test("with the demo piece deleted, Play along with a song lands on the page of songs", async ({ page }) => {
     await firstVisit(page);
     await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
     await page.goto("/#/start");
     await expect(door(page, /Play along/)).toContainText("Add a file of your own");
     await door(page, /Play along/).click();
-    await expect(page).toHaveURL(/#\/play$/);
-    await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toBeVisible();
+    await expect(page).toHaveURL(/#\/library$/);
+    await expect(page.getByText("No songs yet.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Bring back the demo piece" })).toBeVisible();
   });
 });
@@ -124,34 +124,33 @@ test.describe("a bare address and a link to a screen", () => {
   test("a link to a screen opens that screen, never the start page first, also on a first visit", async ({ page }) => {
     await page.goto("/#/library");
     await withSession(page, (s) => s.ready);
-    await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Songs" })).toBeVisible();
     await expect(page.locator(".start")).toHaveCount(0);
-    await page.goto("/#/practice");
+    await page.goto("/#/practice/scales");
     await expect(page.locator(".start")).toHaveCount(0);
   });
 
-  test("after a screen has been shown, a bare address reopens it, and the wordmark still goes to the start page", async ({ page }) => {
-    await page.goto("/#/practice");
+  test("after a screen has been shown, a bare address reopens it, and the wordmark goes to the page all practice starts from", async ({ page }) => {
+    await page.goto("/#/practice/scales");
     await withSession(page, (s) => s.ready);
     await page.goto("/");
-    await expect(page).toHaveURL(/#\/practice$/);
+    await expect(page).toHaveURL(/#\/practice\/scales$/);
     await expect(page.locator(".start")).toHaveCount(0);
     await page.getByRole("link", { name: "Guitar Tutor" }).click();
-    await expect(page).toHaveURL(/#\/start$/);
-    await expect(page.locator(".start-door")).toHaveCount(2);
-    await expect(page.locator('.shell-top nav [aria-current="page"]')).toHaveCount(0);
-    await page.goBack();
     await expect(page).toHaveURL(/#\/practice$/);
+    await expect(page.locator(".hub-card")).toHaveCount(8);
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/practice\/scales$/);
   });
 
   test("going back from a reopened screen does not come to the bare address again", async ({ page }) => {
-    await page.goto("/#/practice");
+    await page.goto("/#/practice/scales");
     await withSession(page, (s) => s.ready);
     await page.goto("/");
-    await expect(page).toHaveURL(/#\/practice$/);
+    await expect(page).toHaveURL(/#\/practice\/scales$/);
     await page.goto("about:blank");
     await page.goBack();
-    await expect(page).toHaveURL(/#\/practice$/);
+    await expect(page).toHaveURL(/#\/practice\/scales$/);
   });
 });
 
@@ -159,23 +158,23 @@ test.describe("the demo piece can be deleted, and stays deleted", () => {
   test("deleted from the Library it is not added again at the next visit, and Settings brings it back", async ({ page }) => {
     await firstVisit(page);
     await page.goto("/#/library");
-    const row = page.locator(".lib-row", { hasText: "Minor blues in B" });
+    const row = page.locator(".lib-row", { hasText: "Amazing Grace" });
     await row.getByRole("button", { name: /^More/ }).click();
     await row.getByRole("button", { name: /^Delete/ }).click();
-    await expect(page.locator(".lib-row", { hasText: "Minor blues in B" })).toHaveCount(0);
+    await expect(page.locator(".lib-row", { hasText: "Amazing Grace" })).toHaveCount(0);
     await expectStored(page, 0);
     await page.reload();
     await withSession(page, (s) => s.ready);
     await expect(page.locator(".lib-row")).toHaveCount(0);
-    await expect(page.getByText("Songs, progressions, exercises and saved views live here.")).toBeVisible();
+    await expect(page.getByText("No songs yet.")).toBeVisible();
     await page.getByRole("button", { name: "Settings" }).click();
     const bring = page.getByRole("dialog").getByRole("button", { name: "Bring back the demo piece" });
     await bring.click();
     await page.keyboard.press("Escape");
-    await expect(page.locator(".lib-row", { hasText: "Minor blues in B" })).toHaveCount(1);
+    await expect(page.locator(".lib-row", { hasText: "Amazing Grace" })).toHaveCount(1);
     await page.reload();
     await withSession(page, (s) => s.ready);
-    await expect(page.locator(".lib-row", { hasText: "Minor blues in B" })).toHaveCount(1);
+    await expect(page.locator(".lib-row", { hasText: "Amazing Grace" })).toHaveCount(1);
   });
 
   test("Settings says where you left off is kept on this device only", async ({ page }) => {
@@ -186,20 +185,8 @@ test.describe("the demo piece can be deleted, and stays deleted", () => {
 });
 
 test.describe("the empty screens", () => {
-  test("Play with only the demo piece offers it as the one yellow button, with an example of a tab", async ({ page }) => {
-    await firstVisit(page);
-    await page.goto("/#/play");
-    await expect(page.getByRole("button", { name: "Try the demo blues" })).toBeVisible();
-    await expect(page.locator(".op-go")).toHaveCount(1);
-    await expect(page.locator('[data-part="example"]')).toHaveAttribute("aria-hidden", "true");
-    const inert = await page.locator('[data-part="example"]').evaluate((el) => (el as HTMLElement).inert);
-    expect(inert).toBe(true);
-    await page.getByRole("button", { name: "Try the demo blues" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Minor blues in B");
-  });
-
   test("Practice's History with no sessions", async ({ page }) => {
-    await openApp(page, { hash: "#/practice" });
+    await openApp(page, { hash: "#/practice/scales" });
     await page.locator('[data-part="more"]').click();
     await page.getByRole("button", { name: "History" }).click();
     await expect(page.getByText("Nothing to fill in: start any drill and it is logged by itself.")).toBeVisible();
@@ -210,14 +197,19 @@ test.describe("the empty screens", () => {
 
   test("Saved views with none, and a search with no matches", async ({ page }) => {
     await openApp(page, { demo: true });
+    await withSession(page, async (s) => {
+      s.library.commands.addChord("Am");
+      await s.library.commands.saveProgression("A progression");
+    });
+    await page.goto("/#/saved");
     await page.getByRole("tab", { name: "Saved views" }).click();
     await expect(page.getByText("Save a view from Practice and it appears here.")).toBeVisible();
     await expect(page.locator('[data-part="example"]')).toContainText("Example of a saved view");
-    await page.getByRole("tab", { name: "All" }).click();
-    await page.getByRole("searchbox").fill("mnor blus");
-    await expect(page.getByText("Nothing matches \u201cmnor blus\u201d.")).toBeVisible();
-    await page.getByRole("button", { name: "Minor blues in B" }).click();
-    await expect(page.locator(".lib-row", { hasText: "Minor blues in B" })).toHaveCount(1);
+    await page.goto("/#/library");
+    await page.getByRole("searchbox").fill("amzing grce");
+    await expect(page.getByText("Nothing matches \u201camzing grce\u201d.")).toBeVisible();
+    await page.getByRole("button", { name: "Amazing Grace" }).click();
+    await expect(page.locator(".lib-row", { hasText: "Amazing Grace" })).toHaveCount(1);
     await page.getByRole("searchbox").fill("zzzz");
     await page.getByRole("button", { name: "Clear the search" }).click();
     await expect(page.getByRole("searchbox")).toHaveValue("");
@@ -239,8 +231,9 @@ test.describe("what a screen reader is told (a11y review of step 4)", () => {
 
   test("the example pictures read at 4.5 to 1 or better", async ({ page }) => {
     await firstVisit(page);
-    await page.goto("/#/play");
-    await page.getByRole("button", { name: "Try the demo blues" }).waitFor();
+    await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
+    await page.goto("/#/library");
+    await page.getByRole("button", { name: "Bring back the demo piece" }).waitFor();
     const ratio = await page.locator('[data-part="example"]').evaluate((el) => {
       const channels = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
       const lum = ([r, g, b]: number[]): number => {
@@ -258,13 +251,6 @@ test.describe("what a screen reader is told (a11y review of step 4)", () => {
       return (hi + 0.05) / (lo + 0.05);
     });
     expect(ratio).toBeGreaterThanOrEqual(4.5);
-  });
-
-  test("the wordmark is the current place on the start page, and nowhere else", async ({ page }) => {
-    await firstVisit(page);
-    await expect(page.getByRole("link", { name: "Guitar Tutor" })).toHaveAttribute("aria-current", "page");
-    await page.goto("/#/library");
-    await expect(page.getByRole("link", { name: "Guitar Tutor" })).not.toHaveAttribute("aria-current", "page");
   });
 
   test("a door's name is its title; where it goes is its description", async ({ page }) => {
@@ -312,7 +298,8 @@ test.describe("the heading is whole after the restore line is answered, and on a
       test(`${answer} at ${String(width)} by ${String(height)}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await firstVisit(page);
-        await door(page, /Practice a scale/).click();
+        // A page that opens on what was set up in it; Scales opens on the same in every session, and says nothing.
+        await page.goto("/#/practice/arpeggios");
         await withSession(page, (s) => s.practice.commands.setTempo(104));
         await page.goto("/");
         await expect(page.locator(".shell-restored")).toBeVisible();
@@ -335,8 +322,8 @@ test.describe("the heading is whole after the restore line is answered, and on a
     await page.goto("about:blank");
     await page.goto("/#/play");
     await withSession(page, (s) => s.ready);
-    await expect(page.getByText("A tab scrolls past while the neck shows where your fingers go.")).toBeVisible();
-    await expectWhole(page, "Play, nothing open");
+    await expect(page).toHaveURL(/#\/library$/);
+    await expect(page.getByText("No songs yet.")).toBeVisible();
   });
 });
 
@@ -353,7 +340,7 @@ test.describe("reopening as it was left", () => {
     await page.goto("/");
     await expect(page).toHaveURL(/#\/play$/);
     const line = page.locator(".shell-restored");
-    await expect(line).toContainText("Back where you left off: Minor blues in B, bar 9, at 75% speed, looping bars 9 to 11.");
+    await expect(line).toContainText("Back where you left off: Amazing Grace, bar 9, at 75% speed, looping bars 9 to 11.");
     expect(await withSession(page, (s) => s.play.getState().transport)).toMatchObject({ bar: 9, speed: 0.75, playing: false, loop: { fromBar: 9, toBar: 11 } });
     await expectSilence(page);
     await line.getByRole("button", { name: "Start over" }).click();
@@ -367,13 +354,12 @@ test.describe("reopening as it was left", () => {
     await door(page, /Practice a scale/).click();
     await withSession(page, (s) => s.practice.commands.setTempo(104));
     await page.goto("/");
-    await expect(page).toHaveURL(/#\/practice$/);
-    await expect(page.locator(".shell-restored")).toContainText("Back where you left off: A minor pentatonic, box 1, at 104 bpm.");
-    expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(104);
-    await expectSilence(page);
-    await page.locator(".shell-restored").getByRole("button", { name: "Got it" }).click();
+    await expect(page).toHaveURL(/#\/practice\/scales$/);
+    // Scales opens the same way in every session: there is nothing to say of where it was left.
+    await expect(page.locator(".explore-title")).toHaveText("A minor pentatonic, box 1 (E shape)");
     await expect(page.locator(".shell-restored")).toHaveCount(0);
     expect(await withSession(page, (s) => s.practice.getState().tempo)).toBe(104);
+    await expectSilence(page);
   });
 
   test("Practice: the root, the type and the position come back, and the line goes with the next screen", async ({ page }) => {
@@ -385,9 +371,9 @@ test.describe("reopening as it was left", () => {
     });
     const title = await withSession(page, (s) => s.explore.getState().title);
     await page.goto("/");
-    await expect(page).toHaveURL(/#\/practice$/);
+    await expect(page).toHaveURL(/#\/practice\/chords$/);
     await expect(page.locator(".shell-restored")).toContainText(`Back where you left off: ${title}, at 80 bpm.`);
-    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page.getByRole("link", { name: "Songs", exact: true }).click();
     await expect(page.locator(".shell-restored")).toHaveCount(0);
   });
 
@@ -412,8 +398,8 @@ test.describe("the Library row says where you stopped", () => {
     await firstVisit(page);
     await door(page, /Play along/).click();
     await withSession(page, (s) => s.play.commands.seekBar(9));
-    await page.getByRole("link", { name: "Library", exact: true }).click();
-    const row = page.locator(".lib-row", { hasText: "Minor blues in B" });
+    await page.getByRole("link", { name: "Songs", exact: true }).click();
+    const row = page.locator(".lib-row", { hasText: "Amazing Grace" });
     await expect(row.locator(".lib-line-under")).toContainText("stopped at bar 9");
   });
 });

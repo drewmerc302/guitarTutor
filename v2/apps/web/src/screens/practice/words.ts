@@ -1,7 +1,21 @@
 import type { AccentRule, ClickLevel, ExerciseDirection, ExercisePattern, ExerciseRhythm, HeatmapCell, IsoDate, Subdivision } from "@gt/contracts";
 import { dateWords } from "../../design/dates";
+import type { Topic } from "../../session";
 
 /** What the Practice screen calls things, and the small rules for saying them. */
+
+/** What each page of Practice is called. */
+export const TOPIC_NAMES: Readonly<Record<Topic, string>> = {
+  scales: "Scales",
+  arpeggios: "Arpeggios",
+  triads: "Triads",
+  chords: "Chords",
+  intervals: "Intervals",
+  progressions: "Progressions",
+  songs: "Songs",
+  metronome: "Metronome",
+  keys: "All 12 keys",
+};
 
 export const PATTERN_LABELS: Readonly<Record<ExercisePattern, string>> = {
   straight: "Straight",

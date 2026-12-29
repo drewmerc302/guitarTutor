@@ -1,6 +1,5 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button, ChoiceButton, Select, widest } from "../../design";
-import { ChordDiagram, Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { heard, noNextWords, placeWords } from "./say";
 import { useSay } from "./Status";
@@ -118,7 +117,6 @@ function LowestNote({ state, commands, tight }: { state: ExploreState; commands:
 function Voicings({ state, commands, tight }: { state: ExploreState; commands: ExploreCommands; tight: Tight }): ReactNode {
   const { designer, voicings, voicingIndex, lowestNote } = state;
   const say = useSay();
-  const [all, setAll] = useState(false);
   const step = (by: -1 | 1): void => {
     commands.stepVoicing(by);
     say((s) => {
@@ -144,20 +142,7 @@ function Voicings({ state, commands, tight }: { state: ExploreState; commands: E
   // The list has two ends here, even though the session would go round: a button that does nothing looks it.
   const atStart = voicingIndex <= 0;
   const atEnd = voicingIndex >= voicings.length - 1;
-  const shapes = (from: number, count: number, label: string): ReactNode => (
-    // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
-    <ul className="explore-shapes" role="list" aria-label={label}>
-      {voicings.slice(from, from + count).map((v, i) => (
-        // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
-        <li key={v.index} role="listitem">
-          <button type="button" className="explore-chart-box" aria-pressed={from + i === voicingIndex} onClick={() => commands.pickVoicing(from + i)}>
-            <ChordDiagram vm={v} bare nameBeside />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-  // The answer is on the neck, which shows the shape; here are its name, "1 of 6", the way through them and to all of them (DX-05, DX-06).
+  // The answer is on the neck, which shows the shape; here are its name, "1 of 6", and the way through them (DX-05, DX-06). All of them are boxes under the neck.
   return (
     <div className="explore-voicings" role="group" aria-label="Voicings">
       <div className="explore-stepper">
@@ -169,22 +154,7 @@ function Voicings({ state, commands, tight }: { state: ExploreState; commands: E
           {ON}
         </Button>
       </div>
-      {voicing.count < 2 ? null : (
-        <Button aria-haspopup="dialog" aria-label={`See all ${String(voicing.count)} shapes`} onClick={() => setAll(true)}>
-          {tight.shortSeeAll ? `See all ${String(voicing.count)}` : `See all ${String(voicing.count)} shapes`}
-        </Button>
-      )}
       <LowestNote state={state} commands={commands} tight={tight} />
-      <Sheet open={all} onClose={() => setAll(false)} title={`All ${String(voicing.count)} shapes`}>
-        {lowestNote?.groups == null
-          ? shapes(0, voicings.length, "All shapes")
-          : lowestNote.groups.map((g) => (
-              <section key={g.label} className="explore-shape-group">
-                <h3>{g.label}</h3>
-                {shapes(g.from, g.count, `${g.label} shapes`)}
-              </section>
-            ))}
-      </Sheet>
     </div>
   );
 }

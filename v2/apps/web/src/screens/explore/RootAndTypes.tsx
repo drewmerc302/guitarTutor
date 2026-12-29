@@ -10,7 +10,7 @@ import { useSay } from "./Status";
  * The twelve roots in one row, C to B (UX-09b). One tap, no sheet: the root of the lens on view is the one marked,
  * and a type chosen before stays when the root changes.
  */
-export function RootRow({ state, commands, legend }: { state: ExploreState; commands: ExploreCommands; legend: string }): ReactNode {
+export function RootRow({ state, commands, legend }: { state: Pick<ExploreState, "rootRow">; commands: Pick<ExploreCommands, "setRoot">; legend: string }): ReactNode {
   return (
     <div className="explore-roots" data-roots="">
       <p className="explore-legend" aria-hidden="true">
@@ -83,7 +83,13 @@ function labelOf(types: TypeList): string {
  * The everyday types, one tap each; the one in use stays marked even when it is not an everyday one. Then "All 30 types": for a
  * chord that is the chart of boxes, for the others the rest in a list under plain headings.
  */
-export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreState; commands: ExploreCommands; legend: string; allNoun: string }): ReactNode {
+export function TypeRows({ state, commands, legend, allNoun }: {
+  state: Pick<ExploreState, "type" | "types"> & Partial<Pick<ExploreState, "chordView">>;
+  /** The chart needs a neck to take the place of: where there is none the types are all in the list. */
+  commands: Pick<ExploreCommands, "setType"> & Partial<Pick<ExploreCommands, "setChordView">>;
+  legend: string;
+  allNoun: string;
+}): ReactNode {
   const say = useSay();
   const { types } = state;
   if (types === null) return null;
@@ -134,7 +140,7 @@ export function TypeRows({ state, commands, legend, allNoun }: { state: ExploreS
   // The chart takes the place of the neck: the change of the whole main column is said (a11y gate finding 10).
   const toggleChart = (): void => {
     const to = charted ? "neck" : "chart";
-    commands.setChordView(to);
+    commands.setChordView?.(to);
     say((s) => heard(to === "chart" ? `Chart of all ${String(s.types?.count ?? types.count)} chord types of ${s.rootRow.find((r) => r.on)?.label ?? ""}`.trim() : `${s.title} on the neck`));
   };
   return (

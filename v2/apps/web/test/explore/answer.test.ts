@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ScreenSession } from "../../src/session";
 import { must, sessionRig } from "../session/rig";
 import { all, type Tag } from "../neck/support/markup";
-import { button, has, radiogroup, radios, render, text } from "./support/dom";
+import { has, radiogroup, radios, render, text } from "./support/dom";
 
 const A = { letter: "A", accidental: 0 } as const;
 
@@ -17,10 +17,10 @@ const chord = (s: ScreenSession): void => must(s.explore.commands.setLens({ type
 /**
  * The answer to a chord, the root row and the types (UX-09b). The answer is in the toolbar over the neck, one row high, and
  * the neck shows the shape: the toolbar has a height set by the window alone, so that the neck never moves (DX-05, DX-06).
- * The shapes, each a box, are in a sheet ("lists every shape" is a browser test: the sheet draws nothing until it opens).
+ * The shapes, each a box, are under the neck.
  */
 describe("Explore, the answer to a chord", () => {
-  it("is the chord's name and '1 of N' between Previous and Next, and the way to all N shapes, with no diagram in the toolbar", async () => {
+  it("is the chord's name and '1 of N' between Previous and Next, with no diagram in the toolbar and a box for each of the N shapes under the neck", async () => {
     const { out, session } = await shown(chord);
     const n = session.explore.getState().voicings.length;
     const section = all(out, (t) => t.attrs["role"] === "group" && t.attrs["aria-label"] === "Voicings")[0] as Tag;
@@ -28,9 +28,8 @@ describe("Explore, the answer to a chord", () => {
     expect(text(section)).toContain(`1 of ${String(n)}`);
     expect(has(section, ["button"], "Previous voicing")).toBe(true);
     expect(has(section, ["button"], "Next voicing")).toBe(true);
-    const all6 = button(section, `See all ${String(n)} shapes`);
-    expect(all6.attrs["aria-haspopup"]).toBe("dialog");
     expect(all(section, (t) => t.attrs["data-chord"] !== undefined && t.name === "svg")).toHaveLength(0);
+    expect(all(out, (t) => t.attrs["data-chord"] !== undefined && t.name === "svg")).toHaveLength(n);
   });
 
   it("says the chord's name once in the toolbar: in the place, and not in a heading of its own", async () => {

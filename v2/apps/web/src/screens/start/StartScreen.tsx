@@ -17,9 +17,9 @@ const doors = (demoHere: boolean): readonly DoorWords[] => [
   { door: "practice", title: "Practice a scale or chord", goes: "Practice", line: "A minor pentatonic, box 1, on the neck, at 80 bpm, ready to start." },
   {
     door: "play",
-    title: "Play along with a tab",
-    goes: "Play",
-    line: demoHere ? "Minor blues in B, paused at bar 1, at full speed." : "Add a file of your own to play along with.",
+    title: "Play along with a song",
+    goes: "Songs",
+    line: demoHere ? "Amazing Grace, paused at bar 1, at full speed." : "Add a file of your own to play along with.",
   },
 ];
 
@@ -37,7 +37,7 @@ export function StartScreen(): ReactNode {
       <h1 tabIndex={-1} className="op-heading op-heading-56 start-title">
         Pick up the guitar
       </h1>
-      <p className="start-lead">Learn the notes and drill them with a click, or play along with a tab. Choose one to begin.</p>
+      <p className="start-lead">Learn the notes and drill them with a click, or play along with a song. Choose one to begin.</p>
       <div className="start-doors">
         {doors(demoHere).map(({ door, title, goes, line }) => (
           <button
@@ -61,7 +61,7 @@ export function StartScreen(): ReactNode {
       </div>
       <p className="start-sound">Nothing makes a sound until you press something.</p>
       <p className="start-file">
-        <TextLink href="#/library">Already have a file? Add it in the Library</TextLink>
+        <TextLink href="#/library">Already have a tab of a song? Add it here</TextLink>
       </p>
     </div>
   );

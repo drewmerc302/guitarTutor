@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openApp, withSession } from "./support/app";
+import { goTopic, openApp, withSession } from "./support/app";
 
 /**
  * The help of Explore in a real browser: "What am I looking at" beside the key
@@ -11,7 +11,7 @@ const help = (page: Page) => page.getByRole("button", { name: "What am I looking
 const sheet = (page: Page) => page.getByRole("dialog", { name: "What you're looking at" });
 
 async function open(page: Page): Promise<void> {
-  await openApp(page, { hash: "#/practice" });
+  await openApp(page, { hash: "#/practice/scales" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
@@ -78,7 +78,7 @@ test("a row of a list keeps its name and is described by its line; the everyday 
   await expect(row).toHaveAccessibleDescription("Natural minor with 6, not b6. Smooth; funk, jazz and rock.");
   expect((await row.boundingBox())?.height ?? 0).toBeGreaterThan(low);
   await expect(everyday).not.toHaveAttribute("aria-describedby");
-  await page.locator(".explore-show").getByRole("radio", { name: "Arpeggio", exact: true }).check();
+  await goTopic(page, "arpeggios");
   await rail.getByText(/^All \d+ types/).click();
   await expect(rail.getByRole("radio", { name: "m7b5", exact: true })).toHaveAccessibleDescription("1, b3, b5, b7: tense. In minor keys, often leads to V.");
 });

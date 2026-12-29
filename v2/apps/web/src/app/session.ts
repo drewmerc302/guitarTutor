@@ -1,7 +1,7 @@
 import type { Session } from "../session";
 import { browserDeps } from "../session/browser";
 import { createSession } from "../session/session";
-import { navigate, screenHash } from "./router";
+import { navigate, screenHash, topicHash } from "./router";
 
 let session: Session | undefined;
 
@@ -9,7 +9,8 @@ let session: Session | undefined;
 export function appSession(): Session {
   session ??= createSession(
     browserDeps({
-      navigate: (screen) => navigate(screenHash(screen)),
+      // What was opened in Practice is on the page that is for it.
+      navigate: (screen) => navigate(screen === "practice" && session !== undefined ? topicHash(session.practice.getState().topic) : screenHash(screen)),
       linkTo: (screen, code) => new URL(screenHash(screen, code), window.location.href).href,
     }),
   );

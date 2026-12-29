@@ -1,24 +1,18 @@
-import { useEffect, useLayoutEffect, type ComponentType, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, type ReactNode } from "react";
 import { Harness } from "../harness";
 import { ReferenceGallery } from "../reference";
 import { LibraryScreen } from "../screens/library";
 import { PlayScreen } from "../screens/play";
 import { PracticeScreen } from "../screens/practice";
 import { StartScreen } from "../screens/start";
-import { SessionProvider, type Screen } from "../session";
+import { SessionProvider, type Screen, type Shelf, type Topic } from "../session";
 import { connectPage } from "../session/browser";
 import { NotFound, Shell } from "../shell";
-import { navigate, screenHash, useRoute } from "./router";
+import { navigate, screenHash, topicHash, useRoute } from "./router";
 import { appSession } from "./session";
 
-const SCREENS: Record<Screen, ComponentType> = {
-  play: PlayScreen,
-  practice: PracticeScreen,
-  library: LibraryScreen,
-};
-
 /** The three screens in the shell, on the page's session. */
-function ScreenView({ screen, link }: { readonly screen: Screen; readonly link: string | undefined }) {
+function ScreenView({ screen, link, topic, shelf }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly shelf: Shelf }) {
   const session = appSession();
 
   useEffect(() => {
@@ -34,17 +28,61 @@ function ScreenView({ screen, link }: { readonly screen: Screen; readonly link: 
   // Before the first paint, so that the shell never shows the wrong place.
   useLayoutEffect(() => {
     session.enterScreen(screen);
-    if (link === undefined || screen !== "practice") return;
-    session.practice.commands.openLink(link);
-    // The link has done its work. Left in the address, going back would undo what was changed since.
-    navigate(screenHash(screen), "replace");
-  }, [session, screen, link]);
+    if (screen !== "practice") return undefined;
+    const { practice, explore, shell } = session;
+    if (link !== undefined) {
+      practice.commands.openLink(link);
+      // The link has done its work. Left in the address, going back would undo what was changed since.
+      navigate(topicHash(practice.getState().topic), "replace");
+      return undefined;
+    }
+    if (topic === undefined) {
+      // The page all of them start from has nothing to stop a sound with, and what came back is not on it.
+      practice.commands.stop();
+      explore.commands.stopLens();
+      shell.commands.dismissRestored();
+      return undefined;
+    }
+    practice.commands.openTopic(topic);
+    // A press on the page may bring up what is on another one (a chord that fits the scale): the address goes along, once
+    // all of the change is made. The songs are a list to choose from while none is open.
+    let on = true;
+    const follow = (): void => {
+      const now = practice.getState().topic;
+      if (on && now !== topic && topic !== "songs") navigate(topicHash(now));
+    };
+    const off = practice.subscribe(() => queueMicrotask(follow));
+    return () => {
+      on = false;
+      off();
+    };
+  }, [session, screen, link, topic]);
 
-  const Current = SCREENS[screen];
+  // The player, and the page of a song sheet, with nothing open: the songs are where one is chosen. Not before the last visit's is back.
+  const needsSong = screen === "play" || (screen === "practice" && topic === "songs");
+  useEffect(() => {
+    if (!needsSong) return undefined;
+    let on = true;
+    let off = (): void => undefined;
+    void session.ready.then(() => {
+      if (!on) return;
+      const none = (): boolean => (screen === "play" ? session.play.getState().status === "empty" : session.practice.getState().strumming.progression.song === null);
+      const look = (): void => {
+        if (on && none()) navigate(screenHash("library"), "replace");
+      };
+      look();
+      off = (screen === "play" ? session.play : session.practice).subscribe(() => queueMicrotask(look));
+    });
+    return () => {
+      on = false;
+      off();
+    };
+  }, [session, screen, needsSong]);
+
   return (
     <SessionProvider session={session}>
-      <Shell route={screen}>
-        <Current />
+      <Shell route={screen} place={screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen}>
+        {screen === "practice" ? <PracticeScreen {...(link === undefined ? { at: topic ?? null } : {})} /> : screen === "play" ? <PlayScreen /> : <LibraryScreen key={shelf} shelf={shelf} />}
       </Shell>
     </SessionProvider>
   );
@@ -52,7 +90,7 @@ function ScreenView({ screen, link }: { readonly screen: Screen; readonly link: 
 
 /**
  * The start page (UX-05a). A bare address shows it only while nothing has been saved on the device; after that the
- * screen the last visit ended on opens, as it was left (UX-07b), and the page is reached by the wordmark.
+ * screen the last visit ended on opens, as it was left (UX-07b). The page stays at its own address.
  */
 function StartView({ bare }: { readonly bare: boolean }) {
   const session = appSession();
@@ -72,7 +110,7 @@ function StartView({ bare }: { readonly bare: boolean }) {
     let live = true;
     void session.restore().then((screen) => {
       // Replaced, so that going back does not come to the bare address again.
-      if (live) navigate(screenHash(screen), "replace");
+      if (live) navigate(screen === "practice" ? topicHash(session.practice.getState().topic) : screenHash(screen), "replace");
     });
     return () => {
       live = false;
@@ -110,7 +148,7 @@ export function App() {
     case "start":
       return <StartView bare={route.bare} />;
     case "screen":
-      return <ScreenView screen={route.screen} link={route.link} />;
+      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} shelf={route.shelf ?? "songs"} />;
     case "harness":
       return (
         <Workbench>

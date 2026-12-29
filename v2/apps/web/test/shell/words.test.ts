@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { LABEL_WORDS, PLACES, capoWords, delayWords, pageTitle, replaceWords, tapWords } from "../../src/shell/words";
 
 describe("words of the shell", () => {
-  it("names the three destinations in the order of the navigation", () => {
-    expect(PLACES.map((p) => p.screen)).toEqual(["practice", "play", "library"]);
-    expect(PLACES.map((p) => p.name)).toEqual(["Practice", "Play", "Library"]);
+  it("names the two destinations in the order of the navigation", () => {
+    expect(PLACES.map((p) => p.screen)).toEqual(["practice", "library"]);
+    expect(PLACES.map((p) => p.name)).toEqual(["Practice", "Songs"]);
   });
 
   it("puts the song before the screen in the title of the page, and the app last", () => {
-    expect(pageTitle("library", null)).toBe("Library | Guitar Tutor");
-    expect(pageTitle("play", "Blues in B")).toBe("Blues in B | Play | Guitar Tutor");
-    expect(pageTitle("play", null)).toBe("Play | Guitar Tutor");
+    expect(pageTitle("library", null)).toBe("Songs | Guitar Tutor");
+    expect(pageTitle("play", "Blues in B")).toBe("Blues in B | Play along | Guitar Tutor");
+    expect(pageTitle("play", null)).toBe("Play along | Guitar Tutor");
   });
 
   it("says the capo the way a guitarist does", () => {

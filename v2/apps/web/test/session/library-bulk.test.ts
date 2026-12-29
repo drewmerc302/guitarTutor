@@ -210,7 +210,7 @@ describe("the note after a folder", () => {
     const ids = await addAll(r, FIXTURES);
     r.session.shell.commands.dismissToast();
     commands.noteFolderAdded(ids, 4);
-    expect(toast(r)).toMatchObject({ text: "Added 6 files to your Library. 4 could not be read.", undo: true });
+    expect(toast(r)).toMatchObject({ text: "Added 6 files to your songs. 4 could not be read.", undo: true });
     must(await r.session.shell.commands.undoToast());
     expect(getState().total).toBe(0);
     expect(getState().removed).toEqual([]);
@@ -222,9 +222,9 @@ describe("the note after a folder", () => {
     const ids = await addAll(r, FIXTURES.slice(0, 2));
     r.session.shell.commands.dismissToast();
     commands.noteFolderAdded(ids, 0);
-    expect(toast(r)?.text).toBe("Added 2 files to your Library.");
+    expect(toast(r)?.text).toBe("Added 2 files to your songs.");
     commands.noteFolderAdded(ids.slice(0, 1), 1);
-    expect(toast(r)?.text).toBe("Added 1 file to your Library. 1 could not be read.");
+    expect(toast(r)?.text).toBe("Added 1 file to your songs. 1 could not be read.");
     r.session.shell.commands.dismissToast();
     commands.noteFolderAdded([], 3);
     expect(toast(r)).toBeNull();

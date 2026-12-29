@@ -156,6 +156,60 @@ export function synthClick(level: "accent" | "normal", sampleRate: number = SAMP
   return out;
 }
 
+/** What a click can sound like: the short beep, or something struck. */
+export type ClickSound = "click" | "wood" | "chime" | "drum" | "snare";
+
+/** A struck thing as its partials: how many times the pitch, how loud, and how fast each dies away (seconds). */
+const PARTIALS: Readonly<Record<"wood" | "chime", readonly (readonly [ratio: number, level: number, decay: number])[]>> = {
+  // A hollow block: its pitch and one overtone, both gone at once.
+  wood: [
+    [1, 1, 0.022],
+    [2.55, 0.5, 0.009],
+  ],
+  // The overtones of a bar that is free at both ends, the high ones first to go.
+  chime: [
+    [1, 1, 0.16],
+    [2.76, 0.45, 0.07],
+    [5.4, 0.2, 0.03],
+  ],
+};
+
+/**
+ * One click in the sound `sound`. The accent is higher than the normal one and peaks at 0.9, the other at 0.6, as in
+ * {@link synthClick}. Wood block and chime are sines that die away; the drum is a tom whose pitch falls, with the tick
+ * of the stick; the snare is a short body under bright noise.
+ */
+export function synthClickSound(sound: ClickSound, level: "accent" | "normal", sampleRate: number = SAMPLE_RATE): Float32Array<ArrayBuffer> {
+  if (sound === "click") return synthClick(level, sampleRate);
+  const accent = level === "accent";
+  const seconds = { wood: 0.14, chime: 0.6, drum: 0.26, snare: 0.18 }[sound];
+  const random = noise(DEFAULT_SEED + 301);
+  const out = new Float32Array(Math.round(seconds * sampleRate));
+  let phase = 0;
+  let before = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sampleRate;
+    const white = random();
+    const bright = white - before;
+    before = white;
+    const tick = white * Math.exp(-t / 0.0015);
+    if (sound === "drum") {
+      phase += (2 * Math.PI * (accent ? 150 : 110) * (1 + 0.9 * Math.exp(-t / 0.03))) / sampleRate;
+      out[i] = Math.sin(phase) * Math.exp(-t / 0.075) + 0.35 * tick;
+    } else if (sound === "snare") {
+      out[i] = 0.6 * Math.sin(2 * Math.PI * (accent ? 220 : 185) * t) * Math.exp(-t / 0.035) + 0.6 * bright * Math.exp(-t / (accent ? 0.05 : 0.03));
+    } else {
+      const f = sound === "wood" ? (accent ? 1150 : 820) : accent ? 1568 : 1175;
+      let v = sound === "wood" ? 0.25 * tick : 0;
+      for (const [ratio, loud, decay] of PARTIALS[sound]) v += loud * Math.sin(2 * Math.PI * f * ratio * t) * Math.exp(-t / decay);
+      out[i] = v * Math.min(1, t / 0.0005);
+    }
+  }
+  normalise(out, accent ? 0.9 : 0.6);
+  fadeOut(out, sampleRate, 0.02);
+  return out;
+}
+
 /**
  * A drum hit. Kick: a sine sweeping from 160 Hz down to 50 Hz with a short
  * noise click, 0.45 s. Snare: a 185 Hz body plus high-passed noise, 0.3 s.

@@ -44,14 +44,14 @@ async function draw({ route, screen = "library", layout = "stand", shell = {}, t
 }
 
 describe("the wordmark", () => {
-  it("is a link to the start page, beside the places and not one of them", async () => {
+  it("is a link to the page all practice starts from, beside the places and not one of them", async () => {
     const { page } = await draw({ screen: "practice" });
     const top = named(page, "header")[0] as Tag;
     const mark = named(top, "a").filter((a) => words(a) === "Guitar Tutor");
     expect(mark).toHaveLength(1);
-    expect(mark[0]?.attrs.href).toBe("#/start");
+    expect(mark[0]?.attrs.href).toBe("#/practice");
     const nav = named(top, "nav")[0] as Tag;
-    expect(named(nav, "a").map(words)).toEqual(["Practice", "Play", "Library"]);
+    expect(named(nav, "a").map(words)).toEqual(["Practice", "Songs"]);
     expect(named(nav, "a").filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Practice"]);
   });
 
@@ -63,11 +63,8 @@ describe("the start page's frame", () => {
       const { page } = await draw({ route: "start", screen: "practice", layout });
       const nav = named(page, "nav").filter((n) => n.attrs["aria-label"] === "Main");
       expect(nav, layout).toHaveLength(1);
-      expect(named(nav[0] as Tag, "a").map(words), layout).toEqual(["Practice", "Play", "Library"]);
-      // The places are none of them current; the wordmark is, because the page is the start page (a11y 8).
-      const current = all(page, (t) => t.attrs["aria-current"] !== undefined);
-      expect(current.map((t) => words(t)), layout).toEqual(["Guitar Tutor"]);
-      expect(named(nav[0] as Tag, "a").filter((a) => a.attrs["aria-current"] !== undefined), layout).toEqual([]);
+      expect(named(nav[0] as Tag, "a").map(words), layout).toEqual(["Practice", "Songs"]);
+      expect(all(page, (t) => t.attrs["aria-current"] !== undefined), layout).toEqual([]);
     }
   });
 
@@ -121,7 +118,7 @@ describe("Settings", () => {
     const same = named(here, "button").filter((b) => words(b) === "Bring back the demo piece");
     expect(same).toHaveLength(1);
     expect(same[0]?.attrs["aria-disabled"]).toBe("true");
-    expect(words(here)).toContain("The demo piece is in your Library.");
+    expect(words(here)).toContain("The demo piece is in your songs.");
   });
 
   it("ties the disabled Bring back button to its reason, which is on the page (a11y 7)", async () => {
@@ -131,7 +128,7 @@ describe("Settings", () => {
     expect(id).toBeTruthy();
     const reason = all(here, (t) => t.attrs.id === id);
     expect(reason).toHaveLength(1);
-    expect(words(reason[0] as Tag)).toBe("The demo piece is in your Library.");
+    expect(words(reason[0] as Tag)).toBe("The demo piece is in your songs.");
   });
 
   it("says that where you left off is kept on this device only", async () => {

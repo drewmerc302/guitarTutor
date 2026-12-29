@@ -48,7 +48,7 @@ export class ScreenBoundary extends Component<Props, State> {
         <Button ref={this.retry} onClick={() => this.setState({ failed: false, attempt: attempt + 1 })}>
           Try again
         </Button>
-        {screen === "library" ? null : <TextLink href="#/library">Go to the Library</TextLink>}
+        {screen === "library" ? null : <TextLink href="#/library">Go to your songs</TextLink>}
       </div>
     );
   }

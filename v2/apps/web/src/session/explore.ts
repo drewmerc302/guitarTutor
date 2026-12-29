@@ -18,10 +18,8 @@ import type {
   Lens,
   LensBase,
   LensDetailVM,
-  MarkerVM,
   NeckVM,
   NoteName,
-  OverlayMembership,
   Position,
   ScaleId,
   Point,
@@ -38,6 +36,7 @@ import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, position
 import { chartOf, chordWords, shapesOf } from "./chart";
 import { OK, refuse, type Core } from "./core";
 import { FIRST_KEY, keyChoice } from "./keys";
+import { shapeOf } from "./make";
 import {
   ARPEGGIOS,
   INTERVALS,
@@ -77,7 +76,6 @@ import type {
   NextPosition,
   Option,
   Outcome,
-  OverlayChoice,
   PickStep,
   PositionChoice,
   TriadStrings,
@@ -136,6 +134,12 @@ export interface Explorer extends ExploreFacade {
   readonly restored: boolean;
   /** What is chosen and the key it is in, without building the whole state. */
   current(): { choice: LensChoice; key: Key };
+  /** The triads on view, up the neck; none for another lens. */
+  triadShapes(): readonly TriadShape[];
+  /** The chord on view in the shape that is picked; `null` for another lens. */
+  chordShape(): { chord: ChordSymbol; voicing: Voicing } | null;
+  /** Shows all of the triads again, where one was shown alone. */
+  showTriads(): void;
   /** Stops the lens that is heard: the screen is left (spec 04 section 3.2, "Hear it stops"). */
   silence(): void;
 }
@@ -146,6 +150,16 @@ interface Place {
   /** Set for an arpeggio: its notes carry fingers. */
   shape?: ArpeggioShape;
 }
+
+/** A triad as a hand holds it, and what tells it from the others. */
+export interface TriadShape {
+  chord: ChordSymbol;
+  voicing: Voicing;
+  label: string;
+}
+
+/** What another lens has: one array, so that the drill made from it does not change for nothing. */
+const NO_TRIADS: readonly TriadShape[] = [];
 
 /** The chart when there is none: one array, so that the state does not change for nothing. */
 const NO_CHART: readonly ChartChord[] = [];
@@ -163,7 +177,6 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   const opened = createEmitter();
   let key: Key = FIRST_KEY;
   let choice: LensChoice = { type: "scale", scale: "minor-pentatonic" };
-  let overlay: OverlayChoice | null = null;
   let system: PositionChoice = "box";
   /** 0-based place among the positions, shapes or voicings; brought into range when read. */
   let index = 0;
@@ -174,6 +187,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   let room = 0;
   let stringSet: TriadStrings = [1, 2, 3];
   let compare = true;
+  /** The triad shown alone, by its place up the neck; `null` for all of them. */
+  let picked: number | null = null;
   /** The inversion shown while the triads are on all strings. */
   let inversion: TriadInversion = 0;
   /** Arpeggio: the notes of the shape are numbered in pick order. */
@@ -301,14 +316,15 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     });
   }
 
-  const shapeNow = (): Voicing | undefined => {
+  const chordShape = (): Shape | null => {
     const v = chordVoicings();
-    return v?.list[at(v.list.length)]?.voicing;
+    return v?.list[at(v.list.length)] ?? null;
   };
+  const shapeNow = (): Voicing | undefined => chordShape()?.voicing;
 
   /** The position after the one on the neck (see `nextPosition`), where the switch for it is offered; `undefined` where it is not. */
   function next(): Position | null | undefined {
-    if (choice.type !== "scale" || system === "whole" || system === "diagonal" || system === "blues" || overlay !== null) return undefined;
+    if (choice.type !== "scale" || system === "whole" || system === "diagonal" || system === "blues") return undefined;
     const all = places().map((p) => p.position);
     if (all.length < 2) return undefined;
     const c = choice;
@@ -370,6 +386,21 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     });
   }
 
+  /** The triads as a hand holds them, each with what tells it from the others. One that no hand can hold is left out. */
+  function triadShapes(): readonly TriadShape[] {
+    const inst = core.instrument();
+    if (choice.type !== "triads") return NO_TRIADS;
+    const chord = chordIn(choice);
+    return memo("triad shapes", [triads(), inst], () =>
+      triads().flatMap((t) => {
+        const frets = inst.tuning.map((_, i) => t.notes.find((n) => n.string === i + 1)?.fret ?? null);
+        const voicing = shapeOf(inst, chord, frets);
+        const words = stringSet === "all" ? setLabel([t.notes[2].string, t.notes[1].string, t.notes[0].string] as StringSet) : INVERSION_WORDS[t.inversion];
+        return voicing === null ? [] : [{ chord, voicing, label: `${words.slice(0, 1).toUpperCase()}${words.slice(1)}` }];
+      }),
+    );
+  }
+
   function baseOf(c: LensChoice): LensBase | null {
     const shared = { key: key, labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
     const hide = hidden.length === 0 ? {} : { hiddenDegrees: [...hidden] };
@@ -389,13 +420,6 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     }
   }
 
-  function overlayBase(c: OverlayChoice): LensBase {
-    const shared = { key: key, labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
-    return c.type === "scale"
-      ? { ...shared, scale: c.scale, degreesRelativeTo: "key" }
-      : { ...shared, chord: chordIn(c), degreesRelativeTo: "chord" };
-  }
-
   /** A title with the words a person reads for a major or natural minor scale (UX-12e): "A natural minor", not "A aeolian". */
   function readable(l: { key: Key; scale?: ScaleId; chord?: unknown }, text: string): string {
     const id = l.scale ?? l.key.mode;
@@ -411,12 +435,12 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       p === undefined
         ? {}
         : { position: choice.type === "arpeggio" ? { system: "window" as const, loFret: p.loFret, hiFret: p.hiFret } : { system: p.system, id: p.id } };
-    return { ...base, ...position, ...(overlay === null ? {} : { overlay: overlayBase(overlay) }) };
+    return { ...base, ...position };
   }
 
   function lens(): Lens | null {
     const p = place()?.position;
-    return memo("lens", [choice, overlay, hidden, key, core.instrument(), core.settings().labels, p, system], () => lensAt(p));
+    return memo("lens", [choice, hidden, key, core.instrument(), core.settings().labels, p, system], () => lensAt(p));
   }
 
   /** The words over the neck, for the place on view or for another one of the same system. */
@@ -432,7 +456,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     }
     const base = lensAt(p?.position);
     if (base === null) return "";
-    return readable(base, lensTitle(without(base, "overlay"), inst));
+    return readable(base, lensTitle(base, inst));
   }
 
   // -------------------------------------------------------------------------
@@ -472,10 +496,9 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
 
   /**
    * What the faint notes round the position are outside of (its name), or `null`
-   * where there are none: a scale or an arpeggio with a position. With an
-   * overlay they are those of the first pattern only; they are gray and dotted
-   * and do not muddy the overlay's inks. The map of the blues boxes has none:
-   * its boxes mix two scales, and the other boxes are what is round them.
+   * where there are none: a scale or an arpeggio with a position. The map of
+   * the blues boxes has none: its boxes mix two scales, and the other boxes are
+   * what is round them.
    */
   function faintWord(): string | null {
     if (choice.type !== "scale" && choice.type !== "arpeggio") return null;
@@ -500,36 +523,26 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
 
   function markersOnNeck(): ContextMarker[] {
     const inst = core.instrument();
-    if (choice.type === "intervals") {
-      const own = intervalMarkers(choice.degrees);
-      if (overlay === null) return own;
-      const over = resolveLens(inst, overlayBase(overlay));
-      const mine = new Map(own.map((m) => [cellKey(m), m]));
-      const others = (over.ok ? over.value : []).filter((m) => m.tier === "current");
-      const shared = new Set(others.map(cellKey).filter((k) => mine.has(k)));
-      return [
-        ...own.map((m) => ({ ...m, inOverlay: shared.has(cellKey(m)) ? ("both" as const) : ("a" as const) })),
-        ...others.filter((m) => !shared.has(cellKey(m))).map((m) => ({ ...m, inOverlay: "b" as const })),
-      ];
-    }
+    if (choice.type === "intervals") return intervalMarkers(choice.degrees);
     const l = lens();
     // An arpeggio's window is only for sharing: its cells decide here.
     const wide = l === null ? null : choice.type === "arpeggio" ? without(l, "position") : l;
     const r = wide === null ? undefined : resolveLens(inst, wide);
     if (r?.ok !== true) return [];
     const cells = form();
+    const one = picked === null ? undefined : triadShapes()[picked]?.voicing;
+    const alone = one === undefined ? null : new Set(cellsOf(one).map(cellKey));
     if (cells !== null) {
       return r.value.flatMap((m): ContextMarker[] => {
         const extra = cells.get(cellKey(m));
-        if (extra !== undefined) return [{ ...m, ...extra }];
-        // Outside the shape the overlay's own notes stay as they are, and the arpeggio's other notes are faint.
-        if (m.inOverlay === "b" || m.inOverlay === "both") return [{ ...m, inOverlay: "b" }];
+        if (extra !== undefined) return [{ ...m, ...extra, ...(alone === null || alone.has(cellKey(m)) ? {} : { tier: "dimmed" as const }) }];
+        // Outside the shape the arpeggio's other notes are faint.
         return faintWord() === null ? [] : [{ ...m, tier: "dimmed" }];
       });
     }
     if (choice.type === "scale" && l !== null && l.position !== undefined && faintWord() !== null) {
       // The rest of the scale, beyond the position, faint: the same lens with no position and no hidden degree brought back.
-      const whole = resolveLens(inst, without(l, "position", "overlay"));
+      const whole = resolveLens(inst, without(l, "position"));
       const have = new Set(r.value.map(cellKey));
       return [...r.value, ...(whole.ok ? whole.value.filter((m) => !have.has(cellKey(m))).map((m): ContextMarker => ({ ...m, tier: "dimmed" })) : [])];
     }
@@ -582,7 +595,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     if (choice.type !== "arpeggio" || !pickOrder) return null;
     const shape = new Set(place()?.shape?.notes.map(cellKey));
     const notes = all
-      .filter((m) => m.tier === "current" && m.inOverlay !== "b" && shape.has(cellKey(m)))
+      .filter((m) => m.tier === "current" && shape.has(cellKey(m)))
       .sort((a, b) => b.string - a.string || a.fret - b.fret);
     return new Map(notes.map((m, i) => [cellKey(m), i + 1]));
   }
@@ -720,7 +733,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   function build(): ExploreState {
     const settings = core.settings();
     const inst = core.instrument();
-    const inputs = [choice, overlay, system, index, hidden, stringSet, compare, inversion, lowest, inst, key, settings.labels] as const;
+    const inputs = [choice, system, index, hidden, stringSet, compare, inversion, picked, lowest, inst, key, settings.labels] as const;
     const window = viewport();
     const orientation = settings.orientation;
     const neck = memo("neck", [inst, window.loFret, window.hiFret, orientation, settings.handedness], () =>
@@ -730,7 +743,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       const all = markersOnNeck();
       const of = (tier: ContextMarker["tier"]): ContextMarker[] => all.filter((m) => m.tier === tier);
       const frame = frameOf(of("current"), of("dimmed"));
-      return { all, frame, overlaid: new Map(all.flatMap((m) => (m.inOverlay === undefined ? [] : [[cellKey(m), m.inOverlay] as const]))) };
+      return { all, frame };
     });
     const look = memo("look", [settings.labels, choice.type, compare, stringSet], () => ({
       depiction: "across" as const,
@@ -744,21 +757,13 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     const word: NextPosition["word"] = system === "box" ? "box" : system === "caged" ? "shape" : "position";
     const shown = showNext ? (after ?? null) : null;
     const nextCells = memo("next cells", [shown], () => new Set(shown?.notes.map(cellKey)));
-    const markers = memo("markers", [onNeck, neck, look, outside, picks, choice, system, overlay, key, nextCells, word], () => {
+    const markers = memo("markers", [onNeck, neck, look, outside, picks, choice, system, key, nextCells, word], () => {
       const drawn = markerVMs(onNeck.frame, neck, look, { key, instrument: inst });
-      // A note of the overlay only is counted from the overlay's own root, not the first lens's.
-      const second = new Map<string, string>();
-      const over = overlay === null ? null : resolveLens(inst, overlayBase(overlay));
-      if (over?.ok === true) {
-        for (const m of markerVMs(frameOf(over.value, []), neck, look, { key, instrument: inst })) second.set(cellKey(m), m.a11yLabel.split(", ")[3]?.split(" of ")[0] ?? "");
-      }
       return drawn.map((m) => {
         const k = cellKey(m);
         // "E, string 1, fret 5, fifth of ...": the fourth part is named for what is on the neck.
         const parts = m.a11yLabel.split(", ");
-        const other = overlay !== null && onNeck.overlaid.get(k) === "b" ? overlay : null;
-        const degree = other === null ? parts[3]?.split(" of ")[0] : second.get(k);
-        parts[3] = `${degree ?? ""} of ${heardAs(other ?? choice)}`;
+        parts[3] = `${parts[3]?.split(" of ")[0] ?? ""} of ${heardAs(choice)}`;
         // A faint note says so, as the grid and the neck name it.
         if (outside !== null && m.tier === "dimmed") parts.push(nextCells.has(k) ? `in the next ${word}` : `outside ${outside}`);
         else if (m.tier === "dimmed" && system === "blues") parts.push("color note");
@@ -833,10 +838,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       qualities: choice.type === "triads" ? TRIADS : choice.type === "arpeggio" ? ARPEGGIOS : QUALITIES,
       title: title(),
       titles: memo("titles", [choice, key, inst, places()], () => places().map((x) => title(x))),
-      overlay: overlay === null ? null : memo("overlay", [overlay, key, inst], () => ({ choice: overlay as OverlayChoice, title: readable(overlayBase(overlay as OverlayChoice), lensTitle(overlayBase(overlay as OverlayChoice), inst)) })),
       neck,
       markers,
-      membership: memo("membership", [markers], () => membershipOf(markers, onNeck.overlaid)),
       strings: memo("strings", [onNeck, neck, look], () => stringVMs(onNeck.frame, neck, look)),
       position: memo("place", [system, systems, current, places(), at(count)], () => ({
         system,
@@ -887,13 +890,15 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       chordView: choice.type === "chord" ? chordMode : "neck",
       chart: chart(),
       designer: memo("designer", [designing, designed, inst, key], designer),
-      triads: memo("triad sets", [choice.type, stringSet, compare, inversion, inst], () =>
+      triads: memo("triad sets", [choice.type, stringSet, compare, inversion, inst, picked, triadShapes()], () =>
         choice.type !== "triads"
           ? null
           : {
               stringSet,
               compareInversions: compare,
               inversion,
+              picked,
+              shapes: triadShapes().map((t, i, all) => ({ diagram: chordDiagramVM(t.chord, t.voicing, i + 1, all.length), label: t.label })),
               stringSets: [{ value: "all" as const, label: "All strings" }, ...setsOf(inst).map((value) => ({ value, label: setLabel(value) }))],
             },
       ),
@@ -945,6 +950,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       index = 0;
     } else if (next.type !== "scale") index = 0;
     choice = next;
+    picked = null;
     // The builder belongs to chords, and so does the toggle that turns it off; what was put down stays for later.
     if (next.type !== "chord") designing = false;
     hidden = [];
@@ -976,9 +982,6 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       const all = places();
       index = all.reduce((best, p, i) => (distance(p) < distance(all[best] ?? p) ? i : best), 0);
     }
-    const over = l.overlay ?? (l.scale !== undefined && l.chord !== undefined ? without(l, "scale", "overlay") : undefined);
-    const other = over === undefined ? null : choiceOf(over);
-    overlay = other === null ? null : other.type === "scale" ? other : other.type === "intervals" ? null : { type: "chord", root: other.root ?? l.key.tonic, quality: other.quality };
     compare = true;
     done();
   }
@@ -1029,14 +1032,6 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       if (wrong !== null) return refused(wrong.reason, wrong.message);
       put(next);
       return done();
-    },
-    setOverlay(next) {
-      overlay = next;
-      return done();
-    },
-    clearOverlay() {
-      overlay = null;
-      done();
     },
     setPositionSystem(next) {
       if (!systemsFor(choice, core.instrument(), key).includes(next)) {
@@ -1108,7 +1103,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
         const byPitch = new Map<number, Cell>();
         for (const m of markersOnNeck()) {
           const midi = noteAt(inst, m.string, m.fret);
-          if (m.inOverlay !== "b" && m.tier === "current" && m.fret >= loFret && m.fret <= hiFret && midi.ok && !byPitch.has(midi.value)) byPitch.set(midi.value, m);
+          if (m.tier === "current" && m.fret >= loFret && m.fret <= hiFret && midi.ok && !byPitch.has(midi.value)) byPitch.set(midi.value, m);
         }
         const run = [...byPitch].sort((a, b) => a[0] - b[0]).map(([, cell]) => [cell]);
         hear(run, NOTE_EVERY);
@@ -1174,12 +1169,24 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       if (choice.type !== "triads") return refused("not-triads", "String sets are for triads. Show triads first.");
       if (strings !== "all" && !setsOf(core.instrument()).some((s) => s.every((x, i) => x === strings[i]))) return refused("no-such-strings", "Triads sit on three strings next to each other.");
       stringSet = strings;
+      picked = null;
       viewLo = null;
       return done();
+    },
+    pickTriad(place) {
+      const shape = triadShapes()[place];
+      if (shape === undefined) return;
+      picked = picked === place ? null : place;
+      if (!busy()) {
+        heardOut();
+        sound(deps, core.instrument(), [cellsOf(shape.voicing)], 0, true);
+      }
+      done();
     },
     setInversion(next) {
       if (choice.type !== "triads") return refused("not-triads", "Inversions are chosen for triads. Show triads first.");
       inversion = next;
+      picked = null;
       viewLo = null;
       return done();
     },
@@ -1213,7 +1220,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     },
     openSavedLens(id) {
       const saved = core.profile().savedLenses.find((s) => s.id === id);
-      if (saved === undefined) return refused("not-found", "That saved view is no longer in the Library.");
+      if (saved === undefined) return refused("not-found", "That saved view is no longer here.");
       showLens(saved.lens);
       opened.emit();
       return OK;
@@ -1257,7 +1264,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     const l = all === undefined ? lens() : memo("every box", [lens()], () => lensAt(all));
     // The generator reads the scale or chord of a lens and not its hidden degrees, so a bare set of intervals would come out as a scale.
     if (l === null || choice.type === "intervals") return refuse("intervals", "Exercises run over a scale, chord or arpeggio. Choose one under Show.");
-    return { ok: true, lens: without(l, "overlay") };
+    return { ok: true, lens: l };
   }
 
   const view = createView(build, commands);
@@ -1280,13 +1287,17 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     return all === undefined ? title() : title({ position: all });
   };
 
-  return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens, title: titleOf, room: () => room, viewport, restored, current: () => ({ choice, key }), silence: stopHearing };
+  return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens, title: titleOf, room: () => room, viewport, restored, current: () => ({ choice, key }), triadShapes, chordShape, showTriads: () => {
+    if (picked === null) return;
+    picked = null;
+    view.refresh();
+  }, silence: stopHearing };
 }
 
 // ---------------------------------------------------------------------------
 
 /** The kind of lens a stored or shared one is. */
-function choiceOf(l: Lens): LensChoice {
+export function choiceOf(l: Lens): LensChoice {
   if (l.chord !== undefined && l.scale === undefined) {
     const { root, quality } = l.chord;
     if (l.colorBy === "inversion" && isTriad(quality)) return { type: "triads", root, quality };
@@ -1356,12 +1367,3 @@ export function nextPosition(all: readonly Position[], at: number, lastFret: num
 
 const setsOf = (inst: Instrument): StringSet[] => Array.from({ length: Math.max(0, inst.tuning.length - 2) }, (_, i) => [i + 1, i + 2, i + 3]);
 const setLabel = (s: StringSet): string => `strings ${String(s[0])} to ${String(s[2])}`;
-
-function membershipOf(markers: readonly MarkerVM[], overlaid: ReadonlyMap<string, OverlayMembership>): Record<string, OverlayMembership> {
-  const out: Record<string, OverlayMembership> = {};
-  for (const m of markers) {
-    const side = overlaid.get(cellKey(m));
-    if (side !== undefined) out[m.key] = side;
-  }
-  return out;
-}

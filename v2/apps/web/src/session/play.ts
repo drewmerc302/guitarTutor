@@ -475,7 +475,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
     view.refresh();
   }
 
-  const NOTHING = refuse("nothing-loaded", "Open something from the Library first.");
+  const NOTHING = refuse("nothing-loaded", "Open a song first.");
   const REPLACED = refuse("replaced", "Something else was opened instead.");
 
   function seek(d: Deck, target: Parameters<Runtime["seek"]>[0]): void {
@@ -550,7 +550,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
     return marks === null ? undefined : { d, id: d.itemId, trackId: d.song.trackId, marks };
   }
 
-  const NO_SONG = refuse("no-song", "Open a song from the Library first.");
+  const NO_SONG = refuse("no-song", "Open a song first.");
   const NO_MARK = refuse("not-found", "That bookmark is gone.");
   const NO_NAME = refuse("no-name", "Give it a name.");
   const FULL = refuse("bookmarks-full", `This song has ${String(BOOKMARKS_MAX)} bookmarks already.`);
@@ -625,7 +625,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
       setBookmarks(song.id, (marks) => marks.filter((m) => m.id !== markId));
       core.showToast(`Removed bookmark ${mark.name}`, async () => {
         const now = bookmarks(song.id);
-        if (now === null) return refuse("not-found", "That song is no longer in the Library.");
+        if (now === null) return refuse("not-found", "That song is no longer in your songs.");
         if (now.some((m) => m.id === markId)) return OK;
         if (now.length >= BOOKMARKS_MAX) return FULL;
         setBookmarks(song.id, (marks) => [...marks.slice(0, at), mark, ...marks.slice(at)]);

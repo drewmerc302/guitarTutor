@@ -69,7 +69,7 @@ test("a change made just before the page goes away is saved", async ({ page }) =
 });
 
 test("a link to Practice shows the same lens in another browser", async ({ page, browser }) => {
-  await openApp(page, { hash: "#/practice" });
+  await openApp(page, { hash: "#/practice/scales" });
   const made = await withSession(page, async (s) => {
     s.explore.commands.setKey({ letter: "D", accidental: 0 }, "ionian");
     s.shell.commands.setCapo(2);
@@ -101,7 +101,7 @@ test("a damaged link changes nothing and says so", async ({ page }) => {
   await expect.poll(() => withSession(page, (s) => s.practice.getState().message)).toMatch(/link is damaged/);
 });
 
-for (const [screen, name] of [["play", "Play"], ["practice", "Practice"], ["library", "Library"]] as const) {
+for (const [screen, name] of [["practice", "Practice"], ["library", "Songs"]] as const) {
   test(`#/${screen} opens ${name}`, async ({ page }) => {
     const problems = problemsOf(page);
     await openApp(page, { hash: `#/${screen}` });

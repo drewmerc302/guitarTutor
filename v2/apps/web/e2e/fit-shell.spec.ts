@@ -133,7 +133,7 @@ test.describe("a narrow desktop window (CX-07)", () => {
       await open(page, width, height);
       await expect(page.getByRole("heading", { name: "Turn your phone sideways" })).toHaveCount(0);
       await expect(page.locator(".shell-top")).toBeVisible();
-      for (const name of ["Practice", "Play", "Library"]) {
+      for (const name of ["Practice", "Songs"]) {
         const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
         await link.scrollIntoViewIfNeeded();
         await expect(link).toBeVisible();
@@ -235,7 +235,7 @@ test.describe("200% text in a window that is laid out (CX-09)", () => {
       await open(page, width, height);
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
       expect(await sideways(page)).toBeLessThanOrEqual(0);
-      for (const name of ["Practice", "Play", "Library"]) {
+      for (const name of ["Practice", "Songs"]) {
         const box = await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).boundingBox();
         expect(box, name).not.toBeNull();
         expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= width + 0.5, `${name} is across the window`).toBe(true);

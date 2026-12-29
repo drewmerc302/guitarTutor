@@ -5,8 +5,9 @@
  * they have loaded; {@link sampleStatus} says which is playing.
  */
 
-import { createSink, loadSampleSet, synthSampleSet, unlockAudio, type Sink } from "../../audio";
-import { getVolume, subscribeVolume, volumeGain } from "../volume";
+import { createSink, loadSampleSet, synthClicks, synthSampleSet, unlockAudio, type Sink } from "../../audio";
+import { clickSound } from "../clickSound";
+import { volume, volumeGain } from "../volume";
 
 export interface AudioEngine {
   ctx: AudioContext;
@@ -29,8 +30,11 @@ export function getAudio(): AudioEngine {
   if (engine !== undefined) return engine;
   const ctx = new AudioContext({ latencyHint: "interactive" });
   // In force before the first sound, and followed from then on.
-  const sink = createSink(ctx, synthSampleSet(ctx), { gain: volumeGain(getVolume()) });
-  subscribeVolume(() => sink.setGain(volumeGain(getVolume())));
+  const sink = createSink(ctx, synthSampleSet(ctx), { gain: volumeGain(volume.get()) });
+  volume.subscribe(() => sink.setGain(volumeGain(volume.get())));
+  const giveClicks = (): void => sink.setClicks(synthClicks(ctx, clickSound.get()));
+  giveClicks();
+  clickSound.subscribe(giveClicks);
   unlockAudio(ctx);
   loadSampleSet(ctx)
     .then((set) => {

@@ -192,8 +192,8 @@
 .lib-row {
   padding: 8px;
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: 7.5rem minmax(0, 1fr) 7rem auto;
+  align-items: start;
   gap: calc(4 * var(--op-space));
   border-bottom: var(--op-rule-hair) solid var(--op-ink);
   content-visibility: auto;
@@ -217,10 +217,26 @@
   font-size: var(--op-type-15);
 }
 
-/* The demo piece that comes with the app: marked in words, in wood type, with a rule under it. */
-.lib-demo {
-  border-bottom: var(--op-rule-fine) solid var(--op-ink);
-  font: 800 var(--op-type-15) / 1.1 var(--op-font-display);
+/* The verb, the type and More stand on the line of the title, so that none of them moves when a row grows: its sections, its bookmarks. */
+.lib-row {
+  --lib-title-mid: calc(2 * var(--op-space) + 0.55 * var(--op-type-24));
+}
+
+.lib-row > .op-button {
+  margin-top: max(0px, calc(var(--lib-title-mid) - var(--op-control-h) / 2));
+}
+
+.lib-row > .lib-type {
+  margin-top: calc(var(--lib-title-mid) - 0.6 * var(--op-type-15));
+  line-height: 1.2;
+}
+
+/* What an item is, in a column of its own: the same place in every row, chosen among or not. */
+.lib-type {
+  min-width: 0;
+  font-size: var(--op-type-15);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* A long title or artist wraps, and a row grows with it: nothing is cut off with dots. */
@@ -284,10 +300,6 @@
   gap: calc(2 * var(--op-space));
 }
 
-.lib ul.lib-sections[hidden] {
-  display: none;
-}
-
 .lib-marks > button,
 .lib-sections button {
   display: inline-flex;
@@ -297,12 +309,6 @@
   max-width: 100%;
   text-align: left;
   overflow-wrap: anywhere;
-}
-
-.lib-marks > button > [data-glyph="arrow-down"] {
-  flex: none;
-  width: 0.75rem;
-  height: 0.5rem;
 }
 
 .lib-mark-flag {
@@ -871,6 +877,16 @@
     gap: calc(2 * var(--op-space));
   }
 
+  /* The type is under the title here. */
+  .lib-type {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .lib-row > .lib-type {
+    margin-top: 0;
+  }
+
   .lib-import-body {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -958,16 +974,38 @@
   font-weight: 600;
 }
 
-/* A row in select mode: the box's face is the row, and its hit area reaches the row's own padding. */
+/* Over the rows in select mode: Select all in the column of their boxes, and next to it what can be done with the ones chosen. */
+.lib-pick-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(5 * var(--op-space));
+  padding: 8px;
+  border-bottom: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.lib-pick-head .op-check-name {
+  font-weight: 700;
+}
+
+/* A row in select mode: its box and title are one label as wide as the row, whose hit area reaches the row's own padding. */
 .lib-pick-row {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.lib-pick-row .op-toggle {
-  width: 100%;
+.lib-pick-row[data-chosen] {
+  background: var(--op-hover);
 }
 
-.lib-pick-row .op-toggle::after {
+.lib-pick-row .op-check-name {
+  flex: 1;
+}
+
+.lib-pick-row .lib-type {
+  flex: 0 1 7rem;
+}
+
+.lib-pick-row .op-check::after {
   content: "";
   position: absolute;
   inset: -8px;

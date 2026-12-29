@@ -4,8 +4,6 @@ import { color } from "../design";
 import { fmt, type Box, type Size } from "../reference/geometry";
 import { cellName, edgePush, fretStep, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell, type GridPlace, type NeckGridOptions } from "./grid";
 import { markerRadii, ringRadius, stringSpacing } from "./layout";
-import type { NeckOverlay } from "./look";
-import { overlayWords } from "./names";
 
 interface NeckGridProps {
   neck: NeckVM;
@@ -13,7 +11,6 @@ interface NeckGridProps {
   size: Size;
   markers: readonly MarkerVM[];
   grid: NeckGridOptions;
-  overlay: NeckOverlay | undefined;
 }
 
 const same = (a: GridCell | null, b: GridCell): boolean => a !== null && a.string === b.string && a.fret === b.fret;
@@ -40,7 +37,7 @@ interface Drag {
  * drawn. Arrows move by string and fret, Home and End go to the ends of the
  * string, Enter or Space plays.
  */
-export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridProps): ReactNode {
+export function NeckGrid({ neck, box, size, markers, grid }: NeckGridProps): ReactNode {
   const frets = useMemo(() => gridFrets(neck, markers), [neck, markers]);
   const rows = useMemo(() => gridLayout(neck, box, size, frets), [neck, box, size, frets]);
   const radius = markerRadii(neck, box).context;
@@ -154,8 +151,7 @@ export function NeckGrid({ neck, box, size, markers, grid, overlay }: NeckGridPr
             <g key={row.string} role="row" aria-label={`String ${row.string}`}>
               {row.cells.map((c) => {
                 const marker = onCell.get(cellKey(c));
-                const membership = marker === undefined ? undefined : overlay?.membership[marker.key];
-                const name = cellName(c, marker, membership === undefined || overlay === undefined ? undefined : overlayWords(membership, overlay.names));
+                const name = cellName(c, marker);
                 return (
                   <rect
                     key={c.fret}

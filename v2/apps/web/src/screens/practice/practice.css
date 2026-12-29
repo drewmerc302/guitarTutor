@@ -151,11 +151,32 @@
 
 /* The key that sounds is the largest type of the page: it is read from across the room. */
 .op .practice-keyname-now {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--op-space));
   margin: 0;
   font-family: var(--op-font-display);
   font-size: clamp(2.5rem, 6cqi, 4rem);
   font-weight: 900;
   line-height: 1;
+}
+
+.op .practice-keyname :is(.practice-keyname-now, .practice-keyname-next) svg {
+  align-self: center;
+}
+
+.op .practice-keyname-where {
+  margin: 0;
+  font-size: var(--op-type-24);
+  font-weight: 600;
+}
+
+/* The keys have the rest of the window: the neck, and under it their boxes or the tab. */
+.op .practice-stage[data-kind="keys"],
+.op .practice-stage[data-kind="keys"] > .practice-picture {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
 }
 
 /* The next key is quieter than the one sounding: in the faded ink, which still reads at 4.5 to 1 (a11y-dense-d3 8). */
@@ -195,32 +216,31 @@
   margin-bottom: var(--op-space);
 }
 
-/* ---- The transport: pinned under the page, and the same for every drill ---- */
+/* ---- The transport: at the top of the rail, and the same for every drill. The choices under it scroll; it stays. ---- */
 
 .op .practice-transport {
   position: sticky;
-  bottom: 0;
+  top: 0;
   z-index: 2;
   display: grid;
-  gap: calc(1 * var(--op-space));
-  padding: var(--op-gap) 0;
-  background: var(--op-paper);
-  border-top: var(--op-rule-plain) solid var(--op-head);
+  flex: none;
+  gap: 8px;
+  padding: 10px 0;
+  background: var(--op-rail-bg);
+  border-block: var(--op-rule-fine) solid var(--op-rail-rule);
 }
 
-/* The transport is let go at large text, where it would be most of the window. */
-.op .practice-transport[data-pinned="false"] {
-  position: static;
+.op .practice-transport > .op-button-large {
+  width: 100%;
 }
 
-/* A control with the focus is scrolled clear of the pinned transport (and the bottom bar under it). */
-.op .practice :is(a, button, input, select, textarea, summary, [tabindex]) {
-  scroll-margin-bottom: var(--practice-transport-h, 0px);
+/* What takes the focus in the rail is scrolled clear of the transport over it. */
+.op .explore-rail:has(> .practice-transport) :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: 13rem;
 }
 
-/* The transport's own controls are the pinned thing: nothing to clear. */
-.op .practice-transport :is(a, button, input, select, textarea, summary, [tabindex]) {
-  scroll-margin-bottom: 0;
+.op .practice-transport :is(a, button, input, select) {
+  scroll-margin-top: 0;
 }
 
 /* The reason a control does nothing, drawn where the eye is. */
@@ -237,41 +257,31 @@
   user-select: none;
 }
 
-/* One row (CX-04a): Start, the tempo and Tap, then the rest; only large text lets the row wrap, a group at a time. */
+/* Where the rail is a band over the page it scrolls whole, or the transport would be most of it. */
+@container explore (max-width: 56rem) {
+  .op .practice-transport {
+    position: static;
+    padding: 0 0 8px;
+    border-top: 0;
+  }
+}
+
+/* Tap and More, and the two switches: two and two, as wide as each other. */
 .op .practice-transport-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--op-gap) calc(2 * var(--op-gap));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.op .practice-transport-main {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--op-gap);
-}
-
-/* The quieter half of the row, after a rule: the speed trainer, Count-in, Click (and Open in Play where there is no rail). */
-.op .practice-transport-more {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--op-gap);
-  padding-left: calc(2 * var(--op-gap));
-  border-left: var(--op-rule-fine) solid var(--op-faded);
-}
-
-.op .practice-switches {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--op-gap);
+.op .practice-transport-row :is(.op-toggle, .op-toggle-face) {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .op .practice-tempo-control {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--op-gap);
 }
 
@@ -381,9 +391,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: calc(2 * var(--op-space)) calc(8 * var(--op-space));
-  min-height: 2.25rem;
   margin: 0;
-  font: 800 var(--op-type-36) / 1 var(--op-font-display);
+  font: 800 clamp(2.25rem, 5cqi, 4rem) / 1 var(--op-font-display);
   font-variant-numeric: tabular-nums;
 }
 
@@ -393,10 +402,13 @@
   color: var(--op-paper);
 }
 
+/* The clicks are one small size in every window: they are a thing to glance at and to press, not a picture. */
 .op .practice-accents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(3 * var(--op-space)) calc(5 * var(--op-space));
+  --practice-click-h: 6rem;
+  --practice-beat-w: max(5rem, var(--practice-clicks) * max(2.25rem, var(--op-control-h)));
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, min(100%, var(--practice-beat-w))));
+  gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
 }
 
 .op .practice-hint {
@@ -404,38 +416,21 @@
   font-size: var(--op-type-15);
 }
 
-/* The timer's choices: "No timer" has a row, the times are two and two and as wide as each other. */
-.op .practice-timer .op-choice-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.op .practice-timer .op-choice-option:first-child {
-  grid-column: 1 / -1;
-}
-
-/* Each choice is its whole cell, so that the one chosen is a block and not a patch. */
-.op .practice-timer .op-choice-option span {
-  flex: 1;
-  justify-content: flex-start;
-}
-
 .op .practice-beat {
   display: flex;
   gap: var(--op-space);
 }
 
-/* One click: a column whose ink stands as high as the click is loud. In reverse while it sounds, with a heavy rule under it. */
+/* One click: a column whose ink stands as high as the click is loud. The loudest leaves as much paper over it as beside it. In reverse while it sounds, with a heavy rule under it. */
 .op .practice-click {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: stretch;
   box-sizing: border-box;
-  width: 3rem;
-  height: 7.5rem;
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--practice-click-h);
   padding: 0 calc(1.5 * var(--op-space)) calc(2 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
   border-bottom-width: var(--op-rule-plain);
@@ -454,15 +449,15 @@
 }
 
 .op .practice-click[data-level="accent"] .practice-click-level {
-  height: 4.5rem;
+  height: calc(0.5 * var(--practice-click-h));
 }
 
 .op .practice-click[data-level="normal"] .practice-click-level {
-  height: 2.75rem;
+  height: calc(0.32 * var(--practice-click-h));
 }
 
 .op .practice-click[data-level="soft"] .practice-click-level {
-  height: 1.25rem;
+  height: calc(0.15 * var(--practice-click-h));
 }
 
 /* A silent click is only a dashed line where its ink would start. */
@@ -524,6 +519,161 @@
 .op .practice-trainer-now {
   margin: 0;
   font-weight: 600;
+}
+
+/* The metronome has the whole column, and its arm the room that is left under the cards. */
+.op .practice-stage[data-kind="click"] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.op .practice-arm {
+  display: flex;
+  flex: 1 1 11rem;
+  justify-content: center;
+  min-height: 0;
+  max-height: 26rem;
+  padding: calc(2 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  cursor: pointer;
+}
+
+.op .practice-arm:hover {
+  background: var(--op-hover);
+}
+
+.op .practice-arm svg {
+  height: 100%;
+  overflow: visible;
+}
+
+.op .practice-arm-arc {
+  fill: none;
+  stroke: var(--op-faded);
+  stroke-width: 3;
+  stroke-dasharray: 4 9;
+}
+
+.op .practice-arm-swing {
+  transform-origin: 150px 250px;
+}
+
+.op .practice-arm line {
+  stroke: var(--op-ink);
+  stroke-width: 7;
+}
+
+.op .practice-arm-bob {
+  fill: var(--op-yellow);
+  stroke: var(--op-ink);
+  stroke-width: 5;
+}
+
+.op .practice-arm-foot {
+  fill: var(--op-paper);
+  stroke: var(--op-ink);
+  stroke-width: 5;
+  transform-origin: 150px 250px;
+}
+
+.op .practice-arm-go {
+  fill: var(--op-ink);
+}
+
+.op .practice-arm text {
+  fill: var(--op-ink);
+  font: 800 56px / 1 var(--op-font-display);
+  text-anchor: middle;
+}
+
+/* The light lasts the first third of the beat; the jump of the disc is over with it. */
+.op .practice-arm:not([data-beat="none"], [data-quiet]) .practice-arm-foot {
+  animation: practice-arm-light var(--practice-beat-s) step-end both;
+}
+
+@keyframes practice-arm-light {
+  from {
+    fill: var(--op-yellow);
+  }
+
+  35% {
+    fill: var(--op-paper);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .op .practice-arm [data-way] .practice-arm-swing {
+    animation: practice-arm-right var(--practice-beat-s) cubic-bezier(0.37, 0, 0.63, 1) both;
+  }
+
+  .op .practice-arm [data-way="left"] .practice-arm-swing {
+    animation-direction: reverse;
+  }
+
+  .op .practice-arm:not([data-beat="none"], [data-quiet]) .practice-arm-foot {
+    --practice-arm-jump: 1.1;
+    animation:
+      practice-arm-light var(--practice-beat-s) step-end both,
+      practice-arm-jump var(--practice-beat-s) ease-out both;
+  }
+
+  .op .practice-arm[data-beat="first"]:not([data-quiet]) .practice-arm-foot {
+    --practice-arm-jump: 1.3;
+  }
+}
+
+@keyframes practice-arm-right {
+  from {
+    transform: rotate(-27deg);
+  }
+
+  to {
+    transform: rotate(27deg);
+  }
+}
+
+@keyframes practice-arm-jump {
+  from {
+    transform: scale(var(--practice-arm-jump));
+  }
+
+  45% {
+    transform: scale(1);
+  }
+}
+
+/* What the click is made of: a card for each, side by side. */
+.op .practice-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.op .practice-settings > * {
+  flex: 1 1 min(12rem, 100%);
+}
+
+/* The beats have the most to choose from: wider, so that the arm under the cards has the height. */
+.op .practice-settings > :first-child {
+  flex: 3 1 min(24rem, 100%);
+}
+
+.op .practice-setting {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.op .practice-setting .practice-hint {
+  margin: 0;
 }
 
 /* ---- Exercises ---- */
@@ -598,6 +748,24 @@
 .op .practice-preview {
   min-height: 2rem;
   border-top: var(--op-rule-plain) solid var(--op-ink);
+}
+
+/* The bar under the tab is always drawn, so that it is seen to scroll and the neck stays where it is when it starts. */
+.op .practice-tab-strip {
+  overflow: scroll hidden;
+}
+
+.op .practice-tab-strip::-webkit-scrollbar {
+  height: 12px;
+}
+
+.op .practice-tab-strip::-webkit-scrollbar-thumb {
+  border: 2px solid var(--op-paper);
+  background: var(--op-ink);
+}
+
+.op .practice-tab-strip::-webkit-scrollbar-thumb:horizontal {
+  min-width: 48px;
 }
 
 .op .practice-preview:empty {
@@ -1120,22 +1288,6 @@
   }
 }
 
-/* One chord strummed over and over: the same card, alone. */
-.op .practice-one-chord {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 12rem;
-  max-height: 32rem;
-}
-
-.op .practice-one-chord > .practice-chord-name {
-  font-size: calc(1.6 * var(--op-type-36));
-}
-
-.op .practice-one-chord > .practice-shape {
-  inset: 0;
-}
-
 .op .practice-patterns {
   min-width: 0;
   margin: 0;
@@ -1506,12 +1658,6 @@
   width: 100%;
 }
 
-/* The timer's choices in the rail: "Never" has a row, the times are two and two (more than fit one row of the rail's width). */
-.op .practice-rail .practice-timer .op-choice-row:not([data-chips]) {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 /* Beside the longest titles the key to the circles has room from about 1520 px (the rail is part of that); under it, it is a line of its own over the neck. */
 @container (max-width: 95rem) {
   .op .practice-head:has(> .practice-key) {
@@ -1546,16 +1692,6 @@
     overflow-wrap: anywhere;
   }
 
-  .op .practice-transport-main,
-  .op .practice-transport-more,
-  .op .practice-switches {
-    flex-wrap: wrap;
-  }
-}
-
-/* A low window has no line to spare for the key: only the fingers, in the title line, and where that is too narrow for them (a phone on its side) the key is in More. */
-.op .practice-transport .practice-key {
-  display: none;
 }
 
 @media (max-height: 719px) {
@@ -1583,14 +1719,10 @@
     .op .practice-head .practice-key {
       display: none;
     }
-
-    .op .practice-transport .practice-key {
-      display: flex;
-    }
   }
 }
 
-/* ---- A low window: the page's own chrome gives up its air, so that the neck, the tab and the bar have the height ---- */
+/* ---- A low window: the page's own chrome gives up its air, so that the neck and the tab have the height ---- */
 
 @media (max-height: 719px) {
   .shell .shell-main:has(> .practice) {
@@ -1599,10 +1731,6 @@
 
   .op .practice-picture {
     gap: 0;
-  }
-
-  .op .practice-transport {
-    padding-block: 0;
   }
 
   /* The title is cut to one line, and its whole name shows on hover and on focus (a screen reader has it from the Change button). */
@@ -1641,7 +1769,7 @@
   }
 }
 
-/* ---- The page: under the neck its tab, how to play it, and the transport at the foot ---- */
+/* ---- The page: under the neck its tab, and how to play it ---- */
 
 .op .practice-page {
   display: flex;
@@ -1676,38 +1804,12 @@
   max-width: 100%;
 }
 
-/* At the end of the bar: what the drill is kept as, and what was practiced. */
-.op .practice-transport-more {
-  flex: 1 1 auto;
-}
-
-.op .practice-transport-more > .practice-kept {
-  margin-left: auto;
-}
-
-.op .practice-kept .practice-today {
-  margin-left: calc(2 * var(--op-gap));
-}
-
+/* In More: what the drill is kept as, and what was practiced. */
 .op .practice-kept {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--op-gap);
-  white-space: nowrap;
-}
-
-.op .practice-more .practice-kept {
-  flex-wrap: wrap;
-}
-
-/* The bar is at the bottom of the window, and stays there while a page that is longer scrolls under it. */
-.op .explore-main > .practice-transport {
-  margin-top: auto;
-  margin-bottom: -10px;
-}
-
-.op .explore-main :is(a, button, input, select, textarea, summary, [tabindex]) {
-  scroll-margin-bottom: var(--practice-transport-h, 0px);
 }
 
 /* A drill that is not made from the page's neck has the column to itself. */
@@ -1734,5 +1836,552 @@
 @container (max-width: 70rem) {
   .op .explore-info .practice-key-label {
     display: none;
+  }
+}
+
+/* ---- The page all practice starts from, and the head of each page ---- */
+
+.op .topic-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.op .topic-back {
+  gap: 5px;
+}
+
+.op .topic-name {
+  margin: 0;
+  color: inherit;
+  font: 900 2rem / 1 var(--op-font-display);
+  overflow-wrap: anywhere;
+}
+
+.op .op-rail .topic-name {
+  color: var(--op-rail-ink);
+}
+
+.op .hub {
+  /* What the cards do is decided by the width they have, in rem: enlarged text makes it narrower. */
+  container: hub / inline-size;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: calc(3 * var(--op-space));
+  max-width: 120rem;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.op .practice-page[data-view="hub"] {
+  display: flex;
+  flex-direction: column;
+}
+
+.op .hub p,
+.op .hub-title,
+.op .hub-group h2 {
+  margin: 0;
+}
+
+.op .hub-title {
+  font-size: clamp(1.75rem, 4cqi, 2.25rem);
+  line-height: 1;
+}
+
+.op .hub-again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+}
+
+.op .hub-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space)) calc(8 * var(--op-space));
+}
+
+.op .hub-again p {
+  font: 600 var(--op-type-15) / 1.2 var(--op-font-text);
+}
+
+.op .hub-again .op-button {
+  max-width: 100%;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .hub-again-name {
+  min-width: 0;
+  /* Cut only at the side: the letters that go under the line are taller than the box. */
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op .hub-again-tempo {
+  color: var(--op-faded);
+  font: 600 var(--op-type-13) / 1.2 var(--op-font-text);
+}
+
+.op .hub-group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2.5 * var(--op-space));
+  padding-top: calc(2 * var(--op-space));
+  border-top: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.op .hub-group h2 {
+  color: var(--op-head);
+  font: 700 var(--op-type-15) / 1.2 var(--op-font-text);
+}
+
+.op .hub-cards {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: calc(3.5 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .hub-cards > li {
+  display: grid;
+}
+
+/* One card: a command drawn as a whole card, as on the start page, with a picture of its page on top. */
+.op .hub-card {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+  color: var(--op-ink);
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.op .hub-picture {
+  display: block;
+  /* One height for all of them, so that the names stand in a line. */
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: clamp(3.75rem, 12dvh, 11rem);
+  padding: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-tint);
+}
+
+.op .hub-card > span {
+  padding: 0 calc(3.5 * var(--op-space));
+}
+
+.op .hub-card-name {
+  margin: calc(2.5 * var(--op-space)) 0 calc(1.5 * var(--op-space));
+  font: 900 1.75rem / 1 var(--op-font-display);
+}
+
+.op .hub-card-line {
+  margin-bottom: calc(2.5 * var(--op-space));
+  font: 400 1rem / 1.28 var(--op-font-text);
+}
+
+.op .hub-card .hub-card-last {
+  margin-top: auto;
+  padding-bottom: calc(2.5 * var(--op-space));
+  color: var(--op-faded);
+  font: 600 var(--op-type-13) / 1.25 var(--op-font-text);
+  overflow-wrap: anywhere;
+}
+
+.op .hub-card-tempo {
+  white-space: nowrap;
+}
+
+.op .hub-shade {
+  fill: var(--op-quiet);
+}
+
+.op .hub-line {
+  stroke: var(--op-ink);
+}
+
+.op .hub-dot circle {
+  fill: var(--op-cyan);
+  stroke: var(--op-ink);
+  stroke-width: 2;
+}
+
+.op .hub-dot[data-root] circle {
+  fill: var(--op-ink);
+}
+
+.op .hub-dot[data-finger] circle {
+  fill: var(--op-paper);
+}
+
+.op .hub-dot text,
+.op .hub-beat text,
+.op .hub-word {
+  fill: var(--op-ink);
+  font-family: var(--op-font-display);
+  font-weight: 900;
+}
+
+.op .hub-dot[data-root] text,
+.op .hub-beat[data-first] text {
+  fill: var(--op-paper);
+}
+
+.op .hub-box,
+.op .hub-beat rect {
+  fill: var(--op-paper);
+  stroke: var(--op-ink);
+  stroke-width: 2.5;
+}
+
+.op .hub-box[data-now] {
+  fill: var(--op-yellow);
+}
+
+.op .hub-beat[data-first] rect,
+.op .hub-text {
+  fill: var(--op-faded);
+}
+
+/* The songs over the drills: the words at the left, the moving picture at the right as high as they are. */
+.op .song-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 35rem);
+  border: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.op .song-band-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: calc(3 * var(--op-space));
+  padding: calc(4 * var(--op-space)) calc(5 * var(--op-space));
+}
+
+.op .song-band h2 {
+  margin: 0;
+  font: 900 2.25rem / 1 var(--op-font-display);
+}
+
+.op .song-band-row,
+.op .song-band-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  max-width: 100%;
+}
+
+.op .song-band-row .op-button {
+  max-width: 100%;
+  gap: calc(2 * var(--op-space));
+  color: var(--op-ink);
+  text-decoration: none;
+}
+
+.op .song-band-row .op-go {
+  color: var(--op-go-ink);
+}
+
+.op .song-band-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.op .song-band-steps li {
+  counter-increment: step;
+}
+
+.op .song-band-steps li::before {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  margin-right: 0.4em;
+  border: 2px solid var(--op-ink);
+  border-radius: 50%;
+  background: var(--op-yellow);
+  content: counter(step);
+  font: 900 0.9rem / 1 var(--op-font-display);
+}
+
+.op .song-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-left: var(--op-rule-plain) solid var(--op-ink);
+}
+
+/* The picture keeps its shape: narrower, it is lower. So it is with songs of the player's own and in a low window, and the drills move up. */
+.op .song-band[data-own] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+}
+
+@media (max-height: 60rem) {
+  .op .hub {
+    gap: calc(2 * var(--op-space));
+  }
+
+  .op .song-band {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  }
+
+  .op .song-band-words {
+    gap: calc(2 * var(--op-space));
+    padding-block: calc(2 * var(--op-space));
+  }
+
+  .op .hub-picture {
+    height: clamp(3.75rem, 9dvh, 11rem);
+  }
+}
+
+.op .song-picture text {
+  fill: var(--op-ink);
+  font: 900 16px var(--op-font-display);
+  text-anchor: middle;
+}
+
+.op .song-picture .song-tab text {
+  font-size: 20px;
+  paint-order: stroke;
+  stroke: var(--op-paper);
+  stroke-width: 6px;
+}
+
+.op .song-picture .song-tab .song-full {
+  font-size: 15px;
+}
+
+.op .song-line,
+.op .song-string,
+.op .song-fret,
+.op .song-edge,
+.op .song-bar,
+.op .song-roll line,
+.op .song-roll path {
+  fill: none;
+  stroke: var(--op-ink);
+}
+
+.op .song-line {
+  opacity: 0.6;
+}
+
+.op .song-fret,
+.op .song-bar,
+.op .song-edge,
+.op .song-roll line,
+.op .song-roll path {
+  stroke-width: 2.5;
+}
+
+.op .song-roll .song-tip {
+  fill: var(--op-ink);
+  stroke: none;
+}
+
+.op .song-here {
+  fill: var(--op-yellow);
+}
+
+.op .song-inlay circle {
+  fill: var(--op-ink);
+  opacity: 0.35;
+}
+
+.op .song-picture .song-inlay text {
+  font-size: 15px;
+}
+
+.op .song-dot circle {
+  fill: var(--op-paper);
+  stroke: var(--op-ink);
+  stroke-width: 2.5;
+}
+
+.op .song-picture .song-dot text {
+  font-size: 12px;
+}
+
+.op .song-dot[data-root] circle {
+  fill: var(--op-ink);
+}
+
+.op .song-picture .song-dot[data-root] text {
+  fill: var(--op-paper);
+}
+
+.op .song-now circle {
+  stroke: var(--op-ink);
+  stroke-width: 3;
+}
+
+.op .song-now[data-finger="2"] circle {
+  fill: var(--op-cyan);
+}
+
+.op .song-now[data-finger="3"] circle {
+  fill: var(--op-magenta);
+}
+
+.op .song-picture .song-word {
+  font-size: 26px;
+  paint-order: stroke;
+  stroke: var(--op-paper);
+  stroke-width: 6px;
+}
+
+/* Standing still: the string at the top of its bend (2.4 seconds into the round). The bent string is two straight pieces,
+   each leaning on its own end, to the finger 22 units down. */
+.op .song-roll {
+  transform: translateX(-168px);
+}
+
+.op .song-now[data-note="first"],
+.op .song-now[data-note="slide"] {
+  opacity: 0;
+}
+
+.op .song-now[data-note="bend"] {
+  transform: translateY(22px);
+}
+
+.op .song-string[data-bend="near"] {
+  transform: skewY(3.68deg);
+  transform-origin: 14px 164px;
+}
+
+.op .song-string[data-bend="far"] {
+  transform: skewY(-6.6deg);
+  transform-origin: 546px 164px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .op .song-picture:not([data-still]) :where(.song-roll, .song-now, .song-string[data-bend], .song-word) {
+    animation: 6s linear infinite;
+  }
+
+  .op .song-picture:not([data-still]) .song-roll {
+    animation-name: song-roll;
+  }
+
+  .op .song-picture:not([data-still]) .song-now[data-note="first"] {
+    animation-name: song-first;
+  }
+
+  .op .song-picture:not([data-still]) .song-now[data-note="bend"] {
+    animation-name: song-bend;
+  }
+
+  .op .song-picture:not([data-still]) .song-now[data-note="slide"] {
+    animation-name: song-slide;
+  }
+
+  .op .song-picture:not([data-still]) .song-string[data-bend="near"] {
+    animation-name: song-near;
+  }
+
+  .op .song-picture:not([data-still]) .song-string[data-bend="far"] {
+    animation-name: song-far;
+  }
+
+  .op .song-picture:not([data-still]) .song-word {
+    animation-name: song-word;
+  }
+}
+
+@keyframes song-roll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-420px); }
+}
+
+@keyframes song-first {
+  0%, 9.9% { opacity: 0; }
+  10%, 24.9% { opacity: 1; }
+  25%, 64.9% { opacity: 0; }
+  65%, 78.2% { opacity: 1; }
+  78.3%, 100% { opacity: 0; }
+}
+
+@keyframes song-bend {
+  0%, 24.9% { opacity: 0; transform: translateY(0); }
+  25% { opacity: 1; transform: translateY(0); }
+  31%, 51% { opacity: 1; transform: translateY(22px); }
+  56.7%, 64.9% { opacity: 1; transform: translateY(0); }
+  65%, 100% { opacity: 0; transform: translateY(0); }
+}
+
+@keyframes song-slide {
+  0%, 78.2% { opacity: 0; transform: translateX(0); }
+  78.3%, 85% { opacity: 1; transform: translateX(0); }
+  88.3%, 99.9% { opacity: 1; transform: translateX(-152px); }
+  100% { opacity: 0; transform: translateX(-152px); }
+}
+
+@keyframes song-near {
+  0%, 25% { transform: skewY(0); }
+  31%, 51% { transform: skewY(3.68deg); }
+  56.7%, 100% { transform: skewY(0); }
+}
+
+@keyframes song-far {
+  0%, 25% { transform: skewY(0); }
+  31%, 51% { transform: skewY(-6.6deg); }
+  56.7%, 100% { transform: skewY(0); }
+}
+
+@keyframes song-word {
+  0%, 28.9% { opacity: 0; }
+  31%, 51% { opacity: 1; }
+  53%, 100% { opacity: 0; }
+}
+
+@container hub (max-width: 56rem) {
+  .op .song-band,
+  .op .song-band[data-own] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .op .song-picture {
+    order: -1;
+    height: 14rem;
+    border-bottom: var(--op-rule-plain) solid var(--op-ink);
+    border-left: 0;
+  }
+}
+
+/* Five cards in a row need about 64 rem; with less they go three and then two to a row, and the page scrolls. */
+@container hub (max-width: 64rem) {
+  .op .hub-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container hub (max-width: 40rem) {
+  .op .hub-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container hub (max-width: 24rem) {
+  .op .hub-cards {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

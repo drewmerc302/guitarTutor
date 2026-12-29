@@ -125,9 +125,9 @@ describe("Play: when nothing is on the neck", () => {
 
   it("gives the reason in plain words when a piece could not be opened, and a way out", async () => {
     const { session } = await sessionRig();
-    const fake = await fakeSession({ from: session, state: { play: { status: "failed", message: "That song is no longer in your Library." } } });
+    const fake = await fakeSession({ from: session, state: { play: { status: "failed", message: "That song is no longer in your songs." } } });
     const out = draw(fake.session);
-    expect(words(out)).toContain("That song is no longer in your Library.");
+    expect(words(out)).toContain("That song is no longer in your songs.");
     expect(buttons(out)).toContain("Add a file");
   });
 });
@@ -449,7 +449,7 @@ describe("Play: Stage", () => {
 describe("Play: announcements", () => {
   it("has one status region in every state, mounted before there is anything to say, and says nothing of its own about sound", async () => {
     const { session } = await sessionRig();
-    const states: Partial<PlayState>[] = [{}, { status: "loading" }, { status: "failed", message: "That song is no longer in your Library." }];
+    const states: Partial<PlayState>[] = [{}, { status: "loading" }, { status: "failed", message: "That song is no longer in your songs." }];
     for (const play of states) {
       const fake = await fakeSession({ from: session, state: { play } });
       const out = draw(fake.session);
@@ -469,10 +469,10 @@ describe("Play: announcements", () => {
 
   it("gives a failure as an alert, with the reason once, and the status region leaves it alone", async () => {
     const { session } = await sessionRig();
-    const fake = await fakeSession({ from: session, state: { play: { status: "failed", message: "That song is no longer in your Library." } } });
+    const fake = await fakeSession({ from: session, state: { play: { status: "failed", message: "That song is no longer in your songs." } } });
     const out = draw(fake.session);
     const alerts = regions(out).filter((t) => t.attrs.role === "alert");
-    expect(alerts.map(words)).toEqual(["That song is no longer in your Library."]);
+    expect(alerts.map(words)).toEqual(["That song is no longer in your songs."]);
     expect(words(regions(out).find((t) => t.attrs.role === "status") as Tag)).not.toContain("no longer");
   });
 
@@ -573,7 +573,6 @@ describe("Play on a desk", () => {
   const inspector = (tag: Tag): Tag | undefined => all(tag, (t) => t.name === "aside" && t.attrs["aria-label"] === "Song details and fingering")[0];
 
   const infoRow = (tag: Tag): Tag | undefined => all(tag, (t) => (t.attrs.class ?? "").split(" ").includes("play-info"))[0];
-  const below = (tag: Tag): Tag | undefined => all(tag, (t) => (t.attrs.class ?? "").split(" ").includes("play-below"))[0];
 
   it("has no column on a desk (DX-09): the pattern, the choice to keep it and what the colors mean are in the info row over the tab", async () => {
     const r = await playing(CHORDS);
@@ -594,7 +593,6 @@ describe("Play on a desk", () => {
     const warned = await onDesk(r, { warningCount: 2 });
     expect(inspector(warned)).toBeUndefined();
     expect(buttons(infoRow(warned) as Tag)).toContain("Import notes (2)");
-    expect(buttons(below(warned) as Tag)).not.toContain("Import notes (2)");
     expect(buttons(warned).filter((b) => b.startsWith("Import notes"))).toHaveLength(1);
     expect(buttons(await onDesk(r)).filter((b) => b.startsWith("Import notes"))).toEqual([]);
   });

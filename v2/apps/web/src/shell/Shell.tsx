@@ -8,7 +8,7 @@ import { TurnSideways } from "./Narrow";
 import { Settings } from "./Settings";
 import { behindSheet, wantsKeyList, wantsUndo } from "./keys";
 import { TopBar } from "./TopBar";
-import { APP_NAME, pageTitle, placeName } from "./words";
+import { APP_NAME, pageTitle, placeName, placeOf } from "./words";
 import "./shell.css";
 
 type Open = "keys";
@@ -67,7 +67,7 @@ function useLater(text: string | null, ms = 500): string | null {
 }
 
 /** The navigation, the context bar and the settings round one screen, and the one place messages show; under 600 px wide, the one screen of CX-07 instead. */
-export function Shell(props: { readonly children: ReactNode; readonly route?: Screen | "start" }): ReactNode {
+export function Shell(props: { readonly children: ReactNode; readonly route?: Screen | "start"; /** The page in the address, where a screen has more than one. */ readonly place?: string }): ReactNode {
   const narrow = useShell((s) => s.layout === "narrow");
   const commands = useCommands();
   const wasNarrow = useRef(false);
@@ -99,7 +99,7 @@ export function Shell(props: { readonly children: ReactNode; readonly route?: Sc
   );
 }
 
-function Framed({ children, route }: { readonly children: ReactNode; readonly route?: Screen | "start" }): ReactNode {
+function Framed({ children, route, place: page }: { readonly children: ReactNode; readonly route?: Screen | "start"; /** The page in the address, where a screen has more than one. */ readonly place?: string }): ReactNode {
   const { state, commands } = useShell();
   const song = usePlay((s) => s.nowPlaying?.title ?? null);
   const stage = usePlay((s) => s.stage);
@@ -162,13 +162,13 @@ function Framed({ children, route }: { readonly children: ReactNode; readonly ro
   }, []);
   useLayoutEffect(() => {
     // A change of address that leaves the screen as it is has done its work: it must not take the focus later.
-    const place = start ? "start" : screen;
+    const place = start ? "start" : (page ?? screen);
     const changed = lastScreen.current !== place;
     lastScreen.current = place;
     const go = changed && moved.current;
     moved.current = false;
     settle(go);
-  }, [screen, start, bare, settle]);
+  }, [screen, page, start, bare, settle]);
 
   const letters = state.settings.shortcutKeys === "all";
   const undoNote = state.toast?.undo === true;
@@ -215,7 +215,7 @@ function Framed({ children, route }: { readonly children: ReactNode; readonly ro
     event.preventDefault();
     main.current?.focus();
   };
-  const current = start ? null : screen;
+  const current = start ? null : placeOf(screen, page);
   // What the app opened on after a bare address is said a moment after it is there, and the buttons that answer it hand the focus to the screen.
   const restoredLater = useLater(restored);
   const answered = (): void => main.current?.focus({ preventScroll: true });
@@ -223,7 +223,7 @@ function Framed({ children, route }: { readonly children: ReactNode; readonly ro
   return (
     <div className="op shell" data-layout={layout} data-noted={noted && noteHeight > 0 ? "" : undefined} style={noted && noteHeight > 0 ? ({ "--shell-note": `${String(noteHeight)}px` } as CSSProperties) : undefined}>
       <div className="shell-skip">
-        <TextLink href={start ? "#/start" : `#/${screen}`} onClick={skip}>
+        <TextLink href={start ? "#/start" : `#/${page ?? screen}`} onClick={skip}>
           Skip to the screen
         </TextLink>
       </div>

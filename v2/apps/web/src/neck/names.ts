@@ -1,9 +1,4 @@
-import type { NeckVM, OverlayMembership } from "@gt/contracts";
-
-/** Which lens or lenses a note belongs to, when two are laid over each other. */
-export function overlayWords(membership: OverlayMembership, names: { a: string; b: string }): string {
-  return membership === "a" ? `in ${names.a}` : membership === "b" ? `in ${names.b}` : `in ${names.a} and ${names.b}`;
-}
+import type { NeckVM } from "@gt/contracts";
 
 /** What the drawing shows, for its accessible name: the pattern and the frets in view. It says nothing that changes from note to note. */
 export function neckName(title: string, neck: NeckVM): string {

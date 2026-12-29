@@ -1,0 +1,23 @@
+\title "Amazing Grace"
+\artist "Traditional"
+\tempo 84
+\track "Guitar"
+\staff {tabs}
+\tuning (E4 B3 G3 D3 A2 E2)
+\ts 3 4
+\ks a
+\section "Chords"
+(0.5 2.4 2.3).2{bd ch "A"} 2.2.8 2.3.8 |
+(0.5 2.4 2.3 2.2).2{bd} (0.6 2.5 1.3 0.2).4{ch "E"} |
+\section "Solo"
+(0.5 10.2{v}).2{ch "A"} 12.2{be bend (0 0 20 4 60 4)}.8 10.2.8 |
+(0.5 12.2{be bendRelease (0 0 10 4 38 4 48 0 60 0)}).2{d} |
+(0.4 10.2{v}).2{ch "D"} 11.3{sl}.4 |
+(0.5 9.3{v}).2{ch "A"} 7.3{ss}.8 9.3.8 |
+(0.5 10.2{v}).2 9.1.8 10.2.8 |
+(0.6 15.2{be bend (0 0 15 4 60 4)} 12.1).2{d ch "E"} |
+(0.5 12.1{h}).4{d ch "A"} 9.1.8 12.1{h}.8 9.1.8 |
+(0.6 12.2{be bendRelease (0 0 10 4 38 4 48 0 60 0)}).2{d ch "E"} |
+\section "Ending"
+(5.5 7.4 7.3 7.2 5.1).2{bd ch "D"} (5.5 7.4 7.3 6.2 5.1).4{bd ch "Dm"} |
+(5.6 7.5 7.4 6.3 5.2 5.1).2{d bd ch "A"}

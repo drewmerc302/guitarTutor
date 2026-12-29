@@ -10,7 +10,7 @@ import { leastTarget } from "./support/layout";
  */
 test.use({ deviceScaleFactor: 1 });
 
-const FILE = { name: `${SONG.name}.atex`, mimeType: "application/octet-stream", buffer: Buffer.from(SONG.text) };
+const FILE = { name: `${SONG.name}.atex` };
 
 /** A file added by the session's own command: the note, and the Library stays. (A file chosen on the Library page is opened in Play: see library.spec.) */
 async function addFromLibrary(page: Page): Promise<void> {
@@ -139,20 +139,9 @@ test("a message that only tells stays large and has no Undo", async ({ page }) =
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
-test("added from Play, Undo closes the piece again and Play is as it was", async ({ page }) => {
-  await page.setViewportSize({ width: 1180, height: 820 });
-  await openApp(page, { hash: "#/play" });
-  await page.locator('input[type="file"]').setInputFiles(FILE);
-  await expect.poll(() => withSession(page, (s) => s.play.getState().status)).toBe("ready");
-  await page.locator(".op-note").getByRole("button", { name: "Undo" }).click();
-  await expect.poll(() => withSession(page, (s) => s.library.getState().total)).toBe(0);
-  await expect(page).toHaveURL(/#\/play$/);
-  await expect.poll(() => withSession(page, (s) => s.play.getState().status)).not.toBe("ready");
-});
-
 test("Escape dismisses the note, from inside it, and the focus goes back to where it was", async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
-  await openApp(page, { hash: "#/practice" });
+  await openApp(page, { hash: "#/practice/scales" });
   await addFromLibrary(page);
   const note = page.locator(".op-note");
   await expect(note).toBeVisible();
@@ -167,7 +156,7 @@ test("Escape dismisses the note, from inside it, and the focus goes back to wher
 
 test("Escape dismisses the note when it is the newest thing, with the focus elsewhere", async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
-  await openApp(page, { hash: "#/practice" });
+  await openApp(page, { hash: "#/practice/scales" });
   await page.getByRole("button", { name: "Settings" }).focus();
   await addFromLibrary(page);
   await expect(page.locator(".op-note")).toBeVisible();
@@ -175,8 +164,8 @@ test("Escape dismisses the note when it is the newest thing, with the focus else
   await expect(page.locator(".op-note")).toHaveCount(0);
 });
 
-// On a phone the note lies over nothing that can take the focus; on a window as narrow as this one the note lies over the end of the Show row of Explore (a wider one has empty paper at the top right, so at a desk size the Library and Practice, which have a control there, stand for the rule).
-for (const [width, height, hash] of [[700, 600, "#/practice"], [1180, 820, "#/library"], [1180, 820, "#/practice"], [1470, 830, "#/library"]] as const) {
+// On a phone the note lies over nothing that can take the focus; on a window as narrow as this one the note lies over the rail of Practice (a wider one has empty paper at the top right, so at a desk size the Library and Practice, which have a control there, stand for the rule).
+for (const [width, height, hash] of [[700, 600, "#/practice/scales"], [1180, 820, "#/library"], [1180, 820, "#/practice/scales"], [1470, 830, "#/library"]] as const) {
   test(`the note never covers the control that has the focus, at ${String(width)} by ${String(height)} on ${hash}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openApp(page, { hash });

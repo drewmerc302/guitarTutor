@@ -102,9 +102,6 @@ export type DotLineId =
   | "inversion:0"
   | "inversion:1"
   | "inversion:2"
-  | "a"
-  | "b"
-  | "both"
   | "faintScale"
   | "faintArpeggio"
   | "fingers"
@@ -120,9 +117,6 @@ export const DOT_LINES: Record<DotLineId, string> = {
   "inversion:0": "A triad with the root as its lowest note.",
   "inversion:1": "A triad with its middle note, usually the 3rd, as the lowest.",
   "inversion:2": "A triad with the 5th as its lowest note.",
-  a: "A note of the pattern named in the title, not of the overlay.",
-  b: "A note of the overlay, not of the pattern named in the title.",
-  both: "A note the two patterns share. A good place to move between them.",
   faintScale: "The same scale elsewhere on the neck, outside the position you are on.",
   faintArpeggio: "The same arpeggio elsewhere on the neck, outside the shape you are on.",
   fingers: "Fretting fingers: 1 index, 2 middle, 3 ring, 4 little. 0 is an open string.",

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { harnessHash, parseRoute, screenHash, startHash } from "../src/app/router";
+import { harnessHash, parseRoute, screenHash, startHash, topicHash } from "../src/app/router";
 
 describe("parseRoute", () => {
   it.each(["", "#", "#/"])("takes %j for a bare address: the start page, or the screen that was left", (hash) => {
     expect(parseRoute(hash)).toEqual({ kind: "start", bare: true });
   });
 
-  it("opens the start page at its own address, which the wordmark links to", () => {
+  it("opens the start page at its own address", () => {
     expect(parseRoute("#/start")).toEqual({ kind: "start", bare: false });
     expect(startHash()).toBe("#/start");
     expect(parseRoute(startHash())).toEqual({ kind: "start", bare: false });
@@ -27,6 +27,12 @@ describe("parseRoute", () => {
     expect(parseRoute("#/explore")).toEqual({ kind: "screen", screen: "practice", link: undefined });
     expect(parseRoute(`#/explore/${code}`)).toEqual({ kind: "screen", screen: "practice", link: code });
     expect(parseRoute(screenHash("practice", code))).toEqual({ kind: "screen", screen: "practice", link: code });
+  });
+
+  it("opens each page of Practice at its own address, and only there", () => {
+    for (const topic of ["scales", "songs", "keys"] as const) expect(parseRoute(topicHash(topic))).toEqual({ kind: "screen", screen: "practice", link: undefined, topic });
+    expect(parseRoute("#/play/scales").kind).toBe("not-found");
+    expect(parseRoute("#/practice/scale")).toEqual({ kind: "screen", screen: "practice", link: "scale" });
   });
 
   it("has no links into Play and Library", () => {

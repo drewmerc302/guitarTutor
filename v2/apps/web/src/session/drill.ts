@@ -3,27 +3,26 @@
  * of a scale, moved through twelve keys in fourths, fifths or half steps, a few bars each. It is made as one piece,
  * like an exercise or a progression, from what the engine gives: `noteMap`, `voicings`, `arpeggioShapes`, `positions`
  * and the strumming generator. Each key is one segment of the piece's lens track, so the neck shows the notes of the
- * key that sounds, and the key that comes next can be shown faintly before it does ({@link withNextKey}).
+ * key that sounds, and the key that comes next is shown with it ({@link withNextKey}).
  */
 
-import type { ArpeggioQualityId, CameraPolicy, ChordSymbol, FretboardFrame, Instrument, Lens, LensSegment, NoteName, Timeline, Note } from "@gt/contracts";
+import type { ArpeggioQualityId, CameraPolicy, ChordDiagramVM, ChordSymbol, FretboardFrame, FretWindow, Instrument, Lens, LensSegment, NoteName, Timeline, Note } from "@gt/contracts";
 import type { Beat, Score } from "@gt/contracts";
 import { arpeggioShapes, noteMap, positions, sweepOrder } from "@gt/fretboard";
 import { CHORDS, SCALES, pc } from "@gt/theory";
+import { chordDiagramVM } from "@gt/viewmodels";
 import { instrumentOf } from "./core";
 import { PRESETS, no, progressionRecipe, progressionScore, voiceChords, type Made } from "./make";
-import { QUALITIES, chordText, noteText } from "./music";
+import { QUALITIES, chordText, noteText, scaleWords } from "./music";
 import { preparePiece } from "./piece";
 import type { PreparedPiece } from "./host/protocol";
-import type { DrillOrder, DrillSystem, DrillThing } from "./types";
+import { NECK_AREAS } from "./shapes";
+import type { DrillArea, DrillOrder, DrillSystem, DrillThing } from "./types";
 import type { DrillRecipe } from "./storage/types";
 
 /** The generators give their one track this id. */
 const TRACK = "track-1";
 const BAR = 3840;
-
-/** How many beats before a key ends the next one starts to show. */
-export const NEXT_KEY_BEATS = 2;
 
 /** The rhythms a drill may use, slowest first: notes to a bar. */
 const RHYTHMS = [
@@ -32,8 +31,13 @@ const RHYTHMS = [
   { id: "sixteenths", slots: 16 },
 ] as const;
 
-/** How the notes of a key are played: eighths, triplets or sixteenths. `null` for a chord, which is strummed. */
-export type DrillRhythm = (typeof RHYTHMS)[number]["id"];
+/** One note is found on the beat: a note to each. */
+const QUARTERS = { id: "quarters", slots: 4 } as const;
+
+type Rhythm = (typeof RHYTHMS)[number] | typeof QUARTERS;
+
+/** How the notes of a key are played: quarters, eighths, triplets or sixteenths. `null` for a chord, which is strummed. */
+export type DrillRhythm = Rhythm["id"];
 
 /** A drill as made. */
 export interface Drilled {
@@ -48,6 +52,10 @@ export interface Drilled {
   upAndBack: boolean;
   /** The camera the drill needs: the whole neck for one note, `null` for the player's own choice. */
   camera: CameraPolicy | null;
+  /** The shape of each key as a box, for a chord; empty for the rest. */
+  diagrams: readonly ChordDiagramVM[];
+  /** The part of the neck each key is in, in words, where the drill goes through more than one; empty for the rest. */
+  where: readonly string[];
 }
 
 const FLATS: readonly NoteName[] = [
@@ -94,6 +102,11 @@ interface Step {
   lens: Lens;
   /** The ways to play its notes, the fuller first: up and back, then up. */
   figures: readonly (readonly Place[])[];
+  /** Where it is on the neck: these places are lit, and no others. */
+  cells: readonly { string: number; fret: number }[];
+  diagram?: ChordDiagramVM;
+  /** The part of the neck, in words. */
+  where?: string;
 }
 
 const placeOf = (inst: Instrument, string: number, fret: number): Place => ({ string, fret, midi: (inst.tuning[string - 1] as number) + inst.capo + fret });
@@ -117,14 +130,38 @@ function windowOf(inst: Instrument, frets: readonly number[]): { system: "window
 
 const averageFret = (notes: readonly { fret: number }[]): number => notes.reduce((sum, n) => sum + n.fret, 0) / Math.max(1, notes.length);
 
-function noteSteps(recipe: DrillRecipe, inst: Instrument, keys: readonly NoteName[]): Made<Step[]> {
+/** The parts of the neck one note is looked for in, in the order they are gone through. The open strings are in the lowest. */
+export const areasOf = (area: DrillArea): typeof NECK_AREAS => (area === "each" ? NECK_AREAS : NECK_AREAS.filter((a) => a.value === area));
+
+/**
+ * One note at a time, in one part of the neck: every place it has there, from the lowest string to the highest and back,
+ * a note to a beat for as long as the key lasts. The hand stays where it is through all twelve notes; then it moves up to
+ * the next part and finds them there.
+ */
+function noteSteps(recipe: DrillRecipe, area: DrillArea, inst: Instrument, keys: readonly NoteName[]): Made<Step[]> {
   const steps: Step[] = [];
-  for (const tonic of keys) {
-    const found = noteMap(inst, [pc(tonic)]);
-    const places = found.ok ? found.value.map((n) => placeOf(inst, n.string, n.fret)).sort(byPitch) : [];
-    if (places.length === 0) return no("no-places", `${noteText(tonic)} has no place on this neck. Choose another note to start on.`);
-    const hidden = SCALES[recipe.mode].intervals.filter((i) => i !== 0);
-    steps.push({ name: noteText(tonic), lens: lensOf({ tonic, mode: recipe.mode }, { hiddenDegrees: hidden }), figures: [places] });
+  const areas = areasOf(area);
+  for (const { label, from, to } of areas) {
+    for (const tonic of keys) {
+      const found = noteMap(inst, [pc(tonic)]);
+      const inside = (fret: number): boolean => fret <= to && (fret >= from || (from === 1 && fret === 0));
+      const places = found.ok
+        ? found.value
+            .filter((n) => inside(n.fret))
+            .map((n) => placeOf(inst, n.string, n.fret))
+            .sort((a, b) => b.string - a.string || a.fret - b.fret)
+        : [];
+      if (places.length === 0) return no("no-places", `${noteText(tonic)} has no place there on this neck. Choose another part of the neck.`);
+      const round = [...places, ...places.slice(1, -1).reverse()];
+      const hidden = SCALES[recipe.mode].intervals.filter((i) => i !== 0);
+      steps.push({
+        name: noteText(tonic),
+        lens: lensOf({ tonic, mode: recipe.mode }, { hiddenDegrees: hidden, position: windowOf(inst, places.map((n) => n.fret)) }),
+        figures: [Array.from({ length: recipe.bars * QUARTERS.slots }, (_, i) => round[i % round.length] as Place)],
+        cells: places,
+        ...(areas.length > 1 ? { where: label } : {}),
+      });
+    }
   }
   return { ok: true, value: steps };
 }
@@ -148,6 +185,7 @@ function arpeggioSteps(recipe: DrillRecipe, thing: Extract<DrillThing, { kind: "
       name: chordText(chord),
       lens: lensOf({ tonic: root, mode: recipe.mode }, { chord, degreesRelativeTo: "chord", position: windowOf(inst, pick.notes.map((n) => n.fret)) }),
       figures: [back, up],
+      cells: up,
     });
   }
   return { ok: true, value: steps };
@@ -157,7 +195,7 @@ const SYSTEM_WORDS: Readonly<Record<DrillSystem, string>> = { box: "five boxes",
 
 function scaleSteps(recipe: DrillRecipe, thing: Extract<DrillThing, { kind: "scale" }>, inst: Instrument, keys: readonly NoteName[]): Made<{ steps: Step[]; label: string }> {
   if (!Object.hasOwn(SCALES, thing.scale)) return no("no-scale", "The app does not know that scale. Choose another.");
-  const name = SCALES[thing.scale].name;
+  const name = scaleWords(thing.scale);
   const steps: Step[] = [];
   let label = "";
   for (const tonic of keys) {
@@ -176,16 +214,17 @@ function scaleSteps(recipe: DrillRecipe, thing: Extract<DrillThing, { kind: "sca
       name: noteText(tonic),
       lens: lensOf({ tonic, mode: recipe.mode }, { scale: thing.scale, position: { system: thing.system, id: at.id } }),
       figures: [[...notes, ...notes.slice(0, -1).reverse()], notes],
+      cells: places,
     });
   }
   return { ok: true, value: { steps, label } };
 }
 
 /** The notes of every key laid out in bars: the slowest rhythm in which every key fits its bars, the fuller way to play them first. */
-function layOut(steps: readonly Step[], bars: number): { figure: number; rhythm: (typeof RHYTHMS)[number]; length: number } | undefined {
+function layOut(steps: readonly Step[], bars: number, rhythms: readonly Rhythm[]): { figure: number; rhythm: Rhythm; length: number } | undefined {
   const ways = Math.min(...steps.map((s) => s.figures.length));
   for (let figure = 0; figure < ways; figure++) {
-    for (const rhythm of RHYTHMS) {
+    for (const rhythm of rhythms) {
       const length = Math.max(...steps.map((s) => Math.ceil((s.figures[figure]?.length ?? 0) / rhythm.slots)));
       if (length >= 1 && length <= bars) return { figure, rhythm, length };
     }
@@ -203,7 +242,7 @@ function noteOf(p: Place, accent: boolean): Note {
  * The notes as bars. Each key plays its figure as many whole times as its bars hold, a note a slot, the last held to the
  * end of its bar; a bar or two left over is silent. The first note of each round is accented.
  */
-function figureScore(title: string, inst: Instrument, steps: readonly Step[], at: { figure: number; rhythm: (typeof RHYTHMS)[number]; length: number }, bars: number, bpm: number, key: DrillRecipe["start"], mode: DrillRecipe["mode"]): Score {
+function figureScore(title: string, inst: Instrument, steps: readonly Step[], at: { figure: number; rhythm: Rhythm; length: number }, bars: number, bpm: number, key: DrillRecipe["start"], mode: DrillRecipe["mode"]): Score {
   const slot = BAR / at.rhythm.slots;
   const rounds = Math.floor(bars / at.length);
   const all: Beat[][] = [];
@@ -243,17 +282,19 @@ const qualityWords = (quality: string): string => {
   return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
 };
 
+const AREA_WORDS: Readonly<Record<DrillArea, string>> = { low: "low on the neck", middle: "in the middle of the neck", high: "high on the neck", each: "up the neck" };
+
 /** What a drill is called: what moves, the order and where it starts. */
 export function drillTitle(recipe: DrillRecipe, scaleLabel?: string): string {
   const { thing } = recipe;
   const what =
     thing.kind === "note"
-      ? "One note everywhere"
+      ? `One note, ${AREA_WORDS[thing.area ?? "each"]}`
       : thing.kind === "chord"
         ? `${qualityWords(thing.quality)} chords`
         : thing.kind === "arpeggio"
           ? `${qualityWords(thing.quality)} arpeggios`
-          : `${Object.hasOwn(SCALES, thing.scale) ? SCALES[thing.scale].name : thing.scale}${scaleLabel === undefined ? "" : `, ${scaleLabel.toLowerCase()}`}`;
+          : `${Object.hasOwn(SCALES, thing.scale) ? scaleWords(thing.scale) : thing.scale}${scaleLabel === undefined ? "" : `, ${scaleLabel.toLowerCase()}`}`;
   return `${what}, ${ORDER_WORDS[recipe.order]} from ${noteText(recipe.start)}`;
 }
 
@@ -293,12 +334,14 @@ export function drillMade(recipe: DrillRecipe, title?: string): Made<Drilled> {
         name: chordText(chord),
         lens: lensOf({ tonic: chord.root, mode: recipe.mode }, { chord, degreesRelativeTo: "chord", position: windowOf(inst, frets.length === 0 ? [0] : frets) }),
         figures: [],
+        cells: (voicing?.frets ?? []).flatMap((fret, at) => (fret === null ? [] : [{ string: at + 1, fret }])),
+        ...(voicing === undefined ? {} : { diagram: chordDiagramVM(chord, voicing) }),
       };
     });
   } else {
     const made =
       thing.kind === "note"
-        ? noteSteps(recipe, inst, keys)
+        ? noteSteps(recipe, thing.area ?? "each", inst, keys)
         : thing.kind === "arpeggio"
           ? arpeggioSteps(recipe, thing, inst, keys)
           : (() => {
@@ -308,7 +351,7 @@ export function drillMade(recipe: DrillRecipe, title?: string): Made<Drilled> {
             })();
     if (!made.ok) return made;
     steps = made.value;
-    at = layOut(steps, bars);
+    at = layOut(steps, bars, thing.kind === "note" ? [QUARTERS] : RHYTHMS);
     if (at === undefined) {
       return no(
         "too-many-notes",
@@ -330,6 +373,8 @@ export function drillMade(recipe: DrillRecipe, title?: string): Made<Drilled> {
     }));
   const prepared = preparePiece(score, TRACK, { key, track });
   if (!prepared.ok) return no("not-playable", "This could not be made ready to play. Try other settings.");
+  const frets = steps.flatMap((step) => step.cells.map((c) => c.fret));
+  lit.set(prepared.value, { cells: steps.map((step) => new Set(step.cells.map(cellOf))), frets: { loFret: Math.max(0, Math.min(...frets) - 2), hiFret: Math.min(inst.frets, Math.max(12, ...frets) + 1) } });
   const upAndBack = at !== undefined && at.figure === 0 && (steps[0]?.figures.length ?? 0) > 1;
   return {
     ok: true,
@@ -340,6 +385,8 @@ export function drillMade(recipe: DrillRecipe, title?: string): Made<Drilled> {
       rhythm: at === undefined ? null : at.rhythm.id,
       upAndBack,
       camera: thing.kind === "note" ? "full" : null,
+      diagrams: steps.flatMap((step) => step.diagram ?? []),
+      where: steps.flatMap((step) => step.where ?? []),
     },
   };
 }
@@ -350,28 +397,35 @@ export function drillPiece(recipe: DrillRecipe, title: string): Made {
   return made.ok ? { ok: true, value: made.value.piece } : made;
 }
 
+const cellOf = ({ string, fret }: { string: number; fret: number }): string => `${String(string)}/${String(fret)}`;
+
+/** What is lit in each key of a drill, and the frets all of them are on, by its piece. */
+const lit = new WeakMap<PreparedPiece, { cells: readonly ReadonlySet<string>[]; frets: FretWindow }>();
+
+/** The frets a drill through the keys is played on, from its first key to its last; `undefined` for any other piece. */
+export const keyFrets = (piece: PreparedPiece): FretWindow | undefined => lit.get(piece)?.frets;
+
 /**
- * The frame with the next key's notes shown faintly, in the last {@link NEXT_KEY_BEATS} beats of a key. After the last
- * key the first comes round again. Any other moment, and any piece that is not a drill, comes back as it was.
+ * The frame of a drill with the shape of its key, and with the next key's as its `dimmed` markers; after the last key the
+ * first comes round again. A place both have belongs to the key that sounds. A piece that is not a drill comes back as it was.
  */
 export function withNextKey(piece: PreparedPiece, frame: FretboardFrame): FretboardFrame {
-  const { track, resolved, timeline } = piece;
-  const here = track[frame.segment];
-  if (here === undefined || track.length < 2 || frame.tick < 0) return frame;
-  if (frame.tick < here.endTick - NEXT_KEY_BEATS * timeline.ppq || frame.tick >= here.endTick) return frame;
-  const next = resolved[(frame.segment + 1) % track.length];
-  if (next === undefined) return frame;
-  return { ...frame, dimmed: faint(next) };
-}
-
-const faints = new WeakMap<object, FretboardFrame["dimmed"]>();
-
-/** The markers of a key as the faint tier, made once for each. */
-function faint(markers: FretboardFrame["context"]): FretboardFrame["dimmed"] {
-  let out = faints.get(markers);
-  if (out === undefined) {
-    out = markers.map((m) => ({ ...m, tier: "dimmed" as const }));
-    faints.set(markers, out);
-  }
-  return out;
+  const { track, resolved } = piece;
+  const cells = lit.get(piece)?.cells;
+  if (cells === undefined || track.length < 2) return frame;
+  const at = Math.max(0, frame.segment);
+  const after = (at + 1) % track.length;
+  const now = cells[at];
+  const then = cells[after];
+  const next = resolved[after];
+  if (now === undefined || then === undefined || next === undefined) return frame;
+  const taken = new Set(frame.active.map(cellOf));
+  return {
+    ...frame,
+    context: frame.context.filter((m) => m.tier !== "dimmed" && now.has(cellOf(m))),
+    // The first notes of the next key are among its places.
+    upcoming: frame.upcoming.filter((m) => now.has(cellOf(m))),
+    visiting: frame.visiting.filter((m) => now.has(cellOf(m))),
+    dimmed: next.filter((m) => m.tier !== "dimmed" && then.has(cellOf(m)) && !now.has(cellOf(m)) && !taken.has(cellOf(m))).map((m) => ({ ...m, tier: "dimmed" as const })),
+  };
 }

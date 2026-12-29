@@ -192,7 +192,7 @@ export function createCore(deps: SessionDeps): Core {
     borrowedNote() {
       const { tuning, capo } = profile.settings;
       if (borrowed === null || (borrowed.capo === capo && borrowed.tuning.join() === tuning.join())) return null;
-      return "This link brings its own tuning and capo. Yours come back when you open the Library or Play.";
+      return "This link brings its own tuning and capo. Yours come back when you open Songs.";
     },
     screen: () => screen,
     setScreen(next) {

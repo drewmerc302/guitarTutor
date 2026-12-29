@@ -11,7 +11,7 @@
  */
 
 import type { DrumPiece } from "@gt/contracts";
-import { PLUCK_SAMPLE_MIDIS, SAMPLE_RATE, synthClick, synthDeadNoise, synthDrum, synthPluck } from "./synth";
+import { PLUCK_SAMPLE_MIDIS, SAMPLE_RATE, synthClick, synthClickSound, synthDeadNoise, synthDrum, synthPluck, type ClickSound } from "./synth";
 import { decodeWav } from "./wav";
 
 /** A recorded guitar sound: the clean electric (the default) or the nylon-string classical guitar. */
@@ -148,6 +148,13 @@ function synthesized(): Pcm {
     dead: synthDeadNoise(),
   };
   return synthPcm;
+}
+
+/** The clicks in another sound than the sample set has; `undefined` for the click itself, which is the set's own. */
+export function synthClicks(ctx: BaseAudioContext, sound: ClickSound): SampleSet["clicks"] | undefined {
+  if (sound === "click") return undefined;
+  const one = (level: "accent" | "normal"): AudioBuffer => toBuffer(ctx, synthClickSound(sound, level), SAMPLE_RATE);
+  return { accent: one("accent"), normal: one("normal") };
 }
 
 /**

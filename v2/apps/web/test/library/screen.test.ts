@@ -8,6 +8,7 @@ import { BLUES, fixtureFile, must, sessionRig } from "../session/rig";
 import { buttons, byName, byRole, draw, importing, listed, nameOf, row, tagText } from "./support/draw";
 
 const screen = createElement(LibraryScreen);
+const savedPage = createElement(LibraryScreen, { shelf: "saved" });
 const noop = (): void => undefined;
 const panelProps: ImportPanelProps = { place: null, size: null, waiting: 0, onCancelRest: noop, onFiles: noop };
 const panel = createElement(ImportPanel, panelProps);
@@ -15,10 +16,10 @@ const panel = createElement(ImportPanel, panelProps);
 describe("an empty library", () => {
   it("says what to do in one line, with the button to do it", async () => {
     const { text, tag } = await draw(screen, { state: { library: listed([]) } });
-    expect(text).toContain("Songs, progressions, exercises and saved views live here.");
+    expect(text).toContain("No songs yet.");
     expect(text).toContain("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.");
     // The demo piece is offered back, since the Library is empty only when it was deleted (UX-06a).
-    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Bring back the demo piece", "Progression builder"]);
+    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Bring back the demo piece"]);
     const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");
     expect(input).toHaveLength(1);
     expect(input[0]?.attrs.multiple).toBeDefined();
@@ -28,13 +29,13 @@ describe("an empty library", () => {
     const { tag } = await draw(screen, { state: { library: listed([]) } });
     expect(all(tag, (t) => t.attrs.type === "search")).toHaveLength(0);
     expect(byRole(tag, "tablist")).toHaveLength(0);
-    expect(byName(tag, "ul").filter((u) => u.attrs["aria-label"] === "Library items")).toHaveLength(0);
+    expect(byName(tag, "ul").filter((u) => u.attrs["aria-label"] === "Your songs")).toHaveLength(0);
   });
 
   it("shows nothing but the heading while the saved library is still being read", async () => {
     const { text, tag } = await draw(screen, { state: { library: { status: "loading", rows: [], total: 0 } } });
-    expect(text).not.toContain("live here");
-    expect(byName(tag, "h1").map((h) => h.text || h.children.map((c) => c.text).join(""))).toEqual(["Library"]);
+    expect(text).not.toContain("No songs yet");
+    expect(byName(tag, "h1").map((h) => h.text || h.children.map((c) => c.text).join(""))).toEqual(["Songs"]);
   });
 });
 
@@ -48,10 +49,13 @@ describe("the list", () => {
 
   it("has one row per item, with a verb for where it goes", async () => {
     const { tag } = await draw(screen, { state: { library: listed(rows) } });
-    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Library items");
+    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Your songs");
     expect(list).toBeDefined();
     const items = list === undefined ? [] : byName(list, "li");
-    expect(items.map((li) => byName(li, "button").map(nameOf)[0])).toEqual(["Play Minor blues in B by The Fixtures", "Play Am F C G", "Open Morning box", "Play Bends and trouble by Artist 4"]);
+    expect(items.map((li) => byName(li, "button").map(nameOf)[0])).toEqual(["Play Minor blues in B by The Fixtures", "Play Bends and trouble by Artist 4"]);
+    // What was saved while practicing is on a page of its own, and is not a song.
+    const saved = await draw(savedPage, { state: { library: listed(rows) } });
+    expect(buttons(saved.tag).filter((n) => /^(Play|Open|Practice) /.test(n))).toEqual(["Play Am F C G", "Open Morning box"]);
   });
 
   it("gives title, artist, last played and best tempo of each item", async () => {
@@ -70,25 +74,29 @@ describe("the list", () => {
   it("puts rename, export and delete one step away", async () => {
     const { tag } = await draw(screen, { state: { library: listed(rows) } });
     const names = buttons(tag);
-    expect(names.filter((n) => n.startsWith("More for"))).toHaveLength(4);
+    expect(names.filter((n) => n.startsWith("More for"))).toHaveLength(2);
     expect(names.filter((n) => /^(Rename|Export|Delete)/.test(n))).toHaveLength(0);
     const more = byName(tag, "button").find((b) => nameOf(b) === "More for Minor blues in B");
     expect(more?.attrs["aria-expanded"]).toBe("false");
   });
 
-  it("offers a kind at a time, with a search", async () => {
-    const { tag } = await draw(screen, { state: { library: listed(rows) } });
+  it("offers what was saved a kind at a time, with a search", async () => {
+    const { tag } = await draw(savedPage, { state: { library: listed(rows) } });
     const tabs = byName(tag, "button").filter((b) => b.attrs.role === "tab");
-    expect(tabs.map((t) => t.text)).toEqual(["All", "Songs", "Progressions", "Exercises", "Saved views"]);
-    expect(tabs.map((t) => t.attrs["aria-selected"])).toEqual(["true", "false", "false", "false", "false"]);
+    expect(tabs.map((t) => t.text)).toEqual(["All", "Progressions", "Exercises", "Saved views"]);
+    expect(tabs.map((t) => t.attrs["aria-selected"])).toEqual(["true", "false", "false", "false"]);
     expect(all(tag, (t) => t.attrs.type === "search")).toHaveLength(1);
-    const chosen = await draw(screen, { state: { library: listed(rows, { kind: "lens" }) } });
+    const chosen = await draw(savedPage, { state: { library: listed(rows, { kind: "lens" }) } });
     expect(byName(chosen.tag, "button").filter((b) => b.attrs["aria-selected"] === "true").map((t) => t.text)).toEqual(["Saved views"]);
   });
 
-  it("adds a file or builds a progression from the top of the list", async () => {
-    const { tag } = await draw(screen, { state: { library: listed(rows) } });
-    expect(buttons(tag)).toEqual(expect.arrayContaining(["Add a file", "Progression builder"]));
+  it("adds a file from the top of the songs, and builds a progression from the top of what was saved", async () => {
+    const songs = buttons((await draw(screen, { state: { library: listed(rows) } })).tag);
+    expect(songs).toContain("Add a file");
+    expect(songs).not.toContain("Progression builder");
+    const saved = buttons((await draw(savedPage, { state: { library: listed(rows) } })).tag);
+    expect(saved).toContain("Progression builder");
+    expect(saved).not.toContain("Add a file");
   });
 });
 
@@ -102,25 +110,23 @@ describe("a search that finds nothing", () => {
   });
 
   it("says what to do when a kind has no items", async () => {
-    const lens = await draw(screen, { state: { library: listed([], { total: 3, kind: "lens" }) } });
+    const lens = await draw(savedPage, { state: { library: listed([], { total: 3, kind: "lens" }) } });
     expect(lens.text).toContain("Save a view from Practice and it appears here.");
     expect(buttons(lens.tag)).toContain("Go to Practice");
-    const exercise = await draw(screen, { state: { library: listed([], { total: 3, kind: "exercise" }) } });
+    const exercise = await draw(savedPage, { state: { library: listed([], { total: 3, kind: "exercise" }) } });
     expect(exercise.text).toContain("No exercises yet. Save one from Practice.");
     expect(buttons(exercise.tag)).toContain("Go to Practice");
-    const song = await draw(screen, { state: { library: listed([], { total: 3, kind: "song" }) } });
-    expect(song.text).toContain("No songs yet.");
-    const progression = await draw(screen, { state: { library: listed([], { total: 3, kind: "progression" }) } });
+    const progression = await draw(savedPage, { state: { library: listed([], { total: 3, kind: "progression" }) } });
     expect(progression.text).toContain("No progressions yet.");
   });
 });
 
 describe("what is wrong, said where it matters", () => {
   it("shows why the last action was refused", async () => {
-    const { tag } = await draw(screen, { state: { library: listed([row(1)], { message: "That is no longer in the Library." }) } });
+    const { tag } = await draw(screen, { state: { library: listed([row(1)], { message: "That is no longer here." }) } });
     const alert = byRole(tag, "alert");
     expect(alert).toHaveLength(1);
-    expect(alert[0] === undefined ? "" : tagText(alert[0])).toContain("That is no longer in the Library.");
+    expect(alert[0] === undefined ? "" : tagText(alert[0])).toContain("That is no longer here.");
   });
 
   it("says when nothing can be saved, before anything is added", async () => {
@@ -291,7 +297,7 @@ describe("a file being added", () => {
     });
     expect(text).toContain("holiday.jpg");
     expect(text).toContain("This is not a guitar score file.");
-    expect(text).toContain("Nothing was added to the Library.");
+    expect(text).toContain("Nothing was added to your songs.");
     expect(buttons(tag)).toEqual(["Choose another file", "Close"]);
     // The status line of the screen says it once, and the focus goes to the heading: the block is not a second alert.
     expect(byRole(tag, "alert")).toHaveLength(0);
@@ -334,12 +340,12 @@ describe("what is told while a file is added", () => {
 });
 
 describe("a deleted item", () => {
-  const gone = [row(7, { title: "Slow blues", artist: "Nobody" }), row(8, { title: "Old lens", kind: "lens", artist: null })];
+  const gone = [row(7, { title: "Slow blues", artist: "Nobody" }), row(8, { title: "Old song", artist: null })];
 
   it("has its own Undo, named for it, close to the list; the last deleted first", async () => {
     const { tag } = await draw(screen, { state: { library: listed([row(1)], { total: 3, removed: gone }) } });
     const undo = buttons(tag).filter((n) => n.startsWith("Undo"));
-    expect(undo).toEqual(["Undo deleting Slow blues", "Undo deleting Old lens"]);
+    expect(undo).toEqual(["Undo deleting Slow blues", "Undo deleting Old song"]);
     const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Deleted items");
     expect(list === undefined ? 0 : byName(list, "li").length).toBe(2);
   });
@@ -363,7 +369,7 @@ describe("a deleted item", () => {
   });
 
   it("tells deleted items with one title apart in the names of their Undo buttons", async () => {
-    const same = [row(30, { title: "Same", kind: "lens", artist: null }), row(31, { title: "Same", kind: "lens", artist: null }), row(32, { title: "Same", kind: "lens", artist: null })];
+    const same = [row(30, { title: "Same", artist: null }), row(31, { title: "Same", artist: null }), row(32, { title: "Same", artist: null })];
     const { tag } = await draw(screen, { state: { library: listed([row(1)], { total: 4, removed: same }) } });
     const undo = buttons(tag).filter((n) => n.startsWith("Undo"));
     expect(undo).toHaveLength(3);
@@ -373,7 +379,7 @@ describe("a deleted item", () => {
   it("keeps the Undo of the last item deleted from an empty library", async () => {
     const { tag, text } = await draw(screen, { state: { library: listed([], { total: 0, removed: gone }) } });
     expect(buttons(tag)).toContain("Undo deleting Slow blues");
-    expect(text).toContain("live here");
+    expect(text).toContain("No songs yet");
   });
 });
 

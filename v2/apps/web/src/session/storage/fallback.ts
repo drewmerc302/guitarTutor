@@ -2,11 +2,11 @@ import { createMemoryStorage } from "./memory";
 import { itemIdOf, type AppStorage, type StoredItem, type StoredPiece } from "./types";
 
 const NO_STORAGE = "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page.";
-const NO_ROOM = "There is no room left to save. What you add from now on is gone when you close the page. Deleting something in the Library makes room.";
+const NO_ROOM = "There is no room left to save. What you add from now on is gone when you close the page. Deleting a song makes room.";
 
 const NOT_ASIDE =
   "Your saved settings and practice log could not be read, and they could not be put aside. They are left as they were, so what you change in your settings and practice log is gone when you close the page.";
-const NOT_ASIDE_NO_ROOM = `${NOT_ASIDE} Deleting something in the Library makes room.`;
+const NOT_ASIDE_NO_ROOM = `${NOT_ASIDE} Deleting a song makes room.`;
 const NOT_LOADED =
   "Your saved settings and practice log could not be read this time. They are left as they were, so what you change in your settings and practice log is gone when you close the page. Opening Guitar Tutor again may bring them back.";
 

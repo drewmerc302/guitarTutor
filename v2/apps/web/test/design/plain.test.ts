@@ -46,8 +46,20 @@ describe("the plain look", () => {
       "parts/parts.css: op-sheet-in",
       "parts/parts.css: op-dim-in",
       "screens/library/library.css: lib-slide",
+      // The arm of the metronome and its light, with the click.
+      "screens/practice/practice.css: practice-arm-light",
+      "screens/practice/practice.css: practice-arm-right",
+      "screens/practice/practice.css: practice-arm-jump",
       // The chord up next, in the last beats before it.
       "screens/practice/practice.css: practice-flash",
+      // The picture of a song playing along, over the drills: what the app is for, as it looks while the music goes.
+      "screens/practice/practice.css: song-roll",
+      "screens/practice/practice.css: song-first",
+      "screens/practice/practice.css: song-bend",
+      "screens/practice/practice.css: song-slide",
+      "screens/practice/practice.css: song-near",
+      "screens/practice/practice.css: song-far",
+      "screens/practice/practice.css: song-word",
     ]);
     const lifts = all((css) => [...css.matchAll(/([^{}]*:hover[^{}]*)\{([^{}]*)\}/g)].filter((m) => /\b(transform|translate|scale)\s*:/.test(m[2] ?? "")).map((m) => (m[1] ?? "").trim()));
     expect(lifts).toEqual([]);

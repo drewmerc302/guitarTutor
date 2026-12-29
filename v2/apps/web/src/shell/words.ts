@@ -1,11 +1,10 @@
 import type { LabelMode } from "@gt/contracts";
 import type { Screen } from "../session";
 
-/** The three destinations, in the order you use them: look something up and drill it, play it (UX-02a). */
+/** The two destinations: the drills, and the songs with the player they open in. */
 export const PLACES: readonly { screen: Screen; name: string }[] = [
   { screen: "practice", name: "Practice" },
-  { screen: "play", name: "Play" },
-  { screen: "library", name: "Library" },
+  { screen: "library", name: "Songs" },
 ];
 
 export const APP_NAME = "Guitar Tutor";
@@ -13,8 +12,19 @@ export const APP_NAME = "Guitar Tutor";
 /** What a label mode is called. */
 export const LABEL_WORDS: Readonly<Record<LabelMode, string>> = { degree: "Degrees", note: "Note names", finger: "Fingers", none: "No labels" };
 
+/** Every screen, in the order the key list names them. */
+export const SCREENS: readonly Screen[] = ["practice", "play", "library"];
+
+const SCREEN_NAMES: Readonly<Record<Screen, string>> = { practice: "Practice", play: "Play along", library: "Songs" };
+
 /** The name of a screen. */
-export const placeName = (screen: Screen): string => PLACES.find((p) => p.screen === screen)?.name ?? screen;
+export const placeName = (screen: Screen): string => SCREEN_NAMES[screen];
+
+/** The destination a page belongs to: the player and the song sheets to Songs, what was saved while practicing to Practice. */
+export function placeOf(screen: Screen, page: string | undefined): Screen {
+  if (page === "saved") return "practice";
+  return screen === "play" || page === "practice/songs" ? "library" : screen;
+}
 
 /** The text of the browser tab: the open song, then the screen, then the app. */
 export function pageTitle(screen: Screen, song: string | null): string {

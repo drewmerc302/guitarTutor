@@ -1,14 +1,17 @@
-import type { StrumGridVM } from "@gt/contracts";
-import { useMemo, type ReactNode } from "react";
-import { StrumGrid } from "../../parts";
+import type { ReactNode } from "react";
+import { Swatch } from "../../neck";
 import { usePractice, usePracticeBeat } from "../../session";
+import { KeyBoxes } from "../explore";
 import { AccentGrid } from "./AccentGrid";
+import { Arm } from "./Arm";
+import { ClickSettings } from "./ClickSettings";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { KeysProblem } from "./Problem";
-import { Chords, Shape } from "./Progression";
+import { PatternGrid } from "./PatternGrid";
+import { Chords } from "./Progression";
 import { Song } from "./Song";
 import { clockWords } from "./words";
-import { useShort, useWidth } from "./useWidth";
+import { useShort } from "./useWidth";
 
 /** What a drill without the page's neck looks like while it is practiced: the keys on a neck of their own with its tab, the strumming pattern, or the click with its accents. */
 export function Stage(): ReactNode {
@@ -20,9 +23,13 @@ export function Stage(): ReactNode {
   );
 }
 
-/** The key that sounds, large, and the one that comes next, faint (J70). On a short window it stands in the title line (the header draws it there). */
+const NOW = { colorKey: "inversion:0", role: "chordTone" } as const;
+const NEXT = { colorKey: "inversion:1", role: "chordTone" } as const;
+
+/** The key that sounds, large, and the one that comes next, each with the ink it has on the neck (J70). On a short window it stands in the title line (the header draws it there). */
 export function KeyName(): ReactNode {
   const names = usePractice((s) => s.keys.names);
+  const where = usePractice((s) => s.keys.where);
   const at = usePracticeBeat((b) => b.keyIndex);
   const here = at ?? 0;
   const now = names[here];
@@ -30,35 +37,38 @@ export function KeyName(): ReactNode {
   return (
     <div className="practice-keyname" data-part="key-name" data-live="">
       <p className="practice-keyname-now" aria-label={now === undefined ? undefined : `Key ${now}`}>
+        <Swatch {...NOW} />
         {now ?? ""}
       </p>
       {next === undefined ? null : (
         <p className="practice-keyname-next" data-part="next-key">
           <span className="practice-keyname-label">Next</span>
+          <Swatch {...NEXT} />
           {next}
         </p>
       )}
+      {where[here] === undefined ? null : <p className="practice-keyname-where">{where[here]} on the neck</p>}
     </div>
   );
 }
 
 function KeysStage(): ReactNode {
   const problem = usePractice((s) => s.drill.problem);
+  const chord = usePractice((s) => s.keys.choice.thing.kind === "chord");
   const short = useShort();
   return (
     <>
       {short ? null : <KeyName />}
       <KeysProblem />
-      {problem === null ? <ExerciseNeck /> : null}
+      {problem === null ? <ExerciseNeck under={chord ? <KeyBoxes low={short} /> : undefined} /> : null}
     </>
   );
 }
 
-/** The pattern with the slot that sounds, and under it the chord as large as the page allows, or the progression with its chord of now and the next. */
+/** The pattern with the slot that sounds, and under it the progression with its chord of now and the next. */
 function StrumStage(): ReactNode {
-  const { grid, chordName, chord, progression } = usePractice((s) => s.strumming);
+  const progression = usePractice((s) => s.strumming.progression);
   const problem = usePractice((s) => s.drill.problem);
-  const [host, width] = useWidth<HTMLDivElement>();
   return (
     <>
       {problem === null ? null : (
@@ -66,31 +76,13 @@ function StrumStage(): ReactNode {
           {problem}
         </p>
       )}
-      <div ref={host} className="practice-grid">
-        {grid.slots.length > 0 ? <LiveGrid grid={grid} width={width} /> : null}
-      </div>
-      {progression === null ? (
-        <div className="practice-one-chord">
-          <p className="practice-chord-name">{chordName}</p>
-          <Shape name={chordName} diagram={chord} />
-        </div>
-      ) : progression.song === null ? (
-        <Chords progression={progression} />
-      ) : (
-        <Song progression={progression} song={progression.song} />
-      )}
+      <PatternGrid />
+      {progression.song === null ? <Chords progression={progression} /> : <Song progression={progression} song={progression.song} />}
     </>
   );
 }
 
-/** The grid, with the slot that sounds. It is the one part of the strumming that moves with the clicks. */
-function LiveGrid({ grid, width }: { readonly grid: StrumGridVM; readonly width: number }): ReactNode {
-  const slot = usePracticeBeat((b) => b.strumSlot);
-  const vm = useMemo(() => ({ ...grid, current: slot }), [grid, slot]);
-  return <StrumGrid vm={vm} width={width} />;
-}
-
-/** Bar and time since the start, and a silent bar when it is one: they change once a bar and once a second. */
+/** The click with its accents, under it everything it is made of, and the swinging arm in the room that is left. Over it are bar and time since the start, and a silent bar when it is one: they change once a bar and once a second. */
 function ClickStage(): ReactNode {
   const bar = usePracticeBeat((b) => b.bar);
   const elapsed = usePracticeBeat((b) => b.elapsedSeconds);
@@ -105,6 +97,8 @@ function ClickStage(): ReactNode {
         {running && silent ? <span className="practice-readout-silent">Silent bar</span> : null}
       </p>
       <AccentGrid />
+      <ClickSettings />
+      <Arm />
     </>
   );
 }

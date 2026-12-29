@@ -170,7 +170,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
           <p className="lib-what">{what}</p>
           <p>{next}</p>
         </div>
-        <p className="lib-line">Nothing was added to the Library.</p>
+        <p className="lib-line">Nothing was added to your songs.</p>
       </section>
     );
   }
@@ -227,7 +227,7 @@ export function ImportPanel({ place, size, waiting, onCancelRest, onFiles, onAdd
               });
             }}
           >
-            {importing.saving ? "Adding" : how === "open" ? "Add and play" : "Add to the Library"}
+            {importing.saving ? "Adding" : how === "open" ? "Add and play" : "Add to your songs"}
           </Button>
           <Button onClick={() => close(false)}>Cancel</Button>
           {rest}

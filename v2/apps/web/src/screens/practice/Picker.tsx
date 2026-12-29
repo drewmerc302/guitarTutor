@@ -2,11 +2,10 @@ import type { ChordQualityId, NoteName, ScaleId } from "@gt/contracts";
 import { useState, type ReactNode } from "react";
 import { Button, Choice, Select } from "../../design";
 import { Sheet } from "../../parts";
-import { useCommands, usePractice, type DrillBars, type DrillKind, type DrillOrder, type DrillSystem, type DrillThing } from "../../session";
-import { ClickSettings } from "./ClickSettings";
+import { useCommands, usePractice, type DrillArea, type DrillBars, type DrillKind, type DrillOrder, type DrillSystem, type DrillThing } from "../../session";
 import { StrumHow } from "./HowToPlay";
+import { ProgressionLane } from "./Progression";
 import { useSay } from "./Status";
-import { StrumWhat } from "./StrumSetup";
 import { bpmWords } from "./words";
 
 const sameNote = (a: NoteName, b: NoteName): boolean => a.letter === b.letter && a.accidental === b.accidental;
@@ -49,22 +48,21 @@ export function PickUpAgain(): ReactNode {
   );
 }
 
-/** The rail of a drill that is not made from the neck: everything it is made of. */
+/** The rail of a drill that is not made from the neck: everything it is made of. What the click is made of is on its page. */
 export function DrillPicker({ kind }: { readonly kind: Exclude<DrillKind, "scale"> }): ReactNode {
+  const progression = usePractice((s) => s.strumming.progression);
   return (
     <div className="practice-rail">
       {kind === "strumming" ? (
         <>
           <div className="practice-form" data-part="strum-form">
-            <StrumWhat />
+            <ProgressionLane progression={progression} />
           </div>
-          <StrumHow />
+          <StrumHow spoken />
         </>
       ) : kind === "keys" ? (
         <KeysForm />
-      ) : (
-        <ClickSettings grid={false} />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -72,8 +70,8 @@ export function DrillPicker({ kind }: { readonly kind: Exclude<DrillKind, "scale
 const THINGS: readonly { value: DrillThing["kind"]; label: string }[] = [
   { value: "note", label: "A note" },
   { value: "chord", label: "A chord" },
-  { value: "arpeggio", label: "An arpeggio" },
   { value: "scale", label: "A scale" },
+  { value: "arpeggio", label: "An arpeggio" },
 ];
 
 const ORDERS: readonly { value: DrillOrder; label: string }[] = [
@@ -93,17 +91,13 @@ function KeysForm(): ReactNode {
   const keys = usePractice((s) => s.keys);
   const { practice } = useCommands();
   const { thing, order, bars, start } = keys.choice;
-  const first = (list: readonly { value: ChordQualityId }[], fallback: ChordQualityId): ChordQualityId => list[0]?.value ?? fallback;
   const choose = (kind: DrillThing["kind"]): void => {
-    if (kind === thing.kind) return;
-    if (kind === "note") practice.setKeys({ thing: { kind: "note" } });
-    else if (kind === "chord") practice.setKeys({ thing: { kind: "chord", quality: first(keys.chords, "maj") } });
-    else if (kind === "arpeggio") practice.setKeys({ thing: { kind: "arpeggio", quality: first(keys.arpeggios, "maj") } });
-    else practice.setKeys({ thing: { kind: "scale", scale: keys.scales[0]?.value ?? "minor-pentatonic", system: "box", position: "" } });
+    if (kind !== thing.kind) practice.setKeys({ thing: keys.last[kind] });
   };
   return (
     <div className="practice-form" data-part="keys-form">
       <Choice legend="What goes through the keys" chips options={THINGS} value={thing.kind} onChange={choose} />
+      {thing.kind === "note" ? <Choice<DrillArea> legend="Part of the neck" chips options={keys.areas} value={thing.area ?? "each"} onChange={(area) => practice.setKeys({ thing: { kind: "note", area } })} /> : null}
       {thing.kind === "chord" ? (
         <Select<ChordQualityId> label="Chord" options={keys.chords} value={thing.quality} onChange={(quality) => practice.setKeys({ thing: { kind: "chord", quality } })} />
       ) : null}

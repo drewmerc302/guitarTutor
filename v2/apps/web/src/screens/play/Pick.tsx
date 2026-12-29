@@ -159,7 +159,7 @@ export function Pick(): ReactNode {
               <AddFile busy={busy} onFile={add} />
               {demo.here ? (
                 <Go large onClick={() => open(demo.id)}>
-                  Try the demo blues
+                  Try the demo song
                 </Go>
               ) : (
                 <Button large onClick={() => void commands.bringBackDemo().then((r) => setNote(r.ok ? null : r.message))}>
@@ -168,7 +168,7 @@ export function Pick(): ReactNode {
               )}
             </div>
             <p>
-              <TextLink href="#/library">Build a progression in the Library</TextLink>
+              <TextLink href="#/library">All your songs</TextLink>
             </p>
           </div>
           <TabExample />

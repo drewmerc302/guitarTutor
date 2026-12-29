@@ -181,7 +181,7 @@ export const PLAYHEAD_NEAR = 0.08;
 /** Where it stands in Play (DX-09): a quarter of the way across, so that three quarters of the tab is what is coming. */
 export const PLAYHEAD_QUARTER = 0.25;
 /** Where the bar being played starts when the page turns bar by bar. */
-const PAGED_AT = LEAD + 34;
+export const PAGED_AT = LEAD + 34;
 
 /** Pixels of the page across the view-model's window (its 0 to 1). */
 export function pageWidth(span: RibbonSpan, width: number, form: RibbonForm, ticksInView?: number): number {

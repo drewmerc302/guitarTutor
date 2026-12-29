@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { color, markerInk, multiply, overlayInk } from "../../src/design";
+import { color, markerInk } from "../../src/design";
 import { EVERY_KEY } from "./keys";
 
 describe("markerInk", () => {
@@ -22,7 +22,7 @@ describe("markerInk", () => {
     for (const key of EVERY_KEY.filter((k) => k !== "role:root")) expect(markerInk(key).fill, key).not.toBe("ink");
   });
 
-  it("uses scale tone cyan and chord tone yellow, as the Explore overlay does", () => {
+  it("uses scale tone cyan and chord tone yellow", () => {
     expect(markerInk("role:scaleTone").fill).toBe("cyan");
     expect(markerInk("role:chordTone").fill).toBe("yellow");
   });
@@ -36,13 +36,5 @@ describe("markerInk", () => {
       });
       expect(new Set(marks).size, `${family}: ${marks.join(" ")}`).toBe(members.length);
     }
-  });
-});
-
-describe("overlayInk", () => {
-  it("prints the intersection of two lenses in what their inks give overprinted", () => {
-    const [a, b, both] = [overlayInk("a"), overlayInk("b"), overlayInk("both")];
-    expect(new Set([a, b, both]).size).toBe(3);
-    expect(color[both]).toBe(multiply(color[a], color[b]));
   });
 });

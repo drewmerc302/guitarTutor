@@ -4,6 +4,7 @@ import {
   SAMPLE_RATE,
   midiToHz,
   synthClick,
+  synthClickSound,
   synthDeadNoise,
   synthDrum,
   synthPluck,
@@ -155,5 +156,18 @@ describe("clicks, drums and the dead-note noise", () => {
     expect(Array.from(synthDrum("snare"))).toEqual(Array.from(synthDrum("snare")));
     expect(Array.from(synthDrum("hat"))).toEqual(Array.from(synthDrum("hat")));
     expect(Array.from(synthDeadNoise())).toEqual(Array.from(synthDeadNoise()));
+  });
+});
+
+describe("click sounds", () => {
+  it.each(["wood", "chime", "drum", "snare"] as const)("%s: starts and ends in silence, the accent is the louder, and it is over before a fast beat is", (sound) => {
+    const [accent, normal] = [synthClickSound(sound, "accent"), synthClickSound(sound, "normal")];
+    const peak = (x: Float32Array): number => x.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+    expect(peak(accent)).toBeCloseTo(0.9, 5);
+    expect(peak(normal)).toBeCloseTo(0.6, 5);
+    for (const x of [accent, normal]) {
+      expect(Math.abs(x.at(-1) ?? 1)).toBeLessThan(1e-4);
+      expect(peak(x.slice(Math.round(0.4 * SAMPLE_RATE)))).toBeLessThan(0.1);
+    }
   });
 });

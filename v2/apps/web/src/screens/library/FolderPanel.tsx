@@ -200,7 +200,7 @@ export function Panel({ phase, onPick, onAdd, onCancel, onStop }: PanelProps): R
         {choices.length > 1 ? <Choice legend="What to add" options={choices.map((c) => ({ value: c, label: PICK_LABELS[c] }))} value={phase.pick} onChange={onPick} /> : null}
         {choices.length === 0 ? null : (
           <div className="lib-folder-lines">
-            {plan.inLibrary > 0 ? <p className="lib-line">{`${String(plan.inLibrary)} ${plan.inLibrary === 1 ? "is" : "are"} already in your Library and will be skipped.`}</p> : null}
+            {plan.inLibrary > 0 ? <p className="lib-line">{`${String(plan.inLibrary)} ${plan.inLibrary === 1 ? "is" : "are"} already in your songs and will be skipped.`}</p> : null}
             {plan.repeated > 0 ? <p className="lib-line">{`${String(plan.repeated)} ${plan.repeated === 1 ? "is" : "are"} the same file as another in the folder and will be skipped.`}</p> : null}
             {plan.add.length === 0 ? <p className="lib-line">Nothing new to add.</p> : null}
             {plan.leftOut > 0 ? <p className="lib-quiet">{`${plural(plan.leftOut, "other file is", "other files are")} left out.`}</p> : null}

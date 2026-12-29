@@ -7,7 +7,7 @@ import { chordCount, sheetOf } from "../../import/sheet";
 import { timingIn } from "../timing";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
-import type { Bookmark, DrillOrder, DrillSystem, DrillThing, SongSection } from "../types";
+import type { Bookmark, DrillArea, DrillOrder, DrillSystem, DrillThing, SongSection } from "../types";
 import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -35,9 +35,11 @@ const SYSTEMS: readonly unknown[] = ["box", "3nps", "caged"];
 const ORDERS: readonly unknown[] = ["fourths", "fifths", "half-steps"];
 
 /** The thing a drill through the keys moves, as stored; `undefined` when it is not one. */
+const AREAS: readonly unknown[] = ["low", "middle", "high", "each"] satisfies DrillArea[];
+
 export function drillThingOf(v: unknown): DrillThing | undefined {
   if (!isObj(v)) return undefined;
-  if (v.kind === "note") return { kind: "note" };
+  if (v.kind === "note") return AREAS.includes(v.area) ? { kind: "note", area: v.area as DrillArea } : { kind: "note" };
   if ((v.kind === "chord" || v.kind === "arpeggio") && isStr(v.quality)) return { kind: v.kind, quality: v.quality as ChordQualityId };
   if (v.kind === "scale" && isStr(v.scale) && SYSTEMS.includes(v.system) && isStr(v.position)) {
     return { kind: "scale", scale: v.scale as ScaleId, system: v.system as DrillSystem, position: v.position };

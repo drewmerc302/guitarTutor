@@ -3,9 +3,11 @@ import { useDensity, useScale } from "../../design";
 import { useCommands, usePractice, type ExploreCommands, type ExploreState } from "../../session";
 import { DrillTab } from "../practice/ExerciseNeck";
 import { ScaleHow } from "../practice/HowToPlay";
+import { PatternGrid } from "../practice/PatternGrid";
 import { InfoRow, Toolbar } from "./DetailStrip";
 import { ExploreChart } from "./ExploreChart";
 import { ExploreNeck } from "./ExploreNeck";
+import { Shapes, TriadBoxes } from "./Shapes";
 import { frameFrets, frameSize, PAGE_FRETS, pageOf, SHORT_WINDOW, tightness, type Page } from "./size";
 import { useWidth } from "./useMeasure";
 
@@ -35,8 +37,6 @@ export function rowsFor(across: number, touch: boolean): { top: number; below: n
   return { top: across < TWO_TOOL_ROWS_UNDER ? 2 : 1, below: 2 };
 }
 
-/** Pixels of main column, in the reader's text, from which how to play it is a row of its own controls; under it they are in the transport's More. */
-const HOW_ROW_FROM = 1170;
 /** Windows lower than this have the tab trimmed to what its notes need. */
 const LOW_WINDOW = 860;
 
@@ -45,19 +45,16 @@ interface NeckMainProps {
   commands: ExploreCommands;
   /** What stands over the toolbar when there is something to say: the note from last time, a refusal. */
   notes: ReactNode;
-  /** The bar at the foot of the page; `how` when it must hold how to play the drill as well. */
-  bar(how: boolean): ReactNode;
 }
 
 /**
  * The main column with a neck: the toolbar over it (the lens in words, what can be done with it, where on the neck it
- * is), the neck, the info row under it, and then the drill made from the same lens: its tab, how to play it and the
- * transport.
+ * is), the neck, the info row under it, and then the drill made from the same lens: its tab and how to play it. A chord and triads have the boxes of their shapes in place of the tab: they are held, not run through.
  *
  * The neck has one box for every mode at a given window (DX-06): the whole neck where a fret can be 44 px wide on
  * average, else frets 0 to 12 or 12 to 24 with a pager. It stays where it is while the drill plays.
  */
-export function NeckMain({ state, commands, notes, bar: foot }: NeckMainProps): ReactNode {
+export function NeckMain({ state, commands, notes }: NeckMainProps): ReactNode {
   const { practice } = useCommands();
   const scale = useScale();
   const density = useDensity();
@@ -100,7 +97,7 @@ export function NeckMain({ state, commands, notes, bar: foot }: NeckMainProps): 
     if (page !== null && !charted && loFret !== page && hiFret - loFret === PAGE_FRETS) commands.dragViewport(page);
   }, [commands, page, charted, loFret, hiFret]);
 
-  const tight = tightness({ across: inText, paged: page !== null && !charted, oneRow: rows.top === 1, folded, touch, overlay: state.overlay !== null, threeNps: state.position.systems.some((s) => s.value === "3nps"), diagonal: state.position.systems.some((s) => s.value === "diagonal") });
+  const tight = tightness({ across: inText, paged: page !== null && !charted, oneRow: rows.top === 1, folded, touch, threeNps: state.position.systems.some((s) => s.value === "3nps"), diagonal: state.position.systems.some((s) => s.value === "diagonal") });
 
   // The height left for the neck, in the pixels of S = 1: the window under the neck's top, less the info row's rows and the foot of the page.
   const neckHost = useRef<HTMLDivElement>(null);
@@ -115,9 +112,11 @@ export function NeckMain({ state, commands, notes, bar: foot }: NeckMainProps): 
       const neck = neckHost.current;
       if (el === null || neck === null) return;
       const style = getComputedStyle(el);
-      // Everything under the neck: the info row, the tab, how to play it and the transport.
+      // Everything under the neck: the info row, the tab and how to play it.
       const under = [...el.children].slice([...el.children].findIndex((c) => c.contains(neck)) + 1) as HTMLElement[];
-      const below = under.reduce((sum, c) => sum + c.offsetHeight, 0) + under.length * (parseFloat(style.rowGap) || 0) + (parseFloat(style.paddingBottom) || 0);
+      // What fills the room that is left (the shapes of a chord) counts as the least it needs, or the neck and it would each wait for the other.
+      const tall = (c: HTMLElement): number => (c.dataset.fills === undefined ? c.offsetHeight : parseFloat(getComputedStyle(c).minHeight) || 0);
+      const below = under.reduce((sum, c) => sum + tall(c), 0) + under.length * (parseFloat(style.rowGap) || 0) + (parseFloat(style.paddingBottom) || 0);
       setLow(window.innerHeight < LOW_WINDOW);
       const top = neck.getBoundingClientRect().top + window.scrollY;
       const next = Math.max(0, Math.floor((window.innerHeight - top - below) / scale));
@@ -144,18 +143,19 @@ export function NeckMain({ state, commands, notes, bar: foot }: NeckMainProps): 
     const at = neckHost.current?.getBoundingClientRect();
     if (playing && at !== undefined && (at.top < 0 || at.bottom > window.innerHeight)) neckHost.current?.scrollIntoView({ block: "start" });
   }, [playing]);
-  const sheeted = inText < HOW_ROW_FROM;
+  // A chord and triads have boxes and not a tab, and so none of what a run of single notes is set up with.
+  const boxed = state.type === "chord" || state.type === "triads";
   return (
-    <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below}>
+    <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below} data-boxed={boxed && !low ? "" : undefined}>
       {notes}
       <div className="explore-bar-host" ref={bar}>
         <Toolbar state={state} commands={commands} onCopy={copy} folded={folded} tight={tight} page={page} onPage={(p) => commands.dragViewport(p)} />
       </div>
       {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} host={neckHost} across={neckWidth} size={size} paged={paged} />}
       <InfoRow state={state} commands={commands} link={shownLink} short={short} folded={folded} />
-      {charted ? null : <DrillTab across={across} trimmed={low} />}
-      {charted || sheeted ? null : <ScaleHow />}
-      {foot(sheeted)}
+      {charted ? null : state.type === "chord" ? <Shapes state={state} commands={commands} low={low} /> : state.triads !== null ? <TriadBoxes triads={state.triads} commands={commands} low={low} /> : <DrillTab across={across} trimmed={low} />}
+      {state.type === "chord" && !charted && !low && !state.designer.active ? <PatternGrid /> : null}
+      {boxed ? null : <ScaleHow />}
     </div>
   );
 }

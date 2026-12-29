@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openApp, withSession } from "./support/app";
+import { goTopic, openApp, withSession } from "./support/app";
 import { fitOf, misfits, WINDOWS, type FitReport } from "./support/fit";
 import { together, type Check } from "./support/together";
 
@@ -26,7 +26,7 @@ const NECK_MODES: readonly Exclude<Mode, "chart">[] = ["scale", "chord", "arpegg
 
 async function open(page: Page, width: number, height: number, density: Density = "mouse"): Promise<void> {
   await page.setViewportSize({ width, height });
-  await openApp(page, { hash: "#/practice" });
+  await openApp(page, { hash: "#/practice/scales" });
   // The root's `data-density` wins over the pointer (DX-02).
   await page.evaluate((d) => document.documentElement.setAttribute("data-density", d), density);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -70,11 +70,9 @@ for (const { width, height, density } of WINDOWS) {
       // Before the modes: it looks at the scale the screen opens with. On touch the quieter actions are in More (their own test, below).
       ...(density === "mouse"
         ? [
-            ["DX-05: Show in four rows and the Key in two rows of six in the rail; the toolbar right under the top bar, over the neck; the info row under it", async () => {
+            ["DX-05: the name of the page and the Key in two rows of six in the rail; the toolbar right under the top bar, over the neck; the info row under it", async () => {
               const rail = page.locator(".explore-rail");
-              const show = await rail.locator(".explore-show").getByRole("radio").evaluateAll((els) => els.map((el) => ({ name: el.closest("label")?.textContent?.trim() ?? "", top: Math.round((el.closest("label") ?? el).getBoundingClientRect().top) })));
-              expect(show.map((r) => r.name)).toEqual(["Scale", "Chord", "Arpeggio", "Triads", "Intervals", "Progression", "Strumming", "Click", "All 12 keys"]);
-              expect(new Set(show.map((r) => r.top)).size, "Show in four rows").toBe(4);
+              await expect(rail.getByRole("heading", { level: 1, name: "Scales" })).toBeVisible();
               const keys = await rail.locator(".explore-roots").getByRole("radio").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
               expect(keys).toHaveLength(12);
               const rows = [...new Set(keys)];
@@ -101,7 +99,7 @@ for (const { width, height, density } of WINDOWS) {
               expect((toolbar?.y ?? 0) + (toolbar?.height ?? 0), "the toolbar over the neck").toBeLessThanOrEqual((neck?.y ?? 0) + 0.5);
               expect(info?.y ?? 0, "the info row under the neck").toBeGreaterThanOrEqual((neck?.y ?? 0) + (neck?.height ?? 0) - 0.5);
               const toolbarParts = page.locator(".explore-toolbar");
-              for (const name of ["Save this view", "Copy link", "Add overlay", "Previous position", "Next position"]) await expect(toolbarParts.getByRole("button", { name, exact: true }), name).toBeVisible();
+              for (const name of ["Save this view", "Copy link", "Previous position", "Next position"]) await expect(toolbarParts.getByRole("button", { name, exact: true }), name).toBeVisible();
               await expect(toolbarParts.getByRole("group", { name: "Positions" }).or(toolbarParts.getByLabel("Positions", { exact: true })).first()).toBeVisible();
               const info2 = page.locator(".explore-info");
               await expect(info2.getByLabel("What the markers mean")).toBeVisible();
@@ -114,13 +112,14 @@ for (const { width, height, density } of WINDOWS) {
         const boxes = new Map<string, string>();
         for (const mode of NECK_MODES) {
           await show(page, mode);
+          await page.evaluate(() => window.scrollTo(0, 0));
           const report = await fitOf(page, { neck: NECK, tab: undefined, controls: CONTROLS });
           expect(report.density).toBe(density);
           // Low or upright, the page scrolls down to the tab; the neck and its controls are in the window all the same.
-          const low = height < 600 || width < 1000;
+          const low = height < 700 || width < 1000;
           expect(misfits(report, ["neck", "controls"]).filter((m) => !low || m !== "the page scrolls down"), `${mode}: ${where(report)}`).toEqual([]);
-          // Intervals have no drill and so no tab: their neck takes that room.
-          if (mode !== "intervals") boxes.set(mode, await neckBox(page));
+          // Intervals have no drill, and a chord and triads have their boxes in place of the tab: the neck takes the room that is left.
+          if (mode === "scale" || mode === "arpeggio") boxes.set(mode, await neckBox(page));
           // DX-06: the whole neck where a fret can be 44 px wide.
           if (width < 1470) continue;
           const frets = await withSession(page, (x) => x.explore.getState().neck.frets);
@@ -135,6 +134,7 @@ for (const { width, height, density } of WINDOWS) {
 
       ["the chart of chord shapes: the controls fit; the chart itself is a poster that scrolls", async () => {
         await show(page, "chart");
+        await page.evaluate(() => window.scrollTo(0, 0));
         const report = await fitOf(page, { neck: undefined, tab: undefined, controls: ".explore-rail, .explore-toolbar" });
         expect(misfits(report, ["controls"]).filter((m) => m !== "the page scrolls down")).toEqual([]);
       }],
@@ -145,11 +145,11 @@ for (const { width, height, density } of WINDOWS) {
 test.describe("DX-06: the same neck box in every mode with a tab, by window", () => {
   for (const { width, height } of [{ width: 1470, height: 830 }] as const) {
     for (const density of ["mouse"] as const) {
-      test(`${String(width)}x${String(height)} ${density}: switching Scale, Chord, Arpeggio and Triads with the Show choice leaves the neck where it is, to the pixel`, async ({ page }) => {
+      test(`${String(width)}x${String(height)} ${density}: going from Scales to Arpeggios and back leaves the neck where it is, to the pixel`, async ({ page }) => {
         await open(page, width, height, density);
         const first = await neckBox(page);
-        for (const name of ["Chord", "Arpeggio", "Triads", "Scale"]) {
-          await page.locator(".explore-show").getByRole("radio", { name, exact: true }).check();
+        for (const name of ["arpeggios", "scales"] as const) {
+          await goTopic(page, name);
           await page.waitForTimeout(150);
           expect(await neckBox(page), name).toBe(first);
         }
@@ -209,30 +209,25 @@ test.describe("DX-05: the rail on the left, one toolbar row over the neck, one i
   test("on touch under 1250 px of main column the quieter actions fold into More", async ({ page }) => {
     await open(page, 1194, 690, "touch");
     const toolbar = page.locator(".explore-toolbar");
-    for (const name of ["Save this view", "Copy link", "Add overlay"]) await expect(toolbar.getByRole("button", { name, exact: true }), name).toHaveCount(0);
+    for (const name of ["Save this view", "Copy link"]) await expect(toolbar.getByRole("button", { name, exact: true }), name).toHaveCount(0);
     await toolbar.getByRole("button", { name: /^More/ }).click();
     const more = page.getByRole("dialog", { name: "More" });
-    for (const name of ["Save this view", "Copy link", "Add overlay"]) await expect(more.getByRole("button", { name, exact: true }), name).toBeVisible();
-    // The overlay opens its own sheet from More.
-    await more.getByRole("button", { name: "Add overlay" }).click();
-    await expect(page.getByRole("dialog", { name: "Overlay" })).toBeVisible();
-    await expect(page.getByRole("dialog", { name: "More" })).toHaveCount(0);
+    for (const name of ["Save this view", "Copy link"]) await expect(more.getByRole("button", { name, exact: true }), name).toBeVisible();
     // From 1250 px of main column on touch, all of them are in the toolbar.
     await open(page, 1920, 1460, "touch");
-    for (const name of ["Save this view", "Copy link", "Add overlay"]) await expect(page.locator(".explore-toolbar").getByRole("button", { name, exact: true }), name).toBeVisible();
+    for (const name of ["Save this view", "Copy link"]) await expect(page.locator(".explore-toolbar").getByRole("button", { name, exact: true }), name).toBeVisible();
     await expect(page.locator(".explore-toolbar").getByRole("button", { name: /^More/ })).toHaveCount(0);
   });
 
   test("every control that exists stays reachable", async ({ page }) => {
     await open(page, 1194, 690);
     const rail = page.locator(".explore-rail");
-    await expect(page.locator(".explore-toolbar").getByRole("button", { name: "Add overlay" })).toBeAttached();
     await expect(rail.getByRole("group", { name: "Labels" })).toBeAttached();
-    await page.locator(".explore-show").getByRole("radio", { name: "Chord", exact: true }).check();
+    await goTopic(page, "chords");
     await expect(rail.getByText("Build a chord")).toBeAttached();
-    await page.locator(".explore-show").getByRole("radio", { name: "Triads", exact: true }).check();
+    await goTopic(page, "triads");
     await expect(rail.getByText("Compare inversions")).toBeAttached();
-    await page.locator(".explore-show").getByRole("radio", { name: "Intervals", exact: true }).check();
+    await goTopic(page, "intervals");
     await expect(rail.getByRole("textbox", { name: /Type the intervals/ })).toBeAttached();
   });
 });

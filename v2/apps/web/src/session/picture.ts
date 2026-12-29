@@ -5,9 +5,9 @@
  * published frame into markers.
  */
 
-import type { ColorBy, FretboardFrame, Key, LoopRange, Timeline, TransportPosition, Viewport, FretWindow } from "@gt/contracts";
+import type { ColorBy, FretboardFrame, Key, LoopRange, MarkerVM, Timeline, TransportPosition, Viewport, FretWindow } from "@gt/contracts";
 import { bendGaugeVM, markerVMs, stringVMs } from "@gt/viewmodels";
-import { widen } from "../neck/window";
+import { fromNut, widen } from "../neck/window";
 import { createMemo } from "./store";
 import type { StableVMs } from "./host/stableVMs";
 import type { PreparedPiece } from "./host/protocol";
@@ -47,6 +47,10 @@ export interface PictureWorld {
   frets?: number | undefined;
   /** The frets the neck shows whatever the camera does: it stays still. */
   still?: FretWindow | undefined;
+  /** The tab holds the whole piece and not the bars round the current one: a drill is short, and is read ahead of where it is. */
+  whole?: boolean | undefined;
+  /** The frame has the key of now and, as its dimmed markers, the next one: each is printed in an ink of its own. */
+  keys?: boolean | undefined;
 }
 
 /** The picture of one frame; each part is worked out when it is first read. */
@@ -56,17 +60,20 @@ export function pictureOf(s: Shown, w: PictureWorld): PlayFrame {
   const last = bars.length - 1;
   const current = Math.min(last, Math.max(0, s.position.bar));
   const tick = Math.max(0, s.position.tick);
-  const startTick = bars[Math.max(0, current - RIBBON_BEFORE)]?.startTick ?? 0;
-  const endTick = bars[Math.min(last, current + RIBBON_AFTER)]?.endTick ?? timeline.endTick;
+  const startTick = bars[w.whole === true ? 0 : Math.max(0, current - RIBBON_BEFORE)]?.startTick ?? 0;
+  const endTick = bars[w.whole === true ? last : Math.min(last, current + RIBBON_AFTER)]?.endTick ?? timeline.endTick;
   const parts = createMemo();
   const frame: PlayFrame = {
     get neck() {
       // Widened round the camera's window: every fretted note it keeps in view stays in view, and it moves exactly when the camera does.
-      const { loFret, hiFret } = w.still ?? (w.frets === undefined ? s.camera : widen(s.camera, w.frets, timeline.instrument.frets));
+      const { loFret, hiFret } = w.still ?? fromNut(w.frets === undefined ? s.camera : widen(s.camera, w.frets, timeline.instrument.frets));
       return w.stable.neck(timeline.instrument, loFret, hiFret, w.orientation, w.handedness);
     },
     get markers() {
-      return parts("markers", [], () => markerVMs(s.frame, frame.neck, w.look, { key: w.key, instrument: timeline.instrument }));
+      return parts("markers", [], () => {
+        const drawn = markerVMs(s.frame, frame.neck, w.look, { key: w.key, instrument: timeline.instrument });
+        return w.keys === true ? inTwoInks(drawn) : drawn;
+      });
     },
     get strings() {
       return parts("strings", [], () => stringVMs(s.frame, frame.neck, w.look));
@@ -81,6 +88,7 @@ export function pictureOf(s: Shown, w: PictureWorld): PlayFrame {
     get ribbon() {
       return parts("ribbon", [], () => w.stable.ribbon(timeline, startTick, endTick, s.loop, tick));
     },
+    bar: current,
     tick,
     span: w.memo("span", [startTick, endTick], () => ({ startTick, endTick })),
     cut: w.cut,
@@ -88,6 +96,17 @@ export function pictureOf(s: Shown, w: PictureWorld): PlayFrame {
     nowMs: w.nowMs,
   };
   return frame;
+}
+
+/** The ink of what is played now, and of what comes next: two of the inks that tell the shapes of a chord apart. */
+export const NOW_INK = "inversion:0";
+export const NEXT_INK = "inversion:1";
+
+function inTwoInks(markers: readonly MarkerVM[]): MarkerVM[] {
+  return markers.map((m): MarkerVM => {
+    if (m.kind === "context" && m.tier === "dimmed") return { ...m, tier: "current", colorKey: NEXT_INK, a11yLabel: `${m.a11yLabel}, next key` };
+    return m.kind === "context" || m.kind === "active" || m.kind === "upcoming" ? { ...m, colorKey: NOW_INK } : m;
+  });
 }
 
 /** How much of a piece has fingers to show as fact: color by finger needs them. */

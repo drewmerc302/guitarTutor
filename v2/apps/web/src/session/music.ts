@@ -125,7 +125,7 @@ export function parentScaleOf(key: Key, scale: ScaleId): string | null {
 }
 
 /** A lens without some of its optional fields. */
-export function without(lens: Lens, ...fields: ("overlay" | "position" | "scale")[]): Lens {
+export function without(lens: Lens, ...fields: "position"[]): Lens {
   const copy = { ...lens };
   for (const field of fields) delete copy[field];
   return copy;

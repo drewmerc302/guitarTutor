@@ -86,6 +86,12 @@ export function openAt(neck: NeckVM, height?: number): number {
 /** Where the nut is drawn, in pixels from the nut end: as far past the open strings' markers as they are from the end. */
 export const nutAt = (neck: NeckVM, height?: number): number => (neck.orientation === "vertical" ? 98 : 2 * openAt(neck, height) + 2);
 
+/** Paper between the nut and the first fret in view where frets are left out between them: the neck does not go on there. */
+export const OPEN_BREAK = 24;
+
+/** Where the board starts, in pixels from the nut end, where the nut is not on it: past the open strings, a nut of their own and the break. */
+const boardFrom = (neck: NeckVM, height?: number): number => nutAt(neck, height) + OPEN_BREAK;
+
 /** The most a sounding open string may reach, paper included: up to the end of the drawing, and to the nut. */
 export const openRoom = (neck: NeckVM, height?: number): number => openAt(neck, height) - 2;
 
@@ -97,7 +103,7 @@ export const openRoom = (neck: NeckVM, height?: number): number => openAt(neck, 
  */
 function margins(neck: NeckVM, length: number, height?: number): Pad {
   const share = openShare(neck);
-  const nutEnd = neck.nut === null ? 84 : (nutAt(neck, height) - share * (length - BRIDGE_END)) / (1 - share);
+  const nutEnd = neck.nut === null ? boardFrom(neck, height) : (nutAt(neck, height) - share * (length - BRIDGE_END)) / (1 - share);
   const [first, last] = nutLast(neck) ? [BRIDGE_END, nutEnd] : [nutEnd, BRIDGE_END];
   return neck.orientation === "horizontal"
     ? { left: first, right: last, ...acrossMargins(neck.strings, height) }
@@ -163,7 +169,7 @@ function narrowestFret(neck: NeckVM): number {
  */
 export function neckSize(neck: NeckVM, length: number): Size {
   const board = MIN_FRET_SPACE / narrowestFret(neck);
-  const least = Math.ceil(board * (1 - openShare(neck)) + (neck.nut === null ? 84 : nutAt(neck)) + BRIDGE_END);
+  const least = Math.ceil(board * (1 - openShare(neck)) + (neck.nut === null ? boardFrom(neck) : nutAt(neck)) + BRIDGE_END);
   const long = Math.max(length, least);
   const pad = margins(neck, long);
   const across = STRING_SPACING * neck.strings;

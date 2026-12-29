@@ -14,7 +14,8 @@ const ROLES: readonly { role: MarkerRole; label: string }[] = [ROOT, { role: "ch
  */
 export function NeckKey(): ReactNode {
   const colors = usePractice((s) => (s.drill.problem === null ? s.neckColors : null));
-  if (colors === null) return null;
+  // The colors of triads are in the info row, those of the keys beside their names.
+  if (colors === null || colors === "triad" || colors === "key") return null;
   const roles = colors === "finger" ? [ROOT] : ROLES;
   return (
     <div className="practice-key" data-part="neck-key" role="group" aria-label="What the circles mean">

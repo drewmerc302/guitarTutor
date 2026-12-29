@@ -32,7 +32,7 @@ describe("the words a person reads", () => {
     expect(commands.setPositionSystem("box")).toMatchObject({ ok: false, message: "The choice Boxes does not fit this view." });
     expect(commands.setStringSet([1, 2, 3])).toMatchObject({ ok: false, message: "String sets are for triads. Show triads first." });
     expect(commands.showVoicing("maj", 0)).toMatchObject({ ok: false, message: "Shapes are for a chord. Show a chord first." });
-    expect(commands.openSavedLens("nothing")).toMatchObject({ ok: false, message: "That saved view is no longer in the Library." });
+    expect(commands.openSavedLens("nothing")).toMatchObject({ ok: false, message: "That saved view is no longer here." });
   });
 
   it("lists a saved view in the Library as a saved view", async () => {

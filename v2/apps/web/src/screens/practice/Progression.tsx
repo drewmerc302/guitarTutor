@@ -18,11 +18,13 @@ export function ProgressionLane({ progression }: { readonly progression: StrumPr
   const { shapes } = progression;
   return (
     <div className="practice-prog" data-part="progression">
-      <div className="practice-prog-pick">
-        {/* A song is in the key of its chords. */}
-        {progression.song === null ? <KeyPick own={progression.key} /> : null}
-        <Select label="Progression" options={progression.presets} value={progression.presetId} onChange={(id) => practice.setStrumProgression(id)} />
-      </div>
+      {/* A song has its own chords, in their own key. */}
+      {progression.song === null ? (
+        <div className="practice-prog-pick">
+          <KeyPick own={progression.key} />
+          <Select label="Progression" options={progression.presets} value={progression.presetId} onChange={(id) => practice.setStrumProgression(id)} />
+        </div>
+      ) : null}
       <Choice
         legend="Play it as"
         chips

@@ -115,7 +115,10 @@ describe("NeckView", () => {
     expect(part(seven.svg, "nut")).toHaveLength(1);
     expect(part(seven.svg, "open-column")).toHaveLength(1);
     expect(part(seven.svg, "fret-number").map((t) => t.text)).toEqual(neck.fretNumbers.map((n) => n.label));
-    expect(part(draw("bend-full@3360").svg, "nut")).toHaveLength(0);
+    expect(part(seven.svg, "open-end")).toHaveLength(0);
+    // Higher up the open strings keep a ground and a nut of their own, with a break before the first fret.
+    const up = draw("bend-full@3360").svg;
+    for (const name of ["open-end", "nut", "open-column", "open-break", "open-label"]) expect(part(up, name), name).toHaveLength(1);
   });
 
   describe("bends", () => {

@@ -18,6 +18,7 @@ const SPECS = [
   "fit-shell.spec.ts",
   "harness.spec.ts",
   "hostile.spec.ts",
+  "hub.spec.ts",
   "library-bulk.spec.ts",
   "library.spec.ts",
   "mount-takeover.spec.ts",
@@ -77,7 +78,7 @@ describe("specsFor", () => {
 
   it("keeps a change to the neck's lenses to Practice: the session's explore file does not run Play or the Library", () => {
     expect(run(["src/session/explore.ts", "src/session/types.ts", "src/screens/explore/words.ts"], true)).toEqual({
-      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "fit-practice.spec.ts", "practice.spec.ts", "session.spec.ts", "sizes.spec.ts"],
+      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "fit-practice.spec.ts", "hub.spec.ts", "practice.spec.ts", "session.spec.ts", "sizes.spec.ts"],
       all: false,
       slow: false,
     });
@@ -124,6 +125,7 @@ describe("specsFor", () => {
       "explore-help.spec.ts",
       "explore-roots.spec.ts",
       "explore.spec.ts",
+      "hub.spec.ts",
       "neck.spec.ts",
       "parts.spec.ts",
       "practice.spec.ts",

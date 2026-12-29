@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_FRETS, fretsFor, MOST_FRETS, widen } from "../../src/neck/window";
+import { BASE_FRETS, fretsFor, MOST_FRETS, fromNut, widen } from "../../src/neck/window";
 
 describe("how many frets the neck shows for the room it has (CX-09)", () => {
   it("is the camera's 10 up to a drawing 1150 px wide, at the pixels of a window at S = 1", () => {
@@ -51,5 +51,11 @@ describe("widening the camera's window to that many frets", () => {
     // A move of the camera by 2 frets moves the wide window by 2 frets, while it is clear of the ends.
     const [a, b] = [widen({ loFret: 7, hiFret: 16 }, 16, last), widen({ loFret: 9, hiFret: 18 }, 16, last)];
     expect([b.loFret - a.loFret, b.hiFret - a.hiFret]).toEqual([2, 2]);
+  });
+
+  it("starts at the nut and not at the first fret, so that open strings are behind a nut", () => {
+    expect(fromNut({ loFret: 1, hiFret: 10 })).toEqual({ loFret: 0, hiFret: 10 });
+    expect(fromNut({ loFret: 2, hiFret: 11 })).toEqual({ loFret: 2, hiFret: 11 });
+    expect(fromNut({ loFret: 0, hiFret: 9 })).toEqual({ loFret: 0, hiFret: 9 });
   });
 });

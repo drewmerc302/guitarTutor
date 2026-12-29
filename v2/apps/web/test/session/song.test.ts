@@ -66,10 +66,33 @@ describe("a song from a chord sheet", () => {
     must(r.session.practice.commands.startProgressionAt(4));
     expect(r.session.practice.getState().strumming.progression?.startAt).toBe(4);
     r.session.practice.commands.stop();
-    // A preset takes its place and gives it back.
+    // A preset takes its place, and the page for songs gives it back.
     must(r.session.practice.commands.setStrumProgression("twelve-bar-blues"));
-    expect(r.session.practice.getState().strumming.progression?.song).toBeNull();
-    must(r.session.practice.commands.setStrumProgression(`song:${id}`));
+    expect(r.session.practice.getState()).toMatchObject({ topic: "progressions", songs: [{ id, title: "Paper Boats", artist: "Nobody" }] });
+    r.session.practice.commands.openTopic("songs");
+    expect(r.session.practice.getState().strumming.progression?.song).toMatchObject({ id });
+
+    // Put away, it leaves the preset that was practiced before in its own tempo; and it comes back in the song's.
+    const { practice } = r.session;
+    const own = practice.getState().tempo;
+    must(practice.commands.setStrumProgression("twelve-bar-blues"));
+    must(practice.commands.start("strumming"));
+    practice.commands.stop();
+    practice.commands.openTopic("songs");
+    // What a drill is set to is kept a moment after each change.
+    await Promise.resolve();
+    practice.commands.setTempo(own + 31);
+    await Promise.resolve();
+    practice.commands.closeSong();
+    expect(practice.getState().strumming.progression).toMatchObject({ presetId: "twelve-bar-blues", song: null });
+    expect(practice.getState().tempo).toBe(own);
+    must(await r.session.library.commands.openItem(id));
+    expect(practice.getState().tempo).toBe(own + 31);
+    // On another page there is no song to put away, and the drill there is left as it is.
+    practice.commands.openTopic("scales");
+    const scale = practice.getState().drill;
+    practice.commands.closeSong();
+    expect(practice.getState().drill).toEqual(scale);
 
     const again = await sessionRig({ storage: r.storage });
     must(await again.session.library.commands.openItem(id));

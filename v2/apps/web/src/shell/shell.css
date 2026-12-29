@@ -73,7 +73,7 @@ body:has(.shell) {
   white-space: nowrap;
 }
 
-/* The wordmark is a place that is never the current one: it goes to the start page. */
+/* The wordmark is a place that is never the current one: it goes to the page all practice starts from. */
 .shell a.shell-wordmark {
   display: flex;
   align-items: center;

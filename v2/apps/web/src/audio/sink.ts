@@ -145,6 +145,8 @@ export interface Sink {
   setGain(value: number, atCtxTime?: number): void;
   /** Replaces the sample set for voices scheduled from now on (for example when the files finish loading). */
   setBuffers(buffers: SampleSet): void;
+  /** Another sound for the clicks scheduled from now on, whatever the sample set; `undefined` is the set's own. */
+  setClicks(clicks: SampleSet["clicks"] | undefined): void;
 }
 
 interface Voice {
@@ -239,6 +241,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   limiter.connect(opts.destination ?? ctx.destination);
 
   let set = buffers;
+  let otherClicks: SampleSet["clicks"] | undefined;
   let voices: Voice[] = [];
   const onString = new Map<number, Voice>();
   let cosine: PeriodicWave | undefined;
@@ -480,7 +483,8 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   };
 
   const click = (e: ClickAudioEvent, at: number): void => {
-    oneShot(e.level === "accent" ? set.clicks.accent : set.clicks.normal, at, e.velocity);
+    const clicks = otherClicks ?? set.clicks;
+    oneShot(e.level === "accent" ? clicks.accent : clicks.normal, at, e.velocity);
   };
 
   const drum = (e: DrumAudioEvent, at: number): void => {
@@ -549,6 +553,9 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     },
     setBuffers(next) {
       set = next;
+    },
+    setClicks(clicks) {
+      otherClicks = clicks;
     },
   };
 }

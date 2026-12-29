@@ -21,6 +21,13 @@ export function fretsFor(width: number): number {
 }
 
 /**
+ * A window that starts at the first fret, from the nut on. The board is drawn in the same place either way (the nut
+ * and the open strings stand in the blank end of the drawing), but only from fret 0 on is the nut drawn as a nut, and
+ * an open string seen to be behind it.
+ */
+export const fromNut = (win: FretWindow): FretWindow => (win.loFret === 1 ? { loFret: 0, hiFret: win.hiFret } : win);
+
+/**
  * The camera's window made `frets` frets wide, within a neck of `last` frets:
  * the extra frets are added evenly on both sides, and what a side of the neck
  * has no room for goes on the other. A window that is as wide already, or wider

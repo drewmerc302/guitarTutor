@@ -61,7 +61,7 @@ test("imports, plays, saves a copy and shows every screen with nothing refused",
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await expect(page.locator('[data-marker][data-kind="active"]').first()).toBeAttached();
   await expect.poll(() => samples.length).toBeGreaterThan(0);
-  for (const screen of ["Practice", "Library"]) {
+  for (const screen of ["Practice", "Songs"]) {
     await page.getByRole("link", { name: screen, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   }
@@ -128,7 +128,7 @@ test("refuses scripts, connections and frames that are not its own", async ({ pa
 test("a Library of 2,000 items draws at once and searches while typing", async ({ page }) => {
   // Start without the demo piece (UX-05a), as openApp does, so the Library holds exactly the 2,000 made here.
   await page.addInitScript(() => localStorage.getItem("guitar-tutor-subject-demo") ?? localStorage.setItem("guitar-tutor-subject-demo", "gone"));
-  await page.goto(`${base}/#/library`);
+  await page.goto(`${base}/#/saved`);
   await page.getByRole("button", { name: "Settings" }).click();
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save a copy to a file" }).click();
@@ -137,7 +137,7 @@ test("a Library of 2,000 items draws at once and searches while typing", async (
   const sheet = page.getByRole("dialog", { name: "Settings" });
   await sheet.locator('input[type="file"]').setInputFiles({ name: "many.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(profile)) });
   await sheet.getByRole("button", { name: "Replace my data" }).click();
-  const rows = page.getByRole("list", { name: "Library items" }).locator("> li");
+  const rows = page.getByRole("list", { name: "Saved practice" }).locator("> li");
   await expect(rows).toHaveCount(2000);
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Practice", exact: true }).click();
@@ -145,8 +145,8 @@ test("a Library of 2,000 items draws at once and searches while typing", async (
   const ms = await page.evaluate(async () => {
     const frames = (): Promise<unknown> => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     let t0 = performance.now();
-    location.hash = "#/library";
-    while (document.querySelectorAll("[aria-label='Library items'] > li").length < 2000) await new Promise((done) => requestAnimationFrame(done));
+    location.hash = "#/saved";
+    while (document.querySelectorAll("[aria-label='Saved practice'] > li").length < 2000) await new Promise((done) => requestAnimationFrame(done));
     await frames();
     const drawn = performance.now() - t0;
     const input = document.querySelector<HTMLInputElement>("input[type=search]");

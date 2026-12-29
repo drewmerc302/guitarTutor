@@ -1,4 +1,4 @@
-import type { MarkerColorKey, OverlayMembership } from "@gt/contracts";
+import type { MarkerColorKey } from "@gt/contracts";
 import type { InkName } from "./tokens";
 
 /** How the fill is printed. Everything but `solid` is a pattern in ink around a plain center, so a label stays readable. */
@@ -57,15 +57,4 @@ const INKS: Record<MarkerColorKey, MarkerInk> = {
 /** The ink for a marker color key; total over `MarkerColorKey`. */
 export function markerInk(key: MarkerColorKey): MarkerInk {
   return INKS[key];
-}
-
-const OVERLAY: Record<OverlayMembership, InkName> = { a: "cyan", b: "yellow", both: "green" };
-
-/**
- * The fill for a marker's membership in a two-lens overlay: `a` one spot ink,
- * `b` the other, `both` what the two give overprinted. Not wired up yet:
- * `MarkerVM` does not carry the membership.
- */
-export function overlayInk(membership: OverlayMembership): InkName {
-  return OVERLAY[membership];
 }

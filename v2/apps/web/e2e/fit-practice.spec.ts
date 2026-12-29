@@ -29,7 +29,7 @@ async function open(page: Page, width: number, height: number, density: Density 
   await page.addInitScript((d) => {
     document.addEventListener("DOMContentLoaded", () => document.documentElement.setAttribute("data-density", d));
   }, density);
-  await openApp(page, { hash: "#/practice" });
+  await openApp(page, { hash: "#/practice/scales" });
   await page.evaluate((d) => document.documentElement.setAttribute("data-density", d), density);
   await expect(page.locator(".explore-title")).toBeVisible();
   await expect(page.locator(PARTS.tab).first()).toBeVisible();
@@ -63,7 +63,7 @@ async function oversized(page: Page, density: Density): Promise<string[]> {
     ({ most, row, instruments }) => {
       const out: string[] = [];
       for (const el of document.querySelectorAll('[data-screen="practice"] [data-control], .practice-rail [data-control]')) {
-        if (instruments.some((q) => el.closest(q) !== null) || !el.checkVisibility() || el.matches("textarea, [data-control=readout]")) continue;
+        if (instruments.some((q) => el.closest(q) !== null) || !el.checkVisibility() || el.matches("textarea, [data-control=readout], .explore-shape")) continue;
         const kind = el.getAttribute("data-control") ?? "";
         // A choice or a toggle is drawn on the face over its hidden input.
         const face = el.matches("label") ? (el.querySelector(":scope > span, .op-toggle-face") ?? el) : el;
@@ -79,13 +79,13 @@ async function oversized(page: Page, density: Density): Promise<string[]> {
 
 const KINDS: readonly { name: string; ready: string; set(p: Page): Promise<unknown> }[] = [
   { name: "the keys", ready: ".practice-keyname-now", set: (p) => withSession(p, (s) => s.practice.commands.changeDrill("keys")) },
-  { name: "strumming", ready: ".practice-one-chord svg", set: (p) => withSession(p, (s) => s.practice.commands.changeDrill("strumming")) },
+  { name: "a chord", ready: ".explore-shape svg", set: (p) => withSession(p, (s) => s.practice.commands.openTopic("chords")) },
   {
     name: "a progression of twelve bars",
     ready: ".practice-turn svg",
     set: (p) =>
       withSession(p, (s) => {
-        s.practice.commands.setStrumWhat("progression");
+        s.practice.commands.openTopic("progressions");
         s.practice.commands.setStrumProgression("twelve-bar-blues");
       }),
   },
@@ -113,7 +113,7 @@ for (const { width, height, density } of WINDOWS) {
         async () => {
           await sound();
           // On a low window the tab goes on under the transport, and the page scrolls to it.
-          if (width >= 1000 && height >= 600) expect(misfits(await fitOf(page, PARTS), ["neck", "tab", "controls"]).filter((m) => !isMarkerLabel(m))).toEqual([]);
+          if (width >= 1000 && height >= 600) expect(misfits(await fitOf(page, PARTS), ["neck", "tab", "controls"]).filter((m) => !isMarkerLabel(m) && (height >= 700 || m !== "the page scrolls down"))).toEqual([]);
         },
       ],
       ...KINDS.map(

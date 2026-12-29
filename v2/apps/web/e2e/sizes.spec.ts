@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SONG } from "../test/play/support/pieces";
-import { openApp, withSession } from "./support/app";
+import { goTopic, openApp, withSession } from "./support/app";
 import { scaleOf } from "./support/fit";
 import { clippedText, overlaps, sideways, smallTargets } from "./support/layout";
 
@@ -93,14 +93,15 @@ const PLAY_REGIONS = [".play-info", ".play-ribbon", ".play-form", ".play-neck", 
 const PRACTICE_REGIONS = [".explore-rail", ".explore-toolbar", ".explore-neck-area", ".explore-info"];
 
 /** The board of the neck on Play: the whole drawing along, the outer strings across. */
-async function playShape(page: Page): Promise<{ ratio: number; height: number; bottom: number; transportTop: number }> {
+async function playShape(page: Page): Promise<{ ratio: number; height: number; bottom: number; under: number }> {
   return page.evaluate(() => {
     const neck = document.querySelector("svg[data-neck]")?.getBoundingClientRect();
-    const transport = document.querySelector(".play-transport")?.getBoundingClientRect();
-    if (neck === undefined || transport === undefined) throw new Error("no neck or transport");
+    // What stands next under the neck: the map of the song, its chords, or the controls.
+    const under = [...document.querySelectorAll(".play-map-wrap, .play-chords, .play-transport")].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0);
+    if (neck === undefined || under.length === 0) throw new Error("no neck or transport");
     // In the pixels of a window at the UI scale 1 (CX-09), but for where the neck is in the window.
     const k = Number.parseFloat(document.documentElement.style.getPropertyValue("--op-s")) || 1;
-    return { ratio: neck.width / (neck.height - 64 * k), height: neck.height / k, bottom: neck.bottom, transportTop: transport.top };
+    return { ratio: neck.width / (neck.height - 64 * k), height: neck.height / k, bottom: neck.bottom, under: Math.min(...under.map((b) => b.top)) };
   });
 }
 
@@ -112,6 +113,8 @@ test.describe("the top bar at every size", () => {
     test(`at ${text} text, from 600 to 2560 wide: one row, 44 px, on every screen, with every place reachable`, async ({ page }) => {
       test.setTimeout(60_000);
       await openApp(page);
+      // Play has a page only while a song is open.
+      await openPlay(page, await addPiece(page), 1);
       if (text === "200%") await page.addStyleTag({ content: "html { font-size: 200%; }" });
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
@@ -131,7 +134,7 @@ test.describe("the top bar at every size", () => {
           expect(bar.outside, `${where}: nothing outside the bar`).toBe(0);
           expect(bar.sideways, `${where}: nothing sideways`).toBe(false);
           if (text === "200%") {
-            for (const place of ["Practice", "Play", "Library"]) {
+            for (const place of ["Practice", "Songs"]) {
               const at = await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place }).boundingBox();
               expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${where}: ${place} is across the window`).toBe(true);
             }
@@ -140,7 +143,7 @@ test.describe("the top bar at every size", () => {
           }
           expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${where}: the page does not scroll sideways`).toBe(false);
           // Every place and Settings can be reached.
-          for (const place of ["Practice", "Play", "Library"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
+          for (const place of ["Practice", "Songs"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
           await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
         }
       }
@@ -169,7 +172,7 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
       if (shape.height > 221) expect(shape.ratio, "the neck is a fretboard: 4 to 1, unless the markers need it higher").toBeGreaterThanOrEqual(4 - 0.02);
       // J82 (04 section 3, "Shape"): the strings at most 46 apart (340 for six strings); no flatter than 4 to 1 where there is room, unless they are already at their most; the height left over then stays blank.
       expect(shape.height, "the strings at most 46 apart").toBeLessThanOrEqual(340.5);
-      expect(shape.ratio <= 4.06 || shape.transportTop - shape.bottom <= 12 || shape.height <= 221 || shape.height >= 338.5, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
+      expect(shape.ratio <= 4.06 || shape.under - shape.bottom <= 12 || shape.height <= 221 || shape.height >= 338.5, `and no flatter than that where there is room: ${JSON.stringify(shape)}`).toBe(true);
       // DX-09: no column beside the tab at any size; the song's details, the shape and the legend are in the info row.
       await expect(page.locator(".play-inspector")).toHaveCount(0);
       await expect(page.locator(".play-info")).toBeVisible();
@@ -215,7 +218,7 @@ test.describe("large windows: Stand, Desk and the tablets", () => {
 
 test.describe("a desk composes the window: a larger tab, an inspector, and no empty paper that looks like a mistake", () => {
   for (const s of [size(1470, 830), size(1889, 1449)]) {
-    test(`Play at ${named(s)}: the info row, the tab and the neck stand one under another from right under the top bar, the controls at the foot of the window, and no column beside the tab (DX-09)`, async ({ page }) => {
+    test(`Play at ${named(s)}: the info row, the tab and the neck stand one under another from right under the top bar, the controls after them inside the window, and no column beside the tab (DX-09)`, async ({ page }) => {
       await page.setViewportSize(s);
       await openApp(page);
       await openPlay(page, await addPiece(page));
@@ -232,7 +235,6 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
         const [a, b] = [parts[i - 1], parts[i]];
         expect((b?.top ?? 0) - (a?.bottom ?? 0), `${a?.q} to ${b?.q}`).toBeLessThanOrEqual(16);
       }
-      // What is left of the height stands between the neck and the controls, which end inside the window.
       expect((await boxOf(page, ".play-transport"))?.bottom ?? 0, "the transport ends inside the window").toBeLessThanOrEqual(s.height + 1);
       // The neck is the shape and no higher: the drawing fills its region.
       const neck = await boxOf(page, "svg[data-neck]");
@@ -244,7 +246,7 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
 
     test(`Practice at ${named(s)}: the neck in its frame, the whole of it where a fret can be 44 px, the lens in the toolbar over it, and a fretboard's shape`, async ({ page }) => {
       await page.setViewportSize(s);
-      await openApp(page, { hash: "#/practice" });
+      await openApp(page, { hash: "#/practice/scales" });
       // The layout has settled when the neck has kept its place and size for ten frames (the screen measures itself after it is drawn).
       await expect(async () => {
         await page.evaluate(
@@ -267,8 +269,8 @@ test.describe("a desk composes the window: a larger tab, an inspector, and no em
       // DX-06: the whole neck (0 to 24) where a fret can be 44 px on average, else frets 0 to 12 and the pager; never a scroll sideways.
       const neckWidth = (await boxOf(page, "svg[data-neck]"))?.width ?? 0;
       const whole = neckWidth / 24.8 >= 44;
-      for (const name of ["Scale", "Intervals"]) {
-        await page.getByRole("radio", { name, exact: true }).check();
+      for (const name of ["scales", "intervals"] as const) {
+        await goTopic(page, name);
         await page.waitForTimeout(150);
         const box = await withSession(page, (x) => x.explore.getState().neck.frets);
         expect([box.loFret, box.hiFret], `${name}: ${whole ? "the whole neck" : "frets 0 to 12"}`).toEqual(whole ? [0, 24] : [0, 12]);

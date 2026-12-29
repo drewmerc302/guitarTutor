@@ -56,7 +56,7 @@ describe("play: opening", () => {
     const { session } = await sessionRig();
     const r = await session.play.commands.openItem("nothing");
     expect(r.ok).toBe(false);
-    expect(session.play.getState().message).toMatch(/Library/);
+    expect(session.play.getState().message).toBe("That is no longer here.");
   });
 
   it("prepares the song again when the saved preparation is missing or of an older version", async () => {

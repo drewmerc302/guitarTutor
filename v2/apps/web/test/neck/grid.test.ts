@@ -1,8 +1,8 @@
-import type { Handedness, MarkerVM, NeckVM, Orientation, OverlayMembership } from "@gt/contracts";
+import type { Handedness, MarkerVM, NeckVM, Orientation } from "@gt/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { color, overlayInk } from "../../src/design";
+import { color } from "../../src/design";
 import { NeckView, leastHeight, neckSize, type NeckViewProps } from "../../src/neck";
 import { NUT_HALF, shapeArea } from "../../src/neck/area";
 import { cellName, edgePush, fretStep, gridFrets, gridLayout, moveInGrid, panTarget, startCell, type GridCell } from "../../src/neck/grid";
@@ -235,77 +235,6 @@ describe("NeckView with the keyboard grid", () => {
 const markers0 = (): MarkerVM[] => scene("blues-12bar-bm@15840", { labels: "degree", colorBy: "role" }).markers.filter((m) => m.kind === "context");
 
 // ---------------------------------------------------------------------------
-// The overlay
-// ---------------------------------------------------------------------------
-
-describe("the overlay look", () => {
-  const base = { kind: "context", tier: "current", shape: "circle", role: "scaleTone", colorKey: "role:scaleTone" } as const;
-  const MEMBERS: OverlayMembership[] = ["a", "b", "both"];
-  /** What tells two prints apart without colour. */
-  const shape = (l: ReturnType<typeof markerLook>): string => [l.edgeWidth, l.double, l.pattern].join("/");
-
-  it("prints each lens in its own ink: cyan, yellow, and green where they meet", () => {
-    for (const m of MEMBERS) expect(markerLook({ ...base, membership: m }, "explore").ground).toBe(color[overlayInk(m)]);
-    expect(color[overlayInk("a")]).toBe(color.cyan);
-    expect(color[overlayInk("b")]).toBe(color.yellow);
-    expect(color[overlayInk("both")]).toBe(color.green);
-  });
-
-  it("tells the three apart without colour, by the ring round the disc: none, a second ring, a second ring and a heavy edge", () => {
-    for (const role of ["scaleTone", "chordTone", "root"] as const) {
-      const looks = MEMBERS.map((m) => markerLook({ ...base, role, membership: m }, "explore"));
-      expect(new Set(looks.map(shape)).size, role).toBe(3);
-    }
-  });
-
-  it("prints every ink flat: nothing is printed over a label", () => {
-    for (const role of ["scaleTone", "chordTone", "root"] as const) {
-      for (const m of MEMBERS) expect(markerLook({ ...base, role, membership: m }, "explore").pattern, `${role} ${m}`).toBe("solid");
-    }
-  });
-
-  it("keeps the root solid ink with its label reversed, and carries the lens in its ring", () => {
-    for (const m of MEMBERS) {
-      const l = markerLook({ ...base, role: "root", membership: m }, "explore");
-      expect(l.ground).toBe(color.ink);
-      expect(l.label).toBe(color.paper);
-      expect(l.edge).toBe(color[overlayInk(m)]);
-    }
-  });
-
-  it("belongs to Explore, and leaves a dimmed note dimmed", () => {
-    expect(markerLook({ ...base, membership: "both" }, "play")).toEqual(markerLook(base, "play"));
-    const dimmed = { ...base, tier: "dimmed" } as const;
-    expect(markerLook({ ...dimmed, membership: "both" }, "explore")).toEqual(markerLook(dimmed, "explore"));
-  });
-
-  it("keeps every label readable: 4.5:1, or 24 px type where the ink is lighter", () => {
-    // Ink on green is 4.4:1, which NeckView sets at 24 px or more; the others pass outright.
-    for (const m of ["a", "b"] as const) expect(markerLook({ ...base, membership: m }, "explore").label).toBe(color.ink);
-  });
-});
-
-describe("NeckView with an overlay", () => {
-  it("prints the disc of every marker in the ink of its lens, and names the lens in its spoken name", () => {
-    const { markers } = draw();
-    const membership: Record<string, OverlayMembership> = {};
-    markers.forEach((m, i) => (membership[m.key] = (["a", "b", "both"] as const)[i % 3] as OverlayMembership));
-    const { svg } = draw({ overlay: { membership, names: { a: "B minor pentatonic", b: "Bm7" } } });
-    const drawn = all(svg, (t) => t.attrs["data-marker"] !== undefined);
-    expect(drawn).toHaveLength(markers.length);
-    // A dimmed note is the pattern just left: it stays dimmed, whatever lens it was in.
-    for (const g of drawn.filter((d) => d.attrs["data-tier"] !== "dimmed")) {
-      const m = membership[g.attrs["data-key"] ?? ""] as OverlayMembership;
-      const disc = part(g, "disc")[0] as Tag;
-      const root = g.attrs["data-color-key"] === "role:root";
-      expect(disc.attrs["fill"]?.toLowerCase(), g.attrs["data-key"]).toBe((root ? color.ink : color[overlayInk(m)]).toLowerCase());
-      const spoken = g.attrs["aria-label"] ?? "";
-      expect(spoken).toContain(m === "a" ? "in B minor pentatonic" : m === "b" ? "in Bm7" : "in B minor pentatonic and Bm7");
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
 // Moving along the neck
 // ---------------------------------------------------------------------------
 
@@ -469,35 +398,6 @@ describe("a marker printed so that nothing crosses its label", () => {
       if (label === undefined) continue;
       expect(label.attrs["stroke"]?.toLowerCase(), g.attrs["data-key"]).toBe(color.green.toLowerCase());
     }
-  });
-});
-
-describe("the second ring does not depend on colour", () => {
-  const base = { kind: "context", tier: "current", shape: "circle", colorKey: "role:root" } as const;
-
-  it("is ink on every marker of the second pattern, the root too, whose edge is the lens ink", () => {
-    for (const role of ["root", "scaleTone", "chordTone"] as const) {
-      for (const m of ["b", "both"] as const) {
-        const l = markerLook({ ...base, role, membership: m }, "explore");
-        expect(l.double, `${role} ${m}`).toBe(true);
-        expect(l.ring, `${role} ${m}`).toBe(color.ink);
-      }
-    }
-    // The root of the second pattern alone has a yellow edge and an ink ring.
-    const root = markerLook({ ...base, role: "root", membership: "b" }, "explore");
-    expect(root.edge).toBe(color[overlayInk("b")]);
-  });
-
-  it("is drawn in ink round the root of the second pattern", () => {
-    const { markers } = draw();
-    const membership: Record<string, OverlayMembership> = {};
-    const roots = markers.map((m) => ({ ...m, role: "root" as const, colorKey: "role:root" as const }));
-    for (const m of roots) membership[m.key] = "b";
-    const { svg } = draw({ markers: roots, overlay: { membership, names: { a: "A", b: "B" } } });
-    // The notes of the pattern just left are dimmed, and have a ring of their own.
-    const rings = all(svg, (t) => t.attrs["data-marker"] !== undefined && t.attrs["data-tier"] !== "dimmed").flatMap((g) => part(g, "ring"));
-    expect(rings.length).toBeGreaterThan(0);
-    for (const ring of rings) expect(ring.attrs["stroke"]?.toLowerCase()).toBe(color.ink.toLowerCase());
   });
 });
 

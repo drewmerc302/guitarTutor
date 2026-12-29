@@ -4,12 +4,13 @@ import { describe, expect, it } from "vitest";
 import { LibraryScreen } from "../../src/screens/library";
 import { howToAdd, needsConfirm } from "../../src/screens/library/addFlow";
 import { ImportPanel } from "../../src/screens/library/ImportPanel";
-import { all } from "../neck/support/markup";
+import { all, type Tag } from "../neck/support/markup";
 import { MIXED_TRACKS } from "../play/support/tracks";
 import { BLUES, fixtureFile, must, sessionRig, textFile } from "../session/rig";
 import { buttons, byName, draw, listed, nameOf, row } from "./support/draw";
 
 const screen = createElement(LibraryScreen);
+const savedPage = createElement(LibraryScreen, { shelf: "saved" });
 const noop = (): void => undefined;
 
 /** Rows and adding a file (UX-10a). */
@@ -21,28 +22,30 @@ describe("a row", () => {
     row(4, { kind: "lens", title: "Morning box", artist: null, source: "Saved view" }),
   ];
 
+  /** The items of both pages: the songs, and what was saved. */
+  const itemsOf = async (listedRows: typeof rows): Promise<Tag[]> => {
+    const pages = await Promise.all([screen, savedPage].map((node) => draw(node, { state: { library: listed(listedRows) } })));
+    return pages.flatMap(({ tag }) => byName(tag, "ul").filter((u) => ["Your songs", "Saved practice"].includes(u.attrs["aria-label"] ?? "")).flatMap((u) => byName(u, "li")));
+  };
+
   it("starts with the verb that says where it goes: Play, Play, Practice, Open", async () => {
-    const { tag } = await draw(screen, { state: { library: listed(rows) } });
-    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Library items");
-    const items = list === undefined ? [] : byName(list, "li");
+    const items = await itemsOf(rows);
     expect(items.map((li) => byName(li, "button")[0]?.text)).toEqual(["Play", "Play", "Practice", "Open"]);
   });
 
   it("has two controls and no more: the verb and More; the title is text", async () => {
-    const { tag } = await draw(screen, { state: { library: listed(rows) } });
-    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Library items");
-    const items = list === undefined ? [] : byName(list, "li");
+    const items = await itemsOf(rows);
     for (const li of items) {
       expect(byName(li, "button").map((b) => nameOf(b).split(" ")[0])).toEqual([expect.stringMatching(/^(Play|Practice|Open)$/) as unknown, "More"]);
       expect(all(li, (t) => t.name === "a" || t.attrs.role === "link" || t.attrs.tabindex === "0")).toHaveLength(0);
     }
   });
 
-  it("tells what it is and how it went on one line under the title", async () => {
+  it("tells how it went on one line under the title, and what it is after it", async () => {
     const { tag, text } = await draw(screen, { state: { library: listed([row(1, { title: "Minor blues in B", artist: null, bestBpm: 95, lastPlayed: "2026-12-20" })]) } });
     const under = all(tag, (t) => t.attrs.class === "lib-line-under");
     expect(under).toHaveLength(1);
-    expect(text).toMatch(/Guitar Pro 5.*Best.*95.*bpm.*Played 2026-12-20/);
+    expect(text).toMatch(/Best.*95.*bpm.*Played 2026-12-20.*Guitar Pro/);
   });
 });
 
@@ -105,13 +108,13 @@ describe("the add flow", () => {
     expect(howToAdd(false)).toBe("quiet");
   });
 
-  it("names the confirm panel's main button for what it does: Add and play for one file, Add to the Library for one of several", async () => {
+  it("names the confirm panel's main button for what it does: Add and play for one file, Add to your songs for one of several", async () => {
     const rig = await sessionRig();
     must(await rig.session.library.commands.importFile(fixtureFile(BLUES)));
     const props = { size: null, waiting: 0, onCancelRest: noop, onFiles: noop };
     const alone = await draw(createElement(ImportPanel, { ...props, place: null }), { from: rig.session });
     expect(buttons(alone.tag)).toEqual(["Add and play", "Cancel"]);
     const among = await draw(createElement(ImportPanel, { ...props, place: "File 1 of 3", waiting: 2 }), { from: rig.session });
-    expect(buttons(among.tag)).toEqual(["Add to the Library", "Cancel", "Cancel the other 2"]);
+    expect(buttons(among.tag)).toEqual(["Add to your songs", "Cancel", "Cancel the other 2"]);
   });
 });

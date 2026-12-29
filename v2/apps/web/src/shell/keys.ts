@@ -1,5 +1,5 @@
 import type { KeyBinding, KeyPress } from "../session";
-import { PLACES, placeName } from "./words";
+import { SCREENS, placeName } from "./words";
 
 /** One block of the key list: the screens its keys work on, and the keys. */
 export interface KeyGroup {
@@ -8,8 +8,8 @@ export interface KeyGroup {
 }
 
 function screensWords(screens: readonly KeyBinding["screens"][number][]): string {
-  if (screens.length === PLACES.length) return "On every screen";
-  const names = PLACES.filter((p) => screens.includes(p.screen)).map((p) => placeName(p.screen));
+  if (screens.length === SCREENS.length) return "On every screen";
+  const names = SCREENS.filter((s) => screens.includes(s)).map(placeName);
   const last = names.pop();
   return `On ${names.length === 0 ? "" : `${names.join(", ")} and `}${last ?? ""}`;
 }

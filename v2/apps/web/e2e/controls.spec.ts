@@ -73,16 +73,13 @@ for (const [width, height, density] of [
       test.setTimeout(90_000);
       await openIn(page, density);
       await expectKit(page, "Library, empty", 0);
+      await page.goto("/#/saved");
       await page.getByRole("button", { name: "Progression builder" }).click();
       await expectKit(page, "the progression builder", 0);
-      await go(page, "play");
-      await expectKit(page, "Play, nothing in the Library", 0);
 
       const id = await addSong(page);
       await go(page, "library");
       await expectKit(page, "Library, with a song", 0);
-      await go(page, "play");
-      await expectKit(page, "Play, a song to pick", 0);
       expect(await withSession(page, (s, item) => s.play.commands.openItem(item), id)).toEqual({ ok: true });
       await withSession(page, (s) => s.play.commands.seekBar(6));
       await page.waitForTimeout(200);
@@ -109,9 +106,9 @@ for (const [width, height, density] of [
       await withSession(page, (s) => s.play.commands.toggleStage());
     });
 
-    test("The neck: every kind of view, the chart, an overlay and the chord designer", async ({ page }) => {
+    test("The neck: every kind of view, the chart and the chord designer", async ({ page }) => {
       test.setTimeout(90_000);
-      await openIn(page, density, "#/practice");
+      await openIn(page, density, "#/practice/scales");
       await page.waitForTimeout(200);
       const scale = await expectKit(page, "The neck, a scale", 1);
       expect(scale.goes[0]).toMatch(/Start/);
@@ -137,24 +134,18 @@ for (const [width, height, density] of [
       });
       await page.waitForTimeout(150);
       await expectKit(page, "The neck, the chord chart", 1);
-      await withSession(page, (s) => {
-        s.explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" });
-        s.explore.commands.setOverlay({ type: "chord", quality: "m7" });
-      });
-      await expectKit(page, "The neck, an overlay", 1);
+      await withSession(page, (s) => s.explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
       await page.getByRole("button", { name: "Settings" }).click();
       await expectKit(page, "Settings over Practice", 1);
     });
 
     test("Practice: each kind of drill, More and the history", async ({ page }) => {
       test.setTimeout(90_000);
-      await openIn(page, density, "#/practice");
+      await openIn(page, density, "#/practice/scales");
       await page.waitForTimeout(200);
       const start = await expectKit(page, "Practice, a scale", 1);
       expect(start.goes[0]).toMatch(/Start/);
       await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
-      await expectKit(page, "Practice, strumming a chord", 1);
-      await withSession(page, (s) => s.practice.commands.setStrumWhat("progression"));
       await expectKit(page, "Practice, strumming a progression", 1);
       await withSession(page, (s) => {
         s.practice.commands.changeDrill("keys");
@@ -176,6 +167,9 @@ for (const [width, height, density] of [
       await page.locator("[data-part=more]").click();
       await page.getByRole("button", { name: "History" }).click();
       await expectKit(page, "Practice, the history", 0);
+      await page.evaluate(() => void (window.location.hash = "#/practice"));
+      await page.locator(".hub-card").first().waitFor();
+      await expectKit(page, "Practice, the page all of it starts from", 1);
     });
   });
 }
@@ -190,7 +184,7 @@ for (const [width, height, density] of [
   test(`200% text at ${String(width)} by ${String(height)}, ${density}: no name runs out of its control on any screen`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
-    await openIn(page, density, "#/practice");
+    await openIn(page, density, "#/practice/scales");
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     await page.waitForTimeout(200);
     const expectNoSpill = async (where: string): Promise<void> => {
@@ -213,6 +207,9 @@ for (const [width, height, density] of [
     await expectNoSpill("Practice, a scale");
     await withSession(page, (s) => s.practice.commands.changeDrill("click"));
     await expectNoSpill("Practice, the click");
+    await page.evaluate(() => void (window.location.hash = "#/practice"));
+    await page.locator(".hub-card").first().waitFor();
+    await expectNoSpill("Practice, the page all of it starts from");
     const id = await addSong(page);
     await go(page, "library");
     await expectNoSpill("Library, with a song");
@@ -224,7 +221,7 @@ for (const [width, height, density] of [
 
 test("the neck is drawn as it was: its pictures stay those of neck.spec.ts, and nothing in it is a control of the kit", async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
-  await openApp(page, { hash: "#/practice" });
+  await openApp(page, { hash: "#/practice/scales" });
   await page.waitForTimeout(200);
   expect(await page.locator("svg[data-neck] [data-control]").count()).toBe(0);
 });

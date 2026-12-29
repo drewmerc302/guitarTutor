@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { FretEvent, NoteName } from "@gt/contracts";
-import { TUNINGS, noteMap, positions } from "@gt/fretboard";
+import { TUNINGS, positions } from "@gt/fretboard";
 import { frameAt } from "@gt/lens";
 import { pc } from "@gt/theory";
-import { NEXT_KEY_BEATS, drillKeys, drillMade, drillPiece, withNextKey, type Drilled } from "../../src/session/drill";
-import type { PreparedPiece } from "../../src/session/host/protocol";
+import { drillKeys, drillMade, drillPiece, withNextKey, type Drilled } from "../../src/session/drill";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import { must, sessionRig } from "./rig";
 import { instrumentOf } from "../../src/session/core";
@@ -51,42 +50,35 @@ describe("drill: the keys", () => {
   });
 });
 
-describe("drill: one note everywhere", () => {
-  it("makes twelve keys of one bar, each lighting every place its note has on the neck, low to high, at 80 bpm", () => {
+describe("drill: one note", () => {
+  it("stays in one part of the neck through all twelve keys, then moves to the next part up", () => {
     const d = made(recipeOf({ kind: "note" }));
-    expect(d.keys).toEqual(["G", "C", "F", "Bb", "Eb", "Ab", "Db", "Gb", "B", "E", "A", "D"]);
-    const { timeline, track, resolved } = d.piece;
-    expect(timeline.bars).toHaveLength(12);
-    expect(track).toHaveLength(12);
+    expect(d.keys).toHaveLength(36);
+    expect(d.keys.slice(0, 12)).toEqual(["G", "C", "F", "Bb", "Eb", "Ab", "Db", "Gb", "B", "E", "A", "D"]);
+    expect(d.keys.slice(12, 24)).toEqual(d.keys.slice(0, 12));
+    const { timeline, track } = d.piece;
+    expect(timeline.bars).toHaveLength(36);
     expect(timeline.tempo.points[0]?.bpm).toBe(80);
-    const inst = instrumentOf(STANDARD, 0);
-    if (inst === undefined) throw new Error("no instrument");
     track.forEach((segment, i) => {
-      expect(segment.startTick).toBe(timeline.bars[i]?.startTick);
-      expect(segment.endTick).toBe(timeline.bars[i]?.endTick);
-      expect(segment.title).toBe(d.keys[i]);
-      const key = drillKeys("fourths", G)[i] as NoteName;
+      const [from, to] = ([[0, 5], [5, 9], [9, 14]] as const)[Math.floor(i / 12)] ?? [0, 0];
       const events = inKey(timeline.events, segment.startTick, segment.endTick);
-      const places = noteMap(inst, [pc(key)]);
-      expect(places.ok && events.length === places.value.length).toBe(true);
-      expect(events.every((e) => e.midi % 12 === pc(key))).toBe(true);
-      expect(events.map((e) => e.midi)).toEqual([...events.map((e) => e.midi)].sort((a, b) => a - b));
-      // The neck shows the same places as context.
-      expect(resolved[i]?.length).toBe(events.length);
+      // On the beat, and never outside its part.
+      expect(events).toHaveLength(4);
+      expect(events.every((e) => e.midi % 12 === pc(drillKeys("fourths", G)[i % 12] as NoteName))).toBe(true);
+      expect(events.every((e) => e.fret >= from && e.fret <= to)).toBe(true);
     });
+    expect(new Set(d.where).size).toBe(3);
   });
 
-  it("plays the places in whole bars at the slowest of eighths, triplets and sixteenths that holds them", () => {
-    const one = made(recipeOf({ kind: "note" }));
-    expect(["triplets", "sixteenths"]).toContain(one.rhythm);
-    expect(one.upAndBack).toBe(false);
-    const two = made(recipeOf({ kind: "note" }, { bars: 2 }));
-    expect(two.rhythm).toBe("eighths");
-    expect(two.piece.timeline.bars).toHaveLength(24);
-    // Four bars: the places twice over.
-    const four = made(recipeOf({ kind: "note" }, { bars: 4 }));
-    const first = inKey(four.piece.timeline.events, 0, four.piece.track[0]?.endTick ?? 0);
-    expect(first).toHaveLength(2 * (inKey(two.piece.timeline.events, 0, two.piece.track[0]?.endTick ?? 0).length));
+  it("goes over the places from the lowest string to the highest and back, for as long as the key lasts", () => {
+    const d = made(recipeOf({ kind: "note", area: "low" }, { bars: 2 }));
+    expect(d.keys).toHaveLength(12);
+    expect(d.rhythm).toBe("quarters");
+    expect(d.where).toEqual([]);
+    const strings = inKey(d.piece.timeline.events, 0, d.piece.track[0]?.endTick ?? 0).map((e) => e.string);
+    expect(strings).toHaveLength(8);
+    expect(strings.slice(1).every((s, i) => s !== strings[i])).toBe(true);
+    expect(strings[0]).toBe(Math.max(...strings));
   });
 
   it("shows the whole neck for one note, and leaves the camera to the player for the rest", () => {
@@ -99,7 +91,7 @@ describe("drill: one note everywhere", () => {
     const b = made(recipeOf({ kind: "note" }, { order: "fifths", start: A }));
     expect(b.piece.timeline.events).toEqual(a.piece.timeline.events);
     expect(b.keys).toEqual(a.keys);
-    expect(a.title).toBe("One note everywhere, in fifths from A");
+    expect(a.title).toBe("One note, up the neck, in fifths from A");
   });
 });
 
@@ -207,39 +199,19 @@ describe("drill: a position of a scale", () => {
   });
 });
 
-describe("drill: the next key shows faintly before the change", () => {
-  const piece = ((): PreparedPiece => {
-    let kept: PreparedPiece | undefined;
-    return new Proxy({} as PreparedPiece, { get: (_, key) => (kept ??= made(recipeOf({ kind: "note" }, { bars: 2 })).piece)[key as keyof PreparedPiece] });
-  })();
-  const frameAtTick = (tick: number): ReturnType<typeof frameAt> => frameAt(piece.timeline, piece.track, piece.resolved, tick, { lookahead: "off" });
+describe("drill: the next key shows with the one that sounds", () => {
+  const cells = (list: readonly { string: number; fret: number }[]): Set<string> => new Set(list.map((m) => `${String(m.string)}/${String(m.fret)}`));
 
-  it("adds the next key's places, faint, in the last two beats of a key, and not before", () => {
-    const end = piece.track[0]?.endTick ?? 0;
-    const early = frameAtTick(end - (NEXT_KEY_BEATS + 1) * piece.timeline.ppq);
-    expect(withNextKey(piece, early)).toBe(early);
-    const late = frameAtTick(end - piece.timeline.ppq);
-    const shown = withNextKey(piece, late);
-    expect(shown.dimmed.length).toBe(piece.resolved[1]?.length);
-    expect(shown.dimmed.every((m) => m.tier === "dimmed")).toBe(true);
-    expect(shown.context).toBe(late.context);
-    expect(shown.title).toBe("G");
-  });
-
-  it("goes back to the first key after the last, and leaves the count-in alone", () => {
-    const last = piece.track.length - 1;
-    const end = piece.track[last]?.endTick ?? 0;
-    const shown = withNextKey(piece, frameAtTick(end - piece.timeline.ppq));
-    expect(shown.dimmed.length).toBe(piece.resolved[0]?.length);
-    const before = frameAtTick(-1);
-    expect(withNextKey(piece, before)).toBe(before);
-  });
-
-  it("gives the same faint markers each time, so that nothing is drawn again for them", () => {
-    const end = piece.track[0]?.endTick ?? 0;
-    const a = withNextKey(piece, frameAtTick(end - 100));
-    const b = withNextKey(piece, frameAtTick(end - 50));
-    expect(b.dimmed).toBe(a.dimmed);
+  it.each([{ kind: "note" }, { kind: "chord", quality: "maj" }, { kind: "arpeggio", quality: "maj" }, { kind: "scale", scale: "minor-pentatonic", system: "box", position: "box-1" }] as const)("shows both for $kind, from the first key to the last and round again", (thing) => {
+    const { piece } = made(recipeOf(thing, { bars: 2 }));
+    const at = (key: number): ReturnType<typeof frameAt> => withNextKey(piece, frameAt(piece.timeline, piece.track, piece.resolved, piece.track[key]?.startTick ?? 0, { lookahead: "off" }));
+    for (const key of [0, 5, piece.track.length - 1]) {
+      const shown = at(key);
+      const next = at((key + 1) % piece.track.length);
+      const now = cells([...shown.context, ...shown.active]);
+      expect(now.size).toBeGreaterThan(0);
+      expect(cells(shown.dimmed)).toEqual(new Set([...cells([...next.context, ...next.active])].filter((c) => !now.has(c))));
+    }
   });
 });
 
@@ -280,7 +252,7 @@ describe("drill: kept in the library", () => {
           const r = drillMade(recipeOf(thing, { order, bars }));
           // A note, a chord and an arpeggio are always playable at 2 bars or more.
           if (thing.kind !== "scale" && bars >= 2) expect(r.ok).toBe(true);
-          if (r.ok) expect(r.value.piece.timeline.bars).toHaveLength(12 * bars);
+          if (r.ok) expect(r.value.piece.timeline.bars).toHaveLength((thing.kind === "note" ? 36 : 12) * bars);
           else expect(r.message.length).toBeGreaterThan(10);
         }
       }

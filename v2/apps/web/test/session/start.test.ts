@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryStorage } from "../../src/session/storage/memory";
+import type { StoredItem } from "../../src/session/storage/types";
 import { BLUES, importFixture, must, sessionRig, type SessionRig } from "./rig";
 
 /**
@@ -45,7 +46,7 @@ describe("the demo piece", () => {
     const { rows, demo } = r.session.library.getState();
     expect(demo.here).toBe(true);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: demo.id, kind: "song", title: "Minor blues in B", demo: true });
+    expect(rows[0]).toMatchObject({ id: demo.id, kind: "song", title: "Amazing Grace", demo: true });
     expect(rows.every((row) => row.demo === true || row.id !== demo.id)).toBe(true);
   });
 
@@ -110,6 +111,44 @@ describe("the demo piece", () => {
     expect(next.session.library.getState().demo.here).toBe(true);
   });
 
+  it("takes the place of the demo piece the app came with before, which stays only where bars were marked in it", async () => {
+    for (const marked of [false, true]) {
+      const storage = createMemoryStorage();
+      const first = await sessionRig({ demo: true, storage });
+      if (marked) {
+        must(await first.session.library.commands.openItem(first.session.library.getState().demo.id));
+        must(first.session.play.commands.addBookmark("Lick", { bar: 3 }));
+      }
+      await first.session.flush();
+      const [kept] = await storage.loadItems();
+      const old = "0-demo-minor-blues-in-b";
+      const before = createMemoryStorage();
+      await before.putItem(JSON.parse(JSON.stringify(kept).replaceAll(first.session.library.getState().demo.id, old)) as Parameters<typeof before.putItem>[0]);
+      const next = await sessionRig({ demo: true, storage: before, subjects: first.subjects });
+      const { rows, demo } = next.session.library.getState();
+      expect(demo.here).toBe(true);
+      expect(rows.map((row) => row.id).sort()).toEqual(marked ? [demo.id, old] : [demo.id]);
+    }
+  });
+
+  it("is read again where it is kept as it was before the app changed it, unless bars were marked in it", async () => {
+    for (const marked of [false, true]) {
+      const storage = createMemoryStorage();
+      const first = await sessionRig({ demo: true, storage });
+      const { id } = first.session.library.getState().demo;
+      if (marked) {
+        must(await first.session.library.commands.openItem(id));
+        must(first.session.play.commands.addBookmark("Lick", { bar: 3 }));
+      }
+      await first.session.flush();
+      const [kept] = (await storage.loadItems()) as readonly StoredItem[];
+      if (kept?.kind !== "song") throw new Error("no demo");
+      await storage.putItem({ ...kept, hash: "another", entry: { ...kept.entry, title: "As it was" } });
+      const next = await sessionRig({ demo: true, storage, subjects: first.subjects });
+      expect(next.session.library.getState().rows.map((row) => row.title)).toEqual([marked ? "As it was" : "Amazing Grace"]);
+    }
+  });
+
   it("brings nothing back while it is there", async () => {
     const r = await sessionRig({ demo: true });
     must(await r.session.library.commands.bringBackDemo());
@@ -147,7 +186,7 @@ describe("the doors", () => {
     expect(r.session.shell.getState().screen).toBe("play");
     const play = r.session.play.getState();
     expect(play).toMatchObject({ status: "ready", itemId: r.session.library.getState().demo.id });
-    expect(play.nowPlaying?.title).toBe("Minor blues in B");
+    expect(play.nowPlaying?.title).toBe("Amazing Grace");
     expect(play.transport).toMatchObject({ bar: 1, speed: 1, loop: null, playing: false });
     silent(r);
   });
@@ -195,11 +234,11 @@ describe("reopening as it was left", () => {
     expect(r.session.left).toBe("play");
     await expect(r.session.restore()).resolves.toBe("play");
     const state = r.session.play.getState();
-    expect(state.nowPlaying?.title).toBe("Minor blues in B");
+    expect(state.nowPlaying?.title).toBe("Amazing Grace");
     expect(state.transport).toMatchObject({ bar: 9, speed: 0.75, loop: { fromBar: 9, toBar: 11 }, countIn: 1, playing: false });
     const line = r.session.shell.getState().restored;
     expect(line?.screen).toBe("play");
-    expect(line?.text).toBe("Back where you left off: Minor blues in B, bar 9, at 75% speed, looping bars 9 to 11.");
+    expect(line?.text).toBe("Back where you left off: Amazing Grace, bar 9, at 75% speed, looping bars 9 to 11.");
     silent(r);
   });
 
@@ -231,16 +270,49 @@ describe("reopening as it was left", () => {
   it("Practice: the root, the type and the position on the neck come back", async () => {
     const first = await sessionRig();
     first.session.enterScreen("practice");
-    first.session.explore.commands.setLens({ type: "scale", scale: "dorian" });
-    first.session.explore.commands.setKey({ letter: "E", accidental: 0 }, "dorian");
+    first.session.practice.commands.openTopic("arpeggios");
+    first.session.explore.commands.setLens({ type: "arpeggio", quality: "m7" });
+    first.session.explore.commands.setRoot({ letter: "E", accidental: 0 });
     first.session.explore.commands.stepPosition(1);
+    await Promise.resolve();
     const title = first.session.explore.getState().title;
     const r = await sessionRig({ subjects: first.subjects });
     await expect(r.session.restore()).resolves.toBe("practice");
     expect(r.session.explore.getState().title).toBe(title);
-    expect(r.session.shell.getState().restored).toMatchObject({ screen: "practice" });
-    expect(r.session.shell.getState().restored?.text).toMatch(/^Back where you left off: E dorian/);
+    expect(r.session.shell.getState().restored?.text).toMatch(/^Back where you left off: E/);
     silent(r);
+  });
+
+  it("Scales opens on A minor pentatonic, box 1, in each session, and keeps what is chosen while the session lasts", async () => {
+    const first = await sessionRig();
+    first.session.enterScreen("practice");
+    first.session.explore.commands.setKey({ letter: "E", accidental: 0 }, "dorian");
+    first.session.explore.commands.setLens({ type: "scale", scale: "dorian" });
+    first.session.practice.commands.openTopic("chords");
+    first.session.practice.commands.openTopic("scales");
+    expect(first.session.explore.getState().title).toMatch(/^E dorian/);
+    await Promise.resolve();
+    const r = await sessionRig({ subjects: first.subjects });
+    await expect(r.session.restore()).resolves.toBe("practice");
+    expect(r.session.explore.getState().title).toBe("A minor pentatonic, box 1 (E shape)");
+    expect(r.session.shell.getState().restored).toBeNull();
+    silent(r);
+  });
+
+  it("Progressions opens on the twelve-bar blues in A minor, low on the neck, in each session", async () => {
+    const first = await sessionRig();
+    first.session.enterScreen("practice");
+    const { commands } = first.session.practice;
+    commands.openTopic("progressions");
+    commands.setStrumProgression("three-chord");
+    commands.setProgressionShapes({ area: "middle" });
+    commands.openTopic("scales");
+    commands.openTopic("progressions");
+    expect(first.session.practice.getState().strumming.progression).toMatchObject({ presetId: "three-chord", shapes: { area: "middle" } });
+    await Promise.resolve();
+    const { practice } = (await sessionRig({ subjects: first.subjects })).session;
+    expect(practice.getState().drill.title).toBe("Twelve-bar blues in A minor");
+    expect(practice.getState().strumming.progression).toMatchObject({ presetId: "twelve-bar-blues", shapes: { as: "full", area: "low" } });
   });
 
   it("the Library says nothing: there is nothing in it to start over", async () => {
@@ -276,7 +348,7 @@ describe("reopening as it was left", () => {
     await r.session.restore();
     r.session.shell.commands.startOver();
     const state = r.session.play.getState();
-    expect(state.nowPlaying?.title).toBe("Minor blues in B");
+    expect(state.nowPlaying?.title).toBe("Amazing Grace");
     expect(state.transport).toMatchObject({ bar: 1, speed: 1, loop: null, playing: false });
     expect(r.session.shell.getState().restored).toBeNull();
     silent(r);

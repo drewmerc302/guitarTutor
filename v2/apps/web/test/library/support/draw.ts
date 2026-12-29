@@ -41,8 +41,16 @@ export const row = (i: number, patch: Partial<LibraryRow> = {}): LibraryRow => (
   ...patch,
 });
 
+const shelfOf = (rows: readonly LibraryRow[], count = rows.length): LibraryState["shelves"]["songs"] => ({ count, last: rows.slice(0, 3), sources: rows.filter((r) => r.demo !== true).map((r) => r.source) });
+
 /** A library with these rows in it. */
-export const listed = (rows: readonly LibraryRow[], patch: Partial<LibraryState> = {}): Partial<LibraryState> => ({ status: "ready", rows, total: rows.length, ...patch });
+export const listed = (rows: readonly LibraryRow[], patch: Partial<LibraryState> = {}): Partial<LibraryState> => ({
+  status: "ready",
+  rows,
+  total: rows.length,
+  shelves: { songs: shelfOf(rows.filter((r) => r.kind === "song"), patch.total), saved: shelfOf(rows.filter((r) => r.kind !== "song"), patch.total) },
+  ...patch,
+});
 
 export const byName = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.name === name);
 export const byRole = (tag: Tag, role: string): Tag[] => all(tag, (t) => t.attrs.role === role);

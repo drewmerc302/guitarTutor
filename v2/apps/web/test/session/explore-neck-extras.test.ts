@@ -141,16 +141,13 @@ describe("pick order of an arpeggio", () => {
     expect(r.state().pickPath).toEqual([]);
   });
 
-  it("does not number a hidden degree, nor an overlay's own notes", async () => {
+  it("does not number a hidden degree", async () => {
     const r = await eShape();
     r.commands.setPickOrder(true);
     must(r.commands.toggleDegree("3"));
-    must(r.commands.setOverlay({ type: "scale", scale: "minor-pentatonic" }));
     const notes = numbered(r);
     expect(notes.map((m) => m.label)).toEqual(notes.map((_, i) => String(i + 1)));
     expect(notes.length).toBeLessThan(7);
-    for (const m of notes) expect(r.state().membership[m.key]).not.toBe("b");
-    for (const m of r.state().markers.filter((x) => r.state().membership[x.key] === "b")) expect(m.label).toBeNull();
   });
 });
 
@@ -181,10 +178,6 @@ describe("marker names say what is on the neck", () => {
     has(r, "root of C sharp 7 chord");
     must(r.commands.setLens({ type: "chord", root: A, quality: "7" }));
     has(r, "root of A7 chord");
-    must(r.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
-    must(r.commands.setPositionSystem("whole"));
-    must(r.commands.setOverlay({ type: "chord", root: { letter: "F", accidental: 0 }, quality: "maj7" }));
-    expect(r.state().markers.some((m) => m.a11yLabel.includes(", root of F major 7 chord"))).toBe(true);
   });
 
   it("names a scale for the scale shown, not the key's mode, and intervals for their note", async () => {
@@ -196,22 +189,6 @@ describe("marker names say what is on the neck", () => {
     must(r.commands.setLens({ type: "intervals", degrees: ["1", "3"] }));
     has(r, "third of A");
     for (const n of names(r)) expect(n).toMatch(/ of A(, |$)/);
-  });
-
-  it("names a note of an overlay for its own lens, a note of both for the first, and draws the same", async () => {
-    const r = await rig();
-    must(r.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
-    must(r.commands.setOverlay({ type: "chord", root: { letter: "C", accidental: 0 }, quality: "maj" }));
-    for (const m of r.state().markers.filter((x) => x.tier === "current")) {
-      const side = r.state().membership[m.key];
-      expect(m.a11yLabel, side).toContain(side === "b" ? " of C major chord" : " of A minor pentatonic");
-    }
-    // An overlay is limited to the position, so the whole neck is needed for notes of its own: F is not in the first scale.
-    must(r.commands.setPositionSystem("whole"));
-    must(r.commands.setOverlay({ type: "chord", root: { letter: "F", accidental: 0 }, quality: "maj" }));
-    const f = r.state().markers.find((m) => r.state().membership[m.key] === "b" && m.a11yLabel.startsWith("F,"));
-    expect(f?.a11yLabel).toContain(", root of F major chord");
-    expect(f?.label).toBe("b6");
   });
 });
 

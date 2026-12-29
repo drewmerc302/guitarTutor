@@ -103,7 +103,7 @@ test.describe("adding a folder", () => {
     await expect(panel(page).getByRole("radio", { name: "Guitar Pro" })).toBeChecked();
     await expect(panel(page).getByRole("radio", { name: "PDFs" })).not.toBeChecked();
     await expect(panel(page).getByRole("radio", { name: "Both" })).not.toBeChecked();
-    await expect(panel(page)).toContainText("1 is already in your Library and will be skipped.");
+    await expect(panel(page)).toContainText("1 is already in your songs and will be skipped.");
     await expect(panel(page)).toContainText("1 is the same file as another in the folder and will be skipped.");
     await expect(panel(page)).toContainText("3 other files are left out.");
     await expect(panel(page).getByRole("button", { name: "Add 2 files" })).toBeVisible();
@@ -128,7 +128,7 @@ test.describe("adding a folder", () => {
     await panel(page).getByRole("radio", { name: "Both" }).check();
     await panel(page).getByRole("button", { name: "Add 4 files" }).click();
 
-    await expect(note(page)).toContainText("Added 2 files to your Library. 2 could not be read.", { timeout: 60_000 });
+    await expect(note(page)).toContainText("Added 2 files to your songs. 2 could not be read.", { timeout: 60_000 });
     await expect(page).toHaveURL(/#\/library$/);
     expect(await total(page)).toBe(3);
 
@@ -142,7 +142,7 @@ test.describe("adding a folder", () => {
     for (const item of await list.getByRole("listitem").all()) expect((await item.innerText()).length).toBeGreaterThan(24);
 
     // A PDF or a file with warnings stays quiet: its row, not a panel.
-    await expect(page.getByRole("list", { name: "Library items" }).getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByRole("list", { name: "Your songs" }).getByRole("listitem")).toHaveCount(3);
     await expect(page.getByRole("region", { name: "Adding a file" })).toHaveCount(0);
 
     await note(page).getByRole("button", { name: "Undo" }).click();
@@ -153,10 +153,10 @@ test.describe("adding a folder", () => {
   test("a file added on its own that is already in the Library is not added again, and says so", async ({ page }) => {
     await openApp(page);
     await preAdd(page, "Hammer.gp", fileOf("hammer-pull.gp"));
-    const row = page.getByRole("list", { name: "Library items" }).getByRole("listitem").first();
+    const row = page.getByRole("list", { name: "Your songs" }).getByRole("listitem").first();
     const title = (await row.locator(".lib-title").innerText()).trim();
     await page.locator('input[type="file"]').setInputFiles([{ name: "copy of it.gp", mimeType: "application/octet-stream", buffer: fileOf("hammer-pull.gp") }]);
-    await expect(page.locator("[data-duplicate]")).toContainText(`Already in your Library: ${title}`);
+    await expect(page.locator("[data-duplicate]")).toContainText(`Already in your songs: ${title}`);
     expect(await total(page)).toBe(1);
     await expect(page.getByRole("region", { name: "Adding a file" })).toHaveCount(0);
     await page.locator("[data-duplicate]").getByRole("button", { name: "Open", exact: true }).click();
@@ -203,7 +203,7 @@ test.describe("adding a folder", () => {
     await panel(page).getByRole("button", { name: "Add 40 files" }).click();
     await expect(panel(page).getByText(/^Adding \d+ of 40$/)).toBeVisible();
     await expect(panel(page).getByRole("button", { name: "Stop" })).toBeVisible();
-    await expect(note(page)).toContainText(/^Added \d+ files to your Library/, { timeout: 150_000 });
+    await expect(note(page)).toContainText(/^Added \d+ files to your songs/, { timeout: 150_000 });
     const ms = Date.now() - started;
     const worst = await page.evaluate(() => (window as unknown as { __worst: number }).__worst);
     const added = await total(page);
@@ -219,7 +219,7 @@ test.describe("adding a folder", () => {
     await expect(panel(page).getByText(/^Adding ([5-9]|\d\d) of 40$/)).toBeVisible();
     await panel(page).getByRole("button", { name: "Stop" }).click();
     await expect(panel(page)).toContainText("added before Stop and kept", { timeout: 60_000 });
-    await expect(note(page)).toContainText(/^Added \d+ files? to your Library/);
+    await expect(note(page)).toContainText(/^Added \d+ files? to your songs/);
     const kept = await total(page);
     expect(kept).toBeGreaterThan(0);
     expect(kept).toBeLessThan(40);
@@ -229,6 +229,9 @@ test.describe("adding a folder", () => {
     await expect(panel(page)).toHaveCount(0);
   });
 });
+
+/** The least MusicXML a song can be. */
+const MUSICXML = `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
 
 /** Six songs and the search box. */
 const SIX = ["blues-12bar-bm", "drop-d-capo2", "hammer-pull", "dead-note", "ghost-note", "let-ring"];
@@ -251,8 +254,9 @@ async function sixSongs(page: Page): Promise<void> {
 }
 
 const select = (page: Page): Locator => page.getByRole("button", { name: "Select", exact: true });
-const boxes = (page: Page): Locator => page.getByRole("list", { name: "Library items" }).getByRole("checkbox");
-const rowOf = (page: Page, n: number): Locator => page.getByRole("list", { name: "Library items" }).getByRole("listitem").nth(n);
+const selectAll = (page: Page): Locator => page.getByRole("checkbox", { name: "Select all" });
+const boxes = (page: Page): Locator => page.getByRole("list", { name: "Your songs" }).getByRole("checkbox");
+const rowOf = (page: Page, n: number): Locator => page.getByRole("list", { name: "Your songs" }).getByRole("listitem").nth(n);
 
 test.describe("removing many", () => {
   test("Select turns every row into a checkbox; a click anywhere on the row and a shift-click choose; Select all, the count and Escape", async ({ page }) => {
@@ -263,7 +267,7 @@ test.describe("removing many", () => {
     await expect(page.getByRole("button", { name: /^(Play|Practice|Open) / })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
     await expect(boxes(page)).toHaveCount(6);
-    await expect(page.getByRole("button", { name: "Select all" })).toBeVisible();
+    await expect(selectAll(page)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Delete \d+/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
     for (const box of await boxes(page).all()) await expect(box).toHaveAccessibleName(/\S/);
@@ -286,9 +290,17 @@ test.describe("removing many", () => {
     await expect(boxes(page).nth(2)).not.toBeChecked();
     await expect(page.locator(".lib-count")).toHaveText("3 selected");
 
-    await page.getByRole("button", { name: "Select all" }).click();
+    await selectAll(page).click();
     await expect(page.locator(".lib-count")).toHaveText("6 selected");
     await expect(status(page)).toContainText("6 selected");
+    // It is over the boxes, in their column, and a second press takes the choice back.
+    const [over, first] = [await selectAll(page).locator("xpath=following-sibling::span[1]").boundingBox(), await boxes(page).first().locator("xpath=following-sibling::span[1]").boundingBox()];
+    expect(over?.x).toBe(first?.x);
+    expect(over?.y).toBeLessThan(first?.y ?? 0);
+    await selectAll(page).click();
+    await expect(page.locator(".lib-count")).toHaveText("None selected");
+    await rowOf(page, 0).click();
+    expect(await selectAll(page).evaluate((el: HTMLInputElement) => el.indeterminate)).toBe(true);
 
     await page.keyboard.press("Escape");
     await expect(boxes(page)).toHaveCount(0);
@@ -305,24 +317,55 @@ test.describe("removing many", () => {
 
   test("Select all follows the search and the kind", async ({ page }) => {
     await sixSongs(page);
-    await withSession(page, (s) => s.explore.commands.saveLens("Blues box"));
-    await withSession(page, (s) => s.shell.commands.dismissToast());
     await select(page).click();
-    await page.getByRole("button", { name: "Select all" }).click();
-    await expect(page.locator(".lib-count")).toHaveText("7 selected");
-    await page.getByRole("button", { name: "Select all" }).click();
-
+    await selectAll(page).click();
+    await expect(page.locator(".lib-count")).toHaveText("6 selected");
+    await withSession(page, async (s) => {
+      s.explore.commands.saveLens("Blues box");
+      s.library.commands.addChord("Am");
+      await s.library.commands.saveProgression("One chord");
+      s.shell.commands.dismissToast();
+    });
+    await page.goto("/#/saved");
+    await select(page).click();
     await page.getByRole("tab", { name: "Saved views" }).click();
-    await page.getByRole("button", { name: "Select all" }).click();
+    await selectAll(page).click();
     await expect(page.locator(".lib-count")).toHaveText("1 selected");
     await page.getByRole("tab", { name: "All" }).click();
     // What is no longer shown is no longer counted: the one view was the only thing chosen under that kind, and it is chosen still.
     await page.getByRole("searchbox", { name: "Search" }).fill("zzzz-nothing");
     await expect(page.getByRole("button", { name: /^Delete \d+/ })).toHaveCount(0);
     await page.getByRole("searchbox", { name: "Search" }).fill("");
-    await page.getByRole("tab", { name: "Songs" }).click();
-    await page.getByRole("button", { name: "Select all" }).click();
-    await expect(page.locator(".lib-count")).toHaveText("6 selected");
+    await page.getByRole("tab", { name: "Progressions" }).click();
+    await selectAll(page).click();
+    await expect(page.locator(".lib-count")).toHaveText("1 selected");
+  });
+
+  test("the songs can be shown by type, each row says its type, and Select all takes only the type shown", async ({ page }) => {
+    await sixSongs(page);
+    // One type is nothing to choose among.
+    await expect(page.getByRole("tab")).toHaveCount(0);
+    await withSession(
+      page,
+      async (s, xml) => {
+        const read = await s.library.commands.importFile(new File([xml], "scale.musicxml"));
+        if (!read.ok) throw new Error(read.message);
+        await s.library.commands.acceptImport("quiet");
+        s.shell.commands.dismissToast();
+      },
+      MUSICXML,
+    );
+    await expect(page.getByRole("tab")).toHaveText(["All (7)", "alphaTex (6)", "MusicXML (1)"]);
+    await page.getByRole("tab", { name: "MusicXML (1)" }).click();
+    await expect(page.locator(".lib-type")).toHaveText(["MusicXML"]);
+    await select(page).click();
+    await selectAll(page).click();
+    await expect(page.locator(".lib-count")).toHaveText("1 selected");
+    await page.getByRole("button", { name: "Delete 1" }).click();
+    // The type went with its last song: every song is shown again.
+    await expect(page.getByRole("tab")).toHaveCount(0);
+    await expect(rowOf(page, 5)).toBeVisible();
+    expect(await total(page)).toBe(6);
   });
 
   test("Delete N takes them out at once, with no dialog; one note, one entry in Deleted items, one Undo", async ({ page }) => {
@@ -350,7 +393,7 @@ test.describe("removing many", () => {
 
     // The note's own Undo does the same.
     await select(page).click();
-    await page.getByRole("button", { name: "Select all" }).click();
+    await selectAll(page).click();
     await page.getByRole("button", { name: "Delete 6" }).click();
     await expect.poll(() => total(page)).toBe(0);
     await note(page).getByRole("button", { name: "Undo" }).click();
@@ -362,7 +405,7 @@ test.describe("the keyboard and the focus, in select mode and in the folder pane
   test("Select puts the focus on Select all, so that it does not fall to the page", async ({ page }) => {
     await sixSongs(page);
     await select(page).click();
-    await expect(page.getByRole("button", { name: "Select all" })).toBeFocused();
+    await expect(selectAll(page)).toBeFocused();
   });
 
   test("Escape in select mode leaves select mode and leaves a note up, with its Undo", async ({ page }) => {
@@ -443,7 +486,7 @@ for (const density of ["mouse", "touch"] as const) {
       await select(page).click();
       await rowOf(page, 0).click();
       await kit("select mode with one chosen");
-      for (const name of ["Select all", "Delete 1", "Done"]) {
+      for (const name of ["Delete 1", "Done"]) {
         const box = (await page.getByRole("button", { name, exact: true }).boundingBox()) ?? { width: 0, height: 0 };
         expect(Math.round(box.height), name).toBe(edge);
       }

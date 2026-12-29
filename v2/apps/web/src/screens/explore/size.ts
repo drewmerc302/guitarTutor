@@ -82,30 +82,22 @@ export interface Tight {
   listLowest: boolean;
   /** The list has no caption: each choice says "lowest" itself. */
   terseLowest: boolean;
-  /** "See all 6" in place of "See all 6 shapes"; its name stays whole. */
-  shortSeeAll: boolean;
 }
-
-/** Pixels more the group needs beside an overlay's name and its two buttons than beside "Add overlay". */
-const OVERLAY_WIDER = 210;
 
 /**
  * What fits in a toolbar `across` pixels wide in the reader's text, from the widths of its controls. The last row also
  * holds the pager where the neck is paged (`paged`); in one row (`oneRow`) it holds the title and the actions.
  */
-export function tightness({ across, paged, oneRow, folded, touch, overlay, threeNps, diagonal }: { across: number; paged: boolean; oneRow: boolean; folded: boolean; touch: boolean; overlay: boolean; threeNps: boolean; diagonal: boolean }): Tight {
-  // Folded, the overlay is in More.
-  const wider = overlay && !folded ? OVERLAY_WIDER : 0;
-  const under = (inPages: number, inOneRow = 0): boolean => (paged && across < inPages + wider) || (oneRow && across < inOneRow + wider);
+export function tightness({ across, paged, oneRow, folded, touch, threeNps, diagonal }: { across: number; paged: boolean; oneRow: boolean; folded: boolean; touch: boolean; threeNps: boolean; diagonal: boolean }): Tight {
+  const under = (inPages: number, inOneRow = 0): boolean => (paged && across < inPages) || (oneRow && across < inOneRow);
   // A pentatonic has the diagonals and the blues boxes besides, five systems in all: the longest row of them.
   const row = diagonal ? 1030 : threeNps ? 960 : 830;
   return {
     listSystems: diagonal && (folded || under(990)),
     shortNext: folded || under(row, 1530),
-    snug: !overlay && under(Math.max(row, 860)),
+    snug: under(Math.max(row, 860)),
     // The row has its caption, and takes the list's place only where both fit; touch's controls are larger.
     listLowest: folded || under(910, touch ? 1450 : 1250),
     terseLowest: under(folded ? 750 : 780),
-    shortSeeAll: wider > 0 && under(780),
   };
 }

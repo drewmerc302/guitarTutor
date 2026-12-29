@@ -1,4 +1,4 @@
-import type { MarkerColorKey, MarkerRole, OverlayMembership } from "@gt/contracts";
+import type { MarkerColorKey, MarkerRole } from "@gt/contracts";
 import { useId, type ReactNode } from "react";
 import { color, type InkPattern } from "../design";
 import { markerLook } from "./look";
@@ -6,8 +6,6 @@ import { markerLook } from "./look";
 export interface SwatchProps {
   colorKey: MarkerColorKey;
   role: MarkerRole;
-  /** In an overlay: which lens the ink stands for. */
-  membership?: OverlayMembership | undefined;
 }
 
 const TILES: Record<Exclude<InkPattern, "solid">, { size: number; body: ReactNode }> = {
@@ -18,9 +16,9 @@ const TILES: Record<Exclude<InkPattern, "solid">, { size: number; body: ReactNod
 };
 
 /** One marker as the key shows it: the same ink, ring and pattern as on the neck, without a label. Decorative, the words beside it say what it is. */
-export function Swatch({ colorKey, role, membership }: SwatchProps): ReactNode {
+export function Swatch({ colorKey, role }: SwatchProps): ReactNode {
   const id = useId();
-  const look = markerLook({ kind: "context", tier: "current", shape: "circle", role, colorKey, membership }, "explore");
+  const look = markerLook({ kind: "context", tier: "current", shape: "circle", role, colorKey }, "explore");
   const r = 10.5;
   const tile = look.pattern === "solid" ? null : TILES[look.pattern];
   return (

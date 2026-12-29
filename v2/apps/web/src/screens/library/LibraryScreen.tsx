@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useLibrary, useShell } from "../../session";
+import { useCommands, useLibrary, usePlay, useShell, type Shelf } from "../../session";
 import { Button } from "../../design";
 import { safeText } from "../../design/text";
 import { ImportPanel } from "./ImportPanel";
@@ -21,12 +21,30 @@ interface Said {
   text: string;
 }
 
+/** The song that is open in the player, one press away. */
+function OpenSong(): ReactNode {
+  const title = usePlay((s) => (s.status === "ready" ? (s.nowPlaying?.title ?? null) : null));
+  const bar = usePlay((s) => s.transport?.bar ?? 1);
+  const { shell } = useCommands();
+  if (title === null) return null;
+  return (
+    <p className="lib-open" data-part="open-song">
+      <Button onClick={() => shell.openScreen("play")}>
+        <span>
+          Back to <bdi>{safeText(title, 60)}</bdi>
+        </span>
+        <span className="lib-quiet">{`bar ${String(bar)}`}</span>
+      </Button>
+    </p>
+  );
+}
+
 /**
- * The library: what has been added, adding a file (dropped anywhere on the page, or
- * chosen), and the progression builder. Files that come together are read one after
+ * The library, on two pages. `songs`: what has been added, adding a file (dropped anywhere on the page, or
+ * chosen). `saved`: the progressions, exercises and views saved while practicing, and the progression builder. Files that come together are read one after
  * another, each with its own report to accept or cancel.
  */
-export function LibraryScreen(): ReactNode {
+export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): ReactNode {
   const { state, commands } = useLibrary();
   const notice = useShell((s) => s.storageNotice);
   const root = useRef<HTMLDivElement>(null);
@@ -62,6 +80,7 @@ export function LibraryScreen(): ReactNode {
 
   const add = (files: readonly File[]): void => {
     if (files.length === 0) return;
+    if (shelf === "saved") return say("Songs are added on the Songs page.");
     // A folder being added has the importer; the files wait for the player to ask again.
     if (folder.busy) return say("A folder is being added. Wait for it, or stop it, and add the files then.");
     setDuplicate(null);
@@ -94,7 +113,7 @@ export function LibraryScreen(): ReactNode {
           inHand.current = null;
           if (alone) {
             setDuplicate(same);
-            say(`Already in your Library: ${safeText(same.title, 60)}`);
+            say(`Already in your songs: ${safeText(same.title, 60)}`);
           } else repeats.current++;
           setBatch((b) => finishOne(b));
           return;
@@ -152,7 +171,7 @@ export function LibraryScreen(): ReactNode {
     if (repeats.current > 0) {
       const n = repeats.current;
       repeats.current = 0;
-      say(`${String(n)} ${n === 1 ? "file was" : "files were"} already in your Library and not added again.`);
+      say(`${String(n)} ${n === 1 ? "file was" : "files were"} already in your songs and not added again.`);
     }
   }, [batch, added, commands, say]);
 
@@ -195,9 +214,16 @@ export function LibraryScreen(): ReactNode {
         <ProgressionBuilder onBack={toList} onSaved={saved} />
       ) : (
         <>
+          {shelf === "songs" ? null : (
+            <a className="op-link topic-back" data-control="link" href="#/practice">
+              <span aria-hidden="true">{"\u2039"}</span>
+              <span className="op-link-text">All practice</span>
+            </a>
+          )}
           <h1 tabIndex={-1} className="op-heading op-heading-36 op-heading-ruled">
-            Library
+            {shelf === "songs" ? "Songs" : "Saved practice"}
           </h1>
+          {shelf === "songs" ? <OpenSong /> : null}
           {notice === null ? null : (
             <p role="status" className="lib-notice">
               {notice}
@@ -212,7 +238,7 @@ export function LibraryScreen(): ReactNode {
           {duplicate === null ? null : (
             <div className="lib-note" data-duplicate="">
               <p className="lib-line">
-                Already in your Library: <bdi>{safeText(duplicate.title, 120)}</bdi>
+                Already in your songs: <bdi>{safeText(duplicate.title, 120)}</bdi>
               </p>
               <div className="lib-buttons">
                 <Button
@@ -253,7 +279,7 @@ export function LibraryScreen(): ReactNode {
               focusSoon((box) => pick(box, "[data-add-file]"));
             }}
           />}
-          <LibraryList onBuilder={toBuilder} onFiles={add} onFolder={folder.picked} onShown={setShownError} say={say} />
+          <LibraryList shelf={shelf} onBuilder={toBuilder} onFiles={add} onFolder={folder.picked} onShown={setShownError} say={say} />
         </>
       )}
     </div>

@@ -31,7 +31,6 @@ describe("no key is shared", () => {
   it("a key set in the strumming leaves the view, its drill and the builder as they were", async () => {
     const r = await sessionRig();
     const { practice, explore, library } = r.session;
-    practice.commands.setStrumWhat("progression");
     const before = { explore: explore.getState().key, builder: library.getState().progression.key, root: practice.getState().exercise.lensTitle, title: explore.getState().title };
     practice.commands.setStrumKey(note("E"), "ionian");
     expect(practice.getState().strumming.progression?.keyLabel).toMatch(/^E major/);
@@ -44,7 +43,6 @@ describe("no key is shared", () => {
   it("a key set for the view is the drill's at once, and leaves the strumming and the builder as they were", async () => {
     const r = await sessionRig();
     const { practice, explore, library } = r.session;
-    practice.commands.setStrumWhat("progression");
     const before = keys(r);
     explore.commands.setKey(note("D"), "ionian");
     expect(explore.getState().key).toMatchObject({ tonic: note("D"), mode: "ionian" });
@@ -55,8 +53,7 @@ describe("no key is shared", () => {
 
   it("a key set in the progression builder leaves the others as they were", async () => {
     const r = await sessionRig();
-    const { practice, explore, library } = r.session;
-    practice.commands.setStrumWhat("progression");
+    const { explore, library } = r.session;
     const before = keys(r);
     library.commands.setProgressionKey(note("G"), "ionian");
     expect(library.getState().progression.key).toMatchObject({ tonic: note("G"), mode: "ionian" });
@@ -114,9 +111,10 @@ describe("kept on the device", () => {
 
   it("each owner's subject is there on the next visit, and not with the others", async () => {
     const first = await sessionRig();
+    // Scales opens the same way in each session; an arpeggio is where it was left.
     first.session.explore.commands.setKey(note("E"), "aeolian");
+    must(first.session.explore.commands.setLens({ type: "arpeggio", quality: "m7" }));
     first.session.practice.commands.setStrumKey(note("D"), "ionian");
-    first.session.practice.commands.setStrumWhat("progression");
     first.session.library.commands.setProgressionKey(note("G"), "ionian");
     await first.session.flush();
     expect([...first.subjects.keys()].sort()).toEqual(expect.arrayContaining(["explore", "practice-strumming", "progression"]));
@@ -124,9 +122,8 @@ describe("kept on the device", () => {
     await next.session.ready;
     const { explore, practice, library } = next.session;
     expect(explore.getState().key.tonic).toEqual(note("E"));
-    expect(practice.getState().exercise.lensTitle).toMatch(/^E minor pentatonic/);
+    expect(practice.getState().exercise.lensTitle).toMatch(/^Em7 arpeggio/);
     expect(library.getState().progression.key.tonic).toEqual(note("G"));
-    practice.commands.setStrumWhat("progression");
     expect(practice.getState().strumming.progression?.keyLabel).toMatch(/^D major/);
   });
 

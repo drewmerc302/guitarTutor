@@ -93,9 +93,8 @@ test("Play: the shape on the neck, staying on it, the stand view and its keys, a
   await expectWords(page, "the list of keys");
 });
 
-test("Practice: Show, Save this view, the frets, and the scales say major and natural minor", async ({ page }) => {
-  await openApp(page, { hash: "#/practice" });
-  await expect(page.getByRole("group", { name: "Show", exact: true })).toBeVisible();
+test("Practice: Save this view, the frets, and the scales say major and natural minor", async ({ page }) => {
+  await openApp(page, { hash: "#/practice/scales" });
   await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
   // DX-06: at 1180 wide the neck is a page of 12 frets, and the pager in place of Lower and Higher frets names the frets of each.
   await expect(page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio")).toHaveCount(2);
@@ -109,8 +108,8 @@ test("Practice: Show, Save this view, the frets, and the scales say major and na
   await expectWords(page, "the scale list");
 });
 
-test("Practice and the Library: saved views, Open in Play, and every kind of drill", async ({ page }) => {
-  await openApp(page, { hash: "#/practice" });
+test("Practice and what was saved: saved views, See it as a song, and every kind of drill", async ({ page }) => {
+  await openApp(page, { hash: "#/practice/scales" });
   await expectWords(page, "Practice, a scale");
   for (const kind of ["strumming", "keys", "click"] as const) {
     await withSession(page, (s, k) => s.practice.commands.changeDrill(k), kind);
@@ -122,20 +121,18 @@ test("Practice and the Library: saved views, Open in Play, and every kind of dri
   await expectWords(page, "Practice, the history");
   await page.getByRole("button", { name: "Back to the drill" }).click();
   await page.locator('[data-part="more"]').click();
-  await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "See it as a song" })).toBeVisible();
   await page.keyboard.press("Escape");
   await withSession(page, (s) => s.shell.commands.openScreen("library"));
   await expect(page.getByText("Song title", { exact: true })).toBeVisible();
-  await expectWords(page, "the empty Library");
-  await withSession(page, (s) => {
-    s.explore.commands.saveLens("Morning box");
-    s.shell.commands.openScreen("library");
-  });
+  await expectWords(page, "the empty page of songs");
+  await withSession(page, (s) => void s.explore.commands.saveLens("Morning box"));
+  await page.goto("/#/saved");
   await page.getByRole("tab", { name: "Saved views" }).click();
   await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
-  await expectWords(page, "the Library");
+  await expectWords(page, "what was saved");
   await page.getByRole("button", { name: "Progression builder" }).click();
-  await expect(page.getByRole("button", { name: "Open in Play" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play it" })).toBeVisible();
   await expectWords(page, "the progression builder");
   await page.getByRole("button", { name: "Settings" }).click();
   await expectWords(page, "Settings");

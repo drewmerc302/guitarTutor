@@ -50,7 +50,6 @@ import type {
   NoteName,
   NowNextVM,
   NowPlayingVM,
-  OverlayMembership,
   PickingStyle,
   PositionVM,
   PracticeLogVM,
@@ -68,6 +67,7 @@ import type {
   TransportVM,
   TuningId,
 } from "@gt/contracts";
+import type { ClickSound } from "./clickSound";
 import type { ChordShapes, NeckArea } from "./shapes";
 import type { TrackRow } from "./trackChoice";
 
@@ -240,6 +240,8 @@ export interface PlayFrame {
   readonly span: TickSpan;
   /** Changes with every seek, every return of a loop and every new piece, never with a mere camera move (NeckView's `cut`). */
   readonly cut: number;
+  /** The bar the picture is in, from 0. */
+  readonly bar: number;
   /** Tick the picture shows (0 during a count-in). */
   readonly tick: Tick;
   /** Where the picture is in words: "bar 3, beat 2", or "count-in". */
@@ -360,9 +362,6 @@ export type LensChoice =
   | { type: "triads"; root?: NoteName; quality: ChordQualityId }
   | { type: "intervals"; degrees: readonly DegreeLabel[] };
 
-/** The kinds of lens that can be laid over another. */
-export type OverlayChoice = Extract<LensChoice, { type: "scale" | "chord" }>;
-
 /** The chord designer: tap notes on the neck and read what they make. */
 export interface DesignerState {
   /** True while a tap on the neck adds or removes a note instead of only sounding it. */
@@ -418,14 +417,10 @@ export interface ExploreState {
   title: string;
   /** The title at every position of the system in use, in order: the toolbar keeps room for the longest. */
   titles: readonly string[];
-  /** The lens laid over it, `null` when there is none (one at most). */
-  overlay: { choice: OverlayChoice; title: string } | null;
   /** The neck in view. */
   neck: NeckVM;
   /** The markers to draw. */
   markers: readonly MarkerVM[];
-  /** With an overlay: which of the two lenses a marker belongs to, by `MarkerVM.key` (`a` the lens, `b` the overlay). `MarkerVM` has no field for it. */
-  membership: Readonly<Record<string, OverlayMembership>>;
   /** The strings (never bent here). */
   strings: readonly StringVM[];
   /** The position system: which ones suit this lens, the current position with its outline, and "n of N". */
@@ -463,12 +458,12 @@ export interface ExploreState {
    * Triads lens: the string set, the sets to choose from, the compare switch (one string set) and the inversion shown
    * (all strings); `null` for other lenses.
    */
-  triads: { stringSet: TriadStrings; stringSets: readonly { value: TriadStrings; label: string }[]; compareInversions: boolean; inversion: TriadInversion } | null;
+  triads: { stringSet: TriadStrings; stringSets: readonly { value: TriadStrings; label: string }[]; compareInversions: boolean; inversion: TriadInversion; shapes: readonly TriadBox[]; picked: number | null } | null;
   /** Chord lens with Labels on Fingers and the designer off: the barres of the chosen shape, one bar each; empty otherwise. */
   bars: readonly NeckLine[];
   /** Arpeggio lens: whether the shape's notes are numbered in the order they are picked, low to high; `null` for other lenses. */
   pickOrder: boolean | null;
-  /** Scale lens cut into positions, with two or more and no overlay: the switch that shows the next one; `null` elsewhere. */
+  /** Scale lens cut into positions, with two or more: the switch that shows the next one; `null` elsewhere. */
   nextPosition: NextPosition | null;
   /** Chord lens: which note the shapes on offer have lowest; `null` for other lenses. */
   lowestNote: LowestNote | null;
@@ -486,6 +481,12 @@ export interface ExploreState {
   types: TypeList | null;
   /** True while the lens sounds after `auditionLens`, until its last note has rung or it is stopped. */
   hearing: boolean;
+}
+
+/** One triad on the neck as a box: its diagram, and what tells it from the others (its inversion, or on all strings its string set). */
+export interface TriadBox {
+  diagram: ChordDiagramVM;
+  label: string;
 }
 
 /** Triads: three neighboring strings, or every such set at once. */
@@ -561,10 +562,6 @@ export interface ExploreCommands {
   showChord(name: string): Outcome;
   /** Shows a lens of any of the five kinds. */
   setLens(choice: LensChoice): Outcome;
-  /** Lays a second lens over the first, replacing the one that was there. */
-  setOverlay(choice: OverlayChoice): Outcome;
-  /** Takes the second lens away. */
-  clearOverlay(): void;
   /** Changes the position system. */
   setPositionSystem(system: PositionChoice): Outcome;
   /** The next (1) or previous (-1) position, round again at the ends. */
@@ -605,6 +602,8 @@ export interface ExploreCommands {
   clearDesigner(): void;
   /** Triads: which three strings, or all of them. */
   setStringSet(strings: TriadStrings): Outcome;
+  /** Triads: shows one of `shapes` alone, the others faint, and sounds it; the one that is shown already brings them all back. */
+  pickTriad(index: number): void;
   /** Triads on all strings: which inversion is shown (0 root position). */
   setInversion(inversion: TriadInversion): Outcome;
   /** Arpeggio: numbers the notes of the shape in pick order, or goes back to the labels. */
@@ -637,14 +636,17 @@ export interface ExerciseChoice {
 
 /** What a drill through the keys moves from key to key. */
 export type DrillThing =
-  /** One note, in every place it has on the neck. The note is the key. */
-  | { kind: "note" }
+  /** One note, in every place it has in a part of the neck; without one, in each part in turn. The note is the key. */
+  | { kind: "note"; area?: DrillArea }
   /** One kind of chord, a voicing in each key, each chosen to stay near the one before. */
   | { kind: "chord"; quality: ChordQualityId }
   /** One kind of arpeggio, the shape in each key that lies nearest the one before. */
   | { kind: "arpeggio"; quality: ChordQualityId }
   /** One position of one scale: the same system and the same number in every key. */
   | { kind: "scale"; scale: ScaleId; system: DrillSystem; position: string };
+
+/** The part of the neck one note is looked for in: the first five frets, the middle, higher up, or each of them in turn. */
+export type DrillArea = "low" | "middle" | "high" | "each";
 
 /** How the neck is cut into the positions of a scale: five boxes, three notes a string, or the CAGED shapes. */
 export type DrillSystem = "box" | "3nps" | "caged";
@@ -723,6 +725,16 @@ export interface DrillState {
   problem: string | null;
 }
 
+/** The pages of Practice: what can be practiced, each on a page of its own. */
+export type Topic = "scales" | "arpeggios" | "triads" | "chords" | "intervals" | "progressions" | "songs" | "metronome" | "keys";
+
+/** A song of the Library that has a chord sheet. */
+export interface SheetRow {
+  id: string;
+  title: string;
+  artist: string | null;
+}
+
 /** A drill practiced before: what "Pick up again" lists. */
 export interface RecentDrill {
   id: string;
@@ -757,8 +769,16 @@ export interface KeysState {
   systems: readonly Option<DrillSystem>[];
   /** The positions of the chosen scale in the chosen system, in the first key. */
   positions: readonly Option<string>[];
+  /** The parts of the neck one note may be looked for in. */
+  areas: readonly Option<DrillArea>[];
+  /** What was last chosen of each kind of thing, or what it opens on. */
+  last: { readonly [K in DrillThing["kind"]]: Extract<DrillThing, { kind: K }> };
   /** Each key as it is named large, in the order played, one lap; empty when the drill cannot be made. */
   names: readonly string[];
+  /** The shape of each key as a box, for a chord; empty for the rest. */
+  diagrams: readonly ChordDiagramVM[];
+  /** The part of the neck each key is in, where the drill goes through more than one; empty for the rest. */
+  where: readonly string[];
   /** Why it cannot be made, in plain words; `null` when it can. */
   error: string | null;
 }
@@ -774,10 +794,16 @@ export interface PracticeState {
   tempo: number;
   /** The drill on the page. It is never empty: a first visit opens on A minor pentatonic, box 1, at 80 bpm. */
   drill: DrillState;
-  /** What the color of a sounding note on the neck stands for: the finger that plays it or its role; `null` when the drill has no neck. */
-  neckColors: "finger" | "role" | null;
+  /** What the color of a note on the neck stands for while the drill plays: the finger that plays it or its role, the triad it belongs to, the key of now or the next; `null` when the drill has no neck. */
+  neckColors: "finger" | "role" | "triad" | "key" | null;
   /** Drills practiced before, most recent first, without the one on the page; at most five. */
   recent: readonly RecentDrill[];
+  /** The page the drill is on. */
+  topic: Topic;
+  /** For the page all of them start from: the drills that were practiced last, the one that is set up now among them, and the last of each page. */
+  hub: { recent: readonly RecentDrill[]; last: Readonly<Partial<Record<Topic, RecentDrill>>> };
+  /** The songs of the Library that have a chord sheet, by title. */
+  songs: readonly SheetRow[];
   /** A bar of clicks before the drill starts: the app's own count-in setting, which this switches between none and one bar. */
   countIn: boolean;
   /** The click that goes with a scale or the keys. The strumming has none of its own; the click drill is the click. */
@@ -811,19 +837,15 @@ export interface PracticeState {
   };
   keys: KeysState;
   strumming: {
+    /** The pattern of the page: a chord has its own, the progressions and the songs share one. */
     patternId: string;
     /** Every pattern, easiest first, with the "can play this" tick. */
     patterns: readonly { id: string; name: string; level: number; done: boolean }[];
     /** The pattern as arrows and counts, at rest: its `current` while sounding is {@link PracticeBeat.strumSlot}. */
     grid: StrumGridVM;
-    chordName: string;
-    /** The chord's diagram, `null` when it cannot be played in this tuning. */
-    chord: ChordDiagramVM | null;
     /** True while the preview sounds. */
     sounding: boolean;
-    /** What is strummed: the one chord, or the chords of a progression in the key. */
-    what: "chord" | "progression";
-    /** The progression in the key, `null` while the one chord is strummed. */
+    /** The progression in the key. */
     progression: {
       /** The preset in use, one of `presets`. */
       presetId: string;
@@ -856,7 +878,7 @@ export interface PracticeState {
       neck: NeckVM;
       /** Why it cannot be played, in plain words; `null` when all is well. */
       error: string | null;
-    } | null;
+    };
   };
   /** Today, streak, 16-week heatmap, focus split, next note. */
   log: PracticeLogVM;
@@ -895,6 +917,8 @@ export interface PracticeCommands {
   tap(atMs?: number): void;
   /** Beats in a bar, 1 to 16. */
   setBeats(beatsPerBar: number): void;
+  /** What every click of the app sounds like. At rest it is heard once, loud and then normal. */
+  setClickSound(sound: ClickSound): void;
   /** Clicks per beat. */
   setSubdivision(subdivision: Subdivision): void;
   /** Swing in percent, 50 to 75. */
@@ -913,6 +937,10 @@ export interface PracticeCommands {
    * tempo, the speed trainer and the count-in apply to what plays.
    */
   start(kind: DrillKind): Outcome;
+  /** Triads: goes on from one of their shapes, by its place in the list, while they sound. */
+  playTriad(index: number): void;
+  /** Goes on from one of the keys of the drill through the keys, by its place in the lap; starts it there when it is silent. */
+  playKey(index: number): void;
   /** "Start something new": puts a drill of this kind on the page, as it was last set up, and stops what sounded. */
   changeDrill(kind: DrillKind): Outcome;
   /** "Pick up again": puts a drill practiced before on the page, with its own tempo and choices. */
@@ -933,16 +961,16 @@ export interface PracticeCommands {
   setExercise(choice: Partial<ExerciseChoice>): void;
   /** Saves the exercise in the Library. */
   saveExercise(name?: string): Outcome;
-  /** Chooses a strumming pattern by id. */
+  /** Chooses a strumming pattern by id: on the page of a chord the chord's, everywhere else that of the progressions and the songs. */
   setPattern(id: string): Outcome;
-  /** Chooses the chord to strum, as typed ("Am7"). */
-  setStrumChord(name: string): Outcome;
-  /** Chooses what to strum: one chord, or a progression in the key (the key is the shell's). A sounding preview carries on with it. */
-  setStrumWhat(what: "chord" | "progression"): void;
   /** Sets the strumming's own key (the progression's chords follow it). No other screen's key is touched. */
   setStrumKey(tonic: NoteName, mode: KeyMode): void;
-  /** Chooses the progression, one of `presets`: a preset, or the song that was opened last. */
+  /** Chooses the progression, one of `presets`. A song is put away. */
   setStrumProgression(id: string): Outcome;
+  /** Puts the song on the page away, if there is one: the progression is the preset that was there before it, in the tempo and the shapes it was last practiced in. */
+  closeSong(): void;
+  /** Sets up what a page is for, as it was left there. Nothing changes when it is there already, and for the songs when none has been opened yet. */
+  openTopic(topic: Topic): void;
   /** Starts the progression from the chord at this index, at once when it sounds already; Start comes back to it until another is chosen. */
   startProgressionAt(chord: number): Outcome;
   /** Begins to take the taps of a song's chords, the first of them for the chord at this index. What sounds stops. */
@@ -1040,6 +1068,9 @@ export interface ProgressionChordState {
   scales: readonly string[];
 }
 
+/** The pages of the library: the songs, and the progressions, exercises and views saved while practicing. */
+export type Shelf = "songs" | "saved";
+
 export interface LibraryState {
   /** `loading` until the saved library has been read. */
   status: "loading" | "ready";
@@ -1049,8 +1080,10 @@ export interface LibraryState {
   rows: readonly LibraryRow[];
   /** Items in the library before searching. */
   total: number;
+  /** The two pages the items are on, before searching: the songs, and what was saved while practicing. `last` holds a few of them to go on with: the player's own songs played last (the demo piece is not one), and what was saved last. `sources` is what each item came from, one entry for each but the demo piece. */
+  shelves: Readonly<Record<Shelf, { count: number; last: readonly LibraryRow[]; sources: readonly string[] }>>;
   /** When a search matches nothing: the names of the items nearest to what was typed, best first, at most three. Empty otherwise. */
-  closest: readonly { id: string; title: string }[];
+  closest: readonly { id: string; title: string; kind: ItemKind }[];
   /** What was deleted since the page opened and can still be put back, last deleted first. */
   removed: readonly LibraryRow[];
   search: string;

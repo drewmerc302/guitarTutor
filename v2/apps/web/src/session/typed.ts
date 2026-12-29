@@ -24,4 +24,4 @@ export function typedFocus(text: string): string | null {
   return TAKEN.has(name) ? null : name;
 }
 
-export const LENSES_FULL = `The Library holds ${PROFILE_LIMITS.savedLenses.toLocaleString("en-US")} saved views and is full. Delete one to save another.`;
+export const LENSES_FULL = `This app holds ${PROFILE_LIMITS.savedLenses.toLocaleString("en-US")} saved views and is full. Delete one to save another.`;

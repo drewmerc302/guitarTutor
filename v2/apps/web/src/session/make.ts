@@ -1,6 +1,6 @@
 /** Pieces the app makes itself: exercises, strumming patterns and progressions, from what is saved of them. */
 
-import type { ChordSymbol, ExerciseInput, Instrument, Key, Result, Score, StrumChange, StrumPattern, Track, Voicing } from "@gt/contracts";
+import type { ChordSymbol, ExerciseInput, Instrument, Key, Lens, Result, Score, StrumChange, StrumPattern, Track, Voicing } from "@gt/contracts";
 import { assignFingers, describeVoicing, selectVoicings, voicings } from "@gt/fretboard";
 import { STRUM_PATTERNS, exercise, parsePattern, strumChanges, strumScore, type StrumPreset } from "@gt/generators";
 import { instrumentOf } from "./core";
@@ -59,22 +59,6 @@ export function patternOf(preset: StrumPreset): StrumPattern {
   if (!r.ok) throw new Error(`strumming pattern ${preset.id} is broken: ${r.reason}`);
   patterns.set(preset.id, r.value);
   return r.value;
-}
-
-/** The easiest way to play a chord. */
-export function easiestVoicing(instrument: Instrument, chord: ChordSymbol): Voicing | undefined {
-  const r = voicings(instrument, chord);
-  return r.ok ? r.value[0] : undefined;
-}
-
-/** A chord strummed for at least `minBars` bars, in whole rounds of the pattern. */
-export function strumPiece(preset: StrumPreset, chord: ChordSymbol, instrument: Instrument, bpm: number, minBars: number): Made {
-  const voicing = easiestVoicing(instrument, chord);
-  if (voicing === undefined) return no("no-voicing", `${chordText(chord)} cannot be played in this tuning.`);
-  const pattern = patternOf(preset);
-  const round = pattern.bars.length;
-  const r = strumScore(pattern, voicing, { instrument, bpm, bars: round * Math.max(1, Math.ceil(minBars / round)), chord });
-  return r.ok ? fromResult(preparePiece(r.value, TRACK)) : no(r.reason, "This pattern could not be played on this chord.");
 }
 
 // ---------------------------------------------------------------------------
@@ -179,6 +163,28 @@ function join(parts: readonly Score[], title: string): Score | undefined {
   return { ...first, title, masterBars: parts.flatMap((p) => p.masterBars), tracks: [{ ...track, bars }] };
 }
 
+/** The score with the fingers of the shape on its notes: a shape given by its frets is held as its box shows it. */
+function heldIn(score: Score, { fingers }: Voicing): Score {
+  return {
+    ...score,
+    tracks: score.tracks.map((t) => ({
+      ...t,
+      bars: t.bars.map((b) => ({
+        ...b,
+        voices: b.voices.map((voice) =>
+          voice.map((beat) => ({
+            ...beat,
+            notes: beat.notes.map((n) => {
+              const finger = fingers[n.string - 1];
+              return finger === null || finger === undefined || finger === 0 ? n : { ...n, finger };
+            }),
+          })),
+        ),
+      })),
+    })),
+  };
+}
+
 const QUARTER = 960;
 
 /** The quarter notes in a bar of a pattern, which is what a beat of a song is counted in. */
@@ -209,9 +215,10 @@ export function changesPiece(
   return r.ok ? fromResult(preparePiece({ ...r.value, title }, TRACK, { key })) : no(r.reason, "This strumming pattern could not be played on these chords.");
 }
 
-export function progressionPiece(recipe: ProgressionRecipe, title: string): Made {
+/** `lens` is what the neck shows while it plays; left out, each chord in turn. */
+export function progressionPiece(recipe: ProgressionRecipe, title: string, lens?: Lens): Made {
   const score = progressionScore(recipe, title);
-  return score.ok ? fromResult(preparePiece(score.value, TRACK, { key: recipe.key })) : score;
+  return score.ok ? fromResult(preparePiece(score.value, TRACK, { key: recipe.key, ...(lens === undefined ? {} : { lens }) })) : score;
 }
 
 /** The chords of a progression strummed, one after the other, as one score; the drill through the keys is made of it too. */
@@ -229,9 +236,11 @@ export function progressionScore(recipe: ProgressionRecipe, title: string): Made
   const parts: Score[] = [];
   for (const [i, v] of voiceChords(instrument, chords).entries()) {
     const frets = recipe.chords[i]?.frets;
-    const voicing = (frets === undefined ? null : shapeOf(instrument, v.chord, frets)) ?? v.options[v.pick];
+    // One of the shapes the chord is known by is held as its box shows it; any other gets the fingers that suit it.
+    const known = frets === undefined ? undefined : v.options.find((o) => o.frets.length === frets.length && o.frets.every((f, s) => f === frets[s]));
+    const voicing = known ?? (frets === undefined ? null : shapeOf(instrument, v.chord, frets)) ?? v.options[v.pick];
     if (voicing === undefined) return no("no-voicing", `${chordText(v.chord)} cannot be played in this tuning.`);
-    const fingered = assignFingers(voicing);
+    const fingered = known === undefined ? assignFingers(voicing) : { ok: true as const, value: known };
     const r = strumScore(patternOf(preset), fingered.ok ? fingered.value : voicing, {
       instrument,
       bpm: recipe.bpm,
@@ -239,7 +248,7 @@ export function progressionScore(recipe: ProgressionRecipe, title: string): Made
       chord: v.chord,
     });
     if (!r.ok) return no(r.reason, "This strumming pattern could not be played on these chords.");
-    parts.push(r.value);
+    parts.push(frets === undefined ? r.value : heldIn(r.value, fingered.ok ? fingered.value : voicing));
   }
   const score = join(parts, title);
   return score === undefined ? no("no-chords", "Add at least one chord first.") : { ok: true, value: score };

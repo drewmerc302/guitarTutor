@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import type { Session } from "../../src/session/types";
+import type { Session, Topic } from "../../src/session/types";
 
 /** Runs `body` in the page with the app's session. `body` is sent as text: it may use only its two parameters. */
 export async function withSession<T, A = undefined>(page: Page, body: (session: Session, arg: A) => T | Promise<T>, arg?: A): Promise<T> {
@@ -66,4 +66,10 @@ async function settle(page: Page): Promise<void> {
       await page.waitForLoadState("load").catch(() => undefined);
     }
   }
+}
+
+/** Goes to a page of Practice by its address, as a card of the hub does. */
+export async function goTopic(page: Page, topic: Topic): Promise<void> {
+  await page.evaluate((t) => void (window.location.hash = `#/practice/${t}`), topic);
+  await page.locator(`[data-topic="${topic}"]`).waitFor();
 }
