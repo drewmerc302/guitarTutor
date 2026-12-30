@@ -9,6 +9,7 @@ import { readText } from "./ascii";
 import { STANDARD_TUNING, type Bar, type Song } from "./model";
 import type { PageData } from "./page";
 import { Budget, MAX_BARS } from "./limits";
+import { namesIn } from "./names";
 import { readVector } from "./vector";
 
 export { MAX_BARS };
@@ -88,18 +89,7 @@ function readHeader(first: PageData | undefined): Header {
   const text = first?.text ?? "";
   const t = /Tuning:\s*([A-G][#♯b♭]?(?:\s+[A-G][#♯b♭]?){5})/.exec(text);
   const tuning = t?.[1] === undefined ? null : parseTuning(t[1].split(/\s+/));
-  const junk = ["Firefox", "http", " of ", "Tuning"];
-  // Some engravers print a heading twice, a hair apart, to make it bold: "Slow RiverSlow River".
-  const once = (l: string): string => (l.length % 2 === 0 && l.length > 0 && l.slice(0, l.length / 2) === l.slice(l.length / 2) ? l.slice(0, l.length / 2) : l);
-  const lines = text
-    .split("\n")
-    .map((l) => once(l.trim()))
-    .filter((l) => l !== "");
-  const cand = lines.filter((l, i) => !junk.some((j) => l.includes(j)) && !/^\d/.test(l) && !l.includes("---") && l !== lines[i - 1]);
-  const [title = "", artist = ""] = cand;
-  // What one string is tuned to, or a tempo (a sign, then "= D" or "= 90"), is no name: the page has no heading then.
-  const named = /\p{L}/u.test(title) && !/^\S?\s*=\s*(?:[A-G][#♯b♭]?|\d+)$/u.test(title);
-  return { tuning, title: named ? title : "", artist: named ? artist : "" };
+  return { tuning, ...namesIn(text) };
 }
 
 const SKIP_REPEATS = "The tab has repeat marks (D.S., D.C. or a coda). The bars are played once, as written out.";

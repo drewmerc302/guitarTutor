@@ -12,6 +12,7 @@
 import { isTabLine } from "./ascii";
 import { Budget } from "./limits";
 import type { Glyph, PageData } from "./page";
+import { rowsOf, type Row } from "./rows";
 
 /** A chord over a line of words. */
 export interface SheetChord {
@@ -61,12 +62,70 @@ const JUNK = /https?:\/\/|www\.|^page\s+\d+|^\d+\s*\/\s*\d+$|^\d{1,2}\/\d{1,2}\/
 const ABOUT = /^(?:chords?(?: used)?|chord (?:shapes|diagrams|chart)|tuning|capo|key|tempo|basic pattern|strum\w*(?: pattern)?|legend|notes?)$/i;
 const FINGERING = /(?:^|\s)[([]?(?:[xX0-9](?:[- ]?[xX0-9]){5})[)\]]?(?=\s|$)/;
 
-/** A row of characters on one baseline. */
-interface Row {
-  glyphs: Glyph[];
-  base: number;
-  size: number;
-  page: number;
+/** A word held for long ("moon------!") is sung, and a line of nothing but dashes parts the song: neither is tab. */
+const HELD = /^[^\d|]*[AEIOUaeiou][A-Za-z]*-{3,}[^\d]*$/;
+const RULE = /^[-_=\u2010-\u2015\u2500\s]+$/;
+/** How to strum: the word alone, or the strokes ("DD UU DU", "-d-u-d-"). */
+const STRUMMING = /^\(?strumming(?: pattern)?\)?\s*:?[\sDUdux|/.-]*$/i;
+const STROKES = /^(?=.*[Dd])(?=.*[Uu])[-\sDUduxX|/.]{5,}$/;
+
+/** The least part of a page a font must fill to be the one the song is typed in. */
+const SONG_SHARE = 0.25;
+/** Letters without a wide gap between them that are words, not the name of a chord. */
+const LEAST_WORDS = 12;
+/** Different letters it takes to tell a font of even width: the one letter a music font is used for says nothing. */
+const LEAST_LETTERS = 10;
+
+/**
+ * The page without what a web page prints around a song: its menu, the column beside it, and everything under it
+ * (ratings, other songs, comments). The song is typed in a font of even width and the rest of such a page is not, so
+ * what is not typed is left out where it stands beside the song or after its end. No word of it is looked at.
+ */
+function songOnly(pages: readonly PageData[], budget: Budget): readonly PageData[] {
+  const family = (g: Glyph): string => g.font.replace(/^[A-Z]{6}\+/, "").replace(/[-,].*$/, "");
+  const fonts = new Map<string, { n: number; least: number; most: number; letters: Set<string> }>();
+  let all = 0;
+  for (const g of pages.flatMap((p) => p.chars)) {
+    budget.tick();
+    all++;
+    const f = fonts.get(family(g)) ?? { n: 0, least: Infinity, most: 0, letters: new Set<string>() };
+    f.n++;
+    if (/^[a-z]$/i.test(g.c)) {
+      f.letters.add(g.c);
+      f.least = Math.min(f.least, (g.x1 - g.x0) / g.size);
+      f.most = Math.max(f.most, (g.x1 - g.x0) / g.size);
+    }
+    fonts.set(family(g), f);
+  }
+  const typed = new Set([...fonts].filter(([, f]) => f.letters.size >= LEAST_LETTERS && f.most - f.least < f.most * 0.05).map(([name]) => name));
+  const song = [...fonts].filter(([name, f]) => typed.has(name) && f.n > all * SONG_SHARE).sort((a, b) => b[1].n - a[1].n)[0]?.[0];
+  if (song === undefined || typed.size === fonts.size) return pages;
+  let left = Infinity;
+  let right = 0;
+  let end = { page: 0, y: 0 };
+  for (const p of pages) {
+    for (const row of rowsOf({ ...p, chars: p.chars.filter((g) => family(g) === song) }, budget)) {
+      let run = 0;
+      row.glyphs.forEach((g, i) => {
+        const before = row.glyphs[i - 1];
+        if (before === undefined || g.x0 - before.x1 >= g.size * 1.5) run = 0;
+        if (/\p{L}/u.test(g.c)) run++;
+        // Only words tell how wide the song is: a chord diagram beside it has its name typed too.
+        if (run >= LEAST_WORDS) right = Math.max(right, g.x1);
+      });
+      left = Math.min(left, row.glyphs[0]?.x0 ?? left);
+      end = { page: p.number, y: row.base };
+    }
+  }
+  if (right === 0) return pages;
+  const beside = (g: Glyph): boolean => g.x0 >= right;
+  return pages.map((p) => {
+    const other = p.chars.filter((g) => !typed.has(family(g)));
+    // The column beside the song starts where the first of it stands.
+    const column = other.filter(beside).reduce((x, g) => Math.min(x, g.x0), Infinity);
+    const after = (g: Glyph): boolean => p.number > end.page || (p.number === end.page && g.y0 > end.y);
+    return { ...p, chars: p.chars.filter((g) => (g.x1 <= right || g.x0 < column - g.size) && (typed.has(family(g)) || !(g.x1 <= left || after(g)))) };
+  });
 }
 
 /** The part of the row's text a word takes, with where it starts on the page. */
@@ -80,23 +139,6 @@ interface TextRow extends Row {
   /** The left and right edge of each character of `text`; a space has those of the gap. */
   edges: [number, number][];
   words: Word[];
-}
-
-/** Letters that mean something only in the font they came in: a mark drawn beside a chord. */
-const PRIVATE = /[\u{E000}-\u{F8FF}]/u;
-
-/** The rows of a page from the top down, each from left to right. */
-function rowsOf(page: PageData, budget: Budget): Row[] {
-  const rows: Row[] = [];
-  const sorted = page.chars.filter((g) => g.c.trim() !== "" && !PRIVATE.test(g.c)).sort((a, b) => a.y1 - b.y1);
-  for (const g of sorted) {
-    budget.tick();
-    const row = rows[rows.length - 1];
-    if (row !== undefined && Math.abs(g.y1 - row.base) < Math.min(row.size, g.size) * 0.35) row.glyphs.push(g);
-    else rows.push({ glyphs: [g], base: g.y1, size: g.size, page: page.number });
-  }
-  for (const row of rows) row.glyphs.sort((a, b) => a.x0 - b.x0);
-  return rows;
 }
 
 function textRow(row: Row): TextRow {
@@ -213,10 +255,15 @@ function namesOf(fileTitle: string, rows: readonly TextRow[]): { title: string; 
 
 /** Reads the pages as a chord sheet; `null` when they are not one. `title` is the name of the file. */
 export function readSheet(pages: readonly PageData[], title = "", budget: Budget = new Budget()): ChordSheet | null {
-  const rows = pages.flatMap((p) => rowsOf(p, budget).map(textRow)).filter((r) => !JUNK.test(r.text));
-  const tab = rows.map((r) => isTabLine(r.text));
+  const rows = songOnly(pages, budget).flatMap((p) => rowsOf(p, budget).map(textRow)).filter((r) => !JUNK.test(r.text) && !STRUMMING.test(r.text) && !STROKES.test(r.text));
+  const like = rows.map((r) => isTabLine(r.text) && !HELD.test(r.text));
+  // An empty string of a tab is a line of dashes too, and has other strings beside it.
+  const tab = rows.map((r, i) => like[i] === true && (!RULE.test(r.text) || like[i - 1] === true || like[i + 1] === true));
   // With headings the song starts at the first one: what stands above is about the song (its chords, how to strum it).
-  const headed = rows.findIndex((r) => HEADING.test(r.text) && headingOf(r) !== null);
+  // A plain one ("Verse 1:") starts it too, when a page mixes both kinds and has chords right under it.
+  const bracketed = rows.findIndex((r) => HEADING.test(r.text) && headingOf(r) !== null);
+  const typed = rows.findIndex((r, i) => PLAIN_HEADING.test(r.text) && rows.slice(i, i + 3).some((o) => chordRow(headingOf(o)?.rest ?? o) !== null));
+  const headed = bracketed < 0 || typed < 0 ? bracketed : Math.min(bracketed, typed);
   const sections: SheetSection[] = [];
   const into = (): SheetSection => {
     const last = sections[sections.length - 1];
@@ -242,7 +289,7 @@ export function readSheet(pages: readonly PageData[], title = "", budget: Budget
     if (chords === null) {
       // Words before the first chord of a sheet without headings are about the song.
       if (headed < 0 && chordLines === 0) continue;
-      if (FINGERING.test(row.text) || CAPO.test(row.text)) continue;
+      if (FINGERING.test(row.text) || CAPO.test(row.text) || RULE.test(row.text)) continue;
       into().lines.push({ words: row.text, chords: [] });
       lines++;
       continue;
@@ -251,7 +298,7 @@ export function readSheet(pages: readonly PageData[], title = "", budget: Budget
     // The chords over a line of tab belong to the tab.
     if (tab[i + 1] === true) continue;
     const near = next !== undefined && (next.page !== row.page || next.base - row.base < row.size * 2.6);
-    const under = next !== undefined && near && heading === null && headingOf(next) === null && chordRow(next) === null && !FINGERING.test(next.text) ? next : null;
+    const under = next !== undefined && near && heading === null && headingOf(next) === null && chordRow(next) === null && !FINGERING.test(next.text) && !RULE.test(next.text) ? next : null;
     into().lines.push(lineOf(chords, under));
     chordLines++;
     lines++;
@@ -264,8 +311,10 @@ export function readSheet(pages: readonly PageData[], title = "", budget: Budget
   // As long as a song may be, the parts written out again counted in.
   let room = MAX_SHEET_LINES - lines;
   let more = MAX_SHEET_CHORDS - count;
+  // A page whose only heading is "Chords" has its song under it.
+  const about = (s: SheetSection): boolean => ABOUT.test(s.name) && sections.some((o) => !ABOUT.test(o.name) && o.lines.some((l) => l.chords.length > 0));
   const whole = sections.flatMap((s) => {
-    if (ABOUT.test(s.name)) return [];
+    if (about(s)) return [];
     const key = s.name.toLowerCase().replace(/\s*[(x×].*$/, "");
     if (s.lines.length > 0) {
       if (!written.has(key)) written.set(key, s.lines);

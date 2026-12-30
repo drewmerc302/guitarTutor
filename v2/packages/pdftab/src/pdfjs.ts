@@ -207,8 +207,8 @@ function readOps(ops: Readonly<Record<string, number>>, fn: ArrayLike<number>, a
       images++;
     } else if (op === ops.constructPath && Array.isArray(a)) {
       const paint = typeof a[0] === "number" ? paintOf(ops, a[0]) : undefined;
-      const data = Array.isArray(a[1]) ? (a[1][0] as ArrayLike<number> | undefined) : undefined;
-      if (paint === undefined || data === undefined || typeof data !== "object") continue;
+      const data = Array.isArray(a[1]) ? (a[1][0] as ArrayLike<number> | null | undefined) : undefined;
+      if (paint === undefined || data === undefined || data === null || typeof data !== "object") continue;
       const scale = Math.sqrt(Math.abs(st.ctm[0] * st.ctm[3] - st.ctm[1] * st.ctm[2]));
       collect(subpaths(data, st.ctm, budget), drawn, paint, paint === "f" ? 0 : st.lineWidth * scale);
     } else if (op === ops.beginText) {

@@ -52,7 +52,7 @@ export type PdfSongResult = PdfTabResult | { ok: true; sheet: ChordSheet };
 /**
  * Reads a PDF as whichever it is, a tab or a chord sheet. A sheet often has a line or two of tab in it and a tab some
  * chord names over it, so a file called "... chords" is taken at its word, and any other is a sheet only when there is
- * no tab to be read in it. Never throws.
+ * no tab to be read in it, or no more than a riff typed among the words of the song. Never throws.
  */
 export async function readPdfSong(bytes: Uint8Array, pdfjs: PdfJsModule, options: ReadPdfTabOptions = {}): Promise<PdfSongResult> {
   return readWith<PdfSongResult>(bytes, pdfjs, options, (pages, how) => {
@@ -60,11 +60,16 @@ export async function readPdfSong(bytes: Uint8Array, pdfjs: PdfJsModule, options
     const first = named ? readSheet(pages, options.title, how.budget) : null;
     if (first !== null) return { ok: true, sheet: first };
     const tab = convertPages(pages, how);
-    if (tab.ok || named) return tab;
+    if (named || (tab.ok && tab.report.reader !== "text")) return tab;
     const sheet = readSheet(pages, options.title, how.budget);
-    return sheet === null ? tab : { ok: true, sheet };
+    return sheet === null || (tab.ok && sungLines(sheet) < tab.report.bars * SUNG_PER_BAR) ? tab : { ok: true, sheet };
   });
 }
+
+/** Lines of words with chords over them for each bar of typed tab that make a page a chord sheet with a riff in it. */
+const SUNG_PER_BAR = 4;
+
+const sungLines = (sheet: ChordSheet): number => sheet.sections.reduce((n, s) => n + s.lines.filter((l) => l.words !== "" && l.chords.length > 0).length, 0);
 
 /** Reads the pages and makes something of them, within the budget; what cannot be read comes back as a failure. */
 async function readWith<T>(bytes: Uint8Array, pdfjs: PdfJsModule, options: ReadPdfTabOptions, make: (pages: readonly PageData[], how: ConvertOptions) => T): Promise<T | PdfTabResult> {

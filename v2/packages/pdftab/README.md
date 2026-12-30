@@ -22,7 +22,7 @@ Neither function throws. pdf.js is passed in, so the package carries no copy of 
 | PDF | Reader | Result |
 |---|---|---|
 | A tab drawn with fret numbers as text and a drawn staff (Guitar Pro 6 to 8 exports, Power Tab exports) | vector | Notes, bars, rhythm (from the notation staff, or from stems and beams under a tab-only staff), hammer-ons, pull-offs, slides, bends, vibrato, palm mutes, let ring, dead notes, harmonics, grace notes, tuplets, tempo, tuning |
-| A tab typed in monospaced text (`e\|--3h5--\|`) | text | Notes and the techniques typed in the line. The rhythm is a guess: beats are spaced as the columns are, and the report says so |
+| A tab typed as text (`e\|--3h5--\|`) | text | Notes and the techniques typed in the line. The rhythm is a guess: beats are spaced as the columns are, and the report says so |
 | A chord sheet: chord names on a line over the words (`readPdfSong` only) | sheet | Parts, words and chords. It says nothing of how long a chord lasts. Fingerings, strumming notes and what the web page printed around the song are left out; a heading with nothing under it repeats the earlier part of that name |
 | Pictures of a tab (a web page printed to PDF) | refused | "made of pictures of a tab" |
 | A scan | refused | "This PDF is a scan" |

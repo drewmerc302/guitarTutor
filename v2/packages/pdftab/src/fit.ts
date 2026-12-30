@@ -49,6 +49,10 @@ export function fitBar(bar: Bar): void {
     const before = bar.beats[i - 1];
     if (before !== undefined && (b.onset ?? 0) <= (before.onset ?? 0)) b.onset = (before.onset ?? 0) + 120;
   });
+  // More beats than the bar has room for that way (a typed line of tab without bar lines): evenly, one after another.
+  if ((bar.beats[bar.beats.length - 1]?.onset ?? 0) > length - MIN_TICKS) {
+    bar.beats.forEach((b, i) => (b.onset = Math.floor(((i / bar.beats.length) * length) / MIN_TICKS) * MIN_TICKS));
+  }
   guessLengths(bar, length);
 }
 

@@ -4,7 +4,7 @@ import { convertPages } from "../src/convert";
 import { Budget, Refusal } from "../src/limits";
 import { readPages } from "../src/pdfjs";
 import { readText } from "../src/ascii";
-import type { PageData } from "../src/page";
+import { makeGlyph, type Glyph } from "../src/page";
 import { barsOf, makeHugeImagePdf, makePdf, type DrawBar } from "./makePdf";
 import { documentOptions, essence, fixtureScore, importTex, pdfOfFixture, pdfjs, read } from "./helpers";
 
@@ -178,10 +178,10 @@ describe("the clock inside the glyph and column loops", () => {
   });
 
   it("stops a typed-tab read that runs out of time while it walks the columns", () => {
-    const line = (name: string): string => `${name}|${"-5-".repeat(300)}|`;
-    const text = ["e", "B", "G", "D", "A", "E"].map(line).join("\n");
+    const line = (name: string, r: number): Glyph[] => [...`${name}|${"-5-".repeat(300)}|`].map((c, i) => makeGlyph(c, "Mono", 1, i, r * 1.2, i + 1, r * 1.2 + 1, r));
+    const chars = ["e", "B", "G", "D", "A", "E"].flatMap(line);
     let calls = 0;
     const budget = new Budget({}, () => ++calls, 3);
-    expect(() => readText([{ number: 1, text } as unknown as PageData], budget)).toThrow(Refusal);
+    expect(() => readText([{ number: 1, width: 1000, height: 100, chars, drawn: { hs: [], vs: [], beams: [], curves: [], diag: [] }, images: 0, text: "" }], budget)).toThrow(Refusal);
   });
 });

@@ -23,6 +23,12 @@ const FLAGS: Readonly<Record<string, number>> = { "\ue240": 1, "\ue241": 1, "\ue
 const RESTS: Readonly<Record<string, number>> = { "\ue4e3": 1, "\ue4e4": 2, "\ue4e5": 4, "\ue4e6": 8, "\ue4e7": 16, "\ue4e8": 32, "\ue4e9": 64 };
 const DOT = "\ue1e7";
 const TS_DIGITS: Readonly<Record<string, number>> = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String.fromCharCode(0xe080 + i), i]));
+/** The number that time signature digits make from left to right ("1" and "2" are 12); one drawn twice counts once. */
+const numberOf = (digits: readonly Glyph[]): number =>
+  [...digits]
+    .sort((a, b) => a.cx - b.cx)
+    .filter((d, i, all) => i === 0 || d.cx - (all[i - 1]?.cx ?? 0) > 1)
+    .reduce((n, d) => n * 10 + (TS_DIGITS[d.c] ?? 0), 0);
 const isWiggle = (c: string): boolean => c.charCodeAt(0) >= 0xeaa0 && c.charCodeAt(0) < 0xeb00;
 const isDigit = (c: string): boolean => c >= "0" && c <= "9";
 const isDead = (text: string): boolean => /^[Xx]+$/.test(text);
@@ -298,10 +304,10 @@ function readSystem(tab: Staff, nst: Staff | undefined, chars: readonly Glyph[],
     if (nst !== undefined) {
       const ts = chars.filter((c) => c.c in TS_DIGITS && a - 2 <= c.cx && c.cx < Math.min(b, a + 40) && topOf(nst) - 2 <= c.cy && c.cy <= bottomOf(nst) + 2);
       if (ts.length >= 2) {
-        ts.sort((p, q) => p.cy - q.cy);
-        const num = TS_DIGITS[ts[0]?.c ?? ""];
-        const den = TS_DIGITS[ts[ts.length - 1]?.c ?? ""];
-        if (num !== undefined && den !== undefined && num > 0 && den > 0) {
+        const middle = (topOf(nst) + bottomOf(nst)) / 2;
+        const num = numberOf(ts.filter((c) => c.cy < middle));
+        const den = numberOf(ts.filter((c) => c.cy >= middle));
+        if (num > 0 && num <= 32 && [1, 2, 4, 8, 16, 32].includes(den)) {
           bar.timeSig = [num, den];
           bar.timeSigRead = true;
         }

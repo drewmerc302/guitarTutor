@@ -60,6 +60,14 @@ describe("a chord sheet", () => {
     expect(sheet?.sections[3]?.lines).toEqual([{ words: "Am I the captain now", chords: [] }]);
   });
 
+  it("leaves out what a web page prints around the song", () => {
+    const song = page(["[Verse 1]", "G            Dsus", "Paper boats are sailing", "       Cadd9          G", "down a gutter", "Em    C", "Row, little boat", "[Outro]", "G"]);
+    // A font whose letters differ in width: beside the song, and under its end.
+    const around = (text: string, x: number, y: number): Glyph[] => [...text].map((c, i) => makeGlyph(c, "Site", 10, x + i * 6, y, x + i * 6 + (c === "i" ? 2 : 5), y + 10, 99));
+    const chars = [...song.chars, ...around("Rate this", 200, 28), ...around("Other songs you might like", 200, 60), ...around("Am I right in this part", 0, 200)];
+    expect(readSheet([{ ...song, chars }], "x")).toEqual(readSheet([song], "x"));
+  });
+
   it("is not made of a page of prose", () => {
     expect(readSheet([page(["A boat", "Dear all", "Come and see it", "Bring a friend"])], "Letter")).toBeNull();
   });
