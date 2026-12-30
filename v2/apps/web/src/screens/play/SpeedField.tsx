@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Button, ChoiceButton, FieldButton, inertWhen } from "../../design";
-import { usePopup } from "./BarField";
+import { usePopup } from "../../parts";
 
 const MINUS = "\u2212";
 

@@ -18,7 +18,7 @@ import { DEFAULT_EXERCISE, labelsIn, type LabelGroup } from "./defaults";
 import { TURNS, UP, drillMade, drillTitle, hasShape, keyFrets, stringNames, withNextKey, type Drilled } from "./drill";
 import { ALL_BOXES, choiceOf, type Explorer } from "./explore";
 import { FIRST_KEY, keyChoice, readJson, readKey, readNote } from "./keys";
-import type { PreparedPiece } from "./host/protocol";
+import { NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
 import { BAND_PARTS, NO_BAND, bandPlan, bandPlays, beatFor, beatsFor, isBand, mixOf, readBand, swingWith, type Band } from "./band";
 import { keysParts, neckParts, noteFacts, progressionBoxes, barsToStrum, sheetStrings, tuningFacts } from "./lesson";
 import { lessonPdf, type LessonSheet, type SheetPart } from "./lessonSheet";
@@ -201,6 +201,14 @@ export interface PracticeDeps {
   add(item: MadeItem, named?: boolean): string | null;
   /** The id of the item that is just like this one, if it was saved before. */
   savedAs(item: Pick<MadeItem, "recipe" | "setup">): string | undefined;
+  /** A saved exercise or progression, by id. */
+  made(id: string): MadeItem | undefined;
+  /** Whether it was saved just as this is. */
+  isAs(item: MadeItem, now: Pick<MadeItem, "recipe" | "setup">): boolean;
+  /** Puts it in the place of the one with its id; nothing when that is gone. */
+  update(item: MadeItem): void;
+  /** The saved progressions that open on their page, by title. */
+  progressions(): readonly { readonly id: string; readonly title: string }[];
   /** Opens a song of the library where it is played. */
   openItem(id: string): void;
   /** Titles of the library items by id. */
@@ -514,7 +522,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     });
 
   /** Puts a progression back, for an Undo. A song that has the page by then goes on as it is. */
-  function putBack(was: { id: string; key: Key; own: OwnProgression }, going?: Going): Promise<Outcome> {
+  function putBack(was: { id: string; key: Key; own: OwnProgression; from: string | null }, going?: Going): Promise<Outcome> {
     strumProgressionId = was.id;
     strumOwnKey = was.key;
     own = was.own;
@@ -522,6 +530,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (strumSong === null) {
       strumFrom = 0;
       restrum(going);
+      comesFrom(was.from);
     }
     return Promise.resolve(done());
   }
@@ -532,7 +541,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
    */
   function changeOwn(change: (slots: readonly Slot[]) => readonly Slot[], said?: string): void {
     if (songNow() !== null) return;
-    const was = { id: strumProgressionId, key: strumOwnKey, own };
+    const from = linked();
+    const was = { id: strumProgressionId, key: strumOwnKey, own, from: from?.id ?? null };
     const replaces = strumProgressionId !== OWN && own.slots.length > 0;
     const { slots } = strumChords();
     let at = 0;
@@ -547,6 +557,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const words = said ?? (replaces ? "This takes the place of the progression you had" : null);
     if (words !== null) core.showToast(words, () => putBack(was));
     remember();
+    // A preset with other chords is a new progression, unless it is one that the player named.
+    comesFrom(own.slots.length === 0 || (was.id !== OWN && from?.named !== true) ? null : was.from);
     restrum();
     done();
   }
@@ -629,9 +641,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const next = tapping.from + tapping.times.length;
       return { at: tapping.times.length === 0 ? null : next - 1, next: next < chords.length ? next : null };
     });
-    return memo("strum progression state", [c, chords, bars, tapped, presets, strumProgressionId, own, strumFrom, shapes, neck, made.ok ? null : made.message], () => ({
+    const from = c.song === null ? linked() : null;
+    const saved = deps.progressions();
+    // One without a name of the player's is a preset, or the player's own progression, as soon as it is changed.
+    const savedId = from !== null && saved.some((s) => s.id === from.id) && (from.named === true || (strumProgressionId === OWN && keptState() === "saved")) ? from.id : null;
+    return memo("strum progression state", [c, chords, bars, tapped, presets, strumProgressionId, own, strumFrom, shapes, neck, made.ok ? null : made.message, saved, savedId, from], () => ({
+      saved,
+      savedId,
       presetId: c.song === null ? strumProgressionId : `${SONG}${c.song.id}`,
-      name: c.song !== null ? c.song.title : strumProgressionId === OWN ? "Your progression" : (presets.find((p) => p.value === strumProgressionId)?.name ?? ""),
+      name: c.song !== null ? c.song.title : from?.named === true ? from.title : strumProgressionId === OWN ? "Your progression" : (presets.find((p) => p.value === strumProgressionId)?.name ?? ""),
       ownWaits: strumProgressionId !== OWN && own.slots.length > 0,
       presets,
       song: c.song,
@@ -821,19 +839,47 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function enter(next: Exclude<Sounding, { at: "silent" }>, start: () => void): void {
     sounding = next;
     start();
-    remember({ touch: true, started: true, saved: savedNow() });
-    const { id } = drillNow();
-    const saved = remembered.find((r) => r.id === id)?.saved ?? null;
+    // One that was deleted is let go.
+    remember({ touch: true, started: true, saved: linkNow() });
+    const saved = savedNow();
     if (saved !== null) core.played(saved);
   }
 
-  /** The saved item the drill on the page is, by id: the one it was opened from or saved as while that is there, or else one that is just like it. */
-  function savedNow(): string | null {
-    const { id, title } = drillNow();
-    const link = remembered.find((r) => r.id === id && r.title === title)?.saved ?? null;
+  /** The id of the saved item the drill on the page was opened from or saved as, while that is there. */
+  function linkNow(): string | null {
+    const { id } = drillNow();
+    const link = remembered.find((r) => r.id === id)?.saved ?? null;
     const titles = deps.titles();
     // While the library is still being read, what was kept is believed.
-    if (link !== null && (titles.size === 0 || titles.has(link))) return link;
+    return link !== null && (titles.size === 0 || titles.has(link)) ? link : null;
+  }
+
+  /** That item, once the library has been read. */
+  function linked(): MadeItem | null {
+    const id = linkNow();
+    return id === null ? null : (deps.made(id) ?? null);
+  }
+
+  /** The drill on the page comes from this saved item from now on, or from none. */
+  function comesFrom(saved: string | null): void {
+    const { id } = drillNow();
+    if (remembered.some((r) => r.id === id && r.saved !== saved)) keepDrills(id, remembered.map((r) => (r.id === id ? { ...r, saved } : r)));
+  }
+
+  /** What the screen shows of it. */
+  function fromState(): PracticeState["from"] {
+    const item = linked();
+    if (item === null) return null;
+    return memo("from", [item, deps.titles()], () => {
+      const named = item.named === true;
+      return { title: item.title, named, next: nextTitle(item.title) };
+    });
+  }
+
+  /** The saved item the drill on the page is, by id: the one it comes from, or else one that is just like it. */
+  function savedNow(): string | null {
+    const link = linkNow();
+    if (link !== null) return link;
     const now = keepable();
     return now === null || now === "view" || "ok" in now ? null : (deps.savedAs(now) ?? null);
   }
@@ -1526,8 +1572,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       started: patch.started === true || before?.started === true,
       trainer,
       data,
-      // Other chords in it are another progression than the one that was saved.
-      saved: patch.saved !== undefined ? patch.saved : before?.title === d.title ? before.saved : null,
+      saved: patch.saved !== undefined ? patch.saved : (before?.saved ?? null),
     };
     // Of the drills that were only looked at, the last of each page is enough: they must not push out those that were practiced.
     const looked = new Set<Topic | null>();
@@ -1769,6 +1814,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       recent: recentOf(),
       topic: topicNow(),
       kept: keptState(),
+      from: fromState(),
       hub: hubOf(),
       songs: deps.sheets(),
       countIn: core.settings().countIn > 0,
@@ -1875,6 +1921,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function openFirst(topic: "scales" | "progressions"): void {
     goTo(() => setFirst(topic));
     if (topic === "scales") return;
+    comesFrom(null);
     // As it was practiced last it may have been further up the neck: that is chosen again.
     strumShapes = FIRST_SHAPES;
     keepStrum();
@@ -1988,12 +2035,31 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (now === null) return null;
     if (now === "view") return drill.viewSaved() ? "saved" : "open";
     if ("ok" in now) return "held";
+    const from = linked();
+    if (from !== null) return deps.isAs(from, now) ? "saved" : "open";
     return deps.savedAs(now) === undefined ? "open" : "saved";
   }
 
-  /** The title, and the tempo with it where something else has that name. */
-  function freeTitle(title: string, bpm: number): string {
+  /** The title with a number after it that no other has yet: "Slow blues 2". */
+  function nextTitle(title: string): string {
     const taken = new Set(deps.titles().values());
+    const base = title.replace(/ \d{1,2}$/, "");
+    let n = 2;
+    while (taken.has(`${base} ${String(n)}`)) n++;
+    return `${base} ${String(n)}`;
+  }
+
+  /** What was saved before a name of the player's was told from one of the app's: another title than the app gives it is a name. The page is as it was saved. */
+  function seeName(id: string): void {
+    const item = deps.made(id);
+    const now = keepable();
+    if (item === undefined || item.named === true || now === null || now === "view" || "ok" in now) return;
+    if (item.title !== now.title && item.title !== `${now.title}, ${String(item.recipe.bpm)} bpm`) deps.update({ ...item, named: true });
+  }
+
+  /** The title, and the tempo with it where something else than the item `but` has that name. */
+  function freeTitle(title: string, bpm: number, but?: string): string {
+    const taken = new Set([...deps.titles()].flatMap(([id, t]) => (id === but ? [] : [t])));
     return taken.has(title) ? `${title}, ${String(bpm)} bpm` : title;
   }
 
@@ -2007,7 +2073,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const common = PROGRESSION_PRESETS.find((x) => x.id === page.progression);
     const next = common !== undefined ? own : (readOwn(page.own) ?? { key: recipe.key, slots: joined(slots) });
     if (common === undefined && next.slots.length === 0) return refuse("no-chords", "The chords of this progression could not be read.");
-    const had = own;
+    const had = { own, from: remembered.find((r) => r.id === `strum:${OWN}`)?.saved ?? null };
     unopened.delete("progressions");
     drill.tuneAs(recipe);
     goTo(() => {
@@ -2027,10 +2093,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     else pace(recipe.bpm, setup.trainer ?? null);
     keepStrum();
     remember({ touch: true, saved });
+    seeName(saved);
     refreshBeat();
     // There is one progression of the player's own: the chords that were there can be had back.
-    if (had.slots.length > 0 && JSON.stringify(writeOwn(had)) !== JSON.stringify(writeOwn(own))) {
-      core.showToast(`Opened ${title}. It takes the place of the chords you had`, () => putBack({ id: OWN, key: had.key, own: had }, "fresh"));
+    if (had.own.slots.length > 0 && JSON.stringify(writeOwn(had.own)) !== JSON.stringify(writeOwn(own))) {
+      core.showToast(`Opened ${title}. It takes the place of the chords you had`, () => putBack({ id: OWN, key: had.own.key, own: had.own, from: had.from }, "fresh"));
     }
     return done();
   }
@@ -2056,6 +2123,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     pace(recipe.bpm, setup?.trainer ?? null);
     unopened.delete(topicNow());
     remember({ touch: true, saved });
+    seeName(saved);
     return done();
   }
 
@@ -2120,9 +2188,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     setStrumKey(tonic, mode) {
       const had = strumOwnKey;
       if (tonic.letter === had.tonic.letter && tonic.accidental === had.tonic.accidental && mode === had.mode) return;
+      const from = linked();
       strumOwnKey = { tonic, mode };
       if (strumProgressionId === OWN) own = inKey(own, strumOwnKey);
       keepStrum();
+      // A preset in another key is another drill; one that the player named is still that one.
+      if (from?.named === true && linked()?.id !== from.id) {
+        remember();
+        comesFrom(from.id);
+      }
       // The same bars in another key: it starts again, from the bar that was chosen.
       restrum("fresh");
       view.refresh();
@@ -2341,9 +2415,21 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         return r.ok ? done() : refused(r.reason, r.message);
       }
       if ("ok" in now) return refused(now.reason, now.message);
-      const own = name?.trim();
+      const own = name === undefined ? undefined : clipText(name, NAME_MAX_CHARS).trim();
+      if (own === "") return refused("no-name", "Give it a name.");
+      const from = linked();
+      if (own === undefined && from !== null) {
+        if (deps.isAs(from, now)) return done();
+        const title = from.named === true ? from.title : freeTitle(now.title, now.recipe.bpm, from.id);
+        deps.update({ ...from, ...now, title });
+        core.showToast(title === from.title ? `Updated ${title}` : `Updated ${from.title}. It is now ${title}`, () => {
+          deps.update(from);
+          return Promise.resolve(done());
+        });
+        return done();
+      }
       const id = core.deps.newId();
-      const there = deps.add({ ...now, id, title: own ? own : freeTitle(now.title, now.recipe.bpm), addedOn: core.today() }, Boolean(own));
+      const there = deps.add({ ...now, id, title: own ?? freeTitle(now.title, now.recipe.bpm), addedOn: core.today(), ...(own === undefined ? {} : { named: true }) }, own !== undefined);
       remember({ saved: there === null ? id : (deps.savedAs(now) ?? null) });
       return done();
     },
@@ -2379,11 +2465,14 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       strumSong = null;
       strumProgressionId = id;
       if (id === OWN) strumOwnKey = own.key;
+      // A preset that is chosen is the preset, whatever was saved of it.
+      else comesFrom(null);
       strumFrom = 0;
       keepStrum();
       restrum("fresh");
       return done();
     },
+    openSavedProgression: (id) => deps.openItem(id),
     openOwnProgression() {
       if (topicNow() === "progressions" && strumProgressionId === OWN) return;
       unopened.delete("progressions");
@@ -2546,7 +2635,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     printLesson() {
       const sheet = sheetNow();
       if ("ok" in sheet) return refused(sheet.reason, sheet.message);
-      core.deps.openFile(fileNameOf(sheet.title, ".pdf"), "application/pdf", lessonPdf({ ...sheet, date: core.today() }));
+      // One that the player named goes by that name, with what it is after it.
+      const from = linked();
+      const named = from?.named === true ? { title: from.title, facts: [sheet.title, ...sheet.facts] } : {};
+      core.deps.openFile(fileNameOf(from?.named === true ? from.title : sheet.title, ".pdf"), "application/pdf", lessonPdf({ ...sheet, ...named, date: core.today() }));
       return OK;
     },
     async copyLink() {

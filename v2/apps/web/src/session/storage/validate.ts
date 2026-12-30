@@ -204,7 +204,7 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
   const recipe = drill ? drillOf(v.recipe) : v.kind === "exercise" ? exerciseOf(v.recipe) : progressionOf(v.recipe);
   if (recipe === undefined) return undefined;
   const setup = setupOf(v.setup);
-  return { kind: v.kind, id: v.id, title: clipText(v.title, NAME_MAX_CHARS), addedOn: v.addedOn as IsoDate, recipe, ...(setup === undefined ? {} : { setup }) };
+  return { kind: v.kind, id: v.id, title: clipText(v.title, NAME_MAX_CHARS), addedOn: v.addedOn as IsoDate, recipe, ...(setup === undefined ? {} : { setup }), ...(v.named === true ? { named: true } : {}) };
 }
 
 /** A saved lens or the practice figures of an item, checked the way the profile checks its own. */

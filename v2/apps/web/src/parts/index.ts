@@ -16,6 +16,7 @@ export type { StrumGridProps } from "./StrumGrid";
 export { TabRibbon } from "./TabRibbon";
 export type { LoopBars, TabRibbonProps } from "./TabRibbon";
 export { Toast } from "./Toast";
+export { usePopup, type Popup } from "./usePopup";
 export type { ToastMessage, ToastProps } from "./Toast";
 export { Example } from "./Example";
 export type { ExampleProps } from "./Example";

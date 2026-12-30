@@ -73,9 +73,61 @@ describe("the one Save of a page", () => {
     expect(again.practice.getState().tempo).toBe(97);
     again.practice.commands.setTempo(98);
     expect(again.practice.getState().kept).toBe("open");
-    // The same thing at another tempo is told apart by it.
+    // It is put in the one it was opened from, which can be undone.
     must(again.practice.commands.save());
-    expect(again.library.getState().shelves.saved.last.map((r) => r.title)).toContainEqual(expect.stringMatching(/, 98 bpm$/));
+    expect(again.practice.getState().kept).toBe("saved");
+    expect(again.library.getState().shelves.saved.count).toBe(1);
+    must(await again.shell.commands.undoToast());
+    expect(again.practice.getState().kept).toBe("open");
+  });
+
+  it("stays the one the player named, whatever is changed in it, until another is chosen", async () => {
+    const { session } = await sessionRig();
+    const { library, practice, shell } = session;
+    const titles = () => library.getState().rows.filter((r) => r.kind === "progression").map((r) => r.title);
+    const shown = () => practice.getState().strumming.progression;
+    practice.commands.openTopic("progressions");
+    must(practice.commands.save("Song from the car"));
+    const id = shown().savedId;
+    expect(shown().saved).toEqual([{ id, title: "Song from the car" }]);
+    // A preset at first: with another chord it is the player's own progression, and still that song.
+    must(practice.commands.addProgressionChord("Bm"));
+    practice.commands.setStrumKey({ letter: "G", accidental: 0 }, "ionian");
+    expect(shown()).toMatchObject({ presetId: "own", savedId: id, name: "Song from the car" });
+    must(practice.commands.save());
+    expect(titles()).toEqual(["Song from the car"]);
+    // Another one has a name of its own, and is the one that is on the page from then on.
+    practice.commands.setTempo(97);
+    expect(practice.commands.save(" ").ok).toBe(false);
+    must(practice.commands.save("Faster"));
+    expect(practice.getState().from).toEqual({ title: "Faster", named: true, next: "Faster 2" });
+    expect(shown().saved).toHaveLength(2);
+    practice.commands.openSavedProgression(id ?? "");
+    await Promise.resolve();
+    // Cleared, it is a new one; the Undo of that brings the song back.
+    practice.commands.clearProgression();
+    expect(practice.getState().from).toBeNull();
+    must(await shell.commands.undoToast());
+    expect(shown().savedId).toBe(id);
+    must(practice.commands.setStrumProgression("three-chord"));
+    expect(practice.getState().from).toBeNull();
+    practice.commands.openSavedProgression(id ?? "");
+    await Promise.resolve();
+    expect(shown().boxes.map((b) => b.name)).toEqual(["G", "C", "D", "Am"]);
+  });
+
+  it("lets a title that the app made follow the chords", async () => {
+    const { session } = await sessionRig();
+    const { library, practice } = session;
+    practice.commands.openTopic("progressions");
+    practice.commands.clearProgression();
+    must(practice.commands.addProgressionChord("G"));
+    must(practice.commands.addProgressionChord("Em"));
+    must(practice.commands.save());
+    must(practice.commands.addProgressionChord("C"));
+    expect(practice.getState().strumming.progression).toMatchObject({ name: "Your progression", savedId: null });
+    must(practice.commands.save());
+    expect(library.getState().rows.filter((r) => r.kind === "progression").map((r) => r.title)).toEqual([expect.stringMatching(/^G Em C in /)]);
   });
 
   it("goes by its name in the drills to pick up again, counts as played once it sounds, and goes with it", async () => {

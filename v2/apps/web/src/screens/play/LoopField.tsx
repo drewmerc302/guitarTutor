@@ -3,7 +3,7 @@ import { Button, ChoiceButton, FieldButton, TextField, Tick } from "../../design
 import type { LoopBars } from "../../parts";
 import { loopBarsWords } from "../../parts/ribbonLayout";
 import { useCommands, usePlay } from "../../session";
-import { usePopup } from "./BarField";
+import { usePopup } from "../../parts";
 
 /** The lengths that take one press, in bars. */
 export const LENGTHS = [1, 2, 4, 8] as const;

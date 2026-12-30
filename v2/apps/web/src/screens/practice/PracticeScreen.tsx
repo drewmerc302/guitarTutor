@@ -9,7 +9,7 @@ import { NeckKey } from "./NeckKey";
 import { Notes } from "./Notes";
 import { HearIt } from "./HearIt";
 import { DrillPicker } from "./Picker";
-import { SaveHere } from "./SaveHere";
+import { SaveHere, useGivenName } from "./SaveHere";
 import { KeyName, Stage } from "./Stage";
 import { SongPage } from "./SongPage";
 import { SaidProvider, StatusLine } from "./Status";
@@ -95,15 +95,17 @@ function DrillPage({ topic }: { readonly topic: Topic }): ReactNode {
 function DrillMain(): ReactNode {
   const { title, kind } = usePractice((s) => s.drill);
   const short = useShort();
+  const name = useGivenName();
   return (
     <div className="explore-main practice" data-drill={kind}>
       <Notes />
       {/* A progression has its name with its chords. */}
       {kind === "strumming" ? null : <header className="practice-head">
         <div className="practice-head-title">
-          <h2 className="explore-title" title={title}>
-            <span data-part="drill-name">{title}</span>
+          <h2 className="explore-title" title={name ?? title}>
+            <span data-part="drill-name">{name ?? title}</span>
           </h2>
+          {name === null ? null : <p className="practice-what">{title}</p>}
           <SaveHere />
         </div>
         {kind === "keys" && short ? <KeyName /> : null}

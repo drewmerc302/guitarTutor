@@ -3,7 +3,7 @@ import { Button, TextField, Toggle } from "../../design";
 import { safeText } from "../../design/text";
 import { loopBarsWords } from "../../parts/ribbonLayout";
 import { useCommands, usePlay, type Bookmark, type SongPlace } from "../../session";
-import { usePopup } from "./BarField";
+import { usePopup } from "../../parts";
 
 const NAME_CHARS = 60;
 

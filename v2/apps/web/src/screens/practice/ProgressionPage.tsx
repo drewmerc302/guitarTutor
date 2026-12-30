@@ -1,6 +1,7 @@
 import type { ChordQualityId, KeyMode, NoteName } from "@gt/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, ChoiceButton, inertWhen, Select, Stepper, TextField, Tick, useDensity } from "../../design";
+import { safeText } from "../../design/text";
 import { ChordDiagram, Sheet } from "../../parts";
 import { BAND_STEP, MAX_BARS, useCommands, usePractice, usePracticeBeat, useShell, type Outcome, type ProgressionBox } from "../../session";
 import { Chip, RadioChips } from "../explore";
@@ -269,8 +270,11 @@ const COMMON_MINOR = ["three-chord", "minor-rock-loop", "andalusian", "twelve-ba
 /** With more bars than this only the different steps stand on the button. */
 const MOST_STEPS = 8;
 
+/** What a saved progression is called among them: this before its id. */
+const SAVED = "saved:";
+
 /** The progressions to choose from, those with a button of their own apart, and what choosing one does. */
-function usePresets({ palette, presets, presetId, ownWaits }: StrumProgression): { common: StrumProgression["presets"]; others: StrumProgression["presets"]; own: boolean; choose: (id: string) => void } {
+function usePresets({ palette, presets, presetId, ownWaits, saved, savedId }: StrumProgression): { common: StrumProgression["presets"]; others: StrumProgression["presets"]; own: boolean; at: string; choose: (id: string) => void } {
   const { practice } = useCommands();
   const say = useSay();
   const home = palette[0]?.numeral ?? "I";
@@ -278,9 +282,15 @@ function usePresets({ palette, presets, presetId, ownWaits }: StrumProgression):
   return {
     common,
     others: presets.filter((p) => !common.includes(p)),
-    own: ownWaits || presetId === "own",
+    own: ownWaits || (savedId === null && presetId === "own"),
+    at: savedId === null ? presetId : `${SAVED}${savedId}`,
     choose: (id) => {
-      if (id === presetId) return;
+      if (id === (savedId === null ? presetId : `${SAVED}${savedId}`)) return;
+      const kept = saved.find((s) => `${SAVED}${s.id}` === id);
+      if (kept !== undefined) {
+        practice.openSavedProgression(kept.id);
+        return;
+      }
       const r = practice.setStrumProgression(id);
       say(r.ok ? `Now ${presets.find((p) => p.value === id)?.label ?? "your own progression"}` : r.message);
     },
@@ -293,9 +303,9 @@ const CIRCLE = "circle";
 
 /** Where the column is thin: the progression, its key and the chords to add as lists in one row, so that the music has the rest of the page. Its steps are on the boxes under it. */
 function ListsRow({ progression }: { readonly progression: StrumProgression }): ReactNode {
-  const { key: own, palette, presetId, name, keyLabel } = progression;
+  const { key: own, palette, saved, name, keyLabel } = progression;
   const { practice } = useCommands();
-  const { common, others, own: hasOwn, choose } = usePresets(progression);
+  const { common, others, own: hasOwn, at, choose } = usePresets(progression);
   const add = useAdd();
   const [open, setOpen] = useState<"other" | "circle" | null>(null);
   const keys = [...own.tonics].sort((a, b) => pitch(a.note) - pitch(b.note));
@@ -310,10 +320,11 @@ function ListsRow({ progression }: { readonly progression: StrumProgression }): 
         list
         options={[
           ...(hasOwn ? [{ value: "own", label: "Your own" }] : []),
+          ...saved.map((s) => ({ value: `${SAVED}${s.id}`, label: safeText(s.title, 60), group: "Saved" })),
           ...common.map((p) => ({ value: p.value, label: p.label, group: "Common" })),
           ...others.map((p) => ({ value: p.value, label: p.label, group: "More" })),
         ]}
-        value={presetId}
+        value={at}
         onChange={choose}
       />
       <Select
@@ -354,9 +365,9 @@ function ListsRow({ progression }: { readonly progression: StrumProgression }): 
 
 /** The common progressions by their steps, a press on one fills the boxes with it, and a menu with the others. The one on the page is marked in either. */
 function PresetRow({ progression }: { readonly progression: StrumProgression }): ReactNode {
-  const { presetId } = progression;
-  const { common, others, own, choose } = usePresets(progression);
-  const among = presetId === "own" || others.some((p) => p.value === presetId);
+  const { saved } = progression;
+  const { common, others, own, at, choose } = usePresets(progression);
+  const among = !common.some((p) => p.value === at);
   return (
     <div className="practice-prog-row" data-part="presets">
       <p className="practice-caption" aria-hidden="true">
@@ -364,7 +375,7 @@ function PresetRow({ progression }: { readonly progression: StrumProgression }):
       </p>
       <RadioChips label="Progression" className="practice-prog-keys practice-prog-common">
         {common.map((p) => (
-          <Chip key={p.value} on={p.value === presetId} onClick={() => choose(p.value)}>
+          <Chip key={p.value} on={p.value === at} onClick={() => choose(p.value)}>
             <span className="practice-prog-numeral">{(p.steps.length > MOST_STEPS ? [...new Set(p.steps)] : p.steps).join(" ")}</span> <span>{p.name}</span>
           </Chip>
         ))}
@@ -374,18 +385,29 @@ function PresetRow({ progression }: { readonly progression: StrumProgression }):
         <select
           className="op-input op-select"
           aria-label="More progressions"
-          value={among ? presetId : NONE}
+          value={among ? at : NONE}
           onChange={(e) => {
             if (e.target.value !== NONE) choose(e.target.value);
           }}
         >
           {among ? null : <option value={NONE}>More progressions</option>}
           {own ? <option value="own">Your own progression</option> : null}
-          {others.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
+          {saved.length === 0 ? null : (
+            <optgroup label="Saved">
+              {saved.map((s) => (
+                <option key={s.id} value={`${SAVED}${s.id}`}>
+                  {safeText(s.title, 60)}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          <optgroup label="More">
+            {others.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </label>
     </div>

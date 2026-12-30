@@ -51,6 +51,57 @@
   height: 1em;
 }
 
+/* What a drill is, after the name the player gave it. It gives way before the name does. */
+.op .practice-what {
+  flex: 0 100 auto;
+  min-width: 0;
+  margin: 0 calc(2 * var(--op-space)) 0 0;
+  overflow: hidden;
+  color: var(--op-faded);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op .explore-main[data-top-rows="2"] .practice-what {
+  white-space: normal;
+}
+
+/* Save as new, with the name for it under the button. */
+.op .practice-new {
+  position: relative;
+  display: flex;
+}
+
+.op .practice-new-pop {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 2 * var(--op-space));
+  right: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 8 * var(--op-space));
+  padding: calc(3 * var(--op-space));
+  border: var(--op-rule-heavy) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.op .practice-new-pop > form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .practice-new-pop .op-field {
+  width: 18rem;
+}
+
+/* Beside a title at the left of the page it opens to the right. */
+.op :is(.explore-actions, .practice-head-title) .practice-new-pop {
+  right: auto;
+  left: 0;
+}
+
 /* A section header on paper: bold, 14 px, in oxblood, as the kit's headers are (DX-03). */
 .op .practice-caption {
   flex: none;

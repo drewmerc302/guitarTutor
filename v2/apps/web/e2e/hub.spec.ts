@@ -120,3 +120,37 @@ test("the link to a progression of your own opens an empty one: chords are added
   await page.getByRole("link", { name: "All practice" }).click();
   await expect(page.getByRole("link", { name: "All 1 saved" })).toBeVisible();
 });
+
+test("Save updates the progression that was opened, and Save as new asks for the name of another", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await openApp(page);
+  await withSession(page, (s) => {
+    s.practice.commands.openTopic("progressions");
+    s.practice.commands.save("Song from the car");
+  });
+  await page.goto("/#/practice/progressions");
+  const title = page.locator("h2[data-part=drill-name]");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const link = page.getByRole("link", { name: "In Saved practice" });
+  await expect(title).toHaveText("Song from the car");
+  await page.getByRole("button", { name: /^Add .*, vi$/ }).click();
+  await expect(title).toHaveText("Song from the car");
+  await save.click();
+  await expect(link).toBeFocused();
+  await expect(page.locator(".op-toast p")).toContainText("Updated Song from the car");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.getByRole("button", { name: "Save as new" }).click();
+  const form = page.getByRole("form", { name: "Save as new" });
+  await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("Song from the car 2");
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Save as new" }).click();
+  await page.keyboard.type("With one more");
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveText("With one more");
+  await expect(link).toBeFocused();
+  // Both are in the menu, and the first one is as it was.
+  await page.getByRole("combobox", { name: "More progressions" }).selectOption({ label: "Song from the car" });
+  await expect(title).toHaveText("Song from the car");
+  await expect(page.locator("[data-part=chords] [data-part=name]")).toHaveCount(3);
+});

@@ -848,6 +848,11 @@ export interface PracticeState {
   topic: Topic;
   /** Whether what is on the page, just as it is set up, is among the saved practice; "held" while it cannot be saved, and `null` where there is nothing to save: the Metronome, and a song, which is among the songs. */
   kept: "saved" | "open" | "held" | null;
+  /**
+   * The saved practice the page was opened from or saved as: Save puts what is on the page in it. `named` is whether the
+   * player gave it its title, and `next` is a name to offer for another one. `null` when it comes from none.
+   */
+  from: { title: string; named: boolean; next: string } | null;
   /** For the page all of them start from: the drills that were practiced last, the one that is set up now among them, and the last of each page. */
   hub: { recent: readonly RecentDrill[]; last: Readonly<Partial<Record<Topic, RecentDrill>>> };
   /** The songs of the Library that have a chord sheet, by title. */
@@ -909,6 +914,9 @@ export interface PracticeState {
       name: string;
       /** The player has chords of their own while a preset is on the page. */
       ownWaits: boolean;
+      /** The saved progressions, by title, and the one that is on the page under its title, if any. */
+      saved: readonly { readonly id: string; readonly title: string }[];
+      savedId: string | null;
       /** The presets: each with its name alone, and the step of every bar as the key has it. */
       presets: readonly (Option & { name: string; steps: readonly string[] })[];
       /** The song whose chords these are, with its words; `null` for a preset. */
@@ -1037,8 +1045,13 @@ export interface PracticeCommands {
   stop(): void;
   /** Changes the exercise; what is left out stays. */
   setExercise(choice: Partial<ExerciseChoice>): void;
-  /** Saves what is on the page as it is set up, its tempo and its tuning with it, among the saved practice. Nothing is added when it is there already. */
+  /**
+   * Saves what is on the page as it is set up, its tempo and its tuning with it, among the saved practice: in the one it
+   * comes from, which can be undone, else as a new one. With a name it is always a new one. Nothing is added when it is there already.
+   */
   save(name?: string): Outcome;
+  /** Opens a saved progression. */
+  openSavedProgression(id: string): void;
   /** Chooses a strumming pattern by id: on the page of a chord the chord's, everywhere else that of the progressions and the songs. */
   setPattern(id: string): Outcome;
   /** Sets the strumming's own key. The chords go along: a preset is made anew, the player's own move to another note and stay in another mode. No other screen's key is touched. */

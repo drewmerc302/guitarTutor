@@ -166,6 +166,14 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   add(item: MadeItem, named?: boolean): string | null;
   /** The id of the item that is just like this one, if it was saved before. */
   savedAs(item: Pick<MadeItem, "recipe" | "setup">): string | undefined;
+  /** What was made in Practice, by its id. */
+  made(id: string): MadeItem | undefined;
+  /** Whether an item was saved just as this is. */
+  isAs(item: MadeItem, now: Pick<MadeItem, "recipe" | "setup">): boolean;
+  /** Puts an item in the place of the one with its id and writes it; nothing when that is gone. */
+  update(item: MadeItem): void;
+  /** Every saved progression that has a page of its own to open on, by title. */
+  progressions(): readonly { readonly id: string; readonly title: string }[];
   /** Titles of everything that can be played, by id. */
   titles(): ReadonlyMap<string, string>;
   /** Resolves when every write so far is done. */
@@ -954,7 +962,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const item = items.find((x) => itemIdOf(x) === id);
       if (item === undefined) return refused(GONE);
       const by = artist === undefined ? calledOf(item).artist : clipText(artist, NAME_MAX_CHARS).trim() || null;
-      const next: StoredItem = item.kind === "song" ? { ...calledSong(item, { title: name, artist: by }), named: true } : { ...item, title: name };
+      const next: StoredItem = item.kind === "song" ? { ...calledSong(item, { title: name, artist: by }), named: true } : { ...item, title: name, named: true };
       items = items.map((x) => (x === item ? next : x));
       deps.onItemChanged(id, calledOf(next));
       done();
@@ -1189,6 +1197,20 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return null;
     },
     savedAs: (item) => items.find((x): x is MadeItem => sameAs(item)(x))?.id,
+    made: (id) => items.find((x): x is MadeItem => x.kind !== "song" && x.id === id),
+    isAs: (item, now) => sameAs(now)(item),
+    update(item) {
+      if (!items.some((x) => x.kind !== "song" && x.id === item.id)) return;
+      items = items.map((x) => (x.kind !== "song" && x.id === item.id ? item : x));
+      view.refresh();
+      void write(storage.putItem(item));
+    },
+    progressions: () =>
+      memo("progressions", [items], () =>
+        items
+          .flatMap((x) => (x.kind === "progression" && x.recipe.kind === "progression" && hasPage(x.recipe) ? [{ id: x.id, title: x.title }] : []))
+          .sort((a, b) => a.title.localeCompare(b.title, "en")),
+      ),
     titles: () => memo("titles", [items], () => new Map(items.map((x) => [itemIdOf(x), titleOf(x)]))),
     settled: async () => void (await writes),
     dispose() {

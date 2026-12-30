@@ -1,7 +1,7 @@
 // The row of controls and the map are the same for a song with words, whose page is in Practice.
 import "./play.css";
 
-export { BarField, usePopup, type BarPlace } from "./BarField";
+export { BarField, type BarPlace } from "./BarField";
 export { Title } from "./Header";
 export { useDock, useRestOfWindow } from "./measure";
 export { PlayScreen } from "./PlayScreen";

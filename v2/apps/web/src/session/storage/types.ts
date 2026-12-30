@@ -115,6 +115,8 @@ export interface MadeItem {
   recipe: ExerciseRecipe | DrillRecipe | ProgressionRecipe;
   /** Left out on what was saved before it was kept. */
   setup?: SavedSetup;
+  /** Set once the player named it: its title does not follow what is in it any more. */
+  named?: true;
 }
 
 /** One library item as stored. Saved lenses live in the profile. */

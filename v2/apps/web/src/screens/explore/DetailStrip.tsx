@@ -3,7 +3,7 @@ import { Button, Choice, ChoiceButton, LinkButton, TextField, widest } from "../
 import type { ExploreCommands, ExploreState } from "../../session";
 import { Band } from "./Band";
 import { FingerKey } from "../practice/NeckKey";
-import { SaveHere } from "../practice/SaveHere";
+import { SaveHere, useGivenName } from "../practice/SaveHere";
 import { MarkerKey } from "./ExploreNeck";
 import { Help } from "./Help";
 import { degreesNow, heard, rangeWords } from "./say";
@@ -47,6 +47,7 @@ function Pager({ page, onPage }: { page: Page; onPage(page: Page): void }): Reac
  */
 export function Toolbar({ state, commands, onCopy, tight, page, onPage }: ToolbarProps): ReactNode {
   const charted = state.type === "chord" && state.chordView === "chart";
+  const name = useGivenName();
   // A control that goes away with the focus on it (the pager going) hands the focus on, to the
   // lens's heading, and not to the page (a11y gate finding 5). Only the toolbar's own controls: a sheet
   // gives the focus back itself.
@@ -66,9 +67,10 @@ export function Toolbar({ state, commands, onCopy, tight, page, onPage }: Toolba
   return (
     <section ref={box} className="explore-toolbar explore-result" aria-labelledby="explore-lens-title" onFocus={onFocus}>
       <div className="explore-toolbar-group">
-        <h2 className="explore-title" id="explore-lens-title" title={state.title} tabIndex={-1} data-widest={widest(state.titles)}>
-          {state.title}
+        <h2 className="explore-title" id="explore-lens-title" title={name ?? state.title} tabIndex={-1} data-widest={name === null ? widest(state.titles) : undefined}>
+          {name ?? state.title}
         </h2>
+        {name === null ? null : <p className="practice-what">{state.title}</p>}
         <div className="explore-actions">
           <SaveHere />
           <Button onClick={onCopy}>Copy link</Button>
