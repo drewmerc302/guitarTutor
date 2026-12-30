@@ -168,7 +168,9 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   const names = await usable(page);
   // Stay on this shape comes first: it is in the info row over the tab (DX-09), no longer under the controls. The song map is over the row.
+  // Bookmarks comes before it, beside the bar.
   expect(names, "what a hand can reach while it plays").toEqual([
+    "Bookmarks",
     "Stay on this shape",
     "Song map",
     "Pause",
@@ -2205,13 +2207,13 @@ test.describe("going to a bar", () => {
   });
 });
 
-test("a bookmark is saved from the row with its loop, flags the song map, and the flag goes back to it", async ({ page }) => {
+test("a bookmark is saved from the button beside the bar with its loop, is named on the song map, and goes back to it, moves and is removed", async ({ page }) => {
   await openFixture(page);
   await withSession(page, (s) => {
     s.play.commands.setLoopBars(5, 6);
     s.play.commands.seekBar(5);
   });
-  const button = page.getByRole("button", { name: "Bookmark", exact: true });
+  const button = page.getByRole("button", { name: /^Bookmarks(, \d+)?$/ });
   await button.click();
   const name = page.getByRole("textbox", { name: "Name" });
   await expect(name).toBeFocused();
@@ -2228,9 +2230,24 @@ test("a bookmark is saved from the row with its loop, flags the song map, and th
   const flag = page.getByRole("button", { name: "Bookmark Solo pickup, bar 5" });
   await flag.click();
   await expect.poll(() => transport(page)).toMatchObject({ bar: 5, loop: { fromBar: 5, toBar: 6 } });
+  await expect(flag).toHaveText("Solo pickup");
+  // One without a loop leaves the loop that is set.
+  await withSession(page, (s) => {
+    s.play.commands.addBookmark("Lick", { bar: 9 });
+    s.play.commands.seekBar(2);
+  });
   await button.click();
+  await expect(page.getByRole("button", { name: "Go to Solo pickup, bar 5" })).toBeFocused();
+  await page.getByRole("button", { name: "Go to Lick, bar 9" }).click();
+  await expect.poll(() => transport(page)).toMatchObject({ bar: 9, loop: { fromBar: 5, toBar: 6 } });
+  await withSession(page, (s) => s.play.commands.seekBar(3));
+  await button.click();
+  await page.getByRole("button", { name: "Move Solo pickup to bar 3" }).click();
+  await expect(page.getByRole("button", { name: "Bookmark Solo pickup, bar 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Move Solo pickup to bar 3" })).toBeFocused();
   await page.getByRole("button", { name: "Remove Solo pickup" }).click();
-  await expect(flag).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Bookmark Solo pickup/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Go to Lick, bar 9" })).toBeFocused();
 });
 
 test("the names of a file's sections stand over the song map, clear of the flags and the loop, and go to their bars", async ({ page }) => {
@@ -2258,8 +2275,8 @@ test("the names of a file's sections stand over the song map, clear of the flags
     [page.getByRole("button", { name: "Bookmark Lick, bar 5" }), page.getByRole("slider", { name: "Loop start on the map" }), solo].map((l) => l.boundingBox()),
   );
   const [flag, end, name] = boxes;
-  expect(flag!.y + flag!.height).toBeLessThanOrEqual(end!.y + 0.5);
-  expect(end!.y + end!.height).toBeLessThanOrEqual(name!.y + 0.5);
+  expect(end!.y + end!.height).toBeLessThanOrEqual(flag!.y + 0.5);
+  expect(flag!.y + flag!.height).toBeLessThanOrEqual(name!.y + 0.5);
   await intro.click();
   await expect.poll(() => transport(page)).toMatchObject({ bar: 1, loop: null });
   await page.keyboard.press("ArrowRight");

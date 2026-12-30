@@ -2075,10 +2075,20 @@
   right: 0;
   bottom: auto;
   left: auto;
-  width: max-content;
-  max-width: min(44rem, 90vw);
+  width: min(36rem, 90vw);
   max-height: 60vh;
   overflow-y: auto;
+}
+
+/* Over the shape, the legend, the tab and the neck, which come after it. */
+.op .play-first:has(.play-mark-pop:not([hidden])) :is(.play-info, .play-head) {
+  position: relative;
+  z-index: 7;
+}
+
+.op .play-mark-pop > .play-mark-boxes {
+  flex: 1;
+  min-width: 0;
 }
 
 .op .play-mark-all {

@@ -16,6 +16,7 @@ function Kept({ mark, at, onGone }: { mark: Bookmark; at: number; onGone: () => 
   /** The name being typed; `null` while it is not being renamed. */
   const [typed, setTyped] = useState<string | null>(null);
   const [wrong, setWrong] = useState<string>();
+  const [moved, setMoved] = useState(false);
   const row = useRef<HTMLLIElement>(null);
   const renaming = typed !== null;
   const was = useRef(false);
@@ -53,7 +54,7 @@ function Kept({ mark, at, onGone }: { mark: Bookmark; at: number; onGone: () => 
     );
   }
   return (
-    <li ref={row} className="play-mark-kept">
+    <li ref={row} className="play-mark-kept" data-moved={moved ? "" : undefined}>
       <button
         type="button"
         className="play-mark-go"
@@ -65,7 +66,10 @@ function Kept({ mark, at, onGone }: { mark: Bookmark; at: number; onGone: () => 
       >
         <span className="play-mark-name">{name}</span> <span className="play-mark-bar">{`bar ${String(mark.bar)}`}</span>
       </button>
-      <Button aria-label={`Move ${name} to bar ${String(at)}`} {...inertWhen(mark.bar === at, () => play.moveBookmark(mark.id, at))}>
+      <Button aria-label={`Move ${name} to bar ${String(at)}`} {...inertWhen(mark.bar === at, () => {
+          setMoved(true);
+          play.moveBookmark(mark.id, at);
+        })}>
         {`Move to bar ${String(at)}`}
       </Button>
       <Button data-part="rename" aria-label={`Rename ${name}`} onClick={() => setTyped(mark.name)}>
@@ -95,12 +99,13 @@ export function BookmarkPanel({ onDone }: { onDone: () => void }): ReactNode {
   const [wrong, setWrong] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
   const count = marks?.length ?? 0;
-  const had = useRef(count);
-  // One that was removed had the focus: it stays among them.
+  // One that was moved among the others, or removed, takes the focus with it: it goes to the one that moved, else to the first.
   useEffect(() => {
-    if (count < had.current && document.activeElement === document.body) list.current?.querySelector<HTMLElement>(".play-mark-go, input")?.focus({ preventScroll: true });
-    had.current = count;
-  }, [count]);
+    const box = list.current;
+    if (box === null || document.activeElement !== document.body) return;
+    const to = box.querySelector<HTMLElement>("[data-moved] .play-mark-go") ?? box.querySelector<HTMLElement>(".play-mark-go") ?? box.querySelector("input");
+    to?.focus({ preventScroll: true });
+  }, [marks]);
   const looped = withLoop ? at.loop : undefined;
   const place = looped?.from ?? at.bar;
   const name = typed ?? offeredName(sections?.[place - 1], place);
