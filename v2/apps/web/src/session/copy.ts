@@ -1,6 +1,6 @@
 /**
  * A saved copy: one file with everything in it, to load on this device again or on another. It is a zip (`zip.ts`) with
- * a list, `copy.json`, and every song's own file as it came. Its name does not end in .zip: Safari on a Mac unpacks a
+ * a list, `copy.json`, and every song's own file, without the audio a Guitar Pro file may hold. Its name does not end in .zip: Safari on a Mac unpacks a
  * zip as soon as it is downloaded, and what is left then cannot be loaded.
  *
  * The copies from before were the profile alone, as text; they still load.

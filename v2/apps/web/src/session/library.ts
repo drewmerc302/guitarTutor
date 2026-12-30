@@ -24,6 +24,7 @@ import { namesOf, type SongNames } from "./names";
 import { find, searchedOf, type Searched } from "./search";
 import type { SheetSong } from "./song";
 import { songKey } from "./songKey";
+import { withoutAudio } from "./zip";
 import type { SongTiming } from "./timing";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
@@ -187,11 +188,18 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   dispose(): void;
 }
 
+/** The most a file may have with audio in it; without it, a file has `MAX_FILE_BYTES` at most. */
+const MAX_WITH_AUDIO = 8 * MAX_FILE_BYTES;
+const MAY_HAVE_AUDIO = /\.gp$/i;
+
 /** A file that was read and can be added. */
 interface ReadFile {
   readonly fileName: string;
   readonly report: ImportReport;
+  /** The file as it is kept: without the audio in it. */
   readonly bytes: Uint8Array<ArrayBuffer>;
+  /** The size and the hash of the file as it came: by these it is known when it comes again. */
+  readonly came: { readonly size: number; readonly hash: string };
   /** `null` for a chord sheet, which has no track. */
   readonly trackId: string | null;
   readonly sheet?: ChordSheet;
@@ -734,7 +742,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     const all: CopiedItem[] = [];
     for (const item of items) {
       const file = item.kind === "song" ? storedFileOf(await storage.loadFile(item.entry.id).catch(() => undefined)) : undefined;
-      all.push(file === undefined ? { item } : { item, file });
+      // One added before the audio was left out still has it.
+      all.push(file === undefined ? { item } : { item, file: withoutAudio(file) });
     }
     const seen = [...(keptDemo.read() === null ? [] : [DEMO_ID]), ...seenSheets()];
     return { items: all, goneDemos: seen.filter((id) => !has(id)) };
@@ -753,7 +762,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     await Promise.all([filling, writes]);
     const next = copied.map(({ item: was, file }): CopiedItem => {
       const item = wellNamed(was);
-      return item.kind === "song" && file !== undefined ? { item: { ...item, hash: hashBytes(file) }, file } : { item };
+      // The hash is of the file as it came, which the one in the copy need not be any more.
+      return item.kind === "song" && file !== undefined ? { item: { ...item, hash: item.hash ?? hashBytes(file) }, file: withoutAudio(file) } : { item };
     });
     const coming = new Set(next.map((x) => itemIdOf(x.item)));
     /** What is here under another id, and the id that stands for it from now on. */
@@ -1112,13 +1122,16 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       message = null;
       const fileName = clipText(file.name, NAME_MAX_CHARS);
       const reading = startReading(fileName);
-      if (file.size > MAX_FILE_BYTES) return readingFailed(reading, "file-too-large");
-      let bytes: Uint8Array<ArrayBuffer>;
+      if (file.size > (MAY_HAVE_AUDIO.test(file.name) ? MAX_WITH_AUDIO : MAX_FILE_BYTES)) return readingFailed(reading, "file-too-large");
+      let whole: Uint8Array<ArrayBuffer>;
       try {
-        bytes = new Uint8Array(await file.arrayBuffer());
+        whole = new Uint8Array(await file.arrayBuffer());
       } catch {
         return readingFailed(reading, null);
       }
+      const bytes = withoutAudio(whole);
+      if (bytes.length > MAX_FILE_BYTES) return readingFailed(reading, "file-too-large");
+      const came = { size: whole.length, hash: hashBytes(whole) };
       if (incoming !== reading) return REPLACED;
       const r = await importReader.read(bytes, file.name);
       if (incoming !== reading) return REPLACED;
@@ -1127,7 +1140,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const trackId = playedTrackOf(r.report);
       if (trackId === null && sheet === undefined) return readingFailed(reading, "no-tracks");
       const names = namesOf(fileName, r);
-      const ready = readingDone(reading, { fileName, report: r.report, bytes, trackId, trackTouched: false, ...names, ...(sheet === undefined ? {} : { sheet }) });
+      const ready = readingDone(reading, { fileName, report: r.report, bytes, came, trackId, trackTouched: false, ...names, ...(sheet === undefined ? {} : { sheet }) });
       return ready === undefined ? REPLACED : OK;
     },
     chooseTrack(trackId) {
@@ -1148,7 +1161,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     async acceptImport(how) {
       const preparing = startPreparing();
       if (preparing === undefined) return refused(refuse("nothing-to-add", "Choose a file first."));
-      const { report, bytes, trackId, fileName, title, artist, trackTouched, sheet } = preparing;
+      const { report, bytes, came, trackId, fileName, title, artist, trackTouched, sheet } = preparing;
       const r = trackId === null ? null : await importReader.prepare(bytes, fileName, trackId);
       if (incoming !== preparing) return REPLACED;
       if (r !== null && !r.ok) {
@@ -1160,10 +1173,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const pending = how === "quiet" && !trackTouched && playableCount(report) > 1;
       const item: SongItem = {
         kind: "song",
-        entry: { id, title, ...(artist === null ? {} : { artist }), format: report.format, size: bytes.length, addedOn: core.today(), trackId },
+        entry: { id, title, ...(artist === null ? {} : { artist }), format: report.format, size: came.size, addedOn: core.today(), trackId },
         report,
         fileName,
-        hash: hashBytes(bytes),
+        hash: came.hash,
         ...(r === null ? {} : { sections: sectionsIn(r.piece.timeline.bars) }),
         ...(sheet === undefined ? {} : { sheet }),
         ...(pending ? { trackPending: true as const } : {}),

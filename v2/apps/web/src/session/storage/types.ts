@@ -87,7 +87,7 @@ export interface SongItem {
   report: ImportReport;
   /** The name of the file, to give it back under. */
   fileName: string;
-  /** The hash of the file's bytes (`hashBytes`), to tell that the same file is added again. Items stored before it existed get it when the Library is first loaded. */
+  /** The hash of the file as it came (`hashBytes`), to tell that the same file is added again; the one that is kept has no audio in it (`withoutAudio`). Items stored before it existed get it when the Library is first loaded. */
   hash?: string;
   /**
    * Set while the track was only picked for the player, not chosen: the file was added with others, so its list of tracks opens the first time it is

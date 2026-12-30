@@ -76,6 +76,68 @@ export function zipOf(files: readonly ZipFile[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** The sizes and the sum of a file follow it instead of standing before it. */
+const SIZES_AFTER = 0x0008;
+
+/**
+ * The audio in a Guitar Pro file (7 and later): the recording of the song that it can play along with. The app never
+ * plays it, and it is nearly all of such a file.
+ */
+const AUDIO = /^Content\/Assets\/.+\.(?:mp3|wav|ogg|flac|m4a|aac|aiff?|wma)$/i;
+
+/**
+ * A Guitar Pro file without the audio in it; everything else is copied as it stands, still pressed. A file of another
+ * kind, one without audio and one that is not quite a plain zip come back as they are.
+ */
+export function withoutAudio(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const end = bytes.length - END_SIZE;
+  if (end < 0) return bytes;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(end, true) !== END) return bytes;
+  const count = view.getUint16(end + 10, true);
+  const directory = view.getUint32(end + 16, true);
+  if (directory + view.getUint32(end + 12, true) !== end) return bytes;
+  const parts: { entry: number; entryEnd: number; from: number; to: number }[] = [];
+  let entry = directory;
+  for (let i = 0; i < count; i++) {
+    if (entry + CENTRAL_SIZE > end || view.getUint32(entry, true) !== CENTRAL) return bytes;
+    const nameAt = entry + CENTRAL_SIZE;
+    const nameEnd = nameAt + view.getUint16(entry + 28, true);
+    const entryEnd = nameEnd + view.getUint16(entry + 30, true) + view.getUint16(entry + 32, true);
+    const from = view.getUint32(entry + 42, true);
+    if (entryEnd > end || from + LOCAL_SIZE > directory || view.getUint32(from, true) !== LOCAL) return bytes;
+    const to = from + LOCAL_SIZE + view.getUint16(from + 26, true) + view.getUint16(from + 28, true) + view.getUint32(entry + 20, true);
+    if (to > directory) return bytes;
+    if (!AUDIO.test(new TextDecoder().decode(bytes.subarray(nameAt, nameEnd)))) parts.push({ entry, entryEnd, from, to });
+    entry = entryEnd;
+  }
+  if (entry !== end || parts.length === count) return bytes;
+
+  const body = parts.reduce((n, p) => n + p.to - p.from, 0);
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.entryEnd - p.entry, body) + END_SIZE);
+  const made = new DataView(out.buffer);
+  let at = 0;
+  let listed = body;
+  for (const p of parts) {
+    out.set(bytes.subarray(p.from, p.to), at);
+    out.set(bytes.subarray(p.entry, p.entryEnd), listed);
+    // What may have stood after the file is left behind: the sum and the sizes go before it.
+    const flags = view.getUint16(p.entry + 8, true) & ~SIZES_AFTER;
+    made.setUint16(at + 6, flags, true);
+    made.setUint16(listed + 8, flags, true);
+    out.set(bytes.subarray(p.entry + 16, p.entry + 28), at + 14);
+    made.setUint32(listed + 42, at, true);
+    at += p.to - p.from;
+    listed += p.entryEnd - p.entry;
+  }
+  made.setUint32(listed, END, true);
+  made.setUint16(listed + 8, parts.length, true);
+  made.setUint16(listed + 10, parts.length, true);
+  made.setUint32(listed + 12, listed - body, true);
+  made.setUint32(listed + 16, body, true);
+  return out;
+}
+
 /** The name of the first file, read from the start alone; `undefined` when it does not begin as a zip does. */
 export function firstName(bytes: Uint8Array): string | undefined {
   if (bytes.length < LOCAL_SIZE) return undefined;
