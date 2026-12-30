@@ -478,11 +478,7 @@ test.describe("adding a file", () => {
     await openApp(page);
     await choose(page, file("one.atex", fixture("blues-12bar-bm")), file("two.txt", "not a score"), file("three.atex", TWO_TRACKS));
     // The first has nothing to warn about: it is added at once, and the Library stays.
-    await expect(panel(page).getByText("File 2 of 3")).toBeVisible();
-    await expect(page).toHaveURL(/#\/library$/);
-    await expect(panel(page).getByText("Nothing was added to your songs.")).toBeVisible();
-    await panel(page).getByRole("button", { name: "Close" }).click();
-    // The third has a warning: it stops at the panel, whose button does not open it, because it is one of several.
+    // The second cannot be read, and holds nothing up. The third has a warning: it stops at the panel, whose button does not open it, because it is one of several.
     await expect(panel(page).getByText("File 3 of 3")).toBeVisible();
     await panel(page).getByRole("button", { name: "Add to your songs" }).click();
     await expect(panel(page)).toHaveCount(0);
@@ -610,11 +606,11 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(importStatus(page)).toHaveAttribute("role", "status");
     await expect(importStatus(page)).toHaveText("");
     await choose(page, file("one.atex", OPEN_BENDS), file("two.atex", TWO_TRACKS));
-    await expect(importStatus(page)).toHaveText(/^File 1 of 2\. Read one\.atex: alphaTex, 1 track, /);
+    await expect(importStatus(page)).toHaveText(/^File 1 of 2\. Read one\.atex: Text tab, 1 track, /);
     await expect(panel(page).getByRole("heading", { name: "one.atex" })).toBeFocused();
     await panel(page).getByRole("button", { name: "Add to your songs" }).click();
     await expect(panel(page).getByRole("heading", { name: "two.atex" })).toBeFocused();
-    await expect(importStatus(page)).toHaveText(/^File 2 of 2\. Read two\.atex: alphaTex, 2 tracks, /);
+    await expect(importStatus(page)).toHaveText(/^File 2 of 2\. Read two\.atex: Text tab, 2 tracks, /);
     await panel(page).getByRole("button", { name: "Add to your songs" }).click();
     // The note from the session says that they were added; the screen says nothing more.
     await expect(page.locator(".op-note")).toContainText("Added 2 files to your songs");

@@ -731,7 +731,7 @@ test("the neck options are out of the way until asked for, and show what the ses
   expect(await withSession(page, (s) => s.play.getState().neck.depiction)).toBe("along");
   await dialog.getByRole("radio", { name: "Off" }).first().check();
   expect(await withSession(page, (s) => s.play.getState().neck.lookahead)).toBe("off");
-  await dialog.getByRole("radio", { name: "Notes" }).check();
+  await dialog.getByRole("radio", { name: "Notes", exact: true }).check();
   expect(await withSession(page, (s) => s.shell.getState().settings.labels.chords)).toBe("note");
   await expect(dialog).toHaveScreenshot("neck-options.png", SNAPSHOT);
   await page.keyboard.press("Escape");
