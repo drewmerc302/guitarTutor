@@ -28,6 +28,6 @@ describe("counting visits", () => {
     expect(calls.inject).toHaveBeenCalledTimes(1);
     const { beforeSend, disableAutoTrack } = calls.inject.mock.calls[0]?.[0] as { disableAutoTrack: boolean; beforeSend(e: { type: string; url: string }): { url: string } };
     expect(disableAutoTrack).toBe(true);
-    expect(beforeSend({ type: "pageview", url: "https://guitar.drewmerc.com/#/practice/a-shared-link" }).url).toBe("https://guitar.drewmerc.com/library");
+    expect(beforeSend({ type: "pageview", url: "https://guitar.drewmerc.com/practice/scales?x=1#/practice/a-shared-link" }).url, "its own page, not the one shown now").toBe("https://guitar.drewmerc.com/practice/scales");
   });
 });
