@@ -162,7 +162,11 @@ test.describe("the empty screens", () => {
     await expect(page.locator('[data-part="example"]')).toContainText("Example of a saved view");
     await page.goto("/#/library");
     await page.getByRole("searchbox").fill("amzing grce");
-    await expect(page.getByText("Nothing matches \u201camzing grce\u201d.")).toBeVisible();
+    await expect(page.getByText("Nothing matches \u201camzing grce\u201d to the letter. This is close:")).toBeVisible();
+    await expect(page.locator(".lib-title")).toHaveText(["Amazing Grace"]);
+    // A word that is in no song: the nearest names are offered.
+    await page.getByRole("searchbox").fill("amazing trees");
+    await expect(page.getByText("Nothing matches \u201camazing trees\u201d.")).toBeVisible();
     await page.getByRole("button", { name: "Amazing Grace" }).click();
     await expect(page.locator(".lib-row", { hasText: "Amazing Grace" })).toHaveCount(1);
     await page.getByRole("searchbox").fill("zzzz");
