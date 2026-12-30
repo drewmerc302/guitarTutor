@@ -1,21 +1,155 @@
 # Guitar Tutor
 
-A guitar practice app. Open a Guitar Pro file or a PDF tab and watch your fingers on an animated neck as the tab plays: bends, slides, hammer-ons, pull-offs and vibrato included. Then work on the parts with scales, chords and drills that are tied to the same neck.
+A guitar practice app that runs in the browser, on a computer, an iPad or a phone held sideways. Learn your first chords and songs, work on scales and chords all over the neck, and open a Guitar Pro file or a PDF tab to watch every note on an animated neck as the song plays.
 
-This repository holds two apps:
-
-- **Guitar Tutor 2** (in `v2/`), a web app that runs in the browser on a computer, an iPad or a phone held sideways. It is where the work happens, and it is what this README covers first.
-- **Guitar Tutor 1** (at the repository root), the original React Native app for theory lookups. It stays here for reference. See [Guitar Tutor 1](#guitar-tutor-1-react-native) at the end.
-
-## What v2 does
-
-<img src="docs/screenshots/v2/play.png" alt="The player: a full bend at fret 14 with the string pushed up on the neck, the tab above it and the song map below" />
-
-The app has two tabs. **Practice** starts with a row for beginners, then has a card for each thing to work on: chords, scales, triads, arpeggios, intervals, progressions, a metronome and all 12 keys. **Songs** holds your files and the player they open in. The songs in these pictures are the two demos that come with the app and a few made-up ones.
+Everything stays on your device. There are no accounts.
 
 <img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, the beginner row Just the basics, and eight cards from Chords to All 12 keys" />
 
+**Practice** is the page above. It goes from the first chords at the top to the whole neck below. **Songs** holds your own files and the player they open in.
+
+**On this page:** [Just the basics](#just-the-basics) · [Dive deeper: master the neck](#dive-deeper-master-the-neck) · [Play in time](#play-in-time) · [Songs](#songs) · [Progress, settings and your data](#progress-settings-and-your-data) · [Run it yourself](#run-it-yourself)
+
+## Just the basics
+
+The row Just the basics has four short pages with only the choices a beginner needs:
+
+- **First chords:** the eight easiest open chords, then F (an easy one and the full bar) and the minor bar chords. Press a box to put its chord on the neck, and Start strums it.
+- **First scales:** pentatonic, major and minor in one place on the neck, one note on each click.
+- **How to practice:** 15 minutes a day in three steps, and what to do when it sounds wrong.
+- **First songs:** six traditional songs with two to four chords and their words, with the chord to play now and the next one always shown.
+
+The tuner is on each of these pages and on the metronome. It plays the tone of a string until you stop it, which needs no microphone. It can listen to your guitar too, if you allow it.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-chords.png" alt="First chords: C on the neck with a number and a color for each finger, and boxes of 13 chords under it" /><br /><b>First chords: press a box, see it on the neck</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-scales.png" alt="First scales: A minor pentatonic at the fifth fret, with its tab" /><br /><b>First scales, in one place</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-how.png" alt="How to practice: three steps of five minutes, each with a button, and what to do when it sounds wrong" /><br /><b>How to practice: 15 minutes in three steps</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-songs.png" alt="First songs: six songs, each with a Practice button and the boxes of its two to four chords" /><br /><b>First songs: six of them, with the chords each one takes</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-song.png" alt="First songs: Oh! Susanna playing, its chords over the words, with the chord to play now, the next one and the strum" /><br /><b>A first song: words, chords, and what comes next</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/tuner.png" alt="The tuner over the metronome page: the A string sounds, with Stop the tone and Listen to my guitar" /><br /><b>The tuner: by ear, or let it listen</b></td>
+  </tr>
+</table>
+
+## Dive deeper: master the neck
+
+### Chords
+
+- 30 chord types on any root. Every shape is a box under the neck: press one to put it on the neck.
+- Start strums the shape in one of 33 patterns, in levels from easy to hard.
+- Build a chord by tapping notes, and the app names it.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-chord.png" alt="Chords: an open C chord strummed, its six shapes in boxes and the arrows of the pattern under the neck" /><br /><b>Every shape of a chord, strummed in the pattern you pick</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-chord-chart.png" alt="Chords: the chart of chord types on A, each with a diagram and what it sounds like" /><br /><b>The chart: 30 chord types for one root</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-chord-builder.png" alt="Chords: the chord builder, with an A chord on the neck" /><br /><b>Build a chord: tap notes and the app names it</b></td>
+  </tr>
+</table>
+
+### Scales
+
+- 41 scales in any key, tuning or capo position, as CAGED shapes, pentatonic boxes, three notes per string, diagonals or the whole neck.
+- What is on the neck is the drill: press Start and it plays, with the tab under it.
+- Save it under a name and open it again later, or copy a link to it.
+- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except the metronome and the beginner pages.
+- Twelve patterns (thirds, groups of four, string skipping and more), with accents, rhythm, direction, picking, hammer-ons and pull-offs.
+- A click with an optional count-in on every round, and a tempo that can climb by itself.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-scale.png" alt="Scales: the A minor pentatonic box 1 drill playing, the note to play now in the color of its finger" /><br /><b>Pentatonic boxes, here playing</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-diagonal.png" alt="Scales: A minor pentatonic, Diagonal 1, from fret 3 to fret 12" /><br /><b>Diagonal shapes that climb the neck</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-blues.png" alt="Scales: the minor box in A, with the outlines of the other three blues boxes up the neck" /><br /><b>The essential blues boxes, with their color notes</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-caged.png" alt="Scales: G major in the G shape at the nut" /><br /><b>CAGED shapes</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-3nps.png" alt="Scales: A major, three notes per string, position 1" /><br /><b>Three notes per string</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/lesson-pdf.png" alt="The printed lesson: A minor pentatonic box 1 on the neck, its notes and degrees, and three bars of tab" /><br /><b>The lesson as a PDF to print</b></td>
+  </tr>
+</table>
+
+### Triads, arpeggios and intervals
+
+- **Triads:** three-note chords on one set of strings, up the neck, with a color for each inversion.
+- **Arpeggios:** the notes of a chord one at a time, in five shapes, with the tab.
+- **Intervals:** pick one by name, see everywhere it is, and hear what it sounds like.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-triads.png" alt="Triads: A major on strings 1 to 3 playing, the first inversion now, with a box for every shape" /><br /><b>Triads up the neck on one set of strings, one color for each inversion</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-arpeggio.png" alt="Arpeggios: Am7 in the A shape, with its tab" /><br /><b>Arpeggios in five shapes</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-intervals.png" alt="Intervals: every perfect fifth from A on the neck, with a box for each string the root can be on" /><br /><b>Pick an interval by name: where it is, and what it sounds like</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/saved.png" alt="Saved practice: a progression and three exercises, each with a Practice button" /><br /><b>Saved practice: anything you save, under your own names</b></td>
+  </tr>
+</table>
+
+## Play in time
+
+### Progressions
+
+- Common progressions to pick from by their steps (I-IV-V and so on), or your own: choose a key, press its chords to add them or drag them where you want them, move the boxes about, and set how many bars each one lasts.
+- A band to play with: pick a beat, then turn the drums, the bass and the guitar on or off, each with its own level. Turn the guitar off to play that part yourself.
+- The chord to play now is yellow and the next one is framed, with the strumming arrows and the neck under them. Press any box to start from there.
+- Play the chords full or as triads on three strings, low, in the middle or high on the neck.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression.png" alt="Progressions: a twelve-bar blues in A, A7 now and D7 next, with drums, bass and guitar playing a shuffle" /><br /><b>A twelve-bar blues, playing with the band</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression-own.png" alt="Progressions: G, E minor, C and D added in G major, with room for the next chord" /><br /><b>Build your own from the chords of a key</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression-triads.png" alt="Progressions: the twelve-bar blues as triads on the D, G and B strings in the middle of the neck" /><br /><b>The same blues as triads, on the strings and the area you pick</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-circle.png" alt="The circle of fifths in A major, with the chords of the key lit" /><br /><b>The circle of fifths: press a chord of the key to add it</b></td>
+  </tr>
+</table>
+
+### Metronome and all 12 keys
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-metronome.png" alt="Metronome: a click of four beats, the first one loud, over the swinging arm" /><br /><b>A metronome with four sounds, accents, subdivisions, silent bars and a timer</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-keys.png" alt="All 12 keys: every C on the neck, one after another from the lowest, over the tab, with F next" /><br /><b>Cycle 4: notes, chords, scales, arpeggios and a lick through all twelve keys, in one place or up the whole neck</b></td>
+  </tr>
+</table>
+
+## Songs
+
+- Add one file, many files, or a whole folder (you choose Guitar Pro files, PDFs or both), and make a list of what was added if you like. Files you already have are skipped.
+- A song you have as several files is one row, with its versions under it.
+- Keep your own lists. Two are there to begin with: Working on these, and Songs I can play.
+- Search by any word of a title or an artist, even with a letter wrong. Show only tabs or chord sheets, one kind of file, or one artist, and sort the rest.
+- Open a song at a bookmark or a section.
+- Select many at once to put them in a list or delete them. What you delete can be put back for 30 days.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs.png" alt="Songs: six songs with their artist, lists, bookmarks and kind of file, under your lists and the filters" /><br /><b>Every song with its artist, lists, bookmarks and kind</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-select.png" alt="Songs: two of five songs checked, with Add to a list and Delete 2 songs over the list" /><br /><b>Select many at once</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-folder.png" alt="Songs: a folder with three Guitar Pro files, one of them a copy that will be skipped, and a box to put the import in a new list" /><br /><b>Add a whole folder, and a list of it if you like</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-versions.png" alt="Songs: Last Train Blues with its two versions under it, an animated tab and a chord sheet" /><br /><b>A song you have as several files is one row</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-deleted.png" alt="Songs: Recently deleted, open under the list, with two songs that can be put back" /><br /><b>What you delete can be put back for 30 days</b></td>
+  </tr>
+</table>
+
 ### Play along with a tab
+
+<img src="docs/screenshots/v2/play.png" alt="The player: a full bend at fret 14 with the string pushed up on the neck, the tab above it and the song map below" />
 
 - Opens Guitar Pro (GP3 to GP5, GPX, GP7 and later), MusicXML and alphaTex files, and PDF tabs.
 - Shows the notes on a neck that moves with the music, under a scrolling tab. Bends move the string, and the gauge shows how far.
@@ -52,133 +186,11 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
   </tr>
 </table>
 
-### Your songs
+### PDF tabs
 
-- Add one file, many files, or a whole folder (you choose Guitar Pro files, PDFs or both), and make a list of what was added if you like. Files you already have are skipped.
-- A song you have as several files is one row, with its versions under it.
-- Keep your own lists. Two are there to begin with: Working on these, and Songs I can play.
-- Search by any word of a title or an artist, even with a letter wrong. Show only tabs or chord sheets, one kind of file, or one artist, and sort the rest.
-- Open a song at a bookmark or a section.
-- Select many at once to put them in a list or delete them. What you delete can be put back for 30 days.
+A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is read into notes, rhythm and techniques. A tab typed in plain text (`e|--3h5--|`) is read too, from a PDF only, but its rhythm is a guess, and the import report says so. Scans and PDFs made of pictures are refused with a plain message.
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs.png" alt="Songs: six songs with their artist, lists, bookmarks and kind of file, under your lists and the filters" /><br /><b>Every song with its artist, lists, bookmarks and kind</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-select.png" alt="Songs: two of five songs checked, with Add to a list and Delete 2 songs over the list" /><br /><b>Select many at once</b></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-folder.png" alt="Songs: a folder with three Guitar Pro files, one of them a copy that will be skipped, and a box to put the import in a new list" /><br /><b>Add a whole folder, and a list of it if you like</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-versions.png" alt="Songs: Last Train Blues with its two versions under it, an animated tab and a chord sheet" /><br /><b>A song you have as several files is one row</b></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-deleted.png" alt="Songs: Recently deleted, open under the list, with two songs that can be put back" /><br /><b>What you delete can be put back for 30 days</b></td>
-  </tr>
-</table>
-
-### New to guitar
-
-The row Just the basics has four short pages with only the choices a beginner needs:
-
-- **First chords:** the eight easiest open chords, then F (an easy one and the full bar) and the minor bar chords. Press a box to put its chord on the neck, and Start strums it.
-- **First scales:** pentatonic, major and minor in one place on the neck, one note on each click.
-- **How to practice:** 15 minutes a day in three steps, and what to do when it sounds wrong.
-- **First songs:** six traditional songs with two to four chords and their words, with the chord to play now and the next one always shown.
-
-The tuner is on each of these pages and on the metronome. It plays the tone of a string until you stop it, which needs no microphone. It can listen to your guitar too, if you allow it.
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-chords.png" alt="First chords: C on the neck with a number and a color for each finger, and boxes of 13 chords under it" /><br /><b>First chords: press a box, see it on the neck</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-scales.png" alt="First scales: A minor pentatonic at the fifth fret, with its tab" /><br /><b>First scales, in one place</b></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-song.png" alt="First songs: Oh! Susanna playing, its chords over the words, with the chord to play now, the next one and the strum" /><br /><b>First songs: the chord now, and the next one</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/tuner.png" alt="The tuner over the metronome page: the A string sounds, with Stop the tone and Listen to my guitar" /><br /><b>The tuner: by ear, or let it listen</b></td>
-  </tr>
-</table>
-
-### Practice: chords
-
-- 30 chord types on any root. Every shape is a box under the neck: press one to put it on the neck.
-- Start strums the shape in one of 33 patterns, in levels from easy to hard.
-- Build a chord by tapping notes, and the app names it.
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-chord.png" alt="Chords: an open C chord strummed, its six shapes in boxes and the arrows of the pattern under the neck" /><br /><b>Every shape of a chord, strummed in the pattern you pick</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-chord-chart.png" alt="Chords: the chart of chord types on A, each with a diagram and what it sounds like" /><br /><b>The chart: 30 chord types for one root</b></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-chord-builder.png" alt="Chords: the chord builder, with an A chord on the neck" /><br /><b>Build a chord: tap notes and the app names it</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-help.png" alt="Scales with the help open: what the dots, the labels and the words on the page mean" /><br /><b>What am I looking at: the dots, labels and words explained</b></td>
-  </tr>
-</table>
-
-### Practice: scales
-
-- 41 scales in any key, tuning or capo position, as CAGED shapes, pentatonic boxes, three notes per string, diagonals or the whole neck.
-- What is on the neck is the drill: press Start and it plays, with the tab under it.
-- Save it under a name and open it again later, or copy a link to it.
-- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except the metronome and the beginner pages.
-- Twelve patterns (thirds, groups of four, string skipping and more), with accents, rhythm, direction, picking, hammer-ons and pull-offs.
-- A click with an optional count-in on every round, and a tempo that can climb by itself.
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-scale.png" alt="Scales: the A minor pentatonic box 1 drill playing, the note to play now in the color of its finger" /><br /><b>Pentatonic boxes, here playing</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-diagonal.png" alt="Scales: A minor pentatonic, Diagonal 1, from fret 3 to fret 12" /><br /><b>Diagonal shapes that climb the neck</b></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-blues.png" alt="Scales: the minor box in A, with the outlines of the other three blues boxes up the neck" /><br /><b>The essential blues boxes, with their color notes</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-caged.png" alt="Scales: G major in the G shape at the nut" /><br /><b>CAGED shapes</b></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-3nps.png" alt="Scales: A major, three notes per string, position 1" /><br /><b>Three notes per string</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/lesson-pdf.png" alt="The printed lesson: A minor pentatonic box 1 on the neck, its notes and degrees, and three bars of tab" /><br /><b>The lesson as a PDF to print</b></td>
-  </tr>
-</table>
-
-### Practice: triads, arpeggios and intervals
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-triads.png" alt="Triads: A major on strings 1 to 3 playing, the first inversion now, with a box for every shape" /><br /><b>Triads up the neck on one set of strings, one color for each inversion</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-arpeggio.png" alt="Arpeggios: Am7 in the A shape, with its tab" /><br /><b>Arpeggios in five shapes</b></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-intervals.png" alt="Intervals: every perfect fifth from A on the neck, with a box for each string the root can be on" /><br /><b>Pick an interval by name: where it is, and what it sounds like</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/saved.png" alt="Saved practice: a progression and three exercises, each with a Practice button" /><br /><b>Saved practice: anything you save, under your own names</b></td>
-  </tr>
-</table>
-
-### Practice: progressions
-
-- Common progressions to pick from by their steps (I-IV-V and so on), or your own: choose a key, press its chords to add them or drag them where you want them, move the boxes about, and set how many bars each one lasts.
-- A band to play with: pick a beat, then turn the drums, the bass and the guitar on or off, each with its own level. Turn the guitar off to play that part yourself.
-- The chord to play now is yellow and the next one is framed, with the strumming arrows and the neck under them. Press any box to start from there.
-- Play the chords full or as triads on three strings, low, in the middle or high on the neck.
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression.png" alt="Progressions: a twelve-bar blues in A, A7 now and D7 next, with drums, bass and guitar playing a shuffle" /><br /><b>A twelve-bar blues, playing with the band</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression-own.png" alt="Progressions: G, E minor, C and D added in G major, with room for the next chord" /><br /><b>Build your own from the chords of a key</b></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression-triads.png" alt="Progressions: the twelve-bar blues as triads on the D, G and B strings in the middle of the neck" /><br /><b>The same blues as triads, on the strings and the area you pick</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-circle.png" alt="The circle of fifths in A major, with the chords of the key lit" /><br /><b>The circle of fifths: press a chord of the key to add it</b></td>
-  </tr>
-</table>
-
-### Practice: time
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-metronome.png" alt="Metronome: a click of four beats, the first one loud, over the swinging arm" /><br /><b>A metronome with four sounds, accents, subdivisions, silent bars and a timer</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-keys.png" alt="All 12 keys: every C on the neck, one after another from the lowest, over the tab, with F next" /><br /><b>Cycle 4: notes, chords, scales, arpeggios and a lick through all twelve keys, in one place or up the whole neck</b></td>
-  </tr>
-</table>
-
-### Progress, settings and your data
+## Progress, settings and your data
 
 - What you play is logged by itself. **Progress** shows the minutes of each day, how the tempo of each drill has moved since the first time, and a note to yourself for next time.
 - **Settings** has the tuning, the capo, a left-handed neck, the labels, the sound, and eleven looks for the whole app (Clear sky, in most of these pictures, is the one it starts in).
@@ -196,70 +208,41 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/ipad.png" alt="Scales on an iPad held sideways, with larger controls and frets 0 to 12" /><br /><b>On an iPad, with controls sized for a finger</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-help.png" alt="Scales with the help open: what the dots, the labels and the words on the page mean" /><br /><b>What am I looking at: the dots, labels and words explained</b></td>
   </tr>
 </table>
 
-### PDF tabs
+The songs in these pictures come with the app or are made up.
 
-A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is read into notes, rhythm and techniques. A tab typed in plain text (`e|--3h5--|`) is read too, from a PDF only, but its rhythm is a guess, and the import report says so. Scans and PDFs made of pictures are refused with a plain message.
+## Run it yourself
 
-## Running v2
-
-You need a current [Node.js](https://nodejs.org) (developed on Node 26) and [pnpm](https://pnpm.io) 10. `corepack enable` sets up the pinned pnpm.
+You need a current [Node.js](https://nodejs.org) (developed on Node 26) and [pnpm](https://pnpm.io) 10. `corepack enable` sets up the pinned pnpm. The app is in the folder `v2`.
 
 ```bash
 git clone https://github.com/drewmerc302/guitarTutor.git
 cd guitarTutor/v2
 pnpm install
-```
-
-Start the app:
-
-```bash
 pnpm --filter @gt/web dev
 ```
 
-To open it on an iPad or phone on the same network, start it with `--host`. Vite then prints the network address to open:
+To open it on an iPad or phone on the same network, add `--host` to the last command and open the network address it prints. The tuner can only listen on `https` or on the computer itself; its tones work everywhere.
+
+`pnpm --filter @gt/web build` makes a static site in `v2/apps/web/dist`, which any web server can host.
+
+## For developers
+
+### Tests
 
 ```bash
-pnpm --filter @gt/web dev --host
+pnpm verify                                            # types, package APIs, lint and unit tests
+pnpm --filter @gt/web exec playwright install chromium # once, for the browser tests
+pnpm e2e:quick play.spec -g "loop"                     # one screen, picked by words in the names
+pnpm e2e:all                                           # everything, before a push
 ```
 
-Build the static site into `v2/apps/web/dist`:
+`pnpm e2e:changed` picks the browser tests for what changed since `origin/master`. The browser tests start their own server on port 5180 (`GT_E2E_PORT` changes it), and heavy runs on one machine wait for each other.
 
-```bash
-pnpm --filter @gt/web build
-```
-
-## Testing v2
-
-The full check: types, the API reports of the packages, lint, the fixture lint and the unit tests (Vitest):
-
-```bash
-pnpm verify
-```
-
-The browser tests use Playwright with Chromium. Install the browser once:
-
-```bash
-pnpm --filter @gt/web exec playwright install chromium
-```
-
-Then run one of these:
-
-| Command | Runs |
-|---|---|
-| `pnpm e2e:quick play.spec -g "loop"` | while building: one screen's tests, picked by words in their names |
-| `pnpm e2e:changed` | before a merge of a larger change: the browser tests for what changed since `origin/master` (`--base <ref>` to compare with another branch, `--sizes` to add the window-size checks) |
-| `pnpm e2e:quick` | what the screens do, without the window-size checks |
-| `pnpm e2e` | that and the window-size checks |
-| `pnpm e2e:all` | before a push: everything, with the damaged files, the audio and timing engine and the frame rate |
-
-The browser tests start their own server on port 5180 (set `GT_E2E_PORT` to change it), so a dev server you already have running is never reused.
-
-Heavy test runs take turns. `pnpm test`, `pnpm coverage` and the `pnpm e2e` commands share one lock across every checkout on the machine and run at low priority; a second run says it is waiting and starts by itself. To run one browser spec: `pnpm --filter @gt/web e2e:quick e2e/explore.spec.ts`.
-
-## The command line
+### The command line
 
 `gt` runs the engine without a browser, which helps when a file plays wrong:
 
@@ -271,7 +254,7 @@ pnpm gt lens "A minor pentatonic box 1 over Am7"
 
 `pnpm gt --help` lists every option.
 
-## How v2 is laid out
+### How it is laid out
 
 ```
 v2/
@@ -302,33 +285,13 @@ v2/
 
 What the code cannot say for itself is in [`docs/design.md`](docs/design.md). The engine is written from scratch: every algorithm, constant and data shape is worked out from music theory and how a hand moves on the neck.
 
-### Sounds and fonts
+The root of the repository still holds the first version of the app, made with React Native. It is kept for reference and is not worked on.
+
+## Sounds, songs and fonts
 
 The guitar is a Gretsch recorded for Karoryfer Samples' Black And Green Guitars (CC0); the bass and drum sounds are FreePats recordings (CC0, and CC BY 4.0 for the drums). Credits and license texts are in [`v2/apps/web/public/samples/LICENSES.md`](v2/apps/web/public/samples/LICENSES.md). The metronome sounds are synthesized by the app. The arrangement of Amazing Grace is our own; House of the Rising Sun is a traditional song, with chords set for this app. The typefaces and their licenses are listed in [`v2/apps/web/src/design/LICENSES.md`](v2/apps/web/src/design/LICENSES.md).
 
 The words of the first songs are in the public domain in the United States, all in print before 1931. The source of each is named in [`firstSongs.ts`](v2/apps/web/src/session/firstSongs.ts).
-
-## Guitar Tutor 1 (React Native)
-
-The original app: chords, scales, arpeggios, triads and progressions on an interactive fretboard, with a left-handed mode, capo and color themes. It uses Expo 54, React Native 0.81 and Jest.
-
-<p float="left">
-  <img src="docs/screenshots/chords.png" width="19%" alt="Chords screen" />
-  <img src="docs/screenshots/scales.png" width="19%" alt="Scales screen" />
-  <img src="docs/screenshots/progressions.png" width="19%" alt="Progressions screen" />
-  <img src="docs/screenshots/arpeggios.png" width="19%" alt="Arpeggios screen" />
-  <img src="docs/screenshots/triads.png" width="19%" alt="Triads screen" />
-</p>
-
-From the repository root:
-
-```bash
-npm install
-npm run ios        # or: npm run android, npm start (Expo Go), npm run web
-npm test
-```
-
-The code is in `src/`: `engine/` for the theory (no React), `components/`, `screens/`, `theme/` and `hooks/`.
 
 ## License
 
