@@ -141,8 +141,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   setBookmarks(id: string, change: (marks: readonly Bookmark[]) => readonly Bookmark[]): boolean;
   /** Adds what was made in Practice. When the very same was saved before, nothing is added and its title comes back. */
   add(item: MadeItem, named?: boolean): string | null;
-  /** Whether this was saved before, just as it is. */
-  holds(item: Pick<MadeItem, "recipe" | "setup">): boolean;
+  /** The id of the item that is just like this one, if it was saved before. */
+  savedAs(item: Pick<MadeItem, "recipe" | "setup">): string | undefined;
   /** Titles of everything that can be played, by id. */
   titles(): ReadonlyMap<string, string>;
   /** Resolves when every write so far is done. */
@@ -629,7 +629,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   }
 
   /** The row that stands for a set of deleted items in the list of what can be put back. */
-  const setRow = (id: string, count: number): LibraryRow => ({ id, kind: "song", title: `${String(count)} items`, artist: null, source: "", bestBpm: null, lastPlayed: null, warning: false, count });
+  const setRow = (id: string, count: number, kind: ItemKind): LibraryRow => ({ id, kind, title: `${String(count)} items`, artist: null, source: "", bestBpm: null, lastPlayed: null, warning: false, count });
 
   // -------------------------------------------------------------------------
   // Commands
@@ -749,18 +749,12 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       }
       if (item.kind === "progression" && item.recipe.kind === "progression" && hasPage(item.recipe)) {
         const r = deps.openProgression(item, item.recipe);
-        if (r.ok) {
-          core.played(id);
-          core.deps.navigate("practice");
-        }
+        if (r.ok) core.deps.navigate("practice");
         return r;
       }
       const onPage = item.kind === "song" ? null : deps.openExercise(item);
       if (onPage === null) return deps.openInPlayer(id);
-      if (onPage.ok) {
-        core.played(id);
-        core.deps.navigate("practice");
-      }
+      if (onPage.ok) core.deps.navigate("practice");
       return onPage;
     },
     async deleteItem(id) {
@@ -779,7 +773,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (first === undefined) return refused(refuse("nothing-to-delete", "There is nothing to delete."));
       // One item deleted this way is deleted as it is alone.
       const setId = `set-${core.deps.newId()}`;
-      const entry: Removed = taken.length === 1 ? first.entry : { row: setRow(setId, taken.length), set: taken.map((t) => t.entry) };
+      const entry: Removed = taken.length === 1 ? first.entry : { row: setRow(setId, taken.length, first.entry.row.kind), set: taken.map((t) => t.entry) };
       removed = [entry, ...removed].slice(0, REMOVED_MAX);
       done();
       if (taken.length > 1) {
@@ -1044,7 +1038,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       void write(storage.putItem(item));
       return null;
     },
-    holds: (item) => items.some(sameAs(item)),
+    savedAs: (item) => items.find((x): x is MadeItem => sameAs(item)(x))?.id,
     titles: () => memo("titles", [items], () => new Map(items.map((x) => [itemIdOf(x), titleOf(x)]))),
     settled: async () => void (await writes),
     dispose() {

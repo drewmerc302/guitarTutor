@@ -96,7 +96,10 @@ function readHeader(first: PageData | undefined): Header {
     .map((l) => once(l.trim()))
     .filter((l) => l !== "");
   const cand = lines.filter((l, i) => !junk.some((j) => l.includes(j)) && !/^\d/.test(l) && !l.includes("---") && l !== lines[i - 1]);
-  return { tuning, title: cand[0] ?? "", artist: cand[1] ?? "" };
+  const [title = "", artist = ""] = cand;
+  // What one string is tuned to, or a tempo (a sign, then "= D" or "= 90"), is no name: the page has no heading then.
+  const named = /\p{L}/u.test(title) && !/^\S?\s*=\s*(?:[A-G][#♯b♭]?|\d+)$/u.test(title);
+  return { tuning, title: named ? title : "", artist: named ? artist : "" };
 }
 
 const SKIP_REPEATS = "The tab has repeat marks (D.S., D.C. or a coda). The bars are played once, as written out.";

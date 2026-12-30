@@ -54,7 +54,7 @@ export function createSession(deps: SessionDeps): Session {
     play: showInPlayer,
     silencePlayer: player.pause,
     add: library.add,
-    holds: library.holds,
+    savedAs: library.savedAs,
     titles: library.titles,
     song: library.sheet,
     sheets: library.sheets,

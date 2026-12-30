@@ -12,6 +12,9 @@ type LogState = PracticeState["log"];
 /** Names offered while typing what was practiced, besides the ones already in the log. */
 const FOCUSES = ["Scales", "Songs", "Chords", "Strumming", "Exercises"] as const;
 
+/** How many sessions are listed until the rest is asked for: what is below them is not to be scrolled for. */
+const FEW = 10;
+
 /** The history: what the app logged by itself, today and the streaks, what was done in sixteen weeks, where the time went, and the notes to keep. */
 export function History({ onStart }: { readonly onStart?: () => void }): ReactNode {
   const log = usePractice((s) => s.log);
@@ -180,23 +183,26 @@ function AddSession({ focuses, todayMinutes, showUndo }: { readonly focuses: rea
   );
 }
 
-/** The note to yourself for next time. It counts from Enter or on leaving the box. */
+/** The note to yourself for next time. It is kept as it is typed. */
 function NextNote({ note }: { readonly note: string | null }): ReactNode {
   const { practice } = useCommands();
   const [draft, setDraft] = useState(note ?? "");
-  useEffect(() => setDraft(note ?? ""), [note]);
-  const commit = (): void => {
-    if (draft.trim() !== (note ?? "")) practice.setNextSessionNote(draft);
-  };
+  // What is kept has no spaces at its ends: those that are being typed stay.
+  useEffect(() => setDraft((d) => (d.trim() === (note ?? "") ? d : (note ?? ""))), [note]);
   return (
     <form
       className="practice-note"
       onSubmit={(e) => {
         e.preventDefault();
-        commit();
       }}
     >
-      <TextField label="Note for next time" hint="It is shown at the top when you come back." autoComplete="off" value={draft} onChange={setDraft} onBlur={commit} />
+      <TextField label="Note for next time" hint="It is shown at the top when you come back." autoComplete="off"
+        value={draft}
+        onChange={(value) => {
+          setDraft(value);
+          practice.setNextSessionNote(value);
+        }}
+      />
     </form>
   );
 }
@@ -205,13 +211,14 @@ function NextNote({ note }: { readonly note: string | null }): ReactNode {
 function Entries({ entries }: { readonly entries: PracticeState["history"] }): ReactNode {
   const { practice } = useCommands();
   const say = useSay();
+  const [all, setAll] = useState(false);
   return (
     <section className="practice-list practice-entries" data-part="entries">
       <Heading level={2} size={24}>
         Sessions
       </Heading>
       <ul>
-        {entries.map((e) => (
+        {(all ? entries : entries.slice(0, FEW)).map((e) => (
           <li key={e.id} data-part="entry">
             <span className="practice-entry-words">
               <bdi className="practice-entry-title">{e.title}</bdi>
@@ -231,6 +238,7 @@ function Entries({ entries }: { readonly entries: PracticeState["history"] }): R
           </li>
         ))}
       </ul>
+      {entries.length <= FEW ? null : <Button onClick={() => setAll(!all)}>{all ? `Show the last ${String(FEW)}` : `Show all ${String(entries.length)} sessions`}</Button>}
     </section>
   );
 }

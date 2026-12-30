@@ -11,7 +11,7 @@ import type { DrillKind } from "../types";
 /** Drills remembered, the least recent forgotten first. */
 export const MAX_REMEMBERED = 24;
 /** Entries kept in the history. */
-export const MAX_ENTRIES = 300;
+export const MAX_ENTRIES = 2000;
 /** The longest title or focus that is kept. */
 const MAX_TEXT = 200;
 
@@ -31,6 +31,8 @@ export interface RememberedDrill {
   started: boolean;
   trainer: SpeedTrainer | null;
   data: unknown;
+  /** The saved item it was opened from or saved as, by id: it goes by the name of that one, and goes with it. */
+  saved: string | null;
 }
 
 /** One entry of the history as it is kept. `drill` is the drill it was practiced in, `null` for a session by hand. */
@@ -80,6 +82,7 @@ export function readDrills(raw: unknown): { current: string | null; drills: Reme
       started: item.started === true,
       trainer: readTrainer(item.trainer),
       data: item.data,
+      saved: text(item.saved) ?? null,
     });
   }
   const current = text(raw.current);

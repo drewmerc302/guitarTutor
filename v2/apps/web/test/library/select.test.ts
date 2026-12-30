@@ -47,6 +47,8 @@ describe("selecting", () => {
     expect(selectedWords(0)).toBe("None selected");
     expect(selectedWords(1)).toBe("1 selected");
     expect(selectedWords(37)).toBe("37 selected");
+    expect(selectedWords(1, 2)).toBe("1 selected, 2 more not shown");
+    expect(selectedWords(0, 2)).toBe("None selected, 2 more not shown");
     expect(deleteWords(37)).toBe("Delete 37");
     expect(deleteWords(1)).toBe("Delete 1");
   });

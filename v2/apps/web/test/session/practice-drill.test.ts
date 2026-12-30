@@ -490,6 +490,22 @@ describe("practice: the log writes itself", () => {
     expect(practice.commands.deleteEntry("nope")).toMatchObject({ ok: false });
   });
 
+  it("puts back what was taken out of the log, an entry or the whole day", async () => {
+    const r = await sessionRig();
+    const { practice, shell } = r.session;
+    must(practice.commands.logSession(20, "Songs"));
+    must(practice.commands.logSession(10, "Scales"));
+    must(practice.commands.logSession(5, "Chords"));
+    const [log, entries] = [practice.getState().log, history(r)];
+    must(practice.commands.deleteEntry(entries[1]?.id ?? ""));
+    must(await shell.commands.undoToast());
+    expect([practice.getState().log, history(r)]).toEqual([log, entries]);
+    must(practice.commands.undoToday());
+    expect(history(r)).toEqual([]);
+    must(await shell.commands.undoToast());
+    expect([practice.getState().log, history(r)]).toEqual([log, entries]);
+  });
+
   it("is kept on the device, and taking today out of the log takes today's entries out", async () => {
     const first = await sessionRig();
     must(first.session.practice.commands.start("click"));

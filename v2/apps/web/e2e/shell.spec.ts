@@ -741,7 +741,7 @@ test.describe("replacing your data", () => {
   test("the sentence belongs to both buttons, and the sheet says what happened and puts the focus back on Load a saved copy", async ({ page }, info) => {
     await openApp(page);
     const sheet = await settings(page);
-    await expect(sheet.getByText("The copy holds your settings, practice log, best tempos and saved views, not your songs.")).toBeVisible();
+    await expect(sheet.getByText("The copy holds your settings, practice log, best tempos and saved views. Your songs, their bookmarks and your saved progressions and exercises are not in it.")).toBeVisible();
     const path = await profile(page, sheet, info);
     await picker(sheet).setInputFiles(path);
     const ask = sheet.getByRole("group", { name: "Replace your data?" });

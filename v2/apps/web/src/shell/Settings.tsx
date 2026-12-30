@@ -248,7 +248,7 @@ function Data(): ReactNode {
       >
         Save a copy to a file
       </Button>
-      <p>The copy holds your settings, practice log, best tempos and saved views, not your songs.</p>
+      <p>The copy holds your settings, practice log, best tempos and saved views. Your songs, their bookmarks and your saved progressions and exercises are not in it.</p>
       <div ref={box}>
         <FilePicker
           label="Load a saved copy"

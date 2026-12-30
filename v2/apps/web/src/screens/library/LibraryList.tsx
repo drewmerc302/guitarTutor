@@ -154,9 +154,10 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   }, [selecting]);
   // The count is told as it changes.
   const count = chosen.length;
+  const hidden = sel.ids.size - count;
   useEffect(() => {
-    if (selecting) say(selectedWords(count));
-  }, [selecting, count, say]);
+    if (selecting) say(selectedWords(count, hidden));
+  }, [selecting, count, hidden, say]);
   const pickRow = (id: string, range: boolean): void => setSel((s) => (range ? rangeTo(s, id, shownIds) : toggle(s, id)));
   const deleteChosen = (): void => {
     void commands.deleteItems(chosen).then((r) => {
@@ -293,7 +294,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         <div>
           <div className="lib-pick-head">
             <Check data-select-all="" label="Select all" checked={all} mixed={count > 0 && !all} onChange={() => setSel(all ? NO_SELECTION : selectAll(shownIds))} />
-            <span className="lib-count">{selectedWords(count)}</span>
+            <span className="lib-count">{selectedWords(count, hidden)}</span>
             {count > 0 ? <Button onClick={deleteChosen}>{deleteWords(count)}</Button> : null}
           </div>
           {items}

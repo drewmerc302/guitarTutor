@@ -77,4 +77,31 @@ describe("the one Save of a page", () => {
     must(again.practice.commands.save());
     expect(again.library.getState().shelves.saved.last.map((r) => r.title)).toContainEqual(expect.stringMatching(/, 98 bpm$/));
   });
+
+  it("goes by its name in the drills to pick up again, counts as played once it sounds, and goes with it", async () => {
+    const { session } = await sessionRig();
+    const { library, practice } = session;
+    must(practice.commands.changeDrill("strumming"));
+    must(practice.commands.save("Song from the car"));
+    const row = () => library.getState().rows.find((r) => r.kind === "progression");
+    const id = row()?.id ?? "";
+    must(practice.commands.changeDrill("click"));
+    must(await library.commands.openItem(id));
+    expect(row()?.lastPlayed).toBeNull();
+    must(practice.commands.start("strumming"));
+    practice.commands.stop();
+    expect(row()?.lastPlayed).not.toBeNull();
+    const again = () => practice.getState().hub.recent.map((r) => r.title);
+    expect(again()).toEqual(["Song from the car"]);
+    must(await library.commands.renameItem(id, "The car one"));
+    expect(again()).toEqual(["The car one"]);
+    must(await library.commands.deleteItem(id));
+    expect(again()).toEqual([]);
+    must(await library.commands.restoreItem(id));
+    expect(again()).toEqual(["The car one"]);
+    // A set that was deleted at once waits on the page it was deleted from.
+    must(practice.commands.save("Another"));
+    must(await library.commands.deleteItems(library.getState().rows.filter((r) => r.kind !== "song").map((r) => r.id)));
+    expect(library.getState().removed[0]?.kind).not.toBe("song");
+  });
 });

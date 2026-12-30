@@ -71,7 +71,6 @@ const LOGGED_AFTER_SECONDS = 60;
 /** The drills that "Pick up again" lists. */
 const RECENT_SHOWN = 5;
 /** The history the page is given. */
-const HISTORY_SHOWN = 100;
 const HEATMAP_WEEKS = 16;
 const PREVIEW_BARS = 2;
 const MAX_TAPS = 8;
@@ -194,8 +193,8 @@ export interface PracticeDeps {
   silencePlayer(): void;
   /** Adds an exercise to the library. The title of the one that is there already when it was saved before, and then nothing is added. */
   add(item: MadeItem, named?: boolean): string | null;
-  /** Whether this was saved before, just as it is. */
-  holds(item: Pick<MadeItem, "recipe" | "setup">): boolean;
+  /** The id of the item that is just like this one, if it was saved before. */
+  savedAs(item: Pick<MadeItem, "recipe" | "setup">): string | undefined;
   /** Titles of the library items by id. */
   titles(): ReadonlyMap<string, string>;
   /** A song of the library that has a chord sheet; `null` when there is none, `undefined` while the library is still being read. */
@@ -814,7 +813,21 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function enter(next: Exclude<Sounding, { at: "silent" }>, start: () => void): void {
     sounding = next;
     start();
-    remember({ touch: true, started: true });
+    remember({ touch: true, started: true, saved: savedNow() });
+    const { id } = drillNow();
+    const saved = remembered.find((r) => r.id === id)?.saved ?? null;
+    if (saved !== null) core.played(saved);
+  }
+
+  /** The saved item the drill on the page is, by id: the one it was opened from or saved as while that is there, or else one that is just like it. */
+  function savedNow(): string | null {
+    const { id, title } = drillNow();
+    const link = remembered.find((r) => r.id === id && r.title === title)?.saved ?? null;
+    const titles = deps.titles();
+    // While the library is still being read, what was kept is believed.
+    if (link !== null && (titles.size === 0 || titles.has(link))) return link;
+    const now = keepable();
+    return now === null || now === "view" || "ok" in now ? null : (deps.savedAs(now) ?? null);
   }
 
   /** Ends the tapping of a song, if there is one, and keeps the lengths of its chords. Says why when there are too few. */
@@ -1479,7 +1492,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
    * (when it has sounded) its place in the list of drills to pick up again. A drill that has sounded and is only come
    * past, on the way through the keys or the boxes, stays as it was practiced.
    */
-  function remember(patch: { touch?: boolean; started?: boolean; reached?: number | null } = {}): void {
+  function remember(patch: { touch?: boolean; started?: boolean; reached?: number | null; saved?: string | null } = {}): void {
     // The song that was left on the page is still on its way from the storage: what stands there now is not what was left.
     if (kind === "strumming" && strumSong !== null && deps.song(strumSong) === undefined) return;
     const d = drillNow();
@@ -1488,7 +1501,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const trainer = config().trainer ?? null;
     const data = dataOf();
     const set = JSON.stringify([tempo, trainer, data]);
-    const asked = patch.touch === true || patch.started === true || patch.reached !== undefined;
+    const asked = patch.touch === true || patch.started === true || patch.reached !== undefined || patch.saved !== undefined;
     if (arrived.id !== d.id) arrived = { id: d.id, set };
     if (!asked && before?.started === true && arrived.set === set) {
       keepDrills(d.id, remembered);
@@ -1505,6 +1518,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       started: patch.started === true || before?.started === true,
       trainer,
       data,
+      // Other chords in it are another progression than the one that was saved.
+      saved: patch.saved !== undefined ? patch.saved : before?.title === d.title ? before.saved : null,
     };
     // Of the drills that were only looked at, the last of each page is enough: they must not push out those that were practiced.
     const looked = new Set<Topic | null>();
@@ -1544,16 +1559,19 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     core.setTempo(tempo);
   }
 
-  /** Whether what a drill is made of is there: a song may have been taken out of the library. */
-  const stillThere = (id: string): boolean => !id.startsWith(songDrill("")) || deps.titles().has(id.slice(songDrill("").length));
-  const recentRow = (r: RememberedDrill): RecentDrill => ({ id: r.id, kind: r.kind, title: r.title, tempo: r.reached ?? r.tempo });
+  /** Whether what a drill is made of is there: a song, or the item it was saved as, may have been taken out of the library. */
+  const stillThere = ({ id, saved }: RememberedDrill): boolean =>
+    (!id.startsWith(songDrill("")) || deps.titles().has(id.slice(songDrill("").length))) && (saved === null || deps.titles().has(saved));
+  /** One that was saved goes by the name it was given. */
+  const nameOf = ({ saved, title }: RememberedDrill): string => (saved === null ? undefined : deps.titles().get(saved)) ?? title;
+  const recentRow = (r: RememberedDrill): RecentDrill => ({ id: r.id, kind: r.kind, title: nameOf(r), tempo: r.reached ?? r.tempo });
 
   /** The drills to pick up again: those that have sounded, the one on the page left out, most recent first. */
   function recentOf(): readonly RecentDrill[] {
     const here = drillNow().id;
     return memo("recent", [remembered, here, deps.titles()], () =>
       remembered
-        .filter((r) => r.started && r.id !== here && stillThere(r.id))
+        .filter((r) => r.started && r.id !== here && stillThere(r))
         .sort((a, b) => b.at - a.at)
         .slice(0, RECENT_SHOWN)
         .map(recentRow),
@@ -1599,7 +1617,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return memo("hub", [remembered, titles], () => {
       const recent: RecentDrill[] = [];
       const last: Partial<Record<Topic, RecentDrill>> = {};
-      for (const r of [...remembered].filter((x) => x.started && stillThere(x.id)).sort((a, b) => b.at - a.at)) {
+      for (const r of [...remembered].filter((x) => x.started && stillThere(x)).sort((a, b) => b.at - a.at)) {
         const row = recentRow(r);
         if (recent.length < HUB_SHOWN) recent.push(row);
         const topic = topicOf(r);
@@ -1635,7 +1653,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** A count of minutes from now, for the drill on the page. */
   function newRun(): Run {
     const d = drillNow();
-    return { drill: d.id, title: d.title, focus: FOCUS[d.kind], at: core.deps.clock.perfNow(), from: core.tempo(), counted: 0, lastTo: null, date: null, entry: null };
+    return { drill: d.id, title: d.title, focus: d.kind === "strumming" && strumSong !== null ? "Songs" : FOCUS[d.kind], at: core.deps.clock.perfNow(), from: core.tempo(), counted: 0, lastTo: null, date: null, entry: null };
   }
 
   const keepEntries = (next: LoggedEntry[]): void => {
@@ -1678,7 +1696,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       [...entries]
         .reverse()
         .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
-        .slice(0, HISTORY_SHOWN)
         .map((e) => ({ id: e.id, date: e.date, title: e.title, minutes: e.minutes, from: e.from, to: e.to, byHand: e.byHand })),
     );
 
@@ -1885,7 +1902,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (now === null) return null;
     if (now === "view") return drill.viewSaved() ? "saved" : "open";
     if ("ok" in now) return "held";
-    return deps.holds(now) ? "saved" : "open";
+    return deps.savedAs(now) === undefined ? "open" : "saved";
   }
 
   /** The title, and the tempo with it where something else has that name. */
@@ -1894,7 +1911,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return taken.has(title) ? `${title}, ${String(bpm)} bpm` : title;
   }
 
-  function openProgression({ title, setup }: MadeItem, recipe: ProgressionRecipe): Outcome {
+  function openProgression({ id: saved, title, setup }: MadeItem, recipe: ProgressionRecipe): Outcome {
     const page = recipe.page ?? {};
     // Saved before the page was kept with it: its chords, in the shapes that come by themselves.
     const slots = recipe.chords.flatMap(({ name, bars }) => {
@@ -1923,7 +1940,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (setup === undefined) core.setTempo(recipe.bpm);
     else pace(recipe.bpm, setup.trainer ?? null);
     keepStrum();
-    remember({ touch: true });
+    remember({ touch: true, saved });
     refreshBeat();
     // There is one progression of the player's own: the chords that were there can be had back.
     if (had.slots.length > 0 && JSON.stringify(writeOwn(had)) !== JSON.stringify(writeOwn(own))) {
@@ -1932,7 +1949,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return done();
   }
 
-  function openExercise({ recipe, setup }: MadeItem): Outcome | null {
+  function openExercise({ id: saved, recipe, setup }: MadeItem): Outcome | null {
     const lens = recipe.kind === "exercise" ? recipe.lens : setup?.lens;
     if (recipe.kind !== "drill" && lens === undefined) return null;
     remember();
@@ -1952,7 +1969,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
     pace(recipe.bpm, setup?.trainer ?? null);
     unopened.delete(topicNow());
-    remember({ touch: true });
+    remember({ touch: true, saved });
     return done();
   }
 
@@ -2205,8 +2222,14 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (found === undefined) return refused("no-such-entry", "That entry is not in the history any more.");
       // What is sounding goes on being counted, from now, into a new entry.
       if (sounding.at !== "silent" && sounding.run.entry === id) sounding.run = { ...newRun(), from: tempoInForce() };
+      const at = entries.indexOf(found);
       keepEntries(entries.filter((e) => e !== found));
       core.updateProfile((p) => ({ ...p, practice: withoutMinutes(p.practice, found.date, found.minutes, found.focus) }));
+      core.showToast(`Deleted ${found.title}`, () => {
+        keepEntries([...entries.slice(0, at), found, ...entries.slice(at)]);
+        core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, found.date, found.minutes, found.focus) }));
+        return Promise.resolve(done());
+      });
       return done();
     },
     setExercise(patch) {
@@ -2223,7 +2246,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       }
       if ("ok" in now) return refused(now.reason, now.message);
       const own = name?.trim();
-      deps.add({ ...now, id: core.deps.newId(), title: own ? own : freeTitle(now.title, now.recipe.bpm), addedOn: core.today() }, Boolean(own));
+      const id = core.deps.newId();
+      const there = deps.add({ ...now, id, title: own ? own : freeTitle(now.title, now.recipe.bpm), addedOn: core.today() }, Boolean(own));
+      remember({ saved: there === null ? id : (deps.savedAs(now) ?? null) });
       return done();
     },
     setPattern(id) {
@@ -2424,9 +2449,19 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     undoToday() {
       const date = core.today();
-      if (!Object.hasOwn(core.profile().practice.days, date)) return refused("nothing-today", "Nothing is logged for today.");
+      const day = Object.hasOwn(core.profile().practice.days, date) ? core.profile().practice.days[date] : undefined;
+      if (day === undefined) return refused("nothing-today", "Nothing is logged for today.");
+      const gone = entries.filter((e) => e.date === date);
       core.updateProfile((p) => ({ ...p, practice: withoutDay(p.practice, date) }));
       keepEntries(entries.filter((e) => e.date !== date));
+      core.showToast("Took today out of the log", () => {
+        // Before what was logged since.
+        const since = entries.findIndex((e) => e.date >= date);
+        const at = since < 0 ? entries.length : since;
+        keepEntries([...entries.slice(0, at), ...gone, ...entries.slice(at)]);
+        core.updateProfile((p) => ({ ...p, practice: Object.entries(day.byFocus).reduce((log, [focus, minutes]) => addSession(log, date, minutes, focus), p.practice) }));
+        return Promise.resolve(done());
+      });
       return done();
     },
     async copyLink() {

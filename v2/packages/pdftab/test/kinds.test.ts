@@ -122,6 +122,13 @@ describe("the heading", () => {
     expect(result.title).toBe("Slow River");
   });
 
+  it("does not take the tuning of a string for the title", async () => {
+    const bars = barsOf(fixtureScore("hammer-pull").score);
+    const result = await read(await makePdf(bars, { title: "x = D", artist: "" }), "Slow River");
+    if (!result.ok) throw new Error(result.message);
+    expect(result.title).toBe("Slow River");
+  });
+
   it("makes a title safe for alphaTex", async () => {
     const bars = barsOf(fixtureScore("hammer-pull").score);
     const result = await read(await makePdf(bars, { title: 'Say "hi" \\ there' }));
