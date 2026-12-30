@@ -1,7 +1,7 @@
 /**
  * `pnpm e2e:changed [--base <ref>] [--sizes] [-- <playwright args>]`
  *
- * Runs only the browser specs for what changed since `--base` (default: where this branch left v2-ui), counting
+ * Runs only the browser specs for what changed since `--base` (default: where this branch left origin/master), counting
  * uncommitted and untracked files too. `--sizes` adds the size checks of each changed area. A file the area map
  * (scripts/e2e-areas.ts) cannot place runs all of `core`. The slow tests run only where their own code changed.
  * Anything after `--` goes to Playwright, for example `-- --workers=2`.
@@ -27,7 +27,7 @@ const asked = baseAt === -1 ? undefined : own[baseAt + 1];
 
 const base = asked ?? (() => {
   try {
-    return git("merge-base", "HEAD", "v2-ui");
+    return git("merge-base", "HEAD", "origin/master");
   } catch {
     return "HEAD";
   }

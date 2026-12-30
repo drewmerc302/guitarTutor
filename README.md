@@ -4,14 +4,14 @@ A guitar practice app. Open a Guitar Pro file or a PDF tab and watch your finger
 
 This repository holds two apps:
 
-- **Guitar Tutor 2** (in `v2/`), a web app that runs in the browser on a computer, an iPad or a phone held sideways. It is under active development, and it is what this README covers first.
-- **Guitar Tutor 1** (at the repository root), the original React Native app for theory lookups. It stays here until v2 replaces it. See [Guitar Tutor 1](#guitar-tutor-1-react-native) at the end.
+- **Guitar Tutor 2** (in `v2/`), a web app that runs in the browser on a computer, an iPad or a phone held sideways. It is where the work happens, and it is what this README covers first.
+- **Guitar Tutor 1** (at the repository root), the original React Native app for theory lookups. It stays here for reference. See [Guitar Tutor 1](#guitar-tutor-1-react-native) at the end.
 
 ## What v2 does
 
 <img src="docs/screenshots/v2/play.png" alt="The player: a full bend at fret 14 with the string pushed up on the neck, the tab above it and the song map below" />
 
-The app has two tabs. **Songs** holds your files and the player they open in. **Practice** has a card for each thing to work on: chords, scales, triads, arpeggios, intervals, progressions, a metronome and all 12 keys. The songs in these pictures are the two demos that come with the app and a few made-up ones.
+The app has two tabs. **Practice** has a card for each thing to work on: chords, scales, triads, arpeggios, intervals, progressions, a metronome and all 12 keys. **Songs** holds your files and the player they open in. The songs in these pictures are the two demos that come with the app and a few made-up ones.
 
 <img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, and eight cards from Chords to All 12 keys" />
 
@@ -23,7 +23,8 @@ The app has two tabs. **Songs** holds your files and the player they open in. **
 - Lets you set the speed (25 to 100%), add a count-in from any bar, or step one note at a time.
 - Goes to any bar by its number or on the song map, and loops any run of bars.
 - Shows the chords of a short song (12 to 32 bars) over the controls, when the file names them.
-- Picks the guitar track of a multi-track file for you, starts at its first note, and lets you switch tracks, even while the piece plays.
+- Opens a file with many tracks on a guitar whenever it has one, starts at its first note, and lets you switch tracks, even while the piece plays.
+- Opens every song where you left it.
 
 New here? "Show me, with a demo song" on the Practice page opens a 12-bar Amazing Grace with bends, slides and chords, and a short tour of the player.
 
@@ -53,14 +54,17 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
 
 ### Your songs
 
-- Add one file, many files, or a whole folder (you choose Guitar Pro files, PDFs or both). Files you already have are skipped.
-- Open a song at a bookmark or a section, search, rename, and filter by type.
-- Select many at once to delete them, and undo.
+- Add one file, many files, or a whole folder (you choose Guitar Pro files, PDFs or both), and make a list of what was added if you like. Files you already have are skipped.
+- A song you have as several files is one row, with its versions under it.
+- Keep your own lists. Two are there to begin with: Working on these, and Songs I can play.
+- Search by any word of a title or an artist, even with a letter wrong. Show only tabs or chord sheets, one kind of file, or one artist, and sort the rest.
+- Open a song at a bookmark or a section.
+- Select many at once to put them in a list or delete them. What you delete can be put back for 30 days.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs.png" alt="Songs: five songs, the first with three bookmarks and four sections to open it at" /><br /><b>Every song with its type, bookmarks and sections</b></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-select.png" alt="Songs: two of five songs checked, with Select all and Delete over the list" /><br /><b>Select many at once</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs.png" alt="Songs: six songs with their artist, lists, bookmarks and kind of file, under your lists and the filters" /><br /><b>Every song with its artist, lists, bookmarks and kind</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-select.png" alt="Songs: two of five songs checked, with Add to a list and Delete 2 songs over the list" /><br /><b>Select many at once</b></td>
   </tr>
 </table>
 
@@ -84,6 +88,8 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
 
 - 41 scales in any key, tuning or capo position, as CAGED shapes, pentatonic boxes, three notes per string, diagonals or the whole neck.
 - What is on the neck is the drill: press Start and it plays, with the tab under it.
+- Save it under a name and open it again later, or copy a link to it.
+- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except the metronome.
 - Twelve patterns (thirds, groups of four, string skipping and more), with accents, rhythm, direction, picking, hammer-ons and pull-offs.
 - A click with an optional count-in on every round, and a tempo that can climb by itself.
 
@@ -98,6 +104,7 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-3nps.png" alt="Scales: A major, three notes per string, position 1" /><br /><b>Three notes per string</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/lesson-pdf.png" alt="The printed lesson: A minor pentatonic box 1 on the neck, its notes and degrees, and three bars of tab" /><br /><b>The lesson as a PDF to print</b></td>
   </tr>
 </table>
 
@@ -109,7 +116,7 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-arpeggio.png" alt="Arpeggios: Am7 in the A shape, with its tab" /><br /><b>Arpeggios in five shapes</b></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-intervals.png" alt="Intervals: 1, 3 and 5 from A on the whole neck" /><br /><b>Any set of intervals, to see and hear</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-intervals.png" alt="Intervals: every perfect fifth from A on the neck, with a box for each string the root can be on" /><br /><b>Pick an interval by name: where it is, and what it sounds like</b></td>
   </tr>
 </table>
 
@@ -137,17 +144,28 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-metronome.png" alt="Metronome: a click of four beats, the first one loud, over the swinging arm" /><br /><b>A metronome with four sounds, accents, subdivisions, silent bars and a timer</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-keys.png" alt="All 12 keys: every C on the neck, one after another from the lowest, over the tab, with F next" /><br /><b>Cycle 4: notes, chords, scales, arpeggios and a lick through all twelve keys, in one place or up the whole neck</b></td>
   </tr>
+</table>
+
+### Progress, settings and your data
+
+- What you play is logged by itself. **Progress** shows the minutes of each day, how the tempo of each drill has moved since the first time, and a note to yourself for next time.
+- **Settings** has the tuning, the capo, a left-handed neck, the labels, the sound, and eleven looks for the whole app.
+- Everything stays on your device in the browser's storage. There are no accounts. **Save a copy to a file** (in Settings) puts all of it in one file: songs, lists, saved practice, history and settings. Load that file on another device to have it all there.
+- **Install app**, in the top bar where the browser allows it, puts it on the Home Screen or the desktop.
+
+<table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-history.png" alt="History: 55 minutes today and a list of sessions" /><br /><b>History: a log that writes itself, with a streak and a heat map</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/progress.png" alt="Progress: December with the minutes of each day, and the tempos of three drills from the first time to now" /><br /><b>Progress: the days, and how the tempos climb</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/settings.png" alt="Settings: the tuning of each string, the capo, the playing hand, the labels and the volume" /><br /><b>Settings: tuning, capo, left-handed neck, labels and sound</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/looks.png" alt="Scales in the Clean look: white, with rounded corners and a green Start button" /><br /><b>One of the eleven looks, Clean</b></td>
   </tr>
 </table>
 
-Everything stays on your device in the browser's storage. There are no accounts.
-
 ### PDF tabs
 
-A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is read into notes, rhythm and techniques. A tab typed in plain text (`e|--3h5--|`) is read too, but its rhythm is a guess, and the import report says so. Scans and PDFs made of pictures are refused with a plain message.
+A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is read into notes, rhythm and techniques. A tab typed in plain text (`e|--3h5--|`) is read too, from a PDF only, but its rhythm is a guess, and the import report says so. Scans and PDFs made of pictures are refused with a plain message.
 
 ## Running v2
 
@@ -196,7 +214,7 @@ Then run one of these:
 | Command | Runs |
 |---|---|
 | `pnpm e2e:quick play.spec -g "loop"` | while building: one screen's tests, picked by words in their names |
-| `pnpm e2e:changed` | before a merge of a larger change: the browser tests for what changed since `v2-ui` (`--base <ref>` to compare with another branch, `--sizes` to add the window-size checks) |
+| `pnpm e2e:changed` | before a merge of a larger change: the browser tests for what changed since `origin/master` (`--base <ref>` to compare with another branch, `--sizes` to add the window-size checks) |
 | `pnpm e2e:quick` | what the screens do, without the window-size checks |
 | `pnpm e2e` | that and the window-size checks |
 | `pnpm e2e:all` | before a push: everything, with the damaged files, the audio and timing engine and the frame rate |
