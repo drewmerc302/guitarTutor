@@ -50,6 +50,10 @@ export interface Core {
   played(id: string): void;
   /** The items played last on this device, the last one first: a date alone does not tell those of one day apart. */
   lately(): readonly string[];
+  /** Where each piece was left, by its id, as the player notes it. */
+  places(): Readonly<Record<string, string>>;
+  /** Notes where a piece was left; `null` forgets it. */
+  keepPlace(id: string, text: string | null): void;
   /** The text a screen keeps of its own subject on this device (UX-03a); `null` when there is none. Never throws. */
   kept(name: string): { read(): string | null; write(text: string | null): void };
   /** Whether the Settings sheet is open. */
@@ -105,6 +109,7 @@ export function createCore(deps: SessionDeps): Core {
   let instrument: { tuning: readonly number[]; capo: number; value: Instrument } | undefined;
   let borrowed: Instrument | null = null;
   let lately: readonly string[] | undefined;
+  let places: Readonly<Record<string, string>> | undefined;
 
   const storage = createFallbackStorage({
     open: deps.openStorage,
@@ -178,6 +183,26 @@ export function createCore(deps: SessionDeps): Core {
         lately = Array.isArray(read) ? read.filter((x): x is string => typeof x === "string") : [];
       }
       return lately;
+    },
+    places() {
+      if (places === undefined) {
+        let read: unknown = null;
+        try {
+          read = JSON.parse(core.kept("places").read() ?? "[]");
+        } catch {
+          // Not a list any more: every piece opens at its start.
+        }
+        places = Object.fromEntries((Array.isArray(read) ? (read as unknown[]) : []).filter((x): x is [string, string] => Array.isArray(x) && x.length === 2 && x.every((y) => typeof y === "string")));
+      }
+      return places;
+    },
+    keepPlace(id, text) {
+      const before = core.places();
+      if ((Object.hasOwn(before, id) ? before[id] : null) === text) return;
+      const others = Object.entries(before).filter(([x]) => x !== id);
+      const next = [...(text === null ? [] : [[id, text] as const]), ...others].slice(0, LATELY_MAX);
+      places = Object.fromEntries(next);
+      core.kept("places").write(JSON.stringify(next));
     },
     kept: (name) => ({
       read() {

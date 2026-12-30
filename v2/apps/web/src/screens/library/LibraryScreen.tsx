@@ -18,11 +18,25 @@ interface Said {
   text: string;
 }
 
-/** The song that is open in the player, one press away. */
+/** The song that was played last, one press away: in the player or on its page of Practice. Until one was played, the one that is open in the player. */
 function OpenSong(): ReactNode {
+  const last = useLibrary().state.shelves.songs.last[0];
+  const { library } = useCommands();
+  const openId = usePlay((s) => s.itemId);
   const title = usePlay((s) => (s.status === "ready" ? (s.nowPlaying?.title ?? null) : null));
   const bar = usePlay((s) => s.transport?.bar ?? 1);
   const { shell } = useCommands();
+  if (last !== undefined && last.lastPlayed !== null && last.id !== openId)
+    return (
+      <p className="lib-open" data-part="open-song">
+        <Button onClick={() => void library.openItem(last.id)}>
+          <span>
+            Back to <bdi>{safeText(last.title, 60)}</bdi>
+          </span>
+          {last.stoppedAt === undefined ? null : <span className="lib-quiet">{`bar ${String(last.stoppedAt)}`}</span>}
+        </Button>
+      </p>
+    );
   if (title === null) return null;
   return (
     <p className="lib-open" data-part="open-song">

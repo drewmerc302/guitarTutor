@@ -257,9 +257,10 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
     notedBar = bar;
     const speed = speedIn(Math.round(transport.speed * 100));
     const loop = transport.loop === undefined ? undefined : { from: barIndexOf(bars, transport.loop.a) + 1, to: barIndexOf(bars, transport.loop.b - 1) + 1 };
-    writePlace(
-      d.itemId === null || bars.length === 0 ? null : JSON.stringify({ id: d.itemId, bar: bar + 1, ...(speed === undefined ? {} : { speed }), ...(loop === undefined ? {} : { loop }) }),
-    );
+    const text = d.itemId === null || bars.length === 0 ? null : JSON.stringify({ id: d.itemId, bar: bar + 1, ...(speed === undefined ? {} : { speed }), ...(loop === undefined ? {} : { loop }) });
+    writePlace(text);
+    // One that was played to its end was not left anywhere.
+    if (d.itemId !== null) core.keepPlace(d.itemId, transport.tick >= d.piece.timeline.endTick ? null : text);
   }
 
   const deckNow = (): Deck | undefined => (state.at === "ready" ? state.deck : undefined);
@@ -402,7 +403,8 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
     // Time runs back only when a loop returns: every other jump is a seek and has counted already.
     if (position.tick < shown) cut++;
     shown = position.tick;
-    if (position.bar !== notedBar) remember(d);
+    // At its end too, where the bar is the one before.
+    if (position.bar !== notedBar || (!transport.playing && transport.tick >= d.piece.timeline.endTick)) remember(d);
     if (d.run !== null && !transport.playing) {
       if (transport.tick >= d.piece.timeline.endTick && d.itemId !== null) record(d, d.itemId, d.run.speed);
       d.run = null;
@@ -520,8 +522,20 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
     view.refresh();
   }
 
-  /** Opens a library item in place of what is there, on `trackId` when given and the file still has it. */
-  async function openFresh(id: string, trackId: string | undefined): Promise<Outcome> {
+  /** Puts the piece just loaded where it was left, at the speed and in the loop it had. */
+  function goBack(want: Place, bars: number): void {
+    if (want.speed !== undefined) commands.setSpeed(want.speed / 100);
+    if (want.loop !== undefined && want.loop.to <= bars) commands.setLoopBars(want.loop.from, want.loop.to);
+    if (want.bar > 1) commands.seekBar(want.bar);
+    else {
+      // Bar 1 is where the piece starts, which is past a loop that lies before the first note: it opens in its loop.
+      const d = deckNow();
+      if (d !== undefined && want.loop !== undefined && want.loop.from < d.map.start && d.runtime.getSnapshot().transport.loop !== undefined) commands.seekBar(want.loop.from);
+    }
+  }
+
+  /** Opens a library item in place of what is there, on `trackId` when given and the file still has it: where it was left, or with `fresh` at its start. */
+  async function openFresh(id: string, trackId: string | undefined, fresh = false): Promise<Outcome> {
     // Paused first, so that the old piece notes its last bar. It is let go here: nothing reaches it while the other opens.
     pause();
     const mine = move({ at: "opening", from: "library", id });
@@ -539,7 +553,11 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
       changed();
       return r;
     }
+    // Read first: loading notes the piece at its start.
+    const left = fresh || !Object.hasOwn(core.places(), id) ? null : placeIn(core.places()[id] ?? null);
     load(r.loaded);
+    const bars = r.loaded.piece.timeline.bars.length;
+    if (left !== null && left.bar <= bars) goBack(left, bars);
     return OK;
   }
 
@@ -595,7 +613,7 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
         }
         deps.navigate("play");
       } else {
-        const r = await openFresh(id, place.trackId);
+        const r = await openFresh(id, place.trackId, true);
         if (!r.ok) return r;
       }
       const d = deckNow();
@@ -854,14 +872,7 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
       if (state !== mine) return;
       if (!r.ok || r.loaded.piece.timeline.bars.length < want.bar) return giveUp();
       load(r.loaded);
-      if (want.speed !== undefined) commands.setSpeed(want.speed / 100);
-      if (want.loop !== undefined && want.loop.to <= r.loaded.piece.timeline.bars.length) commands.setLoopBars(want.loop.from, want.loop.to);
-      if (want.bar > 1) commands.seekBar(want.bar);
-      else {
-        // Bar 1 is where the piece starts, which is past a loop that lies before the first note: it opens in its loop.
-        const d = deckNow();
-        if (d !== undefined && want.loop !== undefined && want.loop.from < d.map.start && d.runtime.getSnapshot().transport.loop !== undefined) commands.seekBar(want.loop.from);
-      }
+      goBack(want, r.loaded.piece.timeline.bars.length);
     },
     pause,
     leave() {

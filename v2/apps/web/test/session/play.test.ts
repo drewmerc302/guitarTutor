@@ -175,13 +175,13 @@ describe("play: transport", () => {
     expect(session.play.getState().transport?.bar).toBe(2);
   });
 
-  it("sets speed and count-in; the count-in is remembered for the next piece", async () => {
+  it("sets speed and count-in; the count-in is remembered for the next piece, and the speed for this one", async () => {
     const { session, id } = await playing();
     session.play.commands.setSpeed(0.5);
     session.play.commands.setCountIn(1);
     expect(session.play.getState().transport).toMatchObject({ speed: 0.5, countIn: 1 });
     must(await session.play.commands.openItem(id));
-    expect(session.play.getState().transport).toMatchObject({ speed: 1, countIn: 1 });
+    expect(session.play.getState().transport).toMatchObject({ speed: 0.5, countIn: 1 });
   });
 
   it("steps through the notes in step mode", async () => {

@@ -372,6 +372,27 @@ describe("the Library row says where you stopped", () => {
     expect(r.session.library.getState().rows.find((row) => row.id === own)?.stoppedAt).toBeUndefined();
   });
 
+  it("keeps a place for every piece, and opens each where it was left, until it was played to its end", async () => {
+    const r = await sessionRig({ demo: true });
+    const { library, play } = r.session;
+    const own = await importFixture(r, BLUES);
+    const demo = library.getState().rows.find((row) => row.demo === true)?.id ?? "";
+    const stopped = (id: string): number | undefined => library.getState().rows.find((row) => row.id === id)?.stoppedAt;
+    must(await library.commands.openItem(own));
+    play.commands.setSpeed(0.5);
+    play.commands.seekBar(9);
+    must(await library.commands.openItem(demo));
+    play.commands.seekBar(3);
+    expect([stopped(own), stopped(demo)]).toEqual([9, 3]);
+    must(await library.commands.openItem(own));
+    expect(play.getState().transport).toMatchObject({ bar: 9, speed: 0.5 });
+    expect([stopped(own), stopped(demo)]).toEqual([9, 3]);
+    play.commands.setSpeed(1);
+    play.commands.play();
+    r.world.seconds(120);
+    expect([play.getState().transport?.playing, stopped(own)]).toEqual([false, undefined]);
+  });
+
   it("is gone with the note: a piece that was deleted, or one that is not in the Library", async () => {
     const r = await sessionRig();
     const own = await importFixture(r, BLUES);

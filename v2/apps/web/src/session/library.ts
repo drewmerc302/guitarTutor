@@ -369,26 +369,17 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   // -------------------------------------------------------------------------
   // State
 
-  /** The note of where the player was, as the page keeps it: the piece and the bar (UX-10a, "stopped at bar 9"). */
-  const stopped = (): string | null => {
-    try {
-      return core.deps.place?.get() ?? null;
-    } catch {
-      return null;
-    }
-  };
-
   const rows = (): readonly LibraryRow[] => {
     const { savedLenses, items: stats } = core.profile();
-    const note = stopped();
-    return memo("rows", [items, savedLenses, stats, note], () => {
-      const place = placeIn(note);
+    const places = core.places();
+    return memo("rows", [items, savedLenses, stats, places], () => {
       const all: LibraryRow[] = items.map((item) => {
         const id = itemIdOf(item);
         const s = Object.hasOwn(stats, id) ? stats[id] : undefined;
         const shared = { id, kind: item.kind, title: titleOf(item), bestBpm: s?.bestBpm ?? null, lastPlayed: s?.lastPlayed ?? null, added: item.kind === "song" ? item.entry.addedOn : item.addedOn };
         // Past the first bar only: at the first there is nothing to say.
-        const at = place !== null && place.id === id && place.bar > 1 ? { stoppedAt: place.bar } : {};
+        const left = Object.hasOwn(places, id) ? placeIn(places[id] ?? null) : null;
+        const at = left !== null && left.bar > 1 ? { stoppedAt: left.bar } : {};
         return item.kind === "song"
           ? {
               ...shared,
