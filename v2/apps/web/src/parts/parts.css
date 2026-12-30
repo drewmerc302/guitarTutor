@@ -175,6 +175,13 @@
   clip-path: polygon(0 100%, 100% 100%, 50% 0);
 }
 
+/* No room for a point beside a fret number on the outer strings (a trimmed tab): an edge instead. */
+.op .op-ribbon-playhead[data-flat~="top"]::before,
+.op .op-ribbon-playhead[data-flat~="foot"]::after {
+  height: 2px;
+  clip-path: none;
+}
+
 .op .op-ribbon-seek {
   position: absolute;
   top: 3px;

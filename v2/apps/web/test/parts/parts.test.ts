@@ -35,6 +35,9 @@ describe("TabRibbon", () => {
     expect(heightOf(ribbon())).toBe("203");
     const plain: TabRibbonVM = { ...ribbonOf(span, 0), glyphs: [] };
     expect(heightOf(ribbon({ trimmed: true }, plain))).toBe("155");
+    // It has no room for the points of the playhead beside a number on the outer strings: its ends are flat there.
+    expect(part(ribbon({ trimmed: true }, plain), "playhead")[0]?.attrs["data-flat"]).toBe("top foot");
+    expect(part(ribbon({}, plain), "playhead")[0]?.attrs["data-flat"]).toBeUndefined();
     // Every kind of mark in the piece: the row over the staff and the foot under it are kept.
     expect(Number(heightOf(ribbon({ trimmed: true })))).toBeGreaterThan(155);
   });

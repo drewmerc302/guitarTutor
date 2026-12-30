@@ -69,6 +69,8 @@ export interface TabRibbonProps {
 /** Where the playhead starts and how far it stops short of the foot, in the pixels of the whole tab; a trimmed tab takes what it leaves off from them, and the playhead starts under the bar numbers where they have been moved down into its way. */
 const PLAYHEAD_TOP = 26;
 const PLAYHEAD_FOOT = 4;
+/** Under the last line, what a point of the playhead needs to stand clear of the fret numbers there. */
+const POINT_ROOM = 21;
 /** A press that moves less than this is a tap. */
 const TAP_PX = 8;
 /** Side of the smallest thing to touch, in pixels of the window. */
@@ -107,6 +109,8 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
   if (!sameNeeds(both(needed.current.needs, read), needed.current.needs)) needed.current = { piece, needs: both(needed.current.needs, read) };
   const trim = trimmed ? ribbonTrim(needed.current.needs) : NO_TRIM;
   const height = trimmedHeight(lines, trim);
+  // Where the trimmed tab has no room for a point of the playhead, that end is flat: a point would print over the number.
+  const flat = [trim.lift > 0 ? "top" : "", ribbonHeight(lines) - lineY(lines) - trim.bottom < POINT_ROOM ? "foot" : ""].join(" ").trim() || undefined;
   const told = useRef<RibbonTrim | null>(null);
   useLayoutEffect(() => {
     if (told.current !== null && told.current.lift === trim.lift && told.current.top === trim.top && told.current.bottom === trim.bottom) return;
@@ -305,7 +309,7 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
           ))}
         </div>
       </div>
-      {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)`, top: Math.max(0, PLAYHEAD_TOP - trim.top + trim.lift), bottom: Math.max(0, PLAYHEAD_FOOT - trim.bottom) }} />}
+      {still ? null : <div className="op-ribbon-playhead" data-part="playhead" data-flat={flat} aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)`, top: Math.max(0, PLAYHEAD_TOP - trim.top + trim.lift), bottom: Math.max(0, PLAYHEAD_FOOT - trim.bottom) }} />}
       {still || onSeek === undefined || now === undefined ? null : (
         <div
           className="op-ribbon-seek"
