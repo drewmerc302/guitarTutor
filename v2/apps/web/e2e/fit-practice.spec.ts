@@ -130,6 +130,37 @@ for (const { width, height, density } of WINDOWS) {
   });
 }
 
+for (const { width, height, density, rows } of [
+  { width: 1484, height: 830, density: "mouse", rows: 3 },
+  { width: 1024, height: 768, density: "touch", rows: 2 },
+] as const) {
+  test(`${String(width)}x${String(height)} ${density}: a chord has its strumming pattern and its shapes in sight with the neck, and its struck notes in one size`, async ({ page }) => {
+    await open(page, width, height, density);
+    await withSession(page, (s) => s.practice.commands.openTopic("chords"));
+    const boxes = page.locator(".explore-shape");
+    const strip = page.locator('[data-part="shapes"]');
+    await expect(boxes).toHaveCount(6);
+    // The boxes whose foot is in the strip, and whether more of them begin in it.
+    const seen = (): Promise<{ whole: number; begun: number; over: number; pattern: number }> =>
+      page.evaluate(() => {
+        const at = document.querySelector('[data-part="shapes"]')!.getBoundingClientRect();
+        const all = [...document.querySelectorAll(".explore-shape")].map((e) => e.getBoundingClientRect());
+        const foot = Math.min(at.bottom, window.innerHeight) + 0.5;
+        return { whole: all.filter((b) => b.bottom <= foot).length, begun: all.filter((b) => b.top < foot - 4).length, over: document.documentElement.scrollHeight - window.innerHeight, pattern: document.querySelectorAll('[data-part="pattern-grid"] [data-part="slot"]').length };
+      });
+    await expect.poll(seen).toEqual({ whole: 6, begun: 6, over: 0, pattern: 8 });
+    await page.getByRole("button", { name: /^Start / }).click();
+    const struck = page.locator('svg[data-neck] [data-part="duration"]');
+    await expect.poll(() => struck.count()).toBeGreaterThan(3);
+    expect(new Set(await struck.evaluateAll((els) => els.map((el) => el.getAttribute("r")))).size).toBe(1);
+    // Every lowest note: a row each, as many as there is room for, and the edge of the next one.
+    await withSession(page, (s) => s.explore.commands.setLowestNote("any"));
+    await expect(boxes).toHaveCount(18);
+    await expect.poll(seen).toEqual({ whole: 6 * rows, begun: 18, over: 0, pattern: 8 });
+    await expect(strip).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test.describe("the pattern list", () => {
   {
     for (const { width, height, density } of [

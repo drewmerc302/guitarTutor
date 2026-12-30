@@ -416,9 +416,47 @@
   min-height: 176px;
 }
 
-/* A chord has its strumming pattern under its boxes, which leaves them one row in a low window. */
-.op .explore-shape-strip:has(+ .practice-grid) {
-  min-height: 170px;
+/*
+ * A chord has its strumming pattern over its boxes, in every window. One row of boxes is as high as lets all of them
+ * stand in it; a row for each lowest note takes some of the neck's room, more of it the taller the window is, and at the
+ * least two rows and the edge of the third, which says that there is more.
+ */
+.op .explore-shape-strip[data-snug] {
+  gap: 6px;
+  min-height: min(170px, var(--explore-shape-room));
+}
+
+.op .explore-shape-strip[data-snug][data-grouped] {
+  min-height: min(clamp(10.5rem, 100dvh - 34.25rem, 17.625rem), var(--explore-shape-room));
+}
+
+.op .explore[data-density="touch"] .explore-shape-strip[data-snug][data-grouped] {
+  min-height: min(clamp(10.5rem, 100dvh - 38rem, 17.625rem), var(--explore-shape-room));
+}
+
+.op .explore-shape-strip[data-snug] .explore-shape-group {
+  display: flex;
+  align-items: center;
+}
+
+.op .explore-shape-strip[data-snug] h3 {
+  flex: none;
+  width: 48px;
+  margin: 0;
+}
+
+.op .explore-shape-strip[data-snug] .explore-shapes {
+  gap: 6px;
+}
+
+.op .explore-shape-strip[data-snug] .explore-shape {
+  padding: 2px 4px;
+}
+
+/* The pattern stands between two things of the page: a rule over it is enough. */
+.op .explore-main > .practice-grid {
+  border-bottom: 0;
+  padding: 4px 0 0;
 }
 
 /* Where a row is out of sight, a bar says so. */
@@ -495,9 +533,14 @@
   height: clamp(8rem, min(100cqh - 14px, (100cqw / var(--explore-shape-count) - 24px) / 1.27), 17rem);
 }
 
+/* The shapes of a chord: closer, and with a box and its gap 20 px wider and 16 px higher than the diagram. */
+.op .explore-shape-strip[data-snug] .explore-shape svg {
+  height: clamp(4rem, min(100cqh - 10px, (100cqw / var(--explore-shape-count) - 20px) / 1.27), 17rem);
+}
+
 /* By the lowest note: a row for each, all of them in sight where there is room. */
-.op .explore-shape-strip[data-grouped] .explore-shape svg {
-  height: clamp(6.5rem, min(100cqh / var(--explore-shape-rows) - 48px, (100cqw / var(--explore-shape-count) - 24px) / 1.27), 17rem);
+.op .explore-shape-strip[data-snug][data-grouped] .explore-shape svg {
+  height: clamp(4rem, min((100cqh + 6px) / var(--explore-shape-rows) - 16px, ((100cqw - 48px) / var(--explore-shape-count) - 20px) / 1.27), 17rem);
 }
 
 /* Few boxes would grow past the row: a caption takes 28 px of the height. */

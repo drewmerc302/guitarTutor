@@ -36,29 +36,40 @@ interface Row {
 const FRAME = 16;
 const CAPTION = 28;
 const GAP = 8;
-const HEADING = 28;
+/** The same for the shapes of a chord, which share the page with its strumming pattern (`data-snug` in explore.css): the least of a diagram in rem, the frame of its box, the gap, and across the frame and the gap. */
+const SNUG = { least: 4, frame: 10, gap: 6, across: 20, heading: 48 };
+
+/** The height, in pixels, that the shapes of a chord take in a strip this wide: a row for each lowest note, its name before it. */
+export function snugHeight(rows: readonly { boxes: number; heading: boolean }[], width: number, rem: number): number {
+  const wide = width - (rows.some((r) => r.heading) ? SNUG.heading : 0);
+  const fits = (wide / Math.max(1, ...rows.map((r) => r.boxes)) - SNUG.across) / 1.27;
+  const tall = Math.max(SNUG.least * rem, Math.min(fits, 17 * rem));
+  const across = Math.max(1, Math.floor((wide + SNUG.gap) / (tall * 1.27 + SNUG.across)));
+  const lines = rows.reduce((sum, r) => sum + (fits >= SNUG.least * rem ? 1 : Math.ceil(r.boxes / across)), 0);
+  return lines === 0 ? 0 : Math.ceil(lines * (tall + SNUG.frame + SNUG.gap) - SNUG.gap);
+}
 
 /**
  * The height, in pixels, that the boxes take in a strip this wide, so that what comes after them stands right under them.
  * It follows the sizes in explore.css: a diagram is 1.27 times as wide as it is tall, and no smaller or larger than there.
  */
-export function boxesHeight(rows: readonly { boxes: number; heading: boolean }[], width: number, captioned: boolean, rem: number): number {
-  const grouped = rows.length > 1 || rows.some((r) => r.heading);
-  const least = (grouped ? (captioned ? 6 : 6.5) : 8) * rem;
+export function boxesHeight(rows: readonly { boxes: number }[], width: number, captioned: boolean, rem: number): number {
+  const grouped = rows.length > 1;
+  const least = (grouped ? 6 : 8) * rem;
   const fits = (width / Math.max(1, ...rows.map((r) => r.boxes)) - 24) / 1.27;
   const tall = Math.max(least, Math.min(fits, 17 * rem));
   const across = Math.max(1, Math.floor((width + GAP) / (tall * 1.27 + 24)));
   const box = tall + FRAME + (captioned ? CAPTION : 0) + GAP;
-  // What the rule in explore.css takes off for a row, its heading with it: with less than that the diagrams would shrink.
-  const row = tall + (grouped ? (captioned ? 52 : 48) : captioned ? 42 : 14);
-  return Math.ceil(rows.reduce((sum, r) => sum + Math.max(row, box * (fits >= least ? 1 : Math.ceil(r.boxes / across)) + (r.heading ? HEADING : 0)), 0));
+  // What the rule in explore.css takes off for a row: with less than that the diagrams would shrink.
+  const row = tall + (grouped ? 52 : captioned ? 42 : 14);
+  return Math.ceil(rows.reduce((sum, r) => sum + Math.max(row, box * (fits >= least ? 1 : Math.ceil(r.boxes / across))), 0));
 }
 
 /**
  * Shapes as boxes under the neck, where the other lenses have the tab of their drill. A box is a button. They are as
  * large as lets all of them be seen; where there are too many for that they wrap, and scroll in their own strip.
  */
-function Boxes({ rows, marked, next, onPress, low, inked = false, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; /** The colors of the neck say something else than fingers: the boxes are in ink. */ inked?: boolean; children?: ReactNode }): ReactNode {
+function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; /** Set close, with the name of a row before it: they share the page with a strumming pattern. */ snug?: boolean; /** The colors of the neck say something else than fingers: the boxes are in ink. */ inked?: boolean; children?: ReactNode }): ReactNode {
   const strip = useRef<HTMLDivElement>(null);
   const width = useWidth(strip, 1200);
   // The marked shape may also be chosen on the neck, stepped to or played: its box is brought into view, inside the strip alone.
@@ -68,7 +79,9 @@ function Boxes({ rows, marked, next, onPress, low, inked = false, children }: { 
   }, [rows, marked]);
   const grouped = rows.length > 1 || rows.some((r) => r.heading !== undefined);
   const captioned = rows.some((r) => r.boxes.some((b) => b.caption !== undefined));
-  const fit = { "--explore-shape-count": Math.max(1, ...rows.map((r) => r.boxes.length)), "--explore-shape-rows": Math.max(1, rows.length), "--explore-shape-room": `${String(boxesHeight(rows.map((r) => ({ boxes: r.boxes.length, heading: r.heading !== undefined })), width, captioned, rootSize()))}px` } as CSSProperties;
+  const sizes = rows.map((r) => ({ boxes: r.boxes.length, heading: r.heading !== undefined }));
+  const room = snug ? snugHeight(sizes, width, rootSize()) : boxesHeight(sizes, width, captioned, rootSize());
+  const fit = { "--explore-shape-count": Math.max(1, ...rows.map((r) => r.boxes.length)), "--explore-shape-rows": Math.max(1, rows.length), "--explore-shape-room": `${String(room)}px` } as CSSProperties;
   const list = ({ name, boxes }: Row, from: number): ReactNode => (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
     <ul className="explore-shapes" role="list" aria-label={name}>
@@ -85,7 +98,7 @@ function Boxes({ rows, marked, next, onPress, low, inked = false, children }: { 
   );
   let from = 0;
   return (
-    <div ref={strip} className="explore-shape-strip" data-part="shapes" data-fills="" data-low={low ? "" : undefined} data-grouped={grouped ? "" : undefined} data-captioned={captioned ? "" : undefined} data-inked={next === undefined ? undefined : ""} style={fit}>
+    <div ref={strip} className="explore-shape-strip" data-part="shapes" data-fills="" data-low={low ? "" : undefined} data-snug={snug ? "" : undefined} data-grouped={grouped ? "" : undefined} data-captioned={captioned ? "" : undefined} data-inked={next === undefined ? undefined : ""} style={fit}>
       {children}
       {rows.map((row) => {
         const first = from;
@@ -111,7 +124,7 @@ export function Shapes({ state, commands, low }: { state: ExploreState; commands
     return groups === null ? [{ name: "All shapes", boxes }] : groups.map((g) => ({ name: `${g.label} shapes`, heading: g.label, boxes: boxes.slice(g.from, g.from + g.count) }));
   }, [designer.active, voicings, groups]);
   return (
-    <Boxes rows={rows} marked={voicingIndex} onPress={commands.pickVoicing} low={low}>
+    <Boxes rows={rows} marked={voicingIndex} onPress={commands.pickVoicing} low={low} snug={rows.length > 0}>
       {designer.active ? null : <ScaleProblem />}
     </Boxes>
   );

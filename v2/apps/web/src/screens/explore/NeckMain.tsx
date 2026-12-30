@@ -49,7 +49,9 @@ interface NeckMainProps {
 
 /**
  * The main column with a neck: the toolbar over it (the lens in words, what can be done with it, where on the neck it
- * is), the neck, the info row under it, and then the drill made from the same lens: its tab and how to play it. A chord and triads have the boxes of their shapes in place of the tab: they are held, not run through.
+ * is), the neck, the info row under it, and then the drill made from the same lens: its tab and how to play it. A chord and
+ * triads have the boxes of their shapes in place of the tab: they are held, not run through. A chord has its strumming
+ * pattern over them, in every window: the boxes and then the neck give up the room for it.
  *
  * The neck has one box for every mode at a given window (DX-06): the whole neck where a fret can be 44 px wide on
  * average, else frets 0 to 12 or 12 to 24 with a pager. It stays where it is while the drill plays.
@@ -157,16 +159,17 @@ export function NeckMain({ state, commands, notes }: NeckMainProps): ReactNode {
   }, [playing]);
   // A chord and triads have boxes and not a tab, and so none of what a run of single notes is set up with.
   const boxed = state.type === "chord" || state.type === "triads";
+  const strummed = state.type === "chord" && !charted && !state.designer.active;
   return (
-    <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below} data-boxed={boxed && !low ? "" : undefined}>
+    <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below} data-boxed={boxed && (!low || strummed) ? "" : undefined}>
       {notes}
       <div className="explore-bar-host" ref={bar}>
         <Toolbar state={state} commands={commands} onCopy={copy} folded={folded} tight={tight} page={page} onPage={(p) => commands.dragViewport(p)} />
       </div>
       {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} host={neckHost} across={neckWidth} size={size} paged={paged} />}
       <InfoRow state={state} commands={commands} link={shownLink} short={short} folded={folded} />
+      {strummed ? <PatternGrid low short={(state.lowestNote?.groups ?? null) !== null} /> : null}
       {charted ? null : state.type === "chord" ? <Shapes state={state} commands={commands} low={low} /> : state.triads !== null ? <TriadBoxes triads={state.triads} commands={commands} low={low} /> : <DrillTab across={across} trimmed={low} />}
-      {state.type === "chord" && !charted && !low && !state.designer.active ? <PatternGrid /> : null}
       {boxed ? null : <ScaleHow />}
     </div>
   );

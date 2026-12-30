@@ -13,6 +13,8 @@ export interface StrumGridProps {
   vm: StrumGridVM;
   /** Pixels across; slots share it, but never go below 44. Left out, 60 a slot. */
   width?: number;
+  /** Shorter arrows, so that the row is lower and its words and counts keep their size. */
+  short?: boolean;
   /** Accessible name. */
   title?: string;
 }
@@ -25,6 +27,10 @@ const ARROW = { top: 28, bottom: 104 };
 const WORD_Y = 120;
 const COUNT_Y = 146;
 const HEIGHT = 168;
+/** What a short row takes off the arrows, and a light strum off each end of its own there. */
+const SHORTER = 40;
+const LIGHT = 16;
+const LIGHT_SHORT = 6;
 
 /** A block arrow round x = 0 from `top` to `bottom`, pointing up or down. */
 function arrow(dir: StrumDirection, top: number, bottom: number, shaft: number, head: number): string {
@@ -44,22 +50,27 @@ interface SlotProps {
   word: string;
   count: string;
   current: boolean;
+  short: boolean;
   /** The first slot of a beat, which has a rule before it. */
   beat: boolean;
 }
 
 /** Primitive props only, so that a step of the pattern draws two slots again and not all of them. */
-const Slot = memo(function Slot({ x, width, name, dir, contact, accent, light, chuck, word, count, current, beat }: SlotProps) {
+const Slot = memo(function Slot({ x, width, name, dir, contact, accent, light, chuck, word, count, current, short, beat }: SlotProps) {
   const middle = round(width / 2);
+  const less = short ? SHORTER : 0;
+  const height = HEIGHT - less;
+  const end = ARROW.bottom - less;
+  const trim = short ? LIGHT_SHORT : LIGHT;
   // An accent is a heavier arrow under its mark, a light strum a shorter one.
-  const [top, bottom] = light ? [ARROW.top + 16, ARROW.bottom - 16] : [ARROW.top, ARROW.bottom];
+  const [top, bottom] = light ? [ARROW.top + trim, end - trim] : [ARROW.top, end];
   const [shaft, head] = contact ? (accent ? [8, 20] : [5, 15]) : [4, 13];
   const across = (top + bottom) / 2 + (dir === "down" ? -8 : 8);
   return (
     <g data-part="slot" role="img" aria-label={name} aria-current={current ? "true" : undefined} transform={`translate(${x} 0)`}>
-      {current ? <rect data-part="current" y={2} width={width} height={HEIGHT - 10} fill={color.now} /> : null}
-      {current ? <rect y={HEIGHT - 8} width={width} height={8} fill={color.ink} /> : null}
-      {beat ? <line y1={2} y2={HEIGHT - 8} stroke={color.ink} strokeWidth={rule.fine} /> : null}
+      {current ? <rect data-part="current" y={2} width={width} height={height - 10} fill={color.now} /> : null}
+      {current ? <rect y={height - 8} width={width} height={8} fill={color.ink} /> : null}
+      {beat ? <line y1={2} y2={height - 8} stroke={color.ink} strokeWidth={rule.fine} /> : null}
       <g transform={`translate(${middle} 0)`}>
         {accent ? <path data-part="accent" d={`M-10,${ACCENT_Y - 7} L9,${ACCENT_Y} L-10,${ACCENT_Y + 7}`} fill="none" stroke={color.ink} strokeWidth={rule.plain} /> : null}
         <path
@@ -74,23 +85,24 @@ const Slot = memo(function Slot({ x, width, name, dir, contact, accent, light, c
         {chuck ? <path d={`M-13,${across - 13} L13,${across + 13} M-13,${across + 13} L13,${across - 13}`} stroke={color.ink} strokeWidth={rule.heavy} /> : null}
       </g>
       {word === "" ? null : (
-        <Wood part="word" x={middle} y={WORD_Y} px={18} weight={700}>
+        <Wood part="word" x={middle} y={WORD_Y - less} px={18} weight={700}>
           {word}
         </Wood>
       )}
-      <Wood part="count" x={middle} y={COUNT_Y} px={24} weight={beat ? 900 : 600}>
+      <Wood part="count" x={middle} y={COUNT_Y - less} px={24} weight={beat ? 900 : 600}>
         {count}
       </Wood>
     </g>
   );
 });
 
-export function StrumGrid({ vm, width, title = "Strumming pattern" }: StrumGridProps): ReactNode {
+export function StrumGrid({ vm, width, short = false, title = "Strumming pattern" }: StrumGridProps): ReactNode {
+  const height = HEIGHT - (short ? SHORTER : 0);
   const count = Math.max(1, vm.slots.length);
   const slot = Math.max(MIN_SLOT, width === undefined ? SLOT : Math.floor((width - rule.fine) / count));
   const across = slot * count + rule.fine;
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label={title} data-strum="" width={across} height={HEIGHT} viewBox={`${-rule.fine / 2} 0 ${across} ${HEIGHT}`} style={{ display: "block" }}>
+    <svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label={title} data-strum="" width={across} height={height} viewBox={`${-rule.fine / 2} 0 ${across} ${height}`} style={{ display: "block" }}>
       {vm.slots.map((s, i) => (
         <Slot
           key={s.index}
@@ -105,10 +117,11 @@ export function StrumGrid({ vm, width, title = "Strumming pattern" }: StrumGridP
           word={strikeWord(s)}
           count={s.countLabel}
           current={vm.current === s.index}
+          short={short}
           beat={i % vm.slotsPerBeat === 0}
         />
       ))}
-      <line x1={slot * count} x2={slot * count} y1={2} y2={HEIGHT - 8} stroke={color.ink} strokeWidth={rule.fine} />
+      <line x1={slot * count} x2={slot * count} y1={2} y2={height - 8} stroke={color.ink} strokeWidth={rule.fine} />
     </svg>
   );
 }

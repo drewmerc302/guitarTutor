@@ -16,21 +16,21 @@ const follow = (changed: () => void): (() => void) => {
   return () => query.removeEventListener("change", changed);
 };
 
-/** The strumming pattern of the page as arrows, with the slot that sounds. `low` leaves the height to what is round it. */
-export function PatternGrid({ low = false }: { readonly low?: boolean }): ReactNode {
+/** The strumming pattern of the page as arrows, with the slot that sounds. `low` leaves the height to what is round it, `short` takes some off the arrows besides. */
+export function PatternGrid({ low = false, short = false }: { readonly low?: boolean; readonly short?: boolean }): ReactNode {
   const grid = usePractice((s) => s.strumming.grid);
   const [host, width] = useWidth<HTMLDivElement>();
   const lowWindow = useSyncExternalStore(follow, () => window.matchMedia(LOW_WINDOW).matches, () => false);
   return (
     <div ref={host} className="practice-grid" data-part="pattern-grid" data-low={low ? "" : undefined}>
-      {grid.slots.length > 0 ? <LiveGrid grid={grid} width={low ? Math.floor(width * (lowWindow ? LOWER : LOW)) : width} /> : null}
+      {grid.slots.length > 0 ? <LiveGrid grid={grid} width={low ? Math.floor(width * (lowWindow ? LOWER : LOW)) : width} short={short} /> : null}
     </div>
   );
 }
 
 /** The grid itself. It is the one part of the strumming that moves with the strokes. */
-function LiveGrid({ grid, width }: { readonly grid: StrumGridVM; readonly width: number }): ReactNode {
+function LiveGrid({ grid, width, short }: { readonly grid: StrumGridVM; readonly width: number; readonly short: boolean }): ReactNode {
   const slot = usePracticeBeat((b) => b.strumSlot);
   const vm = useMemo(() => ({ ...grid, current: slot }), [grid, slot]);
-  return <StrumGrid vm={vm} width={width} />;
+  return <StrumGrid vm={vm} width={width} short={short} />;
 }

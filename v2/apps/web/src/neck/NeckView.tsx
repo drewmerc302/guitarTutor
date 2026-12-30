@@ -214,10 +214,12 @@ interface GlyphSize {
 function glyphSize(look: MarkerLook, p: { contextRadius: number; activeRadius: number; limit?: number | undefined; tight: boolean }): GlyphSize {
   const active = look.size === "active";
   const tight = p.tight;
-  const ringGap = tight ? 1 : RING_GAP;
   const whole = active ? p.activeRadius : look.size === "dot" ? 5 : look.size === "small" ? smallRadius(p.contextRadius) : p.contextRadius;
+  // A held root whose second ring would take the room of its number has both its rings thin and close.
+  const thin = !tight && !active && look.double && p.limit !== undefined && p.limit - look.edgeWidth / 2 - RING_GAP - 0.75 < 0.7 * whole;
+  const ringGap = tight ? 1 : thin ? 2 : RING_GAP;
   // A sounding note's heavy edge goes thin where it is tight: its duration ring is the outer edge, and the print is not slipped.
-  const edgeW = tight && active ? Math.min(look.edgeWidth, 1.5) : look.edgeWidth;
+  const edgeW = (tight && active) || thin ? Math.min(look.edgeWidth, 1.5) : look.edgeWidth;
   const outside = edgeW / 2 + (look.double ? ringGap + 0.75 : 0);
   // A sounding note has its duration ring round it, inside the same room.
   const room = p.limit === undefined ? 0 : active ? p.limit - TIGHT_RING - 0.5 : p.limit;
@@ -596,16 +598,19 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
     sounding: o.kind === "active",
     reach: o.kind === "active" ? 0 : glyphSize(lookOf(o), { contextRadius: radii.context, activeRadius: radii.active, limit: capped, tight }).reach,
   }));
-  const ringsOf = (m: MarkerVM): SoundingRings => {
+  const roomOf = (m: MarkerVM): number => {
     // The bend's origin and target are this note's own.
     const others = near.filter((o) => o.key !== m.key && (m.eventId === undefined || o.eventId !== m.eventId));
     const at = measured(m);
     const fromNut = neck.orientation === "vertical" ? at.y : nutLast(neck) ? width - at.x : at.x;
     // An open string's ring stays between the end of the drawing and the nut.
     const most = Math.abs(fromNut - openAt(neck, height)) < 1 ? openRoom(neck, height) : Number.POSITIVE_INFINITY;
-    return soundingRings(radii.active, Math.min(most, soundingRoom(at, radii.active, spacing, others)), spacing, lookOf(m).double);
+    return Math.min(most, soundingRoom(at, radii.active, spacing, others));
   };
-  const rings = new Map(active.map((m) => [m.key, ringsOf(m)]));
+  // The notes of a chord struck as one have one size, the most that all of them have room for: an open string with nothing beside it is no larger than the rest.
+  const rooms = active.map((m) => ({ m, room: roomOf(m) }));
+  const roomWith = (m: MarkerVM, own: number): number => (fingers ? Math.min(own, ...rooms.filter((o) => o.m.progress === m.progress).map((o) => o.room)) : own);
+  const rings = new Map(rooms.map(({ m, room }): [string, SoundingRings] => [m.key, soundingRings(radii.active, roomWith(m, room), spacing, lookOf(m).double)]));
   // A finger badge stands just under its marker and to the left, unless it would cover a marker or a ring there: then on the side away from its neighbors, or in a free corner.
   const fingerBadge = (m: MarkerVM, look: MarkerLook, activeRadius: number, limit: number | undefined): Point | undefined => {
     if (look.numeral === null) return undefined;
