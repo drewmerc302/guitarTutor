@@ -1,5 +1,5 @@
 import { createMemoryStorage } from "./memory";
-import { itemIdOf, type AppStorage, type StoredItem, type StoredPiece } from "./types";
+import { itemIdOf, type AppStorage, type StoredItem } from "./types";
 
 const NO_STORAGE = "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page.";
 const NO_ROOM = "There is no room left to save. What you add from now on is gone when you close the page. Deleting a song makes room.";
@@ -62,10 +62,20 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
     // `open` may throw as well as reject.
     void Promise.resolve()
       .then(() => deps.open())
+      .then(async (storage) => {
+        // Open is not enough: a database can open and then answer nothing.
+        try {
+          await storage.loadProfile();
+        } catch {
+          // It answered. `loadProfile` below says what a failure means.
+        }
+        return storage;
+      })
       .then(
         (storage) => {
           deps.clearTimeout(timer);
-          if (closed) storage.close();
+          // Too late counts as closed: the visit is kept in memory by then.
+          if (closed || unopened) storage.close();
           resolve(storage);
         },
         () => {
@@ -142,12 +152,10 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
       if (key === PROFILE) put = () => storage.putProfile(value);
       else if (value === DELETED) put = () => storage.deleteItem(key);
       else {
-        const file = (await memory.loadFile(key)) as Uint8Array<ArrayBuffer> | undefined;
-        const piece = (await memory.loadPiece(key)) as StoredPiece | undefined;
+        const { file, piece } = memory.peek(key);
         put = () => storage.putItem(value as StoredItem, file, piece);
       }
-      // Nothing may be awaited between this and the write: a deletion asked for later must reach the storage after it.
-      if (latest.get(key) !== asked) continue;
+      // Nothing may be awaited between the look at `latest` and the write: a deletion asked for later must reach the storage after it.
       try {
         await put();
       } catch (error) {
@@ -220,6 +228,7 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
       }
     },
     profileUnread: () => unopened || (held !== undefined && held.aside === undefined),
+    profileOwed: () => owed.has(PROFILE),
     loadProfile: () =>
       read(
         (s) => s.loadProfile(),
@@ -231,15 +240,15 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
       ),
     loadFile: (id) => read((s) => s.loadFile(id)),
     loadPiece: (id) => read((s) => s.loadPiece(id)),
+    // Writes and deletions reach the storage in the order they were asked for: each waits for it to be open, and for nothing else.
     putItem(item, file, piece) {
       const id = itemIdOf(item);
       return asking(id, () =>
         write(
           async (s) => {
             // An item kept in memory brings its file and piece along once there is room for it.
-            const keptFile = file ?? ((await memory.loadFile(id)) as typeof file);
-            const keptPiece = piece ?? ((await memory.loadPiece(id)) as typeof piece);
-            await s.putItem(item, keptFile, keptPiece);
+            const kept = memory.peek(id);
+            await s.putItem(item, file ?? kept.file, piece ?? kept.piece);
             owed.delete(id);
             await memory.deleteItem(id);
           },
@@ -254,7 +263,8 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
     deleteItem: (id) =>
       asking(id, async () => {
         owed.delete(id);
-        await memory.deleteItem(id);
+        // Done at once, so not waited for.
+        void memory.deleteItem(id);
         // Cleared once more when the storage has answered: a write under way at the time may have been refused and kept since.
         await write(
           async (s) => {

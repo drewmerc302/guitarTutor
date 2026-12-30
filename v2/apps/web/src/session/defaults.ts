@@ -1,9 +1,8 @@
 /** What a new player starts with. */
 
-import type { ExerciseSettings, Key, LabelMode, Profile, Settings } from "@gt/contracts";
+import type { ExerciseSettings, LabelMode, Profile, Settings } from "@gt/contracts";
 import { emptyLog } from "@gt/practice";
 
-export const DEFAULT_KEY: Key = { tonic: { letter: "A", accidental: 0 }, mode: "aeolian" };
 export const DEFAULT_TEMPO = 90;
 
 export const DEFAULT_SETTINGS: Settings = {

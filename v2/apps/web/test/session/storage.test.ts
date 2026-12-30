@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { newProfile } from "../../src/session/defaults";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import { createFallbackStorage } from "../../src/session/storage/fallback";
+import { openIndexedDb } from "../../src/session/storage/indexedDb";
 import { itemIdOf, type AppStorage, type StoredItem, type StoredPiece } from "../../src/session/storage/types";
 import { BLUES, importFixture, must, pendingRig, sessionRig } from "./rig";
 
@@ -80,6 +81,22 @@ describe("saving the profile", () => {
     expect(unsaved.text).toBeNull();
   });
 
+  it("leaves the unsaved copy for the next start when the database had no room for the profile", async () => {
+    const unsaved = { text: null as string | null };
+    const storage = watched();
+    const first = await sessionRig({ storage, unsaved });
+    storage.full = true;
+    first.session.shell.commands.setLatency(-45);
+    await first.session.flush();
+    expect(unsaved.text).toContain("-45");
+    storage.full = false;
+    const second = await sessionRig({ storage, unsaved });
+    expect(second.session.shell.getState().settings.latencyMs).toBe(-45);
+    await second.session.flush();
+    expect(storage.writes).toMatchObject([{ settings: { latencyMs: -45 } }]);
+    expect(unsaved.text).toBeNull();
+  });
+
   it("goes by the database when what was left unsaved cannot be read", async () => {
     const storage = createMemoryStorage();
     const first = await sessionRig({ storage });
@@ -134,8 +151,11 @@ describe("without storage", () => {
     expect(r.session.library.getState().status).toBe("ready");
   });
 
-  it("does not wait for ever for a storage that never answers", async () => {
-    const r = pendingRig({ openStorage: () => new Promise<AppStorage>(() => undefined) });
+  it.each([
+    ["never answers", (): Promise<AppStorage> => new Promise<AppStorage>(() => undefined)],
+    ["opens and then never answers", (): Promise<AppStorage> => Promise.resolve({ ...createMemoryStorage(), loadProfile: () => new Promise(() => undefined) })],
+  ])("does not wait for ever for a storage that %s", async (_, openStorage) => {
+    const r = pendingRig({ openStorage });
     expect(r.session.library.getState().status).toBe("loading");
     r.world.seconds(10);
     await r.session.ready;
@@ -164,6 +184,61 @@ describe("without storage", () => {
     await storage.putItem(item, undefined, piece("new"));
     expect(await real.loadFile("x")).toEqual(new Uint8Array([1, 2]));
     expect(await storage.loadPiece("x")).toMatchObject({ trackId: "new" });
+  });
+
+  it("passes writes and deletions of one item on in the order they were asked for", async () => {
+    const calls: string[] = [];
+    const real: AppStorage = {
+      ...createMemoryStorage(),
+      putItem: (item) => Promise.resolve(void calls.push(`put ${(item as { title: string }).title}`)),
+      deleteItem: (id) => Promise.resolve(void calls.push(`delete ${id}`)),
+    };
+    const storage = createFallbackStorage({ open: () => Promise.resolve(real), setTimeout: () => 0, clearTimeout: () => undefined, onNotice: () => undefined });
+    const item = (title: string) => ({ kind: "exercise", id: "x", title }) as unknown as StoredItem;
+    const piece = { version: 1, trackId: "t", piece: {} } as unknown as StoredPiece;
+    await Promise.all([storage.putItem(item("1")), storage.deleteItem("x"), storage.putItem(item("2"), new Uint8Array([1]), piece), storage.putItem(item("3")), storage.putItem(item("4"), undefined, piece)]);
+    expect(calls).toEqual(["put 1", "delete x", "put 2", "put 3", "put 4"]);
+  });
+
+  it("opens a lost database connection again, and tries nothing twice that had started", async () => {
+    const calls: string[] = [];
+    const state = { opened: 0, lost: false, refuses: false };
+    /** Just enough of a database for `putProfile`: a write is answered by the transaction's commit. */
+    const factory = {
+      open() {
+        state.opened++;
+        state.lost = false;
+        const transaction = () => {
+          if (state.lost) throw new DOMException("the connection is closing", "InvalidStateError");
+          const tx = {
+            error: state.refuses ? new DOMException("no room", "QuotaExceededError") : null,
+            objectStore: () => ({ put: (doc: string) => void calls.push(doc) }),
+            commit: () => queueMicrotask(() => (state.refuses ? tx.onabort() : tx.oncomplete())),
+            onabort: () => undefined,
+            oncomplete: () => undefined,
+          };
+          return tx;
+        };
+        const request = { result: { transaction, close: () => undefined }, onsuccess: () => undefined };
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      },
+    } as unknown as IDBFactory;
+    const storage = await openIndexedDb(factory, () => 0);
+    void storage.putProfile("at once");
+    expect(calls).toEqual(["at once"]);
+    state.lost = true;
+    await Promise.all([storage.putProfile("a"), storage.putProfile("b")]);
+    expect(calls).toEqual(["at once", "a", "b"]);
+    expect(state.opened).toBe(2);
+    state.refuses = true;
+    await expect(storage.putProfile("c")).rejects.toMatchObject({ name: "QuotaExceededError" });
+    expect(calls).toEqual(["at once", "a", "b", "c"]);
+    state.lost = true;
+    const late = storage.putProfile("d");
+    storage.close();
+    await expect(late).rejects.toThrow(/closed/);
+    expect(calls).not.toContain("d");
   });
 });
 

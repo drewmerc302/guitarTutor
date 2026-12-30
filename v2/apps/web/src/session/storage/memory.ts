@@ -1,7 +1,12 @@
 import { itemIdOf, type AppStorage, type StoredItem, type StoredPiece } from "./types";
 
+export interface MemoryStorage extends AppStorage {
+  /** An item's file and piece at once: who waits for them may be overtaken. */
+  peek(id: string): { file: Uint8Array<ArrayBuffer> | undefined; piece: StoredPiece | undefined };
+}
+
 /** Storage that lasts as long as the page: the stand-in when the browser allows none, and the one tests use. */
-export function createMemoryStorage(): AppStorage {
+export function createMemoryStorage(): MemoryStorage {
   const items = new Map<string, StoredItem>();
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
   const pieces = new Map<string, StoredPiece>();
@@ -11,6 +16,7 @@ export function createMemoryStorage(): AppStorage {
     loadProfile: () => Promise.resolve(profile),
     loadFile: (id) => Promise.resolve(files.get(id)),
     loadPiece: (id) => Promise.resolve(pieces.get(id)),
+    peek: (id) => ({ file: files.get(id), piece: pieces.get(id) }),
     putItem(item, file, piece) {
       const id = itemIdOf(item);
       items.set(id, item);

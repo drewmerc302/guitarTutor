@@ -42,7 +42,12 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
     clearTimeout: (handle) => globalThis.clearTimeout(handle as number | undefined),
     // Reading `indexedDB` can throw by itself; here that is a rejection.
-    openStorage: async () => openIndexedDb(indexedDB),
+    openStorage: async () => {
+      const storage = await openIndexedDb(indexedDB, Date.now);
+      // Asks the browser not to drop the songs when the disk is short of room. Not waited for: it may ask the player. Only a secure address has it.
+      void navigator.storage?.persist?.().catch(() => undefined);
+      return storage;
+    },
     unsaved,
     place,
     subject,

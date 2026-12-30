@@ -278,9 +278,12 @@ function Data(): ReactNode {
             <bdi>{safeText(file.name, 80)}</bdi> {replaceWords()}
           </p>
           <div className="shell-buttons">
+            {/* While the file is read again neither answers, and both keep the focus. */}
             <Button
+              aria-disabled={busy ? true : undefined}
               aria-describedby={sentence}
               onClick={() => {
+                if (busy) return;
                 setBusy(true);
                 back.current = true;
                 void commands.importProfile(file).then((outcome) => {
@@ -304,8 +307,10 @@ function Data(): ReactNode {
             </Button>
             <Button
               ref={keep}
+              aria-disabled={busy ? true : undefined}
               aria-describedby={sentence}
               onClick={() => {
+                if (busy) return;
                 back.current = true;
                 setSaid("Kept your data.");
                 say("Kept your data.");

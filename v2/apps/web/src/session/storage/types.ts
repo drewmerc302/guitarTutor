@@ -144,6 +144,8 @@ export interface AppStorage {
    * `loadProfile` has answered.
    */
   profileUnread?(): boolean;
+  /** True while the browser's storage has yet to take the last profile: it is only kept in memory, and gone when the page closes. */
+  profileOwed?(): boolean;
   putProfile(doc: unknown): Promise<void>;
   /** Puts a profile that could not be read aside, so that the next save does not destroy it. */
   keepRejectedProfile(doc: unknown): Promise<void>;

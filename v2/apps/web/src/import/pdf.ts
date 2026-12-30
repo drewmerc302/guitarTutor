@@ -5,6 +5,7 @@
 
 import type { Confidence, ImportFailure, ImportIssue, ImportReport } from "@gt/contracts";
 import type { PdfTabFailureKind } from "@gt/pdftab";
+import { MAX_REPLY_ISSUES } from "../session/host/protocol";
 import { createPdfHost, type PdfHost, type PdfHostFailureKind, type PdfRead, type PdfWorkerLike } from "./pdfHost";
 
 export type { PdfRead };
@@ -100,5 +101,8 @@ export function pdfReport(report: ImportReport, read: PdfReadOk): ImportReport {
     timing: Math.min(c.timing, mine.timing),
     articulation: Math.min(c.articulation, mine.articulation),
   });
-  return { ...report, format: "pdf", tracks: report.tracks.map((t) => ({ ...t, confidence: doubt(t.confidence) })), confidence: doubt(report.confidence), issues: [...report.issues, ...pdfIssues(read)] };
+  // A stored report with more issues than this is not read back, and its song would be gone: the reader's own notes stay, the importer's give way.
+  const own = pdfIssues(read).slice(0, MAX_REPLY_ISSUES);
+  const issues = [...report.issues.slice(0, MAX_REPLY_ISSUES - own.length), ...own];
+  return { ...report, format: "pdf", tracks: report.tracks.map((t) => ({ ...t, confidence: doubt(t.confidence) })), confidence: doubt(report.confidence), issues };
 }

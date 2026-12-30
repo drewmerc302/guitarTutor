@@ -118,6 +118,8 @@ export function createCore(deps: SessionDeps): Core {
   const save = async (): Promise<void> => {
     const writing = profile;
     await storage.putProfile(writing);
+    // Only memory took it: the unsaved copy is what the next start will have, and `flush` goes on writing it.
+    if (storage.profileOwed?.() === true) return;
     saved = writing;
     if (writing === profile && !keepUnsaved()) deps.unsaved.set(null);
   };
