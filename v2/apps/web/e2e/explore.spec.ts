@@ -4,6 +4,7 @@ import type { NeckVM } from "@gt/contracts";
 import { neckBox } from "../src/neck/layout";
 import { goTopic, openApp, withSession } from "./support/app";
 import { leastTarget } from "./support/layout";
+import { rgb } from "./support/look";
 import { together, type Check } from "./support/together";
 
 /**
@@ -1068,7 +1069,7 @@ test.describe("the rest of the scale, faint round the position", () => {
     await expect(page.getByLabel("What the markers mean")).toContainText("Rest of the scale");
     // The outline is ink, heavier than a fret, round a grey ground; the faint notes are grey and dotted, small, and have no ground of their own.
     const outline = await page.locator(`${NECK} [data-part="position-outline"]`).first().evaluate((el) => ({ stroke: getComputedStyle(el).stroke, width: Number(el.getAttribute("stroke-width")) }));
-    expect(outline.stroke).toBe("rgb(18, 18, 18)");
+    expect(outline.stroke).toBe(rgb("ink"));
     const discs = await faint(page).evaluateAll((ms) => ms.map((m) => ({ stroke: m.querySelector("[data-part=disc]")?.getAttribute("stroke")?.toLowerCase() ?? null, dash: m.querySelector("[data-part=disc]")?.getAttribute("stroke-dasharray") ?? null })));
     for (const d of discs) {
       expect(d.stroke).not.toBe("var(--op-ink)");

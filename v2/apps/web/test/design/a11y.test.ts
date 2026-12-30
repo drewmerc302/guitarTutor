@@ -40,7 +40,7 @@ describe("the focus ring on the rail (finding 1)", () => {
     for (const face of faces) {
       const d = declared(overprint, face);
       expect(d["outline-color"], face).toBe("var(--op-ink)");
-      expect(d["outline-offset"], face).toBe("calc(-1 * var(--op-rule-plain))");
+      expect(d["outline-offset"], face).toBe("calc(-1 * var(--op-mark))");
     }
   });
 
@@ -98,8 +98,8 @@ describe("a control under the pointer (finding 4)", () => {
 describe("the top bar (finding 7)", () => {
   it("draws a place's focus ring clear of the 3 px bar under the current place", () => {
     expect(declared(shell, ".shell .shell-nav a").border).toBeUndefined();
-    expect(declared(shell, ".shell .shell-nav a")["border-bottom"]).toBe("var(--op-rule-plain) solid transparent");
-    expect(declared(shell, ".shell .shell-nav a:focus-visible")["outline-offset"]).toBe("calc(-1 * var(--op-rule-plain) - 1px)");
+    expect(declared(shell, ".shell .shell-nav a")["border-bottom"]).toBe("var(--op-mark) solid transparent");
+    expect(declared(shell, ".shell .shell-nav a:focus-visible")["outline-offset"]).toBe("calc(-1 * var(--op-mark) - 1px)");
   });
 });
 

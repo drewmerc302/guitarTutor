@@ -1913,7 +1913,7 @@
 
 /* Round the whole target and inside it, as on the tab. */
 .op .play-map-end:focus-visible {
-  outline-offset: calc(-1 * var(--op-rule-plain));
+  outline-offset: calc(-1 * var(--op-mark));
 }
 
 .op .play[data-flow] .play-map {

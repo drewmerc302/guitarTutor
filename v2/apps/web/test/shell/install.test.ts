@@ -55,7 +55,7 @@ describe("the Home Screen install (CX-06)", () => {
     expect(html).toMatch(/<meta[^>]+name="apple-mobile-web-app-status-bar-style"/);
     expect(html).toMatch(/<meta[^>]+name="apple-mobile-web-app-title"/);
     expect(html).toMatch(/<link[^>]+rel="apple-touch-icon"[^>]+href="[^"]*"/);
-    expect(html).toMatch(/<meta[^>]+name="theme-color"[^>]+content="#1e1c1a"/);
+    expect(html).toMatch(/<meta[^>]+name="theme-color"[^>]+content="#ffffff"/);
     expect(html).not.toMatch(/serviceWorker/);
   });
 });

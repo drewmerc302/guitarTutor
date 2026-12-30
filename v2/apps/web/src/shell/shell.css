@@ -116,7 +116,7 @@ body:has(.shell) {
   min-height: var(--op-top-h);
   box-sizing: border-box;
   padding: 3px 10px 0;
-  border-bottom: var(--op-rule-plain) solid transparent;
+  border-bottom: var(--op-mark) solid transparent;
   color: inherit;
   font: 600 1.0625rem / 1 var(--op-font-display);
   text-decoration: none;
@@ -125,7 +125,7 @@ body:has(.shell) {
 
 /* Drawn inside the place, clear of the 3 px bar under the current one (a11y finding 7). */
 .shell .shell-nav a:focus-visible {
-  outline-offset: calc(-1 * var(--op-rule-plain) - 1px);
+  outline-offset: calc(-1 * var(--op-mark) - 1px);
 }
 
 .shell .shell-nav a[aria-current="page"] {
@@ -151,7 +151,7 @@ body:has(.shell) {
   border-color: var(--op-bar-ink);
   background: var(--op-bar);
   color: var(--op-bar-ink);
-  box-shadow: 2px 2px 0 var(--op-bar-ink);
+  box-shadow: var(--op-shadow) var(--op-shadow) 0 var(--op-bar-ink);
 }
 
 .shell .shell-top > .op-button:hover {

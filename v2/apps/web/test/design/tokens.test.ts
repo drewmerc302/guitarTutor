@@ -89,7 +89,7 @@ describe("the looks", () => {
   });
 
   it("change the colors of the drawings with them", () => {
-    expect(hexOf(color.ink)).toBe("#121212");
+    expect(hexOf(color.ink)).toBe(themes[DEFAULT_THEME].ink);
     setLook({ id: "night", changes: { ink: "#ffffff" } });
     expect([hexOf(color.ink), hexOf(color.paper)]).toEqual(["#ffffff", themes.night.background]);
     expect(contrastRatio(color.ink, color.paper)).toBeGreaterThan(10);

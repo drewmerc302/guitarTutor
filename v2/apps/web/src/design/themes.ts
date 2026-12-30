@@ -365,5 +365,5 @@ export const themes = {
 
 export type ThemeId = keyof typeof themes;
 
-/** The look of a first visit, and the one the installed app's own icon and splash are drawn in. */
-export const DEFAULT_THEME: ThemeId = "poster";
+/** The look of a first visit. index.html and manifest.webmanifest hold its bar and background, for the time before the app is there. */
+export const DEFAULT_THEME: ThemeId = "sky";

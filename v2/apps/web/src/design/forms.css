@@ -214,8 +214,8 @@
 }
 
 .op .op-file:focus-within:has(:focus-visible) {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: var(--op-rule-plain);
+  outline: var(--op-mark) solid var(--op-ink);
+  outline-offset: var(--op-mark);
 }
 
 .op .op-file label {
@@ -310,7 +310,7 @@
 
 /* A tab is a place: the current one is heavier, with a 3 px bar under it, never filled (DX-03). */
 .op .op-tabs [role="tab"] {
-  border-bottom: var(--op-rule-plain) solid transparent;
+  border-bottom: var(--op-mark) solid transparent;
   margin-bottom: calc(-1 * var(--op-rule-hair));
 }
 

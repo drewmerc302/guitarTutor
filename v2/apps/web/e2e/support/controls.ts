@@ -11,6 +11,9 @@
  */
 
 import type { Page } from "@playwright/test";
+import { look, rgb } from "./look";
+
+const COLORS = { INK: rgb("on"), GO: rgb("go"), GO_INK: rgb("go-ink"), TINT: rgb("tint"), YELLOW: rgb("now"), SPOTS: [rgb("cyan"), rgb("yellow"), rgb("magenta"), rgb("green")] };
 
 /** What draws its own inks and is not a control of the kit. */
 export const INSTRUMENTS = [
@@ -66,15 +69,9 @@ export interface Audit {
 /** Checks everything inside `scope` that is drawn. */
 export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
   return page.evaluate(
-    ({ selector, instruments, kinds }) => {
-      const INK = "rgb(18, 18, 18)";
-      // Go is the palette's red (DX-03, DX-04), with white lettering.
-      const GO = "rgb(179, 38, 30)";
-      const GO_INK = "rgb(255, 255, 255)";
-      const TINT = "rgb(214, 211, 204)";
-      const SPOTS = ["rgb(34, 167, 224)", "rgb(255, 216, 0)", "rgb(224, 51, 138)", "rgb(34, 141, 0)"];
+    ({ selector, instruments, kinds, colors, shadow }) => {
+      const { INK, GO, GO_INK, TINT, YELLOW, SPOTS } = colors;
       const CYAN = SPOTS[0];
-      const YELLOW = SPOTS[1];
       const root = document.querySelector(selector) ?? document.body;
       // A modal sheet lies over the page: what is under it is not looked at.
       const scopes = [root, ...document.querySelectorAll("dialog[open]")];
@@ -144,12 +141,12 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
 
         switch (kind) {
           case "command":
-            // A hard 2 px print shadow in the color of its edge: ink on paper, cream on the charcoal bar (DX-03).
+            // A hard print shadow in the color of its edge (DX-03), as deep as the look has it: 2 px, or none at all.
             // A box with a shape in it is a picture to press: the picked one has a heavy frame instead.
-            if (!disabled && !face.matches(".explore-shape") && (!style.boxShadow.includes(`${style.borderTopColor} 2px 2px 0px`) || bg === INK)) out.misdrawn?.push(`${label}: a command has a 2 px print shadow and no ink fill (${style.boxShadow})`);
+            if (!disabled && !face.matches(".explore-shape") && (!style.boxShadow.includes(`${style.borderTopColor} ${shadow} ${shadow} 0px`) || bg === INK)) out.misdrawn?.push(`${label}: a command has the print shadow of the look and no ink fill (${style.boxShadow})`);
             break;
           case "go":
-            if (!disabled && (bg !== GO || style.color !== GO_INK || face.querySelector("svg") === null)) out.misdrawn?.push(`${label}: Go is red with white lettering and a glyph (${bg}, ${style.color})`);
+            if (!disabled && (bg !== GO || style.color !== GO_INK || face.querySelector("svg") === null)) out.misdrawn?.push(`${label}: Go has its own color and lettering, and a glyph (${bg}, ${style.color})`);
             break;
           case "field":
             if (!(face instanceof HTMLInputElement && face.type === "range") && bg !== TINT && !disabled) out.misdrawn?.push(`${label}: a field is tinted (${bg})`);
@@ -201,6 +198,6 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
       }
       return { ...out, density } as unknown as Audit;
     },
-    { selector: scope, instruments: INSTRUMENTS, kinds: KINDS },
+    { selector: scope, instruments: INSTRUMENTS, kinds: KINDS, colors: COLORS, shadow: `${String(look.shadow)}px` },
   );
 }

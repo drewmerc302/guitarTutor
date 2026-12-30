@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import type { MountOptions } from "../test/shell/support/mount";
 import { openApp, withSession } from "./support/app";
 import { leastTarget, settled } from "./support/layout";
+import { rgb } from "./support/look";
 
 /**
  * The shell in a real browser: navigation, context bar, settings sheet and the
@@ -64,8 +65,8 @@ test.describe("frame", () => {
       await expect(page).toHaveTitle(`${name} | Guitar Tutor`);
       await expect(nav(page).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
       await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
-      // A tan bar under the current place on the charcoal top bar (DX-03), and nothing visible under the others.
-      expect(await bar(name)).toBe("rgb(216, 196, 154)");
+      // A bar under the current place in the color the look has for it (DX-03), and nothing visible under the others.
+      expect(await bar(name)).toBe(rgb("bar-mark"));
       for (const other of ["Practice", "Songs"].filter((n) => n !== name)) expect(await bar(other)).toBe("rgba(0, 0, 0, 0)");
     }
   });

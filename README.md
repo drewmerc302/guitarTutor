@@ -47,7 +47,7 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/song-sheet.png" alt="House of the Rising Sun playing its first verse in 6/8, F now and Am up next" /><br /><b>Words, chords and the strumming pattern together</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/song-sheet.png" alt="House of the Rising Sun playing its first verse in 6/8, Am now and C up next" /><br /><b>Words, chords and the strumming pattern together</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/song-tapping.png" alt="A chord sheet being tapped: the Tap button asks for a tap when Cadd9 begins" /><br /><b>Tap the timing once, along with the recording</b></td>
   </tr>
 </table>
@@ -66,6 +66,13 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
     <td width="50%" valign="top"><img src="docs/screenshots/v2/songs.png" alt="Songs: six songs with their artist, lists, bookmarks and kind of file, under your lists and the filters" /><br /><b>Every song with its artist, lists, bookmarks and kind</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-select.png" alt="Songs: two of five songs checked, with Add to a list and Delete 2 songs over the list" /><br /><b>Select many at once</b></td>
   </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-folder.png" alt="Songs: a folder with three Guitar Pro files, one of them a copy that will be skipped, and a box to put the import in a new list" /><br /><b>Add a whole folder, and a list of it if you like</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-versions.png" alt="Songs: Last Train Blues with its two versions under it, an animated tab and a chord sheet" /><br /><b>A song you have as several files is one row</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/songs-deleted.png" alt="Songs: Recently deleted, open under the list, with two songs that can be put back" /><br /><b>What you delete can be put back for 30 days</b></td>
+  </tr>
 </table>
 
 ### Practice: chords
@@ -81,6 +88,7 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-chord-builder.png" alt="Chords: the chord builder, with an A chord on the neck" /><br /><b>Build a chord: tap notes and the app names it</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-help.png" alt="Scales with the help open: what the dots, the labels and the words on the page mean" /><br /><b>What am I looking at: the dots, labels and words explained</b></td>
   </tr>
 </table>
 
@@ -117,6 +125,7 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-intervals.png" alt="Intervals: every perfect fifth from A on the neck, with a box for each string the root can be on" /><br /><b>Pick an interval by name: where it is, and what it sounds like</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/saved.png" alt="Saved practice: a progression and three exercises, each with a Practice button" /><br /><b>Saved practice: anything you save, under your own names</b></td>
   </tr>
 </table>
 
@@ -129,11 +138,12 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression.png" alt="Progressions: a twelve-bar blues in A, the third bar of A7 now and D7 next, with drums, bass and guitar playing a shuffle" /><br /><b>A twelve-bar blues, playing with the band</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression.png" alt="Progressions: a twelve-bar blues in A, A7 now and D7 next, with drums, bass and guitar playing a shuffle" /><br /><b>A twelve-bar blues, playing with the band</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression-own.png" alt="Progressions: G, E minor, C and D added in G major, with room for the next chord" /><br /><b>Build your own from the chords of a key</b></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression-triads.png" alt="Progressions: the twelve-bar blues as triads on the D, G and B strings in the middle of the neck" /><br /><b>The same blues as triads, on the strings and the area you pick</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-circle.png" alt="The circle of fifths in A major, with the chords of the key lit" /><br /><b>The circle of fifths: press a chord of the key to add it</b></td>
   </tr>
 </table>
 
@@ -149,7 +159,7 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
 ### Progress, settings and your data
 
 - What you play is logged by itself. **Progress** shows the minutes of each day, how the tempo of each drill has moved since the first time, and a note to yourself for next time.
-- **Settings** has the tuning, the capo, a left-handed neck, the labels, the sound, and eleven looks for the whole app.
+- **Settings** has the tuning, the capo, a left-handed neck, the labels, the sound, and eleven looks for the whole app (Clear sky, in most of these pictures, is the one it starts in).
 - Everything stays on your device in the browser's storage. There are no accounts. **Save a copy to a file** (in Settings) puts all of it in one file: songs, lists, saved practice, history and settings. Load that file on another device to have it all there.
 - **Install app**, in the top bar where the browser allows it, puts it on the Home Screen or the desktop.
 
@@ -159,7 +169,11 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
     <td width="50%" valign="top"><img src="docs/screenshots/v2/settings.png" alt="Settings: the tuning of each string, the capo, the playing hand, the labels and the volume" /><br /><b>Settings: tuning, capo, left-handed neck, labels and sound</b></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/looks.png" alt="Scales in the Clean look: white, with rounded corners and a green Start button" /><br /><b>One of the eleven looks, Clean</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/settings-data.png" alt="Settings: the look, and Save a copy to a file and Load a saved copy under Your data" /><br /><b>Settings: one file with everything in it, to keep or to move</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/looks.png" alt="Scales in four looks: Poster, Dusk, Tweed and Surf" /><br /><b>Four of the other looks: Poster, Dusk, Tweed and Surf</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/ipad.png" alt="Scales on an iPad held sideways, with larger controls and frets 0 to 12" /><br /><b>On an iPad, with controls sized for a finger</b></td>
   </tr>
 </table>
 

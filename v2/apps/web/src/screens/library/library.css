@@ -347,6 +347,8 @@
   height: var(--lib-line-h);
   margin-top: 0;
   padding: 0;
+  /* The picture ends at the round corners of the button. */
+  overflow: hidden;
 }
 
 .lib-open-song > span {

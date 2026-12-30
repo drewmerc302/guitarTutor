@@ -207,7 +207,7 @@
 
 /* Round the whole target and inside it: the edge of the ribbon would cut off an outline further out. */
 .op .op-ribbon-handle:focus-visible {
-  outline-offset: calc(-1 * var(--op-rule-plain));
+  outline-offset: calc(-1 * var(--op-mark));
   background: var(--op-paper);
 }
 
@@ -389,8 +389,8 @@
 
 /* The note is ink, so the ring is paper: ink on ink cannot be seen. The note's padding is wider than the ring and its offset, and it clips nothing. */
 .op .op-toast .op-note :focus-visible {
-  outline: var(--op-rule-plain) solid var(--op-paper);
-  outline-offset: var(--op-rule-plain);
+  outline: var(--op-mark) solid var(--op-paper);
+  outline-offset: var(--op-mark);
 }
 
 .op .op-toast p {

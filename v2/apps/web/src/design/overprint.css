@@ -47,6 +47,8 @@
   --op-target: var(--op-control-h);
 
   /* The hard shadow of a command: offset, no blur, in ink. */
+  /* What says where you are, the ring round what the keys are on and the bar under a current place: as wide in every look, however thin its lines. */
+  --op-mark: 3px;
   --op-print: var(--op-shadow) var(--op-shadow) 0 var(--op-ink);
 
   /* What headers and faded text are drawn in where they stand: on paper here, on the rail its own (DX-03). */
@@ -65,8 +67,8 @@
 }
 
 .op :focus-visible {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: var(--op-rule-plain);
+  outline: var(--op-mark) solid var(--op-ink);
+  outline-offset: var(--op-mark);
 }
 
 .op .op-heading {
@@ -368,8 +370,8 @@
 
 .op .op-choice-option input:focus-visible + span,
 .op .op-toggle input:focus-visible + .op-toggle-face {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: calc(2 * var(--op-rule-plain));
+  outline: var(--op-mark) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-mark));
 }
 
 .op .op-choice-option:has(input:disabled),
@@ -424,8 +426,8 @@
 }
 
 .op .op-toggle input[aria-invalid="true"] + .op-toggle-face {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: calc(-1 * var(--op-rule-plain));
+  outline: var(--op-mark) solid var(--op-ink);
+  outline-offset: calc(-1 * var(--op-mark));
 }
 
 /* A box to tick at the start of a row, and its name. The real input covers both, so that a press anywhere on them counts. */
@@ -472,8 +474,8 @@
 }
 
 .op .op-check input:focus-visible + .op-check-box {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: calc(2 * var(--op-rule-plain));
+  outline: var(--op-mark) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-mark));
 }
 
 .op .op-check-name {
@@ -710,7 +712,7 @@
 .op .op-rail .op-choice-option input:focus-visible + span,
 .op .op-rail .op-toggle input:focus-visible + .op-toggle-face {
   outline-color: var(--op-ink);
-  outline-offset: calc(-1 * var(--op-rule-plain));
+  outline-offset: calc(-1 * var(--op-mark));
 }
 
 .op .op-rail .op-row[aria-checked="true"]:focus-visible,

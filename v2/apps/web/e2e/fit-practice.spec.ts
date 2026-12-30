@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openApp, withSession } from "./support/app";
 import { audit, INSTRUMENTS } from "./support/controls";
 import { fitOf, misfits, WINDOWS } from "./support/fit";
+import { rgb } from "./support/look";
 import { together, type Check } from "./support/together";
 
 /**
@@ -284,7 +285,7 @@ test("the next key is said in the faded ink, not see-through (a11y-dense-d3 8)",
   const next = page.locator('[data-part="next-key"]').first();
   await expect(next).toBeVisible();
   const style = await next.evaluate((el) => ({ opacity: getComputedStyle(el).opacity, color: getComputedStyle(el).color }));
-  expect(style).toEqual({ opacity: "1", color: "rgb(86, 85, 82)" });
+  expect(style).toEqual({ opacity: "1", color: rgb("faded") });
 });
 
 test.describe("the tab keeps its size", () => {

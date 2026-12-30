@@ -80,8 +80,8 @@
 }
 
 .op .explore-chart-box:focus-visible {
-  outline: var(--op-rule-plain) solid var(--op-ink);
-  outline-offset: calc(2 * var(--op-rule-plain));
+  outline: var(--op-mark) solid var(--op-ink);
+  outline-offset: calc(2 * var(--op-mark));
 }
 
 .op .explore-chart-shape {
