@@ -94,6 +94,7 @@ function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, 
         <li key={from + i} role="listitem">
           <button type="button" className="explore-shape" data-control="command" aria-pressed={from + i === marked} data-next={from + i === next ? "" : undefined} onClick={() => onPress(from + i)}>
             {caption === undefined ? null : <span className="explore-shape-caption">{caption}</span>}
+            {next === undefined || (from + i !== marked && from + i !== next) ? null : <span className="explore-shape-tag" data-part="at">{from + i === marked ? "Now" : "Next"}</span>}
             <ChordDiagram vm={diagram} mode={inked ? "play" : "explore"} bare nameBeside placed capo={capo} {...(interval === undefined ? {} : { interval })} />
           </button>
         </li>

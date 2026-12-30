@@ -274,7 +274,7 @@
 
 /* What takes the focus in the rail is scrolled clear of the transport over it. */
 .op .explore-rail:has(> .practice-transport) :is(a, button, input, select, textarea, summary, [tabindex]) {
-  scroll-margin-top: 13rem;
+  scroll-margin-top: 20rem;
 }
 
 .op .practice-transport :is(a, button, input, select) {
