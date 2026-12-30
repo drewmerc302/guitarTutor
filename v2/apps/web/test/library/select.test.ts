@@ -32,12 +32,12 @@ describe("selecting", () => {
   });
 
   it("Select all chooses what the list shows now", () => {
-    const all = selectAll(NONE, shown);
+    const all = selectAll(shown);
     expect([...all.ids]).toEqual(shown);
   });
 
   it("counts only what is shown: a row the search has taken off the list is not deleted by Delete", () => {
-    const all = selectAll(NONE, shown);
+    const all = selectAll(shown);
     expect(chosenIn(all, ["b", "d"])).toEqual(["b", "d"]);
     expect(chosenIn(all, [])).toEqual([]);
     expect(chosenIn(NONE, shown)).toEqual([]);
@@ -63,22 +63,22 @@ describe("Select all follows the search and the kind", () => {
     must(r.session.explore.commands.saveLens("Other box"));
     const ids = (): string[] => getState().rows.map((row) => row.id);
 
-    expect(selectAll(NONE, ids()).ids.size).toBe(5);
+    expect(selectAll(ids()).ids.size).toBe(5);
 
     commands.setKind("lens");
-    expect(selectAll(NONE, ids()).ids.size).toBe(2);
+    expect(selectAll(ids()).ids.size).toBe(2);
     commands.setKind(null);
 
     commands.setSearch("box");
-    expect(selectAll(NONE, ids()).ids.size).toBe(2);
+    expect(selectAll(ids()).ids.size).toBe(2);
     commands.setSearch("blues");
-    const blues = selectAll(NONE, ids());
+    const blues = selectAll(ids());
     expect(blues.ids.size).toBe(getState().rows.length);
     expect(blues.ids.size).toBeLessThan(5);
 
     // The search changes after Select all: what is no longer shown is not counted.
     commands.setSearch("");
-    const everything = selectAll(NONE, ids());
+    const everything = selectAll(ids());
     commands.setKind("song");
     expect(chosenIn(everything, ids())).toHaveLength(3);
     commands.setSearch("zzzz");

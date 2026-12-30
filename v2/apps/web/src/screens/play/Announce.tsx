@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { loopBarsWords } from "../../parts/ribbonLayout";
 import { usePlay } from "../../session";
 
 /** Says again what the status region holds, for a refusal that has the same words as the one before. */
@@ -34,7 +35,7 @@ export function Announcer({ children }: { readonly children: ReactNode }): React
   // What the player did (played, paused, a loop set or cleared) is said once, when it changes: never while it plays.
   const playing = usePlay((s) => s.transport?.playing ?? null);
   const loop = usePlay((s) => s.transport?.loop ?? null);
-  const loopWords = loop === null ? null : `Loop ${loop.fromBar === loop.toBar ? `bar ${String(loop.fromBar)}` : `bars ${String(loop.fromBar)} to ${String(loop.toBar)}`}`;
+  const loopWords = loop === null ? null : `Loop ${loopBarsWords(loop.fromBar, loop.toBar)}`;
   const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
   const last = useRef<{ playing: boolean | null; loopWords: string | null } | null>(null);
   useEffect(() => {

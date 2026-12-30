@@ -473,7 +473,7 @@ body:has(.shell) {
   margin-bottom: var(--op-space);
   padding: 0;
   color: var(--op-header);
-  font: 700 0.875rem / 1.2 var(--op-font-text);
+  font: var(--op-header-font);
 }
 
 .shell .shell-strings-row {

@@ -1,14 +1,14 @@
 import type { CountInBars } from "@gt/contracts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Choice, FieldButton, Go, Toggle, useDensity } from "../../design";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Button, Choice, FieldButton, Go, inertWhen, Toggle, useDensity } from "../../design";
 import { safeText } from "../../design/text";
 import { Sheet } from "../../parts";
-import { useCommands, usePractice, usePracticeBeat, useShell, type SongSheetState } from "../../session";
-import { BarField, COUNT_IN, COUNT_IN_WORDS, inertWhen, mapHeight, mapRoom, MapView, namesRoom, SpeedField, Title, useDock, usePopup, useRestOfWindow, useRoomInRow, WordsOrTab, type BarPlace } from "../play";
+import { chordOfBar, partsByBar, useCommands, usePractice, usePracticeBeat, useShell, type SongSheetState } from "../../session";
+import { BarField, COUNT_IN, COUNT_IN_WORDS, mapHeight, mapRoom, MapView, namesRoom, SpeedField, Title, useDock, usePopup, useRestOfWindow, useRoomInRow, WordsOrTab, type BarPlace } from "../play";
 import { PatternList } from "./HowToPlay";
 import { Notes } from "./Notes";
 import { ChordSaid, ProgressionLane, type StrumProgression } from "./Progression";
-import { Song, sectionName } from "./Song";
+import { Song } from "./Song";
 import { useSay } from "./Status";
 import { Extras, FASTEST, SLOWEST, TapButton, Tempo } from "./Transport";
 import { useShort } from "./useWidth";
@@ -24,22 +24,27 @@ function useAt({ tapping, startAt }: StrumProgression): number {
   return tapping?.at ?? sounding ?? startAt;
 }
 
-/** The bar the song is in, and the ways to another: a bar goes by the chord that begins in it, or that is held into it. */
-function useSongBar(progression: StrumProgression): BarPlace & { onStep: (by: 1 | -1) => void } {
-  const { practice } = useCommands();
-  const { bars, chords } = progression;
-  const at = useAt(progression);
-  const left = usePracticeBeat((b) => b.strumLeft);
+/** The bar of the chord at `at`: where it begins, or as far into a chord that is held over several bars as its beats that are gone. */
+function barAt({ bars, chords }: StrumProgression, at: number, left: number | null): number {
   const first = bars.of[at] ?? 1;
-  // A chord that is held over several bars: as far into it as its beats that are gone.
   const lasts = chords[at]?.beats ?? null;
-  const before = lasts === null || left === null ? 0 : chords.slice(0, at).reduce((sum, c) => sum + (c.beats ?? 0), 0);
-  const bar = lasts === null || left === null ? first : Math.min(bars.count, Math.max(first, Math.floor((before + lasts - left) / bars.beats + 1e-6) + 1));
-  const go = (chord: number): void => void practice.goToChord(Math.max(0, chord));
-  const onBar = (to: number): void => go(bars.of.includes(to) ? bars.of.indexOf(to) : bars.of.filter((b) => b < to).length - 1);
+  if (lasts === null || left === null) return first;
+  const before = chords.slice(0, at).reduce((sum, c) => sum + (c.beats ?? 0), 0);
+  return Math.min(bars.count, Math.max(first, Math.floor((before + lasts - left) / bars.beats + 1e-6) + 1));
+}
+
+/** The bar the song is in, and the ways to another: a bar goes by the chord that begins in it, or that is held into it. */
+function useSongBar(progression: StrumProgression): BarPlace & { end: number; onStep: (by: 1 | -1) => void } {
+  const { practice } = useCommands();
+  const { bars, tapping, startAt } = progression;
+  // Worked out in here, so that the page is drawn again for a bar and not for every beat.
+  const bar = usePracticeBeat((b) => barAt(progression, tapping?.at ?? b.strumChord ?? startAt, b.strumLeft));
+  const onBar = (to: number): void => void practice.goToChord(chordOfBar(bars.of, to));
   return {
     bar,
     last: bars.count,
+    // No chord begins after it.
+    end: bars.of.at(-1) ?? bars.count,
     onBar,
     onStep: (by) => {
       const next = by === 1 ? bars.of.find((b) => b > bar) : bars.of.filter((b) => b < bar).at(-1);
@@ -121,25 +126,27 @@ const rootFont = (): number => (typeof document === "undefined" ? 16 : parseFloa
 
 /** The song bar by bar, with its verses over it: a press goes there. */
 function SongStrip({ progression, song }: SongProps): ReactNode {
+  const { practice } = useCommands();
   const density = useDensity();
   const at = useSongBar(progression);
   const { of, count } = progression.bars;
-  const sections = song.sections.flatMap((s) => (s.from === s.to ? [] : [{ name: sectionName(s), bar: of[s.from] ?? 1 }]));
-  // Two parts that begin in one bar have one name there: the later one's.
-  const shown = sections.filter((s, i) => s.bar !== sections[i + 1]?.bar);
+  const parts = useMemo(() => partsByBar(song.sections, of), [song.sections, of]);
+  const notes = useMemo(() => Array.from({ length: count }, () => true), [count]);
+  const inSection = useMemo(() => Array.from({ length: count }, (_, i) => parts.filter((s) => s.bar <= i + 1).at(-1)?.name ?? null), [count, parts]);
   const room = mapRoom(density, rootFont());
   return (
     <MapView
-      notes={Array.from({ length: count }, () => true)}
-      sections={shown}
-      inSection={Array.from({ length: count }, (_, i) => shown.filter((s) => s.bar <= i + 1).at(-1)?.name ?? null)}
+      notes={notes}
+      sections={parts}
+      inSection={inSection}
       bar={at.bar}
       onBar={at.onBar}
-      onSection={at.onBar}
+      // To its own first chord, which may begin inside the bar.
+      onSection={(bar) => void practice.goToChord(parts.find((s) => s.bar === bar)?.from ?? 0)}
       // There is no loop here to keep room for over the names.
       room={0}
       height={mapHeight(density, rootFont()) - room}
-      names={shown.length === 0 ? 0 : namesRoom(density, rootFont())}
+      names={parts.length === 0 ? 0 : namesRoom(density, rootFont())}
     />
   );
 }
@@ -218,25 +225,24 @@ function SongBar({ progression, song, onHistory }: SongProps & { readonly onHist
 
 /** A field of the row whose choices are in a box over it. Escape or a press outside closes it, and so does a press on a row of its list with `closes`. */
 function PopField({ caption, value, name, part, closes = false, children }: { readonly caption: string; readonly value: string; readonly name: string; readonly part: string; readonly closes?: boolean; readonly children: ReactNode }): ReactNode {
-  const { open, setOpen, box, field, pop } = usePopup((shown) => (shown.querySelector<HTMLElement>("input:checked") ?? shown.querySelector<HTMLElement>("input, select, button"))?.focus());
+  const id = useId();
+  const { open, setOpen, box, field, pop, close } = usePopup((shown) => (shown.querySelector<HTMLElement>("input:checked") ?? shown.querySelector<HTMLElement>("input, select, button"))?.focus());
   useEffect(() => {
     const list = pop.current;
     if (!closes || !open || list === null) return;
     // A pointer's press and not the arrow keys, which move through the list; after it has done its work on the box under the name.
     const press = (e: MouseEvent): void => {
       if (e.detail === 0 || !(e.target instanceof Element) || e.target.closest("label") === null) return;
-      window.setTimeout(() => {
-        setOpen(false);
-        field.current?.focus();
-      });
+      window.setTimeout(close);
     };
     list.addEventListener("click", press);
     return () => list.removeEventListener("click", press);
-  }, [closes, open, pop, field, setOpen]);
+    // `close` does the same whichever drawing it is of.
+  }, [closes, open, pop]);
   return (
     <div ref={box} className="song-field" data-part={part}>
-      <FieldButton ref={field} caption={caption} value={value} aria-label={`${caption}: ${value}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)} />
-      <div ref={pop} className="play-bar-pop" role="group" aria-label={name} hidden={!open}>
+      <FieldButton ref={field} caption={caption} value={value} aria-label={`${caption}: ${value}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} />
+      <div ref={pop} id={id} className="play-bar-pop" role="group" aria-label={name} hidden={!open}>
         {open ? children : null}
       </div>
     </div>

@@ -26,10 +26,6 @@
   list-style: none;
 }
 
-.lib-sub {
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-}
-
 .lib-line {
   font-size: var(--op-type-18);
 }

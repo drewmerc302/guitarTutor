@@ -67,6 +67,7 @@ describe("text sizes (findings 2 and 3)", () => {
   });
 
   it("sets headers and legends at 14 px with no synthesized small capitals: Zilla Slab has none, and letter-spaced capitals are banned (04 section 3)", () => {
+    expect(overprint).toMatch(/--op-header-font: 700 0\.875rem /);
     for (const [css, selector] of [
       [overprint, ".op .op-header"],
       [overprint, ".op .op-choice legend"],
@@ -75,7 +76,7 @@ describe("text sizes (findings 2 and 3)", () => {
       [shell, ".shell .shell-strings legend"],
     ] as const) {
       const d = declared(css, selector);
-      expect(d.font, selector).toMatch(/^700 0\.875rem /);
+      expect(d.font, selector).toBe("var(--op-header-font)");
       expect(d["font-variant-caps"], selector).toBeUndefined();
       expect(d["text-transform"], selector).toBeUndefined();
     }

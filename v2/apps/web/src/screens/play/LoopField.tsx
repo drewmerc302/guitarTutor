@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Button, ChoiceButton, FieldButton, TextField, Tick } from "../../design";
 import type { LoopBars } from "../../parts";
+import { loopBarsWords } from "../../parts/ribbonLayout";
 import { useCommands, usePlay } from "../../session";
 import { usePopup } from "./BarField";
 
@@ -8,7 +9,7 @@ import { usePopup } from "./BarField";
 export const LENGTHS = [1, 2, 4, 8] as const;
 
 /** Which bars a loop holds, as the loop's control says it. */
-export const loopWords = (loop: LoopBars | null): string => (loop === null ? "off" : loop.fromBar === loop.toBar ? `bar ${String(loop.fromBar)}` : `bars ${String(loop.fromBar)} to ${String(loop.toBar)}`);
+export const loopWords = (loop: LoopBars | null): string => (loop === null ? "off" : loopBarsWords(loop.fromBar, loop.toBar));
 
 /** A loop of `bars` bars from `from`; one that would run past the `last` bar stops there. */
 export const loopOfLength = (from: number, bars: number, last: number): LoopBars => ({ fromBar: from, toBar: Math.min(last, from + bars - 1) });
@@ -107,7 +108,7 @@ export function LoopForm({ onDone }: { onDone: () => void }): ReactNode {
  * `button` is told of the field, which takes the focus when a loop is cleared while one of its ends has it.
  */
 export function LoopField({ state, looped, most, button }: { state: string; looped: boolean; most: string; button: RefObject<HTMLElement | null> }): ReactNode {
-  const { open, setOpen, box, field, pop } = usePopup((shown) => shown.querySelector("input")?.select());
+  const { open, setOpen, box, field, pop, close } = usePopup((shown) => shown.querySelector("input")?.select());
   const id = useId();
   return (
     <div ref={box} className="play-loop-field">
@@ -136,15 +137,7 @@ export function LoopField({ state, looped, most, button }: { state: string; loop
         />
       </div>
       <div ref={pop} id={id} className="play-bar-pop play-loop-pop" role="group" aria-label="Choose a loop" hidden={!open}>
-        {open ? (
-          <LoopForm
-            onDone={() => {
-              setOpen(false);
-              // The field is in the row, in sight: the page is not scrolled for it (the docked row has the page keep clear of itself).
-              field.current?.focus({ preventScroll: true });
-            }}
-          />
-        ) : null}
+        {open ? <LoopForm onDone={close} /> : null}
       </div>
     </div>
   );

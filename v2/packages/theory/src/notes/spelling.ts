@@ -3,13 +3,16 @@ import type {
   ChordDef,
   Fail,
   Key,
+  KeyMode,
   Letter,
   NoteName,
   NoteParseFailure,
   PitchClass,
   Result,
   ScaleDef,
+  ScaleId,
 } from "@gt/contracts";
+import { SCALES } from "../scales/catalogue.js";
 
 /**
  * Failure codes of the spelling functions that take caller-supplied
@@ -274,6 +277,22 @@ export function spell(key: Key, pitchClass: PitchClass): NoteName {
   const table = direction < 0 ? FLAT_NAMES : SHARP_NAMES;
   const name = table[mod12(Math.round(pitchClass))] ?? { letter: "C", accidental: 0 };
   return { letter: name.letter, accidental: name.accidental };
+}
+
+/**
+ * The key that names the notes of `scale` on the tonic of `key`: `key` itself
+ * while its mode holds all of the scale, as A minor holds its pentatonic.
+ * Otherwise the scale's own mode when it has seven notes (D major is D E F#,
+ * also where the key is D minor), and for the others minor or major by the
+ * third. Never throws.
+ */
+export function spellingKey(key: Key, scale: ScaleId | undefined): Key {
+  if (scale === undefined || scale === key.mode) return key;
+  const intervals = SCALES[scale].intervals;
+  const own = KEY_MODE_INTERVALS.get(key.mode);
+  if (own !== undefined && intervals.every((i) => own.includes(i))) return key;
+  if (KEY_MODE_INTERVALS.has(scale)) return { tonic: key.tonic, mode: scale as KeyMode };
+  return { tonic: key.tonic, mode: intervals.includes(3) && !intervals.includes(4) ? "aeolian" : "ionian" };
 }
 
 /**

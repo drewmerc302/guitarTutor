@@ -1,5 +1,5 @@
 import type { TabRibbonVM, Tick } from "@gt/contracts";
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useReducedMotion } from "../neck";
 import { barAt, barsInSight, both, draggedBarLine, endBar, endRange, endValue, keyedEnd, LEAD, LINE_GAP, lineY, movedEnd, nearestStop, tapStop, NO_NEEDS, NO_TRIM, pagePlace, pageWidth, ribbonNeeds, ribbonTrim, sameNeeds, stopsOf, ribbonHeight, trimmedHeight, type LoopBars, type LoopEnd, type RibbonForm, type RibbonNeeds, type RibbonSpan, type RibbonTrim } from "./ribbonLayout";
 import { RibbonPage } from "./RibbonPage";
@@ -120,6 +120,26 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
   const loops = form === "full" && onLoop !== undefined;
   const live = !still && (loops || onSeek !== undefined);
   const ends = draft ?? loop ?? null;
+  // As on the song map: Escape lets go without moving the end, and a held end goes with its loop.
+  const drawing = draft !== null;
+  useEffect(() => {
+    if (!drawing) return undefined;
+    const key = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      drag.current = null;
+      setDraft(null);
+    };
+    document.addEventListener("keydown", key, true);
+    return () => document.removeEventListener("keydown", key, true);
+  }, [drawing]);
+  const cleared = (loop ?? null) === null;
+  useEffect(() => {
+    if (!cleared || drag.current?.end === undefined) return;
+    drag.current = null;
+    setDraft(null);
+  }, [cleared]);
 
   /** Pixels of the ribbon's own from its left edge to a place in the window: the ribbon may be drawn at a scale. */
   const local = (clientX: number): number => {

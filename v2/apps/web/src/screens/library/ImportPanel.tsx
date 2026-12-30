@@ -3,7 +3,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { Button, Choice, Disclosure } from "../../design";
 import { trackRows, useLibrary } from "../../session";
 import { ChooseFiles } from "./ChooseFiles";
-import { barsWords, failureWords, formatWords, issueGroups, severityWords, timingNote, trackWords, trustLines } from "./report";
+import { barsWords, issueGroups, severityWords, trustLines } from "../../parts/importReport";
+import { failureWords, formatWords, timingNote, trackWords } from "./report";
 import { safeText } from "../../design/text";
 import { sizeWords } from "./text";
 import { howToAdd, needsConfirm } from "./addFlow";

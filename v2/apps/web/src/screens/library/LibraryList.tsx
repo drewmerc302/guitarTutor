@@ -280,7 +280,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
       list = selecting ? (
         <div>
           <div className="lib-pick-head">
-            <Check data-select-all="" label="Select all" checked={all} mixed={count > 0 && !all} onChange={() => setSel(all ? NO_SELECTION : selectAll(sel, shownIds))} />
+            <Check data-select-all="" label="Select all" checked={all} mixed={count > 0 && !all} onChange={() => setSel(all ? NO_SELECTION : selectAll(shownIds))} />
             <span className="lib-count">{selectedWords(count)}</span>
             {count > 0 ? <Button onClick={deleteChosen}>{deleteWords(count)}</Button> : null}
           </div>

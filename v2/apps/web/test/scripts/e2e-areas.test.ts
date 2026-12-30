@@ -57,11 +57,11 @@ describe("specsFor", () => {
   });
 
   it("maps a Play screen file to Play's specs, without the size checks", () => {
-    expect(run(["src/screens/play/Header.tsx"])).toEqual({ specs: ["added-note.spec.ts", "play.spec.ts", "tracks.spec.ts"], all: false, slow: false });
+    expect(run(["src/screens/play/Header.tsx"])).toEqual({ specs: ["added-note.spec.ts", "pdf.spec.ts", "play.spec.ts", "practice.spec.ts", "tracks.spec.ts"], all: false, slow: false });
   });
 
   it("adds the screen's size checks with --sizes", () => {
-    expect(run(["src/screens/play/Header.tsx"], true).specs).toEqual(["added-note.spec.ts", "fit-play.spec.ts", "play.spec.ts", "sizes.spec.ts", "tracks.spec.ts"]);
+    expect(run(["src/screens/play/Header.tsx"], true).specs).toEqual(["added-note.spec.ts", "fit-play.spec.ts", "pdf.spec.ts", "play.spec.ts", "practice.spec.ts", "sizes.spec.ts", "tracks.spec.ts"]);
   });
 
   it("maps a page-side harness to the specs that use it", () => {
@@ -78,10 +78,14 @@ describe("specsFor", () => {
 
   it("keeps a change to the neck's lenses to Practice: the session's explore file does not run Play or the Library", () => {
     expect(run(["src/session/explore.ts", "src/session/types.ts", "src/screens/explore/words.ts"], true)).toEqual({
-      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "fit-practice.spec.ts", "hub.spec.ts", "practice.spec.ts", "session.spec.ts", "sizes.spec.ts"],
+      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "fit-practice.spec.ts", "hub.spec.ts", "pdf.spec.ts", "practice.spec.ts", "session.spec.ts", "sizes.spec.ts"],
       all: false,
       slow: false,
     });
+  });
+
+  it("runs the spec of the song page for a change to the drill or to Play", () => {
+    for (const file of ["src/screens/practice/SongPage.tsx", "src/screens/play/BarField.tsx"]) expect(run([file]).specs, file).toContain("pdf.spec.ts");
   });
 
   it("runs every screen for what every screen stands on", () => {
@@ -128,6 +132,7 @@ describe("specsFor", () => {
       "hub.spec.ts",
       "neck.spec.ts",
       "parts.spec.ts",
+      "pdf.spec.ts",
       "practice.spec.ts",
     ]);
   });

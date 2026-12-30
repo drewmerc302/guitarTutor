@@ -18,6 +18,8 @@ export interface MetronomePlace {
 
 export interface Metronome {
   readonly running: boolean;
+  /** The bar it is in, from 1, and once it has stopped the bar it stopped in. */
+  readonly bar: number;
   start(cfg: MetronomeConfig): void;
   /** Changes a running metronome without losing the bar and beat. */
   update(cfg: MetronomeConfig): void;
@@ -87,6 +89,9 @@ export function createMetronome(deps: MetronomeDeps): Metronome {
   return {
     get running() {
       return cfg !== undefined;
+    },
+    get bar() {
+      return bar;
     },
     start(next) {
       const audio = deps.audio();

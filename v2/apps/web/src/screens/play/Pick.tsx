@@ -93,7 +93,8 @@ function TabExample(): ReactNode {
  * What there is to play when nothing is open: the songs of the Library, the one
  * played last first, each opened with one press; progressions and exercises under
  * their own heading; and a file button for a new song. An empty Library says how
- * to fill it. A file chosen here is added, and opened if the player is still here.
+ * to fill it. A file chosen here is added, and opened if the player is still here; one the Library
+ * already has is opened and not added again.
  */
 export function Pick(): ReactNode {
   const { state, commands } = useLibrary();
@@ -121,6 +122,14 @@ export function Pick(): ReactNode {
     setNote(null);
     setBusy(true);
     void (async () => {
+      // The Library has these very bytes: that song is opened, and no copy of it is added.
+      const same = await commands.findSame(file);
+      if (same !== null) {
+        if (!here.current) return;
+        const there = await commands.openItem(same.id);
+        if (!there.ok) setNote(there.message);
+        return;
+      }
       const read = await commands.importFile(file);
       if (!read.ok) {
         // A replaced import is someone else's by now, and not this list's to cancel.

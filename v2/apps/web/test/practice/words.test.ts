@@ -10,7 +10,6 @@ import {
   clickName,
   clockWords,
   dayWords,
-  daysWords,
   heatmapWeeks,
   minutesWords,
   heatmapMove,
@@ -25,9 +24,8 @@ describe("time and counts in words", () => {
     expect(clockWords(59.9)).toBe("0:59");
   });
 
-  it("says minutes and days, one or many", () => {
+  it("says minutes, one or many", () => {
     expect([1, 2, 25].map(minutesWords)).toEqual(["1 minute", "2 minutes", "25 minutes"]);
-    expect([0, 1, 3].map(daysWords)).toEqual(["0 days", "1 day", "3 days"]);
     expect(minutesWords(12.4)).toBe("12 minutes");
   });
 

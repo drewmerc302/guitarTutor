@@ -177,6 +177,30 @@ test.describe("adding a folder", () => {
     await expect(panel(page)).toHaveCount(0);
   });
 
+  test("files dropped together with a folder are added in the folder's run", async ({ page }) => {
+    await openApp(page);
+    // A drop made by hand: a script cannot make a real one hold a folder.
+    await page.evaluate(
+      ([inside, loose]) => {
+        const file = (name: string, base64: string): File => new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name);
+        const child = { isFile: true, isDirectory: false, name: "Hammer.gp", file: (ok: (f: File) => void) => ok(file("Hammer.gp", inside ?? "")) };
+        let read = false;
+        const dir = { isFile: false, isDirectory: true, name: "Lessons", createReader: () => ({ readEntries: (ok: (all: unknown[]) => void) => (ok(read ? [] : [child]), (read = true)) }) };
+        const items = [
+          { kind: "file", webkitGetAsEntry: () => dir, getAsFile: () => null },
+          { kind: "file", webkitGetAsEntry: () => null, getAsFile: () => file("Drop D.gp", loose ?? "") },
+        ];
+        const drop = new DragEvent("drop", { bubbles: true, cancelable: true });
+        Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], items, files: [] } });
+        document.body.dispatchEvent(drop);
+      },
+      [fileOf("hammer-pull.gp").toString("base64"), fileOf("drop-d-capo2.gp").toString("base64")],
+    );
+    await expect(panel(page).getByRole("heading")).toHaveText("Found 2 Guitar Pro files in 1 folder.");
+    await panel(page).getByRole("button", { name: "Add 2 files" }).click();
+    await expect.poll(() => total(page)).toBe(2);
+  });
+
   test("40 small files are added one after another with the page answering, and Stop keeps what was added", async ({ page }) => {
     test.setTimeout(90_000);
     await openApp(page);

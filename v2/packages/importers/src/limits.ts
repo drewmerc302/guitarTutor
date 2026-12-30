@@ -1274,19 +1274,6 @@ export function prescanGp3To5(header: { tracks: number; bars: number }): CapFail
 // Options and text
 // ---------------------------------------------------------------------------
 
-/** Index of an ASCII string in bytes, or -1. */
-export function indexOfAscii(bytes: Uint8Array, ascii: string): number {
-  const first = ascii.charCodeAt(0);
-  let i = bytes.indexOf(first);
-  while (i >= 0 && i + ascii.length <= bytes.length) {
-    let k = 1;
-    while (k < ascii.length && bytes[i + k] === ascii.charCodeAt(k)) k++;
-    if (k === ascii.length) return i;
-    i = bytes.indexOf(first, i + 1);
-  }
-  return -1;
-}
-
 /**
  * A caller-supplied cap: used when it is a finite number above 0, otherwise the default
  * (`NaN`, negative, zero, infinite or a non-number would disable or break the cap).

@@ -190,14 +190,15 @@ export function Tempo({ steps }: { readonly steps: boolean }): ReactNode {
     drillWas.current = drillId;
     if (was.current === tempo) return;
     was.current = tempo;
-    if (!same) return;
+    // Without steps it is in the box of the speed, whose field says the change.
+    if (!same || !steps) return;
     if (told.current) {
       told.current = false;
       return;
     }
     const timer = window.setTimeout(() => say(`Tempo ${String(tempo)} bpm`), SAY_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [tempo, drillId, say]);
+  }, [tempo, drillId, say, steps]);
   const latest = useRef(tempo);
   latest.current = tempo;
   const commit = (): void => {

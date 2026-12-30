@@ -98,3 +98,12 @@ export function timingIn(v: unknown, chords: number): SongTiming | undefined {
   if (!beats.every((n): n is number => typeof n === "number" && n >= 0 && n <= 2 * MOST_BEATS && Number.isInteger(n * 2))) return undefined;
   return beats.some((n) => n > 0) ? { bpm, beats: [...beats] } : undefined;
 }
+
+/** The chord a bar goes by, from the bar each chord begins in: the first that begins in it, or the one that is held into it. */
+export const chordOfBar = (of: readonly number[], bar: number): number => Math.max(0, of.includes(bar) ? of.indexOf(bar) : of.filter((b) => b < bar).length - 1);
+
+/** The parts of a song that have chords, each at the bar it begins in. Of two that begin in one bar the later has the name there. One without a heading is where the song starts. */
+export function partsByBar(sections: readonly { name: string; from: number; to: number }[], of: readonly number[]): { name: string; from: number; bar: number }[] {
+  const parts = sections.flatMap((s) => (s.from === s.to ? [] : [{ name: s.name === "" ? "Start" : s.name, from: s.from, bar: of[s.from] ?? 1 }]));
+  return parts.filter((s, i) => s.bar !== parts[i + 1]?.bar);
+}

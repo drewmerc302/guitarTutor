@@ -188,7 +188,8 @@ interface GlyphProps {
   /** Drawn as where the strings are close (J78): thin edges, the print in register, the ring at the edge of the room. */
   tight: boolean;
   /** Where the finger badge stands from the marker; left out, under it and to the left. */
-  badge?: Point | undefined;
+  badgeX?: number | undefined;
+  badgeY?: number | undefined;
   /** The note-on pulse, 1 when over. */
   scale: number;
   patterns: string;
@@ -258,7 +259,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
   const px = dark && !tight ? Math.max(24, plainPx) : plainPx;
   // Notes are round; everything square beside one says something about it.
   const corner = fmt(tabReach(look, r, p.activeRadius, tight) * Math.SQRT1_2);
-  const finger = p.badge ?? fingerAt(look, r, p.activeRadius, tight);
+  const finger = p.badgeX === undefined || p.badgeY === undefined ? fingerAt(look, r, p.activeRadius, tight) : { x: p.badgeX, y: p.badgeY };
 
   return (
     <g
@@ -616,14 +617,13 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const roomWith = (m: MarkerVM, own: number): number => (fingers ? Math.min(own, ...rooms.filter((o) => o.m.progress === m.progress).map((o) => o.room)) : own);
   const rings = new Map(rooms.map(({ m, room }): [string, SoundingRings] => [m.key, soundingRings(radii.active, roomWith(m, room), spacing, lookOf(m).double)]));
   // A finger badge stands just under its marker and to the left, unless it would cover a marker or a ring there: then on the side away from its neighbors, or in a free corner.
-  const fingerBadge = (m: MarkerVM, look: MarkerLook, activeRadius: number, limit: number | undefined): Point | undefined => {
-    if (look.numeral === null) return undefined;
+  const fingerBadge = (m: MarkerVM, look: MarkerLook, activeRadius: number, limit: number | undefined): Point => {
     const { r } = glyphSize(look, { contextRadius: radii.context, activeRadius, limit, tight: false });
     const at = place(m);
     const others = ordered
       .filter((o) => o.key !== m.key && (m.eventId === undefined || o.eventId !== m.eventId))
       .map((o) => ({ ...place(o), r: o.kind === "active" ? (rings.get(o.key)?.paper ?? durationRadius(radii.active) + 4) : (near.find((n) => n.key === o.key)?.reach ?? radii.context) }));
-    return badgeOffset(at, 0, others, tabReach(look, r, activeRadius, false), [...look.numeral].length === 1 ? 18 : 26, fingerAt(look, r, activeRadius, false));
+    return badgeOffset(at, 0, others, tabReach(look, r, activeRadius, false), [...(look.numeral ?? "")].length === 1 ? 18 : 26, fingerAt(look, r, activeRadius, false));
   };
   const glyph = (m: MarkerVM, at?: Point): ReactNode => {
     const sounding = m.kind === "active";
@@ -631,6 +631,16 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
     const activeRadius = own === undefined || own.tight ? radii.active : own.disc;
     const limitOf = own === undefined ? capped : own.tight ? own.paper : undefined;
     const technique = !still || !sounding ? null : m.eventId !== undefined && vibrato?.includes(m.eventId) === true ? "vibrato" : m.link === undefined ? null : LINK_TECHNIQUE[m.link.via];
+    // Where its finger badge stands: worked out only for a marker that has one, and handed on as two numbers so that the memo holds.
+    const look = lookOf(m);
+    const badge =
+      look.numeral === null
+        ? undefined
+        : tight || own?.tight === true
+          ? badgeOffset(at ?? place(m), tight || own === undefined ? Math.min(limit, sounding ? radii.active : radii.context) : own.paper, discs, 14, 26)
+          : at === undefined
+            ? fingerBadge(m, look, activeRadius, limitOf)
+            : undefined;
     return (
       <Glyph
         key={m.key}
@@ -655,7 +665,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         activeRadius={activeRadius}
         limit={limitOf}
         tight={own === undefined ? tight : own.tight}
-        badge={tight || own?.tight === true ? badgeOffset(at ?? place(m), tight || own === undefined ? Math.min(limit, sounding ? radii.active : radii.context) : own.paper, discs, 14, 26) : at === undefined ? fingerBadge(m, lookOf(m), activeRadius, limitOf) : undefined}
+        badgeX={badge?.x}
+        badgeY={badge?.y}
         scale={sounding && !still ? pulseScale(firstSeen.current.get(m.key), nowMs) : 1}
         patterns={patterns}
       />

@@ -472,13 +472,6 @@ test.describe("toast and sheet", () => {
     await expect(toast).toHaveAttribute("aria-hidden", "true");
     await expect(toast).toHaveCount(0);
   });
-
-  test("a long message stays longer", async ({ page }) => {
-    await call(page, "mountToast", { id: 1, text: "The count-in is on. Say stop to end the loop." });
-    await page.waitForTimeout(1900);
-    await expect(page.getByText("The count-in is on.")).toBeVisible();
-    await expect(page.getByText("The count-in is on.")).toHaveCount(0);
-  });
 });
 
 /** Records, from now on, every transition and animation that starts: its property or its name. */

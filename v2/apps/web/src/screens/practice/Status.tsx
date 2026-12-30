@@ -1,4 +1,6 @@
 import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useTopSheet } from "../../parts";
 
 /** What the screen says to a reader of the screen and not to the eye, and who is listening. */
 interface Said {
@@ -44,7 +46,7 @@ export function useSay(): (text: string) => void {
   return said === null ? NOTHING : said.say;
 }
 
-/** The status line: always there, so that a reader is listening when the first thing is said, and not on screen. */
+/** The status line: always there, so that a reader is listening when the first thing is said, and not on screen. While a sheet is open it is in the sheet: a reader hears nothing of the page behind it. */
 export function StatusLine(): ReactNode {
   const said = useContext(SaidContext);
   const text = useSyncExternalStore(
@@ -52,11 +54,13 @@ export function StatusLine(): ReactNode {
     () => said?.get() ?? "",
     () => "",
   );
-  return (
+  const sheet = useTopSheet();
+  const line = (
     <p className="op-hidden" role="status" data-part="status">
       {text}
     </p>
   );
+  return sheet === null ? line : createPortal(line, sheet);
 }
 
 /** What is wrong with one field, to show under it. The same words a second time still change, so that they are announced again. */

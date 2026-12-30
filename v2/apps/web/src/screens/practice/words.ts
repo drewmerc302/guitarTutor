@@ -88,11 +88,6 @@ export function minutesWords(minutes: number): string {
   return `${String(n)} minute${n === 1 ? "" : "s"}`;
 }
 
-/** "1 day", "3 days". */
-export function daysWords(days: number): string {
-  return `${String(days)} day${days === 1 ? "" : "s"}`;
-}
-
 /** The day of the week of a date, Monday 0 to Sunday 6. */
 export function weekdayRow(date: IsoDate): number {
   return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;

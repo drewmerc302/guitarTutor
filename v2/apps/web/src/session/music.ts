@@ -1,6 +1,6 @@
 /** Names and lookups over the theory tables that more than one part of the session needs. */
 
-import type { ArpeggioQualityId, ChordQualityId, ChordSymbol, DegreeLabel, Instrument, Key, KeyMode, Lens, NoteName, PitchClass, ScaleId, TriadQualityId } from "@gt/contracts";
+import type { ArpeggioQualityId, ChordQualityId, ChordSymbol, DegreeLabel, Instrument, Key, KeyMode, Lens, LensBase, NoteName, PitchClass, ScaleId, TriadQualityId } from "@gt/contracts";
 import { CHORDS, SCALES, parentOf, parseChord, pc, spell } from "@gt/theory";
 import type { Option, TypeList } from "./types";
 
@@ -50,6 +50,9 @@ export function rootsOf(key: Key): { note: NoteName; label: string }[] {
   });
 }
 
+/** A lens on nothing but the key, with the app's usual labels and colors. */
+export const plainLens = (key: Key): LensBase => ({ key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false });
+
 /** The two common modes by the names the bar gives them ("A minor"), not as Ionian and Aeolian (UX-12e). */
 const MODE_NAMES: Partial<Record<KeyMode, string>> = { ionian: "Major", aeolian: "Minor" };
 
@@ -85,6 +88,17 @@ export function semitonesOf(degree: string): number | undefined {
   if (m === null || number < 1 || number > 13) return undefined;
   const shift = { bb: -2, b: -1, "": 0, "#": 1, "##": 2 }[m[1] ?? ""] ?? 0;
   return mod12((NATURAL[(number - 1) % 7] ?? 0) + shift);
+}
+
+const LETTERS = "CDEFGAB";
+
+/** The note at a degree over a root, with the letter its number asks for: the 3 of D is F#, its b3 is F. One that would need a double sharp or flat has the name the key gives it. */
+export function noteAtDegree(key: Key, degree: string): NoteName {
+  const pitch = mod12(pc(key.tonic) + (semitonesOf(degree) ?? 0));
+  const at = (LETTERS.indexOf(key.tonic.letter) + Number(/\d+/.exec(degree)?.[0] ?? 1) - 1) % 7;
+  const letter = (LETTERS[at] ?? "C") as NoteName["letter"];
+  const accidental = mod12(pitch - (NATURAL[at] ?? 0) + 6) - 6;
+  return Math.abs(accidental) > 1 ? spell(key, pitch) : { letter, accidental: accidental as NoteName["accidental"] };
 }
 
 const CHORD_DEGREES: Record<number, DegreeLabel> = {

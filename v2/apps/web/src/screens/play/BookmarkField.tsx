@@ -1,6 +1,7 @@
 import { useId, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, TextField, Toggle } from "../../design";
 import { safeText } from "../../design/text";
+import { loopBarsWords } from "../../parts/ribbonLayout";
 import { useCommands, usePlay, type Bookmark, type SongPlace } from "../../session";
 import { usePopup } from "./BarField";
 
@@ -115,7 +116,7 @@ export function BookmarkBoxes({ onDone }: { onDone: () => void }): ReactNode {
         </div>
         <p className="play-mark-place">{placeWords(place, tracks.find((t) => t.selected)?.name)}</p>
         {at.loop === undefined ? null : (
-          <Toggle label={`With the loop, ${at.loop.from === at.loop.to ? `bar ${String(at.loop.from)}` : `bars ${String(at.loop.from)} to ${String(at.loop.to)}`}`} checked={withLoop} onChange={setWithLoop} />
+          <Toggle label={`With the loop, ${loopBarsWords(at.loop.from, at.loop.to)}`} checked={withLoop} onChange={setWithLoop} />
         )}
       </form>
     </div>
@@ -159,25 +160,15 @@ export function BookmarkList({ marks: withMarks, sections: withSections, onGone 
 
 /** Bookmark in the row: a button that opens the boxes over it. `out`: the row has no room, and More has them. */
 export function BookmarkField({ out }: { out: boolean }): ReactNode {
-  const { open, setOpen, box, field, pop } = usePopup((shown) => shown.querySelector("input")?.select());
+  const { open, setOpen, box, field, pop, close } = usePopup((shown) => shown.querySelector("input")?.select(), out);
   const id = useId();
-  useEffect(() => {
-    if (out) setOpen(false);
-  }, [out, setOpen]);
   return (
     <div ref={box} className="play-mark-field" data-out={out ? "" : undefined}>
       <Button ref={field} data-part="bookmark" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
         Bookmark
       </Button>
       <div ref={pop} id={id} className="play-bar-pop play-mark-pop" role="group" aria-label="Bookmark this place" hidden={!open}>
-        {open ? (
-          <BookmarkBoxes
-            onDone={() => {
-              setOpen(false);
-              field.current?.focus({ preventScroll: true });
-            }}
-          />
-        ) : null}
+        {open ? <BookmarkBoxes onDone={close} /> : null}
       </div>
     </div>
   );

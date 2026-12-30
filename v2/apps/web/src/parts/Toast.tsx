@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { Button } from "../design";
 import { useTopSheet } from "./openSheets";
-import { toastMs } from "./words";
 
 /** One piece of feedback. A new `id` shows it again, even with the same words. */
 export interface ToastMessage {
@@ -14,8 +13,8 @@ export interface ToastMessage {
 
 export interface ToastProps {
   message: ToastMessage | null;
-  /** How long it stays, in milliseconds. Left out, long enough to read it. */
-  ms?: number;
+  /** How long it stays, in milliseconds. Undefined only while there is no message. */
+  ms: number | undefined;
   /** What the note's Undo does. */
   onUndo?: () => void;
   /** Told when the note is hovered or has focus inside, and when that ends: its timer waits meanwhile. */
@@ -38,17 +37,16 @@ const undoName = (text: string): string => (text.startsWith("Added ") ? `Undo ad
  */
 export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
   const id = message?.id ?? null;
-  const stay = ms ?? toastMs(message?.text ?? "");
   const [over, setOver] = useState<ToastMessage["id"] | null>(null);
   // A note that is being hovered or has focus inside waits: its Undo must be reachable (WCAG 2.2.1).
   const [pointer, setPointer] = useState(false);
   const [inside, setInside] = useState(false);
   const held = pointer || inside;
   useEffect(() => {
-    if (id === null || held) return undefined;
-    const timer = setTimeout(() => setOver(id), stay);
+    if (id === null || held || ms === undefined) return undefined;
+    const timer = setTimeout(() => setOver(id), ms);
     return () => clearTimeout(timer);
-  }, [id, stay, held]);
+  }, [id, ms, held]);
   useEffect(() => {
     onHold?.(held);
   }, [held, onHold]);

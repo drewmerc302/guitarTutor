@@ -57,8 +57,10 @@ export async function runFolder({ entries, commands, stopped, progress }: RunOpt
       if (!read.ok) left(read.message, read.reason);
       else {
         const added = await commands.acceptImport("quiet");
-        if (added.ok && added.id !== undefined) run.added.push(added.id);
-        else if (added.ok) left("It could not be added.");
+        // One the full device would not take is held in memory only: it is not counted as added and kept.
+        if (added.ok && added.id !== undefined) {
+          if (commands.hasRoom()) run.added.push(added.id);
+        } else if (added.ok) left("It could not be added.");
         else left(added.message, added.reason);
       }
     }

@@ -14,7 +14,7 @@ const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
 const noop = (): void => undefined;
 
 describe("1. the Added note says which key takes the file out again", () => {
-  const out = parse(renderToStaticMarkup(createElement(Toast, { message: { id: 1, text: "Added Minor blues in B", undo: true }, onUndo: noop })));
+  const out = parse(renderToStaticMarkup(createElement(Toast, { message: { id: 1, text: "Added Minor blues in B", undo: true }, ms: 4000, onUndo: noop })));
 
   it("says it in its live region, in the same words as the key list", () => {
     const region = all(out, (t) => t.attrs.role === "status")[0] as Tag;

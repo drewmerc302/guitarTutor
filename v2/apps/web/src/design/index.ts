@@ -16,6 +16,7 @@ export { ChoiceButton, FieldButton, Go, LinkButton, ListRow, ListRows, Rail, Rea
 export type { ChoiceButtonProps, FieldButtonProps, GoProps, ListRowProps, ListRowsProps, RailProps, ReadoutProps } from "./kinds";
 export { currentDensity, DENSITY, DENSITY_ATTRIBUTE, densityOf, TOUCH_QUERY, useDensity } from "./density";
 export type { Density } from "./density";
+export { inertWhen } from "./inert";
 export { markerInk } from "./markerInk";
 export type { InkOutline, InkPattern, MarkerInk } from "./markerInk";
 export { applyScale, currentScale, SCALE_MAX, SCALE_MIN, uiScale, useScale, watchScale } from "./scale";

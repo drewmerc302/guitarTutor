@@ -57,7 +57,7 @@ function Word({ x, y, size = 22, box, now = false, children }: { readonly x: num
   );
 }
 
-const PICTURES: Readonly<Record<Topic, ReactNode>> = {
+const PICTURES: Readonly<Partial<Record<Topic, ReactNode>>> = {
   scales: (
     <SmallNeck
       lo={4}
@@ -94,24 +94,6 @@ const PICTURES: Readonly<Record<Topic, ReactNode>> = {
       <Word x={173} y={58} size={25} box={47}>
         Em
       </Word>
-    </>
-  ),
-  songs: (
-    <>
-      <Word x={8} y={24}>
-        G
-      </Word>
-      <Word x={96} y={24}>
-        Em
-      </Word>
-      <rect className="hub-text" x={8} y={32} width={190} height={7} />
-      <Word x={8} y={70}>
-        C
-      </Word>
-      <Word x={122} y={70}>
-        D
-      </Word>
-      <rect className="hub-text" x={8} y={78} width={160} height={7} />
     </>
   ),
   metronome: [1, 2, 3, 4].map((beat) => (

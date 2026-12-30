@@ -49,7 +49,7 @@ describe("what the shared parts need from the session", () => {
     expect(renderToString(createElement(TabRibbon, { ...exercise.preview, form: "still", width: 600 }))).toContain("svg");
     expect(renderToString(createElement(ChordDiagram, { vm: diagram }))).toContain("svg");
     expect(renderToString(createElement(StrumGrid, { vm: { ...strumming.grid, current: practice.beat.get().strumSlot } }))).toContain("svg");
-    expect(renderToString(createElement(Toast, { message: shell.getState().toast }))).toContain("status");
+    expect(renderToString(createElement(Toast, { message: shell.getState().toast, ms: 4000 }))).toContain("status");
   });
 
   it("gives the ribbon whole bars, from the one before to two after, and the same span while they hold", async () => {

@@ -74,7 +74,7 @@
   padding: 0;
   margin-bottom: var(--op-space);
   color: var(--op-header);
-  font: 700 0.875rem / 1.2 var(--op-font-text);
+  font: var(--op-header-font);
 }
 
 /* The heading of a radio group of chips (the key, the root, the chord types) sits where the legend of a fieldset did. */
@@ -94,20 +94,14 @@
   align-self: flex-start;
 }
 
-.op .explore-hint {
-  margin: 0;
-}
-
 /* The key and the intervals: twelve chips, two rows of six. */
-.op .explore-pick-grid[data-twelve],
-.op .explore-chip-grid {
+.op .explore-pick-grid[data-twelve] {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--op-space);
 }
 
-.op .explore-pick-grid .op-pick,
-.op .explore-chip-grid .op-pick {
+.op .explore-pick-grid .op-pick {
   min-width: 0;
   padding: 0 2px;
 }
@@ -129,8 +123,7 @@
 }
 
 /* On touch a key is 44 px square (DX-02): six of them do not go across the rail, so the twelve are three rows of four. */
-.op .explore[data-density="touch"] .explore-pick-grid[data-twelve],
-.op .explore[data-density="touch"] .explore-chip-grid {
+.op .explore[data-density="touch"] .explore-pick-grid[data-twelve] {
   grid-template-columns: repeat(4, minmax(var(--op-control-h), 1fr));
 }
 
@@ -148,7 +141,6 @@
 }
 
 /* A scale's names: a list of rows, the one in use ink. */
-.op .explore-list .op-row,
 .op .explore-types .op-list .op-row {
   line-height: 1.1;
 }
@@ -610,7 +602,7 @@
 
 .op .explore-facts dt {
   color: var(--op-header);
-  font: 700 0.875rem / 1.2 var(--op-font-text);
+  font: var(--op-header-font);
 }
 
 .op .explore-facts dd {

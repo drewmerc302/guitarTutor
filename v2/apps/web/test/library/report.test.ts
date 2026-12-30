@@ -2,20 +2,16 @@ import type { ImportFailure, ImportIssue, ImportReport, ImportTrackSummary, Impo
 import { describe, expect, it } from "vitest";
 import { PDF_NOTE_PREFIX } from "../../src/import/pdf";
 import {
-  PDF_NOTE,
-  barsWords,
   cancelledWords,
   countsWords,
   failureWords,
   formatWords,
   importSaid,
   issueCounts,
-  issueGroups,
-  severityWords,
   timingNote,
   trackWords,
-  trustLines,
 } from "../../src/screens/library/report";
+import { PDF_NOTE, barsWords, issueGroups, severityWords, trustLines } from "../../src/parts/importReport";
 
 const formats: ScoreFormat[] = ["gp3", "gp4", "gp5", "gpx", "gp", "musicxml", "alphatex", "pdf"];
 

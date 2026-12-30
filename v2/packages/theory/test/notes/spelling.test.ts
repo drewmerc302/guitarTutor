@@ -9,8 +9,10 @@ import {
   spell,
   spellChord,
   spellScale,
+  spellingKey,
   transposeNote,
 } from "../../src/notes/index.js";
+import { SCALES } from "../../src/scales/catalogue.js";
 
 function scaleDef(id: ScaleDef["id"], intervals: number[]): ScaleDef {
   return { id, name: id, aliases: [], intervals };
@@ -108,6 +110,23 @@ const modeArb = fc.constantFrom<KeyMode>(
 );
 const keyArb = fc.record({ tonic: noteArb, mode: modeArb });
 const pcArb = fc.integer({ min: 0, max: 11 }).map((x) => x as PitchClass);
+
+describe("the key that names the notes of a scale", () => {
+  const names = (tonic: string, mode: KeyMode, scale: keyof typeof SCALES): string => {
+    const t = parseNote(tonic);
+    if (!t.ok) throw new Error("not a note");
+    const key = spellingKey({ tonic: t.value, mode }, scale);
+    const notes = SCALES[scale].intervals.map((i) => spell(key, ((pc(t.value) + i) % 12) as PitchClass));
+    return notes.map((n) => `${n.letter}${n.accidental === 1 ? "#" : n.accidental === -1 ? "b" : ""}`).join(" ");
+  };
+
+  test("goes by the scale where the mode of the key does not hold it", () => {
+    expect(names("D", "aeolian", "ionian")).toBe("D E F# G A B C#");
+    expect(names("D", "aeolian", "major-pentatonic")).toBe("D E F# A B");
+    expect(names("C", "ionian", "minor-pentatonic")).toBe("C Eb F G Bb");
+    expect(names("A", "aeolian", "minor-pentatonic")).toBe("A C D E G");
+  });
+});
 
 describe("spelling properties", () => {
   test("TH-SP-prop pc(spell(key, x)) === x for every key and pitch class", () => {

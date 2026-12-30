@@ -315,6 +315,9 @@ export type LoopEnd = "start" | "end";
 /** The bar an end of a loop stands at. */
 export const endBar = (end: LoopEnd, loop: LoopBars): number => (end === "start" ? loop.fromBar : loop.toBar);
 
+/** Which bars a loop holds, in words. */
+export const loopBarsWords = (from: number, to: number): string => (from === to ? `bar ${String(from)}` : `bars ${String(from)} to ${String(to)}`);
+
 /** What an end of a loop is said to be at. */
 export const endValue = (end: LoopEnd, loop: LoopBars): string => `${end} of bar ${String(endBar(end, loop))}`;
 

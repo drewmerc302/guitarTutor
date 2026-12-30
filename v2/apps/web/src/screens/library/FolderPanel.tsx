@@ -25,8 +25,8 @@ export interface FolderAdd {
   panel: ReactNode;
   /** A folder chosen in the file dialog. */
   picked(files: readonly File[]): void;
-  /** Folders dropped on the page. */
-  dropped(folders: readonly FsEntry[]): void;
+  /** Folders dropped on the page, and the files that came with them. */
+  dropped(folders: readonly FsEntry[], files: readonly File[]): void;
   /** A folder is being read or added: files are not taken meanwhile. */
   busy: boolean;
 }
@@ -136,7 +136,7 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
   return {
     panel,
     picked: (files) => start(() => Promise.resolve(entriesOfInput(files))),
-    dropped: (folders) => start((givenUp) => walkEntries(folders, givenUp)),
+    dropped: (folders, files) => start(async (givenUp) => [...entriesOfInput(files), ...(await walkEntries(folders, givenUp))]),
     busy: phase !== null && phase.at !== "ended",
   };
 }

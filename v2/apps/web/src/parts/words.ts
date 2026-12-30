@@ -103,9 +103,6 @@ export function slotWords(vm: StrumGridVM, at: number): string {
   return [count === "" ? "" : `beat ${count}`, what, slot.accent ? "accent" : "", how].filter((p) => p !== "").join(", ");
 }
 
-/** How long a message stays on the screen, in milliseconds. */
-export const toastMs = (text: string): number => Math.max(1500, 60 * text.length);
-
 /** When the next chord comes. Never a fraction. */
 export function barsWords(bars: number): string {
   const whole = Math.ceil(bars - 1e-6);

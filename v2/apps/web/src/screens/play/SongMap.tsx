@@ -76,7 +76,7 @@ function Names({ sections, onGo, wide, width, figure, top, height }: { sections:
   const boxes = sectionBoxes(sections, wide, width, figure);
   const stop = sections.some((s) => s.bar === held) ? held : sections[0]?.bar;
   return (
-    <div className="play-map-names" role="group" aria-label="Sections on the map" style={{ top, height }}>
+    <div className="play-map-names" role="group" aria-label="Sections on the map" data-free={top === 0 ? "" : undefined} style={{ top, height }}>
       {sections.map((s, i) => {
         const box = boxes[i] ?? { left: 0, width: 0, text: false };
         const name = safeText(s.name, 60);

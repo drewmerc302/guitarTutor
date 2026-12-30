@@ -141,7 +141,7 @@ export function HeadActions({ onReport, short = false }: { onReport: () => void;
  * for them; on a short window (`short`) the notes are in More. The neck options
  * are behind More in the transport.
  */
-export function Header({ onReport, column = false, actions = true, short = false }: { onReport: () => void; column?: boolean; actions?: boolean; short?: boolean }): ReactNode {
+export function Header({ onReport, short = false }: { onReport: () => void; short?: boolean }): ReactNode {
   const playing = usePlay((s) => s.nowPlaying);
   const chord = usePlay((s) => s.chordName);
   const key = usePlay((s) => s.keyLabel);
@@ -159,7 +159,7 @@ export function Header({ onReport, column = false, actions = true, short = false
   const said = differs ? `Tuning differs from Settings (yours: ${instrument.ownWords})` : null;
   const line = [aside, said].filter((t): t is string => t !== null && t !== "").join(". ");
   return (
-    <header className="play-head" data-column={column ? "" : undefined}>
+    <header className="play-head">
       <div className="play-head-title">
         <Title text={playing.title} />
         <p data-part={differs ? "tuning-differs" : undefined} title={differs ? line : undefined}>
@@ -191,7 +191,7 @@ export function Header({ onReport, column = false, actions = true, short = false
           </li>
         )}
       </ul>
-      {actions ? <HeadActions onReport={onReport} short={short} /> : null}
+      <HeadActions onReport={onReport} short={short} />
     </header>
   );
 }

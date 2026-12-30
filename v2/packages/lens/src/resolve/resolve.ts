@@ -14,7 +14,7 @@ import type {
   ScaleId,
 } from "@gt/contracts";
 import { positions } from "@gt/fretboard";
-import { CHORDS, SCALES, chordPcs, pc, scalePcs, spell } from "@gt/theory";
+import { CHORDS, SCALES, chordPcs, pc, scalePcs, spell, spellingKey } from "@gt/theory";
 import { chordDegree, clone, deepFreeze, keyDegree, mod12, noteText } from "./shared.js";
 
 /** The cells of a position, and its CAGED shape when it has one. */
@@ -173,6 +173,7 @@ export function resolveLens(inst: Instrument, lens: Lens): Result<ContextMarker[
   const scaleIds = [...new Set([scaleOf(lens), ...(overlay === undefined ? [] : [scaleOf(overlay)]), lens.key.mode])];
   const tonic = pc(lens.key.tonic);
   const root = rootPc(lens);
+  const named = spellingKey(lens.key, lens.scale);
 
   const out: ContextMarker[] = [];
   for (let string = inst.tuning.length; string >= 1; string--) {
@@ -189,7 +190,7 @@ export function resolveLens(inst: Instrument, lens: Lens): Result<ContextMarker[
       else if (inChord) role = "chordTone";
       const labels: ContextMarker["labels"] = {
         degree: degreeFrom === undefined ? keyDegree(p - tonic, scaleIds) : chordDegree(degreeFrom, p),
-        note: noteText(spell(lens.key, p as PitchClass)),
+        note: noteText(spell(named, p as PitchClass)),
       };
       if (chordLens !== undefined) labels.chordDegree = chordDegree(chordLens, p);
       const marker: ContextMarker = { string, fret, role, tier: "current", labels };

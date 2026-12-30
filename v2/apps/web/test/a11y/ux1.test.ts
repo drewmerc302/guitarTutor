@@ -54,7 +54,7 @@ describe("2. the note waits while it is being used", () => {
 
 describe("4. the note says Undo is there, and the button says what it undoes", () => {
   it("names the undo after the add", () => {
-    const out = draw(createElement(Toast, { message: NOTE, onUndo: noop }));
+    const out = draw(createElement(Toast, { message: NOTE, ms: 4000, onUndo: noop }));
     const button = all(out, (t) => t.name === "button")[0];
     expect(button?.attrs["aria-label"]).toBe("Undo adding Minor blues in B");
     const region = all(out, (t) => t.attrs.role === "status")[0] as Tag;

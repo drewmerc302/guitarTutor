@@ -187,7 +187,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           if (caption !== null && value !== null && caption.getBoundingClientRect().bottom > value.getBoundingClientRect().top + 2) out.misdrawn?.push(`readout "${readout.textContent?.trim().slice(0, 30) ?? ""}": the caption is over the value`);
         }
         for (const set of s.querySelectorAll("fieldset, [role=radiogroup]")) {
-          if (!shown(set) || instrument(set) || set.closest(".op-dial") !== null || set.matches("[data-list]")) continue;
+          if (!shown(set) || instrument(set) || set.matches("[data-list]")) continue;
           const radios = set.querySelectorAll("input[type=radio]").length;
           // What a page shows whole on purpose says so.
           if (radios > 5 && set.querySelector(".op-choice-row[data-all]") === null) out.rowsAndLists?.push(`"${set.querySelector("legend")?.textContent ?? set.getAttribute("aria-label") ?? ""}": a row of ${String(radios)} choices`);

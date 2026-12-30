@@ -40,10 +40,11 @@ const pkg = (...names: string[]): string[] => names.map((n) => `../../packages/$
 
 const AREAS: readonly Area[] = [
   // Screens
-  { paths: ["src/screens/play/", "test/play/support/"], specs: PLAY, sizes: ["fit-play", "sizes"] },
+  { paths: ["src/screens/play/", "test/play/support/"], specs: [...PLAY, "pdf", "practice"], sizes: ["fit-play", "sizes"] },
   { paths: ["src/screens/library/", "test/library/support/"], specs: LIBRARY, sizes: ["sizes"] },
   // One page, Practice, made of two folders: the neck with its lenses, and the drill.
-  { paths: ["src/screens/explore/", "src/screens/practice/", "test/explore/support/", "test/practice/support/"], specs: [...EXPLORE, "practice", "hub"], sizes: ["fit-explore", "fit-practice", "sizes"] },
+  // pdf.spec is the one that opens the song page, which is made of parts of Play.
+  { paths: ["src/screens/explore/", "src/screens/practice/", "test/explore/support/", "test/practice/support/"], specs: [...EXPLORE, "practice", "hub", "pdf"], sizes: ["fit-explore", "fit-practice", "sizes"] },
   { paths: ["src/screens/start/"], specs: ["start", "app"], sizes: ["sizes"] },
   // The Labels row and the tuning readout beside the neck of Practice; Settings has the same choice.
   { paths: ["src/screens/setup/"], specs: [...EXPLORE, "practice", "shell"], sizes: ["fit-explore", "fit-practice", "sizes"] },

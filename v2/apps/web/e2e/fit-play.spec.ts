@@ -219,14 +219,13 @@ for (const { width, height, density } of WINDOWS) {
         expect(tab.share).toBeLessThan(0.28);
       }],
 
-      [`one info row: the title, the bar, the key, the tempo${stayAway ? ", with the shape on the neck, Stay on this shape and the finger legend in More (a short touch window)" : folded ? ", Stay on this shape, with the shape on the neck and the finger legend in More (a short window)" : ", the shape on the neck, Stay on this shape and the finger legend"}; no column beside the tab`, async () => {
+      [`one info row: the title, the bar, the key${stayAway ? ", with the shape on the neck, Stay on this shape and the finger legend in More (a short touch window)" : folded ? ", Stay on this shape, with the shape on the neck and the finger legend in More (a short window)" : ", the shape on the neck, Stay on this shape and the finger legend"}; no column beside the tab`, async () => {
         await expect(page.locator(".play-inspector, .play-side")).toHaveCount(0);
         const info = page.locator(".play-info");
         const count = await withSession(page, (s) => s.play.getState().nowPlaying?.barCount ?? 0);
         await expect(info.locator("h1")).toContainText("Slow river");
         await expect(info).toContainText(`Bar 6 of ${String(count)}`);
         await expect(info).toContainText("Key");
-        await expect(info).toContainText("Tempo");
         const stay = info.getByRole("checkbox", { name: /Stay on this shape/ });
         const legend = info.locator(".op-legend");
         const infoHeight = await info.evaluate((el) => el.getBoundingClientRect().height);

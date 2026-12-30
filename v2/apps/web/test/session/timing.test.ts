@@ -98,4 +98,45 @@ describe("tapping a song in Practice", () => {
     must(commands.start("strumming"));
     expect(getState().strumming.progression?.chords.map((c) => c.beats)).toEqual([2, 2, 4, 4, 4, 4]);
   });
+
+  it("is tapped from wherever the player goes, keeps its tempo when the page is left, and an Undo gives both back", async () => {
+    const r = await sessionRig({ readPdf: () => Promise.resolve({ ok: true as const, sheet: SHEET }) });
+    must(await r.session.library.commands.importFile(PDF));
+    must(await r.session.library.commands.acceptImport("open"));
+    const { commands, getState } = r.session.practice;
+    const now = () => getState().strumming.progression;
+    must(commands.startTapping(3));
+    must(commands.goToChord(0));
+    expect(now()?.tapping).toEqual({ at: null, next: 0 });
+    const before = getState().tempo;
+    for (const t of taps(97, [4, 4, 4, 4])) commands.tapChord(t);
+    commands.openTopic("chords");
+    commands.openTopic("songs");
+    expect(now()?.song?.bpm).toBe(97);
+    expect(getState().tempo).toBe(97);
+    must(await r.session.shell.commands.undoToast());
+    expect(now()?.song?.bpm).toBeNull();
+    expect(getState().tempo).toBe(before);
+  });
+
+  it("leaves the shapes and the chords of the player's own progression alone", async () => {
+    const r = await sessionRig({ readPdf: () => Promise.resolve({ ok: true as const, sheet: SHEET }) });
+    must(await r.session.library.commands.importFile(PDF));
+    const { id = "" } = await r.session.library.commands.acceptImport("quiet");
+    const { commands, getState } = r.session.practice;
+    const now = () => getState().strumming.progression;
+    commands.openOwnProgression();
+    for (const name of ["G", "C"]) must(commands.addProgressionChord(name));
+    commands.nextProgressionShape(0);
+    expect(now()?.boxes[0]?.shape?.at).toBe(2);
+    commands.clearProgression();
+    must(await r.session.library.commands.openItem(id));
+    must(commands.goToChord(3));
+    // The Undo of the cleared chords is still there, and the song keeps its place.
+    must(await r.session.shell.commands.undoToast());
+    expect(now()?.startAt).toBe(3);
+    must(commands.setProgressionShapes({ as: "triads" }));
+    commands.openOwnProgression();
+    expect(now()?.boxes.map((b) => [b.name, b.shape?.at])).toEqual([["G", 2], ["C", 1]]);
+  });
 });

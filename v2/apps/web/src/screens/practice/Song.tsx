@@ -9,7 +9,7 @@ type Section = SongSheetState["sections"][number];
 type Line = Section["lines"][number];
 
 /** What a part is called on the map: one without a heading is where the song starts. */
-export const sectionName = (section: Section): string => (section.name === "" ? "Start" : section.name);
+const sectionName = (section: Section): string => (section.name === "" ? "Start" : section.name);
 
 /** Whether the chord at `at` is one of these. */
 const holds = ({ from, to }: { from: number; to: number }, at: number): boolean => from <= at && at < to;

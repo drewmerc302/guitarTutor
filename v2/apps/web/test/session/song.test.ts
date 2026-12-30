@@ -45,6 +45,9 @@ describe("a song from a chord sheet", () => {
     const chords = ["G5", "C5", "E5"].flatMap((n) => chordOf(n) ?? []);
     const frets = shapesFor(GUITAR, chords, FIRST_SHAPES).map((v) => [...(v.options[v.pick]?.frets ?? [])].reverse());
     expect(frets).toEqual([[3, 5, 5, null, null, null], [null, 3, 5, 5, null, null], [0, 2, 2, null, null, null]]);
+    // With a capo the same notes are that much nearer to it.
+    const [g] = shapesFor({ ...GUITAR, capo: 2 }, ["G5"].flatMap((n) => chordOf(n) ?? []), FIRST_SHAPES);
+    expect([...(g?.options[g.pick]?.frets ?? [])].reverse()).toEqual([1, 3, 3, null, null, null]);
   });
 
   it("is refused where what the worker or the storage hands over is no sheet", () => {
@@ -74,6 +77,7 @@ describe("a song from a chord sheet", () => {
 
     // Put away, it leaves the preset that was practiced before in its own tempo; and it comes back in the song's.
     const { practice } = r.session;
+    practice.commands.openTopic("progressions");
     const own = practice.getState().tempo;
     must(practice.commands.setStrumProgression("twelve-bar-blues"));
     must(practice.commands.start("strumming"));
@@ -83,21 +87,23 @@ describe("a song from a chord sheet", () => {
     await Promise.resolve();
     practice.commands.setTempo(own + 31);
     await Promise.resolve();
-    practice.commands.closeSong();
+    practice.commands.openTopic("progressions");
     expect(practice.getState().strumming.progression).toMatchObject({ presetId: "twelve-bar-blues", song: null });
     expect(practice.getState().tempo).toBe(own);
     must(await r.session.library.commands.openItem(id));
     expect(practice.getState().tempo).toBe(own + 31);
-    // On another page there is no song to put away, and the drill there is left as it is.
-    practice.commands.openTopic("scales");
-    const scale = practice.getState().drill;
-    practice.commands.closeSong();
-    expect(practice.getState().drill).toEqual(scale);
 
     const again = await sessionRig({ storage: r.storage });
+    must(again.session.practice.commands.setStrumProgression("twelve-bar-blues"));
+    must(again.session.practice.commands.start("strumming"));
+    again.session.practice.commands.stop();
     must(await again.session.library.commands.openItem(id));
     expect(again.session.practice.getState().strumming.progression?.song).toMatchObject({ id, title: "Paper Boats" });
+    // Deleted from under the page, it leaves the progression in its own tempo too.
+    again.session.practice.commands.setTempo(own + 47);
+    await Promise.resolve();
     must(await again.session.library.commands.deleteItem(id));
     expect(again.session.practice.getState().strumming.progression?.song).toBeNull();
+    expect(again.session.practice.getState().tempo).toBe(own);
   });
 });

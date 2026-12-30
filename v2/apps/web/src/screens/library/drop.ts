@@ -22,11 +22,12 @@ function takeDropped(data: DataTransfer | null): { files: File[]; folders: FsEnt
 }
 
 /**
- * Takes the files dropped anywhere on the page, and the folders (UX-13c) when `onFolders` is given. Returns true while
+ * Takes the files dropped anywhere on the page, and the folders (UX-13c) when `onFolders` is given. One drop is one run:
+ * files that come with a folder go to `onFolders` with it. Returns true while
  * files are being dragged over it, so that the page can say where to let go. Without this the browser would leave the
  * app and open the file.
  */
-export function usePageDrop(onFiles: (files: File[]) => void, onFolders?: (folders: FsEntry[]) => void): boolean {
+export function usePageDrop(onFiles: (files: File[]) => void, onFolders?: (folders: FsEntry[], files: File[]) => void): boolean {
   const [over, setOver] = useState(false);
   const latest = useRef(onFiles);
   const latestFolders = useRef(onFolders);
@@ -58,8 +59,8 @@ export function usePageDrop(onFiles: (files: File[]) => void, onFolders?: (folde
       depth = 0;
       setOver(false);
       const { files, folders } = takeDropped(e.dataTransfer);
-      if (files.length > 0) latest.current(files);
-      if (folders.length > 0) latestFolders.current?.(folders);
+      if (folders.length > 0 && latestFolders.current !== undefined) latestFolders.current(folders, files);
+      else if (files.length > 0) latest.current(files);
     };
     document.addEventListener("dragenter", enter);
     document.addEventListener("dragover", move);

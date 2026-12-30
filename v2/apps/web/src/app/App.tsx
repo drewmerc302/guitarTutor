@@ -1,6 +1,4 @@
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
-import { Harness } from "../harness";
-import { ReferenceGallery } from "../reference";
+import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { LibraryScreen } from "../screens/library";
 import { PlayScreen } from "../screens/play";
 import { PracticeScreen } from "../screens/practice";
@@ -10,6 +8,10 @@ import { connectPage } from "../session/browser";
 import { NotFound, Shell } from "../shell";
 import { navigate, screenHash, topicHash, useRoute } from "./router";
 import { appSession } from "./session";
+
+/** The pages for developers are loaded only in development: a production build has neither. */
+const Harness = import.meta.env.DEV ? lazy(() => import("../harness").then((m) => ({ default: m.Harness }))) : null;
+const ReferenceGallery = import.meta.env.DEV ? lazy(() => import("../reference").then((m) => ({ default: m.ReferenceGallery }))) : null;
 
 /** The three screens in the shell, on the page's session. */
 function ScreenView({ screen, link, topic, own, shelf }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly own: boolean; readonly shelf: Shelf }) {
@@ -143,7 +145,9 @@ function Workbench({ children }: { readonly children: ReactNode }) {
           <a href="#/harness">Import harness</a> <a href="#/reference">Reference renderers</a>
         </nav>
       </header>
-      <main>{children}</main>
+      <main>
+        <Suspense fallback={null}>{children}</Suspense>
+      </main>
     </>
   );
 }
@@ -156,13 +160,17 @@ export function App() {
     case "screen":
       return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} />;
     case "harness":
-      return (
+      return Harness === null ? (
+        <NotFound path="#/harness" />
+      ) : (
         <Workbench>
           <Harness />
         </Workbench>
       );
     case "reference":
-      return (
+      return ReferenceGallery === null ? (
+        <NotFound path="#/reference" />
+      ) : (
         <Workbench>
           <ReferenceGallery name={route.name} />
         </Workbench>

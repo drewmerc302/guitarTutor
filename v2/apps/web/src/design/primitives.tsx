@@ -65,7 +65,7 @@ export function Stepper({ label, value, min, max, step = 1, format = String, qui
 export interface HeadingProps {
   level: 1 | 2 | 3 | 4 | 5 | 6;
   /** Type size, independent of the level. */
-  size?: 24 | 36 | 56 | 96;
+  size?: 24 | 36 | 56;
   /** A heavy ink rule under the heading. */
   ruled?: boolean;
   children: ReactNode;

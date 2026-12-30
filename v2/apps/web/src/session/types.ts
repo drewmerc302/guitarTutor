@@ -915,7 +915,7 @@ export interface PracticeState {
       title: string;
       /** The chords in order, one per bar; in a song one per change. */
       chords: readonly StrumChordState[];
-      /** The same with every run of one chord as a box. Empty for a song. */
+      /** The same as boxes, each a chord and how many bars it lasts. Empty for a song. */
       boxes: readonly ProgressionBox[];
       /** The chords of the key, to add with one press. */
       palette: readonly { name: string; numeral: string }[];
@@ -1028,7 +1028,7 @@ export interface PracticeCommands {
   setStrumProgression(id: string): Outcome;
   /** Opens the page on the player's own progression, which is empty the first time. */
   openOwnProgression(): void;
-  /** Adds a chord by its name ("Am7") at the end, or before the box at `at` (0-based); beside the same chord, that one lasts a bar longer. This and the commands after it change a preset into the player's own. */
+  /** Adds a chord by its name ("Am7") at the end, or before the box at `at` (0-based); each press makes a box of its own. This and the commands after it change a preset into the player's own. */
   addProgressionChord(name: string, at?: number): Outcome;
   /** Takes the box at this place away. */
   removeProgressionChord(box: number): void;
@@ -1040,11 +1040,9 @@ export interface PracticeCommands {
   nextProgressionShape(box: number): void;
   /** Takes every chord away. It can be undone from the notice. */
   clearProgression(): void;
-  /** Puts the song on the page away, if there is one: the progression is the preset that was there before it, in the tempo and the shapes it was last practiced in. */
-  closeSong(): void;
   /** Sets up what a page is for, as it was left there. Nothing changes when it is there already, and for the songs when none has been opened yet. */
   openTopic(topic: Topic): void;
-  /** Goes to the chord at this index: what sounds goes on from there, and what does not waits there. */
+  /** Goes to the chord at this index: what sounds goes on from there, and what does not waits there. While the song is tapped, the tapping begins there. */
   goToChord(chord: number): Outcome;
   /** Starts the progression from the chord at this index, at once when it sounds already; Start comes back to it until another is chosen. */
   startProgressionAt(chord: number): Outcome;

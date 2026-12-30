@@ -2,14 +2,13 @@ import "./parts.css";
 
 export { ChordDiagram } from "./ChordDiagram";
 export type { ChordDiagramProps } from "./ChordDiagram";
-export { NoteDial } from "./NoteDial";
-export type { NoteDialProps } from "./NoteDial";
 export { FingerLegend } from "./FingerLegend";
 export type { FingerLegendProps } from "./FingerLegend";
 export { NowNext } from "./NowNext";
 export type { NowNextProps } from "./NowNext";
 export { LEAD, PAGED_AT, both, NO_NEEDS, NO_TRIM, PLAYHEAD_NEAR, PLAYHEAD_QUARTER, ribbonHeight, ribbonNeeds, ribbonTrim, sameNeeds, ticksInViewFor, trimmedHeight, type RibbonNeeds, type RibbonTrim } from "./ribbonLayout";
 export type { RibbonForm, RibbonSpan } from "./ribbonLayout";
+export { useTopSheet } from "./openSheets";
 export { Sheet } from "./Sheet";
 export type { SheetProps } from "./Sheet";
 export { StrumGrid } from "./StrumGrid";

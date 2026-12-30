@@ -1,11 +1,11 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
 import { useEffect, useRef, useState, type RefObject, type ReactNode } from "react";
-import { Button, Choice, FieldButton, Go, Select, Stepper, Toggle } from "../../design";
+import { Button, Choice, FieldButton, Go, inertWhen, Select, Stepper, Toggle } from "../../design";
 import { createPortal } from "react-dom";
 import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
-import { BarField, BarForm, inertWhen, usePlayBar } from "./BarField";
+import { BarField, BarForm, usePlayBar } from "./BarField";
 import { BendGauge } from "./BendGauge";
 import { BookmarkBoxes, BookmarkField, BookmarkList } from "./BookmarkField";
 import { LoopField, LoopForm, LoopGhost, loopWords } from "./LoopField";

@@ -761,10 +761,6 @@
   min-width: 8rem;
 }
 
-.op .play[data-upright] .play-loop .op-toggle-face {
-  min-width: 6.5rem;
-}
-
 .op .play-loop {
   display: flex;
   align-items: flex-end;
@@ -788,14 +784,6 @@
   .op .play-transport .op-toggle-state {
     font-size: 1rem;
   }
-}
-
-.op .play-tempo {
-  margin: 0;
-  padding-bottom: calc(3 * var(--op-space));
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .op .play-reason {
@@ -1631,6 +1619,7 @@
 
 /* On a short window the row gives its padding to the neck: the controls keep the density's size, under the rule (DX-02, DX-09). */
 .op .play[data-flow][data-short] .play-transport {
+  column-gap: var(--op-space);
   padding-block: 0;
 }
 
@@ -2207,6 +2196,13 @@
   font: 400 var(--op-text) var(--op-font-text);
   text-align: left;
   cursor: pointer;
+}
+
+/* Where nothing stands over the names, a press reaches as high as on any other control. */
+.op .play-map-names[data-free] .play-map-name::before {
+  position: absolute;
+  inset: min(0px, calc(100% - var(--op-control-h))) 0 0;
+  content: "";
 }
 
 .op .play-map-name-text {

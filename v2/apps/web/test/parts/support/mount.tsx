@@ -173,8 +173,8 @@ export function mountSheet(from: "side" | "bottom", toast: ToastMessage | null =
   show(<SheetPage from={from} toast={toast} />, 1180);
 }
 
-export function mountToast(message: ToastMessage | null, ms?: number): void {
-  show(<Toast message={message} {...(ms === undefined ? {} : { ms })} />, 1180);
+export function mountToast(message: ToastMessage | null, ms: number): void {
+  show(<Toast message={message} ms={ms} />, 1180);
 }
 
 const TUNINGS = ["Standard", "Drop D", "Half a step down", "Open G", "Open D", "DADGAD"].map((label) => ({ value: label, label }));

@@ -1,40 +1,50 @@
 import { useEffect, useId, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type RefObject, type SetStateAction } from "react";
-import { Button, FieldButton, TextField } from "../../design";
+import { flushSync } from "react-dom";
+import { Button, FieldButton, inertWhen, TextField } from "../../design";
 import { useCommands, usePlay } from "../../session";
-
-/** Disabled the way a stepper's limit is: it keeps the focus and does nothing. */
-export const inertWhen = (off: boolean, act: () => void): { "aria-disabled": true | undefined; onClick: () => void } => ({
-  "aria-disabled": off ? true : undefined,
-  onClick: () => {
-    if (!off) act();
-  },
-});
 
 interface Popup {
   open: boolean;
   setOpen: Dispatch<SetStateAction<boolean>>;
   /** The field with its steps and its pop-up: a press or the focus outside of it closes. */
   box: RefObject<HTMLDivElement | null>;
-  /** The button that opens: Escape gives it the focus back. */
+  /** The button that opens: `close` gives it the focus back. */
   field: RefObject<HTMLButtonElement | null>;
   pop: RefObject<HTMLDivElement | null>;
+  /** Closes and gives the focus back to the button. The page is not scrolled for it (the docked row has the page keep clear of itself). */
+  close: () => void;
 }
 
-/** A pop-up over a field of the transport: `enter` puts the focus in it when it opens; Escape or a press outside closes it. */
-export function usePopup(enter: (pop: HTMLDivElement) => void): Popup {
+/**
+ * A pop-up over a field of the transport: `enter` puts the focus in it when it opens; Escape or a press outside closes it.
+ * Escape drops what was typed in it, and a press outside keeps it, as leaving a box does elsewhere. `out`: the field is put
+ * away, and the pop-up closes with the focus left where it is.
+ */
+export function usePopup(enter: (pop: HTMLDivElement) => void, out = false): Popup {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const first = useRef(enter);
   first.current = enter;
+  const close = (): void => {
+    setOpen(false);
+    field.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (out) setOpen(false);
+  }, [out]);
   useEffect(() => {
     if (open && pop.current !== null) first.current(pop.current);
   }, [open]);
   useEffect(() => {
     if (!open) return undefined;
     const away = (e: PointerEvent): void => {
-      if (!(e.target instanceof Node) || box.current?.contains(e.target) !== true) setOpen(false);
+      if (e.target instanceof Node && box.current?.contains(e.target) === true) return;
+      // A box that is taken out of the page sends no blur: it is left first, so that what was typed in it counts.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && pop.current?.contains(active) === true) active.blur();
+      setOpen(false);
     };
     const leave = (e: FocusEvent): void => {
       if (e.relatedTarget instanceof Node && box.current?.contains(e.relatedTarget) !== true) setOpen(false);
@@ -43,8 +53,9 @@ export function usePopup(enter: (pop: HTMLDivElement) => void): Popup {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
-      setOpen(false);
-      field.current?.focus();
+      // Closed before the focus moves, so that the box is gone when it would be left: what was typed goes with it.
+      flushSync(() => setOpen(false));
+      field.current?.focus({ preventScroll: true });
     };
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("keydown", key, true);
@@ -56,7 +67,7 @@ export function usePopup(enter: (pop: HTMLDivElement) => void): Popup {
       node?.removeEventListener("focusout", leave);
     };
   }, [open]);
-  return { open, setOpen, box, field, pop };
+  return { open, setOpen, box, field, pop, close };
 }
 
 /** The present bar and the last one, both from 1, and the way to another. */
@@ -116,16 +127,13 @@ export function BarForm({ bar, last, first = 1, onBar, onGone }: BarPlace & { on
 /**
  * The bar, built as the speed is: the bar before, the bar as a field that opens Go to bar in a pop-up, and the bar
  * after. The field changes as the piece plays and is not said by itself. `out`: the row has no room, and it is put away.
- * `onStep` goes a bar on or back where that is not simply the next number.
+ * `onStep` goes a bar on or back where that is not simply the next number, as far as the bar `end`.
  */
-export function BarField({ out, onStep, ...at }: BarPlace & { out: boolean; onStep?: (by: 1 | -1) => void }): ReactNode {
+export function BarField({ out, onStep, end, ...at }: BarPlace & { out: boolean; onStep?: (by: 1 | -1) => void; end?: number }): ReactNode {
   const { bar, last, onBar } = at;
   const step = onStep ?? ((by: 1 | -1) => onBar(bar + by));
-  const { open, setOpen, box, field, pop } = usePopup((shown) => shown.querySelector("input")?.select());
+  const { open, setOpen, box, field, pop, close } = usePopup((shown) => shown.querySelector("input")?.select(), out);
   const id = useId();
-  useEffect(() => {
-    if (out) setOpen(false);
-  }, [out, setOpen]);
   const value = `${String(bar)} of ${String(last)}`;
   // As wide for bar 1 as for the widest the piece has: an unseen copy of that holds the room.
   const widest = `${"8".repeat(String(last).length)} of ${String(last)}`;
@@ -147,19 +155,11 @@ export function BarField({ out, onStep, ...at }: BarPlace & { out: boolean; onSt
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
       />
-      <Button aria-label="Next bar" {...inertWhen(bar >= last, () => step(1))}>
+      <Button aria-label="Next bar" {...inertWhen(bar >= (end ?? last), () => step(1))}>
         {"\u203a"}
       </Button>
       <div ref={pop} id={id} className="play-bar-pop" role="group" aria-label="Choose a bar" hidden={!open}>
-        {open ? (
-          <BarForm
-            {...at}
-            onGone={() => {
-              setOpen(false);
-              field.current?.focus();
-            }}
-          />
-        ) : null}
+        {open ? <BarForm {...at} onGone={close} /> : null}
       </div>
     </div>
   );

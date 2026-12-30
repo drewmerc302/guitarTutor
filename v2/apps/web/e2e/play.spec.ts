@@ -819,6 +819,16 @@ test("a note of a piece that is gone, a bar that is not there, or no sense at al
   }
 });
 
+test("a file added from Play that the songs already hold opens that song, and no copy of it is added", async ({ page }) => {
+  await openApp(page);
+  const text = `${SONG.text}\n`;
+  const id = await add(page, { name: SONG.name, text });
+  await page.evaluate(() => void (window.location.hash = "#/play"));
+  await page.locator('.play-pick input[type="file"]').setInputFiles({ name: "the same again.atex", mimeType: "text/plain", buffer: Buffer.from(text) });
+  await expect(page.locator(".play-head")).toBeVisible();
+  expect(await withSession(page, (s) => ({ total: s.library.getState().total, open: s.play.getState().itemId }))).toEqual({ total: 1, open: id });
+});
+
 test.describe("states that go through the fake session", () => {
   async function mount(page: Page, options: Record<string, unknown>): Promise<void> {
     await openFixture(page);
@@ -878,7 +888,7 @@ test.describe("states that go through the fake session", () => {
       },
     });
     await page.getByRole("button", { name: "Import notes (1)" }).click();
-    await expect(page.getByRole("dialog")).toContainText("The whammy bar was left out.");
+    await expect(page.getByRole("dialog")).toContainText("Whammy bar dips are left out");
     await expect(page.getByRole("dialog")).not.toContainText(/0\.\d/);
   });
 });

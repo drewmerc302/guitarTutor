@@ -23,18 +23,6 @@ export function useWidth<E extends HTMLElement>(initial = 640): [RefObject<E | n
 /** Windows lower than this (pixels) are short (J78): the tab is trimmed, the strings are closer, the page's own chrome gives up its air. */
 export const SHORT = 720;
 
-/** The window's width in pixels, kept up to date. */
-export function useWindowWidth(): number {
-  const [width, setWidth] = useState(() => (typeof window === "undefined" ? 1024 : window.innerWidth));
-  useLayoutEffect(() => {
-    const read = (): void => setWidth(window.innerWidth);
-    read();
-    window.addEventListener("resize", read);
-    return () => window.removeEventListener("resize", read);
-  }, []);
-  return width;
-}
-
 /** Wider than this (rem) the choices have a column beside the page; narrower they are a band over it (explore.css). */
 const COLUMN_FROM = 56;
 

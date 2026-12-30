@@ -25,7 +25,7 @@ export function rangeTo(sel: Selection, id: string, shown: readonly string[]): S
 }
 
 /** Select all: everything the list shows now, after the search and the kind. */
-export const selectAll = (_sel: Selection, shown: readonly string[]): Selection => ({ ids: new Set(shown), last: null });
+export const selectAll = (shown: readonly string[]): Selection => ({ ids: new Set(shown), last: null });
 
 /** What is chosen and shown, in the order shown. */
 export const chosenIn = (sel: Selection, shown: readonly string[]): string[] => shown.filter((id) => sel.ids.has(id));

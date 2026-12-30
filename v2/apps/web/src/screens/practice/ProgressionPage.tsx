@@ -1,8 +1,8 @@
 import type { ChordQualityId, KeyMode, NoteName } from "@gt/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Button, ChoiceButton, Select, Stepper, TextField, Tick, useDensity } from "../../design";
+import { Button, ChoiceButton, inertWhen, Select, Stepper, TextField, Tick, useDensity } from "../../design";
 import { ChordDiagram, Sheet } from "../../parts";
-import { BAND_STEP, useCommands, usePractice, usePracticeBeat, type Outcome, type ProgressionBox } from "../../session";
+import { BAND_STEP, MAX_BARS, useCommands, usePractice, usePracticeBeat, type Outcome, type ProgressionBox } from "../../session";
 import { Chip, RadioChips } from "../explore";
 import { DragMark, dropMark, useChordDrag, type ChordDrag } from "./chordDrag";
 import { Circle } from "./Circle";
@@ -19,25 +19,28 @@ const pitch = (n: NoteName): number => ((SEMITONES[n.letter] ?? 0) + n.accidenta
 const barsWords = (n: number): string => `${String(n)} bar${n === 1 ? "" : "s"}`;
 const sameNote = (a: NoteName, b: NoteName): boolean => a.letter === b.letter && a.accidental === b.accidental;
 
-/** As many bars as one box can be made to last. */
-const MAX_BOX_BARS = 16;
-
 /** The two modes that have a button of their own. The others are beside the circle of fifths. */
 const PLAIN: readonly { mode: KeyMode; label: string }[] = [
   { mode: "ionian", label: "Major" },
   { mode: "aeolian", label: "Minor" },
 ];
 
-/** A button that does nothing now keeps its place and its focus, and says that it is off. */
-const inertWhen = (off: boolean, onClick: () => void): { "aria-disabled"?: true; onClick?: () => void } => (off ? { "aria-disabled": true } : { onClick });
-
-/** Adds a chord and says so; a refusal is given back. */
-function useAdd(): (name: string) => Outcome {
-  const { practice } = useCommands();
+/** Says what was done, or why not. That the progression is full has a notice, which says it by itself. */
+function useSayDone(): (r: Outcome, done: string) => void {
   const say = useSay();
-  return (name) => {
-    const r = practice.addProgressionChord(name);
-    say(r.ok ? `Added ${name}` : r.message);
+  return (r, done) => {
+    if (r.ok) say(done);
+    else if (r.reason !== "too-many-chords") say(r.message);
+  };
+}
+
+/** Adds a chord, at the end or before a box, and says so; a refusal is given back. */
+function useAdd(): (name: string, at?: number) => Outcome {
+  const { practice } = useCommands();
+  const sayDone = useSayDone();
+  return (name, at) => {
+    const r = practice.addProgressionChord(name, at);
+    sayDone(r, `Added ${name}`);
     return r;
   };
 }
@@ -61,11 +64,11 @@ export function ProgressionPage({ progression }: { readonly progression: StrumPr
   const [room, neckHigh] = useNeckHeight(progression.neck.strings);
   const { practice } = useCommands();
   const say = useSay();
+  const add = useAdd();
   const thin = useThin();
   const drag = useChordDrag((chord, gap) => {
     if (chord.box === null) {
-      const r = practice.addProgressionChord(chord.name, gap);
-      say(r.ok ? `Added ${chord.name}` : r.message);
+      add(chord.name, gap);
       return;
     }
     // Its own place is empty by then, and those after it one earlier.
@@ -511,13 +514,13 @@ function Grip(): ReactNode {
 /** How long a box that was just added stands out, in milliseconds. */
 const ADDED_MS = 1400;
 
-/** The box that was added last, for as long as it stands out: found by the boxes there were before it, whoever added it. */
-function useAdded(boxes: readonly ProgressionBox[]): number | null {
+/** The box that was added last to the player's own (`own`), for as long as it stands out: found by the boxes there were before it, whoever added it. */
+function useAdded(boxes: readonly ProgressionBox[], own: boolean): number | null {
   const [added, setAdded] = useState<{ at: number } | null>(null);
   const [was, setWas] = useState(boxes);
   if (was !== boxes) {
     setWas(boxes);
-    if (boxes.length === was.length + 1) {
+    if (own && boxes.length === was.length + 1) {
       const first = boxes.findIndex((b, i) => b.name !== was[i]?.name);
       const one = boxes.every((b, i) => i === first || b.name === was[i > first ? i - 1 : i]?.name);
       setAdded(one ? { at: first } : null);
@@ -535,10 +538,11 @@ function useAdded(boxes: readonly ProgressionBox[]): number | null {
 function Boxes({ thin, progression, sounding, here, after, drag }: { readonly thin: boolean; readonly progression: StrumProgression; readonly sounding: number | null; readonly here: number; readonly after: number; readonly drag: ChordDrag }): ReactNode {
   const { practice } = useCommands();
   const say = useSay();
+  const sayDone = useSayDone();
   const { boxes, startAt } = progression;
   const { lane } = drag;
   const touch = useDensity() === "touch";
-  const added = useAdded(boxes);
+  const added = useAdded(boxes, progression.presetId === "own");
   const drop = dropMark(boxes.length, drag.now);
   const running = usePractice((s) => s.playing !== null);
   /** The box whose sheet is open. */
@@ -549,9 +553,18 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
     const want = focus.current;
     if (want === null) return;
     focus.current = null;
-    const left = lane.current?.querySelectorAll<HTMLElement>(touch ? ".practice-box-edit" : ".practice-box-remove");
+    // While it plays there is nothing in sight to take a box out with.
+    const left = lane.current?.querySelectorAll<HTMLElement>(running ? ".practice-box-play" : touch ? ".practice-box-edit" : ".practice-box-remove");
     (left?.[Math.min(want, left.length - 1)] ?? document.querySelector<HTMLElement>('[data-part="palette"] button, select[data-part="palette"]'))?.focus();
-  }, [boxes, lane, touch]);
+  }, [boxes, lane, touch, running]);
+  /** The box whose sheet was open. One that was moved there is drawn anew, and the button that opened the sheet is gone: the focus goes to the one it has now. */
+  const edits = useRef<number | null>(null);
+  useEffect(() => {
+    const was = edits.current;
+    edits.current = editing;
+    if (editing !== null || was === null || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    lane.current?.querySelectorAll<HTMLElement>(running ? ".practice-box-play" : ".practice-box-edit")[was]?.focus();
+  }, [editing, lane, running]);
   // A box that comes out of sight is brought into it.
   useEffect(() => {
     if (added !== null) lane.current?.querySelectorAll(".practice-box")[added]?.scrollIntoView({ block: "nearest" });
@@ -563,7 +576,7 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
   };
   const last = (i: number, bars: number): void => {
     const r = practice.setProgressionBars(i, bars);
-    say(r.ok ? `${boxes[i]?.name ?? ""}, ${barsWords(bars)}` : r.message);
+    sayDone(r, `${boxes[i]?.name ?? ""}, ${barsWords(bars)}`);
   };
   const edited = editing === null ? undefined : boxes[editing];
   const edit = (i: number, name: string): ReactNode => (
@@ -637,7 +650,7 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
                     ))}
                   </span>
                 </span>
-                <button type="button" className="practice-box-bar" aria-label={`Add a bar to ${box.name}, box ${String(i + 1)}`} {...inertWhen(box.bars >= MAX_BOX_BARS, () => last(i, box.bars + 1))}>
+                <button type="button" className="practice-box-bar" aria-label={`Add a bar to ${box.name}, box ${String(i + 1)}`} {...inertWhen(box.bars >= MAX_BARS, () => last(i, box.bars + 1))}>
                   <span aria-hidden="true">+</span>
                 </button>
                 {touch ? null : edit(i, box.name)}
@@ -680,6 +693,7 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
 function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: ProgressionBox; readonly index: number; readonly boxes: readonly ProgressionBox[]; readonly onMoved: (to: number) => void; readonly onRemove: () => void }): ReactNode {
   const { practice } = useCommands();
   const say = useSay();
+  const sayDone = useSayDone();
   const move = (by: -1 | 1): void => {
     const to = index + by;
     if (to < 0 || to >= boxes.length) return;
@@ -700,13 +714,10 @@ function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: Progr
         label="How long it lasts"
         value={box.bars}
         min={1}
-        max={Math.max(MAX_BOX_BARS, box.bars)}
+        max={Math.max(MAX_BARS, box.bars)}
         step={1}
         format={barsWords}
-        onChange={(bars) => {
-          const r = practice.setProgressionBars(index, bars);
-          if (!r.ok) say(r.message);
-        }}
+        onChange={(bars) => sayDone(practice.setProgressionBars(index, bars), `${box.name}, ${barsWords(bars)}`)}
       />
       <div className="practice-prog-row">
         <Button aria-disabled={index === 0 ? true : undefined} onClick={() => move(-1)}>

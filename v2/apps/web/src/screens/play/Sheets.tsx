@@ -1,7 +1,8 @@
-import type { BendDepiction, CameraPolicy, ColorBy, Confidence, ImportIssue, LabelMode, Lookahead } from "@gt/contracts";
+import type { BendDepiction, CameraPolicy, ColorBy, Confidence, LabelMode, Lookahead } from "@gt/contracts";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Choice, ChoiceButton } from "../../design";
 import { Sheet } from "../../parts";
+import { barsWords, issueGroups, severityWords, trustLines } from "../../parts/importReport";
 import { useCommands, usePlay, useShell } from "../../session";
 import { useSay } from "./Announce";
 
@@ -107,47 +108,34 @@ export function TrackSheet(): ReactNode {
 // Import notes
 // ---------------------------------------------------------------------------
 
-/** A fidelity of 0 to 1, in a word. */
-export function fidelityWord(value: number): string {
-  return value >= 0.8 ? "Good" : value >= 0.5 ? "Fair" : "Poor";
-}
-
-const SEVERITY: Record<ImportIssue["severity"], string> = { error: "Problem", warn: "Warning", info: "Note" };
-const ORDER: readonly ImportIssue["severity"][] = ["error", "warn", "info"];
-
-/** What the import found: how far to trust the notes, the timing and the techniques, and every issue. */
+/** What the import found, told as the Library tells it: how far to trust the notes, the timing and the techniques, and each kind of issue with its places. */
 export function ReportBody(): ReactNode {
   const report = usePlay((s) => s.report);
   const inner = report?.report ?? null;
   const selected = report?.tracks.find((t) => t.selected)?.id;
   const confidence: Confidence | undefined = inner?.tracks.find((t) => t.id === selected)?.confidence ?? inner?.confidence;
-  const issues = [...(inner?.issues ?? [])].sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity));
+  const groups = issueGroups(inner?.issues ?? [], selected ?? null);
   return (
     <>
       {confidence === undefined ? null : (
         <dl className="play-report-trust">
-          <div>
-            <dt>Notes</dt>
-            <dd>{fidelityWord(confidence.sequence)}</dd>
-          </div>
-          <div>
-            <dt>Timing</dt>
-            <dd>{fidelityWord(confidence.timing)}</dd>
-          </div>
-          <div>
-            <dt>Techniques</dt>
-            <dd>{fidelityWord(confidence.articulation)}</dd>
-          </div>
+          {trustLines(confidence).map((line) => (
+            <div key={line.key}>
+              <dt>{line.label}</dt>
+              <dd>{line.word}</dd>
+            </div>
+          ))}
         </dl>
       )}
-      {issues.length === 0 ? (
+      {groups.length === 0 ? (
         <p>Nothing to report.</p>
       ) : (
         <ul className="play-report-issues">
-          {issues.map((issue, i) => (
-            <li key={i}>
-              <strong>{SEVERITY[issue.severity]}</strong> {issue.message}
-              {issue.where?.bar === undefined ? "" : ` (bar ${String(issue.where.bar + 1)})`}
+          {groups.map((g) => (
+            <li key={g.key}>
+              <strong>{severityWords(g.severity)}</strong> {g.title}
+              {g.detail === null ? null : <div>{g.detail}</div>}
+              {g.count > 1 || g.bars.length > 0 ? <div>{[g.count > 1 ? `${String(g.count)} places` : "", barsWords(g.bars)].filter((t) => t !== "").join(": ")}</div> : null}
             </li>
           ))}
         </ul>

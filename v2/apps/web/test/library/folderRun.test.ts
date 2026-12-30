@@ -147,8 +147,8 @@ describe("runFolder", () => {
     expect(library.commands.hasRoom()).toBe(true);
     const run = await runFolder({ entries: NAMES.map((n) => piece("d", n)), commands: library.commands, stopped: never });
     expect(run.ended).toBe("room");
-    // The two the device took, and the one it refused, which the visit still holds.
-    expect(run.added).toHaveLength(3);
+    // The two the device took. The one it refused, which the visit still holds, is not counted as kept.
+    expect(run.added).toHaveLength(2);
     expect(library.getState().total).toBe(3);
     expect(library.commands.hasRoom()).toBe(false);
   });

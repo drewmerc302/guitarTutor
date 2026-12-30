@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Glyph, TextField } from "../../design";
+import { loopBarsWords } from "../../parts/ribbonLayout";
 import { safeText } from "../../design/text";
 import type { LibraryRow as Row, Outcome, RowBookmark, SongPlace, SongSection } from "../../session";
 import type { RowLabel } from "./labels";
@@ -59,7 +60,7 @@ function Marks({ id, song, marks, sections, actions }: { id: string; song: strin
     <div ref={box} className="lib-marks">
       {(all ? marks : marks.slice(0, MARKS_SHOWN)).map((m) => {
         const name = safeText(m.name, 60);
-        const bars = m.loop !== undefined && m.loop.to > m.bar ? `bar ${String(m.bar)} to ${String(m.loop.to)}` : `bar ${String(m.bar)}`;
+        const bars = loopBarsWords(m.bar, Math.max(m.bar, m.loop?.to ?? m.bar));
         return (
           <Button key={m.id} aria-label={`Open ${song} at ${name}, ${bars}`} onClick={() => actions.openAt(id, m)}>
             <Glyph name="bookmark" className="lib-mark-flag" />

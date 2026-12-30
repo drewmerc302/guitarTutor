@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { color } from "../../src/design";
 import { ChordDiagram, FingerLegend, NowNext, Sheet, StrumGrid, TabRibbon, Toast, type TabRibbonProps } from "../../src/parts";
-import { barsWords, toastMs } from "../../src/parts/words";
+import { barsWords } from "../../src/parts/words";
 import { all, parse, part, type Tag } from "../neck/support/markup";
 import { ribbonOf, spanOf } from "./support/piece";
 
@@ -393,18 +393,10 @@ describe("NowNext", () => {
 
 describe("Toast", () => {
   it("is a polite live region that is there before it has anything to say", () => {
-    const empty = draw(createElement(Toast, { message: null })).children[0];
+    const empty = draw(createElement(Toast, { message: null, ms: undefined })).children[0];
     expect(empty?.attrs.role).toBe("status");
     expect(words(empty as Tag)).toBe("");
-    expect(words(draw(createElement(Toast, { message: { id: 1, text: "95 bpm" } })))).toBe("95 bpm");
-  });
-});
-
-describe("toastMs", () => {
-  it("gives a longer message more time, and a short one a second and a half", () => {
-    expect(toastMs("95 bpm")).toBe(1500);
-    expect(toastMs("x".repeat(25))).toBe(1500);
-    expect(toastMs("x".repeat(50))).toBe(3000);
+    expect(words(draw(createElement(Toast, { message: { id: 1, text: "95 bpm" }, ms: 1000 })))).toBe("95 bpm");
   });
 });
 

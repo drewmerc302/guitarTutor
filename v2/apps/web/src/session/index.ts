@@ -27,5 +27,7 @@ export { playableCount, trackRows } from "./trackChoice";
 export type { TrackRow } from "./trackChoice";
 export type { AllCommands, FacadeHook, FacadeView } from "./react";
 export type * from "./types";
+export { MAX_BARS } from "./progression";
+export { chordOfBar, partsByBar } from "./timing";
 export { noteMs, toastMs } from "./toast";
 export { CHORD_LINES, DOT_LINES, LABEL_LINES, SCALE_LINES, WORDS, type DotLineId } from "./glossary";

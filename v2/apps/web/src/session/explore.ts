@@ -32,7 +32,7 @@ import type {
 } from "@gt/contracts";
 import { arpeggioShapes, describeVoicing, noteAt, noteMap, positions, triadVoicings, voicings } from "@gt/fretboard";
 import { lensTitle, resolveLens } from "@gt/lens";
-import { SCALES, CHORDS, nameChord, pc, spell, spellChord } from "@gt/theory";
+import { SCALES, CHORDS, nameChord, pc, spell, spellChord, spellingKey } from "@gt/theory";
 import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
 import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
 import { visualAudioTime } from "../audio";
@@ -54,8 +54,10 @@ import {
   chordText,
   isArpeggio,
   isTriad,
+  noteAtDegree,
   noteText,
   parentScaleOf,
+  plainLens,
   ROOT_ROW,
   chordTypes,
   rootsOf,
@@ -529,7 +531,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       const one = intervalNow();
       const root = noteText(key.tonic);
       if (one === null) return `${root}: ${choice.degrees.join(", ") || "no intervals"}`;
-      return `${root} up to ${noteText(spell(key, ((pc(key.tonic) + one) % 12) as ReturnType<typeof pc>))}: ${withArticle(intervalWords(one).name)}`;
+      return `${root} up to ${noteText(noteAtDegree(key, INTERVALS[one] ?? "1"))}: ${withArticle(intervalWords(one).name)}`;
     }
     if (choice.type === "arpeggio") {
       return `${chordText(chordIn(choice))} arpeggio${p === undefined ? "" : `, ${p.position.label}`}`;
@@ -556,7 +558,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       fret: n.fret,
       role: n.pc === root ? "root" : "scaleTone",
       tier: "current",
-      labels: { degree: byPc.get(n.pc) ?? "1", note: noteText(spell(key, n.pc)) },
+      labels: { degree: byPc.get(n.pc) ?? "1", note: noteText(noteAtDegree(key, byPc.get(n.pc) ?? "1")) },
     }));
   }
 
@@ -594,6 +596,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   function colorMarkers(): ContextMarker[] {
     const p = place()?.position;
     if (choice.type !== "scale" || p?.color === undefined) return [];
+    const { scale } = choice;
     const inst = core.instrument();
     const root = pc(key.tonic);
     return p.color.flatMap((c): ContextMarker[] => {
@@ -601,7 +604,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       if (!midi.ok) return [];
       const interval = (midi.value - root + 120) % 12;
       if (hidden.includes(interval)) return [];
-      return [{ ...c, role: "scaleTone", tier: "dimmed", labels: { degree: INTERVALS[interval] ?? "1", note: noteText(spell(key, (midi.value % 12) as ReturnType<typeof pc>)) } }];
+      return [{ ...c, role: "scaleTone", tier: "dimmed", labels: { degree: INTERVALS[interval] ?? "1", note: noteText(spell(spellingKey(key, scale), (midi.value % 12) as ReturnType<typeof pc>)) } }];
     });
   }
 
@@ -742,26 +745,26 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
 
   function detail(): LensDetailVM {
     if (choice.type === "scale") {
-      const vm = lensDetailVM({ key, scale: choice.scale, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false });
+      const vm = lensDetailVM({ ...plainLens(key), scale: choice.scale });
       const box = boxDegrees();
       if (box !== null) {
         const root = pc(key.tonic);
+        const named = spellingKey(key, choice.scale);
         return {
           ...vm,
           title: `${noteText(key.tonic)} blues`,
           degrees: box.map((i) => INTERVALS[i] ?? "1"),
-          notes: box.map((i) => noteText(spell(key, ((root + i) % 12) as ReturnType<typeof pc>))),
+          notes: box.map((i) => noteText(spell(named, ((root + i) % 12) as ReturnType<typeof pc>))),
           characteristic: [],
         };
       }
       return { ...vm, title: readable({ key, scale: choice.scale }, vm.title) };
     }
     if (choice.type === "intervals") {
-      const root = pc(key.tonic);
       return {
         title: title(),
         degrees: [...choice.degrees],
-        notes: choice.degrees.map((d) => noteText(spell(key, ((root + (semitonesOf(d) ?? 0)) % 12) as ReturnType<typeof pc>))),
+        notes: choice.degrees.map((d) => noteText(noteAtDegree(key, d))),
         characteristic: [],
         mood: null,
         fitsChords: [],
@@ -943,7 +946,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       key: memo("key", [key], () => keyChoice(key)),
       choice,
       picker: memo("picker", [pickLens, inst, key], () => {
-        const vm = lensPickerVM(pickLens ?? { key, degreesRelativeTo: "key", labels: "degree", colorBy: "role", ghosts: false }, inst);
+        const vm = lensPickerVM(pickLens ?? plainLens(key), inst);
         return { ...vm, scales: vm.scales.map((x) => ({ ...x, name: scaleWords(x.id as ScaleId) })) };
       }),
       roots: memo("roots", [key], () => rootsOf(key)),
@@ -1032,7 +1035,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
 
   /** What is on the neck, kept on the device as the code of a link: the key comes with the lens. */
   function keep(): void {
-    const l = lens() ?? { key, degreesRelativeTo: "key" as const, labels: "degree" as const, colorBy: "role" as const, ghosts: false };
+    const l = lens() ?? plainLens(key);
     const code = encodeState(appState(l));
     if (code.ok) kept.write(code.value);
   }
@@ -1458,7 +1461,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   const left = kept.read();
   let restored = false;
   if (left !== null) {
-    const plain = { key, degreesRelativeTo: "key" as const, labels: "degree" as const, colorBy: "role" as const, ghosts: false };
+    const plain = plainLens(key);
     const { state, warnings } = decodeState(left, appState(plain));
     if (left !== "" && warnings.every((w) => w.code === "invalid-field")) {
       showLens(state.lens);

@@ -85,7 +85,8 @@ function powerFor(instrument: Instrument, chord: ChordSymbol, area: { from: numb
   const { tuning } = instrument;
   const root = pc(chord.root);
   const shapes = tuning.flatMap((open, i) => {
-    const fret = (((root - open) % 12) + 12) % 12;
+    // Frets are counted from the capo.
+    const fret = (((root - open - instrument.capo) % 12) + 12) % 12;
     if (i < tuning.length - 3 || (i === tuning.length - 3 && fret > 0)) return [];
     return [fret, fret + 12].flatMap((at) => {
       const over = [7, 12].map((up, n) => open + at + up - (tuning[i - n - 1] ?? 0));

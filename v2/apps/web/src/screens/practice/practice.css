@@ -27,7 +27,7 @@
   gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
 }
 
-/* The label beside the title; a title that is too long for the line goes on a second line (on a short window it is cut to one, and its whole name shows on hover and on focus). */
+/* The label beside the title; a title that is too long for the line goes on a second line. */
 .op .practice-head-title {
   display: flex;
   flex: 1 1 auto;
@@ -56,36 +56,7 @@
   flex: none;
   margin: 0;
   color: var(--op-head);
-  font: 700 0.875rem / 1.2 var(--op-font-text);
-}
-
-.op .practice-head-name {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
-  min-width: 0;
-}
-
-.op .practice-head-name h1 {
-  margin: 0;
-  min-width: 0;
-  /* The ellipsis box must not cut the descenders of the display type (a line of 0.95 does). */
-  padding-block: 0.08em;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-}
-
-.op .practice-head-name {
-  position: relative;
-}
-
-.op .practice-head-full {
-  display: none;
-}
-
-.op .practice-head-name .op-button {
-  flex: none;
+  font: var(--op-header-font);
 }
 
 .op .practice-head-side {
@@ -375,13 +346,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.op .practice-step-position {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
-}
-
 .op .practice-entries li {
   display: flex;
   flex-wrap: wrap;
@@ -395,12 +359,6 @@
 }
 
 /* ---- Metronome ---- */
-
-.op .practice-metronome {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(5 * var(--op-space));
-}
 
 .op .practice-readout {
   display: flex;
@@ -506,36 +464,6 @@
 .op .practice-click[data-current][data-level="silent"] .practice-click-level {
   background: none;
   border-top-color: var(--op-paper);
-}
-
-.op .practice-count {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: calc(4 * var(--op-space)) calc(10 * var(--op-space));
-}
-
-.op .practice-count .op-field {
-  min-width: min(14rem, 100%);
-}
-
-.op .practice-drills {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(13.5rem, 100%), 1fr));
-  gap: calc(4 * var(--op-space)) calc(6 * var(--op-space));
-}
-
-.op .practice-drill {
-  display: grid;
-  gap: calc(3 * var(--op-space));
-  align-content: start;
-  padding-top: calc(2 * var(--op-space));
-  border-top: var(--op-rule-heavy) solid var(--op-ink);
-}
-
-.op .practice-trainer-now {
-  margin: 0;
-  font-weight: 600;
 }
 
 /* The metronome has the whole column, and its arm the room that is left under the cards. */
@@ -697,35 +625,11 @@
 
 /* ---- Exercises ---- */
 
-.op .practice-exercises,
-.op .practice-strumming,
 .op .practice-log {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: calc(4 * var(--op-space));
 }
-
-.op .practice-exercise-head,
-.op .practice-strum-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
-}
-
-/* A long scale name in large text breaks inside a word rather than leave the window. */
-.op .practice-exercise-head h2 {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.op .practice-exercise-size,
-.op .practice-strum-level {
-  margin: calc(2 * var(--op-space)) 0 0;
-  font-weight: 600;
-}
-
 
 .op .practice-problem {
   display: grid;
@@ -736,8 +640,7 @@
   margin: 0;
 }
 
-.op .practice-problem-actions,
-.op .practice-actions {
+.op .practice-problem-actions {
   display: flex;
   flex-wrap: wrap;
   gap: calc(3 * var(--op-space));
@@ -790,19 +693,6 @@
 .op .practice-preview:empty {
   min-height: 0;
   border: 0;
-}
-
-.op .practice-exercise-controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-  gap: calc(4 * var(--op-space)) calc(6 * var(--op-space));
-}
-
-.op .practice-exercise-picking {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: calc(4 * var(--op-space)) calc(8 * var(--op-space));
 }
 
 /* ---- Strumming ---- */
@@ -2001,7 +1891,7 @@
   padding: 0;
   margin-bottom: var(--op-space);
   color: var(--op-header);
-  font: 700 0.875rem / 1.2 var(--op-font-text);
+  font: var(--op-header-font);
 }
 
 /* A list of rows on paper, as the kit's lists are (DX-05): an ink edge, a hair rule between rows. */
@@ -2020,7 +1910,7 @@
   padding: 3px 8px 2px;
   border-bottom: var(--op-rule-hair) solid var(--op-quiet);
   color: var(--op-head);
-  font: 700 0.875rem / 1.2 var(--op-font-text);
+  font: var(--op-header-font);
 }
 
 .op .practice-pattern-level-group + .practice-pattern-level-group .practice-pattern-level {
@@ -2036,17 +1926,6 @@
 /* The hair rule between rows is inside the row, so each row is the list row's height and no more. */
 .op .practice-pattern + .practice-pattern .practice-pattern-row {
   border-top: var(--op-rule-hair) solid var(--op-quiet);
-}
-
-/* The real radio covers its row: it takes the click, the arrow keys and the focus. */
-.op .practice-pattern input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
 }
 
 /*
@@ -2341,24 +2220,13 @@
   justify-items: stretch;
 }
 
-.op .practice-rail .practice-form > :is(.op-toggle, .op-link, .practice-actions) {
+.op .practice-rail .practice-form > :is(.op-toggle, .op-link) {
   justify-self: start;
 }
 
 .op .practice-rail .practice-hint {
   margin: 0;
   color: var(--op-rail-faded);
-}
-
-/* A heading of the click's settings is one of the rail's headers. */
-.op .practice-rail .practice-block :is(h3, .op-heading) {
-  margin: 0 0 var(--op-space);
-  color: var(--op-header);
-  font: 700 0.875rem / 1.2 var(--op-font-text);
-}
-
-.op .practice-rail .op-rule {
-  width: 100%;
 }
 
 /* Beside the longest titles the key to the circles has room from about 1520 px (the rail is part of that); under it, it is a line of its own over the neck. */
@@ -2381,20 +2249,11 @@
 @container (max-width: 41rem) {
   .op .practice-head,
   .op .practice-head-title,
-  .op .practice-head-name,
   .op .practice-head-side {
     flex-wrap: wrap;
     max-width: 100%;
     min-width: 0;
   }
-
-  .op .practice-head-name h1 {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
 }
 
 @media (max-height: 719px) {
@@ -2423,41 +2282,11 @@
       display: none;
     }
   }
-}
 
-/* ---- A low window: the page's own chrome gives up its air, so that the neck and the tab have the height ---- */
-
-@media (max-height: 719px) {
-  .shell .shell-main:has(> .practice) {
-    padding-block: 0;
-  }
+  /* ---- A low window: the page's own chrome gives up its air, so that the neck and the tab have the height ---- */
 
   .op .practice-picture {
     gap: 0;
-  }
-
-  /* The title is cut to one line, and its whole name shows on hover and on focus (a screen reader has it from the Change button). */
-  .op .practice-head-name h1 {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .op .practice-head-name:is(:hover, :focus-within) .practice-head-full {
-    display: block;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    z-index: 3;
-    max-width: min(100%, 60rem);
-    padding: calc(1 * var(--op-space)) calc(3 * var(--op-space));
-    background: var(--op-paper);
-    border: var(--op-rule-plain) solid var(--op-ink);
-    border-radius: var(--op-corner);
-    font-family: var(--op-font-display);
-    font-size: var(--op-type-24);
-    font-weight: 700;
-    line-height: 1.1;
   }
 
   /* The key of the keys drill stands in the title line, as one of its parts: after the title, before today. */

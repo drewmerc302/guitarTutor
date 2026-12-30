@@ -1,5 +1,5 @@
 import type { ChordSymbol, DegreeLabel, Lens, LensBase, MarkerRole, PitchClass, ScaleId, Timeline } from "@gt/contracts";
-import { chordPcs, pc, scalePcs, spell } from "@gt/theory";
+import { chordPcs, pc, scalePcs, spell, spellingKey } from "@gt/theory";
 import { chordDegree, keyDegree, mod12, noteText } from "../resolve/shared.js";
 
 /** Labels and roles of pitches under one lens, read the way `resolveLens` reads its markers. */
@@ -37,6 +37,7 @@ function build(lens: Lens): Labeller {
   const tonic = pc(lens.key.tonic);
   const root = lens.chord !== undefined && !isScaleLens(lens) ? pc(lens.chord.root) : tonic;
 
+  const named = spellingKey(lens.key, lens.scale);
   const degrees = new Map<number, DegreeLabel>();
   const notes = new Map<number, string>();
   return {
@@ -53,7 +54,7 @@ function build(lens: Lens): Labeller {
       const p = mod12(midi);
       let n = notes.get(p);
       if (n === undefined) {
-        n = noteText(spell(lens.key, p as PitchClass));
+        n = noteText(spell(named, p as PitchClass));
         notes.set(p, n);
       }
       return n;

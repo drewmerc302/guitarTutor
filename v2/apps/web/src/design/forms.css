@@ -10,7 +10,7 @@
   display: block;
   margin-bottom: var(--op-space);
   color: var(--op-header);
-  font: 700 0.875rem / 1.2 var(--op-font-text);
+  font: var(--op-header-font);
 }
 
 .op .op-field-row {

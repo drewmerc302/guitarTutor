@@ -116,6 +116,8 @@ describe("practice: metronome", () => {
     r.world.seconds(5);
     expect(practice.getState().metronome.running).toBe(false);
     expect(practice.beat.get().elapsedSeconds).toBe(6);
+    // Remembered as fast as it was played, not as fast as it began.
+    expect(practice.getState().hub.recent[0]?.tempo).toBe(240);
   });
 
   it("stops the player when it starts", async () => {
@@ -831,6 +833,22 @@ describe("practice: one Start for what the open tool is about", () => {
     practice.commands.setCountIn(false);
     r.world.seconds(pass);
     expect(click(r).filter((t) => t > from).length).toBe(4);
+  });
+
+  it("counts in again when the tempo changes inside the count-in of a strumming", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setClick(false);
+    practice.commands.setCountIn(true);
+    practice.commands.setTempo(120);
+    must(practice.commands.start("strumming"));
+    r.world.seconds(1.2);
+    const from = r.world.now();
+    practice.commands.setTempo(240);
+    r.world.seconds(2);
+    const again = click(r).filter((t) => t > from);
+    expect(again.length).toBe(4);
+    expect(guitar(r)[0]?.start ?? 0).toBeCloseTo((again[0] ?? 0) + 1, 1);
   });
 
   it("is something meant to sound for the shell when it is the strumming or the exercise", async () => {

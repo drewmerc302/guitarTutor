@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { Button, ChoiceButton, FieldButton } from "../../design";
-import { inertWhen, usePopup } from "./BarField";
+import { Button, ChoiceButton, FieldButton, inertWhen } from "../../design";
+import { usePopup } from "./BarField";
 
 const MINUS = "\u2212";
 
@@ -35,7 +35,7 @@ export interface SpeedFieldProps {
  */
 export function SpeedField({ bpm, percent, onPercent, down, up, children }: SpeedFieldProps): ReactNode {
   // Opened, the focus goes to the preset that is chosen (or the first), so that Tab and the arrows start there.
-  const { open, setOpen, box, field, pop } = usePopup((shown) => (shown.querySelector<HTMLElement>('[aria-pressed="true"]') ?? shown.querySelector<HTMLElement>("button, input"))?.focus());
+  const { open, setOpen, box, field, pop, close } = usePopup((shown) => (shown.querySelector<HTMLElement>('[aria-pressed="true"]') ?? shown.querySelector<HTMLElement>("button, input"))?.focus());
   const hint = useId();
   const id = useId();
   const words = `${String(bpm)} bpm`;
@@ -79,8 +79,7 @@ export function SpeedField({ bpm, percent, onPercent, down, up, children }: Spee
                 onClick={() => {
                   // Choosing the speed it already has closes the pop-up too.
                   if (p.value !== percent) onPercent(p.value);
-                  setOpen(false);
-                  field.current?.focus();
+                  close();
                 }}
               >
                 {p.label}
