@@ -44,6 +44,7 @@ export function getAudio(): AudioEngine {
     .then((set) => {
       sink.setBuffers(set);
       setStatus(set.source === "samples" ? "loaded" : "fallback");
+      if (set.source !== "samples") console.warn("audio: the recorded guitar could not be loaded, a made one plays", set.reason);
     })
     .catch(() => setStatus("fallback")); // the synthesized set keeps playing
   engine = { ctx, sink };

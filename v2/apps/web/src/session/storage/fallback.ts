@@ -249,6 +249,11 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
             // An item kept in memory brings its file and piece along once there is room for it.
             const kept = memory.peek(id);
             await s.putItem(item, file ?? kept.file, piece ?? kept.piece);
+            // An earlier write of it may have been refused in the meantime: what that one brought is not in the storage yet.
+            const late = memory.peek(id);
+            const lateFile = file === undefined && late.file !== kept.file ? late.file : undefined;
+            const latePiece = piece === undefined && late.piece !== kept.piece ? late.piece : undefined;
+            if (lateFile !== undefined || latePiece !== undefined) await s.putItem(item, lateFile, latePiece);
             owed.delete(id);
             await memory.deleteItem(id);
           },

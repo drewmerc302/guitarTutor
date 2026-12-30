@@ -52,7 +52,7 @@ export type OpenResult = { ok: true; loaded: Loaded } | Extract<Outcome, { ok: f
 
 export interface PlayerDeps {
   /** Reads a library item, with another track than the saved one when `trackId` is given. */
-  open(id: string, trackId?: string): Promise<OpenResult>;
+  open(id: string, trackId?: string, wanted?: () => boolean): Promise<OpenResult>;
   /** Stops whatever else is sounding. */
   silenceOthers(): void;
   /** Shows a song with its words, at a bar (from 1) and a tempo. */
@@ -464,9 +464,9 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
   }
 
   /** `open`, with a rejection turned into a refusal, so that nothing waits for ever. */
-  async function opened(id: string, trackId: string | undefined, sorry: string): Promise<OpenResult> {
+  async function opened(id: string, trackId: string | undefined, sorry: string, wanted?: () => boolean): Promise<OpenResult> {
     try {
-      return await open(id, trackId);
+      return await open(id, trackId, wanted);
     } catch (error) {
       console.error("session: opening failed", error);
       return refuse("open-failed", sorry);
@@ -667,8 +667,9 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
       amend({ switching: mine, message: null });
       view.refresh();
       // The piece goes on playing while the new track is made ready; where it is then is where the new one starts (UX-13b).
-      const r = await opened(d.itemId, trackId, "That track could not be opened. Try again.");
-      if (state.at !== "ready" || state.switching !== mine) return REPLACED;
+      const wanted = (): boolean => state.at === "ready" && state.switching === mine;
+      const r = await opened(d.itemId, trackId, "That track could not be opened. Try again.", wanted);
+      if (!wanted()) return REPLACED;
       if (!r.ok) {
         amend({ switching: null });
         return refused(r);

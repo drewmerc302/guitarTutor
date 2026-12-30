@@ -823,6 +823,8 @@ test("a file added from Play that the songs already hold opens that song, and no
   await openApp(page);
   const text = `${SONG.text}\n`;
   const id = await add(page, { name: SONG.name, text });
+  // The player offers a file when a piece would not open.
+  await withSession(page, (s) => s.play.commands.openItem("no-such-piece"));
   await page.evaluate(() => void (window.location.hash = "#/play"));
   await page.locator('.play-pick input[type="file"]').setInputFiles({ name: "the same again.atex", mimeType: "text/plain", buffer: Buffer.from(text) });
   await expect(page.locator(".play-head")).toBeVisible();

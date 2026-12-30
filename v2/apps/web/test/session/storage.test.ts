@@ -293,6 +293,26 @@ describe("when there is room again", () => {
     expect(await storage.loadProfile()).toEqual({ kept: "later" });
   });
 
+  it("keeps the file of a song whose first write is refused while a second one, without the file, goes through", async () => {
+    const { base, real, storage, state } = cramped();
+    const file = new Uint8Array([7]);
+    real.putItem = async (it, bytes, piece) => {
+      await settled();
+      // Room for the song, not for its file: until a moment later.
+      if (bytes !== undefined && !state.full) {
+        state.full = true;
+        throw new DOMException("no room", "QuotaExceededError");
+      }
+      await settled();
+      return base.putItem(it, bytes, piece);
+    };
+    await Promise.all([storage.putItem(item("new"), file), storage.putItem(item("new", "renamed"))]);
+    await settled();
+    expect(await storage.loadFile("new")).toEqual(file);
+    expect(await base.loadItems()).toEqual([item("new", "renamed")]);
+    expect(await base.loadFile("new")).toEqual(file);
+  });
+
   it("keeps the notice, and loses nothing, while one item is still too big", async () => {
     const { base, refused, storage, state } = cramped();
     refused.add("big").add("small");

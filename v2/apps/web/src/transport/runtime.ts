@@ -497,7 +497,10 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     if (key === planKey && scheduler.running) return;
     const running = scheduler.running;
     planKey = key;
-    scheduler.start(planOf(state), running ? (how === "none" ? "unstarted" : how) : how === "all" ? "all" : "none");
+    const plan = planOf(state);
+    // What has sounded stays as it was: planned again from its start, a hit of a moment ago would be heard twice.
+    if (running && how !== "all") plan.from = Math.max(plan.from, now - plan.origin);
+    scheduler.start(plan, running ? (how === "none" ? "unstarted" : how) : how === "all" ? "all" : "none");
   }
 
   // -------------------------------------------------------------------------

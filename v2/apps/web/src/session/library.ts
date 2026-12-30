@@ -104,8 +104,8 @@ export interface LibraryDeps {
 
 export interface Library extends View<LibraryState, LibraryCommands> {
   load(): Promise<void>;
-  /** Reads an item for the player. */
-  open(id: string, trackId?: string): Promise<OpenResult>;
+  /** Reads an item for the player, in this track of it. Once `wanted` says no, the track is not made the song's own. */
+  open(id: string, trackId?: string, wanted?: () => boolean): Promise<OpenResult>;
   /** The song with this id that has a chord sheet; `null` when there is none, `undefined` while the Library is still being read. */
   sheet(id: string): SheetSong | null | undefined;
   /** Every song that has a chord sheet, by title. */
@@ -300,7 +300,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return next;
   }
 
-  async function openSong(item: SongItem, wanted: string | undefined): Promise<OpenResult> {
+  async function openSong(item: SongItem, wanted: string | undefined, still: () => boolean): Promise<OpenResult> {
     const { entry, report } = item;
     if (item.sheet !== undefined) return refuse("chord-sheet", "This is a chord sheet. It is played in Practice: open it from your songs.");
     const trackId = wanted ?? entry.trackId ?? pickTrack(report);
@@ -323,6 +323,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     if (bytes === undefined) return refuse("file-missing", "The file of this song is missing. Import it again.");
     const r = await songReader.prepare(bytes, item.fileName, trackId);
     if (!r.ok) return r;
+    if (!still()) return REPLACED;
     const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === entry.id);
     if (now === undefined) return GONE;
     const next: SongItem = { ...settledOf(now), entry: { ...now.entry, trackId }, sections: now.sections ?? sectionsIn(r.piece.timeline.bars) };
@@ -331,10 +332,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return loadedOf(r.piece);
   }
 
-  async function open(id: string, trackId?: string): Promise<OpenResult> {
+  async function open(id: string, trackId?: string, wanted: () => boolean = () => true): Promise<OpenResult> {
     const item = items.find((x) => itemIdOf(x) === id);
     if (item === undefined) return GONE;
-    if (item.kind === "song") return openSong(item, trackId);
+    if (item.kind === "song") return openSong(item, trackId, wanted);
     const { recipe, title } = item;
     const made = recipe.kind === "exercise" ? exercisePiece(recipe) : recipe.kind === "drill" ? drillPiece(recipe, title) : progressionPiece(recipe, title);
     return made.ok ? { ok: true, loaded: { itemId: id, kind: item.kind, title, artist: null, piece: made.value, song: null } } : made;

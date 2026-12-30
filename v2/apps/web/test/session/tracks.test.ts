@@ -111,6 +111,21 @@ describe("the list on the first play of a file added with others (UX-13a)", () =
     expect(state(later).trackPickerOpen).toBe(false);
   });
 
+  it("does not keep a track that was given up for the one that plays", async () => {
+    const storage = createMemoryStorage();
+    const first = await sessionRig({ storage });
+    const id = await add(first, MIXED_TRACKS);
+    must(await first.session.play.commands.openItem(id));
+    const [was, other] = [idOf(first, "Guitar"), idOf(first, "Rhythm")];
+    const given = first.session.play.commands.chooseTrack(other);
+    must(await first.session.play.commands.chooseTrack(was));
+    expect(await given).toMatchObject({ ok: false });
+    await first.session.flush();
+    const later = await sessionRig({ storage });
+    must(await later.session.play.commands.openItem(id));
+    expect(chosen(later)).toBe("Guitar");
+  });
+
   it("cannot choose a track with no notes while another has them", async () => {
     const r = await sessionRig();
     const id = await add(r, MIXED_TRACKS, "plain");
