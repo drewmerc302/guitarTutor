@@ -57,7 +57,7 @@ function SortBy<S extends SongSort>({ orders, sort, turned, onSort }: { orders: 
 type Only = Exclude<Filters["only"], typeof ALL>;
 const ONLY: Readonly<Record<Only, { label: string; none: string; /** Asked of all versions of a song at once. */ has(versions: readonly LibraryItem[]): boolean }>> = {
   unplayed: { label: "Not played yet", none: "You have played every song here.", has: (v) => v.every((r) => r.lastPlayed === null) },
-  marked: { label: "With bookmarks", none: "No bookmarks here yet. Press Bookmark while a song plays.", has: (v) => v.some((r) => (r.bookmarks?.length ?? 0) > 0) },
+  marked: { label: "With bookmarks", none: "No bookmarks here yet. Press Bookmarks while a song plays.", has: (v) => v.some((r) => (r.bookmarks?.length ?? 0) > 0) },
 };
 
 /** What an empty kind says, and where to go from there. */

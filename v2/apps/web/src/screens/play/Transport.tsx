@@ -7,7 +7,7 @@ import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
 import { BarField, BarForm, usePlayBar } from "./BarField";
 import { BendGauge } from "./BendGauge";
-import { BookmarkBoxes, BookmarkField, BookmarkList } from "./BookmarkField";
+import { BookmarkPanel, SectionList } from "./BookmarkField";
 import { LoopField, LoopForm, LoopGhost, loopWords } from "./LoopField";
 import { useDock } from "./measure";
 import { PRESETS, SpeedField } from "./SpeedField";
@@ -48,9 +48,7 @@ export interface TransportProps {
   /** More's sheet, open or not, where the screen keeps it (to close it when the import notes leave it with the focus); the transport's own otherwise. */
   moreOpen?: boolean;
   onMoreOpen?: (open: boolean) => void;
-  /** The song map shows the bookmarks: More does not list them. */
-  flagged?: boolean;
-  /** The same for the names of the sections. */
+  /** The song map shows the names of the sections: More does not list them. */
   named?: boolean;
 }
 
@@ -67,8 +65,7 @@ function MoreSheet({
   details,
   goToBar,
   loopBoxes,
-  markBoxes,
-  markList,
+  marks,
   sectionList,
 }: {
   open: boolean;
@@ -77,8 +74,7 @@ function MoreSheet({
   details: ReactNode;
   goToBar: boolean;
   loopBoxes: boolean;
-  markBoxes: boolean;
-  markList: boolean;
+  marks: boolean;
   sectionList: boolean;
 }): ReactNode {
   const t = usePlay((s) => s.transport);
@@ -112,8 +108,8 @@ function MoreSheet({
         {/* Where the row has no loop panel (a phone): the same boxes and lengths here. */}
         {loopBoxes ? <LoopForm onDone={onClose} /> : null}
         {goToBar ? <BarForm {...at} onGone={onClose} /> : null}
-        {markBoxes ? <BookmarkBoxes onDone={onClose} /> : null}
-        <BookmarkList marks={markList} sections={sectionList} onGone={onClose} />
+        {marks ? <BookmarkPanel onDone={onClose} /> : null}
+        {sectionList ? <SectionList onGone={onClose} /> : null}
         {onOptions === undefined ? null : <Button onClick={onOptions}>Neck options</Button>}
         {/* On a phone the row has no room for it: it is here instead, and the row's own is out of sight. */}
         <div className="play-more-stand">
@@ -141,7 +137,7 @@ function MoreSheet({
  * plays: a hand reaches all of it, and nothing moves. In Step there is no clock
  * to set, so Play and the speed give way to two large buttons to step with.
  */
-export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details, notes = 0, moreOpen: keptOpen, onMoreOpen, flagged = false, named = false }: TransportProps): ReactNode {
+export function Transport({ loopButton, more = null, away = false, onShowTab, showTab, onOptions, flow = false, details, notes = 0, moreOpen: keptOpen, onMoreOpen, named = false }: TransportProps): ReactNode {
   const t = usePlay((s) => s.transport);
   const stage = usePlay((s) => s.stage);
   const { play } = useCommands();
@@ -156,7 +152,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   // Bookmarks are kept for a song of the Library.
   const song = usePlay((s) => s.bookmarks !== null);
   const at = usePlayBar();
-  const fits = useRoomInRow(bar, flow, t === null ? "" : `${t.clockMode} ${String(t.barCount)} ${String(stage)} ${String(song)}`);
+  const fits = useRoomInRow(bar, flow, t === null ? "" : `${t.clockMode} ${String(t.barCount)} ${String(stage)}`);
   // The arrow keys change the speed and the shell says so; the output of the speed is for its own buttons, so it is told to keep quiet while a key is down.
   useEffect(() => {
     let timer: number | undefined;
@@ -193,8 +189,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
     </Button>
   );
   // The bar field, where the row has room for it; More has it where not (and on a phone).
-  const barField = flow ? <BarField key="bar" {...at} out={!fits.bar} /> : null;
-  const markField = flow && song ? <BookmarkField key="bookmark" out={!fits.mark} /> : null;
+  const barField = flow ? <BarField key="bar" {...at} out={!fits} /> : null;
   // On a phone the transport is two rows: Play and back, then the speed, Loop and More. This is where the first ends.
   const rows = <span key="rows" className="play-rows" aria-hidden="true" />;
   // The speed shows when it is not full: the preset that was chosen is filled, or, between presets, the number stands alone between the steps.
@@ -281,7 +276,6 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         barField,
         rows,
         loop,
-        markField,
         moreButton,
         upright ? null : middle,
         tab,
@@ -299,7 +293,6 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         rows,
         speed,
         loop,
-        markField,
         moreButton,
         upright ? null : middle,
         tab,
@@ -311,7 +304,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
         {parts}
       </div>
       {more === null ? null : createPortal(middle, more)}
-      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits.bar} loopBoxes={!flow} markBoxes={song && (!flow || !fits.mark)} markList={!flagged} sectionList={!named} />}
+      {stage ? null : <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onOptions={onOptions} details={details} goToBar={!flow || !fits} loopBoxes={!flow} marks={song && !flow} sectionList={!named} />}
     </>
   );
 }

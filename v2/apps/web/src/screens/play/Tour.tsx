@@ -15,7 +15,7 @@ const STEPS: readonly Step[] = [
   { name: "Jump to the solo", line: "Each box is a bar, and the parts have names. Press Solo on the map, then watch bar 4: the string on the neck bends as far as yours should.", at: ".play-map-wrap" },
   { name: "Slow it down", line: "Too fast? Take the speed down while it plays. The notes stay in tune.", at: ".play-speed" },
   { name: "Loop the hard bars", line: "Press Loop and choose the first and last bar, 3 to 6 for one. They repeat until you clear the loop.", at: "[data-part=\u0027loop-field\u0027]" },
-  { name: "Now a song of yours", line: "Add a Guitar Pro file or a PDF tab and it plays like this one. Bookmark marks a bar, so you can jump back to it from your songs months later.", at: "[data-part=\u0027bookmark\u0027]" },
+  { name: "Now a song of yours", line: "Add a Guitar Pro file or a PDF tab and it plays like this one. Bookmarks keeps a bar under a name, so you can jump back to it from your songs months later.", at: "[data-part=\u0027bookmark\u0027]" },
 ];
 
 interface Place {

@@ -200,7 +200,7 @@ describe("Play: a piece is open", () => {
     const out = draw(r.session);
     const names = buttons(transportOf(out));
     // In this order: the yellow Play first, back second; the bar; the speed steps; Clear for the loop; More; Stand view.
-    expect(names).toEqual(["Play", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 120 bpm", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "Bookmark", "More, count-in: off", "Stand view"]);
+    expect(names).toEqual(["Play", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 120 bpm", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "More, count-in: off", "Stand view"]);
     // The loop is a field that opens its panel, no longer a toggle: nothing in the row is one.
     expect(toggles(transportOf(out))).toEqual([]);
     // No longer 56 px (DX-02, DX-09): every control of the transport is the density's; Stand view keeps its large ones.
@@ -253,7 +253,7 @@ describe("Play: a piece is open", () => {
     if (t === null) throw new Error("no transport");
     const running = await shown(r, { transport: { ...t, playing: true } });
     expect(all(transportOf(running), (x) => x.attrs.inert !== undefined)).toEqual([]);
-    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 120 bpm", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "Bookmark", "More, count-in: off", "Stand view"]);
+    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 120 bpm", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "More, count-in: off", "Stand view"]);
     expect(toggles(transportOf(running))).toEqual([]);
   });
 

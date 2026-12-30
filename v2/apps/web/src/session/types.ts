@@ -273,6 +273,13 @@ export interface PlayCommands {
   addBookmark(name: string, place: Omit<SongPlace, "trackId">): Outcome;
   /** Gives a bookmark of the open song another name. */
   renameBookmark(id: string, name: string): Outcome;
+  /**
+   * Goes to a bookmark of the open song, on the track that plays. A loop kept with it is set; without one the loop that is set stays. From the
+   * Library a bookmark is opened with `openAt`, on its own track.
+   */
+  goToBookmark(id: string): Outcome;
+  /** Moves a bookmark of the open song to another bar, and a loop kept with it as far; the note that says so offers to undo it. */
+  moveBookmark(id: string, bar: number): Outcome;
   /** Removes a bookmark of the open song; the note that says so offers to undo it. */
   removeBookmark(id: string): Outcome;
   /** Shows the track picker. */
