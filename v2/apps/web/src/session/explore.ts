@@ -34,10 +34,13 @@ import { lensTitle, resolveLens } from "@gt/lens";
 import { SCALES, CHORDS, nameChord, pc, spell, spellChord } from "@gt/theory";
 import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
 import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
+import { visualAudioTime } from "../audio";
+import { START_LEAD_SECONDS } from "../transport";
 import { labelsIn } from "./defaults";
 import { inHand } from "./fingers";
 import { chartOf, chordWords, shapesOf } from "./chart";
 import { OK, refuse, type Core } from "./core";
+import { intervalWords, oneInterval, pairDiagram, pairsOf, pairWords, setOf, withArticle, type Pair } from "./intervals";
 import { FIRST_KEY, keyChoice } from "./keys";
 import { shapeOf } from "./make";
 import {
@@ -52,7 +55,6 @@ import {
   isTriad,
   noteText,
   parentScaleOf,
-  parseIntervals,
   ROOT_ROW,
   chordTypes,
   rootsOf,
@@ -74,6 +76,7 @@ import type {
   ExploreCommands,
   ExploreFacade,
   ExploreState,
+  IntervalsState,
   LensChoice,
   NeckLine,
   MapBox,
@@ -92,6 +95,11 @@ const WIDE_FROM = 8;
 /** Seconds between the notes of an auditioned scale, and between its chords. */
 const NOTE_EVERY = 0.24;
 const CHORD_EVERY = 0.7;
+/** An interval: the root, the note, and then both, which ring for two of these. */
+const PAIR_EVERY = 0.6;
+/** What another lens has: one array each, so that the state does not change for nothing. */
+const NO_PAIRS: readonly Pair[] = [];
+const NO_CELLS: readonly Cell[] = [];
 
 const INVERSION_WORDS = ["root position", "first inversion", "second inversion"] as const;
 const ACCIDENTAL_WORDS: Readonly<Record<string, string>> = { "#": " sharp", "##": " double sharp", b: " flat", bb: " double flat" };
@@ -209,16 +217,22 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   /** How the chord lens is shown; the other lenses have the neck only. */
   let chordMode: ChordView = "neck";
   let designed: readonly Cell[] = [];
-  let filter: { text: string; error: string | null } = { text: "", error: null };
   let message: string | null = null;
-  /** The timer that says the lens has rung out, while it sounds after Hear it; `null` when it does not. */
-  let hearing: { timer: unknown } | null = null;
+  /** While the lens sounds after Hear it: the timers that light its notes and the one that says it has rung out, and whether intervals go on from string to string; `null` when it does not. */
+  let hearing: { timers: unknown[]; all: boolean } | null = null;
+  /** The cells that sound now. */
+  let sounding: readonly Cell[] = NO_CELLS;
+
+  function endHearing(): void {
+    for (const timer of hearing?.timers ?? []) deps.clearTimeout(timer);
+    hearing = null;
+    sounding = NO_CELLS;
+  }
 
   /** The lens is over: by itself, or cut. Says so when it was sounding. */
   function heardOut(): void {
     if (hearing === null) return;
-    deps.clearTimeout(hearing.timer);
-    hearing = null;
+    endHearing();
     view.refresh();
   }
 
@@ -229,18 +243,64 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     heardOut();
   }
 
-  /** Sounds the lens from its beginning and says it sounds until its last note has rung. */
-  function hear(groups: readonly (readonly Cell[])[], every: number): void {
-    if (hearing !== null) deps.clearTimeout(hearing.timer);
-    hearing = null;
+  /** Sounds the lens from its beginning, lights each group as it is heard, and says it sounds until its last note has rung. */
+  function hear(groups: readonly (readonly Cell[])[], every: number, { all = false, onGroup }: { all?: boolean; onGroup?: (group: number) => void } = {}): void {
+    endHearing();
     const seconds = sound(deps, core.instrument(), groups, every, true);
     if (seconds > 0) {
-      const timer = deps.setTimeout(() => {
-        if (hearing?.timer === timer) heardOut();
-      }, Math.ceil(seconds * 1000));
-      hearing = { timer };
+      // Heard as late as the speakers and the player's own setting make it, as on every neck that plays.
+      const late = START_LEAD_SECONDS - visualAudioTime(0, deps.audio().runtime.clock.outputLatency(), core.settings().latencyMs);
+      const lights = groups.flatMap((group, g) =>
+        // A group with nothing in it is a rest: what was struck rings on.
+        group.length === 0
+          ? []
+          : [
+              deps.setTimeout(() => {
+                sounding = group;
+                onGroup?.(g);
+                view.refresh();
+              }, Math.max(0, Math.round((late + g * every) * 1000))),
+            ],
+      );
+      hearing = { all, timers: [...lights, deps.setTimeout(heardOut, Math.ceil(seconds * 1000))] };
     }
     view.refresh();
+  }
+
+  /** The interval on the neck, in semitones, the octave as 0; `null` for another lens or several at once. */
+  const intervalNow = (): number | null => (choice.type === "intervals" ? oneInterval(choice.degrees.map((d) => semitonesOf(d) ?? 0)) : null);
+
+  function pairs(): readonly Pair[] {
+    const semitones = intervalNow();
+    if (semitones === null) return NO_PAIRS;
+    const inst = core.instrument();
+    const root = pc(key.tonic);
+    return memo("pairs", [inst, root, semitones], () => pairsOf(inst, root, semitones));
+  }
+
+  /** Sounds the interval from the string of box `from`: the root, the note, then both; with `all`, from every string after it too. */
+  function hearPairs(from: number, all: boolean): void {
+    const some = all ? pairs().slice(from) : pairs().slice(from, from + 1);
+    // Two notes of one string cannot ring together: back to the root.
+    const groups = some.flatMap(({ root, note }) => [[root], [note], root.string === note.string ? [root] : [root, note], []]);
+    hear(groups, PAIR_EVERY, {
+      all,
+      onGroup: (g) => {
+        if (g % 4 !== 0) return;
+        index = from + g / 4;
+        // On a neck shown in pages, the page the root is on.
+        const { loFret, hiFret } = viewport();
+        const fret = some[g / 4]?.root.fret ?? 0;
+        if (fret < loFret || fret > hiFret) viewLo = 0;
+      },
+    });
+  }
+
+  /** What sounds goes on with the interval or the key that is now on the neck. */
+  function hearOn(): void {
+    if (hearing === null || pairs().length === 0) return;
+    index = at(pairs().length);
+    hearPairs(index, hearing.all);
   }
 
   // -------------------------------------------------------------------------
@@ -454,7 +514,12 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   /** The words over the neck, for the place on view or for another one of the same system. */
   function title(p = place()): string {
     const inst = core.instrument();
-    if (choice.type === "intervals") return `${noteText(key.tonic)}: ${choice.degrees.join(", ") || "no intervals"}`;
+    if (choice.type === "intervals") {
+      const one = intervalNow();
+      const root = noteText(key.tonic);
+      if (one === null) return `${root}: ${choice.degrees.join(", ") || "no intervals"}`;
+      return `${root} up to ${noteText(spell(key, ((pc(key.tonic) + one) % 12) as ReturnType<typeof pc>))}: ${withArticle(intervalWords(one).name)}`;
+    }
     if (choice.type === "arpeggio") {
       return `${chordText(chordIn(choice))} arpeggio${p === undefined ? "" : `, ${p.position.label}`}`;
     }
@@ -737,6 +802,27 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     };
   }
 
+  function intervalsState(): IntervalsState {
+    const semitones = intervalNow();
+    const on = pairs();
+    const place = at(on.length);
+    return memo("intervals", [semitones, on, place], () => {
+      const words = semitones === null ? null : intervalWords(semitones);
+      const now = on[place];
+      return {
+        list: [...INTERVALS.slice(1), ...INTERVALS.slice(0, 1)].map((degree) => {
+          const by = semitonesOf(degree) ?? 0;
+          const { number, name } = intervalWords(by);
+          return { degree, number, name, on: by === semitones };
+        }),
+        picked: words === null ? null : { number: words.number, name: words.name },
+        shapes: on.map((pair, i) => ({ diagram: pairDiagram(pair, core.instrument().tuning.length, words?.name ?? "", i + 1, on.length), label: `Root on string ${String(pair.root.string)}` })),
+        at: place,
+        line: semitones === null || words === null || now === undefined ? "" : `${pairWords(now, semitones)} ${words.use}`,
+      };
+    });
+  }
+
   const labelsNow = (): LabelMode => labelsIn(core.settings(), held() ? "chords" : "scales");
   /** A shape the hand holds, not a run of notes. */
   const held = (): boolean => choice.type === "chord" || choice.type === "triads";
@@ -921,10 +1007,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       pickOrder: choice.type === "arpeggio" ? pickOrder : null,
       pickPath,
       fingerKey: fingers && picks === null && onNeck.all.some((m) => m.finger !== undefined),
-      intervals: memo("intervals", [choice, filter], () => {
-        const on = choice.type === "intervals" ? choice.degrees : [];
-        return { chips: INTERVALS.map((degree) => ({ degree, on: on.includes(degree) })), ...filter };
-      }),
+      intervals: intervalsState(),
+      sounding,
       hearing: hearing !== null,
       savedLenses: memo("saved", [core.profile().savedLenses, inst], () =>
         core.profile().savedLenses.map((s) => ({ id: s.id, name: s.name, title: readable(s.lens, lensTitle(s.lens, inst)) })).reverse(),
@@ -979,7 +1063,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     } else if (next.type === "scale") keepSystem(systems);
     else {
       if (!systems.includes(system)) system = firstSystem(systems);
-      index = 0;
+      // Another interval is shown from the string the last one was.
+      if (next.type !== "intervals") index = 0;
     }
     choice = next;
     picked = null;
@@ -987,7 +1072,6 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     if (next.type !== "chord") designing = false;
     hidden = [];
     viewLo = null;
-    if (next.type === "intervals") filter = { text: next.degrees.join(", "), error: null };
   }
 
   function fits(c: LensChoice): Extract<Outcome, { ok: false }> | null {
@@ -1052,6 +1136,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       // The place the neck was at may not exist in the new key: it goes to the first one that does.
       keepSystem(systemsFor(choice, core.instrument(), key));
       viewLo = null;
+      hearOn();
       done();
     },
     showChord(name) {
@@ -1131,6 +1216,9 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
         hear([cellsOf(shapeNow())], 0);
       } else if (choice.type === "triads") {
         hear(triads().map((t) => t.notes), CHORD_EVERY);
+      } else if (pairs().length > 0) {
+        index = 0;
+        hearPairs(0, true);
       } else {
         const { loFret, hiFret } = viewport();
         const byPitch = new Map<number, Cell>();
@@ -1231,16 +1319,18 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       pickOrder = on;
       done();
     },
-    setIntervalFilter(text) {
-      const r = parseIntervals(text);
-      if (!r.ok || r.semitones.length === 0) {
-        const error = r.ok ? "Write at least one interval, for example b3, 5, root." : `"${r.word.slice(0, 20)}" is not an interval. Write them like b3, 5, root.`;
-        filter = { text, error };
-        return refused("not-an-interval", error);
-      }
-      put({ type: "intervals", degrees: r.semitones.map((s) => INTERVALS[s] ?? "1") });
-      filter = { text, error: null };
+    pickInterval(degree) {
+      const label = INTERVALS[semitonesOf(degree) ?? -1];
+      if (label === undefined) return refused("not-an-interval", `${degree} is not an interval.`);
+      put({ type: "intervals", degrees: setOf(label) });
+      index = at(pairs().length);
+      hearPairs(index, hearing?.all ?? false);
       return done();
+    },
+    playInterval(place) {
+      if (pairs()[place] === undefined) return;
+      index = place;
+      hearPairs(place, hearing?.all ?? false);
     },
     saveLens(name) {
       const l = lens();

@@ -49,13 +49,16 @@ export function snugHeight(rows: readonly { boxes: number; heading: boolean }[],
   return lines === 0 ? 0 : Math.ceil(lines * (tall + SNUG.frame + SNUG.gap) - SNUG.gap);
 }
 
+/** The least of a diagram in rem: of one row of boxes, of several, and of an interval's, which are few and stay in one row. */
+const LEAST = { one: 8, grouped: 6, interval: 4.5 };
+
 /**
  * The height, in pixels, that the boxes take in a strip this wide, so that what comes after them stands right under them.
  * It follows the sizes in explore.css: a diagram is 1.27 times as wide as it is tall, and no smaller or larger than there.
  */
-export function boxesHeight(rows: readonly { boxes: number }[], width: number, captioned: boolean, rem: number): number {
+export function boxesHeight(rows: readonly { boxes: number }[], width: number, captioned: boolean, rem: number, interval = false): number {
   const grouped = rows.length > 1;
-  const least = (grouped ? 6 : 8) * rem;
+  const least = (interval ? LEAST.interval : grouped ? LEAST.grouped : LEAST.one) * rem;
   const fits = (width / Math.max(1, ...rows.map((r) => r.boxes)) - 24) / 1.27;
   const tall = Math.max(least, Math.min(fits, 17 * rem));
   const across = Math.max(1, Math.floor((width + GAP) / (tall * 1.27 + 24)));
@@ -69,7 +72,7 @@ export function boxesHeight(rows: readonly { boxes: number }[], width: number, c
  * Shapes as boxes under the neck, where the other lenses have the tab of their drill. A box is a button. They are as
  * large as lets all of them be seen; where there are too many for that they wrap, and scroll in their own strip.
  */
-function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; /** Set close, with the name of a row before it: they share the page with a strumming pattern. */ snug?: boolean; /** The colors of the neck say something else than fingers: the boxes are in ink. */ inked?: boolean; children?: ReactNode }): ReactNode {
+function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, interval, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; /** Set close, with the name of a row before it: they share the page with a strumming pattern. */ snug?: boolean; /** The colors of the neck say something else than fingers: the boxes are in ink. */ inked?: boolean; /** The boxes are an interval, the root and this degree. */ interval?: string | undefined; children?: ReactNode }): ReactNode {
   const strip = useRef<HTMLDivElement>(null);
   const width = useWidth(strip, 1200);
   // The marked shape may also be chosen on the neck, stepped to or played: its box is brought into view, inside the strip alone.
@@ -80,7 +83,7 @@ function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, 
   const grouped = rows.length > 1 || rows.some((r) => r.heading !== undefined);
   const captioned = rows.some((r) => r.boxes.some((b) => b.caption !== undefined));
   const sizes = rows.map((r) => ({ boxes: r.boxes.length, heading: r.heading !== undefined }));
-  const room = snug ? snugHeight(sizes, width, rootSize()) : boxesHeight(sizes, width, captioned, rootSize());
+  const room = snug ? snugHeight(sizes, width, rootSize()) : boxesHeight(sizes, width, captioned, rootSize(), interval !== undefined);
   const fit = { "--explore-shape-count": Math.max(1, ...rows.map((r) => r.boxes.length)), "--explore-shape-rows": Math.max(1, rows.length), "--explore-shape-room": `${String(room)}px` } as CSSProperties;
   const list = ({ name, boxes }: Row, from: number): ReactNode => (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
@@ -90,7 +93,7 @@ function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, 
         <li key={from + i} role="listitem">
           <button type="button" className="explore-shape" data-control="command" aria-pressed={from + i === marked} data-next={from + i === next ? "" : undefined} onClick={() => onPress(from + i)}>
             {caption === undefined ? null : <span className="explore-shape-caption">{caption}</span>}
-            <ChordDiagram vm={diagram} mode={inked ? "play" : "explore"} bare nameBeside placed />
+            <ChordDiagram vm={diagram} mode={inked ? "play" : "explore"} bare nameBeside placed {...(interval === undefined ? {} : { interval })} />
           </button>
         </li>
       ))}
@@ -98,7 +101,7 @@ function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, 
   );
   let from = 0;
   return (
-    <div ref={strip} className="explore-shape-strip" data-part="shapes" data-fills="" data-low={low ? "" : undefined} data-snug={snug ? "" : undefined} data-grouped={grouped ? "" : undefined} data-captioned={captioned ? "" : undefined} data-inked={next === undefined ? undefined : ""} style={fit}>
+    <div ref={strip} className="explore-shape-strip" data-part="shapes" data-fills="" data-low={low ? "" : undefined} data-snug={snug ? "" : undefined} data-interval={interval === undefined ? undefined : ""} data-grouped={grouped ? "" : undefined} data-captioned={captioned ? "" : undefined} data-inked={next === undefined ? undefined : ""} style={fit}>
       {children}
       {rows.map((row) => {
         const first = from;
@@ -145,6 +148,13 @@ export function TriadBoxes({ triads, commands, low }: { triads: NonNullable<Expl
       <ScaleProblem />
     </Boxes>
   );
+}
+
+/** The interval from a root on each string: a press sounds it from there, and the one that sounds, or did last, is marked. */
+export function IntervalBoxes({ intervals, commands, low }: { intervals: ExploreState["intervals"]; commands: ExploreCommands; low: boolean }): ReactNode {
+  const { shapes, picked, at } = intervals;
+  const rows = useMemo((): Row[] => (picked === null || shapes.length === 0 ? [] : [{ name: `${picked.name} from each string`, boxes: shapes.map((s) => ({ diagram: s.diagram, caption: s.label })) }]), [picked, shapes]);
+  return <Boxes rows={rows} marked={at} onPress={commands.playInterval} low={low} interval={picked?.number} />;
 }
 
 /** Two rows of six: the twelve keys as large as they can all be seen. */

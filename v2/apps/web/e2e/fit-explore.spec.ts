@@ -118,7 +118,7 @@ for (const { width, height, density } of WINDOWS) {
           // Low or upright, the page scrolls down to the tab; the neck and its controls are in the window all the same.
           const low = height < 700 || width < 1000;
           expect(misfits(report, ["neck", "controls"]).filter((m) => !low || m !== "the page scrolls down"), `${mode}: ${where(report)}`).toEqual([]);
-          // Intervals have no drill, and a chord and triads have their boxes in place of the tab: the neck takes the room that is left.
+          // Intervals, a chord and triads have their boxes in place of the tab: the neck takes the room that is left.
           if (mode === "scale" || mode === "arpeggio") boxes.set(mode, await neckBox(page));
           // DX-06: the whole neck where a fret can be 44 px wide.
           if (width < 1470) continue;
@@ -228,7 +228,7 @@ test.describe("DX-05: the rail on the left, one toolbar row over the neck, one i
     await goTopic(page, "triads");
     await expect(rail.getByText("Compare inversions")).toBeAttached();
     await goTopic(page, "intervals");
-    await expect(rail.getByRole("textbox", { name: /Type the intervals/ })).toBeAttached();
+    await expect(rail.getByRole("radiogroup", { name: "Interval" })).toBeAttached();
   });
 });
 

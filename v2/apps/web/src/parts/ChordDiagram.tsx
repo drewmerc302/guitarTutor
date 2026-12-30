@@ -20,6 +20,19 @@ export interface ChordDiagramProps {
   nameBeside?: boolean;
   /** Finds the hand's place by itself: a number beside every fret, and the dots of the fretboard. */
   placed?: boolean;
+  /** The shape is an interval, the root and this degree: the dots say so, in the inks of the neck, open strings too. */
+  interval?: string;
+}
+
+/** The accessible name of an interval's box: where its two notes are. */
+function intervalSpoken(vm: ChordDiagramVM, degree: string): string {
+  const at = (string: number, row: number | null): string => `${row === null ? "open" : `fret ${String(vm.baseFret + row - 1)}`} on string ${String(string)}`;
+  const root = vm.dots.find((d) => d.isRoot);
+  const note = vm.dots.find((d) => !d.isRoot);
+  // The root is the lower string of two open ones.
+  const open = [...vm.open].sort((a, b) => b - a);
+  const rootAt = root === undefined ? at(open.shift() ?? 0, null) : at(root.string, root.row);
+  return `Root ${rootAt}, ${degree} ${note === undefined ? at(open[0] ?? 0, null) : at(note.string, note.row)}`;
 }
 
 /** Pixels between strings and between frets, disc radius, and type sizes. */
@@ -35,18 +48,19 @@ const dotted = (fret: number): boolean => fret > 0 && DOTTED.has(fret % 12);
 /** From this row down a shape drawn from the nut is no longer read by counting the frets. */
 const DEEP_ROW = 4;
 
-export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false, nameBeside = false, placed = false }: ChordDiagramProps): ReactNode {
+export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false, nameBeside = false, placed = false, interval }: ChordDiagramProps): ReactNode {
   const s = SIZES[size];
   // Beside the grid there is room for a base fret of two figures.
   const left = (placed ? 2.6 : 2.1) * s.text;
-  const top = (bare ? 0 : 1.15 * s.name) + 3.4 * s.mark;
+  // An open string of an interval has a dot with a number in it, which needs more room over the nut than a ring.
+  const top = (bare ? 0 : 1.15 * s.name) + (interval === undefined ? 3.4 : 4.6) * s.mark;
   const [w, h] = [s.string * (vm.strings - 1), s.fret * vm.rows];
   const width = Math.ceil(left + w + s.r + 4);
   const counted = !bare && vm.count > 1;
   const height = Math.ceil(top + h + (counted ? 27 : 4));
   const stringX = (string: number): number => round(left + s.string * (vm.strings - string));
   const rowY = (row: number): number => round(top + s.fret * (row - 0.5));
-  const markY = round(top - 1.7 * s.mark);
+  const markY = round(top - (interval === undefined ? 1.7 : 2.5) * s.mark);
   // A shape that is drawn from the nut but lies further down (the engine gives a base fret of 1 for it) is not counted by eye: each row that holds a finger is numbered.
   const held = [...new Set([...vm.dots.map((d) => d.row), ...vm.barres.map((b) => b.row)])].sort((a, b) => a - b);
   const numbered = !placed && vm.baseFret <= 1 && held.some((row) => row >= DEEP_ROW) ? held : [];
@@ -58,7 +72,7 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
     <svg
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label={chordWords(vm, !nameBeside)}
+      aria-label={interval === undefined ? chordWords(vm, !nameBeside) : intervalSpoken(vm, interval)}
       data-chord={size}
       width={width}
       height={height}
@@ -119,7 +133,7 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
           strokeWidth={round(s.r * 1.1)}
         />
       ))}
-      {vm.dots.map((d) => {
+      {(interval === undefined ? vm.dots : []).map((d) => {
         const colored = mode === "explore";
         const ink = colored && d.finger !== undefined ? markerInk(`finger:${d.finger}`) : null;
         const solid = d.isRoot && !colored;
@@ -138,7 +152,20 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
           </g>
         );
       })}
-      {vm.open.map((string) => (
+      {interval === undefined
+        ? null
+        : [...vm.dots.map((d) => ({ string: d.string, y: rowY(d.row), r: s.r * 1.1, root: d.isRoot })), ...[...vm.open].sort((a, b) => b - a).map((string, i) => ({ string, y: markY, r: s.mark * 1.6, root: i === 0 && !vm.dots.some((d) => d.isRoot) }))].map((d) => {
+            const ink = markerInk(d.root ? "role:root" : "role:scaleTone");
+            return (
+              <g key={d.root ? "root" : "note"} data-part="dot" data-string={d.string} data-root={d.root ? "" : undefined}>
+                <circle cx={stringX(d.string)} cy={d.y} r={round(d.r)} fill={color[ink.fill]} stroke={color.ink} strokeWidth={rule.fine} />
+                <Wood part="degree" x={stringX(d.string)} y={d.y} px={round(d.r * 1.45)} fill={color[ink.label]}>
+                  {d.root ? "1" : interval}
+                </Wood>
+              </g>
+            );
+          })}
+      {(interval === undefined ? vm.open : []).map((string) => (
         <circle key={string} data-part="open" cx={stringX(string)} cy={markY} r={s.mark} fill="none" stroke={color.ink} strokeWidth={rule.fine} />
       ))}
       {vm.muted.map((string) => {

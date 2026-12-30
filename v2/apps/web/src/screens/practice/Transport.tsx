@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Go, LinkButton, Readout, Stepper, Toggle } from "../../design";
 import { Sheet } from "../../parts";
-import { useCommands, useExplore, usePractice, usePracticeBeat } from "../../session";
+import { useCommands, usePractice, usePracticeBeat } from "../../session";
 import { PickUpAgain } from "./Picker";
 import { useSay } from "./Status";
 import { minutesWords } from "./words";
@@ -21,12 +21,8 @@ const lapsWords = (n: number): string => `${String(n)} lap${n === 1 ? "" : "s"}`
 
 const HELD_WHY = "practice-why-held";
 const HELD_WHY_SHEET = "practice-why-held-sheet";
-/** Why Start is held back. What is wrong with a drill stands on the page; a set of intervals has none, and nothing is wrong. */
-function useWhyHeld(): string {
-  const intervals = useExplore((s) => s.type === "intervals");
-  const scale = usePractice((s) => s.drill.kind === "scale");
-  return intervals && scale ? "Intervals have no drill to start. Hear it, over the neck, plays them." : "This drill cannot be made yet. See the note on the page.";
-}
+/** Why Start is held back: what is wrong with the drill stands on the page. */
+const WHY = "This drill cannot be made yet. See the note on the page.";
 
 const HOLD_HINT = "practice-hold-hint";
 const RANGE_HINT = "practice-tempo-range";
@@ -41,7 +37,6 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
   const running = usePractice((s) => s.playing !== null);
   const { practice, shell } = useCommands();
   const held = drill.problem !== null;
-  const why = useWhyHeld();
   // The page says it large where the first chord goes; here it is for who does not see that.
   const empty = usePractice((s) => s.drill.kind === "strumming" && s.strumming.progression.song === null && s.strumming.progression.presetId === "own" && s.strumming.progression.chords.length === 0);
   const tempo = usePractice((s) => s.tempo);
@@ -76,7 +71,7 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
       </Go>
       {held && !running ? (
         <p className={empty ? "op-hidden" : "practice-why"} id={HELD_WHY} data-part="why-held">
-          {empty ? "Add a chord first." : why}
+          {empty ? "Add a chord first." : WHY}
         </p>
       ) : null}
       <Tempo steps />
@@ -163,7 +158,6 @@ function Switches(): ReactNode {
 /** Open in Play: the drill as a piece in the player. A drill that cannot be made says why where it is pressed. */
 function OpenInPlay(): ReactNode {
   const { practice } = useCommands();
-  const why = useWhyHeld();
   const problem = usePractice((s) => s.drill.problem);
   return (
     <>
@@ -177,7 +171,7 @@ function OpenInPlay(): ReactNode {
       </Button>
       {problem === null ? null : (
         <p className="practice-why" id={HELD_WHY_SHEET} data-part="why-held-sheet">
-          {why}
+          {WHY}
         </p>
       )}
     </>

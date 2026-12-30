@@ -475,8 +475,10 @@ export interface ExploreState {
   pickPath: readonly PickStep[];
   /** Labels are on Fingers and a marker carries one: the key says what the numbers stand for. */
   fingerKey: boolean;
-  /** The twelve intervals as chips, which are on, the filter as typed, and what is wrong with it. */
-  intervals: { chips: readonly { degree: DegreeLabel; on: boolean }[]; text: string; error: string | null };
+  /** The intervals by name, and the one on the neck from each string. */
+  intervals: IntervalsState;
+  /** The cells that sound now, after `auditionLens`; empty when none does. */
+  sounding: readonly { string: number; fret: number }[];
   /** Saved lenses, newest first. */
   savedLenses: readonly { id: string; name: string; title: string }[];
   /** The twelve roots in one row, C to B, the usual names, with the one the lens on view is on marked. */
@@ -485,6 +487,20 @@ export interface ExploreState {
   types: TypeList | null;
   /** True while the lens sounds after `auditionLens`, until its last note has rung or it is stopped. */
   hearing: boolean;
+}
+
+/** An interval on the neck at a time: the root and one other note. A saved view or a link may hold several, which none of these is picked for. */
+export interface IntervalsState {
+  /** Up from the smallest, the octave last; the octave's degree is the root's own. */
+  list: readonly { degree: DegreeLabel; number: string; name: string; on: boolean }[];
+  /** The one on the neck; `null` when the lens is no interval, or holds several. */
+  picked: { number: string; name: string } | null;
+  /** The interval from a root on each string, lowest string first; empty with none picked. */
+  shapes: readonly { diagram: ChordDiagramVM; label: string }[];
+  /** The place in `shapes` of the one that is marked. */
+  at: number;
+  /** Where the note is from the root in that shape, and what the interval is good for; empty with none picked. */
+  line: string;
 }
 
 /** One triad on the neck as a box: its diagram, and what tells it from the others (its inversion, or on all strings its string set). */
@@ -584,7 +600,7 @@ export interface ExploreCommands {
   showAllDegrees(): void;
   /** Sounds a note; with the designer on it also puts it down or takes it away. */
   auditionNote(string: StringNumber, fret: FretNumber): boolean;
-  /** Sounds the lens from its beginning: a scale note by note, a chord as a strum. While it sounds, `hearing` is true. */
+  /** Sounds the lens from its beginning: a scale note by note, a chord as a strum, an interval from each string in turn. While it sounds, `hearing` is true. */
   auditionLens(): void;
   /** Stops the lens that sounds, at once (spec 04 section 3.2, "Hear it stops"); nothing when it is over. */
   stopLens(): void;
@@ -614,8 +630,10 @@ export interface ExploreCommands {
   setPickOrder(on: boolean): void;
   /** Triads: color by inversion (on) or by chord tone (off). */
   setCompareInversions(on: boolean): void;
-  /** Intervals: a typed filter such as "b3, 5, root". */
-  setIntervalFilter(text: string): Outcome;
+  /** Puts one interval on the neck with its root, and sounds it. */
+  pickInterval(degree: DegreeLabel): Outcome;
+  /** Sounds the interval from the string of that box; while they sound one after another, it goes on from there. */
+  playInterval(place: number): void;
   /** Saves the lens under a name (its title when left out); it appears in the Library. */
   saveLens(name?: string): Outcome;
   /** Shows a saved lens. */

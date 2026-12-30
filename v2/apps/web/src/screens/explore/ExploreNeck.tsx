@@ -64,6 +64,15 @@ export function MarkerKey({ state }: { state: ExploreState }): ReactNode {
           <span>{item.label}</span>
         </li>
       ))}
+      {state.type === "intervals" ? (
+        // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
+        <li role="listitem">
+          <svg data-part="swatch" width={32} height={32} viewBox="-16 -16 32 32" aria-hidden="true" focusable="false">
+            <circle r={10.5} fill={color.now} stroke={color.ink} strokeWidth={rule.plain} />
+          </svg>
+          <span>Sounding now</span>
+        </li>
+      ) : null}
     </ul>
   );
 }
@@ -118,6 +127,10 @@ function played(state: ExploreState, frame: PlayFrame): readonly MarkerVM[] {
   return [...still.map((m) => (state.colorNotes.includes(m.key) ? { ...m, tier: "dimmed" as const } : m)), ...moving];
 }
 
+/** The markers of the notes that are heard just now, after Hear it. */
+const litOf = ({ markers, sounding }: Pick<ExploreState, "markers" | "sounding">): ReadonlySet<string> =>
+  new Set(markers.filter((m) => sounding.some((c) => c.string === m.string && c.fret === m.fret)).map((m) => m.key));
+
 /**
  * The neck in the one frame of Explore (DX-06): the same box in every mode, as wide as the main column and as high as the
  * room under the toolbar allows. Where the frame is a page of 12 frets, a drag or a key past its end goes to the other page.
@@ -162,6 +175,8 @@ export function ExploreNeck({
     [commands, say, state.designer.active, state.designer.notes, loFret, paged, paging.onPan],
   );
   const next = state.nextPosition;
+  const { markers, sounding } = state;
+  const lit = useMemo(() => litOf({ markers, sounding }), [markers, sounding]);
   const plain = useMemo(() => new Set(next?.keys), [next?.keys]);
   const small = useMemo(() => new Set(state.colorNotes), [state.colorNotes]);
   // While the drill plays the neck stays as it is and its notes light on it. A neck shown in part follows the drill, with nothing drawn round the position.
@@ -185,6 +200,7 @@ export function ExploreNeck({
           grid={grid}
           plain={plain}
           small={small}
+          lit={lit}
           {...(live === null ? {} : { nowMs: live.nowMs, cut: live.cut, bends: live.bends, vibrato: live.vibrato })}
           {...(held ? { outline: state.position.current?.outline, outlineForm: state.type === "arpeggio" ? ("band" as const) : ("outline" as const), nextOutline: next?.outline, map: state.boxMap, bars: state.bars, path: state.pickPath } : {})}
         />

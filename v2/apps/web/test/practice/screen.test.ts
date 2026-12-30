@@ -256,6 +256,8 @@ describe("a scale drill", () => {
     expect(buttons(stage)).toContain("Use straight notes");
     expect(all(stage, (t) => t.attrs["data-form"] !== undefined)).toHaveLength(0);
     expect(byName(draw(session, Extras), "button").filter((b) => b.attrs.disabled !== undefined).map(words)).toEqual(["Save this drill"]);
+    // See it as a song keeps the focus, and says so beside it.
+    expect(words(draw(session, Extras))).toContain("This drill cannot be made yet. See the note on the page.");
   });
 
   it("offers no nearer exercise when the plain one is the one that fails", async () => {

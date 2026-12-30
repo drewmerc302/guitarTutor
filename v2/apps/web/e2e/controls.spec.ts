@@ -120,7 +120,7 @@ for (const [width, height, density] of [
       ] as const) {
         await withSession(page, (s, c) => s.explore.commands.setLens(c as never), choice);
         await page.waitForTimeout(150);
-        // Intervals have no drill: Start is held back, and Hear it is the one to press.
+        // Intervals have no drill: Hear it stands where Start does.
         await expectKit(page, `The neck, ${choice.type}`, 1);
       }
       await withSession(page, (s) => {

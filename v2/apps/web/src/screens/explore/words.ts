@@ -53,7 +53,7 @@ function faintItem(markers: ExploreState["markers"], type: ExploreState["type"])
   return label === null || faint === undefined ? null : { id: "faint", label, colorKey: faint.colorKey, role: faint.role, faint: true };
 }
 
-type Keyed = Pick<ExploreState, "markers" | "type" | "pickOrder" | "fingerKey"> & Partial<Pick<ExploreState, "nextPosition" | "colorNotes">>;
+type Keyed = Pick<ExploreState, "markers" | "type" | "pickOrder" | "fingerKey"> & Partial<Pick<ExploreState, "nextPosition" | "colorNotes" | "intervals">>;
 
 /** What the markers on the neck mean, from the ones that are there, and what their numbers and the dashed line stand for. */
 export function keyItems(state: Keyed): KeyItem[] {
@@ -76,7 +76,7 @@ export function keyItems(state: Keyed): KeyItem[] {
 const byFinger = (markers: Keyed["markers"]): boolean => markers.some((m) => m.tier === "current" && m.colorKey.startsWith("finger:"));
 
 /** The inks on the neck. */
-function inkItems({ markers, type }: Keyed): KeyItem[] {
+function inkItems({ markers, type, intervals }: Keyed): KeyItem[] {
   // The notes of the pattern just left are dimmed and are not in the key.
   // Triads are all in it, also while one is shown alone: the key keeps its length, and what is under it its place.
   const shown = markers.filter((m) => m.kind === "context" && (m.tier !== "dimmed" || type === "triads"));
@@ -89,7 +89,7 @@ function inkItems({ markers, type }: Keyed): KeyItem[] {
   }
   const roles = byFinger(shown) ? [{ id: "root" as const, label: "Root", colorKey: "role:root" as const, role: "root" as const, fingers: true }] : ROLES.flatMap(({ role, label }): KeyItem[] => {
     const m: MarkerVM | undefined = shown.find((x) => x.role === role);
-    return m === undefined ? [] : [{ id: role, label, colorKey: m.colorKey, role }];
+    return m === undefined ? [] : [{ id: role, label: role === "scaleTone" && type === "intervals" ? (intervals?.picked?.name ?? "Interval") : label, colorKey: m.colorKey, role }];
   });
   const rest = faintItem(markers, type);
   return rest === null ? roles : [...roles, rest];

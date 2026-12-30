@@ -8,6 +8,7 @@ import { History } from "./History";
 import { StrumHow } from "./HowToPlay";
 import { Hub } from "./Hub";
 import { NeckKey } from "./NeckKey";
+import { HearIt } from "./HearIt";
 import { DrillPicker } from "./Picker";
 import { KeyName, Stage } from "./Stage";
 import { SaidProvider, StatusLine } from "./Status";
@@ -113,7 +114,7 @@ function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHis
         <div className="explore" data-drill={kind} data-chart={kind === "scale" && state.type === "chord" && state.chordView === "chart" ? "" : undefined} data-density={density}>
           <Rail label="Choose" className="explore-rail">
             <TopicHead topic={topic} />
-            <Transport onHistory={onHistory} />
+            {kind === "scale" && state.type === "intervals" ? <HearIt state={state} commands={commands} /> : <Transport onHistory={onHistory} />}
             {kind === "scale" ? <LensPicker state={state} commands={commands} /> : <DrillPicker key={kind} kind={kind} />}
             {kind === "scale" && state.type === "chord" && state.chordView !== "chart" ? <StrumHow /> : null}
             {kind === "scale" || kind === "keys" ? <NeckSetup labels={kind === "scale" || !oneNote} /> : null}

@@ -301,19 +301,6 @@
   white-space: nowrap;
 }
 
-/* Hear it and Stop are one width, the longer of the two, so nothing beside it moves when it changes. */
-.op .explore-go-words {
-  display: grid;
-}
-
-.op .explore-go-words > span {
-  grid-area: 1 / 1;
-}
-
-.op .explore-go-other {
-  visibility: hidden;
-}
-
 .op .explore-stepper-place {
   margin: 0;
   text-align: center;
@@ -381,6 +368,17 @@
   margin: 0;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* Where an interval is from its root, in words; it wraps where the row has little room. */
+.op .explore-line {
+  margin: 0;
+  line-height: 1.3;
+}
+
+.op .explore-interval > b {
+  display: inline-block;
+  width: 1.6em;
 }
 
 /* More: the quieter actions, in a sheet. */
@@ -546,6 +544,15 @@
 /* Few boxes would grow past the row: a caption takes 28 px of the height. */
 .op .explore-shape-strip[data-captioned] .explore-shape svg {
   height: clamp(8rem, min(100cqh - 42px, (100cqw / var(--explore-shape-count) - 24px) / 1.27), 17rem);
+}
+
+/* An interval's boxes are few, and stand in one row in every window: no strip taller than they are. */
+.op .explore-shape-strip[data-interval] {
+  min-height: min(231px, var(--explore-shape-room));
+}
+
+.op .explore-shape-strip[data-interval] .explore-shape svg {
+  height: clamp(4.5rem, min(100cqh - 42px, (100cqw / var(--explore-shape-count) - 24px) / 1.27), 17rem);
 }
 
 /* ---- The neck ---- */

@@ -7,7 +7,7 @@ import { PatternGrid } from "../practice/PatternGrid";
 import { InfoRow, Toolbar } from "./DetailStrip";
 import { ExploreChart } from "./ExploreChart";
 import { ExploreNeck } from "./ExploreNeck";
-import { Shapes, TriadBoxes } from "./Shapes";
+import { IntervalBoxes, Shapes, TriadBoxes } from "./Shapes";
 import { frameFrets, frameSize, PAGE_FRETS, pageOf, SHORT_WINDOW, tightness, type Page } from "./size";
 import { useWidth } from "./useMeasure";
 
@@ -157,11 +157,11 @@ export function NeckMain({ state, commands, notes }: NeckMainProps): ReactNode {
     const at = neckHost.current?.getBoundingClientRect();
     if (playing && at !== undefined && (at.top < 0 || at.bottom > window.innerHeight)) neckHost.current?.scrollIntoView({ block: "start" });
   }, [playing]);
-  // A chord and triads have boxes and not a tab, and so none of what a run of single notes is set up with.
-  const boxed = state.type === "chord" || state.type === "triads";
+  // A chord, triads and an interval have boxes and not a tab, and so none of what a run of single notes is set up with.
+  const boxed = state.type === "chord" || state.type === "triads" || state.type === "intervals";
   const strummed = state.type === "chord" && !charted && !state.designer.active;
   return (
-    <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below} data-boxed={boxed && (!low || strummed) ? "" : undefined}>
+    <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below} data-boxed={boxed && (!low || strummed || state.type === "intervals") ? "" : undefined}>
       {notes}
       <div className="explore-bar-host" ref={bar}>
         <Toolbar state={state} commands={commands} onCopy={copy} folded={folded} tight={tight} page={page} onPage={(p) => commands.dragViewport(p)} />
@@ -169,7 +169,7 @@ export function NeckMain({ state, commands, notes }: NeckMainProps): ReactNode {
       {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} host={neckHost} across={neckWidth} size={size} paged={paged} />}
       <InfoRow state={state} commands={commands} link={shownLink} short={short} folded={folded} />
       {strummed ? <PatternGrid low short={(state.lowestNote?.groups ?? null) !== null} /> : null}
-      {charted ? null : state.type === "chord" ? <Shapes state={state} commands={commands} low={low} /> : state.triads !== null ? <TriadBoxes triads={state.triads} commands={commands} low={low} /> : <DrillTab across={across} trimmed={low} />}
+      {charted ? null : state.type === "chord" ? <Shapes state={state} commands={commands} low={low} /> : state.triads !== null ? <TriadBoxes triads={state.triads} commands={commands} low={low} /> : state.type === "intervals" ? <IntervalBoxes intervals={state.intervals} commands={commands} low={low} /> : <DrillTab across={across} trimmed={low} />}
       {boxed ? null : <ScaleHow />}
     </div>
   );

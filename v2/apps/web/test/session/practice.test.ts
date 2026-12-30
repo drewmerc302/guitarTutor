@@ -211,7 +211,7 @@ describe("practice: exercises", () => {
     const { session } = await sessionRig();
     must(session.explore.commands.setLens({ type: "scale", scale: "dorian" }));
     expect(session.practice.getState().exercise.lensTitle).toMatch(/dorian/i);
-    must(session.explore.commands.setIntervalFilter("1"));
+    must(session.explore.commands.setLens({ type: "intervals", degrees: ["1"] }));
     session.practice.commands.setExercise({ pattern: "thirds" });
     const e = session.practice.getState().exercise;
     expect(e.summary === null).toBe(e.error !== null);
@@ -725,7 +725,7 @@ describe("practice: one Start for what the open tool is about", () => {
 
   it("says why an exercise that cannot be made does not start, and plays nothing", async () => {
     const r = await sessionRig();
-    must(r.session.explore.commands.setIntervalFilter("b3, 5"));
+    must(r.session.explore.commands.setLens({ type: "intervals", degrees: ["b3", "5"] }));
     const refused = r.session.practice.commands.start("scale");
     expect(refused).toMatchObject({ ok: false });
     expect(r.session.practice.getState()).toMatchObject({ playing: null });
@@ -894,7 +894,7 @@ describe("practice: the exercise on the neck", () => {
     const a = r.session.practice.frame.get();
     let told = 0;
     r.session.practice.frame.subscribe(() => told++);
-    must(r.session.explore.commands.setIntervalFilter("b3, 5"));
+    must(r.session.explore.commands.setLens({ type: "intervals", degrees: ["b3", "5"] }));
     expect(r.session.practice.frame.get()).toBeNull();
     must(r.session.explore.commands.setLens({ type: "scale", scale: "dorian" }));
     const b = r.session.practice.frame.get();

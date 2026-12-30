@@ -128,7 +128,6 @@ describe("the next position", () => {
   it("says so where there is none, and the switch stays on", () => {
     const words = standingWords({
       message: null,
-      intervals: { chips: [], text: "", error: null },
       type: "scale",
       designer: { active: false, notes: [], name: null, alternatives: [], diagram: null },
       detail: { title: "", degrees: [], notes: [], characteristic: [], mood: null, fitsChords: [] },

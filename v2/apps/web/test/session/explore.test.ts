@@ -102,25 +102,19 @@ describe("explore: the five lenses", () => {
     expect(commands.setStringSet([1, 3, 5])).toMatchObject({ ok: false });
   });
 
-  it("intervals take chips and a typed filter, and say what is wrong with one they cannot read", async () => {
+  it("intervals are one at a time, and a view with several, or a set no scale holds, still shows", async () => {
     const { session } = await sessionRig();
     const { commands } = session.explore;
-    must(commands.setIntervalFilter("b3, 5, root"));
-    let s = session.explore.getState();
-    expect(s.type).toBe("intervals");
-    expect(s.intervals.chips.length).toBe(12);
-    expect(s.intervals.chips.filter((c) => c.on).map((c) => c.degree)).toEqual(["1", "b3", "5"]);
-    expect(new Set(s.markers.map((m) => m.label))).toEqual(new Set(["1", "b3", "5"]));
-    expect(commands.setIntervalFilter("b3, h9")).toMatchObject({ ok: false });
-    s = session.explore.getState();
-    expect(s.intervals.error).toContain("h9");
-    expect(s.intervals.chips.filter((c) => c.on).length).toBe(3);
-    must(commands.toggleDegree("7"));
-    expect(session.explore.getState().intervals).toMatchObject({ error: null });
-    expect(session.explore.getState().intervals.chips.filter((c) => c.on).length).toBe(4);
-    // Any set shows, even one no scale contains.
-    must(commands.setIntervalFilter("1 b2 2 b3 3 4"));
+    must(commands.setLens({ type: "intervals", degrees: ["1", "b3", "5"] }));
+    expect(session.explore.getState().intervals).toMatchObject({ picked: null, shapes: [], line: "" });
+    expect(new Set(session.explore.getState().markers.map((m) => m.label))).toEqual(new Set(["1", "b3", "5"]));
+    must(commands.setLens({ type: "intervals", degrees: ["1", "b2", "2", "b3", "3", "4"] }));
     expect(new Set(session.explore.getState().markers.map((m) => m.label)).size).toBe(6);
+    must(commands.pickInterval("3"));
+    expect(session.explore.getState()).toMatchObject({ title: "A up to C#: a major third", intervals: { picked: { number: "3", name: "Major third" } } });
+    must(commands.pickInterval("1"));
+    expect(session.explore.getState()).toMatchObject({ title: "A up to A: an octave", intervals: { picked: { number: "8", name: "Octave" } } });
+    expect(new Set(session.explore.getState().markers.map((m) => m.label))).toEqual(new Set(["1"]));
   });
 });
 
@@ -586,7 +580,7 @@ describe("explore: chord designer", () => {
       () => must(commands.setLens({ type: "scale", scale: "minor-pentatonic" })),
       () => must(commands.setLens({ type: "triads", quality: "maj" })),
       () => must(commands.setLens({ type: "arpeggio", quality: "m" })),
-      () => must(commands.setIntervalFilter("1 5")),
+      () => must(commands.setLens({ type: "intervals", degrees: ["1", "5"] })),
       () => must(commands.openSavedLens(saved)),
       () => must(session.practice.commands.openLink(codeOf(link.link ?? ""))),
     ];
@@ -661,7 +655,7 @@ describe("explore: keeping and sharing", () => {
       () => must(commands.setLens({ type: "chord", root: A, quality: "maj7" })),
       () => must(commands.setLens({ type: "arpeggio", root: A, quality: "m7" })),
       () => must(commands.setLens({ type: "triads", root: A, quality: "m" })),
-      () => must(commands.setIntervalFilter("1 b3 5")),
+      () => must(commands.setLens({ type: "intervals", degrees: ["1", "b3", "5"] })),
       () => must(commands.setLens({ type: "scale", scale: "aeolian" })),
     ];
     for (const set of cases) {

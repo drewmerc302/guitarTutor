@@ -546,19 +546,6 @@ test.describe("opening Practice", () => {
     await expect(tempoBox(page)).toHaveValue("111");
   });
 
-  test("a view that has no exercise says so, and Start is held back but keeps the focus; one that has one plays on the same neck", async ({ page }) => {
-    await openApp(page, { hash: "#/practice/scales" });
-    await withSession(page, (s) => s.explore.commands.setIntervalFilter("b3, 5"));
-    await expect(page.locator('[data-part="why-held"]')).toContainText("Intervals have no drill to start");
-    await start(page).focus();
-    await expect(start(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(start(page)).toBeFocused();
-    await withSession(page, (s) => s.explore.commands.setLens({ type: "chord", quality: "maj" }));
-    await start(page).click();
-    await expect(page.locator('[data-screen="practice"] svg[data-neck] [data-marker][data-kind="active"]').first()).toBeVisible();
-    await expect(page.locator("svg[data-neck]")).toHaveCount(1);
-    await page.getByRole("button", { name: /^Stop / }).click();
-  });
 });
 
 /** Everything the status line says from now on, in order. */
@@ -671,17 +658,6 @@ test.describe("the tempo box, for a reader and a keyboard", () => {
       expect(style.touch).toBe("manipulation");
       expect(["none", ""]).toContain(style.callout);
     }
-  });
-});
-
-test.describe("the disabled controls give their reasons", () => {
-  test("a drill that cannot be made: Start and See it as a song say so", async ({ page }) => {
-    await openApp(page, { hash: "#/practice/scales" });
-    await withSession(page, (s) => s.explore.commands.setIntervalFilter("b3, 5"));
-    await expect(start(page)).toHaveAccessibleDescription(/Intervals have no drill to start/);
-    await expect(page.locator("#" + (await start(page).getAttribute("aria-describedby")))).toBeVisible();
-    await openMore(page);
-    await expect(page.getByRole("button", { name: "See it as a song" })).toHaveAccessibleDescription(/Intervals have no drill to start/);
   });
 });
 

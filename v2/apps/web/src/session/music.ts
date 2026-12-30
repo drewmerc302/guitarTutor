@@ -96,18 +96,6 @@ const CHORD_DEGREES: Record<number, DegreeLabel> = {
 export const chordDegrees = (q: ChordQualityId): DegreeLabel[] =>
   CHORDS[q].intervals.map((i) => (q === "dim7" && i === 9 ? "bb7" : (CHORD_DEGREES[i] ?? (String(i) as DegreeLabel))));
 
-/** A typed filter such as "b3, 5, root" as semitones, or the word that is not an interval. */
-export function parseIntervals(text: string): { ok: true; semitones: number[] } | { ok: false; word: string } {
-  const words = text.toLowerCase().split(/[\s,;]+/).filter((w) => w !== "");
-  const semitones = new Set<number>();
-  for (const word of words) {
-    const s = word === "root" || word === "r" ? 0 : semitonesOf(word);
-    if (s === undefined) return { ok: false, word };
-    semitones.add(s);
-  }
-  return { ok: true, semitones: [...semitones].sort((a, b) => a - b) };
-}
-
 /** The scale with the fewest notes that holds all of these intervals, or `undefined`. */
 export function scaleHolding(semitones: readonly number[]): ScaleId | undefined {
   return Object.values(SCALES)

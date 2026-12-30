@@ -176,7 +176,7 @@ const FIRST_LENS: Readonly<Record<LensType, LensChoice>> = {
   chord: { type: "chord", quality: "maj" },
   arpeggio: { type: "arpeggio", quality: "maj" },
   triads: { type: "triads", quality: "maj" },
-  intervals: { type: "intervals", degrees: ["1", "3", "5"] },
+  intervals: { type: "intervals", degrees: ["1", "5"] },
 };
 /** Drills to pick up again on the page all of them start from. */
 const HUB_SHOWN = 4;

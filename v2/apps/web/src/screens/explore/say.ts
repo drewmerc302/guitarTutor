@@ -48,15 +48,13 @@ export interface Words {
  */
 export function standingWords({
   message,
-  intervals,
   type,
   designer,
   detail,
   hiddenDegrees,
   nextPosition,
-}: Pick<ExploreState, "message" | "intervals" | "type" | "designer" | "detail" | "hiddenDegrees"> & Partial<Pick<ExploreState, "nextPosition">>): Words {
-  // A wrong interval filter is said by its own field.
-  if (message !== null && message !== intervals.error) return { text: message, seen: true };
+}: Pick<ExploreState, "message" | "type" | "designer" | "detail" | "hiddenDegrees"> & Partial<Pick<ExploreState, "nextPosition">>): Words {
+  if (message !== null) return { text: message, seen: true };
   if (type === "chord" && designer.active) return { text: designerSay(designerWords(designer)), seen: false };
   if (nextPosition?.none === true) return { text: noNextWords(nextPosition.word), seen: true };
   if (type !== "intervals") {

@@ -67,6 +67,8 @@ export interface NeckViewProps {
   plain?: ReadonlySet<string> | undefined;
   /** Explore: the markers, by `MarkerVM.key`, of the color notes of a blues box: each a small plain ring. */
   small?: ReadonlySet<string> | undefined;
+  /** Explore: the markers, by `MarkerVM.key`, of the notes that are heard just now: each in the one ink of now, no smaller than at rest. */
+  lit?: ReadonlySet<string> | undefined;
   /**
    * Explore: several boxes on one neck, each outlined and numbered beside the first string. The current one is `outline`,
    * and its name stands with its number where there is room; the others are dashed and not filled.
@@ -170,7 +172,7 @@ interface GlyphProps {
   role: MarkerRole;
   colorKey: MarkerColorKey;
   mode: NeckMode;
-  plain: boolean | "small";
+  plain: boolean | "small" | "lit";
   label: string | null;
   trill: boolean;
   technique: Technique | null;
@@ -268,6 +270,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
       data-tier={p.tier}
       data-next={p.plain === true ? "" : undefined}
       data-small={p.plain === "small" ? "" : undefined}
+      data-lit={p.plain === "lit" ? "" : undefined}
       data-color-key={p.colorKey}
       data-string={p.string}
       data-fret={p.fret}
@@ -557,7 +560,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, fingers = false, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, outline, outlineForm = "outline", nextOutline, plain, small, map, bars, path }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, fingers = false, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, outline, outlineForm = "outline", nextOutline, plain, small, lit, map, bars, path }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -586,7 +589,8 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const tight = neck.orientation === "horizontal" && spacing < SPACING_USUAL;
   const capped = mode === "explore" && !tight ? undefined : limit;
   const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
-  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, plain: plain?.has(m.key) === true || (small?.has(m.key) === true && "small"), fingers }, mode);
+  const markOf = (m: MarkerVM): boolean | "small" | "lit" => (lit?.has(m.key) === true ? "lit" : plain?.has(m.key) === true || (small?.has(m.key) === true && "small"));
+  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, plain: markOf(m), fingers }, mode);
   // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
   // A bent note is measured where it rests, so that it keeps its size while it bends over to the next string, and with reduced motion; a vibrato is where it is drawn.
   const bending = new Set(ordered.filter((o) => o.kind === "bend-origin").map((o) => o.eventId));
@@ -637,7 +641,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         role={m.role}
         colorKey={m.colorKey}
         mode={mode}
-        plain={plain?.has(m.key) === true || (small?.has(m.key) === true && "small")}
+        plain={markOf(m)}
         fingers={fingers}
         label={m.label}
         trill={m.badge === "tr"}
@@ -647,7 +651,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         fret={m.fret}
         x={(at ?? place(m)).x}
         y={(at ?? place(m)).y}
-        contextRadius={radii.context}
+        contextRadius={!tight && markOf(m) === "lit" ? radii.active : radii.context}
         activeRadius={activeRadius}
         limit={limitOf}
         tight={own === undefined ? tight : own.tight}

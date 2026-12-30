@@ -18,6 +18,7 @@ const ON = "\u203a";
 export function Band({ state, commands, tight }: { state: ExploreState; commands: ExploreCommands; tight: Tight }): ReactNode {
   // The chart has its own boxes for the shapes of a chord, and no position to step through.
   if (state.type === "chord" && state.chordView === "chart") return null;
+  if (state.type === "intervals") return <p className="explore-line">{state.intervals.picked === null ? "Several intervals at once. Pick one to hear it and see it from each string." : state.intervals.line}</p>;
   return state.type === "chord" ? <Voicings state={state} commands={commands} tight={tight} /> : <Positions state={state} commands={commands} tight={tight} />;
 }
 

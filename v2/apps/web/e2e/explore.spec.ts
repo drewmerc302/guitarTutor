@@ -290,26 +290,36 @@ test.describe("the lenses", () => {
     await expect(page.locator(".practice-key").first()).toContainText("Number and color: the finger");
   });
 
-  test("intervals: chips and a typed filter, with a clear message for a wrong entry", async ({ page }) => {
+  test("intervals: one by name, heard with its notes lit, from each string and by Space, and on through a change of key", async ({ page }) => {
     await open(page);
     await goTopic(page, "intervals");
-    const filter = page.getByRole("textbox", { name: "Type the intervals" });
-    await filter.fill("b3, 5, root");
-    await filter.press("Enter");
-    await expect(page.getByRole("button", { name: "b3", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("button", { name: "2", exact: true })).toHaveAttribute("aria-pressed", "false");
-    await page.getByRole("button", { name: "7", exact: true }).click();
-    await expect(page.getByRole("button", { name: "7", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(filter).toHaveValue(/7/);
-    await filter.fill("b3, h9");
-    await filter.press("Enter");
-    await expect(screen(page).locator(".op-field-error")).toHaveText('"h9" is not an interval. Write them like b3, 5, root.');
-    await expect(filter).toHaveAttribute("aria-invalid", "true");
-    // Said once, by the field.
-    await expect(page.getByText('"h9" is not an interval')).toHaveCount(1);
-    // What was shown stays.
-    await expect(page.getByRole("button", { name: "b3", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("button", { name: "Practice this" })).toHaveCount(0);
+    const lit = page.locator(`${NECK} [data-lit]`);
+    const go = page.locator("[data-hear]");
+    const boxes = page.locator('[data-part="shapes"] button');
+    await expect(boxes).toHaveCount(5);
+    // Picked by name, it is on the neck and sounds: the root, the note, and both.
+    await page.getByRole("radio", { name: "4 Perfect fourth" }).click();
+    await expect(page.locator(".explore-title")).toHaveText("A up to D: a perfect fourth");
+    await expect(lit).toHaveCount(2);
+    await expect(go).toHaveText("Hear it", { timeout: 8000 });
+    await expect(lit).toHaveCount(0);
+    // A box sounds it from its string.
+    await boxes.nth(2).click();
+    await expect(boxes.nth(2)).toHaveAttribute("aria-pressed", "true");
+    await expect(lit.first()).toHaveAttribute("data-string", "4");
+    await go.focus();
+    await go.blur();
+    await page.keyboard.press(" ");
+    await expect(go).toHaveText("Hear it");
+    await expect(lit).toHaveCount(0);
+    // From every string in turn; a change of key goes on in the new one.
+    await page.keyboard.press(" ");
+    await expect(go).toHaveText("Stop");
+    await expect(boxes.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("radio", { name: "C", exact: true }).click();
+    await expect(page.locator(".explore-title")).toHaveText("C up to F: a perfect fourth");
+    await expect(go).toHaveText("Stop");
+    await expect(boxes.nth(2)).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -743,7 +753,7 @@ test.describe("hearing, practising, saving, sharing", () => {
     });
     await open(page);
     await goTopic(page, "intervals");
-    const go = page.locator(".explore-toolbar [data-hear]");
+    const go = page.locator("[data-hear]");
     type Runs = { __runs: { start: number; stop: number }[]; __ctx?: BaseAudioContext };
     const count = (): Promise<number> => page.evaluate(() => (window as unknown as Runs).__runs.length);
     /** Presses `go` in the page and returns the context's time at the press. */
@@ -751,7 +761,7 @@ test.describe("hearing, practising, saving, sharing", () => {
       page.evaluate(() => {
         const ctx = (window as unknown as Runs).__ctx;
         const t = ctx?.currentTime ?? 0;
-        document.querySelector<HTMLButtonElement>(".explore-toolbar [data-hear]")?.click();
+        document.querySelector<HTMLButtonElement>("[data-hear]")?.click();
         return t;
       });
     /** The sources of the run before `upTo` still sounding more than 100 ms after `t`: started by then and not stopped by then. */
@@ -815,7 +825,7 @@ test.describe("hearing, practising, saving, sharing", () => {
     await open(page);
     await goTopic(page, "intervals");
     const status = screen(page).locator(".explore-status");
-    const go = page.locator(".explore-toolbar [data-hear]");
+    const go = page.locator("[data-hear]");
     const title = await withSession(page, (s) => s.explore.getState().title);
     await go.focus();
     await page.keyboard.press("Enter");
@@ -865,9 +875,7 @@ test.describe("states", () => {
   test("twelve notes on the frets in view: every note marked, the neck still named and playable", async ({ page }) => {
     await open(page);
     await goTopic(page, "intervals");
-    const filter = page.getByRole("textbox", { name: "Type the intervals" });
-    await filter.fill("1 b2 2 b3 3 4 b5 5 b6 6 b7 7");
-    await filter.press("Enter");
+    await withSession(page, (s) => s.explore.commands.setLens({ type: "intervals", degrees: ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"] }));
     const n = await withSession(page, (s) => s.explore.getState().markers.length);
     // DX-06: at 1180 wide the frame is a page of 12 frets: every note of it is marked, the open strings and frets 1 to 12 on six strings.
     expect(n).toBe(6 * 13);

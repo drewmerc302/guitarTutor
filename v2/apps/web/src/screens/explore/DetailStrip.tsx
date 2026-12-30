@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
-import { Button, Choice, ChoiceButton, FieldButton, Go, LinkButton, TextField, widest } from "../../design";
+import { useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
+import { Button, Choice, ChoiceButton, FieldButton, LinkButton, TextField, widest } from "../../design";
 import { Sheet } from "../../parts";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { Band } from "./Band";
@@ -23,29 +23,6 @@ interface ToolbarProps {
   onPage(page: Page): void;
 }
 
-/** Hear it, which reads Stop while the lens sounds (spec 04 section 3.2): as wide as its longer words, so that nothing beside it moves. */
-function HearIt({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
-  const [now, other] = state.hearing ? ["Stop", "Hear it"] : ["Hear it", "Stop"];
-  // A change of the button's name is not said where the focus stays on it: the status region says it (a11y gate finding 2), the end of a run on its own too.
-  const say = useSay();
-  const was = useRef(state.hearing);
-  useEffect(() => {
-    if (was.current === state.hearing) return;
-    was.current = state.hearing;
-    say(state.hearing ? (s) => heard(`Playing ${s.title}`) : () => heard("Stopped"));
-  }, [state.hearing, say]);
-  return (
-    <Go glyph={state.hearing ? "stop" : "play"} data-hear="" aria-label={now} onClick={state.hearing ? commands.stopLens : commands.auditionLens}>
-      <span className="explore-go-words">
-        <span>{now}</span>
-        <span className="explore-go-other" aria-hidden="true">
-          {other}
-        </span>
-      </span>
-    </Go>
-  );
-}
-
 /** "Frets 0 to 12 | 12 to 24": the two pages of a neck that does not fit whole, in place of Lower and Higher frets (DX-06). */
 function Pager({ page, onPage }: { page: Page; onPage(page: Page): void }): ReactNode {
   const say = useSay();
@@ -66,7 +43,7 @@ function Pager({ page, onPage }: { page: Page; onPage(page: Page): void }): Reac
 }
 
 /**
- * The toolbar over the neck (DX-05): the lens in words, Hear it (a set of intervals only: Start plays the others), Save this view, Copy link, where on the
+ * The toolbar over the neck (DX-05): the lens in words, Save this view, Copy link, where on the
  * neck the lens is, and the pager where the neck is shown in two pages. Its rows have a height the window's
  * width sets (the screen reserves it), so that the neck under it never moves when the lens changes (DX-06).
  */
@@ -117,7 +94,6 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
           {state.title}
         </h2>
         <div className="explore-actions">
-          {state.type === "intervals" ? <HearIt state={state} commands={commands} /> : null}
           {folded ? (
             <>
               <FieldButton value="More" aria-haspopup="dialog" aria-label="More actions" data-part="more" onClick={() => setMore(true)} />
@@ -175,7 +151,8 @@ export function InfoRow({ state, commands, link, short, folded }: { state: Explo
   );
   const chords: [string, ReactNode][] = detail.fitsChords.length === 0 ? [] : [["Chords it fits", fits]];
   const words: [string, ReactNode][] = [...(detail.mood === null ? [] : ([["Mood", detail.mood]] as [string, string][])), ...(parentScale === null ? [] : ([["Parent scale", parentScale]] as [string, string][]))];
-  const lens: [string, ReactNode][] = [
+  // An interval has its two notes in the title and its name in the key.
+  const lens: [string, ReactNode][] = state.intervals.picked !== null ? [] : [
     ["Formula", state.type === "intervals" ? detail.degrees.join(" ") : <Degrees state={state} commands={commands} />],
     ["Notes", detail.notes.join(" ")],
   ];

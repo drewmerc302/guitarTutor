@@ -238,7 +238,7 @@ describe("practice: the drill follows the neck", () => {
     expect(practice.getState()).toMatchObject({ playing: "scale", tempo: 120, drill: { title: "E minor pentatonic, box 1", problem: null } });
     expect(practice.frame.get()?.tick).toBeLessThan(960);
     // A view that has no drill stops it.
-    must(explore.commands.setIntervalFilter("b3, 5"));
+    must(explore.commands.setLens({ type: "intervals", degrees: ["b3", "5"] }));
     expect(practice.getState().playing).toBeNull();
   });
 

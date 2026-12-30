@@ -315,41 +315,29 @@ describe("Explore, arpeggio and triads", () => {
 });
 
 describe("Explore, intervals", () => {
-  const intervals = (s: ScreenSession): void => must(s.explore.commands.setIntervalFilter("b3, 5, root"));
+  const fifth = (s: ScreenSession): void => must(s.explore.commands.setLens({ type: "intervals", degrees: ["1", "5"] }));
 
-  it("is twelve chips, the ones that are on pressed, and a typed filter", async () => {
-    const { out } = await shown(intervals);
-    const chips = all(group(out, "Intervals"), (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
-    expect(chips.map((c) => text(c).trim())).toEqual(["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]);
-    expect(chips.filter((c) => c.attrs["aria-pressed"] === "true").map((c) => text(c).trim())).toEqual(["1", "b3", "5"]);
-    const field = one(out, ["input"], "Type the intervals");
-    // What was typed is kept as it was typed.
-    expect(field.attrs["value"]).toBe("b3, 5, root");
-  });
-
-  it("says what is wrong with an entry it cannot read", async () => {
-    const { out } = await shown((s) => {
-      intervals(s);
-      s.explore.commands.setIntervalFilter("b3, h9");
-    });
-    const field = one(out, ["input"], "Type the intervals");
-    expect(field.attrs["aria-invalid"]).toBe("true");
-    expect(text(out)).toContain('"h9" is not an interval. Write them like b3, 5, root.');
-  });
-
-  it("has Hear it, for an interval set has no drill, and says so at Start", async () => {
-    const { out } = await shown(intervals);
-    expect(text(out)).toContain("Intervals have no drill to start");
-    expect(text(out)).not.toContain("A set of intervals");
+  it("lists the intervals by name with one picked, and Hear it stands where Start does, with no tempo", async () => {
+    const { out } = await shown(fifth);
+    const list = radios(radiogroup(out, "Interval"));
+    expect(list.map((r) => r.name.replace(/^(b?\d)\s*/, "$1 "))).toEqual(["b2 Minor second", "2 Major second", "b3 Minor third", "3 Major third", "4 Perfect fourth", "b5 Flat fifth", "5 Perfect fifth", "b6 Minor sixth", "6 Major sixth", "b7 Minor seventh", "7 Major seventh", "8 Octave"]);
+    expect(list.filter((r) => r.checked)).toHaveLength(1);
     for (const name of ["Hear it", "Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    expect(text(out)).not.toMatch(/bpm|Start|no drill/);
   });
 
-  it("holds all twelve notes: every chip pressed, every cell of the whole neck marked", async () => {
-    const { out, session } = await shown((s) => must(s.explore.commands.setIntervalFilter("1 b2 2 b3 3 4 b5 5 b6 6 b7 7")));
-    const chips = all(group(out, "Intervals"), (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined);
-    expect(chips.every((c) => c.attrs["aria-pressed"] === "true")).toBe(true);
-    expect(session.explore.getState().markers.length).toBeGreaterThan(100);
-    expect(all(neckOf(out), (t) => t.attrs["data-marker"] !== undefined)).toHaveLength(session.explore.getState().markers.length);
+  it("says where the note is and what it is for, and has a box for each string the root is on", async () => {
+    const { out } = await shown(fifth);
+    expect(text(out)).toContain("7 frets up the same string, or 2 frets up on the next string. With the root it is a power chord.");
+    const strip = all(out, (t) => t.attrs["data-part"] === "shapes")[0] as Tag;
+    expect(all(strip, (t) => t.name === "button").map((b) => text(b).trim().slice(0, 16))).toEqual([6, 5, 4, 3, 2].map((n) => `Root on string ${String(n)}`));
+    expect(all(strip, (t) => t.name === "svg").map((t) => t.attrs["aria-label"])[1]).toBe("Root open on string 5, 5 fret 2 on string 4");
+  });
+
+  it("shows a view of several as it was kept, and asks for one of them", async () => {
+    const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "intervals", degrees: ["1", "3", "5"] })));
+    expect(radios(radiogroup(out, "Interval")).filter((r) => r.checked)).toHaveLength(0);
+    expect(text(out)).toContain("Several intervals at once.");
   });
 });
 
@@ -377,23 +365,9 @@ describe("Explore, hiding a degree", () => {
     expect(names).toEqual(["1, A", "b3, C", "4, D", "5, E", "b7, G"]);
   });
 
-  it("is a row of twelve for an interval set, which are the chips it already has", async () => {
-    const { out } = await shown((s) => must(s.explore.commands.setIntervalFilter("b3, 5, root")));
-    expect(all(group(out, "Intervals"), (t) => t.name === "button" && t.attrs["aria-pressed"] !== undefined)).toHaveLength(12);
-  });
 });
 
 describe("Explore, saying a thing once", () => {
-  it("shows the reason for a wrong interval filter once, in the field", async () => {
-    const { out } = await shown((s) => {
-      must(s.explore.commands.setIntervalFilter("b3, 5"));
-      s.explore.commands.setIntervalFilter("b3, h9");
-    });
-    const said = text(out).split("is not an interval").length - 1;
-    expect(said).toBe(1);
-    expect(one(out, ["input"], "Type the intervals").attrs["aria-invalid"]).toBe("true");
-  });
-
   it("leaves what is saved or copied to the toast of the shell: the screen has no line for it", async () => {
     const { out } = await shown((s) => must(s.explore.commands.saveLens()));
     expect(status(out)).toBe("");
@@ -460,7 +434,7 @@ describe("Explore, words and names", () => {
     ["chord", (s) => must(s.explore.commands.setLens({ type: "chord", quality: "maj7" }))],
     ["arpeggio", (s) => must(s.explore.commands.setLens({ type: "arpeggio", quality: "m7" }))],
     ["triads", (s) => must(s.explore.commands.setLens({ type: "triads", quality: "m" }))],
-    ["intervals", (s) => must(s.explore.commands.setIntervalFilter("b3, 5"))],
+    ["intervals", (s) => must(s.explore.commands.setLens({ type: "intervals", degrees: ["b3", "5"] }))],
   ];
 
   it("names every control, and has no dash that reads as a machine's", async () => {
@@ -479,7 +453,7 @@ describe("Explore, words and names", () => {
   });
 
   it("gives each label of a text field its own name", async () => {
-    const { out } = await shown((s) => must(s.explore.commands.setIntervalFilter("b3, 5")));
+    const { out } = await shown((s) => must(s.explore.commands.setLens({ type: "intervals", degrees: ["b3", "5"] })));
     for (const b of buttons(out)) expect(nameOf(out, b.tag)).toBe(b.name);
   });
 });

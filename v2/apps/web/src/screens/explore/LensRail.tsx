@@ -1,6 +1,6 @@
-import type { DegreeLabel, TriadInversion } from "@gt/contracts";
-import { useState, type ReactNode } from "react";
-import { Choice, ChoiceButton, Select, TextField, Toggle } from "../../design";
+import type { TriadInversion } from "@gt/contracts";
+import type { ReactNode } from "react";
+import { Choice, ListRow, ListRows, Select, Toggle } from "../../design";
 import { RootRow, TypeRows } from "./RootAndTypes";
 import { heard } from "./say";
 import { useSay } from "./Status";
@@ -106,48 +106,22 @@ function StringSets({ triads, onChange }: { triads: NonNullable<ExploreState["tr
   );
 }
 
-/** Twelve chips, and the same set typed: "b3, 5, root". */
+/** The intervals by name, one at a time: a press puts it on the neck and sounds it. */
 function IntervalsPicker({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
-  const { chips, text, error } = state.intervals;
-  // What was typed stays until the set changes some other way, even when it was refused.
-  const [typed, setTyped] = useState<{ over: string; value: string } | null>(null);
-  const value = typed !== null && typed.over === text ? typed.value : text;
-  const apply = (): void => {
-    if (typed !== null && typed.over === text && typed.value !== text) commands.setIntervalFilter(typed.value);
-  };
-  const toggle = (degree: DegreeLabel): void => {
-    const degrees = chips.filter((c) => c.on !== (c.degree === degree)).map((c) => c.degree);
-    commands.setLens({ type: "intervals", degrees });
-  };
   return (
-    <div className="explore-picker">
-      <fieldset className="explore-chips">
-        <legend>Intervals</legend>
-        <div className="explore-chip-grid">
-          {chips.map((c) => (
-            <ChoiceButton key={c.degree} chip pressed={c.on} onClick={() => toggle(c.degree)}>
-              {c.degree}
-            </ChoiceButton>
-          ))}
-        </div>
-      </fieldset>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          apply();
-        }}
-      >
-        <TextField
-          label="Type the intervals"
-          hint="For example b3, 5, root"
-          value={value}
-          error={error ?? undefined}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(v) => setTyped({ over: text, value: v })}
-          onBlur={apply}
-        />
-      </form>
+    <div className="explore-types" data-types="">
+      <p className="explore-legend" aria-hidden="true">
+        Interval
+      </p>
+      <ListRows label="Interval">
+        {state.intervals.list.map((i) => (
+          <ListRow key={i.degree} pressed={i.on} onClick={() => commands.pickInterval(i.degree)}>
+            <span className="explore-interval">
+              <b>{i.number}</b> <span>{i.name}</span>
+            </span>
+          </ListRow>
+        ))}
+      </ListRows>
     </div>
   );
 }
