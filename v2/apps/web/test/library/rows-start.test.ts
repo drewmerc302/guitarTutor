@@ -8,8 +8,8 @@ const screen = createElement(LibraryScreen);
 const shown = async (patch: Parameters<typeof row>[1]): Promise<string> => (await draw(screen, { state: { library: listed([row(1, patch)]) } })).text;
 
 describe("where you stopped", () => {
-  it("is said after when it was last played", async () => {
-    expect(await shown({ source: "alphaTex", lastPlayed: "2026-12-20", stoppedAt: 9 })).toMatch(/Played 2026-12-20.*stopped at bar 9.*alphaTex/);
+  it("is said beside when it was last played", async () => {
+    expect(await shown({ source: "alphaTex", lastPlayed: "2026-12-20", stoppedAt: 9 })).toMatch(/Stopped at bar 9.*alphaTex.*Played 2026-12-20/);
   });
 
   it("is left out for a row that has none", async () => {
@@ -17,7 +17,7 @@ describe("where you stopped", () => {
   });
 
   it("is said for a piece that has no last-played day, too", async () => {
-    expect(await shown({ stoppedAt: 4 })).toMatch(/Not played yet.*stopped at bar 4/);
+    expect(await shown({ stoppedAt: 4 })).toMatch(/Stopped at bar 4.*Not played yet/);
   });
 });
 

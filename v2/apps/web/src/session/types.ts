@@ -1092,8 +1092,12 @@ export interface LibraryRow {
   lastPlayed: IsoDate | null;
   /** True when the import found something the player should know. */
   warning: boolean;
+  /** The day it was added; left out for a saved view, which keeps none. */
+  added?: IsoDate;
   /** True for a song that is a chord sheet: it opens in Practice. */
   sheet?: boolean;
+  /** The chords of a chord sheet, each once, in the order they come. */
+  chords?: readonly string[];
   /** True for the demo piece that comes with the app (UX-05a): it is marked, and it can be deleted. */
   demo?: boolean;
   /** The bar the player stopped at (counted from 1) when this was the last piece open in Play, past the first bar; else `null`. */
@@ -1143,17 +1147,21 @@ export interface ProgressionBox {
 /** The pages of the library: the songs, and the progressions, exercises and views saved while practicing. */
 export type Shelf = "songs" | "saved";
 
+/** What the songs can be ordered by: added last, played last, title, artist. */
+export const SONG_SORTS = ["added", "played", "title", "artist"] as const;
+export type SongSort = (typeof SONG_SORTS)[number];
+
 export interface LibraryState {
   /** `loading` until the saved library has been read. */
   status: "loading" | "ready";
   /** The demo piece (UX-05a): its id, and whether it is in the Library now (it can be deleted, and brought back). */
   demo: { id: string; here: boolean; /** Whether everything that comes with the app is in the Library, the chord sheet as well. */ all: boolean };
-  /** Rows that match the search and kind, newest first. */
+  /** Rows that match the search and kind: the songs in the order of `sort`, what was saved newest first. */
   rows: readonly LibraryRow[];
   /** Items in the library before searching. */
   total: number;
-  /** The two pages the items are on, before searching: the songs, and what was saved while practicing. `last` holds a few of them to go on with: the player's own songs played last (the demo piece is not one), and what was saved last. `sources` is what each item came from, one entry for each but the demo piece. */
-  shelves: Readonly<Record<Shelf, { count: number; last: readonly LibraryRow[]; sources: readonly string[] }>>;
+  /** The two pages the items are on, before searching: the songs, and what was saved while practicing. `last` holds a few of them to go on with: the player's own songs played last (the demo piece is not one), and what was saved last. `all` is everything on the page, newest first. */
+  shelves: Readonly<Record<Shelf, { count: number; last: readonly LibraryRow[]; all: readonly LibraryRow[] }>>;
   /** When a search matches nothing: the names of the items nearest to what was typed, best first, at most three. Empty otherwise. */
   closest: readonly { id: string; title: string; kind: ItemKind }[];
   /** What was deleted since the page opened and can still be put back, last deleted first. */
@@ -1161,6 +1169,8 @@ export interface LibraryState {
   search: string;
   /** The kind shown, `null` for all. */
   kind: ItemKind | null;
+  /** What the songs are ordered by; kept on this device. */
+  sort: SongSort;
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
   /** The import in progress: format, tracks, report; `fileName` is `null` when there is none. */
@@ -1177,6 +1187,8 @@ export interface FileLike {
 export interface LibraryCommands {
   /** Filters the list by title, artist and the names of bookmarks. */
   setSearch(text: string): void;
+  /** Orders the songs. */
+  setSort(sort: SongSort): void;
   /** Shows one kind, or all with `null`. */
   setKind(kind: ItemKind | null): void;
   /** Opens an item: a lens and a chord sheet in Practice, anything else in the player. */

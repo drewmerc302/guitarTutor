@@ -2086,7 +2086,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         if (!made.ok) return refused(made.reason, made.message);
         enter({ at: "strumming", run: newRun(), play: made.play }, made.sound);
         const song = songNow();
-        if (song !== null) core.updateStats(song.id, (s) => ({ ...s, lastPlayed: core.today() }));
+        if (song !== null) core.played(song.id);
         done();
         refreshBeat();
         return OK;

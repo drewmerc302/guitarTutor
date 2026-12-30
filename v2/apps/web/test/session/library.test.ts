@@ -99,6 +99,28 @@ describe("library: items", () => {
     expect(session.library.getState().rows.length).toBe(2);
   });
 
+  it("orders the songs by what was played last, two of one day as well, and by title, and keeps the order", async () => {
+    const r = await sessionRig();
+    const { session, storage } = r;
+    const { commands, getState } = session.library;
+    const ids: string[] = [];
+    for (const name of [BLUES, "bend-full", "drop-d-capo2"]) ids.push(await importFixture(r, name));
+    const [blues, bend, drop] = ids;
+    const order = (): string[] => getState().rows.map((x) => x.id);
+    expect(order()).toEqual([drop, bend, blues]);
+    for (const id of [bend, blues]) {
+      must(await commands.openItem(id ?? ""));
+      session.play.commands.play();
+      session.play.commands.pause();
+    }
+    commands.setSort("played");
+    expect(order()).toEqual([blues, bend, drop]);
+    commands.setSort("title");
+    expect(getState().rows.map((x) => x.title)).toEqual(["Bend full", "Drop D capo 2", "Minor blues in B"]);
+    const again = await sessionRig({ storage, subjects: r.subjects });
+    expect(again.session.library.getState().sort).toBe("title");
+  });
+
   it("renames, exports the file it came from, and deletes for good", async () => {
     const r = await sessionRig();
     const { session, saved, storage } = r;

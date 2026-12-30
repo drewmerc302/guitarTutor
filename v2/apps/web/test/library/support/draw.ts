@@ -41,7 +41,7 @@ export const row = (i: number, patch: Partial<LibraryRow> = {}): LibraryRow => (
   ...patch,
 });
 
-const shelfOf = (rows: readonly LibraryRow[], count = rows.length): LibraryState["shelves"]["songs"] => ({ count, last: rows.slice(0, 3), sources: rows.filter((r) => r.demo !== true).map((r) => r.source) });
+const shelfOf = (rows: readonly LibraryRow[], count = rows.length): LibraryState["shelves"]["songs"] => ({ count, last: rows.slice(0, 3), all: rows });
 
 /** A library with these rows in it. */
 export const listed = (rows: readonly LibraryRow[], patch: Partial<LibraryState> = {}): Partial<LibraryState> => ({

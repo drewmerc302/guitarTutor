@@ -46,6 +46,10 @@ export interface Core {
   updateSettings(patch: Partial<Settings>): void;
   /** The practice figures of a library item. */
   updateStats(id: string, change: (stats: ItemStats) => ItemStats): void;
+  /** An item was played just now: it counts as played today, and is the first of `lately`. */
+  played(id: string): void;
+  /** The items played last on this device, the last one first: a date alone does not tell those of one day apart. */
+  lately(): readonly string[];
   /** The text a screen keeps of its own subject on this device (UX-03a); `null` when there is none. Never throws. */
   kept(name: string): { read(): string | null; write(text: string | null): void };
   /** Whether the Settings sheet is open. */
@@ -80,6 +84,9 @@ export interface Core {
   onChange(listener: () => void): void;
 }
 
+/** How many items are known by the order they were played in. */
+const LATELY_MAX = 200;
+
 export function createCore(deps: SessionDeps): Core {
   const changed = createEmitter();
   let profile = newProfile();
@@ -97,6 +104,7 @@ export function createCore(deps: SessionDeps): Core {
   let toasts = 0;
   let instrument: { tuning: readonly number[]; capo: number; value: Instrument } | undefined;
   let borrowed: Instrument | null = null;
+  let lately: readonly string[] | undefined;
 
   const storage = createFallbackStorage({
     open: deps.openStorage,
@@ -149,6 +157,28 @@ export function createCore(deps: SessionDeps): Core {
         ...p,
         items: { ...p.items, [id]: change(Object.hasOwn(p.items, id) ? (p.items[id] ?? emptyItemStats()) : emptyItemStats()) },
       })),
+    played(id) {
+      const before = core.lately();
+      if (before[0] !== id) {
+        lately = [id, ...before.filter((x) => x !== id)].slice(0, LATELY_MAX);
+        core.kept("played").write(JSON.stringify(lately));
+      }
+      const date = core.today();
+      if (profile.items[id]?.lastPlayed !== date) core.updateStats(id, (s) => ({ ...s, lastPlayed: date }));
+      else if (before[0] !== id) changed.emit();
+    },
+    lately() {
+      if (lately === undefined) {
+        let read: unknown = null;
+        try {
+          read = JSON.parse(core.kept("played").read() ?? "[]");
+        } catch {
+          // Not a list any more: the dates are left to go by.
+        }
+        lately = Array.isArray(read) ? read.filter((x): x is string => typeof x === "string") : [];
+      }
+      return lately;
+    },
     kept: (name) => ({
       read() {
         try {

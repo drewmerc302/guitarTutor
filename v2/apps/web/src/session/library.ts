@@ -24,7 +24,8 @@ import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
 import { sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
-import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow } from "./types";
+import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongSort } from "./types";
+import { SONG_SORTS } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
   gp3: "Guitar Pro 3",
@@ -81,6 +82,28 @@ function rowMarks(item: SongItem): { bookmarks?: readonly RowBookmark[]; section
   const several = tracks.filter((t) => t.choosable).length > 1;
   const marks = item.bookmarks.map((b) => ({ ...b, track: several ? (tracks.find((t) => t.id === b.trackId)?.name ?? null) : null }));
   return { ...sections, bookmarks: marks.sort((a, b) => a.bar - b.bar) };
+}
+
+const sheetChords = new WeakMap<ChordSheet, readonly string[]>();
+/** The chords of a sheet, each once, in the order they come. */
+function chordsOf(sheet: ChordSheet): readonly string[] {
+  const known = sheetChords.get(sheet);
+  if (known !== undefined) return known;
+  const names = [...new Set(sheet.sections.flatMap((s) => s.lines.flatMap((l) => l.chords.map((c) => c.name))))];
+  sheetChords.set(sheet, names);
+  return names;
+}
+
+const byText = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
+/** The songs in the order asked for; they come newest first, and those that are equal stay so. `lately` tells songs of one day apart. */
+function sorted(songs: readonly LibraryRow[], sort: SongSort, lately: readonly string[]): readonly LibraryRow[] {
+  if (sort === "added") return songs;
+  if (sort === "title") return [...songs].sort((a, b) => byText(a.title, b.title));
+  // Songs that name no artist are after those that do.
+  if (sort === "artist") return [...songs].sort((a, b) => Number((a.artist ?? "") === "") - Number((b.artist ?? "") === "") || byText(a.artist ?? "", b.artist ?? "") || byText(a.title, b.title));
+  const place = new Map(lately.map((id, i) => [id, i]));
+  const at = (r: LibraryRow): number => place.get(r.id) ?? lately.length;
+  return [...songs].sort((a, b) => (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? "") || at(a) - at(b));
 }
 
 /** What a search reads of a row. */
@@ -258,6 +281,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let items: readonly StoredItem[] = [];
   let search = "";
   let kind: ItemKind | null = null;
+  const keptSort = core.kept("song-sort");
+  let sort: SongSort = SONG_SORTS.find((x) => x === keptSort.read()) ?? "added";
   let message: string | null = null;
   /** The import. Only the functions under "The moves of an import" set it. */
   let incoming: Import = IDLE;
@@ -361,7 +386,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const all: LibraryRow[] = items.map((item) => {
         const id = itemIdOf(item);
         const s = Object.hasOwn(stats, id) ? stats[id] : undefined;
-        const shared = { id, kind: item.kind, title: titleOf(item), bestBpm: s?.bestBpm ?? null, lastPlayed: s?.lastPlayed ?? null };
+        const shared = { id, kind: item.kind, title: titleOf(item), bestBpm: s?.bestBpm ?? null, lastPlayed: s?.lastPlayed ?? null, added: item.kind === "song" ? item.entry.addedOn : item.addedOn };
         // Past the first bar only: at the first there is nothing to say.
         const at = place !== null && place.id === id && place.bar > 1 ? { stoppedAt: place.bar } : {};
         return item.kind === "song"
@@ -373,7 +398,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
               warning: item.report.issues.some((i) => i.severity !== "info"),
               ...rowMarks(item),
               ...(isDemo(id) ? { demo: true } : {}),
-              ...(item.sheet === undefined ? {} : { sheet: true }),
+              ...(item.sheet === undefined ? {} : { sheet: true, chords: chordsOf(item.sheet) }),
             }
           : { ...shared, ...at, kind: kindOf(item), artist: null, source: KIND_NAMES[kindOf(item)], warning: false };
       });
@@ -388,22 +413,25 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
 
   function build(): LibraryState {
     const all = rows();
+    const lately = core.lately();
     const words = search.trim().toLowerCase();
     return {
       status,
       demo: { id: DEMO_ID, here: has(DEMO_ID), all: (core.deps.demo === undefined || has(DEMO_ID)) && shippedSheets.every((s) => has(s.id)) },
-      rows: memo("found", [all, words, kind], () =>
-        all.filter((r) => (kind === null || r.kind === kind) && searched(r).includes(words)),
-      ),
+      rows: memo("found", [all, words, kind, sort, lately], () => {
+        const found = all.filter((r) => (kind === null || r.kind === kind) && searched(r).includes(words));
+        // The songs and what was saved are on pages of their own: the order is for the songs.
+        return sort === "added" ? found : [...sorted(found.filter((r) => r.kind === "song"), sort, lately), ...found.filter((r) => r.kind !== "song")];
+      }),
+      sort,
       total: all.length,
-      shelves: memo("shelves", [all], () => {
+      shelves: memo("shelves", [all, lately], () => {
         const songs = all.filter((r) => r.kind === "song");
         const saved = all.filter((r) => r.kind !== "song");
-        // The sort keeps newest added first among songs that were never played.
-        const played = songs.filter((r) => r.demo !== true).sort((a, b) => (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? ""));
+        const played = sorted(songs.filter((r) => r.demo !== true), "played", lately);
         return {
-          songs: { count: songs.length, last: played.slice(0, LAST_SHOWN.songs), sources: played.map((r) => r.source) },
-          saved: { count: saved.length, last: saved.slice(0, LAST_SHOWN.saved), sources: saved.map((r) => r.source) },
+          songs: { count: songs.length, last: played.slice(0, LAST_SHOWN.songs), all: songs },
+          saved: { count: saved.length, last: saved.slice(0, LAST_SHOWN.saved), all: saved },
         };
       }),
       closest: memo("closest", [all, words, kind], () => {
@@ -704,6 +732,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       search = text;
       view.refresh();
     },
+    setSort(next) {
+      sort = next;
+      keptSort.write(next);
+      view.refresh();
+    },
     setKind(next) {
       kind = next;
       view.refresh();
@@ -726,7 +759,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (item.kind === "progression" && item.recipe.kind === "progression" && hasPage(item.recipe)) {
         const r = deps.openProgression(item, item.recipe);
         if (r.ok) {
-          core.updateStats(id, (s) => ({ ...s, lastPlayed: core.today() }));
+          core.played(id);
           core.deps.navigate("practice");
         }
         return r;
@@ -734,7 +767,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const onPage = item.kind === "song" ? null : deps.openExercise(item);
       if (onPage === null) return deps.openInPlayer(id);
       if (onPage.ok) {
-        core.updateStats(id, (s) => ({ ...s, lastPlayed: core.today() }));
+        core.played(id);
         core.deps.navigate("practice");
       }
       return onPage;

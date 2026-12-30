@@ -125,17 +125,17 @@
   text-wrap: balance;
 }
 
-/* The drop zone when there are items: a dashed box in the middle, a quarter of the page wide. */
+/* The drop zone when there are items: a dashed box on the line of the search and the buttons that add. */
 .lib .lib-strip {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--op-space);
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 calc(2 * var(--op-space));
   box-sizing: border-box;
-  width: max(25%, min(100%, 17rem));
-  min-height: 7rem;
-  margin: 0 auto;
-  padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
+  min-height: var(--op-control-h);
+  padding: 0 calc(3 * var(--op-space));
   border: var(--op-rule-plain) dashed var(--op-ink);
   border-radius: var(--op-corner);
   font-size: var(--op-type-15);
@@ -143,7 +143,26 @@
 }
 
 .lib-strip strong {
-  font: 800 var(--op-type-24) / 1.2 var(--op-font-display);
+  font: 800 var(--op-type-18) / 1.2 var(--op-font-display);
+}
+
+/* What is shown and in what order, on one line over the list. */
+.lib-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.lib-view > :last-child {
+  margin-left: auto;
+}
+
+/* What the two kinds of song are. */
+.lib .lib-about {
+  margin-bottom: calc(-2 * var(--op-space));
+  color: var(--op-faded);
+  font-size: var(--op-type-15);
 }
 
 .lib-none {
@@ -204,12 +223,81 @@
 .lib-row {
   padding: 8px;
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr) 7rem auto;
+  grid-template-columns: 7.5rem minmax(0, 1fr) 7.5rem 9rem auto;
   align-items: start;
   gap: calc(4 * var(--op-space));
   border-bottom: var(--op-rule-hair) solid var(--op-ink);
   content-visibility: auto;
-  contain-intrinsic-size: auto 4.5rem;
+  contain-intrinsic-size: auto 5rem;
+}
+
+.lib-row[data-kind="song"]:not(.lib-pick-row) {
+  grid-template-columns: 12rem minmax(0, 1fr) 7.5rem 9rem auto;
+}
+
+/* A song is opened by a picture of what it opens, with the verb beside it: one button. */
+.op .lib-row > .lib-open-song {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  height: 3.5rem;
+  margin-top: calc(1 * var(--op-space));
+  padding: 0;
+}
+
+.lib-open-song > span {
+  text-align: center;
+}
+
+.lib-picture {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border-right: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.lib-picture line,
+.lib-picture path {
+  fill: none;
+  stroke: var(--op-ink);
+  stroke-width: 2;
+}
+
+.lib-picture .lib-pic-thin {
+  stroke-width: 1.2;
+  opacity: 0.7;
+}
+
+.lib-picture .lib-pic-nut {
+  stroke-width: 5;
+}
+
+.lib-picture .lib-pic-words {
+  stroke-width: 4;
+  opacity: 0.45;
+}
+
+.lib-picture text {
+  fill: var(--op-ink);
+  font: 800 16px / 1 var(--op-font-display);
+  text-anchor: middle;
+}
+
+.lib-picture .lib-pic-now {
+  fill: var(--op-now);
+}
+
+.lib-picture .lib-pic-finger {
+  fill: var(--op-magenta);
+  stroke: var(--op-ink);
+  stroke-width: 2;
+}
+
+.lib-picture .lib-pic-solid {
+  fill: var(--op-ink);
+  stroke: none;
 }
 
 .lib-name {
@@ -238,7 +326,8 @@
   margin-top: max(0px, calc(var(--lib-title-mid) - var(--op-control-h) / 2));
 }
 
-.lib-row > .lib-type {
+.lib-row > .lib-type,
+.lib-row > .lib-when {
   margin-top: calc(var(--lib-title-mid) - 0.6 * var(--op-type-15));
   line-height: 1.2;
 }
@@ -251,10 +340,29 @@
   overflow-wrap: anywhere;
 }
 
+.lib-when {
+  font-size: var(--op-type-15);
+}
+
+.lib-kind,
+.lib-file,
+.lib-played,
+.lib-added {
+  display: block;
+}
+
+.lib-kind {
+  font: 800 var(--op-type-18) / 1.2 var(--op-font-display);
+}
+
+.lib-added {
+  color: var(--op-faded);
+}
+
 /* A long title or artist wraps, and a row grows with it: nothing is cut off with dots. */
 .lib-title,
 .lib-artist,
-.lib-line-under bdi {
+.lib-line-under > bdi {
   display: block;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -561,13 +669,40 @@
     gap: calc(2 * var(--op-space));
   }
 
+  .lib-row[data-kind="song"]:not(.lib-pick-row) {
+    grid-template-columns: 7rem minmax(0, 1fr) auto;
+  }
+
+  /* The verb is under the picture. */
+  .op .lib-row > .lib-open-song {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 3.5rem var(--op-control-h);
+    grid-row: 1 / 4;
+    height: auto;
+  }
+
+  .lib-picture {
+    border-right: 0;
+    border-bottom: var(--op-rule-fine) solid var(--op-ink);
+  }
+
+  .lib-view > :last-child {
+    margin-left: 0;
+  }
+
   /* The type is under the title here. */
   .lib-type {
     grid-column: 2;
     grid-row: 2;
   }
 
-  .lib-row > .lib-type {
+  .lib-when {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .lib-row > .lib-type,
+  .lib-row > .lib-when {
     margin-top: 0;
   }
 
@@ -673,8 +808,18 @@
   flex: 1;
 }
 
+/* On one line here: a row is as tall as its box. */
 .lib-pick-row .lib-type {
-  flex: 0 1 7rem;
+  flex: 0 1 13rem;
+}
+
+.lib-pick-row .lib-kind {
+  display: inline-block;
+  width: 7rem;
+}
+
+.lib-pick-row .lib-file {
+  display: inline;
 }
 
 .lib-pick-row .op-check::after {

@@ -365,10 +365,15 @@ test.describe("removing many", () => {
     await expect(page.locator(".lib-count")).toHaveText("1 selected");
   });
 
-  test("the songs can be shown by type, each row says its type, and Select all takes only the type shown", async ({ page }) => {
+  test("the songs can be shown by kind and by file, each row says both, and Select all takes only what is shown", async ({ page }) => {
     await sixSongs(page);
-    // One type is nothing to choose among.
-    await expect(page.getByRole("tab")).toHaveCount(0);
+    // The kinds are always there, a kind with no song too, which says how to get one; one type of file is nothing to choose among.
+    const show = page.getByRole("radiogroup", { name: "Show" }).or(page.getByRole("group", { name: "Show" }));
+    const file = page.getByRole("combobox", { name: "File" });
+    await show.getByRole("radio", { name: "Chord sheets 0" }).check({ force: true });
+    await expect(page.getByText("No chord sheets yet.")).toBeVisible();
+    await show.getByRole("radio", { name: "Animated tabs 6" }).check({ force: true });
+    await expect(file).toHaveCount(0);
     await withSession(
       page,
       async (s, xml) => {
@@ -379,15 +384,15 @@ test.describe("removing many", () => {
       },
       MUSICXML,
     );
-    await expect(page.getByRole("tab")).toHaveText(["All (7)", "alphaTex (6)", "MusicXML (1)"]);
-    await page.getByRole("tab", { name: "MusicXML (1)" }).click();
-    await expect(page.locator(".lib-type")).toHaveText(["MusicXML"]);
+    await expect(file.locator("option")).toHaveText(["Any file", "alphaTex (6)", "MusicXML (1)"]);
+    await file.selectOption({ label: "MusicXML (1)" });
+    await expect(page.locator(".lib-type")).toHaveText(["Animated tabMusicXML"]);
     await select(page).click();
     await selectAll(page).click();
     await expect(page.locator(".lib-count")).toHaveText("1 selected");
     await page.getByRole("button", { name: "Delete 1" }).click();
     // The type went with its last song: every song is shown again.
-    await expect(page.getByRole("tab")).toHaveCount(0);
+    await expect(file).toHaveCount(0);
     await expect(rowOf(page, 5)).toBeVisible();
     expect(await total(page)).toBe(6);
   });

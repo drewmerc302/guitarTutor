@@ -5,7 +5,9 @@ import { safeText } from "../../design/text";
 import type { LibraryRow as Row, Outcome, RowBookmark, SongPlace, SongSection } from "../../session";
 import type { RowLabel } from "./labels";
 import { dateWords } from "../../design/dates";
+import { RowPicture } from "./RowPicture";
 import { TypeWord } from "./TypeWord";
+import { songKind } from "./itemType";
 
 /** What a row can ask for. The same object for as long as the list lives. */
 export interface RowActions {
@@ -23,6 +25,8 @@ export interface RowActions {
 const TITLE_CHARS = 120;
 /** How many bookmarks a row shows before "more". */
 const MARKS_SHOWN = 6;
+/** How many chords of a chord sheet its row names. */
+const CHORDS_SHOWN = 8;
 
 /** The verb says where a row goes: a song or a progression is played, an exercise is practiced, a saved view is opened (UX-10a). */
 const VERBS: Record<Row["kind"], string> = { song: "Play", progression: "Practice", exercise: "Practice", lens: "Open" };
@@ -41,6 +45,9 @@ const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }
   a.row.bestBpm === b.row.bestBpm &&
   a.row.lastPlayed === b.row.lastPlayed &&
   a.row.demo === b.row.demo &&
+  a.row.added === b.row.added &&
+  // The same list for as long as the sheet is the same.
+  a.row.chords === b.row.chords &&
   a.row.stoppedAt === b.row.stoppedAt &&
   a.row.warning === b.row.warning &&
   JSON.stringify(a.row.bookmarks) === JSON.stringify(b.row.bookmarks) &&
@@ -107,6 +114,8 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
   const title = safeText(row.title, TITLE_CHARS);
   const artist = row.artist === null ? "" : safeText(row.artist, TITLE_CHARS);
   const played = dateWords(row.lastPlayed);
+  // The demo songs came with the app: the day of that says nothing.
+  const added = row.demo === true ? "" : dateWords(row.added ?? null);
   const { name } = label;
   const verb = row.sheet === true ? VERBS.exercise : VERBS[row.kind];
 
@@ -156,9 +165,16 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
 
   return (
     <li className="lib-row" data-kind={row.kind} data-row-id={row.id}>
-      <Button data-row-verb="" aria-label={`${verb} ${label.open}`} onClick={() => actions.open(row.id)}>
-        {verb}
-      </Button>
+      {row.kind === "song" ? (
+        <button type="button" className="op-button op-command lib-open-song" data-control="command" data-row-verb="" aria-label={`${verb} ${label.open}`} onClick={() => actions.open(row.id)}>
+          <RowPicture of={songKind(row)} />
+          <span>{verb}</span>
+        </button>
+      ) : (
+        <Button data-row-verb="" aria-label={`${verb} ${label.open}`} onClick={() => actions.open(row.id)}>
+          {verb}
+        </Button>
+      )}
       <div className="lib-name">
         <bdi className="lib-title">{title}</bdi>
         {artist === "" ? null : <bdi className="lib-artist">{artist}</bdi>}
@@ -168,8 +184,13 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
               <span className="lib-fact-label">Best</span> <span className="lib-num">{row.bestBpm}</span> bpm
             </span>
           )}
-          <span className={played === "" ? "lib-played lib-quiet" : "lib-played"}>{played === "" ? "Not played yet" : `Played ${played}`}</span>
-          {row.stoppedAt === undefined ? null : <span className="lib-stopped">{`stopped at bar ${String(row.stoppedAt)}`}</span>}
+          {row.stoppedAt === undefined ? null : <span className="lib-stopped">{`Stopped at bar ${String(row.stoppedAt)}`}</span>}
+          {row.chords === undefined ? null : (
+            <span className="lib-chords">
+              <span className="lib-fact-label">Chords</span> <bdi>{row.chords.slice(0, CHORDS_SHOWN).map((c) => safeText(c, 12)).join(" ")}</bdi>
+              {row.chords.length > CHORDS_SHOWN ? ` and ${String(row.chords.length - CHORDS_SHOWN)} more` : null}
+            </span>
+          )}
           {row.warning ? (
             <span className="lib-warn" data-warning="">
               <span className="lib-warn-mark" aria-hidden="true">
@@ -182,6 +203,10 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
         {row.bookmarks === undefined && row.sections === undefined ? null : <Marks id={row.id} song={label.open} marks={row.bookmarks ?? []} sections={row.sections ?? []} actions={actions} />}
       </div>
       <TypeWord row={row} />
+      <span className="lib-when">
+        <span className={played === "" ? "lib-played lib-quiet" : "lib-played"}>{played === "" ? "Not played yet" : `Played ${played}`}</span>
+        {added === "" ? null : <span className="lib-added">{`Added ${added}`}</span>}
+      </span>
       <Button
         ref={more}
         aria-label={`More for ${name}`}

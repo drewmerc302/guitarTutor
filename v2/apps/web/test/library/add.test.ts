@@ -30,7 +30,7 @@ describe("a row", () => {
 
   it("starts with the verb that says where it goes: Play, Practice, Practice, Open", async () => {
     const items = await itemsOf(rows);
-    expect(items.map((li) => byName(li, "button")[0]?.text)).toEqual(["Play", "Practice", "Practice", "Open"]);
+    expect(items.map((li) => nameOf(byName(li, "button")[0] as Tag).split(" ")[0])).toEqual(["Play", "Practice", "Practice", "Open"]);
   });
 
   it("has two controls and no more: the verb and More; the title is text", async () => {
@@ -41,11 +41,11 @@ describe("a row", () => {
     }
   });
 
-  it("tells how it went on one line under the title, and what it is after it", async () => {
+  it("tells how it went on one line under the title, and what it is and when it was played after it", async () => {
     const { tag, text } = await draw(screen, { state: { library: listed([row(1, { title: "Minor blues in B", artist: null, bestBpm: 95, lastPlayed: "2026-12-20" })]) } });
     const under = all(tag, (t) => t.attrs.class === "lib-line-under");
     expect(under).toHaveLength(1);
-    expect(text).toMatch(/Best.*95.*bpm.*Played 2026-12-20.*Guitar Pro/);
+    expect(text).toMatch(/Best.*95.*bpm.*Animated tab.*Guitar Pro.*Played 2026-12-20/);
   });
 });
 

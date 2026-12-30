@@ -423,9 +423,7 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
 
   /** The item counts as played today. */
   function touch(d: Deck): void {
-    const id = d.itemId;
-    const date = core.today();
-    if (id !== null && core.profile().items[id]?.lastPlayed !== date) core.updateStats(id, (s) => ({ ...s, lastPlayed: date }));
+    if (d.itemId !== null) core.played(d.itemId);
   }
 
   function load(loaded: Loaded): void {

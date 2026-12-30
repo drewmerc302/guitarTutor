@@ -76,7 +76,7 @@ test.describe("a first visit", () => {
     await page.getByRole("link", { name: "Songs", exact: true }).click();
     const row = page.locator(".lib-row", { hasText: "Amazing Grace" });
     await expect(row).toHaveCount(1);
-    await expect(row.locator(".lib-type")).toHaveText("Demo");
+    await expect(row.locator(".lib-type")).toHaveText("Animated tabDemo");
   });
 });
 
@@ -354,6 +354,6 @@ test.describe("the Library row says where you stopped", () => {
     await withSession(page, (s) => s.play.commands.seekBar(9));
     await page.getByRole("link", { name: "Songs", exact: true }).click();
     const row = page.locator(".lib-row", { hasText: "Amazing Grace" });
-    await expect(row.locator(".lib-line-under")).toContainText("stopped at bar 9");
+    await expect(row.locator(".lib-line-under")).toContainText("Stopped at bar 9");
   });
 });
