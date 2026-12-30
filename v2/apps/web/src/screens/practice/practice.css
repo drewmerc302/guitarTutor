@@ -3033,16 +3033,6 @@
   align-items: flex-end;
 }
 
-.op .practice-prog-lists > .practice-prog-steps {
-  align-self: center;
-}
-
-/* Many steps have a line of their own. */
-.op .practice-prog-lists[data-long] > .practice-prog-steps {
-  flex: 1 0 100%;
-  margin: 0;
-}
-
 .op .practice-prog-lists .op-select {
   width: auto;
   max-width: 11.75rem;
@@ -3052,7 +3042,7 @@
   max-width: 6.75rem;
 }
 
-/* On the narrowest of them the link to the saved practice, which is wider than Save, has its place on the line too. */
+/* On the narrowest of them the link to the saved practice, which is wider than Save, and the PDF have their place on the line too. */
 @media (max-width: 1100px) {
   .op .explore[data-thin] .practice-prog-lists .op-select:not([data-part]) {
     max-width: 8.75rem;

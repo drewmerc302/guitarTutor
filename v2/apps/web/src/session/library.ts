@@ -262,7 +262,7 @@ const byAge = (a: string, b: string): number => a.localeCompare(b, "en", { numer
 
 const titleOf = (item: StoredItem): string => (item.kind === "song" ? item.entry.title : item.title);
 /** A file name every system takes: `stem` may come from a file or a person and holds anything. */
-function fileNameOf(stem: string, extension: string): string {
+export function fileNameOf(stem: string, extension: string): string {
   const safe = stem
     .normalize("NFC")
     .replace(/[\\/:*?"<>|\p{C}]/gu, "")

@@ -164,7 +164,7 @@ for (const { width, height, density, rows } of [
 test("1024x768 touch: a progression keeps its boxes, its strum and its neck in the window, playing or not, and is changed from lists", async ({ page }) => {
   await open(page, 1024, 768, "touch");
   await withSession(page, (s) => s.practice.commands.openTopic("progressions"));
-  const steps = page.locator('[data-part="steps"]');
+  const steps = page.locator(".practice-prog-numeral");
   const parts = [".practice-chart", ".practice-grid", '[data-part="progression-neck"]'].map((q) => page.locator(q));
   const places = async (): Promise<number[]> => {
     for (const part of parts) await expect(part).toBeInViewport({ ratio: 1 });
@@ -178,11 +178,15 @@ test("1024x768 touch: a progression keeps its boxes, its strum and its neck in t
   await page.getByRole("button", { name: /^Stop/ }).click();
   await page.getByLabel("Key", { exact: true }).selectOption("D");
   await page.getByLabel("Add a chord").selectOption("Bm");
-  await expect(steps).toHaveText("I-IV-V-vi");
+  await expect(steps).toHaveText(["I", "IV", "V", "vi"]);
   await expect(page.getByLabel("Add a chord")).toHaveValue("");
   await page.getByRole("button", { name: "Edit Bm, box 4" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
-  await expect(steps).toHaveText("I-IV-V");
+  await expect(steps).toHaveText(["I", "IV", "V"]);
+  // The link to the saved practice is wider than Save: the row stays one row, and the neck where it is.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("link", { name: "In Saved practice" })).toBeVisible();
+  expect(await places()).toEqual(still);
 });
 
 test.describe("the pattern list", () => {

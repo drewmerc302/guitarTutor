@@ -5,7 +5,8 @@ import { useSay } from "./Status";
 
 /**
  * The one Save of a page, beside its title: what is on the page as it is set up, with its tempo and its tuning. Once that
- * is among the saved practice a link to it stands here instead, until something is changed.
+ * is among the saved practice a link to it stands here instead, until something is changed. Next to it, the same lesson on
+ * paper.
  */
 export function SaveHere(): ReactNode {
   const kept = usePractice((s) => s.kept);
@@ -25,7 +26,11 @@ export function SaveHere(): ReactNode {
     // Why it was refused stands on the page, and is said there.
     if (r.ok) say("Saved in Saved practice");
   };
+  const print = (): void => {
+    if (practice.printLesson().ok) say("The PDF is in your downloads");
+  };
   return (
+    <>
     <span ref={box} className="practice-save" data-part="save">
       {kept === "saved" ? (
         <>
@@ -38,5 +43,11 @@ export function SaveHere(): ReactNode {
         </Button>
       )}
     </span>
+    <span className="practice-save" data-part="pdf">
+      <Button disabled={kept === "held"} onClick={print}>
+        Generate PDF
+      </Button>
+    </span>
+    </>
   );
 }

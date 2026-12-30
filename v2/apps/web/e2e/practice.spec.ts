@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Pass, Scenario } from "../test/practice/support/mount";
 import { goTopic, openApp, withSession } from "./support/app";
@@ -554,6 +555,14 @@ test.describe("opening Practice", () => {
     await expect(tempoBox(page)).toHaveValue("111");
   });
 
+});
+
+test("the lesson on the page is handed over as a PDF of its name", async ({ page }) => {
+  await openPractice(page);
+  await pick(page, "All 12 keys");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Generate PDF" }).click()]);
+  expect(download.suggestedFilename()).toBe(`${await drillName(page).innerText()}.pdf`);
+  expect((await readFile(await download.path())).subarray(0, 8).toString()).toBe("%PDF-1.4");
 });
 
 /** Everything the status line says from now on, in order. */

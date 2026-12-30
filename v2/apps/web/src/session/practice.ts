@@ -20,6 +20,9 @@ import { ALL_BOXES, choiceOf, type Explorer } from "./explore";
 import { FIRST_KEY, keyChoice, readJson, readKey, readNote } from "./keys";
 import type { PreparedPiece } from "./host/protocol";
 import { BAND_PARTS, NO_BAND, bandPlan, bandPlays, beatFor, beatsFor, isBand, mixOf, readBand, swingWith, type Band } from "./band";
+import { keysParts, neckParts, noteFacts, progressionBoxes, barsToStrum, sheetStrings, tuningFacts } from "./lesson";
+import { lessonPdf, type LessonSheet, type SheetPart } from "./lessonSheet";
+import { fileNameOf } from "./library";
 import { copyLink, readLink } from "./link";
 import type { StrumPreset } from "@gt/generators";
 import { PRESETS, barBeats, changesPiece, exerciseInput, exercisePiece, homeKey, patternOf, progressionPiece, progressionRecipe, voiceChords, type Made, type VoicedChord } from "./make";
@@ -226,6 +229,15 @@ export interface Practice extends PracticeFacade {
   /** Stops the metronome and the strum preview. */
   silence(): void;
   dispose(): void;
+}
+
+const NOTES_TO_A_BEAT: Readonly<Record<ExerciseSettings["rhythm"], number>> = { eighths: 2, triplets: 3, sixteenths: 4, quintuplets: 5, sextuplets: 6 };
+
+/** How fast a drill through the keys goes, in words. A lick has a rhythm of its own. */
+function paceFact(thing: DrillThing): string[] {
+  if (thing.kind === "lick") return [];
+  const [one, many] = thing.kind === "chord" ? ["beat to a chord", "beats to a chord"] : ["note to a beat", "notes to a beat"];
+  return [`${String(thing.pace)} ${thing.pace === 1 ? one : many}`];
 }
 
 /** The tick each chord starts at, given the bars of the piece and how many bars each chord has. */
@@ -1912,6 +1924,54 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
   }
 
+  /** The page as a sheet to print, or why it has none. */
+  function sheetNow(): Omit<LessonSheet, "date"> | Extract<Outcome, { ok: false }> {
+    const inst = core.instrument();
+    const tempo = `${String(core.tempo())} bpm`;
+    const strumFact = `Strumming: ${patternNow().name}`;
+    const long = patternOf(patternNow()).bars.length;
+    switch (kind) {
+      case "strumming": {
+        if (strumSong !== null) return refuse("nothing-to-print", "A song has no sheet to print.");
+        const { made } = strumProgression();
+        if (!made.ok) return refuse(made.reason, made.message);
+        const c = strumChords();
+        const boxes = progressionBoxes(boxesOf(c));
+        return {
+          title: c.title,
+          facts: [tempo, strumFact, ...tuningFacts(inst)],
+          parts: [...(boxes.length === 0 ? [] : [{ kind: "boxes", heading: "Chords", boxes } as const]), { kind: "bars", heading: "Progression", bars: barsToStrum(c.shown, gridOf(), long) }],
+        };
+      }
+      case "keys": {
+        const keys = keysMade();
+        if (!keys.ok) return refuse(keys.reason, keys.message);
+        return { title: keys.value.title, facts: [tempo, ...paceFact(keysChoice.thing), ...tuningFacts(inst)], parts: keysParts(keys.value, sheetStrings(inst)) };
+      }
+      case "scale": {
+        const e = drill.getState();
+        const parts: SheetPart[] = neckParts(e, inst);
+        const facts = [...noteFacts(e), ...tuningFacts(inst)];
+        const title = drill.title(connect);
+        const shape = drill.chordShape();
+        if (shape !== null) {
+          if (e.chordView === "chart") return { title: `${e.rootRow.find((r) => r.on)?.label ?? ""} chords, every type`, facts, parts };
+          const name = chordText(shape.chord);
+          return { title, facts: [tempo, strumFact, ...facts], parts: [...parts, { kind: "bars", heading: "To strum", bars: barsToStrum([{ name, numeral: "", bars: long }], gridOf(), long) }] };
+        }
+        const made = currentExercise();
+        // An interval has no drill of its own, and the triads are played as their boxes stand.
+        if ("error" in made || made.recipe.kind !== "exercise") return { title, facts, parts };
+        const { settings } = made.recipe;
+        const how = `${/: ([^:]+)$/.exec(made.title)?.[1] ?? "Straight"}, ${settings.direction === "up-down" ? "up and down" : settings.direction}`;
+        const pace = `${String(NOTES_TO_A_BEAT[settings.rhythm])} notes to a beat`;
+        return { title, facts: [tempo, how, pace, ...facts], parts: [...parts, { kind: "tab", heading: "Tab", timeline: made.piece.timeline, strings: sheetStrings(inst), marks: [] }] };
+      }
+      default:
+        return refuse("nothing-to-print", "The metronome has nothing to print.");
+    }
+  }
+
   function keptState(): PracticeState["kept"] {
     const now = keepable();
     if (now === null) return null;
@@ -2478,6 +2538,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         return Promise.resolve(done());
       });
       return done();
+    },
+    printLesson() {
+      const sheet = sheetNow();
+      if ("ok" in sheet) return refused(sheet.reason, sheet.message);
+      core.deps.saveFile(fileNameOf(sheet.title, ".pdf"), "application/pdf", lessonPdf({ ...sheet, date: core.today() }));
+      return OK;
     },
     async copyLink() {
       const lens = drill.lens();

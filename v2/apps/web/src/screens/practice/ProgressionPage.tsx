@@ -81,7 +81,7 @@ export function ProgressionPage({ progression }: { readonly progression: StrumPr
     <>
       <div className="practice-prog-top">
         {thin ? (
-          <ListsRow progression={progression} here={sounding === null ? -1 : here} />
+          <ListsRow progression={progression} />
         ) : (
           <>
             <PresetRow progression={progression} />
@@ -290,11 +290,9 @@ function usePresets({ palette, presets, presetId, ownWaits }: StrumProgression):
 /** What the list of chords to add has besides the chords of the key. */
 const OTHER = "other";
 const CIRCLE = "circle";
-/** With more steps than this the lists stand under them. */
-const MOST_BESIDE = 4;
 
-/** Where the column is thin: the progression, its key and the chords to add as lists in one row with its steps, so that the music has the rest of the page. */
-function ListsRow({ progression, here }: { readonly progression: StrumProgression; readonly here: number }): ReactNode {
+/** Where the column is thin: the progression, its key and the chords to add as lists in one row, so that the music has the rest of the page. Its steps are on the boxes under it. */
+function ListsRow({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const { key: own, palette, presetId, name, keyLabel } = progression;
   const { practice } = useCommands();
   const { common, others, own: hasOwn, choose } = usePresets(progression);
@@ -303,8 +301,7 @@ function ListsRow({ progression, here }: { readonly progression: StrumProgressio
   const keys = [...own.tonics].sort((a, b) => pitch(a.note) - pitch(b.note));
   const close = (): void => setOpen(null);
   return (
-    <div className="practice-prog-row practice-prog-head practice-prog-lists" data-long={progression.boxes.length > MOST_BESIDE ? "" : undefined}>
-      <Steps progression={progression} here={here} />
+    <div className="practice-prog-row practice-prog-head practice-prog-lists">
       <h2 className="op-hidden" data-part="drill-name">
         {`${name} in ${keyLabel}`}
       </h2>
