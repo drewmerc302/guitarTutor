@@ -1361,6 +1361,8 @@ function convertStaff(
   const name = `${baseName}${suffix}`;
   const inst = instrumentOf(staff);
   const facts: TrackFacts = { notationOnly: false, droppedNotes: 0, openStringBends: [], unparsedChords: [], omittedChords: 0, omittedBends: 0 };
+  const { program } = staff.track.playbackInfo;
+  if (Number.isInteger(program) && program >= 0 && program <= 127) facts.program = program;
   const ctx: StaffContext = {
     inst,
     isPercussion: staff.isPercussion,

@@ -16,6 +16,8 @@ export interface TrackFacts {
   notationOnly: boolean;
   /** Notes of a notation-only track that could not be placed on the neck and were dropped. */
   droppedNotes: number;
+  /** The General MIDI program the file gives the track (0 to 127), when it gives one. */
+  program?: number;
   /** First source bar (0-based) with whammy bar points, when any. */
   whammyBar?: number;
   /**
@@ -181,6 +183,7 @@ export function buildReport(
       tuning: [...track.instrument.tuning],
       capo: track.instrument.capo,
       isPercussion: track.isPercussion,
+      ...(fact.program === undefined ? {} : { program: fact.program }),
       noteCount,
       confidence,
     };

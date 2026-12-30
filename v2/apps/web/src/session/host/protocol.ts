@@ -96,6 +96,7 @@ function trackOf(v: unknown): ImportReport["tracks"][number] | undefined {
     tuning: [...(v.tuning as number[])],
     capo: v.capo,
     isPercussion: v.isPercussion,
+    ...(isNum(v.program) ? { program: v.program } : {}),
     noteCount: v.noteCount,
     confidence,
   };

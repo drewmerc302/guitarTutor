@@ -72,6 +72,11 @@ export interface ImportTrackSummary {
   tuning: MidiNote[];
   capo: number;
   isPercussion: boolean;
+  /**
+   * What the track sounds as in the file: a General MIDI program from 0 (24 to 31 are
+   * guitars, 32 to 39 basses). Left out when the file gives none in that range.
+   */
+  program?: number;
   noteCount: number;
   /**
    * This track's fidelity: reduced only by issues on this track (notation-only,

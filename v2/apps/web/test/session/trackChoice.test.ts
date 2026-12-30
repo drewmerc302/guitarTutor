@@ -31,6 +31,18 @@ describe("the track a file opens on (UX-13a)", () => {
     }
   });
 
+  it("goes by the sound of a track where its name says nothing, and by a name that says guitar whatever its sound", () => {
+    const first = (...tracks: [name: string, program: number, strings?: number][]): string | null => pickTrack(report(tracks.map(([name, program, strings = 6], i) => track(String(i), name, { program, strings }))));
+    expect(first(["A. Singer", 53], ["Track 2", 65], ["B. Player", 29], ["Guitar", 25])).toBe("2");
+    expect(first(["Track 1", 40], ["Guitar 1", 80], ["Track 3", 25])).toBe("1");
+    // Written on a guitar sound, but for a voice or a bass.
+    expect(first(["Lead Vocals", 25], ["Fretless bass", 27, 4], ["Voix", 25], ["Track 4", 30])).toBe("3");
+    expect(first(["Mandolin", 25], ["Five strings", 27, 5])).toBe("1");
+    // Without a guitar: what is played like one, then what is not named as another part.
+    expect(first(["Vocals", 53], ["Ukulele", 106, 4], ["Bass", 33, 4])).toBe("1");
+    expect(first(["Vocals", 53], ["Oboe", 68])).toBe("1");
+  });
+
   it("step 2: without such a track, the first one that is not percussion and has notes", () => {
     const r = report([track("0", "Drums", { isPercussion: true }), track("1", "Empty", { noteCount: 0 }), track("2", "Bass", { strings: 4 }), track("3", "Piano")], "1");
     expect(pickTrack(r)).toBe("2");

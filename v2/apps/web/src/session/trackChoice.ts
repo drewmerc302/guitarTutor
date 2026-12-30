@@ -7,13 +7,19 @@ import type { ImportReport, ImportTrackSummary, Timeline } from "@gt/contracts";
 
 type Tracks = Pick<ImportReport, "tracks" | "defaultTrackId">;
 
-/** Names that read as another part than the guitar, in any case. */
-const OTHER_PARTS = ["vocal", "voice", "vox", "bass", "drum", "perc", "keys", "piano", "organ", "synth"];
+/** Names that read as another part than the guitar, in any case and in the languages files come in. */
+const OTHER_PART = /vocal|vokal|voice|vox|voix|voce|\bvoc\b|sing(?:er|ing)|choir|lyric|parole|bass|drum|perc|keys|keyb|piano|organ|synth|violin|viola\b|cello|flute|sax|harmonica/i;
+/** Played much as a guitar is: nearer to one than a voice or a piano. */
+const PLUCKED = /ukulele|\buke\b|mandolin|banjo/i;
+const GUITAR = /guit|gitar|chitar|\bgtr|\bgt\b/i;
 
-const readsAsOtherPart = (name: string): boolean => {
-  const lower = name.toLowerCase();
-  return OTHER_PARTS.some((part) => lower.includes(part));
-};
+/** Sounds of the General MIDI list: the guitars, and from the sitar to the koto what is plucked too. */
+const soundsAs = (t: ImportTrackSummary, from: number, to: number): boolean => t.program !== undefined && t.program >= from && t.program <= to;
+
+const isOther = (t: ImportTrackSummary): boolean => OTHER_PART.test(t.name);
+const isPlucked = (t: ImportTrackSummary): boolean => !isOther(t) && (PLUCKED.test(t.name) || soundsAs(t, 104, 107));
+/** By its name or, where that says nothing ("Track 2", the name of who plays it), by its sound. */
+const isGuitar = (t: ImportTrackSummary): boolean => !isOther(t) && !PLUCKED.test(t.name) && (GUITAR.test(t.name) || soundsAs(t, 24, 31));
 
 /** Something to play: not percussion, and with at least one note. */
 export const isPlayable = (t: ImportTrackSummary): boolean => !t.isPercussion && t.noteCount > 0;
@@ -22,17 +28,20 @@ export const isPlayable = (t: ImportTrackSummary): boolean => !t.isPercussion &&
 export const playableCount = (report: Pick<ImportReport, "tracks">): number => report.tracks.filter(isPlayable).length;
 
 /**
- * The track a file opens on, the first of:
- * 1. a track that is not percussion, has notes, has at least six strings and is not named as another part;
- * 2. a track that is not percussion and has notes;
- * 3. the importer's default, else the first track.
+ * The track a file opens on: a guitar whenever there is one. The first of these, among the tracks that are not percussion and have notes:
+ * 1. a guitar with at least six strings, then any guitar;
+ * 2. a ukulele, a banjo or the like;
+ * 3. a track with at least six strings that is not named as another part (the file may not say what it sounds as);
+ * 4. any of them;
+ * and else the importer's default, or the first track.
  * `null` for a file with no tracks.
  */
 export function pickTrack(report: Tracks): string | null {
   const { tracks } = report;
-  const guitar = tracks.find((t) => isPlayable(t) && t.strings >= 6 && !readsAsOtherPart(t.name));
-  const any = tracks.find(isPlayable);
-  return (guitar ?? any)?.id ?? report.defaultTrackId ?? tracks[0]?.id ?? null;
+  const playable = tracks.filter(isPlayable);
+  const guitars = playable.filter(isGuitar);
+  const picked = guitars.find((t) => t.strings >= 6) ?? guitars[0] ?? playable.find(isPlucked) ?? playable.find((t) => t.strings >= 6 && !isOther(t)) ?? playable[0];
+  return picked?.id ?? report.defaultTrackId ?? tracks[0]?.id ?? null;
 }
 
 /** One track in the list the player chooses from. */

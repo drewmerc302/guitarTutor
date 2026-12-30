@@ -1049,6 +1049,7 @@ export interface ImportTrackSummary {
     name: string;
     // (undocumented)
     noteCount: number;
+    program?: number;
     // (undocumented)
     strings: number;
     tuning: MidiNote[];
