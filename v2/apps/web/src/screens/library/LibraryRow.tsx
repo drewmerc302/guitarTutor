@@ -56,8 +56,11 @@ const sameItem = (a: Row, b: Row): boolean =>
     a.lastPlayed === b.lastPlayed &&
     a.demo === b.demo &&
     a.added === b.added &&
-    // The same list for as long as the sheet is the same.
+    // The same list for as long as the sheet is the same, and so are the facts of something saved.
     a.chords === b.chords &&
+    a.tempo === b.tempo &&
+    a.frets === b.frets &&
+    a.changes === b.changes &&
     a.stoppedAt === b.stoppedAt &&
     a.warning === b.warning &&
     JSON.stringify(a.bookmarks) === JSON.stringify(b.bookmarks) &&

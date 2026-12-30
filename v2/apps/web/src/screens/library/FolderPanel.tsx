@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Check, Choice, Disclosure, TextField } from "../../design";
-import { safeText } from "../../design/text";
+import { Button, Check, Choice, TextField } from "../../design";
 import { LIST_NAME_CHARS, useLibrary } from "../../session";
 import { entriesOfInput, walkEntries, type FsEntry } from "./entries";
 import { choicesOf, countsOf, firstChoice, folderName, foundWords, hashLikelyRepeats, planOf, scanEntries, type Choice as Pick, type Plan, type Entry, type Scan } from "./folder";
 import { runFolder, type Run } from "./folderRun";
 import type { FocusTarget } from "./focus";
+import { NotAddedList, RunReport, unreadWords } from "./RunReport";
+import { fileCount } from "./text";
 
 /** Where adding a folder is. */
 type Phase =
@@ -14,9 +15,6 @@ type Phase =
   | { at: "found"; scan: Scan; pick: Pick; list: string | null }
   | { at: "adding"; done: number; total: number; stopping: boolean }
   | { at: "ended"; run: Run };
-
-const NAME_CHARS = 120;
-const REASON_CHARS = 240;
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 const PICK_LABELS: Record<Pick, string> = { guitarpro: "Guitar Pro", pdf: "PDFs", both: "Both" };
@@ -93,7 +91,7 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
   const add = ({ add: entries, hashes }: Plan, list: string | null): void => {
     stop.current = false;
     setPhase({ at: "adding", done: 0, total: entries.length, stopping: false });
-    say(`Adding ${plural(entries.length, "file", "files")}.`);
+    say(`Adding ${fileCount(entries.length)}.`);
     focusSoon((box) => box.querySelector<HTMLElement>("[data-folder-stop]"));
     void runFolder({
       entries,
@@ -112,9 +110,9 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
         focusSoon((box) => box.querySelector<HTMLElement>("[data-add-file]"));
       } else {
         setPhase({ at: "ended", run });
-        focusSoon((box) => box.querySelector<HTMLElement>("[data-folder-heading]"));
+        focusSoon((box) => box.querySelector<HTMLElement>("[data-run-heading]"));
       }
-      say(run.ended === "room" ? "There is no room left on this device. Adding stopped." : run.added.length === 0 ? "Nothing was added." : `Added ${plural(run.added.length, "file", "files")}.`);
+      say(run.ended === "room" ? "There is no room left on this device. Adding stopped." : run.added.length === 0 ? "Nothing was added." : `Added ${fileCount(run.added.length)}.`);
     });
   };
 
@@ -126,7 +124,7 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
           // The button and the lines under the choice change with it: the new count is said.
           if (phase.at === "found") {
             const n = planOf(phase.scan, pick).add.length;
-            say(n > 0 ? `Add ${plural(n, "file", "files")}` : "Nothing new to add.");
+            say(n > 0 ? `Add ${fileCount(n)}` : "Nothing new to add.");
           }
           setPhase((p) => (p?.at === "found" ? { ...p, pick } : p));
         }}
@@ -203,7 +201,7 @@ export function Panel({ phase, onPick, onList, onAdd, onCancel, onStop }: PanelP
           <div className="lib-buttons">
             {plan.add.length > 0 || listOnly ? (
               <Button large aria-disabled={unnamed ? true : undefined} onClick={unnamed ? undefined : () => onAdd(plan, list)}>
-                {listOnly ? "Make the list" : `Add ${plural(plan.add.length, "file", "files")}`}
+                {listOnly ? "Make the list" : `Add ${fileCount(plan.add.length)}`}
               </Button>
             ) : null}
             <Button onClick={onCancel}>Cancel</Button>
@@ -247,19 +245,9 @@ export function Panel({ phase, onPick, onList, onAdd, onCancel, onStop }: PanelP
   }
 
   const { run } = phase;
-  const unread = plural(run.unread.length, "file", "files");
+  const unread = unreadWords(run.unread.length);
   return (
-    <section className="lib-import lib-folder" aria-label="Adding a folder">
-      <div className="lib-import-head">
-        <div className="lib-import-title">
-          <h2 className="lib-import-name" data-folder-heading="" tabIndex={-1}>
-            {run.ended === "room" ? "There is no room left" : run.ended === "stopped" ? "Stopped" : `${unread} could not be read.`}
-          </h2>
-        </div>
-        <div className="lib-buttons">
-          <Button onClick={onCancel}>Close</Button>
-        </div>
-      </div>
+    <RunReport label="Adding a folder" heading={run.ended === "room" ? "There is no room left" : run.ended === "stopped" ? "Stopped" : unread} onClose={onCancel}>
       {run.ended === "room" ? (
         <p className="lib-line">
           {`There is no room left on this device, so adding stopped. ${plural(run.added.length, "file was", "files were")} added and kept.`}
@@ -267,19 +255,11 @@ export function Panel({ phase, onPick, onList, onAdd, onCancel, onStop }: PanelP
       ) : null}
       {run.ended === "stopped" ? <p className="lib-line">{`${plural(run.added.length, "file was", "files were")} added before Stop and kept.`}</p> : null}
       {run.unread.length === 0 ? null : (
-        <>
-          {run.ended === "done" ? null : <p className="lib-line">{`${unread} could not be read.`}</p>}
-          <Disclosure summary={`Show the ${String(run.unread.length)}`}>
-            <ul className="lib-unread" aria-label="Files that could not be read">
-              {run.unread.map((u) => (
-                <li key={u.path}>
-                  <bdi className="lib-unread-name">{safeText(u.name, NAME_CHARS)}</bdi> <bdi className="lib-quiet">{safeText(u.reason, REASON_CHARS)}</bdi>
-                </li>
-              ))}
-            </ul>
-          </Disclosure>
-        </>
+        <div>
+          {run.ended === "done" ? null : <p className="lib-line">{unread}</p>}
+          <NotAddedList label="Files that could not be read" files={run.unread.map(({ path, name, reason }) => ({ key: path, name, reason }))} />
+        </div>
       )}
-    </section>
+    </RunReport>
   );
 }

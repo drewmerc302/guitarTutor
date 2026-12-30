@@ -1,13 +1,14 @@
 /** The library: imported songs, saved exercises, progressions and lenses, and the
 import that fills it. */
 
-import type { ImportFailure, ImportReport, IsoDate, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
+import type { ImportFailure, ImportReport, IsoDate, ItemStats, Lens, SavedLens, ScoreFormat } from "@gt/contracts";
+import { positions } from "@gt/fretboard";
 import { PROFILE_LIMITS } from "@gt/persistence";
 import { localDay } from "@gt/practice";
 import type { ChordSheet } from "@gt/pdftab";
 import { importVM } from "@gt/viewmodels";
 import type { CopiedItem } from "./copy";
-import { OK, refuse, type Core } from "./core";
+import { OK, instrumentOf, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
 import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
 import { PDF_NOTE_PREFIX } from "../import/pdf";
@@ -32,7 +33,7 @@ import { PREPARED_VERSION, itemIdOf, type GoneItem, type MadeItem, type Progress
 import { BOOKMARKS_MAX, goneItemOf, sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
 import type { Bookmark, DeletedRow, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongList, SongSort } from "./types";
-import { SONG_SORTS } from "./types";
+import { SAVED_SORTS, SONG_SORTS } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
   gp3: "Guitar Pro 3",
@@ -103,9 +104,47 @@ function chordsOf(sheet: ChordSheet): readonly string[] {
   return names;
 }
 
+type SavedFacts = Pick<LibraryRow, "tempo" | "frets" | "changes">;
+
+/** The frets a lens is held to; nothing for one that shows the whole neck, or whose place cannot be found. */
+function fretsOf({ position, chord, key, scale }: Lens, tuning: readonly number[], capo: number): Pick<SavedFacts, "frets"> {
+  const inst = instrumentOf(tuning, capo);
+  if (position === undefined || inst === undefined) return {};
+  const { system, id, loFret, hiFret, octave = 0 } = position;
+  if (system === "window") return loFret === undefined || hiFret === undefined ? {} : { frets: { from: loFret, to: hiFret } };
+  // The other places are those of a scale.
+  if (chord !== undefined && scale === undefined) return {};
+  const found = positions(inst, key.tonic, scale ?? key.mode, system);
+  const place = found.ok ? found.value.find((p) => p.id === id) : undefined;
+  return place === undefined ? {} : { frets: { from: Math.max(0, place.loFret + 12 * octave), to: Math.min(inst.frets, place.hiFret + 12 * octave) } };
+}
+
+function readFacts(made: MadeItem["recipe"] | SavedLens): SavedFacts {
+  // A view from before the tuning was kept with it has no frets that are sure.
+  if (!("kind" in made)) return made.tuning === undefined ? {} : fretsOf(made.lens, made.tuning, made.capo ?? 0);
+  const tempo = { tempo: made.bpm };
+  // A drill through the keys goes all over the neck.
+  if (made.kind === "drill") return tempo;
+  if (made.kind === "exercise") return { ...tempo, ...fretsOf(made.lens, made.tuning, made.capo) };
+  if (hasPage(made)) return { ...tempo, changes: made.chords.map((c) => c.name).filter((name, i, all) => name !== all[i - 1]) };
+  // One chord, or its triads: the shapes themselves.
+  const held = made.chords.flatMap((c) => (c.frets ?? []).filter((f) => f !== null));
+  return held.length === 0 ? tempo : { ...tempo, frets: { from: Math.min(...held), to: Math.max(...held) } };
+}
+
+const madeFacts = new WeakMap<object, SavedFacts>();
+/** What tells something saved from its neighbors, worked out once for each recipe or view: neither changes once it is made. */
+function factsOf(made: MadeItem["recipe"] | SavedLens): SavedFacts {
+  const known = madeFacts.get(made);
+  if (known !== undefined) return known;
+  const facts = readFacts(made);
+  madeFacts.set(made, facts);
+  return facts;
+}
+
 const TEXTS = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const byText = (a: string, b: string): number => TEXTS.compare(a, b);
-/** The songs in the order asked for, or in that order `turned` around; they come newest first, and those that are equal stay so. `lately` tells songs of one day apart. */
+/** The songs, or what was saved, in the order asked for, or in that order `turned` around; they come newest first, and those that are equal stay so. `lately` tells those of one day apart. */
 function sorted(songs: readonly LibraryRow[], sort: SongSort, lately: readonly string[], turned = false): readonly LibraryRow[] {
   const way = turned ? -1 : 1;
   if (sort === "added") return turned ? [...songs].reverse() : songs;
@@ -333,10 +372,14 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let search = "";
   let kind: ItemKind | null = null;
   const keptSort = core.kept("song-sort");
-  /** The order as it is kept: its name, and a word after it when it is turned around. */
-  const [keptOrder = "", keptWay] = (keptSort.read() ?? "").split(" ");
-  let sort: SongSort = SONG_SORTS.find((x) => x === keptOrder) ?? "added";
-  let turned = keptWay === "turned";
+  const keptSavedSort = core.kept("saved-sort");
+  /** An order as it is kept: its name, and a word after it when it is turned around. */
+  const orderIn = <S extends SongSort>(text: string | null, sorts: readonly S[]): { sort: S | "added"; turned: boolean } => {
+    const [order, way] = (text ?? "").split(" ");
+    return { sort: sorts.find((x) => x === order) ?? "added", turned: way === "turned" };
+  };
+  let { sort, turned }: { sort: SongSort; turned: boolean } = orderIn(keptSort.read(), SONG_SORTS);
+  let savedSort: LibraryState["savedSort"] = orderIn(keptSavedSort.read(), SAVED_SORTS);
   const keptLists = core.kept(LISTS_NOTE);
   let lists = listsIn(keptLists.read());
   const keptList = core.kept("song-list");
@@ -452,9 +495,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
           ...(isDemo(id) ? { demo: true } : {}),
           ...(item.sheet === undefined ? {} : { sheet: true, chords: chordsOf(item.sheet) }),
         }
-      : { ...shared, ...at, kind: kindOf(item), artist: null, source: KIND_NAMES[kindOf(item)], warning: false };
+      : { ...shared, ...at, kind: kindOf(item), artist: null, source: KIND_NAMES[kindOf(item)], warning: false, ...factsOf(item.recipe) };
   }
-  const lensRow = (l: SavedLens): LibraryRow => ({ id: l.id, kind: "lens", title: l.name, artist: null, source: KIND_NAMES.lens, bestBpm: null, lastPlayed: null, warning: false });
+  const lensRow = (l: SavedLens): LibraryRow => ({ id: l.id, kind: "lens", title: l.name, artist: null, source: KIND_NAMES.lens, bestBpm: null, lastPlayed: null, warning: false, ...factsOf(l) });
 
   function deletedRow({ was, stats, at }: GoneItem): DeletedRow {
     const day = (ms: number) => localDay(ms, core.deps.clock.utcOffsetMinutes());
@@ -494,14 +537,16 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return {
       status,
       demo: { id: DEMO_ID, here: has(DEMO_ID), all: (core.deps.demo === undefined || has(DEMO_ID)) && shippedSheets.every((s) => has(s.id)) },
-      rows: memo("found", [all, hits, kind, sort, turned, lately], () => {
+      rows: memo("found", [all, hits, kind, sort, turned, savedSort, lately], () => {
         const hit = new Set([...hits.songs.found, ...hits.saved.found]);
         const found = all.filter((r) => (kind === null || r.kind === kind) && hit.has(r));
-        // The songs and what was saved are on pages of their own: the order is for the songs.
-        return sort === "added" && !turned ? found : [...sorted(found.filter((r) => r.kind === "song"), sort, lately, turned), ...found.filter((r) => r.kind !== "song")];
+        // The songs and what was saved are on pages of their own, each with an order of its own.
+        const usual = sort === "added" && !turned && savedSort.sort === "added" && !savedSort.turned;
+        return usual ? found : [...sorted(found.filter((r) => r.kind === "song"), sort, lately, turned), ...sorted(found.filter((r) => r.kind !== "song"), savedSort.sort, lately, savedSort.turned)];
       }),
       sort,
       turned,
+      savedSort,
       lists: shownLists(all),
       list: showing,
       lately,
@@ -962,6 +1007,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       sort = next;
       turned = around;
       keptSort.write(around ? `${next} turned` : next);
+      view.refresh();
+    },
+    setSavedSort(next, around = false) {
+      savedSort = { sort: next, turned: around };
+      keptSavedSort.write(around ? `${next} turned` : next);
       view.refresh();
     },
     showList(id) {

@@ -7,3 +7,6 @@ export function sizeWords(bytes: number): string {
   const [value, unit] = bytes < 1e6 ? [bytes / 1e3, "KB"] : [bytes / 1e6, "MB"];
   return `${String(Number(value.toFixed(1)))} ${unit}`;
 }
+
+/** "1 file", "7 files". */
+export const fileCount = (n: number): string => `${String(n)} file${n === 1 ? "" : "s"}`;

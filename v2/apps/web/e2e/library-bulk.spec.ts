@@ -134,7 +134,6 @@ test.describe("adding a folder", () => {
 
     // The ones that could not be read, with the reader's words.
     await expect(panel(page)).toContainText("2 files could not be read.");
-    await panel(page).getByText("Show the 2").click();
     const list = panel(page).getByRole("list", { name: "Files that could not be read" });
     await expect(list.getByRole("listitem")).toHaveCount(2);
     await expect(list).toContainText("broken.gp5");

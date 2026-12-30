@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PickRow } from "./PickRow";
 import { chosenIn, deleteWords, NONE as NO_SELECTION, rangeTo, selectAll, selectedWords, toggle, type Selection } from "./select";
 import { Button, Check, Choice, LinkButton, SearchField, Select, Tabs, TextLink } from "../../design";
 import { safeText } from "../../design/text";
 import { Example } from "../../parts";
-import { artistKey, songKey, useCommands, useLibrary, type ItemKind, type LibraryRow as LibraryItem, type Shelf, type SongSort } from "../../session";
+import { artistKey, songKey, useCommands, useLibrary, type ItemKind, type LibraryRow as LibraryItem, type SavedSort, type Shelf, type SongSort } from "../../session";
 import { ChooseFiles, ChooseFolder } from "./ChooseFiles";
 import { LibraryRow, type RowActions } from "./LibraryRow";
 import { RecentlyDeleted } from "./RecentlyDeleted";
 import { pick, useFocusSoon } from "./focus";
 import { rowLabels } from "./labels";
+import { keepPlace, placeIn, rowInView, showRow, type Filters, type Place } from "./place";
 import { SONG_KINDS, artistsIn, fileType, songCount, songKind, typesIn, type SongKind } from "./itemType";
 import { AddToList, SongLists, listsOf, nameOf } from "./SongLists";
 import { rowOf, songsOf } from "./versions";
@@ -37,9 +38,23 @@ const SORTS: Readonly<Record<SongSort, { label: string; turned?: string; ways: r
   artist: { label: "Artist", ways: ["A to Z", "Z to A"] },
 };
 const ORDER: readonly SongSort[] = ["added", "played", "title", "artist"];
+const SAVED_ORDER: readonly SavedSort[] = ["added", "played", "title"];
+
+/** The orders of one page; a press on the one in use turns it around. */
+function SortBy<S extends SongSort>({ orders, sort, turned, onSort }: { orders: readonly S[]; sort: S; turned: boolean; onSort(sort: S, turned?: boolean): void }): ReactNode {
+  return (
+    <Choice
+      legend="Sort by"
+      options={orders.map((o) => ({ value: o, label: (o === sort && turned ? SORTS[o].turned : undefined) ?? SORTS[o].label }))}
+      value={sort}
+      onChange={(o) => onSort(o)}
+      again={{ turned, says: SORTS[sort].ways[turned ? 1 : 0], onAgain: () => onSort(sort, !turned) }}
+    />
+  );
+}
 
 /** What the songs can be narrowed to besides their type. */
-type Only = "unplayed" | "marked";
+type Only = Exclude<Filters["only"], typeof ALL>;
 const ONLY: Readonly<Record<Only, { label: string; none: string; /** Asked of all versions of a song at once. */ has(versions: readonly LibraryItem[]): boolean }>> = {
   unplayed: { label: "Not played yet", none: "You have played every song here.", has: (v) => v.every((r) => r.lastPlayed === null) },
   marked: { label: "With bookmarks", none: "No bookmarks here yet. Press Bookmark while a song plays.", has: (v) => v.some((r) => (r.bookmarks?.length ?? 0) > 0) },
@@ -118,14 +133,16 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   const focusSoon = useFocusSoon(box);
 
   const onShelf = (r: { kind: ItemKind }): boolean => (r.kind === "song") === (shelf === "songs");
+  // Where the player was when they opened something from this page (`place.ts`).
+  const [back] = useState(() => placeIn(shelf));
   // The songs by what opening one shows, and among those by the file they came from: offered once there are two, and a type that is gone shows them all again.
-  const [songs, setSongs] = useState<SongKind | typeof ALL>(ALL);
-  const [wanted, setWanted] = useState(ALL);
+  const [songs, setSongs] = useState<SongKind | typeof ALL>(back?.filters.songs ?? ALL);
+  const [wanted, setWanted] = useState(back?.filters.file ?? ALL);
   // First the list, which holds songs whole, then who they are by: every other filter counts and offers what is left.
   const list = shelf === "songs" ? state.lists.find((l) => l.id === state.list) : undefined;
   const { all: owned } = state.shelves.songs;
   const inList = (r: LibraryItem): boolean => list === undefined || list.songs.has(songKey(r));
-  const [by, setBy] = useState(ALL);
+  const [by, setBy] = useState(back?.filters.artist ?? ALL);
   const artists = useMemo(() => (shelf === "songs" ? artistsIn(owned.filter(inList)).map((a) => ({ ...a, key: a.key === "" ? NOBODY : a.key })) : []), [owned, shelf, list]);
   // Offered for as long as there is more than one in all: a list with one of them does not move the filters beside it.
   const offered = useMemo(() => ({ artists: artistsIn(owned).length > 1, types: typesIn(owned).length > 1 }), [owned]);
@@ -135,14 +152,15 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   const counts = useMemo(() => ({ all: songCount(every), tab: songCount(every.filter((r) => songKind(r) === "tab")), sheet: songCount(every.filter((r) => songKind(r) === "sheet")) }), [every]);
   const types = useMemo(() => (shelf === "songs" ? typesIn(every.filter((r) => songs === ALL || songKind(r) === songs)) : []), [every, shelf, songs]);
   const type = types.some((t) => t.type === wanted) ? wanted : ALL;
-  const [only, setOnly] = useState<Only | typeof ALL>(ALL);
+  const [only, setOnly] = useState<Only | typeof ALL>(back?.filters.only ?? ALL);
   const typed = (r: LibraryItem): boolean => (songs === ALL || songKind(r) === songs) && (type === ALL || (r.demo !== true && fileType(r) === type));
   // One row for each song, with the versions of it that the filters let through.
   const shownSongs = useMemo(() => {
     const rows = state.rows.filter((r) => onShelf(r) && (shelf === "saved" || (inList(r) && byArtist(r) && typed(r))));
-    const all = songsOf(rows, state.lately, state.sort, state.turned);
+    const { sort, turned } = shelf === "saved" ? state.savedSort : state;
+    const all = songsOf(rows, state.lately, sort, turned);
     return shelf === "saved" || only === ALL ? all : all.filter((s) => ONLY[only].has(s.versions));
-  }, [state.rows, state.lately, state.sort, state.turned, shelf, list, artist?.key, songs, type, only]);
+  }, [state.rows, state.lately, state.sort, state.turned, state.savedSort, shelf, list, artist?.key, songs, type, only]);
   const rows = useMemo(() => shownSongs.map((s) => s.lead), [shownSongs]);
   const narrowed = useMemo(() => {
     const all = songsOf(every.filter(typed), []);
@@ -166,14 +184,39 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
     setOnly(ALL);
     commands.setKind(null);
   };
-  // The kind and the search are for the page they were made on.
-  useEffect(
-    () => () => {
+  // The kind and the search are for the page they were made on. They are kept with what else was chosen and the row that was in view, and are all put back when the player comes back.
+  const now = useRef<Omit<Place, "row"> | null>(null);
+  useLayoutEffect(() => {
+    now.current = { search: state.search, kind: state.kind, filters: { songs, file: wanted, artist: by, only } };
+  });
+  /** What is still to be put back: the rows it was among are not drawn yet. */
+  const owed = useRef<Place | null>(back ?? null);
+  useLayoutEffect(() => {
+    const root = box.current;
+    if (back === undefined) window.scrollTo(0, 0);
+    else {
+      commands.setKind(back.kind);
+      commands.setSearch(back.search);
+    }
+    return () => {
+      // The page is still as it was: this comes before anything of it goes.
+      const place = owed.current ?? (now.current === null || root === null ? null : { ...now.current, row: rowInView(root) });
+      if (place !== null) keepPlace(shelf, place);
       commands.setKind(null);
       commands.setSearch("");
-    },
-    [commands],
-  );
+    };
+  }, [back, shelf, commands]);
+  useLayoutEffect(() => {
+    const place = owed.current;
+    const root = box.current;
+    if (place === null || root === null || state.status !== "ready" || state.search !== place.search || state.kind !== place.kind) return undefined;
+    // Before this is painted, and after the rows have found out how many of their bookmarks fit.
+    const frame = requestAnimationFrame(() => {
+      owed.current = null;
+      showRow(root, place.row);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
 
   // Select mode (UX-13d): what is chosen counts only while it is shown.
   const [selecting, setSelecting] = useState(false);
@@ -499,7 +542,6 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         </div>
       );
     }
-    const sort = SORTS[state.sort];
     body = (
       <>
         <div className="lib-bar">
@@ -556,19 +598,16 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
                 />
               ) : null}
               <Select<Only | typeof ALL> label="Only" list options={[{ value: ALL, label: "Every song" }, ...narrowed]} value={only} onChange={setOnly} />
-              <Choice
-                legend="Sort by"
-                options={ORDER.map((o) => ({ value: o, label: (o === state.sort && state.turned ? SORTS[o].turned : undefined) ?? SORTS[o].label }))}
-                value={state.sort}
-                onChange={(o) => commands.setSort(o)}
-                again={{ turned: state.turned, says: sort.ways[state.turned ? 1 : 0], onAgain: () => commands.setSort(state.sort, !state.turned) }}
-              />
+              <SortBy orders={ORDER} sort={state.sort} turned={state.turned} onSort={commands.setSort} />
             </div>
             {undo}
             {found}
           </>
         ) : (
           <Tabs label="Show" tabs={KINDS} value={state.kind ?? "all"} onChange={(id) => commands.setKind(id === "all" ? null : id)}>
+            <div className="lib-view">
+              <SortBy orders={SAVED_ORDER} sort={state.savedSort.sort} turned={state.savedSort.turned} onSort={commands.setSavedSort} />
+            </div>
             {undo}
             {found}
           </Tabs>
