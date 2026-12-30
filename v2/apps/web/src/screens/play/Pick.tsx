@@ -28,7 +28,7 @@ function Row({ row, open }: { row: LibraryRow; open: (id: string) => void }): Re
         <span className="play-pick-facts" id={facts}>
           <bdi>{safeText(row.source, 40)}</bdi>
           <span className={played === "" ? "play-pick-quiet" : undefined}>{played === "" ? "Not played yet" : `Played ${played}`}</span>
-          {row.bestBpm === null ? null : <span>{`Best ${String(row.bestBpm)} bpm`}</span>}
+          {row.bestBpm === null ? null : <span>{`Played up to ${String(row.bestBpm)} bpm`}</span>}
         </span>
       </button>
     </li>

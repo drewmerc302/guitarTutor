@@ -132,7 +132,7 @@ export function RowFacts({ row, song, openAt, first, lists = "" }: { row: Librar
         )}
         {row.bestBpm === null ? null : (
           <span className="lib-best">
-            <span className="lib-fact-label">Best</span> <span className="lib-num">{row.bestBpm}</span> bpm
+            <span className="lib-fact-label">Played up to</span> <span className="lib-num">{row.bestBpm}</span> bpm
           </span>
         )}
         {row.stoppedAt === undefined ? null : <span className="lib-stopped">{`Stopped at bar ${String(row.stoppedAt)}`}</span>}

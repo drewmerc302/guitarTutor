@@ -42,7 +42,7 @@ const FORMAT_NAMES: Record<ScoreFormat, string> = {
   gpx: "Guitar Pro 6",
   gp: "Guitar Pro",
   musicxml: "MusicXML",
-  alphatex: "alphaTex",
+  alphatex: "Text tab",
   pdf: "PDF",
 };
 const KIND_NAMES: Record<Exclude<ItemKind, "song">, string> = { exercise: "Exercise", progression: "Progression", lens: "Saved view" };

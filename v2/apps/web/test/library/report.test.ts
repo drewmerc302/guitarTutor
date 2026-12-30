@@ -196,7 +196,7 @@ describe("trackWords", () => {
 
 describe("formatWords", () => {
   it("names every format the importer knows", () => {
-    expect(formats.map(formatWords)).toEqual(["Guitar Pro 3", "Guitar Pro 4", "Guitar Pro 5", "Guitar Pro 6", "Guitar Pro 7 or 8", "MusicXML", "alphaTex", "PDF"]);
+    expect(formats.map(formatWords)).toEqual(["Guitar Pro 3", "Guitar Pro 4", "Guitar Pro 5", "Guitar Pro 6", "Guitar Pro 7 or 8", "MusicXML", "Text tab", "PDF"]);
   });
 });
 

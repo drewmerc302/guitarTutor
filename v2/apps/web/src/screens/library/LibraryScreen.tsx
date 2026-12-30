@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useCommands, useLibrary, usePlay, useShell, type Shelf } from "../../session";
 import { Button } from "../../design";
 import { safeText } from "../../design/text";
@@ -111,6 +111,14 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
   const noteUnread = (name: string): void => {
     if (inHand.current !== null && placeWords(batch) !== null) notAdded.current = withFile(notAdded.current, "unread", name, reasonWords(state.importing.vm.message));
   };
+
+  // One of several that could not be read does not hold up the others: the report at the end names it.
+  useLayoutEffect(() => {
+    if (inHand.current === null || state.importing.vm.status !== "failed" || placeWords(batch) === null) return;
+    noteUnread(inHand.current.name);
+    shown.current = true;
+    commands.cancelImport();
+  });
 
   const add = (files: readonly File[]): void => {
     if (files.length === 0) return;

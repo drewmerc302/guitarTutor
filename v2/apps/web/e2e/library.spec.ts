@@ -160,7 +160,7 @@ test.describe("an empty library", () => {
     await openApp(page);
     await expect(page.getByRole("heading", { level: 1, name: "Songs" })).toBeVisible();
     await expect(page.getByText("No songs yet.")).toBeVisible();
-    await expect(page.getByText("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.")).toBeVisible();
+    await expect(page.getByText("Drop a Guitar Pro, PDF or MusicXML file here, or choose one.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Add a file" })).toBeVisible();
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(lib(page)).toHaveScreenshot("empty.png", SNAPSHOT);
@@ -425,7 +425,7 @@ test.describe("adding a file", () => {
     await choose(page, file("Bends and trouble.atex", OPEN_BENDS));
     await expect(panel(page)).toBeVisible();
     await expect(panel(page).getByRole("heading", { name: "Bends and trouble.atex" })).toBeVisible();
-    await expect(panel(page).getByText("alphaTex")).toBeVisible();
+    await expect(panel(page).getByText("Text tab")).toBeVisible();
     await expect(panel(page).getByText(/Guitar\W+6 strings, E A D G B E/)).toBeVisible();
     await expect(panel(page).getByText("3 places")).toBeVisible();
     await expect(panel(page).getByText("bars 1, 2 and 3")).toBeVisible();
@@ -494,7 +494,6 @@ test.describe("adding a file", () => {
   test("a run of several files ends in a report of the ones that were not added, which stays until it is closed", async ({ page }) => {
     await openApp(page, { fixtures: ["blues-12bar-bm"] });
     await choose(page, file("Old Mill.atex", fixture("blues-12bar-bm")), file("notes.txt", "not a score"), file("b.atex", CLEAN_TWO));
-    await panel(page).getByRole("button", { name: "Close" }).click();
     const report = page.getByRole("region", { name: "Adding files" });
     await expect(report.getByRole("heading")).toHaveText("Added 1 file");
     await expect(report.getByRole("heading")).toBeFocused();

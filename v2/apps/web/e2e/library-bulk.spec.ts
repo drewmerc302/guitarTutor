@@ -434,7 +434,7 @@ test.describe("removing many", () => {
       },
       MUSICXML,
     );
-    await expect(file.locator("option")).toHaveText(["Any file", "alphaTex (6)", "MusicXML (1)"]);
+    await expect(file.locator("option")).toHaveText(["Any file", "Text tab (6)", "MusicXML (1)"]);
     await file.selectOption({ label: "MusicXML (1)" });
     await expect(page.locator(".lib-type")).toHaveText(["Animated tabMusicXML"]);
     await select(page).click();

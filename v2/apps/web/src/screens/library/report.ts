@@ -31,7 +31,7 @@ const FORMAT_WORDS: Record<ScoreFormat, string> = {
   gpx: "Guitar Pro 6",
   gp: "Guitar Pro 7 or 8",
   musicxml: "MusicXML",
-  alphatex: "alphaTex",
+  alphatex: "Text tab",
   pdf: "PDF",
 };
 
@@ -41,8 +41,8 @@ export function formatWords(format: ScoreFormat): string {
 }
 
 const FAILURES: Record<ImportFailure, { what: string; next: string }> = {
-  "unrecognised-format": { what: "This is not a guitar score file.", next: "Use a Guitar Pro, PDF, MusicXML, alphaTex or chord sheet file." },
-  "unsupported-format": { what: "This kind of file cannot be read yet.", next: "Use a Guitar Pro, PDF, MusicXML, alphaTex or chord sheet file instead." },
+  "unrecognised-format": { what: "This is not a guitar score file.", next: "Use a Guitar Pro, PDF or MusicXML file." },
+  "unsupported-format": { what: "This kind of file cannot be read yet.", next: "Use a Guitar Pro, PDF or MusicXML file instead." },
   "corrupt-file": { what: "The file is damaged.", next: "Download it again, or export it again from the program that made it." },
   "file-too-large": { what: "The file is too big to read.", next: "Export only the guitar tracks and try again." },
   "import-timeout": { what: "Reading the file took too long.", next: "Try again, or use a smaller file." },
@@ -51,7 +51,7 @@ const FAILURES: Record<ImportFailure, { what: string; next: string }> = {
 };
 
 const UNREADABLE = { what: "The file could not be read.", next: "Try again." };
-const PDF_NEXT = "A PDF exported from Guitar Pro or a program like it can be read. So can a Guitar Pro, MusicXML or alphaTex file.";
+const PDF_NEXT = "A PDF exported from Guitar Pro or a program like it can be read. So can a Guitar Pro or MusicXML file.";
 
 /**
  * What is wrong with a file that could not be read, and what to do. `said` is the file's reader's own sentence when it has

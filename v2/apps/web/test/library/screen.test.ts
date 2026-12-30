@@ -18,7 +18,7 @@ describe("an empty library", () => {
   it("says what to do in one line, with the button to do it", async () => {
     const { text, tag } = await draw(screen, { state: { library: listed([]) } });
     expect(text).toContain("No songs yet.");
-    expect(text).toContain("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.");
+    expect(text).toContain("Drop a Guitar Pro, PDF or MusicXML file here, or choose one.");
     // The demo piece is offered back, since the Library is empty only when it was deleted (UX-06a).
     expect([...buttons(tag)].sort()).toEqual(["Add a file", "Back up or restore", "Bring back the demo songs"]);
     const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");
@@ -200,7 +200,7 @@ describe("a file being added", () => {
     must(await rig.session.library.commands.importFile(fixtureFile(BLUES, "My blues.atex")));
     const { text, tag } = await draw(panel, { from: rig.session });
     expect(text).toContain("My blues.atex");
-    expect(text).toContain("alphaTex");
+    expect(text).toContain("Text tab");
     expect(text).toMatch(/Guitar\W+6 strings, E A D G B E/);
     expect(text).toMatch(/Notes\W+Reliable/);
     expect(text).toMatch(/Timing\W+Reliable/);
@@ -336,7 +336,7 @@ describe("what is told while a file is added", () => {
     const rig = await sessionRig();
     must(await rig.session.library.commands.importFile(fixtureFile(BLUES, "My blues.atex")));
     const { tag } = await draw(screen, { from: rig.session });
-    expect(statusOf(tag).join(" ")).toMatch(/Read My blues\.atex: alphaTex, 1 track, no problems or warnings\./);
+    expect(statusOf(tag).join(" ")).toMatch(/Read My blues\.atex: Text tab, 1 track, no problems or warnings\./);
   });
 });
 

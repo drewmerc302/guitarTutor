@@ -388,7 +388,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         <div className="lib-empty">
           <div className="lib-empty-text">
             <p className="lib-line">No songs yet.</p>
-            <p className="lib-quiet">Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.</p>
+            <p className="lib-quiet">Drop a Guitar Pro, PDF or MusicXML file here, or choose one.</p>
             <div className="lib-empty-actions">
               <ChooseFiles label="Add a file" large onFiles={onFiles} />
               <ChooseFolder onFiles={onFolder} />
