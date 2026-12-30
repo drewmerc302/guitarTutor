@@ -2542,7 +2542,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     printLesson() {
       const sheet = sheetNow();
       if ("ok" in sheet) return refused(sheet.reason, sheet.message);
-      core.deps.saveFile(fileNameOf(sheet.title, ".pdf"), "application/pdf", lessonPdf({ ...sheet, date: core.today() }));
+      core.deps.openFile(fileNameOf(sheet.title, ".pdf"), "application/pdf", lessonPdf({ ...sheet, date: core.today() }));
       return OK;
     },
     async copyLink() {

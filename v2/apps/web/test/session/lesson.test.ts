@@ -5,11 +5,11 @@ import { sessionRig } from "./rig";
 type Rig = Awaited<ReturnType<typeof sessionRig>>;
 
 /** The sheet of what is on the page: its file name, its text, and every piece of writing on it in order. */
-function printed({ session, saved }: Rig): { name: string; file: string; words: string[] } {
-  const before = saved.length;
+function printed({ session, opened }: Rig): { name: string; file: string; words: string[] } {
+  const before = opened.length;
   expect(session.practice.commands.printLesson()).toEqual({ ok: true });
-  expect(saved.length).toBe(before + 1);
-  const { name, mime, data } = saved[before] as (typeof saved)[number];
+  expect(opened.length).toBe(before + 1);
+  const { name, mime, data } = opened[before] as (typeof opened)[number];
   expect(mime).toBe("application/pdf");
   const file = Array.from(data as Uint8Array, (b) => String.fromCharCode(b)).join("");
   return { name, file, words: [...file.matchAll(/\(((?:\\.|[^\\()])*)\) Tj/g)].map((m) => (m[1] ?? "").replace(/\\(.)/g, "$1")) };
@@ -61,7 +61,7 @@ describe("a lesson as a PDF", () => {
     const rig = await sessionRig();
     rig.session.practice.commands.openTopic("metronome");
     expect(rig.session.practice.commands.printLesson()).toMatchObject({ ok: false, reason: "nothing-to-print" });
-    expect(rig.saved).toEqual([]);
+    expect(rig.opened).toEqual([]);
   });
 
   it("measures words as the font sets them", () => {

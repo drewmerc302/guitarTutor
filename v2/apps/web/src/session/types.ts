@@ -1072,7 +1072,7 @@ export interface PracticeCommands {
   undoToday(): Outcome;
   /** Puts a link to this practice set-up on the clipboard. */
   copyLink(): Promise<Outcome & { link?: string }>;
-  /** Hands over a PDF of what is on the page, ready to print: the neck, the shapes and the tab in rows, or the chords and the bars to strum. A song and the click have none. */
+  /** Opens a PDF of what is on the page, ready to print: the neck, the shapes and the tab in rows, or the chords and the bars to strum. A song and the click have none. */
   printLesson(): Outcome;
   /** Shows what a link describes; parts of it that cannot be read keep their current value. */
   openLink(code: string): Outcome;

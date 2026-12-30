@@ -78,17 +78,23 @@ export function browserDeps(address: AddressDeps): SessionDeps {
       "click-sound": { get: clickSound.get, set: (text) => clickSound.set(clickSoundFrom(text)) },
       "guitar-finish": { get: guitarFinish.get, set: (text) => guitarFinish.set(guitarFinishFrom(text)) },
     },
-    saveFile(name, mime, data) {
-      const url = URL.createObjectURL(new Blob([data], { type: mime }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name;
-      link.click();
-      // The download has read the address by then.
-      globalThis.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    saveFile: download,
+    openFile(name, mime, data) {
+      // The address stays good for as long as this page is open: the tab reads it again when it is loaded anew, printed or saved.
+      if (window.open(URL.createObjectURL(new Blob([data], { type: mime }))) === null) download(name, mime, data);
     },
     newId: createIds(Date.now, () => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0),
   };
+}
+
+function download(name: string, mime: string, data: string | Uint8Array<ArrayBuffer>): void {
+  const url = URL.createObjectURL(new Blob([data], { type: mime }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  // The download has read the address by then.
+  globalThis.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 const UNSAVED_KEY = "guitar-tutor-unsaved";

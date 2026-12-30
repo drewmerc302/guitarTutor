@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Pass, Scenario } from "../test/practice/support/mount";
 import { goTopic, openApp, withSession } from "./support/app";
@@ -557,12 +556,21 @@ test.describe("opening Practice", () => {
 
 });
 
-test("the lesson on the page is handed over as a PDF of its name", async ({ page }) => {
+test("the lesson on the page opens as a PDF in a tab of its own, and the page stays", async ({ page }) => {
   await openPractice(page);
   await pick(page, "All 12 keys");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Generate PDF" }).click()]);
-  expect(download.suggestedFilename()).toBe(`${await drillName(page).innerText()}.pdf`);
-  expect((await readFile(await download.path())).subarray(0, 8).toString()).toBe("%PDF-1.4");
+  // What a browser without its own reader of PDFs does with the tab is its affair: the address is what the app gives it.
+  await page.evaluate(() => {
+    const w = window as unknown as { shown: string | URL | undefined };
+    window.open = (url) => ((w.shown = url), window);
+  });
+  await page.getByRole("button", { name: "Generate PDF" }).click();
+  const file = await page.evaluate(async () => {
+    const r = await fetch(String((window as unknown as { shown: string }).shown));
+    return [r.headers.get("content-type"), (await r.text()).slice(0, 8)];
+  });
+  expect(file).toEqual(["application/pdf", "%PDF-1.4"]);
+  await expect(drillName(page)).toBeVisible();
 });
 
 /** Everything the status line says from now on, in order. */

@@ -56,6 +56,7 @@ const stillDeps = (): SessionDeps => ({
   keepAwake: () => undefined,
   copyText: () => Promise.resolve(),
   saveFile: () => undefined,
+  openFile: () => undefined,
   linkTo: (screen, code) => `http://localhost/#/${screen}/${code}`,
   navigate: () => undefined,
   newId: () => "id",

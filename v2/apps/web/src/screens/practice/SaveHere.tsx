@@ -27,7 +27,7 @@ export function SaveHere(): ReactNode {
     if (r.ok) say("Saved in Saved practice");
   };
   const print = (): void => {
-    if (practice.printLesson().ok) say("The PDF is in your downloads");
+    if (practice.printLesson().ok) say("The PDF is ready");
   };
   return (
     <>

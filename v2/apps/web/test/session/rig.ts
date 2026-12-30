@@ -74,6 +74,8 @@ export interface SessionRig {
   session: Session;
   copied: string[];
   saved: { name: string; mime: string; data: string | Uint8Array }[];
+  /** The files that were opened to be read. */
+  opened: { name: string; mime: string; data: Uint8Array }[];
   /** What the wake lock was asked, in order. */
   awake: boolean[];
   /** Milliseconds added to the calendar. */
@@ -124,6 +126,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
   const storage = options.storage ?? createMemoryStorage();
   const copied: string[] = [];
   const saved: SessionRig["saved"] = [];
+  const opened: SessionRig["opened"] = [];
   const awake: boolean[] = [];
   const calendar = { shift: 0 };
   const unsaved = options.unsaved ?? { text: null };
@@ -207,12 +210,13 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
         return Promise.resolve();
       }),
     saveFile: (name, mime, data) => saved.push({ name, mime, data }),
+    openFile: (name, mime, data) => opened.push({ name, mime, data }),
     linkTo: (screen, code) => `http://localhost/#/${screen}/${code}`,
     navigate: (screen: Screen) => session.enterScreen(screen),
     newId: () => `id-${String(++ids)}`,
   };
   const session: Session = createSession(deps);
-  return { world, sink, storage, session, copied, saved, awake, calendar, place, subjects, sound, events: () => sink.handedOver().map((h) => h.event) };
+  return { world, sink, storage, session, copied, saved, opened, awake, calendar, place, subjects, sound, events: () => sink.handedOver().map((h) => h.event) };
 }
 
 /** The id of a fixture imported into the library. */

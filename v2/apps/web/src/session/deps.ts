@@ -91,6 +91,8 @@ export interface SessionDeps {
   copyText(text: string): Promise<void>;
   /** Hands a file to the player as a download. */
   saveFile(name: string, mime: string, data: string | Uint8Array<ArrayBuffer>): void;
+  /** Shows a file in a tab of its own, to read, print or keep from there; hands it over as a download where the browser opens no tab. Only in answer to a press. */
+  openFile(name: string, mime: string, data: Uint8Array<ArrayBuffer>): void;
   /** The full address of a shared state of Practice. */
   linkTo(screen: "practice", code: string): string;
   /** Changes the address to a screen; the app frame answers with `enterScreen`. */
