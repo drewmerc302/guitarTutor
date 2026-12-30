@@ -115,10 +115,15 @@ describe("library: items", () => {
     }
     commands.setSort("played");
     expect(order()).toEqual([blues, bend, drop]);
+    // Turned around, the one played longest ago is first and what was never played stays last.
+    commands.setSort("played", true);
+    expect(order()).toEqual([bend, blues, drop]);
     commands.setSort("title");
     expect(getState().rows.map((x) => x.title)).toEqual(["Bend full", "Drop D capo 2", "Minor blues in B"]);
+    commands.setSort("title", true);
+    expect(getState().rows.map((x) => x.title)).toEqual(["Minor blues in B", "Drop D capo 2", "Bend full"]);
     const again = await sessionRig({ storage, subjects: r.subjects });
-    expect(again.session.library.getState().sort).toBe("title");
+    expect(again.session.library.getState()).toMatchObject({ sort: "title", turned: true });
   });
 
   it("renames, exports the file it came from, and deletes for good", async () => {

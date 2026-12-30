@@ -4,18 +4,16 @@ import type { LibraryRow } from "../../session";
 export type SongKind = "tab" | "sheet";
 export const songKind = (row: Pick<LibraryRow, "sheet">): SongKind => (row.sheet === true ? "sheet" : "tab");
 
-/** What each kind is called on a row and over the list, and what it is. */
-export const SONG_KINDS: Readonly<Record<SongKind, { one: string; many: string; line: string; none: string }>> = {
+/** What each kind is called on a row and over the list, and what is said when there is none. */
+export const SONG_KINDS: Readonly<Record<SongKind, { one: string; many: string; none: string }>> = {
   tab: {
     one: "Animated tab",
     many: "Animated tabs",
-    line: "An animated tab plays itself: every note lights up on the neck, with the finger to use.",
     none: "No animated tabs yet. Add a Guitar Pro or PDF tab.",
   },
   sheet: {
     one: "Chord sheet",
     many: "Chord sheets",
-    line: "A chord sheet shows the words with the chords over them, to strum along with.",
     none: "No chord sheets yet. Add a PDF that has chords over the words.",
   },
 };

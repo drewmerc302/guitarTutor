@@ -1,17 +1,14 @@
 import { memo, useEffect, useRef, type ReactNode } from "react";
 import { Check } from "../../design";
-import { safeText } from "../../design/text";
+import { RowFacts, RowName, RowWhen } from "./RowWords";
 import { TypeWord } from "./TypeWord";
 import type { LibraryRow as Row } from "../../session";
 
-const TITLE_CHARS = 120;
-
 /**
- * A row in select mode (UX-13d): a checkbox labeled with the item's title, at its left, in place of the verb and More. A click anywhere
- * on the row chooses it (its label fills the row), and a shift-click chooses the range.
+ * A row in select mode (UX-13d): a checkbox at its left in place of the verb, no More, and everything else the row says, which is what
+ * there is to choose by. A click anywhere on the row chooses it (its label fills the row), and a shift-click chooses the range.
  */
-export const PickRow = memo(function PickRow({ row, chosen, onPick }: { row: Row; chosen: boolean; onPick(id: string, range: boolean): void }): ReactNode {
-  const title = safeText(row.title, TITLE_CHARS);
+export const PickRow = memo(function PickRow({ row, name, chosen, onPick }: { row: Row; /** What the box is called when it is read out. */ name: string; chosen: boolean; onPick(id: string, range: boolean): void }): ReactNode {
   const item = useRef<HTMLLIElement>(null);
   const latest = useRef(onPick);
   useEffect(() => {
@@ -34,7 +31,23 @@ export const PickRow = memo(function PickRow({ row, chosen, onPick }: { row: Row
   }, [row.id]);
   return (
     <li ref={item} className="lib-row lib-pick-row" data-kind={row.kind} data-row-id={row.id} data-chosen={chosen ? "" : undefined}>
-      <Check label={title} checked={chosen} note={<TypeWord row={row} />} onChange={() => undefined} />
+      <Check
+        aria-label={name}
+        label={
+          <>
+            <RowName row={row} />
+            <RowFacts row={row} song={name} />
+          </>
+        }
+        checked={chosen}
+        note={
+          <>
+            <TypeWord row={row} />
+            <RowWhen row={row} />
+          </>
+        }
+        onChange={() => undefined}
+      />
     </li>
   );
 });

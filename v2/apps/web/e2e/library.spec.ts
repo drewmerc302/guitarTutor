@@ -937,7 +937,7 @@ test("a bookmark in a song's row opens it there, paused, and the search finds th
   await expect.poll(() => withSession(page, (s) => s.play.getState().transport)).toMatchObject({ bar: 9, playing: false });
 });
 
-test("a song's sections are in its row, and each opens it there, paused", async ({ page }) => {
+test("a song's sections unfold in its row, and each opens it there, paused", async ({ page }) => {
   const bar = "7.2.4 9.3.4 7.3.4 9.4.4";
   const text = `\\title "Named"\n\\tempo 120\n\\section "Intro" ${[bar, bar, bar, bar, `\\section "Solo 1" ${bar}`, bar, bar, bar].join(" |\n")}`;
   await openApp(page);
@@ -950,7 +950,10 @@ test("a song's sections are in its row, and each opens it there, paused", async 
     },
     text,
   );
-  await expect(page.getByRole("list", { name: "Sections of Named" }).getByRole("button")).toHaveCount(2);
+  const list = page.getByRole("list", { name: "Sections of Named" });
+  await expect(list).toHaveCount(0);
+  await page.getByRole("button", { name: "2 sections of Named" }).click();
+  await expect(list.getByRole("button")).toHaveCount(2);
   await page.getByRole("button", { name: "Open Named at Solo 1, bar 5" }).click();
   await expect(page.locator(".play")).toBeVisible();
   await expect.poll(() => withSession(page, (s) => s.play.getState().transport)).toMatchObject({ bar: 5, playing: false });

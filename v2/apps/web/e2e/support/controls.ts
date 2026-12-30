@@ -137,7 +137,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
         // The progressions are what their page is about, and taller than the rows under them.
         const picker = face.closest("[data-part=presets]") !== null;
-        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .lib-open-song, .explore-shape") || picker;
+        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .lib-open-song, .lib-pick-row .op-check, .explore-shape") || picker;
         if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
         const exact = density === "touch" ? 44 : row ? 28 : 32;
         if (kind === "choice" && !large && !picker && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);
@@ -194,8 +194,8 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         }
         for (const list of s.querySelectorAll("select")) {
           // "Lowest note" of a chord and the "Positions" of a scale are lists where the toolbar folds or has no room for a row.
-          // In the thin column of a tablet every choice is a list, and so are those on the line over the progression.
-          if (list.closest("[data-thin] .explore-rail, .practice-prog-lists") !== null) continue;
+          // In the thin column of a tablet every choice is a list, and so are those on the line over the progression and what narrows the songs.
+          if (list.closest("[data-thin] .explore-rail, .practice-prog-lists, .lib-view") !== null) continue;
           if (shown(list) && !instrument(list) && list.closest(".explore-lowest") === null && list.labels[0]?.textContent !== "Positions" && list.options.length <= 5) out.rowsAndLists?.push(`"${list.labels[0]?.textContent ?? ""}": a list of ${String(list.options.length)}`);
         }
       }

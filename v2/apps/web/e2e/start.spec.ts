@@ -135,7 +135,7 @@ test.describe("the demo piece can be deleted, and stays deleted", () => {
   test("Settings says where you left off is kept on this device only", async ({ page }) => {
     await firstVisit(page);
     await page.getByRole("button", { name: "Settings" }).click();
-    await expect(page.getByRole("dialog")).toContainText("Where you left off is kept on this device only.");
+    await expect(page.getByRole("dialog")).toContainText("The page you left off on and the volume are kept on this device only.");
   });
 });
 

@@ -220,10 +220,12 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
           <span className="op-link-text">All practice</span>
         </a>
       )}
-      <h1 tabIndex={-1} className="op-heading op-heading-36 op-heading-ruled">
-        {shelf === "songs" ? "Songs" : "Saved practice"}
-      </h1>
-      {shelf === "songs" ? <OpenSong /> : null}
+      <div className="lib-head">
+        <h1 tabIndex={-1} className="op-heading op-heading-36 op-heading-ruled">
+          {shelf === "songs" ? "Songs" : "Saved practice"}
+        </h1>
+        {shelf === "songs" ? <OpenSong /> : null}
+      </div>
       {notice === null ? null : (
         <p role="status" className="lib-notice">
           {notice}

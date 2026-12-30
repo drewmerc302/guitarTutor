@@ -397,6 +397,38 @@ test.describe("removing many", () => {
     expect(await total(page)).toBe(6);
   });
 
+  test("the songs can be narrowed to those with bookmarks, a second press turns the order around, and the bar of Select stays in sight with the facts in the rows", async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 420 });
+    await sixSongs(page);
+    const id = await withSession(page, (s) => s.library.getState().rows[2]?.id ?? "");
+    await withSession(
+      page,
+      async (s, item) => {
+        await s.play.commands.openItem(item);
+        s.play.commands.addBookmark("Turnaround", { bar: 2 });
+        s.shell.commands.openScreen("library");
+      },
+      id,
+    );
+    const titles = page.locator(".lib-title");
+    const before = await titles.allInnerTexts();
+    const newest = page.getByRole("radio", { name: /^Newest/ });
+    await newest.click({ force: true });
+    await expect(titles).toHaveText([...before].reverse());
+    await page.getByRole("radio", { name: /^Oldest/ }).press("Space");
+    await expect(titles).toHaveText(before);
+
+    await select(page).click();
+    await expect(page.locator(".lib-pick-row", { hasText: "Turnaround" })).toHaveCount(1);
+    await rowOf(page, 5).click();
+    await expect(page.getByRole("button", { name: "Delete 1 song" })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Done" })).toBeInViewport();
+    await page.getByRole("button", { name: "Done" }).click();
+
+    await page.getByRole("combobox", { name: "Only" }).selectOption({ label: "With bookmarks (1)" });
+    await expect(titles).toHaveText([before[2] ?? ""]);
+  });
+
   test("Delete N takes them out at once, with no dialog; one note, one entry in Deleted items, one Undo", async ({ page }) => {
     await sixSongs(page);
     let dialogs = 0;
@@ -515,11 +547,11 @@ for (const density of ["mouse", "touch"] as const) {
       await select(page).click();
       await rowOf(page, 0).click();
       await kit("select mode with one chosen");
-      for (const name of ["Delete 1", "Done"]) {
+      for (const name of ["Delete 1 song", "Done"]) {
         const box = (await page.getByRole("button", { name, exact: true }).boundingBox()) ?? { width: 0, height: 0 };
         expect(Math.round(box.height), name).toBe(edge);
       }
-      for (const box of await boxes(page).all()) expect(Math.round((await box.locator("xpath=ancestor::label[1]").boundingBox())?.height ?? 0)).toBe(edge);
+      for (const box of await boxes(page).all()) expect(Math.round((await box.locator("xpath=ancestor::label[1]").boundingBox())?.height ?? 0)).toBeGreaterThanOrEqual(edge);
       await page.keyboard.press("Escape");
 
       await chooseFolder(page, await lessons());

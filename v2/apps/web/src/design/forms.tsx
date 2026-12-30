@@ -129,7 +129,7 @@ interface OneOfProps<T extends string | number> {
 }
 
 /** The row: radio inputs in a fieldset, each one under a flat box that takes ink and a check when it is chosen. */
-function Row<T extends string | number>({ name, options, value, onChange, hint, error, disabled, chips = false, all = false }: OneOfProps<T>): ReactNode {
+function Row<T extends string | number>({ name, options, value, onChange, hint, error, disabled, chips = false, all = false, again }: OneOfProps<T> & { again?: Again | undefined }): ReactNode {
   const group = useId();
   const { notes, tie } = useNotes({ hint, error });
   const described = { "aria-describedby": tie["aria-describedby"], "aria-invalid": tie["aria-invalid"] };
@@ -144,13 +144,23 @@ function Row<T extends string | number>({ name, options, value, onChange, hint, 
               name={group}
               checked={o.value === value}
               aria-disabled={disabled === true ? true : undefined}
+              aria-label={again !== undefined && o.value === value ? `${o.label}, ${again.says}` : undefined}
               onChange={() => {
                 if (disabled !== true) onChange(o.value);
+              }}
+              // A press on the one that is chosen already changes nothing by itself. The arrow keys, which press as they go, find it not chosen yet.
+              onClick={again !== undefined && disabled !== true && o.value === value ? again.onAgain : undefined}
+              // Nor does the space bar click a radio that is chosen.
+              onKeyDown={(e) => {
+                if (again === undefined || disabled === true || o.value !== value || e.key !== " ") return;
+                e.preventDefault();
+                again.onAgain();
               }}
             />
             <span>
               <Tick />
               {o.label}
+              {again !== undefined && o.value === value ? <Glyph name="arrow-right" className={again.turned ? "op-again op-again-turned" : "op-again"} /> : null}
             </span>
           </label>
         ))}
@@ -204,6 +214,14 @@ export interface ChoiceProps<T extends string | number> {
   chips?: boolean | undefined;
   /** Every option in sight however many: what a whole page shows, which is no place for a list. */
   all?: boolean | undefined;
+  /** The chosen one pressed again turns it around: an arrow in it tells which way it is, and `says` tells it in words. */
+  again?: Again | undefined;
+}
+
+export interface Again {
+  turned: boolean;
+  says: string;
+  onAgain(): void;
 }
 
 /**
@@ -211,9 +229,9 @@ export interface ChoiceProps<T extends string | number> {
  * everywhere (UX-01a rule 4): up to `ROW_MAX` options are a row of choices,
  * flat, with ink and a check on the chosen one; more are a list.
  */
-export function Choice<T extends string | number>({ legend, chips, all = false, ...rest }: ChoiceProps<T>): ReactNode {
+export function Choice<T extends string | number>({ legend, chips, all = false, again, ...rest }: ChoiceProps<T>): ReactNode {
   const lists = useLists();
-  return lists || (rest.options.length > ROW_MAX && !all) ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} all={all} {...rest} />;
+  return lists || (rest.options.length > ROW_MAX && !all) ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} all={all} again={again} {...rest} />;
 }
 
 export interface SelectProps<T extends string | number> extends FieldBase, Native<"select"> {
@@ -277,7 +295,7 @@ export function Toggle({ label, state, error, checked, onChange, disabled, ...re
 }
 
 export interface CheckProps extends Native<"input"> {
-  label: string;
+  label: ReactNode;
   checked: boolean;
   /** Some of what it stands for is chosen and some is not: a dash in the box. */
   mixed?: boolean | undefined;

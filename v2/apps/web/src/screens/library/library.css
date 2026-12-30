@@ -26,6 +26,25 @@
   list-style: none;
 }
 
+/* The song to go back to is at the end of the title's own line, over its rule. */
+.lib-head {
+  display: grid;
+}
+
+.lib-head > * {
+  grid-area: 1 / 1;
+}
+
+.lib-head > h1 {
+  align-self: end;
+}
+
+.lib-head > .lib-open {
+  justify-self: end;
+  padding-bottom: calc(2 * var(--op-space) + var(--op-rule-plain));
+  max-width: 70%;
+}
+
 .lib-line {
   font-size: var(--op-type-18);
 }
@@ -158,13 +177,6 @@
   margin-left: auto;
 }
 
-/* What the two kinds of song are. */
-.lib .lib-about {
-  margin-bottom: calc(-2 * var(--op-space));
-  color: var(--op-faded);
-  font-size: var(--op-type-15);
-}
-
 .lib-none {
   display: flex;
   flex-wrap: wrap;
@@ -221,6 +233,8 @@
 /* Rows off the screen are not laid out or painted: 2,000 of them cost no more than a screenful. */
 /* The padding is room for the focus ring, which reaches 6px past a button: content-visibility cuts what is outside the padding box. */
 .lib-row {
+  /* How tall a row's one line of columns is: they stand in the middle of it, and stay there when the row grows under them. */
+  --lib-line-h: 3.125rem;
   padding: 8px;
   display: grid;
   grid-template-columns: 7.5rem minmax(0, 1fr) 7.5rem 9rem auto;
@@ -228,7 +242,7 @@
   gap: calc(4 * var(--op-space));
   border-bottom: var(--op-rule-hair) solid var(--op-ink);
   content-visibility: auto;
-  contain-intrinsic-size: auto 5rem;
+  contain-intrinsic-size: auto 4.5rem;
 }
 
 .lib-row[data-kind="song"]:not(.lib-pick-row) {
@@ -238,10 +252,10 @@
 /* A song is opened by a picture of what it opens, with the verb beside it: one button. */
 .op .lib-row > .lib-open-song {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
+  grid-template-columns: 6.25rem minmax(0, 1fr);
   align-items: center;
-  height: 3.5rem;
-  margin-top: calc(1 * var(--op-space));
+  height: var(--lib-line-h);
+  margin-top: 0;
   padding: 0;
 }
 
@@ -300,35 +314,43 @@
   stroke: none;
 }
 
-.lib-name {
+.lib-name,
+.lib-pick-row .op-check-name {
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
-  padding-block: calc(2 * var(--op-space));
+  min-height: var(--lib-line-h);
 }
 
-/* The one line under a title: what it is, how it went, in text. */
-.lib-line-under {
+/* The title, and the artist after it. */
+.lib-line-first {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
-  margin-top: calc(1 * var(--op-space));
+  gap: 0 calc(3 * var(--op-space));
+}
+
+/* The one line under a title: how it went, in text, the player's bookmarks, and the sections of the file folded up. */
+.lib-line-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(1 * var(--op-space)) calc(3 * var(--op-space));
   font-size: var(--op-type-15);
 }
 
-/* The verb, the type and More stand on the line of the title, so that none of them moves when a row grows: its sections, its bookmarks. */
-.lib-row {
-  --lib-title-mid: calc(2 * var(--op-space) + 0.55 * var(--op-type-24));
-}
-
 .lib-row > .op-button {
-  margin-top: max(0px, calc(var(--lib-title-mid) - var(--op-control-h) / 2));
+  margin-top: calc((var(--lib-line-h) - var(--op-control-h)) / 2);
 }
 
-.lib-row > .lib-type,
-.lib-row > .lib-when {
-  margin-top: calc(var(--lib-title-mid) - 0.6 * var(--op-type-15));
+.lib-type,
+.lib-when {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--lib-line-h);
   line-height: 1.2;
 }
 
@@ -383,7 +405,7 @@
 }
 
 .lib-num {
-  font: 800 var(--op-type-24) / 1 var(--op-font-display);
+  font: 800 var(--op-type-18) / 1 var(--op-font-display);
   font-variant-numeric: tabular-nums;
 }
 
@@ -404,37 +426,46 @@
   font: 800 var(--op-type-15) / 1 var(--op-font-display);
 }
 
-/* A song's bookmarks, under its facts. */
-.lib-marks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(2 * var(--op-space));
-  margin-top: calc(2 * var(--op-space));
-}
-
-/* The sections, opened from their field: a line of their own. */
+/* The sections, unfolded: lines of their own under the row's two. */
 .lib ul.lib-sections {
   display: flex;
-  flex-basis: 100%;
   flex-wrap: wrap;
   gap: calc(2 * var(--op-space));
+  padding-block: calc(2 * var(--op-space)) calc(1 * var(--op-space));
 }
 
-.lib-marks > button,
-.lib-sections button {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: calc(2 * var(--op-space));
+/* What is on a row's second line is as low as a row of a list with a mouse, and a finger tall on touch. */
+.op .lib-row [data-row] {
+  min-height: var(--op-row-h);
   max-width: 100%;
+}
+
+.op .lib-row .op-button[data-row] {
+  flex: 0 1 auto;
+  gap: calc(1.5 * var(--op-space));
   text-align: left;
   overflow-wrap: anywhere;
 }
 
+.lib-line-under [data-more][inert] {
+  visibility: hidden;
+}
+
+.lib-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(1.5 * var(--op-space));
+  font: 800 var(--op-command-text) / 1.2 var(--op-font-display);
+}
+
+.op .lib-fold[aria-expanded="true"] .op-glyph {
+  transform: rotate(180deg);
+}
+
 .lib-mark-flag {
   flex: none;
-  width: 0.75rem;
-  height: 1rem;
+  width: 0.5625rem;
+  height: 0.75rem;
   color: var(--op-go);
 }
 
@@ -681,6 +712,28 @@
     height: auto;
   }
 
+  /* One under the other: each as tall as it is. */
+  .lib-row > *,
+  .lib-pick-row .op-check > * {
+    --lib-line-h: 0px;
+  }
+
+  .lib-row > .op-button {
+    margin-top: 0;
+  }
+
+
+  .lib-head {
+    row-gap: calc(3 * var(--op-space));
+  }
+
+  .lib-head > .lib-open {
+    grid-area: 2 / 1;
+    justify-self: start;
+    max-width: 100%;
+    padding-bottom: 0;
+  }
+
   .lib-picture {
     border-right: 0;
     border-bottom: var(--op-rule-fine) solid var(--op-ink);
@@ -699,11 +752,6 @@
   .lib-when {
     grid-column: 2;
     grid-row: 3;
-  }
-
-  .lib-row > .lib-type,
-  .lib-row > .lib-when {
-    margin-top: 0;
   }
 
   .lib-import-body {
@@ -787,8 +835,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: calc(2 * var(--op-space)) calc(5 * var(--op-space));
+  position: sticky;
+  top: 0;
+  z-index: 2;
   padding: 8px;
   border-bottom: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.lib-pick-head > .op-button:last-child {
+  margin-left: auto;
+}
+
+/* A box that gets the focus comes out from under the bar. */
+.lib .lib-pick-row input {
+  scroll-margin-top: calc(var(--op-control-h) + 3rem);
 }
 
 .lib-pick-head .op-check-name {
@@ -804,26 +865,34 @@
   background: var(--op-hover);
 }
 
-.lib-pick-row .op-check-name {
-  flex: 1;
+.op .lib-pick-row .op-check {
+  display: grid;
+  grid-template-columns: 1.375rem minmax(0, 1fr) 7.5rem 9rem;
+  align-items: start;
+  gap: calc(4 * var(--op-space));
 }
 
-/* On one line here: a row is as tall as its box. */
-.lib-pick-row .lib-type {
-  flex: 0 1 13rem;
-}
-
-.lib-pick-row .lib-kind {
-  display: inline-block;
-  width: 7rem;
-}
-
-.lib-pick-row .lib-file {
-  display: inline;
+.lib-pick-row .op-check-box {
+  margin-top: calc((var(--lib-line-h) - 1.375rem) / 2);
 }
 
 .lib-pick-row .op-check::after {
   content: "";
   position: absolute;
   inset: -8px;
+}
+
+@container lib (max-width: 40rem) {
+  .lib-pick-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .op .lib-pick-row .op-check {
+    grid-template-columns: 1.375rem minmax(0, 1fr);
+    gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
+  }
+
+  .lib-pick-row .op-check-box {
+    margin-top: 0;
+  }
 }

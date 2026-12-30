@@ -346,6 +346,18 @@
   height: 0.7em;
 }
 
+/* The arrow in a choice that a second press turns around: down as it comes, up when it is turned. */
+.op .op-again {
+  width: 0.8em;
+  height: 0.6em;
+  margin-left: 4px;
+  transform: rotate(90deg);
+}
+
+.op .op-again-turned {
+  transform: rotate(-90deg);
+}
+
 .op .op-choice-option input:checked + span .op-tick,
 .op .op-toggle input:checked + .op-toggle-face .op-tick,
 .op .op-pick[aria-pressed="true"] .op-tick,

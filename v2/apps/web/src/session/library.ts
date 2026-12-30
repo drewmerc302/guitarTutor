@@ -96,15 +96,16 @@ function chordsOf(sheet: ChordSheet): readonly string[] {
 }
 
 const byText = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
-/** The songs in the order asked for; they come newest first, and those that are equal stay so. `lately` tells songs of one day apart. */
-function sorted(songs: readonly LibraryRow[], sort: SongSort, lately: readonly string[]): readonly LibraryRow[] {
-  if (sort === "added") return songs;
-  if (sort === "title") return [...songs].sort((a, b) => byText(a.title, b.title));
-  // Songs that name no artist are after those that do.
-  if (sort === "artist") return [...songs].sort((a, b) => Number((a.artist ?? "") === "") - Number((b.artist ?? "") === "") || byText(a.artist ?? "", b.artist ?? "") || byText(a.title, b.title));
+/** The songs in the order asked for, or in that order `turned` around; they come newest first, and those that are equal stay so. `lately` tells songs of one day apart. */
+function sorted(songs: readonly LibraryRow[], sort: SongSort, lately: readonly string[], turned = false): readonly LibraryRow[] {
+  const way = turned ? -1 : 1;
+  if (sort === "added") return turned ? [...songs].reverse() : songs;
+  if (sort === "title") return [...songs].sort((a, b) => way * byText(a.title, b.title));
+  // Songs that name no artist are after those that do, either way around; so are, below, those that were never played.
+  if (sort === "artist") return [...songs].sort((a, b) => Number((a.artist ?? "") === "") - Number((b.artist ?? "") === "") || way * byText(a.artist ?? "", b.artist ?? "") || byText(a.title, b.title));
   const place = new Map(lately.map((id, i) => [id, i]));
   const at = (r: LibraryRow): number => place.get(r.id) ?? lately.length;
-  return [...songs].sort((a, b) => (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? "") || at(a) - at(b));
+  return [...songs].sort((a, b) => Number(a.lastPlayed === null) - Number(b.lastPlayed === null) || way * ((b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? "") || at(a) - at(b)));
 }
 
 /** What a search reads of a row. */
@@ -291,7 +292,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let search = "";
   let kind: ItemKind | null = null;
   const keptSort = core.kept("song-sort");
-  let sort: SongSort = SONG_SORTS.find((x) => x === keptSort.read()) ?? "added";
+  /** The order as it is kept: its name, and a word after it when it is turned around. */
+  const [keptOrder = "", keptWay] = (keptSort.read() ?? "").split(" ");
+  let sort: SongSort = SONG_SORTS.find((x) => x === keptOrder) ?? "added";
+  let turned = keptWay === "turned";
   let message: string | null = null;
   /** The import. Only the functions under "The moves of an import" set it. */
   let incoming: Import = IDLE;
@@ -420,12 +424,13 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return {
       status,
       demo: { id: DEMO_ID, here: has(DEMO_ID), all: (core.deps.demo === undefined || has(DEMO_ID)) && shippedSheets.every((s) => has(s.id)) },
-      rows: memo("found", [all, words, kind, sort, lately], () => {
+      rows: memo("found", [all, words, kind, sort, turned, lately], () => {
         const found = all.filter((r) => (kind === null || r.kind === kind) && searched(r).includes(words));
         // The songs and what was saved are on pages of their own: the order is for the songs.
-        return sort === "added" ? found : [...sorted(found.filter((r) => r.kind === "song"), sort, lately), ...found.filter((r) => r.kind !== "song")];
+        return sort === "added" && !turned ? found : [...sorted(found.filter((r) => r.kind === "song"), sort, lately, turned), ...found.filter((r) => r.kind !== "song")];
       }),
       sort,
+      turned,
       total: all.length,
       shelves: memo("shelves", [all, lately], () => {
         const songs = all.filter((r) => r.kind === "song");
@@ -813,9 +818,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       search = text;
       view.refresh();
     },
-    setSort(next) {
+    setSort(next, around = false) {
       sort = next;
-      keptSort.write(next);
+      turned = around;
+      keptSort.write(around ? `${next} turned` : next);
       view.refresh();
     },
     setKind(next) {

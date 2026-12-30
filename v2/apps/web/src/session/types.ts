@@ -1173,6 +1173,8 @@ export interface LibraryState {
   kind: ItemKind | null;
   /** What the songs are ordered by; kept on this device. */
   sort: SongSort;
+  /** Whether that order is turned around: the oldest first, the one played longest ago, Z to A. */
+  turned: boolean;
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
   /** The import in progress: format, tracks, report; `fileName` is `null` when there is none. */
@@ -1189,8 +1191,8 @@ export interface FileLike {
 export interface LibraryCommands {
   /** Filters the list by title, artist and the names of bookmarks. */
   setSearch(text: string): void;
-  /** Orders the songs. */
-  setSort(sort: SongSort): void;
+  /** Orders the songs, the usual way around or `turned`. */
+  setSort(sort: SongSort, turned?: boolean): void;
   /** Shows one kind, or all with `null`. */
   setKind(kind: ItemKind | null): void;
   /** Opens an item: a lens and a chord sheet in Practice, anything else in the player. */

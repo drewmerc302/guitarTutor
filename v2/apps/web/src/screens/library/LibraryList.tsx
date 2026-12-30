@@ -4,7 +4,7 @@ import { chosenIn, deleteWords, NONE as NO_SELECTION, rangeTo, selectAll, select
 import { Button, Check, Choice, LinkButton, SearchField, Select, Tabs, TextLink } from "../../design";
 import { safeText } from "../../design/text";
 import { Example } from "../../parts";
-import { useCommands, useLibrary, type ItemKind, type Shelf, type SongSort } from "../../session";
+import { useCommands, useLibrary, type ItemKind, type LibraryRow as LibraryItem, type Shelf, type SongSort } from "../../session";
 import { ChooseFiles, ChooseFolder } from "./ChooseFiles";
 import { LibraryRow, type RowActions } from "./LibraryRow";
 import { pick, useFocusSoon } from "./focus";
@@ -24,12 +24,21 @@ const KINDS: readonly { id: KindTab; label: string }[] = [
 /** The first of the kinds and of the files, which shows every song. */
 const ALL = "all";
 
-const SORTS: readonly { value: SongSort; label: string }[] = [
-  { value: "added", label: "Newest" },
-  { value: "played", label: "Last played" },
-  { value: "title", label: "Title" },
-  { value: "artist", label: "Artist" },
-];
+/** The orders, and what each says of the way around it is: as it comes, and turned. */
+const SORTS: Readonly<Record<SongSort, { label: string; turned?: string; ways: readonly [string, string] }>> = {
+  added: { label: "Newest", turned: "Oldest", ways: ["newest first", "oldest first"] },
+  played: { label: "Last played", ways: ["latest first", "longest ago first"] },
+  title: { label: "Title", ways: ["A to Z", "Z to A"] },
+  artist: { label: "Artist", ways: ["A to Z", "Z to A"] },
+};
+const ORDER: readonly SongSort[] = ["added", "played", "title", "artist"];
+
+/** What the songs can be narrowed to besides their type. */
+type Only = "unplayed" | "marked";
+const ONLY: Readonly<Record<Only, { label: string; none: string; has(row: LibraryItem): boolean }>> = {
+  unplayed: { label: "Not played yet", none: "You have played every song here.", has: (r) => r.lastPlayed === null },
+  marked: { label: "With bookmarks", none: "No bookmarks here yet. Press Bookmark while a song plays.", has: (r) => (r.bookmarks?.length ?? 0) > 0 },
+};
 
 /** What an empty kind says, and where to go from there. */
 const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "practice" } }> = {
@@ -111,10 +120,10 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   const counts = useMemo(() => ({ tab: every.filter((r) => songKind(r) === "tab").length, sheet: every.filter((r) => songKind(r) === "sheet").length }), [every]);
   const types = useMemo(() => (shelf === "songs" ? typesIn(every.filter((r) => songs === ALL || songKind(r) === songs)) : []), [every, shelf, songs]);
   const type = types.length > 1 && types.some((t) => t.type === wanted) ? wanted : ALL;
-  const rows = useMemo(
-    () => state.rows.filter((r) => onShelf(r) && (shelf === "saved" || ((songs === ALL || songKind(r) === songs) && (type === ALL || (r.demo !== true && fileType(r) === type))))),
-    [state.rows, shelf, songs, type],
-  );
+  const [only, setOnly] = useState<Only | typeof ALL>(ALL);
+  const typed = (r: LibraryItem): boolean => (songs === ALL || songKind(r) === songs) && (type === ALL || (r.demo !== true && fileType(r) === type));
+  const rows = useMemo(() => state.rows.filter((r) => onShelf(r) && (shelf === "saved" || (typed(r) && (only === ALL || ONLY[only].has(r))))), [state.rows, shelf, songs, type, only]);
+  const narrowed = useMemo(() => (["unplayed", "marked"] as const).map((o) => ({ value: o, label: `${ONLY[o].label} (${String(every.filter((r) => typed(r) && ONLY[o].has(r)).length)})` })), [every, songs, type]);
   const removed = useMemo(() => state.removed.filter(onShelf), [state.removed, shelf]);
   const closest = state.closest.filter(onShelf);
   // The kind and the search are for the page they were made on.
@@ -176,7 +185,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   });
 
   // How many items match, once the search or the kind has changed and stayed so for a moment.
-  const key = `${state.kind ?? "all"}|${songs}|${type}|${state.search}`;
+  const key = `${state.kind ?? "all"}|${songs}|${type}|${only}|${state.search}`;
   const lastKey = useRef<string | null>(null);
   useEffect(() => {
     const before = lastKey.current;
@@ -282,26 +291,14 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         <ul className="lib-list" aria-label={shelf === "songs" ? "Your songs" : "Saved practice"}>
           {rows.map((row) =>
             selecting ? (
-              <PickRow key={row.id} row={row} chosen={sel.ids.has(row.id)} onPick={pickRow} />
+              <PickRow key={row.id} row={row} name={labels.get(row.id)?.open ?? row.title} chosen={sel.ids.has(row.id)} onPick={pickRow} />
             ) : (
               <LibraryRow key={row.id} row={row} label={labels.get(row.id) ?? { name: row.title, open: row.title }} actions={actions} />
             ),
           )}
         </ul>
       );
-      const all = count === shownIds.length;
-      list = selecting ? (
-        <div>
-          <div className="lib-pick-head">
-            <Check data-select-all="" label="Select all" checked={all} mixed={count > 0 && !all} onChange={() => setSel(all ? NO_SELECTION : selectAll(shownIds))} />
-            <span className="lib-count">{selectedWords(count, hidden)}</span>
-            {count > 0 ? <Button onClick={deleteChosen}>{deleteWords(count)}</Button> : null}
-          </div>
-          {items}
-        </div>
-      ) : (
-        items
-      );
+      list = items;
     } else if (search !== "") {
       // The search box has the one button that empties it.
       list = (
@@ -326,6 +323,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
                       onClick={() => {
                         setSongs(ALL);
                         setWanted(ALL);
+                        setOnly(ALL);
                         commands.setSearch(c.title);
                         // The name goes with the message: the focus is on the first thing it found.
                         focusSoon((root) => pick(root, ".lib-list [data-row-verb]"));
@@ -337,6 +335,13 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
               </ul>
             </div>
           )}
+        </div>
+      );
+    } else if (shelf === "songs" && only !== ALL && every.some(typed)) {
+      list = (
+        <div className="lib-none">
+          <p className="lib-line">{ONLY[only].none}</p>
+          <Button onClick={() => setOnly(ALL)}>Show every song</Button>
         </div>
       );
     } else if (shelf === "songs" && songs !== ALL) {
@@ -356,6 +361,22 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         </div>
       );
     }
+    if (selecting) {
+      const all = count > 0 && count === shownIds.length;
+      list = (
+        <div className="lib-picking">
+          {/* It stays at the top of the window while the rows go by under it. */}
+          <div className="lib-pick-head">
+            <Check data-select-all="" label={`Select all ${String(shownIds.length)}`} checked={all} mixed={count > 0 && !all} onChange={() => setSel(all ? NO_SELECTION : selectAll(shownIds))} />
+            <span className="lib-count">{selectedWords(count, hidden)}</span>
+            {count > 0 ? <Button onClick={deleteChosen}>{deleteWords(count, shelf === "songs" ? "song" : "item")}</Button> : null}
+            <Button onClick={leave}>Done</Button>
+          </div>
+          {list}
+        </div>
+      );
+    }
+    const sort = SORTS[state.sort];
     body = (
       <>
         <div className="lib-bar">
@@ -365,11 +386,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
               <strong>Drop a Guitar Pro or PDF file here</strong> <span>or anywhere on this page</span>
             </p>
           ) : null}
-          {selecting ? (
-            <div className="lib-buttons">
-              <Button onClick={leave}>Done</Button>
-            </div>
-          ) : (
+          {selecting ? null : (
             <div className="lib-buttons">
               {shelf === "saved" ? null : (
                 <>
@@ -404,9 +421,15 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
               {types.length > 1 ? (
                 <Select<string> label="File" list options={[{ value: ALL, label: "Any file" }, ...types.map((t) => ({ value: t.type, label: `${t.type} (${String(t.count)})` }))]} value={type} onChange={setWanted} />
               ) : null}
-              <Choice legend="Sort by" options={SORTS} value={state.sort} onChange={commands.setSort} />
+              <Select<Only | typeof ALL> label="Only" list options={[{ value: ALL, label: "Every song" }, ...narrowed]} value={only} onChange={setOnly} />
+              <Choice
+                legend="Sort by"
+                options={ORDER.map((o) => ({ value: o, label: (o === state.sort && state.turned ? SORTS[o].turned : undefined) ?? SORTS[o].label }))}
+                value={state.sort}
+                onChange={(o) => commands.setSort(o)}
+                again={{ turned: state.turned, says: sort.ways[state.turned ? 1 : 0], onAgain: () => commands.setSort(state.sort, !state.turned) }}
+              />
             </div>
-            <p className="lib-about">{songs === ALL ? `${SONG_KINDS.tab.line} ${SONG_KINDS.sheet.line}` : SONG_KINDS[songs].line}</p>
             {undo}
             {list}
           </>
