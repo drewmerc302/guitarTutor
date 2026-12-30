@@ -126,6 +126,8 @@ test.describe("a tablet held upright", () => {
     await says.getByRole("button", { name: "Keep it upright" }).click();
     await expect(says).toBeHidden();
     await page.setViewportSize({ width: 1180, height: 820 });
+    // Turned back within one frame, the page would never have been on its side.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await page.setViewportSize({ width: 820, height: 1180 });
     await expect(says).toBeVisible();
   });
