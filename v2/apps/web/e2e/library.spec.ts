@@ -187,6 +187,8 @@ test.describe("the list", () => {
     });
     await withSession(page, (s) => s.shell.commands.dismissToast());
     await expect(items(page)).toHaveCount(3);
+    // The place to drop a file is a box, not a thin bar that is easy to miss.
+    expect((await page.locator(".lib-strip").boundingBox())?.height).toBeGreaterThanOrEqual(110);
     await expect(lib(page)).toHaveScreenshot("list.png", SNAPSHOT);
     await page.goto("/#/saved");
     await expect(open(page, "Morning box")).toBeVisible();

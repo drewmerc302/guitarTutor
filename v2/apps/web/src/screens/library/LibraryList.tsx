@@ -401,11 +401,6 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
       <>
         <div className="lib-bar">
           <SearchField label="Search" value={state.search} maxLength={80} autoComplete="off" spellCheck={false} onChange={commands.setSearch} />
-          {shelf === "songs" && !selecting ? (
-            <p className="lib-strip">
-              <strong>Drop a Guitar Pro or PDF file here</strong> <span>or anywhere on this page</span>
-            </p>
-          ) : null}
           {selecting ? null : (
             <div className="lib-buttons">
               {shelf === "saved" ? null : (
@@ -431,6 +426,11 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         </div>
         {shelf === "songs" ? (
           <>
+            {selecting ? null : (
+              <p className="lib-strip">
+                <strong>Drop a Guitar Pro or PDF file here</strong> <span>or anywhere on this page</span>
+              </p>
+            )}
             <div className="lib-view">
               <Choice<SongKind | typeof ALL>
                 legend="Show"

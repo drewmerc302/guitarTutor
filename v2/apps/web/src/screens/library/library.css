@@ -144,17 +144,17 @@
   text-wrap: balance;
 }
 
-/* The drop zone when there are items: a dashed box on the line of the search and the buttons that add. */
+/* The drop zone when there are items: a box in the middle, a quarter of the page wide and as tall as a place to drop something. As a thin bar it is easy to miss. */
 .lib .lib-strip {
-  display: flex;
-  flex: 1 1 18rem;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0 calc(2 * var(--op-space));
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--op-space);
   box-sizing: border-box;
-  min-height: var(--op-control-h);
-  padding: 0 calc(3 * var(--op-space));
+  width: max(25%, min(100%, 17rem));
+  min-height: 7rem;
+  margin: 0 auto;
+  padding: calc(3 * var(--op-space)) calc(4 * var(--op-space));
   border: var(--op-rule-plain) dashed var(--op-ink);
   border-radius: var(--op-corner);
   font-size: var(--op-type-15);
@@ -162,7 +162,8 @@
 }
 
 .lib-strip strong {
-  font: 800 var(--op-type-18) / 1.2 var(--op-font-display);
+  font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
+  text-wrap: balance;
 }
 
 /* What is shown and in what order, on one line over the list. */
