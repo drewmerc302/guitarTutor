@@ -1339,7 +1339,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** The triads on view as a progression, one after the other up the neck, a bar each; or the chord on view in the shape and the pattern that are picked. `null` for another lens. */
   function struckRecipe(): ProgressionRecipe | null {
     const one = drill.chordShape();
-    const shapes = one === null ? drill.triadShapes() : [one];
+    const shapes = one === null ? drill.triadsPlayed().shapes : [one];
     const [first] = shapes;
     if (first === undefined) return null;
     return progressionRecipe(
@@ -1354,7 +1354,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   function currentExercise(): ExerciseMade | { error: Extract<Outcome, { ok: false }>; state: ExerciseView } {
     const l = drill.exerciseLens(connect);
-    return memo("exercise", [l.ok ? drill.lens() : null, drill.current().choice, drill.current().key, exercise, connect, core.tempo(), core.instrument(), drill.triadShapes(), drill.chordShape(), chordPattern], () => {
+    return memo("exercise", [l.ok ? drill.lens() : null, drill.current().choice, drill.current().key, exercise, connect, core.tempo(), core.instrument(), drill.triadsPlayed(), drill.chordShape(), chordPattern], () => {
       const lensTitle = drill.title(connect);
       // The two settings that only one kind of shape has.
       const system = drill.lens()?.position?.system;
@@ -2305,8 +2305,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     setSilentBars: (bars: SilentBars | null) => setMetronome({ silentBars: bars ?? undefined }),
     setTimer: (seconds) => setMetronome({ timerSeconds: seconds === null || !(seconds > 0) ? undefined : seconds }),
     playTriad(place) {
+      if (deckNow()?.kind !== "scale" || drill.triadShapes().length === 0) return;
+      const { from, shapes } = drill.triadsPlayed();
+      // One that is not of the change that is looped brings all of them back.
+      if (place < from || place >= from + shapes.length) drill.commands.pairTriads(null);
       const d = deckNow();
-      const bar = d?.kind === "scale" && drill.triadShapes().length > 0 ? d.piece.timeline.bars[place] : undefined;
+      const bar = d?.piece.timeline.bars[place - drill.triadsPlayed().from];
       if (d !== undefined && bar !== undefined) goOnFrom(d, bar.startTick);
     },
     playKey(place) {

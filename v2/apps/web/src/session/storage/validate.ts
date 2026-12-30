@@ -101,7 +101,7 @@ function neckOf(v: unknown): NeckSetup | undefined {
   if (v.strings !== "all" && !isStrings(v.strings)) return undefined;
   if (v.inversion !== 0 && v.inversion !== 1 && v.inversion !== 2) return undefined;
   if (v.lowest !== "any" && !isNum(v.lowest)) return undefined;
-  return { index: v.index, strings: v.strings, inversion: v.inversion, compare: v.compare !== false, lowest: v.lowest, chart: v.chart === true };
+  return { index: v.index, strings: v.strings, inversion: v.inversion, compare: v.compare !== false, ...(isNum(v.pair) ? { pair: v.pair } : {}), lowest: v.lowest, chart: v.chart === true };
 }
 
 /** What a drill was set up with; a part that makes no sense is left out. */

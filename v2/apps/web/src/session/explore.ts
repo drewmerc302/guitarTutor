@@ -165,6 +165,8 @@ export interface Explorer extends ExploreFacade {
   current(): { choice: LensChoice; key: Key };
   /** The triads on view, up the neck; none for another lens. */
   triadShapes(): readonly TriadShape[];
+  /** Those of them that are practiced: all, or the two that one change is looped between, the first of them at `from`. */
+  triadsPlayed(): { from: number; shapes: readonly TriadShape[] };
   /** The colors on the neck tell the inversions of the triads apart. */
   triadsCompared(): boolean;
   /** The notes on the neck have fingers to name. */
@@ -234,6 +236,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
   let compare = true;
   /** The triad shown alone, by its place up the neck; `null` for all of them. */
   let picked: number | null = null;
+  /** The first of the two triads next to each other that are practiced alone, by its place up the neck. */
+  let pair: number | null = null;
   /** The inversion shown while the triads are on all strings. */
   let inversion: TriadInversion = 0;
   /** Arpeggio: the notes of the shape are numbered in pick order. */
@@ -501,6 +505,11 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
     );
   }
 
+  function triadsPlayed(): { from: number; shapes: readonly TriadShape[] } {
+    const all = triadShapes();
+    return memo("triads played", [all, pair], () => (pair === null ? { from: 0, shapes: all } : { from: pair, shapes: all.slice(pair, pair + 2) }));
+  }
+
   function baseOf(c: LensChoice): LensBase | null {
     const shared = { key: key, labels: labelsNow(), colorBy: "role", ghosts: false } as const;
     const hide = hidden.length === 0 ? {} : { hiddenDegrees: [...hidden] };
@@ -636,8 +645,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
     const r = wide === null ? undefined : resolveLens(inst, wide);
     if (r?.ok !== true) return [];
     const cells = form();
-    const one = picked === null ? undefined : triadShapes()[picked]?.voicing;
-    const alone = one === undefined ? null : new Set(cellsOf(one).map(cellKey));
+    const few = picked !== null ? triadShapes().slice(picked, picked + 1) : pair !== null ? triadsPlayed().shapes : [];
+    const alone = few.length === 0 ? null : new Set(few.flatMap((t) => cellsOf(t.voicing).map(cellKey)));
     if (cells !== null) {
       return r.value.flatMap((m): ContextMarker[] => {
         const extra = cells.get(cellKey(m));
@@ -881,7 +890,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
     const settings = core.settings();
     const labels = labelsNow();
     const inst = core.instrument();
-    const inputs = [choice, system, index, hidden, stringSet, compare, inversion, picked, lowest, inst, key, labels] as const;
+    const inputs = [choice, system, index, hidden, stringSet, compare, inversion, picked, pair, lowest, inst, key, labels] as const;
     const window = viewport();
     const orientation = settings.orientation;
     const neck = memo("neck", [inst, window.loFret, window.hiFret, orientation, settings.handedness], () =>
@@ -1040,7 +1049,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
       chordView: choice.type === "chord" ? chordMode : "neck",
       chart: chart(),
       designer: memo("designer", [designing, designed, inst, key], designer),
-      triads: memo("triad sets", [choice.type, stringSet, compare, inversion, inst, picked, triadShapes()], () =>
+      triads: memo("triad sets", [choice.type, stringSet, compare, inversion, inst, picked, pair, triadShapes()], () =>
         choice.type !== "triads"
           ? null
           : {
@@ -1048,6 +1057,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
               compareInversions: compare,
               inversion,
               picked,
+              pair,
               shapes: triadShapes().map((t, i, all) => ({ diagram: chordDiagramVM(t.chord, t.voicing, i + 1, all.length), label: t.label })),
               stringSets: [{ value: "all" as const, label: "All strings" }, ...setsOf(inst).map((value) => ({ value, label: setLabel(value) }))],
             },
@@ -1117,6 +1127,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
     }
     choice = next;
     picked = null;
+    pair = null;
     // The builder belongs to chords, and so does the toggle that turns it off; what was put down stays for later.
     if (next.type !== "chord") designing = false;
     hidden = [];
@@ -1152,11 +1163,14 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
     done();
   }
 
+  /** The place of a triad that has another after it on the same strings. */
+  const pairOf = (first: number | null | undefined): number | null => (typeof first === "number" && stringSet !== "all" && triadShapes()[first] !== undefined && triadShapes()[first + 1] !== undefined ? first : null);
+
   /** What another lens than the one on view uses is left as it comes: it is no part of this one. */
   function setup(): NeckSetup {
     const plain: NeckSetup = { index: 0, strings: [1, 2, 3], inversion: 0, compare: true, lowest: 1, chart: false };
     if (choice.type === "chord") return { ...plain, index: at(chordVoicings()?.list.length ?? 0), lowest, chart: chordMode === "chart" };
-    if (choice.type === "triads") return { ...plain, strings: stringSet, inversion: stringSet === "all" ? inversion : 0, compare };
+    if (choice.type === "triads") return { ...plain, strings: stringSet, inversion: stringSet === "all" ? inversion : 0, compare, ...(pair === null ? {} : { pair }) };
     return plain;
   }
 
@@ -1167,6 +1181,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
       const strings = neck.strings;
       if (strings === "all" || setsOf(core.instrument()).some((s) => s.join() === strings.join())) stringSet = strings === "all" ? strings : [strings[0], strings[1], strings[2]] as StringSet;
       ({ inversion, compare } = neck);
+      pair = pairOf(neck.pair);
     }
     if (choice.type === "chord") {
       if (neck.lowest === "any" || tonesOf(choice.quality).includes(neck.lowest)) lowest = neck.lowest;
@@ -1400,6 +1415,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
       if (strings !== "all" && !setsOf(core.instrument()).some((s) => s.every((x, i) => x === strings[i]))) return refused("no-such-strings", "Triads sit on three strings next to each other.");
       stringSet = strings;
       picked = null;
+      pair = null;
       viewLo = null;
       return done();
     },
@@ -1407,16 +1423,24 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
       const shape = triadShapes()[place];
       if (shape === undefined) return;
       picked = picked === place ? null : place;
+      // One that is not of the change that is looped: that is over.
+      if (pair !== null && place !== pair && place !== pair + 1) pair = null;
       if (!busy()) {
         heardOut();
         sound(deps, core.instrument(), [cellsOf(shape.voicing)], 0, true);
       }
       done();
     },
+    pairTriads(first) {
+      picked = null;
+      pair = first === pair ? null : pairOf(first);
+      done();
+    },
     setInversion(next) {
       if (choice.type !== "triads") return refused("not-triads", "Inversions are chosen for triads. Show triads first.");
       inversion = next;
       picked = null;
+      pair = null;
       viewLo = null;
       return done();
     },
@@ -1515,7 +1539,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
   return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens: showKept, setup, tuneAs, saveView: () => saveView(undefined, false), viewSaved: () => {
     const l = lens();
     return l !== null && savedAs(l) !== undefined;
-  }, title: titleOf, room: () => (limits === undefined ? room : core.instrument().frets), viewport, restored, current: () => ({ choice, key }), triadShapes, triadsCompared, fingered, chordShape, showTriads: () => {
+  }, title: titleOf, room: () => (limits === undefined ? room : core.instrument().frets), viewport, restored, current: () => ({ choice, key }), triadShapes, triadsPlayed, triadsCompared, fingered, chordShape, showTriads: () => {
     if (picked === null) return;
     picked = null;
     view.refresh();

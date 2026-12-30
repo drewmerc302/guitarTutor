@@ -1,5 +1,6 @@
 import type { ChordDiagramVM } from "@gt/contracts";
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useDensity } from "../../design";
 import { ChordDiagram } from "../../parts";
 import { ScaleProblem } from "../practice/Problem";
 import { useWidth } from "./useMeasure";
@@ -36,6 +37,9 @@ interface Row {
 const FRAME = 16;
 const CAPTION = 28;
 const GAP = 8;
+/** What the button between two boxes adds to a box and its gap: 34 or 44 px, and the 4 px that the two gaps are more than one. */
+const BETWEEN = { mouse: 38, touch: 48 };
+const lower = (words = ""): string => words.slice(0, 1).toLowerCase() + words.slice(1);
 /** The same for the shapes of a chord, which share the page with its strumming pattern (`data-snug` in explore.css): the least of a diagram in rem, the frame of its box, the gap, and across the frame and the gap. */
 const SNUG = { least: 4, frame: 10, gap: 6, across: 20, heading: 48 };
 
@@ -56,12 +60,12 @@ const LEAST = { one: 8, grouped: 6, interval: 4.5 };
  * The height, in pixels, that the boxes take in a strip this wide, so that what comes after them stands right under them.
  * It follows the sizes in explore.css: a diagram is 1.27 times as wide as it is tall, and no smaller or larger than there.
  */
-export function boxesHeight(rows: readonly { boxes: number }[], width: number, captioned: boolean, rem: number, interval = false): number {
+export function boxesHeight(rows: readonly { boxes: number }[], width: number, captioned: boolean, rem: number, interval = false, between = 0): number {
   const grouped = rows.length > 1;
   const least = (interval ? LEAST.interval : grouped ? LEAST.grouped : LEAST.one) * rem;
-  const fits = (width / Math.max(1, ...rows.map((r) => r.boxes)) - 24) / 1.27;
+  const fits = (width / Math.max(1, ...rows.map((r) => r.boxes)) - 24 - between) / 1.27;
   const tall = Math.max(least, Math.min(fits, 17 * rem));
-  const across = Math.max(1, Math.floor((width + GAP) / (tall * 1.27 + 24)));
+  const across = Math.max(1, Math.floor((width + GAP) / (tall * 1.27 + 24 + between)));
   const box = tall + FRAME + (captioned ? CAPTION : 0) + GAP;
   // What the rule in explore.css takes off for a row: with less than that the diagrams would shrink.
   const row = tall + (grouped ? 52 : captioned ? 42 : 14);
@@ -72,7 +76,7 @@ export function boxesHeight(rows: readonly { boxes: number }[], width: number, c
  * Shapes as boxes under the neck, where the other lenses have the tab of their drill. A box is a button. They are as
  * large as lets all of them be seen; where there are too many for that they wrap, and scroll in their own strip.
  */
-function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, interval, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; /** Set close, with the name of a row before it: they share the page with a strumming pattern. */ snug?: boolean; /** The colors of the neck say something else than fingers: the boxes are in ink. */ inked?: boolean; /** The boxes are an interval, the root and this degree. */ interval?: string | undefined; children?: ReactNode }): ReactNode {
+function Boxes({ rows, marked, next, colored = false, tagged = colored, pairs, onPress, low, snug = false, inked = false, interval, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number | undefined; /** Now and next have their inks on the neck, and so their boxes too. */ colored?: boolean; /** Now and next are named in a corner while it plays: the captions keep clear of it, playing or not. */ tagged?: boolean; /** Neighbors can be practiced as a pair: a button between them does, and the boxes that are not of the pair are faint. */ pairs?: { first: number | null; onPress(first: number): void }; onPress(index: number): void; low: boolean; /** Set close, with the name of a row before it: they share the page with a strumming pattern. */ snug?: boolean; /** The colors of the neck say something else than fingers: the boxes are in ink. */ inked?: boolean; /** The boxes are an interval, the root and this degree. */ interval?: string | undefined; children?: ReactNode }): ReactNode {
   const strip = useRef<HTMLDivElement>(null);
   const width = useWidth(strip, 1200);
   const capo = useShell((s) => s.instrument.capo);
@@ -81,29 +85,38 @@ function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, 
     const el = strip.current;
     if (el !== null && el.scrollHeight > el.clientHeight) el.querySelector("[aria-pressed=\"true\"]")?.scrollIntoView({ block: "nearest" });
   }, [rows, marked]);
+  const between = useDensity() === "touch" ? BETWEEN.touch : BETWEEN.mouse;
   const grouped = rows.length > 1 || rows.some((r) => r.heading !== undefined);
   const captioned = rows.some((r) => r.boxes.some((b) => b.caption !== undefined));
   const sizes = rows.map((r) => ({ boxes: r.boxes.length, heading: r.heading !== undefined }));
-  const room = snug ? snugHeight(sizes, width, rootSize()) : boxesHeight(sizes, width, captioned, rootSize(), interval !== undefined);
-  const fit = { "--explore-shape-count": Math.max(1, ...rows.map((r) => r.boxes.length)), "--explore-shape-rows": Math.max(1, rows.length), "--explore-shape-room": `${String(room)}px` } as CSSProperties;
+  const room = snug ? snugHeight(sizes, width, rootSize()) : boxesHeight(sizes, width, captioned, rootSize(), interval !== undefined, pairs === undefined ? 0 : between);
+  const fit = { "--explore-shape-count": Math.max(1, ...rows.map((r) => r.boxes.length)), "--explore-shape-rows": Math.max(1, rows.length), "--explore-shape-room": `${String(room)}px`, "--explore-shape-between": `${String(between)}px` } as CSSProperties;
+  const faint = (i: number): boolean => pairs !== undefined && pairs.first !== null && i !== pairs.first && i !== pairs.first + 1;
   const list = ({ name, boxes }: Row, from: number): ReactNode => (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
     <ul className="explore-shapes" role="list" aria-label={name}>
       {boxes.map(({ diagram, caption }, i) => (
         // eslint-disable-next-line jsx-a11y/no-redundant-roles -- a list drawn without bullets loses its role in Safari (a11y gate finding 8)
-        <li key={from + i} role="listitem">
+        <li key={from + i} role="listitem" data-faint={faint(from + i) ? "" : undefined}>
           <button type="button" className="explore-shape" data-control="command" aria-pressed={from + i === marked} data-next={from + i === next ? "" : undefined} onClick={() => onPress(from + i)}>
             {caption === undefined ? null : <span className="explore-shape-caption">{caption}</span>}
             {next === undefined || (from + i !== marked && from + i !== next) ? null : <span className="explore-shape-tag" data-part="at">{from + i === marked ? "Now" : "Next"}</span>}
             <ChordDiagram vm={diagram} mode={inked ? "play" : "explore"} bare nameBeside placed capo={capo} {...(interval === undefined ? {} : { interval })} />
           </button>
+          {pairs === undefined || i === boxes.length - 1 ? null : (
+            <button type="button" className="op-button op-command explore-shape-pair" data-control="toggle" aria-pressed={pairs.first === from + i} aria-label={`Loop ${lower(caption)} and ${lower(boxes[i + 1]?.caption)}`} onClick={() => pairs.onPress(from + i)}>
+              <svg width={24} height={20} viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true" focusable="false">
+                <path d="M3 6h17M15 1.5 20 6l-5 4.5M21 14H4M9 9.5 4 14l5 4.5" />
+              </svg>
+            </button>
+          )}
         </li>
       ))}
     </ul>
   );
   let from = 0;
   return (
-    <div ref={strip} className="explore-shape-strip" data-part="shapes" data-fills="" data-low={low ? "" : undefined} data-snug={snug ? "" : undefined} data-interval={interval === undefined ? undefined : ""} data-grouped={grouped ? "" : undefined} data-captioned={captioned ? "" : undefined} data-inked={next === undefined ? undefined : ""} style={fit}>
+    <div ref={strip} className="explore-shape-strip" data-part="shapes" data-fills="" data-low={low ? "" : undefined} data-snug={snug ? "" : undefined} data-interval={interval === undefined ? undefined : ""} data-grouped={grouped ? "" : undefined} data-captioned={captioned ? "" : undefined} data-inked={colored ? "" : undefined} data-tagged={tagged ? "" : undefined} data-paired={pairs === undefined ? undefined : ""} style={fit}>
       {children}
       {rows.map((row) => {
         const first = from;
@@ -138,15 +151,18 @@ export function Shapes({ state, commands, low }: { state: ExploreState; commands
 /**
  * The triads on the neck, one box each in order up the neck. At rest a press shows that one alone and sounds it, and a
  * second press brings the others back. Start plays them as a progression, a bar each: the box that sounds is marked,
- * and a press goes on from there.
+ * and a press goes on from there. On one string set the button between two of them loops that change alone.
  */
 export function TriadBoxes({ triads, commands, low }: { triads: NonNullable<ExploreState["triads"]>; commands: ExploreCommands; low: boolean }): ReactNode {
   const { practice } = useCommands();
   const playing = usePractice((s) => s.playing === "scale");
   const bar = usePracticeFrame((f) => f?.bar ?? 0);
+  const { pair, stringSet } = triads;
   const rows = useMemo((): Row[] => (triads.shapes.length === 0 ? [] : [{ name: "Triads up the neck", boxes: triads.shapes.map((t) => ({ diagram: atHand(t.diagram), caption: t.label })) }]), [triads.shapes]);
+  const now = (pair ?? 0) + bar;
+  const next = pair === null ? (bar + 1) % Math.max(1, triads.shapes.length) : pair + (bar === 0 ? 1 : 0);
   return (
-    <Boxes rows={rows} marked={playing ? bar : triads.picked} onPress={playing ? practice.playTriad : commands.pickTriad} low={low} inked={triads.compareInversions && triads.stringSet !== "all"}>
+    <Boxes rows={rows} marked={playing ? now : triads.picked} next={playing ? next : undefined} tagged {...(stringSet === "all" ? {} : { pairs: { first: pair, onPress: commands.pairTriads } })} onPress={playing ? practice.playTriad : commands.pickTriad} low={low} inked={triads.compareInversions && triads.stringSet !== "all"}>
       <ScaleProblem />
     </Boxes>
   );
@@ -202,5 +218,5 @@ export function KeyBoxes({ low }: { low: boolean }): ReactNode {
     [shown, diagrams, names, where],
   );
   const order = shown.flat();
-  return <Boxes rows={rows} marked={order.indexOf(at)} next={order.indexOf((at + 1) % Math.max(1, diagrams.length))} onPress={(i) => practice.playKey(order[i] ?? 0)} low={low} inked />;
+  return <Boxes rows={rows} marked={order.indexOf(at)} next={order.indexOf((at + 1) % Math.max(1, diagrams.length))} onPress={(i) => practice.playKey(order[i] ?? 0)} low={low} inked colored />;
 }

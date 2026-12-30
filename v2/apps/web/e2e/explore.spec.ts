@@ -1233,3 +1233,26 @@ async function expectNoOverlap(page: Page, selectors: readonly string[]): Promis
     }
   }
 }
+
+test("the arrows between two triads loop that change alone: the others go faint, Now and Next go back and forth, and nothing moves", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openApp(page, { hash: "#/practice/triads" });
+  const boxes = page.locator(".explore-shape");
+  const change = page.getByRole("button", { name: "Loop first inversion and second inversion" });
+  await expect(boxes).toHaveCount(4);
+  const places = (): Promise<string> => boxes.evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }).join(" "));
+  const before = await places();
+  await change.click();
+  await expect(change).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".explore-shapes > [data-faint]")).toHaveCount(2);
+  await withSession(page, (s) => s.practice.commands.setTempo(240));
+  await page.getByRole("button", { name: /^Start / }).click();
+  await expect(boxes.nth(1)).toContainText("Now");
+  await expect(boxes.nth(2)).toContainText("Next");
+  await expect(boxes.nth(2)).toContainText("Now");
+  await expect(boxes.nth(1)).toContainText("Now");
+  expect(await places()).toBe(before);
+  await change.click();
+  await expect(boxes.nth(3)).toContainText("Now");
+  await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
+});

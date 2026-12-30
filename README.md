@@ -83,13 +83,13 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 
 ### Triads, arpeggios and intervals
 
-- **Triads:** three-note chords on one set of strings, up the neck, with a color for each inversion.
+- **Triads:** three-note chords on one set of strings, up the neck, with a color for each inversion. The arrows between two boxes loop that one change until it is smooth.
 - **Arpeggios:** the notes of a chord one at a time, in five shapes, with the tab.
 - **Intervals:** pick one by name, see everywhere it is, and hear what it sounds like.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-triads.png" alt="Triads: A major on strings 1 to 3 playing, the first inversion now, with a box for every shape" /><br /><b>Triads up the neck on one set of strings, one color for each inversion</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-triads.png" alt="Triads: A major on strings 1 to 3 playing, looped between the first and the second inversion, with the other shapes faint" /><br /><b>Triads up the neck on one set of strings, one color for each inversion</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-arpeggio.png" alt="Arpeggios: Am7 in the A shape, with its tab" /><br /><b>Arpeggios in five shapes</b></td>
   </tr>
   <tr>

@@ -472,9 +472,9 @@ export interface ExploreState {
   designer: DesignerState;
   /**
    * Triads lens: the string set, the sets to choose from, the compare switch (one string set) and the inversion shown
-   * (all strings); `null` for other lenses.
+   * (all strings); `pair` is the first of two neighbors that are practiced alone. `null` for other lenses.
    */
-  triads: { stringSet: TriadStrings; stringSets: readonly { value: TriadStrings; label: string }[]; compareInversions: boolean; inversion: TriadInversion; shapes: readonly TriadBox[]; picked: number | null } | null;
+  triads: { stringSet: TriadStrings; stringSets: readonly { value: TriadStrings; label: string }[]; compareInversions: boolean; inversion: TriadInversion; shapes: readonly TriadBox[]; picked: number | null; pair: number | null } | null;
   /** Chord lens with Labels on Fingers and the designer off: the barres of the chosen shape, one bar each; empty otherwise. */
   bars: readonly NeckLine[];
   /** Arpeggio lens: whether the shape's notes are numbered in the order they are picked, low to high; `null` for other lenses. */
@@ -636,6 +636,8 @@ export interface ExploreCommands {
   setStringSet(strings: TriadStrings): Outcome;
   /** Triads: shows one of `shapes` alone, the others faint, and sounds it; the one that is shown already brings them all back. */
   pickTriad(index: number): void;
+  /** Triads on one string set: practices one of `shapes` and the next one alone, back and forth; the change that is practiced already, or `null`, brings them all back. */
+  pairTriads(first: number | null): void;
   /** Triads on all strings: which inversion is shown (0 root position). */
   setInversion(inversion: TriadInversion): Outcome;
   /** Arpeggio: numbers the notes of the shape in pick order, or goes back to the labels. */

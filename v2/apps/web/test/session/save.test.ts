@@ -24,8 +24,11 @@ const PAGES: Record<string, { set(s: Session): void; shown(s: Session): unknown 
     shown: (s) => [s.explore.getState().title, s.explore.getState().lowestNote, s.explore.getState().markers.map((m) => [m.string, m.fret]), s.practice.getState().strumming.patternId],
   },
   triads: {
-    set: (s) => void must(s.explore.commands.setStringSet("all")),
-    shown: (s) => [s.explore.getState().title, s.explore.getState().markers.map((m) => [m.string, m.fret])],
+    set(s) {
+      must(s.explore.commands.setStringSet([2, 3, 4]));
+      s.explore.commands.pairTriads(1);
+    },
+    shown: (s) => [s.explore.getState().title, s.explore.getState().triads?.pair, s.explore.getState().markers.map((m) => [m.string, m.fret])],
   },
   arpeggios: { set: (s) => s.explore.commands.stepPosition(1), shown: (s) => s.explore.getState().title },
   intervals: { set: (s) => void must(s.explore.commands.pickInterval("b7")), shown: (s) => s.explore.getState().title },

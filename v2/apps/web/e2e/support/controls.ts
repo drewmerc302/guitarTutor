@@ -113,7 +113,8 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         if (bg === INK && !chosen) out.inkNotChosen?.push(label);
         if (chosen && (kind === "choice" || kind === "toggle")) {
           const tick = face.querySelector(".op-tick");
-          if (tick === null || !shown(tick)) out.chosenWithoutCheck?.push(label);
+          // The button between two boxes has room for its arrows alone: the boxes it does not loop go faint as well.
+          if ((tick === null || !shown(tick)) && !face.matches(".explore-shape-pair")) out.chosenWithoutCheck?.push(label);
           if (bg !== INK) out.misdrawn?.push(`${label}: chosen, not filled with ink`);
         }
         if (chosen && kind === "check") {
@@ -153,7 +154,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
             break;
           case "toggle": {
             const state = face.querySelector(".op-toggle-state, .play-loop-state");
-            if (state === null || (state.textContent ?? "").trim() === "") out.misdrawn?.push(`${label}: a toggle says its state in words`);
+            if (!face.matches(".explore-shape-pair") && (state === null || (state.textContent ?? "").trim() === "")) out.misdrawn?.push(`${label}: a toggle says its state in words`);
             break;
           }
           case "choice":

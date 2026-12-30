@@ -183,6 +183,38 @@ describe("practice: exercises", () => {
     practice.commands.stop();
   });
 
+  it("loops the change between two triads alone, until a triad of another change is pressed", async () => {
+    const { session, world } = await sessionRig();
+    const { explore, practice } = session;
+    must(explore.commands.setLens({ type: "triads", root: { letter: "A", accidental: 0 }, quality: "maj" }));
+    explore.commands.pairTriads(1);
+    expect(explore.getState().triads?.pair).toBe(1);
+    expect(explore.getState().markers.filter((m) => m.tier !== "dimmed")).toHaveLength(6);
+    expect(practice.getState().drill.lapBars).toBe(2);
+    must(practice.commands.start("scale"));
+    const sounding = (): number[] => (practice.frame.get()?.markers ?? []).filter((m) => m.kind === "active").map((m) => m.fret);
+    // The first inversion, the second, and the first again: at 80 bpm a bar lasts 3 s.
+    world.seconds(1);
+    expect(sounding()).toEqual(expect.arrayContaining([5, 6]));
+    world.seconds(3);
+    expect(sounding()).toEqual(expect.arrayContaining([9, 10]));
+    world.seconds(3);
+    expect(sounding()).toEqual(expect.arrayContaining([5, 6]));
+    practice.commands.playTriad(2);
+    world.seconds(0.5);
+    expect([explore.getState().triads?.pair, practice.frame.get()?.bar]).toEqual([1, 1]);
+    practice.commands.playTriad(3);
+    world.seconds(0.5);
+    expect([explore.getState().triads?.pair, practice.frame.get()?.bar]).toEqual([null, 3]);
+    practice.commands.stop();
+    // The last one has none after it, and all strings have no pairs.
+    explore.commands.pairTriads(3);
+    expect(explore.getState().triads?.pair).toBeNull();
+    explore.commands.pairTriads(0);
+    must(explore.commands.setStringSet("all"));
+    expect(explore.getState().triads?.pair).toBeNull();
+  });
+
   it("strums the chord on the neck in the shape that is picked, whatever its type, and goes on in another when that is picked", async () => {
     for (const quality of ["maj", "sus2", "6", "9", "mMaj7"] as const) {
       const { session, world } = await sessionRig();

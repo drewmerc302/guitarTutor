@@ -64,6 +64,8 @@ export interface NeckSetup {
   inversion: 0 | 1 | 2;
   /** Whether the inversions are told apart by color. */
   compare: boolean;
+  /** The first of the two triads that are practiced alone, by its place up the neck; left out where all of them are. */
+  pair?: number;
   /** The number of the tone that is lowest in the shapes of a chord, 1 the root. */
   lowest: number | "any";
   /** The shapes of a chord as a chart, not on the neck. */

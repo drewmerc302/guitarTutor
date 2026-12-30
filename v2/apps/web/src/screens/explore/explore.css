@@ -526,7 +526,7 @@
 }
 
 /* Clear of the tag in the other corner. */
-.op .explore-shape-strip[data-inked] .explore-shape-caption {
+.op .explore-shape-strip[data-tagged] .explore-shape-caption {
   align-self: stretch;
   text-align: start;
 }
@@ -540,6 +540,42 @@
   display: block;
   width: auto;
   height: clamp(8rem, min(100cqh - 14px, (100cqw / var(--explore-shape-count) - 24px) / 1.27), 17rem);
+}
+
+/* The change between two shapes: a button of its own between their boxes. */
+.op .explore-shape-strip[data-paired] .explore-shapes > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.op .explore-shape-strip[data-paired] .explore-shapes {
+  gap: 6px;
+}
+
+.op .explore-shape-strip[data-paired][data-captioned] .explore-shape svg {
+  height: clamp(8rem, min(100cqh - 42px, (100cqw / var(--explore-shape-count) - 24px - var(--explore-shape-between)) / 1.27), 17rem);
+}
+
+.op .explore-shape-pair {
+  flex: none;
+  justify-content: center;
+  width: calc(var(--explore-shape-between) - 4px);
+  padding: 0;
+}
+
+.op .explore-shape-pair[aria-pressed="true"] {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+/* The shapes that are not played, while two of them are looped. */
+.op [data-faint] .explore-shape {
+  border-style: dashed;
+}
+
+.op [data-faint] .explore-shape > :is(svg, .explore-shape-caption) {
+  opacity: 0.4;
 }
 
 /* The shapes of a chord: closer, and with a box and its gap 20 px wider and 16 px higher than the diagram. */
