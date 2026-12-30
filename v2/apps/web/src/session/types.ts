@@ -1140,6 +1140,12 @@ export interface LibraryRow {
   sheet?: boolean;
   /** The chords of a chord sheet, each once, in the order they come. */
   chords?: readonly string[];
+  /** The tempo something was saved at, bpm; left out for a song, and for a saved view, which has none. */
+  tempo?: number;
+  /** The frets something saved is held to; left out where it goes all over the neck. */
+  frets?: { readonly from: number; readonly to: number };
+  /** The chords of a saved progression in the order they are played, one that goes on for several bars named once. */
+  changes?: readonly string[];
   /** True for the demo piece that comes with the app (UX-05a): it is marked, and it can be deleted. */
   demo?: boolean;
   /** The bar the player stopped at (counted from 1) when this was the last piece open in Play, past the first bar; else `null`. */
@@ -1210,13 +1216,16 @@ export interface SongList {
 /** What the songs can be ordered by: added last, played last, title, artist. */
 export const SONG_SORTS = ["added", "played", "title", "artist"] as const;
 export type SongSort = (typeof SONG_SORTS)[number];
+/** The same for what was saved while practicing, which has no artist. */
+export const SAVED_SORTS = ["added", "played", "title"] as const;
+export type SavedSort = (typeof SAVED_SORTS)[number];
 
 export interface LibraryState {
   /** `loading` until the saved library has been read. */
   status: "loading" | "ready";
   /** The demo piece (UX-05a): its id, and whether it is in the Library now (it can be deleted, and brought back). */
   demo: { id: string; here: boolean; /** Whether everything that comes with the app is in the Library, the chord sheet as well. */ all: boolean };
-  /** Rows that match the search and kind: the songs in the order of `sort`, what was saved newest first. */
+  /** Rows that match the search and kind: the songs in the order of `sort`, what was saved in that of `savedSort`. */
   rows: readonly LibraryRow[];
   /** Items in the library before searching. */
   total: number;
@@ -1243,6 +1252,8 @@ export interface LibraryState {
   list: string | null;
   /** Whether that order is turned around: the oldest first, the one played longest ago, Z to A. */
   turned: boolean;
+  /** What the saved practice is ordered by, and whether that is turned around; kept on this device, apart from the songs' own. */
+  savedSort: { readonly sort: SavedSort; readonly turned: boolean };
   /** Why the last action was refused, in plain words; `null` when all is well. */
   message: string | null;
   /** The import in progress: format, tracks, report; `fileName` is `null` when there is none. */
@@ -1261,6 +1272,8 @@ export interface LibraryCommands {
   setSearch(text: string): void;
   /** Orders the songs, the usual way around or `turned`. */
   setSort(sort: SongSort, turned?: boolean): void;
+  /** The same for what was saved while practicing. */
+  setSavedSort(sort: SavedSort, turned?: boolean): void;
   /** Shows one of the lists, or every song with `null`. */
   showList(id: string | null): void;
   /** Makes a list, with the songs of these items in it. With `note` a note says so, with an Undo. */

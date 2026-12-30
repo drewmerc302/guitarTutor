@@ -10,7 +10,7 @@ import type { LibraryRow, RowBookmark, SongPlace, SongSection } from "../../sess
  * drawn in spans: a row that can be chosen is one label, which holds nothing else.
  */
 
-/** How many chords of a chord sheet its row names. */
+/** How many chords a row names, of a chord sheet or a progression. */
 const CHORDS_SHOWN = 8;
 const TITLE_CHARS = 120;
 
@@ -42,6 +42,8 @@ export function RowWhen({ row }: { row: LibraryRow }): ReactNode {
   );
 }
 
+const fretWords = ({ from, to }: { from: number; to: number }): string => (from === to ? `Fret ${String(from)}` : `Frets ${String(from)} to ${String(to)}`);
+
 /** How many of the bookmarks have room on the one line, with what else is on it; never fewer than one. */
 function roomFor(line: HTMLElement, count: number): number {
   const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
@@ -66,12 +68,13 @@ function roomFor(line: HTMLElement, count: number): number {
 }
 
 /**
- * The second line: how it went, the player's own bookmarks as many as there is room for, and how many sections the file
+ * The second line: of something saved what tells it from its neighbors (its frets or its chords, and its tempo), how it went, the player's own bookmarks as many as there is room for, and how many sections the file
  * has. With `openAt` a bookmark opens the song there, and the sections unfold under the line, each a button too. `first` stands
  * before all of it, and `lists` names the player's lists the song is in.
  */
 export function RowFacts({ row, song, openAt, first, lists = "" }: { row: LibraryRow; song: string; openAt?: (place: SongPlace) => void; first?: ReactNode; lists?: string | undefined }): ReactNode {
   const marks = row.bookmarks ?? NO_MARKS;
+  const chords = row.chords ?? row.changes;
   const sections = row.sections ?? NO_SECTIONS;
   const line = useRef<HTMLSpanElement>(null);
   const [all, setAll] = useState(false);
@@ -102,29 +105,38 @@ export function RowFacts({ row, song, openAt, first, lists = "" }: { row: Librar
     next.current = null;
   }, [all]);
 
-  if (row.bestBpm === null && row.stoppedAt === undefined && row.chords === undefined && !row.warning && marks.length === 0 && sections.length === 0 && first === undefined && lists === "") return null;
+  if (row.bestBpm === null && row.stoppedAt === undefined && row.tempo === undefined && row.frets === undefined && chords === undefined && !row.warning && marks.length === 0 && sections.length === 0 && first === undefined && lists === "") return null;
   const shown = fit === null ? marks : marks.slice(0, fit);
   const rest = marks.length - shown.length;
   /** While they are measured, before anything is painted, the button is there unseen: its room counts too. */
   const probe = several && fit === null;
   const more = `${String(probe ? marks.length : rest)} more`;
   const many = `${String(sections.length)} section${sections.length === 1 ? "" : "s"}`;
+  const chordLine =
+    chords === undefined ? null : (
+      <span className="lib-chords">
+        <span className="lib-fact-label">Chords</span> <bdi>{chords.slice(0, CHORDS_SHOWN).map((c) => safeText(c, 12)).join(" ")}</bdi>
+        {chords.length > CHORDS_SHOWN ? ` and ${String(chords.length - CHORDS_SHOWN)} more` : null}
+      </span>
+    );
   return (
     <>
       <span ref={line} className="lib-line-under">
         {first}
+        {row.frets === undefined ? null : <span>{fretWords(row.frets)}</span>}
+        {row.changes === undefined ? null : chordLine}
+        {row.tempo === undefined ? null : (
+          <span>
+            <span className="lib-num">{row.tempo}</span> bpm
+          </span>
+        )}
         {row.bestBpm === null ? null : (
           <span className="lib-best">
             <span className="lib-fact-label">Best</span> <span className="lib-num">{row.bestBpm}</span> bpm
           </span>
         )}
         {row.stoppedAt === undefined ? null : <span className="lib-stopped">{`Stopped at bar ${String(row.stoppedAt)}`}</span>}
-        {row.chords === undefined ? null : (
-          <span className="lib-chords">
-            <span className="lib-fact-label">Chords</span> <bdi>{row.chords.slice(0, CHORDS_SHOWN).map((c) => safeText(c, 12)).join(" ")}</bdi>
-            {row.chords.length > CHORDS_SHOWN ? ` and ${String(row.chords.length - CHORDS_SHOWN)} more` : null}
-          </span>
-        )}
+        {row.chords === undefined ? null : chordLine}
         {row.warning ? (
           <span className="lib-warn" data-warning="">
             <span className="lib-warn-mark" aria-hidden="true">

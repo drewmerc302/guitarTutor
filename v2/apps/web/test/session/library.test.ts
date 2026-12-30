@@ -136,6 +136,64 @@ describe("library: items", () => {
     expect(again.session.library.getState()).toMatchObject({ sort: "title", turned: true });
   });
 
+  it("orders what was saved apart from the songs, and keeps that order", async () => {
+    const r = await sessionRig();
+    const { practice, library } = r.session;
+    const { commands, getState } = library;
+    await importFixture(r, BLUES);
+    practice.commands.openTopic("scales");
+    for (const name of ["Morning Run", "Box 10", "Box 9"]) must(practice.commands.save(name));
+    const titles = (): string[] => getState().rows.filter((x) => x.kind !== "song").map((x) => x.title);
+    expect(titles()).toEqual(["Box 9", "Box 10", "Morning Run"]);
+    commands.setSavedSort("added", true);
+    expect(titles()).toEqual(["Morning Run", "Box 10", "Box 9"]);
+    commands.setSavedSort("title");
+    expect(titles()).toEqual(["Box 9", "Box 10", "Morning Run"]);
+    commands.setSavedSort("title", true);
+    expect(getState()).toMatchObject({ sort: "added", turned: false });
+    const again = await sessionRig({ storage: r.storage, subjects: r.subjects });
+    expect(again.session.library.getState()).toMatchObject({ sort: "added", savedSort: { sort: "title", turned: true } });
+  });
+
+  it("tells what was saved apart: the frets of a drill or a view, the chords of a progression, and the tempo", async () => {
+    const { session } = await sessionRig();
+    const { explore, practice, library } = session;
+    const last = () => {
+      const [r] = library.getState().shelves.saved.last;
+      return { frets: r?.frets && [r.frets.from, r.frets.to], changes: r?.changes, tempo: r?.tempo };
+    };
+    practice.commands.openTopic("scales");
+    explore.commands.setPositionSystem("box");
+    practice.commands.setTempo(80);
+    // The five boxes of A minor pentatonic up the neck: the first is at the fifth fret.
+    const boxes: unknown[] = [];
+    for (let i = 0; i < 3; i++) {
+      must(practice.commands.save());
+      boxes.push(last().frets);
+      explore.commands.stepPosition(1);
+    }
+    expect(boxes).toEqual([[5, 8], [7, 10], [9, 13]]);
+    expect(last()).toMatchObject({ tempo: 80 });
+    must(explore.commands.saveLens("Morning box"));
+    const view = library.getState().rows.find((x) => x.kind === "lens");
+    expect(view?.frets).toBeDefined();
+    expect(view?.tempo).toBeUndefined();
+    // The whole neck, and a drill that goes all over it, have no frets of their own.
+    explore.commands.setPositionSystem("whole");
+    must(practice.commands.save());
+    expect(last()).toEqual({ frets: undefined, changes: undefined, tempo: 80 });
+    practice.commands.openTopic("chords");
+    must(explore.commands.showChord("E"));
+    must(practice.commands.save());
+    expect(last()).toMatchObject({ frets: [0, 2] });
+    practice.commands.openTopic("progressions");
+    practice.commands.clearProgression();
+    for (const name of ["A", "A", "D", "E", "A"]) must(practice.commands.addProgressionChord(name));
+    practice.commands.setTempo(112);
+    must(practice.commands.save());
+    expect(last()).toEqual({ frets: undefined, changes: ["A", "D", "E", "A"], tempo: 112 });
+  });
+
   it("renames, exports the file it came from, and deletes for good", async () => {
     const r = await sessionRig();
     const { session, saved, storage } = r;

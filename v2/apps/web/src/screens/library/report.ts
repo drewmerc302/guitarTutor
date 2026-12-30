@@ -62,6 +62,9 @@ export function failureWords(failure: ImportFailure | null, said?: string | null
   return failure === null ? UNREADABLE : FAILURES[failure];
 }
 
+/** The same in the one sentence the session has for it, for a line in a list of files. */
+export const reasonWords = (said: string | null): string => (said === null ? UNREADABLE.what : safeText(said.startsWith(PDF_NOTE) ? said.slice(PDF_NOTE.length) : said));
+
 /** How many problems and warnings the issues of one track (and of the whole file) hold, each place counted once. */
 export function issueCounts(issues: readonly ImportIssue[], trackId: string | null): { problems: number; warnings: number } {
   const groups = issueGroups(issues, trackId);

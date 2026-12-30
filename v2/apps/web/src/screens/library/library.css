@@ -228,6 +228,11 @@
   margin-left: auto;
 }
 
+/* The order of the saved practice is under its row of kinds, as far from the first row as from them. */
+.lib [role="tabpanel"] > .lib-view {
+  margin-bottom: calc(3 * var(--op-space));
+}
+
 .lib-none {
   display: flex;
   flex-wrap: wrap;

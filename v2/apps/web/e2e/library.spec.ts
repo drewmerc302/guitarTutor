@@ -491,6 +491,24 @@ test.describe("adding a file", () => {
     await expect(page.locator(".op-note")).toContainText("Added 2 files to your songs");
   });
 
+  test("a run of several files ends in a report of the ones that were not added, which stays until it is closed", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    await choose(page, file("Old Mill.atex", fixture("blues-12bar-bm")), file("notes.txt", "not a score"), file("b.atex", CLEAN_TWO));
+    await panel(page).getByRole("button", { name: "Close" }).click();
+    const report = page.getByRole("region", { name: "Adding files" });
+    await expect(report.getByRole("heading")).toHaveText("Added 1 file");
+    await expect(report.getByRole("heading")).toBeFocused();
+    await expect(report.getByRole("list", { name: "Files that were already in your songs" })).toContainText(/^Old Mill\.atex It is there as /);
+    await expect(report.getByRole("list", { name: "Files that could not be read" })).toContainText(/^notes\.txt This file is not /);
+    await expect(listStatus(page)).toHaveText("1 file was already in your songs. 1 file could not be read.");
+    await page.locator(".op-note").getByRole("button", { name: /^Undo/ }).click();
+    await expect(report.getByRole("heading")).toHaveText("The added files were taken out again");
+    expect(await total(page)).toBe(1);
+    await report.getByRole("button", { name: "Close" }).click();
+    await expect(report).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add a file" })).toBeFocused();
+  });
+
   test("a single file with nothing to warn about is added and opened in Play; Undo takes it out and comes back", async ({ page }) => {
     await openApp(page);
     // One track to play: nothing to ask, so it is added at once (a file with more than one stops at the panel, UX-13a).
@@ -825,6 +843,45 @@ test.describe("text from files", () => {
     expect(asked[0]).toMatch(/\.atex$/);
     expect(asked[1]).toMatch(/\.json$/);
   });
+});
+
+test("coming back from a drill or a song, the list is as it was left; another section forgets it", async ({ page }) => {
+  await openApp(page, { fixtures: ["blues-12bar-bm"] });
+  await withSession(page, async (s) => {
+    s.practice.commands.openTopic("scales");
+    for (let i = 0; i < 60; i++) s.practice.commands.save(`Morning Run ${String(i)}`);
+    s.shell.commands.dismissToast();
+  });
+  const search = page.getByRole("searchbox");
+  const top = (title: string): Promise<number> => page.getByRole("listitem").filter({ hasText: title }).evaluate((row) => Math.round(row.getBoundingClientRect().top));
+  await page.goto("/#/saved");
+  await search.fill("run");
+  await open(page, "Morning Run 20").scrollIntoViewIfNeeded();
+  // The rows that came into view take their real heights in the frames after the scroll.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  const before = await top("Morning Run 20");
+  await open(page, "Morning Run 20").click();
+  await expect(page).toHaveURL(/#\/practice\/scales$/);
+  await page.goBack();
+  await expect(search).toHaveValue("run");
+  await expect.poll(() => top("Morning Run 20")).toBe(before);
+  await expect(page.getByRole("heading", { name: "Saved practice" })).toBeFocused();
+
+  // The songs have a search of their own, and going to them is leaving.
+  const go = (name: string): Promise<void> => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
+  await go("Songs");
+  await expect(search).toHaveValue("");
+  await search.fill("blues");
+  await open(page, "Minor blues in B").click();
+  await expect(page).toHaveURL(/#\/play$/);
+  await go("Songs");
+  await expect(search).toHaveValue("blues");
+  await go("Practice");
+  await go("Songs");
+  await expect(search).toHaveValue("");
+  await page.goto("/#/saved");
+  await expect(search).toHaveValue("");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test.describe("2,000 items", () => {

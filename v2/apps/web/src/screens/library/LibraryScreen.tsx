@@ -10,8 +10,15 @@ import { usePageDrop } from "./drop";
 import { howToAdd, needsConfirm } from "./addFlow";
 import { pick, useFocusSoon } from "./focus";
 import { enqueue, finishOne, forgetOne, NO_BATCH, placeWords, takeNext, type Batch } from "./queue";
-import { cancelledWords, importSaid } from "./report";
+import { forgetPlace } from "./place";
+import { cancelledWords, importSaid, reasonWords } from "./report";
+import { FilesReport, alreadyWords, unreadWords, type FilesRun } from "./RunReport";
 import "./library.css";
+
+/** The files of a run of several that were not added, for each cause. */
+type Left = Pick<FilesRun, "already" | "unread">;
+const ALL_ADDED: Left = { already: [], unread: [] };
+const withFile = (left: Left, cause: keyof Left, name: string, reason: string): Left => ({ ...left, [cause]: [...left[cause], { key: String(left[cause].length), name, reason }] });
 
 /** Something told to the player. A new `n` makes the same words be told again. */
 interface Said {
@@ -94,9 +101,16 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
 
   /** A file added on its own that the Library already has (UX-13c): said, with Open. */
   const [duplicate, setDuplicate] = useState<{ id: string; title: string } | null>(null);
-  /** Files of a run of several that the Library already had: counted, and told once at the end. */
-  const repeats = useRef(0);
+  /** Those of this run so far, told together at the end. */
+  const notAdded = useRef(ALL_ADDED);
+  /** What such a run came to, until it is closed; `null` when all of it was added. */
+  const [report, setReport] = useState<FilesRun | null>(null);
   const folder = useFolderAdd({ fileInHand: fileName !== null || batch.total > 0, say, focusSoon });
+
+  /** The file in hand could not be read. One of several is in the report at the end; one alone has said so itself. */
+  const noteUnread = (name: string): void => {
+    if (inHand.current !== null && placeWords(batch) !== null) notAdded.current = withFile(notAdded.current, "unread", name, reasonWords(state.importing.vm.message));
+  };
 
   const add = (files: readonly File[]): void => {
     if (files.length === 0) return;
@@ -104,14 +118,23 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
     // A folder being added has the importer; the files wait for the player to ask again.
     if (folder.busy) return say("A folder is being added. Wait for it, or stop it, and add the files then.");
     setDuplicate(null);
+    setReport(null);
     // A report or a failure still on screen gives way to the files that come after it.
     if (inHand.current !== null && state.importing.vm.status === "failed") {
       replacing.current = true;
+      noteUnread(inHand.current.name);
       commands.cancelImport();
     }
     setBatch((b) => enqueue(b, files));
   };
-  const over = usePageDrop(add, folder.dropped);
+  /** A folder has a report of its own, which takes the place of the one of files. */
+  const addFolder =
+    <Args extends unknown[]>(start: (...args: Args) => void) =>
+    (...args: Args): void => {
+      setReport(null);
+      start(...args);
+    };
+  const over = usePageDrop(add, addFolder(folder.dropped));
 
   useEffect(() => {
     if (inHand.current === null) {
@@ -133,7 +156,7 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
           if (alone) {
             setDuplicate(same);
             say(`Already in your songs: ${safeText(same.title, 60)}`);
-          } else repeats.current++;
+          } else notAdded.current = withFile(notAdded.current, "already", file.name, `It is there as ${safeText(same.title, 60)}.`);
           setBatch((b) => finishOne(b));
           return;
         }
@@ -175,24 +198,28 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
     void commands.acceptImport(how).then((r) => {
       if (!r.ok) return;
       if (how === "quiet") keep(r.id);
+      // It is at the top of the songs, and nothing that was searched for hides it.
+      else forgetPlace("songs");
       setAfter(null);
       // The panel was never shown: the focus goes to the new row, as it does when the panel's own button adds it.
       focusSoon((box) => (r.id === undefined ? pick(box, "[data-add-file]") : pick(box, `${rowOf(r.id)} [data-row-verb]`)));
     });
   }, [importing.fileName, importing.canAccept, importing.saving, readyReport, served, batch, commands, focusSoon]);
-  // The run is over: one note says what was added from it.
+  // The run is over: one note says what was added from it, and a report which files were not.
   useEffect(() => {
     if (batch.total !== 0) return;
     if (added.length > 0) {
       setAdded([]);
       commands.noteAdded(added);
     }
-    if (repeats.current > 0) {
-      const n = repeats.current;
-      repeats.current = 0;
-      say(`${String(n)} ${n === 1 ? "file was" : "files were"} already in your songs and not added again.`);
-    }
-  }, [batch, added, commands, say]);
+    const { already, unread } = notAdded.current;
+    if (already.length + unread.length === 0) return;
+    notAdded.current = ALL_ADDED;
+    setReport({ added, already, unread });
+    // The heading says how many were added.
+    say([...(already.length === 0 ? [] : [alreadyWords(already.length)]), ...(unread.length === 0 ? [] : [unreadWords(unread.length)])].join(" "));
+    focusSoon((box) => pick(box, "[data-run-heading]"));
+  }, [batch, added, commands, say, focusSoon]);
 
   const cancelRest = (): void => setBatch({ waiting: [], total: 1, done: 0 });
 
@@ -263,6 +290,16 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
           </div>
         </div>
       )}
+      {report === null ? null : (
+        <FilesReport
+          run={report}
+          left={state.shelves.songs.all.filter((r) => report.added.includes(r.id)).length}
+          onClose={() => {
+            setReport(null);
+            focusSoon((box) => pick(box, "[data-add-file]"));
+          }}
+        />
+      )}
       {/* A folder being added reads its files through the importer itself: what it shows of each file is not for the page. */}
       {folder.busy ? null : <ImportPanel
         place={placeWords(batch)}
@@ -272,17 +309,19 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
         onFiles={add}
         onAdded={(id, quiet) => {
           if (quiet) keep(id);
+          else forgetPlace("songs");
           // The note from the session says that it was added.
           setAfter(null);
           focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `${rowOf(id)} [data-row-verb]`)));
         }}
         onClosed={(name, failed) => {
+          if (failed) noteUnread(name);
           // A file that could not be read was not canceled: closing it says nothing.
           setAfter(failed ? null : { at: served, text: cancelledWords(name) });
           focusSoon((box) => pick(box, "[data-add-file]"));
         }}
       />}
-      <LibraryList shelf={shelf} onFiles={add} onFolder={folder.picked} onShown={setShownError} say={say} />
+      <LibraryList shelf={shelf} onFiles={add} onFolder={addFolder(folder.picked)} onShown={setShownError} say={say} />
     </div>
     </>
   );
