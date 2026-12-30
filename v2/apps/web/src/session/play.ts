@@ -665,6 +665,36 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
       setBookmarks(song.id, (marks) => marks.map((m) => (m.id === markId ? { ...m, name } : m)));
       return OK;
     },
+    goToBookmark(markId) {
+      const song = marked();
+      if (song === undefined) return NO_SONG;
+      const mark = song.marks.find((m) => m.id === markId);
+      if (mark === undefined) return refused(NO_MARK);
+      const last = song.d.piece.timeline.bars.length;
+      if (mark.loop !== undefined && mark.loop.to <= last) commands.setLoopBars(mark.loop.from, mark.loop.to);
+      commands.seekBar(Math.min(last, mark.bar));
+      return OK;
+    },
+    moveBookmark(markId, to) {
+      const song = marked();
+      if (song === undefined) return NO_SONG;
+      const mark = song.marks.find((m) => m.id === markId);
+      if (mark === undefined) return refused(NO_MARK);
+      const last = song.d.piece.timeline.bars.length;
+      const bar = Math.min(last, Math.max(1, Math.round(to)));
+      if (bar === mark.bar) return OK;
+      const put = (at: Bookmark): void => void setBookmarks(song.id, (marks) => marks.map((m) => (m.id === markId ? { ...at, name: m.name } : m)));
+      const { loop, ...rest } = mark;
+      const from = loop === undefined ? 0 : Math.max(1, loop.from + bar - mark.bar);
+      const moved = loop === undefined || from > last ? undefined : { from, to: Math.min(last, Math.max(from, loop.to + bar - mark.bar)) };
+      put({ ...rest, bar, ...(moved === undefined ? {} : { loop: moved }) });
+      core.showToast(`Moved ${mark.name} to bar ${String(bar)}`, () => {
+        if (bookmarks(song.id)?.some((m) => m.id === markId) !== true) return Promise.resolve(NO_MARK);
+        put(mark);
+        return Promise.resolve(OK);
+      });
+      return OK;
+    },
     removeBookmark(markId) {
       const song = marked();
       if (song === undefined) return NO_SONG;

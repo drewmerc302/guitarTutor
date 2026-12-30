@@ -33,7 +33,7 @@ export function mapHeight(density: Density, rootFont: number): number {
   return mapRoom(density, rootFont) + Math.ceil(Math.max(control * k, BLOCK + 1.2 * text * k + FOOT));
 }
 
-/** The row over that room for the flags of the bookmarks, kept only while the song has some. */
+/** The row under that room for the bookmarks, right over the names of the sections, kept only while the song has some. */
 export const flagRoom = (density: Density): number => (density === "touch" ? 38 : 24);
 
 /** The slim row for the names of the sections, right over the strip, kept only for a song that has some. */
@@ -109,41 +109,54 @@ function Names({ sections, onGo, wide, width, figure, top, height }: { sections:
 }
 
 /**
- * Where the flags stand (the left of each, `side` across), for bars in order over a strip `width` wide with bars `wide`:
- * over its bar, and pushed off its neighbors so that each can be pressed. Where there is not room for all side by side,
- * they overlap evenly.
+ * Where the flags stand (the left of each, `side` across at the least), for bars in order over a strip `width` wide with bars `wide`:
+ * at the start of its bar, and pushed off its neighbors so that each can be pressed. Where there is not room for all side
+ * by side, they overlap evenly.
  */
 export function flagPlaces(bars: readonly number[], wide: number, width: number, side: number): number[] {
   const apart = Math.min(side, (width - side) / Math.max(1, bars.length - 1));
   const out: number[] = [];
-  for (const bar of bars) out.push(Math.max((bar - 0.5) * wide - side / 2, out.length === 0 ? 0 : (out[out.length - 1] ?? 0) + apart));
+  for (const bar of bars) out.push(Math.max((bar - 1) * wide, out.length === 0 ? 0 : (out[out.length - 1] ?? 0) + apart));
   for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i] ?? 0, width - side - (out.length - 1 - i) * apart);
   return out;
+}
+
+/** The flag and the paper round it and its name, in pixels. */
+const FLAG_PAD = 24;
+
+/** The room of each flag, to the next one or the end of the strip, and whether its name stands beside it (three letters and the dots at the least) and all of it. */
+export function flagRooms(names: readonly string[], places: readonly number[], width: number, figure: number): { width: number; text: boolean; whole: boolean }[] {
+  return names.map((name, i) => {
+    const room = (places[i + 1] ?? width) - (places[i] ?? 0);
+    return { width: room, text: room >= Math.min(4, name.length) * figure + FLAG_PAD, whole: room >= name.length * figure + FLAG_PAD };
+  });
 }
 
 /** Near an end of the strip the name of a flag does not reach past it. */
 const NEAR = 120;
 
-/** The bookmarks as flags over their bars: one tab stop, the arrows among them, a press or Enter to go. */
-function Flags({ wide, width, side, top }: { wide: number; width: number; side: number; top: number }): ReactNode {
+/** The bookmarks over their bars, a flag and the name each: one tab stop, the arrows among them, a press or Enter to go. */
+function Flags({ wide, width, side, top, figure }: { wide: number; width: number; side: number; top: number; figure: number }): ReactNode {
   const marks = usePlay((s) => s.bookmarks);
-  const itemId = usePlay((s) => s.itemId);
   const { play } = useCommands();
   const [held, setHeld] = useState<string | null>(null);
-  if (marks === null || marks.length === 0 || itemId === null) return null;
+  if (marks === null || marks.length === 0) return null;
   const sorted: readonly Bookmark[] = [...marks].sort((a, b) => a.bar - b.bar);
+  const names = sorted.map((m) => safeText(m.name, 60));
   const places = flagPlaces(
     sorted.map((m) => m.bar),
     wide,
     width,
     side,
   );
+  const rooms = flagRooms(names, places, width, figure);
   const stop = sorted.some((m) => m.id === held) ? held : sorted[0]?.id;
   return (
     <div className="play-map-flags" role="group" aria-label="Bookmarks on the map">
       {sorted.map((m, i) => {
         const left = places[i] ?? 0;
-        const name = safeText(m.name, 60);
+        const room = rooms[i] ?? { width: side, text: false, whole: false };
+        const name = names[i] ?? "";
         return (
           <button
             key={m.id}
@@ -152,13 +165,22 @@ function Flags({ wide, width, side, top }: { wide: number; width: number; side: 
             data-near={left < NEAR ? "start" : left > width - NEAR ? "end" : undefined}
             tabIndex={m.id === stop ? 0 : -1}
             aria-label={`Bookmark ${name}, bar ${String(m.bar)}`}
-            style={{ left, top, width: side, height: side }}
+            style={{ left, top, height: side, minWidth: side, maxWidth: Math.max(side, room.width) }}
             onFocus={() => setHeld(m.id)}
-            onClick={() => void play.openAt(itemId, m)}
+            onClick={() => play.goToBookmark(m.id)}
             onKeyDown={(e) => rowKeys(e, i, sorted.length)}
           >
             <Glyph name="bookmark" />
-            <span aria-hidden="true">{name}</span>
+            {room.text ? (
+              <span className="play-map-flag-text" aria-hidden="true">
+                {name}
+              </span>
+            ) : null}
+            {room.whole ? null : (
+              <span className="play-map-flag-full" aria-hidden="true">
+                {name}
+              </span>
+            )}
           </button>
         );
       })}
@@ -371,7 +393,7 @@ export function MapView({ notes, sections, inSection, bar, onBar, onSection, loo
         aria-valuemax={max}
         aria-valuenow={endBar(end, now)}
         aria-valuetext={endValue(end, now)}
-        style={{ left: where.left, top: flags + room - side, width: side, height: side }}
+        style={{ left: where.left, top: room - side, width: side, height: side }}
         onKeyDown={(e) => {
           if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || loop === null) return;
           const next = keyedEnd(end, loop, e.key, count);
@@ -408,9 +430,8 @@ export function MapView({ notes, sections, inSection, bar, onBar, onSection, loo
   const label = taken === null || ends === null ? null : endLabelPlace(taken.end, ends, side, says.length * figure + 14, width);
   return (
     <div className="play-map-wrap" style={{ height: height + flags + names, paddingTop: flags + room + names }}>
-      {/* Their foot is over the room, and over an end of a loop where that reaches higher. */}
-      {flags > 0 ? <Flags wide={wide} width={width} side={density === "touch" ? 44 : 24} top={flags + Math.min(0, room - side) - (density === "touch" ? 44 : 24)} /> : null}
-      {/* Between the room and the strip: the ends of a loop stand over the names, never on them. */}
+      {flags > 0 ? <Flags wide={wide} width={width} side={density === "touch" ? 44 : 24} top={room + flags - (density === "touch" ? 44 : 24)} figure={figure} /> : null}
+      {/* Between the room and the strip, under the bookmarks: the ends of a loop stand over both, never on them. */}
       {names > 0 ? <Names sections={sections} onGo={onSection} wide={wide} width={width} figure={figure} top={flags + room} height={names} /> : null}
       <div
         ref={ref}
@@ -472,7 +493,7 @@ export function MapView({ notes, sections, inSection, bar, onBar, onSection, loo
         </>
       )}
       {label === null ? null : (
-        <span className="play-map-end-label" aria-hidden="true" style={{ top: flags, left: label.left, transform: label.before ? "translateX(-100%)" : undefined }}>
+        <span className="play-map-end-label" aria-hidden="true" style={{ top: 0, left: label.left, transform: label.before ? "translateX(-100%)" : undefined }}>
           {says}
         </span>
       )}

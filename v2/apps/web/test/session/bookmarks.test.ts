@@ -65,6 +65,36 @@ describe("bookmarks: what is kept", () => {
   });
 });
 
+describe("a bookmark of the open song", () => {
+  it("is gone to on the track that plays, and leaves a loop alone unless it has its own", async () => {
+    const r = await opened();
+    const { commands } = r.session.play;
+    const now = () => r.session.play.getState().transport;
+    must(commands.addBookmark("Lick", { bar: 7 }));
+    must(commands.addBookmark("Solo", { bar: 3, loop: { from: 3, to: 4 } }));
+    const [lick, solo] = r.session.play.getState().bookmarks ?? [];
+    commands.setLoopBars(5, 6);
+    must(commands.goToBookmark(lick?.id ?? ""));
+    expect(now()).toMatchObject({ bar: 7, loop: { fromBar: 5, toBar: 6 } });
+    must(commands.goToBookmark(solo?.id ?? ""));
+    expect(now()).toMatchObject({ bar: 3, loop: { fromBar: 3, toBar: 4 } });
+    expect(commands.goToBookmark("gone")).toMatchObject({ ok: false });
+  });
+
+  it("moves to another bar with its loop, and Undo puts it back under the name it has by then", async () => {
+    const r = await opened();
+    const { commands } = r.session.play;
+    const mark = () => r.session.play.getState().bookmarks?.[0];
+    must(commands.addBookmark("Solo", { bar: 3, loop: { from: 3, to: 4 } }));
+    must(commands.moveBookmark(mark()?.id ?? "", 6));
+    expect(mark()).toMatchObject({ name: "Solo", bar: 6, loop: { from: 6, to: 7 } });
+    must(commands.renameBookmark(mark()?.id ?? "", "Lead"));
+    must(commands.moveBookmark(mark()?.id ?? "", 6));
+    must(await r.session.shell.commands.undoToast());
+    expect(mark()).toMatchObject({ name: "Lead", bar: 3, loop: { from: 3, to: 4 } });
+  });
+});
+
 describe("opening a song at a place", () => {
   it("opens it paused at the bar with its loop, goes on playing within Play, and takes what no longer fits", async () => {
     const r = await opened();

@@ -387,7 +387,7 @@ function Player({ stage }: { stage: boolean }): ReactNode {
           {/* The info row (DX-09): the song's facts, the shape on the neck, Stay on this shape and the finger legend, right under the top bar. */}
           <div className="play-info">
             {/* The track picker and the import notes end the song's part of the row: one press away, in the window (DX-09); on a short window the notes are in More. */}
-            <Header onReport={() => setReport(true)} short={folded} />
+            <Header onReport={() => setReport(true)} short={folded} marks />
             {stayAway ? null : <LensRow compact part={folded ? "stay" : "all"} />}
           </div>
           <div ref={bodyRef} className="play-body">
@@ -405,7 +405,6 @@ function Player({ stage }: { stage: boolean }): ReactNode {
         )}
         <Transport
           flow
-          flagged={given?.flags === true}
           named={given?.names === true}
           loopButton={loopButton}
           away={away}

@@ -181,7 +181,6 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
     "+ Increase speed",
     "Loop off",
     "Clear loop",
-    "Bookmark",
     "More, count-in: off",
     "Stand view",
   ]);

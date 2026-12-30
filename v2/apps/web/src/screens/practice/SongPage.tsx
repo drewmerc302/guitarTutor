@@ -201,7 +201,7 @@ function SongBar({ progression, song }: SongProps): ReactNode {
       <Button data-part="back" onClick={() => practice.goToChord(0)}>
         Back to start
       </Button>
-      <BarField {...at} out={!fits.bar} />
+      <BarField {...at} out={!fits} />
       <SpeedField
         bpm={bpm}
         percent={fullBpm === null ? null : Math.round((bpm / fullBpm) * 100)}

@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, FieldButton } from "../../design";
 import { useCommands, usePlay, useShell } from "../../session";
+import { BookmarksButton } from "./BookmarkField";
 import { WordsOrTab } from "./WordsOrTab";
 
 /** A title longer than this is set smaller, so that more of it shows. */
@@ -139,9 +140,9 @@ export function HeadActions({ onReport, short = false }: { onReport: () => void;
  * the same facts stand one under another. The ways into the track picker and the
  * import notes are with it (`actions`) where the screen has no place of its own
  * for them; on a short window (`short`) the notes are in More. The neck options
- * are behind More in the transport.
+ * are behind More in the transport. `marks`: the song's bookmarks are here too, beside the bar; elsewhere More has them.
  */
-export function Header({ onReport, short = false }: { onReport: () => void; short?: boolean }): ReactNode {
+export function Header({ onReport, short = false, marks = false }: { onReport: () => void; short?: boolean; marks?: boolean }): ReactNode {
   const playing = usePlay((s) => s.nowPlaying);
   const chord = usePlay((s) => s.chordName);
   const key = usePlay((s) => s.keyLabel);
@@ -167,6 +168,7 @@ export function Header({ onReport, short = false }: { onReport: () => void; shor
         </p>
       </div>
       {sheet ? <WordsOrTab now="tab" onOther={play.showWords} /> : null}
+      {marks ? <BookmarksButton short={short} /> : null}
       {/* Every fact has a place of its own that is there whatever it says, so that nothing about the header changes as the piece goes by. */}
       <ul className="play-facts">
         <li className="play-fact play-fact-bar">

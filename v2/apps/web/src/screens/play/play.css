@@ -2048,19 +2048,84 @@
   width: 0.8em;
 }
 
-/* ---- Bookmarks: the button and its boxes (BookmarkField.tsx), and the flags on the song map ---- */
+/* ---- Bookmarks: the button beside the bar and what it opens (BookmarkField.tsx), and the flags on the song map ---- */
 
 .op .play-mark-field {
   position: relative;
   display: flex;
+  flex: none;
 }
 
-.op .play[data-flow] .play-mark-field[data-out] {
-  display: none;
+.op .play-mark-field > .op-button {
+  gap: calc(1.5 * var(--op-space));
+  white-space: nowrap;
 }
 
+.op .play-mark-field > .op-button .op-glyph,
+.op .play-map-flag .op-glyph {
+  flex: none;
+  width: 12px;
+  height: 16px;
+  color: var(--op-go);
+}
+
+/* Under its button, over the tab: as tall as the window has room for. */
 .op .play-mark-pop {
+  top: calc(100% + 2 * var(--op-space));
+  right: 0;
+  bottom: auto;
+  left: auto;
   width: max-content;
+  max-width: min(44rem, 90vw);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.op .play-mark-all {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .play-mark-all > li {
+  padding-block: var(--op-space);
+  border-top: var(--op-rule-fine) solid var(--op-rail-rule);
+}
+
+.op .play-mark-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--op-space) calc(2 * var(--op-space));
+}
+
+.op .play-mark-go {
+  flex: 1 1 12rem;
+  min-width: 0;
+  min-height: var(--op-control-h);
+  margin: 0;
+  padding: 0 calc(2 * var(--op-space)) 0 0;
+  border: 0;
+  background: none;
+  color: var(--op-ink);
+  font: 400 var(--op-text) / 1.2 var(--op-font-text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.op .play-mark-go:hover .play-mark-name {
+  text-decoration: underline;
+}
+
+.op .play-mark-name {
+  font-weight: 700;
+}
+
+.op .play-mark-bar {
+  color: var(--op-faded);
+  white-space: nowrap;
 }
 
 .op .play-mark-boxes {
@@ -2102,10 +2167,6 @@
   grid-column: 1 / -1;
 }
 
-.op .play-mark-place {
-  margin: 0;
-}
-
 .op .play-mark-list {
   display: flex;
   flex-direction: column;
@@ -2121,46 +2182,45 @@
   z-index: 1;
   display: flex;
   align-items: flex-end;
-  justify-content: center;
+  gap: 5px;
   box-sizing: border-box;
   margin: 0;
-  padding: 0 0 2px;
+  padding: 0 4px 3px 0;
   border: 0;
   background: transparent;
-  color: var(--op-go);
+  color: var(--op-ink);
+  font: 700 var(--op-text) / 1.1 var(--op-font-text);
   cursor: pointer;
 }
 
-.op .play-map-flag .op-glyph {
-  width: 12px;
-  height: 16px;
+.op .play-map-flag-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.op .play-map-flag span {
+.op .play-map-flag:hover .play-map-flag-text {
+  text-decoration: underline;
+}
+
+.op .play-map-flag-full {
   position: absolute;
   bottom: 100%;
-  left: 50%;
+  left: 0;
   z-index: 7;
   display: none;
-  transform: translateX(-50%);
   padding: 0 var(--op-space);
   border: var(--op-rule-fine) solid var(--op-ink);
+  border-radius: var(--op-corner);
   background: var(--op-paper);
-  color: var(--op-ink);
-  font: 700 var(--op-text) / 1.4 var(--op-font-text);
+  line-height: 1.4;
   white-space: nowrap;
   pointer-events: none;
 }
 
-.op .play-map-flag[data-near="start"] span {
-  left: 0;
-  transform: none;
-}
-
-.op .play-map-flag[data-near="end"] span {
+.op .play-map-flag[data-near="end"] .play-map-flag-full {
   right: 0;
   left: auto;
-  transform: none;
 }
 
 .op .play-map-flag:hover,
@@ -2168,8 +2228,8 @@
   z-index: 2;
 }
 
-.op .play-map-flag:hover span,
-.op .play-map-flag:focus span {
+.op .play-map-flag:hover .play-map-flag-full,
+.op .play-map-flag:focus .play-map-flag-full {
   display: block;
 }
 
