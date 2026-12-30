@@ -114,6 +114,23 @@ test.describe("density on a touch screen (DX-02)", () => {
   });
 });
 
+test.describe("a tablet held upright", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("says it is best in landscape until it is turned, and again the next time it is upright", async ({ page }) => {
+    const says = page.getByRole("dialog", { name: "Best viewed in landscape" });
+    await open(page, 820, 1180);
+    await expect(says).toBeVisible();
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect(says).toBeHidden();
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await says.getByRole("button", { name: "Keep it upright" }).click();
+    await expect(says).toBeHidden();
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(says).toBeVisible();
+  });
+});
+
 test("the scale follows a resize of the window", async ({ page }) => {
   await open(page, 1470, 830);
   expect(await scaleOf(page)).toBe(1);

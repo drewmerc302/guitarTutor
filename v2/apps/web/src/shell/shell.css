@@ -429,6 +429,48 @@ body:has(.shell) {
   margin: 0;
 }
 
+/* ---- A tablet held upright ---- */
+
+.shell .shell-upright {
+  box-sizing: border-box;
+  width: min(27rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: calc(8 * var(--op-space));
+  border: var(--op-rule-block) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  text-align: center;
+}
+
+.shell .shell-upright::backdrop {
+  background: color-mix(in srgb, var(--op-shade) 50%, transparent);
+}
+
+.shell .shell-upright > * + * {
+  margin-top: calc(4 * var(--op-space));
+}
+
+.shell .shell-upright p {
+  margin-bottom: 0;
+}
+
+.shell .shell-upright svg {
+  width: 7.5rem;
+  fill: none;
+  stroke: var(--op-ink);
+  stroke-width: 3;
+}
+
+.shell .shell-upright-from {
+  stroke: var(--op-faded);
+  stroke-dasharray: 5 5;
+}
+
+.shell .shell-upright-to {
+  fill: var(--op-now);
+}
+
 /* ---- Inside the sheets ---- */
 
 .shell .shell-section + .shell-section {

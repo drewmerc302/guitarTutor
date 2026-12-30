@@ -2911,13 +2911,22 @@
   .op .song-band,
   .op .song-band[data-own] {
     grid-template-columns: minmax(0, 1fr);
+    overflow: clip;
   }
 
+  .op .song-band-words {
+    border-top: var(--op-rule-plain) solid var(--op-ink);
+  }
+
+  /* All of the picture in its own shape, in the middle; the neck and the tab run on to both sides of the band. */
   .op .song-picture {
     order: -1;
-    height: 14rem;
-    border-bottom: var(--op-rule-plain) solid var(--op-ink);
+    justify-self: center;
+    width: auto;
+    height: clamp(11rem, 26dvh, 17rem);
+    aspect-ratio: 560 / 287;
     border-left: 0;
+    overflow: visible;
   }
 }
 

@@ -10,6 +10,7 @@ import { TurnSideways } from "./Narrow";
 import { Settings } from "./Settings";
 import { behindSheet, wantsKeyList, wantsUndo } from "./keys";
 import { TopBar } from "./TopBar";
+import { Upright } from "./Upright";
 import { pageTitle, placeName, placeOf } from "./words";
 import "./shell.css";
 
@@ -313,6 +314,7 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
       <Sheet open={open === "install"} onClose={close} title={TITLES.install} from="side">
         <InstallSteps />
       </Sheet>
+      <Upright off={layout === "narrow"} />
     </div>
   );
 }

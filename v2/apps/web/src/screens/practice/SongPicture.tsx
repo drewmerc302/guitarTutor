@@ -8,9 +8,19 @@ const neckY = (string: number): number => 142 + (string - 1) * 22;
 const fretX = (fret: number): number => 14 + (fret - 7.5) * 76;
 /** The dots a player finds their way by: one at the ninth fret, two at the twelfth. Between strings, clear of the notes. */
 const INLAYS = [
+  { fret: 3, at: [3.5] },
+  { fret: 5, at: [3.5] },
+  { fret: 7, at: [3.5] },
   { fret: 9, at: [3.5] },
   { fret: 12, at: [2.5, 4.5] },
+  { fret: 15, at: [3.5] },
+  { fret: 17, at: [3.5] },
+  { fret: 19, at: [3.5] },
 ] as const;
+/** The strings and the frets go on past both sides of the picture: where it is lower than it is wide, more of the neck shows and nothing is cut off. */
+const LEFT = -480;
+const RIGHT = 1040;
+const WIRES = Array.from({ length: 20 }, (_, i) => i + 1);
 const STRINGS = [1, 2, 3, 4, 5, 6] as const;
 
 /** One round lasts six seconds, and the tab moves this far in it. */
@@ -74,17 +84,17 @@ export function SongPicture(): ReactNode {
     <svg className="song-picture" viewBox="0 0 560 287" preserveAspectRatio="xMidYMid slice" data-still={still ? "" : undefined} aria-hidden="true" focusable="false">
       <g className="song-tab">
         {STRINGS.map((s) => (
-          <line key={s} className="song-line" x1={0} x2={560} y1={tabY(s)} y2={tabY(s)} />
+          <line key={s} className="song-line" x1={LEFT} x2={RIGHT} y1={tabY(s)} y2={tabY(s)} />
         ))}
         <rect className="song-here" x={NOW - 12} y={14} width={24} height={102} />
         <g className="song-roll">
-          {[-ROUND, 0, ROUND].map((from) => (
+          {[-2, -1, 0, 1, 2, 3].map((n) => n * ROUND).map((from) => (
             <Round key={from} from={from} />
           ))}
         </g>
       </g>
-      <line className="song-edge" x1={0} x2={560} y1={122} y2={122} />
-      {[7, 8, 9, 10, 11, 12, 13, 14].map((f) => (
+      <line className="song-edge" x1={LEFT} x2={RIGHT} y1={122} y2={122} />
+      {WIRES.map((f) => (
         <line key={f} className="song-fret" x1={fretX(f) + 38} x2={fretX(f) + 38} y1={neckY(1) - 8} y2={neckY(6) + 8} />
       ))}
       {INLAYS.map(({ fret, at }) => (
@@ -98,8 +108,10 @@ export function SongPicture(): ReactNode {
         </g>
       ))}
       {STRINGS.filter((s) => s !== 2).map((s) => (
-        <line key={s} className="song-string" x1={0} x2={560} y1={neckY(s)} y2={neckY(s)} strokeWidth={1 + s * 0.3} />
+        <line key={s} className="song-string" x1={LEFT} x2={RIGHT} y1={neckY(s)} y2={neckY(s)} strokeWidth={1 + s * 0.3} />
       ))}
+      <line className="song-string" x1={LEFT} x2={14} y1={neckY(2)} y2={neckY(2)} strokeWidth={1.6} />
+      <line className="song-string" x1={546} x2={RIGHT} y1={neckY(2)} y2={neckY(2)} strokeWidth={1.6} />
       <line className="song-string" data-bend="near" x1={14} x2={fretX(12)} y1={neckY(2)} y2={neckY(2)} strokeWidth={1.6} />
       <line className="song-string" data-bend="far" x1={fretX(12)} x2={546} y1={neckY(2)} y2={neckY(2)} strokeWidth={1.6} />
       {SCALE.map(([string, fret, degree]) => (
