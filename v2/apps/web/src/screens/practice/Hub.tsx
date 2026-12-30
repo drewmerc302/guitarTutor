@@ -12,7 +12,7 @@ const BASICS: readonly { page: BasicsPage; line: string }[] = [
   { page: "first-chords", line: "The open shapes most songs are made of." },
   { page: "first-scales", line: "Pentatonic, major and minor, in one place." },
   { page: "how-to-practice", line: "What to do with 15 minutes a day." },
-  { page: "first-songs", line: "Six slow songs with two to four chords." },
+  { page: "first-songs", line: "Six slow songs to sing, two to four chords each." },
 ];
 
 /** The pages by what they are for, and what each is and is good for, in two short sentences. */

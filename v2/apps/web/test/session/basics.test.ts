@@ -68,6 +68,11 @@ describe("first lessons", () => {
       expect(strumming.progression.song?.title).toBe(title);
     }
     expect(firstSongs[0]?.id).toBe(WARM_UP);
+    // Every line of a song has words, and 4 chords, or 5 or 6 where the tune holds a note.
+    for (const { id, sheet } of FIRST_SONGS) if (id !== WARM_UP) for (const line of sheet.sections.flatMap((x) => x.lines)) {
+      expect(line.words.trim(), id).not.toBe("");
+      expect([4, 5, 6], `${id}: ${line.words}`).toContain(line.chords.length);
+    }
     expect(session.library.getState().rows).toEqual([]);
   });
 });

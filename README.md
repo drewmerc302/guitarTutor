@@ -82,7 +82,7 @@ The row Just the basics has four short pages with only the choices a beginner ne
 - **First chords:** the eight easiest open chords, then F (an easy one and the full bar) and the minor bar chords. Press a box to put its chord on the neck, and Start strums it.
 - **First scales:** pentatonic, major and minor in one place on the neck, one note on each click.
 - **How to practice:** 15 minutes a day in three steps, and what to do when it sounds wrong.
-- **First songs:** six traditional songs with two to four chords, with the chord to play now and the next one always shown.
+- **First songs:** six traditional songs with two to four chords and their words, with the chord to play now and the next one always shown.
 
 The tuner is on each of these pages and on the metronome. It plays the tone of a string until you stop it, which needs no microphone. It can listen to your guitar too, if you allow it.
 
@@ -92,7 +92,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
     <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-scales.png" alt="First scales: A minor pentatonic at the fifth fret, with its tab" /><br /><b>First scales, in one place</b></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-song.png" alt="First songs: a song playing, with the chord to play now, the next one and the strum" /><br /><b>First songs: the chord now, and the next one</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-song.png" alt="First songs: Oh! Susanna playing, its chords over the words, with the chord to play now, the next one and the strum" /><br /><b>First songs: the chord now, and the next one</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/tuner.png" alt="The tuner over the metronome page: the A string sounds, with Stop the tone and Listen to my guitar" /><br /><b>The tuner: by ear, or let it listen</b></td>
   </tr>
 </table>
@@ -305,6 +305,8 @@ What the code cannot say for itself is in [`docs/design.md`](docs/design.md). Th
 ### Sounds and fonts
 
 The guitar is a Gretsch recorded for Karoryfer Samples' Black And Green Guitars (CC0); the bass and drum sounds are FreePats recordings (CC0, and CC BY 4.0 for the drums). Credits and license texts are in [`v2/apps/web/public/samples/LICENSES.md`](v2/apps/web/public/samples/LICENSES.md). The metronome sounds are synthesized by the app. The arrangement of Amazing Grace is our own; House of the Rising Sun is a traditional song, with chords set for this app. The typefaces and their licenses are listed in [`v2/apps/web/src/design/LICENSES.md`](v2/apps/web/src/design/LICENSES.md).
+
+The words of the first songs are in the public domain in the United States, all in print before 1931. The source of each is named in [`firstSongs.ts`](v2/apps/web/src/session/firstSongs.ts).
 
 ## Guitar Tutor 1 (React Native)
 

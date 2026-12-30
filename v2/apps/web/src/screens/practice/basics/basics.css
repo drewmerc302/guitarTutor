@@ -58,22 +58,17 @@
   display: none;
 }
 
-/* A song without words yet: its bars in columns, large. */
-.op .basics-main .practice-song-line {
+/* Chords without words, to warm up with: in columns, large. */
+.op .basics-main .practice-song-line:not(:has(.practice-song-text:not(:empty))) {
   --size: 1.6;
 }
 
-.op .basics-main .practice-song-bit {
+.op .basics-main .practice-song-line:not(:has(.practice-song-text:not(:empty))) .practice-song-bit {
   min-width: 6.5rem;
 }
 
-.op .basics-main .practice-song-chord {
+.op .basics-main .practice-song-line:not(:has(.practice-song-text:not(:empty))) .practice-song-chord {
   min-width: 5rem;
-}
-
-.op .basics-main .practice-song-text {
-  min-height: 0;
-  height: 0;
 }
 
 /* Every chord in sight: eight and five in a row. */
