@@ -6,6 +6,7 @@ import { MAX_PROFILE_CHARS, exportProfile, importProfile } from "@gt/persistence
 import { contextVM } from "@gt/viewmodels";
 import { clampLatencyOffsetMs } from "../audio";
 import type { Runtime } from "../transport";
+import { labelsIn } from "./defaults";
 import { OK, playableInstrument, refuse, type Core } from "./core";
 import { FIRST_KEY } from "./keys";
 import { bindingFor, keyMapOf } from "./keymap";
@@ -125,7 +126,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
       screen: core.screen(),
       layout,
       window: size,
-      instrument: memo("instrument", [instrument, locked, settings.labels, own], () => {
+      instrument: memo("instrument", [instrument, locked, own], () => {
         // The key of the view-model is not used here: a key belongs to a screen.
         const vm = named(contextVM(FIRST_KEY, instrument, locked ? "track" : "user"), instrument);
         const tuningId = Object.values(TUNINGS).find((t) => t.tuning.length === instrument.tuning.length && t.tuning.every((m, i) => m === instrument.tuning[i]))?.id ?? null;
@@ -141,14 +142,13 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
           locked,
           ownWords: tuningWords(ownVm),
           ownSame: sameInstrument(instrument, own),
-          labels: settings.labels,
         };
       }),
       settingsOpen: core.settingsOpen(),
-      settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels, settings.shortcutKeys, settings.theme], () => ({
+      settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels, settings.chordLabels, settings.shortcutKeys, settings.theme], () => ({
         handedness: settings.handedness,
         latencyMs: settings.latencyMs,
-        labels: settings.labels,
+        labels: { chords: labelsIn(settings, "chords"), scales: labelsIn(settings, "scales") },
         shortcutKeys: settings.shortcutKeys ?? "all",
         theme: settings.theme ?? "system",
       })),
@@ -269,7 +269,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
       if (!Number.isInteger(fret) || fret < 0 || fret > MAX_CAPO) return refuse("no-such-capo", `The capo goes from fret 0 (none) to fret ${String(MAX_CAPO)}.`);
       return setInstrument(core.instrument().tuning, fret);
     },
-    setLabelMode: (labels) => core.updateSettings({ labels }),
+    setLabelMode: (labels, group) => core.updateSettings(group === "chords" ? { chordLabels: labels } : { labels }),
     setHandedness: (handedness) => core.updateSettings({ handedness }),
     setLatency(ms) {
       if (Number.isFinite(ms)) core.updateSettings({ latencyMs: Math.round(clampLatencyOffsetMs(ms)) });

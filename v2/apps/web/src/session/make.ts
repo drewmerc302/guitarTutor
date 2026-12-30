@@ -1,10 +1,11 @@
 /** Pieces the app makes itself: exercises, strumming patterns and progressions, from what is saved of them. */
 
 import type { ChordSymbol, ExerciseInput, Instrument, Key, Lens, Result, Score, StrumChange, StrumPattern, Track, Voicing } from "@gt/contracts";
-import { arpeggioShapes, assignFingers, describeVoicing, selectVoicings, voicings } from "@gt/fretboard";
+import { arpeggioShapes, describeVoicing, selectVoicings, voicings } from "@gt/fretboard";
 import { STRUM_PATTERNS, exercise, parsePattern, strumChanges, strumScore, type StrumPreset } from "@gt/generators";
 import { bandPlan, mixOf, swingWith } from "./band";
 import { instrumentOf } from "./core";
+import { inHand } from "./fingers";
 import type { PreparedPiece } from "./host/protocol";
 import { chordOf, chordText, isArpeggio } from "./music";
 import { preparePiece } from "./piece";
@@ -134,8 +135,7 @@ export function shapeOf(instrument: Instrument, chord: ChordSymbol, frets: Voici
     difficulty: 0,
   };
   const { roles, omitted } = describeVoicing(bare, chord, instrument);
-  const r = assignFingers({ ...bare, toneRoles: roles, omitted: omitted.map((o) => o.interval) });
-  return r.ok ? r.value : null;
+  return inHand({ ...bare, toneRoles: roles, omitted: omitted.map((o) => o.interval) });
 }
 
 /** What a progression is made from: the chords for their bars, each in the voicing that `picks` chose, strummed in a pattern at a tempo. `exact` keeps the shapes by their frets, where they are not the ones a chord is known by. */
@@ -230,8 +230,7 @@ export function changesPiece(
     if (voicing === undefined) return no("no-voicing", `${chordText(pick.chord)} cannot be played in this tuning.`);
     let fingered = held.get(voicing);
     if (fingered === undefined) {
-      const r = assignFingers(voicing);
-      fingered = r.ok ? r.value : voicing;
+      fingered = inHand(voicing) ?? voicing;
       held.set(voicing, fingered);
     }
     changes.push({ voicing: fingered, chord: pick.chord, ticks: beats * QUARTER });
@@ -281,15 +280,15 @@ export function progressionScore(recipe: ProgressionRecipe, title: string, swing
     const known = frets === undefined ? undefined : v.options.find((o) => o.frets.length === frets.length && o.frets.every((f, s) => f === frets[s]));
     const voicing = known ?? (frets === undefined ? null : shapeOf(instrument, v.chord, frets)) ?? v.options[v.pick];
     if (voicing === undefined) return no("no-voicing", `${chordText(v.chord)} cannot be played in this tuning.`);
-    const fingered = known === undefined ? assignFingers(voicing) : { ok: true as const, value: known };
-    const r = strumScore(strum, fingered.ok ? fingered.value : voicing, {
+    const fingered = known ?? inHand(voicing) ?? voicing;
+    const r = strumScore(strum, fingered, {
       instrument,
       bpm: recipe.bpm,
       bars: recipe.chords[i]?.bars ?? 1,
       chord: v.chord,
     });
     if (!r.ok) return no(r.reason, "This strumming pattern could not be played on these chords.");
-    parts.push(frets === undefined ? r.value : heldIn(r.value, fingered.ok ? fingered.value : voicing));
+    parts.push(frets === undefined ? r.value : heldIn(r.value, fingered));
   }
   const score = join(parts, title);
   return score === undefined ? no("no-chords", "Add at least one chord first.") : { ok: true, value: score };

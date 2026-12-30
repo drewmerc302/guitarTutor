@@ -7,10 +7,11 @@
  */
 
 import type { ArpeggioQualityId, Beat, CagedShape, ChordDiagramVM, ChordQualityId, ChordSymbol, FretboardFrame, FretWindow, Instrument, Lens, LensSegment, Note, NoteName, ScaleId, Score, Voicing } from "@gt/contracts";
-import { arpeggioShapes, assignFingers, cagedForms, describeVoicing, noteMap, positions } from "@gt/fretboard";
+import { arpeggioShapes, cagedForms, describeVoicing, noteMap, positions } from "@gt/fretboard";
 import { CHORDS, SCALES, pc } from "@gt/theory";
 import { chordDiagramVM } from "@gt/viewmodels";
 import { instrumentOf } from "./core";
+import { inHand, ringing } from "./fingers";
 import { no, voiceChords, type Made } from "./make";
 import { QUALITIES, chordText, noteText, scaleWords } from "./music";
 import { preparePiece } from "./piece";
@@ -176,8 +177,7 @@ function voicingOf(inst: Instrument, chord: ChordSymbol, frets: (number | null)[
   const fretted = frets.filter((f): f is number => f !== null && f > 0);
   const plain: Voicing = { frets, fingers: frets.map(() => null), barres: [], baseFret: Math.max(0, ...fretted) > 4 ? Math.min(...fretted) : 1, toneRoles: [], omitted: [], source: "caged", difficulty: 0 };
   const { roles, omitted } = describeVoicing(plain, chord, inst);
-  const made = assignFingers({ ...plain, toneRoles: roles, omitted: omitted.map((o) => o.interval) });
-  return made.ok ? made.value : undefined;
+  return inHand({ ...plain, toneRoles: roles, omitted: omitted.map((o) => o.interval) }) ?? undefined;
 }
 
 /** The shapes of a chord that move up the neck, each with its CAGED letter, the lowest first. Empty when it has none on this neck. */
@@ -236,7 +236,7 @@ function chordSteps(recipe: DrillRecipe, thing: Extract<DrillThing, { kind: "cho
       strikes: [cells],
       cells,
       last,
-      diagram: chordDiagramVM(chord, voicing),
+      diagram: chordDiagramVM(chord, ringing(voicing)),
       ...(where === undefined ? {} : { where }),
     });
   };

@@ -1,7 +1,7 @@
 import type { LabelMode } from "@gt/contracts";
 import type { ReactNode } from "react";
 import { Choice, LinkButton } from "../../design";
-import { useCommands, useShell } from "../../session";
+import { useCommands, usePractice, useShell } from "../../session";
 import "./setup.css";
 
 const LABELS: readonly { value: LabelMode; label: string }[] = [
@@ -11,13 +11,14 @@ const LABELS: readonly { value: LabelMode; label: string }[] = [
   { value: "none", label: "None" },
 ];
 
-/** What the markers say: one preference for every neck, the same choice as in Settings (UX-02a). */
+/** What the markers say: one preference for chords, triads and songs and one for the rest, the same choices as in Settings (UX-02a). */
 export function LabelsRow(): ReactNode {
-  const labels = useShell((s) => s.instrument.labels);
+  const group = usePractice((s) => s.labelGroup);
+  const labels = useShell((s) => s.settings.labels[group]);
   const { shell } = useCommands();
   return (
     <div className="setup-labels">
-      <Choice<LabelMode> legend="Labels" options={LABELS} value={labels} onChange={shell.setLabelMode} />
+      <Choice<LabelMode> legend="Labels" options={LABELS} value={labels} onChange={(mode) => shell.setLabelMode(mode, group)} />
     </div>
   );
 }

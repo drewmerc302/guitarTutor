@@ -15,6 +15,7 @@ import type {
   FretboardFrame,
   Instrument,
   Key,
+  LabelMode,
   Lens,
   LensBase,
   LensDetailVM,
@@ -28,11 +29,13 @@ import type {
   TriadVoicing,
   Voicing,
 } from "@gt/contracts";
-import { arpeggioShapes, assignFingers, describeVoicing, noteAt, noteMap, positions, triadVoicings, voicings } from "@gt/fretboard";
+import { arpeggioShapes, describeVoicing, noteAt, noteMap, positions, triadVoicings, voicings } from "@gt/fretboard";
 import { lensTitle, resolveLens } from "@gt/lens";
 import { SCALES, CHORDS, nameChord, pc, spell, spellChord } from "@gt/theory";
 import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
 import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
+import { labelsIn } from "./defaults";
+import { inHand } from "./fingers";
 import { chartOf, chordWords, shapesOf } from "./chart";
 import { OK, refuse, type Core } from "./core";
 import { FIRST_KEY, keyChoice } from "./keys";
@@ -137,6 +140,8 @@ export interface Explorer extends ExploreFacade {
   current(): { choice: LensChoice; key: Key };
   /** The triads on view, up the neck; none for another lens. */
   triadShapes(): readonly TriadShape[];
+  /** The colors on the neck tell the inversions of the triads apart. */
+  triadsCompared(): boolean;
   /** The chord on view in the shape that is picked; `null` for another lens. */
   chordShape(): { chord: ChordSymbol; voicing: Voicing } | null;
   /** Shows all of the triads again, where one was shown alone. */
@@ -405,7 +410,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   }
 
   function baseOf(c: LensChoice): LensBase | null {
-    const shared = { key: key, labels: core.settings().labels, colorBy: "role", ghosts: false } as const;
+    const shared = { key: key, labels: labelsNow(), colorBy: "role", ghosts: false } as const;
     const hide = hidden.length === 0 ? {} : { hiddenDegrees: [...hidden] };
     switch (c.type) {
       case "scale":
@@ -443,7 +448,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
 
   function lens(): Lens | null {
     const p = place()?.position;
-    return memo("lens", [choice, hidden, key, core.instrument(), core.settings().labels, p, system], () => lensAt(p));
+    return memo("lens", [choice, hidden, key, core.instrument(), labelsNow(), p, system], () => lensAt(p));
   }
 
   /** The words over the neck, for the place on view or for another one of the same system. */
@@ -724,19 +729,25 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       difficulty: 0,
     };
     const voicing = { ...bare, toneRoles: describeVoicing(bare, chord, inst).roles };
-    const fingered = assignFingers(voicing);
     return {
       ...base,
       name: chordText(chord),
       alternatives: named.value.alternatives.map((a) => chordText(a.chord)),
-      diagram: chordDiagramVM(chord, fingered.ok ? fingered.value : voicing),
+      diagram: chordDiagramVM(chord, inHand(voicing) ?? voicing),
     };
   }
 
+  const labelsNow = (): LabelMode => labelsIn(core.settings(), held() ? "chords" : "scales");
+  /** A shape the hand holds, not a run of notes. */
+  const held = (): boolean => choice.type === "chord" || choice.type === "triads";
+  /** The colors tell the inversions of the triads apart. */
+  const triadsCompared = (): boolean => choice.type === "triads" && compare && stringSet !== "all";
+
   function build(): ExploreState {
     const settings = core.settings();
+    const labels = labelsNow();
     const inst = core.instrument();
-    const inputs = [choice, system, index, hidden, stringSet, compare, inversion, picked, lowest, inst, key, settings.labels] as const;
+    const inputs = [choice, system, index, hidden, stringSet, compare, inversion, picked, lowest, inst, key, labels] as const;
     const window = viewport();
     const orientation = settings.orientation;
     const neck = memo("neck", [inst, window.loFret, window.hiFret, orientation, settings.handedness], () =>
@@ -748,10 +759,11 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       const frame = frameOf(of("current"), of("dimmed"));
       return { all, frame };
     });
-    const look = memo("look", [settings.labels, choice.type, compare, stringSet], () => ({
+    const look = memo("look", [labels, choice.type, compare, stringSet, pickOrder], () => ({
       depiction: "across" as const,
-      labels: settings.labels,
-      colorBy: choice.type === "triads" && compare && stringSet !== "all" ? ("inversion" as const) : ("role" as const),
+      labels,
+      // Where the numbers are fingers the colors are too, at rest as while it sounds.
+      colorBy: triadsCompared() ? ("inversion" as const) : labels === "finger" && !(choice.type === "arpeggio" && pickOrder) ? ("finger" as const) : ("role" as const),
     }));
     const outside = faintWord();
     const p = place()?.position;
@@ -792,7 +804,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     );
     const colorNotes = memo("color notes", [onMap, markers], () => (onMap ? markers.filter((m) => m.tier === "dimmed").map((m) => m.key) : []));
     const pickLens = lens();
-    const fingers = settings.labels === "finger";
+    const fingers = labels === "finger";
     const bars = memo("bars", [v, index, neck, fingers, designing], (): NeckLine[] => {
       const voicing = fingers && !designing ? v?.list[at(v.list.length)]?.voicing : undefined;
       if (voicing === undefined) return [];
@@ -1320,7 +1332,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     return all === undefined ? title() : title({ position: all });
   };
 
-  return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens, title: titleOf, room: () => room, viewport, restored, current: () => ({ choice, key }), triadShapes, chordShape, showTriads: () => {
+  return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens, title: titleOf, room: () => room, viewport, restored, current: () => ({ choice, key }), triadShapes, triadsCompared, chordShape, showTriads: () => {
     if (picked === null) return;
     picked = null;
     view.refresh();
@@ -1361,8 +1373,7 @@ const toneWord = (n: number): string => (n === 1 ? "Root" : `${String(n)}${n ===
 /** The fingers of notes held together, by string number less one; empty where no four fingers reach them. */
 function fingersOf(cells: readonly Cell[], inst: Instrument): Voicing["fingers"] {
   const frets = inst.tuning.map((_, i) => cells.find((c) => c.string === i + 1)?.fret ?? null);
-  const r = assignFingers({ frets, fingers: [], barres: [], baseFret: 1, toneRoles: [], omitted: [], source: "generated", difficulty: 0 });
-  return r.ok ? r.value.fingers : [];
+  return inHand({ frets, fingers: [], barres: [], baseFret: 1, toneRoles: [], omitted: [], source: "generated", difficulty: 0 })?.fingers ?? [];
 }
 
 /** The place in `list` a press on the root at `cell` goes to, `now` where nothing changes. */

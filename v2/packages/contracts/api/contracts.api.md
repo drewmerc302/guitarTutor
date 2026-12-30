@@ -2125,6 +2125,7 @@ export interface Settings {
     camera: CameraPolicy;
     // (undocumented)
     capo: number;
+    chordLabels?: LabelMode;
     // (undocumented)
     colorBy: ColorBy;
     // (undocumented)
@@ -2133,7 +2134,6 @@ export interface Settings {
     depiction: BendDepiction;
     // (undocumented)
     handedness: Handedness;
-    // (undocumented)
     labels: LabelMode;
     latencyMs: number;
     // (undocumented)

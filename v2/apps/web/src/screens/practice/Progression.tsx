@@ -170,7 +170,7 @@ export function Shape({ name, diagram }: { readonly name: string; readonly diagr
     <p className="practice-shape-none">{`${name} cannot be played in this tuning.`}</p>
   ) : (
     <div className="practice-shape">
-      <ChordDiagram vm={diagram} size="large" mode="play" bare nameBeside placed />
+      <ChordDiagram vm={diagram} size="large" bare nameBeside placed />
     </div>
   );
 }

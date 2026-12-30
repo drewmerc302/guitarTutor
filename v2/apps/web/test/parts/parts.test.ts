@@ -298,9 +298,11 @@ describe("ChordDiagram", () => {
     expect(svg(bare).attrs["aria-label"]).toContain("Bm chord, 1 of 3");
   });
 
-  it("prints chord tones in ink only in Play, and roots solid in both", () => {
-    const fills = (mode: "explore" | "play"): (string | undefined)[] => part(chord({ mode }), "dot").map((d) => d.children[0]?.attrs.fill);
-    expect(fills("explore")).toEqual([color.ink, color.yellow, color.ink, color.yellow, color.yellow]);
+  it("prints each finger in its color with a ring round the roots, and in Play ink only with solid roots", () => {
+    const dots = (mode: "explore" | "play"): Tag[] => part(chord({ mode }), "dot");
+    const fills = (mode: "explore" | "play"): (string | undefined)[] => dots(mode).map((d) => d.children.filter((c) => c.name === "circle").at(-1)?.attrs.fill);
+    expect(fills("explore")).toEqual([color.yellow, color.magenta, color.green, color.cyan, color.yellow]);
+    expect(dots("explore").map((d) => part(d, "root-ring").length)).toEqual([1, 0, 1, 0, 0]);
     expect(fills("play")).toEqual([color.ink, color.paper, color.ink, color.paper, color.paper]);
   });
 });

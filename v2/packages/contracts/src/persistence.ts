@@ -132,7 +132,10 @@ export interface Settings {
   lookahead: Lookahead;
   camera: CameraPolicy;
   depiction: BendDepiction;
+  /** What the notes of scales, arpeggios and intervals say. */
   labels: LabelMode;
+  /** What the notes of chords, triads and songs say. Not in profiles saved before it existed; without it, `finger`. */
+  chordLabels?: LabelMode;
   colorBy: ColorBy;
   orientation: Orientation;
   handedness: Handedness;

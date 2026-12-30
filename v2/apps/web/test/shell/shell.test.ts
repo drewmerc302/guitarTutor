@@ -119,7 +119,7 @@ describe("the top bar", () => {
   const bar = (page: Tag): Tag => named(page, "header")[0] as Tag;
 
   it("holds the two places and Settings, and nothing about key, tuning, lens or labels", async () => {
-    const { page } = await draw({ screen: "practice", instrument: { words: "Drop D, capo 2", standard: false, labels: "note" } });
+    const { page } = await draw({ screen: "practice", instrument: { words: "Drop D, capo 2", standard: false } });
     const top = bar(page);
     // The wordmark is a link to the page all practice starts from, ahead of the two places.
     expect(named(top, "a").map(words)).toEqual(["Guitar Tutor", "Practice", "Songs"]);

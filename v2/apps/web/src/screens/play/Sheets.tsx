@@ -36,7 +36,7 @@ const LABELS: readonly { value: LabelMode; label: string }[] = [
 /** What the neck shows and how it moves. Kept out of the way until asked for. */
 export function NeckOptions({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
   const neck = usePlay((s) => s.neck);
-  const labels = useShell((s) => s.settings.labels);
+  const labels = useShell((s) => s.settings.labels.chords);
   const { play, shell } = useCommands();
   return (
     <Sheet open={open} onClose={onClose} title="Neck options">
@@ -45,7 +45,7 @@ export function NeckOptions({ open, onClose }: { open: boolean; onClose: () => v
         <Choice<Lookahead> legend="Show what comes next" options={AHEAD} value={neck.lookahead} onChange={play.setLookahead} />
         <Choice<BendDepiction> legend="Bends" options={BENDS} value={neck.depiction} onChange={play.setBendDepiction} />
         <Choice<CameraPolicy> legend="Neck view" options={CAMERA} value={neck.camera} onChange={play.setCameraPolicy} />
-        <Choice<LabelMode> legend="Marker labels" options={LABELS} value={labels} onChange={shell.setLabelMode} />
+        <Choice<LabelMode> legend="Marker labels" options={LABELS} value={labels} onChange={(mode) => shell.setLabelMode(mode, "chords")} />
       </div>
     </Sheet>
   );

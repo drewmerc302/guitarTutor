@@ -12,7 +12,7 @@ import { chordWords } from "./words";
 export interface ChordDiagramProps {
   vm: ChordDiagramVM;
   size?: "small" | "large";
-  /** As on the neck: Explore prints chord tones in color, Play prints in ink only. The root is solid ink in both. */
+  /** Explore prints each finger in its color, as on the neck, and the root in a ring; Play prints in ink only, the root solid. */
   mode?: NeckMode;
   /** Leaves out the name and "n of N", where they are set beside the diagram. The accessible name keeps them. */
   bare?: boolean;
@@ -120,14 +120,18 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
         />
       ))}
       {vm.dots.map((d) => {
-        const ink = markerInk(d.isRoot ? "role:root" : "role:chordTone");
-        const fill = d.isRoot ? color.ink : mode === "explore" ? color[ink.fill] : color.paper;
+        const colored = mode === "explore";
+        const ink = colored && d.finger !== undefined ? markerInk(`finger:${d.finger}`) : null;
+        const solid = d.isRoot && !colored;
+        const ringed = d.isRoot && colored;
+        const fill = solid ? color.ink : ink === null ? color.paper : color[ink.fill];
         const [x, y] = [stringX(d.string), rowY(d.row)];
         return (
           <g key={d.string} data-part="dot" data-string={d.string} data-root={d.isRoot ? "" : undefined}>
-            <circle cx={x} cy={y} r={s.r} fill={fill} stroke={color.ink} strokeWidth={size === "small" ? rule.fine : rule.plain} />
+            {ringed ? <circle data-part="root-ring" cx={x} cy={y} r={round(s.r * 1.08)} fill={color.paper} stroke={color.ink} strokeWidth={rule.fine} /> : null}
+            <circle cx={x} cy={y} r={ringed ? round(s.r * 0.78) : s.r} fill={fill} stroke={color.ink} strokeWidth={size === "small" ? rule.fine : rule.plain} />
             {d.finger === undefined ? null : (
-              <Wood part="finger" x={x} y={y} px={s.finger} fill={d.isRoot ? color.paper : color.ink}>
+              <Wood part="finger" x={x} y={y} px={ringed ? round(s.finger * 0.85) : s.finger} fill={solid ? color.paper : ink === null ? color.ink : color[ink.label]}>
                 {String(d.finger)}
               </Wood>
             )}

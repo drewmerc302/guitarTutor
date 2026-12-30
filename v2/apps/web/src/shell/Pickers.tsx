@@ -51,5 +51,11 @@ export function TuningPicker(): ReactNode {
 /** What the markers say. */
 export function LabelPicker(): ReactNode {
   const { state, commands } = useShell();
-  return <Choice legend="Marker labels" options={LABEL_OPTIONS} value={state.instrument.labels} onChange={commands.setLabelMode} />;
+  const { chords, scales } = state.settings.labels;
+  return (
+    <>
+      <Choice legend="Chords, triads and songs" options={LABEL_OPTIONS} value={chords} onChange={(mode) => commands.setLabelMode(mode, "chords")} />
+      <Choice legend="Scales, arpeggios and intervals" options={LABEL_OPTIONS} value={scales} onChange={(mode) => commands.setLabelMode(mode, "scales")} />
+    </>
+  );
 }

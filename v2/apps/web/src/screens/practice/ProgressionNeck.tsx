@@ -1,4 +1,4 @@
-import type { ChordDiagramVM, MarkerVM, NeckVM, Point } from "@gt/contracts";
+import type { Finger, ChordDiagramVM, MarkerVM, NeckVM, Point } from "@gt/contracts";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScale } from "../../design";
 import { leastHeight, mostHeight, NeckView } from "../../neck";
@@ -38,15 +38,15 @@ interface Held {
   string: number;
   fret: number;
   root: boolean;
-  finger: string | null;
+  finger: Finger | null;
 }
 
 /** The notes of a diagram by string and fret. */
 function heldIn(diagram: ChordDiagramVM | null): Held[] {
   if (diagram === null) return [];
   return [
-    ...diagram.dots.map((d) => ({ string: d.string, fret: Math.max(1, diagram.baseFret) + d.row - 1, root: d.isRoot, finger: d.finger === undefined ? null : String(d.finger) })),
-    ...diagram.open.map((string) => ({ string, fret: 0, root: false, finger: null })),
+    ...diagram.dots.map((d) => ({ string: d.string, fret: Math.max(1, diagram.baseFret) + d.row - 1, root: d.isRoot, finger: d.finger ?? null })),
+    ...diagram.open.map((string) => ({ string, fret: 0, root: false, finger: 0 as const })),
   ];
 }
 
@@ -73,9 +73,9 @@ function markersOf(neck: NeckVM, notes: readonly Held[], kind: MarkerVM["kind"],
         displacement: { along: 0, across: 0 },
         at,
         role: root ? "root" : "chordTone",
-        colorKey: root ? "role:root" : "role:chordTone",
+        colorKey: finger === null || finger === 0 ? (root ? "role:root" : "role:chordTone") : `finger:${finger}`,
         shape: "circle",
-        label: finger,
+        label: finger === null ? null : String(finger),
         a11yLabel: "",
         z,
       },
@@ -99,13 +99,11 @@ export function ProgressionNeck({
   progression,
   now,
   next,
-  sounding,
   height,
 }: {
   readonly progression: StrumProgression;
   readonly now: StrumChordState;
   readonly next: StrumChordState | null;
-  readonly sounding: boolean;
   /** In pixels of the window. */
   readonly height: number;
 }): ReactNode {
@@ -127,8 +125,9 @@ export function ProgressionNeck({
         size={{ width: Math.floor(width / scale), height: height / scale }}
         scale={scale}
         title={`${now.name} on the neck`}
-        // In color while it sounds, as everywhere; all of its notes in one size, for they are one shape.
-        mode={sounding ? "explore" : "play"}
+        // In the colors of its fingers, as its box; all of its notes in one size, for they are one shape.
+        mode="explore"
+        fingers
         openGround={false}
         outline={outline}
         outlineForm="band"

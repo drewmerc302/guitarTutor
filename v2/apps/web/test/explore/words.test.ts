@@ -63,14 +63,19 @@ describe("what the key under the neck lists", () => {
     must(session.explore.commands.setLens({ type: "scale", scale: "minor-pentatonic" }));
     must(session.explore.commands.setLens({ type: "chord", root: A, quality: "m7" }));
     // Notes of the other voicings are dimmed and are not in the key.
+    expect(labels()).toEqual(["Root"]);
+    session.shell.commands.setLabelMode("degree", "chords");
     expect(labels()).toEqual(["Root", "Chord tone"]);
   });
 
   it("names the inversions of triads that are compared, and the roles when they are not", async () => {
     const { session } = await sessionRig();
     must(session.explore.commands.setLens({ type: "triads", root: A, quality: "maj" }));
-    expect(keyItems(session.explore.getState()).map((i) => i.label)).toEqual(["Root position", "First inversion", "Second inversion"]);
+    expect(keyItems(session.explore.getState()).map((i) => i.label)).toEqual(["Root position", "First inversion", "Second inversion", "0 open, 1 index, 2 middle, 3 ring, 4 little"]);
     session.explore.commands.setCompareInversions(false);
+    // The colors are those of the fingers, which have a key of their own; by degrees, those of the roles.
+    expect(keyItems(session.explore.getState()).map((i) => i.label)).toEqual(["Root"]);
+    session.shell.commands.setLabelMode("degree", "chords");
     expect(keyItems(session.explore.getState()).map((i) => i.label)).toEqual(["Root", "Chord tone"]);
   });
 

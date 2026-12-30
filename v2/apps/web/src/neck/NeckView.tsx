@@ -28,6 +28,8 @@ export interface NeckViewProps {
   /** What the drawing shows, normally the lens title. Its accessible name is this and the frets in view; the markers inside carry their own. */
   title: string;
   mode: NeckMode;
+  /** The numbers in the markers are fingers. */
+  fingers?: boolean | undefined;
   /** Whether the open strings have a ground of their own. Left out, they have in every mode but that of a lens. */
   openGround?: boolean | undefined;
   /**
@@ -159,6 +161,8 @@ const TECHNIQUE_TEXT: Record<Exclude<Technique, "vibrato">, string> = { hammer: 
  * sounds only its own glyph is drawn again, not the context layer.
  */
 interface GlyphProps {
+  /** The number in the marker is the finger. */
+  fingers: boolean;
   markerKey: string;
   kind: MarkerKind;
   tier: MarkerTier | undefined;
@@ -551,7 +555,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, outline, outlineForm = "outline", nextOutline, plain, small, map, bars, path }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, fingers = false, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, outline, outlineForm = "outline", nextOutline, plain, small, map, bars, path }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -580,7 +584,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const tight = neck.orientation === "horizontal" && spacing < SPACING_USUAL;
   const capped = mode === "explore" && !tight ? undefined : limit;
   const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
-  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, plain: plain?.has(m.key) === true || (small?.has(m.key) === true && "small") }, mode);
+  const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, plain: plain?.has(m.key) === true || (small?.has(m.key) === true && "small"), fingers }, mode);
   // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
   // A bent note is measured where it rests, so that it keeps its size while it bends over to the next string, and with reduced motion; a vibrato is where it is drawn.
   const bending = new Set(ordered.filter((o) => o.kind === "bend-origin").map((o) => o.eventId));
@@ -629,6 +633,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         colorKey={m.colorKey}
         mode={mode}
         plain={plain?.has(m.key) === true || (small?.has(m.key) === true && "small")}
+        fingers={fingers}
         label={m.label}
         trill={m.badge === "tr"}
         technique={technique}

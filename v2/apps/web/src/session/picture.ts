@@ -84,6 +84,7 @@ export function pictureOf(s: Shown, w: PictureWorld): PlayFrame {
     get vibrato() {
       return parts("vibrato", [], () => s.frame.active.filter((a) => a.vibrato !== undefined).map((a) => a.eventId));
     },
+    fingers: w.look.labels === "finger",
     title: s.frame.title,
     get ribbon() {
       return parts("ribbon", [], () => w.stable.ribbon(timeline, startTick, endTick, s.loop, tick));

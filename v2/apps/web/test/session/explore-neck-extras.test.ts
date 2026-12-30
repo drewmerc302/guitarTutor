@@ -25,7 +25,7 @@ describe("finger numbers on chords", () => {
   async function shapeOf(wanted: (frets: readonly (number | null)[], barres: number) => boolean) {
     const r = await rig();
     must(r.commands.setLens({ type: "chord", root: A, quality: "maj" }));
-    r.session.shell.commands.setLabelMode("finger");
+    r.session.shell.commands.setLabelMode("finger", "chords");
     const list = voicings(STANDARD, { root: A, quality: "maj" });
     if (!list.ok) throw new Error("no voicings");
     const at = list.value.findIndex((v) => wanted(v.frets, v.barres.length));
@@ -45,7 +45,9 @@ describe("finger numbers on chords", () => {
     expectFingers(r, voicing);
     expect(r.state().bars).toEqual([]);
     expect(r.state().fingerKey).toBe(true);
-    expect(keyItems(r.state()).map((i) => i.label)).toContain(FINGER_KEY);
+    // In the colors of its fingers, which have a key of their own beside this one; the root is black.
+    expect(keyItems(r.state()).map((i) => i.label)).toEqual(["Root"]);
+    for (const m of current(r)) if (m.fret > 0) expect(m.colorKey).toBe(`finger:${String(m.label)}`);
   });
 
   it("numbers the E-shape barre at fret 5 and gives its bar, only with Fingers and no designer", async () => {
@@ -58,7 +60,7 @@ describe("finger numbers on chords", () => {
     r.commands.setDesigner(true);
     expect(r.state().bars).toEqual([]);
     r.commands.setDesigner(false);
-    r.session.shell.commands.setLabelMode("degree");
+    r.session.shell.commands.setLabelMode("degree", "chords");
     expect(r.state().bars).toEqual([]);
     expect(r.state().fingerKey).toBe(false);
     expect(keyItems(r.state()).map((i) => i.label)).not.toContain(FINGER_KEY);
@@ -72,14 +74,14 @@ describe("triads on all strings", () => {
     return r;
   }
 
-  it("shows the chosen inversion on every set, with every repeat up the neck, colored by role", async () => {
+  it("shows the chosen inversion on every set, with every repeat up the neck, colored by finger", async () => {
     const r = await all();
     const sets = r.state().triads?.stringSets ?? [];
     expect(sets[0]).toEqual({ value: "all", label: "All strings" });
     expect(r.state().triads?.stringSet).toEqual([1, 2, 3]);
     must(r.commands.setStringSet("all"));
     expect(r.state().title).toBe("A triads, root position, all strings");
-    expect(r.state().markers.every((m) => m.colorKey.startsWith("role:"))).toBe(true);
+    expect(r.state().markers.every((m) => m.colorKey === `finger:${String(m.label)}`)).toBe(true);
     const have = new Set(current(r).map(cell));
     // The two high repeats: strings 2 to 4 at frets 17 to 19, and strings 3 to 5 at frets 21 to 24.
     for (const c of ["2/17", "3/18", "4/19", "3/21", "4/23", "5/24"]) expect(have.has(c), c).toBe(true);

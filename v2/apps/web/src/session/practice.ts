@@ -14,7 +14,7 @@ import { visualAudioTime } from "../audio";
 import { START_LEAD_SECONDS, createRuntime, createScheduler, type Runtime, type SchedulePlan } from "../transport";
 import { clickSound } from "./clickSound";
 import { OK, refuse, type Core } from "./core";
-import { DEFAULT_EXERCISE } from "./defaults";
+import { DEFAULT_EXERCISE, labelsIn, type LabelGroup } from "./defaults";
 import { TURNS, UP, drillMade, drillTitle, hasShape, keyFrets, stringNames, withNextKey, type Drilled } from "./drill";
 import { ALL_BOXES, choiceOf, type Explorer } from "./explore";
 import { FIRST_KEY, keyChoice, readJson, readKey, readNote } from "./keys";
@@ -1020,13 +1020,19 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   const TRIADS_IN_INK = (): boolean => drill.triadShapes().length > 0;
 
+  /** Chords and triads are held shapes, on their own pages and through the keys; a scale, an arpeggio or a lick is a run of notes. */
+  function labelGroup(): LabelGroup {
+    const type = kind === "keys" ? keysChoice.thing.kind : drill.current().choice.type;
+    return type === "chord" || type === "triads" ? "chords" : "scales";
+  }
+
   /** What the colors on the neck of the drill on the page stand for, as {@link exerciseFrame} draws them. */
   function neckColors(): PracticeState["neckColors"] {
     if (kind !== "scale" && kind !== "keys") return null;
     const made = playable();
     if ("error" in made) return null;
     if (kind === "keys") return "key";
-    if (TRIADS_IN_INK()) return "triad";
+    if (TRIADS_IN_INK()) return !drill.triadsCompared() && labelsIn(core.settings(), "chords") === "finger" ? "finger" : "triad";
     return memo("neck colors", [made.piece, core.settings().colorBy], () => (colorsOf(made.piece) === "finger" ? "finger" : "role"));
   }
 
@@ -1051,7 +1057,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       key: piece.key,
       stable,
       memo: frameMemo,
-      look: { depiction: settings.depiction, labels: kind === "keys" && keysChoice.thing.kind === "note" ? "note" : settings.labels, colorBy: colorsOf(piece) },
+      look: { depiction: settings.depiction, labels: kind === "keys" && keysChoice.thing.kind === "note" ? "note" : labelsIn(settings, labelGroup()), colorBy: colorsOf(piece) },
       orientation: settings.orientation,
       handedness: settings.handedness,
       cut,
@@ -1662,6 +1668,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       tempo: core.tempo(),
       drill: drillNow(),
       neckColors: neckColors(),
+      labelGroup: labelGroup(),
       recent: recentOf(),
       topic: topicNow(),
       hub: hubOf(),

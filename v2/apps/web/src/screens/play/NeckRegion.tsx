@@ -65,6 +65,7 @@ export function NeckRegion({ height }: { height?: number } = {}): ReactNode {
           scale={scale}
           title={frame.title}
           mode="play"
+          fingers={frame.fingers}
           nowMs={frame.nowMs}
           cut={frame.cut}
           bends={frame.bends}

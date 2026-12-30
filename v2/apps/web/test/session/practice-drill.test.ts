@@ -550,7 +550,7 @@ describe("practice: the fingers of an arpeggio", () => {
     const r = await sessionRig();
     const { practice, explore, shell } = r.session;
     practice.commands.openTopic("arpeggios");
-    shell.commands.setLabelMode("finger");
+    shell.commands.setLabelMode("finger", "scales");
     const fingers = new Map<string, string | null>(explore.getState().markers.flatMap((m) => (m.tier === "dimmed" ? [] : [[`${String(m.string)}/${String(m.fret)}`, m.label] as const])));
     must(practice.commands.start("scale"));
     const seen = new Set<string>();

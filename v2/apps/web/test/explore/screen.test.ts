@@ -309,7 +309,7 @@ describe("Explore, arpeggio and triads", () => {
     expect(set.find((o) => checked(o.tag))?.name).toBe("strings 1 to 3");
     expect(checked(one(out, ["input"], /^Compare inversions(on|off)$/))).toBe(true);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0] as Tag;
-    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root position", "First inversion", "Second inversion"]);
+    expect(all(key, (t) => t.name === "li").map((t) => text(t).trim())).toEqual(["Root position", "First inversion", "Second inversion", "0 open, 1 index, 2 middle, 3 ring, 4 little"]);
     expect(has(out, ["button"], "Next position")).toBe(false);
   });
 });

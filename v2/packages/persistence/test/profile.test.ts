@@ -66,15 +66,16 @@ describe("importProfile and exportProfile", () => {
     expect(r.ok && r.value.savedLenses[0]?.name).toBe("A minor");
   });
 
-  it("keeps the shortcut and theme settings, does without them, and refuses values it does not know", () => {
+  it("keeps the shortcut, theme and chord label settings, does without them, and refuses values it does not know", () => {
     const doc = JSON.parse(exportProfile(v1)) as { settings: Record<string, unknown> };
     const without = importProfile(JSON.stringify(doc));
     expect(without.ok && Object.keys(without.value.settings)).not.toContain("theme");
     doc.settings["shortcutKeys"] = "pedal";
     doc.settings["theme"] = "dark";
+    doc.settings["chordLabels"] = "degree";
     const r = importProfile(JSON.stringify(doc));
-    expect(r.ok && r.value.settings).toMatchObject({ shortcutKeys: "pedal", theme: "dark" });
-    for (const [field, value] of [["theme", "neon"], ["shortcutKeys", 1], ["theme", null]] as const) {
+    expect(r.ok && r.value.settings).toMatchObject({ shortcutKeys: "pedal", theme: "dark", chordLabels: "degree" });
+    for (const [field, value] of [["theme", "neon"], ["shortcutKeys", 1], ["theme", null], ["chordLabels", "steps"]] as const) {
       const bad = { ...doc, settings: { ...doc.settings, [field]: value } };
       expect(importProfile(JSON.stringify(bad)).ok).toBe(false);
     }

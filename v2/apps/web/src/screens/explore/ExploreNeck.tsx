@@ -45,7 +45,7 @@ export function KeySwatch({ item }: { item: KeyItem }): ReactNode {
   if (item.ring === true) return <RingSwatch />;
   if (item.arrow === true) return <ArrowSwatch />;
   if (item.colorKey === undefined || item.role === undefined) return null;
-  return <Swatch colorKey={item.colorKey} role={item.role} />;
+  return <Swatch colorKey={item.colorKey} role={item.role} fingers={item.fingers === true} />;
 }
 
 /** The key to the markers, one line in the info row under the neck. */
@@ -180,6 +180,7 @@ export function ExploreNeck({
           title={state.title}
           scale={scale}
           mode={live === null ? "explore" : "play"}
+          fingers={state.fingerKey}
           openGround={false}
           grid={grid}
           plain={plain}

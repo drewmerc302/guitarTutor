@@ -143,7 +143,7 @@ describe("finger numbers on triads", () => {
   it("fingers each triad by itself: A major at frets 5, 5, 6 is 1, 1, 2", async () => {
     const r = await rig();
     must(r.commands.setLens({ type: "triads", root: A, quality: "maj" }));
-    r.session.shell.commands.setLabelMode("finger");
+    r.session.shell.commands.setLabelMode("finger", "chords");
     const labels = new Map(r.state().markers.filter((m) => m.tier === "current").map((m) => [cell(m), m.label]));
     expect([labels.get("1/5"), labels.get("2/5"), labels.get("3/6")]).toEqual(["1", "1", "2"]);
     expect(r.state().fingerKey).toBe(true);

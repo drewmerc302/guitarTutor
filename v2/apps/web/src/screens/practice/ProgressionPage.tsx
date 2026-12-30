@@ -80,7 +80,7 @@ export function ProgressionPage({ progression }: { readonly progression: StrumPr
       {/* Always there, for its height is measured from the start. */}
       <div ref={room} className="practice-neck-room">
         {now === undefined || neckHigh === 0 ? null : (
-          <ProgressionNeck progression={progression} now={now} next={coming ?? null} sounding={sounding !== null} height={neckHigh} />
+          <ProgressionNeck progression={progression} now={now} next={coming ?? null} height={neckHigh} />
         )}
       </div>
     </>

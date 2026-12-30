@@ -83,7 +83,7 @@ describe("explore: the five lenses", () => {
     expect(session.explore.getState().type).toBe("arpeggio");
   });
 
-  it("triads show the three inversions and the octave on one string set, coloured by inversion or by chord tone", async () => {
+  it("triads show the three inversions and the octave on one string set, colored by inversion, by finger or by chord tone", async () => {
     const { session } = await sessionRig();
     const { commands } = session.explore;
     must(commands.setLens({ type: "triads", root: A, quality: "maj" }));
@@ -94,6 +94,8 @@ describe("explore: the five lenses", () => {
     expect(s.markers.length).toBe(12);
     expect(new Set(s.markers.map((m) => m.colorKey)).size).toBe(3);
     commands.setCompareInversions(false);
+    expect(session.explore.getState().markers.some((m) => m.colorKey.startsWith("finger:"))).toBe(true);
+    session.shell.commands.setLabelMode("degree", "chords");
     expect(session.explore.getState().markers.every((m) => m.colorKey.startsWith("role:"))).toBe(true);
     must(commands.setStringSet([2, 3, 4]));
     expect(new Set(session.explore.getState().markers.map((m) => m.string))).toEqual(new Set([2, 3, 4]));
@@ -182,7 +184,7 @@ describe("explore: degrees and view", () => {
     const { shell, explore } = session;
     explore.commands.setKey({ letter: "E", accidental: 0 }, "aeolian");
     expect(explore.getState().title).toMatch(/^E minor pentatonic/);
-    shell.commands.setLabelMode("note");
+    shell.commands.setLabelMode("note", "scales");
     expect(explore.getState().markers.some((m) => m.label === "E")).toBe(true);
     must(shell.commands.setTuning("seven-string-standard"));
     expect(explore.getState().neck.strings).toBe(7);

@@ -6,6 +6,8 @@ import { markerLook } from "./look";
 export interface SwatchProps {
   colorKey: MarkerColorKey;
   role: MarkerRole;
+  /** On the neck the numbers and colors are fingers. */
+  fingers?: boolean;
 }
 
 const TILES: Record<Exclude<InkPattern, "solid">, { size: number; body: ReactNode }> = {
@@ -16,9 +18,9 @@ const TILES: Record<Exclude<InkPattern, "solid">, { size: number; body: ReactNod
 };
 
 /** One marker as the key shows it: the same ink, ring and pattern as on the neck, without a label. Decorative, the words beside it say what it is. */
-export function Swatch({ colorKey, role }: SwatchProps): ReactNode {
+export function Swatch({ colorKey, role, fingers = false }: SwatchProps): ReactNode {
   const id = useId();
-  const look = markerLook({ kind: "context", tier: "current", shape: "circle", role, colorKey }, "explore");
+  const look = markerLook({ kind: "context", tier: "current", shape: "circle", role, colorKey, fingers }, "explore");
   const r = 10.5;
   const tile = look.pattern === "solid" ? null : TILES[look.pattern];
   return (

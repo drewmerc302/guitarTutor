@@ -286,8 +286,8 @@ test.describe("the lenses", () => {
     await page.getByRole("group", { name: "String set" }).getByRole("radio", { name: "strings 2 to 4" }).check();
     expect(await withSession(page, (s) => [...new Set(s.explore.getState().markers.map((m) => m.string))].sort())).toEqual([2, 3, 4]);
     await page.getByRole("checkbox", { name: "Compare inversions" }).uncheck();
-    await expect(key).toContainText("Chord tone");
-    await expect(key).not.toContainText("First inversion");
+    await expect(key).toHaveText("Root");
+    await expect(page.locator(".practice-key").first()).toContainText("Number and color: the finger");
   });
 
   test("intervals: chips and a typed filter, with a clear message for a wrong entry", async ({ page }) => {
@@ -317,11 +317,10 @@ test.describe("finger numbers, all strings and pick order", () => {
   /** The labels of the markers that are of the chosen shape, not the faint ones. */
   const labels = (page: Page): Promise<string[]> => page.locator(`${NECK} [data-marker][data-tier="current"]`).evaluateAll((markers) => markers.map((m) => m.querySelector('[data-part="label"]')?.textContent ?? ""));
 
-  test("with Labels on Fingers every note of the chord shape has a number, and a barre shape has its bar", async ({ page }) => {
+  test("every note of the chord shape has the number of its finger, and a barre shape has its bar", async ({ page }) => {
     await open(page);
     await goTopic(page, "chords");
-    await page.getByRole("radiogroup", { name: "Labels" }).or(page.getByRole("group", { name: "Labels" })).getByRole("radio", { name: "Fingers" }).check();
-    await expect(page.getByLabel("What the markers mean")).toContainText("0 open, 1 index, 2 middle, 3 ring, 4 little");
+    await expect(page.locator(".practice-key").first()).toContainText("Number and color: the finger");
     const count = await withSession(page, (s) => s.explore.getState().voicings.length);
     let open_ = 0;
     let barred = 0;

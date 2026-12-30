@@ -18,6 +18,7 @@ import {
 } from "@gt/viewmodels";
 import { recordAttempt } from "@gt/practice";
 import { createRuntime, type Runtime, type RuntimeSnapshot } from "../transport";
+import { labelsIn } from "./defaults";
 import { OK, refuse, type Core } from "./core";
 import type { PreparedPiece } from "./host/protocol";
 import { BOOKMARKS_MAX, bookmarkName, sectionsIn } from "./storage/validate";
@@ -369,7 +370,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
         key: d.key,
         stable,
         memo: frameMemo,
-        look: { depiction: settings.depiction, labels: settings.labels, colorBy: colorByInForce() },
+        look: { depiction: settings.depiction, labels: labelsIn(settings, "chords"), colorBy: colorByInForce() },
         orientation: settings.orientation,
         handedness: settings.handedness,
         cut,

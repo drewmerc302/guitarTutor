@@ -105,10 +105,13 @@ function parseSettings(v: unknown): Settings | undefined {
   const rawKeys = get(v, "shortcutKeys");
   const shortcutKeys = member(["all", "pedal"] as const, rawKeys);
   const rawTheme = get(v, "theme");
+  const rawChordLabels = get(v, "chordLabels");
+  const chordLabels = member(LABELS, rawChordLabels);
   const theme = member(["system", "light", "dark"] as const, rawTheme);
   if (
     (rawKeys !== undefined && shortcutKeys === undefined) ||
     (rawTheme !== undefined && theme === undefined) ||
+    (rawChordLabels !== undefined && chordLabels === undefined) ||
     lookahead === undefined ||
     camera === undefined ||
     depiction === undefined ||
@@ -137,6 +140,7 @@ function parseSettings(v: unknown): Settings | undefined {
     capo,
     ...(shortcutKeys === undefined ? {} : { shortcutKeys }),
     ...(theme === undefined ? {} : { theme }),
+    ...(chordLabels === undefined ? {} : { chordLabels }),
   };
 }
 

@@ -201,11 +201,12 @@ test.describe("top bar", () => {
     await openApp(page, { hash: "#/practice/scales" });
     const row = page.locator(".setup-labels").first();
     await row.getByRole("radio", { name: "Notes" }).check();
-    expect(await withSession(page, (s) => s.shell.getState().settings.labels)).toBe("note");
+    expect(await withSession(page, (s) => s.shell.getState().settings.labels)).toEqual({ chords: "finger", scales: "note" });
     await page.getByRole("button", { name: "Settings" }).click();
     const sheet = page.getByRole("dialog", { name: "Settings" });
-    await expect(sheet.getByRole("radio", { name: "Note names" })).toBeChecked();
-    await sheet.getByRole("radio", { name: "Fingers" }).check();
+    const scales = sheet.getByRole("group", { name: "Scales, arpeggios and intervals" });
+    await expect(scales.getByRole("radio", { name: "Note names" })).toBeChecked();
+    await scales.getByRole("radio", { name: "Fingers" }).check();
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(row.getByRole("radio", { name: "Fingers" })).toBeChecked();
   });
@@ -280,11 +281,11 @@ test.describe("settings", () => {
     await expect(sheet.getByRole("group", { name: "String 6, D#2" })).toBeVisible();
     await sheet.getByRole("button", { name: "Increase capo" }).click();
     await sheet.getByRole("radio", { name: "Left-handed" }).check();
-    await sheet.getByRole("radio", { name: "Note names" }).check();
+    await sheet.getByRole("group", { name: "Scales, arpeggios and intervals" }).getByRole("radio", { name: "Note names" }).check();
     await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).fill("120");
     await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).press("Enter");
     const kept = await withSession(page, (s) => ({ settings: s.shell.getState().settings, capo: s.shell.getState().instrument.capo, preset: s.shell.getState().instrument.tuningId }));
-    expect(kept).toEqual({ settings: { handedness: "left", latencyMs: 120, labels: "note", shortcutKeys: "all", theme: "system" }, capo: 1, preset: null });
+    expect(kept).toEqual({ settings: { handedness: "left", latencyMs: 120, labels: { chords: "finger", scales: "note" }, shortcutKeys: "all", theme: "system" }, capo: 1, preset: null });
     await expect(sheet.getByRole("combobox", { name: "Tuning" })).toHaveValue("custom");
   });
 

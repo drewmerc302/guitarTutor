@@ -531,7 +531,7 @@ describe("practice: strumming a progression", () => {
     const chord = practice.beat.get().strumChord;
     expect(chord).not.toBe(0);
     mark = r.events().length;
-    shell.commands.setLabelMode("note");
+    shell.commands.setLabelMode("note", "scales");
     expect(practice.beat.get().strumChord).toBe(chord);
     r.world.seconds(10);
     expect(pitchClasses(r, mark)).toEqual(IN_E);

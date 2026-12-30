@@ -28,6 +28,8 @@ export interface KeyItem {
   /** The ink and role of its swatch; left out for a line with no marker of its own (pick order, fingers). */
   colorKey?: MarkerColorKey;
   role?: MarkerRole;
+  /** The colors on the neck are those of the fingers. */
+  fingers?: boolean;
   /** The swatch is a plain ring: the next position's own notes, or the color notes of a blues box. */
   ring?: boolean;
   /** The swatch is the dashed arrow of the pick order. */
@@ -66,9 +68,12 @@ export function keyItems(state: Keyed): KeyItem[] {
     ...(colorNotes.length === 0 ? [] : [{ id: "colorNote" as const, label: "Color note", ring: true }]),
     ...(next === null ? [] : [{ id: "nextPosition" as const, label: `Next ${next.word}`, ring: true }]),
     ...(picked ? [{ id: "pick" as const, label: "Pick order, low to high", arrow: true }] : []),
-    ...(fingerKey ? [{ id: "fingers" as const, label: "0 open, 1 index, 2 middle, 3 ring, 4 little" }] : []),
+    // A chord in the colors of its fingers has the key of the fingers beside this one.
+    ...(fingerKey && !byFinger(markers) ? [{ id: "fingers" as const, label: "0 open, 1 index, 2 middle, 3 ring, 4 little" }] : []),
   ];
 }
+
+const byFinger = (markers: Keyed["markers"]): boolean => markers.some((m) => m.tier === "current" && m.colorKey.startsWith("finger:"));
 
 /** The inks on the neck. */
 function inkItems({ markers, type }: Keyed): KeyItem[] {
@@ -82,7 +87,7 @@ function inkItems({ markers, type }: Keyed): KeyItem[] {
       return m === undefined ? [] : [{ id: `inversion:${i as 0 | 1 | 2}`, label, colorKey: m.colorKey, role: m.role }];
     });
   }
-  const roles = ROLES.flatMap(({ role, label }): KeyItem[] => {
+  const roles = byFinger(shown) ? [{ id: "root" as const, label: "Root", colorKey: "role:root" as const, role: "root" as const, fingers: true }] : ROLES.flatMap(({ role, label }): KeyItem[] => {
     const m: MarkerVM | undefined = shown.find((x) => x.role === role);
     return m === undefined ? [] : [{ id: role, label, colorKey: m.colorKey, role }];
   });

@@ -35,11 +35,11 @@ describe("shell: context and settings", () => {
     commands.setHandedness("left");
     commands.setLatency(120);
     commands.setLatency(9999);
-    commands.setLabelMode("note");
+    commands.setLabelMode("note", "scales");
     must(commands.setCapo(2));
     await session.flush();
     const again = (await sessionRig({ storage })).session.shell.getState();
-    expect(again.settings).toEqual({ handedness: "left", latencyMs: 300, labels: "note", shortcutKeys: "all", theme: "system" });
+    expect(again.settings).toEqual({ handedness: "left", latencyMs: 300, labels: { chords: "finger", scales: "note" }, shortcutKeys: "all", theme: "system" });
     expect(again.instrument.capo).toBe(2);
   });
 

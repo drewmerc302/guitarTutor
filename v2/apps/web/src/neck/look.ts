@@ -32,6 +32,8 @@ export interface LookInput {
   colorKey: MarkerColorKey;
   /** Explore: a note of the next position only, printed as a plain ring; `small`, a color note of a blues box. */
   plain?: boolean | "small" | undefined;
+  /** The number in the marker is the finger: it is not said again beside it, and a root, whose color is a finger's, has a ring. */
+  fingers?: boolean | undefined;
 }
 
 /** Ink on paper, the plain context disc; the others are written as differences from it. */
@@ -70,7 +72,21 @@ function inColour(key: MarkerColorKey): MarkerLook {
 /** An ink that says which shape or which key a note belongs to: it stays on the neck while the notes light. */
 const groups = (key: MarkerColorKey): boolean => key.startsWith("inversion:");
 
+/** Where the numbers are fingers the colors are too, so the root is told by a ring and not by its ink, whether it sounds or not. */
 export function markerLook(marker: LookInput, mode: NeckMode): MarkerLook {
+  const look = lookOf(marker, mode);
+  const { kind, tier, role, colorKey } = marker;
+  if (marker.fingers !== true) return look;
+  const root = role === "root";
+  if (kind === "active") return { ...look, numeral: null, double: look.double || root };
+  if (groups(colorKey) || (marker.plain ?? false) !== false) return { ...look, numeral: null };
+  // A note with no finger, as an open string, has no color.
+  if (kind === "context" && tier !== "dimmed") return { ...(mode === "explore" && colorKey.startsWith("finger:") ? inColour(colorKey) : PLAIN), numeral: null, double: root };
+  if (kind === "upcoming" && marker.shape !== "dot") return { ...PLAIN, landing: true, double: root };
+  return { ...look, numeral: null };
+}
+
+function lookOf(marker: LookInput, mode: NeckMode): MarkerLook {
   const { kind, tier, shape, role, colorKey } = marker;
   if (kind === "context" && (marker.plain === true || marker.plain === "small")) return marker.plain === true ? PLAIN : { ...PLAIN, size: "small" };
   switch (kind) {

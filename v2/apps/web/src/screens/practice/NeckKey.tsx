@@ -2,7 +2,7 @@ import type { MarkerRole } from "@gt/contracts";
 import type { ReactNode } from "react";
 import { Swatch } from "../../neck";
 import { FingerLegend } from "../../parts";
-import { usePractice } from "../../session";
+import { usePractice, useShell } from "../../session";
 
 const ROOT = { role: "root", label: "Root" } as const;
 const ROLES: readonly { role: MarkerRole; label: string }[] = [ROOT, { role: "chordTone", label: "Chord tone" }, { role: "scaleTone", label: "Scale tone" }];
@@ -14,6 +14,7 @@ const ROLES: readonly { role: MarkerRole; label: string }[] = [ROOT, { role: "ch
  */
 export function NeckKey(): ReactNode {
   const colors = usePractice((s) => (s.drill.problem === null ? s.neckColors : null));
+  const numbered = useNumbered();
   // The colors of triads are in the info row, those of the keys beside their names.
   if (colors === null || colors === "triad" || colors === "key") return null;
   const roles = colors === "finger" ? [ROOT] : ROLES;
@@ -22,7 +23,7 @@ export function NeckKey(): ReactNode {
       <ul className="practice-key-roles">
         {roles.map(({ role, label }) => (
           <li key={role}>
-            <Swatch colorKey={`role:${role}`} role={role} />
+            <Swatch colorKey={`role:${role}`} role={role} fingers={numbered} />
             {label}
           </li>
         ))}
@@ -32,10 +33,17 @@ export function NeckKey(): ReactNode {
   );
 }
 
+/** The numbers on the neck are fingers. */
+function useNumbered(): boolean {
+  const group = usePractice((s) => s.labelGroup);
+  return useShell((s) => s.settings.labels[group]) === "finger";
+}
+
 function Fingers(): ReactNode {
+  const numbered = useNumbered();
   return (
     <>
-      <span className="practice-key-label">Playing now, by finger</span>
+      <span className="practice-key-label">{numbered ? "Number and color: the finger" : "Playing now, by finger"}</span>
       <FingerLegend compact />
     </>
   );

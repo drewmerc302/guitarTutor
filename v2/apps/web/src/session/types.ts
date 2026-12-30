@@ -67,6 +67,7 @@ import type {
   TransportVM,
   TuningId,
 } from "@gt/contracts";
+import type { LabelGroup } from "./defaults";
 import type { BandPart } from "./band";
 import type { ClickSound } from "./clickSound";
 import type { ChordShapes, NeckArea } from "./shapes";
@@ -229,6 +230,8 @@ export interface PlayFrame {
   readonly bends: readonly BendGaugeVM[];
   /** The notes with vibrato, for the static badge of reduced motion. */
   readonly vibrato: readonly FretEventId[];
+  /** The numbers in the markers are fingers. */
+  readonly fingers: boolean;
   /** The pattern on the neck in words (the neck's name). */
   readonly title: string;
   /**
@@ -800,6 +803,8 @@ export interface PracticeState {
   drill: DrillState;
   /** What the color of a note on the neck stands for while the drill plays: the finger that plays it or its role, the triad it belongs to, the key of now or the next; `null` when the drill has no neck. */
   neckColors: "finger" | "role" | "triad" | "key" | null;
+  /** Whose choice of labels the neck on the page follows. */
+  labelGroup: LabelGroup;
   /** Drills practiced before, most recent first, without the one on the page; at most five. */
   recent: readonly RecentDrill[];
   /** The page the drill is on. */
@@ -1257,8 +1262,6 @@ export interface ShellState {
     ownWords: string;
     /** True when your own strings and capo are the ones on show. */
     ownSame: boolean;
-    /** What the markers say: one preference, shown beside every neck and in Settings. */
-    labels: LabelMode;
   };
   /** True while the Settings sheet is open: a readout beside a neck can open it. */
   settingsOpen: boolean;
@@ -1267,7 +1270,7 @@ export interface ShellState {
    * 5.5) are left out: the profile has no field for them, and there is one
    * click sound.
    */
-  settings: { handedness: Handedness; latencyMs: number; labels: LabelMode; shortcutKeys: ShortcutKeys; theme: ThemeChoice };
+  settings: { handedness: Handedness; latencyMs: number; /** What the notes on a neck say, for held shapes and songs and for runs of notes. */ labels: Readonly<Record<LabelGroup, LabelMode>>; shortcutKeys: ShortcutKeys; theme: ThemeChoice };
   /** Tap-along measurement of the sound delay. */
   calibration: {
     running: boolean;
@@ -1311,7 +1314,7 @@ export interface ShellCommands {
   /** Capo fret, 0 to 12. */
   setCapo(fret: number): Outcome;
   /** What the markers say. */
-  setLabelMode(labels: LabelMode): void;
+  setLabelMode(labels: LabelMode, group: LabelGroup): void;
   /** Mirrors the neck for left-handed players. */
   setHandedness(handedness: Handedness): void;
   /** Sound delay, -300 to 300 ms. */

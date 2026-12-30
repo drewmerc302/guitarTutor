@@ -58,7 +58,7 @@ export function boxesHeight(rows: readonly { boxes: number; heading: boolean }[]
  * Shapes as boxes under the neck, where the other lenses have the tab of their drill. A box is a button. They are as
  * large as lets all of them be seen; where there are too many for that they wrap, and scroll in their own strip.
  */
-function Boxes({ rows, marked, next, onPress, low, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; children?: ReactNode }): ReactNode {
+function Boxes({ rows, marked, next, onPress, low, inked = false, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; /** The colors of the neck say something else than fingers: the boxes are in ink. */ inked?: boolean; children?: ReactNode }): ReactNode {
   const strip = useRef<HTMLDivElement>(null);
   const width = useWidth(strip, 1200);
   // The marked shape may also be chosen on the neck, stepped to or played: its box is brought into view, inside the strip alone.
@@ -77,7 +77,7 @@ function Boxes({ rows, marked, next, onPress, low, children }: { rows: readonly 
         <li key={from + i} role="listitem">
           <button type="button" className="explore-shape" data-control="command" aria-pressed={from + i === marked} data-next={from + i === next ? "" : undefined} onClick={() => onPress(from + i)}>
             {caption === undefined ? null : <span className="explore-shape-caption">{caption}</span>}
-            <ChordDiagram vm={diagram} bare nameBeside placed />
+            <ChordDiagram vm={diagram} mode={inked ? "play" : "explore"} bare nameBeside placed />
           </button>
         </li>
       ))}
@@ -128,7 +128,7 @@ export function TriadBoxes({ triads, commands, low }: { triads: NonNullable<Expl
   const bar = usePracticeFrame((f) => f?.bar ?? 0);
   const rows = useMemo((): Row[] => (triads.shapes.length === 0 ? [] : [{ name: "Triads up the neck", boxes: triads.shapes.map((t) => ({ diagram: atHand(t.diagram), caption: t.label })) }]), [triads.shapes]);
   return (
-    <Boxes rows={rows} marked={playing ? bar : triads.picked} onPress={playing ? practice.playTriad : commands.pickTriad} low={low}>
+    <Boxes rows={rows} marked={playing ? bar : triads.picked} onPress={playing ? practice.playTriad : commands.pickTriad} low={low} inked={triads.compareInversions && triads.stringSet !== "all"}>
       <ScaleProblem />
     </Boxes>
   );
@@ -177,5 +177,5 @@ export function KeyBoxes({ low }: { low: boolean }): ReactNode {
     [shown, diagrams, names, where],
   );
   const order = shown.flat();
-  return <Boxes rows={rows} marked={order.indexOf(at)} next={order.indexOf((at + 1) % Math.max(1, diagrams.length))} onPress={(i) => practice.playKey(order[i] ?? 0)} low={low} />;
+  return <Boxes rows={rows} marked={order.indexOf(at)} next={order.indexOf((at + 1) % Math.max(1, diagrams.length))} onPress={(i) => practice.playKey(order[i] ?? 0)} low={low} inked />;
 }

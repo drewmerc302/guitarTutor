@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { ChordQualityId, FretEvent, NoteName } from "@gt/contracts";
+import type { ChordQualityId, FretEvent, NoteName, Timeline } from "@gt/contracts";
 import { TUNINGS, positions } from "@gt/fretboard";
 import { frameAt } from "@gt/lens";
 import { pc } from "@gt/theory";
 import { TURNS, drillKeys, drillMade, drillPiece, hasShape, withNextKey, type Drilled } from "../../src/session/drill";
+import { inChords } from "../../src/session/piece";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import { must, sessionRig } from "./rig";
 import { instrumentOf } from "../../src/session/core";
@@ -252,5 +253,27 @@ describe("drill: kept in the library", () => {
     must(await r.session.library.commands.openItem("drill-1"));
     expect(r.session.play.getState()).toMatchObject({ status: "ready", kind: "exercise", itemId: "drill-1" });
     expect(r.session.play.getState().transport?.tempo).toBe(90);
+  });
+});
+
+describe("the fingers of a chord", () => {
+  it("are on the neck what they are in its box", () => {
+    const { piece, diagrams } = made(recipeOf({ kind: "chord", quality: "maj", shape: "up", pace: 1 }));
+    expect(diagrams.length).toBe(piece.track.length);
+    piece.track.forEach(({ startTick, endTick }, i) => {
+      const box = new Map(diagrams[i]?.dots.map((d) => [d.string, d.finger]));
+      for (const e of piece.timeline.events) if (e.tick >= startTick && e.tick < endTick && e.fret > 0) expect(e.finger, `${String(i)}, string ${String(e.string)}`).toBe(box.get(e.string));
+    });
+  });
+});
+
+describe("the fingers of a chord in a song", () => {
+  it("are those of the whole shape when it is picked", () => {
+    const struck = [[[5, 0], [4, 2], [3, 2]], [[2, 2]], [[3, 2]], [[1, 0]], [[1, 5]]] as const;
+    const notes = struck.flatMap((group, tick) => group.map(([string, fret]) => ({ tick, string, fret, finger: 2, fingerSource: "inferred", fingerConfidence: 0.9 })));
+    const groups = struck.map((_, tick) => ({ tick, bar: 0, events: notes.flatMap((n, i) => (n.tick === tick ? [i] : [])) }));
+    const { events } = inChords({ instrument: instrumentOf(STANDARD, 0), events: notes, groups } as unknown as Timeline);
+    // The last note is out of the chord: it keeps the finger it had.
+    expect(events.map((e) => [e.string, e.finger])).toEqual([[5, 0], [4, 1], [3, 2], [2, 3], [3, 2], [1, 0], [1, 2]]);
   });
 });
