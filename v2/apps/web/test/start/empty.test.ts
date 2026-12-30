@@ -79,10 +79,10 @@ describe("the page of songs", () => {
 
   it("with a search that matches nothing says what was searched for, clears it, and offers the closest names", async () => {
     const rows = [row(1, { title: "Minor blues in B" }), row(2, { title: "Autumn leaves" })];
-    const { tag, text } = await draw(library, { state: { library: { ...listed(rows), rows: [] as never[], search: "mnor blus", closest: [{ id: "item-1", title: "Minor blues in B", kind: "song" as const }] } } });
+    const { tag, text } = await draw(library, { state: { library: { ...listed(rows), rows: [] as never[], search: "mnor blus", matches: { songs: { count: 0, near: false }, saved: { count: 0, near: false } }, closest: { songs: [row(1, { title: "Minor blues in B", artist: "The Paper Boats" })], saved: [] } } } });
     expect(text).toContain("Nothing matches \u201cmnor blus\u201d.");
     expect(buttons(tag)).toContain("Clear the search");
-    expect(buttons(tag)).toContain("Minor blues in B");
+    expect(buttons(tag)).toContain("Minor blues in B, The Paper Boats, Animated tab");
     expect(buttons(tag)).not.toContain("Autumn leaves");
   });
 });

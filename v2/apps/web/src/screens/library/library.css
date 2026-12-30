@@ -139,6 +139,13 @@
   flex-direction: column;
 }
 
+.lib-closest li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(3 * var(--op-space));
+}
+
 .lib-empty .lib-line {
   font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
   text-wrap: balance;

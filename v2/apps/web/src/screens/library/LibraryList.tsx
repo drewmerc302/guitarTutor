@@ -82,6 +82,9 @@ function ViewExample(): ReactNode {
   );
 }
 
+/** What an item is, in the word its row has for it. */
+const kindWords = (row: LibraryItem): string => (row.kind === "song" ? SONG_KINDS[songKind(row)].one : row.source);
+
 /** How long the typing has to pause before the number of matches is said, ms. */
 const PAUSE_MS = 600;
 
@@ -125,7 +128,17 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   const removed = state.removed !== null && onShelf(state.removed) ? state.removed : null;
   const deleted = useMemo(() => state.deleted.filter((d) => onShelf(d.row)), [state.deleted, shelf]);
   const [goneOpen, setGoneOpen] = useState(false);
-  const closest = state.closest.filter(onShelf);
+  const closest = state.closest[shelf];
+  // What the search finds here and the filters keep out.
+  const outside = state.search.trim() === "" ? 0 : Math.max(0, state.matches[shelf].count - rows.length);
+  const filters = shelf === "songs" ? [songs === ALL ? "" : SONG_KINDS[songs].many, type === ALL ? "" : type, only === ALL ? "" : ONLY[only].label] : [KINDS.find((k) => k.id === state.kind)?.label ?? ""];
+  const within = filters.filter((f) => f !== "").join(", ");
+  const showAll = (): void => {
+    setSongs(ALL);
+    setWanted(ALL);
+    setOnly(ALL);
+    commands.setKind(null);
+  };
   // The kind and the search are for the page they were made on.
   useEffect(
     () => () => {
@@ -178,9 +191,9 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
     });
   };
   const labels = useMemo(() => rowLabels(rows), [rows]);
-  const shown = useRef(rows.length);
+  const shown = useRef("");
   useEffect(() => {
-    shown.current = rows.length;
+    shown.current = `${resultsWords(rows.length)}${outside === 0 ? "" : `, ${String(outside)} more outside ${within}`}`;
   });
 
   // How many items match, once the search or the kind has changed and stayed so for a moment.
@@ -190,7 +203,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
     const before = lastKey.current;
     lastKey.current = key;
     if (before === null || before === key) return undefined;
-    const timer = setTimeout(() => say(resultsWords(shown.current)), PAUSE_MS);
+    const timer = setTimeout(() => say(shown.current), PAUSE_MS);
     return () => clearTimeout(timer);
   }, [key, say]);
 
@@ -269,6 +282,18 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
 
   const total = state.shelves[shelf].count;
   const search = safeText(state.search, 40);
+  /** Shows what the filters keep out, and goes to the first of what was found. */
+  const showOutside = (
+    <Button
+      onClick={() => {
+        showAll();
+        focusSoon((root) => pick(root, ".lib-list [data-row-verb]"));
+      }}
+    >
+      {outside === 1 ? "Show it" : "Show them"}
+    </Button>
+  );
+  const others = `${String(outside)} other ${thing}${outside === 1 ? "" : "s"}`;
   let body: ReactNode;
   if (state.status === "loading") body = <p className="lib-quiet">Reading the library.</p>;
   else if (total === 0 && shelf === "saved") {
@@ -318,7 +343,26 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
           )}
         </ul>
       );
-      list = items;
+      list = (
+        <>
+          {search !== "" && state.matches[shelf].near ? <p className="lib-near">{`Nothing matches \u201c${search}\u201d to the letter. This is close:`}</p> : null}
+          {items}
+          {outside === 0 || selecting ? null : (
+            <div className="lib-none">
+              <p>{`${others} outside ${within} match${outside === 1 ? "es" : ""} too.`}</p>
+              {showOutside}
+            </div>
+          )}
+        </>
+      );
+    } else if (outside > 0) {
+      list = (
+        <div className="lib-none">
+          <p className="lib-line">{`Nothing in ${within} matches \u201c${search}\u201d.`}</p>
+          <p>{`${others} ${outside === 1 ? "does" : "do"}.`}</p>
+          {showOutside}
+        </div>
+      );
     } else if (search !== "") {
       // The search box has the one button that empties it.
       list = (
@@ -340,16 +384,25 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
                 {closest.map((c) => (
                   <li key={c.id}>
                     <LinkButton
+                      aria-label={[c.title, c.artist ?? "", kindWords(c)].filter((w) => w !== "").map((w) => safeText(w, 60)).join(", ")}
                       onClick={() => {
-                        setSongs(ALL);
-                        setWanted(ALL);
-                        setOnly(ALL);
+                        showAll();
                         commands.setSearch(c.title);
                         // The name goes with the message: the focus is on the first thing it found.
                         focusSoon((root) => pick(root, ".lib-list [data-row-verb]"));
                       }}
-                    >{safeText(c.title, 60)}
+                    >
+                      {safeText(c.title, 60)}
                     </LinkButton>
+                    <span className="lib-quiet">
+                      {(c.artist ?? "") === "" ? null : (
+                        <>
+                          <bdi>{safeText(c.artist ?? "", 60)}</bdi>
+                          {", "}
+                        </>
+                      )}
+                      {kindWords(c)}
+                    </span>
                   </li>
                 ))}
               </ul>

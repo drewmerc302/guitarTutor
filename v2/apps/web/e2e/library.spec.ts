@@ -206,6 +206,14 @@ test.describe("the list", () => {
     await expect(items(page)).toHaveCount(1);
     await page.getByRole("searchbox", { name: "Search" }).fill("zzzz");
     await expect(page.getByText("Nothing matches \u201czzzz\u201d.")).toBeVisible();
+    // What a filter keeps out is told, and shown with a press.
+    await page.getByRole("radio", { name: /^Chord sheets/ }).check({ force: true });
+    await page.getByRole("searchbox", { name: "Search" }).fill("blues minr");
+    await expect(page.getByText("Nothing in Chord sheets matches \u201cblues minr\u201d.")).toBeVisible();
+    await page.getByRole("button", { name: "Show it" }).click();
+    await expect(page.locator(".lib-near")).toBeVisible();
+    await expect(items(page)).toHaveCount(1);
+    await expect(items(page).first().getByRole("button").first()).toBeFocused();
     await page.getByRole("button", { name: "Clear search" }).click();
     await expect(items(page)).toHaveCount(2);
     await page.goto("/#/saved");
@@ -221,7 +229,7 @@ test.describe("the list", () => {
     await search.fill("zzzz");
     await page.getByRole("button", { name: "Clear the search" }).click();
     await expect(search).toBeFocused();
-    await search.fill("mnor blus");
+    await search.fill("minr bls");
     await expect(page.getByText("Closest names")).toBeVisible();
     await page.getByRole("button", { name: "Minor blues in B" }).click();
     await expect(items(page)).toHaveCount(1);

@@ -1191,8 +1191,10 @@ export interface LibraryState {
   total: number;
   /** The two pages the items are on, before searching: the songs, and what was saved while practicing. `last` holds a few of them to go on with: the player's own songs played last (the demo piece is not one), and what was saved last. `all` is everything on the page, newest first. */
   shelves: Readonly<Record<Shelf, { count: number; last: readonly LibraryRow[]; all: readonly LibraryRow[] }>>;
-  /** When a search matches nothing: the names of the items nearest to what was typed, best first, at most three. Empty otherwise. */
-  closest: readonly { id: string; title: string; kind: ItemKind }[];
+  /** How many items of each page the search finds, whatever kind is shown. `near`: none has the words as they are typed, and these are but for a wrong letter. */
+  matches: Readonly<Record<Shelf, { count: number; near: boolean }>>;
+  /** When a search finds nothing on a page: the items there with the names nearest to what was typed, best first, at most three. Empty otherwise. */
+  closest: Readonly<Record<Shelf, readonly LibraryRow[]>>;
   /** What was deleted last since the page opened, for its Undo: one item, or the one entry of several deleted together. `null` when there is none, or all of it is back. */
   removed: LibraryRow | null;
   /** Everything that was deleted and can still be put back, last deleted first. It waits 30 days, on this device. */

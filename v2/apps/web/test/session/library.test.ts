@@ -98,6 +98,15 @@ describe("library: items", () => {
     expect(session.library.getState().rows.map((r) => r.kind)).toEqual(["song"]);
     commands.setKind(null);
     expect(session.library.getState().rows.length).toBe(2);
+    // What is found whatever kind is shown, each page for itself.
+    commands.setSearch("mornin box");
+    commands.setKind("progression");
+    expect(session.library.getState()).toMatchObject({ rows: [], matches: { songs: { count: 0 }, saved: { count: 1, near: false } } });
+    commands.setKind(null);
+    commands.setSearch("mornnig");
+    expect(session.library.getState()).toMatchObject({ rows: [{ title: "Morning box" }], matches: { saved: { count: 1, near: true } } });
+    commands.setSearch("mrnng bx");
+    expect(session.library.getState().closest).toMatchObject({ saved: [{ title: "Morning box" }] });
   });
 
   it("orders the songs by what was played last, two of one day as well, and by title, and keeps the order", async () => {

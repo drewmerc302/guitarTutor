@@ -1,7 +1,7 @@
 /** The library: imported songs, saved exercises, progressions and lenses, and the
 import that fills it. */
 
-import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
+import type { ImportFailure, ImportReport, IsoDate, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
 import { PROFILE_LIMITS } from "@gt/persistence";
 import { localDay } from "@gt/practice";
 import type { ChordSheet } from "@gt/pdftab";
@@ -19,6 +19,7 @@ import { exercisePiece, progressionPiece } from "./make";
 import { oneText } from "./oneText";
 import { placeIn, type Loaded, type OpenResult } from "./play";
 import { REPLACED, createReader, type Reader } from "./reader";
+import { find, searchedOf, type Searched } from "./search";
 import type { SheetSong } from "./song";
 import type { SongTiming } from "./timing";
 import { createMemo, createView, type View } from "./store";
@@ -72,6 +73,8 @@ const isDemo = (id: string): boolean => id === DEMO_ID || id.startsWith(DEMO_SHE
 const OLD_DEMO_ID = "0-demo-minor-blues-in-b";
 /** How many items a page of the library offers to go on with. */
 const LAST_SHOWN = { songs: 3, saved: 3 } as const;
+/** How many names are offered when a search finds nothing. */
+const CLOSEST_SHOWN = 3;
 
 const GONE = refuse("not-found", "That is no longer here.");
 const NO_MARKS: readonly Bookmark[] = [];
@@ -109,8 +112,16 @@ function sorted(songs: readonly LibraryRow[], sort: SongSort, lately: readonly s
   return [...songs].sort((a, b) => Number(a.lastPlayed === null) - Number(b.lastPlayed === null) || way * ((b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? "") || at(a) - at(b)));
 }
 
-/** What a search reads of a row. */
-const searched = (r: LibraryRow): string => `${r.title} ${r.artist ?? ""} ${(r.bookmarks ?? []).map((b) => b.name).join(" ")}`.toLowerCase();
+const readRows = new WeakMap<LibraryRow, Searched>();
+/** What a search reads of a row: its names, and the days it shows. */
+function searched(r: LibraryRow): Searched {
+  const known = readRows.get(r);
+  if (known !== undefined) return known;
+  const days = [r.lastPlayed, r.demo === true ? null : r.added].filter((d): d is IsoDate => typeof d === "string");
+  const read = searchedOf([r.title, r.artist ?? "", ...(r.bookmarks ?? []).map((b) => b.name)], days);
+  readRows.set(r, read);
+  return read;
+}
 
 export interface LibraryDeps {
   explorer: Explorer;
@@ -242,6 +253,15 @@ function likeness(a: string, b: string): number {
   const total = [...left.values(), ...right.values()].reduce((sum, n) => sum + n, 0);
   return total === 0 ? 0 : (2 * shared) / total;
 }
+
+/** The rows with the names nearest to what was typed, best first. */
+const closestTo = (words: string, rows: readonly LibraryRow[]): readonly LibraryRow[] =>
+  rows
+    .map((row) => ({ row, score: Math.max(likeness(words, row.title), likeness(words, row.artist ?? ""), likeness(words, `${row.title} ${row.artist ?? ""}`)) }))
+    .filter((r) => r.score >= 0.3)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, CLOSEST_SHOWN)
+    .map((r) => r.row);
 
 /** Ids carry the time they were made. */
 const byAge = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
@@ -416,12 +436,18 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   function build(): LibraryState {
     const all = rows();
     const lately = core.lately();
-    const words = search.trim().toLowerCase();
+    const words = search.trim();
+    // Each page is searched for itself: what one of them has does not keep a wrong letter from being forgiven on the other.
+    const hits = memo("hits", [all, words], () => ({
+      songs: find(all.filter((r) => r.kind === "song"), words, searched),
+      saved: find(all.filter((r) => r.kind !== "song"), words, searched),
+    }));
     return {
       status,
       demo: { id: DEMO_ID, here: has(DEMO_ID), all: (core.deps.demo === undefined || has(DEMO_ID)) && shippedSheets.every((s) => has(s.id)) },
-      rows: memo("found", [all, words, kind, sort, turned, lately], () => {
-        const found = all.filter((r) => (kind === null || r.kind === kind) && searched(r).includes(words));
+      rows: memo("found", [all, hits, kind, sort, turned, lately], () => {
+        const hit = new Set([...hits.songs.found, ...hits.saved.found]);
+        const found = all.filter((r) => (kind === null || r.kind === kind) && hit.has(r));
         // The songs and what was saved are on pages of their own: the order is for the songs.
         return sort === "added" && !turned ? found : [...sorted(found.filter((r) => r.kind === "song"), sort, lately, turned), ...found.filter((r) => r.kind !== "song")];
       }),
@@ -437,15 +463,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
           saved: { count: saved.length, last: saved.slice(0, LAST_SHOWN.saved), all: saved },
         };
       }),
-      closest: memo("closest", [all, words, kind], () => {
-        if (words === "" || all.some((r) => (kind === null || r.kind === kind) && searched(r).includes(words))) return [];
-        return all
-          .map((r) => ({ id: r.id, title: r.title, kind: r.kind, score: Math.max(likeness(words, r.title), likeness(words, `${r.title} ${r.artist ?? ""}`)) }))
-          .filter((r) => r.score >= 0.3)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 3)
-          .map(({ id, title, kind }) => ({ id, title, kind }));
-      }),
+      matches: memo("matches", [hits], () => ({ songs: { count: hits.songs.found.length, near: hits.songs.near }, saved: { count: hits.saved.found.length, near: hits.saved.near } })),
+      closest: memo("closest", [all, hits, words], () => ({
+        songs: words === "" || hits.songs.found.length > 0 ? [] : closestTo(words, all.filter((r) => r.kind === "song")),
+        saved: words === "" || hits.saved.found.length > 0 ? [] : closestTo(words, all.filter((r) => r.kind !== "song")),
+      })),
       removed: memo("removed", [lastGone, deleted], () => {
         const left = lastGone?.ids.filter((id) => deleted.some((g) => g.id === id)) ?? [];
         if (lastGone === null || left.length === 0) return null;
