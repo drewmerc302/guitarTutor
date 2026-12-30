@@ -55,6 +55,8 @@ export interface PlayerDeps {
   open(id: string, trackId?: string, wanted?: () => boolean): Promise<OpenResult>;
   /** Stops whatever else is sounding. */
   silenceOthers(): void;
+  /** Whole minutes that a song has sounded, for the history. */
+  logSong(id: string, title: string, minutes: number, bpm: number): void;
   /** Shows a song with its words, at a bar (from 1) and a tempo. */
   showWords(id: string, bar: number, bpm: number): Outcome;
   /** The bookmarks of a song of the Library (`null` for anything else), and the way to change them. */
@@ -208,7 +210,7 @@ export function placeIn(text: string | null): Place | null {
   return { id, bar, ...(s === undefined ? {} : { speed: s }), ...(l === undefined ? {} : { loop: l }) };
 }
 
-export function createPlayer(core: Core, { open, silenceOthers, showWords, bookmarks, setBookmarks }: PlayerDeps): Player {
+export function createPlayer(core: Core, { open, silenceOthers, logSong, showWords, bookmarks, setBookmarks }: PlayerDeps): Player {
   const { deps } = core;
   const frames = createEmitter();
   const memo = createMemo();
@@ -275,6 +277,7 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
     if (before !== undefined && before !== deckNow()) {
       before.unsubscribe();
       before.runtime.dispose();
+      heard.since = null;
     }
     return next;
   }
@@ -400,6 +403,7 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
   function onPublish(d: Deck): void {
     if (deckNow() !== d) return;
     const { transport, position } = d.runtime.getSnapshot();
+    hear(d, transport.playing, transport.speed);
     // Time runs back only when a loop returns: every other jump is a seek and has counted already.
     if (position.tick < shown) cut++;
     shown = position.tick;
@@ -421,6 +425,22 @@ export function createPlayer(core: Core, { open, silenceOthers, showWords, bookm
   function record(d: Deck, id: string, speed: number): void {
     const bpm = Math.round((d.piece.timeline.tempo.points[0]?.bpm ?? 0) * speed);
     if (bpm > 0) core.updateProfile((p) => ({ ...p, items: recordAttempt(p.items, id, { bpm, clean: true, date: core.today() }) }));
+  }
+
+  /** What a song has sounded and the history does not have yet: what is short of a minute waits for the next time it is played. `since` is when it began to, `null` while it does not. */
+  let heard: { id: string; seconds: number; since: number | null } = { id: "", seconds: 0, since: null };
+
+  function hear(d: Deck, playing: boolean, speed: number): void {
+    if (d.itemId === null || d.kind !== "song") return;
+    const now = deps.clock.perfNow() / 1000;
+    if (heard.id !== d.itemId) heard = { id: d.itemId, seconds: 0, since: null };
+    if (heard.since !== null) heard.seconds += now - heard.since;
+    heard.since = playing ? now : null;
+    const minutes = Math.floor(heard.seconds / 60);
+    if (minutes === 0) return;
+    // Taken off before anyone is told, so that a look from inside the telling does not count them twice.
+    heard.seconds -= minutes * 60;
+    logSong(d.itemId, d.title, minutes, Math.round((d.piece.timeline.tempo.points[0]?.bpm ?? 0) * speed));
   }
 
   /** The item counts as played today. */

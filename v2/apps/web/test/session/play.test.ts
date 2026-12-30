@@ -377,7 +377,7 @@ async function bench(noted: string | null = null) {
       new Promise<OpenResult>((resolve, reject) => {
         asked.push({ answer: (result) => resolve(result ?? { ok: true, loaded: piece(id, trackId) }), reject: () => reject(new Error("broken")) });
       }),
-    silenceOthers: () => undefined, showWords: () => ({ ok: true }),
+    silenceOthers: () => undefined, logSong: () => undefined, showWords: () => ({ ok: true }),
   });
   const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
   const answerAll = async (order: "oldest first" | "newest first" = "oldest first"): Promise<void> => {

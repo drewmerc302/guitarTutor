@@ -215,6 +215,8 @@ export interface Practice extends PracticeFacade {
   openProgression(item: MadeItem, recipe: ProgressionRecipe): Outcome;
   /** Puts a saved exercise back on its page as it was saved; `null` when it was saved before the page was kept with it, and only the player can play it. */
   openExercise(item: MadeItem): Outcome | null;
+  /** Counts minutes of a song that sounded in the player into the history. */
+  logSong(id: string, title: string, minutes: number, bpm: number): void;
   /** A song was taken out of the library. */
   songGone(id: string): void;
   /** Whether a drill sounds. */
@@ -1686,6 +1688,17 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     view.refresh();
   }
 
+  function logSong(id: string, title: string, minutes: number, bpm: number): void {
+    const date = core.today();
+    const drill = songDrill(id);
+    const found = entries.find((e) => e.drill === drill && e.date === date && !e.byHand);
+    const entry: LoggedEntry =
+      found === undefined ? { id: core.deps.newId(), drill, date, title, focus: "Songs", minutes, from: bpm, to: bpm, byHand: false } : { ...found, minutes: found.minutes + minutes, to: bpm };
+    keepEntries(found === undefined ? [...entries, entry] : entries.map((e) => (e === found ? entry : e)));
+    core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, date, minutes, entry.focus) }));
+    view.refresh();
+  }
+
   /** The minutes so far of what sounds. */
   function commitRun(): void {
     if (sounding.at !== "silent") commit(sounding.run, false, tempoInForce);
@@ -2581,6 +2594,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     openSongAt,
     openProgression,
     openExercise,
+    logSong,
     songGone(id) {
       if (lastSong === id) lastSong = null;
       if (strumSong !== id) return;

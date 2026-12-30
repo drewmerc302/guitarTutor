@@ -40,6 +40,7 @@ export function createSession(deps: SessionDeps): Session {
   const player = createPlayer(core, {
     open: library.open,
     silenceOthers: () => parts.practice?.silence(),
+    logSong: (id, title, minutes, bpm) => parts.practice?.logSong(id, title, minutes, bpm),
     showWords(id, bar, bpm) {
       const r = practice.openSongAt(id, bar, bpm);
       if (r.ok) deps.navigate("practice");

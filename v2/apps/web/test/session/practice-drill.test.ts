@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ClickAudioEvent } from "@gt/contracts";
 import { FIRST_TEMPO } from "../../src/session/practice";
 import { MAX_REMEMBERED } from "../../src/session/storage/drills";
-import { DAY_MS, must, sessionRig, type SessionRig } from "./rig";
+import { BLUES, DAY_MS, importFixture, must, sessionRig, type SessionRig } from "./rig";
 
 const A = { letter: "A", accidental: 0 } as const;
 const E = { letter: "E", accidental: 0 } as const;
@@ -488,6 +488,22 @@ describe("practice: the log writes itself", () => {
     expect(history(r)).toEqual([]);
     expect(practice.getState().log).toMatchObject({ todayMinutes: 0, streak: 0, focus: [] });
     expect(practice.commands.deleteEntry("nope")).toMatchObject({ ok: false });
+  });
+
+  it("counts a song that is played in the player, short stretches together", async () => {
+    const r = await sessionRig();
+    const { library, play } = r.session;
+    const id = await importFixture(r, BLUES);
+    must(await library.commands.openItem(id));
+    play.commands.setSpeed(0.5);
+    for (let i = 0; i < 3; i++) {
+      play.commands.play();
+      r.world.seconds(25);
+      play.commands.pause();
+      r.world.seconds(300);
+    }
+    expect(history(r)).toMatchObject([{ title: library.getState().rows.find((x) => x.id === id)?.title, minutes: 1, byHand: false }]);
+    expect(r.session.practice.getState().log).toMatchObject({ todayMinutes: 1, focus: [{ focus: "Songs", minutes: 1 }] });
   });
 
   it("puts back what was taken out of the log, an entry or the whole day", async () => {
