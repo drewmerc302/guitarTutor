@@ -10,6 +10,7 @@ import { PatternGrid } from "./PatternGrid";
 import type { StrumProgression } from "./Progression";
 import { ProgressionNeck, useNeckHeight } from "./ProgressionNeck";
 import { useFieldError, useSay } from "./Status";
+import { useThin } from "./useWidth";
 
 const LETTERS = ["C", "D", "E", "F", "G", "A", "B"];
 const SEMITONES: Readonly<Record<string, number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -53,6 +54,7 @@ export function ProgressionPage({ progression }: { readonly progression: StrumPr
   const [room, neckHigh] = useNeckHeight(progression.neck.strings);
   const { practice } = useCommands();
   const say = useSay();
+  const thin = useThin();
   const drag = useChordDrag((chord, gap) => {
     if (chord.box === null) {
       const r = practice.addProgressionChord(chord.name, gap);
@@ -68,12 +70,18 @@ export function ProgressionPage({ progression }: { readonly progression: StrumPr
   return (
     <>
       <div className="practice-prog-top">
-        <PresetRow progression={progression} />
-        <KeyRow progression={progression} />
-        <AddRow progression={progression} drag={drag} />
-        <NameRow progression={progression} here={sounding === null ? -1 : here} />
+        {thin ? (
+          <ListsRow progression={progression} here={sounding === null ? -1 : here} />
+        ) : (
+          <>
+            <PresetRow progression={progression} />
+            <KeyRow progression={progression} />
+            <AddRow progression={progression} drag={drag} />
+            <NameRow progression={progression} here={sounding === null ? -1 : here} />
+          </>
+        )}
       </div>
-      <Boxes progression={progression} sounding={sounding} here={here} after={after} drag={drag} />
+      <Boxes thin={thin} progression={progression} sounding={sounding} here={here} after={after} drag={drag} />
       <DragMark drag={drag} />
       <BandRow />
       <PatternGrid low />
@@ -89,10 +97,8 @@ export function ProgressionPage({ progression }: { readonly progression: StrumPr
 
 /** The twelve keys, major or minor, and the circle of fifths behind a button. */
 function KeyRow({ progression }: { readonly progression: StrumProgression }): ReactNode {
-  const { key: own, circle, keyLabel } = progression;
+  const { key: own } = progression;
   const { practice } = useCommands();
-  const say = useSay();
-  const add = useAdd();
   const [open, setOpen] = useState(false);
   const keys = [...own.tonics].sort((a, b) => pitch(a.note) - pitch(b.note));
   const other = PLAIN.some((m) => m.mode === own.mode) ? undefined : own.modes.find((m) => m.value === own.mode);
@@ -120,19 +126,30 @@ function KeyRow({ progression }: { readonly progression: StrumProgression }): Re
           Circle of fifths
         </Button>
       </div>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Circle of fifths">
-        <Circle
-          wedges={circle}
-          keyLabel={keyLabel}
-          onAdd={add}
-          onMove={(to, words) => {
-            practice.setStrumKey(to.tonic, to.mode);
-            say(`Moved to ${words}`);
-          }}
-        />
-        <Select<KeyMode> label="Mode" list value={own.mode} options={own.modes} onChange={(mode) => practice.setStrumKey(own.tonic, mode)} />
-      </Sheet>
+      <CircleSheet progression={progression} open={open} onClose={() => setOpen(false)} />
     </div>
+  );
+}
+
+/** The circle of fifths, with the chords and the keys that can be taken from it. */
+function CircleSheet({ progression, open, onClose }: { readonly progression: StrumProgression; readonly open: boolean; readonly onClose: () => void }): ReactNode {
+  const { key: own, circle, keyLabel } = progression;
+  const { practice } = useCommands();
+  const say = useSay();
+  const add = useAdd();
+  return (
+    <Sheet open={open} onClose={onClose} title="Circle of fifths">
+      <Circle
+        wedges={circle}
+        keyLabel={keyLabel}
+        onAdd={add}
+        onMove={(to, words) => {
+          practice.setStrumKey(to.tonic, to.mode);
+          say(`Moved to ${words}`);
+        }}
+      />
+      <Select<KeyMode> label="Mode" list value={own.mode} options={own.modes} onChange={(mode) => practice.setStrumKey(own.tonic, mode)} />
+    </Sheet>
   );
 }
 
@@ -242,21 +259,97 @@ const COMMON_MINOR = ["three-chord", "minor-rock-loop", "andalusian", "twelve-ba
 /** With more bars than this only the different steps stand on the button. */
 const MOST_STEPS = 8;
 
-/** The common progressions by their steps, a press on one fills the boxes with it, and a menu with the others. The one on the page is marked in either. */
-function PresetRow({ progression }: { readonly progression: StrumProgression }): ReactNode {
+/** The progressions to choose from, those with a button of their own apart, and what choosing one does. */
+function usePresets({ palette, presets, presetId, ownWaits }: StrumProgression): { common: StrumProgression["presets"]; others: StrumProgression["presets"]; own: boolean; choose: (id: string) => void } {
   const { practice } = useCommands();
-  const { palette, presets, presetId, ownWaits } = progression;
   const say = useSay();
   const home = palette[0]?.numeral ?? "I";
   const common = (home === home.toLowerCase() ? COMMON_MINOR : COMMON).flatMap((id) => presets.filter((p) => p.value === id));
-  const others = presets.filter((p) => !common.includes(p));
-  const own = ownWaits || presetId === "own";
-  const among = presetId === "own" || others.some((p) => p.value === presetId);
-  const choose = (id: string): void => {
-    if (id === presetId) return;
-    const r = practice.setStrumProgression(id);
-    say(r.ok ? `Now ${presets.find((p) => p.value === id)?.label ?? "your own progression"}` : r.message);
+  return {
+    common,
+    others: presets.filter((p) => !common.includes(p)),
+    own: ownWaits || presetId === "own",
+    choose: (id) => {
+      if (id === presetId) return;
+      const r = practice.setStrumProgression(id);
+      say(r.ok ? `Now ${presets.find((p) => p.value === id)?.label ?? "your own progression"}` : r.message);
+    },
   };
+}
+
+/** What the list of chords to add has besides the chords of the key. */
+const OTHER = "other";
+const CIRCLE = "circle";
+/** With more steps than this the lists stand under them. */
+const MOST_BESIDE = 4;
+
+/** Where the column is thin: the progression, its key and the chords to add as lists in one row with its steps, so that the music has the rest of the page. */
+function ListsRow({ progression, here }: { readonly progression: StrumProgression; readonly here: number }): ReactNode {
+  const { key: own, palette, presetId, name, keyLabel } = progression;
+  const { practice } = useCommands();
+  const { common, others, own: hasOwn, choose } = usePresets(progression);
+  const add = useAdd();
+  const [open, setOpen] = useState<"other" | "circle" | null>(null);
+  const keys = [...own.tonics].sort((a, b) => pitch(a.note) - pitch(b.note));
+  const close = (): void => setOpen(null);
+  return (
+    <div className="practice-prog-row practice-prog-head practice-prog-lists" data-long={progression.boxes.length > MOST_BESIDE ? "" : undefined}>
+      <Steps progression={progression} here={here} />
+      <h2 className="op-hidden" data-part="drill-name">
+        {`${name} in ${keyLabel}`}
+      </h2>
+      <Select
+        label="Progression"
+        list
+        options={[
+          ...(hasOwn ? [{ value: "own", label: "Your own" }] : []),
+          ...common.map((p) => ({ value: p.value, label: p.label, group: "Common" })),
+          ...others.map((p) => ({ value: p.value, label: p.label, group: "More" })),
+        ]}
+        value={presetId}
+        onChange={choose}
+      />
+      <Select
+        label="Key"
+        list
+        options={keys.map((t) => ({ value: t.label, label: t.label }))}
+        value={keys.find((t) => sameNote(t.note, own.tonic))?.label ?? ""}
+        onChange={(label) => {
+          const to = keys.find((t) => t.label === label);
+          if (to !== undefined) practice.setStrumKey(to.note, own.mode);
+        }}
+      />
+      <Select<KeyMode> label="Mode" list data-part="mode" options={own.modes} value={own.mode} onChange={(mode) => practice.setStrumKey(own.tonic, mode)} />
+      <Select
+        label="Add a chord"
+        list
+        data-part="palette"
+        options={[
+          { value: NONE, label: "Choose" },
+          ...palette.map((c) => ({ value: c.name, label: `${c.numeral}  ${c.name}`, group: `In ${keyLabel}` })),
+          { value: OTHER, label: "Another chord", group: "More" },
+          { value: CIRCLE, label: "Circle of fifths", group: "More" },
+        ]}
+        value={NONE}
+        onChange={(chosen) => {
+          if (chosen === OTHER || chosen === CIRCLE) setOpen(chosen);
+          else if (chosen !== NONE) add(chosen);
+        }}
+      />
+      <Keep progression={progression} />
+      <Sheet open={open === OTHER} onClose={close} title="Another chord">
+        <OtherChord progression={progression} onDone={close} />
+      </Sheet>
+      <CircleSheet progression={progression} open={open === CIRCLE} onClose={close} />
+    </div>
+  );
+}
+
+/** The common progressions by their steps, a press on one fills the boxes with it, and a menu with the others. The one on the page is marked in either. */
+function PresetRow({ progression }: { readonly progression: StrumProgression }): ReactNode {
+  const { presetId } = progression;
+  const { common, others, own, choose } = usePresets(progression);
+  const among = presetId === "own" || others.some((p) => p.value === presetId);
   return (
     <div className="practice-prog-row" data-part="presets">
       <p className="practice-caption" aria-hidden="true">
@@ -294,32 +387,44 @@ function PresetRow({ progression }: { readonly progression: StrumProgression }):
 
 /** The progression on the page, its steps first and large, the one that sounds marked; and what is done with all of the boxes. */
 function NameRow({ progression, here }: { readonly progression: StrumProgression; readonly here: number }): ReactNode {
-  const { practice } = useCommands();
-  const { boxes, name, keyLabel } = progression;
+  const { name, keyLabel } = progression;
   return (
     <div className="practice-prog-row practice-prog-head">
-      {boxes.length === 0 ? null : (
-        <p className="practice-prog-steps" data-part="steps">
-          {boxes.map((b, i) => (
-            <span key={`${String(i)} ${b.numeral}`}>
-              {i === 0 ? null : <span className="practice-prog-dash">-</span>}
-              <span className="practice-prog-step" data-now={i === here ? "" : undefined}>
-                {b.numeral}
-              </span>
-            </span>
-          ))}
-        </p>
-      )}
+      <Steps progression={progression} here={here} />
       <h2 className="practice-prog-title" data-part="drill-name">
         {name}
       </h2>
       <p className="practice-prog-in">{`in ${keyLabel}`}</p>
-      {boxes.length === 0 ? null : (
-        <div className="practice-prog-end practice-prog-row">
-          <Button onClick={practice.clearProgression}>Clear</Button>
-          <Button onClick={() => practice.saveStrumProgression()}>Save</Button>
-        </div>
-      )}
+      <Keep progression={progression} />
+    </div>
+  );
+}
+
+/** The steps of the progression, large, the one that sounds marked. */
+function Steps({ progression: { boxes }, here }: { readonly progression: StrumProgression; readonly here: number }): ReactNode {
+  if (boxes.length === 0) return null;
+  return (
+    <p className="practice-prog-steps" data-part="steps">
+      {boxes.map((b, i) => (
+        <span key={`${String(i)} ${b.numeral}`}>
+          {i === 0 ? null : <span className="practice-prog-dash">-</span>}
+          <span className="practice-prog-step" data-now={i === here ? "" : undefined}>
+            {b.numeral}
+          </span>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** What is done with all of the boxes. */
+function Keep({ progression }: { readonly progression: StrumProgression }): ReactNode {
+  const { practice } = useCommands();
+  if (progression.boxes.length === 0) return null;
+  return (
+    <div className="practice-prog-end practice-prog-row">
+      <Button onClick={practice.clearProgression}>Clear</Button>
+      <Button onClick={() => practice.saveStrumProgression()}>Save</Button>
     </div>
   );
 }
@@ -397,7 +502,7 @@ function Grip(): ReactNode {
 }
 
 /** A box for each chord, and after the last of the player's own a place for the next one. */
-function Boxes({ progression, sounding, here, after, drag }: { readonly progression: StrumProgression; readonly sounding: number | null; readonly here: number; readonly after: number; readonly drag: ChordDrag }): ReactNode {
+function Boxes({ thin, progression, sounding, here, after, drag }: { readonly thin: boolean; readonly progression: StrumProgression; readonly sounding: number | null; readonly here: number; readonly after: number; readonly drag: ChordDrag }): ReactNode {
   const { practice } = useCommands();
   const say = useSay();
   const { boxes, startAt } = progression;
@@ -412,15 +517,20 @@ function Boxes({ progression, sounding, here, after, drag }: { readonly progress
     const want = focus.current;
     if (want === null) return;
     focus.current = null;
-    const left = lane.current?.querySelectorAll<HTMLElement>(".practice-box-remove");
-    (left?.[Math.min(want, left.length - 1)] ?? document.querySelector<HTMLElement>('[data-part="palette"] button'))?.focus();
-  }, [boxes, lane]);
+    const left = lane.current?.querySelectorAll<HTMLElement>(thin ? ".practice-box-edit" : ".practice-box-remove");
+    (left?.[Math.min(want, left.length - 1)] ?? document.querySelector<HTMLElement>('[data-part="palette"] button, select[data-part="palette"]'))?.focus();
+  }, [boxes, lane, thin]);
   const remove = (i: number): void => {
     focus.current = i;
     say(`Removed ${boxes[i]?.name ?? ""}`);
     practice.removeProgressionChord(i);
   };
   const edited = editing === null ? undefined : boxes[editing];
+  const edit = (i: number, name: string): ReactNode => (
+    <button type="button" className="practice-box-edit" aria-haspopup="dialog" aria-label={`Edit ${name}, box ${String(i + 1)}`} onClick={() => setEditing(i)}>
+      Edit
+    </button>
+  );
   return (
     <>
       <ol ref={lane} className="practice-chart" aria-label="Chords of the progression" data-part="chords" data-running={running ? "" : undefined}>
@@ -458,9 +568,14 @@ function Boxes({ progression, sounding, here, after, drag }: { readonly progress
                   </span>
                 )}
               </p>
-              <button type="button" className="practice-box-remove" aria-label={`Remove ${box.name}, box ${String(i + 1)}`} onClick={() => remove(i)}>
-                <span aria-hidden="true">{"\u2715"}</span>
-              </button>
+              {/* Lower boxes have one button, in the corner: a box is taken out where it is edited. */}
+              {thin ? (
+                edit(i, box.name)
+              ) : (
+                <button type="button" className="practice-box-remove" aria-label={`Remove ${box.name}, box ${String(i + 1)}`} onClick={() => remove(i)}>
+                  <span aria-hidden="true">{"\u2715"}</span>
+                </button>
+              )}
               {box.diagram === null ? (
                 <p className="practice-box-none">{`${box.name} cannot be played in this tuning.`}</p>
               ) : (
@@ -480,9 +595,7 @@ function Boxes({ progression, sounding, here, after, drag }: { readonly progress
                     <span key={bar} data-done={place === "now" && sounding !== null && box.from + bar <= sounding ? "" : undefined} />
                   ))}
                 </span>
-                <button type="button" className="practice-box-edit" aria-haspopup="dialog" aria-label={`Edit ${box.name}, box ${String(i + 1)}`} onClick={() => setEditing(i)}>
-                  Edit
-                </button>
+                {thin ? null : edit(i, box.name)}
               </div>
             </li>
           );
@@ -490,10 +603,10 @@ function Boxes({ progression, sounding, here, after, drag }: { readonly progress
         {boxes.length === 0 ? (
           <li className="practice-box-first" data-part="first-box" data-drop={typeof drag.now?.gap === "number" ? "" : undefined}>
             <span aria-hidden="true">{"\u2191"}</span>
-            <strong>Press a chord above to start</strong>
+            <strong>{thin ? "Add a chord above to start" : "Press a chord above to start"}</strong>
             or pick a progression
           </li>
-        ) : progression.presetId === "own" ? (
+        ) : progression.presetId === "own" && !thin ? (
           <li className="practice-box-next" data-part="next-box">
             <span aria-hidden="true">+</span>
             Next chord

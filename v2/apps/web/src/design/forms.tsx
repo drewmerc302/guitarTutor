@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { hasTabStop } from "./focus";
 import { Glyph, Tick } from "./glyphs";
 import { ROW_MAX } from "./kinds";
@@ -90,7 +90,29 @@ export function SearchField({ label, hint, error, value, onChange, ...rest }: Te
   );
 }
 
-type Option<T> = { value: T; label: string };
+/** `group` is the heading an option stands under in a list; those of one group follow each other. */
+type Option<T> = { value: T; label: string; group?: string | undefined };
+
+const InLists = createContext(false);
+
+/** Every choice inside is a list, however few its options: a thin column has no room for a row. */
+export function Lists({ on, children }: { readonly on: boolean; readonly children: ReactNode }): ReactNode {
+  return <InLists.Provider value={on}>{children}</InLists.Provider>;
+}
+
+/** Whether the choices here are drawn as lists. */
+export const useLists = (): boolean => useContext(InLists);
+
+/** The options by their headings, in their order; those with none stand by themselves. */
+function groupsOf<T>(options: readonly Option<T>[]): { heading: string | undefined; options: Option<T>[] }[] {
+  const groups: { heading: string | undefined; options: Option<T>[] }[] = [];
+  for (const o of options) {
+    const last = groups.at(-1);
+    if (last !== undefined && last.heading === o.group) last.options.push(o);
+    else groups.push({ heading: o.group, options: [o] });
+  }
+  return groups;
+}
 
 interface OneOfProps<T extends string | number> {
   name: string;
@@ -155,11 +177,18 @@ function List<T extends string | number>({ name, options, value, onChange, hint,
         {...rest}
         {...tie}
       >
-        {options.map((o) => (
-          <option key={String(o.value)} value={o.value}>
-            {o.label}
-          </option>
-        ))}
+        {groupsOf(options).map((g) => {
+          const all = g.options.map((o) => (
+            <option key={String(o.value)} value={o.value}>
+              {o.label}
+            </option>
+          ));
+          return g.heading === undefined ? all : (
+            <optgroup key={g.heading} label={g.heading}>
+              {all}
+            </optgroup>
+          );
+        })}
       </select>
       {notes}
     </div>
@@ -183,7 +212,8 @@ export interface ChoiceProps<T extends string | number> {
  * flat, with ink and a check on the chosen one; more are a list.
  */
 export function Choice<T extends string | number>({ legend, chips, all = false, ...rest }: ChoiceProps<T>): ReactNode {
-  return rest.options.length > ROW_MAX && !all ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} all={all} {...rest} />;
+  const lists = useLists();
+  return lists || (rest.options.length > ROW_MAX && !all) ? <List name={legend} {...rest} /> : <Row name={legend} chips={chips} all={all} {...rest} />;
 }
 
 export interface SelectProps<T extends string | number> extends FieldBase, Native<"select"> {
@@ -198,7 +228,8 @@ export interface SelectProps<T extends string | number> extends FieldBase, Nativ
 
 /** One of many options: a list. With `ROW_MAX` options or fewer it is the row of `Choice`, as every choice that short is. */
 export function Select<T extends string | number>({ label, chips, list = false, ...rest }: SelectProps<T>): ReactNode {
-  if (list || rest.options.length > ROW_MAX) return <List name={label} {...rest} />;
+  const lists = useLists();
+  if (lists || list || rest.options.length > ROW_MAX) return <List name={label} {...rest} />;
   const { options, value, onChange, hint, error, disabled } = rest;
   return <Row name={label} options={options} value={value} onChange={onChange} hint={hint} error={error} disabled={disabled} chips={chips} />;
 }

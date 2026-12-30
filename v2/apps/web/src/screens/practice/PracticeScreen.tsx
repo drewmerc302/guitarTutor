@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Heading, LinkButton, Rail, useDensity } from "../../design";
+import { Button, Heading, LinkButton, Lists, Rail, useDensity } from "../../design";
 import { useCommands, useExplore, usePractice, type PracticeState, type Topic } from "../../session";
 import { safeText } from "../../design/text";
 import { LensPicker, NeckMain, StatusProvider } from "../explore";
@@ -14,7 +14,7 @@ import { KeyName, Stage } from "./Stage";
 import { SaidProvider, StatusLine } from "./Status";
 import { TopicHead } from "./TopicHead";
 import { Transport } from "./Transport";
-import { useShort } from "./useWidth";
+import { useShort, useThin } from "./useWidth";
 import "../explore/explore.css";
 import "./practice.css";
 
@@ -104,6 +104,7 @@ function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHis
   // The song that was left is on its way while the Library is still being read.
   const songOpen = usePractice((s) => s.topic === "songs" && s.strumming.progression?.song != null);
   const density = useDensity();
+  const thin = useThin();
   // Leaving the page stops the lens that is heard; so does the session when another screen is entered.
   useEffect(() => () => commands.stopLens(), [commands]);
   // With no song open the page gives way to the songs (App.tsx).
@@ -111,13 +112,15 @@ function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHis
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
-        <div className="explore" data-drill={kind} data-chart={kind === "scale" && state.type === "chord" && state.chordView === "chart" ? "" : undefined} data-density={density}>
+        <div className="explore" data-drill={kind} data-chart={kind === "scale" && state.type === "chord" && state.chordView === "chart" ? "" : undefined} data-density={density} data-thin={thin ? "" : undefined}>
           <Rail label="Choose" className="explore-rail">
+            <Lists on={thin}>
             <TopicHead topic={topic} />
             {kind === "scale" && state.type === "intervals" ? <HearIt state={state} commands={commands} /> : <Transport onHistory={onHistory} />}
             {kind === "scale" ? <LensPicker state={state} commands={commands} /> : <DrillPicker key={kind} kind={kind} />}
             {kind === "scale" && state.type === "chord" && state.chordView !== "chart" ? <StrumHow /> : null}
             {kind === "scale" || kind === "keys" ? <NeckSetup labels={kind === "scale" || !oneNote} /> : null}
+            </Lists>
           </Rail>
           {kind === "scale" ? <NeckMain state={state} commands={commands} notes={<Notes said={state.message} />} /> : <DrillMain />}
         </div>

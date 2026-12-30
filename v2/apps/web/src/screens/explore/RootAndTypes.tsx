@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Button, ChoiceButton, Disclosure, ListRow, ListRows } from "../../design";
+import { Button, ChoiceButton, Disclosure, ListRow, ListRows, Select, useLists } from "../../design";
 import { stepInGroup } from "../../design/kinds";
 import type { ExploreCommands, ExploreState, TypeList } from "../../session";
 import { typeLine } from "./helpLines";
@@ -11,6 +11,19 @@ import { useSay } from "./Status";
  * and a type chosen before stays when the root changes.
  */
 export function RootRow({ state, commands, legend }: { state: Pick<ExploreState, "rootRow">; commands: Pick<ExploreCommands, "setRoot">; legend: string }): ReactNode {
+  if (useLists()) {
+    return (
+      <Select
+        label={legend}
+        options={state.rootRow.map((r) => ({ value: r.label, label: r.label }))}
+        value={state.rootRow.find((r) => r.on)?.label ?? ""}
+        onChange={(label) => {
+          const to = state.rootRow.find((r) => r.label === label);
+          if (to !== undefined) commands.setRoot(to.note);
+        }}
+      />
+    );
+  }
   return (
     <div className="explore-roots" data-roots="">
       <p className="explore-legend" aria-hidden="true">
@@ -92,6 +105,7 @@ export function TypeRows({ state, commands, legend, allNoun }: {
 }): ReactNode {
   const say = useSay();
   const { types } = state;
+  const lists = useLists();
   if (types === null) return null;
   const everyday = types.everyday.some((o) => o.value === types.value) ? types.everyday : [...types.everyday, { value: types.value, label: labelOf(types) }];
   const charted = state.type === "chord" && state.chordView === "chart";
@@ -116,6 +130,19 @@ export function TypeRows({ state, commands, legend, allNoun }: {
       ))}
     </Disclosure>
   );
+  // In the thin column all of them are in one list, the everyday ones first.
+  const everyType = (
+    <Select
+      label={legend}
+      options={[
+        ...everyday.map((o) => ({ value: o.value, label: o.label, group: "Everyday" })),
+        ...types.groups.flatMap((g) => g.options.filter((o) => !everyday.some((e) => e.value === o.value)).map((o) => ({ value: o.value, label: o.label, group: g.heading }))),
+      ]}
+      value={types.value}
+      onChange={pick}
+    />
+  );
+  if (lists && state.type === "scale") return everyType;
   // A scale's names are long: a list of rows, "All 41 scales" at its end (DX-05). A chord's types are short: chips, as the mocks have them, so that the rail fits a short window.
   // "All N ..." is at the end of the list, and outside its group: it is not one of the everyday choices.
   if (state.type === "scale") {
@@ -143,6 +170,20 @@ export function TypeRows({ state, commands, legend, allNoun }: {
     commands.setChordView?.(to);
     say((s) => heard(to === "chart" ? `Chart of all ${String(s.types?.count ?? types.count)} chord types of ${s.rootRow.find((r) => r.on)?.label ?? ""}`.trim() : `${s.title} on the neck`));
   };
+  if (lists) {
+    return (
+      <>
+        {everyType}
+        {types.rest === "chart" ? (
+          <div className="explore-all">
+            <Button data-all-types="" onClick={toggleChart}>
+              {charted ? "Show on the neck" : all}
+            </Button>
+          </div>
+        ) : null}
+      </>
+    );
+  }
   return (
     <div className="explore-type-block">
       <div className="explore-types" data-types="">

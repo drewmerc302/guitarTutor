@@ -194,6 +194,8 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         }
         for (const list of s.querySelectorAll("select")) {
           // "Lowest note" of a chord and the "Positions" of a scale are lists where the toolbar folds or has no room for a row.
+          // In the thin column of a tablet every choice is a list, and so are those on the line over the progression.
+          if (list.closest("[data-thin] .explore-rail, .practice-prog-lists") !== null) continue;
           if (shown(list) && !instrument(list) && list.closest(".explore-lowest") === null && list.labels[0]?.textContent !== "Positions" && list.options.length <= 5) out.rowsAndLists?.push(`"${list.labels[0]?.textContent ?? ""}": a list of ${String(list.options.length)}`);
         }
       }

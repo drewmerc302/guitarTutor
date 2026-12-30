@@ -281,6 +281,10 @@
   display: contents;
 }
 
+.op .explore-lowest .op-field > label {
+  margin: 0;
+}
+
 .op .explore-positions[data-listed] .op-select,
 .op .explore-lowest .op-select {
   width: auto;

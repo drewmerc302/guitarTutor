@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { Button, Heading } from "../design";
+import { Button, Heading, Lists } from "../design";
 import { tabStops } from "../design/focus";
 import { sheetOpened } from "./openSheets";
 
@@ -74,7 +74,8 @@ export function Sheet({ open, onClose, title, from = "side", children }: SheetPr
             </Heading>
             <Button onClick={onClose}>Close</Button>
           </header>
-          {children}
+          {/* A sheet has the room for rows, wherever it was opened from. */}
+          <Lists on={false}>{children}</Lists>
         </div>
       ) : null}
     </dialog>

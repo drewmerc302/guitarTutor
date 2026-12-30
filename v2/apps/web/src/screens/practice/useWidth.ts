@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useDensity } from "../../design";
 
 /** The width in pixels of an element, kept up to date. `initial` stands in until it has been drawn. */
 export function useWidth<E extends HTMLElement>(initial = 640): [RefObject<E | null>, number] {
@@ -32,6 +33,32 @@ export function useWindowWidth(): number {
     return () => window.removeEventListener("resize", read);
   }, []);
   return width;
+}
+
+/** Wider than this (rem) the choices have a column beside the page; narrower they are a band over it (explore.css). */
+const COLUMN_FROM = 56;
+
+/** The column goes by the text size too, which the window says nothing of: a strip that is as wide as the limit tells of both. */
+function watchColumn(listener: () => void): () => void {
+  const strip = document.createElement("div");
+  strip.style.cssText = `position: fixed; visibility: hidden; width: ${String(COLUMN_FROM)}rem; height: 0`;
+  document.body.append(strip);
+  const watcher = new ResizeObserver(listener);
+  watcher.observe(strip);
+  window.addEventListener("resize", listener);
+  return () => {
+    watcher.disconnect();
+    window.removeEventListener("resize", listener);
+    strip.remove();
+  };
+}
+
+const hasColumn = (): boolean => window.innerWidth > COLUMN_FROM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+
+/** Whether the column beside the page is the thin one: on touch, where fingers need large controls and a tablet has no room for a wide one. */
+export function useThin(): boolean {
+  const column = useSyncExternalStore(watchColumn, hasColumn, () => false);
+  return useDensity() === "touch" && column;
 }
 
 /** Whether the window is lower than `SHORT`, kept up to date. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Go, LinkButton, Readout, Stepper, Toggle } from "../../design";
+import { Button, Go, LinkButton, Readout, Stepper, Toggle, useLists } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat } from "../../session";
 import { PickUpAgain } from "./Picker";
@@ -41,6 +41,7 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
   const empty = usePractice((s) => s.drill.kind === "strumming" && s.strumming.progression.song === null && s.strumming.progression.presetId === "own" && s.strumming.progression.chords.length === 0);
   const tempo = usePractice((s) => s.tempo);
   const say = useSay();
+  const thin = useLists();
   const toggle = (): void => {
     if (running) practice.stop();
     else if (!held) practice.start(drill.kind);
@@ -77,9 +78,11 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
       <Tempo steps />
       <div className="practice-transport-row">
         <TapButton />
+        {/* In the thin column the two short ones share a row, and each switch has one of its own. */}
+        {thin ? <More onHistory={onHistory} /> : null}
         {/* The click drill is the click, and starts at once. */}
         {drill.kind === "click" ? null : <Switches />}
-        <More onHistory={onHistory} />
+        {thin ? null : <More onHistory={onHistory} />}
       </div>
     </section>
   );

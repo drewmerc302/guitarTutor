@@ -3009,3 +3009,138 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- The thin column of a touch screen (useThin): every choice a list, and the music has the room. ---- */
+
+.op .explore[data-thin] {
+  --op-rail-w: 11.25rem;
+}
+
+.op .explore[data-thin] .explore-rail {
+  padding-inline: 10px;
+}
+
+.op .explore[data-thin] .topic-name {
+  font-size: var(--op-type-24);
+}
+
+.op .explore[data-thin] .explore-rail :is(.op-select, .op-toggle, .op-toggle-face, .explore-all, .explore-all .op-button):not(.op-sheet *) {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* A sheet opened from the column is not in it. Set a little closer, so that most names are whole. */
+.op .explore[data-thin] .explore-rail .op-select:not(.op-sheet *) {
+  padding: 0 1.375rem 0 0.5rem;
+  background-position: right 10px center, right 5px center;
+  font-size: var(--op-type-15);
+}
+
+.op .explore[data-thin] .explore-rail .op-toggle-face:not(.op-sheet *) {
+  /* A long name takes two lines with its state beside it, not a third under it. */
+  flex-wrap: nowrap;
+  padding-inline: 0.5rem;
+  font-size: var(--op-type-15);
+  line-height: 1.2;
+}
+
+.op .explore[data-thin] :is(.setup-neck, .setup-labels) {
+  width: 100%;
+}
+
+.op .explore[data-thin] .explore-rail .op-toggle-state:not(.op-sheet *) {
+  flex: none;
+  overflow-wrap: normal;
+}
+
+/* The name of a rail that is thin wraps rather than push it wider. */
+.op .explore[data-thin] .explore-rail .op-button:not(.op-sheet *) {
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+/* A step, the number over its unit, a step. */
+.op .explore[data-thin] .practice-tempo-control {
+  gap: 4px;
+}
+
+.op .explore[data-thin] .practice-tempo-control > .op-button {
+  flex: none;
+  width: 2.75rem;
+}
+
+.op .explore[data-thin] .practice-tempo-field {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.op .explore[data-thin] .practice-tempo-input {
+  width: 100%;
+  padding: 0 0 0.875rem;
+}
+
+.op .explore[data-thin] .practice-bpm {
+  position: absolute;
+  inset: auto 0 3px;
+  color: var(--op-ink);
+  font-size: var(--op-type-13);
+  line-height: 1;
+  text-align: center;
+  pointer-events: none;
+}
+
+.op .explore[data-thin] .practice-transport-row > .op-toggle-field {
+  grid-column: 1 / -1;
+}
+
+/* The progression's lists stand on the line of its steps. */
+.op .explore[data-thin] .practice-stage[data-kind="strumming"] {
+  gap: calc(2 * var(--op-space));
+}
+
+.op .practice-prog-lists {
+  align-items: flex-end;
+}
+
+.op .practice-prog-lists > .practice-prog-steps {
+  align-self: center;
+}
+
+/* Many steps have a line of their own. */
+.op .practice-prog-lists[data-long] > .practice-prog-steps {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.op .practice-prog-lists .op-select {
+  width: auto;
+  max-width: 11.75rem;
+}
+
+.op .practice-prog-lists .op-select:is([data-part="mode"], [data-part="palette"]) {
+  max-width: 6.75rem;
+}
+
+/* Low enough that the neck has its place under them, playing or not. */
+.op .explore[data-thin] :is(.practice-box, .practice-box-next, .practice-box-first) {
+  height: 11rem;
+}
+
+.op .explore[data-thin] .practice-box-edit {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.op .explore[data-thin] .practice-chart[data-running] .practice-box-edit {
+  visibility: hidden;
+}
+
+.op .explore[data-thin] .practice-box[data-at="start"] .practice-box-tag {
+  bottom: 1.625rem;
+}
+
+.op .explore[data-thin] .practice-box-foot {
+  height: 0.75rem;
+}

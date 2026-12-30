@@ -1,6 +1,6 @@
 import type { AccentRule, ExerciseDirection, ExercisePattern, ExerciseRhythm, PickingStyle } from "@gt/contracts";
 import { memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Choice, FieldButton, Select, Tick, Toggle } from "../../design";
+import { Choice, FieldButton, Select, Tick, Toggle, useLists } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, useExplore, usePractice, type PracticeState } from "../../session";
 import { ChordSaid } from "./Progression";
@@ -89,13 +89,23 @@ export function StrumHow({ spoken = false }: { readonly spoken?: boolean }): Rea
   const { practice } = useCommands();
   const [said, setSaid] = useState(false);
   const current = patterns.find((p) => p.id === patternId);
+  const lists = useLists();
   return (
     <div className="practice-form" data-part="strum-how">
-      <PatternList patterns={patterns} patternId={patternId} />
+      {lists ? (
+        <Select
+          label="Pattern"
+          options={patterns.map((p) => ({ value: p.id, label: p.done ? `${p.name}, can play this` : p.name, group: `Level ${String(p.level)}` }))}
+          value={patternId}
+          onChange={practice.setPattern}
+        />
+      ) : (
+        <PatternList patterns={patterns} patternId={patternId} />
+      )}
       {current === undefined ? null : <Toggle label="I can play this" checked={current.done} onChange={() => practice.toggleDone(current.id)} />}
       {spoken ? (
         <>
-          <Toggle label="Say each chord as it changes" checked={said} onChange={setSaid} />
+          <Toggle label={lists ? "Say each chord" : "Say each chord as it changes"} checked={said} onChange={setSaid} />
           <ChordSaid progression={progression} on={said} />
         </>
       ) : null}

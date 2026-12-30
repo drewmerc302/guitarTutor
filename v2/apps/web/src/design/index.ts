@@ -8,7 +8,7 @@ export { contrastRatio, currentLook, hardToRead, hexOf, keepLook, lookTheme, rea
 export type { Color, Look, Paint } from "./theme";
 export { DEFAULT_THEME, themes } from "./themes";
 export type { Theme, ThemeId } from "./themes";
-export { Check, Choice, Disclosure, FilePicker, Range, SearchField, Select, Tabs, TextField, Toggle } from "./forms";
+export { Check, Choice, Disclosure, FilePicker, Lists, Range, SearchField, Select, Tabs, TextField, Toggle, useLists } from "./forms";
 export type { CheckProps, ChoiceProps, DisclosureProps, FilePickerProps, RangeProps, SelectProps, TabsProps, TextFieldProps, ToggleProps } from "./forms";
 export { Glyph, Tick } from "./glyphs";
 export type { GlyphName } from "./glyphs";

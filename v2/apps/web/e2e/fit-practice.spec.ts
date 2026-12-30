@@ -20,7 +20,7 @@ const PARTS = {
 /** The sizes of the density (DX-02), in pixels: the top bar, the rail, a control, a list row, Go and control text. */
 const DENSITY = {
   mouse: { top: 44, rail: 236, control: 32, row: 28, large: 32, text: 14 },
-  touch: { top: 52, rail: 272, control: 44, row: 44, large: 56, text: 16 },
+  touch: { top: 52, rail: 180, control: 44, row: 44, large: 56, text: 16 },
 } as const;
 type Density = keyof typeof DENSITY;
 
@@ -161,11 +161,35 @@ for (const { width, height, density, rows } of [
   });
 }
 
+test("1024x768 touch: a progression keeps its boxes, its strum and its neck in the window, playing or not, and is changed from lists", async ({ page }) => {
+  await open(page, 1024, 768, "touch");
+  await withSession(page, (s) => s.practice.commands.openTopic("progressions"));
+  const steps = page.locator('[data-part="steps"]');
+  const parts = [".practice-chart", ".practice-grid", '[data-part="progression-neck"]'].map((q) => page.locator(q));
+  const places = async (): Promise<number[]> => {
+    for (const part of parts) await expect(part).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+    return Promise.all(parts.map(async (part) => (await box(part)).y));
+  };
+  const still = await places();
+  await page.getByRole("button", { name: /^Start / }).click();
+  await expect(page.locator(".practice-chart[data-running]")).toBeVisible();
+  expect(await places()).toEqual(still);
+  await page.getByRole("button", { name: /^Stop/ }).click();
+  await page.getByLabel("Key", { exact: true }).selectOption("D");
+  await page.getByLabel("Add a chord").selectOption("Bm");
+  await expect(steps).toHaveText("I-IV-V-vi");
+  await expect(page.getByLabel("Add a chord")).toHaveValue("");
+  await page.getByRole("button", { name: "Edit Bm, box 4" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(steps).toHaveText("I-IV-V");
+});
+
 test.describe("the pattern list", () => {
   {
     for (const { width, height, density } of [
       { width: 1470, height: 830, density: "mouse" },
-      { width: 1000, height: 510, density: "touch" },
+      { width: 880, height: 510, density: "touch" },
     ] as const) {
       test(`at ${String(width)}x${String(height)}, ${density}: each pattern is one row, its level never wraps under its name`, async ({ page }) => {
         await open(page, width, height, density);
@@ -198,7 +222,7 @@ test.describe("pattern names and the rail at large text (a11y-dense-d3 4 and 5)"
     for (const { width, height, text, density } of [
       { width: 1470, height: 830, text: 100, density: "mouse" },
       { width: 2560, height: 1440, text: 200, density: "mouse" },
-      { width: 1000, height: 510, text: 200, density: "touch" },
+      { width: 880, height: 510, text: 200, density: "touch" },
     ] as const) {
       test(`${String(width)}x${String(height)} at ${String(text)} percent text, ${density}: no pattern's name is cut short, nor its "can play this"; a row wraps instead`, async ({ page }) => {
         await open(page, width, height, density);

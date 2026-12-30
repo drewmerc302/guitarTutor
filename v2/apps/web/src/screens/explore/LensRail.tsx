@@ -1,6 +1,6 @@
 import type { TriadInversion } from "@gt/contracts";
 import type { ReactNode } from "react";
-import { Choice, ListRow, ListRows, Select, Toggle } from "../../design";
+import { Choice, ListRow, ListRows, Select, Toggle, useLists } from "../../design";
 import { RootRow, TypeRows } from "./RootAndTypes";
 import { heard } from "./say";
 import { useSay } from "./Status";
@@ -108,6 +108,22 @@ function StringSets({ triads, onChange }: { triads: NonNullable<ExploreState["tr
 
 /** The intervals by name, one at a time: a press puts it on the neck and sounds it. */
 function IntervalsPicker({ state, commands }: { state: ExploreState; commands: ExploreCommands }): ReactNode {
+  if (useLists()) {
+    const { list } = state.intervals;
+    const picked = list.find((i) => i.on)?.degree ?? "";
+    return (
+      <Select
+        label="Interval"
+        // A view that was kept with several has none of them picked.
+        options={[...(picked === "" ? [{ value: "", label: "Several" }] : []), ...list.map((i) => ({ value: i.degree, label: `${i.number} ${i.name}` }))]}
+        value={picked}
+        onChange={(degree) => {
+          const to = list.find((i) => i.degree === degree);
+          if (to !== undefined) commands.pickInterval(to.degree);
+        }}
+      />
+    );
+  }
   return (
     <div className="explore-types" data-types="">
       <p className="explore-legend" aria-hidden="true">

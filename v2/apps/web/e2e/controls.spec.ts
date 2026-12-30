@@ -74,7 +74,9 @@ for (const [width, height, density] of [
       await openIn(page, density);
       await expectKit(page, "Library, empty", 0);
       await page.goto("/#/practice/progressions/own");
-      await page.getByRole("button", { name: "Add G, I" }).click();
+      // The thin column of a tablet has the chords in a list.
+      if (density === "touch") await page.getByLabel("Add a chord").selectOption("G");
+      else await page.getByRole("button", { name: "Add G, I" }).click();
       await expectKit(page, "your own progression", 1);
 
       const id = await addSong(page);
