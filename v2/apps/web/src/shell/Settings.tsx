@@ -150,7 +150,12 @@ function Volume(): ReactNode {
 
 /** The guitar the app plays: dry, or through an amp in a room. Heard at once, also in what is playing. */
 function Finish(): ReactNode {
-  return <Choice<GuitarFinish> legend="Guitar sound" options={GUITAR_FINISHES} value={useGuitarFinish()} onChange={setGuitarFinish} />;
+  return (
+    <div className="shell-lined">
+      <Choice<GuitarFinish> legend="Guitar sound" options={GUITAR_FINISHES} value={useGuitarFinish()} onChange={setGuitarFinish} />
+      <p>Amp and room suits headphones and speakers. As recorded is dry, for playing it through an amp or modeler of your own.</p>
+    </div>
+  );
 }
 
 /** The sound delay: a number to set, and a way to measure it. */
@@ -184,6 +189,7 @@ function Delay(): ReactNode {
       <Finish />
       <div ref={box} className="shell-delay">
         <Range label="Sound delay" value={settings.latencyMs} min={-300} max={300} unit="ms" disabled={calibration.running} onChange={commands.setLatency} />
+        <p>Leave it at 0 unless the picture and the sound are apart, as they are with Bluetooth headphones and speakers.</p>
         {calibration.running ? (
           <Measuring onDone={go("result", () => void commands.finishCalibration())} onCancel={go("start", commands.cancelCalibration)} />
         ) : calibration.suggestedMs !== null ? (

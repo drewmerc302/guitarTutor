@@ -11,9 +11,13 @@ const E_FLAT = { letter: "E", accidental: -1 } as const;
  * that stays when the root changes.
  */
 describe("explore: the root row", () => {
-  it("has the twelve roots from C to B, with the usual names", async () => {
+  it("has the twelve roots from C to B, with the usual names: C# and G# minor, Db and Ab major", async () => {
     const { session } = await sessionRig();
-    expect(session.explore.getState().rootRow.map((r) => r.label)).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]);
+    expect(session.explore.getState().rootRow.map((r) => r.label)).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"]);
+    session.explore.commands.setRoot({ letter: "C", accidental: 1 });
+    must(session.explore.commands.setType("ionian"));
+    expect(session.explore.getState()).toMatchObject({ title: expect.stringContaining("Db major") as string });
+    expect(session.explore.getState().rootRow.filter((r) => r.label.length > 1).map((r) => r.label)).toEqual(["Db", "Eb", "F#", "Ab", "Bb"]);
   });
 
   it("marks the root of the lens on view: the key's note for a scale, the chord's own root for a chord", async () => {

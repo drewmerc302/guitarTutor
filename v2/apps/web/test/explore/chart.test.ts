@@ -21,9 +21,9 @@ const chart = (s: ScreenSession): void => {
 const listOf = (out: Tag): Tag => all(out, (t) => t.name === "ul" && t.attrs["aria-label"] === "Chord chart")[0] as Tag;
 
 describe("Explore, the chord chart", () => {
-  it("is behind All 30 types in the rail, the neck first; there is no second choice of Neck or Chart", async () => {
+  it("is behind See all 30 as boxes in the rail, the neck first; there is no second choice of Neck or Chart", async () => {
     const { out, session } = await shown((s) => must(s.explore.commands.setLens({ type: "chord", root: A, quality: "maj" })));
-    expect(has(out, ["button"], `All ${String(session.explore.getState().qualities.length)} types`)).toBe(true);
+    expect(has(out, ["button"], `See all ${String(session.explore.getState().qualities.length)} as boxes`)).toBe(true);
     expect(() => group(out, "Show as")).toThrow();
     expect(has(out, ["button"], "Show on the neck")).toBe(false);
     expect(all(out, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);

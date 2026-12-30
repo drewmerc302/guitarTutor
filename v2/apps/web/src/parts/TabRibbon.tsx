@@ -40,6 +40,8 @@ export interface TabRibbonProps {
   piece?: string | undefined;
   /** Told whenever the trim changes. */
   onTrim?: ((trim: RibbonTrim) => void) | undefined;
+  /** The page is played over and over: after its end comes its start again, faded, so that it can be read ahead. */
+  again?: boolean;
   /** Overrides the `prefers-reduced-motion` setting. */
   reducedMotion?: boolean | undefined;
   /**
@@ -78,6 +80,9 @@ const DRAG_EDGE = 24;
 /** How far a fade goes past the page on either side, so that no edge of it shows. */
 const FADE_REACH = 4000;
 
+/** The most laps drawn after the one that is played. */
+const MOST_LAPS = 4;
+
 export type { LoopBars };
 
 /** What the pointer is doing: pressed on the tab (a tap seeks), or holding one end of the loop; and the loop so far. */
@@ -90,7 +95,7 @@ interface Drag {
   draft?: LoopBars;
 }
 
-export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, playheadAt, trimmed = false, piece = "", onTrim, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
+export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", scale = 1, ticksInView, playheadAt, trimmed = false, piece = "", again = false, onTrim, reducedMotion, loop, barCount, onSeekBar, onSeek, onLoop }: TabRibbonProps): ReactNode {
   const paged = useReducedMotion(reducedMotion);
   const { bars, glyphs, lines, playheadX } = ribbon;
   const wide = pageWidth(span, width, form, ticksInView);
@@ -265,6 +270,9 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
     );
   };
 
+  /** The laps after this one that begin in sight; a short drill has several. */
+  const laps = again && !still && wide > 0 ? Array.from({ length: Math.min(MOST_LAPS, Math.max(0, Math.ceil((width - place.page) / wide) - 1)) }, (_, i) => i + 1) : [];
+
   /** The tab outside the loop, faded: a veil of paper before it and after it, that is not there for the pointer or a screen reader. */
   const fade = (side: string, left: number, w: number): ReactNode => <div key={side} className="op-ribbon-fade" data-part="loop-fade" data-side={side} aria-hidden="true" style={{ left: round(left), width: round(w) }} />;
   const fades: ReactNode[] = [];
@@ -290,6 +298,11 @@ export function TabRibbon({ ribbon, span, width, title = "Tab", form = "full", s
           {onPage ? <LoopRegion x1={drawn.x1} x2={drawn.x2} starts={starts} stops={stopsHere} wide={wide} lines={lines} /> : null}
           <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title={title} firstSeen={seen?.first} lastSeen={seen?.last} barLift={trim.lift} />
           {fades}
+          {laps.map((lap) => (
+            <div key={lap} className="op-ribbon-again" data-part="next-lap" aria-hidden="true" style={{ left: round(lap * wide) }}>
+              <RibbonPage lines={lines} bars={bars} glyphs={glyphs} wide={wide} title="" barLift={trim.lift} />
+            </div>
+          ))}
         </div>
       </div>
       {still ? null : <div className="op-ribbon-playhead" data-part="playhead" aria-hidden="true" style={{ transform: `translateX(${round(place.playhead)}px)`, top: Math.max(0, PLAYHEAD_TOP - trim.top + trim.lift), bottom: Math.max(0, PLAYHEAD_FOOT - trim.bottom) }} />}

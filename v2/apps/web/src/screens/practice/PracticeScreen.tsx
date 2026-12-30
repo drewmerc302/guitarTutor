@@ -108,7 +108,7 @@ function DrillMain(): ReactNode {
           {name === null ? null : <p className="practice-what">{title}</p>}
           <SaveHere />
         </div>
-        {kind === "keys" && short ? <KeyName /> : null}
+        {kind === "keys" && short ? <KeyName short /> : null}
         <NeckKey />
       </header>}
       <Stage />

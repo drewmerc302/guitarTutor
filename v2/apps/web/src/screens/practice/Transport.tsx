@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Go, Readout, Stepper, TextLink, Toggle, useLists } from "../../design";
+import type { SpeedTrainer } from "@gt/contracts";
+import { Button, Go, inertWhen, Readout, Stepper, TextLink, Toggle, useLists } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat } from "../../session";
 import { PickUpAgain } from "./Picker";
@@ -38,6 +39,7 @@ export function Transport(): ReactNode {
   return (
     <section className="practice-transport" aria-label="Transport" data-part="transport">
       <StartStop />
+      {drill.kind === "strumming" ? <BackToStart /> : null}
       <Tempo steps />
       <div className="practice-transport-row">
         <TapButton />
@@ -46,7 +48,9 @@ export function Transport(): ReactNode {
         {/* The click drill is the click, and starts at once. */}
         {drill.kind === "click" ? null : <Switches />}
         {thin ? null : <More />}
+        {drill.kind === "click" ? null : <SpeedSwitch />}
       </div>
+      <Reached />
     </section>
   );
 }
@@ -57,6 +61,8 @@ export function StartStop(): ReactNode {
   const running = usePractice((s) => s.playing !== null);
   const { practice, shell } = useCommands();
   const held = drill.problem !== null;
+  // A progression goes on from the chord it was at; a short drill begins again.
+  const pauses = drill.kind === "strumming";
   // The page says it large where the first chord goes; here it is for who does not see that.
   const empty = usePractice((s) => s.drill.kind === "strumming" && s.strumming.progression.presetId === "own" && s.strumming.progression.chords.length === 0);
   const tempo = usePractice((s) => s.tempo);
@@ -75,19 +81,19 @@ export function StartStop(): ReactNode {
     if (was.current === running) return;
     was.current = running;
     // Only a change of running is said; the title and the tempo are read as they stand then.
-    say(running ? `Started ${drill.title} at ${String(Math.round(tempo))} bpm` : "Stopped");
+    say(running ? `Started ${drill.title} at ${String(Math.round(tempo))} bpm` : pauses ? "Paused" : "Stopped");
   }, [running]);
   return (
     <>
       <Go
         large
-        glyph={running ? "stop" : "play"}
-        aria-label={running ? `Stop ${drill.title}` : `Start ${drill.title}`}
+        glyph={!running ? "play" : pauses ? "pause" : "stop"}
+        aria-label={running ? `${pauses ? "Pause" : "Stop"} ${drill.title}` : `Start ${drill.title}`}
         aria-disabled={held && !running ? true : undefined}
         aria-describedby={held && !running ? HELD_WHY : undefined}
         onClick={toggle}
       >
-        {running ? "Stop" : "Start"}
+        {!running ? "Start" : pauses ? "Pause" : "Stop"}
       </Go>
       {held && !running ? (
         <p className={empty ? "op-hidden" : "practice-why"} id={HELD_WHY} data-part="why-held">
@@ -95,6 +101,39 @@ export function StartStop(): ReactNode {
         </p>
       ) : null}
     </>
+  );
+}
+
+/** A progression from its first chord again, whether it sounds or waits. */
+function BackToStart(): ReactNode {
+  const { practice } = useCommands();
+  const off = usePractice((s) => s.playing === null && s.strumming.progression.startAt === 0);
+  return (
+    <Button data-part="back" {...inertWhen(off, () => practice.goToChord(0))}>
+      Back to start
+    </Button>
+  );
+}
+
+/** After a stop, the tempo it had climbed to, and the way to go on from there. */
+function Reached(): ReactNode {
+  const reached = usePractice((s) => s.reached);
+  const kind = usePractice((s) => s.drill.kind);
+  const { practice } = useCommands();
+  if (reached === null) return null;
+  return (
+    <div className="practice-reached" data-part="reached">
+      <p>{`Reached ${String(reached)} bpm. Go on from there?`}</p>
+      <Go
+        glyph="play"
+        onClick={() => {
+          practice.setTempo(reached);
+          practice.start(kind);
+        }}
+      >
+        {`Start at ${String(reached)}`}
+      </Go>
+    </div>
   );
 }
 
@@ -349,8 +388,8 @@ function Step({ direction }: { readonly direction: 1 | -1 }): ReactNode {
   );
 }
 
-/** Speed up by itself: on or off, and its numbers. */
-export function SpeedSettings(): ReactNode {
+/** The speed trainer: what it is set to, in laps of the drill (bars of the click), and how to set it. A lap may be long or short: it begins at 5 bpm more every 4 bars, or every lap where that is longer. */
+function useSpeed(): { trainer: SpeedTrainer | null; unit: "bars" | "laps"; lap: number; everyLaps: number; tempo: number; set: (next: { step: number; laps: number; target: number } | null) => void; toggle: (on: boolean) => void } {
   const trainer = usePractice((s) => s.metronome.trainer);
   const drill = usePractice((s) => s.drill);
   const tempo = usePractice((s) => s.tempo);
@@ -358,16 +397,36 @@ export function SpeedSettings(): ReactNode {
   const unit = drill.kind === "click" ? "bars" : "laps";
   const lap = drill.kind === "click" ? 1 : Math.max(1, drill.lapBars);
   const per = unit === "bars" ? 1 : lap;
-  const everyLaps = trainer === null ? 2 : Math.max(1, Math.round(trainer.everyBars / per));
+  const first = Math.max(1, Math.ceil(FIRST_BARS / per));
+  const everyLaps = trainer === null ? first : Math.max(1, Math.round(trainer.everyBars / per));
   const set = (next: { step: number; laps: number; target: number } | null): void => {
     practice.setTrainer(next === null ? null : { step: next.step, everyBars: next.laps * per, target: next.target });
   };
+  return { trainer, unit, lap, everyLaps, tempo, set, toggle: (on) => set(on ? { step: 5, laps: first, target: Math.min(FASTEST, Math.round(tempo) + 30) } : null) };
+}
+
+/** Bars between two steps of the speed trainer as it is first turned on. */
+const FIRST_BARS = 4;
+
+/** Speed up, beside the other switches, with where it goes while it is on. Its numbers are in More. */
+function SpeedSwitch(): ReactNode {
+  const { trainer, tempo, toggle } = useSpeed();
+  return (
+    <div className="practice-speed-switch">
+      <Toggle label="Speed up" checked={trainer !== null} state={trainer === null ? undefined : `${String(Math.round(tempo))} to ${String(trainer.target)}`} onChange={toggle} />
+    </div>
+  );
+}
+
+/** Speed up: on or off, and its numbers. */
+export function SpeedSettings(): ReactNode {
+  const { trainer, unit, lap, everyLaps, set, toggle } = useSpeed();
   return (
     <div className="practice-speed" data-part="speed-up">
           <Toggle
-            label="Speed up by itself"
+            label="Speed up"
             checked={trainer !== null}
-            onChange={(on) => set(on ? { step: 5, laps: 2, target: Math.min(FASTEST, tempo + 30) } : null)}
+            onChange={toggle}
           />
           {trainer === null ? null : (
             <>

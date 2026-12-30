@@ -81,6 +81,14 @@
   will-change: transform;
 }
 
+/* The start of the next lap, lighter than the one that is played. */
+.op .op-ribbon-again {
+  position: absolute;
+  top: 0;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
 .op .op-ribbon-print {
   position: relative;
   display: block;
@@ -383,6 +391,11 @@
   text-align: start;
 }
 
+/* Nothing on it to press: a press goes to what is under it. */
+.op .op-toast .op-note[data-plain] {
+  pointer-events: none;
+}
+
 .op .op-toast .op-note .op-button {
   flex: none;
 }
@@ -418,6 +431,8 @@
   color: var(--op-ink);
   overflow: auto;
   overscroll-behavior: contain;
+  /* What takes the focus is not left under the title. */
+  scroll-padding-top: calc(28 * var(--op-space));
 }
 
 .op .op-sheet::backdrop {
@@ -483,6 +498,13 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: calc(4 * var(--op-space));
+  /* The title and Close stay in sight; the padding of the sheet over them goes with them. */
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin-top: calc(-6 * var(--op-space));
+  padding-top: calc(6 * var(--op-space));
+  background: var(--op-paper);
   padding-bottom: calc(3 * var(--op-space));
   margin-bottom: calc(5 * var(--op-space));
   border-bottom: var(--op-rule-heavy) solid var(--op-ink);

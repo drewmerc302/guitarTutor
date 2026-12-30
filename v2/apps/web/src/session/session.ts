@@ -131,6 +131,12 @@ export function createSession(deps: SessionDeps): Session {
       } else if (screen === "practice") firstDrill();
     },
   });
+  const unheard = deps.tabs?.listen(() => {
+    void core.reread();
+    library.rereadLists();
+    practice.rereadLog();
+    lessons?.of.practice.rereadLog();
+  });
   const keptScreen = core.kept("screen");
   /** Where the last visit ended, if what it left is a place. */
   const left = ((): Place | null => {
@@ -217,6 +223,7 @@ export function createSession(deps: SessionDeps): Session {
       await Promise.all([core.flush(), library.settled()]);
     },
     dispose() {
+      unheard?.();
       shell.dispose();
       tuner.commands.stop();
       lessons?.of.tuner.commands.stop();

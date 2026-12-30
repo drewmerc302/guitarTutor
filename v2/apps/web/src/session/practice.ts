@@ -1,6 +1,6 @@
 /** Practice: the metronome, exercises over the view on the neck, strumming patterns and the log. */
 
-import type { AppState, ChordSymbol, ClickLevel, ColorBy, FretboardFrame, ExerciseSettings, IsoDate, Key, Lens, MetronomeConfig, MetronomeInput, NoteName, ScaleId, SpeedTrainer, SilentBars, Subdivision, FretWindow } from "@gt/contracts";
+import type { AppState, ChordSymbol, ClickLevel, ColorBy, FretboardFrame, ExerciseSettings, IsoDate, Key, LabelMode, Lens, MetronomeConfig, MetronomeInput, NoteName, ScaleId, SpeedTrainer, SilentBars, Subdivision, FretWindow } from "@gt/contracts";
 import { planWindow } from "@gt/audioplan";
 import { positions } from "@gt/fretboard";
 import { resolveMetronome, tempoFromTaps, trainerTempo } from "@gt/generators";
@@ -8,13 +8,13 @@ import { frameAt, viewportFor } from "@gt/lens";
 import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
 import { addSession, emptyItemStats, isIsoDate } from "@gt/practice";
 import { secondsToTicks, ticksToSeconds } from "@gt/timeline";
-import { PROGRESSION_PRESETS, SCALES, resolvePreset } from "@gt/theory";
+import { PROGRESSION_PRESETS, SCALES, pc, resolvePreset } from "@gt/theory";
 import { chordDiagramVM, exerciseVM, metronomeVM, neckVM, practiceLogVM, progressionVM, strumGridVM, tabRibbonVM } from "@gt/viewmodels";
 import { visualAudioTime } from "../audio";
 import { START_LEAD_SECONDS, createRuntime, createScheduler, type Runtime, type SchedulePlan } from "../transport";
 import { clickSound } from "./clickSound";
 import { OK, refuse, type Core } from "./core";
-import { DEFAULT_EXERCISE, labelsIn, type LabelGroup } from "./defaults";
+import { DEFAULT_EXERCISE, fingerless, labelsIn, type LabelGroup } from "./defaults";
 import { TURNS, UP, drillMade, drillTitle, hasShape, keyFrets, stringNames, withNextKey, type Drilled } from "./drill";
 import { ALL_BOXES, choiceOf, type Explorer } from "./explore";
 import { FIRST_KEY, keyChoice, readJson, readKey, readNote } from "./keys";
@@ -32,7 +32,7 @@ import { createMetronome } from "./metronome";
 import { LEAST_CHANGES, chordOfBar, counted, partsByBar, withTaps, type SongTiming } from "./timing";
 import { MAX_BARS, MAX_TOTAL, NO_PROGRESSION, circleOf, inKey, joined, moved, ownTitle, paletteOf, presetLabel, presetName, presetSteps, readOwn, scalesOf, totalBars, writeOwn, type OwnProgression, type Slot } from "./progression";
 import { FIRST_SHAPES, NECK_AREAS, isFirst, readShapes, sameStrings, shapesFor, stringSets, triadOf, type ChordShapes } from "./shapes";
-import { ARPEGGIOS, QUALITIES, TONICS, chordOf, chordText, noteText, plainLens, scaleWords } from "./music";
+import { ARPEGGIOS, QUALITIES, TONICS, chordOf, chordText, minorScale, noteText, plainLens, scaleWords, usualRoot } from "./music";
 import type { Loaded } from "./play";
 import { createEmitter, createMemo, createView, sameFields } from "./store";
 import { createStableVMs } from "./host/stableVMs";
@@ -127,6 +127,12 @@ const USUAL_CHORD_ONCE = "S03";
 /** The bars a chord is strummed for before its lap is over, and the count-in comes again. */
 const CHORD_BARS = 4;
 
+/** The counts in a bar of this meter, as the click counts them: three eighths to one in 6/8. */
+function countsOf([beats, unit]: readonly [number, number] | readonly number[] = [4, 4]): number {
+  const n = beats ?? 4;
+  return unit === 8 && n > 3 && n % 3 === 0 ? n / 3 : Math.max(1, n);
+}
+
 /** The minutes of one drill sounding, for the history, until it stops. */
 interface Run {
   /** The drill's id, and its name. */
@@ -157,7 +163,7 @@ const CYCLE_START: NoteName = { letter: "C", accidental: 0 };
 /** What each kind of thing opens on in the drill through the keys. */
 const FIRST_THINGS: KeysState["last"] = {
   note: { kind: "note", pace: 1 },
-  chord: { kind: "chord", quality: "maj", shape: "up", pace: 1 },
+  chord: { kind: "chord", quality: "maj", shape: "up", pace: 4 },
   arpeggio: { kind: "arpeggio", quality: "m7", shape: "E", pace: 2 },
   scale: { kind: "scale", scale: "minor-pentatonic", system: "box", position: UP, pace: 2 },
   lick: { kind: "lick" },
@@ -428,6 +434,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     first: number;
     bars0: number;
     at0: number;
+    /** The count-in before it: how many counts, how many of them in a bar, and the seconds of one. */
+    count: { of: number; bar: number; seconds: number };
     /** What is handed to the sound. */
     plan: SchedulePlan;
   }
@@ -728,6 +736,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     // The app's count-in is a bar or two of clicks before the first round, and nothing but clicks.
     const countIn = fresh ? core.settings().countIn : 0;
     const lead = countIn * barSeconds;
+    const perBar = countsOf(timeline.bars[0]?.timeSig);
     // The next bar line of what sounds, where the changed round takes over: the same bar of it, a round on, so that there is something before it.
     const wasBar = was === undefined ? 0 : was.loopSeconds / was.bars;
     const line = was === undefined || going !== "bar" ? null : Math.max(0, Math.ceil((now + HANDOVER_SECONDS - was.origin) / wasBar - 1e-6));
@@ -755,7 +764,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       // The click comes with the strumming when it is asked for; without it only the count-in is heard.
       ...(lead > 0 && !withClick ? { filter: (e) => e.voice !== "click" || e.time < 0 } : {}),
     };
-    const play: Strumming = { piece: made.value, origin, loopSeconds, speed, bars, starts, through: songBeats !== null, first: strumFrom, bars0: barsNow, at0: carried && line !== 0 ? now : origin, plan };
+    const play: Strumming = { piece: made.value, origin, loopSeconds, speed, bars, starts, through: songBeats !== null, first: strumFrom, bars0: barsNow, at0: carried && line !== 0 ? now : origin, count: { of: countIn * perBar, bar: perBar, seconds: barSeconds / perBar }, plan };
     const sound = (): void => {
       strumScheduler ??= createScheduler({
         now: a.clock.now,
@@ -808,6 +817,25 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** The tempo in force for the strumming that sounds: the trainer's step, the tempo when there is none. */
   function strumTempo(play: Strumming): number {
     return paceOf(core.tempo()).at(strumBars(play, audio().clock.now()));
+  }
+
+  /** The count of a count-in that is heard now, from 1 in each bar of it; `null` when there is none. */
+  function countNow(): number | null {
+    const d = deckNow();
+    if (d !== undefined) {
+      const { playing, position } = d.runtime.getSnapshot();
+      if (!playing || !position.inCountIn) return null;
+      const bar = countsOf(d.piece.timeline.bars[0]?.timeSig);
+      return (((Math.floor(position.beat) % bar) + bar) % bar) + 1;
+    }
+    if (sounding.at !== "strumming") return null;
+    const { count, origin } = sounding.play;
+    const { clock } = audio();
+    const left = origin - visualAudioTime(clock.now(), clock.outputLatency(), core.settings().latencyMs);
+    if (count.of === 0 || left <= 0) return null;
+    // What is left of it, in counts; a moment before the first one it is still that one.
+    const counts = Math.min(count.of, Math.ceil(left / count.seconds - 1e-6));
+    return count.bar - ((counts - 1) % count.bar);
   }
 
   /** The slot of the pattern and the chord of the progression that sound now, each null when none does. A chord on its own page has its pattern alone. */
@@ -883,6 +911,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (remembered.some((r) => r.id === id && r.saved !== saved)) keepDrills(id, remembered.map((r) => (r.id === id ? { ...r, saved } : r)));
   }
 
+  /** The tempo the speed trainer had climbed to when the drill on the page was stopped; `null` when there is none, and once another is set. */
+  function reachedNow(): number | null {
+    if (sounding.at !== "silent" || config().trainer === undefined) return null;
+    const { id } = drillNow();
+    const rec = remembered.find((r) => r.id === id);
+    const to = rec?.reached ?? null;
+    return rec !== undefined && to !== null && rec.tempo === core.tempo() && to > rec.tempo ? Math.round(to) : null;
+  }
+
   /** What the screen shows of it. */
   function fromState(): PracticeState["from"] {
     const item = linked();
@@ -926,11 +963,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return OK;
   }
 
-  /** Ends what sounds, if anything: its minutes are logged and its audio stops. A song keeps its place, and goes on from the chord it was at. */
+  /** Ends what sounds, if anything: its minutes are logged and its audio stops. A song and a progression keep their place, and go on from the chord they were at. */
   function end(): void {
     keepTaps();
     const over = sounding;
-    if (over.at === "strumming" && strumSong !== null) strumFrom = strumPlace().chord ?? strumFrom;
+    if (over.at === "strumming") strumFrom = strumPlace().chord ?? strumFrom;
     if (over.at !== "silent") {
       // The tempo in force is read while the drill still sounds.
       const reached = tempoInForce();
@@ -1104,7 +1141,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     d.last = tick;
     if (config().trainer !== undefined) tuneDeck(d);
     // The key that sounds changes a few times a lap and the slot of a pattern a few times a bar; the run is counted into the history by the minute.
-    if (d.kind === "keys" || onChord()) refreshBeat();
+    if (d.kind === "keys" || onChord() || countNow() !== (beat?.counting ?? null)) refreshBeat();
     else commitRun();
     frames.emit();
   }
@@ -1144,6 +1181,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return type === "chord" || type === "triads" ? "chords" : "scales";
   }
 
+  /** Whether the notes on the neck have fingers: an interval and the whole neck are not played from one hand position. */
+  const fingered = (): boolean => kind === "keys" || drill.fingered();
+  const labelsHere = (): LabelMode => fingerless(labelsIn(core.settings(), labelGroup()), fingered());
+
   /** What the colors on the neck of the drill on the page stand for, as {@link exerciseFrame} draws them. */
   function neckColors(): PracticeState["neckColors"] {
     if (kind !== "scale" && kind !== "keys") return null;
@@ -1175,7 +1216,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       key: piece.key,
       stable,
       memo: frameMemo,
-      look: { depiction: settings.depiction, labels: kind === "keys" && keysChoice.thing.kind === "note" ? "note" : labelsIn(settings, labelGroup()), colorBy: colorsOf(piece) },
+      look: { depiction: settings.depiction, labels: kind === "keys" && keysChoice.thing.kind === "note" ? "note" : labelsHere(), colorBy: colorsOf(piece) },
       orientation: settings.orientation,
       handedness: settings.handedness,
       cut,
@@ -1248,6 +1289,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       strumChord: place.chord,
       strumLeft: place.left,
       keyIndex: keyIndexNow(),
+      counting: countNow(),
       tempo: sounding.at === "strumming" ? strumTempo(sounding.play) : d !== undefined ? d.tempo : click !== null ? trainerTempo(cfg, bar) : core.tempo(),
     };
   }
@@ -1827,9 +1869,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       message: message ?? core.borrowedNote(),
       messageField,
       tempo: core.tempo(),
+      reached: reachedNow(),
       drill: drillNow(),
       neckColors: neckColors(),
       labelGroup: labelGroup(),
+      fingered: fingered(),
       recent: recentOf(),
       topic: topicNow(),
       kept: keptState(),
@@ -2206,11 +2250,16 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   const commands: PracticeCommands = {
     setStrumKey(tonic, mode) {
       const had = strumOwnKey;
+      // The other mode has its own usual name for some keys: Db major, C# minor.
+      if (mode !== had.mode) tonic = usualRoot(pc(tonic), minorScale(mode)).note;
       if (tonic.letter === had.tonic.letter && tonic.accidental === had.tonic.accidental && mode === had.mode) return;
       const from = linked();
+      const was = { id: strumProgressionId, key: had, own, from: from?.id ?? null };
       strumOwnKey = { tonic, mode };
       if (strumProgressionId === OWN) own = inKey(own, strumOwnKey);
       keepStrum();
+      // Another note moves every chord by as much, which is what was asked for; another mode makes other chords of them.
+      if (strumProgressionId === OWN && mode !== had.mode && ownTitle(was.own.slots) !== ownTitle(own.slots)) core.showToast(`Your chords are now those of ${strumChords().keyLabel}`, () => putBack(was, "fresh"));
       // A preset in another key is another drill; one that the player named is still that one.
       if (from?.named === true && linked()?.id !== from.id) {
         remember();

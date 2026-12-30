@@ -206,7 +206,7 @@ test.describe("top bar", () => {
     await page.getByRole("button", { name: "Settings" }).click();
     const sheet = page.getByRole("dialog", { name: "Settings" });
     const scales = sheet.getByRole("group", { name: "Scales, arpeggios and intervals" });
-    await expect(scales.getByRole("radio", { name: "Note names" })).toBeChecked();
+    await expect(scales.getByRole("radio", { name: "Notes" })).toBeChecked();
     await scales.getByRole("radio", { name: "Fingers" }).check();
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(row.getByRole("radio", { name: "Fingers" })).toBeChecked();
@@ -282,7 +282,7 @@ test.describe("settings", () => {
     await expect(sheet.getByRole("group", { name: "String 6, D#2" })).toBeVisible();
     await sheet.getByRole("button", { name: "Increase capo" }).click();
     await sheet.getByRole("radio", { name: "Left-handed" }).check();
-    await sheet.getByRole("group", { name: "Scales, arpeggios and intervals" }).getByRole("radio", { name: "Note names" }).check();
+    await sheet.getByRole("group", { name: "Scales, arpeggios and intervals" }).getByRole("radio", { name: "Notes" }).check();
     await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).fill("120");
     await sheet.getByRole("textbox", { name: "Sound delay in ms, typed" }).press("Enter");
     const kept = await withSession(page, (s) => ({ settings: s.shell.getState().settings, capo: s.shell.getState().instrument.capo, preset: s.shell.getState().instrument.tuningId }));

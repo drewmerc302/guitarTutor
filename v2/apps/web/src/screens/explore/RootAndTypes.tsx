@@ -93,7 +93,7 @@ function labelOf(types: TypeList): string {
 }
 
 /**
- * The everyday types, one tap each; the one in use stays marked even when it is not an everyday one. Then "All 30 types": for a
+ * The everyday types, one tap each; the one in use stays marked even when it is not an everyday one. Then "See all 30 as boxes": for a
  * chord that is the chart of boxes, for the others the rest in a list under plain headings.
  */
 export function TypeRows({ state, commands, legend, allNoun }: {
@@ -110,7 +110,7 @@ export function TypeRows({ state, commands, legend, allNoun }: {
   const everyday = types.everyday.some((o) => o.value === types.value) ? types.everyday : [...types.everyday, { value: types.value, label: labelOf(types) }];
   const charted = state.type === "chord" && state.chordView === "chart";
   const pick = (value: string): void => void commands.setType(value);
-  const all = `All ${String(types.count)} ${allNoun}`;
+  const all = types.rest === "chart" ? `See all ${String(types.count)} as boxes` : `All ${String(types.count)} ${allNoun}`;
   // Each list is one choice: a radio group, its heading its name, the arrow keys moving and choosing.
   const rest = (
     <Disclosure summary={all}>

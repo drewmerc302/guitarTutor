@@ -1,4 +1,3 @@
-import type { LabelMode } from "@gt/contracts";
 import type { CopyHolds, Screen } from "../session";
 
 /** The two destinations: the drills, and the songs with the player they open in. */
@@ -8,9 +7,6 @@ export const PLACES: readonly { screen: Screen; name: string }[] = [
 ];
 
 export const APP_NAME = "Guitar Tutor";
-
-/** What a label mode is called. */
-export const LABEL_WORDS: Readonly<Record<LabelMode, string>> = { degree: "Degrees", note: "Note names", finger: "Fingers", none: "No labels" };
 
 /** Every screen, in the order the key list names them. */
 export const SCREENS: readonly Screen[] = ["practice", "play", "library"];

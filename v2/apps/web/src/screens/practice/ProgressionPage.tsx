@@ -320,7 +320,7 @@ function ListsRow({ progression }: { readonly progression: StrumProgression }): 
         list
         options={[
           ...(hasOwn ? [{ value: "own", label: "Your own" }] : []),
-          ...saved.map((s) => ({ value: `${SAVED}${s.id}`, label: safeText(s.title, 60), group: "Saved" })),
+          ...saved.map((s) => ({ value: `${SAVED}${s.id}`, label: safeText(s.title, 60), group: "Yours" })),
           ...common.map((p) => ({ value: p.value, label: p.label, group: "Common" })),
           ...others.map((p) => ({ value: p.value, label: p.label, group: "More" })),
         ]}
@@ -393,7 +393,7 @@ function PresetRow({ progression }: { readonly progression: StrumProgression }):
           {among ? null : <option value={NONE}>More progressions</option>}
           {own ? <option value="own">Your own progression</option> : null}
           {saved.length === 0 ? null : (
-            <optgroup label="Saved">
+            <optgroup label="Yours">
               {saved.map((s) => (
                 <option key={s.id} value={`${SAVED}${s.id}`}>
                   {safeText(s.title, 60)}

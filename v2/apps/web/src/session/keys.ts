@@ -2,7 +2,7 @@
 
 import type { Key, KeyMode, NoteName } from "@gt/contracts";
 import { progressionVM } from "@gt/viewmodels";
-import { MODES, TONICS } from "./music";
+import { MODES, tonicsOf } from "./music";
 import type { KeyChoice } from "./types";
 
 /** What a new player starts with: A minor, the key the app was in before each screen had its own. */
@@ -40,5 +40,5 @@ export function readJson(text: string | null): unknown {
 
 /** A key as its screen shows it. */
 export function keyChoice(key: Key): KeyChoice {
-  return { tonic: key.tonic, mode: key.mode, label: progressionVM(key, [], null).keyLabel, tonics: TONICS, modes: MODES };
+  return { tonic: key.tonic, mode: key.mode, label: progressionVM(key, [], null).keyLabel, tonics: tonicsOf(key), modes: MODES };
 }

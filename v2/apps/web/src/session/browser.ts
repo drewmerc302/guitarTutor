@@ -53,6 +53,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     unsaved,
     place,
     subject,
+    tabs: createTabs(),
     demo: { fileName: "amazing-grace.atex", text: demoText },
     demoSheets: [{ fileName: "house-of-the-rising-sun.cho", text: risingSun }],
     audio() {
@@ -162,6 +163,25 @@ const subject: NonNullable<SessionDeps["subject"]> = {
     }
   },
 };
+
+/** Word between the tabs that have the app open. A tab that was asleep may have missed it, so coming back in sight counts as word too. */
+function createTabs(): NonNullable<SessionDeps["tabs"]> {
+  const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("guitar-tutor");
+  return {
+    tell: () => channel?.postMessage("saved"),
+    listen(heard) {
+      const onVisible = (): void => {
+        if (document.visibilityState === "visible") heard();
+      };
+      channel?.addEventListener("message", heard);
+      document.addEventListener("visibilitychange", onVisible);
+      return () => {
+        channel?.removeEventListener("message", heard);
+        document.removeEventListener("visibilitychange", onVisible);
+      };
+    },
+  };
+}
 
 /** A small choice of this device, under a name of its own (kept.ts). */
 const keptAs = (key: string): KeptNote => ({

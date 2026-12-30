@@ -438,6 +438,7 @@ describe("practice: strumming a progression", () => {
     practice.commands.stop();
     // What sounds is what is shown: A, C and E and nothing else.
     must(practice.commands.setProgressionShapes({ area: "middle" }));
+    practice.commands.goToChord(0);
     const before = r.sink.handedOver().length;
     practice.commands.start("strumming");
     r.world.seconds(1);
@@ -449,7 +450,7 @@ describe("practice: strumming a progression", () => {
     expect(practice.commands.setProgressionShapes({ strings: [8, 7, 6] })).toMatchObject({ ok: false });
   });
 
-  it("starts from the chord that was chosen, goes round from there, and Start comes back to it", async () => {
+  it("starts from the chord that was chosen, goes round from there, and goes on from where it was stopped", async () => {
     const r = await strummed("A", "ionian", "twelve-bar-blues");
     const { practice } = r.session;
     practice.commands.setTempo(120);
@@ -471,9 +472,12 @@ describe("practice: strumming a progression", () => {
     expect(heard(11)).toEqual([8, 9, 10, 11, 0, 1]);
     // What sounds is the chord that is shown: E7 has a G sharp, A7 and D7 have none.
     practice.commands.stop();
-    const before = r.sink.handedOver().length;
     practice.commands.start("strumming");
-    expect(heard(1.5)).toEqual([8]);
+    expect(heard(1.5)).toEqual([1]);
+    practice.commands.stop();
+    const before = r.sink.handedOver().length;
+    must(practice.commands.startProgressionAt(8));
+    r.world.seconds(1);
     const first = r.sink.handedOver().slice(before).flatMap((h) => (h.event.voice === "guitar" ? [h.event.midi % 12] : []));
     expect(first).toContain(8);
     // The library and the player get the progression from its first bar, and another progression starts from its own.
@@ -752,6 +756,23 @@ describe("practice: one Start for what the open tool is about", () => {
     gaps(starts).forEach((g) => expect(g).toBeGreaterThan(0.01));
   });
 
+  it.each(["scale", "strumming", "keys"] as const)("shows the count of the count-in before %s, and none once it plays", async (kind) => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    practice.commands.setTempo(60);
+    practice.commands.setCountIn(true);
+    must(practice.commands.start(kind));
+    const seen: (number | null)[] = [];
+    for (let i = 0; i < 24; i++) {
+      r.world.seconds(0.25);
+      const { counting } = practice.beat.get();
+      if (counting !== seen.at(-1)) seen.push(counting);
+    }
+    expect(seen).toEqual([1, 2, 3, 4, null]);
+    practice.commands.stop();
+    expect(practice.beat.get().counting).toBeNull();
+  });
+
   it("speeds up the exercise with the trainer, a step every so many bars", async () => {
     const r = await sessionRig();
     const { practice } = r.session;
@@ -785,7 +806,9 @@ describe("practice: one Start for what the open tool is about", () => {
     }
     expect(seen[0]).toBe(120);
     expect(Math.max(...seen)).toBe(180);
+    expect(practice.getState().reached).toBeNull();
     practice.commands.stop();
+    expect(practice.getState().reached).toBe(180);
     must(practice.commands.start("strumming"));
     r.world.seconds(0.5);
     expect(practice.beat.get().tempo).toBe(120);

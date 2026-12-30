@@ -2,6 +2,7 @@ import type { StrumGridVM } from "@gt/contracts";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { StrumGrid } from "../../parts";
 import { usePractice, usePracticeBeat } from "../../session";
+import { CountIn } from "./CountIn";
 import { useWidth } from "./useWidth";
 
 /** How much smaller it is drawn where it is one part of a page. */
@@ -24,6 +25,7 @@ export function PatternGrid({ low = false, short = false }: { readonly low?: boo
   return (
     <div ref={host} className="practice-grid" data-part="pattern-grid" data-low={low ? "" : undefined}>
       {grid.slots.length > 0 ? <LiveGrid grid={grid} width={low ? Math.floor(width * (lowWindow ? LOWER : LOW)) : width} short={short} /> : null}
+      <CountIn at={24} />
     </div>
   );
 }

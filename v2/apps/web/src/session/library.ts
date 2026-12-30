@@ -156,6 +156,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   takeIn(items: readonly CopiedItem[], goneDemos: readonly string[]): Promise<{ ok: true; replaced: ReadonlyMap<string, string> } | Refused>;
   /** Puts the lists of a saved copy, as its note has them, together with those that are here. `replaced` is what `takeIn` answered with. */
   takeLists(note: string, replaced: ReadonlyMap<string, string>): void;
+  /** Another tab may have changed the lists: they are read again. */
+  rereadLists(): void;
   /** Reads an item for the player, in this track of it. Once `wanted` says no, the track is not made the song's own. */
   open(id: string, trackId?: string, wanted?: () => boolean): Promise<OpenResult>;
   /** The song with this id that has a chord sheet; `null` when there is none, `undefined` while the Library is still being read. */
@@ -827,6 +829,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     lists = next;
     if (!lists.some((l) => l.id === showing)) show(null);
     keptLists.write(JSON.stringify(lists));
+    core.deps.tabs?.tell();
     view.refresh();
   }
 
@@ -1287,6 +1290,13 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     },
     gather,
     takeIn,
+    rereadLists() {
+      const text = keptLists.read();
+      if (text === null || text === JSON.stringify(lists)) return;
+      lists = listsIn(text);
+      if (!lists.some((l) => l.id === showing)) show(null);
+      view.refresh();
+    },
     takeLists: (note, replaced) => keepLists(joinedLists(listsIn(note), lists, replaced)),
     open,
     sheet(id) {

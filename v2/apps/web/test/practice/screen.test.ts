@@ -109,17 +109,17 @@ describe("the transport", () => {
     };
     const scale = await same("scale");
     expect(scale.join(" ")).toMatch(/Count-in.*Click/);
-    expect(await same("strumming")).toEqual(scale);
+    expect(await same("strumming")).toEqual(["Back to start", ...scale]);
     expect(await same("keys")).toEqual(scale);
     expect((await same("click")).join(" ")).not.toMatch(/Count-in|Click/);
     expect(buttons(draw(await drilling("click"), Extras))).not.toContain("See it as a song");
   });
 
-  it("says Stop, whichever drill it is, while anything sounds", async () => {
+  it("says Stop while anything sounds, and Pause for a progression, which keeps its place", async () => {
     for (const playing of ["scale", "strumming", "keys", "click"] as const) {
       const session = await shown((s) => ({ playing, drill: { ...s.drill, kind: playing } }));
       const out = draw(session, Transport);
-      expect(buttons(out).filter((b) => /^(Start|Stop)/.test(b)), playing).toEqual([expect.stringMatching(/^Stop /)]);
+      expect(buttons(out).filter((b) => /^(Start|Stop|Pause)/.test(b)), playing).toEqual([expect.stringMatching(playing === "strumming" ? /^Pause / : /^Stop /)]);
     }
   });
 
@@ -211,7 +211,7 @@ describe("the click", () => {
     const rig = await sessionRig();
     const out = draw(rig.session, ClickSettings);
     const checks = byName(out, "label").filter((l) => byName(l, "input").some((i) => i.attrs.type === "checkbox"));
-    expect(checks.map((c) => words(c).trim())).toEqual(["Speed up by itselfoff", "Go silent for some barsoff"]);
+    expect(checks.map((c) => words(c).trim())).toEqual(["Speed upoff", "Go silent for some barsoff"]);
     expect(words(out)).toContain("Stop after");
     rig.session.practice.commands.setSilentBars({ play: 3, mute: 1 });
     const text = words(draw(rig.session, ClickSettings));
@@ -238,7 +238,7 @@ describe("a scale drill", () => {
   it("has a control for the pattern, the rhythm, the direction, the accents and the picking", async () => {
     const out = draw((await sessionRig()).session, ScaleHow);
     const text = words(out);
-    for (const word of ["Pattern", "Rhythm", "Direction", "Accents", "Picking", "Hammer-ons and pull-offs"]) expect(text).toContain(word);
+    for (const word of ["Note order", "Rhythm", "Direction", "Accents", "Picking", "Hammer-ons and pull-offs"]) expect(text).toContain(word);
     expect(byName(out, "select").map((s) => byName(s, "option").length)).toEqual([12, 6]);
     expect(byName(out, "input").map((i) => i.attrs.type)).toEqual(expect.arrayContaining(["radio", "checkbox"]));
     expect(labelled(out, "How to play it")).toBeDefined();

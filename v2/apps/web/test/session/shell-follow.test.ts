@@ -33,7 +33,7 @@ describe("shell: your own context while Play holds a song's", () => {
     const r = await sessionRig();
     must(r.session.shell.commands.setCapo(3));
     must(await r.session.play.commands.openItem(await importFixture(r, "drop-d-capo2")));
-    expect(r.session.shell.getState().instrument.ownWords).toContain("capo 3");
+    expect(r.session.shell.getState().instrument.ownWords).toContain("Capo 3");
   });
 });
 

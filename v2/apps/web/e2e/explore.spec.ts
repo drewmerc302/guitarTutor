@@ -261,7 +261,7 @@ test.describe("the lenses", () => {
     await goTopic(page, "chords");
     const row = page.getByRole("radiogroup", { name: "Root" });
     const names = await row.getByRole("radio").allTextContents();
-    expect(names).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]);
+    expect(names).toEqual(["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]);
     await expect(row.locator('[aria-checked="true"]')).toHaveText("A");
     await row.getByRole("radio", { name: "E", exact: true }).click();
     expect(await withSession(page, (s) => s.explore.getState().title)).toMatch(/^E/);
@@ -385,7 +385,7 @@ test.describe("the next box, the lowest note and a press on a root", () => {
 
   test("the next box draws over the one on the neck, and stepping moves both", async ({ page }) => {
     await open(page);
-    const toggle = page.getByRole("button", { name: "Show the next box" });
+    const toggle = page.getByRole("button", { name: "Preview the next box" });
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator(`${NECK} [data-part="next-outline"]`)).toHaveCount(0);
     await toggle.focus();

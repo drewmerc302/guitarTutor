@@ -115,7 +115,7 @@ test("the link to a progression of your own opens an empty one: chords are added
   await expect(names).toHaveText(["A", "E", "D"]);
   await page.getByRole("button", { name: "Play from bar 2, E, 2 bars" }).click();
   await expect(page.locator('[data-part="chords"] > li[aria-current]')).toContainText("Now");
-  await page.getByRole("button", { name: /^Stop / }).click();
+  await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("link", { name: "All practice" }).click();
   await expect(page.getByRole("link", { name: "All 1 saved" })).toBeVisible();
@@ -168,7 +168,7 @@ test("the pages for beginners: a box puts its chord on the neck, the strum goes 
   await page.getByRole("button", { name: /^Start/ }).click();
   await box("F full").click();
   await expect(name).toHaveText("F major, the full bar");
-  await expect(page.getByRole("button", { name: /^Stop/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Stop|Pause)/ })).toBeVisible();
   await page.goto("/#/practice/first-songs");
   await page.getByRole("link", { name: "Practice Clementine" }).click();
   await expect(page).toHaveURL(/first-songs\/clementine$/);

@@ -1,13 +1,12 @@
 import { useState, type ReactNode } from "react";
-import type { LabelMode, TuningId } from "@gt/contracts";
+import type { TuningId } from "@gt/contracts";
 import { Choice, Select, Stepper } from "../design";
-import { useShell, type Outcome } from "../session";
-import { LABEL_WORDS, capoWords } from "./words";
+import { LABEL_OPTIONS, useShell, type Outcome } from "../session";
+import { capoWords } from "./words";
 
 const CUSTOM = "custom";
 const MAX_CAPO = 12;
 
-const LABEL_OPTIONS = (Object.keys(LABEL_WORDS) as LabelMode[]).map((value) => ({ value, label: LABEL_WORDS[value] }));
 
 /** What a refused command said, to show under the control that asked. */
 function useProblem(): { problem: ReactNode; check(outcome: Outcome): void } {

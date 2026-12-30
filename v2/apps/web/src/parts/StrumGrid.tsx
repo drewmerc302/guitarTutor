@@ -6,7 +6,7 @@ import { slotWords, strikeWord } from "./words";
 
 /**
  * A strumming pattern, one slot per stroke of the hand: a solid arrow strikes
- * the strings, a hollow dashed one swings past them. The slot being played
+ * the strings, a hollow dashed one swings past them and says so. The slot being played
  * stands on yellow with a rule under it.
  */
 export interface StrumGridProps {
@@ -85,7 +85,7 @@ const Slot = memo(function Slot({ x, width, name, dir, contact, accent, light, c
         {chuck ? <path d={`M-13,${across - 13} L13,${across + 13} M-13,${across + 13} L13,${across - 13}`} stroke={color.ink} strokeWidth={rule.heavy} /> : null}
       </g>
       {word === "" ? null : (
-        <Wood part="word" x={middle} y={WORD_Y - less} px={18} weight={700}>
+        <Wood part="word" x={middle} y={WORD_Y - less} px={18} weight={contact ? 700 : 500}>
           {word}
         </Wood>
       )}
@@ -114,7 +114,7 @@ export function StrumGrid({ vm, width, short = false, title = "Strumming pattern
           accent={s.accent}
           light={s.strike === "light"}
           chuck={s.mute === "chuck"}
-          word={strikeWord(s)}
+          word={s.contact ? strikeWord(s) : "miss"}
           count={s.countLabel}
           current={vm.current === s.index}
           short={short}

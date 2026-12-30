@@ -5,6 +5,7 @@ import { safeText } from "../../design/text";
 import { Sheet, usePopup } from "../../parts";
 import { chordOfBar, partsByBar, useCommands, usePractice, usePracticeBeat, useShell, type SongSheetState } from "../../session";
 import { BarField, COUNT_IN, COUNT_IN_WORDS, mapHeight, mapRoom, MapView, namesRoom, SpeedField, Title, useDock, useRestOfWindow, useRoomInRow, WordsOrTab, type BarPlace } from "../play";
+import { TuningReadout } from "../setup";
 import { PatternList } from "./HowToPlay";
 import { Notes } from "./Notes";
 import { ChordSaid, ProgressionLane, type StrumProgression } from "./Progression";
@@ -86,7 +87,8 @@ function SongHead({ progression, song }: SongProps): ReactNode {
   const { bar, last } = useSongBar(progression);
   const chord = progression.chords[useAt(progression)];
   const touch = useDensity() === "touch";
-  const aside = [...(song.artist === null ? [] : [safeText(song.artist, 60)]), ...(song.capo === 0 ? [] : [`capo ${String(song.capo)}`])].join(", ");
+  const capo = useShell((s) => s.instrument.capo);
+  const aside = [...(song.artist === null ? [] : [safeText(song.artist, 60)]), ...(song.capo === 0 || song.capo === capo ? [] : [`written for capo ${String(song.capo)}`])].join(", ");
   return (
     <div className="play-info">
       <header className="play-head">
@@ -94,6 +96,7 @@ function SongHead({ progression, song }: SongProps): ReactNode {
           <Title text={song.title} part="drill-name" />
           <p>{aside}</p>
         </div>
+        <TuningReadout />
         <WordsOrTab now="words" onOther={() => practice.openInPlayer()} />
         {progression.tapping === null ? (
           <div className="practice-song-timing" role="group" aria-label="Timing of the song" data-part="song-timing">

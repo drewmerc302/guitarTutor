@@ -143,13 +143,34 @@ export const wholeNeck = (inst: Instrument): { loFret: number; hiFret: number } 
 // ---------------------------------------------------------------------------
 // The root row and the types (UX-09b)
 
-/** The twelve roots in one row, C to B, named the usual way (Eb, Ab and Bb; C# and F#). */
-export const ROOT_ROW: readonly { note: NoteName; label: string }[] = (
-  [["C"], ["C", 1], ["D"], ["E", -1], ["E"], ["F"], ["F", 1], ["G"], ["A", -1], ["A"], ["B", -1], ["B"]] as [NoteName["letter"], NoteName["accidental"]?][]
-).map(([letter, accidental = 0]) => {
-  const note: NoteName = { letter, accidental };
+/** Whether the third of these intervals is a minor one. */
+const isMinor = (intervals: readonly number[]): boolean => intervals.includes(3) && !intervals.includes(4);
+export const minorScale = (id: ScaleId): boolean => isMinor(SCALES[id].intervals);
+export const minorChord = (id: ChordQualityId): boolean => isMinor(CHORDS[id].intervals.map((i) => i % 12));
+
+/** The names a minor key goes by in place of Db and Ab, which would need seven flats and more. */
+const MINOR_NAMES: ReadonlyMap<number, NoteName> = new Map([
+  [1, { letter: "C", accidental: 1 }],
+  [8, { letter: "G", accidental: 1 }],
+]);
+
+/** The usual name of a key or a root: Db and Ab for a major one, C# and G# for a minor one, and Eb, F# and Bb for both. */
+export function usualRoot(at: PitchClass, minor: boolean): { note: NoteName; label: string } {
+  const note = (minor ? MINOR_NAMES.get(at) : undefined) ?? USUAL.get(at)?.note ?? { letter: "C", accidental: 0 };
   return { note, label: noteText(note) };
-});
+}
+
+/** The twelve roots in one row, C to B, by their usual names; the one that is chosen keeps the name it has. */
+export function rootRow(chosen: NoteName, minor: boolean): { note: NoteName; label: string; on: boolean }[] {
+  const root = pc(chosen);
+  return Array.from({ length: 12 }, (_, i) => (i === root ? { note: chosen, label: noteText(chosen), on: true } : { ...usualRoot(mod12(i), minor), on: false }));
+}
+
+/** The twelve keys round the circle of fifths, by their usual names in this mode; the one that is chosen keeps the name it has. */
+export function tonicsOf({ tonic, mode }: Key): { note: NoteName; label: string }[] {
+  const chosen = pc(tonic);
+  return TONICS.map(({ note }) => (pc(note) === chosen ? { note: tonic, label: noteText(tonic) } : usualRoot(pc(note), minorScale(mode))));
+}
 
 /** The words the app gives its scales where a catalogue name would read as theory: "Major" and "Natural minor" (UX-12e), and "Blues" for the one a guitarist means. */
 const SCALE_WORDS: Partial<Record<ScaleId, string>> = { ionian: "Major", aeolian: "Natural minor", "minor-blues": "Blues" };

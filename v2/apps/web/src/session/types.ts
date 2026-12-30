@@ -838,12 +838,16 @@ export interface PracticeState {
   messageField: string | null;
   /** The tempo of the drill on the page, bpm; each drill keeps its own on the device. */
   tempo: number;
+  /** The tempo the speed trainer had climbed to when the drill was stopped, to go on from; `null` when it did not climb, and once another tempo is set. */
+  reached: number | null;
   /** The drill on the page. It is never empty: a first visit opens on A minor pentatonic, box 1, at 80 bpm. */
   drill: DrillState;
   /** What the color of a note on the neck stands for while the drill plays: the finger that plays it or its role, the triad it belongs to, the key of now or the next; `null` when the drill has no neck. */
   neckColors: "finger" | "role" | "triad" | "key" | null;
   /** Whose choice of labels the neck on the page follows. */
   labelGroup: LabelGroup;
+  /** Whether its notes have fingers to name; those of an interval and of the whole neck have none. */
+  fingered: boolean;
   /** Drills practiced before, most recent first, without the one on the page; at most five. */
   recent: readonly RecentDrill[];
   /** The page the drill is on. */
@@ -946,7 +950,7 @@ export interface PracticeState {
       circle: readonly CircleWedge[];
       /** The bar, from 1, each chord begins in, how many bars there are, and the beats in one. */
       bars: { of: readonly number[]; count: number; beats: number };
-      /** Index of the chord it starts from: the first, or the one the player chose to come back to; in a song, where it was paused. */
+      /** Index of the chord it starts from: the first, the one the player chose, or where it was paused. */
       startAt: number;
       /** How the chords are played, and what there is to choose. */
       shapes: ChordShapes & { stringSets: readonly { value: StringSet; label: string }[]; areas: readonly { value: NeckArea; label: string }[] };
@@ -988,6 +992,8 @@ export interface PracticeBeat {
   strumLeft: number | null;
   /** Index into the keys of a drill through the keys of the one sounding now, `null` when none sounds. */
   keyIndex: number | null;
+  /** The count of a count-in that is heard now, from 1 in each bar of it; `null` when there is none. */
+  counting: number | null;
   /** The tempo in force for whatever sounds, bpm: the speed trainer's step, or the tempo when there is none or nothing sounds. */
   tempo: number;
 }
@@ -1407,7 +1413,8 @@ export interface ShellState {
     message: string | null;
   };
   /** The one message on screen, large and centered; `null` when there is none. `id` changes with every message. */
-  toast: { id: number; text: string; undo?: boolean } | null;
+  /** `large` for what a pedal or a key did, to be read from where the player sits. */
+  toast: { id: number; text: string; undo?: boolean; large?: boolean } | null;
   /** Heard only: a change that everyone who can see the screen already sees (Stage on or off). Not shown; the shell puts it into its status line. `id` changes with every one. */
   said: { id: number; text: string } | null;
   /** What to tell the player when nothing can be saved here; `null` when saving works. */

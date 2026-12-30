@@ -9,6 +9,8 @@ export interface ToastMessage {
   text: string;
   /** The note after an add (UX-12b): small, under the top bar, with Undo. */
   undo?: boolean;
+  /** For a player whose hands are full: large, across the top. Everything else is a small line. */
+  large?: boolean;
 }
 
 export interface ToastProps {
@@ -29,8 +31,9 @@ const undoName = (text: string): string => (text.startsWith("Added ") ? `Undo ad
  * the screen, gone by itself, and never in the way of a tap. Keep it mounted
  * all the time: a screen reader announces what is put into it, once per `id`.
  *
- * A message with `undo` is a note instead: about 340 px wide under the top
- * bar, with Undo, the one thing on it that takes a tap. It still goes by itself.
+ * Only a `large` message is that. The others are a note about 340 px wide under
+ * the top bar, and one with `undo` has Undo on it, the one thing that takes a
+ * tap. It still goes by itself.
  *
  * It is a popover, to lie over an open sheet, and moves into that sheet, since
  * nothing outside a modal dialog is read out.
@@ -156,8 +159,10 @@ export function Toast({ message, ms, onUndo, onHold }: ToastProps): ReactNode {
             Undo
           </Button>
         </div>
-      ) : (
+      ) : shown === null || shown.large === true ? (
         words
+      ) : (
+        <div className="op-note" data-plain="">{words}</div>
       )}
     </div>
   );

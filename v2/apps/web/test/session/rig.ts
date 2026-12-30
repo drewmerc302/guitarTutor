@@ -104,6 +104,10 @@ export interface RigOptions {
   demo?: boolean;
   /** The chord sheets that ship with it. */
   demoSheets?: boolean;
+  /** The other tabs that have the app open. */
+  tabs?: SessionDeps["tabs"];
+  /** What its new ids start with; two rigs that share a storage need different ones. */
+  ids?: string;
   /** What reads a PDF (the real reader needs a browser): given, a PDF is read by it. */
   readPdf?: PdfHost["read"];
   /** Called when a PDF read is canceled. */
@@ -183,6 +187,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
         else subjects.set(name, text);
       },
     },
+    ...(options.tabs === undefined ? {} : { tabs: options.tabs }),
     ...(options.demo === true ? { demo: { fileName: "amazing-grace.atex", text: readFileSync(new URL("../../src/assets/amazing-grace.atex", import.meta.url), "utf8") } } : {}),
     ...(options.demoSheets === true
       ? { demoSheets: ["house-of-the-rising-sun.cho"].map((fileName) => ({ fileName, text: readFileSync(new URL(`../../src/assets/${fileName}`, import.meta.url), "utf8") })) }
@@ -213,7 +218,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
     openFile: (name, mime, data) => opened.push({ name, mime, data }),
     linkTo: (screen, code) => `http://localhost/#/${screen}/${code}`,
     navigate: (screen: Screen) => session.enterScreen(screen),
-    newId: () => `id-${String(++ids)}`,
+    newId: () => `${options.ids ?? "id"}-${String(++ids)}`,
   };
   const session: Session = createSession(deps);
   return { world, sink, storage, session, copied, saved, opened, awake, calendar, place, subjects, sound, events: () => sink.handedOver().map((h) => h.event) };

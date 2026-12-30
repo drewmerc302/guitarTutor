@@ -171,6 +171,7 @@ function Degrees({ state, commands }: { state: ExploreState; commands: ExploreCo
       >
         Show every degree
       </Button>
+      {hiddenDegrees.length === 0 || state.type === "intervals" ? null : <span data-part="still-played">Hidden notes are still played.</span>}
     </div>
   );
 }

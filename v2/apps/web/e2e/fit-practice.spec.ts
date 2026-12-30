@@ -176,7 +176,7 @@ test("1024x768 touch: a progression keeps its boxes, its strum and its neck in t
   await page.getByRole("button", { name: /^Start / }).click();
   await expect(page.locator(".practice-chart[data-running]")).toBeVisible();
   expect(await places()).toEqual(still);
-  await page.getByRole("button", { name: /^Stop/ }).click();
+  await page.getByRole("button", { name: /^(Stop|Pause)/ }).click();
   await page.getByLabel("Key", { exact: true }).selectOption("D");
   await page.getByLabel("Add a chord").selectOption("Bm");
   await expect(steps).toHaveText(["I", "IV", "V", "vi"]);

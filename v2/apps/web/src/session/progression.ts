@@ -119,14 +119,26 @@ export function moved(slots: readonly Slot[], from: number, to: number): Slot[] 
   return [...rest.slice(0, to), slot, ...rest.slice(to)];
 }
 
+/** The chord on the same step of the other key, with a seventh where it has one; a chord that is not one of its key stays. */
+function counterpart(chord: ChordSymbol, from: Key, to: Key): ChordSymbol {
+  if (chord.bass !== undefined) return chord;
+  for (const level of ["triad", "seventh"] as const) {
+    const step = harmonise(from.tonic, from.mode, level).findIndex((h) => h.chord !== null && h.chord.quality === chord.quality && pc(h.chord.root) === pc(chord.root));
+    if (step >= 0) return harmonise(to.tonic, to.mode, level)[step]?.chord ?? chord;
+  }
+  return chord;
+}
+
 /**
  * The progression in another key. Another note moves all of its chords, as it moves a common progression; another mode
- * leaves them, for they are what the player chose. The shapes that were chosen belong to the chords that were there.
+ * gives each chord of the key its counterpart on the same step (I, V, vi, IV become i, v, VI, iv), and leaves those from
+ * outside it. The shapes that were chosen belong to the chords that were there.
  */
 export function inKey(own: OwnProgression, key: Key): OwnProgression {
   const by = (((pc(key.tonic) - pc(own.key.tonic)) % 12) + 12) % 12;
-  if (by === 0 || key.mode !== own.key.mode) return { ...own, key };
-  const chords = transposeProgression(own.slots.map((s) => s.chord), by, key);
+  const moved = by === 0 ? own.slots.map((s) => s.chord) : transposeProgression(own.slots.map((s) => s.chord), by, key);
+  if (key.mode === own.key.mode && by === 0) return { ...own, key };
+  const chords = key.mode === own.key.mode ? moved : moved.map((c) => counterpart(c, { tonic: key.tonic, mode: own.key.mode }, key));
   return { key, slots: own.slots.map((s, i) => ({ chord: chords[i] ?? s.chord, bars: s.bars, voicing: null })) };
 }
 

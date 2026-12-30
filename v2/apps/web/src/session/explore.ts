@@ -38,7 +38,7 @@ import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
 import { chordDiagramVM, lensDetailVM, lensPickerVM, markerVMs, neckVM, positionVM, stringVMs } from "@gt/viewmodels";
 import { visualAudioTime } from "../audio";
 import { START_LEAD_SECONDS } from "../transport";
-import { labelsIn } from "./defaults";
+import { fingerless, labelsIn } from "./defaults";
 import { inHand } from "./fingers";
 import { chartOf, chordWords, shapesOf } from "./chart";
 import { OK, refuse, type Core } from "./core";
@@ -56,16 +56,19 @@ import {
   isArpeggio,
   isTriad,
   noteAtDegree,
+  minorChord,
+  minorScale,
   noteText,
   parentScaleOf,
   plainLens,
-  ROOT_ROW,
+  rootRow,
   chordTypes,
   rootsOf,
   scaleTypes,
   scaleWords,
   scaleHolding,
   semitonesOf,
+  usualRoot,
   wholeNeck,
   without,
 } from "./music";
@@ -164,6 +167,8 @@ export interface Explorer extends ExploreFacade {
   triadShapes(): readonly TriadShape[];
   /** The colors on the neck tell the inversions of the triads apart. */
   triadsCompared(): boolean;
+  /** The notes on the neck have fingers to name. */
+  fingered(): boolean;
   /** The chord on view in the shape that is picked; `null` for another lens. */
   chordShape(): { chord: ChordSymbol; voicing: Voicing } | null;
   /** Shows all of the triads again, where one was shown alone. */
@@ -864,7 +869,9 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
     });
   }
 
-  const labelsNow = (): LabelMode => labelsIn(core.settings(), held() ? "chords" : "scales");
+  const labelsNow = (): LabelMode => fingerless(labelsIn(core.settings(), held() ? "chords" : "scales"), fingered());
+  /** The notes on the neck are played from one place, so that each has a finger. */
+  const fingered = (): boolean => held() || (choice.type !== "intervals" && system !== "whole");
   /** A shape the hand holds, not a run of notes. */
   const held = (): boolean => choice.type === "chord" || choice.type === "triads";
   /** The colors tell the inversions of the triads apart. */
@@ -1012,8 +1019,9 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
       nextPosition: nextVM,
       voicingIndex: v === null ? 0 : at(v.list.length),
       rootRow: memo("root row", [key, choice], () => {
-        const root = pc(choice.type === "scale" || choice.type === "intervals" ? key.tonic : (choice.root ?? key.tonic));
-        return ROOT_ROW.map((r) => ({ ...r, on: pc(r.note) === root }));
+        if (choice.type === "scale") return rootRow(key.tonic, minorScale(choice.scale));
+        if (choice.type === "intervals") return rootRow(key.tonic, minorScale(key.mode));
+        return rootRow(choice.root ?? key.tonic, minorChord(choice.quality));
       }),
       types: memo("types", [choice], () => {
         switch (choice.type) {
@@ -1219,13 +1227,16 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
       switch (choice.type) {
         case "scale":
           if (!Object.hasOwn(SCALES, type)) return refused("no-such-scale", "That is not a scale.");
+          // Db major, but C# minor: the key goes by its usual name with the scale.
+          if (minorScale(type as ScaleId) !== minorScale(choice.scale)) key = { ...key, tonic: usualRoot(pc(key.tonic), minorScale(type as ScaleId)).note };
           return commands.setLens({ type: "scale", scale: type as ScaleId });
         case "intervals":
           return refused("no-types", "A set of intervals has no types. Show a scale or a chord first.");
         default: {
           const quality = QUALITIES.find((o) => o.value === type)?.value;
           if (quality === undefined) return refused("no-such-chord", "That is not a chord type.");
-          return commands.setLens({ type: choice.type, ...(choice.root === undefined ? {} : { root: choice.root }), quality });
+          const { root } = choice;
+          return commands.setLens({ type: choice.type, ...(root === undefined ? {} : { root: minorChord(quality) === minorChord(choice.quality) ? root : usualRoot(pc(root), minorChord(quality)).note }), quality });
         }
       }
     },
@@ -1504,7 +1515,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false, li
   return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens: showKept, setup, tuneAs, saveView: () => saveView(undefined, false), viewSaved: () => {
     const l = lens();
     return l !== null && savedAs(l) !== undefined;
-  }, title: titleOf, room: () => (limits === undefined ? room : core.instrument().frets), viewport, restored, current: () => ({ choice, key }), triadShapes, triadsCompared, chordShape, showTriads: () => {
+  }, title: titleOf, room: () => (limits === undefined ? room : core.instrument().frets), viewport, restored, current: () => ({ choice, key }), triadShapes, triadsCompared, fingered, chordShape, showTriads: () => {
     if (picked === null) return;
     picked = null;
     view.refresh();

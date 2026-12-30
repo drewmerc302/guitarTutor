@@ -127,7 +127,7 @@ test.describe("the transport", () => {
     await start(page, "Start A minor pentatonic, box 1").click();
     await expect(page.getByRole("button", { name: "Stop A minor pentatonic, box 1" })).toBeVisible();
     expect(await withSession(page, (s) => s.practice.getState().playing)).toBe("scale");
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
     await expect(start(page, "Start A minor pentatonic, box 1")).toBeVisible();
     expect(await withSession(page, (s) => s.practice.getState().playing)).toBeNull();
   });
@@ -181,12 +181,13 @@ test.describe("the transport", () => {
     expect(tempo).toBeLessThan(135);
   });
 
-  test("speed up by itself is in More, with its numbers", async ({ page }) => {
+  test("Speed up is beside the other switches, and its numbers are in More", async ({ page }) => {
     await openPractice(page);
+    await page.getByRole("checkbox", { name: /^Speed up/ }).check({ force: true });
+    await expect(page.getByRole("checkbox", { name: "Speed up 80 to 110" })).toBeChecked();
     await openMore(page);
     const sheet = page.getByRole("dialog", { name: "More" });
     await settled(page);
-    await sheet.getByRole("checkbox", { name: /Speed up by itself/ }).check({ force: true });
     await sheet.getByRole("button", { name: /Increase add/ }).click();
     // A lap of this drill is three bars, so the trainer counts six.
     expect(await withSession(page, (s) => s.practice.getState().metronome.trainer)).toMatchObject({ step: 6, everyBars: 6 });
@@ -267,7 +268,7 @@ test.describe("each kind of drill, playing", () => {
       expect(await box(neck)).toEqual(at);
     }
     expect(seen.size).toBeGreaterThan(3);
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
   });
 
   test("the keys: the key that sounds is named large, the next one faint, and they move", async ({ page }) => {
@@ -299,7 +300,7 @@ test.describe("each kind of drill, playing", () => {
       parseFloat(getComputedStyle(document.querySelector('[data-part="next-key"]') as Element).fontSize),
     ]);
     expect(big).toBeGreaterThan(small * 1.8);
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
   });
 
   test("a progression plays through its boxes: the one of now fills its bars, the next one is marked, and a press on a box starts there", async ({ page }) => {
@@ -328,12 +329,12 @@ test.describe("each kind of drill, playing", () => {
     await page.getByRole("button", { name: "Play from bar 9, E7, 1 bar" }).click();
     const now = page.locator('[data-part="chords"] > li[aria-current]');
     await expect(now).toContainText("E7");
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
     await expect(now).toHaveCount(0);
     await expect(boxes.nth(3)).toContainText("Start");
     await start(page).click();
     await expect(now).toContainText("E7");
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
   });
 
   test("the band: a beat brings the drums in for the click, each part has its level, and it is there on the next visit", async ({ page }) => {
@@ -357,7 +358,7 @@ test.describe("each kind of drill, playing", () => {
     await expect(part("Guitar")).toHaveAttribute("aria-pressed", "false");
     expect(await places()).toEqual(before);
     await expect(page.locator("[data-part=chords] > li[aria-current]")).toHaveCount(1);
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
     await page.reload();
     await expect(band.getByRole("combobox", { name: "Beat" })).toHaveValue("shuffle");
     await expect(band.getByRole("slider", { name: "Bass level" })).toHaveValue("60");
@@ -430,7 +431,7 @@ test.describe("each kind of drill, playing", () => {
     }
     expect(seen.size).toBeGreaterThanOrEqual(3);
     await expect(page.locator('[data-part="readout"]')).toContainText(/Bar [2-9]/, { timeout: 4000 });
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
     await expect(page.locator('[data-part="accent-grid"] [data-current]')).toHaveCount(0);
   });
 
@@ -538,12 +539,12 @@ test.describe("what is said while the page is used", () => {
     for (let i = 0; i < 3; i++) await faster.click();
     await expect.poll(() => said(page)).toEqual(["Tempo 95 bpm"]);
     await start(page).click();
-    await expect(page.getByRole("button", { name: /^Stop / })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Stop|Pause) / })).toBeVisible();
     await faster.click();
     await faster.click();
     await expect.poll(async () => (await said(page)).at(-1), { timeout: 3000 }).toBe("Tempo 105 bpm");
     expect((await said(page)).filter((t) => t.startsWith("Tempo"))).toEqual(["Tempo 95 bpm", "Tempo 105 bpm"]);
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
   });
 
   test("starting and stopping are each said once", async ({ page }) => {
@@ -553,7 +554,7 @@ test.describe("what is said while the page is used", () => {
     await listen(page);
     await start(page).click();
     await expect.poll(() => said(page)).toEqual(["Started A minor pentatonic, box 1 at 90 bpm"]);
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
     await expect.poll(() => said(page)).toEqual(["Started A minor pentatonic, box 1 at 90 bpm", "Stopped"]);
   });
 
@@ -726,7 +727,7 @@ test.describe("the neck", () => {
     expect(out.longest).toBeLessThan(60);
     expect(out.changed).toBeGreaterThan(out.frames * 0.9);
     expect(out.told).toBeGreaterThan(out.frames * 0.9);
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
   });
 
   test("the keys drill holds 60 frames a second too", { tag: "@slow" }, async ({ page }) => {
@@ -756,7 +757,7 @@ test.describe("the neck", () => {
     );
     expect(fps.fps).toBeGreaterThan(55);
     expect(fps.longest).toBeLessThan(60);
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
   });
 
   test("the rest of the page is not drawn again for every frame while the scale plays", { tag: "@slow" }, async ({ page }) => {
@@ -769,7 +770,7 @@ test.describe("the neck", () => {
     // The commits are the neck and the tab, one each frame at most: not the whole page, which would be a good deal more.
     expect(pass.commits).toBeLessThan(pass.frames * 1.2);
     expect(pass.renderMs).toBeLessThan(900);
-    await page.getByRole("button", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: /^(Stop|Pause) / }).click();
   });
 
   test("the neck keeps the shape of a fretboard and the page does not scroll sideways, at every size", async ({ page }) => {
@@ -798,7 +799,7 @@ test.describe("the click on the real session", () => {
       s.practice.commands.setSubdivision(4);
       s.practice.commands.start("click");
     });
-    await expect(page.getByRole("button", { name: /^Stop / })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Stop|Pause) / })).toBeVisible();
     await page.waitForTimeout(500);
     const pass = (await call(page, "watch", 3000)) as Pass;
     // 240 beats a minute with four clicks a beat is sixteen clicks a second: 48 in the window, 3 seconds on the clock.
@@ -825,7 +826,7 @@ test("Space starts and stops the drill, also after a button was pressed with the
   await goTopic(page, "keys");
   await page.getByRole("button", { name: "+5" }).click();
   await page.keyboard.press("Space");
-  await expect(page.getByRole("button", { name: /^Stop / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Stop|Pause) / })).toBeVisible();
   // On a neck wider than its place the first notes go up past its right edge.
   await expect
     .poll(() => page.locator(".practice-neck-scroll").evaluate((e) => e.scrollLeft), { timeout: 10_000 })

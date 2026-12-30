@@ -44,7 +44,7 @@ describe("Explore, the root row in every kind of lens", () => {
   it("is the same twelve for a chord, with the chord's root marked and the Root heading", async () => {
     const { out } = await shown(chord);
     const row = radiogroup(out, "Root");
-    expect(radios(row).map((r) => r.name)).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]);
+    expect(radios(row).map((r) => r.name)).toEqual(["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"]);
   });
 
   it("offers an arpeggio or triads the everyday types it has, and the rest behind All types", async () => {

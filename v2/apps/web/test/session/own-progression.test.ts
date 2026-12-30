@@ -63,13 +63,16 @@ describe("the player's own progression", () => {
     expect(progression(r).chords).toHaveLength(64);
   });
 
-  it("moves with another note of the key, to every one of them, and keeps its chords in another mode", async () => {
+  it("moves with another note of the key, to every one of them, and turns its chords into those of another mode, with Undo", async () => {
     const r = await own("G", "D", "Em", "C");
     const { commands } = r.session.practice;
     commands.setStrumKey({ letter: "A", accidental: 0 }, "ionian");
     expect(boxes(r)).toEqual(["A 1", "E 1", "F#m 1", "D 1"]);
     commands.setStrumKey({ letter: "A", accidental: 0 }, "aeolian");
+    expect(boxes(r)).toEqual(["Am 1", "Em 1", "F 1", "Dm 1"]);
+    must(await r.session.shell.commands.undoToast());
     expect(boxes(r)).toEqual(["A 1", "E 1", "F#m 1", "D 1"]);
+    commands.setStrumKey({ letter: "A", accidental: 0 }, "aeolian");
     commands.setStrumKey({ letter: "A", accidental: 0 }, "ionian");
     for (const { note } of TONICS) {
       commands.setStrumKey(note, "ionian");

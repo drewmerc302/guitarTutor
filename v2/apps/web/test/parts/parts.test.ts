@@ -325,9 +325,9 @@ describe("StrumGrid", () => {
     expect(part(out, "count").map(words)).toEqual(["1", "+", "2", "+", "3", "+", "4", "+"]);
   });
 
-  it("prints a word under each strum that is not a plain one, and names every slot", () => {
+  it("prints a word under each strum that is not a plain one and each swing that misses, and names every slot", () => {
     const out = grid(null);
-    expect(part(out, "word").map(words)).toEqual(["chuck", "bass", "palm", "light"]);
+    expect(part(out, "word").map(words)).toEqual(["chuck", "bass", "palm", "light", "miss"]);
     const names = part(out, "slot").map((s) => s.attrs["aria-label"]);
     expect(names[0]).toBe("beat 1, down strum, accent");
     expect(names[1]).toMatch(/^beat 1 and, up strum, chuck$/);

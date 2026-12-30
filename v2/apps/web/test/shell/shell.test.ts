@@ -51,13 +51,16 @@ describe("the frame", () => {
     expect(words(page)).toContain("95 bpm");
   });
 
-  it("draws the note after an add small, with Undo, and a message that only tells large, without (UX-12b)", async () => {
+  it("draws the note after an add small, with Undo, a message that only tells as small, without, and what a pedal did large (UX-12b)", async () => {
     const { page } = await draw({ screen: "library", shell: { toast: { id: 1, text: "Added Minor blues in B", undo: true } } });
     const note = all(page, (t) => t.attrs.class?.split(" ").includes("op-note") === true);
     expect(note).toHaveLength(1);
     expect(words(note[0] as Tag)).toContain("Added Minor blues in B");
     expect(named(note[0] as Tag, "button").map(words)).toEqual(["Undo"]);
-    const told = await draw({ screen: "play", shell: { toast: { id: 2, text: "95 bpm" } } });
+    const plain = await draw({ screen: "library", shell: { toast: { id: 3, text: "Link copied" } } });
+    expect(all(plain.page, (t) => t.attrs.class?.split(" ").includes("op-note") === true)).toHaveLength(1);
+    expect(named(plain.page, "button").map(words)).not.toContain("Undo");
+    const told = await draw({ screen: "play", shell: { toast: { id: 2, text: "95 bpm", large: true } } });
     expect(all(told.page, (t) => t.attrs.class?.split(" ").includes("op-note") === true)).toHaveLength(0);
     expect(named(told.page, "button").map(words)).not.toContain("Undo");
   });

@@ -78,14 +78,14 @@ function ShowNext({ next, commands, short }: { next: NonNullable<ExploreState["n
     <ChoiceButton
       pressed={next.on}
       // Where the toolbar has little room it shows the short words only; the name stays whole.
-      aria-label={`Show the next ${next.word}`}
+      aria-label={`Preview the next ${next.word}`}
       onClick={() => {
         const on = !next.on;
         commands.setShowNext(on);
         say((s) => (s.nextPosition?.none === true ? { text: noNextWords(s.nextPosition.word), seen: true } : heard(on ? `Next ${next.word} shown` : `Next ${next.word} hidden`)));
       }}
     >
-      {short ? `Next ${next.word}` : `Show the next ${next.word}`}
+      {short ? `Next ${next.word}` : `Preview the next ${next.word}`}
     </ChoiceButton>
   );
 }

@@ -34,3 +34,14 @@ export const newProfile = (): Profile => ({ schemaVersion: 1, settings: DEFAULT_
 export type LabelGroup = "chords" | "scales";
 
 export const labelsIn = (settings: Settings, group: LabelGroup): LabelMode => (group === "chords" ? (settings.chordLabels ?? "finger") : settings.labels);
+
+/** The labels where the notes may have no fingers to name: the degrees take their place. */
+export const fingerless = (labels: LabelMode, fingered: boolean): LabelMode => (labels === "finger" && !fingered ? "degree" : labels);
+
+/** What the choices of labels are called, wherever they are offered. */
+export const LABEL_OPTIONS: readonly { value: LabelMode; label: string }[] = [
+  { value: "degree", label: "Degrees" },
+  { value: "note", label: "Notes" },
+  { value: "finger", label: "Fingers" },
+  { value: "none", label: "None" },
+];

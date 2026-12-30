@@ -28,7 +28,7 @@ export function ScaleHow(): ReactNode {
   if (none) return null;
   return (
     <div className="practice-how-row" role="group" aria-label="How to play it" data-part="scale-how">
-      <Select label="Pattern" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
+      <Select label="Note order" options={PATTERNS} value={choice.pattern} onChange={(pattern) => practice.setExercise({ pattern })} />
       <Select label="Accents" options={ACCENTS} value={choice.accent} onChange={(accent) => practice.setExercise({ accent })} />
       <RhythmField value={choice.rhythm} onChange={(rhythm) => practice.setExercise({ rhythm })} />
       <Choice legend="Direction" options={DIRECTIONS} value={choice.direction} onChange={(direction) => practice.setExercise({ direction })} />
@@ -94,7 +94,7 @@ export function StrumHow({ spoken = false }: { readonly spoken?: boolean }): Rea
     <div className="practice-form" data-part="strum-how">
       {lists ? (
         <Select
-          label="Pattern"
+          label="Strum"
           options={patterns.map((p) => ({ value: p.id, label: p.done ? `${p.name}, can play this` : p.name, group: `Level ${String(p.level)}` }))}
           value={patternId}
           onChange={practice.setPattern}
@@ -133,7 +133,7 @@ export const PatternList = memo(function PatternList({ patterns, patternId }: { 
   return (
     // A list of choices, not a row: each says whether it can be played, and the levels head their patterns, which a list box could not (UX-01a rule 4, the one list kept).
     <fieldset className="practice-patterns" data-part="patterns" data-list="">
-      <legend>Pattern</legend>
+      <legend>Strum</legend>
       <div ref={list} className="practice-patterns-list">
         {levels.map((level) => (
           <div key={level} className="practice-pattern-level-group" role="group" aria-labelledby={`${group}-level-${String(level)}`}>

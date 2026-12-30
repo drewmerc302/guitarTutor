@@ -3,6 +3,7 @@ import { useScale } from "../../design";
 import { leastHeight, NeckView, neckHeight, neckSize, uprightLeast, uprightLength, useReducedMotion } from "../../neck";
 import { LEAD, PAGED_AT, TabRibbon } from "../../parts";
 import { usePractice, usePracticeFrame, type PlayFrame } from "../../session";
+import { CountIn } from "./CountIn";
 import { ScaleProblem } from "./Problem";
 import { AFTER_PX, FIRST_NOTE_PX, ticksAcross } from "./ticksAcross";
 import { SHORT, useWidth } from "./useWidth";
@@ -130,7 +131,8 @@ function Tab({ frame, width, trimmed }: { readonly frame: PlayFrame; readonly wi
   const own = frame.nowMs === undefined ? Math.max(width, long) : width;
   return (
     <div ref={strip} className="practice-preview practice-tab-strip" {...(own > width ? { role: "region", tabIndex: 0, "aria-label": "Tab, scrolls sideways" } : {})}>
-      <TabRibbon form="full" ribbon={ribbon} span={span} width={own} scale={scale} ticksInView={across === undefined ? undefined : (across * own) / width} playheadAt={first / own} trimmed={trimmed} piece={frame.title} title="The exercise as tab" />
+      <TabRibbon form="full" ribbon={ribbon} span={span} width={own} scale={scale} ticksInView={across === undefined ? undefined : (across * own) / width} playheadAt={first / own} trimmed={trimmed} piece={frame.title} again={frame.nowMs !== undefined} title="The exercise as tab" />
+      <CountIn at={first} />
     </div>
   );
 }

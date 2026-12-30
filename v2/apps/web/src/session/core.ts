@@ -74,9 +74,11 @@ export interface Core {
   /** Records the screen the app frame shows. */
   setScreen(screen: Screen): void;
   today(): IsoDate;
-  toast(): { id: number; text: string; undo?: boolean } | null;
+  toast(): { id: number; text: string; undo?: boolean; large?: boolean } | null;
   /** Shows a message; with `undo`, it is the small note that offers to undo what it says (UX-12b). */
   showToast(text: string, undo?: () => Promise<Outcome>): void;
+  /** The same, large: what a pedal or a key did, read from where the player sits. */
+  announce(text: string): void;
   dismissToast(): void;
   /** Stops the message's timer while it is hovered or has focus, and starts it again, in full, when it is let go. */
   holdToast(on: boolean): void;
@@ -85,6 +87,8 @@ export interface Core {
   notice(): string | null;
   /** Reads the profile; changes made meanwhile are kept on top of it. */
   load(): Promise<void>;
+  /** Another tab saved: its profile is taken, with the changes of this one that are not saved yet repeated on it. */
+  reread(): Promise<void>;
   flush(): Promise<void>;
   /** Told after any change of the above. */
   onChange(listener: () => void): void;
@@ -118,13 +122,17 @@ export function createCore(deps: SessionDeps): Core {
   let profile = newProfile();
   /** Changes made before the profile was read, to repeat on it; `undefined` once it has been. */
   let early: ((profile: Profile) => Profile)[] | undefined = [];
+  /** The changes the storage does not have yet, to repeat on what another tab saved in the meantime. */
+  let unwritten: ((profile: Profile) => Profile)[] = [];
+  /** How many writes have been done: one done during a read may be missing from what was read. */
+  let writes = 0;
   let settingsOpen = false;
   let tempo = DEFAULT_TEMPO;
   let screen: Screen = "library";
   /** What the storage cannot keep, and what was wrong with the saved profile: one is taken back without the other. */
   let storageNotice: string | null = null;
   let unreadNotice: string | null = null;
-  let toast: { id: number; text: string; undo?: boolean } | null = null;
+  let toast: { id: number; text: string; undo?: boolean; large?: boolean } | null = null;
   let toastUndo: (() => Promise<Outcome>) | null = null;
   let toastTimer: unknown;
   let toasts = 0;
@@ -152,11 +160,15 @@ export function createCore(deps: SessionDeps): Core {
   const keepUnsaved = (): boolean => storage.profileUnread?.() === true;
   const save = async (): Promise<void> => {
     const writing = profile;
+    const count = unwritten.length;
     await storage.putProfile(writing);
     // Only memory took it: the unsaved copy is what the next start will have, and `flush` goes on writing it.
     if (storage.profileOwed?.() === true) return;
     saved = writing;
+    writes++;
+    unwritten = writing === profile ? [] : unwritten.slice(count);
     if (writing === profile && !keepUnsaved()) deps.unsaved.set(null);
+    deps.tabs?.tell();
   };
   const saver = createSaver(save, {
     now: deps.clock.perfNow,
@@ -171,8 +183,10 @@ export function createCore(deps: SessionDeps): Core {
     settings: () => profile.settings,
     updateProfile(change) {
       profile = change(profile);
-      if (early === undefined) saver.schedule();
-      else early.push(change);
+      if (early === undefined) {
+        unwritten.push(change);
+        saver.schedule();
+      } else early.push(change);
       changed.emit();
     },
     updateSettings(patch) {
@@ -185,6 +199,7 @@ export function createCore(deps: SessionDeps): Core {
         items: { ...p.items, [id]: change(Object.hasOwn(p.items, id) ? (p.items[id] ?? emptyItemStats()) : emptyItemStats()) },
       })),
     played(id) {
+      lately = undefined;
       const before = core.lately();
       if (before[0] !== id) {
         lately = [id, ...before.filter((x) => x !== id)].slice(0, LATELY_MAX);
@@ -203,6 +218,7 @@ export function createCore(deps: SessionDeps): Core {
       return places;
     },
     keepPlace(id, text) {
+      places = undefined;
       const before = core.places();
       if ((Object.hasOwn(before, id) ? before[id] : null) === text) return;
       const others = Object.entries(before).filter(([x]) => x !== id);
@@ -283,6 +299,11 @@ export function createCore(deps: SessionDeps): Core {
       toastTimer = deps.setTimeout(core.dismissToast, undo === undefined ? toastMs(text) : noteMs(text));
       changed.emit();
     },
+    announce(text) {
+      core.showToast(text);
+      if (toast !== null) toast = { ...toast, large: true };
+      changed.emit();
+    },
     holdToast(on) {
       deps.clearTimeout(toastTimer);
       if (toast === null || on) return;
@@ -320,8 +341,23 @@ export function createCore(deps: SessionDeps): Core {
       const changes = early ?? [];
       early = undefined;
       for (const change of changes) profile = change(profile);
-      if (changes.length > 0 || newest?.ok === true) saver.schedule();
+      unwritten = newest?.ok === true ? [() => newest.value, ...changes] : [...changes];
+      if (unwritten.length > 0) saver.schedule();
       else saved = profile;
+      changed.emit();
+    },
+    async reread() {
+      // Not before the first read, nor while this tab has what the storage would not take.
+      if (early !== undefined || keepUnsaved() || storage.profileOwed?.() === true) return;
+      const from = writes;
+      const doc = await storage.loadProfile();
+      if (writes !== from) return core.reread();
+      const read = doc === undefined ? undefined : migrate(doc);
+      if (read?.ok !== true) return;
+      lately = undefined;
+      places = undefined;
+      profile = unwritten.reduce((p, change) => change(p), read.value);
+      if (unwritten.length === 0) saved = profile;
       changed.emit();
     },
     flush() {

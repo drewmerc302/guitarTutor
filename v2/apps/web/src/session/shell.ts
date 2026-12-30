@@ -31,8 +31,8 @@ const LOCK_WAIT_MS = 600;
 
 const TUNING_OPTIONS: Option<TuningId>[] = Object.values(TUNINGS).map((t) => ({ value: t.id, label: t.name }));
 
-/** The tuning with its capo: "Drop D, capo 2". */
-const tuningWords = ({ tuningLabel, capo }: Pick<ContextVM, "tuningLabel" | "capo">): string => (capo === 0 ? tuningLabel : `${tuningLabel}, capo ${String(capo)}`);
+/** The tuning with its capo: "Drop D, capo 2"; the capo alone on standard tuning. */
+const tuningWords = ({ tuningLabel, capo }: Pick<ContextVM, "tuningLabel" | "capo">): string => (capo === 0 ? tuningLabel : tuningLabel.startsWith("Standard") ? `Capo ${String(capo)}` : `${tuningLabel}, capo ${String(capo)}`);
 
 /** The view-model with the preset's name where the strings are one, whatever the octave the file wrote them in. */
 const named = (vm: ContextVM, instrument: Instrument): ContextVM => {
@@ -257,7 +257,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
     const step = t?.clockMode === "step";
     const tempo = (by: number): void => {
       commands.setSpeed(Math.min(1, Math.max(0.25, Math.round(((t?.speed ?? 1) + by) * 100) / 100)));
-      core.showToast(`${String(Math.round(player.getState().transport?.tempo ?? 0))} bpm`);
+      core.announce(`${String(Math.round(player.getState().transport?.tempo ?? 0))} bpm`);
     };
     switch (action) {
       case "toggle-play":
@@ -265,17 +265,17 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
         if (step) commands.stepForward();
         else if (t?.playing === true) {
           commands.pause();
-          core.showToast("Paused");
+          core.announce("Paused");
         } else {
           commands.play();
-          core.showToast("Playing");
+          core.announce("Playing");
         }
         return;
       case "back":
         if (step) commands.stepBack();
         else {
           commands.backToStart();
-          core.showToast(t?.loop === null || t?.loop === undefined ? "Back to the start" : "Back to the loop's start");
+          core.announce(t?.loop === null || t?.loop === undefined ? "Back to the start" : "Back to the loop's start");
         }
         return;
       case "faster":
@@ -288,7 +288,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
         return;
       case "loop-bar":
         commands.loopCurrentBar();
-        core.showToast(player.getState().transport?.loop === null ? "Loop off" : `Looping bar ${String(player.getState().transport?.bar ?? 1)}`);
+        core.announce(player.getState().transport?.loop === null ? "Loop off" : `Looping bar ${String(player.getState().transport?.bar ?? 1)}`);
         return;
       case "toggle-stage":
         commands.toggleStage();

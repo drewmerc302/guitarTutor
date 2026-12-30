@@ -163,6 +163,52 @@
   font-weight: 600;
 }
 
+.op .practice-keyname-place {
+  margin: 0;
+  font-size: var(--op-type-18);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What to do, on a line of its own under the key. */
+.op .practice-keyname-how {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--op-type-15);
+}
+
+/* The count-in, large and on the yellow of what sounds now, over the place of the first note. It takes no room. */
+.op .practice-tab-strip,
+.op .practice-grid {
+  position: relative;
+}
+
+.op .practice-count {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  box-sizing: border-box;
+  min-width: 48px;
+  margin: 0;
+  padding: 6px 10px;
+  transform: translateX(-50%);
+  background: var(--op-now);
+  color: var(--op-ink);
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  font-family: var(--op-font-display);
+  font-size: var(--op-type-36);
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  pointer-events: none;
+}
+
+.op .practice-keyname > .practice-count {
+  position: static;
+  align-self: center;
+  transform: none;
+}
+
 /* The keys have the rest of the window: the neck, and under it their boxes or the tab. */
 .op .practice-stage[data-kind="keys"],
 .op .practice-stage[data-kind="keys"] > .practice-picture {
@@ -268,6 +314,20 @@
 .op .practice-transport-row :is(.op-toggle, .op-toggle-face) {
   width: 100%;
   box-sizing: border-box;
+}
+
+.op .practice-speed-switch {
+  grid-column: 1 / -1;
+}
+
+.op .practice-reached {
+  display: grid;
+  gap: var(--op-space);
+}
+
+.op .practice-reached p {
+  margin: 0;
+  font-size: var(--op-type-15);
 }
 
 .op .practice-tempo-control {

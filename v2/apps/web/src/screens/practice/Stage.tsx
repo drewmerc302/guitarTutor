@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Swatch } from "../../neck";
-import { usePractice, usePracticeBeat } from "../../session";
+import { usePractice, usePracticeBeat, type DrillPace, type DrillThing } from "../../session";
 import { KeyBoxes } from "../explore";
 import { AccentGrid } from "./AccentGrid";
 import { Arm } from "./Arm";
+import { CountIn } from "./CountIn";
 import { ClickSettings } from "./ClickSettings";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { KeysProblem } from "./Problem";
@@ -25,14 +26,27 @@ export function Stage(): ReactNode {
 const NOW = { colorKey: "inversion:0", role: "chordTone" } as const;
 const NEXT = { colorKey: "inversion:1", role: "chordTone" } as const;
 
+const KEYS = 12;
+const TIMES: Readonly<Record<DrillPace, string>> = { 1: "one on each click", 2: "two to a click", 4: "four to a click" };
+
+/** What is to be done, in one line. */
+function whatToPlay(thing: DrillThing, now: string): string {
+  if (thing.kind === "note") return `Play every marked ${now}, ${TIMES[thing.pace]}. Then the next key.`;
+  if (thing.kind === "chord") return thing.pace === 1 ? "Strum each marked shape once, on the click." : `Strum the marked shape for ${String(thing.pace)} beats. Then the next one.`;
+  return "Play the marked notes in the order of the tab. Then the next key, without stopping.";
+}
+
 /** The key that sounds, large, and the one that comes next, each with the ink it has on the neck (J70). On a short window it stands in the title line (the header draws it there). */
-export function KeyName(): ReactNode {
+export function KeyName({ short = false }: { readonly short?: boolean }): ReactNode {
   const names = usePractice((s) => s.keys.names);
   const where = usePractice((s) => s.keys.where);
+  const thing = usePractice((s) => s.keys.choice.thing);
   const at = usePracticeBeat((b) => b.keyIndex);
   const here = at ?? 0;
   const now = names[here];
   // Where a key has several shapes the next one here is the next key: the neck shows the next shape.
+  // Which key of the twelve: a key may have several shapes, and the lap may go round again in another kind of chord.
+  const key = names.slice(0, here + 1).filter((name, i) => name !== names[i - 1]).length;
   const next = [...names.slice(here + 1), ...names.slice(0, here)].find((name) => name !== now);
   return (
     <div className="practice-keyname" data-part="key-name" data-live="">
@@ -40,6 +54,7 @@ export function KeyName(): ReactNode {
         <Swatch {...NOW} />
         {now ?? ""}
       </p>
+      {now === undefined ? null : <p className="practice-keyname-place" data-part="key-place">{`Key ${String(((key - 1) % KEYS) + 1)} of ${String(KEYS)}`}</p>}
       {where[here] === undefined ? null : <p className="practice-keyname-where">{where[here]}</p>}
       {next === undefined ? null : (
         <p className="practice-keyname-next" data-part="next-key">
@@ -48,6 +63,9 @@ export function KeyName(): ReactNode {
           {next}
         </p>
       )}
+      {/* The other drills have it over their tab. */}
+      {thing.kind === "chord" ? <CountIn at={0} /> : null}
+      {now === undefined || short ? null : <p className="practice-keyname-how" data-part="how-to">{whatToPlay(thing, now)}</p>}
     </div>
   );
 }

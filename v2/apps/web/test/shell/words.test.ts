@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LABEL_WORDS, PLACES, capoWords, delayWords, pageTitle, replaceWords, tapWords } from "../../src/shell/words";
+import { LABEL_OPTIONS } from "../../src/session";
+import { PLACES, capoWords, delayWords, pageTitle, replaceWords, tapWords } from "../../src/shell/words";
 
 describe("words of the shell", () => {
   it("names the two destinations in the order of the navigation", () => {
@@ -19,7 +20,7 @@ describe("words of the shell", () => {
   });
 
   it("calls every label mode by a word of its own", () => {
-    const words = Object.values(LABEL_WORDS);
+    const words = LABEL_OPTIONS.map((o) => o.label);
     expect(words).toHaveLength(4);
     expect(new Set(words).size).toBe(4);
     expect(words.every((w) => w !== "")).toBe(true);

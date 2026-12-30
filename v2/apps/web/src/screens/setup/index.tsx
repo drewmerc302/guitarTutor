@@ -1,24 +1,20 @@
 import type { LabelMode } from "@gt/contracts";
 import type { ReactNode } from "react";
 import { Choice, LinkButton } from "../../design";
-import { useCommands, usePractice, useShell } from "../../session";
+import { fingerless, LABEL_OPTIONS, useCommands, usePractice, useShell } from "../../session";
 import "./setup.css";
 
-const LABELS: readonly { value: LabelMode; label: string }[] = [
-  { value: "degree", label: "Degrees" },
-  { value: "note", label: "Notes" },
-  { value: "finger", label: "Fingers" },
-  { value: "none", label: "None" },
-];
+const UNFINGERED = LABEL_OPTIONS.filter((o) => o.value !== "finger");
 
-/** What the markers say: one preference for chords, triads and songs and one for the rest, the same choices as in Settings (UX-02a). */
+/** What the markers say: one preference for chords, triads and songs and one for the rest, the same choices as in Settings (UX-02a). Fingers is left out where the notes have none. */
 export function LabelsRow(): ReactNode {
   const group = usePractice((s) => s.labelGroup);
   const labels = useShell((s) => s.settings.labels[group]);
+  const fingered = usePractice((s) => s.fingered);
   const { shell } = useCommands();
   return (
     <div className="setup-labels">
-      <Choice<LabelMode> legend="Labels" options={LABELS} value={labels} onChange={(mode) => shell.setLabelMode(mode, group)} />
+      <Choice<LabelMode> legend="Labels" options={fingered ? LABEL_OPTIONS : UNFINGERED} value={fingerless(labels, fingered)} onChange={(mode) => shell.setLabelMode(mode, group)} />
     </div>
   );
 }

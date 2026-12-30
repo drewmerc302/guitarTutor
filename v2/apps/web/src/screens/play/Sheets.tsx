@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Choice, ChoiceButton } from "../../design";
 import { Sheet } from "../../parts";
 import { barsWords, issueGroups, severityWords, trustLines } from "../../parts/importReport";
-import { useCommands, usePlay, useShell } from "../../session";
+import { LABEL_OPTIONS, useCommands, usePlay, useShell } from "../../session";
 import { useSay } from "./Announce";
 
 // ---------------------------------------------------------------------------
@@ -27,12 +27,6 @@ const CAMERA: readonly { value: CameraPolicy; label: string }[] = [
   { value: "follow", label: "Follow the hand" },
   { value: "full", label: "Whole neck" },
 ];
-const LABELS: readonly { value: LabelMode; label: string }[] = [
-  { value: "degree", label: "Degree" },
-  { value: "note", label: "Note name" },
-  { value: "finger", label: "Finger number" },
-  { value: "none", label: "None" },
-];
 
 /** What the neck shows and how it moves. Kept out of the way until asked for. */
 export function NeckOptions({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
@@ -46,7 +40,7 @@ export function NeckOptions({ open, onClose }: { open: boolean; onClose: () => v
         <Choice<Lookahead> legend="Show what comes next" options={AHEAD} value={neck.lookahead} onChange={play.setLookahead} />
         <Choice<BendDepiction> legend="Bends" options={BENDS} value={neck.depiction} onChange={play.setBendDepiction} />
         <Choice<CameraPolicy> legend="Neck view" options={CAMERA} value={neck.camera} onChange={play.setCameraPolicy} />
-        <Choice<LabelMode> legend="Marker labels" options={LABELS} value={labels} onChange={(mode) => shell.setLabelMode(mode, "chords")} />
+        <Choice<LabelMode> legend="Labels" options={LABEL_OPTIONS} value={labels} onChange={(mode) => shell.setLabelMode(mode, "chords")} />
       </div>
     </Sheet>
   );

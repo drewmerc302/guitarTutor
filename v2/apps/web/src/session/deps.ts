@@ -85,6 +85,12 @@ export interface SessionDeps {
   demo?: { fileName: string; text: string };
   /** The chord sheets that ship with it (`demoSheet.ts`), in the same way ("demo-sheet"). A sheet is known by its file name. */
   demoSheets?: readonly { fileName: string; text: string }[];
+  /**
+   * The other tabs that have the app open. `tell` says that something was saved; `listen` hears it from another tab, and
+   * when this one comes back in sight. Each tab holds all of it in memory: without this the last one to save would undo
+   * what the others did. Left out, there are none.
+   */
+  tabs?: { tell(): void; listen(heard: () => void): () => void };
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
   /** Asks for the microphone and opens it, in answer to a press, or says why there is none; never rejects. Left out, there is none. */

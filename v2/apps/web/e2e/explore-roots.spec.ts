@@ -19,7 +19,7 @@ async function open(page: Page): Promise<void> {
 test("a root is one tap and the type stays: C sharp m7, then D, gives D m7", async ({ page }) => {
   await open(page);
   await goTopic(page, "chords");
-  await page.getByRole("radiogroup", { name: "Root" }).getByRole("radio", { name: "C#", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "Root" }).getByRole("radio", { name: "Db", exact: true }).click();
   await page.getByRole("radiogroup", { name: "Type" }).getByRole("radio", { name: "m7", exact: true }).click();
   // The chord's name is in the toolbar over the neck (DX-05), the shape on the neck.
   const answer = page.getByRole("group", { name: "Voicings" });
@@ -79,10 +79,10 @@ test("the answer to a chord is its name and 1 of N in the toolbar, the shape on 
   await expect(answer).toHaveScreenshot("answer.png", SNAPSHOT);
 });
 
-test("All 30 types opens the chart, and the rail has the one way back to the neck", async ({ page }) => {
+test("See all 30 as boxes opens the chart, and the rail has the one way back to the neck", async ({ page }) => {
   await open(page);
   await withSession(page, (s) => void s.explore.commands.setLens({ type: "chord", quality: "maj" }));
-  await page.getByRole("button", { name: /^All \d+ types$/ }).click();
+  await page.getByRole("button", { name: /^See all \d+ as boxes$/ }).click();
   await expect(page.getByRole("list", { name: "Chord chart" })).toBeVisible();
   // a11y gate finding 10: the change of the whole main column is said.
   await expect(page.locator(".explore-status")).toHaveText(/^Chart of all \d+ chord types of A$/);
