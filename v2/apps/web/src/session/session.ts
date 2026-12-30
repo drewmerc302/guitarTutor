@@ -29,7 +29,8 @@ export function createSession(deps: SessionDeps): Session {
     play: showInPlayer,
     openInPlayer: (id) => player.commands.openItem(id),
     openSheet: (id) => practice.openSong(id),
-    openProgression: (title, recipe) => practice.openProgression(title, recipe),
+    openProgression: (item, recipe) => practice.openProgression(item, recipe),
+    openExercise: (item) => practice.openExercise(item),
     onItemChanged(id, title) {
       parts.player?.itemChanged(id, title);
       if (title === null) parts.practice?.songGone(id);
@@ -48,6 +49,7 @@ export function createSession(deps: SessionDeps): Session {
     play: showInPlayer,
     silencePlayer: player.pause,
     add: library.add,
+    holds: library.holds,
     titles: library.titles,
     song: library.sheet,
     sheets: library.sheets,

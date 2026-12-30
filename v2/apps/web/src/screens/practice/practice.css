@@ -36,6 +36,21 @@
   min-width: 0;
 }
 
+/* Save, or once it is saved the link to where it is. */
+.op .practice-save {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.op .practice-save > .op-glyph {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
 /* A section header on paper: bold, 14 px, in oxblood, as the kit's headers are (DX-03). */
 .op .practice-caption {
   flex: none;
@@ -3120,6 +3135,13 @@
 
 .op .practice-prog-lists .op-select:is([data-part="mode"], [data-part="palette"]) {
   max-width: 6.75rem;
+}
+
+/* On the narrowest of them the link to the saved practice, which is wider than Save, has its place on the line too. */
+@media (max-width: 1100px) {
+  .op .explore[data-thin] .practice-prog-lists .op-select:not([data-part]) {
+    max-width: 8.75rem;
+  }
 }
 
 /* Low enough that the neck has its place under them, playing or not. */

@@ -109,7 +109,7 @@ test.describe("at stand size", () => {
     await expect(page.getByRole("button", { name: "Next position" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("A minor pentatonic, box 1 (E shape)");
     await expect(page.getByRole("group", { name: "Degrees shown" }).getByRole("button", { pressed: true })).toHaveText(["1", "b3", "4", "5", "b7"]);
-    for (const name of ["Save this view", "Copy link"]) await expect(page.getByRole("button", { name })).toBeVisible();
+    for (const name of ["Save", "Copy link"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     await expect(screen(page)).toHaveScreenshot("explore-scale.png", SNAPSHOT);
   });
 
@@ -842,13 +842,32 @@ test.describe("hearing, practising, saving, sharing", () => {
     await expect(status).toHaveText("Stopped");
   });
 
-  test("saves the lens and says so", async ({ page }) => {
+  test("saves what is set up, says where it is beside the title, and opens it again on its page as it was", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: "Save this view" }).click();
-    // Said once, by the shell: the screen has no line of its own for it.
-    await expect(page.getByText(/^Saved A minor pentatonic/)).toHaveCount(1);
-    await expect(screen(page).locator(".explore-status")).toHaveText("");
-    expect(await withSession(page, (s) => s.explore.getState().savedLenses.map((l) => l.title))).toEqual(["A minor pentatonic, box 1 (E shape)"]);
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    const link = page.getByRole("link", { name: "In Saved practice" });
+    await withSession(page, (s) => {
+      s.explore.commands.stepPosition(1);
+      s.practice.commands.setTempo(104);
+      s.practice.commands.setExercise({ pattern: "thirds" });
+    });
+    const title = await page.getByRole("heading", { level: 2 }).innerText();
+    await save.click();
+    await expect(link).toBeFocused();
+    await expect(page.locator(".op-toast p")).toHaveCount(0);
+    // Another tempo is not what was saved.
+    await withSession(page, (s) => s.practice.commands.setTempo(90));
+    await expect(save).toBeVisible();
+    await withSession(page, (s) => {
+      s.practice.commands.setExercise({ pattern: "straight" });
+      s.practice.commands.openTopic("chords");
+    });
+    await page.goto("/#/saved");
+    await page.getByRole("list", { name: "Saved practice" }).getByRole("button", { name: /^Practice/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Scales" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText(title);
+    await expect(link).toBeVisible();
+    expect(await withSession(page, (s) => [s.practice.getState().tempo, s.practice.getState().exercise.choice.pattern])).toEqual([104, "thirds"]);
   });
 
   test("copies the link and says so", async ({ page, context }) => {
@@ -881,8 +900,8 @@ test.describe("states", () => {
     expect(n).toBe(6 * 13);
     await expect(page.locator(`${NECK} [data-marker]`)).toHaveCount(n);
     // A note on the far side of the neck can be reached by scrolling.
-    await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
-    await page.getByRole("button", { name: "Save this view" }).click();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("No scale holds all of these intervals")).toBeVisible();
   });
 

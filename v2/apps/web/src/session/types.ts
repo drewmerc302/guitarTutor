@@ -827,6 +827,8 @@ export interface PracticeState {
   recent: readonly RecentDrill[];
   /** The page the drill is on. */
   topic: Topic;
+  /** Whether what is on the page, just as it is set up, is among the saved practice; "held" while it cannot be saved, and `null` where there is nothing to save: the Metronome, and a song, which is among the songs. */
+  kept: "saved" | "open" | "held" | null;
   /** For the page all of them start from: the drills that were practiced last, the one that is set up now among them, and the last of each page. */
   hub: { recent: readonly RecentDrill[]; last: Readonly<Partial<Record<Topic, RecentDrill>>> };
   /** The songs of the Library that have a chord sheet, by title. */
@@ -1006,8 +1008,8 @@ export interface PracticeCommands {
   stop(): void;
   /** Changes the exercise; what is left out stays. */
   setExercise(choice: Partial<ExerciseChoice>): void;
-  /** Saves the exercise in the Library. */
-  saveExercise(name?: string): Outcome;
+  /** Saves what is on the page as it is set up, its tempo and its tuning with it, among the saved practice. Nothing is added when it is there already. */
+  save(name?: string): Outcome;
   /** Chooses a strumming pattern by id: on the page of a chord the chord's, everywhere else that of the progressions and the songs. */
   setPattern(id: string): Outcome;
   /** Sets the strumming's own key. The chords go along: a preset is made anew, the player's own move to another note and stay in another mode. No other screen's key is touched. */
@@ -1048,8 +1050,6 @@ export interface PracticeCommands {
   countSong(times: 0.5 | 2): Outcome;
   /** How the chords are played: full or as triads, on which strings, and where on the neck. What sounds goes on in the new shapes. */
   setProgressionShapes(patch: Partial<ChordShapes>): Outcome;
-  /** Saves the progression, strummed in the pattern at the tempo, in the Library. */
-  saveStrumProgression(name?: string): Outcome;
   /** Ticks or unticks "can play this" for a pattern. */
   toggleDone(patternId: string): void;
   /** Opens the drill on the page in the player: its exercise, its strumming (the chord, or the progression) or its twelve keys. A click has nothing to open and is refused. */

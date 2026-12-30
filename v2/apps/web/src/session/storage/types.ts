@@ -4,7 +4,7 @@
  * document.
  */
 
-import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName } from "@gt/contracts";
+import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName, SpeedTrainer } from "@gt/contracts";
 import type { ChordSheet } from "@gt/pdftab";
 import type { Band } from "../band";
 import type { SongTiming } from "../timing";
@@ -54,6 +54,32 @@ export interface ProgressionRecipe {
   page?: Record<string, unknown>;
 }
 
+/** What a chord or a set of triads on the neck is set to beyond its lens, and which of the views of it is on. */
+export interface NeckSetup {
+  /** 0-based place among the positions, the shapes of an arpeggio or the voicings of a chord. */
+  index: number;
+  /** The strings the triads are on, first the highest; "all" for every set. */
+  strings: readonly [number, number, number] | "all";
+  /** The inversion shown while the triads are on all strings. */
+  inversion: 0 | 1 | 2;
+  /** Whether the inversions are told apart by color. */
+  compare: boolean;
+  /** The number of the tone that is lowest in the shapes of a chord, 1 the root. */
+  lowest: number | "any";
+  /** The shapes of a chord as a chart, not on the neck. */
+  chart: boolean;
+}
+
+/** What a drill was set up with beyond its recipe, to put it back on its page. */
+export interface SavedSetup {
+  /** What was on the neck, where the recipe does not say: a chord and triads are kept as the shapes they are. */
+  lens?: Lens;
+  neck?: NeckSetup;
+  /** The strumming pattern of a chord. */
+  pattern?: string;
+  trainer?: SpeedTrainer;
+}
+
 /** An imported song: the contract's entry and the import report. */
 export interface SongItem {
   kind: "song";
@@ -85,6 +111,8 @@ export interface MadeItem {
   title: string;
   addedOn: LibraryEntry["addedOn"];
   recipe: ExerciseRecipe | DrillRecipe | ProgressionRecipe;
+  /** Left out on what was saved before it was kept. */
+  setup?: SavedSetup;
 }
 
 /** One library item as stored. Saved lenses live in the profile. */

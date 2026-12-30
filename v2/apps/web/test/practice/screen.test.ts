@@ -236,7 +236,8 @@ describe("a scale drill", () => {
     expect(byName(screen, "h2").map(words)).toEqual(["A minor pentatonic, box 1 (E shape)"]);
     expect(all(screen, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
     expect(all(screen, (t) => t.attrs["data-form"] === "full")).toHaveLength(1);
-    expect(buttons(draw((await sessionRig()).session, Extras))).toEqual(expect.arrayContaining(["See it as a song", "Save this drill"]));
+    expect(buttons(screen)).toContain("Save");
+    expect(buttons(draw((await sessionRig()).session, Extras))).toEqual(["See it as a song", "History"]);
   });
 
   it("has a control for the pattern, the rhythm, the direction, the accents and the picking", async () => {
@@ -255,7 +256,6 @@ describe("a scale drill", () => {
     expect(words(part(stage, "exercise-error")[0] as Tag)).toContain(message);
     expect(buttons(stage)).toContain("Use straight notes");
     expect(all(stage, (t) => t.attrs["data-form"] !== undefined)).toHaveLength(0);
-    expect(byName(draw(session, Extras), "button").filter((b) => b.attrs.disabled !== undefined).map(words)).toEqual(["Save this drill"]);
     // See it as a song keeps the focus, and says so beside it.
     expect(words(draw(session, Extras))).toContain("This drill cannot be made yet. See the note on the page.");
   });
@@ -276,7 +276,8 @@ describe("a drill through the keys", () => {
   });
 
   it("can be saved to the library from the page", async () => {
-    expect(buttons(draw(await drilling("keys"), Extras))).toContain("Save this drill");
+    expect(buttons(draw(await drilling("keys"), PracticeScreen))).toContain("Save");
+    expect(buttons(draw(await drilling("click"), PracticeScreen))).not.toContain("Save");
   });
 });
 
@@ -397,7 +398,7 @@ describe("strumming a progression", () => {
     expect(all(draw(session, Stage), (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(1);
     const how = draw(session, StrumHow, { spoken: true });
     expect(byName(part(how, "patterns")[0] as Tag, "input").length).toBeGreaterThan(5);
-    expect(buttons(draw(session, Extras))).toContain("Save this drill");
+    expect(buttons(draw(session, PracticeScreen))).toContain("Save");
     expect(byName(how, "label").some((l) => words(l).includes("I can play this"))).toBe(true);
     expect(byName(how, "label").some((l) => words(l).includes("Say each chord"))).toBe(true);
   });

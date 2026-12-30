@@ -118,7 +118,7 @@ describe("the player's own progression", () => {
 
   it("is there on the next visit, and saved among the others under the names of its chords", async () => {
     const first = await own("G", "Em", "Em");
-    must(first.session.practice.commands.saveStrumProgression());
+    must(first.session.practice.commands.save());
     await first.session.flush();
     const next = await sessionRig({ subjects: first.subjects, storage: first.storage });
     next.session.practice.commands.openOwnProgression();
@@ -133,9 +133,11 @@ describe("the player's own progression", () => {
   it("is saved once, and takes the place of other chords when it opens, which Undo brings back", async () => {
     const r = await own("G", "Em");
     const { practice, library, shell } = r.session;
-    must(practice.commands.saveStrumProgression());
-    must(practice.commands.saveStrumProgression());
-    expect(shell.getState().toast?.text).toMatch(/^Already saved: /);
+    must(practice.commands.save());
+    must(practice.commands.save());
+    // The page says it where Save was, and no message covers it.
+    expect(practice.getState().kept).toBe("saved");
+    expect(shell.getState().toast).toBeNull();
     expect(library.getState().rows).toHaveLength(1);
     must(practice.commands.addProgressionChord("C"));
     must(await library.commands.openItem(library.getState().rows[0]?.id ?? ""));

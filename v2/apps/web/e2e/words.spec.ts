@@ -93,9 +93,9 @@ test("Play: the shape on the neck, staying on it, the stand view and its keys, a
   await expectWords(page, "the list of keys");
 });
 
-test("Practice: Save this view, the frets, and the scales say major and natural minor", async ({ page }) => {
+test("Practice: Save, the frets, and the scales say major and natural minor", async ({ page }) => {
   await openApp(page, { hash: "#/practice/scales" });
-  await expect(page.getByRole("button", { name: "Save this view" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   // DX-06: at 1180 wide the neck is a page of 12 frets, and the pager in place of Lower and Higher frets names the frets of each.
   await expect(page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio")).toHaveCount(2);
   for (const name of ["0 to 12", "12 to 24"]) await expect(page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio", { name, exact: true })).toBeAttached();

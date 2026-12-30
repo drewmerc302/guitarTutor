@@ -198,11 +198,11 @@ test.describe("the empty screens", () => {
     await openApp(page, { demo: true });
     await withSession(page, async (s) => {
       s.practice.commands.changeDrill("strumming");
-      s.practice.commands.saveStrumProgression("A progression");
+      s.practice.commands.save("A progression");
     });
     await page.goto("/#/saved");
     await page.getByRole("tab", { name: "Saved views" }).click();
-    await expect(page.getByText("Save a view from Practice and it appears here.")).toBeVisible();
+    await expect(page.getByText("No saved views yet. An interval you save in Practice appears here.")).toBeVisible();
     await expect(page.locator('[data-part="example"]')).toContainText("Example of a saved view");
     await page.goto("/#/library");
     await page.getByRole("searchbox").fill("amzing grce");

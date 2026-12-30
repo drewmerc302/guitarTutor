@@ -35,7 +35,7 @@ import { createEmitter, createMemo, createView, sameFields } from "./store";
 import { createStableVMs } from "./host/stableVMs";
 import { colorByIn, fingersOf, pictureOf } from "./picture";
 import { MAX_ENTRIES, MAX_REMEMBERED, longestStreak, readDrills, readEntries, withoutMinutes, type LoggedEntry, type RememberedDrill } from "./storage/drills";
-import type { DrillRecipe, ExerciseRecipe, MadeItem, ProgressionRecipe } from "./storage/types";
+import type { DrillRecipe, ExerciseRecipe, MadeItem, NeckSetup, ProgressionRecipe } from "./storage/types";
 import { drillThingOf } from "./storage/validate";
 import { typed, typedFocus } from "./typed";
 import type {
@@ -194,6 +194,8 @@ export interface PracticeDeps {
   silencePlayer(): void;
   /** Adds an exercise to the library. The title of the one that is there already when it was saved before, and then nothing is added. */
   add(item: MadeItem, named?: boolean): string | null;
+  /** Whether this was saved before, just as it is. */
+  holds(item: Pick<MadeItem, "recipe" | "setup">): boolean;
   /** Titles of the library items by id. */
   titles(): ReadonlyMap<string, string>;
   /** A song of the library that has a chord sheet; `null` when there is none, `undefined` while the library is still being read. */
@@ -209,7 +211,9 @@ export interface Practice extends PracticeFacade {
   /** Puts a song of the library up as the progression, from its first chord. */
   openSong(id: string): Outcome;
   /** Puts a saved progression back on its page as it was saved. */
-  openProgression(title: string, recipe: ProgressionRecipe): Outcome;
+  openProgression(item: MadeItem, recipe: ProgressionRecipe): Outcome;
+  /** Puts a saved exercise back on its page as it was saved; `null` when it was saved before the page was kept with it, and only the player can play it. */
+  openExercise(item: MadeItem): Outcome | null;
   /** A song was taken out of the library. */
   songGone(id: string): void;
   /** Whether a drill sounds. */
@@ -1365,9 +1369,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   }
 
   /** Puts the lens of a drill on the neck. The blues boxes run together are a choice of the drill, and the neck opens on the first of them. */
-  function showDrillLens(lens: Lens): void {
+  function showDrillLens(lens: Lens, neck?: NeckSetup): void {
     connect = lens.position?.id === ALL_BOXES;
-    drill.showLens(lens);
+    drill.showLens(lens, neck);
   }
 
   const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -1500,10 +1504,14 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function show(rec: RememberedDrill, view = true): void {
     applyData(rec, view);
     kind = rec.kind;
-    metronomeInput = { ...metronomeInput, ...(rec.trainer === null ? {} : { trainer: rec.trainer }) };
-    if (rec.trainer === null) delete metronomeInput.trainer;
+    pace(rec.tempo, rec.trainer);
+  }
+
+  function pace(tempo: number, trainer: SpeedTrainer | null): void {
+    metronomeInput = { ...metronomeInput, ...(trainer === null ? {} : { trainer }) };
+    if (trainer === null) delete metronomeInput.trainer;
     metronome.update(config());
-    core.setTempo(rec.tempo);
+    core.setTempo(tempo);
   }
 
   /** Whether what a drill is made of is there: a song may have been taken out of the library. */
@@ -1671,6 +1679,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       labelGroup: labelGroup(),
       recent: recentOf(),
       topic: topicNow(),
+      kept: keptState(),
       hub: hubOf(),
       songs: deps.sheets(),
       countIn: core.settings().countIn > 0,
@@ -1801,14 +1810,56 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     keepStrum();
   }
 
-  /** Keeps a drill in the library and says so, or that it was there. */
-  function keepItem(item: MadeItem, name: string | undefined): { ok: true } {
-    const there = deps.add(item, name !== undefined);
-    core.showToast(there === null ? `Saved ${item.title}` : `Already saved: ${there}`);
-    return done();
+  type Keepable = Pick<MadeItem, "kind" | "title" | "recipe" | "setup">;
+
+  /**
+   * What Save would keep of the page: the drill with its tempo, its tuning and all that is chosen for it; "view" for what
+   * is on the neck where no drill is made of it (an interval); `null` where there is nothing to keep, on the Metronome and
+   * in a song, which is among the songs already.
+   */
+  function keepable(): Keepable | "view" | Extract<Outcome, { ok: false }> | null {
+    const { trainer } = config();
+    const paced = trainer === undefined ? {} : { trainer };
+    switch (kind) {
+      case "strumming": {
+        if (strumSong !== null) return null;
+        const { recipe, made } = strumProgression();
+        if (recipe === null || !made.ok) return made.ok ? refuse("no-progression", "Choose a progression to strum first.") : made;
+        return { kind: "progression", title: strumChords().title, recipe: { ...withBand(recipe), page: pageOf() }, setup: paced };
+      }
+      case "keys": {
+        const keys = keysMade();
+        return keys.ok ? { kind: "exercise", title: keys.value.title, recipe: keysRecipe(core.tempo()), setup: paced } : keys;
+      }
+      case "scale": {
+        const made = currentExercise();
+        // A view that cannot be kept says why when Save is pressed.
+        if ("error" in made) return "view";
+        if (made.recipe.kind === "exercise") return { kind: "exercise", title: made.title, recipe: made.recipe, setup: paced };
+        const lens = drill.lens();
+        const pattern = drill.chordShape() === null ? {} : { pattern: chordPattern.id };
+        return { kind: "progression", title: made.title, recipe: made.recipe, setup: { ...paced, ...(lens === null ? {} : { lens }), neck: drill.setup(), ...pattern } };
+      }
+      default:
+        return null;
+    }
   }
 
-  function openProgression(title: string, recipe: ProgressionRecipe): Outcome {
+  function keptState(): PracticeState["kept"] {
+    const now = keepable();
+    if (now === null) return null;
+    if (now === "view") return drill.viewSaved() ? "saved" : "open";
+    if ("ok" in now) return "held";
+    return deps.holds(now) ? "saved" : "open";
+  }
+
+  /** The title, and the tempo with it where something else has that name. */
+  function freeTitle(title: string, bpm: number): string {
+    const taken = new Set(deps.titles().values());
+    return taken.has(title) ? `${title}, ${String(bpm)} bpm` : title;
+  }
+
+  function openProgression({ title, setup }: MadeItem, recipe: ProgressionRecipe): Outcome {
     const page = recipe.page ?? {};
     // Saved before the page was kept with it: its chords, in the shapes that come by themselves.
     const slots = recipe.chords.flatMap(({ name, bars }) => {
@@ -1820,6 +1871,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (common === undefined && next.slots.length === 0) return refuse("no-chords", "The chords of this progression could not be read.");
     const had = own;
     unopened.delete("progressions");
+    drill.tuneAs(recipe);
     goTo(() => {
       kind = "strumming";
       strumSong = null;
@@ -1832,7 +1884,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     strumShapes = readShapes(page.shapes) ?? FIRST_SHAPES;
     preset = patternById(recipe.patternId) ?? preset;
     band = recipe.band ?? NO_BAND;
-    core.setTempo(recipe.bpm);
+    // One from before the speed trainer was kept with it leaves the trainer as it is.
+    if (setup === undefined) core.setTempo(recipe.bpm);
+    else pace(recipe.bpm, setup.trainer ?? null);
     keepStrum();
     remember({ touch: true });
     refreshBeat();
@@ -1849,6 +1903,30 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         return Promise.resolve(OK);
       });
     }
+    return done();
+  }
+
+  function openExercise({ recipe, setup }: MadeItem): Outcome | null {
+    const lens = recipe.kind === "exercise" ? recipe.lens : setup?.lens;
+    if (recipe.kind !== "drill" && lens === undefined) return null;
+    remember();
+    end();
+    drill.tuneAs(recipe);
+    if (recipe.kind === "drill") {
+      kind = "keys";
+      const thing = playableThing(recipe.thing, recipe.start);
+      keysChoice = { thing, order: recipe.order, start: recipe.start };
+      lastThings = { ...lastThings, [thing.kind]: thing };
+    } else if (lens !== undefined) {
+      kind = "scale";
+      showDrillLens(lens, setup?.neck);
+      if (recipe.kind === "exercise") exercise = recipe.settings;
+      chordPattern = patternById(setup?.pattern) ?? chordPattern;
+      keepStrum();
+    }
+    pace(recipe.bpm, setup?.trainer ?? null);
+    unopened.delete(topicNow());
+    remember({ touch: true });
     return done();
   }
 
@@ -2074,18 +2152,17 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       restartExercise();
       done();
     },
-    saveExercise(name) {
-      if (kind === "keys") {
-        const keys = keysMade();
-        if (!keys.ok) return refused(keys.reason, keys.message);
-        const title = name?.trim() || keys.value.title;
-        return keepItem({ kind: "exercise", id: core.deps.newId(), title, addedOn: core.today(), recipe: keysRecipe(core.tempo()) }, name);
+    save(name) {
+      const now = keepable();
+      if (now === null) return refused("nothing-to-save", kind === "strumming" ? "This song is in your songs already." : "There is nothing to save here.");
+      if (now === "view") {
+        const r = drill.saveView();
+        return r.ok ? done() : refused(r.reason, r.message);
       }
-      const made = currentExercise();
-      if ("error" in made) return refused(made.error.reason, made.error.message);
-      const title = name?.trim() || made.title;
-      const kept = { id: core.deps.newId(), title, addedOn: core.today() };
-      return keepItem(made.recipe.kind === "progression" ? { kind: "progression", ...kept, recipe: made.recipe } : { kind: "exercise", ...kept, recipe: made.recipe }, name);
+      if ("ok" in now) return refused(now.reason, now.message);
+      const own = name?.trim();
+      deps.add({ ...now, id: core.deps.newId(), title: own ? own : freeTitle(now.title, now.recipe.bpm), addedOn: core.today() }, Boolean(own));
+      return done();
     },
     setPattern(id) {
       const next = patternById(id);
@@ -2230,13 +2307,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       keepStrum();
       restrum();
       return done();
-    },
-    saveStrumProgression(name) {
-      if (songNow() !== null) return refused("in-library", "This song is in your songs already.");
-      const { recipe, made } = strumProgression();
-      if (recipe === null || !made.ok) return refused(made.ok ? "no-progression" : made.reason, made.ok ? "Choose a progression to strum first." : made.message);
-      const title = name?.trim() || strumChords().title;
-      return keepItem({ kind: "progression", id: core.deps.newId(), title, addedOn: core.today(), recipe: { ...withBand(recipe), page: pageOf() } }, name);
     },
     toggleDone(patternId) {
       if (!PRESETS.some((p) => p.id === patternId)) return;
@@ -2413,6 +2483,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     openSong,
     openProgression,
+    openExercise,
     songGone(id) {
       if (lastSong === id) lastSong = null;
       if (strumSong !== id) return;

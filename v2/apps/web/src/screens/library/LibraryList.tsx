@@ -28,8 +28,8 @@ const ALL_TYPES = "All";
 const NONE: Record<ItemKind, { line: string; go?: { label: string; screen: "practice" } }> = {
   song: { line: "No songs yet." },
   progression: { line: "No progressions yet." },
-  exercise: { line: "No exercises yet. Save one from Practice.", go: { label: "Go to Practice", screen: "practice" } },
-  lens: { line: "Save a view from Practice and it appears here.", go: { label: "Go to Practice", screen: "practice" } },
+  exercise: { line: "No exercises yet. Press Save beside the title of a practice page.", go: { label: "Go to Practice", screen: "practice" } },
+  lens: { line: "No saved views yet. An interval you save in Practice appears here.", go: { label: "Go to Practice", screen: "practice" } },
 };
 
 /** A faded list of three rows, for the page with no songs: what it looks like once it holds something. */
@@ -236,7 +236,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         <div className="lib-empty">
           <div className="lib-empty-text">
             <p className="lib-line">Nothing saved yet.</p>
-            <p className="lib-quiet">Save this view on a page of Practice, or build a progression, and it waits here.</p>
+            <p className="lib-quiet">Press Save beside the title of a practice page, and it waits here with its tempo and tuning.</p>
           </div>
           <ViewExample />
         </div>

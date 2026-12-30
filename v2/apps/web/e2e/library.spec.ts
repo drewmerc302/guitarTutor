@@ -182,7 +182,7 @@ test.describe("the list", () => {
       s.practice.commands.openOwnProgression();
       s.practice.commands.setStrumKey({ letter: "A", accidental: 0 }, "aeolian");
       for (const name of ["Am", "F", "C", "G"]) s.practice.commands.addProgressionChord(name);
-      s.practice.commands.saveStrumProgression("Am F C G");
+      s.practice.commands.save("Am F C G");
       s.explore.commands.saveLens("Morning box");
     });
     await withSession(page, (s) => s.shell.commands.dismissToast());

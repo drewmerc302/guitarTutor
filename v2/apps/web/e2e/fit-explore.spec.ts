@@ -99,7 +99,7 @@ for (const { width, height, density } of WINDOWS) {
               expect((toolbar?.y ?? 0) + (toolbar?.height ?? 0), "the toolbar over the neck").toBeLessThanOrEqual((neck?.y ?? 0) + 0.5);
               expect(info?.y ?? 0, "the info row under the neck").toBeGreaterThanOrEqual((neck?.y ?? 0) + (neck?.height ?? 0) - 0.5);
               const toolbarParts = page.locator(".explore-toolbar");
-              for (const name of ["Save this view", "Copy link", "Previous position", "Next position"]) await expect(toolbarParts.getByRole("button", { name, exact: true }), name).toBeVisible();
+              for (const name of ["Save", "Copy link", "Previous position", "Next position"]) await expect(toolbarParts.getByRole("button", { name, exact: true }), name).toBeVisible();
               await expect(toolbarParts.getByRole("group", { name: "Positions" }).or(toolbarParts.getByLabel("Positions", { exact: true })).first()).toBeVisible();
               const info2 = page.locator(".explore-info");
               await expect(info2.getByLabel("What the markers mean")).toBeVisible();
@@ -206,17 +206,11 @@ test.describe("DX-05: the rail on the left, one toolbar row over the neck, one i
     }
   });
 
-  test("on touch under 1250 px of main column the quieter actions fold into More", async ({ page }) => {
+  test("Save and Copy link stand beside the title on touch too, with no second More", async ({ page }) => {
     await open(page, 1194, 690, "touch");
     const toolbar = page.locator(".explore-toolbar");
-    for (const name of ["Save this view", "Copy link"]) await expect(toolbar.getByRole("button", { name, exact: true }), name).toHaveCount(0);
-    await toolbar.getByRole("button", { name: /^More/ }).click();
-    const more = page.getByRole("dialog", { name: "More" });
-    for (const name of ["Save this view", "Copy link"]) await expect(more.getByRole("button", { name, exact: true }), name).toBeVisible();
-    // From 1250 px of main column on touch, all of them are in the toolbar.
-    await open(page, 1920, 1460, "touch");
-    for (const name of ["Save this view", "Copy link"]) await expect(page.locator(".explore-toolbar").getByRole("button", { name, exact: true }), name).toBeVisible();
-    await expect(page.locator(".explore-toolbar").getByRole("button", { name: /^More/ })).toHaveCount(0);
+    for (const name of ["Save", "Copy link"]) await expect(toolbar.getByRole("button", { name, exact: true }), name).toBeVisible();
+    await expect(page.locator('[data-part="more"]')).toHaveCount(1);
   });
 
   test("every control that exists stays reachable", async ({ page }) => {
@@ -304,13 +298,7 @@ test.describe("the gates' findings: large text, the info row, focus", () => {
   });
 
   // a11y finding 5: a control that goes away with the focus on it hands the focus on, not to the page.
-  test("the focus goes to More when the actions fold into it, and to the lens's heading when the pager goes", async ({ page }) => {
-    await open(page, 2560, 1440, "touch");
-    await page.locator(".explore-toolbar").getByRole("button", { name: "Save this view" }).focus();
-    await page.setViewportSize({ width: 1194, height: 690 });
-    const more = page.locator(".explore-toolbar").getByRole("button", { name: "More actions", exact: true });
-    await expect(more).toBeVisible();
-    await expect(more).toBeFocused();
+  test("the focus goes to the lens's heading when the pager goes", async ({ page }) => {
     await open(page, 1180, 820);
     await page.getByRole("group", { name: "Frets", exact: true }).getByRole("radio", { name: "0 to 12" }).focus();
     await page.setViewportSize({ width: 2560, height: 1440 });

@@ -244,15 +244,14 @@ describe("drill: kept in the library", () => {
     expect(storedItemOf({ kind: "progression", id: "d1", title: "x", addedOn: "2026-12-21", recipe })).toBeUndefined();
   });
 
-  it("opens again from the library in the player, with its twelve keys, and is listed with the exercises", async () => {
+  it("opens again from the library on its page, at its tempo, and is listed with the exercises", async () => {
     const storage = createMemoryStorage();
     const recipe = recipeOf({ kind: "note", pace: 1 }, { bpm: 90 });
     await storage.putItem({ kind: "exercise", id: "drill-1", title: "Every note", addedOn: "2026-12-21", recipe });
     const r = await sessionRig({ storage });
     expect(r.session.library.getState().rows[0]).toMatchObject({ id: "drill-1", kind: "exercise", title: "Every note" });
     must(await r.session.library.commands.openItem("drill-1"));
-    expect(r.session.play.getState()).toMatchObject({ status: "ready", kind: "exercise", itemId: "drill-1" });
-    expect(r.session.play.getState().transport?.tempo).toBe(90);
+    expect(r.session.practice.getState()).toMatchObject({ topic: "keys", tempo: 90, kept: "saved", keys: { choice: { thing: { kind: "note" } } } });
   });
 });
 

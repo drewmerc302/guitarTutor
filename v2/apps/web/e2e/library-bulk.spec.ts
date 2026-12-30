@@ -323,7 +323,7 @@ test.describe("removing many", () => {
     await withSession(page, async (s) => {
       s.explore.commands.saveLens("Blues box");
       s.practice.commands.changeDrill("strumming");
-      s.practice.commands.saveStrumProgression("One chord");
+      s.practice.commands.save("One chord");
       s.shell.commands.dismissToast();
     });
     await page.goto("/#/saved");

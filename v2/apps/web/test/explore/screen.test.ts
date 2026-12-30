@@ -143,7 +143,7 @@ describe("Explore, in its first state", () => {
 
   it("has the two actions, leaves the sound to Start, and has no key line under the neck apart from what is on it", async () => {
     const { out } = await shown();
-    for (const name of ["Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    for (const name of ["Save", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
     expect(has(out, ["button"], "Hear it")).toBe(false);
     const key = all(out, (t) => t.attrs["aria-label"] === "What the markers mean")[0];
     expect(key).toBeDefined();
@@ -322,7 +322,7 @@ describe("Explore, intervals", () => {
     const list = radios(radiogroup(out, "Interval"));
     expect(list.map((r) => r.name.replace(/^(b?\d)\s*/, "$1 "))).toEqual(["b2 Minor second", "2 Major second", "b3 Minor third", "3 Major third", "4 Perfect fourth", "b5 Flat fifth", "5 Perfect fifth", "b6 Minor sixth", "6 Major sixth", "b7 Minor seventh", "7 Major seventh", "8 Octave"]);
     expect(list.filter((r) => r.checked)).toHaveLength(1);
-    for (const name of ["Hear it", "Save this view", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
+    for (const name of ["Hear it", "Save", "Copy link"]) expect(has(out, ["button"], name), name).toBe(true);
     expect(text(out)).not.toMatch(/bpm|Start|no drill/);
   });
 

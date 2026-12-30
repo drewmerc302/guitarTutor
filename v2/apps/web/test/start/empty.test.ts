@@ -72,7 +72,7 @@ describe("the page of songs", () => {
 
   it("with no saved views says to save one from Practice, goes there, and shows an example of a saved view", async () => {
     const { tag, text } = await draw(createElement(LibraryScreen, { shelf: "saved" }), { state: { library: { ...listed([row(1, { kind: "exercise" })]), kind: "lens" as const, rows: [] as never[], total: 1 } } });
-    expect(text).toContain("Save a view from Practice and it appears here.");
+    expect(text).toContain("No saved views yet. An interval you save in Practice appears here.");
     expect(buttons(tag)).toContain("Go to Practice");
     expectExample(tag, "a saved view");
   });

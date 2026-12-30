@@ -9,6 +9,7 @@ import { Circle } from "./Circle";
 import { PatternGrid } from "./PatternGrid";
 import type { StrumProgression } from "./Progression";
 import { ProgressionNeck, useNeckHeight } from "./ProgressionNeck";
+import { SaveHere } from "./SaveHere";
 import { useFieldError, useSay } from "./Status";
 import { useThin } from "./useWidth";
 
@@ -424,7 +425,7 @@ function Keep({ progression }: { readonly progression: StrumProgression }): Reac
   return (
     <div className="practice-prog-end practice-prog-row">
       <Button onClick={practice.clearProgression}>Clear</Button>
-      <Button onClick={() => practice.saveStrumProgression()}>Save</Button>
+      <SaveHere />
     </div>
   );
 }

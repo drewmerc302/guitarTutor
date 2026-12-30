@@ -386,13 +386,6 @@
 }
 
 /* More: the quieter actions, in a sheet. */
-.op .explore-more {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--op-gap);
-}
-
 /*
  * All the shapes of a chord, under the neck. The strip has what the window leaves it, and at the least about what the
  * tab and how to play it take for the other lenses, so that the neck over it is much the size it is for them.

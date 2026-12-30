@@ -10,6 +10,7 @@ import { Hub } from "./Hub";
 import { NeckKey } from "./NeckKey";
 import { HearIt } from "./HearIt";
 import { DrillPicker } from "./Picker";
+import { SaveHere } from "./SaveHere";
 import { KeyName, Stage } from "./Stage";
 import { SaidProvider, StatusLine } from "./Status";
 import { TopicHead } from "./TopicHead";
@@ -173,7 +174,7 @@ function DrillMain(): ReactNode {
             <span data-part="drill-name">{title}</span>
             {song === null ? null : <span className="practice-from-sheet">{song}</span>}
           </h2>
-          {song === null ? null : <Button onClick={practice.closeSong}>All songs</Button>}
+          {song === null ? <SaveHere /> : <Button onClick={practice.closeSong}>All songs</Button>}
         </div>
         {kind === "keys" && short ? <KeyName /> : null}
         <NeckKey />

@@ -123,10 +123,10 @@ describe("the band of a progression", () => {
     const r = await sessionRig({ storage });
     const { commands } = r.session.practice;
     commands.openTopic("progressions");
-    must(commands.saveStrumProgression("Alone"));
+    must(commands.save("Alone"));
     must(commands.setBeat("shuffle"));
     commands.setBandPart("bass", { on: true, level: 60 });
-    must(commands.saveStrumProgression("Together"));
+    must(commands.save("Together"));
     const again = await sessionRig({ storage });
     const id = (title: string): string => again.session.library.getState().rows.find((x) => x.title === title)?.id ?? "";
     must(await again.session.library.commands.openItem(id("Alone")));

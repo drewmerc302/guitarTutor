@@ -9,7 +9,8 @@ import { DEFAULT_SETTINGS } from "../defaults";
 import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from "../host/protocol";
 import type { Bookmark, DrillChordShape, DrillOrder, DrillPace, DrillSystem, DrillThing, SongSection } from "../types";
 import { readBand } from "../band";
-import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type ProgressionRecipe, type StoredItem } from "./types";
+import { readTrainer } from "./drills";
+import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type NeckSetup, type ProgressionRecipe, type SavedSetup, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -91,6 +92,25 @@ function progressionOf(v: Obj): ProgressionRecipe | undefined {
   // A band that makes no sense is left out: the strumming is then heard alone.
   const band = readBand(v.band);
   return { kind: "progression", key: v.key as unknown as Key, chords, patternId: v.patternId, bpm: v.bpm, tuning: v.tuning, capo: v.capo, ...(band === undefined ? {} : { band }), ...(isObj(v.page) ? { page: v.page } : {}) };
+}
+
+const isStrings = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((s) => isNum(s) && Number.isInteger(s) && s >= 1 && s <= 16);
+
+function neckOf(v: unknown): NeckSetup | undefined {
+  if (!isObj(v) || !isNum(v.index) || !Number.isInteger(v.index) || v.index < 0) return undefined;
+  if (v.strings !== "all" && !isStrings(v.strings)) return undefined;
+  if (v.inversion !== 0 && v.inversion !== 1 && v.inversion !== 2) return undefined;
+  if (v.lowest !== "any" && !isNum(v.lowest)) return undefined;
+  return { index: v.index, strings: v.strings, inversion: v.inversion, compare: v.compare !== false, lowest: v.lowest, chart: v.chart === true };
+}
+
+/** What a drill was set up with; a part that makes no sense is left out. */
+function setupOf(v: unknown): SavedSetup | undefined {
+  if (!isObj(v)) return undefined;
+  const lens = v.lens === undefined ? undefined : lensOf(v.lens);
+  const neck = neckOf(v.neck);
+  const trainer = readTrainer(v.trainer);
+  return { ...(lens === undefined ? {} : { lens }), ...(neck === undefined ? {} : { neck }), ...(isStr(v.pattern) ? { pattern: v.pattern } : {}), ...(trainer === null ? {} : { trainer }) };
 }
 
 /** The most bookmarks a song keeps, and the longest name of one. */
@@ -182,7 +202,8 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
   if (!isStr(v.id) || v.id === "" || !isStr(v.title) || !isIsoDate(v.addedOn)) return undefined;
   const recipe = drill ? drillOf(v.recipe) : v.kind === "exercise" ? exerciseOf(v.recipe) : progressionOf(v.recipe);
   if (recipe === undefined) return undefined;
-  return { kind: v.kind, id: v.id, title: clipText(v.title, NAME_MAX_CHARS), addedOn: v.addedOn as IsoDate, recipe };
+  const setup = setupOf(v.setup);
+  return { kind: v.kind, id: v.id, title: clipText(v.title, NAME_MAX_CHARS), addedOn: v.addedOn as IsoDate, recipe, ...(setup === undefined ? {} : { setup }) };
 }
 
 /** A prepared piece of this version and track, or `undefined`: the piece is then made again from the file. */

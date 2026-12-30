@@ -18,6 +18,7 @@ import type {
   LabelMode,
   Lens,
   LensBase,
+  SavedLens,
   LensDetailVM,
   NeckVM,
   NoteName,
@@ -69,6 +70,8 @@ import { silence as silenceAll, sound, type Cell } from "./sound";
 import { createEmitter, createMemo, createView } from "./store";
 import { presetName, sameInstrument } from "./tuning";
 import { LENSES_FULL, typed } from "./typed";
+import { oneText } from "./oneText";
+import type { NeckSetup } from "./storage/types";
 import type {
   ChartChord,
   ChordView,
@@ -134,8 +137,16 @@ export interface Explorer extends ExploreFacade {
   lens(): Lens | null;
   /** The lens an exercise can run over, or why there is none; with `connect` the blues boxes run together, not the one on view. */
   exerciseLens(connect?: boolean): { ok: true; lens: Lens } | Extract<Outcome, { ok: false }>;
-  /** Shows a lens; its key comes along. */
-  showLens(lens: Lens): void;
+  /** Shows a lens; its key comes along, and with `neck` the very shape or strings it was kept with. */
+  showLens(lens: Lens, neck?: NeckSetup): void;
+  /** What the neck is set to beyond the lens. */
+  setup(): NeckSetup;
+  /** Whether the view is among the saved views as it is now. */
+  viewSaved(): boolean;
+  /** Keeps the view as it is, where no drill can be made of it. Says nothing. */
+  saveView(): Outcome;
+  /** Tunes the guitar as something was saved, and says so when that is another tuning or capo. */
+  tuneAs(saved: { tuning?: readonly number[] | undefined; capo?: number | undefined }): void;
   /** The name of what is on view; with `connect`, of the blues boxes run together. */
   title(connect?: boolean): string;
   /** How many frets the neck has room for, 0 until the screen has said. */
@@ -1103,6 +1114,63 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     done();
   }
 
+  /** What another lens than the one on view uses is left as it comes: it is no part of this one. */
+  function setup(): NeckSetup {
+    const plain: NeckSetup = { index: 0, strings: [1, 2, 3], inversion: 0, compare: true, lowest: 1, chart: false };
+    if (choice.type === "chord") return { ...plain, index: at(chordVoicings()?.list.length ?? 0), lowest, chart: chordMode === "chart" };
+    if (choice.type === "triads") return { ...plain, strings: stringSet, inversion: stringSet === "all" ? inversion : 0, compare };
+    return plain;
+  }
+
+  function showKept(l: Lens, neck?: NeckSetup): void {
+    showLens(l);
+    if (neck === undefined) return;
+    if (choice.type === "triads") {
+      const strings = neck.strings;
+      if (strings === "all" || setsOf(core.instrument()).some((s) => s.join() === strings.join())) stringSet = strings === "all" ? strings : [strings[0], strings[1], strings[2]] as StringSet;
+      ({ inversion, compare } = neck);
+    }
+    if (choice.type === "chord") {
+      if (neck.lowest === "any" || tonesOf(choice.quality).includes(neck.lowest)) lowest = neck.lowest;
+      chordMode = neck.chart ? "chart" : "neck";
+      // Fewer shapes than there were: brought into range as any place is.
+      index = neck.index;
+    }
+    done();
+  }
+
+  function tuneAs(saved: { tuning?: readonly number[] | undefined; capo?: number | undefined }): void {
+    const now = core.instrument();
+    const kept = { ...now, tuning: [...(saved.tuning ?? now.tuning)], capo: saved.capo ?? now.capo };
+    if (sameInstrument(kept, now)) return;
+    core.updateSettings({ tuning: kept.tuning, capo: kept.capo });
+    core.showToast(`Now in ${presetName(kept.tuning) ?? "your own tuning"}${kept.capo > 0 ? `, capo ${String(kept.capo)}` : ""}, as it was saved`);
+  }
+
+  /** The saved view that is just what is on the neck; how the dots are labeled is a setting and not part of it. */
+  function savedAs(l: Lens): SavedLens | undefined {
+    const { tuning, capo } = core.instrument();
+    const text = (lens: Lens, t: readonly number[], c: number): string => oneText([lens, t, c]);
+    const here = text(l, tuning, capo);
+    return core.profile().savedLenses.find((s) => text(s.lens, s.tuning ?? tuning, s.capo ?? capo) === here);
+  }
+
+  function saveView(name: string | undefined, say: boolean): Outcome {
+    const l = lens();
+    if (l === null) return noLens();
+    const there = name === undefined ? savedAs(l) : undefined;
+    if (there !== undefined) {
+      if (say) core.showToast(`Already saved: ${there.name}`);
+      return done();
+    }
+    if (core.profile().savedLenses.length >= PROFILE_LIMITS.savedLenses) return refused("library-full", LENSES_FULL);
+    const { tuning, capo } = core.instrument();
+    const saved = { id: deps.newId(), name: typed(name ?? "", PROFILE_LIMITS.nameChars) || typed(title(), PROFILE_LIMITS.nameChars), lens: l, tuning: [...tuning], capo };
+    core.updateProfile((p) => ({ ...p, savedLenses: [...p.savedLenses, saved] }));
+    if (say) core.showToast(`Saved ${saved.name}`);
+    return done();
+  }
+
   const appState = (l: Lens): AppState => {
     const { tuning, capo } = core.settings();
     return { screen: "explore", key: key, tuning, capo, lens: l };
@@ -1332,30 +1400,11 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       index = place;
       hearPairs(place, hearing?.all ?? false);
     },
-    saveLens(name) {
-      const l = lens();
-      if (l === null) return noLens();
-      const { tuning, capo } = core.instrument();
-      const there = name === undefined ? core.profile().savedLenses.find((s) => JSON.stringify([s.lens, s.tuning ?? tuning, s.capo ?? capo]) === JSON.stringify([l, tuning, capo])) : undefined;
-      if (there !== undefined) {
-        core.showToast(`Already saved: ${there.name}`);
-        return done();
-      }
-      if (core.profile().savedLenses.length >= PROFILE_LIMITS.savedLenses) return refused("library-full", LENSES_FULL);
-      const saved = { id: deps.newId(), name: typed(name ?? "", PROFILE_LIMITS.nameChars) || typed(title(), PROFILE_LIMITS.nameChars), lens: l, tuning: [...tuning], capo };
-      core.updateProfile((p) => ({ ...p, savedLenses: [...p.savedLenses, saved] }));
-      core.showToast(`Saved ${saved.name}`);
-      return done();
-    },
+    saveLens: (name) => saveView(name, true),
     openSavedLens(id) {
       const saved = core.profile().savedLenses.find((s) => s.id === id);
       if (saved === undefined) return refused("not-found", "That saved view is no longer here.");
-      const now = core.instrument();
-      const kept = { ...now, tuning: [...(saved.tuning ?? now.tuning)], capo: saved.capo ?? now.capo };
-      if (!sameInstrument(kept, now)) {
-        core.updateSettings({ tuning: kept.tuning, capo: kept.capo });
-        core.showToast(`Now in ${presetName(kept.tuning) ?? "your own tuning"}${kept.capo > 0 ? `, capo ${String(kept.capo)}` : ""}, as it was saved`);
-      }
+      tuneAs(saved);
       showLens(saved.lens);
       opened.emit();
       return OK;
@@ -1422,7 +1471,10 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     return all === undefined ? title() : title({ position: all });
   };
 
-  return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens, title: titleOf, room: () => room, viewport, restored, current: () => ({ choice, key }), triadShapes, triadsCompared, chordShape, showTriads: () => {
+  return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens: showKept, setup, tuneAs, saveView: () => saveView(undefined, false), viewSaved: () => {
+    const l = lens();
+    return l !== null && savedAs(l) !== undefined;
+  }, title: titleOf, room: () => room, viewport, restored, current: () => ({ choice, key }), triadShapes, triadsCompared, chordShape, showTriads: () => {
     if (picked === null) return;
     picked = null;
     view.refresh();

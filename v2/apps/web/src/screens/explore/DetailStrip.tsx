@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
-import { Button, Choice, ChoiceButton, FieldButton, LinkButton, TextField, widest } from "../../design";
-import { Sheet } from "../../parts";
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { Button, Choice, ChoiceButton, LinkButton, TextField, widest } from "../../design";
 import type { ExploreCommands, ExploreState } from "../../session";
 import { Band } from "./Band";
 import { FingerKey } from "../practice/NeckKey";
+import { SaveHere } from "../practice/SaveHere";
 import { MarkerKey } from "./ExploreNeck";
-import { Help, HelpButton, HelpSheet } from "./Help";
+import { Help } from "./Help";
 import { degreesNow, heard, rangeWords } from "./say";
 import { PAGE_FRETS, PAGES, WHOLE_FRETS, type Page, type Tight } from "./size";
 import { StatusRegion, useSay } from "./Status";
@@ -14,8 +14,6 @@ interface ToolbarProps {
   state: ExploreState;
   commands: ExploreCommands;
   onCopy(): void;
-  /** The quieter actions (Save this view, Copy link, the help) are in More: on touch with a narrow main column (DX-05). */
-  folded: boolean;
   /** What the position group does without where the toolbar has little room. */
   tight: Tight;
   /** The page of 12 frets in view, where the frame shows 12 and not the whole neck (DX-06); `null` for the whole neck. */
@@ -43,35 +41,14 @@ function Pager({ page, onPage }: { page: Page; onPage(page: Page): void }): Reac
 }
 
 /**
- * The toolbar over the neck (DX-05): the lens in words, Save this view, Copy link, where on the
+ * The toolbar over the neck (DX-05): the lens in words, Save, Copy link, where on the
  * neck the lens is, and the pager where the neck is shown in two pages. Its rows have a height the window's
  * width sets (the screen reserves it), so that the neck under it never moves when the lens changes (DX-06).
  */
-export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }: ToolbarProps): ReactNode {
-  const [more, setMore] = useState(false);
-  const [help, setHelp] = useState(false);
+export function Toolbar({ state, commands, onCopy, tight, page, onPage }: ToolbarProps): ReactNode {
   const charted = state.type === "chord" && state.chordView === "chart";
-  const actions = (
-    <>
-      <Button
-        onClick={() => {
-          commands.saveLens();
-        }}
-      >
-        Save this view
-      </Button>
-      <Button onClick={onCopy}>Copy link</Button>
-    </>
-  );
-  // In More, a press closes it; the help opens after it, from here, as More's content is gone by then.
-  const fromMore = (e: MouseEvent): void => {
-    const pressed = e.target instanceof Element ? e.target.closest("button") : null;
-    if (pressed === null) return;
-    setMore(false);
-    if (pressed.hasAttribute("data-help")) setHelp(true);
-  };
-  // A control that goes away with the focus on it (the actions folding into More, the pager going) hands the focus on, to
-  // More or else the lens's heading, and not to the page (a11y gate finding 5). Only the toolbar's own controls: a sheet
+  // A control that goes away with the focus on it (the pager going) hands the focus on, to the
+  // lens's heading, and not to the page (a11y gate finding 5). Only the toolbar's own controls: a sheet
   // gives the focus back itself.
   const box = useRef<HTMLElement>(null);
   const focused = useRef<Element | null>(null);
@@ -84,8 +61,7 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
     focused.current = null;
     const now = document.activeElement;
     if (now !== null && now !== document.body) return;
-    const to = box.current?.querySelector<HTMLElement>('[data-part="more"]') ?? box.current?.querySelector<HTMLElement>("#explore-lens-title");
-    to?.focus();
+    box.current?.querySelector<HTMLElement>("#explore-lens-title")?.focus();
   });
   return (
     <section ref={box} className="explore-toolbar explore-result" aria-labelledby="explore-lens-title" onFocus={onFocus}>
@@ -94,22 +70,8 @@ export function Toolbar({ state, commands, onCopy, folded, tight, page, onPage }
           {state.title}
         </h2>
         <div className="explore-actions">
-          {folded ? (
-            <>
-              <FieldButton value="More" aria-haspopup="dialog" aria-label="More actions" data-part="more" onClick={() => setMore(true)} />
-              <Sheet open={more} onClose={() => setMore(false)} title="More" from="bottom">
-                {/* The presses come up from the buttons inside; the box itself takes none. */}
-                {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-                <div className="explore-more" onClick={fromMore}>
-                  {actions}
-                  <HelpButton />
-                </div>
-              </Sheet>
-              <HelpSheet state={state} open={help} onClose={() => setHelp(false)} />
-            </>
-          ) : (
-            actions
-          )}
+          <SaveHere />
+          <Button onClick={onCopy}>Copy link</Button>
         </div>
       </div>
       <div className="explore-toolbar-group">
@@ -164,7 +126,7 @@ export function InfoRow({ state, commands, link, short, folded }: { state: Explo
     <div ref={box} className="explore-info explore-under" role={over ? "region" : undefined} aria-label={over ? named : undefined} tabIndex={over ? 0 : undefined}>
       <MarkerKey state={state} />
       <FingerKey />
-      {folded ? null : <Help state={state} />}
+      <Help state={state} short={folded} />
       {/* Each fact a list of one term, a box of its own that wraps in the row as the others do (a11y gate finding 8). */}
       {facts.map(([term, value]) => (
         <dl key={term} className="explore-facts">

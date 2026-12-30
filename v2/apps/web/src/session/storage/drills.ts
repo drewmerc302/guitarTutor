@@ -51,7 +51,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" && value.length <= MAX_TEXT ? value : undefined);
 const bpm = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 20 && value <= 400 ? Math.round(value) : undefined);
 
-function readTrainer(value: unknown): SpeedTrainer | null {
+export function readTrainer(value: unknown): SpeedTrainer | null {
   if (!isObject(value)) return null;
   const { step, everyBars, target } = value;
   if (typeof step !== "number" || typeof everyBars !== "number" || typeof target !== "number") return null;

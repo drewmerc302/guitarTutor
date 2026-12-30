@@ -1,4 +1,5 @@
-/** The library: imported songs, saved exercises, progressions and lenses, and the import that fills it. */
+/** The library: imported songs, saved exercises, progressions and lenses, and the
+import that fills it. */
 
 import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
 import { PROFILE_LIMITS } from "@gt/persistence";
@@ -13,6 +14,7 @@ import { hashBytes } from "../import/hash";
 import { SHEET_REPORT } from "../import/sheet";
 import { demoSheetOf } from "./demoSheet";
 import { exercisePiece, progressionPiece } from "./make";
+import { oneText } from "./oneText";
 import { placeIn, type Loaded, type OpenResult } from "./play";
 import { REPLACED, createReader, type Reader } from "./reader";
 import type { SheetSong } from "./song";
@@ -41,9 +43,21 @@ const hasPage = (recipe: ProgressionRecipe): boolean => recipe.page !== undefine
 /** What an item is to the player: a drill on a chord is an exercise, though it is made as a progression is. */
 const kindOf = (item: MadeItem): MadeItem["kind"] => (item.recipe.kind === "progression" && !hasPage(item.recipe) ? "exercise" : item.kind);
 
-/** A recipe as one text, whatever order its parts are in. */
-const recipeText = (recipe: MadeItem["recipe"]): string =>
-  JSON.stringify(recipe, (_, v: unknown) => (typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+const texts = new WeakMap<object, string>();
+/** The text of something that does not change once it is made, worked out once. */
+function textOf(value: object): string {
+  const known = texts.get(value);
+  if (known !== undefined) return known;
+  const text = oneText(value);
+  texts.set(value, text);
+  return text;
+}
+
+/** Whether an item was saved with the same recipe and set-up. One from before the set-up was kept has its recipe alone to go by. */
+function sameAs({ recipe, setup }: Pick<MadeItem, "recipe" | "setup">): (x: StoredItem) => boolean {
+  const [made, set] = [oneText(recipe), oneText(setup ?? {})];
+  return (x) => x.kind !== "song" && textOf(x.recipe) === made && (x.setup === undefined || textOf(x.setup) === set);
+}
 
 type Refused = Extract<Outcome, { ok: false }>;
 /** The id of the demo piece. It sorts as the oldest item, so that the player's own files come first. */
@@ -81,7 +95,9 @@ export interface LibraryDeps {
   /** Puts a song that is a chord sheet up in Practice. */
   openSheet(id: string): Outcome;
   /** Puts a saved progression up on its page in Practice. */
-  openProgression(title: string, recipe: ProgressionRecipe): Outcome;
+  openProgression(item: MadeItem, recipe: ProgressionRecipe): Outcome;
+  /** Puts a saved exercise back on its page in Practice, as it was set up; `null` for one that was saved before that was kept. */
+  openExercise(item: MadeItem): Outcome | null;
   /** An item was renamed (`title`) or removed (`null`). */
   onItemChanged(id: string, title: string | null): void;
 }
@@ -102,6 +118,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
   setBookmarks(id: string, change: (marks: readonly Bookmark[]) => readonly Bookmark[]): boolean;
   /** Adds what was made in Practice. When the very same was saved before, nothing is added and its title comes back. */
   add(item: MadeItem, named?: boolean): string | null;
+  /** Whether this was saved before, just as it is. */
+  holds(item: Pick<MadeItem, "recipe" | "setup">): boolean;
   /** Titles of everything that can be played, by id. */
   titles(): ReadonlyMap<string, string>;
   /** Resolves when every write so far is done. */
@@ -705,14 +723,20 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         return r;
       }
       if (item.kind === "progression" && item.recipe.kind === "progression" && hasPage(item.recipe)) {
-        const r = deps.openProgression(item.title, item.recipe);
+        const r = deps.openProgression(item, item.recipe);
         if (r.ok) {
           core.updateStats(id, (s) => ({ ...s, lastPlayed: core.today() }));
           core.deps.navigate("practice");
         }
         return r;
       }
-      return deps.openInPlayer(id);
+      const onPage = item.kind === "song" ? null : deps.openExercise(item);
+      if (onPage === null) return deps.openInPlayer(id);
+      if (onPage.ok) {
+        core.updateStats(id, (s) => ({ ...s, lastPlayed: core.today() }));
+        core.deps.navigate("practice");
+      }
+      return onPage;
     },
     async deleteItem(id) {
       const taken = takeAway(id, rows().find((r) => r.id === id));
@@ -987,14 +1011,15 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return true;
     },
     add(item, named = false) {
-      const text = recipeText(item.recipe);
-      const there = items.find((x): x is MadeItem => x.kind !== "song" && recipeText(x.recipe) === text && (!named || x.title === item.title));
+      const same = sameAs(item);
+      const there = items.find((x): x is MadeItem => same(x) && (!named || titleOf(x) === item.title));
       if (there !== undefined) return there.title;
       items = [...items, item];
       view.refresh();
       void write(storage.putItem(item));
       return null;
     },
+    holds: (item) => items.some(sameAs(item)),
     titles: () => memo("titles", [items], () => new Map(items.map((x) => [itemIdOf(x), titleOf(x)]))),
     settled: async () => void (await writes),
     dispose() {

@@ -164,7 +164,7 @@ export function NeckMain({ state, commands, notes }: NeckMainProps): ReactNode {
     <div className="explore-main" ref={main} style={style} data-top-rows={rows.top} data-info-rows={rows.below} data-boxed={boxed && (!low || strummed || state.type === "intervals") ? "" : undefined}>
       {notes}
       <div className="explore-bar-host" ref={bar}>
-        <Toolbar state={state} commands={commands} onCopy={copy} folded={folded} tight={tight} page={page} onPage={(p) => commands.dragViewport(p)} />
+        <Toolbar state={state} commands={commands} onCopy={copy} tight={tight} page={page} onPage={(p) => commands.dragViewport(p)} />
       </div>
       {charted ? <ExploreChart state={state} commands={commands} /> : <ExploreNeck state={state} commands={commands} host={neckHost} across={neckWidth} size={size} paged={paged} />}
       <InfoRow state={state} commands={commands} link={shownLink} short={short} folded={folded} />

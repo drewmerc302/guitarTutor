@@ -15,17 +15,18 @@ const LABELS = [
 
 const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
-/** "What am I looking at": beside the key to the markers, and in More where the toolbar folds. */
-export function HelpButton({ onPress }: { onPress?: () => void }): ReactNode {
+/** "What am I looking at": beside the key to the markers; the question mark alone where the row is narrow, so that the facts keep their place. */
+function HelpButton({ short, onPress }: { short: boolean; onPress: () => void }): ReactNode {
   return (
-    <Button data-help="" aria-haspopup="dialog" onClick={onPress}>
-      <span aria-hidden="true">?</span> What am I looking at
+    <Button data-help="" aria-haspopup="dialog" aria-label={short ? "What am I looking at" : undefined} onClick={onPress}>
+      <span aria-hidden="true">?</span>
+      {short ? null : " What am I looking at"}
     </Button>
   );
 }
 
 /** The lens, the dots on view, the labels and the words, in a side sheet. */
-export function HelpSheet({ state, open, onClose }: { state: ExploreState; open: boolean; onClose(): void }): ReactNode {
+function HelpSheet({ state, open, onClose }: { state: ExploreState; open: boolean; onClose(): void }): ReactNode {
   return (
     <Sheet open={open} onClose={onClose} title="What you're looking at">
       {open ? <Body state={state} /> : null}
@@ -34,11 +35,11 @@ export function HelpSheet({ state, open, onClose }: { state: ExploreState; open:
 }
 
 /** The button and its sheet together, in the info row. */
-export function Help({ state }: { state: ExploreState }): ReactNode {
+export function Help({ state, short }: { state: ExploreState; short: boolean }): ReactNode {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <HelpButton onPress={() => setOpen(true)} />
+      <HelpButton short={short} onPress={() => setOpen(true)} />
       <HelpSheet state={state} open={open} onClose={() => setOpen(false)} />
     </>
   );

@@ -220,14 +220,14 @@ describe("practice: exercises", () => {
   it("saves an exercise that opens again from the library, with its tempo recorded", async () => {
     const { session, storage } = await sessionRig();
     session.practice.commands.setTempo(96);
-    must(session.practice.commands.saveExercise("Morning run"));
+    must(session.practice.commands.save("Morning run"));
     await session.flush();
     const again = await sessionRig({ storage });
     const row = again.session.library.getState().rows[0];
     expect(row).toMatchObject({ kind: "exercise", title: "Morning run" });
     must(await again.session.library.commands.openItem(row?.id ?? ""));
-    expect(again.session.play.getState()).toMatchObject({ status: "ready", kind: "exercise", itemId: row?.id });
-    expect(again.session.play.getState().transport?.tempo).toBe(96);
+    expect(again.session.practice.getState()).toMatchObject({ topic: "scales", tempo: 96, kept: "saved" });
+    expect(again.session.shell.getState().screen).toBe("practice");
   });
 });
 
@@ -554,7 +554,7 @@ describe("practice: strumming a progression", () => {
     const r = await strummed("E", "aeolian", "andalusian");
     const { practice } = r.session;
     practice.commands.setTempo(100);
-    must(practice.commands.saveStrumProgression());
+    must(practice.commands.save());
     await r.session.flush();
     const again = await sessionRig({ storage: r.storage });
     const row = again.session.library.getState().rows[0];
@@ -563,7 +563,7 @@ describe("practice: strumming a progression", () => {
     expect(progressionOf(again)).toMatchObject({ presetId: "andalusian" });
     expect(progressionOf(again).chords[0]?.name).toBe("Em");
     expect(again.session.practice.getState().tempo).toBe(100);
-    must(practice.commands.saveStrumProgression("My cadence"));
+    must(practice.commands.save("My cadence"));
     await r.session.flush();
     expect(r.session.library.getState().rows.map((x) => x.title)).toContain("My cadence");
   });
@@ -571,7 +571,7 @@ describe("practice: strumming a progression", () => {
   it("is saved with its shapes, and is heard in them when it opens again", async () => {
     const r = await strummed("A", "aeolian", "three-chord");
     must(r.session.practice.commands.setProgressionShapes({ as: "triads", strings: [4, 3, 2], area: "middle" }));
-    must(r.session.practice.commands.saveStrumProgression());
+    must(r.session.practice.commands.save());
     await r.session.flush();
     const again = await sessionRig({ storage: r.storage });
     must(await again.session.library.commands.openItem(again.session.library.getState().rows[0]?.id ?? ""));

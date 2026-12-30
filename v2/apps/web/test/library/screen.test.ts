@@ -111,10 +111,10 @@ describe("a search that finds nothing", () => {
 
   it("says what to do when a kind has no items", async () => {
     const lens = await draw(savedPage, { state: { library: listed([], { total: 3, kind: "lens" }) } });
-    expect(lens.text).toContain("Save a view from Practice and it appears here.");
+    expect(lens.text).toContain("No saved views yet. An interval you save in Practice appears here.");
     expect(buttons(lens.tag)).toContain("Go to Practice");
     const exercise = await draw(savedPage, { state: { library: listed([], { total: 3, kind: "exercise" }) } });
-    expect(exercise.text).toContain("No exercises yet. Save one from Practice.");
+    expect(exercise.text).toContain("No exercises yet. Press Save beside the title of a practice page.");
     expect(buttons(exercise.tag)).toContain("Go to Practice");
     const progression = await draw(savedPage, { state: { library: listed([], { total: 3, kind: "progression" }) } });
     expect(progression.text).toContain("No progressions yet.");

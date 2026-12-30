@@ -30,7 +30,7 @@ const RANGE_HINT = "practice-tempo-range";
 /**
  * The transport (UX-04a rule 2): the same for every drill and in the same place, at the top of the rail under the name of
  * the page, where it stays while the choices under it scroll. What does not belong to starting and stopping is in More:
- * speeding up, what the drill can be kept as and what was practiced.
+ * speeding up, the drill as a song and what was practiced.
  */
 export function Transport({ onHistory }: { readonly onHistory: () => void }): ReactNode {
   const drill = usePractice((s) => s.drill);
@@ -108,7 +108,7 @@ function More({ onHistory }: { readonly onHistory: () => void }): ReactNode {
   );
 }
 
-/** What More holds: speeding up, what the drill can be kept as, and what was practiced. */
+/** What More holds: speeding up, the drill as a song, and what was practiced. */
 export function Extras({ onHistory }: { readonly onHistory: () => void }): ReactNode {
   const minutes = usePractice((s) => s.log.todayMinutes);
   // The Metronome has the speed trainer on its page.
@@ -117,7 +117,6 @@ export function Extras({ onHistory }: { readonly onHistory: () => void }): React
     <div className="practice-more">
       {isClick ? null : <SpeedSettings />}
       <div className="practice-kept">
-        <SaveDrill />
         {isClick ? null : <OpenInPlay />}
         <PickUpAgain />
         <Readout caption="Today" className="practice-today">
@@ -128,20 +127,6 @@ export function Extras({ onHistory }: { readonly onHistory: () => void }): React
         </LinkButton>
       </div>
     </div>
-  );
-}
-
-/** Keeps the drill in the Library: the exercise, the keys or the progression. One chord strummed, and a click, are nothing to keep. */
-function SaveDrill(): ReactNode {
-  const { practice } = useCommands();
-  // A song is in the Library already.
-  const progression = usePractice((s) => s.strumming.progression !== null && s.strumming.progression.song === null);
-  const { kind, problem } = usePractice((s) => s.drill);
-  if (kind === "click" || (kind === "strumming" && !progression)) return null;
-  return (
-    <Button disabled={problem !== null} onClick={() => (kind === "strumming" ? practice.saveStrumProgression() : practice.saveExercise())}>
-      Save this drill
-    </Button>
   );
 }
 

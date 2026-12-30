@@ -329,7 +329,7 @@ describe("practice: the drill through the keys on the page", () => {
     expect(seen[0]).toBe(240);
     expect(Math.max(...seen)).toBeGreaterThan(240);
     practice.commands.stop();
-    must(practice.commands.saveExercise());
+    must(practice.commands.save());
     expect(r.session.library.getState().rows[0]).toMatchObject({ kind: "exercise" });
     must(practice.commands.openInPlayer());
     expect(r.session.play.getState().nowPlaying?.title ?? "").toContain("chords");
