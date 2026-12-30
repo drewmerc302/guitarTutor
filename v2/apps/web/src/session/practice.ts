@@ -117,8 +117,13 @@ const CLICK = "click";
 /** What the log's split of time per focus calls each kind of drill. */
 const FOCUS: Readonly<Record<DrillKind, string>> = { scale: "Scales", strumming: "Strumming", keys: "Through the keys", click: "Click" };
 
-/** The triads up the neck are struck on every beat, and so is a chord until another pattern is chosen for it. */
+/** The triads up the neck are struck on every beat. */
 const EVERY_BEAT = "S03";
+/** What is strummed until the player chooses something else: down, down-up. It goes with most songs. */
+const USUAL = "S08";
+/** What it was before, and was kept on the device without anybody choosing it: one strum a bar, and on the page of a chord one a beat. */
+const USUAL_ONCE = "S01";
+const USUAL_CHORD_ONCE = "S03";
 /** The bars a chord is strummed for before its lap is over, and the count-in comes again. */
 const CHORD_BARS = 4;
 
@@ -221,6 +226,8 @@ export interface PracticeDeps {
   setTiming(id: string, timing: SongTiming | null): void;
   /** How a scale is run before the player has chosen; the usual way when left out. */
   exercise?: ExerciseSettings;
+  /** The strumming pattern before the player has chosen, by id; the usual one when left out. */
+  pattern?: string;
   /** Whether a scale is run from its lowest root to its highest and no further; none is when left out. */
   rootToRoot?(scale: ScaleId): boolean;
 }
@@ -292,7 +299,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   let exercise: ExerciseSettings = deps.exercise ?? DEFAULT_EXERCISE;
   /** Blues boxes: the drill runs through all of them, whichever is on view. */
   let connect = false;
-  let preset = PRESETS[0] as (typeof PRESETS)[number];
+  const usual = patternById(deps.pattern ?? USUAL) ?? (PRESETS[0] as (typeof PRESETS)[number]);
+  const strumKept = readJson(keptStrum.read()) as { v?: unknown; pattern?: unknown; chordPattern?: unknown } | undefined;
+  /** The pattern in four that the player chose last, for a progression or a song that has none of its own yet. */
+  let picked = patternById(strumKept?.pattern) ?? usual;
+  let preset = picked;
   let strumProgressionId = PROGRESSION_PRESETS[0]?.id ?? "";
   /** The song that is strummed in place of a preset, by its id in the library, and the last one that was: its page opens on it again. */
   let strumSong: string | null = null;
@@ -308,10 +319,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   /** How its chords are played: open chords until the player chooses. */
   let strumShapes: ChordShapes = readShapes((readJson(keptStrum.read()) as { shapes?: unknown } | undefined)?.shapes) ?? FIRST_SHAPES;
   /** The pattern a chord is strummed in on its own page, whichever chord it is. */
-  let chordPattern = patternById((readJson(keptStrum.read()) as { chordPattern?: unknown } | undefined)?.chordPattern) ?? patternById(EVERY_BEAT) ?? preset;
+  let chordPattern = (strumKept?.v !== 2 && strumKept?.chordPattern === USUAL_CHORD_ONCE ? undefined : patternById(strumKept?.chordPattern)) ?? usual;
   /** Who plays along with a progression, and how loud. */
   let band: Band = readBand((readJson(keptStrum.read()) as { band?: unknown } | undefined)?.band) ?? NO_BAND;
-  const keepStrum = (): void => keptStrum.write(JSON.stringify({ key: strumOwnKey, shapes: strumShapes, chordPattern: chordPattern.id, own: writeOwn(own), band }));
+  const keepStrum = (): void => keptStrum.write(JSON.stringify({ v: 2, key: strumOwnKey, shapes: strumShapes, pattern: picked.id, chordPattern: chordPattern.id, own: writeOwn(own), band }));
   /** The page of a chord is on, which has a pattern of its own. */
   const onChord = (): boolean => kind === "scale" && drill.current().choice.type === "chord";
   /** The strumming pattern of the page: the chord's, or that of the progressions and the songs. */
@@ -1462,7 +1473,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         return code.ok ? code.value : null;
       }
       case "strumming":
-        return pageOf();
+        return { v: 2, ...pageOf() };
       case "keys":
         return { thing: keysChoice.thing, order: keysChoice.order, start: keysChoice.start };
       default: {
@@ -1495,7 +1506,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     }
     if (!isObject(data)) return;
     if (rec.kind === "strumming") {
-      preset = PRESETS.find((p) => p.id === data.pattern) ?? preset;
+      // From before the usual pattern was another one: nobody chose what it was then.
+      preset = data.v !== 2 && data.pattern === USUAL_ONCE && rec.saved === null ? picked : (patternById(data.pattern) ?? preset);
       strumFrom = 0;
       strumSong = typeof data.song === "string" ? data.song : null;
       lastSong = strumSong ?? lastSong;
@@ -1950,7 +1962,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     strumOwnKey = FIRST_PROGRESSION.key;
     strumShapes = FIRST_SHAPES;
     // Not in the meter of a song that was played before.
-    if (preset.meter[0] !== 4) preset = PRESETS[0] ?? preset;
+    if (preset.meter[0] !== 4) preset = picked;
     keepStrum();
   }
 
@@ -2146,7 +2158,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       strumFrom = 0;
       if (!fresh) return;
       // A sample says what it is strummed in; most other songs are in four.
-      preset = patternById(song.opening?.pattern) ?? (preset.meter[0] === 4 ? preset : (PRESETS[0] ?? preset));
+      preset = patternById(song.opening?.pattern) ?? picked;
       const bpm = song.timing?.bpm ?? song.opening?.bpm;
       if (bpm !== undefined) core.setTempo(bpm);
     });
@@ -2450,6 +2462,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       } else {
         const was = beatFor(band, preset)?.id;
         preset = next;
+        if (next.meter[0] === 4) picked = next;
+        keepStrum();
         restrum();
         const beat = beatFor(band, preset);
         if (strumSong === null && bandPlays(band) && beat !== undefined && beat.id !== was) core.showToast(`The beat is now ${beat.name}, which fits ${next.name}`);

@@ -314,7 +314,7 @@ test.describe("settings", () => {
     await settled(page);
     const sheet = page.getByRole("dialog", { name: "Settings" });
     const download = page.waitForEvent("download");
-    await sheet.getByRole("button", { name: "Save a copy to a file" }).click();
+    await sheet.getByRole("button", { name: "Back up to a file" }).click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/^guitar-tutor-backup-\d{4}-\d{2}-\d{2}\.gtbackup$/);
     const path = info.outputPath("copy.gtbackup");
@@ -333,6 +333,28 @@ test.describe("settings", () => {
     await sheet.locator('input[type="file"]').setInputFiles(path);
     await ask.getByRole("button", { name: "Replace my data" }).click();
     await expect.poll(() => withSession(page, (s) => s.shell.getState().settings.handedness)).toBe("left");
+  });
+
+  test("the Songs page backs everything up to a file, and puts it back on a device that has nothing", async ({ page, browser }, info) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm"] });
+    await page.getByRole("button", { name: "Back up or restore" }).click();
+    const sheet = page.getByRole("dialog", { name: "Back up or restore" });
+    const download = page.waitForEvent("download");
+    await sheet.getByRole("button", { name: "Back up to a file" }).click();
+    const path = info.outputPath("copy.gtbackup");
+    await (await download).saveAs(path);
+    await expect(sheet.getByText(/^Backed up 1 song/).last()).toBeVisible();
+
+    const other = await browser.newPage();
+    await openApp(other);
+    await other.getByRole("button", { name: "Back up or restore" }).click();
+    const there = other.getByRole("dialog", { name: "Back up or restore" });
+    await there.locator("input[type=file]").setInputFiles(path);
+    await there.getByRole("button", { name: "Replace my data" }).click();
+    await expect(there.getByText("Your data was replaced with copy.gtbackup.").last()).toBeVisible();
+    await there.getByRole("button", { name: "Close" }).click();
+    await expect(other.locator(".lib-row")).toHaveCount(1);
+    await other.close();
   });
 
   test("a file that is not a profile changes nothing and says so", async ({ page }, info) => {
@@ -731,14 +753,14 @@ test.describe("the sound delay, with the keyboard and a screen reader", () => {
 test.describe("replacing your data", () => {
   const profile = async (page: Page, sheet: Locator, info: TestInfo): Promise<string> => {
     const download = page.waitForEvent("download");
-    await sheet.getByRole("button", { name: "Save a copy to a file" }).click();
+    await sheet.getByRole("button", { name: "Back up to a file" }).click();
     const path = info.outputPath("copy.gtbackup");
     await (await download).saveAs(path);
     return path;
   };
   const picker = (sheet: Locator): Locator => sheet.locator('input[type="file"]');
 
-  test("the sentence belongs to both buttons, and the sheet says what happened and puts the focus back on Load a saved copy", async ({ page }, info) => {
+  test("the sentence belongs to both buttons, and the sheet says what happened and puts the focus back on Restore a backup", async ({ page }, info) => {
     await openApp(page);
     const sheet = await settings(page);
     await expect(sheet.getByText("One file with everything in it: your songs and their bookmarks, what you saved, your history, best tempos and settings.")).toBeVisible();

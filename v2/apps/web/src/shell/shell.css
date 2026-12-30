@@ -588,6 +588,10 @@ body:has(.shell) {
   font-weight: 600;
 }
 
+.shell .shell-section > .shell-problem:not(:empty) {
+  margin-top: calc(3 * var(--op-space));
+}
+
 .shell .shell-buttons {
   display: flex;
   flex-wrap: wrap;

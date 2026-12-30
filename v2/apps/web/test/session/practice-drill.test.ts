@@ -140,6 +140,22 @@ describe("practice: each drill remembers its tempo and choices", () => {
     expect(again.getState().strumming.progression?.presetId).toBe("three-chord");
   });
 
+  it("takes a strum the device kept from the old first pattern for the usual one, and keeps the one a player chose", async () => {
+    const open = async (pattern: string, extra: object = {}, saved: string | null = null) => {
+      const id = "strum:three-chord:A:ionian";
+      const drills = [{ id, kind: "strumming", title: id, tempo: 90, at: 1, started: true, saved, data: { ...extra, pattern, progression: "three-chord" } }];
+      const { practice } = (await sessionRig({ subjects: new Map([["practice-drills", JSON.stringify({ v: 1, current: id, drills })], ["practice-strumming", JSON.stringify({ chordPattern: "S03" })]]) })).session;
+      const progression = practice.getState().strumming.patternId;
+      practice.commands.openTopic("chords");
+      return [progression, practice.getState().strumming.patternId];
+    };
+    expect(await open("S01")).toEqual(["S08", "S08"]);
+    expect(await open("S05")).toEqual(["S05", "S08"]);
+    // Chosen since, or saved by name with it.
+    expect(await open("S01", { v: 2 })).toEqual(["S01", "S08"]);
+    expect(await open("S01", {}, "x")).toEqual(["S01", "S08"]);
+  });
+
   it("lets go of a chord strummed on the page that is gone, and opens on Scales", async () => {
     const kept = (id: string, data: object): object => ({ id, kind: "strumming", title: id, tempo: 90, at: 1, started: true, data });
     const drills = [kept("strum:Em", { pattern: "S05", what: "chord", chord: "Em" }), kept("strum:three-chord:A:aeolian", { pattern: "S05", what: "progression", progression: "three-chord" })];

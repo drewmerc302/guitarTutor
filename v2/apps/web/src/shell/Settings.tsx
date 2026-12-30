@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, Choice, FilePicker, Heading, Range, Toggle } from "../design";
-import { safeText } from "../design/text";
+import { Button, Choice, Heading, Range, Toggle } from "../design";
 import type { Handedness } from "@gt/contracts";
-import { GUITAR_FINISHES, setGuitarFinish, setVolume, useCalibrationFlash, useCommands, useGuitarFinish, useLibrary, useShell, useVolume, VOLUME_STEP, type CopyHolds, type GuitarFinish } from "../session";
+import { GUITAR_FINISHES, setGuitarFinish, setVolume, useCalibrationFlash, useCommands, useGuitarFinish, useLibrary, useShell, useVolume, VOLUME_STEP, type GuitarFinish } from "../session";
+import { Backup } from "./Backup";
 import { KeyList } from "./KeyList";
 import { LookSettings } from "./Looks";
 import { LabelPicker, TuningPicker } from "./Pickers";
-import { delayWords, holdsWords, missingWords, replaceWords, stringWords, tapWords } from "./words";
+import { delayWords, stringWords, tapWords } from "./words";
 
 const HANDS: { value: Handedness; label: string }[] = [
   { value: "right", label: "Right-handed" },
@@ -215,123 +215,6 @@ function Delay(): ReactNode {
   );
 }
 
-/** Saving everything to a file, and loading one back after asking. */
-function Data(): ReactNode {
-  const { commands } = useShell();
-  const [file, setFile] = useState<{ file: File; holds: CopyHolds | null } | null>(null);
-  const [problem, setProblem] = useState<string | undefined>(undefined);
-  const [said, setSaid] = useState<ReactNode>(null);
-  const [busy, setBusy] = useState(false);
-  const keep = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLDivElement>(null);
-  /** After the question is answered the focus goes back to the control that asked it. */
-  const back = useRef(false);
-  const sentence = useId();
-  const say = useContext(Say);
-  useEffect(() => {
-    if (file !== null) keep.current?.focus();
-    else if (back.current && !busy) {
-      back.current = false;
-      box.current?.querySelector<HTMLElement>('input[type="file"]')?.focus();
-    }
-  }, [file, busy]);
-  return (
-    <Section title="Your data">
-      <Button
-        aria-disabled={busy ? true : undefined}
-        onClick={() => {
-          if (busy) return;
-          setProblem(undefined);
-          setBusy(true);
-          void commands.saveCopy().then((outcome) => {
-            setBusy(false);
-            const words = outcome.ok
-              ? `Saved a copy of ${holdsWords(outcome.holds)}.${missingWords(outcome.holds)} Look in your downloads for the file that starts with guitar-tutor-backup.`
-              : outcome.message;
-            setSaid(words);
-            say(words);
-          });
-        }}
-      >
-        Save a copy to a file
-      </Button>
-      <p>One file with everything in it: your songs and their bookmarks, what you saved, your history, best tempos and settings. Load it here or on another device to put it all back.</p>
-      <div ref={box}>
-        <FilePicker
-          label="Load a saved copy"
-          error={problem}
-          disabled={busy || file !== null}
-          onFile={(chosen) => {
-            setProblem(undefined);
-            setSaid(null);
-            setBusy(true);
-            back.current = true;
-            void commands.checkCopy(chosen).then((outcome) => {
-              setBusy(false);
-              if (outcome.ok) setFile({ file: chosen, holds: outcome.holds });
-              else {
-                setProblem(outcome.message);
-                say(outcome.message);
-              }
-            });
-          }}
-        />
-      </div>
-      <p className="shell-problem">{said}</p>
-      {file === null ? null : (
-        <div role="group" aria-label="Replace your data?" className="shell-confirm">
-          <p id={sentence}>
-            <bdi>{safeText(file.file.name, 80)}</bdi> {replaceWords(file.holds)}
-          </p>
-          <div className="shell-buttons">
-            {/* While the file is read again neither answers, and both keep the focus. */}
-            <Button
-              aria-disabled={busy ? true : undefined}
-              aria-describedby={sentence}
-              onClick={() => {
-                if (busy) return;
-                setBusy(true);
-                back.current = true;
-                void commands.loadCopy(file.file).then((outcome) => {
-                  setBusy(false);
-                  setFile(null);
-                  if (outcome.ok) {
-                    setSaid(
-                      <>
-                        Your data was replaced with <bdi>{safeText(file.file.name, 80)}</bdi>.
-                      </>,
-                    );
-                    say(`Your data was replaced with ${safeText(file.file.name, 80)}.`);
-                  } else {
-                    setProblem(outcome.message);
-                    say(outcome.message);
-                  }
-                });
-              }}
-            >
-              Replace my data
-            </Button>
-            <Button
-              ref={keep}
-              aria-disabled={busy ? true : undefined}
-              aria-describedby={sentence}
-              onClick={() => {
-                if (busy) return;
-                back.current = true;
-                setSaid("Kept your data.");
-                say("Kept your data.");
-                setFile(null);
-              }}
-            >
-              Keep my data
-            </Button>
-          </div>
-        </div>
-      )}
-    </Section>
-  );
-}
-
 /** What belongs to this device: where you left off (UX-07b), and the demo piece that comes with the app (UX-05a). */
 function Device(): ReactNode {
   const { library } = useCommands();
@@ -341,7 +224,7 @@ function Device(): ReactNode {
   const reason = useId();
   return (
     <Section title="On this device">
-      <p>The page you left off on and the volume are kept on this device only. A saved copy does not carry them to another.</p>
+      <p>The page you left off on and the volume are kept on this device only. A backup does not carry them to another.</p>
       <Button
         aria-disabled={here ? true : undefined}
         aria-describedby={reason}
@@ -391,7 +274,9 @@ export function Settings(): ReactNode {
       <Section title="Look">
         <LookSettings onTry={commands.closeSettings} />
       </Section>
-      <Data />
+      <Section title="Your data">
+        <Backup say={say} />
+      </Section>
       <Device />
       <Section title="Hands-free keys">
         <Toggle

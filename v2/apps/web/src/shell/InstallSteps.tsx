@@ -37,7 +37,7 @@ export function InstallSteps(): ReactNode {
           </span>
         </li>
       </ol>
-      <p>The app starts fresh: it does not share songs or settings with this browser. Add your song files again there. To take your settings, practice log and best tempos along, press Save a copy to a file in Settings here, then Load a saved copy in the app.</p>
+      <p>The app starts fresh: it does not share songs or settings with this browser. To take everything along, press Back up or restore on the Songs page here and save the file, then restore it on the Songs page of the app.</p>
     </div>
   );
 }

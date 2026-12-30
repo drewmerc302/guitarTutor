@@ -2237,14 +2237,14 @@
 .op .hub-group {
   display: flex;
   flex-direction: column;
-  gap: calc(2.5 * var(--op-space));
+  gap: calc(2 * var(--op-space));
   padding-top: calc(2 * var(--op-space));
   border-top: var(--op-rule-plain) solid var(--op-ink);
 }
 
 .op .hub-group h2 {
   color: var(--op-head);
-  font: 700 var(--op-type-15) / 1.2 var(--op-font-text);
+  font: 700 var(--op-type-18) / 1.2 var(--op-font-text);
 }
 
 .op .hub-cards {

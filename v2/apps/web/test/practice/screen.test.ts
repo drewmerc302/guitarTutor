@@ -284,16 +284,18 @@ describe("strumming", () => {
     const radios = byName(part(out, "patterns")[0] as Tag, "input");
     expect(radios).toHaveLength(rig.session.practice.getState().strumming.patterns.length);
     expect(radios.filter((r) => r.attrs.checked !== undefined)).toHaveLength(1);
-    expect(radios[0]?.attrs.checked).toBeDefined();
+    const { patterns, patternId } = rig.session.practice.getState().strumming;
+    expect(patterns.map((p) => p.level)).toEqual(patterns.map((p) => p.level).sort((a, b) => a - b));
+    expect(radios.findIndex((r) => r.attrs.checked !== undefined)).toBe(patterns.findIndex((p) => p.id === patternId));
   });
 
   it("ticks 'I can play this' for a pattern that is done, and says so in the list", async () => {
     const rig = await sessionRig();
     must(rig.session.practice.commands.changeDrill("strumming"));
-    const [first] = rig.session.practice.getState().strumming.patterns;
+    const { patternId } = rig.session.practice.getState().strumming;
     const done = (out: Tag): Tag | undefined => byName(out, "label").find((l) => words(l).includes("I can play this"))?.children.find((c) => c.name === "input");
     expect(done(draw(rig.session, StrumHow))?.attrs.checked).toBeUndefined();
-    rig.session.practice.commands.toggleDone(first?.id ?? "");
+    rig.session.practice.commands.toggleDone(patternId);
     const after = draw(rig.session, StrumHow);
     expect(done(after)?.attrs.checked).toBeDefined();
     expect(words(part(after, "patterns")[0] as Tag)).toContain("can play this");

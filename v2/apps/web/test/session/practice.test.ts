@@ -242,7 +242,7 @@ describe("practice: strumming", () => {
     const progressions = pattern();
     practice.commands.openTopic("chords");
     must(explore.commands.setLens({ type: "chord", quality: "m" }));
-    expect(pattern()).toBe("S03");
+    expect([progressions, pattern()]).toEqual(["S08", "S08"]);
     must(practice.commands.start("scale"));
     r.world.seconds(3);
     const other = practice.getState().strumming.patterns[8]?.id ?? "";

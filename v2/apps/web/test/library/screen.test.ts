@@ -20,7 +20,7 @@ describe("an empty library", () => {
     expect(text).toContain("No songs yet.");
     expect(text).toContain("Drop a Guitar Pro, MusicXML, alphaTex or PDF file here, or choose one.");
     // The demo piece is offered back, since the Library is empty only when it was deleted (UX-06a).
-    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Bring back the demo songs"]);
+    expect([...buttons(tag)].sort()).toEqual(["Add a file", "Back up or restore", "Bring back the demo songs"]);
     const input = all(tag, (t) => t.name === "input" && t.attrs.type === "file");
     expect(input).toHaveLength(1);
     expect(input[0]?.attrs.multiple).toBeDefined();

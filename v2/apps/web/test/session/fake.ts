@@ -96,8 +96,9 @@ export async function fakeSession({ state = {}, results = {}, from }: FakeOption
         command,
         (...args: unknown[]): unknown => {
           calls.push({ screen, command, args });
-          // The sheet is the session's: opening it and closing it are the two commands that change its state.
+          // The two sheets are the session's: opening and closing them are the commands that change its state.
           if (screen === "shell" && (command === "openSettings" || command === "closeSettings")) setters.get("shell")?.({ settingsOpen: command === "openSettings" });
+          if (screen === "shell" && (command === "openBackup" || command === "closeBackup")) setters.get("shell")?.({ backupOpen: command === "openBackup" });
           const answer = answers[command];
           if (answer !== undefined) return answer(...args);
           if (command === "pressKey") return true;

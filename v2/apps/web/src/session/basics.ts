@@ -134,6 +134,8 @@ export function createLessons(core: Core, deps: Pick<PracticeDeps, "play" | "sil
     song: (id) => FIRST_SONGS.find((s) => s.id === id) ?? null,
     sheets: () => [],
     setTiming: () => undefined,
+    // A strum on each beat: the first chords are hard enough without an up.
+    pattern: "S03",
     exercise: { ...DEFAULT_EXERCISE, rhythm: "quarters" },
     rootToRoot: (scale) => PLACES[scale]?.rootToRoot === true,
   });

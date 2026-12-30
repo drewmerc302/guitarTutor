@@ -194,7 +194,7 @@ A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is
 
 - What you play is logged by itself. **Progress** shows the minutes of each day, how the tempo of each drill has moved since the first time, and a note to yourself for next time.
 - **Settings** has the tuning, the capo, a left-handed neck, the labels, the sound, and eleven looks for the whole app (Clear sky, in most of these pictures, is the one it starts in).
-- Everything stays on your device in the browser's storage. There are no accounts. **Save a copy to a file** (in Settings) puts all of it in one file: songs, lists, saved practice, history and settings. Load that file on another device to have it all there.
+- Everything stays on your device in the browser's storage. There are no accounts. **Back up or restore**, at the top right of Songs, puts all of it in one file: songs, lists, saved practice, history and settings. Restore that file on another device to have it all there. The same is in Settings.
 - **Install app**, in the top bar where the browser allows it, puts it on the Home Screen or the desktop.
 
 <table>
@@ -203,7 +203,7 @@ A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is
     <td width="50%" valign="top"><img src="docs/screenshots/v2/settings.png" alt="Settings: the tuning of each string, the capo, the playing hand, the labels and the volume" /><br /><b>Settings: tuning, capo, left-handed neck, labels and sound</b></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/settings-data.png" alt="Settings: the look, and Save a copy to a file and Load a saved copy under Your data" /><br /><b>Settings: one file with everything in it, to keep or to move</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/settings-data.png" alt="Settings: the look, and Back up to a file and Restore a backup under Your data" /><br /><b>Settings: one file with everything in it, to keep or to move</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/looks.png" alt="Scales in four looks: Poster, Dusk, Tweed and Surf" /><br /><b>Four of the other looks: Poster, Dusk, Tweed and Surf</b></td>
   </tr>
   <tr>

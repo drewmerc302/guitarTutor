@@ -1388,6 +1388,8 @@ export interface ShellState {
   };
   /** True while the Settings sheet is open: a readout beside a neck can open it. */
   settingsOpen: boolean;
+  /** True while the sheet with the backup is open: the Songs page opens it. */
+  backupOpen: boolean;
   /**
    * The settings sheet. Note-name spelling and metronome sound (04 section
    * 5.5) are left out: the profile has no field for them, and there is one
@@ -1446,6 +1448,9 @@ export interface ShellCommands {
   /** Opens the Settings sheet (from the top bar, or from the readout beside a neck that is not in standard tuning). */
   openSettings(): void;
   closeSettings(): void;
+  /** Opens the sheet that backs everything up to a file, or puts a backup back. */
+  openBackup(): void;
+  closeBackup(): void;
   /** Sets the tuning to a preset. */
   setTuning(id: TuningId): Outcome;
   /** Raises or lowers one string by semitones. */

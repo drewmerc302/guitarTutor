@@ -68,7 +68,7 @@ test("imports, plays, saves a copy and shows every screen with nothing refused",
   }
   await page.getByRole("button", { name: "Settings" }).click();
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save a copy to a file" }).click();
+  await page.getByRole("button", { name: "Back up to a file" }).click();
   expect((await saved).suggestedFilename()).toMatch(/\.gtbackup$/);
   // The type faces are the app's own, not a fallback.
   expect(await page.evaluate(async () => (await document.fonts.ready, [...document.fonts].filter((f) => f.status === "loaded").length))).toBeGreaterThan(0);

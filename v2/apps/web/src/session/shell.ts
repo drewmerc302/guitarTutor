@@ -74,6 +74,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
   let calibration = NOT_MEASURING;
   let lent: { runtime: Runtime; stop(): void } | undefined;
   let flash = false;
+  let backupOpen = false;
   /** Starts or stops the drill of the page that is open; `null` where there is none. */
   let drill: (() => void) | null = null;
   let soundLocked = false;
@@ -149,6 +150,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
         };
       }),
       settingsOpen: core.settingsOpen(),
+      backupOpen,
       settings: memo("settings", [settings.handedness, settings.latencyMs, settings.labels, settings.chordLabels, settings.shortcutKeys, settings.theme], () => ({
         handedness: settings.handedness,
         latencyMs: settings.latencyMs,
@@ -297,6 +299,14 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
     openScreen: (screen) => core.deps.navigate(screen),
     openSettings: () => core.setSettingsOpen(true),
     closeSettings: () => core.setSettingsOpen(false),
+    openBackup() {
+      backupOpen = true;
+      view.refresh();
+    },
+    closeBackup() {
+      backupOpen = false;
+      view.refresh();
+    },
     setTuning: (id) => setInstrument(TUNINGS[id].tuning, core.instrument().capo),
     tuneString: (string, semitones) =>
       setInstrument(

@@ -352,6 +352,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
               <Button large onClick={() => void commands.bringBackDemo().then((r) => say(r.ok ? "The demo songs are back." : r.message))}>
                 Bring back the demo songs
               </Button>
+              <Button onClick={shell.openBackup}>Back up or restore</Button>
             </div>
           </div>
           <ListExample />
@@ -509,6 +510,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
                 <>
                   <ChooseFiles label="Add a file" onFiles={onFiles} />
                   <ChooseFolder onFiles={onFolder} />
+                  <Button onClick={shell.openBackup}>Back up or restore</Button>
                 </>
               )}
               <Button

@@ -55,9 +55,12 @@ export function usePageDrop(onFiles: (files: File[]) => void, onFolders?: (folde
     };
     const drop = (e: DragEvent): void => {
       if (!carriesFiles(e)) return;
+      const taken = e.defaultPrevented;
       e.preventDefault();
       depth = 0;
       setOver(false);
+      // A place of its own took it: a backup dropped in its sheet is not a song.
+      if (taken) return;
       const { files, folders } = takeDropped(e.dataTransfer);
       if (folders.length > 0 && latestFolders.current !== undefined) latestFolders.current(folders, files);
       else if (files.length > 0) latest.current(files);

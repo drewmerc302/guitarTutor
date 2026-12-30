@@ -4,6 +4,7 @@ import { Sheet, Toast } from "../parts";
 import { focusOf, noteMs, toastMs, useCommands, usePlay, usePractice, useShell, type Screen } from "../session";
 import { BestAsApp, useAppOffer } from "./BestAsApp";
 import { ScreenBoundary } from "./Boundary";
+import { BackupSheet } from "./Backup";
 import { InstallSteps } from "./InstallSteps";
 import { KeyList } from "./KeyList";
 import { LookPanel } from "./Looks";
@@ -17,8 +18,9 @@ import "./shell.css";
 
 type Open = "keys" | "install";
 
-const TITLES: Record<Open | "settings", string> = {
+const TITLES: Record<Open | "settings" | "backup", string> = {
   settings: "Settings",
+  backup: "Back up or restore",
   keys: "Hands-free keys",
   install: "Install as an app",
 };
@@ -310,6 +312,9 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
       <LookPanel />
       <Sheet open={state.settingsOpen} onClose={closeSettings} title={TITLES.settings} from="side">
         <Settings />
+      </Sheet>
+      <Sheet open={state.backupOpen} onClose={commands.closeBackup} title={TITLES.backup} from="side">
+        <BackupSheet />
       </Sheet>
       <Sheet open={open === "keys"} onClose={close} title={TITLES.keys} from="side">
         <KeyList map={state.keyMap} level={3} />
