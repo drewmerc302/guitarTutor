@@ -13,7 +13,7 @@
 import type { Page } from "@playwright/test";
 import { look, rgb } from "./look";
 
-const COLORS = { INK: rgb("on"), GO: rgb("go"), GO_INK: rgb("go-ink"), TINT: rgb("tint"), YELLOW: rgb("now"), SPOTS: [rgb("cyan"), rgb("yellow"), rgb("magenta"), rgb("green")] };
+const COLORS = { INK: rgb("on"), GO: rgb("go"), GO_INK: rgb("go-ink"), TINT: rgb("tint"), YELLOW: rgb("now"), SPOTS: [rgb("cyan"), rgb("yellow"), rgb("green"), rgb("finger1"), rgb("finger2"), rgb("finger3"), rgb("finger4")] };
 
 /** What draws its own inks and is not a control of the kit. */
 export const INSTRUMENTS = [

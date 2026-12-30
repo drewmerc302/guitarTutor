@@ -39,7 +39,7 @@ describe("markerLook in Play", () => {
 
   it("recolours the sounding note in its finger ink, larger, with a heavy ink edge and the second print", () => {
     const fills = [1, 2, 3, 4].map((f) => look("active", { colorKey: `finger:${f as 1 | 2 | 3 | 4}` }));
-    expect(fills.map((l) => l.ground)).toEqual([color.yellow, color.cyan, color.magenta, color.green]);
+    expect(fills.map((l) => l.ground)).toEqual([color.finger1, color.finger2, color.finger3, color.finger4]);
     for (const l of fills) {
       expect(l.size).toBe("active");
       expect(l.edge).toBe(color.ink);

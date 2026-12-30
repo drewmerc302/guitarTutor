@@ -33,12 +33,16 @@ export interface Theme {
   readonly sideText: Hex;
   readonly sideFaded: Hex;
   readonly sideAccent: Hex;
-  /** The notes on the neck, by finger; the first two also mark chord notes and scale notes. Ink is printed on them. */
+  /** The notes on the neck, by finger. Ink is printed on them. */
   readonly finger1: Hex;
   readonly finger2: Hex;
   readonly finger3: Hex;
   /** Left out, it is the second printed over the first. */
   readonly finger4?: Hex | undefined;
+  /** Chord notes, scale notes, and the third of a set of shapes. Left out, they are the first, second and fourth finger. */
+  readonly chordNote?: Hex | undefined;
+  readonly scaleNote?: Hex | undefined;
+  readonly thirdShape?: Hex | undefined;
   /** Rounded corners of buttons, fields and boxes, in pixels. */
   readonly corners: number;
   /** Weight of the lines and borders: 1 is the poster's, 0.5 half of it. The neck's own lines stay. */
@@ -183,10 +187,13 @@ export const themes = {
     sideText: "#1c2733",
     sideFaded: "#52606e",
     sideAccent: "#1d5fa8",
-    finger1: "#ffd166",
-    finger2: "#7cc4f0",
-    finger3: "#f4a0b8",
-    finger4: "#93d7a0",
+    finger1: "#ff9d5c",
+    finger2: "#4fbfa8",
+    finger3: "#ab8ff2",
+    finger4: "#ffc4e4",
+    chordNote: "#ffd166",
+    scaleNote: "#7cc4f0",
+    thirdShape: "#93d7a0",
     corners: 8,
     lines: 0.6,
     shadow: 0,

@@ -396,9 +396,20 @@
 }
 
 .lib-picture .lib-pic-finger {
-  fill: var(--op-magenta);
   stroke: var(--op-ink);
   stroke-width: 2;
+}
+
+.lib-picture .lib-pic-finger[data-finger="1"] {
+  fill: var(--op-finger1);
+}
+
+.lib-picture .lib-pic-finger[data-finger="2"] {
+  fill: var(--op-finger2);
+}
+
+.lib-picture .lib-pic-finger[data-finger="3"] {
+  fill: var(--op-finger3);
 }
 
 .lib-picture .lib-pic-solid {

@@ -28,7 +28,7 @@ function SmallNeck({ lo, frets, dots, shade }: { readonly lo: number; readonly f
         <line key={i} className="hub-line" x1={x(lo - 1 + i)} x2={x(lo - 1 + i)} y1={10} y2={HIGH - 10} strokeWidth={lo - 1 + i === 0 ? 6 : 2} />
       ))}
       {dots.map(({ at: [string, fret], root = false, text, finger = false }) => (
-        <g key={`${String(string)}.${String(fret)}`} className="hub-dot" data-root={root ? "" : undefined} data-finger={finger ? "" : undefined}>
+        <g key={`${String(string)}.${String(fret)}`} className="hub-dot" data-root={root ? "" : undefined} data-finger={finger ? text : undefined}>
           <circle cx={(x(fret) + x(fret - 1)) / 2} cy={y(string)} r={8} />
           {text === undefined ? null : (
             <text x={(x(fret) + x(fret - 1)) / 2} y={y(string) + 4} textAnchor="middle" fontSize={11}>

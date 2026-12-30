@@ -8,8 +8,8 @@ describe("markerInk", () => {
     for (const key of EVERY_KEY) expect(Object.keys(color), key).toContain(markerInk(key).fill);
   });
 
-  it("gives the fingers yellow, cyan, magenta and green, each with its numeral", () => {
-    expect([1, 2, 3, 4].map((f) => markerInk(`finger:${f as 1 | 2 | 3 | 4}`).fill)).toEqual(["yellow", "cyan", "magenta", "green"]);
+  it("gives every finger its own ink, each with its numeral", () => {
+    expect([1, 2, 3, 4].map((f) => markerInk(`finger:${f as 1 | 2 | 3 | 4}`).fill)).toEqual(["finger1", "finger2", "finger3", "finger4"]);
     expect([1, 2, 3, 4].map((f) => markerInk(`finger:${f as 1 | 2 | 3 | 4}`).numeral)).toEqual(["1", "2", "3", "4"]);
   });
 

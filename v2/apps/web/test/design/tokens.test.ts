@@ -34,7 +34,7 @@ const poster: Theme = themes.poster;
 
 describe("tokens", () => {
   it("are the Overprint values of 04 section 4", () => {
-    expect(themeColors(poster)).toMatchObject({ paper: "#e5e2da", ink: "#121212", cyan: "#22a7e0", yellow: "#ffd800", magenta: "#e0338a", now: "#ffd800" });
+    expect(themeColors(poster)).toMatchObject({ paper: "#e5e2da", ink: "#121212", cyan: "#22a7e0", yellow: "#ffd800", finger3: "#e0338a", now: "#ffd800" });
     expect(typeScale).toEqual([13, 15, 18, 24, 36, 56, 96]);
     expect(spaceUnit).toBe(4);
     expect(minTarget).toBe(44);

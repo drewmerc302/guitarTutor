@@ -27,7 +27,7 @@ const TAB = (
       <line key={y} x1={0} x2={160} y1={y} y2={y} className="lib-pic-thin" />
     ))}
     <path d="M0 67L79 59L160 67" />
-    <circle className="lib-pic-finger" cx={79} cy={60} r={11} />
+    <circle className="lib-pic-finger" data-finger={3} cx={79} cy={60} r={11} />
     <text className="lib-pic-on" x={79} y={65}>
       3
     </text>
@@ -45,11 +45,11 @@ const SHEET = (
       <line key={x} x1={x} x2={x} y1={16} y2={70} className="lib-pic-thin" />
     ))}
     {[
-      [48.8, 24],
-      [39.6, 40],
-      [30.4, 40],
-    ].map(([x, y]) => (
-      <circle key={x} className="lib-pic-solid" cx={x} cy={y} r={5.5} />
+      { finger: 1, x: 48.8, y: 24 },
+      { finger: 2, x: 30.4, y: 40 },
+      { finger: 3, x: 39.6, y: 40 },
+    ].map(({ finger, x, y }) => (
+      <circle key={finger} className="lib-pic-finger" data-finger={finger} cx={x} cy={y} r={5.5} />
     ))}
     <text x={84} y={18}>
       Am

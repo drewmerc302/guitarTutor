@@ -15,14 +15,18 @@ function fadedInk(ink: Hex, paper: Hex, hover: Hex): Hex {
 /** Everything the stylesheets and drawings read, worked out from one look. Each is `--op-<name>` on the page. */
 export function themeColors(t: Theme) {
   const hover = screenTint(t.ink, t.background, 0.11);
+  /** Unless the look says otherwise, what the second gives over the first. */
+  const finger4 = t.finger4 ?? multiply(t.finger2, t.finger1);
   return {
     paper: t.background,
     ink: t.ink,
-    yellow: t.finger1,
-    cyan: t.finger2,
-    magenta: t.finger3,
-    /** Not an ink: what the second gives over the first, unless the look says otherwise. */
-    green: t.finger4 ?? multiply(t.finger2, t.finger1),
+    yellow: t.chordNote ?? t.finger1,
+    cyan: t.scaleNote ?? t.finger2,
+    green: t.thirdShape ?? finger4,
+    finger1: t.finger1,
+    finger2: t.finger2,
+    finger3: t.finger3,
+    finger4,
     now: t.highlight,
     /** The pattern just left, disabled text. */
     faded: fadedInk(t.ink, t.background, hover),
@@ -91,10 +95,13 @@ const PRINTED: readonly (readonly [what: string, text: ColorName, ground: ColorN
   ["Faded text in the side column", "rail-faded", "rail-bg", 4.5],
   ["Titles in the side column", "rail-head", "rail-bg", 4.5],
   ["The label of a root", "paper", "ink", 3],
-  ["The label on a first finger note", "ink", "yellow", 3],
-  ["The label on a second finger note", "ink", "cyan", 3],
-  ["The label on a third finger note", "ink", "magenta", 3],
-  ["The label on a fourth finger note", "ink", "green", 3],
+  ["The label on a first finger note", "ink", "finger1", 3],
+  ["The label on a second finger note", "ink", "finger2", 3],
+  ["The label on a third finger note", "ink", "finger3", 3],
+  ["The label on a fourth finger note", "ink", "finger4", 3],
+  ["The label on a chord note", "ink", "yellow", 3],
+  ["The label on a scale note", "ink", "cyan", 3],
+  ["The label on the third shape", "ink", "green", 3],
 ];
 
 /** What would be hard to read in this look, in words. */

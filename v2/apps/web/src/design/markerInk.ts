@@ -38,10 +38,10 @@ const INKS: Record<MarkerColorKey, MarkerInk> = {
   "role:outside": spot("paper", { outline: "dashed" }),
 
   "finger:0": spot("paper", { outline: "heavy" }),
-  "finger:1": spot("yellow", { numeral: "1" }),
-  "finger:2": spot("cyan", { numeral: "2" }),
-  "finger:3": spot("magenta", { numeral: "3" }),
-  "finger:4": spot("green", { numeral: "4" }),
+  "finger:1": spot("finger1", { numeral: "1" }),
+  "finger:2": spot("finger2", { numeral: "2" }),
+  "finger:3": spot("finger3", { numeral: "3" }),
+  "finger:4": spot("finger4", { numeral: "4" }),
 
   "inversion:0": spot("yellow"),
   "inversion:1": spot("cyan", { pattern: "halftone" }),

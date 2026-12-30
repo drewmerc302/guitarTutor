@@ -1,20 +1,23 @@
 import type { Paint } from "./theme";
 
 /** The inks a marker can be printed in. */
-export type InkName = "ink" | "cyan" | "yellow" | "magenta" | "green" | "paper";
+export type InkName = "ink" | "cyan" | "yellow" | "green" | "paper" | "finger1" | "finger2" | "finger3" | "finger4";
 
 /**
  * The colors for the places that need them in code (SVG). Each stands for the value of the look in use (themes.ts), so
- * a drawing follows a change of look without being drawn again. The names are those of the poster look: yellow is the
- * first finger and a chord note, cyan the second and a scale note, magenta the third, green the fourth.
+ * a drawing follows a change of look without being drawn again. The names are those of the poster look: yellow is a
+ * chord note, cyan a scale note, green the third of a set of shapes.
  */
 export const color = {
   paper: "var(--op-paper)",
   ink: "var(--op-ink)",
   cyan: "var(--op-cyan)",
   yellow: "var(--op-yellow)",
-  magenta: "var(--op-magenta)",
   green: "var(--op-green)",
+  finger1: "var(--op-finger1)",
+  finger2: "var(--op-finger2)",
+  finger3: "var(--op-finger3)",
+  finger4: "var(--op-finger4)",
   /** What is playing now. */
   now: "var(--op-now)",
   faded: "var(--op-faded)",

@@ -71,7 +71,7 @@ describe("NeckView", () => {
             expect(label?.text ?? null, `${name} ${m.attrs["data-key"]}`).toBe(byKey.get(m.attrs["data-key"] ?? "") ?? null);
             if (label === undefined) continue;
             const ground = disc(m).attrs["fill"] as Color;
-            expect(ground).toMatch(/^var\(--op-[a-z]+\)$/);
+            expect(ground).toMatch(/^var\(--op-[a-z]+[1-4]?\)$/);
             expect(disc(m).attrs["fill-opacity"]).toBeUndefined();
             const px = num(label, "font-size");
             expect(contrastRatio(label.attrs["fill"] as Color, ground), `${name} ${mode} ${m.attrs["data-key"]} at ${px} px`).toBeGreaterThanOrEqual(
@@ -84,7 +84,7 @@ describe("NeckView", () => {
   });
 
   it("in Play uses spot ink only for what is sounding", () => {
-    const spots = [color.cyan, color.yellow, color.magenta, color.green] as string[];
+    const spots = [color.finger1, color.finger2, color.finger3, color.finger4] as string[];
     for (const name of goldenNames) {
       const d = draw(name);
       for (const m of d.markers.filter((x) => x.attrs["data-kind"] !== "active")) {
@@ -92,8 +92,8 @@ describe("NeckView", () => {
         for (const c of used) expect(spots, `${name} ${m.attrs["data-key"]}`).not.toContain(c);
       }
     }
-    // finger 3 bends: magenta
-    expect(disc(one(ofKind(draw("bend-full@3360"), "active"))).attrs["fill"]).toBe(color.magenta);
+    // the third finger bends
+    expect(disc(one(ofKind(draw("bend-full@3360"), "active"))).attrs["fill"]).toBe(color.finger3);
   });
 
   it("draws the sounding note at least 36 px across, the context at least 28 px", () => {

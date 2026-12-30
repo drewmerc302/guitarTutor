@@ -2274,6 +2274,8 @@
   text-align: left;
   text-decoration: none;
   white-space: normal;
+  /* The picture ends at the round corners of the card. */
+  overflow: clip;
 }
 
 .op .hub-picture {
@@ -2332,8 +2334,16 @@
   fill: var(--op-ink);
 }
 
-.op .hub-dot[data-finger] circle {
-  fill: var(--op-paper);
+.op .hub-dot[data-finger="1"] circle {
+  fill: var(--op-finger1);
+}
+
+.op .hub-dot[data-finger="2"] circle {
+  fill: var(--op-finger2);
+}
+
+.op .hub-dot[data-finger="3"] circle {
+  fill: var(--op-finger3);
 }
 
 .op .hub-dot text,
@@ -2544,11 +2554,11 @@
 }
 
 .op .song-now[data-finger="2"] circle {
-  fill: var(--op-cyan);
+  fill: var(--op-finger2);
 }
 
 .op .song-now[data-finger="3"] circle {
-  fill: var(--op-magenta);
+  fill: var(--op-finger3);
 }
 
 .op .song-picture .song-word {
@@ -3175,6 +3185,8 @@
   text-align: left;
   text-decoration: none;
   white-space: normal;
+  /* The picture ends at the round corners of the card. */
+  overflow: clip;
 }
 
 .op .hub-low-picture {

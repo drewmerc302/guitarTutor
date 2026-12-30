@@ -9,7 +9,7 @@ const PAGES = [
   ["Arpeggios", "arpeggios"],
   ["Intervals", "intervals"],
   ["Progressions", "progressions"],
-  ["Metronome", "metronome"],
+  ["Metronome & Tuner", "metronome"],
   ["All 12 keys", "keys"],
 ] as const;
 
@@ -68,7 +68,7 @@ test("what was practiced is there to pick up again, the sound stops on the way o
   await page.getByRole("link", { name: "All practice" }).click();
   await expect.poll(() => withSession(page, (s) => s.practice.getState().playing)).toBeNull();
   await expect(page.locator('[data-part="last"]')).toHaveText(["Last time: A minor pentatonic, box 1, 80 bpm"]);
-  await page.getByRole("link", { name: "Metronome", exact: true }).click();
+  await page.getByRole("link", { name: "Metronome & Tuner", exact: true }).click();
   await page.goBack();
   await page.getByRole("group", { name: "Pick up again" }).getByRole("button", { name: /^A minor pentatonic/ }).click();
   await expect(page).toHaveURL(/#\/practice\/scales$/);

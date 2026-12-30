@@ -13,7 +13,7 @@ export const TOPIC_NAMES: Readonly<Record<Topic, string>> = {
   intervals: "Intervals",
   progressions: "Progressions",
   songs: "Songs",
-  metronome: "Metronome",
+  metronome: "Metronome & Tuner",
   keys: "All 12 keys",
 };
 

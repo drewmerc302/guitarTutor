@@ -305,7 +305,7 @@ describe("ChordDiagram", () => {
   it("prints each finger in its color with a ring round the roots, and in Play ink only with solid roots", () => {
     const dots = (mode: "explore" | "play"): Tag[] => part(chord({ mode }), "dot");
     const fills = (mode: "explore" | "play"): (string | undefined)[] => dots(mode).map((d) => d.children.filter((c) => c.name === "circle").at(-1)?.attrs.fill);
-    expect(fills("explore")).toEqual([color.yellow, color.magenta, color.green, color.cyan, color.yellow]);
+    expect(fills("explore")).toEqual([color.finger1, color.finger3, color.finger4, color.finger2, color.finger1]);
     expect(dots("explore").map((d) => part(d, "root-ring").length)).toEqual([1, 0, 1, 0, 0]);
     expect(fills("play")).toEqual([color.ink, color.paper, color.ink, color.paper, color.paper]);
   });
@@ -356,7 +356,7 @@ describe("FingerLegend", () => {
   it("lists the four fingers with their numbers and inks", () => {
     const out = draw(createElement(FingerLegend));
     const rows = all(out, (t) => t.name === "li");
-    expect(rows.map((r) => all(r, (t) => t.name === "circle")[0]?.attrs.fill)).toEqual([color.yellow, color.cyan, color.magenta, color.green]);
+    expect(rows.map((r) => all(r, (t) => t.name === "circle")[0]?.attrs.fill)).toEqual([color.finger1, color.finger2, color.finger3, color.finger4]);
     expect(rows.map(words).map((t) => t.replace(/\d.*/, ""))).toEqual(["Index", "Middle", "Ring", "Little"]);
   });
 

@@ -115,7 +115,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
   </tr>
 </table>
 
-### Metronome and all 12 keys
+### Metronome & Tuner and all 12 keys
 
 <table>
   <tr>

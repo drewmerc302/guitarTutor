@@ -254,7 +254,7 @@ const Glyph = memo(function Glyph(p: GlyphProps) {
   const edge = { stroke: look.edge, strokeWidth: edgeW, ...dashOf(look.dash) };
   const chars = p.label === null ? 1 : [...p.label].length;
   const plainPx = labelPx(r, chars, tight ? labelLeast(0) : undefined);
-  // Ink on magenta or green is 4.4:1, which needs 24 px (where the strings are close, the label goes with its marker).
+  // Ink on the poster look's third or fourth finger is 4.4:1, which needs 24 px (where the strings are close, the label goes with its marker).
   const dark = contrastRatio(look.label, look.ground) < 4.5;
   const px = dark && !tight ? Math.max(24, plainPx) : plainPx;
   // Notes are round; everything square beside one says something about it.
