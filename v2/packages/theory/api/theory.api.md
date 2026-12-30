@@ -257,6 +257,9 @@ export function spellChord(root: NoteName, chordDef: ChordDef): Result<NoteName[
 export type SpellFailure = "invalid-definition" | "unspellable";
 
 // @public
+export function spellingKey(key: Key, scale: ScaleId | undefined): Key;
+
+// @public
 export function spellScale(tonic: NoteName, scaleDef: ScaleDef): Result<NoteName[], SpellFailure>;
 
 // @public
