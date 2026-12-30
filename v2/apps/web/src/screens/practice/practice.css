@@ -66,38 +66,8 @@
   white-space: normal;
 }
 
-/* Save as new, with the name for it under the button. */
-.op .practice-new {
-  position: relative;
-  display: flex;
-}
-
-.op .practice-new-pop {
-  position: absolute;
-  z-index: 6;
-  top: calc(100% + 2 * var(--op-space));
-  right: 0;
-  box-sizing: border-box;
-  width: max-content;
-  max-width: calc(100vw - 8 * var(--op-space));
-  padding: calc(3 * var(--op-space));
-  border: var(--op-rule-heavy) solid var(--op-ink);
-  background: var(--op-paper);
-}
-
-.op .practice-new-pop > form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: calc(2 * var(--op-space));
-}
-
-.op .practice-new-pop .op-field {
-  width: 18rem;
-}
-
 /* Beside a title at the left of the page it opens to the right. */
-.op :is(.explore-actions, .practice-head-title) .practice-new-pop {
+.op :is(.explore-actions, .practice-head-title) .op-pop-panel {
   right: auto;
   left: 0;
 }

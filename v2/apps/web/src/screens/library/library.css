@@ -173,12 +173,55 @@
   text-wrap: balance;
 }
 
+/* The player's lists: chips that wrap, and what can be done with them after the last. */
+.lib-lists {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+}
+
+.op .lib-lists .op-pop-panel,
+.op .lib-row-lists .op-pop-panel,
+.op .lib-pick-head .op-pop-panel {
+  right: auto;
+  left: 0;
+}
+
+.lib-row-lists {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(1 * var(--op-space)) calc(4 * var(--op-space));
+  margin-left: calc(4 * var(--op-space));
+}
+
+.lib-add-to {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--op-space));
+}
+
+.lib-add-to ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+  max-width: 32rem;
+}
+
 /* What is shown and in what order, on one line over the list. */
 .lib-view {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+  gap: calc(3 * var(--op-space)) calc(5 * var(--op-space));
+}
+
+/* As wide as they are whatever is in them: the longest name of an artist is not to push the others off the line. */
+.lib-view > .op-field {
+  flex: 1 1 8rem;
+  width: 8rem;
+  max-width: 12rem;
 }
 
 .lib-view > :last-child {
@@ -292,7 +335,7 @@
   contain-intrinsic-size: auto 4.5rem;
 }
 
-.lib-row[data-kind="song"]:not(.lib-pick-row) {
+.lib-row[data-kind="song"]:not(.lib-pick-row, .lib-version) {
   grid-template-columns: 12rem minmax(0, 1fr) 7.5rem 9rem auto;
 }
 
@@ -522,6 +565,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The versions of a song, unfolded: a row each, smaller, a step in from their song. */
+.lib ul.lib-versions {
+  grid-column: 1 / -1;
+  margin-left: calc(6 * var(--op-space));
+  border-top: var(--op-rule-hair) solid var(--op-ink);
+}
+
+.lib-row.lib-version {
+  --lib-line-h: calc(var(--op-control-h) + 8px);
+  grid-template-columns: 5.5rem minmax(0, 1fr) 7.5rem 9rem auto;
+  padding: 4px 0 4px 8px;
+  content-visibility: visible;
+}
+
+.lib-version:last-child {
+  border-bottom: 0;
+}
+
+.lib-file-name {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
 .lib-extra {
   grid-column: 1 / -1;
   display: flex;
@@ -747,7 +815,7 @@
     gap: calc(2 * var(--op-space));
   }
 
-  .lib-row[data-kind="song"]:not(.lib-pick-row) {
+  .lib-row[data-kind="song"]:not(.lib-pick-row, .lib-version) {
     grid-template-columns: 7rem minmax(0, 1fr) auto;
   }
 
@@ -835,6 +903,17 @@
 }
 
 /* ---- Adding a folder and removing many (UX-13c, UX-13d) ---- */
+
+.lib-folder-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: calc(2 * var(--op-space)) calc(5 * var(--op-space));
+}
+
+.lib-folder-list .op-field {
+  width: 18rem;
+}
 
 .lib-folder-lines {
   display: flex;

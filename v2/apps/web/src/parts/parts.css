@@ -10,6 +10,37 @@
   white-space: nowrap;
 }
 
+/* ---- A button with a panel under it ---- */
+
+.op .op-pop {
+  position: relative;
+  display: flex;
+}
+
+.op .op-pop-panel {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 2 * var(--op-space));
+  right: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 8 * var(--op-space));
+  padding: calc(3 * var(--op-space));
+  border: var(--op-rule-heavy) solid var(--op-ink);
+  background: var(--op-paper);
+}
+
+.op .op-name-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .op-name-form .op-field {
+  width: 18rem;
+}
+
 /* ---- Tab ribbon ---- */
 
 /* `clip`, not `hidden`: nothing may scroll it, not even the focus. */

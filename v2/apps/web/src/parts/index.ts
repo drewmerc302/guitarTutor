@@ -17,6 +17,8 @@ export { TabRibbon } from "./TabRibbon";
 export type { LoopBars, TabRibbonProps } from "./TabRibbon";
 export { Toast } from "./Toast";
 export { usePopup, type Popup } from "./usePopup";
+export { NameForm, NamePopup } from "./NamePopup";
+export type { NameFormProps, NamePopupProps } from "./NamePopup";
 export type { ToastMessage, ToastProps } from "./Toast";
 export { Example } from "./Example";
 export type { ExampleProps } from "./Example";

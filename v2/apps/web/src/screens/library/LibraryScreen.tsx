@@ -5,6 +5,7 @@ import { safeText } from "../../design/text";
 import { ImportPanel } from "./ImportPanel";
 import { LibraryList } from "./LibraryList";
 import { useFolderAdd } from "./FolderPanel";
+import { rowOf } from "./versions";
 import { usePageDrop } from "./drop";
 import { howToAdd, needsConfirm } from "./addFlow";
 import { pick, useFocusSoon } from "./focus";
@@ -176,7 +177,7 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
       if (how === "quiet") keep(r.id);
       setAfter(null);
       // The panel was never shown: the focus goes to the new row, as it does when the panel's own button adds it.
-      focusSoon((box) => (r.id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(r.id)}"] [data-row-verb]`)));
+      focusSoon((box) => (r.id === undefined ? pick(box, "[data-add-file]") : pick(box, `${rowOf(r.id)} [data-row-verb]`)));
     });
   }, [importing.fileName, importing.canAccept, importing.saving, readyReport, served, batch, commands, focusSoon]);
   // The run is over: one note says what was added from it.
@@ -273,7 +274,7 @@ export function LibraryScreen({ shelf = "songs" }: { readonly shelf?: Shelf }): 
           if (quiet) keep(id);
           // The note from the session says that it was added.
           setAfter(null);
-          focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`)));
+          focusSoon((box) => (id === undefined ? pick(box, "[data-add-file]") : pick(box, `${rowOf(id)} [data-row-verb]`)));
         }}
         onClosed={(name, failed) => {
           // A file that could not be read was not canceled: closing it says nothing.

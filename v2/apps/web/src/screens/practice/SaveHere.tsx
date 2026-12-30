@@ -1,60 +1,12 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Button, Glyph, TextField, TextLink } from "../../design";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { Button, Glyph, TextLink } from "../../design";
 import { safeText } from "../../design/text";
-import { usePopup } from "../../parts";
+import { NamePopup } from "../../parts";
 import { useCommands, usePractice } from "../../session";
-import { useFieldError, useSay } from "./Status";
+import { useSay } from "./Status";
 
 /** The longest name, as Rename has it. */
 const NAME_CHARS = 120;
-
-/** Another one from what is on the page: a button, and under it the box for its name. */
-function SaveAsNew({ offered, onSaved }: { readonly offered: string; readonly onSaved: () => void }): ReactNode {
-  const { practice } = useCommands();
-  const { open, setOpen, box, field, pop, close } = usePopup((shown) => shown.querySelector("input")?.select());
-  const [typed, setTyped] = useState<string | null>(null);
-  const error = useFieldError();
-  const submit = (e: FormEvent): void => {
-    e.preventDefault();
-    const r = practice.save(typed ?? offered);
-    if (r.ok) onSaved();
-    else error.show(r.message);
-  };
-  return (
-    <div ref={box} className="practice-new">
-      <Button
-        ref={field}
-        aria-expanded={open}
-        onClick={() => {
-          setTyped(null);
-          error.clear();
-          setOpen(!open);
-        }}
-      >
-        Save as new
-      </Button>
-      {open ? (
-        <div ref={pop} className="practice-new-pop">
-          <form noValidate aria-label="Save as new" onSubmit={submit}>
-            <TextField
-              label="Name"
-              autoComplete="off"
-              maxLength={NAME_CHARS}
-              value={typed ?? offered}
-              error={error.text}
-              onChange={(text) => {
-                setTyped(text);
-                error.clear();
-              }}
-            />
-            <Button type="submit">Save</Button>
-            <Button onClick={close}>Cancel</Button>
-          </form>
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 /**
  * The one Save of a page, beside its title: what is on the page as it is set up, with its tempo and its tuning. Once that
@@ -84,6 +36,13 @@ export function SaveHere(): ReactNode {
     if (from === null) saved();
     else pressed.current = true;
   };
+  /** Another one from what is on the page. */
+  const saveAsNew = (name: string): string | null => {
+    const r = practice.save(name);
+    if (!r.ok) return r.message;
+    saved();
+    return null;
+  };
   const print = (): void => {
     if (practice.printLesson().ok) say("The PDF is ready");
   };
@@ -100,7 +59,7 @@ export function SaveHere(): ReactNode {
             <Button disabled={kept === "held"} onClick={save}>
               Save
             </Button>
-            {from === null || kept === "held" ? null : <SaveAsNew offered={safeText(from.next, NAME_CHARS)} onSaved={saved} />}
+            {from === null || kept === "held" ? null : <NamePopup label="Save as new" offered={safeText(from.next, NAME_CHARS)} maxLength={NAME_CHARS} onSave={saveAsNew} />}
           </>
         )}
       </span>

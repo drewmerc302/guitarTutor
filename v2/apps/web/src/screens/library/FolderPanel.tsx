@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Choice, Disclosure } from "../../design";
+import { Button, Check, Choice, Disclosure, TextField } from "../../design";
 import { safeText } from "../../design/text";
-import { useLibrary } from "../../session";
+import { LIST_NAME_CHARS, useLibrary } from "../../session";
 import { entriesOfInput, walkEntries, type FsEntry } from "./entries";
-import { choicesOf, countsOf, firstChoice, foundWords, hashLikelyRepeats, planOf, scanEntries, type Choice as Pick, type Entry, type Scan } from "./folder";
+import { choicesOf, countsOf, firstChoice, folderName, foundWords, hashLikelyRepeats, planOf, scanEntries, type Choice as Pick, type Plan, type Entry, type Scan } from "./folder";
 import { runFolder, type Run } from "./folderRun";
 import type { FocusTarget } from "./focus";
 
 /** Where adding a folder is. */
 type Phase =
   | { at: "reading" }
-  | { at: "found"; scan: Scan; pick: Pick }
+  /** `list` is the name of the list they are to be in, `null` for none. */
+  | { at: "found"; scan: Scan; pick: Pick; list: string | null }
   | { at: "adding"; done: number; total: number; stopping: boolean }
   | { at: "ended"; run: Run };
 
@@ -73,7 +74,7 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
         const known = await commands.fingerprints();
         await hashLikelyRepeats(scan, known, givenUp);
         if (givenUp()) return;
-        setPhase({ at: "found", scan, pick: firstChoice(countsOf(scan)) });
+        setPhase({ at: "found", scan, pick: firstChoice(countsOf(scan)), list: null });
       } catch {
         if (!givenUp()) {
           setPhase(null);
@@ -89,7 +90,7 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
     focusSoon((box) => box.querySelector<HTMLElement>("[data-add-folder]") ?? box.querySelector<HTMLElement>("[data-add-file]"));
   };
 
-  const add = (entries: readonly Entry[]): void => {
+  const add = ({ add: entries, hashes }: Plan, list: string | null): void => {
     stop.current = false;
     setPhase({ at: "adding", done: 0, total: entries.length, stopping: false });
     say(`Adding ${plural(entries.length, "file", "files")}.`);
@@ -101,6 +102,11 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
       progress: (done, total) => setPhase((p) => (p?.at === "adding" ? { ...p, done, total } : p)),
     }).then((run) => {
       commands.noteFolderAdded(run.added, run.unread.length);
+      if (list !== null) {
+        const ids = [...commands.itemsWith(hashes), ...run.added];
+        const r = ids.length === 0 ? null : commands.fillList(list, ids);
+        if (r?.ok === true) commands.showList(r.id ?? null);
+      }
       if (run.ended === "done" && run.unread.length === 0) {
         setPhase(null);
         focusSoon((box) => box.querySelector<HTMLElement>("[data-add-file]"));
@@ -124,6 +130,7 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
           }
           setPhase((p) => (p?.at === "found" ? { ...p, pick } : p));
         }}
+        onList={(list) => setPhase((p) => (p?.at === "found" ? { ...p, list } : p))}
         onAdd={add}
         onCancel={close}
         onStop={() => {
@@ -144,12 +151,13 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
 interface PanelProps {
   phase: Phase;
   onPick(pick: Pick): void;
-  onAdd(entries: readonly Entry[]): void;
+  onList(name: string | null): void;
+  onAdd(plan: Plan, list: string | null): void;
   onCancel(): void;
   onStop(): void;
 }
 
-export function Panel({ phase, onPick, onAdd, onCancel, onStop }: PanelProps): ReactNode {
+export function Panel({ phase, onPick, onList, onAdd, onCancel, onStop }: PanelProps): ReactNode {
   const heading = useRef<HTMLHeadingElement>(null);
   const arrived = useRef<Phase["at"] | null>(null);
   useEffect(() => {
@@ -180,6 +188,10 @@ export function Panel({ phase, onPick, onAdd, onCancel, onStop }: PanelProps): R
     const counts = countsOf(phase.scan);
     const choices = choicesOf(counts);
     const plan = planOf(phase.scan, phase.pick);
+    const { list } = phase;
+    // A list can be made of songs that are here already too.
+    const listOnly = plan.add.length === 0 && plan.inLibrary > 0 && list !== null;
+    const unnamed = list?.trim() === "";
     return (
       <section className="lib-import lib-folder" aria-label="Adding a folder">
         <div className="lib-import-head">
@@ -189,15 +201,21 @@ export function Panel({ phase, onPick, onAdd, onCancel, onStop }: PanelProps): R
             </h2>
           </div>
           <div className="lib-buttons">
-            {plan.add.length > 0 ? (
-              <Button large onClick={() => onAdd(plan.add)}>
-                {`Add ${plural(plan.add.length, "file", "files")}`}
+            {plan.add.length > 0 || listOnly ? (
+              <Button large aria-disabled={unnamed ? true : undefined} onClick={unnamed ? undefined : () => onAdd(plan, list)}>
+                {listOnly ? "Make the list" : `Add ${plural(plan.add.length, "file", "files")}`}
               </Button>
             ) : null}
             <Button onClick={onCancel}>Cancel</Button>
           </div>
         </div>
         {choices.length > 1 ? <Choice legend="What to add" options={choices.map((c) => ({ value: c, label: PICK_LABELS[c] }))} value={phase.pick} onChange={onPick} /> : null}
+        {plan.add.length + plan.inLibrary === 0 ? null : (
+          <div className="lib-folder-list">
+            <Check label="Put them in a list" checked={list !== null} onChange={(on) => onList(on ? folderName(phase.scan).slice(0, LIST_NAME_CHARS) : null)} />
+            {list === null ? null : <TextField label="Name of the list" value={list} maxLength={LIST_NAME_CHARS} autoComplete="off" onChange={onList} />}
+          </div>
+        )}
         {choices.length === 0 ? null : (
           <div className="lib-folder-lines">
             {plan.inLibrary > 0 ? <p className="lib-line">{`${String(plan.inLibrary)} ${plan.inLibrary === 1 ? "is" : "are"} already in your songs and will be skipped.`}</p> : null}

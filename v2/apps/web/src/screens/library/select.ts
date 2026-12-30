@@ -32,4 +32,5 @@ export const chosenIn = (sel: Selection, shown: readonly string[]): string[] => 
 
 /** How many are chosen, and how many more were chosen that a search or a filter hides now: those are left alone. */
 export const selectedWords = (n: number, hidden = 0): string => `${n === 0 ? "None selected" : `${String(n)} selected`}${hidden === 0 ? "" : `, ${String(hidden)} more not shown`}`;
-export const deleteWords = (n: number, what: "song" | "item"): string => `Delete ${String(n)} ${what}${n === 1 ? "" : "s"}`;
+/** `files` is how many files go with them: more than one where a song has several versions. */
+export const deleteWords = (n: number, what: "song" | "item", files = n): string => `Delete ${String(n)} ${what}${n === 1 ? "" : "s"}${files === n ? "" : ` (${String(files)} files)`}`;

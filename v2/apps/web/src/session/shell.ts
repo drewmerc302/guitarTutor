@@ -12,6 +12,7 @@ import { OK, playableInstrument, refuse, type Core } from "./core";
 import { FIRST_KEY } from "./keys";
 import { bindingFor, keyMapOf } from "./keymap";
 import { songFileName, type Library } from "./library";
+import { LISTS_NOTE } from "./lists";
 import { oneText } from "./oneText";
 import type { Player } from "./play";
 import type { Practice } from "./practice";
@@ -58,7 +59,7 @@ export interface ShellDeps {
   player: Player;
   practice: Pick<Practice, "getState" | "subscribe" | "reread">;
   /** The Library, once it has been read. */
-  library(): Promise<Pick<Library, "gather" | "takeIn">>;
+  library(): Promise<Pick<Library, "gather" | "takeIn" | "takeLists">>;
   silence(): void;
   /** Puts a screen back to a beginning. */
   startOver(screen: Screen): void;
@@ -202,7 +203,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
   /** Everything, as it is now. */
   async function copyNow(): Promise<Copy> {
     const { items, goneDemos } = await (await deps.library()).gather();
-    const kept = [...NOTES, "played", "places"].map((name) => [name, core.kept(name).read()] as const);
+    const kept = [...NOTES, "played", "places", LISTS_NOTE].map((name) => [name, core.kept(name).read()] as const);
     const chosen = Object.entries(core.deps.choices ?? {}).map(([name, note]) => [`choice-${name}`, note.get()] as const);
     const notes = Object.fromEntries([...kept, ...chosen].filter((x): x is [string, string] => x[1] !== null));
     return { savedOn: core.today(), profile: core.profile(), items, goneDemos, notes };
@@ -234,6 +235,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
     if (!taken.ok) return taken;
     for (const name of NOTES) core.kept(name).write(notes[name] ?? null);
     core.takeNotes(notes.played, notes.places);
+    if (notes[LISTS_NOTE] !== undefined) (await deps.library()).takeLists(notes[LISTS_NOTE], taken.replaced);
     core.updateProfile((here) => mergedProfile(profile, here, taken.replaced));
     deps.practice.reread();
     for (const [name, note] of Object.entries(core.deps.choices ?? {})) {

@@ -17,8 +17,9 @@ const TITLE_CHARS = 120;
 const NO_MARKS: readonly RowBookmark[] = [];
 const NO_SECTIONS: readonly SongSection[] = [];
 
-/** The first line: the title, and the artist after it. */
-export function RowName({ row }: { row: LibraryRow }): ReactNode {
+/** The first line: the title, and the artist after it; for a version among those of its song, the name of its file. */
+export function RowName({ row, version = false }: { row: LibraryRow; version?: boolean }): ReactNode {
+  if (version) return <bdi className="lib-file-name">{safeText(row.file ?? row.title, TITLE_CHARS)}</bdi>;
   const artist = row.artist === null ? "" : safeText(row.artist, TITLE_CHARS);
   return (
     <span className="lib-line-first">
@@ -66,9 +67,10 @@ function roomFor(line: HTMLElement, count: number): number {
 
 /**
  * The second line: how it went, the player's own bookmarks as many as there is room for, and how many sections the file
- * has. With `openAt` a bookmark opens the song there, and the sections unfold under the line, each a button too.
+ * has. With `openAt` a bookmark opens the song there, and the sections unfold under the line, each a button too. `first` stands
+ * before all of it, and `lists` names the player's lists the song is in.
  */
-export function RowFacts({ row, song, openAt }: { row: LibraryRow; song: string; openAt?: (place: SongPlace) => void }): ReactNode {
+export function RowFacts({ row, song, openAt, first, lists = "" }: { row: LibraryRow; song: string; openAt?: (place: SongPlace) => void; first?: ReactNode; lists?: string | undefined }): ReactNode {
   const marks = row.bookmarks ?? NO_MARKS;
   const sections = row.sections ?? NO_SECTIONS;
   const line = useRef<HTMLSpanElement>(null);
@@ -100,7 +102,7 @@ export function RowFacts({ row, song, openAt }: { row: LibraryRow; song: string;
     next.current = null;
   }, [all]);
 
-  if (row.bestBpm === null && row.stoppedAt === undefined && row.chords === undefined && !row.warning && marks.length === 0 && sections.length === 0) return null;
+  if (row.bestBpm === null && row.stoppedAt === undefined && row.chords === undefined && !row.warning && marks.length === 0 && sections.length === 0 && first === undefined && lists === "") return null;
   const shown = fit === null ? marks : marks.slice(0, fit);
   const rest = marks.length - shown.length;
   /** While they are measured, before anything is painted, the button is there unseen: its room counts too. */
@@ -110,6 +112,7 @@ export function RowFacts({ row, song, openAt }: { row: LibraryRow; song: string;
   return (
     <>
       <span ref={line} className="lib-line-under">
+        {first}
         {row.bestBpm === null ? null : (
           <span className="lib-best">
             <span className="lib-fact-label">Best</span> <span className="lib-num">{row.bestBpm}</span> bpm
@@ -177,6 +180,11 @@ export function RowFacts({ row, song, openAt }: { row: LibraryRow; song: string;
             <span className="op-link-text">{many}</span>
             <Glyph name="arrow-down" />
           </button>
+        )}
+        {lists === "" ? null : (
+          <span className="lib-in">
+            <span className="lib-fact-label">In</span> <bdi>{lists}</bdi>
+          </span>
         )}
       </span>
       {unfolded && openAt !== undefined ? (

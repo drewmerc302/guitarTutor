@@ -8,7 +8,7 @@ const ended = (how: "done" | "stopped" | "room"): string =>
   renderToStaticMarkup(
     createElement(Panel, {
       phase: { at: "ended", run: { added: ["a"], unread: [], skipped: 0, ended: how } },
-      onPick: noop,
+      onPick: noop, onList: noop,
       onAdd: noop,
       onCancel: noop,
       onStop: noop,

@@ -18,17 +18,19 @@ import { demoSheetOf } from "./demoSheet";
 import { exercisePiece, progressionPiece } from "./make";
 import { oneText } from "./oneText";
 import { placeIn, type Loaded, type OpenResult } from "./play";
+import { LISTS_NOTE, calledList, joinedLists, listName, listsIn, type KeptList } from "./lists";
 import { REPLACED, createReader, type Reader } from "./reader";
 import { namesOf, type SongNames } from "./names";
 import { find, searchedOf, type Searched } from "./search";
 import type { SheetSong } from "./song";
+import { songKey } from "./songKey";
 import type { SongTiming } from "./timing";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type GoneItem, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
 import { BOOKMARKS_MAX, goneItemOf, sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
-import type { Bookmark, DeletedRow, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongSort } from "./types";
+import type { Bookmark, DeletedRow, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongList, SongSort } from "./types";
 import { SONG_SORTS } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
@@ -100,7 +102,8 @@ function chordsOf(sheet: ChordSheet): readonly string[] {
   return names;
 }
 
-const byText = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
+const TEXTS = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const byText = (a: string, b: string): number => TEXTS.compare(a, b);
 /** The songs in the order asked for, or in that order `turned` around; they come newest first, and those that are equal stay so. `lately` tells songs of one day apart. */
 function sorted(songs: readonly LibraryRow[], sort: SongSort, lately: readonly string[], turned = false): readonly LibraryRow[] {
   const way = turned ? -1 : 1;
@@ -150,6 +153,8 @@ export interface Library extends View<LibraryState, LibraryCommands> {
    * them now. For lack of room nothing changes.
    */
   takeIn(items: readonly CopiedItem[], goneDemos: readonly string[]): Promise<{ ok: true; replaced: ReadonlyMap<string, string> } | Refused>;
+  /** Puts the lists of a saved copy, as its note has them, together with those that are here. `replaced` is what `takeIn` answered with. */
+  takeLists(note: string, replaced: ReadonlyMap<string, string>): void;
   /** Reads an item for the player, in this track of it. Once `wanted` says no, the track is not made the song's own. */
   open(id: string, trackId?: string, wanted?: () => boolean): Promise<OpenResult>;
   /** The song with this id that has a chord sheet; `null` when there is none, `undefined` while the Library is still being read. */
@@ -263,9 +268,9 @@ function likeness(a: string, b: string): number {
   return total === 0 ? 0 : (2 * shared) / total;
 }
 
-/** The rows with the names nearest to what was typed, best first. */
+/** The rows with the names nearest to what was typed, best first; of the versions of a song, one. */
 const closestTo = (words: string, rows: readonly LibraryRow[]): readonly LibraryRow[] =>
-  rows
+  [...new Map(rows.map((r) => [songKey(r), r])).values()]
     .map((row) => ({ row, score: Math.max(likeness(words, row.title), likeness(words, row.artist ?? ""), likeness(words, `${row.title} ${row.artist ?? ""}`)) }))
     .filter((r) => r.score >= 0.3)
     .sort((a, b) => b.score - a.score)
@@ -324,6 +329,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   const [keptOrder = "", keptWay] = (keptSort.read() ?? "").split(" ");
   let sort: SongSort = SONG_SORTS.find((x) => x === keptOrder) ?? "added";
   let turned = keptWay === "turned";
+  const keptLists = core.kept(LISTS_NOTE);
+  let lists = listsIn(keptLists.read());
+  const keptList = core.kept("song-list");
+  /** The list that is shown. */
+  let showing: string | null = lists.find((l) => l.id === keptList.read())?.id ?? null;
   let message: string | null = null;
   /** The import. Only the functions under "The moves of an import" set it. */
   let incoming: Import = IDLE;
@@ -428,6 +438,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
           ...at,
           artist: item.entry.artist ?? null,
           source: item.sheet === undefined ? FORMAT_NAMES[item.entry.format] : "Chord sheet",
+          file: item.fileName,
           warning: item.report.issues.some((i) => i.severity !== "info"),
           ...rowMarks(item),
           ...(isDemo(id) ? { demo: true } : {}),
@@ -456,6 +467,13 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   };
   const has = (id: string): boolean => items.some((x) => itemIdOf(x) === id);
 
+  /** The lists as the page has them: by song, whatever version of it was put in. */
+  const shownLists = (all: readonly LibraryRow[]): readonly SongList[] =>
+    memo("lists", [all, lists], () => {
+      const keys = new Map(all.map((r) => [r.id, songKey(r)]));
+      return lists.map(({ id, name, songs }) => ({ id, name, songs: new Set(songs.flatMap((x) => keys.get(x) ?? [])) }));
+    });
+
   function build(): LibraryState {
     const all = rows();
     const lately = core.lately();
@@ -476,6 +494,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       }),
       sort,
       turned,
+      lists: shownLists(all),
+      list: showing,
+      lately,
       total: all.length,
       shelves: memo("shelves", [all, lately], () => {
         const songs = all.filter((r) => r.kind === "song");
@@ -790,6 +811,52 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   }
 
   // -------------------------------------------------------------------------
+  // The player's lists
+
+  function keepLists(next: readonly KeptList[]): void {
+    lists = next;
+    if (!lists.some((l) => l.id === showing)) show(null);
+    keptLists.write(JSON.stringify(lists));
+    view.refresh();
+  }
+
+  function show(id: string | null): void {
+    if (showing === id) return;
+    showing = id;
+    keptList.write(id ?? "");
+  }
+
+  /** Every version of the songs of these items. */
+  function versionsOf(ids: readonly string[]): readonly LibraryRow[] {
+    const all = rows();
+    const asked = new Set(ids);
+    const songs = new Set(all.filter((r) => asked.has(r.id)).map(songKey));
+    return all.filter((r) => r.kind === "song" && songs.has(songKey(r)));
+  }
+
+  /** The name as it is kept, or why it cannot be the one of a list. `id` is the list that is renamed. */
+  function nameForList(typedName: string, id?: string): string | Refused {
+    const name = listName(typedName);
+    if (name === "") return refuse("no-name", "Give the list a name.");
+    const other = calledList(lists.filter((l) => l.id !== id), name);
+    return other === undefined ? name : refuse("name-taken", `You already have a list called ${other.name}.`);
+  }
+
+  function putWords(versions: readonly LibraryRow[], into: boolean, name: string): string {
+    const n = new Set(versions.map(songKey)).size;
+    return `${into ? "Put" : "Took"} ${String(n)} song${n === 1 ? "" : "s"} ${into ? "in" : "out of"} ${name}`;
+  }
+
+  /** Puts the lists back as they were before a change that a note told of. */
+  const listsBack = (before: readonly KeptList[], shown: string | null) => (): Promise<Outcome> => {
+    showing = null;
+    keepLists(before);
+    show(shown);
+    view.refresh();
+    return Promise.resolve(OK);
+  };
+
+  // -------------------------------------------------------------------------
   // Commands
 
   function refused(outcome: Refused): Refused {
@@ -887,6 +954,50 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       keptSort.write(around ? `${next} turned` : next);
       view.refresh();
     },
+    showList(id) {
+      show(lists.find((l) => l.id === id)?.id ?? null);
+      view.refresh();
+    },
+    addList(typedName, ids = [], note = false) {
+      const name = nameForList(typedName);
+      if (typeof name !== "string") return name;
+      const id = core.deps.newId();
+      const versions = versionsOf(ids);
+      const back = listsBack(lists, showing);
+      keepLists([...lists, { id, name, songs: versions.map((r) => r.id) }]);
+      if (note) core.showToast(putWords(versions, true, name), back);
+      return { ok: true, id };
+    },
+    fillList(typedName, ids) {
+      const there = calledList(lists, listName(typedName));
+      return there === undefined ? commands.addList(typedName, ids) : { ...commands.putInList(there.id, ids, true), id: there.id };
+    },
+    renameList(id, typedName) {
+      if (!lists.some((l) => l.id === id)) return GONE;
+      const name = nameForList(typedName, id);
+      if (typeof name !== "string") return name;
+      keepLists(lists.map((l) => (l.id === id ? { ...l, name } : l)));
+      return OK;
+    },
+    deleteList(id) {
+      const gone = lists.find((l) => l.id === id);
+      if (gone === undefined) return GONE;
+      const back = listsBack(lists, showing);
+      keepLists(lists.filter((l) => l !== gone));
+      core.showToast(`Deleted the list ${gone.name}. Its songs are still here.`, back);
+      return OK;
+    },
+    putInList(id, ids, into, note = false) {
+      const list = lists.find((l) => l.id === id);
+      if (list === undefined) return GONE;
+      const versions = versionsOf(ids);
+      const back = listsBack(lists, showing);
+      const its = new Set(versions.map((r) => r.id));
+      const without = list.songs.filter((x) => !its.has(x));
+      keepLists(lists.map((l) => (l === list ? { ...l, songs: into ? [...without, ...its] : without } : l)));
+      if (note) core.showToast(putWords(versions, into, list.name), back);
+      return OK;
+    },
     setKind(next) {
       kind = next;
       view.refresh();
@@ -952,21 +1063,27 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       for (const s of shippedSheets) if (!has(s.id)) await addDemoSheet(s);
       return done();
     },
-    async renameItem(id, title, artist) {
+    renameItem: (id, title, artist) => commands.renameItems([id], title, artist),
+    async renameItems(ids, title, artist) {
       const name = clipText(title, NAME_MAX_CHARS).trim();
       if (name === "") return refused(refuse("no-name", "Give it a name."));
+      const [id = ""] = ids;
       if (lensById(id) !== undefined) {
         core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.map((l) => (l.id === id ? { ...l, name: typed(name, PROFILE_LIMITS.nameChars) } : l)) }));
         return done();
       }
-      const item = items.find((x) => itemIdOf(x) === id);
-      if (item === undefined) return refused(GONE);
-      const by = artist === undefined ? calledOf(item).artist : clipText(artist, NAME_MAX_CHARS).trim() || null;
-      const next: StoredItem = item.kind === "song" ? { ...calledSong(item, { title: name, artist: by }), named: true } : { ...item, title: name, named: true };
-      items = items.map((x) => (x === item ? next : x));
-      deps.onItemChanged(id, calledOf(next));
+      const renamed = new Map<StoredItem, StoredItem>();
+      for (const item of items) {
+        if (!ids.includes(itemIdOf(item))) continue;
+        const by = artist === undefined ? calledOf(item).artist : clipText(artist, NAME_MAX_CHARS).trim() || null;
+        renamed.set(item, item.kind === "song" ? { ...calledSong(item, { title: name, artist: by }), named: true } : { ...item, title: name, named: true });
+      }
+      if (renamed.size === 0) return refused(GONE);
+      items = items.map((x) => renamed.get(x) ?? x);
+      const next = [...renamed.values()];
+      for (const item of next) deps.onItemChanged(itemIdOf(item), calledOf(item));
       done();
-      await write(storage.putItem(next));
+      await write(Promise.all(next.map((item) => storage.putItem(item))).then(() => undefined));
       return OK;
     },
     async exportItem(id) {
@@ -1060,6 +1177,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         return REPLACED;
       }
       items = [...items, item];
+      // It is in no list yet, and is not to be hidden behind one.
+      show(null);
       storingDone(storing);
       const from = core.screen();
       if (how !== "quiet") core.showToast(`Added ${title} to your songs`, () => takeOut(id, from));
@@ -1092,6 +1211,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     async fingerprints() {
       await hashing;
       return new Set(items.flatMap((x) => (x.kind === "song" && x.hash !== undefined ? [x.hash] : [])));
+    },
+    itemsWith(hashes) {
+      const asked = new Set(hashes);
+      return items.flatMap((x) => (x.kind === "song" && x.hash !== undefined && asked.has(x.hash) ? [x.entry.id] : []));
     },
     hasRoom: () => storage.noRoom?.() !== true,
     noteFolderAdded(ids, unread) {
@@ -1151,6 +1274,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     },
     gather,
     takeIn,
+    takeLists: (note, replaced) => keepLists(joinedLists(listsIn(note), lists, replaced)),
     open,
     sheet(id) {
       const item = items.find((x) => itemIdOf(x) === id);

@@ -120,6 +120,12 @@ export function foundWords(counts: Counts): string {
   return parts.length === 0 ? `No Guitar Pro files or PDFs found${where}.` : `Found ${parts.join(" and ")}${where}.`;
 }
 
+/** What a list of the folder would be called: the folder that all of the files are in, or nothing where there is not one. */
+export function folderName(scan: Scan): string {
+  const [first, ...rest] = new Set(scan.seen.map((s) => (s.path.includes("/") ? (s.path.split("/")[0] ?? "") : "")));
+  return rest.length === 0 ? (first ?? "") : "";
+}
+
 /** The choices to offer: a kind with nothing found is not one, and Both is one only when there are two kinds. */
 export function choicesOf(counts: Counts): Choice[] {
   const kinds: Kind[] = [...(counts.guitarpro > 0 ? (["guitarpro"] as const) : []), ...(counts.pdf > 0 ? (["pdf"] as const) : [])];
@@ -157,6 +163,8 @@ export interface Plan {
   add: Seen[];
   /** Of the kind chosen, but the Library has them. */
   inLibrary: number;
+  /** The hashes of all of the kind chosen that have one: those the Library has are told by it. */
+  hashes: string[];
   /** Of the kind chosen, but the same as one before it in the folder. */
   repeated: number;
   /** In the folder, but not of the kind chosen (the other kind, or neither). */
@@ -166,10 +174,13 @@ export interface Plan {
 /** What a choice would add, once the files that could be repeats have their hashes. */
 export function planOf(scan: Scan, choice: Choice): Plan {
   const taken = new Set<string>();
-  const plan: Plan = { add: [], inLibrary: 0, repeated: 0, leftOut: 0 };
+  const plan: Plan = { add: [], inLibrary: 0, hashes: [], repeated: 0, leftOut: 0 };
   for (const s of scan.seen) {
     if (s.kind === null || (choice !== "both" && s.kind !== choice)) plan.leftOut++;
-    else if (s.inLibrary === true) plan.inLibrary++;
+    else if (s.inLibrary === true) {
+      plan.inLibrary++;
+      if (s.hash !== undefined) plan.hashes.push(s.hash);
+    }
     else if (s.hash !== undefined && taken.has(s.hash)) plan.repeated++;
     else {
       if (s.hash !== undefined) taken.add(s.hash);

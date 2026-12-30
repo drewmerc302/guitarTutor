@@ -282,6 +282,57 @@ const selectAll = (page: Page): Locator => page.getByRole("checkbox", { name: "S
 const boxes = (page: Page): Locator => page.getByRole("list", { name: "Your songs" }).getByRole("checkbox");
 const rowOf = (page: Page, n: number): Locator => page.getByRole("list", { name: "Your songs" }).getByRole("listitem").nth(n);
 
+test.describe("lists", () => {
+  test("two versions of a song are one row; it goes into a list from its row, many go in with Select, and an artist is chosen from a list", async ({ page }) => {
+    await sixSongs(page);
+    await withSession(page, async (s) => {
+      const ids = s.library.getState().rows.map((r) => r.id);
+      await s.library.commands.renameItems(ids.slice(0, 2), "Row Them Home", "The Paper Boats");
+    });
+    const songs = page.getByRole("list", { name: "Your songs" });
+    const lists = page.getByRole("group", { name: "Your lists" });
+    const titles = songs.locator(".lib-title");
+    await expect(titles).toHaveCount(5);
+    const home = page.locator(".lib-row", { hasText: "Row Them Home" }).first();
+    await home.getByRole("button", { name: "2 versions of Row Them Home by The Paper Boats" }).click();
+    await expect(home.locator(".lib-file-name")).toHaveText([/\.atex$/, /\.atex$/]);
+
+    await home.getByRole("button", { name: "More for Row Them Home", exact: true }).click();
+    await home.getByRole("checkbox", { name: "Working on these" }).click();
+    await expect(home).toContainText("In Working on these");
+    await lists.getByRole("radio", { name: "Working on these 1" }).check({ force: true });
+    await expect(titles).toHaveText(["Row Them Home"]);
+    await lists.getByRole("radio", { name: "Every song 5" }).check({ force: true });
+
+    await select(page).click();
+    await rowOf(page, 0).click();
+    await rowOf(page, 1).click();
+    await page.getByRole("button", { name: "Add to a list" }).click();
+    await page.getByRole("textbox", { name: "Or a new list" }).fill("Classic Rock");
+    await page.keyboard.press("Enter");
+    await expect(note(page)).toContainText("Put 2 songs in Classic Rock");
+    await expect(select(page)).toBeFocused();
+    await lists.getByRole("radio", { name: "Classic Rock 2" }).check({ force: true });
+    await expect(titles).toHaveCount(2);
+    await page.getByRole("button", { name: "Delete the list Classic Rock" }).click();
+    await expect(titles).toHaveCount(5);
+
+    await page.getByRole("combobox", { name: "Artist" }).selectOption({ label: "The Paper Boats (1)" });
+    await expect(titles).toHaveText(["Row Them Home"]);
+  });
+
+  test("a folder becomes a list, with the songs in it that were there already", async ({ page }) => {
+    await openApp(page);
+    await preAdd(page, "Drop D.gp", fileOf("drop-d-capo2.gp"));
+    await chooseFolder(page, await lessons());
+    await panel(page).getByRole("checkbox", { name: "Put them in a list" }).click();
+    await expect(panel(page).getByRole("textbox", { name: "Name of the list" })).toHaveValue("Lessons");
+    await panel(page).getByRole("button", { name: "Add 2 files" }).click();
+    await expect(page.getByRole("radio", { name: "Lessons 2" })).toBeChecked({ timeout: 60_000 });
+    await expect(page.locator(".lib-title")).toHaveCount(2);
+  });
+});
+
 test.describe("removing many", () => {
   test("Select turns every row into a checkbox; a click anywhere on the row and a shift-click choose; Select all, the count and Escape", async ({ page }) => {
     await sixSongs(page);

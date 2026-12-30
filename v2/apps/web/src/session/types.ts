@@ -1120,6 +1120,8 @@ export interface LibraryRow {
   artist: string | null;
   /** What it came from, in words: "Guitar Pro", "Progression". */
   source: string;
+  /** The name of the file of a song: what tells two versions of it apart. */
+  file?: string;
   bestBpm: number | null;
   lastPlayed: IsoDate | null;
   /** True when the import found something the player should know. */
@@ -1189,6 +1191,14 @@ export interface ProgressionBox {
 /** The pages of the library: the songs, and the progressions, exercises and views saved while practicing. */
 export type Shelf = "songs" | "saved";
 
+/** One of the player's own lists of songs. */
+export interface SongList {
+  id: string;
+  name: string;
+  /** The songs in it, each by its `songKey`: every version of a song is in a list, or none is. */
+  songs: ReadonlySet<string>;
+}
+
 /** What the songs can be ordered by: added last, played last, title, artist. */
 export const SONG_SORTS = ["added", "played", "title", "artist"] as const;
 export type SongSort = (typeof SONG_SORTS)[number];
@@ -1217,6 +1227,12 @@ export interface LibraryState {
   kind: ItemKind | null;
   /** What the songs are ordered by; kept on this device. */
   sort: SongSort;
+  /** The player's lists, in the order they were made. */
+  lists: readonly SongList[];
+  /** Ids of what was played, last played first: it tells the items of one day apart. */
+  lately: readonly string[];
+  /** The id of the list that is shown, `null` for every song; kept on this device. The rows are not narrowed to it: the page does that, as it does with its other filters. */
+  list: string | null;
   /** Whether that order is turned around: the oldest first, the one played longest ago, Z to A. */
   turned: boolean;
   /** Why the last action was refused, in plain words; `null` when all is well. */
@@ -1237,6 +1253,17 @@ export interface LibraryCommands {
   setSearch(text: string): void;
   /** Orders the songs, the usual way around or `turned`. */
   setSort(sort: SongSort, turned?: boolean): void;
+  /** Shows one of the lists, or every song with `null`. */
+  showList(id: string | null): void;
+  /** Makes a list, with the songs of these items in it. With `note` a note says so, with an Undo. */
+  addList(name: string, ids?: readonly string[], note?: boolean): Outcome & { id?: string };
+  /** Puts the songs of these items into the list with this name, which is made when there is none. */
+  fillList(name: string, ids: readonly string[]): Outcome & { id?: string };
+  renameList(id: string, name: string): Outcome;
+  /** Deletes a list, never the songs in it, with a note and its Undo. */
+  deleteList(id: string): Outcome;
+  /** Puts the songs of these items into a list, every version of each, or takes them out. With `note` a note says so, with an Undo. */
+  putInList(id: string, ids: readonly string[], into: boolean, note?: boolean): Outcome;
   /** Shows one kind, or all with `null`. */
   setKind(kind: ItemKind | null): void;
   /** Opens an item: a lens and a chord sheet in Practice, anything else in the player. */
@@ -1251,6 +1278,8 @@ export interface LibraryCommands {
   bringBackDemo(): Promise<Outcome>;
   /** Renames an item. `artist` is for a song: empty takes it away, left out it stays. */
   renameItem(id: string, title: string, artist?: string): Promise<Outcome>;
+  /** The same name for several items: the versions of a song stay one song. */
+  renameItems(ids: readonly string[], title: string, artist?: string): Promise<Outcome>;
   /** Saves an item as a file: a song as the file it came from, anything else as JSON. */
   exportItem(id: string): Promise<Outcome>;
   /** Reads a file and shows its tracks and report; nothing is added yet. */
@@ -1274,6 +1303,8 @@ export interface LibraryCommands {
   findSame(file: FileLike): Promise<{ id: string; title: string } | null>;
   /** The hash of every file in the Library; waits like `findSame`. */
   fingerprints(): Promise<ReadonlySet<string>>;
+  /** The items whose files have these hashes, as `fingerprints` gives them. */
+  itemsWith(hashes: readonly string[]): readonly string[];
   /** False once the storage refused the last write for lack of room (UX-13c): a run of adding stops there. */
   hasRoom(): boolean;
   /** The one note for a folder: "Added 210 files to your Library. 4 could not be read.", with an Undo that takes the files out. Nothing for no file. */
