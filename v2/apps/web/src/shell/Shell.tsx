@@ -225,7 +225,7 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
     event.preventDefault();
     main.current?.focus();
   };
-  const current = placeOf(screen, page);
+  const current = placeOf(shown, page);
   // What the app opened on after a bare address is said a moment after it is there, and the buttons that answer it hand the focus to the screen.
   const restoredLater = useLater(restored);
   const answered = (): void => main.current?.focus({ preventScroll: true });

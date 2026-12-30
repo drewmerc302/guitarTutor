@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "../../src/session";
-import { must, sessionRig } from "./rig";
+import { must, sessionRig, pendingRig } from "./rig";
 
 /** What each page is set up with, away from what it opens on, and what of it has to be there again. */
 const PAGES: Record<string, { set(s: Session): void; shown(s: Session): unknown }> = {
@@ -156,4 +156,20 @@ describe("the one Save of a page", () => {
     must(await library.commands.deleteItems(library.getState().rows.filter((r) => r.kind !== "song").map((r) => r.id)));
     expect(library.getState().removed?.kind).not.toBe("song");
   });
+});
+
+it("names what was saved before the Library is read, and an early press on it waits", async () => {
+  const first = await sessionRig();
+  first.session.practice.commands.openTopic("scales");
+  must(first.session.practice.commands.save());
+  await first.session.flush();
+  const { front } = first.session.library.getState();
+  expect(front).toMatchObject({ savedCount: 1, saved: [{ source: "Exercise" }] });
+
+  const { library } = pendingRig({ storage: first.storage, subjects: first.subjects }).session;
+  expect(library.getState()).toMatchObject({ status: "loading", front });
+  must(await library.commands.openItem(front.saved[0]?.id ?? ""));
+  expect(library.getState()).toMatchObject({ status: "ready", front });
+  // What was kept makes no sense: an empty Library until it is read.
+  expect(pendingRig({ subjects: new Map([["front", "{\"songs\":[1,{}]"]]) }).session.library.getState().front).toEqual({ songs: [], saved: [], savedCount: 0 });
 });

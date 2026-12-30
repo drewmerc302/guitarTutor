@@ -1166,6 +1166,13 @@ export interface LibraryRow {
   count?: number;
 }
 
+/** What the front page names of the Library: the songs played last, and what was saved last with the count of all of it. */
+export interface LibraryFront {
+  readonly songs: readonly Pick<LibraryRow, "id" | "title" | "source" | "stoppedAt">[];
+  readonly saved: LibraryFront["songs"];
+  readonly savedCount: number;
+}
+
 /** Something that was deleted and waits to be put back or to go for good. */
 export interface DeletedRow {
   /** As it was in the list. */
@@ -1239,6 +1246,8 @@ export interface LibraryState {
   total: number;
   /** The two pages the items are on, before searching: the songs, and what was saved while practicing. `last` holds a few of them to go on with: the player's own songs played last (the demo piece is not one), and what was saved last. `all` is everything on the page, newest first. */
   shelves: Readonly<Record<Shelf, { count: number; last: readonly LibraryRow[]; all: readonly LibraryRow[] }>>;
+  /** The `last` of the shelves for the front page; until the Library is read, as they were on the last visit. */
+  front: LibraryFront;
   /** How many items of each page the search finds, whatever kind is shown. `near`: none has the words as they are typed, and these are but for a wrong letter. */
   matches: Readonly<Record<Shelf, { count: number; near: boolean }>>;
   /** When a search finds nothing on a page: the items there with the names nearest to what was typed, best first, at most three. Empty otherwise. */

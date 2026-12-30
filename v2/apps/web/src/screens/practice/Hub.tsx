@@ -39,7 +39,7 @@ const GROUPS: readonly { name: string; topics: readonly { topic: Topic; line: st
 
 /** What was saved while practicing, a few to open at once, the way to all of it, and to a progression of their own. */
 function Saved(): ReactNode {
-  const { count, last } = useLibrary((s) => s.shelves.saved);
+  const { saved: last, savedCount: count } = useLibrary((s) => s.front);
   const { library } = useCommands();
   return (
     <div className="hub-again" role="group" aria-label="Saved, and your own progressions" data-part="hub-saved">

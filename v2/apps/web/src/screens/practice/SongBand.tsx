@@ -31,8 +31,7 @@ const STEPS = ["Add a Guitar Pro or PDF tab", "Slow it down, loop the hard bars"
  * song of their own it says how that goes; after that it is lower, and offers the songs played last.
  */
 export function SongBand(): ReactNode {
-  const ready = useLibrary((s) => s.status === "ready");
-  const songs = useLibrary((s) => s.shelves.songs.last);
+  const songs = useLibrary((s) => s.front.songs);
   const { library } = useCommands();
   const { show, problem } = useShowMe();
   const own = songs.length > 0;
@@ -58,7 +57,7 @@ export function SongBand(): ReactNode {
           </ol>
         )}
         <div className="song-band-row">
-          <Go aria-disabled={ready ? undefined : true} onClick={() => (ready ? show() : undefined)}>
+          <Go onClick={show}>
             Show me, with a demo song
           </Go>
           <a className="op-button op-command" data-control="command" href="#/library">

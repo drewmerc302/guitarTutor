@@ -61,6 +61,27 @@ test("the songs are over the drills, and Show me opens the demo with a tour of f
   await expect(page).toHaveURL(/#\/library$/);
 });
 
+test("a refresh draws the page as it was from its first frame: Practice is marked, and the songs have their place", async ({ page }) => {
+  await openApp(page, { hash: "#/practice", fixtures: ["blues-12bar-bm"] });
+  await page.addInitScript(() => {
+    const frames: string[] = [];
+    const look = (): void => {
+      const band = document.querySelector("[data-part=song-band]");
+      const box = band?.querySelector(".song-picture")?.getBoundingClientRect();
+      const now = `${document.querySelector("nav [aria-current]")?.textContent ?? ""}, ${String(box?.width)} x ${String(box?.height)}, ${band?.textContent ?? ""}`;
+      if (band !== null && !frames.includes(now)) frames.push(now);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    Object.assign(window, { frames });
+  });
+  await page.reload();
+  await withSession(page, (s) => s.ready);
+  await page.waitForTimeout(300);
+  const frames = await page.evaluate(() => (window as unknown as { frames: string[] }).frames);
+  expect(frames).toEqual([expect.stringMatching(/^Practice, .*All my songs/)]);
+});
+
 test("what was practiced is there to pick up again, the sound stops on the way out, and a drill of another kind goes to its page", async ({ page }) => {
   await openApp(page, { hash: "#/practice/scales" });
   await page.getByRole("button", { name: /^Start / }).click();

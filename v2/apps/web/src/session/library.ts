@@ -27,12 +27,13 @@ import type { SheetSong } from "./song";
 import { songKey } from "./songKey";
 import { withoutAudio } from "./zip";
 import type { SongTiming } from "./timing";
+import { frontIn, frontOf } from "./front";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type GoneItem, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
 import { BOOKMARKS_MAX, goneItemOf, sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
-import type { Bookmark, DeletedRow, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongList, SongSort } from "./types";
+import type { Bookmark, DeletedRow, ItemKind, LibraryCommands, LibraryFront, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongList, SongSort } from "./types";
 import { SAVED_SORTS, SONG_SORTS } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
@@ -370,6 +371,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   const demoReader = newReader();
   const memo = createMemo();
   let status: LibraryState["status"] = "loading";
+  /** The Library on its way out of the storage; it never fails. */
+  let reading: Promise<void> | undefined;
   let items: readonly StoredItem[] = [];
   let search = "";
   let kind: ItemKind | null = null;
@@ -527,6 +530,18 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return lists.map(({ id, name, songs }) => ({ id, name, songs: new Set(songs.flatMap((x) => keys.get(x) ?? [])) }));
     });
 
+  const keptFront = core.kept("front");
+  const lastFront = frontIn(keptFront.read());
+  /** What the front page shows, noted for the next visit each time it changes. */
+  const frontNow = (shelves: LibraryState["shelves"]): LibraryFront => {
+    if (status !== "ready") return lastFront;
+    return memo("front", [shelves], () => {
+      const front = frontOf(shelves.songs.last, shelves.saved.last, shelves.saved.count);
+      keptFront.write(JSON.stringify(front));
+      return front;
+    });
+  };
+
   function build(): LibraryState {
     const all = rows();
     const lately = core.lately();
@@ -536,6 +551,15 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       songs: find(all.filter((r) => r.kind === "song"), words, searched),
       saved: find(all.filter((r) => r.kind !== "song"), words, searched),
     }));
+    const shelves = memo("shelves", [all, lately], () => {
+      const songs = all.filter((r) => r.kind === "song");
+      const saved = all.filter((r) => r.kind !== "song");
+      const played = sorted(songs.filter((r) => r.demo !== true), "played", lately);
+      return {
+        songs: { count: songs.length, last: played.slice(0, LAST_SHOWN.songs), all: songs },
+        saved: { count: saved.length, last: saved.slice(0, LAST_SHOWN.saved), all: saved },
+      };
+    });
     return {
       status,
       demo: { id: DEMO_ID, here: has(DEMO_ID), all: (core.deps.demo === undefined || has(DEMO_ID)) && shippedSheets.every((s) => has(s.id)) },
@@ -553,15 +577,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       list: showing,
       lately,
       total: all.length,
-      shelves: memo("shelves", [all, lately], () => {
-        const songs = all.filter((r) => r.kind === "song");
-        const saved = all.filter((r) => r.kind !== "song");
-        const played = sorted(songs.filter((r) => r.demo !== true), "played", lately);
-        return {
-          songs: { count: songs.length, last: played.slice(0, LAST_SHOWN.songs), all: songs },
-          saved: { count: saved.length, last: saved.slice(0, LAST_SHOWN.saved), all: saved },
-        };
-      }),
+      shelves,
+      front: frontNow(shelves),
       matches: memo("matches", [hits], () => ({ songs: { count: hits.songs.found.length, near: hits.songs.near }, saved: { count: hits.saved.found.length, near: hits.saved.near } })),
       closest: memo("closest", [all, hits, words], () => ({
         songs: words === "" || hits.songs.found.length > 0 ? [] : closestTo(words, all.filter((r) => r.kind === "song")),
@@ -1066,6 +1083,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       view.refresh();
     },
     async openItem(id) {
+      // The front page names songs before they are read: a press that is early waits for them.
+      if (status === "loading") await reading;
       if (lensById(id) !== undefined) {
         const r = deps.explorer.commands.openSavedLens(id);
         if (r.ok) core.deps.navigate("practice");
@@ -1116,6 +1135,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       return OK;
     },
     async bringBackDemo() {
+      if (status === "loading") await reading;
       // One that waits among the deleted ones comes back as it was, with its bookmarks.
       const waiting = deleted.flatMap((g) => (isDemo(g.id) ? [g.id] : []));
       if (waiting.length > 0) await putBackAll(waiting);
@@ -1299,44 +1319,51 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   const view = createView(build, commands);
   core.onChange(() => view.refresh());
 
+  /** Everything the storage has, and on a first visit what ships with the app. */
+  async function readAll(): Promise<void> {
+    const all = await storage.loadItems();
+    const stored = all.flatMap((v) => storedItemOf(v) ?? []).map((was) => {
+      const item = wellNamed(was);
+      if (item !== was) void write(storage.putItem(item)).catch(() => undefined);
+      return item;
+    });
+    const gone = all.flatMap((v) => goneItemOf(v) ?? []);
+    const waiting = (g: GoneItem): boolean => core.deps.clock.epochMs() - g.at < KEPT_DELETED_MS;
+    deleted = [...deleted, ...gone.filter(waiting).sort((a, b) => b.at - a.at || byAge(b.id, a.id))];
+    for (const g of gone) if (!waiting(g)) void write(storage.deleteItem(g.id)).catch(() => undefined);
+    // Anything added while the storage was opening stays.
+    const early = new Set(items.map(itemIdOf));
+    items = [...stored.filter((x) => !early.has(itemIdOf(x))), ...items];
+    // The first visit puts the demo piece in; after it was in once, it comes back only from Settings.
+    if (core.deps.demo !== undefined && keptDemo.read() === null) {
+      if (items.some((x) => itemIdOf(x) === DEMO_ID)) keptDemo.write("in");
+      else await addDemo().catch(() => undefined);
+    } else if (core.deps.demo !== undefined && keptDemo.read() === "in") {
+      // A device that has another demo piece, the one before or this one as it was, gets this one in its place; not where the player marked bars in it.
+      const shipped = hashBytes(new TextEncoder().encode(core.deps.demo.text));
+      const marked = (x: StoredItem | undefined): boolean => x?.kind === "song" && (x.bookmarks?.length ?? 0) > 0;
+      const old = items.find((x) => itemIdOf(x) === OLD_DEMO_ID);
+      const now = items.find((x) => itemIdOf(x) === DEMO_ID);
+      const stale = now === undefined ? old !== undefined : now.kind === "song" && now.hash !== shipped && !marked(now);
+      if (stale && (await addDemo().catch(() => undefined))?.ok === true && old !== undefined && !marked(old)) {
+        items = items.filter((x) => x !== old);
+        await storage.deleteItem(OLD_DEMO_ID).catch(() => undefined);
+      }
+    }
+    await shipSheets().catch(() => undefined);
+    status = "ready";
+    view.refresh();
+    // After the list is shown, and not waited for: only a question about duplicates waits for it.
+    hashing = fillHashes().catch(() => undefined);
+    filling = hashing.then(fillSections).catch(() => undefined);
+  }
+
   return {
     ...view,
-    async load() {
-      const all = await storage.loadItems();
-      const stored = all.flatMap((v) => storedItemOf(v) ?? []).map((was) => {
-        const item = wellNamed(was);
-        if (item !== was) void write(storage.putItem(item)).catch(() => undefined);
-        return item;
-      });
-      const gone = all.flatMap((v) => goneItemOf(v) ?? []);
-      const waiting = (g: GoneItem): boolean => core.deps.clock.epochMs() - g.at < KEPT_DELETED_MS;
-      deleted = [...deleted, ...gone.filter(waiting).sort((a, b) => b.at - a.at || byAge(b.id, a.id))];
-      for (const g of gone) if (!waiting(g)) void write(storage.deleteItem(g.id)).catch(() => undefined);
-      // Anything added while the storage was opening stays.
-      const early = new Set(items.map(itemIdOf));
-      items = [...stored.filter((x) => !early.has(itemIdOf(x))), ...items];
-      // The first visit puts the demo piece in; after it was in once, it comes back only from Settings.
-      if (core.deps.demo !== undefined && keptDemo.read() === null) {
-        if (items.some((x) => itemIdOf(x) === DEMO_ID)) keptDemo.write("in");
-        else await addDemo().catch(() => undefined);
-      } else if (core.deps.demo !== undefined && keptDemo.read() === "in") {
-        // A device that has another demo piece, the one before or this one as it was, gets this one in its place; not where the player marked bars in it.
-        const shipped = hashBytes(new TextEncoder().encode(core.deps.demo.text));
-        const marked = (x: StoredItem | undefined): boolean => x?.kind === "song" && (x.bookmarks?.length ?? 0) > 0;
-        const old = items.find((x) => itemIdOf(x) === OLD_DEMO_ID);
-        const now = items.find((x) => itemIdOf(x) === DEMO_ID);
-        const stale = now === undefined ? old !== undefined : now.kind === "song" && now.hash !== shipped && !marked(now);
-        if (stale && (await addDemo().catch(() => undefined))?.ok === true && old !== undefined && !marked(old)) {
-          items = items.filter((x) => x !== old);
-          await storage.deleteItem(OLD_DEMO_ID).catch(() => undefined);
-        }
-      }
-      await shipSheets().catch(() => undefined);
-      status = "ready";
-      view.refresh();
-      // After the list is shown, and not waited for: only a question about duplicates waits for it.
-      hashing = fillHashes().catch(() => undefined);
-      filling = hashing.then(fillSections).catch(() => undefined);
+    load() {
+      const read = readAll();
+      reading = read.catch(() => undefined);
+      return read;
     },
     gather,
     takeIn,
