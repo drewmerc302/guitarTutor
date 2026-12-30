@@ -47,6 +47,21 @@ function Saved(): ReactNode {
   );
 }
 
+/** A line beside the heading for who is new here: gone once something was practiced or saved, or a song added. */
+function Welcome({ practiced }: { readonly practiced: boolean }): ReactNode {
+  // Until the songs are read nobody is known to be new.
+  const isNew = useLibrary((s) => s.status === "ready" && s.shelves.saved.count === 0 && s.shelves.songs.last.length === 0);
+  if (practiced || !isNew) return null;
+  return (
+    <p className="hub-welcome" data-part="welcome">
+      <span>
+        New to guitar? Start with <TextLink href="#/practice/chords">Chords</TextLink>
+      </span>{" "}
+      <span>Nothing makes a sound until you press something.</span>
+    </p>
+  );
+}
+
 /** The page all practice starts from: the songs to play along with, the drills to pick up again, and a card for everything that can be practiced, each with a page of its own. */
 export function Hub(): ReactNode {
   const { recent, last } = usePractice((s) => s.hub);
@@ -54,7 +69,10 @@ export function Hub(): ReactNode {
   const base = useId();
   return (
     <div className="hub" data-part="hub">
-      <h1 className="op-heading op-heading-36 hub-title">What do you want to practice?</h1>
+      <div className="hub-head">
+        <h1 className="op-heading op-heading-36 hub-title">What do you want to practice?</h1>
+        <Welcome practiced={recent.length > 0} />
+      </div>
       <SongBand />
       <div className="hub-rows">
         {recent.length === 0 ? null : (

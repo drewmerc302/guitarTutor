@@ -188,7 +188,7 @@ test.describe("a narrow touch window (CX-07)", () => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 844, height: 390 });
     await openApp(page, { hash: "#/play", demo: true });
-    await withSession(page, (session) => session.shell.commands.openDoor("play"));
+    await withSession(page, (session) => session.library.commands.openItem(session.library.getState().demo.id));
     await expect(page.locator(".play-transport").first()).toBeVisible();
     await withSession(page, (session) => session.play.commands.seekBar(3));
     await withSession(page, (session) => session.play.commands.loopCurrentBar());
@@ -257,7 +257,7 @@ test.describe("a short window (CX-08)", () => {
   test("844x340 shows the notice once, under the top bar and clear of the play controls, and OK keeps it away", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 340 });
     await openApp(page, { hash: "#/play", demo: true, notice: true });
-    await withSession(page, (session) => session.shell.commands.openDoor("play"));
+    await withSession(page, (session) => session.library.commands.openItem(session.library.getState().demo.id));
     await expect(page.locator(".play-transport").first()).toBeVisible();
     const notice = page.locator('[data-part="short-notice"]');
     await expect(notice).toBeVisible();

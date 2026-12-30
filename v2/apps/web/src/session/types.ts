@@ -87,8 +87,8 @@ export type Outcome = { ok: true } | { ok: false; reason: string; message: strin
 /** The four destinations. */
 export type Screen = "play" | "practice" | "library";
 
-/** The three doors of the start page (UX-05a). */
-export type Door = "practice" | "play";
+/** Where a visit can end: a screen, or the cards all practice starts from, which are a page of Practice with no drill on it. */
+export type Place = Screen | "cards";
 
 /** One option of a picker. */
 export interface Option<T extends string | number = string> {
@@ -1367,12 +1367,6 @@ export interface ShellCommands {
   checkProfile(file: FileLike): Promise<Outcome>;
   /** Replaces them with a file saved earlier; nothing changes when it cannot be read. */
   importProfile(file: FileLike): Promise<Outcome>;
-  /**
-   * A door of the start page (UX-05a) opens its screen already doing something, and never starts sound: `practice`
-   * is A minor pentatonic, box 1, as a drill at 80 bpm; `play` the demo piece open
-   * at bar 1 and full speed, or Play's empty state when the demo piece was deleted.
-   */
-  openDoor(door: Door): Promise<Outcome>;
   /** Puts the screen that was restored (UX-07b) back to a beginning: Play to where the piece starts, at full speed with no loop, Practice to A minor pentatonic, box 1. Takes the line about the restore away. */
   startOver(): void;
   /** Takes the line about the restore away and leaves everything as it is. */
@@ -1430,15 +1424,15 @@ export interface ScreenSession {
 export interface Session extends ScreenSession {
   /** Resolves when the saved library and profile have been read (or found to be out of reach). */
   readonly ready: Promise<void>;
-  /** The screen the last visit ended on, kept on this device; `null` while nothing has been saved (the start page shows then). */
-  readonly left: Screen | null;
+  /** Where the last visit ended, kept on this device; `null` on a first visit. */
+  readonly left: Place | null;
   /**
-   * A bare address with something saved (UX-07b): waits for what the last visit left to be read, says what was
-   * brought back in the shell's line, and answers with the screen to show. Nothing sounds.
+   * A bare address (UX-07b): waits for what the last visit left to be read, says what was
+   * brought back in the shell's line, and answers with the place to show: the cards on a first visit. Nothing sounds.
    */
-  restore(): Promise<Screen>;
+  restore(): Promise<Place>;
   /** The app frame shows a screen: leaving Play pauses it and gives the player's own instrument back. */
-  enterScreen(screen: Screen): void;
+  enterScreen(place: Place): void;
   /** The window's size in CSS pixels, for the layout class, and how much larger than 16 px the text is (2 at 200%). */
   setWindowSize(width: number, height: number, textScale?: number, touch?: boolean): void;
   /** Writes what is waiting to be saved now (the page is going away). */

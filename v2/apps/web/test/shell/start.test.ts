@@ -9,7 +9,7 @@ import { fakeSession, type FakeSession } from "../session/fake";
 import { BLUES, importFixture, must, sessionRig } from "../session/rig";
 
 /**
- * The shell round the start page and the restored screens (UX-05a, UX-07b), and the phone strip that names the open
+ * The shell round the restored screens (UX-07b), and the phone strip that names the open
  * piece (UX-12m).
  */
 const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
@@ -17,7 +17,7 @@ const named = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.name === name
 const withClass = (tag: Tag, name: string): Tag[] => all(tag, (t) => t.attrs.class?.split(" ").includes(name) === true);
 
 interface Setup {
-  route?: Screen | "start";
+  route?: Screen;
   screen?: Screen;
   layout?: LayoutClass;
   shell?: Partial<ShellState>;
@@ -53,19 +53,6 @@ describe("the wordmark", () => {
     const nav = named(top, "nav")[0] as Tag;
     expect(named(nav, "a").map(words)).toEqual(["Practice", "Songs"]);
     expect(named(nav, "a").filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Practice"]);
-  });
-
-});
-
-describe("the start page's frame", () => {
-  it("marks no place as the current one, on a desk and in a short window", async () => {
-    for (const layout of ["stand", "hand-landscape"] as const) {
-      const { page } = await draw({ route: "start", screen: "practice", layout });
-      const nav = named(page, "nav").filter((n) => n.attrs["aria-label"] === "Main");
-      expect(nav, layout).toHaveLength(1);
-      expect(named(nav[0] as Tag, "a").map(words), layout).toEqual(["Practice", "Songs"]);
-      expect(all(page, (t) => t.attrs["aria-current"] !== undefined), layout).toEqual([]);
-    }
   });
 
   it("does not mark the wordmark as current on a screen", async () => {

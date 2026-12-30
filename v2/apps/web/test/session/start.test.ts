@@ -4,7 +4,7 @@ import type { StoredItem } from "../../src/session/storage/types";
 import { BLUES, importFixture, must, sessionRig, type SessionRig } from "./rig";
 
 /**
- * The start page's doors (UX-05a), the demo piece, and reopening the app as it was left (UX-07b).
+ * The demo piece (UX-05a), and reopening the app as it was left (UX-07b).
  * Nothing in any of it makes a sound.
  */
 const silent = (r: SessionRig): void => {
@@ -13,10 +13,21 @@ const silent = (r: SessionRig): void => {
   expect(r.session.practice.getState().playing).toBeNull();
 };
 
-describe("the screen the last visit ended on", () => {
-  it("is nothing on a first visit, so that the start page shows", async () => {
+describe("where the last visit ended", () => {
+  it("is nothing on a first visit, which opens on the cards of Practice", async () => {
     const r = await sessionRig();
     expect(r.session.left).toBeNull();
+    await expect(r.session.restore()).resolves.toBe("cards");
+  });
+
+  it("is the cards of Practice when the visit ended there, with nothing to say of a drill", async () => {
+    const first = await sessionRig();
+    first.session.enterScreen("practice");
+    first.session.enterScreen("cards");
+    expect(first.session.shell.getState().screen).toBe("practice");
+    const r = await sessionRig({ subjects: first.subjects });
+    await expect(r.session.restore()).resolves.toBe("cards");
+    expect(r.session.shell.getState().restored).toBeNull();
   });
 
   it("is kept when a screen is shown, and is what the next visit has", async () => {
@@ -183,64 +194,12 @@ describe("the demo piece", () => {
   });
 });
 
-describe("the doors", () => {
-  it("Practice a scale or chord: A minor pentatonic, box 1, at 80 bpm, ready to start, whatever it was on", async () => {
-    const r = await sessionRig();
-    r.session.explore.commands.setLens({ type: "chord", quality: "maj" });
-    r.session.explore.commands.setKey({ letter: "D", accidental: 0 }, "ionian");
-    r.session.practice.commands.setTempo(130);
-    r.session.practice.commands.changeDrill("click");
-    must(await r.session.shell.commands.openDoor("practice"));
-    expect(r.session.explore.getState().title).toMatch(/^A minor pentatonic, box 1/);
-    const state = r.session.practice.getState();
-    expect(r.session.shell.getState().screen).toBe("practice");
-    expect(state.drill).toMatchObject({ kind: "scale", problem: null });
-    expect(state.drill.title).toBe("A minor pentatonic, box 1");
-    expect(state.tempo).toBe(80);
-    expect(state.metronome.trainer).toBeNull();
-    silent(r);
-  });
-
-  it("Play along with a tab: Play, the demo open, paused at bar 1, at full speed", async () => {
-    const r = await sessionRig({ demo: true });
-    must(await r.session.shell.commands.openDoor("play"));
-    expect(r.session.shell.getState().screen).toBe("play");
-    const play = r.session.play.getState();
-    expect(play).toMatchObject({ status: "ready", itemId: r.session.library.getState().demo.id });
-    expect(play.nowPlaying?.title).toBe("Amazing Grace");
-    expect(play.transport).toMatchObject({ bar: 1, speed: 1, loop: null, playing: false });
-    silent(r);
-  });
-
-  it("Play along with a tab opens the demo at bar 1 even when it was left at bar 9, slowed, in a loop", async () => {
-    const storage = createMemoryStorage();
-    const first = await sessionRig({ demo: true, storage });
-    const id = first.session.library.getState().demo.id;
-    must(await first.session.library.commands.openItem(id));
-    first.session.play.commands.setSpeed(0.5);
-    first.session.play.commands.setLoopBars(9, 11);
-    first.session.play.commands.seekBar(9);
-    const next = await sessionRig({ demo: true, storage, subjects: first.subjects, place: first.place });
-    must(await next.session.shell.commands.openDoor("play"));
-    expect(next.session.play.getState().transport).toMatchObject({ bar: 1, speed: 1, loop: null, playing: false });
-  });
-
-  it("Play along with a tab, with the demo deleted, lands on Play with nothing open", async () => {
-    const r = await sessionRig({ demo: true });
-    must(await r.session.library.commands.deleteItem(r.session.library.getState().demo.id));
-    must(await r.session.shell.commands.openDoor("play"));
-    expect(r.session.shell.getState().screen).toBe("play");
-    expect(r.session.play.getState().status).toBe("empty");
-    silent(r);
-  });
-});
-
 describe("reopening as it was left", () => {
   /** A visit that ends in Play at bar 9, slowed to 75 percent and looping bars 9 to 11 of the demo piece. */
   async function leftInPlay(): Promise<{ storage: ReturnType<typeof createMemoryStorage>; subjects: Map<string, string>; place: { text: string | null } }> {
     const storage = createMemoryStorage();
     const first = await sessionRig({ demo: true, storage });
-    must(await first.session.shell.commands.openDoor("play"));
+    must(await first.session.library.commands.openItem(first.session.library.getState().demo.id));
     first.session.play.commands.setSpeed(0.75);
     first.session.play.commands.setLoopBars(9, 11);
     first.session.play.commands.seekBar(9);

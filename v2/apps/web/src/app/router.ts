@@ -5,8 +5,8 @@ import type { Screen, Topic } from "../session";
 export type NeckStyle = "wireframe" | "overprint";
 
 export type Route =
-  /** The start page: at a bare address it shows only while nothing has been saved, and after that the screen that was left opens. */
-  | { readonly kind: "start"; readonly bare: boolean }
+  /** A bare address: it opens on what was left, and on a first visit on the page all practice starts from. */
+  | { readonly kind: "bare" }
   | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined; /** The page of Practice; without one it is the page all of them start from. */ readonly topic?: Topic; /** The progressions, opened on the one the player made. */ readonly own?: true; /** Which page of the library: what was saved while practicing, or the songs when left out. */ readonly shelf?: "saved" }
   | { readonly kind: "harness"; readonly neck: NeckStyle }
   | { readonly kind: "reference"; readonly name: string | undefined }
@@ -25,8 +25,8 @@ const SCREENS: readonly Screen[] = ["play", "practice", "library"];
 const LINKED: readonly Screen[] = ["practice"];
 /** The pages of Practice, as they are in the address. */
 const TOPICS: readonly Topic[] = ["scales", "arpeggios", "triads", "chords", "intervals", "progressions", "songs", "metronome", "keys"];
-/** What a screen was called before: links and bookmarks made then still open. */
-const RENAMED: Readonly<Record<string, Screen>> = { explore: "practice", songs: "library" };
+/** What a screen was called before: links and bookmarks made then still open. The start page is gone; its choices are on the page all practice starts from. */
+const RENAMED: Readonly<Record<string, Screen>> = { explore: "practice", songs: "library", start: "practice" };
 
 /** The same for the pages of Practice: one chord is strummed on the page of the chords. */
 const MOVED: Readonly<Record<string, Topic>> = { strumming: "chords" };
@@ -34,8 +34,7 @@ const MOVED: Readonly<Record<string, Topic>> = { strumming: "chords" };
 /** Pure hash router: never throws, whatever the input. */
 export function parseRoute(hash: string): Route {
   const path = hash.startsWith("#") ? hash.slice(1) : hash;
-  if (path === "" || path === "/") return { kind: "start", bare: true };
-  if (path === "/start") return { kind: "start", bare: false };
+  if (path === "" || path === "/") return { kind: "bare" };
   // The harness alone takes a query: `#/harness?neck=overprint`. Anything else in it is ignored.
   if (path === "/harness" || path.startsWith("/harness?")) {
     return { kind: "harness", neck: new URLSearchParams(path.slice("/harness".length)).get("neck") === "overprint" ? "overprint" : "wireframe" };
@@ -62,26 +61,32 @@ export const screenHash = (screen: Screen, link?: string): string => `#/${screen
 /** The address of a page of Practice. */
 export const topicHash = (topic: Topic): string => `#/practice/${topic}`;
 
-/** The address of the start page. */
-export const startHash = (): string => "#/start";
-
 /** The address of the harness with a neck style. */
 export const harnessHash = (neck: NeckStyle): string => (neck === "overprint" ? "#/harness?neck=overprint" : "#/harness");
 
+/** What `navigate` sends instead of a `hashchange` while the page is still opening. */
+const OPENED = "guitar-tutor-opened";
+
 const subscribe = (onChange: () => void): (() => void) => {
   window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
+  window.addEventListener(OPENED, onChange);
+  return () => {
+    window.removeEventListener("hashchange", onChange);
+    window.removeEventListener(OPENED, onChange);
+  };
 };
 
 /**
  * Goes to `hash` at once: assigning `location.hash` would tell the page only
  * later, and a controlled input would flick back until then. `replace` leaves
- * no step to go back to.
+ * no step to go back to. `load` does the same while the page is still opening:
+ * nobody has moved, so there is no `hashchange`, on which the shell puts the
+ * focus on the heading.
  */
-export function navigate(hash: string, how: "push" | "replace" = "push"): void {
-  if (how === "replace") window.history.replaceState(null, "", hash);
+export function navigate(hash: string, how: "push" | "replace" | "load" = "push"): void {
+  if (how !== "push") window.history.replaceState(null, "", hash);
   else if (window.location.hash !== hash) window.history.pushState(null, "", hash);
-  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  window.dispatchEvent(how === "load" ? new Event(OPENED) : new HashChangeEvent("hashchange"));
 }
 
 const snapshot = (): string => window.location.hash;

@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "reac
 import { LibraryScreen } from "../screens/library";
 import { PlayScreen } from "../screens/play";
 import { PracticeScreen } from "../screens/practice";
-import { StartScreen } from "../screens/start";
 import { SessionProvider, type Screen, type Shelf, type Topic } from "../session";
 import { connectPage } from "../session/browser";
 import { NotFound, Shell } from "../shell";
@@ -29,7 +28,7 @@ function ScreenView({ screen, link, topic, own, shelf }: { readonly screen: Scre
 
   // Before the first paint, so that the shell never shows the wrong place.
   useLayoutEffect(() => {
-    session.enterScreen(screen);
+    session.enterScreen(screen === "practice" && topic === undefined && link === undefined ? "cards" : screen);
     if (screen !== "practice") return undefined;
     const { practice, explore, shell } = session;
     if (link !== undefined) {
@@ -96,43 +95,20 @@ function ScreenView({ screen, link, topic, own, shelf }: { readonly screen: Scre
   );
 }
 
-/**
- * The start page (UX-05a). A bare address shows it only while nothing has been saved on the device; after that the
- * screen the last visit ended on opens, as it was left (UX-07b). The page stays at its own address.
- */
-function StartView({ bare }: { readonly bare: boolean }) {
+/** A bare address draws nothing of its own: it goes on to what the last visit ended on, as it was left (UX-07b), and on a first visit to the page all practice starts from. */
+function Reopen() {
   const session = appSession();
-  const reopen = bare && session.left !== null;
-
   useEffect(() => {
-    const disconnect = connectPage(session);
-    return () => {
-      session.play.commands.pause();
-      session.practice.commands.stop();
-      disconnect();
-    };
-  }, [session]);
-
-  useEffect(() => {
-    if (!reopen) return undefined;
     let live = true;
-    void session.restore().then((screen) => {
+    void session.restore().then((place) => {
       // Replaced, so that going back does not come to the bare address again.
-      if (live) navigate(screen === "practice" ? topicHash(session.practice.getState().topic) : screenHash(screen), "replace");
+      if (live) navigate(place === "practice" ? topicHash(session.practice.getState().topic) : screenHash(place === "cards" ? "practice" : place), "load");
     });
     return () => {
       live = false;
     };
-  }, [session, reopen]);
-
-  if (reopen) return null;
-  return (
-    <SessionProvider session={session}>
-      <Shell route="start">
-        <StartScreen />
-      </Shell>
-    </SessionProvider>
-  );
+  }, [session]);
+  return null;
 }
 
 /** The unstyled pages for developers. */
@@ -155,8 +131,8 @@ function Workbench({ children }: { readonly children: ReactNode }) {
 export function App() {
   const route = useRoute();
   switch (route.kind) {
-    case "start":
-      return <StartView bare={route.bare} />;
+    case "bare":
+      return <Reopen />;
     case "screen":
       return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} />;
     case "harness":

@@ -4,15 +4,15 @@ import { setVolume, useVolume, VOLUME_STEP, type Screen } from "../session";
 import { APP_NAME, PLACES } from "./words";
 
 interface Props {
-  /** The place on show, or `null` on the start page, where none is marked as the current one. */
-  screen: Screen | null;
+  /** The place on show. */
+  screen: Screen;
   /** Something moved the player to another screen: the shell puts the focus where it begins. */
   onGo(): void;
   onSettings(): void;
 }
 
 /** The destinations as real links, each a place; the current one is marked by a 3 px bar, a heavier weight and `aria-current`, never by a fill or by color alone (DX-03). */
-export function Places({ screen, onGo }: { screen: Screen | null; onGo(): void }): ReactNode {
+export function Places({ screen, onGo }: { screen: Screen; onGo(): void }): ReactNode {
   return (
     <nav aria-label="Main" className="shell-nav">
       <ul>

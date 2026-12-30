@@ -27,7 +27,7 @@ test("Practice opens on a card for each thing to practice, and each goes to a pa
   expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
   await expect(page.locator(".shell")).toHaveScreenshot("hub.png", { animations: "disabled", maxDiffPixels: 100 });
   for (const [name, slug] of PAGES) {
-    await page.getByRole("link", { name, exact: true }).click();
+    await page.locator(".hub-card").and(page.getByRole("link", { name, exact: true })).click();
     await expect(page).toHaveURL(new RegExp(`#/practice/${slug}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
     await (slug === "scales" ? page.getByRole("link", { name: "All practice" }) : nav).click();

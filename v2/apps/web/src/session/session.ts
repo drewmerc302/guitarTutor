@@ -1,14 +1,14 @@
 /** Puts the parts of the session together. */
 
-import { OK, createCore, refuse } from "./core";
+import { createCore } from "./core";
 import type { SessionDeps } from "./deps";
 import { createExplorer } from "./explore";
 import { tour } from "./tour";
-import { DEMO_ID, createLibrary, type Library } from "./library";
+import { createLibrary, type Library } from "./library";
 import { createPlayer, type Loaded, type Player } from "./play";
 import { FIRST_TEMPO, createPractice, type Practice } from "./practice";
 import { createShell } from "./shell";
-import type { Door, Screen, Session } from "./types";
+import type { Place, Screen, Session } from "./types";
 
 const SCREENS: readonly Screen[] = ["play", "practice", "library"];
 const A = { letter: "A", accidental: 0 } as const;
@@ -80,22 +80,6 @@ export function createSession(deps: SessionDeps): Session {
       practice.silence();
       player.pause();
     },
-    async door(door: Door) {
-      switch (door) {
-        case "practice":
-          firstDrill();
-          core.deps.navigate("practice");
-          return OK;
-        case "play": {
-          if (!library.getState().demo.here) {
-            core.deps.navigate("play");
-            return OK;
-          }
-          const opened = await player.commands.openItem(DEMO_ID);
-          return opened.ok ? OK : opened.reason === "replaced" ? OK : refuse(opened.reason, opened.message);
-        }
-      }
-    },
     startOver(screen) {
       if (screen === "play") {
         player.commands.pause();
@@ -107,11 +91,12 @@ export function createSession(deps: SessionDeps): Session {
     },
   });
   const keptScreen = core.kept("screen");
-  /** The screen the last visit ended on, if it left one that is a screen. */
-  const left = ((): Screen | null => {
+  /** Where the last visit ended, if what it left is a place. */
+  const left = ((): Place | null => {
     const text = keptScreen.read();
     // Explore was a screen of its own until it became Practice.
     if (text === "explore") return "practice";
+    if (text === "cards") return text;
     return SCREENS.find((s) => s === text) ?? null;
   })();
 
@@ -157,12 +142,13 @@ export function createSession(deps: SessionDeps): Session {
     left,
     async restore() {
       await ready;
-      const screen = left ?? "library";
-      shell.setRestored(restoredWords(screen));
-      return screen;
+      const place = left ?? "cards";
+      shell.setRestored(place === "cards" ? null : restoredWords(place));
+      return place;
     },
-    enterScreen(screen) {
-      keptScreen.write(screen);
+    enterScreen(place) {
+      keptScreen.write(place);
+      const screen = place === "cards" ? "practice" : place;
       shell.shown(screen);
       const from = core.screen();
       if (from === screen) return;

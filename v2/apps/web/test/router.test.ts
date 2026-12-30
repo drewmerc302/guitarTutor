@@ -1,19 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { harnessHash, parseRoute, screenHash, startHash, topicHash } from "../src/app/router";
+import { harnessHash, parseRoute, screenHash, topicHash } from "../src/app/router";
 
 describe("parseRoute", () => {
-  it.each(["", "#", "#/"])("takes %j for a bare address: the start page, or the screen that was left", (hash) => {
-    expect(parseRoute(hash)).toEqual({ kind: "start", bare: true });
+  it.each(["", "#", "#/"])("takes %j for a bare address", (hash) => {
+    expect(parseRoute(hash)).toEqual({ kind: "bare" });
   });
 
-  it("opens the start page at its own address", () => {
-    expect(parseRoute("#/start")).toEqual({ kind: "start", bare: false });
-    expect(startHash()).toBe("#/start");
-    expect(parseRoute(startHash())).toEqual({ kind: "start", bare: false });
-  });
-
-  it("has no link into the start page, and a link to a screen never opens the start page first", () => {
-    expect(parseRoute("#/start/x").kind).toBe("not-found");
+  it("opens the page all practice starts from at the address the start page had", () => {
+    expect(parseRoute("#/start")).toEqual(parseRoute("#/practice"));
     for (const screen of ["play", "practice", "library"] as const) expect(parseRoute(screenHash(screen))).toMatchObject({ kind: "screen", screen });
   });
 

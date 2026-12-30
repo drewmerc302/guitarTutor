@@ -15,7 +15,7 @@ import type { Practice } from "./practice";
 import { SHORT, layoutOf } from "./responsive";
 import { createEmitter, createMemo, createView } from "./store";
 import { presetName, sameInstrument } from "./tuning";
-import type { Door, FileLike, KeyAction, LayoutClass, Option, Outcome, Screen, ShellCommands, ShellFacade, ShellState } from "./types";
+import type { FileLike, KeyAction, LayoutClass, Option, Outcome, Screen, ShellCommands, ShellFacade, ShellState } from "./types";
 
 const MAX_CAPO = 12;
 /** Taps before a measurement counts. */
@@ -50,13 +50,11 @@ export interface Shell extends ShellFacade {
 
 const NOT_MEASURING: ShellState["calibration"] = { running: false, taps: 0, tapsNeeded: MIN_TAPS, suggestedMs: null, message: null };
 
-/** What the session does for the start page's doors and for starting over; the parts it needs are the session's. */
+/** What the session does for starting over; the parts it needs are the session's. */
 export interface ShellDeps {
   player: Player;
   practice: Pick<Practice, "getState" | "subscribe">;
   silence(): void;
-  /** Opens a door's screen already set up; nothing sounds. */
-  door(door: Door): Promise<Outcome>;
   /** Puts a screen back to a beginning. */
   startOver(screen: Screen): void;
 }
@@ -340,11 +338,6 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
       if (!r.ok) return r;
       core.updateProfile(() => r.value);
       return OK;
-    },
-    async openDoor(door) {
-      deps.silence();
-      restored = null;
-      return deps.door(door);
     },
     startOver() {
       const screen = restored?.screen ?? core.screen();
