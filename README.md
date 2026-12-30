@@ -1,5 +1,7 @@
 # Guitar Tutor
 
+**Try it: [guitar.drewmerc.com](https://guitar.drewmerc.com)**. Free, with nothing to install.
+
 A guitar practice app that runs in the browser, on a computer, an iPad or a phone held sideways. Learn your first chords and songs, work on scales and chords all over the neck, and open a Guitar Pro file or a PDF tab to watch every note on an animated neck as the song plays.
 
 Your songs, your practice and your settings stay on your device. There are no accounts.
