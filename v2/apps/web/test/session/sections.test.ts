@@ -115,7 +115,7 @@ describe("sections of a song stored without them", () => {
     slow.release();
     await new Promise((done) => setTimeout(done, 0));
     await r.session.flush();
-    expect(await storage.loadItems()).toEqual([]);
+    expect(await stored(storage)).toBeUndefined();
   });
 
   it("are filled in when the song is opened, where there was no prepared piece to read", async () => {

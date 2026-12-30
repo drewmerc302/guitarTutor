@@ -259,27 +259,37 @@ test.describe("the list", () => {
     await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   });
 
-  test("a delete is made at once, and each deleted item keeps its own Undo, with no timer", async ({ page }) => {
-    await page.clock.install();
-    await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2"] });
+  test("what was deleted waits at the foot of the page, also after a reload: each is put back alone, or all go for good", async ({ page }) => {
+    await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2", "bend-full"] });
     for (const title of ["Minor blues in B", "Drop D capo 2"]) {
       await page.getByRole("button", { name: `More for ${title}`, exact: true }).click();
       await page.getByRole("button", { name: `Delete ${title}`, exact: true }).click();
-      await expect(page.getByRole("button", { name: `Undo deleting ${title}`, exact: true })).toBeFocused();
+      // The last one alone has an Undo over the list.
+      const undo = page.getByRole("button", { name: /^Undo deleting/ });
+      await expect(undo).toHaveAccessibleName(`Undo deleting ${title}`);
+      await expect(undo).toBeFocused();
     }
-    expect(await total(page)).toBe(0);
-    // Last deleted first.
-    const undo = page.getByRole("list", { name: "Deleted items" }).getByRole("button");
-    await expect(undo).toHaveText(["Undo", "Undo"]);
-    await expect(undo.first()).toHaveAccessibleName("Undo deleting Drop D capo 2");
-    // Nothing runs out: a minute on, and a trip to another screen and back, change nothing.
-    await page.clock.runFor(60_000);
-    await page.getByRole("link", { name: "Practice" }).click();
-    await page.getByRole("link", { name: "Songs" }).click();
-    await expect(undo).toHaveCount(2);
-    await undo.first().click();
-    await expect(open(page, "Drop D capo 2")).toBeFocused();
-    await expect(undo).toHaveCount(1);
+    await page.locator(".lib-removed").getByRole("button", { name: "Recently deleted" }).click();
+    const fold = page.getByRole("button", { name: "Recently deleted (2)" });
+    await expect(fold).toBeFocused();
+    await expect(fold).toBeInViewport();
+    await withSession(page, (s) => s.flush());
+    await page.reload();
+
+    await expect(items(page)).toHaveCount(1);
+    await fold.click();
+    const back = page.getByRole("list", { name: "Recently deleted" }).getByRole("button");
+    await expect(back).toHaveCount(2);
+    await expect(back.first()).toHaveAccessibleName("Put back Drop D capo 2");
+    await back.last().click();
+    await expect(open(page, "Minor blues in B")).toBeVisible();
+    await expect(back).toBeFocused();
+
+    await page.getByRole("button", { name: "Delete this song for good" }).click();
+    await expect(page.getByRole("button", { name: "Keep it" })).toBeFocused();
+    await page.getByRole("button", { name: "Delete for good", exact: true }).click();
+    await expect(page.locator(".lib-gone")).toHaveCount(0);
+    await expect(items(page)).toHaveCount(2);
   });
 
   test("a rename that is refused says why, in the box", async ({ page }) => {
@@ -649,31 +659,18 @@ test.describe("where the focus goes, and what is said", () => {
     await expect(listStatus(page)).toHaveText("Give it a name.");
   });
 
-  test("deleted items that share a title have Undo buttons that are told apart", async ({ page }) => {
+  test("deleted items that share a title have Put back buttons that are told apart", async ({ page }) => {
     await openApp(page, { hash: "#/saved" });
     await withSession(page, async (s) => {
       for (let i = 0; i < 3; i++) s.explore.commands.saveLens("Same");
       for (const row of s.library.getState().rows) await s.library.commands.deleteItem(row.id);
     });
-    const undo = page.getByRole("list", { name: "Deleted items" }).getByRole("button");
-    await expect(undo).toHaveCount(3);
-    const names = await undo.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+    await page.getByRole("button", { name: "Recently deleted (3)" }).click();
+    const back = page.getByRole("list", { name: "Recently deleted" }).getByRole("button");
+    await expect(back).toHaveCount(3);
+    const names = await back.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
     expect(new Set(names).size).toBe(3);
-    for (const n of names) expect(n.startsWith("Undo deleting Same")).toBe(true);
-  });
-
-  test("the list says that it holds ten deleted items once it does, as text and not as an announcement", async ({ page }) => {
-    await openApp(page, { hash: "#/saved" });
-    await withSession(page, async (s) => {
-      for (let i = 0; i < 11; i++) s.explore.commands.saveLens(`Gone ${String(i)}`);
-      for (const row of s.library.getState().rows) await s.library.commands.deleteItem(row.id);
-    });
-    const line = page.getByText("The last 10 deleted items can be put back.");
-    await expect(line).toBeVisible();
-    await expect(line).not.toHaveAttribute("role", /.+/);
-    await expect(line.locator("xpath=ancestor-or-self::*[@role='status' or @role='alert' or @aria-live]")).toHaveCount(0);
-    await page.getByRole("list", { name: "Deleted items" }).getByRole("button").first().click();
-    await expect(line).toHaveCount(0);
+    for (const n of names) expect(n.startsWith("Put back Same")).toBe(true);
   });
 
   test("the storage notice is a status", async ({ page }) => {

@@ -1,12 +1,12 @@
 import { createMemoryStorage } from "./memory";
-import { itemIdOf, type AppStorage, type StoredItem } from "./types";
+import { itemIdOf, type AppStorage, type GoneItem, type StoredItem } from "./types";
 
 const NO_STORAGE = "This browser is not letting Guitar Tutor save. Everything works, but what you add is gone when you close the page.";
-const NO_ROOM = "There is no room left to save. What you add from now on is gone when you close the page. Deleting a song makes room.";
+const NO_ROOM = "There is no room left to save. What you add from now on is gone when you close the page. To make room, delete some songs, then delete them for good under Recently deleted, at the end of your songs.";
 
 const NOT_ASIDE =
   "Your saved settings and practice log could not be read, and they could not be put aside. They are left as they were, so what you change in your settings and practice log is gone when you close the page.";
-const NOT_ASIDE_NO_ROOM = `${NOT_ASIDE} Deleting a song makes room.`;
+const NOT_ASIDE_NO_ROOM = `${NOT_ASIDE} Deleting a song for good, under Recently deleted at the end of your songs, makes room.`;
 const NOT_LOADED =
   "Your saved settings and practice log could not be read this time. They are left as they were, so what you change in your settings and practice log is gone when you close the page. Opening Guitar Tutor again may bring them back.";
 
@@ -153,7 +153,7 @@ export function createFallbackStorage(deps: FallbackDeps): AppStorage {
       else if (value === DELETED) put = () => storage.deleteItem(key);
       else {
         const { file, piece } = memory.peek(key);
-        put = () => storage.putItem(value as StoredItem, file, piece);
+        put = () => storage.putItem(value as StoredItem | GoneItem, file, piece);
       }
       // Nothing may be awaited between the look at `latest` and the write: a deletion asked for later must reach the storage after it.
       try {

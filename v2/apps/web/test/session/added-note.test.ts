@@ -29,7 +29,7 @@ describe("the Added note", () => {
     must(await r.session.shell.commands.undoToast());
     const library = r.session.library.getState();
     expect(library.rows.map((row) => row.id)).not.toContain(id);
-    expect(library.removed).toEqual([]);
+    expect(library.deleted).toEqual([]);
     expect(r.session.shell.getState().toast).toBeNull();
     expect(await r.storage.loadFile(id)).toBeUndefined();
   });

@@ -57,7 +57,7 @@ describe("adding a file", () => {
     expect(r.session.shell.getState().screen).toBe("library");
     must(await r.session.shell.commands.undoToast());
     expect(r.session.library.getState().total).toBe(0);
-    expect(r.session.library.getState().removed).toEqual([]);
+    expect(r.session.library.getState().deleted).toEqual([]);
   });
 
   it("names the file when the run added one, and says nothing when it added none", async () => {

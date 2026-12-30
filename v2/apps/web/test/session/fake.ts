@@ -68,7 +68,7 @@ const ASYNC: { [S in ScreenName]: Record<AsyncKeys<CommandsOf<S>>, true> } = {
   play: { openItem: true, openAt: true, chooseTrack: true },
   explore: { copyLink: true },
   practice: { copyLink: true },
-  library: { openItem: true, deleteItem: true, deleteItems: true, findSame: true, fingerprints: true, restoreItem: true, bringBackDemo: true, renameItem: true, exportItem: true, importFile: true, acceptImport: true },
+  library: { openItem: true, deleteItem: true, deleteItems: true, findSame: true, fingerprints: true, restoreItem: true, forgetDeleted: true, bringBackDemo: true, renameItem: true, exportItem: true, importFile: true, acceptImport: true },
   shell: { saveCopy: true, checkCopy: true, loadCopy: true, undoToast: true },
 };
 

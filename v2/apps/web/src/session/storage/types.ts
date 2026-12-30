@@ -4,7 +4,7 @@
  * document.
  */
 
-import type { ExerciseSettings, ImportReport, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName, SpeedTrainer } from "@gt/contracts";
+import type { ExerciseSettings, ImportReport, ItemStats, Key, KeyMode, Lens, LibraryEntry, MidiNote, NoteName, SavedLens, SpeedTrainer } from "@gt/contracts";
 import type { ChordSheet } from "@gt/pdftab";
 import type { Band } from "../band";
 import type { SongTiming } from "../timing";
@@ -118,6 +118,17 @@ export interface MadeItem {
 /** One library item as stored. Saved lenses live in the profile. */
 export type StoredItem = SongItem | MadeItem;
 
+/** A deleted thing while it can still be put back. It stands in the place of the item, under its id: the file and the piece of a song stay where they are. */
+export interface GoneItem {
+  kind: "gone";
+  id: string;
+  /** When it was deleted, ms since 1970. */
+  at: number;
+  was: StoredItem | { kind: "lens"; lens: SavedLens };
+  /** Its practice figures; left out when it had none. */
+  stats?: ItemStats;
+}
+
 /** A prepared piece with what it was prepared from. */
 export interface StoredPiece {
   version: number;
@@ -133,7 +144,7 @@ export interface AppStorage {
   loadFile(id: string): Promise<unknown>;
   loadPiece(id: string): Promise<unknown>;
   /** Writes an item, and its file and prepared piece when given, all or nothing. */
-  putItem(item: StoredItem, file?: Uint8Array<ArrayBuffer>, piece?: StoredPiece): Promise<void>;
+  putItem(item: StoredItem | GoneItem, file?: Uint8Array<ArrayBuffer>, piece?: StoredPiece): Promise<void>;
   /** Removes an item with its file and piece. */
   deleteItem(id: string): Promise<void>;
   /** True while the last write to the browser's storage was refused for lack of room (it was kept in memory for the visit instead). */
@@ -153,4 +164,4 @@ export interface AppStorage {
 }
 
 /** The id of a stored item. */
-export const itemIdOf = (item: StoredItem): string => (item.kind === "song" ? item.entry.id : item.id);
+export const itemIdOf = (item: StoredItem | GoneItem): string => (item.kind === "song" ? item.entry.id : item.id);

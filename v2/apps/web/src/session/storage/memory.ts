@@ -1,4 +1,4 @@
-import { itemIdOf, type AppStorage, type StoredItem, type StoredPiece } from "./types";
+import { itemIdOf, type AppStorage, type GoneItem, type StoredItem, type StoredPiece } from "./types";
 
 export interface MemoryStorage extends AppStorage {
   /** An item's file and piece at once: who waits for them may be overtaken. */
@@ -7,7 +7,7 @@ export interface MemoryStorage extends AppStorage {
 
 /** Storage that lasts as long as the page: the stand-in when the browser allows none, and the one tests use. */
 export function createMemoryStorage(): MemoryStorage {
-  const items = new Map<string, StoredItem>();
+  const items = new Map<string, StoredItem | GoneItem>();
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
   const pieces = new Map<string, StoredPiece>();
   let profile: unknown;

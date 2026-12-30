@@ -2,6 +2,7 @@ import type { ImportIssue } from "@gt/contracts";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { LibraryScreen } from "../../src/screens/library";
+import type { LibraryRow } from "../../src/session";
 import { ImportPanel, type ImportPanelProps } from "../../src/screens/library/ImportPanel";
 import { all, parse } from "../neck/support/markup";
 import { BLUES, fixtureFile, must, sessionRig } from "../session/rig";
@@ -340,45 +341,27 @@ describe("what is told while a file is added", () => {
 });
 
 describe("a deleted item", () => {
+  const waits = (r: LibraryRow) => ({ row: r, on: "2026-12-30", until: "2027-01-29" }) as const;
   const gone = [row(7, { title: "Slow blues", artist: "Nobody" }), row(8, { title: "Old song", artist: null })];
+  const state = { removed: gone[0] ?? null, deleted: gone.map(waits) };
 
-  it("has its own Undo, named for it, close to the list; the last deleted first", async () => {
-    const { tag } = await draw(screen, { state: { library: listed([row(1)], { total: 3, removed: gone }) } });
-    const undo = buttons(tag).filter((n) => n.startsWith("Undo"));
-    expect(undo).toEqual(["Undo deleting Slow blues", "Undo deleting Old song"]);
-    const list = byName(tag, "ul").find((u) => u.attrs["aria-label"] === "Deleted items");
-    expect(list === undefined ? 0 : byName(list, "li").length).toBe(2);
+  it("has an Undo when it was the last, and the way to all of them, folded and counted", async () => {
+    const { tag } = await draw(screen, { state: { library: listed([row(1)], { total: 3, ...state }) } });
+    expect(buttons(tag).filter((n) => n.startsWith("Undo"))).toEqual(["Undo deleting Slow blues"]);
+    expect(buttons(tag)).toContain("Recently deleted (2)");
+    expect(buttons(tag).filter((n) => n.startsWith("Put back"))).toEqual([]);
   });
 
-  it("has no Undo when nothing was deleted, and no timer-driven message", async () => {
+  it("shows nothing of it when nothing was deleted", async () => {
     const { tag, text } = await draw(screen, { state: { library: listed([row(1)]) } });
     expect(buttons(tag).filter((n) => n.startsWith("Undo"))).toEqual([]);
-    expect(text).not.toContain("Deleted");
+    expect(text).not.toMatch(/deleted/i);
   });
 
-  it("says in the list that it holds ten, once it holds ten, and not before", async () => {
-    const many = (n: number) => Array.from({ length: n }, (_, i) => row(20 + i, { title: `Gone ${String(i)}` }));
-    const full = await draw(screen, { state: { library: listed([row(1)], { total: 11, removed: many(10) }) } });
-    expect(full.text).toContain("The last 10 deleted items can be put back.");
-    // Visible to everyone, and not an announcement of its own.
-    const line = all(full.tag, (t) => t.name === "p" && tagText(t).includes("can be put back"));
-    expect(line).toHaveLength(1);
-    expect(line[0]?.attrs.role).toBeUndefined();
-    const few = await draw(screen, { state: { library: listed([row(1)], { total: 10, removed: many(9) }) } });
-    expect(few.text).not.toContain("can be put back");
-  });
-
-  it("tells deleted items with one title apart in the names of their Undo buttons", async () => {
-    const same = [row(30, { title: "Same", artist: null }), row(31, { title: "Same", artist: null }), row(32, { title: "Same", artist: null })];
-    const { tag } = await draw(screen, { state: { library: listed([row(1)], { total: 4, removed: same }) } });
-    const undo = buttons(tag).filter((n) => n.startsWith("Undo"));
-    expect(undo).toHaveLength(3);
-    expect(new Set(undo).size).toBe(3);
-  });
-
-  it("keeps the Undo of the last item deleted from an empty library", async () => {
-    const { tag, text } = await draw(screen, { state: { library: listed([], { total: 0, removed: gone }) } });
+  it("can be had back in an empty library too", async () => {
+    const { tag, text } = await draw(screen, { state: { library: listed([], { total: 0, ...state }) } });
     expect(buttons(tag)).toContain("Undo deleting Slow blues");
+    expect(buttons(tag)).toContain("Recently deleted (2)");
     expect(text).toContain("No songs yet");
   });
 });

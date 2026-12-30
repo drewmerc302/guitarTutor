@@ -7,6 +7,7 @@ import { Example } from "../../parts";
 import { useCommands, useLibrary, type ItemKind, type LibraryRow as LibraryItem, type Shelf, type SongSort } from "../../session";
 import { ChooseFiles, ChooseFolder } from "./ChooseFiles";
 import { LibraryRow, type RowActions } from "./LibraryRow";
+import { RecentlyDeleted } from "./RecentlyDeleted";
 import { pick, useFocusSoon } from "./focus";
 import { rowLabels } from "./labels";
 import { SONG_KINDS, fileType, songKind, typesIn, type SongKind } from "./itemType";
@@ -81,9 +82,6 @@ function ViewExample(): ReactNode {
   );
 }
 
-/** How many deleted items can be put back: what the session keeps. */
-const REMOVED_KEPT = 10;
-
 /** How long the typing has to pause before the number of matches is said, ms. */
 const PAUSE_MS = 600;
 
@@ -103,8 +101,8 @@ export interface LibraryListProps {
 
 /**
  * The items of the library by kind, with a search. An empty library is one line, the
- * drop zone and its button. A delete is made at once; what was deleted since the page
- * opened stays in a list of its own, each with an Undo.
+ * drop zone and its button. A delete is made at once: the last one has an Undo over the
+ * list, and everything deleted waits at the foot of the page for 30 days.
  */
 export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryListProps): ReactNode {
   const { state, commands } = useLibrary();
@@ -124,7 +122,9 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   const typed = (r: LibraryItem): boolean => (songs === ALL || songKind(r) === songs) && (type === ALL || (r.demo !== true && fileType(r) === type));
   const rows = useMemo(() => state.rows.filter((r) => onShelf(r) && (shelf === "saved" || (typed(r) && (only === ALL || ONLY[only].has(r))))), [state.rows, shelf, songs, type, only]);
   const narrowed = useMemo(() => (["unplayed", "marked"] as const).map((o) => ({ value: o, label: `${ONLY[o].label} (${String(every.filter((r) => typed(r) && ONLY[o].has(r)).length)})` })), [every, songs, type]);
-  const removed = useMemo(() => state.removed.filter(onShelf), [state.removed, shelf]);
+  const removed = state.removed !== null && onShelf(state.removed) ? state.removed : null;
+  const deleted = useMemo(() => state.deleted.filter((d) => onShelf(d.row)), [state.deleted, shelf]);
+  const [goneOpen, setGoneOpen] = useState(false);
   const closest = state.closest.filter(onShelf);
   // The kind and the search are for the page they were made on.
   useEffect(
@@ -178,7 +178,6 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
     });
   };
   const labels = useMemo(() => rowLabels(rows), [rows]);
-  const removedLabels = useMemo(() => rowLabels(removed), [removed]);
   const shown = useRef(rows.length);
   useEffect(() => {
     shown.current = rows.length;
@@ -217,35 +216,56 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
     [commands, play, say, focusSoon, onShown],
   );
 
-  const restore = (id: string, name: string): void => {
+  /** `next` is the deleted thing beside it, where the focus goes when it is put back from among them. */
+  const restore = (id: string, name: string, next?: string): void => {
     void commands.restoreItem(id).then((r) => {
       if (!r.ok) return say(r.message);
       say(`Put back \u201c${name}\u201d.`);
-      focusSoon((root) => pick(root, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`) ?? pick(root, "input[type=search]") ?? pick(root, "[data-add-file]"));
+      focusSoon((root) => (next === undefined ? null : pick(root, `[data-gone="${CSS.escape(next)}"] button`)) ?? pick(root, `[data-row-id="${CSS.escape(id)}"] [data-row-verb]`) ?? pick(root, "input[type=search]") ?? pick(root, "[data-add-file]"));
     });
   };
 
+  const undoName = removed === null ? "" : safeText(removed.title, 60);
   const undo =
-    removed.length === 0 ? null : (
-      <>
-      <ul className="lib-removed" aria-label="Deleted items">
-        {removed.map((row) => {
-          const name = removedLabels.get(row.id)?.name ?? "";
-          return (
-            <li key={row.id} data-undo={row.id}>
-              <span className="lib-removed-name">
-                Deleted <bdi>{safeText(row.title, 60)}</bdi>
-              </span>
-              <Button aria-label={`Undo deleting ${name}`} onClick={() => restore(row.id, name)}>
-                Undo
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-      {removed.length >= REMOVED_KEPT ? <p className="lib-line lib-limit">{`The last ${String(REMOVED_KEPT)} deleted items can be put back.`}</p> : null}
-      </>
+    removed === null ? null : (
+      <div className="lib-removed" data-undo={removed.id}>
+        <span className="lib-removed-name">
+          Deleted <bdi>{undoName}</bdi>
+        </span>
+        <Button aria-label={`Undo deleting ${undoName}`} onClick={() => restore(removed.id, undoName)}>
+          Undo
+        </Button>
+        <LinkButton
+          onClick={() => {
+            setGoneOpen(true);
+            focusSoon((root) => pick(root, "[data-gone-head][aria-expanded=true]"));
+          }}
+        >
+          Recently deleted
+        </LinkButton>
+      </div>
     );
+  const thing = shelf === "songs" ? "song" : "item";
+  const gone = selecting ? null : (
+    <RecentlyDeleted
+      rows={deleted}
+      thing={thing}
+      open={goneOpen}
+      onOpen={setGoneOpen}
+      onPutBack={(id, name) => {
+        const at = deleted.findIndex((d) => d.row.id === id);
+        const next = deleted[at + 1] ?? deleted[at - 1];
+        restore(id, name, next?.row.id);
+      }}
+      onForget={() => {
+        const n = deleted.length;
+        void commands.forgetDeleted(deleted.map((d) => d.row.id)).then(() => {
+          say(`Deleted ${String(n)} ${thing}${n === 1 ? "" : "s"} for good.`);
+          focusSoon((root) => pick(root, "input[type=search]") ?? pick(root, "[data-add-file]"));
+        });
+      }}
+    />
+  );
 
   const total = state.shelves[shelf].count;
   const search = safeText(state.search, 40);
@@ -451,6 +471,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
         </div>
       ) : null}
       {body}
+      {state.status === "ready" ? gone : null}
     </div>
   );
 }

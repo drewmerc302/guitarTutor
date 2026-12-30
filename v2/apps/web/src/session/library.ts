@@ -3,6 +3,7 @@ import that fills it. */
 
 import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } from "@gt/contracts";
 import { PROFILE_LIMITS } from "@gt/persistence";
+import { localDay } from "@gt/practice";
 import type { ChordSheet } from "@gt/pdftab";
 import { importVM } from "@gt/viewmodels";
 import type { CopiedItem } from "./copy";
@@ -22,10 +23,10 @@ import type { SheetSong } from "./song";
 import type { SongTiming } from "./timing";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
-import { PREPARED_VERSION, itemIdOf, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
-import { BOOKMARKS_MAX, sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
+import { PREPARED_VERSION, itemIdOf, type GoneItem, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
+import { BOOKMARKS_MAX, goneItemOf, sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
-import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongSort } from "./types";
+import type { Bookmark, DeletedRow, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongSort } from "./types";
 import { SONG_SORTS } from "./types";
 
 const FORMAT_NAMES: Record<ScoreFormat, string> = {
@@ -219,24 +220,8 @@ function pictureOf(state: Import): LibraryState["importing"] {
   }
 }
 
-/** A deleted item with what it takes to put it back. */
-type RemovedOne = { row: LibraryRow } & (
-  | { lens: SavedLens }
-  | {
-      item: StoredItem;
-      stats: ItemStats | undefined;
-      /** The file of a song, once the storage has let go of the item. */
-      emptied: Promise<Uint8Array<ArrayBuffer> | undefined>;
-    }
-);
-/** Items deleted together (UX-13d): one entry of the deleted items, put back whole. Its row says how many. */
-interface RemovedSet {
-  row: LibraryRow;
-  set: readonly RemovedOne[];
-}
-type Removed = RemovedOne | RemovedSet;
-/** How many deleted items are kept: a song keeps its whole file in memory. */
-const REMOVED_MAX = 10;
+/** How long a deleted item can be put back, ms. */
+const KEPT_DELETED_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The two-letter pieces of a text, with how often each comes: what two names share is how alike they are. */
 function pairs(text: string): Map<string, number> {
@@ -302,7 +287,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   /** The demo piece on its way in. */
   let demoComing: Promise<Outcome> | undefined;
   let writes: Promise<unknown> = Promise.resolve();
-  let removed: readonly Removed[] = [];
+  /** What was deleted and can still be put back, last deleted first. */
+  let deleted: readonly GoneItem[] = [];
+  /** The last thing deleted in this visit, for its Undo: the row it had, or the ids that went together under an id of their own. */
+  let lastGone: { id: string; row: LibraryRow; ids: readonly string[] } | null = null;
   /** Settles once every song in the Library has the hash of its file (UX-13c): items stored before there were hashes get theirs after the list is shown. */
   let hashing: Promise<void> = Promise.resolve();
   /** Settles after that, once every song that can has its sections too. */
@@ -384,37 +372,45 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   // -------------------------------------------------------------------------
   // State
 
+  /** The row of an item with its practice figures and the place it was left at. */
+  function itemRow(item: StoredItem, s: ItemStats | undefined, place: ReturnType<typeof core.places>[string] | null): LibraryRow {
+    const id = itemIdOf(item);
+    const shared = { id, kind: item.kind, title: titleOf(item), bestBpm: s?.bestBpm ?? null, lastPlayed: s?.lastPlayed ?? null, added: item.kind === "song" ? item.entry.addedOn : item.addedOn };
+    // Past the first bar only: at the first there is nothing to say.
+    const left = place === null ? null : placeIn(place);
+    const at = left !== null && left.bar > 1 ? { stoppedAt: left.bar } : {};
+    return item.kind === "song"
+      ? {
+          ...shared,
+          ...at,
+          artist: item.entry.artist ?? null,
+          source: item.sheet === undefined ? FORMAT_NAMES[item.entry.format] : "Chord sheet",
+          warning: item.report.issues.some((i) => i.severity !== "info"),
+          ...rowMarks(item),
+          ...(isDemo(id) ? { demo: true } : {}),
+          ...(item.sheet === undefined ? {} : { sheet: true, chords: chordsOf(item.sheet) }),
+        }
+      : { ...shared, ...at, kind: kindOf(item), artist: null, source: KIND_NAMES[kindOf(item)], warning: false };
+  }
+  const lensRow = (l: SavedLens): LibraryRow => ({ id: l.id, kind: "lens", title: l.name, artist: null, source: KIND_NAMES.lens, bestBpm: null, lastPlayed: null, warning: false });
+
+  function deletedRow({ was, stats, at }: GoneItem): DeletedRow {
+    const day = (ms: number) => localDay(ms, core.deps.clock.utcOffsetMinutes());
+    return { row: was.kind === "lens" ? lensRow(was.lens) : itemRow(was, stats, null), on: day(at), until: day(at + KEPT_DELETED_MS) };
+  }
+
   const rows = (): readonly LibraryRow[] => {
     const { savedLenses, items: stats } = core.profile();
     const places = core.places();
     return memo("rows", [items, savedLenses, stats, places], () => {
       const all: LibraryRow[] = items.map((item) => {
         const id = itemIdOf(item);
-        const s = Object.hasOwn(stats, id) ? stats[id] : undefined;
-        const shared = { id, kind: item.kind, title: titleOf(item), bestBpm: s?.bestBpm ?? null, lastPlayed: s?.lastPlayed ?? null, added: item.kind === "song" ? item.entry.addedOn : item.addedOn };
-        // Past the first bar only: at the first there is nothing to say.
-        const left = Object.hasOwn(places, id) ? placeIn(places[id] ?? null) : null;
-        const at = left !== null && left.bar > 1 ? { stoppedAt: left.bar } : {};
-        return item.kind === "song"
-          ? {
-              ...shared,
-              ...at,
-              artist: item.entry.artist ?? null,
-              source: item.sheet === undefined ? FORMAT_NAMES[item.entry.format] : "Chord sheet",
-              warning: item.report.issues.some((i) => i.severity !== "info"),
-              ...rowMarks(item),
-              ...(isDemo(id) ? { demo: true } : {}),
-              ...(item.sheet === undefined ? {} : { sheet: true, chords: chordsOf(item.sheet) }),
-            }
-          : { ...shared, ...at, kind: kindOf(item), artist: null, source: KIND_NAMES[kindOf(item)], warning: false };
+        return itemRow(item, Object.hasOwn(stats, id) ? stats[id] : undefined, Object.hasOwn(places, id) ? (places[id] ?? null) : null);
       });
-      for (const l of savedLenses) {
-        all.push({ id: l.id, kind: "lens", title: l.name, artist: null, source: KIND_NAMES.lens, bestBpm: null, lastPlayed: null, warning: false });
-      }
+      for (const l of savedLenses) all.push(lensRow(l));
       return all.sort((a, b) => byAge(b.id, a.id));
     });
   };
-
   const has = (id: string): boolean => items.some((x) => itemIdOf(x) === id);
 
   function build(): LibraryState {
@@ -450,7 +446,12 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
           .slice(0, 3)
           .map(({ id, title, kind }) => ({ id, title, kind }));
       }),
-      removed: memo("removed", [removed], () => removed.map((r) => r.row)),
+      removed: memo("removed", [lastGone, deleted], () => {
+        const left = lastGone?.ids.filter((id) => deleted.some((g) => g.id === id)) ?? [];
+        if (lastGone === null || left.length === 0) return null;
+        return lastGone.ids.length === 1 ? lastGone.row : setRow(lastGone.id, left.length, lastGone.row.kind);
+      }),
+      deleted: memo("deleted", [deleted], () => deleted.map(deletedRow)),
       search,
       kind,
       message,
@@ -513,6 +514,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     };
     await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: prepared.piece }));
     items = [...items.filter((x) => itemIdOf(x) !== DEMO_ID), item];
+    deleted = deleted.filter((g) => g.id !== DEMO_ID);
     keptDemo.write("in");
     return OK;
   }
@@ -529,6 +531,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     };
     await write(storage.putItem(item, bytes));
     items = [...items.filter((x) => itemIdOf(x) !== id), item];
+    deleted = deleted.filter((g) => g.id !== id);
     keptSheets.write(JSON.stringify([...new Set([...seenSheets(), id])]));
   }
 
@@ -604,48 +607,58 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   // -------------------------------------------------------------------------
   // Taking items out and putting them back
 
-  /** Takes one item out of the Library (a saved view out of the profile) and answers with what puts it back and the write that deletes it; `null` when it is not there. */
-  function takeAway(id: string, row: LibraryRow | undefined): { entry: RemovedOne; written: Promise<void> } | null {
+  /** Takes one item out of the Library (a saved view out of the profile) and keeps it among the deleted ones; answers with that write, `null` when it is not there. */
+  function takeAway(id: string): Promise<void> | null {
     const lens = lensById(id);
-    if (row !== undefined && lens !== undefined) {
-      core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.filter((l) => l.id !== id) }));
-      return { entry: { row, lens }, written: Promise.resolve() };
-    }
     const item = items.find((x) => itemIdOf(x) === id);
-    if (row === undefined || item === undefined) return null;
+    const was: GoneItem["was"] | undefined = lens === undefined ? item : { kind: "lens", lens };
+    if (was === undefined) return null;
     // A demo piece that was deleted stays gone, also at the next visit.
     if (id === DEMO_ID) keptDemo.write("gone");
-    const emptied = storage.loadFile(id).then(storedFileOf, () => undefined);
     const stats = Object.hasOwn(core.profile().items, id) ? core.profile().items[id] : undefined;
-    const deleted = emptied.then(() => storage.deleteItem(id));
-    items = items.filter((x) => itemIdOf(x) !== id);
-    deps.onItemChanged(id, null);
-    if (Object.hasOwn(core.profile().items, id)) {
-      core.updateProfile((p) => ({ ...p, items: Object.fromEntries(Object.entries(p.items).filter(([x]) => x !== id)) }));
+    const gone: GoneItem = { kind: "gone", id, at: core.deps.clock.epochMs(), was, ...(stats === undefined ? {} : { stats }) };
+    if (lens !== undefined) core.updateProfile((p) => ({ ...p, savedLenses: p.savedLenses.filter((l) => l.id !== id) }));
+    else {
+      items = items.filter((x) => itemIdOf(x) !== id);
+      deps.onItemChanged(id, null);
     }
-    return { entry: { row, item, stats, emptied: deleted.then(() => emptied, () => emptied) }, written: deleted };
+    if (stats !== undefined) core.updateProfile((p) => ({ ...p, items: Object.fromEntries(Object.entries(p.items).filter(([x]) => x !== id)) }));
+    deleted = [gone, ...deleted.filter((g) => g.id !== id)];
+    return storage.putItem(gone);
   }
 
-  /** Puts one deleted item back where it was; answers with the write that stores it again, when there is one. */
-  function putBack(back: RemovedOne): Promise<void> | null {
-    const id = back.row.id;
+  /** Puts one deleted item back where it was; answers with the write of it. */
+  function putBack({ id, was, stats }: GoneItem): Promise<void> {
     if (id === DEMO_ID) keptDemo.write("in");
-    if ("lens" in back) {
+    if (was.kind === "lens") {
+      const { lens } = was;
       core.updateProfile((p) => {
         const others = p.savedLenses.filter((l) => l.id !== id);
         const at = others.findIndex((l) => byAge(l.id, id) > 0);
-        return { ...p, savedLenses: at < 0 ? [...others, back.lens] : [...others.slice(0, at), back.lens, ...others.slice(at)] };
+        return { ...p, savedLenses: at < 0 ? [...others, lens] : [...others.slice(0, at), lens, ...others.slice(at)] };
       });
-      return null;
+      return storage.deleteItem(id);
     }
-    const { item, stats, emptied } = back;
-    items = [...items, item];
+    items = [...items, was];
     if (stats !== undefined) core.updateStats(id, () => stats);
-    return emptied.then((file) => storage.putItem(item, file));
+    return storage.putItem(was);
   }
 
-  /** The row that stands for a set of deleted items in the list of what can be put back. */
-  const setRow = (id: string, count: number, kind: ItemKind): LibraryRow => ({ id, kind, title: `${String(count)} items`, artist: null, source: "", bestBpm: null, lastPlayed: null, warning: false, count });
+  /** Puts back those of `ids` that are still among the deleted ones. */
+  async function putBackAll(ids: readonly string[]): Promise<Outcome> {
+    const back = deleted.filter((g) => ids.includes(g.id));
+    if (back.length === 0) return refused(refuse("not-found", "That was already put back, or is gone for good."));
+    const lenses = back.filter((g) => g.was.kind === "lens").length;
+    if (lenses > 0 && core.profile().savedLenses.length + lenses > PROFILE_LIMITS.savedLenses) return refused(refuse("library-full", LENSES_FULL));
+    deleted = deleted.filter((g) => !back.includes(g));
+    const writes = back.map(putBack);
+    done();
+    await write(Promise.all(writes).then(() => undefined));
+    return OK;
+  }
+
+  /** The row that stands for several items deleted together. */
+  const setRow = (id: string, count: number, kind: ItemKind): LibraryRow => ({ id, kind, title: `${String(count)} item${count === 1 ? "" : "s"}`, artist: null, source: "", bestBpm: null, lastPlayed: null, warning: false, count });
 
   // -------------------------------------------------------------------------
   // Saved copies
@@ -697,8 +710,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     const undo: (() => Promise<void>)[] = [];
     for (const { item, file } of next) {
       const id = itemIdOf(item);
-      const mine = items.find((x) => itemIdOf(x) === id);
-      const old = mine?.kind === "song" ? storedFileOf(await storage.loadFile(id).catch(() => undefined)) : undefined;
+      // One that was deleted here still has its file.
+      const mine = items.find((x) => itemIdOf(x) === id) ?? deleted.find((g) => g.id === id);
+      const old = mine?.kind === "song" || mine?.kind === "gone" ? storedFileOf(await storage.loadFile(id).catch(() => undefined)) : undefined;
       if (mine === undefined) undo.push(() => storage.deleteItem(id));
       else undo.push(() => storage.putItem(mine, old));
       const stays = file === undefined || (old !== undefined && hashBytes(old) === hashBytes(file));
@@ -718,7 +732,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     else if (leaving.has(DEMO_ID)) keptDemo.write("gone");
     keptSheets.write(JSON.stringify([...new Set([...seenSheets(), ...[...coming].filter((id) => id.startsWith(DEMO_SHEETS))])]));
     // What was deleted before may be back now: there is nothing left to undo.
-    removed = [];
+    deleted = deleted.filter((g) => !coming.has(g.id));
+    lastGone = null;
     core.dismissToast();
     for (const id of leaving) deps.onItemChanged(id, null);
     for (const { item } of next) if (known.has(itemIdOf(item))) deps.onItemChanged(itemIdOf(item), titleOf(item));
@@ -853,53 +868,40 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (onPage.ok) core.deps.navigate("practice");
       return onPage;
     },
-    async deleteItem(id) {
-      const taken = takeAway(id, rows().find((r) => r.id === id));
-      if (taken === null) return refused(GONE);
-      removed = [taken.entry, ...removed].slice(0, REMOVED_MAX);
-      done();
-      await write(taken.written);
-      return OK;
-    },
+    deleteItem: (id) => commands.deleteItems([id]),
     async deleteItems(ids) {
-      // Rows are read once: taking an item out changes what `rows()` would answer, and a set may be hundreds.
       const byId = new Map(rows().map((r) => [r.id, r]));
-      const taken = [...new Set(ids)].flatMap((id) => takeAway(id, byId.get(id)) ?? []);
-      const [first] = taken;
-      if (first === undefined) return refused(refuse("nothing-to-delete", "There is nothing to delete."));
+      const going = [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
+      const [first] = going;
+      if (first === undefined) return refused(ids.length === 1 ? GONE : refuse("nothing-to-delete", "There is nothing to delete."));
+      // The first of them stays first among the deleted ones.
+      const writes = [...going].reverse().flatMap((r) => takeAway(r.id) ?? []);
+      const gone = going.map((r) => r.id);
       // One item deleted this way is deleted as it is alone.
-      const setId = `set-${core.deps.newId()}`;
-      const entry: Removed = taken.length === 1 ? first.entry : { row: setRow(setId, taken.length, first.entry.row.kind), set: taken.map((t) => t.entry) };
-      removed = [entry, ...removed].slice(0, REMOVED_MAX);
+      const id = going.length === 1 ? first.id : `set-${core.deps.newId()}`;
+      lastGone = { id, row: first, ids: gone };
       done();
-      if (taken.length > 1) {
-        // The note's Undo is late when the set was put back from the list: it says so and does no harm.
-        core.showToast(`Deleted ${String(taken.length)} items`, async () =>
-          removed.some((r) => r.row.id === setId) ? commands.restoreItem(setId) : refuse("not-found", "That was already put back."),
-        );
-      }
-      await write(Promise.all(taken.map((t) => t.written)).then(() => undefined));
-      return { ok: true, id: entry.row.id };
+      if (going.length > 1) core.showToast(`Deleted ${String(going.length)} items`, () => putBackAll(gone));
+      await write(Promise.all(writes).then(() => undefined));
+      return { ok: true, id };
     },
-    async restoreItem(id) {
-      const back = removed.find((r) => r.row.id === id);
-      if (back === undefined) return refused(refuse("not-found", "That can no longer be put back."));
-      const parts = "set" in back ? back.set : [back];
-      const lenses = parts.filter((p) => "lens" in p).length;
-      if (lenses > 0 && core.profile().savedLenses.length + lenses > PROFILE_LIMITS.savedLenses) return refused(refuse("library-full", LENSES_FULL));
-      removed = removed.filter((r) => r !== back);
-      const writes = parts.flatMap((part) => putBack(part) ?? []);
+    restoreItem: (id) => putBackAll(lastGone?.id === id ? lastGone.ids : [id]),
+    async forgetDeleted(ids) {
+      const going = deleted.filter((g) => ids.includes(g.id));
+      deleted = deleted.filter((g) => !going.includes(g));
       done();
-      if (writes.length > 0) await write(Promise.all(writes).then(() => undefined));
+      await write(Promise.all(going.map((g) => storage.deleteItem(g.id))).then(() => undefined));
       return OK;
     },
     async bringBackDemo() {
+      // One that waits among the deleted ones comes back as it was, with its bookmarks.
+      const waiting = deleted.flatMap((g) => (isDemo(g.id) ? [g.id] : []));
+      if (waiting.length > 0) await putBackAll(waiting);
       if (!has(DEMO_ID)) {
         const added = await addDemo();
         if (!added.ok) return refused(added);
       }
       for (const s of shippedSheets) if (!has(s.id)) await addDemoSheet(s);
-      removed = removed.filter((r) => !isDemo(r.row.id));
       return done();
     },
     async renameItem(id, title) {
@@ -1062,7 +1064,12 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   return {
     ...view,
     async load() {
-      const stored = (await storage.loadItems()).flatMap((v) => storedItemOf(v) ?? []);
+      const all = await storage.loadItems();
+      const stored = all.flatMap((v) => storedItemOf(v) ?? []);
+      const gone = all.flatMap((v) => goneItemOf(v) ?? []);
+      const waiting = (g: GoneItem): boolean => core.deps.clock.epochMs() - g.at < KEPT_DELETED_MS;
+      deleted = [...deleted, ...gone.filter(waiting).sort((a, b) => b.at - a.at || byAge(b.id, a.id))];
+      for (const g of gone) if (!waiting(g)) void write(storage.deleteItem(g.id)).catch(() => undefined);
       // Anything added while the storage was opening stays.
       const early = new Set(items.map(itemIdOf));
       items = [...stored.filter((x) => !early.has(itemIdOf(x))), ...items];

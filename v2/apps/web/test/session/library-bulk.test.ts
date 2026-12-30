@@ -107,9 +107,8 @@ describe("deleting many at once", () => {
     expect(getState().rows.map((x) => x.id)).toEqual([ids[5], ids[4]]);
     expect(getState().total).toBe(2);
     expect(toast(r)).toMatchObject({ text: "Deleted 4 items", undo: true });
-    expect(getState().removed).toHaveLength(1);
-    expect(getState().removed[0]).toMatchObject({ title: "4 items", count: 4 });
-    for (const id of ids.slice(0, 4)) expect(await r.storage.loadFile(id)).toBeUndefined();
+    expect(getState().removed).toMatchObject({ title: "4 items", count: 4 });
+    expect(getState().deleted.map((d) => d.row.id)).toEqual(ids.slice(0, 4));
   });
 
   it("puts the set back whole with one Undo: files, practice figures and places in the list", async () => {
@@ -124,7 +123,7 @@ describe("deleting many at once", () => {
     expect(before[2]?.lastPlayed).not.toBeNull();
     must(await commands.deleteItems([ids[0] ?? "", ids[1] ?? "", ids[3] ?? ""]));
     must(await r.session.shell.commands.undoToast());
-    expect(getState().removed).toEqual([]);
+    expect(getState().removed).toBeNull();
     expect(getState().rows.map((x) => x.id)).toEqual(before.map((x) => x.id));
     expect(getState().rows.map((x) => x.lastPlayed)).toEqual(before.map((x) => x.lastPlayed));
     for (const id of ids) expect(await r.storage.loadFile(id)).toBeDefined();
@@ -139,30 +138,16 @@ describe("deleting many at once", () => {
     const { commands, getState } = r.session.library;
     const ids = await addAll(r, FIXTURES.slice(0, 3));
     must(await commands.deleteItems(ids));
-    const set = getState().removed[0]?.id ?? "";
+    const set = getState().removed?.id ?? "";
+    // One of them first, then the others with it.
+    must(await commands.restoreItem(ids[1] ?? ""));
+    expect(getState().removed).toMatchObject({ id: set, title: "2 items", count: 2 });
     must(await commands.restoreItem(set));
     expect(getState().total).toBe(3);
     expect(await commands.restoreItem(set)).toMatchObject({ ok: false });
     // The note's Undo, now late, does nothing and does no harm.
     expect(await r.session.shell.commands.undoToast()).toMatchObject({ ok: false });
     expect(getState().total).toBe(3);
-  });
-
-  it("counts a set as one of the ten entries it keeps", async () => {
-    const r = await sessionRig();
-    const { commands, getState } = r.session.library;
-    for (let i = 0; i < 12; i++) must(r.session.explore.commands.saveLens(`Lens ${String(i)}`));
-    const lenses = getState().rows.map((x) => x.id);
-    // Nine single deletes, then a set of three: ten entries, twelve things.
-    for (const id of lenses.slice(0, 9)) must(await commands.deleteItem(id));
-    must(await commands.deleteItems(lenses.slice(9)));
-    expect(getState().removed).toHaveLength(10);
-    expect(getState().removed[0]).toMatchObject({ title: "3 items", count: 3 });
-    // One more deleted: the oldest entry goes, not one thing of the set.
-    must(r.session.explore.commands.saveLens("Extra"));
-    must(await commands.deleteItem(getState().rows[0]?.id ?? ""));
-    expect(getState().removed).toHaveLength(10);
-    expect(getState().removed.map((x) => x.title).slice(0, 2)).toEqual(["Extra", "3 items"]);
   });
 
   it("puts a set of lenses and songs back, in their places", async () => {
@@ -174,7 +159,7 @@ describe("deleting many at once", () => {
     expect(all).toHaveLength(2);
     must(await commands.deleteItems(all));
     expect(getState().total).toBe(0);
-    must(await commands.restoreItem(getState().removed[0]?.id ?? ""));
+    must(await commands.restoreItem(getState().removed?.id ?? ""));
     expect(getState().rows.map((x) => x.id).sort()).toEqual([...all].sort());
     expect(getState().rows.some((x) => x.id === song)).toBe(true);
     expect(r.session.explore.getState().savedLenses.map((l) => l.name)).toEqual(["A view"]);
@@ -188,7 +173,7 @@ describe("deleting many at once", () => {
     expect(await commands.deleteItems(["nothing-like-this"])).toMatchObject({ ok: false });
     must(await commands.deleteItems([a ?? "", "nothing-like-this", a ?? ""]));
     expect(getState().total).toBe(1);
-    expect(getState().removed.map((x) => x.id)).toEqual([a]);
+    expect(getState().deleted.map((x) => x.row.id)).toEqual([a]);
     expect(getState().rows.map((x) => x.id)).toEqual([b]);
   });
 
@@ -197,9 +182,8 @@ describe("deleting many at once", () => {
     const { commands, getState } = r.session.library;
     const [a] = await addAll(r, FIXTURES.slice(0, 1));
     must(await commands.deleteItems([a ?? ""]));
-    expect(getState().removed).toHaveLength(1);
-    expect(getState().removed[0]?.id).toBe(a);
-    expect(getState().removed[0]?.count).toBeUndefined();
+    expect(getState().removed?.id).toBe(a);
+    expect(getState().removed?.count).toBeUndefined();
   });
 });
 
@@ -213,7 +197,7 @@ describe("the note after a folder", () => {
     expect(toast(r)).toMatchObject({ text: "Added 6 files to your songs. 4 could not be read.", undo: true });
     must(await r.session.shell.commands.undoToast());
     expect(getState().total).toBe(0);
-    expect(getState().removed).toEqual([]);
+    expect(getState().removed).toBeNull();
   });
 
   it("leaves out what is not so: no unread, one file, nothing added", async () => {

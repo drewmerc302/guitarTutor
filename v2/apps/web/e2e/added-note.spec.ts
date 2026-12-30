@@ -58,7 +58,7 @@ for (const [width, height] of [
     await undo.click();
     await expect(note).toHaveCount(0);
     await expect.poll(() => withSession(page, (s) => s.library.getState().total)).toBe(0);
-    await expect(page.getByRole("list", { name: "Deleted items" })).toHaveCount(0);
+    await expect(page.locator(".lib-removed, .lib-gone")).toHaveCount(0);
     await expect(page).toHaveURL(/#\/library$/);
   });
 }

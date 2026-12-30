@@ -1108,8 +1108,18 @@ export interface LibraryRow {
   bookmarks?: readonly RowBookmark[];
   /** The sections of a song whose file names them. */
   sections?: readonly SongSection[];
-  /** Set on the one entry of the deleted items that stands for several items deleted together (UX-13d): how many. */
+  /** Set on the entry that stands for several items deleted together (UX-13d): how many can still be put back. */
   count?: number;
+}
+
+/** Something that was deleted and waits to be put back or to go for good. */
+export interface DeletedRow {
+  /** As it was in the list. */
+  row: LibraryRow;
+  /** The day it was deleted. */
+  on: IsoDate;
+  /** The day it goes for good. */
+  until: IsoDate;
 }
 
 /** One place on the circle of fifths. */
@@ -1166,8 +1176,10 @@ export interface LibraryState {
   shelves: Readonly<Record<Shelf, { count: number; last: readonly LibraryRow[]; all: readonly LibraryRow[] }>>;
   /** When a search matches nothing: the names of the items nearest to what was typed, best first, at most three. Empty otherwise. */
   closest: readonly { id: string; title: string; kind: ItemKind }[];
-  /** What was deleted since the page opened and can still be put back, last deleted first. */
-  removed: readonly LibraryRow[];
+  /** What was deleted last since the page opened, for its Undo: one item, or the one entry of several deleted together. `null` when there is none, or all of it is back. */
+  removed: LibraryRow | null;
+  /** Everything that was deleted and can still be put back, last deleted first. It waits 30 days, on this device. */
+  deleted: readonly DeletedRow[];
   search: string;
   /** The kind shown, `null` for all. */
   kind: ItemKind | null;
@@ -1197,10 +1209,12 @@ export interface LibraryCommands {
   setKind(kind: ItemKind | null): void;
   /** Opens an item: a lens and a chord sheet in Practice, anything else in the player. */
   openItem(id: string): Promise<Outcome>;
-  /** Removes an item and its practice figures. Until the page closes it can be put back: see `removed`. */
+  /** Removes an item and its practice figures. For 30 days it can be put back: see `deleted`. */
   deleteItem(id: string): Promise<Outcome>;
-  /** Puts a deleted item back with its file, its practice figures and its place in the list. */
+  /** Puts a deleted item back with its file, its practice figures and its place in the list; with the id of `removed`, all that were deleted together. */
   restoreItem(id: string): Promise<Outcome>;
+  /** Deletes for good what waits among the deleted items: nothing brings it back. It makes room on the device. */
+  forgetDeleted(ids: readonly string[]): Promise<Outcome>;
   /** Puts the demo piece into the Library again after it was deleted (UX-05a); nothing happens when it is there. */
   bringBackDemo(): Promise<Outcome>;
   /** Renames an item. */
@@ -1232,7 +1246,7 @@ export interface LibraryCommands {
   hasRoom(): boolean;
   /** The one note for a folder: "Added 210 files to your Library. 4 could not be read.", with an Undo that takes the files out. Nothing for no file. */
   noteFolderAdded(ids: readonly string[], unread: number): void;
-  /** Removes several items at once (UX-13d): one entry among the deleted items, put back whole by one `restoreItem` of its id, with one note and its Undo. */
+  /** Removes several items at once (UX-13d): put back whole by one `restoreItem` of the id it answers with, or one by one, with one note and its Undo. */
   deleteItems(ids: readonly string[]): Promise<Outcome & { id?: string }>;
 }
 

@@ -147,7 +147,7 @@ test.describe("adding a folder", () => {
 
     await note(page).getByRole("button", { name: "Undo" }).click();
     await expect.poll(() => total(page)).toBe(1);
-    await expect(page.getByRole("list", { name: "Deleted items" })).toHaveCount(0);
+    await expect(page.locator(".lib-removed, .lib-gone")).toHaveCount(0);
   });
 
   test("a file added on its own that is already in the Library is not added again, and says so", async ({ page }) => {
@@ -429,7 +429,7 @@ test.describe("removing many", () => {
     await expect(titles).toHaveText([before[2] ?? ""]);
   });
 
-  test("Delete N takes them out at once, with no dialog; one note, one entry in Deleted items, one Undo", async ({ page }) => {
+  test("Delete N takes them out at once, with no dialog; one note, one entry over the list, one Undo", async ({ page }) => {
     await sixSongs(page);
     let dialogs = 0;
     page.on("dialog", (d) => void (dialogs++, d.dismiss()));
@@ -441,16 +441,16 @@ test.describe("removing many", () => {
     expect(dialogs).toBe(0);
     await expect.poll(() => total(page)).toBe(3);
     await expect(note(page)).toContainText("Deleted 3 items");
-    const deleted = page.getByRole("list", { name: "Deleted items" });
-    await expect(deleted.getByRole("listitem")).toHaveCount(1);
-    await expect(deleted.getByRole("listitem")).toContainText("3 items");
+    const deleted = page.locator(".lib-removed");
+    await expect(deleted).toHaveCount(1);
+    await expect(deleted).toContainText("3 items");
     await expect(deleted.getByRole("button", { name: /^Undo/ })).toHaveCount(1);
     // Select mode is over with the delete.
     await expect(boxes(page)).toHaveCount(0);
 
     await deleted.getByRole("button", { name: /^Undo/ }).click();
     await expect.poll(() => total(page)).toBe(6);
-    await expect(page.getByRole("list", { name: "Deleted items" })).toHaveCount(0);
+    await expect(deleted).toHaveCount(0);
 
     // The note's own Undo does the same.
     await select(page).click();

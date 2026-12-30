@@ -80,7 +80,7 @@ describe("what is stored can be read again", () => {
     must(await r.session.library.commands.deleteItem(first));
     must(r.session.explore.commands.saveLens("In its place"));
     expect(await r.session.library.commands.restoreItem(first)).toMatchObject({ ok: false, reason: "library-full" });
-    expect(r.session.library.getState().removed.map((x) => x.id)).toEqual([first]);
+    expect(r.session.library.getState().deleted.map((x) => x.row.id)).toEqual([first]);
     await readable(r);
   });
 });

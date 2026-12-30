@@ -439,7 +439,7 @@ describe("when there is room again", () => {
     const { base, storage, state, calls, aside } = await held("QuotaExceededError");
     await storage.putItem(item("old"));
     await storage.keepRejectedProfile(UNREADABLE);
-    expect(state.notice).toMatch(/could not be put aside.*Deleting a song makes room\./);
+    expect(state.notice).toMatch(/could not be put aside.*Deleting a song for good, .* makes room\./);
     await storage.putProfile({ n: 1 });
     await storage.putProfile({ n: 2 });
     expect(calls).toEqual([]);

@@ -1,6 +1,6 @@
 /** Checks on what storage gives back: it may be from an older version, damaged, or edited by hand. */
 
-import type { CagedShape, ChordQualityId, ExerciseSettings, IsoDate, Key, KeyMode, Lens, LibraryEntry, NoteName, ScaleId } from "@gt/contracts";
+import type { CagedShape, ChordQualityId, ExerciseSettings, IsoDate, ItemStats, Key, KeyMode, Lens, LibraryEntry, NoteName, SavedLens, ScaleId } from "@gt/contracts";
 import { emptyLog, isIsoDate } from "@gt/practice";
 import { migrate } from "@gt/persistence";
 import { chordCount, sheetOf } from "../../import/sheet";
@@ -10,7 +10,7 @@ import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from 
 import type { Bookmark, DrillChordShape, DrillOrder, DrillPace, DrillSystem, DrillThing, SongSection } from "../types";
 import { readBand } from "../band";
 import { readTrainer } from "./drills";
-import { PREPARED_VERSION, type DrillRecipe, type ExerciseRecipe, type NeckSetup, type ProgressionRecipe, type SavedSetup, type StoredItem } from "./types";
+import { PREPARED_VERSION, itemIdOf, type DrillRecipe, type ExerciseRecipe, type GoneItem, type NeckSetup, type ProgressionRecipe, type SavedSetup, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -204,6 +204,25 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
   if (recipe === undefined) return undefined;
   const setup = setupOf(v.setup);
   return { kind: v.kind, id: v.id, title: clipText(v.title, NAME_MAX_CHARS), addedOn: v.addedOn as IsoDate, recipe, ...(setup === undefined ? {} : { setup }) };
+}
+
+/** A saved lens or the practice figures of an item, checked the way the profile checks its own. */
+function inProfile(part: { items?: unknown; savedLenses?: unknown }): { lens: SavedLens | undefined; stats: ItemStats | undefined } {
+  const r = migrate({ schemaVersion: 1, settings: DEFAULT_SETTINGS, practice: emptyLog(), items: {}, savedLenses: [], ...part });
+  return { lens: r.ok ? r.value.savedLenses[0] : undefined, stats: r.ok ? r.value.items.x : undefined };
+}
+
+/** A deleted thing that can still be put back, or `undefined` when it is not one. */
+export function goneItemOf(v: unknown): GoneItem | undefined {
+  if (!isObj(v) || v.kind !== "gone" || !isStr(v.id) || !isNum(v.at) || !isObj(v.was)) return undefined;
+  if (v.was.kind === "lens") {
+    const { lens } = inProfile({ savedLenses: [v.was.lens] });
+    return lens === undefined || lens.id !== v.id ? undefined : { kind: "gone", id: v.id, at: v.at, was: { kind: "lens", lens } };
+  }
+  const was = storedItemOf(v.was);
+  if (was === undefined || itemIdOf(was) !== v.id) return undefined;
+  const { stats } = v.stats === undefined ? {} : inProfile({ items: { x: v.stats } });
+  return { kind: "gone", id: v.id, at: v.at, was, ...(stats === undefined ? {} : { stats }) };
 }
 
 /** A prepared piece of this version and track, or `undefined`: the piece is then made again from the file. */

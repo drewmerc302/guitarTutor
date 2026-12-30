@@ -23,7 +23,7 @@ async function expectSilence(page: Page): Promise<void> {
   expect(quiet).toEqual({ play: false, practice: null, sound: "ready" });
 }
 
-/** The browser's storage holds this many items. The Library shows a deletion at once and writes it a moment later, so a test that reloads waits for this first. */
+/** The browser's storage holds this many items, without the deleted ones that wait. The Library shows a deletion at once and writes it a moment later, so a test that reloads waits for this first. */
 async function expectStored(page: Page, count: number): Promise<void> {
   const stored = (): Promise<number> =>
     page.evaluate(
@@ -32,10 +32,10 @@ async function expectStored(page: Page, count: number): Promise<void> {
           const open = indexedDB.open("guitar-tutor");
           open.onerror = () => reject(open.error ?? new Error("the database could not be opened"));
           open.onsuccess = () => {
-            const items = open.result.transaction("items").objectStore("items").count();
+            const items = open.result.transaction("items").objectStore("items").getAll();
             items.onsuccess = () => {
               open.result.close();
-              resolve(items.result);
+              resolve((items.result as { kind: string }[]).filter((x) => x.kind !== "gone").length);
             };
           };
         }),

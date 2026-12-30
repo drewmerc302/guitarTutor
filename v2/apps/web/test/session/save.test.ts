@@ -102,6 +102,6 @@ describe("the one Save of a page", () => {
     // A set that was deleted at once waits on the page it was deleted from.
     must(practice.commands.save("Another"));
     must(await library.commands.deleteItems(library.getState().rows.filter((r) => r.kind !== "song").map((r) => r.id)));
-    expect(library.getState().removed[0]?.kind).not.toBe("song");
+    expect(library.getState().removed?.kind).not.toBe("song");
   });
 });

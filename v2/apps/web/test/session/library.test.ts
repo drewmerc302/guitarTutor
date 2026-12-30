@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { goneItemOf } from "../../src/session/storage/validate";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import { BLUES, fixtureFile, importFixture, must, sessionRig, textFile } from "./rig";
 
@@ -143,6 +144,7 @@ describe("library: items", () => {
     must(await commands.deleteItem(id));
     expect(session.library.getState().rows).toEqual([]);
     expect(session.play.getState().status).toBe("empty");
+    must(await commands.forgetDeleted([id]));
     expect(await storage.loadFile(id)).toBeUndefined();
     await session.flush();
     expect((await sessionRig({ storage })).session.practice.getState().best).toEqual([]);
@@ -163,11 +165,14 @@ describe("library: items", () => {
     expect(before[1]?.lastPlayed).not.toBeNull();
     must(await commands.deleteItem(id));
     expect(getState().rows.map((x) => x.title)).toEqual(["Later"]);
-    expect(getState().removed).toEqual([before[1]]);
-    expect(await storage.loadFile(id)).toBeUndefined();
+    expect(getState().removed).toEqual(before[1]);
+    // It waits with its file and its practice figures, but not with the place it was left at.
+    expect(getState().deleted.map((d) => d.row)).toEqual([{ ...before[1], stoppedAt: undefined }]);
+    expect(await storage.loadFile(id)).toBeDefined();
     must(await commands.restoreItem(id));
     expect(getState().rows).toEqual(before);
-    expect(getState().removed).toEqual([]);
+    expect(getState().removed).toBeNull();
+    expect(getState().deleted).toEqual([]);
     await session.flush();
     // The place is kept on the device, and this one shares nothing but the storage with it.
     const unstopped = before.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "stoppedAt")));
@@ -190,17 +195,39 @@ describe("library: items", () => {
     expect(await r.storage.loadFile(id)).toBeDefined();
   });
 
-  it("puts a deleted lens back, and remembers the last ten things deleted, newest first", async () => {
-    const { session } = await sessionRig();
-    const { commands, getState } = session.library;
-    for (let i = 0; i < 12; i++) must(session.explore.commands.saveLens(`Lens ${String(i)}`));
-    for (const row of getState().rows) must(await commands.deleteItem(row.id));
-    expect(getState().rows).toEqual([]);
-    expect(getState().removed.map((x) => x.title)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `Lens ${String(i)}`));
-    must(await commands.restoreItem(getState().removed[3]?.id ?? ""));
-    expect(getState().rows.map((x) => x.title)).toEqual(["Lens 3"]);
-    expect(session.explore.getState().savedLenses.map((l) => l.name)).toEqual(["Lens 3"]);
-    expect(getState().removed).toHaveLength(9);
+  it("keeps everything deleted for 30 days, over visits, and puts any of it back alone", async () => {
+    const r = await sessionRig();
+    const { commands, getState } = r.session.library;
+    const id = await importFixture(r, BLUES);
+    for (let i = 0; i < 3; i++) must(r.session.explore.commands.saveLens(`Lens ${String(i)}`));
+    const before = getState().rows;
+    must(await commands.deleteItems(before.map((x) => x.id)));
+    await r.session.flush();
+
+    const next = await sessionRig({ storage: r.storage });
+    const later = next.session.library;
+    expect(later.getState().rows).toEqual([]);
+    expect(later.getState().removed).toBeNull();
+    expect(later.getState().deleted.map((d) => d.row.title)).toEqual(before.map((x) => x.title));
+    must(await later.commands.restoreItem(before[1]?.id ?? ""));
+    must(await later.commands.restoreItem(id));
+    expect(later.getState().rows).toEqual([before[1], before[3]]);
+    expect(next.session.explore.getState().savedLenses.map((l) => l.name)).toEqual(["Lens 1"]);
+    must(await later.commands.openItem(id));
+    // What is deleted for good is not there at the next visit either.
+    must(await later.commands.forgetDeleted([before[0]?.id ?? ""]));
+    expect(later.getState().deleted.map((d) => d.row.title)).toEqual(["Lens 0"]);
+    await next.session.flush();
+    expect(await r.storage.loadItems()).toHaveLength(2);
+
+    // Thirty days on, the last one has gone by itself.
+    const [gone] = (await r.storage.loadItems()).flatMap((v) => goneItemOf(v) ?? []);
+    if (gone === undefined) throw new Error("nothing waits");
+    await r.storage.putItem({ ...gone, at: gone.at - 30 * 24 * 60 * 60 * 1000 });
+    const last = await sessionRig({ storage: r.storage });
+    await last.session.flush();
+    expect(last.session.library.getState().deleted).toEqual([]);
+    expect(await r.storage.loadItems()).toHaveLength(1);
   });
 
   it.each([

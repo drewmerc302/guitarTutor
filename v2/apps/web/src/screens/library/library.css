@@ -207,15 +207,8 @@
 /* What was deleted since the page opened: each with its own Undo, close to the list. */
 .lib-removed {
   display: flex;
-  flex-direction: column;
-  gap: calc(2 * var(--op-space));
-}
-
-.lib-removed li {
-  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: calc(3 * var(--op-space));
   padding: calc(2 * var(--op-space)) calc(4 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
@@ -224,8 +217,54 @@
 }
 
 .lib-removed-name {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* ---- What was deleted, at the foot of the page ---- */
+
+.lib-gone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(3 * var(--op-space));
+  margin-top: calc(6 * var(--op-space));
+}
+
+.lib-gone-list {
+  align-self: stretch;
+  border-top: var(--op-rule-hair) solid var(--op-ink);
+}
+
+.lib-gone-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem 9.5rem auto;
+  align-items: center;
+  column-gap: calc(4 * var(--op-space));
+  padding: 8px;
+  border-bottom: var(--op-rule-hair) solid var(--op-ink);
+}
+
+.lib-gone-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(3 * var(--op-space));
+}
+
+@container lib (max-width: 40rem) {
+  .lib-gone-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .lib-gone-list li > * {
+    grid-column: 1;
+  }
+
+  .lib-gone-list li > button {
+    grid-area: 1 / 2 / span 3;
+  }
 }
 
 /* ---- The list ---- */
