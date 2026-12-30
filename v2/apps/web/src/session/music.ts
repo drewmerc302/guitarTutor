@@ -19,6 +19,10 @@ export function chordOf(text: string): ChordSymbol | undefined {
   return r.ok ? r.value : undefined;
 }
 
+const MIDI_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+/** The name of a pitch without its octave, with sharps. */
+export const midiLetter = (midi: number): string => MIDI_NAMES[midi % 12] ?? "";
+
 /** The twelve keys round the circle of fifths, named the usual way. */
 export const TONICS: { note: NoteName; label: string }[] = (
   [["C"], ["G"], ["D"], ["A"], ["E"], ["B"], ["F", 1], ["D", -1], ["A", -1], ["E", -1], ["B", -1], ["F"]] as [NoteName["letter"], NoteName["accidental"]?][]

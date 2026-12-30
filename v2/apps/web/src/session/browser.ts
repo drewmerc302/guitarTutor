@@ -3,6 +3,7 @@
 import demoText from "../assets/amazing-grace.atex?raw";
 import risingSun from "../assets/house-of-the-rising-sun.cho?raw";
 import { currentLook, keepLook, readLook, setLook } from "../design/theme";
+import { openMicrophone } from "../audio";
 import { browserRuntimeDeps } from "../transport";
 import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
@@ -64,6 +65,11 @@ export function browserDeps(address: AddressDeps): SessionDeps {
         audio = { runtime: browserRuntimeDeps(ctx, sink), resume: () => (ctx.state === "running" ? undefined : ctx.resume()) };
       }
       return audio;
+    },
+    async microphone() {
+      const { ctx } = getAudio();
+      if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
+      return openMicrophone(ctx);
     },
     readerHosts: () => ({
       score: createImportHost({

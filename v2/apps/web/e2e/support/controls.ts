@@ -134,7 +134,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
         // The progressions are what their page is about, and taller than the rows under them.
         const picker = face.closest("[data-part=presets]") !== null;
-        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .lib-open-song, .lib-pick-row .op-check, .explore-shape") || picker;
+        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .hub-low, .basics-chord, .tuner-string, .lib-open-song, .lib-pick-row .op-check, .explore-shape") || picker;
         if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
         const exact = density === "touch" ? 44 : row ? 28 : 32;
         if (kind === "choice" && !large && !picker && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);

@@ -2196,27 +2196,6 @@
   line-height: 1;
 }
 
-/* On one line with the heading where there is room, so that the cards stand no lower for it. */
-.op .hub-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
-}
-
-.op .hub-welcome {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: calc(3 * var(--op-space));
-  font: 400 var(--op-type-18) / 1.3 var(--op-font-text);
-}
-
-/* The link is as tall as every control, and takes no more of the page than its line. */
-.op .hub-welcome .op-link {
-  margin-block: calc((1.3em - var(--op-control-h)) / 2);
-}
-
 .op .hub-again {
   display: flex;
   flex-wrap: wrap;
@@ -2224,10 +2203,12 @@
   gap: calc(2 * var(--op-space)) calc(3 * var(--op-space));
 }
 
-.op .hub-rows {
+.op .hub-head {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(2 * var(--op-space)) calc(8 * var(--op-space));
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--op-space) calc(6 * var(--op-space));
 }
 
 .op .hub-again p {
@@ -2466,8 +2447,9 @@
     gap: calc(2 * var(--op-space));
   }
 
-  .op .song-band {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  .op .song-band,
+  .op .song-band[data-own] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
   }
 
   .op .song-band-words {
@@ -2476,7 +2458,7 @@
   }
 
   .op .hub-picture {
-    height: clamp(3.75rem, 9dvh, 11rem);
+    height: clamp(3rem, 6dvh, 11rem);
   }
 }
 
@@ -3155,3 +3137,213 @@
     display: none;
   }
 }
+
+/* ---- The low cards of who has just begun ---- */
+
+.op .hub-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--op-space) calc(3 * var(--op-space));
+}
+
+.op .hub-group-head p {
+  font: 400 var(--op-type-15) / 1.2 var(--op-font-text);
+}
+
+.op .hub-lows {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(3.5 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .hub-lows > li {
+  display: grid;
+}
+
+.op .hub-low {
+  align-items: stretch;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 4.75rem;
+  gap: 0;
+  padding: 0;
+  color: var(--op-ink);
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.op .hub-low-picture {
+  flex: none;
+  box-sizing: border-box;
+  width: 7rem;
+  height: auto;
+  padding: calc(1.5 * var(--op-space)) calc(2 * var(--op-space));
+  border-right: var(--op-rule-fine) solid var(--op-ink);
+  background: var(--op-tint);
+}
+
+.op .hub-low-words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--op-space);
+  min-width: 0;
+  padding: calc(1.5 * var(--op-space)) calc(3 * var(--op-space));
+}
+
+.op .hub-low-name {
+  font: 900 1.4375rem / 1 var(--op-font-display);
+}
+
+.op .hub-low-line {
+  font: 400 var(--op-type-15) / 1.25 var(--op-font-text);
+}
+
+.op .hub-finger {
+  stroke: var(--op-ink);
+}
+
+@container hub (max-width: 76rem) {
+  .op .hub-low-picture {
+    width: 5.25rem;
+    padding-inline: var(--op-space);
+  }
+
+  .op .hub-low-words {
+    padding-inline: calc(2 * var(--op-space));
+  }
+}
+
+@container hub (max-width: 60rem) {
+  .op .hub-lows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container hub (max-width: 36rem) {
+  .op .hub-lows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- The tuner ---- */
+
+.op .practice-readout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
+}
+
+.op .tuner {
+  display: grid;
+  gap: calc(4 * var(--op-space));
+  justify-items: start;
+}
+
+.op .tuner p {
+  margin: 0;
+}
+
+.op .tuner-says {
+  min-height: 1.2em;
+  font: 900 2rem / 1.2 var(--op-font-display);
+}
+
+.op .tuner-scale {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 4.5rem;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  overflow: hidden;
+}
+
+.op .tuner-stop {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--op-space));
+}
+
+/* The part that needs the microphone, under the tones that do not. */
+.op .tuner-listen {
+  display: grid;
+  gap: calc(4 * var(--op-space));
+  justify-items: start;
+  width: 100%;
+  padding-top: calc(4 * var(--op-space));
+  border-top: var(--op-rule-plain) solid var(--op-ink);
+}
+
+.op .tuner-listen h3 {
+  margin: 0;
+  font: 900 var(--op-type-24) / 1.2 var(--op-font-display);
+}
+
+/* The middle is in tune: five hundredths to each side. */
+.op .tuner-middle {
+  position: absolute;
+  inset: 0 45%;
+  border-inline: var(--op-rule-plain) solid var(--op-ink);
+  background: var(--op-tint);
+}
+
+.op .tuner-scale[data-how="in"] .tuner-middle {
+  background: var(--op-now);
+}
+
+.op .tuner-needle {
+  position: absolute;
+  inset-block: 0;
+  width: 8px;
+  margin-left: -4px;
+  background: var(--op-ink);
+}
+
+.op .tuner-ends {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  translate: 0 calc(-3 * var(--op-space));
+  font: 600 var(--op-type-15) / 1.2 var(--op-font-text);
+}
+
+.op .tuner-strings {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: calc(2 * var(--op-space));
+  width: 100%;
+}
+
+.op .tuner-string {
+  display: grid;
+  justify-items: center;
+  gap: var(--op-space);
+  height: auto;
+  padding: calc(2.5 * var(--op-space)) 0;
+}
+
+.op .tuner-string[data-at] {
+  background: var(--op-now);
+}
+
+.op .tuner-note {
+  font: 900 1.75rem / 1 var(--op-font-display);
+}
+
+.op .tuner-which {
+  font: 600 var(--op-type-13) / 1 var(--op-font-text);
+}
+
+.op .tuner-why {
+  font: 400 1rem / 1.4 var(--op-font-text);
+}
+

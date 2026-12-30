@@ -34,6 +34,26 @@ const RANGE_HINT = "practice-tempo-range";
  */
 export function Transport(): ReactNode {
   const drill = usePractice((s) => s.drill);
+  const thin = useLists();
+  return (
+    <section className="practice-transport" aria-label="Transport" data-part="transport">
+      <StartStop />
+      <Tempo steps />
+      <div className="practice-transport-row">
+        <TapButton />
+        {/* In the thin column the two short ones share a row, and each switch has one of its own. */}
+        {thin ? <More /> : null}
+        {/* The click drill is the click, and starts at once. */}
+        {drill.kind === "click" ? null : <Switches />}
+        {thin ? null : <More />}
+      </div>
+    </section>
+  );
+}
+
+/** Start and Stop, on the page and on the space bar, and why it is held back when it is. */
+export function StartStop(): ReactNode {
+  const drill = usePractice((s) => s.drill);
   const running = usePractice((s) => s.playing !== null);
   const { practice, shell } = useCommands();
   const held = drill.problem !== null;
@@ -41,7 +61,6 @@ export function Transport(): ReactNode {
   const empty = usePractice((s) => s.drill.kind === "strumming" && s.strumming.progression.presetId === "own" && s.strumming.progression.chords.length === 0);
   const tempo = usePractice((s) => s.tempo);
   const say = useSay();
-  const thin = useLists();
   const toggle = (): void => {
     if (running) practice.stop();
     else if (!held) practice.start(drill.kind);
@@ -59,7 +78,7 @@ export function Transport(): ReactNode {
     say(running ? `Started ${drill.title} at ${String(Math.round(tempo))} bpm` : "Stopped");
   }, [running]);
   return (
-    <section className="practice-transport" aria-label="Transport" data-part="transport">
+    <>
       <Go
         large
         glyph={running ? "stop" : "play"}
@@ -75,16 +94,7 @@ export function Transport(): ReactNode {
           {empty ? "Add a chord first." : WHY}
         </p>
       ) : null}
-      <Tempo steps />
-      <div className="practice-transport-row">
-        <TapButton />
-        {/* In the thin column the two short ones share a row, and each switch has one of its own. */}
-        {thin ? <More /> : null}
-        {/* The click drill is the click, and starts at once. */}
-        {drill.kind === "click" ? null : <Switches />}
-        {thin ? null : <More />}
-      </div>
-    </section>
+    </>
   );
 }
 

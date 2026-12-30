@@ -17,9 +17,9 @@ const STRUM_GAP_SECONDS = 0.02;
 
 /**
  * Plays groups of notes `every` seconds apart; the notes of one group are strummed from the lowest string. `cut` silences
- * what sounds first. Returns how many seconds from now the last note has rung, 0 when nothing was played.
+ * what sounds first, and each note rings for `ring` seconds. Returns how many seconds from now the last note has rung, 0 when nothing was played.
  */
-export function sound(deps: SessionDeps, instrument: Instrument, groups: readonly (readonly Cell[])[], every = 0, cut = false): number {
+export function sound(deps: SessionDeps, instrument: Instrument, groups: readonly (readonly Cell[])[], every = 0, cut = false, ring = RING_SECONDS): number {
   const events: GuitarAudioEvent[] = [];
   groups.forEach((group, g) => {
     [...group]
@@ -31,7 +31,7 @@ export function sound(deps: SessionDeps, instrument: Instrument, groups: readonl
         events.push({
           voice: "guitar",
           time,
-          duration: RING_SECONDS,
+          duration: ring,
           velocity: 0.8,
           midi: midi.value,
           string: cell.string,

@@ -50,25 +50,24 @@ async function openDemo(page: Page): Promise<void> {
 }
 
 test.describe("a first visit", () => {
-  test("a bare address opens the cards of Practice with a line for who is new, which goes with the first drill; coming back to the cards opens them", async ({ page }) => {
+  test("a bare address opens the cards of Practice with a row for who is new; coming back to the cards opens them", async ({ page }) => {
     await firstVisit(page);
     await expect(page).toHaveURL(/#\/practice$/);
     await expect(page.locator(".hub-card")).toHaveCount(8);
-    const welcome = page.locator("[data-part=welcome]");
-    await expect(welcome).toContainText("New to guitar? Start with Chords");
-    await expect(welcome).toContainText("Nothing makes a sound until you press something.");
+    const welcome = page.locator("[data-part=basics]");
+    await expect(welcome).toContainText("New to guitar? Start here, left to right.");
     await expectSilence(page);
     // Opening the site is not a move from one page to another: the focus is not put on the heading, with a ring round it.
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     // Left on the cards, the next visit is on them too.
     await page.goto("/");
     await expect(page).toHaveURL(/#\/practice$/);
-    await welcome.getByRole("link", { name: "Chords" }).click();
+    await page.locator(".hub-card").and(page.getByRole("link", { name: "Chords", exact: true })).click();
     await expect(page).toHaveURL(/#\/practice\/chords$/);
     await page.getByRole("button", { name: /^Start / }).click();
     await page.getByRole("link", { name: "All practice" }).click();
     await expect(page.getByRole("group", { name: "Pick up again" })).toBeVisible();
-    await expect(welcome).toHaveCount(0);
+    await expect(welcome).toBeVisible();
   });
 
   test("the demo piece is in the Library, marked Demo", async ({ page }) => {

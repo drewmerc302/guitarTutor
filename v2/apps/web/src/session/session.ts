@@ -1,5 +1,6 @@
 /** Puts the parts of the session together. */
 
+import { createLessons, type Lessons } from "./basics";
 import { createCore } from "./core";
 import type { SessionDeps } from "./deps";
 import { createExplorer } from "./explore";
@@ -8,7 +9,8 @@ import { createLibrary, type Library } from "./library";
 import { createPlayer, type Loaded, type Player } from "./play";
 import { FIRST_TEMPO, createPractice, type Practice } from "./practice";
 import { createShell } from "./shell";
-import type { Place, Screen, Session } from "./types";
+import { createTuner } from "./tuner";
+import type { Place, Screen, ScreenSession, Session } from "./types";
 
 const SCREENS: readonly Screen[] = ["play", "practice", "library"];
 const A = { letter: "A", accidental: 0 } as const;
@@ -67,6 +69,30 @@ export function createSession(deps: SessionDeps): Session {
     setTiming: library.setTiming,
   });
   parts.practice = practice;
+  /** The first lessons, from the first time one is opened. */
+  let lessons: { of: Lessons; screens: ScreenSession } | undefined;
+  /** Told when the lessons start or stop a sound; the listener comes before they are made. */
+  const heard = new Set<() => void>();
+  const makeLessons = (): NonNullable<typeof lessons> => {
+    if (lessons === undefined) {
+      const of = createLessons(core, { play: showInPlayer, silencePlayer: player.pause }, quiet);
+      for (const listener of heard) of.practice.subscribe(listener);
+      lessons = { of, screens: { play: player, explore: of.explore, practice: of.practice, tuner: of.tuner, library, shell } };
+    }
+    return lessons;
+  };
+  const silencePractice = (): void => {
+    practice.silence();
+    explorer.silence();
+    lessons?.of.practice.silence();
+    lessons?.of.explore.silence();
+  };
+  const quiet = (): void => {
+    silencePractice();
+    player.pause();
+  };
+  const tuner = createTuner(core, quiet);
+
   library.onStale(practice.refresh);
   library.onStale(player.refresh);
   /** A minor pentatonic, box 1, at the first tempo, with no speed trainer, ready to start. */
@@ -81,15 +107,20 @@ export function createSession(deps: SessionDeps): Session {
 
   const shell = createShell(core, {
     player,
-    practice,
+    practice: {
+      reread: practice.reread,
+      playing: () => practice.getState().playing !== null || (lessons !== undefined && lessons.of.practice.getState().playing !== null),
+      subscribe(listener) {
+        heard.add(listener);
+        lessons?.of.practice.subscribe(listener);
+        return practice.subscribe(listener);
+      },
+    },
     library: () => loaded.then(
       () => library,
       () => library,
     ),
-    silence() {
-      practice.silence();
-      player.pause();
-    },
+    silence: quiet,
     startOver(screen) {
       if (screen === "play") {
         player.commands.pause();
@@ -148,6 +179,7 @@ export function createSession(deps: SessionDeps): Session {
     practice,
     library,
     shell,
+    tuner,
     ready,
     left,
     async restore() {
@@ -167,10 +199,18 @@ export function createSession(deps: SessionDeps): Session {
         tour.show(null);
       }
       if (from === "practice") {
-        practice.silence();
-        explorer.silence();
+        silencePractice();
+        tuner.commands.stop();
+        lessons?.of.tuner.commands.stop();
       }
       core.setScreen(screen);
+    },
+    lessons: () => makeLessons().screens,
+    openFirstSong: (id) => makeLessons().of.practice.openSong(id),
+    turnTo(pages) {
+      // What sounds ends first: that is when its minutes go into the history, which the other one then reads.
+      silencePractice();
+      (pages === "lessons" ? lessons?.of.practice : practice)?.rereadLog();
     },
     setWindowSize: shell.setWindowSize,
     async flush() {
@@ -178,7 +218,10 @@ export function createSession(deps: SessionDeps): Session {
     },
     dispose() {
       shell.dispose();
+      tuner.commands.stop();
+      lessons?.of.tuner.commands.stop();
       practice.dispose();
+      lessons?.of.practice.dispose();
       player.dispose();
       core.dismissToast();
       library.dispose();

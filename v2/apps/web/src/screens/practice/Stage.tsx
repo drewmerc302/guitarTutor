@@ -8,6 +8,7 @@ import { ClickSettings } from "./ClickSettings";
 import { ExerciseNeck } from "./ExerciseNeck";
 import { KeysProblem } from "./Problem";
 import { ProgressionPage } from "./ProgressionPage";
+import { TunerButton } from "./Tuner";
 import { clockWords } from "./words";
 import { useShort } from "./useWidth";
 
@@ -92,11 +93,14 @@ function ClickStage(): ReactNode {
   const timer = usePractice((s) => s.metronome.timerSeconds);
   return (
     <>
-      <p className="practice-readout" data-part="readout" data-live="">
+      <div className="practice-readout-row">
+        <p className="practice-readout" data-part="readout" data-live="">
         <span className="practice-readout-bar">{running || bar > 0 ? `Bar ${String(Math.max(1, bar))}` : "Ready"}</span>
         <span className="practice-readout-time">{`${clockWords(elapsed)}${timer === null ? "" : ` of ${clockWords(timer)}`}`}</span>
         {running && silent ? <span className="practice-readout-silent">Silent bar</span> : null}
-      </p>
+        </p>
+        <TunerButton />
+      </div>
       <AccentGrid />
       <ClickSettings />
       <Arm />

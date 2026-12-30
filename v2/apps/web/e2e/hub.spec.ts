@@ -154,3 +154,42 @@ test("Save updates the progression that was opened, and Save as new asks for the
   await expect(title).toHaveText("Song from the car");
   await expect(page.locator("[data-part=chords] [data-part=name]")).toHaveCount(3);
 });
+
+test("the pages for beginners: a box puts its chord on the neck, the strum goes on with it, and a first song plays", async ({ page }) => {
+  await openApp(page, { hash: "#/practice" });
+  await page.getByRole("link", { name: "First chords", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("First chords");
+  await expect(page.locator(".basics-chord")).toHaveCount(13);
+  const name = page.locator("[data-part=drill-name]");
+  const box = (chord: string) => page.locator(".basics-chord").filter({ has: page.getByText(chord, { exact: true }) });
+  await box("C").click();
+  await expect(name).toHaveText("C major");
+  await expect(box("C")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await box("F full").click();
+  await expect(name).toHaveText("F major, the full bar");
+  await expect(page.getByRole("button", { name: /^Stop/ })).toBeVisible();
+  await page.goto("/#/practice/first-songs");
+  await page.getByRole("link", { name: "Practice Clementine" }).click();
+  await expect(page).toHaveURL(/first-songs\/clementine$/);
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await expect(page.locator(".basics-main")).toContainText("Now");
+  // The full page of chords is as it was left.
+  await page.goto("/#/practice/chords");
+  await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
+});
+
+test("the tuner plays a tone until it is stopped, without asking for the microphone", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => ((window as unknown as { asked: boolean }).asked = true, Promise.reject(new DOMException("no", "NotAllowedError")));
+  });
+  await openApp(page, { hash: "#/practice/metronome" });
+  await page.getByRole("button", { name: "Tuner" }).click();
+  await page.getByRole("button", { name: "String 5, A", exact: true }).click();
+  await expect(page.locator("[data-part=tuner-tone]")).toHaveText("Match your A string to this");
+  await page.getByRole("button", { name: "Stop the tone" }).click();
+  await expect(page.locator("[data-part=tuner-tone]")).toHaveText("Press a string to hear it");
+  expect(await page.evaluate(() => "asked" in window)).toBe(false);
+  await page.getByRole("button", { name: "Listen to my guitar" }).click();
+  await expect(page.locator("[data-part=tuner]").getByRole("alert")).toContainText("The tones above work without it.");
+});

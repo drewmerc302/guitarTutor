@@ -13,6 +13,7 @@ import { FIRST_KEY } from "./keys";
 import { bindingFor, keyMapOf } from "./keymap";
 import { songFileName, type Library } from "./library";
 import { LISTS_NOTE } from "./lists";
+import { midiLetter } from "./music";
 import { oneText } from "./oneText";
 import type { Player } from "./play";
 import type { Practice } from "./practice";
@@ -27,7 +28,6 @@ const MIN_TAPS = 8;
 const SPEED_STEP = 0.05;
 /** Milliseconds the sound may be held back, while something plays, before the player is told. */
 const LOCK_WAIT_MS = 600;
-const MIDI_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const TUNING_OPTIONS: Option<TuningId>[] = Object.values(TUNINGS).map((t) => ({ value: t.id, label: t.name }));
 
@@ -40,7 +40,7 @@ const named = (vm: ContextVM, instrument: Instrument): ContextVM => {
   return name === undefined || name === vm.tuningLabel ? vm : { ...vm, tuningLabel: name };
 };
 
-const noteName = (midi: number): string => `${MIDI_NAMES[midi % 12] ?? ""}${String(Math.floor(midi / 12) - 1)}`;
+const noteName = (midi: number): string => `${midiLetter(midi)}${String(Math.floor(midi / 12) - 1)}`;
 
 export interface Shell extends ShellFacade {
   refresh(): void;
@@ -57,7 +57,7 @@ const NOT_MEASURING: ShellState["calibration"] = { running: false, taps: 0, taps
 /** What the session does for starting over; the parts it needs are the session's. */
 export interface ShellDeps {
   player: Player;
-  practice: Pick<Practice, "getState" | "subscribe" | "reread">;
+  practice: Pick<Practice, "subscribe" | "reread"> & { /** Whether something is practiced just now. */ playing(): boolean };
   /** The Library, once it has been read. */
   library(): Promise<Pick<Library, "gather" | "takeIn" | "takeLists">>;
   silence(): void;
@@ -100,7 +100,7 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
 
   /** Something is meant to sound, and the browser holds the sound back. */
   const held = (): boolean =>
-    (player.getState().transport?.playing === true || deps.practice.getState().playing !== null) && core.deps.soundWatch?.running() === false;
+    (player.getState().transport?.playing === true || deps.practice.playing()) && core.deps.soundWatch?.running() === false;
 
   /** Locks only after a pause, so that the tap that starts the sound has time to unlock it; unlocks at once. */
   function watchSound(): void {

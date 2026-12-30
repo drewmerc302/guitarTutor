@@ -45,7 +45,7 @@ const unused = (): never => {
 const NOW = Date.UTC(2026, 11, 21, 10);
 
 /** What a new session needs to say what it shows, and no more. */
-const stillDeps = (): SessionDeps => ({
+export const stillDeps = (): SessionDeps => ({
   clock: { epochMs: () => NOW, utcOffsetMinutes: () => 0, perfNow: () => 0 },
   setTimeout: () => 0,
   clearTimeout: () => undefined,
@@ -70,6 +70,7 @@ const ASYNC: { [S in ScreenName]: Record<AsyncKeys<CommandsOf<S>>, true> } = {
   practice: { copyLink: true },
   library: { openItem: true, deleteItem: true, deleteItems: true, findSame: true, fingerprints: true, restoreItem: true, forgetDeleted: true, bringBackDemo: true, renameItem: true, renameItems: true, exportItem: true, importFile: true, acceptImport: true },
   shell: { saveCopy: true, checkCopy: true, loadCopy: true, undoToast: true },
+  tuner: { listen: true },
 };
 
 export async function fakeSession({ state = {}, results = {}, from }: FakeOptions = {}): Promise<FakeSession> {
@@ -128,6 +129,7 @@ export async function fakeSession({ state = {}, results = {}, from }: FakeOption
       practice: fake("practice", base.practice),
       library: fake("library", base.library),
       shell: fake("shell", base.shell),
+      tuner: fake("tuner", base.tuner),
     },
     calls,
     set: (screen, patch) => setters.get(screen)?.(patch),

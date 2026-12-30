@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { Topic } from "../../session";
+import { color, markerInk } from "../../design";
+import type { BasicsPage, Topic } from "../../session";
 
 /** A dot on a small neck: its string and fret, whether it is the root, and what stands in it. */
 interface Dot {
@@ -116,6 +117,68 @@ export function HubPicture({ topic }: { readonly topic: Topic }): ReactNode {
   return (
     <svg className="hub-picture" viewBox={`0 0 ${String(WIDE)} ${String(HIGH)}`} aria-hidden="true" focusable="false">
       {PICTURES[topic]}
+    </svg>
+  );
+}
+
+const LOW = { wide: 98, high: 76 };
+const FINGERS = [1, 2, 3, 4] as const;
+
+/** A finger on a small neck, in its color. */
+const finger = (n: number, x: number, y: number, r: number): ReactNode => <circle key={`${String(x)}.${String(y)}`} className="hub-finger" cx={x} cy={y} r={r} fill={color[markerInk(`finger:${FINGERS[n - 1] ?? 1}`).fill]} />;
+const line = (x1: number, y1: number, x2: number, y2: number, width = 1): ReactNode => <line key={`${String(x1)}.${String(y1)}.${String(x2)}.${String(y2)}`} className="hub-line" x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={width} />;
+
+/** The places of the C chord and of the pentatonic box: string from the left or the top, fret, finger. */
+const OPEN_C = [[1, 3, 3], [2, 2, 2], [4, 1, 1]] as const;
+const BOX = [[0, 1], [0, 4], [1, 1], [1, 4], [2, 1], [2, 3], [3, 1], [3, 3], [4, 1], [4, 3], [5, 1], [5, 4]] as const;
+
+const LOW_PICTURES: Readonly<Record<BasicsPage, ReactNode>> = {
+  "first-chords": (
+    <>
+      {[0, 1, 2, 3, 4, 5].map((s) => line(19 + s * 12, 6, 19 + s * 12, 72))}
+      {[0, 1, 2, 3, 4].map((f) => line(19, 6 + f * 16.5, 79, 6 + f * 16.5, f === 0 ? 4 : 1))}
+      {OPEN_C.map(([s, f, n]) => finger(n, 19 + s * 12, 6 + (f - 0.5) * 16.5, 6))}
+    </>
+  ),
+  "first-scales": (
+    <>
+      {[0, 1, 2, 3, 4, 5].map((s) => line(3, 8 + s * 12, 95, 8 + s * 12, 0.8 + s * 0.15))}
+      {[0, 1, 2, 3, 4].map((f) => line(3 + f * 23, 8, 3 + f * 23, 68, 1.6))}
+      {BOX.map(([s, n]) => finger(n, 3 + (n - 0.5) * 23, 8 + s * 12, 5))}
+    </>
+  ),
+  "how-to-practice": ["Chords", "Scale", "Song"].map((what, i) => (
+    <g key={what}>
+      <rect className="hub-box" data-now={i === 0 ? "" : undefined} x={2 + i * 32} y={18} width={30} height={40} />
+      <text className="hub-word" x={17 + i * 32} y={36} fontSize={15} textAnchor="middle">
+        5
+      </text>
+      <text className="hub-word" x={17 + i * 32} y={51} fontSize={8} textAnchor="middle">
+        {what}
+      </text>
+    </g>
+  )),
+  "first-songs": (
+    <>
+      {["G", "C", "D"].map((chord, i) => (
+        <g key={chord}>
+          <rect className="hub-box" data-now={i === 0 ? "" : undefined} x={4 + i * 32} y={10} width={26} height={26} />
+          <text className="hub-word" x={17 + i * 32} y={30} fontSize={18} textAnchor="middle">
+            {chord}
+          </text>
+        </g>
+      ))}
+      {line(4, 50, 94, 50, 3)}
+      {line(4, 64, 66, 64, 3)}
+    </>
+  ),
+};
+
+/** What a page for who has just begun looks like, in small. */
+export function BasicsPicture({ page }: { readonly page: BasicsPage }): ReactNode {
+  return (
+    <svg className="hub-low-picture" viewBox={`0 0 ${String(LOW.wide)} ${String(LOW.high)}`} aria-hidden="true" focusable="false">
+      {LOW_PICTURES[page]}
     </svg>
   );
 }

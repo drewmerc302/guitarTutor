@@ -11,9 +11,9 @@ This repository holds two apps:
 
 <img src="docs/screenshots/v2/play.png" alt="The player: a full bend at fret 14 with the string pushed up on the neck, the tab above it and the song map below" />
 
-The app has two tabs. **Practice** has a card for each thing to work on: chords, scales, triads, arpeggios, intervals, progressions, a metronome and all 12 keys. **Songs** holds your files and the player they open in. The songs in these pictures are the two demos that come with the app and a few made-up ones.
+The app has two tabs. **Practice** starts with a row for beginners, then has a card for each thing to work on: chords, scales, triads, arpeggios, intervals, progressions, a metronome and all 12 keys. **Songs** holds your files and the player they open in. The songs in these pictures are the two demos that come with the app and a few made-up ones.
 
-<img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, and eight cards from Chords to All 12 keys" />
+<img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, the beginner row Just the basics, and eight cards from Chords to All 12 keys" />
 
 ### Play along with a tab
 
@@ -75,6 +75,28 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
   </tr>
 </table>
 
+### New to guitar
+
+The row Just the basics has four short pages with only the choices a beginner needs:
+
+- **First chords:** the eight easiest open chords, then F (an easy one and the full bar) and the minor bar chords. Press a box to put its chord on the neck, and Start strums it.
+- **First scales:** pentatonic, major and minor in one place on the neck, one note on each click.
+- **How to practice:** 15 minutes a day in three steps, and what to do when it sounds wrong.
+- **First songs:** six traditional songs with two to four chords, with the chord to play now and the next one always shown.
+
+The tuner is on each of these pages and on the metronome. It plays the tone of a string until you stop it, which needs no microphone. It can listen to your guitar too, if you allow it.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-chords.png" alt="First chords: C on the neck with a number and a color for each finger, and boxes of 13 chords under it" /><br /><b>First chords: press a box, see it on the neck</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-scales.png" alt="First scales: A minor pentatonic at the fifth fret, with its tab" /><br /><b>First scales, in one place</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/basics-song.png" alt="First songs: a song playing, with the chord to play now, the next one and the strum" /><br /><b>First songs: the chord now, and the next one</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/tuner.png" alt="The tuner over the metronome page: the A string sounds, with Stop the tone and Listen to my guitar" /><br /><b>The tuner: by ear, or let it listen</b></td>
+  </tr>
+</table>
+
 ### Practice: chords
 
 - 30 chord types on any root. Every shape is a box under the neck: press one to put it on the neck.
@@ -97,7 +119,7 @@ The sheet does not say how long a chord lasts, so each gets one bar until you ta
 - 41 scales in any key, tuning or capo position, as CAGED shapes, pentatonic boxes, three notes per string, diagonals or the whole neck.
 - What is on the neck is the drill: press Start and it plays, with the tab under it.
 - Save it under a name and open it again later, or copy a link to it.
-- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except the metronome.
+- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except the metronome and the beginner pages.
 - Twelve patterns (thirds, groups of four, string skipping and more), with accents, rhythm, direction, picking, hammer-ons and pull-offs.
 - A click with an optional count-in on every round, and a tempo that can climb by itself.
 

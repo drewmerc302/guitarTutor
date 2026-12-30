@@ -136,7 +136,7 @@ const FROZEN: Record<string, readonly (string | number)[]> = {
     "one-per-string",
     "spider",
   ],
-  RHYTHMS: ["eighths", "triplets", "sixteenths", "quintuplets", "sextuplets"],
+  RHYTHMS: ["eighths", "triplets", "sixteenths", "quintuplets", "sextuplets", "quarters"],
   DIRECTIONS: ["up", "down", "up-down"],
   ACCENTS: ["beat", "group-start", "string-change", "backbeat", "chord-tones", "none"],
   PICKINGS: ["alternate", "economy"],

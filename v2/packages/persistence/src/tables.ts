@@ -169,6 +169,7 @@ export const RHYTHMS: readonly ExerciseRhythm[] = [
   "sixteenths",
   "quintuplets",
   "sextuplets",
+  "quarters",
 ];
 export const DIRECTIONS: readonly ExerciseDirection[] = ["up", "down", "up-down"];
 export const ACCENTS: readonly AccentRule[] = [

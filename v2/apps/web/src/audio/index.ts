@@ -42,6 +42,9 @@ export {
   synthPluck,
 } from "./synth";
 export type { ClickSound, PluckOptions } from "./synth";
+export { openMicrophone } from "./microphone";
+export type { Microphone, NoMicrophone } from "./microphone";
+export { PITCH_SAMPLES, pitchOf } from "./pitch";
 export { setPlaybackAudioSession, unlockAudio } from "./unlock";
 export type { AudioUnlock, UnlockOptions } from "./unlock";
 export {

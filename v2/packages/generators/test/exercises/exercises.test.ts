@@ -271,8 +271,9 @@ describe("exercises", () => {
     }
   });
 
-  it("EX-6 other rhythms use 480, 240, 192 and 160 tick spacing", () => {
+  it("EX-6 other rhythms use 960, 480, 240, 192 and 160 tick spacing", () => {
     const spacing: [ExerciseRhythm, number][] = [
+      ["quarters", 960],
       ["eighths", 480],
       ["sixteenths", 240],
       ["quintuplets", 192],
@@ -282,6 +283,13 @@ describe("exercises", () => {
       const notes = played(build({ rhythm }));
       notes.slice(0, 22).forEach((n, i) => expect(n.abs, rhythm).toBe(i * ticks));
     }
+  });
+
+  it("EX-6 from root to root leaves out what lies under the lowest root and over the highest", () => {
+    const midis = played(build({ lens: cMajor3nps1, rootToRoot: true })).map((n) => n.midi);
+    expect(Math.min(...midis) % 12).toBe(0);
+    expect(Math.max(...midis) % 12).toBe(0);
+    expect(midis[0]).toBe(Math.min(...midis));
   });
 
   it("EX-7 every generated score passes validate (property over random inputs)", () => {

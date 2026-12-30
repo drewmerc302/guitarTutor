@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { harnessHash, parseRoute, screenHash, topicHash } from "../src/app/router";
+import { basicsHash, harnessHash, parseRoute, screenHash, topicHash } from "../src/app/router";
 
 describe("parseRoute", () => {
   it.each(["", "#", "#/"])("takes %j for a bare address", (hash) => {
@@ -28,6 +28,12 @@ describe("parseRoute", () => {
     expect(parseRoute("#/play/scales").kind).toBe("not-found");
     expect(parseRoute("#/progress")).toEqual({ kind: "screen", screen: "practice", link: undefined, progress: true });
     expect(parseRoute("#/practice/scale")).toEqual({ kind: "screen", screen: "practice", link: "scale" });
+  });
+
+  it("opens the pages for beginners, and a first song at an address of its own", () => {
+    for (const basics of ["first-chords", "first-scales", "how-to-practice", "first-songs"] as const) expect(parseRoute(basicsHash(basics))).toMatchObject({ kind: "screen", screen: "practice", link: undefined, basics });
+    expect(parseRoute("#/practice/first-songs/clementine")).toMatchObject({ kind: "screen", basics: "first-songs", song: "clementine" });
+    expect(parseRoute("#/practice/first-chords/clementine").kind).toBe("not-found");
   });
 
   it("has no links into Play and Library", () => {

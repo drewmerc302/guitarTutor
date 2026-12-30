@@ -142,6 +142,7 @@ export function ExploreNeck({
   across,
   size,
   paged,
+  steady = false,
 }: {
   state: ExploreState;
   commands: ExploreCommands;
@@ -153,6 +154,8 @@ export function ExploreNeck({
   size: DrawingSize;
   /** The frame is a page of 12 frets, not the whole neck. */
   paged: boolean;
+  /** What is on the neck stays as it is while the drill plays: a chord is held, and only the hand that strums moves. */
+  steady?: boolean;
 }): ReactNode {
   // Worked out in the pixels of a window at the UI scale 1 and shown S times larger (CX-09, DX-01).
   const scale = useScale();
@@ -181,7 +184,7 @@ export function ExploreNeck({
   const small = useMemo(() => new Set(state.colorNotes), [state.colorNotes]);
   // While the drill plays the neck stays as it is and its notes light on it. A neck shown in part follows the drill, with nothing drawn round the position.
   const playing = usePractice((s) => s.playing === "scale");
-  const live = usePracticeFrame((f) => (playing ? f : null));
+  const live = usePracticeFrame((f) => (playing && !steady ? f : null));
   const held = live === null || (live.neck.frets.loFret === state.neck.frets.loFret && live.neck.frets.hiFret === state.neck.frets.hiFret);
   return (
     <div className="explore-neck-area">

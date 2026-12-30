@@ -658,6 +658,8 @@ export interface ExerciseChoice {
   legato: boolean;
   /** Diagonals: where the hand moves up or down a string it slides. */
   slides?: boolean;
+  /** Only from the lowest root to the highest. */
+  rootToRoot?: boolean;
 }
 
 /** What a drill through the keys moves from key to key. */
@@ -1523,6 +1525,37 @@ export type ShellFacade = Facade<ShellState, ShellCommands> & {
   readonly flash: Live<boolean>;
 };
 
+/** The pages for who has just begun, by their part of the address. */
+export type BasicsPage = "first-chords" | "first-scales" | "how-to-practice" | "first-songs";
+
+// ---------------------------------------------------------------------------
+// The tuner
+
+export interface TunerState {
+  /** Whether it listens; or why it cannot: the address is not a secure one, the player or the browser said no, or no microphone was found. */
+  mic: "off" | "asking" | "on" | "insecure" | "refused" | "none";
+  /** The open strings, the thickest first, and whether each was heard in tune. */
+  strings: readonly { string: StringNumber; note: string; tuned: boolean }[];
+  /** The string whose tone sounds again and again until it is stopped. */
+  sounding: StringNumber | null;
+  /** The string that is heard, or was played last. */
+  at: StringNumber | null;
+  /** How far it is off, in hundredths of a fret: under 0 is too low. `null` while nothing is heard. */
+  cents: number | null;
+  says: "low" | "high" | "in" | null;
+}
+
+export interface TunerCommands {
+  /** Asks for the microphone and listens, in answer to a press. What else sounds stops. */
+  listen(): Promise<void>;
+  /** Closes the microphone and forgets which strings were in tune. */
+  stop(): void;
+  /** Sounds an open string as it should be, to tune by ear, on and on until the same string is pressed. Needs no microphone; one that listens waits until the tone has stopped. */
+  play(string: StringNumber): void;
+}
+
+export type TunerFacade = Facade<TunerState, TunerCommands>;
+
 /** Everything a screen may touch. */
 export interface ScreenSession {
   readonly play: PlayFacade;
@@ -1530,6 +1563,7 @@ export interface ScreenSession {
   readonly practice: PracticeFacade;
   readonly library: LibraryFacade;
   readonly shell: ShellFacade;
+  readonly tuner: TunerFacade;
 }
 
 /** The session as the app frame holds it. */
@@ -1545,6 +1579,12 @@ export interface Session extends ScreenSession {
   restore(): Promise<Place>;
   /** The app frame shows a screen: leaving Play pauses it and gives the player's own instrument back. */
   enterScreen(place: Place): void;
+  /** The screens as the first lessons have them: with a neck and a practice of their own, the rest the same. Made when they are first asked for. */
+  lessons(): ScreenSession;
+  /** Puts one of the first songs on the page of the lessons. */
+  openFirstSong(id: string): Outcome;
+  /** Goes from the pages of Practice to the first lessons, or back: what sounds stops, and both know the same history. */
+  turnTo(pages: "practice" | "lessons"): void;
   /** The window's size in CSS pixels, for the layout class, and how much larger than 16 px the text is (2 at 200%). */
   setWindowSize(width: number, height: number, textScale?: number, touch?: boolean): void;
   /** Writes what is waiting to be saved now (the page is going away). */

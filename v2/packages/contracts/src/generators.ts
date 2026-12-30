@@ -139,7 +139,7 @@ export type ExercisePattern =
  * Rhythm of an exercise.
  * @public
  */
-export type ExerciseRhythm = "eighths" | "triplets" | "sixteenths" | "quintuplets" | "sextuplets";
+export type ExerciseRhythm = "eighths" | "triplets" | "sixteenths" | "quintuplets" | "sextuplets" | "quarters";
 
 /**
  * Direction of an exercise; `up-down` does not repeat the top note.
@@ -189,6 +189,8 @@ export interface ExerciseInput {
   legato: boolean;
   /** Play the move up or down a string that is longer than a hand as a slide. Default `false`. */
   slides?: boolean;
+  /** Leave out the notes under the lowest root of the lens and over its highest. Default `false`. */
+  rootToRoot?: boolean;
   /** Quarter notes per minute. */
   bpm: number;
   /** Default `[4, 4]`. */

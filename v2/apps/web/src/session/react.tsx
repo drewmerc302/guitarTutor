@@ -11,6 +11,7 @@ import type {
   PracticeCommands,
   ScreenSession,
   ShellCommands,
+  TunerCommands,
 } from "./types";
 
 /** What a facade hook returns without a selector. */
@@ -38,6 +39,7 @@ export interface AllCommands {
   readonly practice: PracticeCommands;
   readonly library: LibraryCommands;
   readonly shell: ShellCommands;
+  readonly tuner: TunerCommands;
 }
 
 const SessionContext = createContext<ScreenSession | null>(null);
@@ -90,6 +92,9 @@ export const useLibrary = facadeHook((s) => s.library);
 /** Shell: context bar, settings, messages, layout class. */
 export const useShell = facadeHook((s) => s.shell);
 
+/** The tuner. */
+export const useTuner = facadeHook((s) => s.tuner);
+
 /** A slice of the moving picture of Play: read it in the one component that draws it, never in a whole screen. */
 export function usePlayFrame<T>(selector: (frame: PlayFrame | null) => T, isEqual: Equal<T> = Object.is): T {
   const { frame } = useSession().play;
@@ -121,8 +126,8 @@ export function useCommands(): AllCommands {
   const session = useSession();
   let commands = commandsOf.get(session);
   if (commands === undefined) {
-    const { play, explore, practice, library, shell } = session;
-    commands = { play: play.commands, explore: explore.commands, practice: practice.commands, library: library.commands, shell: shell.commands };
+    const { play, explore, practice, library, shell, tuner } = session;
+    commands = { play: play.commands, explore: explore.commands, practice: practice.commands, library: library.commands, shell: shell.commands, tuner: tuner.commands };
     commandsOf.set(session, commands);
   }
   return commands;

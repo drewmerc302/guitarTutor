@@ -6,6 +6,7 @@
 
 import type { PdfHost } from "../import/pdfHost";
 import type { RuntimeDeps } from "../transport";
+import type { Microphone, NoMicrophone } from "../audio";
 import type { ImportHost } from "./host/importHost";
 import type { KeptNote } from "./kept";
 import type { AppStorage } from "./storage/types";
@@ -26,6 +27,9 @@ export interface SoundWatch {
   /** Calls `listener` after every change of that; returns the unsubscribe function. */
   subscribe(listener: () => void): () => void;
 }
+
+/** The microphone while it is open. */
+export type MicrophoneHost = Microphone;
 
 /** What one reader needs: an import host and a PDF host that are its own. */
 export interface ReaderHosts {
@@ -83,6 +87,8 @@ export interface SessionDeps {
   demoSheets?: readonly { fileName: string; text: string }[];
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
+  /** Asks for the microphone and opens it, in answer to a press, or says why there is none; never rejects. Left out, there is none. */
+  microphone?(): Promise<MicrophoneHost | NoMicrophone>;
   /** New hosts, independent of those handed out before. No worker is made until a file is read. */
   readerHosts(): ReaderHosts;
   /** Keeps the screen awake while `on`; does nothing where the browser cannot. */

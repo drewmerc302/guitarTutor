@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { LibraryScreen } from "../screens/library";
 import { PlayScreen } from "../screens/play";
-import { PracticeScreen, ProgressPage } from "../screens/practice";
-import { SessionProvider, type Screen, type Shelf, type Topic } from "../session";
+import { BasicsScreen, PracticeScreen, ProgressPage } from "../screens/practice";
+import { SessionProvider, type BasicsPage, type Screen, type Shelf, type Topic } from "../session";
 import { connectPage } from "../session/browser";
 import { NotFound, Shell } from "../shell";
-import { navigate, screenHash, topicHash, useRoute } from "./router";
+import { basicsHash, navigate, screenHash, topicHash, useRoute } from "./router";
 import { appSession } from "./session";
 
 /** The pages for developers are loaded only in development: a production build has neither. */
@@ -13,7 +13,7 @@ const Harness = import.meta.env.DEV ? lazy(() => import("../harness").then((m) =
 const ReferenceGallery = import.meta.env.DEV ? lazy(() => import("../reference").then((m) => ({ default: m.ReferenceGallery }))) : null;
 
 /** The three screens in the shell, on the page's session. */
-function ScreenView({ screen, link, topic, own, shelf, progress }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly own: boolean; readonly shelf: Shelf; readonly progress: boolean }) {
+function ScreenView({ screen, link, topic, own, shelf, progress, basics, song }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly own: boolean; readonly shelf: Shelf; readonly progress: boolean; readonly basics: BasicsPage | undefined; readonly song: string | undefined }) {
   const session = appSession();
 
   useEffect(() => {
@@ -28,6 +28,14 @@ function ScreenView({ screen, link, topic, own, shelf, progress }: { readonly sc
 
   // Before the first paint, so that the shell never shows the wrong place.
   useLayoutEffect(() => {
+    if (basics !== undefined) {
+      session.enterScreen("cards");
+      session.turnTo("lessons");
+      session.shell.commands.dismissRestored();
+      // An address with a song there is none of goes to the list of them.
+      if (song !== undefined && !session.openFirstSong(song).ok) navigate(basicsHash(basics), "replace");
+      return () => session.turnTo("practice");
+    }
     session.enterScreen(screen === "practice" && topic === undefined && link === undefined ? "cards" : screen);
     if (screen !== "practice") return undefined;
     const { practice, explore, shell } = session;
@@ -63,7 +71,7 @@ function ScreenView({ screen, link, topic, own, shelf, progress }: { readonly sc
       on = false;
       off();
     };
-  }, [session, screen, link, topic, own]);
+  }, [session, screen, link, topic, own, basics, song]);
 
   // The player, and the page of a song sheet, with nothing open: the songs are where one is chosen. Not before the last visit's is back.
   const needsSong = screen === "play" || (screen === "practice" && topic === "songs");
@@ -88,9 +96,18 @@ function ScreenView({ screen, link, topic, own, shelf, progress }: { readonly sc
 
   return (
     <SessionProvider session={session}>
-      <Shell route={screen} place={progress ? "progress" : screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen}>
-        {progress ? <ProgressPage /> : screen === "practice" ? <PracticeScreen {...(link === undefined ? { at: topic ?? null } : {})} /> : screen === "play" ? <PlayScreen /> : <LibraryScreen key={shelf} shelf={shelf} />}
+      <Shell route={screen} place={progress ? "progress" : basics !== undefined ? `practice/${basics}${song === undefined ? "" : `/${song}`}` : screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen}>
+        {progress ? <ProgressPage /> : basics !== undefined ? <Lessons page={basics} song={song} /> : screen === "practice" ? <PracticeScreen {...(link === undefined ? { at: topic ?? null } : {})} /> : screen === "play" ? <PlayScreen /> : <LibraryScreen key={shelf} shelf={shelf} />}
       </Shell>
+    </SessionProvider>
+  );
+}
+
+/** A page for who has just begun, on the drills that such pages have to themselves. */
+function Lessons({ page, song }: { readonly page: BasicsPage; readonly song: string | undefined }) {
+  return (
+    <SessionProvider session={appSession().lessons()}>
+      <BasicsScreen page={page} song={song} />
     </SessionProvider>
   );
 }
@@ -134,7 +151,7 @@ export function App() {
     case "bare":
       return <Reopen />;
     case "screen":
-      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} progress={route.progress ?? false} />;
+      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} progress={route.progress ?? false} basics={route.basics} song={route.song} />;
     case "harness":
       return Harness === null ? (
         <NotFound path="#/harness" />

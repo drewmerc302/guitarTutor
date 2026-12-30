@@ -178,6 +178,12 @@ for (const [width, height, density] of [
       await page.evaluate(() => void (window.location.hash = "#/practice"));
       await page.locator(".hub-card").first().waitFor();
       await expectKit(page, "Practice, the page all of it starts from", 1);
+      await page.evaluate(() => void (window.location.hash = "#/practice/first-chords"));
+      await page.locator(".basics-chord").first().waitFor();
+      await expectKit(page, "First chords", 1);
+      await page.getByRole("button", { name: "Tuner" }).click();
+      await settled(page);
+      await expectKit(page, "The tuner", 1);
     });
   });
 }

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Screen, Topic } from "../session";
+import type { BasicsPage, Screen, Topic } from "../session";
 
 /** How the harness draws the neck; `wireframe` is the reference renderer. */
 export type NeckStyle = "wireframe" | "overprint";
@@ -7,7 +7,7 @@ export type NeckStyle = "wireframe" | "overprint";
 export type Route =
   /** A bare address: it opens on what was left, and on a first visit on the page all practice starts from. */
   | { readonly kind: "bare" }
-  | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined; /** The page of Practice; without one it is the page all of them start from. */ readonly topic?: Topic; /** The progressions, opened on the one the player made. */ readonly own?: true; /** Which page of the library: what was saved while practicing, or the songs when left out. */ readonly shelf?: "saved"; /** The page of what was practiced and how it goes. */ readonly progress?: true }
+  | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined; /** The page of Practice; without one it is the page all of them start from. */ readonly topic?: Topic; /** The progressions, opened on the one the player made. */ readonly own?: true; /** Which page of the library: what was saved while practicing, or the songs when left out. */ readonly shelf?: "saved"; /** The page of what was practiced and how it goes. */ readonly progress?: true; /** A page for who has just begun. */ readonly basics?: BasicsPage; /** The song that is open on the page of the first songs. */ readonly song?: string }
   | { readonly kind: "harness"; readonly neck: NeckStyle }
   | { readonly kind: "reference"; readonly name: string | undefined }
   | { readonly kind: "not-found"; readonly path: string };
@@ -25,6 +25,8 @@ const SCREENS: readonly Screen[] = ["play", "practice", "library"];
 const LINKED: readonly Screen[] = ["practice"];
 /** The pages of Practice, as they are in the address. */
 const TOPICS: readonly Topic[] = ["scales", "arpeggios", "triads", "chords", "intervals", "progressions", "songs", "metronome", "keys"];
+/** The pages of Practice for who has just begun. */
+const BASICS: readonly BasicsPage[] = ["first-chords", "first-scales", "how-to-practice", "first-songs"];
 /** What a screen was called before: links and bookmarks made then still open. The start page is gone; its choices are on the page all practice starts from. */
 const RENAMED: Readonly<Record<string, Screen>> = { explore: "practice", songs: "library", start: "practice" };
 
@@ -44,6 +46,12 @@ export function parseRoute(hash: string): Route {
   if (path === "/saved") return { kind: "screen", screen: "library", link: undefined, shelf: "saved" };
   if (path === "/practice/progressions/own") return { kind: "screen", screen: "practice", link: undefined, topic: "progressions", own: true };
   const [start, first, second, ...more] = path.split("/");
+  const basics = first === "practice" ? BASICS.find((b) => b === second) : undefined;
+  if (start === "" && basics !== undefined) {
+    const [song] = more;
+    if (more.length === 0) return { kind: "screen", screen: "practice", link: undefined, basics };
+    if (basics === "first-songs" && more.length === 1 && song !== undefined && song !== "") return { kind: "screen", screen: "practice", link: undefined, basics, song: decode(song) };
+  }
   if (start === "" && more.length === 0) {
     const screen = first !== undefined && Object.hasOwn(RENAMED, first) ? RENAMED[first] : SCREENS.find((s) => s === first);
     if (screen !== undefined && second === undefined) return { kind: "screen", screen, link: undefined };
@@ -61,6 +69,9 @@ export const screenHash = (screen: Screen, link?: string): string => `#/${screen
 
 /** The address of a page of Practice. */
 export const topicHash = (topic: Topic): string => `#/practice/${topic}`;
+
+/** The address of a page for who has just begun. */
+export const basicsHash = (page: BasicsPage): string => `#/practice/${page}`;
 
 /** The address of the harness with a neck style. */
 export const harnessHash = (neck: NeckStyle): string => (neck === "overprint" ? "#/harness?neck=overprint" : "#/harness");

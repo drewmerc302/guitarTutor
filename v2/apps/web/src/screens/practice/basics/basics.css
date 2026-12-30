@@ -1,0 +1,244 @@
+/* The pages for who has just begun. They stand in the frame of the full pages (explore.css), with the page itself no higher than the window where it has a neck or a song. */
+.op .basics-main {
+  container: basics / inline-size;
+  box-sizing: border-box;
+  height: calc(100dvh - var(--op-top-h));
+  min-height: 34rem;
+  padding: calc(3 * var(--op-space)) calc(5 * var(--op-space));
+}
+
+.op .basics-main > * {
+  flex: none;
+}
+
+.op .basics-main > .practice-song {
+  flex: 1 1 0;
+}
+
+.op .basics-main :is(h2, h3, p, ul, ol, dl, dd) {
+  margin: 0;
+}
+
+.op .basics-main :is(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+.op .basics-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--op-space) calc(4 * var(--op-space));
+}
+
+.op .basics-title h2 {
+  font: 900 2.125rem / 1 var(--op-font-display);
+}
+
+.op .basics-title p,
+.op .basics-how {
+  font: 400 var(--op-type-18) / 1.35 var(--op-font-text);
+}
+
+.op .basics-fingers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--op-space) calc(4 * var(--op-space));
+  font: 600 var(--op-type-15) / 1.3 var(--op-font-text);
+}
+
+/* The few choices there are stand one under the other, as wide as the column. */
+.op .explore:has(.basics-main) .explore-rail .op-choice-row[data-chips] .op-choice-option {
+  flex: 1 1 100%;
+}
+
+/* The step of a chord in its key is for later. */
+.op .basics-main .practice-card-numeral {
+  display: none;
+}
+
+/* A song without words yet: its bars in columns, large. */
+.op .basics-main .practice-song-line {
+  --size: 1.6;
+}
+
+.op .basics-main .practice-song-bit {
+  min-width: 6.5rem;
+}
+
+.op .basics-main .practice-song-chord {
+  min-width: 5rem;
+}
+
+.op .basics-main .practice-song-text {
+  min-height: 0;
+  height: 0;
+}
+
+/* Every chord in sight: eight and five in a row. */
+.op .basics-chords {
+  display: grid;
+  gap: calc(2 * var(--op-space));
+}
+
+.op .basics-chords h3,
+.op .basics-aside > p:first-child:not(:only-child),
+.op .basics-when {
+  color: var(--op-head);
+  font: 700 var(--op-type-15) / 1.3 var(--op-font-text);
+}
+
+.op .basics-chords ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--op-space));
+  margin-top: var(--op-space);
+}
+
+.op .basics-chord {
+  position: relative;
+  padding: 4px 6px 4px 8px;
+}
+
+.op .basics-chord-name {
+  display: block;
+  font: 900 1.25rem / 1 var(--op-font-display);
+  text-align: left;
+}
+
+.op .basics-chord svg {
+  height: clamp(4.5rem, min(12dvh, (100cqw / 8 - 26px) * 0.81), 8rem);
+}
+
+.op .basics-aside {
+  display: grid;
+  gap: calc(2 * var(--op-space));
+  font: 400 1rem / 1.35 var(--op-font-text);
+}
+
+.op .basics-aside p {
+  margin: 0;
+}
+
+.op .basics-aside .basics-large {
+  font: 900 2.25rem / 1 var(--op-font-display);
+}
+
+.op .basics-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(4 * var(--op-space));
+}
+
+.op .basics-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(2 * var(--op-space));
+  padding: calc(4 * var(--op-space));
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  font: 400 var(--op-type-18) / 1.35 var(--op-font-text);
+}
+
+.op .basics-step h2 {
+  font: 900 1.75rem / 1 var(--op-font-display);
+}
+
+.op .basics-step .op-button {
+  margin-top: auto;
+}
+
+.op .basics-step .op-button,
+.op .basics-songs .op-button {
+  color: var(--op-ink);
+  text-decoration: none;
+}
+
+.op .basics-wrong {
+  margin-top: calc(4 * var(--op-space));
+}
+
+.op .basics-wrong dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(3 * var(--op-space)) calc(8 * var(--op-space));
+  margin-top: calc(3 * var(--op-space));
+  font: 400 var(--op-type-18) / 1.35 var(--op-font-text);
+}
+
+.op .basics-wrong dt {
+  font-weight: 700;
+}
+
+.op .basics-songs > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 22rem) 6rem minmax(0, 1fr);
+  align-items: center;
+  gap: calc(5 * var(--op-space));
+  padding: calc(2 * var(--op-space)) 0;
+  border-bottom: var(--op-rule-fine) solid var(--op-ink);
+}
+
+.op .basics-songs h2 {
+  font: 900 1.5rem / 1.05 var(--op-font-display);
+}
+
+.op .basics-songs p {
+  font: 600 1rem / 1.2 var(--op-font-text);
+}
+
+.op .basics-songs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--op-space) calc(4 * var(--op-space));
+}
+
+.op .basics-songs ul li {
+  display: flex;
+  align-items: center;
+  gap: var(--op-space);
+  font: 900 1.375rem / 1 var(--op-font-display);
+}
+
+.op .basics-songs svg {
+  width: auto;
+  height: clamp(4rem, 9.5dvh, 6rem);
+}
+
+@container basics (max-width: 66rem) {
+  .op .basics-songs > li {
+    grid-template-columns: auto minmax(0, 13rem) auto minmax(0, 1fr);
+    column-gap: calc(4 * var(--op-space));
+  }
+
+  .op .basics-songs ul {
+    column-gap: calc(3 * var(--op-space));
+  }
+
+  .op .basics-songs svg {
+    height: 4rem;
+  }
+}
+
+@container basics (max-width: 52rem) {
+  .op .basics-songs > li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .op .basics-songs ul {
+    grid-column: 1 / -1;
+  }
+
+  .op .basics-steps,
+  .op .basics-wrong dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.op .basics-ring {
+  display: flex;
+  align-items: center;
+  gap: var(--op-space);
+}

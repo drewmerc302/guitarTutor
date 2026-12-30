@@ -219,6 +219,10 @@ export interface PracticeDeps {
   sheets(): readonly SheetRow[];
   /** Keeps how long the chords of a song last; `null` forgets it. */
   setTiming(id: string, timing: SongTiming | null): void;
+  /** How a scale is run before the player has chosen; the usual way when left out. */
+  exercise?: ExerciseSettings;
+  /** Whether a scale is run from its lowest root to its highest and no further; none is when left out. */
+  rootToRoot?(scale: ScaleId): boolean;
 }
 
 export interface Practice extends PracticeFacade {
@@ -237,6 +241,8 @@ export interface Practice extends PracticeFacade {
   songGone(id: string): void;
   /** Reads again what the device keeps of the drills and the history, after a saved copy was put in their place. The page stays as it is. */
   reread(): void;
+  /** The first lessons add to the same history: what they added is read, and nothing else. */
+  rereadLog(): void;
   /** Whether a drill sounds. */
   sounds(): boolean;
   /** Stops the metronome and the strum preview. */
@@ -244,7 +250,7 @@ export interface Practice extends PracticeFacade {
   dispose(): void;
 }
 
-const NOTES_TO_A_BEAT: Readonly<Record<ExerciseSettings["rhythm"], number>> = { eighths: 2, triplets: 3, sixteenths: 4, quintuplets: 5, sextuplets: 6 };
+const NOTES_TO_A_BEAT: Readonly<Record<ExerciseSettings["rhythm"], number>> = { quarters: 1, eighths: 2, triplets: 3, sixteenths: 4, quintuplets: 5, sextuplets: 6 };
 
 /** How fast a drill through the keys goes, in words. A lick has a rhythm of its own. */
 function paceFact(thing: DrillThing): string[] {
@@ -283,7 +289,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   let messageField: string | null = null;
   let metronomeInput: MetronomeInput = { beatsPerBar: 4, subdivision: 1, swing: 50 };
   let taps: number[] = [];
-  let exercise: ExerciseSettings = DEFAULT_EXERCISE;
+  let exercise: ExerciseSettings = deps.exercise ?? DEFAULT_EXERCISE;
   /** Blues boxes: the drill runs through all of them, whichever is on view. */
   let connect = false;
   let preset = PRESETS[0] as (typeof PRESETS)[number];
@@ -1263,7 +1269,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (!l.ok) return l;
     const { tuning, capo } = core.instrument();
     // Only a diagonal has shifts: the choice waits, and does nothing to another shape.
-    const settings = exercise.slides === true && l.lens.position?.system !== "diagonal" ? { ...exercise, slides: false } : exercise;
+    const slid = exercise.slides === true && l.lens.position?.system !== "diagonal" ? { ...exercise, slides: false } : exercise;
+    const settings = l.lens.scale !== undefined && deps.rootToRoot?.(l.lens.scale) === true ? { ...slid, rootToRoot: true } : slid;
     return { kind: "exercise", lens: l.lens, settings, bpm: core.tempo(), tuning, capo };
   };
 
@@ -2777,6 +2784,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       entries = readEntries(readJson(keptLog.read()));
       takeKept();
       written = "";
+      view.refresh();
+    },
+    rereadLog() {
+      entries = readEntries(readJson(keptLog.read()));
       view.refresh();
     },
     sounds: () => sounding.at !== "silent",

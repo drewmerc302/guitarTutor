@@ -1,16 +1,24 @@
 import { useId, type ReactNode } from "react";
 import { Button, TextLink } from "../../design";
 import { safeText } from "../../design/text";
-import { useCommands, useLibrary, usePractice, type Topic } from "../../session";
-import { HubPicture } from "./HubPictures";
+import { useCommands, useLibrary, usePractice, type BasicsPage, type Topic } from "../../session";
+import { BasicsPicture, HubPicture } from "./HubPictures";
 import { LastTime } from "./LastTime";
 import { SongBand } from "./SongBand";
-import { TOPIC_NAMES, bpmWords } from "./words";
+import { BASICS_NAMES, TOPIC_NAMES, bpmWords } from "./words";
+
+/** The pages for who has just begun, in the order they are for. */
+const BASICS: readonly { page: BasicsPage; line: string }[] = [
+  { page: "first-chords", line: "The open shapes most songs are made of." },
+  { page: "first-scales", line: "Pentatonic, major and minor, in one place." },
+  { page: "how-to-practice", line: "What to do with 15 minutes a day." },
+  { page: "first-songs", line: "Six slow songs with two to four chords." },
+];
 
 /** The pages by what they are for, and what each is and is good for, in two short sentences. */
 const GROUPS: readonly { name: string; topics: readonly { topic: Topic; line: string }[] }[] = [
   {
-    name: "Learn the neck",
+    name: "Dive deeper: master the neck",
     topics: [
       { topic: "chords", line: "Finger any chord, anywhere on the neck, and strum it in 33 patterns, easy to hard." },
       { topic: "scales", line: "Find the notes of a key and run them up and down. Where solos and fills come from." },
@@ -48,18 +56,33 @@ function Saved(): ReactNode {
   );
 }
 
-/** A line beside the heading for who is new here: gone once something was practiced or saved, or a song added. */
-function Welcome({ practiced }: { readonly practiced: boolean }): ReactNode {
-  // Until the songs are read nobody is known to be new.
-  const isNew = useLibrary((s) => s.status === "ready" && s.shelves.saved.count === 0 && s.shelves.songs.last.length === 0);
-  if (practiced || !isNew) return null;
+/** The row for who has just begun: four low cards, in the order they are for. */
+function Basics(): ReactNode {
+  const base = useId();
   return (
-    <p className="hub-welcome" data-part="welcome">
-      <span>
-        New to guitar? Start with <TextLink href="#/practice/chords">Chords</TextLink>
-      </span>{" "}
-      <span>Nothing makes a sound until you press something.</span>
-    </p>
+    <section className="hub-group" aria-labelledby={base} data-part="basics">
+      <div className="hub-group-head">
+        <h2 id={base}>Just the basics</h2>
+        <p>New to guitar? Start here, left to right.</p>
+      </div>
+      <ul className="hub-lows">
+        {BASICS.map(({ page, line }) => (
+          <li key={page}>
+            <a className="op-button op-command hub-low" data-control="command" href={`#/practice/${page}`} aria-labelledby={`${base}-${page}`} aria-describedby={`${base}-${page}-line`}>
+              <BasicsPicture page={page} />
+              <span className="hub-low-words">
+                <span className="hub-low-name" id={`${base}-${page}`}>
+                  {BASICS_NAMES[page]}
+                </span>
+                <span className="hub-low-line" id={`${base}-${page}-line`}>
+                  {line}
+                </span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -74,11 +97,12 @@ export function Hub(): ReactNode {
     <div className="hub" data-part="hub">
       <div className="hub-head">
         <h1 className="op-heading op-heading-36 hub-title">What do you want to practice?</h1>
-        <Welcome practiced={recent.length > 0} />
+        <Saved />
       </div>
       <SongBand />
-      <div className="hub-rows">
-        {logged ? <LastTime /> : recent.length === 0 ? null : (
+      {logged ? (
+        <LastTime />
+      ) : recent.length === 0 ? null : (
           <div className="hub-again" role="group" aria-labelledby={`${base}-again`} data-part="hub-again">
             <p id={`${base}-again`}>Pick up again</p>
             {recent.map((d) => (
@@ -88,9 +112,8 @@ export function Hub(): ReactNode {
               </Button>
             ))}
           </div>
-        )}
-        <Saved />
-      </div>
+      )}
+      <Basics />
       {GROUPS.map(({ name, topics }, i) => (
         <section key={name} className="hub-group" aria-labelledby={`${base}-${String(i)}`}>
           <h2 id={`${base}-${String(i)}`}>{name}</h2>

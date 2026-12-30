@@ -18,8 +18,9 @@ import { pickSequence } from "./picking.js";
 
 const PPQ = 960;
 
-/** Ticks per note of each rhythm: 960 split 2, 3, 4, 5 and 6 ways. */
+/** Ticks per note of each rhythm: 960 whole, or split 2, 3, 4, 5 and 6 ways. */
 const SLOT_TICKS: Readonly<Record<ExerciseRhythm, number>> = {
+  quarters: PPQ,
   eighths: PPQ / 2,
   triplets: PPQ / 3,
   sixteenths: PPQ / 4,
@@ -123,6 +124,13 @@ function shiftsOf(notes: readonly LensNote[]): ReadonlyMap<number, readonly [num
   return out;
 }
 
+/** The notes from the lowest root to the highest: all of them when there are not two roots. */
+function betweenRoots(lens: ResolvedLens): LensNote[] {
+  const roots = lens.notes.filter((n) => mod12(n.midi) === lens.rootPc).map((n) => n.midi);
+  const [lo, hi] = [Math.min(...roots), Math.max(...roots)];
+  return roots.length === 0 || lo === hi ? lens.notes : lens.notes.filter((n) => n.midi >= lo && n.midi <= hi);
+}
+
 interface Accenter {
   rule: AccentRule;
   lens: ResolvedLens;
@@ -154,8 +162,8 @@ function accentOf(a: Accenter, tick: number, note: LensNote, prev: LensNote | un
 
 /**
  * Turn a lens plus pattern, rhythm, direction, accent and picking options
- * into a valid single-track `Score`, one note per slot of the rhythm (eighths
- * 480 ticks, triplets 320, sixteenths 240, quintuplets 192, sextuplets 160).
+ * into a valid single-track `Score`, one note per slot of the rhythm (quarters
+ * 960 ticks, eighths 480, triplets 320, sixteenths 240, quintuplets 192, sextuplets 160).
  *
  * - The lens resolves to an ordered note list (see `resolveLensNotes`).
  * - `up` plays the pattern over the list low to high; `down` plays it over the
@@ -180,6 +188,8 @@ function accentOf(a: Accenter, tick: number, note: LensNote, prev: LensNote | un
  * - `slides` links the two notes between which the hand moves along a string
  *   longer than a hand (`link: "slideLegato"`), either way, over a hammer or pull.
  *
+ * - `rootToRoot` leaves out what lies under the lowest root and over the highest.
+ *
  * Failures: `empty-lens` (the lens holds no notes), `unsupported-pattern` (the
  * lens is too small for the pattern, or the time signature or tempo is not
  * usable: the contract has no separate code for that).
@@ -196,7 +206,7 @@ export function exercise(input: ExerciseInput): Result<Score, ExerciseFailure> {
   if (!resolved.ok) return fail("empty-lens", resolved.message ?? "the lens holds no notes");
   const lens = resolved.value;
 
-  let source: LensNote[] = lens.notes;
+  let source: LensNote[] = input.rootToRoot === true ? betweenRoots(lens) : lens.notes;
   if (input.pattern === "spider") {
     const spider = spiderNotes(input.instrument, lens);
     if (spider === undefined) return fail("unsupported-pattern", "the neck is too short for a spider");

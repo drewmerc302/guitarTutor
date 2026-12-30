@@ -16,6 +16,7 @@ export {
   usePracticeBeat,
   usePracticeFrame,
   useShell,
+  useTuner,
 } from "./react";
 export { BAND_STEP } from "./band";
 export { focusOf } from "./focus";
@@ -30,6 +31,8 @@ export type * from "./types";
 export { MAX_BARS } from "./progression";
 export { LIST_NAME_CHARS } from "./lists";
 export { artistKey, songKey } from "./songKey";
+export { BAR_CHORDS, lessonBox, lessonChord, lessonShape, OPEN_CHORDS, type FirstChord } from "./basics";
+export { firstSongs, WARM_UP } from "./firstSongs";
 export { chordOfBar, partsByBar } from "./timing";
 export { noteMs, toastMs } from "./toast";
 export { CHORD_LINES, DOT_LINES, LABEL_LINES, SCALE_LINES, WORDS, type DotLineId } from "./glossary";

@@ -13,6 +13,7 @@ import type {
   DegreeLabel,
   FretWindow,
   FretboardFrame,
+  Finger,
   Instrument,
   Key,
   LabelMode,
@@ -171,6 +172,16 @@ export interface Explorer extends ExploreFacade {
   silence(): void;
 }
 
+/** What a neck for a first lesson is kept to: a few frets that stay where they are, and the few shapes and places that are taught. */
+export interface NeckLimits {
+  /** The frets in view, whatever is on them. */
+  frets(type: LensChoice["type"]): FretWindow;
+  /** The shapes of a chord, in place of all there are. */
+  shapes(chord: ChordSymbol, instrument: Instrument): readonly Voicing[];
+  /** The one place each scale is shown at; with `rootToRoot` without the notes under its lowest root and over its highest. */
+  place(scale: ScaleId): { system: PositionChoice; id: string; rootToRoot?: boolean } | undefined;
+}
+
 /** A place on the neck: a scale position, or the shape of an arpeggio. */
 interface Place {
   position: Position;
@@ -197,7 +208,7 @@ const cellKey = (c: Cell): string => `${String(c.string)}/${String(c.fret)}`;
  * The view of the neck in Practice, with a key of its own. The drill is made from it, so what is chosen here is what is
  * practiced. `busy` says that a drill sounds: a chord is then shown and not strummed over it.
  */
-export function createExplorer(core: Core, busy: () => boolean = () => false): Explorer {
+export function createExplorer(core: Core, busy: () => boolean = () => false, limits?: NeckLimits): Explorer {
   const { deps } = core;
   const kept = core.kept("explore");
   const memo = createMemo();
@@ -327,6 +338,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   const systemsFor = (c: LensChoice, inst: Instrument, key: Key): PositionChoice[] => {
     if (c.type === "arpeggio") return ["caged"];
     if (c.type !== "scale") return ["whole"];
+    const only = limits?.place(c.scale);
+    if (only !== undefined) return [only.system];
     return SYSTEMS.map((s) => s.value).filter((s) => s === "whole" || positions(inst, key.tonic, c.scale, s).ok);
   };
 
@@ -337,7 +350,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       if (choice.type === "scale" && system !== "whole") {
         const r = positions(inst, key.tonic, choice.scale, system);
         // The boxes run together are for the drill; the neck has them all on its map.
-        return r.ok ? r.value.filter((position) => position.id !== ALL_BOXES).map((position) => ({ position })) : [];
+        const only = limits?.place(choice.scale)?.id;
+        return r.ok ? r.value.filter((position) => position.id !== ALL_BOXES && (only === undefined || position.id === only)).map((position) => ({ position })) : [];
       }
       if (choice.type !== "arpeggio" || !isArpeggio(choice.quality)) return [];
       const r = arpeggioShapes(inst, chordIn(choice).root, choice.quality);
@@ -386,8 +400,8 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
         if (lowest !== "any" && lowest !== tone) continue;
         const bass = i === 0 || !spelled.ok ? undefined : spelled.value[i];
         const named: ChordSymbol = bass === undefined ? chord : { ...chord, bass };
-        const r = voicings(inst, named);
-        const found = r.ok ? r.value : [];
+        const r = limits === undefined ? voicings(inst, named) : null;
+        const found = r === null ? (limits?.shapes(named, inst) ?? []) : r.ok ? r.value : [];
         // The root's shapes are as they always were, the open ones first; the others easiest first.
         const sorted = i === 0 ? found : [...found].sort((a, b) => a.difficulty - b.difficulty);
         groups.push({ label: toneWord(tone), from: list.length, count: sorted.length });
@@ -650,6 +664,18 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
     });
   }
 
+  /** What a first lesson shows of it: what is played, with the finger for it, a finger to a fret, and nothing round it. */
+  function taught(all: readonly ContextMarker[]): ContextMarker[] {
+    const shown = all.filter((m) => m.tier !== "dimmed");
+    if (choice.type !== "scale") return shown;
+    const first = Math.min(...shown.map((m) => m.fret));
+    const { tuning } = core.instrument();
+    const height = (m: Cell): number => (tuning[m.string - 1] ?? 0) + m.fret;
+    const roots = shown.filter((m) => m.role === "root").map(height);
+    const [lo, hi] = limits?.place(choice.scale)?.rootToRoot === true ? [Math.min(...roots), Math.max(...roots)] : [0, Infinity];
+    return shown.filter((m) => height(m) >= lo && height(m) <= hi).map((m) => ({ ...m, finger: Math.min(4, m.fret - first + 1) as Finger }));
+  }
+
   // -------------------------------------------------------------------------
   // Names and decoration
 
@@ -688,6 +714,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   }
 
   function viewport(): FretWindow {
+    if (limits !== undefined) return limits.frets(choice.type);
     const inst = core.instrument();
     const { hiFret: end } = wholeNeck(inst);
     let lo = 0;
@@ -854,7 +881,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
       neckVM({ instrument: inst, viewport: window, orientation, handedness: settings.handedness }),
     );
     const onNeck = memo("on neck", inputs, () => {
-      const all = markersOnNeck();
+      const all = limits === undefined ? markersOnNeck() : taught(markersOnNeck());
       const of = (tier: ContextMarker["tier"]): ContextMarker[] => all.filter((m) => m.tier === tier);
       const frame = frameOf(of("current"), of("dimmed"));
       return { all, frame };
@@ -1477,7 +1504,7 @@ export function createExplorer(core: Core, busy: () => boolean = () => false): E
   return { ...view, onOpened: opened.subscribe, lens, exerciseLens, showLens: showKept, setup, tuneAs, saveView: () => saveView(undefined, false), viewSaved: () => {
     const l = lens();
     return l !== null && savedAs(l) !== undefined;
-  }, title: titleOf, room: () => room, viewport, restored, current: () => ({ choice, key }), triadShapes, triadsCompared, chordShape, showTriads: () => {
+  }, title: titleOf, room: () => (limits === undefined ? room : core.instrument().frets), viewport, restored, current: () => ({ choice, key }), triadShapes, triadsCompared, chordShape, showTriads: () => {
     if (picked === null) return;
     picked = null;
     view.refresh();

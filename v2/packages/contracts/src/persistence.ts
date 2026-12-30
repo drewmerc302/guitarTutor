@@ -42,6 +42,8 @@ export interface ExerciseSettings {
   legato: boolean;
   /** See `ExerciseInput.slides`; absent is off. */
   slides?: boolean;
+  /** See `ExerciseInput.rootToRoot`; absent is off. Links do not carry it. */
+  rootToRoot?: boolean;
 }
 
 /**

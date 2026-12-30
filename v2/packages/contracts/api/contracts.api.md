@@ -711,6 +711,7 @@ export interface ExerciseInput {
     picking: PickingStyle;
     // (undocumented)
     rhythm: ExerciseRhythm;
+    rootToRoot?: boolean;
     slides?: boolean;
     timeSig?: TimeSignature;
 }
@@ -719,7 +720,7 @@ export interface ExerciseInput {
 export type ExercisePattern = "straight" | "double-pick" | "groups-of-3" | "groups-of-4" | "groups-of-5" | "groups-of-6" | "thirds" | "fourths" | "diatonic-triads" | "string-skip" | "one-per-string" | "spider";
 
 // @public
-export type ExerciseRhythm = "eighths" | "triplets" | "sixteenths" | "quintuplets" | "sextuplets";
+export type ExerciseRhythm = "eighths" | "triplets" | "sixteenths" | "quintuplets" | "sextuplets" | "quarters";
 
 // @public
 export interface ExerciseSettings {
@@ -735,6 +736,7 @@ export interface ExerciseSettings {
     picking: PickingStyle;
     // (undocumented)
     rhythm: ExerciseRhythm;
+    rootToRoot?: boolean;
     slides?: boolean;
 }
 
