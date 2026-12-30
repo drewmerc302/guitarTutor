@@ -2,7 +2,7 @@
   "name": "Guitar Tutor",
   "short_name": "Guitar Tutor",
   "description": "See the neck, hear it, practice it and play along with the tab.",
-  "start_url": "./#/start",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "theme_color": "#1e1c1a",

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Button } from "../design";
 import { setVolume, useVolume, VOLUME_STEP, type Screen } from "../session";
+import { askToInstall, useInstallWay } from "./install";
 import { APP_NAME, PLACES } from "./words";
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
   /** Something moved the player to another screen: the shell puts the focus where it begins. */
   onGo(): void;
   onSettings(): void;
+  /** Shows how the site is made an app, where the browser cannot ask. */
+  onInstall(): void;
 }
 
 /** The destinations as real links, each a place; the current one is marked by a 3 px bar, a heavier weight and `aria-current`, never by a fill or by color alone (DX-03). */
@@ -47,13 +50,24 @@ function Volume(): ReactNode {
   );
 }
 
+/** Makes the site an app of this device. Not there in the app itself, nor where a page cannot know of a way. */
+function Install({ onSteps }: { onSteps(): void }): ReactNode {
+  const way = useInstallWay();
+  if (way === null) return null;
+  return (
+    <Button aria-haspopup={way === "steps" ? "dialog" : undefined} onClick={way === "steps" ? onSteps : askToInstall}>
+      Install app
+    </Button>
+  );
+}
+
 /**
- * The top bar (UX-02a, DX-02, DX-03): the places, the volume and Settings, in one charcoal row of 44 px with a mouse and 52 on touch,
+ * The top bar (UX-02a, DX-02, DX-03): the places, the volume, Install app and Settings, in one charcoal row of 44 px with a mouse and 52 on touch,
  * the same on every window (DX-01), that never shifts
  * and is the same on every screen. The wordmark is a link to the page all practice starts from. A window too narrow for it never gets
  * here: it is shown the one screen of CX-07 instead.
  */
-export function TopBar({ screen, onGo, onSettings }: Props): ReactNode {
+export function TopBar({ screen, onGo, onSettings, onInstall }: Props): ReactNode {
   return (
     <header className="shell-top">
       <a className="shell-wordmark" data-control="place" href="#/practice" onClick={onGo}>
@@ -61,6 +75,7 @@ export function TopBar({ screen, onGo, onSettings }: Props): ReactNode {
       </a>
       <Places screen={screen} onGo={onGo} />
       <Volume />
+      <Install onSteps={onInstall} />
       <Button aria-haspopup="dialog" onClick={onSettings}>
         Settings
       </Button>

@@ -223,7 +223,8 @@ body:has(.shell) {
   font-variant-numeric: tabular-nums;
 }
 
-/* Settings stays at the right end by the volume's own margin. */
+/* Settings, and Install app before it, stay at the right end by the volume's own margin. */
+.shell .shell-top > .op-button + .op-button,
 .shell .shell-top > .shell-volume + .op-button {
   margin-left: 0;
 }
@@ -526,6 +527,47 @@ body:has(.shell) {
 
 .shell .shell-flash[data-on] {
   background: var(--op-ink);
+}
+
+.shell .shell-install {
+  display: grid;
+  gap: calc(5 * var(--op-space));
+  font-size: var(--op-type-18);
+  line-height: 1.45;
+}
+
+.shell .shell-install p {
+  margin: 0;
+}
+
+.shell .shell-install ol {
+  display: grid;
+  gap: calc(4 * var(--op-space));
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+
+.shell .shell-install li {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: calc(3 * var(--op-space));
+  counter-increment: step;
+}
+
+.shell .shell-install li::before {
+  content: counter(step);
+  font: 900 var(--op-type-36) / 1 var(--op-font-display);
+}
+
+.shell .shell-install-sign {
+  width: 1.4em;
+  height: 1.4em;
+  vertical-align: -0.35em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
 }
 
 .shell .shell-keys section + section {

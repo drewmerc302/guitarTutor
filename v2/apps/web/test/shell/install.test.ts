@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, themes } from "../../src/design";
+import { installWay } from "../../src/shell/install";
 
 const web = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const html = readFileSync(web("index.html"), "utf8");
@@ -23,7 +24,8 @@ describe("the Home Screen install (CX-06)", () => {
     expect(manifest.name).toBe("Guitar Tutor");
     expect(manifest.short_name.length).toBeGreaterThan(0);
     expect(manifest.display).toBe("standalone");
-    expect(manifest.start_url).toMatch(/^\.\/?(#\/start)?$|^\/$|^\.\/#/);
+    // No page of its own: the app opens where the last visit ended.
+    expect(manifest.start_url).toBe("./");
     expect(manifest.theme_color, "the bar charcoal (DX-03)").toBe(themes[DEFAULT_THEME].bar);
     expect(manifest.background_color).toBe(themes[DEFAULT_THEME].background);
   });
@@ -37,6 +39,14 @@ describe("the Home Screen install (CX-06)", () => {
       expect(icon.type).toBe("image/png");
       expect(existsSync(web(`public/${icon.src.replace(/^\.?\//, "")}`)), icon.src).toBe(true);
     }
+  });
+
+  it("is offered in a browser on an iPad or where the browser can ask, and never in the app itself", () => {
+    expect(installWay(false, false, false)).toBe("steps");
+    expect(installWay(undefined, false, true)).toBe("ask");
+    expect(installWay(undefined, false, false)).toBeNull();
+    expect(installWay(true, false, false)).toBeNull();
+    expect(installWay(undefined, true, true)).toBeNull();
   });
 
   it("is linked from the page with the Apple tags, and asks for no service worker", () => {

@@ -3,6 +3,7 @@ import { Button, TextLink } from "../design";
 import { Sheet, Toast } from "../parts";
 import { focusOf, noteMs, toastMs, useCommands, usePlay, usePractice, useShell, type Screen } from "../session";
 import { ScreenBoundary } from "./Boundary";
+import { InstallSteps } from "./InstallSteps";
 import { KeyList } from "./KeyList";
 import { LookPanel } from "./Looks";
 import { TurnSideways } from "./Narrow";
@@ -12,11 +13,12 @@ import { TopBar } from "./TopBar";
 import { pageTitle, placeName, placeOf } from "./words";
 import "./shell.css";
 
-type Open = "keys";
+type Open = "keys" | "install";
 
 const TITLES: Record<Open | "settings", string> = {
   settings: "Settings",
   keys: "Hands-free keys",
+  install: "Install as an app",
 };
 
 /**
@@ -237,7 +239,7 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
         onHold={commands.holdToast}
       />
       {bare ? null : (
-      <TopBar screen={current} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} />
+      <TopBar screen={current} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} onInstall={() => setOpen("install")} />
       )}
       <div className={locked ? "shell-notes shell-sound" : "shell-notes"} data-on={locked || state.storageNotice !== null ? "" : undefined}>
         {/* Always on the page, so that what is put into it is read out; the button is a control and stays outside. */}
@@ -307,6 +309,9 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
       </Sheet>
       <Sheet open={open === "keys"} onClose={close} title={TITLES.keys} from="side">
         <KeyList map={state.keyMap} level={3} />
+      </Sheet>
+      <Sheet open={open === "install"} onClose={close} title={TITLES.install} from="side">
+        <InstallSteps />
       </Sheet>
     </div>
   );
