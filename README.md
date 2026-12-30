@@ -2,7 +2,7 @@
 
 A guitar practice app that runs in the browser, on a computer, an iPad or a phone held sideways. Learn your first chords and songs, work on scales and chords all over the neck, and open a Guitar Pro file or a PDF tab to watch every note on an animated neck as the song plays.
 
-Everything stays on your device. There are no accounts.
+Your songs, your practice and your settings stay on your device. There are no accounts.
 
 <img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, the beginner row Just the basics, and eight cards from Chords to All 12 keys" />
 
@@ -194,7 +194,8 @@ A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is
 
 - What you play is logged by itself. **Progress** shows the minutes of each day, how the tempo of each drill has moved since the first time, and a note to yourself for next time.
 - **Settings** has the tuning, the capo, a left-handed neck, the labels, the sound, and eleven looks for the whole app (Clear sky, in most of these pictures, is the one it starts in).
-- Everything stays on your device in the browser's storage. There are no accounts. **Back up or restore**, at the top right of Songs, puts all of it in one file: songs, lists, saved practice, history and settings. Restore that file on another device to have it all there. The same is in Settings.
+- Your songs, your practice and your settings stay on your device, in the browser's storage. There are no accounts. **Back up or restore**, at the top right of Songs, puts all of it in one file: songs, lists, saved practice, history and settings. Restore that file on another device to have it all there. The same is in Settings.
+- The site at guitar.drewmerc.com counts page visits with Vercel Web Analytics: the name of the page, the site you came from, your rough location and the kind of device and browser. It sets no cookies and never sends your songs or what you play. A copy you run yourself counts nothing.
 - **Install app**, in the top bar where the browser allows it, puts it on the Home Screen or the desktop.
 
 <table>

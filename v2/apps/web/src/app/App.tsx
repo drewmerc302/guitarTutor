@@ -7,6 +7,7 @@ import { connectPage } from "../session/browser";
 import { NotFound, Shell } from "../shell";
 import { basicsHash, navigate, screenHash, topicHash, useRoute } from "./router";
 import { appSession } from "./session";
+import { countPage } from "./visits";
 
 /** The pages for developers are loaded only in development: a production build has neither. */
 const Harness = import.meta.env.DEV ? lazy(() => import("../harness").then((m) => ({ default: m.Harness }))) : null;
@@ -94,9 +95,12 @@ function ScreenView({ screen, link, topic, own, shelf, progress, basics, song }:
     };
   }, [session, screen, needsSong]);
 
+  const place = progress ? "progress" : basics !== undefined ? `practice/${basics}${song === undefined ? "" : `/${song}`}` : screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen;
+  useEffect(() => countPage(place), [place]);
+
   return (
     <SessionProvider session={session}>
-      <Shell route={screen} place={progress ? "progress" : basics !== undefined ? `practice/${basics}${song === undefined ? "" : `/${song}`}` : screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen}>
+      <Shell route={screen} place={place}>
         {progress ? <ProgressPage /> : basics !== undefined ? <Lessons page={basics} song={song} /> : screen === "practice" ? <PracticeScreen {...(link === undefined ? { at: topic ?? null } : {})} /> : screen === "play" ? <PlayScreen /> : <LibraryScreen key={shelf} shelf={shelf} />}
       </Shell>
     </SessionProvider>
