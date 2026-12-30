@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { makePdf, type DrawBar } from "../../../packages/pdftab/test/makePdf";
 import { build, preview, type PreviewServer } from "vite";
+import { newProfile } from "../src/session/defaults";
 
 const web = fileURLToPath(new URL("../", import.meta.url));
 const song = (name: string): Buffer => readFileSync(new URL(`../../../fixtures/${name}/source.atex`, import.meta.url));
@@ -68,7 +69,7 @@ test("imports, plays, saves a copy and shows every screen with nothing refused",
   await page.getByRole("button", { name: "Settings" }).click();
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save a copy to a file" }).click();
-  expect((await saved).suggestedFilename()).toMatch(/\.json$/);
+  expect((await saved).suggestedFilename()).toMatch(/\.gtbackup$/);
   // The type faces are the app's own, not a fallback.
   expect(await page.evaluate(async () => (await document.fonts.ready, [...document.fonts].filter((f) => f.status === "loaded").length))).toBeGreaterThan(0);
   expect(heard).toEqual([]);
@@ -131,9 +132,8 @@ test("a Library of 2,000 items draws at once and searches while typing", async (
   await page.addInitScript(() => localStorage.getItem("guitar-tutor-subject-demo") ?? localStorage.setItem("guitar-tutor-subject-demo", "gone"));
   await page.goto(`${base}/#/saved`);
   await page.getByRole("button", { name: "Settings" }).click();
-  const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save a copy to a file" }).click();
-  const profile = JSON.parse(readFileSync(await (await saved).path(), "utf8")) as { savedLenses: unknown[] };
+  // A copy from before there were songs in one is the profile alone, as text.
+  const profile = { ...newProfile(), savedLenses: [] as unknown[] };
   profile.savedLenses = Array.from({ length: 2000 }, (_, i) => ({ id: `lens-${String(i)}`, name: `Lens ${String(i).padStart(4, "0")} in the key of E`, lens: LENS }));
   const sheet = page.getByRole("dialog", { name: "Settings" });
   await sheet.locator('input[type="file"]').setInputFiles({ name: "many.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(profile)) });

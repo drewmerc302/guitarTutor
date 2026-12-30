@@ -31,11 +31,12 @@ describe("words of the shell", () => {
     expect(delayWords(-120)).toBe("\u2212120 ms");
   });
 
-  it("says what a profile file replaces, to follow the file's name", () => {
-    const text = replaceWords();
-    expect(text).toMatch(/^will replace/);
-    expect(text).toMatch(/practice log/);
-    expect(text).toMatch(/cannot be undone/);
+  it("says what a saved copy holds and replaces, to follow the file's name", () => {
+    const holds = { savedOn: "2026-12-30" as const, songs: 62, bookmarks: 1, saved: 26, bestTempos: 0, sessions: 1158, withoutFile: 1, unread: 0 };
+    expect(replaceWords(holds)).toBe(
+      "was saved on 2026-12-30. It has 62 songs, 1 bookmark, 26 saved items, 1,158 practice sessions and your settings. The file of 1 song could not be read and is not in it. They will replace yours. What only this device has stays. This cannot be undone.",
+    );
+    expect(replaceWords(null)).toMatch(/^is an older copy, without songs\. .*practice log/);
   });
 
   it("counts the taps of a measurement in a few plain words", () => {

@@ -219,6 +219,8 @@ export interface Practice extends PracticeFacade {
   logSong(id: string, title: string, minutes: number, bpm: number): void;
   /** A song was taken out of the library. */
   songGone(id: string): void;
+  /** Reads again what the device keeps of the drills and the history, after a saved copy was put in their place. The page stays as it is. */
+  reread(): void;
   /** Whether a drill sounds. */
   sounds(): boolean;
   /** Stops the metronome and the strum preview. */
@@ -2515,17 +2517,21 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   // What the last visit left: each kind of drill as it was last set up, then the one that was on the page, with its
   // tempo. A first visit opens on A minor pentatonic, box 1, at 80 bpm (J71), which is what the drill's own view has.
-  const left = readDrills(readJson(keptDrills.read()));
-  // One chord strummed over and over had a page of its own once: it is the Chords page now, and what that drill kept is let go.
-  remembered = left.drills.filter((r) => r.kind !== "strumming" || (isObject(r.data) && r.data.what !== "chord"));
-  uses = Math.max(0, ...remembered.map((r) => r.at));
+  function takeKept(): string | null {
+    const left = readDrills(readJson(keptDrills.read()));
+    // One chord strummed over and over had a page of its own once: it is the Chords page now, and what that drill kept is let go.
+    remembered = left.drills.filter((r) => r.kind !== "strumming" || (isObject(r.data) && r.data.what !== "chord"));
+    uses = Math.max(0, ...remembered.map((r) => r.at));
+    return left.current;
+  }
+  const current = takeKept();
   // The neck comes back as it was left, which may be another view than that of the last scale drilled.
   const neck = remembered.filter((r) => r.kind === "scale").sort((a, b) => b.at - a.at)[0];
   if (neck !== undefined) applyData(neck, !drill.restored);
   // The one that was used last comes last.
   const others = (["progressions", "songs", "keys", "metronome"] as const).flatMap((topic) => lastOn(topic) ?? []);
   for (const rec of others.sort((a, b) => a.at - b.at)) applyData(rec);
-  const onThePage = remembered.find((r) => r.id === left.current);
+  const onThePage = remembered.find((r) => r.id === current);
   if (onThePage === undefined) core.setTempo(FIRST_TEMPO);
   else show(onThePage, !drill.restored);
   const openOn = topicNow();
@@ -2604,6 +2610,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       strumFrom = 0;
       if (kind === "strumming") arrive();
       else view.refresh();
+    },
+    reread() {
+      entries = readEntries(readJson(keptLog.read()));
+      takeKept();
+      written = "";
+      view.refresh();
     },
     sounds: () => sounding.at !== "silent",
     silence: end,

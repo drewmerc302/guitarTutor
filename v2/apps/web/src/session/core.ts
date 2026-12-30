@@ -54,6 +54,8 @@ export interface Core {
   places(): Readonly<Record<string, string>>;
   /** Notes where a piece was left; `null` forgets it. */
   keepPlace(id: string, text: string | null): void;
+  /** Takes `lately` and `places` from the texts another device kept them in; what only this one knows comes after. */
+  takeNotes(lately: string | undefined, places: string | undefined): void;
   /** The text a screen keeps of its own subject on this device (UX-03a); `null` when there is none. Never throws. */
   kept(name: string): { read(): string | null; write(text: string | null): void };
   /** Whether the Settings sheet is open. */
@@ -90,6 +92,26 @@ export interface Core {
 
 /** How many items are known by the order they were played in. */
 const LATELY_MAX = 200;
+
+/** The kept order of the items played last; none when it is not a list any more: the dates are left to go by. */
+function latelyIn(text: string | null | undefined): string[] {
+  try {
+    const read: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(read) ? read.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The kept places, by item; none when it is not a list any more: every piece opens at its start. */
+function placesIn(text: string | null | undefined): [string, string][] {
+  try {
+    const read: unknown = JSON.parse(text ?? "[]");
+    return (Array.isArray(read) ? (read as unknown[]) : []).filter((x): x is [string, string] => Array.isArray(x) && x.length === 2 && x.every((y) => typeof y === "string"));
+  } catch {
+    return [];
+  }
+}
 
 export function createCore(deps: SessionDeps): Core {
   const changed = createEmitter();
@@ -173,27 +195,11 @@ export function createCore(deps: SessionDeps): Core {
       else if (before[0] !== id) changed.emit();
     },
     lately() {
-      if (lately === undefined) {
-        let read: unknown = null;
-        try {
-          read = JSON.parse(core.kept("played").read() ?? "[]");
-        } catch {
-          // Not a list any more: the dates are left to go by.
-        }
-        lately = Array.isArray(read) ? read.filter((x): x is string => typeof x === "string") : [];
-      }
+      lately ??= latelyIn(core.kept("played").read());
       return lately;
     },
     places() {
-      if (places === undefined) {
-        let read: unknown = null;
-        try {
-          read = JSON.parse(core.kept("places").read() ?? "[]");
-        } catch {
-          // Not a list any more: every piece opens at its start.
-        }
-        places = Object.fromEntries((Array.isArray(read) ? (read as unknown[]) : []).filter((x): x is [string, string] => Array.isArray(x) && x.length === 2 && x.every((y) => typeof y === "string")));
-      }
+      places ??= Object.fromEntries(placesIn(core.kept("places").read()));
       return places;
     },
     keepPlace(id, text) {
@@ -203,6 +209,16 @@ export function createCore(deps: SessionDeps): Core {
       const next = [...(text === null ? [] : [[id, text] as const]), ...others].slice(0, LATELY_MAX);
       places = Object.fromEntries(next);
       core.kept("places").write(JSON.stringify(next));
+    },
+    takeNotes(played, left) {
+      lately = [...new Set([...latelyIn(played), ...core.lately()])].slice(0, LATELY_MAX);
+      core.kept("played").write(JSON.stringify(lately));
+      const theirs = placesIn(left);
+      const here = new Set(theirs.map(([id]) => id));
+      const all = [...theirs, ...Object.entries(core.places()).filter(([id]) => !here.has(id))].slice(0, LATELY_MAX);
+      places = Object.fromEntries(all);
+      core.kept("places").write(JSON.stringify(all));
+      changed.emit();
     },
     kept: (name) => ({
       read() {

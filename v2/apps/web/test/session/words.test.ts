@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { KEY_MAP } from "../../src/session/keymap";
 import { MODES } from "../../src/session/music";
 import { LENSES_FULL } from "../../src/session/typed";
-import { replaceWords } from "../../src/shell/words";
 import { must, sessionRig } from "./rig";
 
 /**
@@ -20,9 +19,8 @@ describe("the words a person reads", () => {
     expect(MODES.map((m) => m.label).filter((l) => l === "Ionian" || l === "Aeolian")).toEqual([]);
   });
 
-  it("says saved views where the Library is full and where a copy replaces the profile", () => {
+  it("says saved views where the Library is full", () => {
     expect(LENSES_FULL).toMatch(/saved views and is full/);
-    expect(replaceWords()).toContain("saved views");
   });
 
   it("refuses in Explore with the words of the screen", async () => {

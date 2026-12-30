@@ -1,15 +1,18 @@
 /** The shell: context bar, settings, calibration, profile file, messages, hands-free keys and layout class. */
 
-import type { ContextVM, Instrument, TuningId } from "@gt/contracts";
+import type { ContextVM, Instrument, Profile, TuningId } from "@gt/contracts";
 import { TUNINGS } from "@gt/fretboard";
-import { MAX_PROFILE_CHARS, exportProfile, importProfile } from "@gt/persistence";
+import { migrate } from "@gt/persistence";
 import { contextVM } from "@gt/viewmodels";
 import { clampLatencyOffsetMs } from "../audio";
 import type { Runtime } from "../transport";
+import { SESSIONS_NOTE, holdsOf, readCopy, writeCopy, type Copy } from "./copy";
 import { labelsIn } from "./defaults";
 import { OK, playableInstrument, refuse, type Core } from "./core";
 import { FIRST_KEY } from "./keys";
 import { bindingFor, keyMapOf } from "./keymap";
+import { songFileName, type Library } from "./library";
+import { oneText } from "./oneText";
 import type { Player } from "./play";
 import type { Practice } from "./practice";
 import { SHORT, layoutOf } from "./responsive";
@@ -53,7 +56,9 @@ const NOT_MEASURING: ShellState["calibration"] = { running: false, taps: 0, taps
 /** What the session does for starting over; the parts it needs are the session's. */
 export interface ShellDeps {
   player: Player;
-  practice: Pick<Practice, "getState" | "subscribe">;
+  practice: Pick<Practice, "getState" | "subscribe" | "reread">;
+  /** The Library, once it has been read. */
+  library(): Promise<Pick<Library, "gather" | "takeIn">>;
   silence(): void;
   /** Puts a screen back to a beginning. */
   startOver(screen: Screen): void;
@@ -191,19 +196,52 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
     return OK;
   }
 
-  /** The profile in a file, or why there is none. */
-  async function profileIn(file: FileLike) {
-    const unreadable = refuse("not-a-profile", "This is not a Guitar Tutor profile, so nothing was changed.");
-    if (file.size > MAX_PROFILE_CHARS) return unreadable;
-    let text: string;
-    try {
-      text = new TextDecoder().decode(await file.arrayBuffer());
-    } catch {
-      return refuse("unreadable", "The file could not be read.");
+  /** The small texts of this device that go into a copy, but for `lately` and `places`, which the core puts together with its own. */
+  const NOTES = [SESSIONS_NOTE, "practice-drills"] as const;
+
+  /** Everything, as it is now. */
+  async function copyNow(): Promise<Copy> {
+    const { items, goneDemos } = await (await deps.library()).gather();
+    const kept = [...NOTES, "played", "places"].map((name) => [name, core.kept(name).read()] as const);
+    const chosen = Object.entries(core.deps.choices ?? {}).map(([name, note]) => [`choice-${name}`, note.get()] as const);
+    const notes = Object.fromEntries([...kept, ...chosen].filter((x): x is [string, string] => x[1] !== null));
+    return { savedOn: core.today(), profile: core.profile(), items, goneDemos, notes };
+  }
+
+  /** The profile of a copy, with the views and the figures that only this device has. `replaced` names the item each of those is about now. */
+  function mergedProfile(copy: Profile, here: Profile, replaced: ReadonlyMap<string, string> = new Map()): Profile {
+    const views = new Set(copy.savedLenses.flatMap((l) => [l.id, oneText([l.name, l.lens])]));
+    const merged: Profile = {
+      ...copy,
+      items: { ...Object.fromEntries(Object.entries(here.items).map(([id, stats]) => [replaced.get(id) ?? id, stats])), ...copy.items },
+      savedLenses: [...copy.savedLenses, ...here.savedLenses.filter((l) => !views.has(l.id) && !views.has(oneText([l.name, l.lens])))],
+    };
+    // Over what a profile may hold it would be refused as a whole at the next visit.
+    return migrate(merged).ok ? merged : copy;
+  }
+
+  async function loadCopy(file: FileLike): Promise<Outcome> {
+    const r = await readCopy(file);
+    if (!r.ok) return r;
+    // What sounds writes its minutes into the history when it ends: before the history is another one.
+    deps.silence();
+    if ("profile" in r) {
+      core.updateProfile((here) => mergedProfile(r.profile, here));
+      return OK;
     }
-    const r = importProfile(text);
-    if (r.ok) return r;
-    return r.reason === "unknown-version" ? refuse(r.reason, "This profile comes from a newer Guitar Tutor, so nothing was changed.") : unreadable;
+    const { items, goneDemos, notes, profile } = r.copy;
+    const taken = await (await deps.library()).takeIn(items, goneDemos);
+    if (!taken.ok) return taken;
+    for (const name of NOTES) core.kept(name).write(notes[name] ?? null);
+    core.takeNotes(notes.played, notes.places);
+    core.updateProfile((here) => mergedProfile(profile, here, taken.replaced));
+    deps.practice.reread();
+    for (const [name, note] of Object.entries(core.deps.choices ?? {})) {
+      const text = notes[`choice-${name}`];
+      if (text !== undefined) note.set(text);
+    }
+    await core.flush();
+    return OK;
   }
 
   // -------------------------------------------------------------------------
@@ -325,20 +363,19 @@ export function createShell(core: Core, deps: ShellDeps): Shell {
       commands.setLatency(suggestedMs);
       setCalibration(NOT_MEASURING);
     },
-    exportProfile() {
-      core.deps.saveFile(`guitar-tutor-profile-${core.today()}.json`, "application/json", exportProfile(core.profile()));
-      return OK;
+    async saveCopy() {
+      const copy = await copyNow();
+      const made = writeCopy(copy, songFileName);
+      if (!made.ok) return made;
+      core.deps.saveFile(`guitar-tutor-backup-${core.today()}.gtbackup`, "application/octet-stream", made.bytes);
+      return { ok: true, holds: holdsOf(copy) };
     },
-    async checkProfile(file) {
-      const r = await profileIn(file);
-      return r.ok ? OK : r;
-    },
-    async importProfile(file) {
-      const r = await profileIn(file);
+    async checkCopy(file) {
+      const r = await readCopy(file);
       if (!r.ok) return r;
-      core.updateProfile(() => r.value);
-      return OK;
+      return { ok: true, holds: "copy" in r ? holdsOf(r.copy, r.unread) : null };
     },
+    loadCopy,
     startOver() {
       const screen = restored?.screen ?? core.screen();
       restored = null;

@@ -7,6 +7,7 @@
 import type { PdfHost } from "../import/pdfHost";
 import type { RuntimeDeps } from "../transport";
 import type { ImportHost } from "./host/importHost";
+import type { KeptNote } from "./kept";
 import type { AppStorage } from "./storage/types";
 import type { Screen } from "./types";
 
@@ -68,6 +69,11 @@ export interface SessionDeps {
    * never throws, and where the browser allows none, nothing is kept. Left out, nothing is.
    */
   subject?: { get(name: string): string | null; set(name: string, text: string | null): void };
+  /**
+   * The choices of this device that are kept outside the session (the look, the sound of the click and of the guitar), by
+   * name, for a saved copy to carry. Setting one changes it at once; a text that makes no sense gives the usual one.
+   */
+  choices?: Readonly<Record<string, KeptNote>>;
   /**
    * The demo piece that ships with the app (UX-05a): an alphaTex file, put into the Library on the first visit. Whether it
    * was deleted is kept on the device (`subject`, "demo"), so that a deleted one stays gone. Left out, there is no demo.

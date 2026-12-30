@@ -120,6 +120,6 @@ describe("Settings", () => {
 
   it("says that where you left off is kept on this device only", async () => {
     const text = words((await settings(true)).page);
-    expect(text).toContain("Where you left off is kept on this device only. A saved copy does not carry it to another.");
+    expect(text).toContain("The page you left off on and the volume are kept on this device only.");
   });
 });

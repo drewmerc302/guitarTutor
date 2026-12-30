@@ -2,11 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { Button, Choice, FilePicker, Heading, Range, Toggle } from "../design";
 import { safeText } from "../design/text";
 import type { Handedness } from "@gt/contracts";
-import { GUITAR_FINISHES, setGuitarFinish, setVolume, useCalibrationFlash, useCommands, useGuitarFinish, useLibrary, useShell, useVolume, VOLUME_STEP, type GuitarFinish } from "../session";
+import { GUITAR_FINISHES, setGuitarFinish, setVolume, useCalibrationFlash, useCommands, useGuitarFinish, useLibrary, useShell, useVolume, VOLUME_STEP, type CopyHolds, type GuitarFinish } from "../session";
 import { KeyList } from "./KeyList";
 import { LookSettings } from "./Looks";
 import { LabelPicker, TuningPicker } from "./Pickers";
-import { delayWords, replaceWords, stringWords, tapWords } from "./words";
+import { delayWords, holdsWords, missingWords, replaceWords, stringWords, tapWords } from "./words";
 
 const HANDS: { value: Handedness; label: string }[] = [
   { value: "right", label: "Right-handed" },
@@ -215,10 +215,10 @@ function Delay(): ReactNode {
   );
 }
 
-/** Saving the profile to a file, and loading one back after asking. */
+/** Saving everything to a file, and loading one back after asking. */
 function Data(): ReactNode {
   const { commands } = useShell();
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<{ file: File; holds: CopyHolds | null } | null>(null);
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const [said, setSaid] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
@@ -238,21 +238,27 @@ function Data(): ReactNode {
   return (
     <Section title="Your data">
       <Button
+        aria-disabled={busy ? true : undefined}
         onClick={() => {
-          if (!commands.exportProfile().ok) return;
-          const words = "Saved a copy. Look in your downloads for the file that starts with guitar-tutor-profile.";
+          if (busy) return;
           setProblem(undefined);
-          setSaid(words);
-          say(words);
+          setBusy(true);
+          void commands.saveCopy().then((outcome) => {
+            setBusy(false);
+            const words = outcome.ok
+              ? `Saved a copy of ${holdsWords(outcome.holds)}.${missingWords(outcome.holds)} Look in your downloads for the file that starts with guitar-tutor-backup.`
+              : outcome.message;
+            setSaid(words);
+            say(words);
+          });
         }}
       >
         Save a copy to a file
       </Button>
-      <p>The copy holds your settings, practice log, best tempos and saved views. Your songs, their bookmarks and your saved progressions and exercises are not in it.</p>
+      <p>One file with everything in it: your songs and their bookmarks, what you saved, your history, best tempos and settings. Load it here or on another device to put it all back.</p>
       <div ref={box}>
         <FilePicker
           label="Load a saved copy"
-          accept=".json,application/json"
           error={problem}
           disabled={busy || file !== null}
           onFile={(chosen) => {
@@ -260,9 +266,9 @@ function Data(): ReactNode {
             setSaid(null);
             setBusy(true);
             back.current = true;
-            void commands.checkProfile(chosen).then((outcome) => {
+            void commands.checkCopy(chosen).then((outcome) => {
               setBusy(false);
-              if (outcome.ok) setFile(chosen);
+              if (outcome.ok) setFile({ file: chosen, holds: outcome.holds });
               else {
                 setProblem(outcome.message);
                 say(outcome.message);
@@ -275,7 +281,7 @@ function Data(): ReactNode {
       {file === null ? null : (
         <div role="group" aria-label="Replace your data?" className="shell-confirm">
           <p id={sentence}>
-            <bdi>{safeText(file.name, 80)}</bdi> {replaceWords()}
+            <bdi>{safeText(file.file.name, 80)}</bdi> {replaceWords(file.holds)}
           </p>
           <div className="shell-buttons">
             {/* While the file is read again neither answers, and both keep the focus. */}
@@ -286,16 +292,16 @@ function Data(): ReactNode {
                 if (busy) return;
                 setBusy(true);
                 back.current = true;
-                void commands.importProfile(file).then((outcome) => {
+                void commands.loadCopy(file.file).then((outcome) => {
                   setBusy(false);
                   setFile(null);
                   if (outcome.ok) {
                     setSaid(
                       <>
-                        Your data was replaced with <bdi>{safeText(file.name, 80)}</bdi>.
+                        Your data was replaced with <bdi>{safeText(file.file.name, 80)}</bdi>.
                       </>,
                     );
-                    say(`Your data was replaced with ${safeText(file.name, 80)}.`);
+                    say(`Your data was replaced with ${safeText(file.file.name, 80)}.`);
                   } else {
                     setProblem(outcome.message);
                     say(outcome.message);
@@ -335,7 +341,7 @@ function Device(): ReactNode {
   const reason = useId();
   return (
     <Section title="On this device">
-      <p>Where you left off is kept on this device only. A saved copy does not carry it to another.</p>
+      <p>The page you left off on and the volume are kept on this device only. A saved copy does not carry them to another.</p>
       <Button
         aria-disabled={here ? true : undefined}
         aria-describedby={reason}

@@ -2,7 +2,7 @@
 
 import demoText from "../assets/amazing-grace.atex?raw";
 import risingSun from "../assets/house-of-the-rising-sun.cho?raw";
-import { keepLook } from "../design/theme";
+import { currentLook, keepLook, readLook, setLook } from "../design/theme";
 import { browserRuntimeDeps } from "../transport";
 import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
@@ -12,8 +12,8 @@ import { openIndexedDb } from "./storage/indexedDb";
 import { focusOf } from "./focus";
 import { createIds } from "./ids";
 import type { Session } from "./types";
-import { clickSound } from "./clickSound";
-import { guitarFinish } from "./guitarFinish";
+import { clickSound, clickSoundFrom } from "./clickSound";
+import { guitarFinish, guitarFinishFrom } from "./guitarFinish";
 import type { KeptNote } from "./kept";
 import { volume } from "./volume";
 
@@ -73,6 +73,11 @@ export function browserDeps(address: AddressDeps): SessionDeps {
     }),
     keepAwake: createWakeLock(),
     copyText: async (text) => navigator.clipboard.writeText(text),
+    choices: {
+      look: { get: () => JSON.stringify(currentLook()), set: (text) => setLook(readLook(text)) },
+      "click-sound": { get: clickSound.get, set: (text) => clickSound.set(clickSoundFrom(text)) },
+      "guitar-finish": { get: guitarFinish.get, set: (text) => guitarFinish.set(guitarFinishFrom(text)) },
+    },
     saveFile(name, mime, data) {
       const url = URL.createObjectURL(new Blob([data], { type: mime }));
       const link = document.createElement("a");

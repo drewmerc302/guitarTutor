@@ -68,7 +68,7 @@ const ASYNC: { [S in ScreenName]: Record<AsyncKeys<CommandsOf<S>>, true> } = {
   explore: { copyLink: true },
   practice: { copyLink: true },
   library: { openItem: true, deleteItem: true, deleteItems: true, findSame: true, fingerprints: true, restoreItem: true, bringBackDemo: true, renameItem: true, exportItem: true, importFile: true, acceptImport: true },
-  shell: { checkProfile: true, importProfile: true, undoToast: true },
+  shell: { saveCopy: true, checkCopy: true, loadCopy: true, undoToast: true },
 };
 
 export async function fakeSession({ state = {}, results = {}, from }: FakeOptions = {}): Promise<FakeSession> {
@@ -103,6 +103,8 @@ export async function fakeSession({ state = {}, results = {}, from }: FakeOption
           if (command === "findSame") return Promise.resolve(null);
           if (command === "fingerprints") return Promise.resolve(new Set<string>());
           if (command === "hasRoom") return true;
+          // A copy from before there were songs in one.
+          if (command === "checkCopy") return Promise.resolve({ ok: true, holds: null });
           return command in ASYNC[screen] ? Promise.resolve({ ok: true }) : { ok: true };
         },
       ]),

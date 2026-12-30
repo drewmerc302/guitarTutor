@@ -306,7 +306,7 @@ test.describe("settings", () => {
     expect(await withSession(page, (s) => s.shell.getState().calibration.running)).toBe(false);
   });
 
-  test("saves a copy of the profile, and asks before a file replaces it", async ({ page }, info) => {
+  test("saves a copy of everything, and asks before a file replaces it", async ({ page }, info) => {
     await openApp(page);
     await withSession(page, (s) => s.shell.commands.setHandedness("left"));
     await page.getByRole("button", { name: "Settings" }).click();
@@ -315,15 +315,14 @@ test.describe("settings", () => {
     const download = page.waitForEvent("download");
     await sheet.getByRole("button", { name: "Save a copy to a file" }).click();
     const file = await download;
-    expect(file.suggestedFilename()).toMatch(/^guitar-tutor-profile-\d{4}-\d{2}-\d{2}\.json$/);
-    const path = info.outputPath("profile.json");
+    expect(file.suggestedFilename()).toMatch(/^guitar-tutor-backup-\d{4}-\d{2}-\d{2}\.gtbackup$/);
+    const path = info.outputPath("copy.gtbackup");
     await file.saveAs(path);
-    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ schemaVersion: 1, settings: { handedness: "left" } });
 
     await sheet.getByRole("radio", { name: "Right-handed" }).check();
     await sheet.locator('input[type="file"]').setInputFiles(path);
     const ask = sheet.getByRole("group", { name: "Replace your data?" });
-    await expect(ask).toContainText("profile.json will replace your settings, practice log, best tempos and saved views.");
+    await expect(ask).toContainText(/copy\.gtbackup was saved on \d{4}-\d{2}-\d{2}\. It has .*your settings\. They will replace yours\./);
     await expect(ask.getByRole("button", { name: "Keep my data" })).toBeFocused();
     await expect(sheet).toHaveScreenshot("settings-replace.png", SNAPSHOT);
     await ask.getByRole("button", { name: "Keep my data" }).click();
@@ -343,7 +342,7 @@ test.describe("settings", () => {
     const { writeFileSync } = await import("node:fs");
     writeFileSync(path, '{"hello": 1}');
     await sheet.locator('input[type="file"]').setInputFiles(path);
-    await expect(sheet.locator(".op-field-error").filter({ hasText: "This is not a Guitar Tutor profile, so nothing was changed." })).toBeVisible();
+    await expect(sheet.locator(".op-field-error").filter({ hasText: "This is not a copy saved by Guitar Tutor, so nothing was changed." })).toBeVisible();
   });
 });
 
@@ -732,7 +731,7 @@ test.describe("replacing your data", () => {
   const profile = async (page: Page, sheet: Locator, info: TestInfo): Promise<string> => {
     const download = page.waitForEvent("download");
     await sheet.getByRole("button", { name: "Save a copy to a file" }).click();
-    const path = info.outputPath("profile.json");
+    const path = info.outputPath("copy.gtbackup");
     await (await download).saveAs(path);
     return path;
   };
@@ -741,7 +740,7 @@ test.describe("replacing your data", () => {
   test("the sentence belongs to both buttons, and the sheet says what happened and puts the focus back on Load a saved copy", async ({ page }, info) => {
     await openApp(page);
     const sheet = await settings(page);
-    await expect(sheet.getByText("The copy holds your settings, practice log, best tempos and saved views. Your songs, their bookmarks and your saved progressions and exercises are not in it.")).toBeVisible();
+    await expect(sheet.getByText("One file with everything in it: your songs and their bookmarks, what you saved, your history, best tempos and settings.")).toBeVisible();
     const path = await profile(page, sheet, info);
     await picker(sheet).setInputFiles(path);
     const ask = sheet.getByRole("group", { name: "Replace your data?" });
@@ -755,13 +754,13 @@ test.describe("replacing your data", () => {
     await picker(sheet).setInputFiles(path);
     await ask.getByRole("button", { name: "Replace my data" }).click();
     await expect(picker(sheet)).toBeFocused();
-    await expect(sheet.locator(".shell-sheet-says").filter({ hasText: "Your data was replaced with profile.json." })).toHaveCount(1);
+    await expect(sheet.locator(".shell-sheet-says").filter({ hasText: "Your data was replaced with copy.gtbackup." })).toHaveCount(1);
     // Said once: the sheet says it, and no large message comes up as well.
     await expect(page.locator(".op-toast p")).toHaveCount(0);
 
     await picker(sheet).setInputFiles({ name: "not-a-profile.json", mimeType: "application/json", buffer: Buffer.from('{"hello": 1}') });
     // A wrong file is turned down before anybody is asked to replace anything.
-    await expect(sheet.locator(".op-field-error").filter({ hasText: "This is not a Guitar Tutor profile, so nothing was changed." })).toBeVisible();
+    await expect(sheet.locator(".op-field-error").filter({ hasText: "This is not a copy saved by Guitar Tutor, so nothing was changed." })).toBeVisible();
     await expect(picker(sheet)).toBeFocused();
   });
 
@@ -769,7 +768,7 @@ test.describe("replacing your data", () => {
     await openApp(page);
     const sheet = await settings(page);
     const name = `${"long-name-".repeat(20)}\u202Eexe.json`;
-    await picker(sheet).setInputFiles({ name, mimeType: "application/json", buffer: readFileSync(await profile(page, sheet, info)) });
+    await picker(sheet).setInputFiles({ name, mimeType: "application/octet-stream", buffer: readFileSync(await profile(page, sheet, info)) });
     const shown = await sheet.locator(".shell-confirm bdi").textContent();
     expect([...(shown ?? "")].length).toBeLessThanOrEqual(80);
     expect(shown).not.toContain("\u202E");

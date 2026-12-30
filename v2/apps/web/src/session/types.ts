@@ -1341,6 +1341,22 @@ export interface ShellState {
   keyMap: readonly KeyBinding[];
 }
 
+/** What a saved copy holds, in numbers. */
+export interface CopyHolds {
+  savedOn: IsoDate;
+  songs: number;
+  bookmarks: number;
+  /** Progressions, exercises and views: what the Saved page lists. */
+  saved: number;
+  bestTempos: number;
+  /** Entries in the history. */
+  sessions: number;
+  /** Songs whose own file is not in it, because it could not be read. */
+  withoutFile: number;
+  /** Items in it that made no sense and are left out. */
+  unread: number;
+}
+
 export interface ShellCommands {
   /** Goes to a destination. */
   openScreen(screen: Screen): void;
@@ -1373,12 +1389,15 @@ export interface ShellCommands {
   cancelCalibration(): void;
   /** Uses the suggested offset. */
   applyCalibration(): void;
-  /** Saves settings, practice log, best tempos and saved lenses as one file. */
-  exportProfile(): Outcome;
-  /** Whether a file is one that was saved here, before anybody is asked to replace anything. */
-  checkProfile(file: FileLike): Promise<Outcome>;
-  /** Replaces them with a file saved earlier; nothing changes when it cannot be read. */
-  importProfile(file: FileLike): Promise<Outcome>;
+  /** Saves everything as one file: the songs with their files and bookmarks, what was saved, the history, the settings. Answers with what is in it. */
+  saveCopy(): Promise<{ ok: true; holds: CopyHolds } | Extract<Outcome, { ok: false }>>;
+  /** What is in a file that was saved here, before anybody is asked to replace anything; `null` for one from before there were songs in them. */
+  checkCopy(file: FileLike): Promise<{ ok: true; holds: CopyHolds | null } | Extract<Outcome, { ok: false }>>;
+  /**
+   * Puts everything in a saved copy back. The settings and the history are replaced, and so is a song or a saved item that
+   * is in both; what only this device has stays. Nothing changes when the file cannot be read or there is no room for it.
+   */
+  loadCopy(file: FileLike): Promise<Outcome>;
   /** Puts the screen that was restored (UX-07b) back to a beginning: Play to where the piece starts, at full speed with no loop, Practice to A minor pentatonic, box 1. Takes the line about the restore away. */
   startOver(): void;
   /** Takes the line about the restore away and leaves everything as it is. */

@@ -1,5 +1,5 @@
 import type { LabelMode } from "@gt/contracts";
-import type { Screen } from "../session";
+import type { CopyHolds, Screen } from "../session";
 
 /** The two destinations: the drills, and the songs with the player they open in. */
 export const PLACES: readonly { screen: Screen; name: string }[] = [
@@ -40,8 +40,35 @@ export function delayWords(ms: number): string {
   return `${whole > 0 ? "+" : whole < 0 ? "\u2212" : ""}${String(Math.abs(whole))} ms`;
 }
 
-/** What an import of a saved profile will replace, to put after the file's name. */
-export const replaceWords = (): string => "will replace your settings, practice log, best tempos and saved views. Your songs stay as they are. This cannot be undone.";
+const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/** What a saved copy holds: "62 songs, 14 bookmarks and your settings". */
+export function holdsWords(holds: CopyHolds): string {
+  const parts = [
+    ...(holds.songs > 0 ? [count(holds.songs, "song")] : []),
+    ...(holds.bookmarks > 0 ? [count(holds.bookmarks, "bookmark")] : []),
+    ...(holds.saved > 0 ? [count(holds.saved, "saved item")] : []),
+    ...(holds.bestTempos > 0 ? [count(holds.bestTempos, "best tempo")] : []),
+    ...(holds.sessions > 0 ? [count(holds.sessions, "practice session")] : []),
+  ];
+  return parts.length === 0 ? "your settings" : `${parts.join(", ")} and your settings`;
+}
+
+/** What is missing from a copy, as sentences to put after the rest; `""` when nothing is. */
+export function missingWords({ withoutFile, unread }: Pick<CopyHolds, "withoutFile" | "unread">): string {
+  return [
+    ...(withoutFile > 0 ? [` The file of ${count(withoutFile, "song")} could not be read and is not in it.`] : []),
+    ...(unread > 0 ? [` ${count(unread, "item")} in it could not be read and ${unread === 1 ? "is" : "are"} left out.`] : []),
+  ].join("");
+}
+
+/** What a copy holds and what loading it does, to put after the file's name. `null` is a copy from before there were songs in one. */
+export function replaceWords(holds: CopyHolds | null): string {
+  const rest = "What only this device has stays. This cannot be undone.";
+  return holds === null
+    ? `is an older copy, without songs. It will replace your settings, practice log and best tempos. ${rest}`
+    : `was saved on ${holds.savedOn}. It has ${holdsWords(holds)}.${missingWords(holds)} They will replace yours. ${rest}`;
+}
 
 /** The count of a measurement, said after each tap: "3 taps, 5 to go". */
 export function tapWords(taps: number, needed: number): string {

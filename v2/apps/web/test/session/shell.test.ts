@@ -80,28 +80,11 @@ describe("shell: context and settings", () => {
     expect(r.world.pending().frames).toBe(0);
   });
 
-  it("exports the profile and reads it back; a file that is not one changes nothing", async () => {
-    const { session, saved } = await sessionRig();
-    must(session.practice.commands.logSession(25, "Scales"));
-    must(session.explore.commands.saveLens("Mine"));
-    must(session.shell.commands.exportProfile());
-    expect(saved[0]?.name).toMatch(/\.json$/);
-    const other = (await sessionRig()).session;
-    must(await other.shell.commands.importProfile(textFile("profile.json", saved[0]?.data as string)));
-    expect(other.practice.getState().log.todayMinutes).toBe(25);
-    expect(other.explore.getState().savedLenses.length).toBe(1);
-    expect(await other.shell.commands.checkProfile(textFile("x.json", "{}"))).toMatchObject({ ok: false });
-    expect(await other.shell.commands.checkProfile(textFile("profile.json", saved[0]?.data as string))).toMatchObject({ ok: true });
-    expect(await other.shell.commands.importProfile(textFile("x.json", "{}"))).toMatchObject({ ok: false });
-    expect(await other.shell.commands.importProfile(textFile("x.json", "not json"))).toMatchObject({ ok: false });
-    expect(other.practice.getState().log.todayMinutes).toBe(25);
-  });
-
   it("says a loaded copy once: the sheet says it, so no message is raised", async () => {
     const { session, saved } = await sessionRig();
-    must(session.shell.commands.exportProfile());
+    must(await session.shell.commands.saveCopy());
     session.shell.commands.dismissToast();
-    must(await session.shell.commands.importProfile(textFile("profile.json", saved[0]?.data as string)));
+    must(await session.shell.commands.loadCopy(textFile("copy.gtbackup", saved[0]?.data as Uint8Array)));
     expect(session.shell.getState().toast).toBeNull();
   });
 });

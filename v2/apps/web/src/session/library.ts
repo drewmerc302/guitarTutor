@@ -5,6 +5,7 @@ import type { ImportFailure, ImportReport, ItemStats, SavedLens, ScoreFormat } f
 import { PROFILE_LIMITS } from "@gt/persistence";
 import type { ChordSheet } from "@gt/pdftab";
 import { importVM } from "@gt/viewmodels";
+import type { CopiedItem } from "./copy";
 import { OK, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
 import { MAX_FILE_BYTES, NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
@@ -22,7 +23,7 @@ import type { SongTiming } from "./timing";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
 import { PREPARED_VERSION, itemIdOf, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
-import { sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
+import { BOOKMARKS_MAX, sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
 import type { Bookmark, ItemKind, LibraryCommands, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongSort } from "./types";
 import { SONG_SORTS } from "./types";
@@ -127,6 +128,14 @@ export interface LibraryDeps {
 
 export interface Library extends View<LibraryState, LibraryCommands> {
   load(): Promise<void>;
+  /** What a saved copy holds of the Library: every song and saved item with the file of each song, and the demo songs that were deleted. */
+  gather(): Promise<{ items: CopiedItem[]; goneDemos: string[] }>;
+  /**
+   * Puts the items of a saved copy in, each in the place of the one that is the same: by its id, or a song of the very same
+   * file, whose bookmarks go along. What only this device has stays. Answers with the ids that went and what stands for
+   * them now. For lack of room nothing changes.
+   */
+  takeIn(items: readonly CopiedItem[], goneDemos: readonly string[]): Promise<{ ok: true; replaced: ReadonlyMap<string, string> } | Refused>;
   /** Reads an item for the player, in this track of it. Once `wanted` says no, the track is not made the song's own. */
   open(id: string, trackId?: string, wanted?: () => boolean): Promise<OpenResult>;
   /** The song with this id that has a chord sheet; `null` when there is none, `undefined` while the Library is still being read. */
@@ -264,7 +273,7 @@ function fileNameOf(stem: string, extension: string): string {
 }
 
 /** The name a song leaves with: the one its file came with, made safe. */
-function songFileName(fileName: string): string {
+export function songFileName(fileName: string): string {
   const extension = /\.[a-z0-9]{1,10}$/iu.exec(fileName)?.[0] ?? "";
   return fileNameOf(fileName.slice(0, fileName.length - extension.length), extension);
 }
@@ -292,6 +301,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   let removed: readonly Removed[] = [];
   /** Settles once every song in the Library has the hash of its file (UX-13c): items stored before there were hashes get theirs after the list is shown. */
   let hashing: Promise<void> = Promise.resolve();
+  /** Settles after that, once every song that can has its sections too. */
+  let filling: Promise<void> = Promise.resolve();
 
   /** Remembers a write so that a flush can wait for it. */
   function write(p: Promise<void>): Promise<void> {
@@ -630,6 +641,85 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
 
   /** The row that stands for a set of deleted items in the list of what can be put back. */
   const setRow = (id: string, count: number, kind: ItemKind): LibraryRow => ({ id, kind, title: `${String(count)} items`, artist: null, source: "", bestBpm: null, lastPlayed: null, warning: false, count });
+
+  // -------------------------------------------------------------------------
+  // Saved copies
+
+  async function gather(): Promise<{ items: CopiedItem[]; goneDemos: string[] }> {
+    await writes;
+    const all: CopiedItem[] = [];
+    for (const item of items) {
+      const file = item.kind === "song" ? storedFileOf(await storage.loadFile(item.entry.id).catch(() => undefined)) : undefined;
+      all.push(file === undefined ? { item } : { item, file });
+    }
+    const seen = [...(keptDemo.read() === null ? [] : [DEMO_ID]), ...seenSheets()];
+    return { items: all, goneDemos: seen.filter((id) => !has(id)) };
+  }
+
+  /** The song of the copy, with the bookmarks and the timing of the one it stands for where it has none of its own there. */
+  function withMarksOf(mine: SongItem, song: SongItem): SongItem {
+    const marks = song.bookmarks ?? [];
+    const more = (mine.bookmarks ?? []).filter((b) => !marks.some((m) => m.id === b.id || (m.bar === b.bar && m.name === b.name)));
+    const timing = song.timing ?? mine.timing;
+    return { ...song, ...(more.length === 0 ? {} : { bookmarks: [...marks, ...more].slice(0, BOOKMARKS_MAX) }), ...(timing === undefined ? {} : { timing }) };
+  }
+
+  async function takeIn(copied: readonly CopiedItem[], goneDemos: readonly string[]): ReturnType<Library["takeIn"]> {
+    // Both write to the items here.
+    await Promise.all([filling, writes]);
+    const next = copied.map(({ item, file }): CopiedItem => (item.kind === "song" && file !== undefined ? { item: { ...item, hash: hashBytes(file) }, file } : { item }));
+    const coming = new Set(next.map((x) => itemIdOf(x.item)));
+    /** What is here under another id, and the id that stands for it from now on. */
+    const replaced = new Map<string, string>();
+    const leaving = new Set<string>();
+    for (const mine of items) {
+      const id = itemIdOf(mine);
+      if (coming.has(id)) continue;
+      const marked = mine.kind === "song" && ((mine.bookmarks?.length ?? 0) > 0 || mine.timing !== undefined);
+      if (goneDemos.includes(id) && isDemo(id) && !marked) {
+        leaving.add(id);
+        continue;
+      }
+      const same = mine.kind === "song" ? (x: StoredItem) => x.kind === "song" && mine.hash !== undefined && x.hash === mine.hash : sameAs(mine);
+      const twin = next.find((x) => same(x.item) && (mine.kind === "song" ? x.file !== undefined : titleOf(x.item) === mine.title));
+      if (twin === undefined) continue;
+      if (mine.kind === "song" && twin.item.kind === "song") twin.item = withMarksOf(mine, twin.item);
+      leaving.add(id);
+      replaced.set(id, itemIdOf(twin.item));
+    }
+
+    /** What puts the storage back as it was. */
+    const undo: (() => Promise<void>)[] = [];
+    for (const { item, file } of next) {
+      const id = itemIdOf(item);
+      const mine = items.find((x) => itemIdOf(x) === id);
+      const old = mine?.kind === "song" ? storedFileOf(await storage.loadFile(id).catch(() => undefined)) : undefined;
+      if (mine === undefined) undo.push(() => storage.deleteItem(id));
+      else undo.push(() => storage.putItem(mine, old));
+      const stays = file === undefined || (old !== undefined && hashBytes(old) === hashBytes(file));
+      // Another file has another piece made from it: the old one goes with the old file.
+      if (mine !== undefined && !stays) await write(storage.deleteItem(id));
+      await write(storage.putItem(item, stays ? undefined : file));
+      if (storage.noRoom?.() === true) {
+        for (const back of undo.reverse()) await write(back());
+        return refuse("no-room", "There is not enough room on this device for the songs in this file, so nothing was changed.");
+      }
+    }
+    for (const id of leaving) await write(storage.deleteItem(id));
+
+    const known = new Set(items.map(itemIdOf));
+    items = [...items.filter((x) => !coming.has(itemIdOf(x)) && !leaving.has(itemIdOf(x))), ...next.map((x) => x.item)];
+    if (coming.has(DEMO_ID)) keptDemo.write("in");
+    else if (leaving.has(DEMO_ID)) keptDemo.write("gone");
+    keptSheets.write(JSON.stringify([...new Set([...seenSheets(), ...[...coming].filter((id) => id.startsWith(DEMO_SHEETS))])]));
+    // What was deleted before may be back now: there is nothing left to undo.
+    removed = [];
+    core.dismissToast();
+    for (const id of leaving) deps.onItemChanged(id, null);
+    for (const { item } of next) if (known.has(itemIdOf(item))) deps.onItemChanged(itemIdOf(item), titleOf(item));
+    view.refresh();
+    return { ok: true, replaced };
+  }
 
   // -------------------------------------------------------------------------
   // Commands
@@ -991,8 +1081,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       view.refresh();
       // After the list is shown, and not waited for: only a question about duplicates waits for it.
       hashing = fillHashes().catch(() => undefined);
-      void hashing.then(fillSections).catch(() => undefined);
+      filling = hashing.then(fillSections).catch(() => undefined);
     },
+    gather,
+    takeIn,
     open,
     sheet(id) {
       const item = items.find((x) => itemIdOf(x) === id);
