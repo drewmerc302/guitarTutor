@@ -79,8 +79,8 @@ export function placeAt(chords: readonly StrumChordState[], at: number): Progres
 const LONG_BEATS = 8;
 const WARN_BEATS = 4;
 
-/** The two cards: the chord to play now, large, with the bars it still lasts (the beats in a song that was tapped), and the one that comes next. `counts` is false where nothing is known of that. */
-export function Turn({ chords, place, sounding, counts = true }: { readonly chords: readonly StrumChordState[]; readonly place: ProgressionPlace | null; readonly sounding: number | null; readonly counts?: boolean }): ReactNode {
+/** The two cards: the chord to play now, large, with the bars it still lasts (the beats in a song that was tapped), and the one that comes next. `counts` is false where nothing is known of that; `waits` is what the first card is called while nothing sounds. */
+export function Turn({ chords, place, sounding, counts = true, waits = "First" }: { readonly chords: readonly StrumChordState[]; readonly place: ProgressionPlace | null; readonly sounding: number | null; readonly counts?: boolean; readonly waits?: string }): ReactNode {
   const running = usePractice((s) => s.playing !== null);
   const inChord = usePracticeBeat((b) => b.strumLeft);
   const now = useRef<HTMLElement>(null);
@@ -98,7 +98,7 @@ export function Turn({ chords, place, sounding, counts = true }: { readonly chor
   return (
     <div className="practice-turn" data-part="turn">
       <section ref={now} className="practice-card" data-at="now" data-sounding={sounding === null ? undefined : ""} aria-label="Chord to play now">
-        <Head at={sounding === null ? "First" : "Now"} chord={place.now}>
+        <Head at={sounding === null ? waits : "Now"} chord={place.now}>
           {counted ? (
             <p className="practice-card-left" data-part="left">
               <span>{Math.ceil(left)}</span> <span>{`${left === 1 ? unit : `${unit}s`}${running ? " left" : ""}`}</span>

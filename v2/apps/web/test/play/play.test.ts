@@ -200,14 +200,14 @@ describe("Play: a piece is open", () => {
     const out = draw(r.session);
     const names = buttons(transportOf(out));
     // In this order: the yellow Play first, back second; the bar; the speed steps; Clear for the loop; More; Stand view.
-    expect(names).toEqual(["Play", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "Bookmark", "More, count-in: off", "Stand view"]);
+    expect(names).toEqual(["Play", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 120 bpm", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "Bookmark", "More, count-in: off", "Stand view"]);
     // The loop is a field that opens its panel, no longer a toggle: nothing in the row is one.
     expect(toggles(transportOf(out))).toEqual([]);
     // No longer 56 px (DX-02, DX-09): every control of the transport is the density's; Stand view keeps its large ones.
     const big = all(transportOf(out), (t) => t.name === "button" && /op-button-large/.test(t.attrs.class ?? "")).map(words);
     expect(big).toEqual([]);
     // The speed says its new value when it is changed; the bar, which moves by itself while playing, says nothing.
-    expect(outputs(out)).toEqual(["100%"]);
+    expect(outputs(out)).toEqual(["120 bpm"]);
     expect(words(out)).toContain("Bar 1 of 12");
     expect(words(out)).toMatch(/120 bpm/);
     // What is behind More is not drawn until More is open.
@@ -239,12 +239,12 @@ describe("Play: a piece is open", () => {
     if (t === null) throw new Error("no transport");
     const checked = (tag: Tag): string[] => all(tag, (x) => x.name === "button" && x.attrs["aria-pressed"] === "true" && /^(50|75|100)%$/.test(words(x))).map(words);
     expect(checked(draw(r.session))).toEqual(["100%"]);
-    const slow = await shown(r, { transport: { ...t, speed: 0.75 } });
+    const slow = await shown(r, { transport: { ...t, speed: 0.75, tempo: 90 } });
     expect(checked(slow)).toEqual(["75%"]);
-    expect(outputs(slow)).toEqual(["75%"]);
-    const between = await shown(r, { transport: { ...t, speed: 0.6 } });
+    expect(outputs(slow)).toEqual(["90 bpm"]);
+    const between = await shown(r, { transport: { ...t, speed: 0.6, tempo: 72 } });
     expect(checked(between)).toEqual([]);
-    expect(outputs(between)).toEqual(["60%"]);
+    expect(outputs(between)).toEqual(["72 bpm"]);
   });
 
   it("keeps everything that moves the piece within reach while it plays, and the neck options with it: nothing in the transport is put away", async () => {
@@ -253,7 +253,7 @@ describe("Play: a piece is open", () => {
     if (t === null) throw new Error("no transport");
     const running = await shown(r, { transport: { ...t, playing: true } });
     expect(all(transportOf(running), (x) => x.attrs.inert !== undefined)).toEqual([]);
-    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 100%", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "Bookmark", "More, count-in: off", "Stand view"]);
+    expect(buttons(transportOf(running))).toEqual(["Pause", "Back to start", "Previous bar", "Bar 1 of 12", "Next bar", "\u2212 Decrease speed", "Speed 120 bpm", "+ Increase speed", "50%", "75%", "100%", "Loop off", "Clear loop", "Bookmark", "More, count-in: off", "Stand view"]);
     expect(toggles(transportOf(running))).toEqual([]);
   });
 

@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, FieldButton } from "../../design";
 import { useCommands, usePlay, useShell } from "../../session";
+import { WordsOrTab } from "./WordsOrTab";
 
 /** A title longer than this is set smaller, so that more of it shows. */
 const LONG_TITLE = 40;
@@ -11,7 +12,7 @@ const LONG_TITLE = 40;
  * that it can be read without a mouse. The page has all of it for a screen
  * reader either way.
  */
-function Title({ text }: { text: string }): ReactNode {
+export function Title({ text, part }: { text: string; part?: string }): ReactNode {
   const heading = useRef<HTMLHeadingElement>(null);
   const [cut, setCut] = useState(false);
   const [open, setOpen] = useState(false);
@@ -28,7 +29,11 @@ function Title({ text }: { text: string }): ReactNode {
     watch.observe(el);
     return () => watch.disconnect();
   }, [text]);
-  const label = <span className="play-title-text">{text}</span>;
+  const label = (
+    <span className="play-title-text" data-part={part}>
+      {text}
+    </span>
+  );
   const size = text.length > LONG_TITLE ? 24 : 36;
   return (
     <h1 ref={heading} className={`op-heading op-heading-${String(size)} play-title`}>
@@ -129,7 +134,7 @@ export function HeadActions({ onReport, short = false }: { onReport: () => void;
 }
 
 /**
- * What is playing, where in it, the chord, the key and the tempo: one slim line
+ * What is playing, where in it, the chord and the key (the tempo is on the speed's own control): one slim line
  * above the tab (CX-05); in the column beside the tab on a wide window (`column`)
  * the same facts stand one under another. The ways into the track picker and the
  * import notes are with it (`actions`) where the screen has no place of its own
@@ -141,7 +146,8 @@ export function Header({ onReport, column = false, actions = true, short = false
   const chord = usePlay((s) => s.chordName);
   const key = usePlay((s) => s.keyLabel);
   const instrument = useShell((s) => s.instrument);
-  const tempo = usePlay((s) => s.transport?.tempo ?? null);
+  const sheet = usePlay((s) => s.sheet !== null);
+  const { play } = useCommands();
   // A piece that names chords keeps the place of the chord through a bar that names none.
   const seen = useRef({ title: "", chord: false });
   if (playing !== null && seen.current.title !== playing.title) seen.current = { title: playing.title, chord: false };
@@ -160,6 +166,7 @@ export function Header({ onReport, column = false, actions = true, short = false
           {line}
         </p>
       </div>
+      {sheet ? <WordsOrTab now="tab" onOther={play.showWords} /> : null}
       {/* Every fact has a place of its own that is there whatever it says, so that nothing about the header changes as the piece goes by. */}
       <ul className="play-facts">
         <li className="play-fact play-fact-bar">
@@ -181,12 +188,6 @@ export function Header({ onReport, column = false, actions = true, short = false
           <li className="play-fact play-fact-tuning">
             <span className="play-fact-label">Tuning</span>
             <span className="play-fact-value">{instrument.words}</span>
-          </li>
-        )}
-        {tempo === null ? null : (
-          <li className="play-fact play-fact-tempo">
-            <span className="play-fact-label">Tempo</span>
-            <span className="play-fact-value">{`${String(Math.round(tempo))} bpm`}</span>
           </li>
         )}
       </ul>

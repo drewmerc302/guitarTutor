@@ -184,6 +184,8 @@ export interface PlayState {
   itemId: string | null;
   /** What was opened, `null` when nothing is. */
   kind: ItemKind | null;
+  /** Library id of the song with words whose chords these are: it has a page with the words too. `null` for anything else. */
+  sheet: string | null;
   /** Header and form grid: title, artist, section, bar n of N, whole seconds. */
   nowPlaying: NowPlayingVM | null;
   /** The chosen track bar by bar, worked out once per loaded piece (the same object from one state to the next); `null` when nothing is open. */
@@ -328,6 +330,8 @@ export interface PlayCommands {
   setCountIn(bars: CountInBars): void;
   /** Time (`metric`) or Step (`step`). Time is refused for a file whose timing cannot be trusted. */
   setClockMode(mode: ClockMode): Outcome;
+  /** Shows the song with its words, at the bar and the tempo it has here. Refused for a piece that has none. */
+  showWords(): Outcome;
   /** Step mode: the next note or chord. */
   stepForward(): void;
   /** Step mode: the one before. */
@@ -699,6 +703,8 @@ export interface SongSheetState {
   capo: number;
   /** The tempo of the recording its chords were tapped along with, rounded; `null` until they were. */
   bpm: number | null;
+  /** The song's own tempo, which is 100% of its speed: the tapped one, or the one a sample comes with; `null` where neither is known. */
+  fullBpm: number | null;
   sections: readonly {
     /** "Verse 1"; empty for lines that stand before any heading. */
     name: string;
@@ -835,6 +841,8 @@ export interface PracticeState {
   songs: readonly SheetRow[];
   /** A bar of clicks before the drill starts: the app's own count-in setting, which this switches between none and one bar. */
   countIn: boolean;
+  /** The same setting as it is: how many bars. */
+  countInBars: CountInBars;
   /** The click that goes with a scale or the keys. The strumming has none of its own; the click drill is the click. */
   click: boolean;
   metronome: {
@@ -913,7 +921,9 @@ export interface PracticeState {
       palette: readonly { name: string; numeral: string }[];
       /** The circle of fifths, ring by ring from the outside, each from C: the chords of the key are the ones with a `chord`. */
       circle: readonly CircleWedge[];
-      /** Index of the chord it starts from: the first, or the one the player chose to come back to. */
+      /** The bar, from 1, each chord begins in, how many bars there are, and the beats in one. */
+      bars: { of: readonly number[]; count: number; beats: number };
+      /** Index of the chord it starts from: the first, or the one the player chose to come back to; in a song, where it was paused. */
       startAt: number;
       /** How the chords are played, and what there is to choose. */
       shapes: ChordShapes & { stringSets: readonly { value: StringSet; label: string }[]; areas: readonly { value: NeckArea; label: string }[] };
@@ -1034,6 +1044,8 @@ export interface PracticeCommands {
   closeSong(): void;
   /** Sets up what a page is for, as it was left there. Nothing changes when it is there already, and for the songs when none has been opened yet. */
   openTopic(topic: Topic): void;
+  /** Goes to the chord at this index: what sounds goes on from there, and what does not waits there. */
+  goToChord(chord: number): Outcome;
   /** Starts the progression from the chord at this index, at once when it sounds already; Start comes back to it until another is chosen. */
   startProgressionAt(chord: number): Outcome;
   /** Begins to take the taps of a song's chords, the first of them for the chord at this index. What sounds stops. */
@@ -1052,7 +1064,7 @@ export interface PracticeCommands {
   setProgressionShapes(patch: Partial<ChordShapes>): Outcome;
   /** Ticks or unticks "can play this" for a pattern. */
   toggleDone(patternId: string): void;
-  /** Opens the drill on the page in the player: its exercise, its strumming (the chord, or the progression) or its twelve keys. A click has nothing to open and is refused. */
+  /** Opens the drill on the page in the player: its exercise, its strumming (the chord, or the progression; a song at the place and the tempo it has here) or its twelve keys. A click has nothing to open and is refused. */
   openInPlayer(): Outcome;
   /** Adds minutes of practice to today. */
   logSession(minutes: number, focus: string): Outcome;

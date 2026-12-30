@@ -1,23 +1,24 @@
 import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "../../design";
 import { useCommands, usePracticeBeat, type SongSheetState } from "../../session";
+import { PatternGrid } from "./PatternGrid";
 import { Turn, placeAt, type StrumProgression } from "./Progression";
+import { useShort } from "./useWidth";
 
 type Section = SongSheetState["sections"][number];
 type Line = Section["lines"][number];
 
-/** What a part without a heading is called on its button. */
-const sectionName = (section: Section): string => (section.name === "" ? "Start" : section.name);
+/** What a part is called on the map: one without a heading is where the song starts. */
+export const sectionName = (section: Section): string => (section.name === "" ? "Start" : section.name);
 
 /** Whether the chord at `at` is one of these. */
 const holds = ({ from, to }: { from: number; to: number }, at: number): boolean => from <= at && at < to;
 
 /**
- * A song from its chord sheet: its parts, each a button that plays from there; the words with the chords over them,
- * where the chord to play is on yellow, the next one in a dashed box and the lines already played are faded; and beside
- * them the chord to play now, large, with the one that comes next under it. The words follow the music by themselves.
- * A press on a chord plays from it, and Start comes back to it until another is pressed. The chords last a bar each until
- * the player has tapped them along with the recording once.
+ * A song from its chord sheet: the words with the chords over them, where the chord to play is on yellow, the next one
+ * in a dashed box and the lines already played are faded; and beside them the strumming, the chord to play now, large,
+ * and the one that comes next under it. The words follow the music by themselves. A press on a chord plays from it. The
+ * chords last a bar each until the player has tapped them along with the recording once.
  */
 export function Song({ progression, song }: { readonly progression: StrumProgression; readonly song: SongSheetState }): ReactNode {
   const { practice } = useCommands();
@@ -28,11 +29,12 @@ export function Song({ progression, song }: { readonly progression: StrumProgres
   const on = tapping?.at ?? sounding;
   const next = tapping !== null ? tapping.next : chords.length > 1 ? (at + 1) % chords.length : null;
   const words = useRef<HTMLDivElement>(null);
-  useFollow(words, at);
+  useFollow(words, at, tapping !== null);
+  const short = useShort();
   return (
     <div className="practice-song" data-part="song">
       <div className="practice-song-sheet">
-        {tapping === null ? <Parts song={song} at={at} /> : <TapBar progression={progression} tapping={tapping} />}
+        {tapping === null ? null : <TapBar progression={progression} tapping={tapping} />}
         {/* The words have a scroll of their own: the keyboard must reach it. */}
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <div ref={words} className="practice-song-words" role="region" aria-label="Words and chords" tabIndex={0} data-part="song-words">
@@ -58,37 +60,8 @@ export function Song({ progression, song }: { readonly progression: StrumProgres
           ))}
         </div>
       </div>
-      <Turn chords={chords} place={placeAt(chords, at)} sounding={on} counts={tapping === null} />
-    </div>
-  );
-}
-
-/** The parts of the song, each a button that plays from there, and how its chords are timed. */
-function Parts({ song, at }: { readonly song: SongSheetState; readonly at: number }): ReactNode {
-  const { practice } = useCommands();
-  return (
-    <div className="practice-song-top">
-      <div className="practice-song-parts" role="group" aria-label="Play from a part of the song" data-part="song-parts">
-        {song.sections.map((s, i) =>
-          s.from === s.to ? null : (
-            <button key={i} type="button" className="practice-song-part" aria-current={holds(s, at) ? "step" : undefined} onClick={() => practice.startProgressionAt(s.from)}>
-              <bdi>{sectionName(s)}</bdi>
-            </button>
-          ),
-        )}
-      </div>
-      <div className="practice-song-timing" role="group" aria-label="Timing of the song" data-part="song-timing">
-        {song.bpm === null ? (
-          <p>One bar for each chord</p>
-        ) : (
-          <>
-            <p>{`Tapped at ${String(song.bpm)} bpm`}</p>
-            <Button onClick={() => practice.countSong(0.5)}>{`Count at ${String(Math.round(song.bpm / 2))}`}</Button>
-            <Button onClick={() => practice.countSong(2)}>{`Count at ${String(song.bpm * 2)}`}</Button>
-          </>
-        )}
-        <Button onClick={() => practice.startTapping()}>{song.bpm === null ? "Tap the timing" : "Tap again"}</Button>
-      </div>
+      <PatternGrid low={short} short={short} />
+      <Turn chords={chords} place={placeAt(chords, at)} sounding={on} counts={tapping === null} waits={at === 0 ? "First" : "Now"} />
     </div>
   );
 }
@@ -164,7 +137,7 @@ const SongLine = memo(function SongLine({ line, chords, now, next, played, onPla
                 <button
                   type="button"
                   className="practice-song-chord"
-                  // The parts above are the way in for the keyboard: a stop at each of a hundred chords is none.
+                  // The map under the words is the way in for the keyboard: a stop at each of a hundred chords is none.
                   tabIndex={-1}
                   aria-label={`Play from ${chords[chord]?.name ?? ""}`}
                   aria-current={chord === now ? "step" : undefined}
@@ -186,16 +159,18 @@ const SongLine = memo(function SongLine({ line, chords, now, next, played, onPla
 /** How far down the words the line that is played stands: what comes is under it. */
 const EYE = 0.28;
 
-/** Keeps the line of the chord at `at` in view, without moving the page round the words. On one line they stay where the player may have moved them. */
-function useFollow(ref: { readonly current: HTMLDivElement | null }, at: number): void {
+/** Keeps the line of the chord at `at` in view, without moving the page round the words. On one line they stay where the player may have moved them, until `tapping` changes the height there is. */
+function useFollow(ref: { readonly current: HTMLDivElement | null }, at: number, tapping: boolean): void {
   const shown = useRef<Element | null>(null);
+  const was = useRef(tapping);
   useLayoutEffect(() => {
     const box = ref.current;
     const line = box?.querySelector('.practice-song-chord[aria-current="step"]')?.closest(".practice-song-line") ?? null;
-    if (box === null || line === null || line === shown.current) return;
-    const still = shown.current === null || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (box === null || line === null || (line === shown.current && was.current === tapping)) return;
+    const still = shown.current === null || was.current !== tapping || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     shown.current = line;
+    was.current = tapping;
     const top = line.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight * EYE;
     box.scrollTo({ top: Math.max(0, Math.round(top)), behavior: still ? "auto" : "smooth" });
-  }, [ref, at]);
+  }, [ref, at, tapping]);
 }

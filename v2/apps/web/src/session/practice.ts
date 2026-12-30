@@ -210,6 +210,8 @@ export interface Practice extends PracticeFacade {
   refresh(): void;
   /** Puts a song of the library up as the progression, from its first chord. */
   openSong(id: string): Outcome;
+  /** The same, at a bar (from 1) and a tempo: the player's way back to the words. */
+  openSongAt(id: string, bar: number, bpm: number): Outcome;
   /** Puts a saved progression back on its page as it was saved. */
   openProgression(item: MadeItem, recipe: ProgressionRecipe): Outcome;
   /** Puts a saved exercise back on its page as it was saved; `null` when it was saved before the page was kept with it, and only the player can play it. */
@@ -581,11 +583,29 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     });
   };
 
+  /** The bars of the progression, and the one each chord begins in. */
+  const barsOfChords = (): NonNullable<PracticeState["strumming"]["progression"]>["bars"] => {
+    const c = strumChords();
+    const beats = beatsOf(c);
+    const bar = barBeats(preset);
+    return memo("bars of the chords", [c, beats, bar], () => {
+      const lengths = beats ?? c.chords.map((x) => x.bars * bar);
+      let at = 0;
+      const of = lengths.map((n) => {
+        const start = at;
+        at += n;
+        return Math.floor(start / bar + 1e-6) + 1;
+      });
+      return { of, count: Math.max(1, Math.ceil(at / bar - 1e-6)), beats: bar };
+    });
+  };
+
   /** What the screen shows of the progression: the chords, and the reason it cannot be played when it cannot. */
   function progressionState(): NonNullable<PracticeState["strumming"]["progression"]> {
     const c = strumChords();
     const made = strumProgression().made;
     const key = strumOwnKey;
+    const bars = barsOfChords();
     const presets = memo("strum presets", [key], () => PROGRESSION_PRESETS.filter((p) => resolvePreset(p, key).ok).map((p) => ({ value: p.id, label: presetLabel(p, key), name: presetName(p), steps: presetSteps(p, key) })));
     const inst = core.instrument();
     const { handedness } = core.settings();
@@ -600,7 +620,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const next = tapping.from + tapping.times.length;
       return { at: tapping.times.length === 0 ? null : next - 1, next: next < chords.length ? next : null };
     });
-    return memo("strum progression state", [c, chords, tapped, presets, strumProgressionId, own, strumFrom, shapes, neck, made.ok ? null : made.message], () => ({
+    return memo("strum progression state", [c, chords, bars, tapped, presets, strumProgressionId, own, strumFrom, shapes, neck, made.ok ? null : made.message], () => ({
       presetId: c.song === null ? strumProgressionId : `${SONG}${c.song.id}`,
       name: c.song !== null ? c.song.title : strumProgressionId === OWN ? "Your progression" : (presets.find((p) => p.value === strumProgressionId)?.name ?? ""),
       ownWaits: strumProgressionId !== OWN && own.slots.length > 0,
@@ -614,6 +634,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       boxes: boxesOf(c),
       palette: memo("palette", [key], () => paletteOf(key)),
       circle: memo("circle", [key], () => circleOf(key)),
+      bars,
       startAt: strumFrom,
       shapes,
       area: NECK_AREAS.find((a) => a.value === shapes.area) ?? { from: 1, to: 5 },
@@ -813,10 +834,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     return OK;
   }
 
-  /** Ends what sounds, if anything: its minutes are logged and its audio stops. */
+  /** Ends what sounds, if anything: its minutes are logged and its audio stops. A song keeps its place, and goes on from the chord it was at. */
   function end(): void {
     keepTaps();
     const over = sounding;
+    if (over.at === "strumming" && strumSong !== null) strumFrom = strumPlace().chord ?? strumFrom;
     if (over.at !== "silent") {
       // The tempo in force is read while the drill still sounds.
       const reached = tempoInForce();
@@ -1683,6 +1705,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       hub: hubOf(),
       songs: deps.sheets(),
       countIn: core.settings().countIn > 0,
+      countInBars: core.settings().countIn,
       click: clickNow(),
       metronome: memo("metronome state", [cfg, metronomeInput, clicking], () => ({
         running: clicking,
@@ -1948,6 +1971,39 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     });
   }
 
+  function openSongAt(id: string, bar: number, bpm: number): Outcome {
+    const r = openSong(id);
+    if (!r.ok) return r;
+    // The chord that begins in the bar, or the one that is held into it.
+    const { of } = barsOfChords();
+    strumFrom = Math.max(0, of.includes(bar) ? of.indexOf(bar) : of.filter((b) => b < bar).length - 1);
+    core.setTempo(bpm);
+    return done();
+  }
+
+  /** The song on the page in the player: at the chord it is at, and as fast as here. The full speed is the song's own where it is known and this is no faster. */
+  function songInPlayer(song: SheetSong): Outcome {
+    end();
+    const { fullBpm, sections } = songState(song);
+    const bpm = core.tempo();
+    const full = fullBpm !== null && bpm <= fullBpm && bpm >= fullBpm * MIN_SPEED ? fullBpm : bpm;
+    const { made } = strumProgression(full);
+    if (!made.ok) return refused(made.reason, made.message);
+    const { of } = barsOfChords();
+    const names = sections.flatMap((s) => (s.from === s.to ? [] : [{ name: s.name === "" ? "Start" : s.name, bar: of[s.from] ?? 1 }]));
+    deps.play({
+      itemId: null,
+      kind: "progression",
+      title: song.title,
+      artist: song.artist,
+      piece: made.value,
+      song: null,
+      sheet: { id: song.id, sections: names.filter((s, i) => s.bar !== names[i + 1]?.bar) },
+      at: { bar: of[strumFrom] ?? 1, speed: bpm / full },
+    });
+    return done();
+  }
+
   const appState = (lens: AppState["lens"]): AppState => {
     const { tuning, capo } = core.settings();
     return { screen: "practice", key: lens.key, tuning, capo, lens, exercise, strumPattern: patternNow().text, bpm: core.tempo() };
@@ -2013,8 +2069,10 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (d !== undefined && step !== undefined && !(place === 0 && d.last < 0)) goOnFrom(d, step.startTick);
     },
     start(want) {
-      // One that sounded already is over, and the one that starts now is counted on its own.
+      // One that sounded already is over, and the one that starts now is counted on its own, from the place that was asked for.
+      const from = strumFrom;
       end();
+      strumFrom = from;
       drill.silence();
       deps.silencePlayer();
       wake();
@@ -2251,6 +2309,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         strumFrom = 0;
       });
     },
+    goToChord(chord) {
+      if (sounding.at === "strumming") return commands.startProgressionAt(chord);
+      if (strumChords().chords[chord] === undefined) return refused("no-such-chord", "The progression has no such bar.");
+      strumFrom = chord;
+      return done();
+    },
     startProgressionAt(chord) {
       if (strumChords().chords[chord] === undefined) return refused("no-such-chord", "The progression has no such bar.");
       strumFrom = chord;
@@ -2293,6 +2357,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const next = song?.timing ? counted(song.timing, times) : null;
       if (song === null || next === null) return refused("no-such-count", "This song cannot be counted that way: the tempo or the beats would be out of what the app plays.");
       const tempo = core.tempo();
+      if (sounding.at === "strumming") strumFrom = strumPlace().chord ?? strumFrom;
       deps.setTiming(song.id, next);
       core.setTempo(tempo * times);
       restrum("fresh");
@@ -2334,6 +2399,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         deps.play({ itemId: null, kind: "exercise", title: made.title, artist: null, piece: made.piece, song: null });
         return done();
       }
+      const song = songNow();
+      if (song !== null) return songInPlayer(song);
       const { recipe } = strumProgression();
       const made = recipe === null || !isBand(band) ? strumProgression().made : progressionPiece(withBand(recipe), strumChords().title);
       if (!made.ok) return refused(made.reason, made.message);
@@ -2482,6 +2549,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       },
     },
     openSong,
+    openSongAt,
     openProgression,
     openExercise,
     songGone(id) {

@@ -1,17 +1,19 @@
 import type { ClockMode, CountInBars } from "@gt/contracts";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type ReactNode } from "react";
-import { Button, Choice, ChoiceButton, FieldButton, Go, Select, Stepper, Toggle } from "../../design";
+import { useEffect, useRef, useState, type RefObject, type ReactNode } from "react";
+import { Button, Choice, FieldButton, Go, Select, Stepper, Toggle } from "../../design";
 import { createPortal } from "react-dom";
 import { Sheet } from "../../parts";
 import { useCommands, usePlay, useShell } from "../../session";
 import { useTell } from "./Announce";
-import { BarField, BarForm, inertWhen, usePopup } from "./BarField";
+import { BarField, BarForm, inertWhen, usePlayBar } from "./BarField";
 import { BendGauge } from "./BendGauge";
 import { BookmarkBoxes, BookmarkField, BookmarkList } from "./BookmarkField";
 import { LoopField, LoopForm, LoopGhost, loopWords } from "./LoopField";
 import { useDock } from "./measure";
+import { PRESETS, SpeedField } from "./SpeedField";
+import { useRoomInRow } from "./useRoomInRow";
 
-const COUNT_IN: readonly { value: CountInBars; label: string }[] = [
+export const COUNT_IN: readonly { value: CountInBars; label: string }[] = [
   { value: 0, label: "Off" },
   { value: 1, label: "1 bar" },
   { value: 2, label: "2 bars" },
@@ -20,16 +22,10 @@ const CLOCK: readonly { value: ClockMode; label: string }[] = [
   { value: "metric", label: "Time" },
   { value: "step", label: "Step" },
 ];
-/** The speeds that take one tap; the steps of 5 reach the rest. */
-const PRESETS: readonly { value: number; label: string }[] = [
-  { value: 50, label: "50%" },
-  { value: 75, label: "75%" },
-  { value: 100, label: "100%" },
-];
 /** What a control that waits for the pause says. */
 const PAUSE_FIRST = "Pause to change this";
 /** The words of the count-in on More's second line. */
-const COUNT_IN_WORDS: Record<CountInBars, string> = { 0: "off", 1: "1 bar", 2: "2 bars" };
+export const COUNT_IN_WORDS: Record<CountInBars, string> = { 0: "off", 1: "1 bar", 2: "2 bars" };
 
 export interface TransportProps {
   /** Takes the focus when a loop is cleared while one of its ends has it. */
@@ -56,104 +52,6 @@ export interface TransportProps {
   flagged?: boolean;
   /** The same for the names of the sections. */
   named?: boolean;
-}
-
-const MINUS = "\u2212";
-
-/**
- * The speed (CX-05): a step down, the speed as a field (its caption over its value) that opens the presets, 50, 75 and
- * 100 percent, in a pop-up over the row, and a step up. The speed is said again to a screen reader when it changes, by
- * an output of its own that nobody sees. Escape, a press outside, or a choice closes the pop-up.
- */
-function SpeedField({ percent }: { percent: number }): ReactNode {
-  const { play } = useCommands();
-  // Opened, the focus goes to the preset that is chosen (or the first), so that Tab and the arrows start there.
-  const { open, setOpen, box, field, pop } = usePopup((shown) => (shown.querySelector<HTMLElement>('[aria-pressed="true"]') ?? shown.querySelector<HTMLElement>("button"))?.focus());
-  const hint = useId();
-  const id = useId();
-  const step = (off: boolean, to: number): { "aria-disabled": true | undefined; onClick: () => void } => inertWhen(off, () => play.setSpeed(Math.min(100, Math.max(25, to)) / 100));
-  return (
-    <div ref={box} className="play-speed" data-flow="">
-      <Button aria-label={`${MINUS} Decrease speed`} {...step(percent <= 25, percent - 5)}>
-        {MINUS}
-      </Button>
-      <FieldButton ref={field} caption="Speed" value={`${String(percent)}%`} aria-label={`Speed ${String(percent)}%`} aria-describedby={hint} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} />
-      <Button aria-label="+ Increase speed" {...step(percent >= 100, percent + 5)}>
-        +
-      </Button>
-      <span id={hint} className="play-hidden">Choose 50, 75 or 100 percent</span>
-      <output className="play-hidden">{`${String(percent)}%`}</output>
-      {/* Always drawn, out of sight until it is opened: what is in it is there to be read in the page as the presets are. */}
-      <div ref={pop} id={id} className="play-speed-pop" role="group" aria-label="Speed presets" hidden={!open}>
-        {PRESETS.map((p) => (
-          <ChoiceButton
-            key={p.value}
-            pressed={p.value === percent}
-            onClick={() => {
-              // Choosing the speed it already has closes the pop-up too.
-              if (p.value !== percent) play.setSpeed(p.value / 100);
-              setOpen(false);
-              field.current?.focus();
-            }}
-          >
-            {p.label}
-          </ChoiceButton>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * What has a place in the row: the bar field and Bookmark, the row staying one line with them; Bookmark goes to More
- * first. Worked out from the widths of the row's parts, theirs among them also while they are put away (they are laid
- * out for the moment of the reading only), so that the answer does not turn on itself.
- */
-function useRoomInRow(row: RefObject<HTMLDivElement | null>, on: boolean, watch: string): { bar: boolean; mark: boolean } {
-  const [bar, setBar] = useState(true);
-  const [mark, setMark] = useState(true);
-  useLayoutEffect(() => {
-    const el = row.current;
-    if (!on || el === null) return undefined;
-    const read = (): void => {
-      const field = el.querySelector<HTMLElement>(":scope > .play-bar-field");
-      if (field === null) return;
-      const bookmark = el.querySelector<HTMLElement>(":scope > .play-mark-field");
-      const away = [field, bookmark].filter((f): f is HTMLElement => f?.hasAttribute("data-out") === true);
-      for (const f of away) f.removeAttribute("data-out");
-      const style = getComputedStyle(el);
-      const gap = parseFloat(style.columnGap) || 0;
-      const parts = [...el.children].filter((c) => getComputedStyle(c).display !== "none");
-      // The room for the bend gauges takes what is left: it asks for none.
-      const need = parts.reduce((sum, c) => sum + (c.classList.contains("play-middle") ? 0 : c.getBoundingClientRect().width), (parts.length - 1) * gap);
-      const room = el.getBoundingClientRect().width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-      const spare = bookmark === null ? 0 : bookmark.getBoundingClientRect().width + gap;
-      for (const f of away) f.setAttribute("data-out", "");
-      // A hair over wraps: the slack is for the arithmetic only.
-      setMark(need <= room + 0.01);
-      setBar(need - spare <= room + 0.01);
-    };
-    read();
-    // Read in the next frame: read within the observer's own delivery, the browser reports a loop as the window narrows on touch.
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(read);
-    });
-    observer.observe(el);
-    for (const part of el.children) observer.observe(part);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [row, on, watch]);
-  // What goes to More takes the focus with it: More has it.
-  useLayoutEffect(() => {
-    const el = row.current;
-    if (el === null || ![...el.querySelectorAll(":scope > [data-out]")].some((f) => f.contains(document.activeElement))) return;
-    el.querySelector<HTMLElement>('[data-part="more"]')?.focus();
-  }, [row, bar, mark]);
-  return { bar, mark };
 }
 
 /**
@@ -186,6 +84,7 @@ function MoreSheet({
   const t = usePlay((s) => s.transport);
   const { play } = useCommands();
   const tell = useTell();
+  const at = usePlayBar();
   if (t === null) return null;
   const stepping = t.clockMode === "step";
   return (
@@ -212,7 +111,7 @@ function MoreSheet({
         )}
         {/* Where the row has no loop panel (a phone): the same boxes and lengths here. */}
         {loopBoxes ? <LoopForm onDone={onClose} /> : null}
-        {goToBar ? <BarForm onGone={onClose} /> : null}
+        {goToBar ? <BarForm {...at} onGone={onClose} /> : null}
         {markBoxes ? <BookmarkBoxes onDone={onClose} /> : null}
         <BookmarkList marks={markList} sections={sectionList} onGone={onClose} />
         {onOptions === undefined ? null : <Button onClick={onOptions}>Neck options</Button>}
@@ -256,6 +155,7 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   useDock(bar, t !== null, windowHeight, upright);
   // Bookmarks are kept for a song of the Library.
   const song = usePlay((s) => s.bookmarks !== null);
+  const at = usePlayBar();
   const fits = useRoomInRow(bar, flow, t === null ? "" : `${t.clockMode} ${String(t.barCount)} ${String(stage)} ${String(song)}`);
   // The arrow keys change the speed and the shell says so; the output of the speed is for its own buttons, so it is told to keep quiet while a key is down.
   useEffect(() => {
@@ -278,6 +178,9 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
   const stepping = t.clockMode === "step";
   const looped = t.loop !== null;
   const percent = Math.round(t.speed * 100);
+  // The speed is said in bpm: what the piece goes at here, at this speed.
+  const bpmAt = (v: number): number => Math.round((t.tempo / t.speed) * (v / 100));
+  const setPercent = (v: number): void => play.setSpeed(Math.min(100, Math.max(25, v)) / 100);
   // The controls of the play area are the density's (DX-02); Stage and a phone keep the large ones of a hand off the strings.
   const big = !flow;
 
@@ -290,19 +193,19 @@ export function Transport({ loopButton, more = null, away = false, onShowTab, sh
     </Button>
   );
   // The bar field, where the row has room for it; More has it where not (and on a phone).
-  const barField = flow ? <BarField key="bar" out={!fits.bar} /> : null;
+  const barField = flow ? <BarField key="bar" {...at} out={!fits.bar} /> : null;
   const markField = flow && song ? <BookmarkField key="bookmark" out={!fits.mark} /> : null;
   // On a phone the transport is two rows: Play and back, then the speed, Loop and More. This is where the first ends.
   const rows = <span key="rows" className="play-rows" aria-hidden="true" />;
   // The speed shows when it is not full: the preset that was chosen is filled, or, between presets, the number stands alone between the steps.
   const speed = flow ? (
-    <SpeedField key="speed" percent={percent} />
+    <SpeedField key="speed" bpm={bpmAt(percent)} percent={percent} onPercent={setPercent} down={{ off: percent <= 25, go: () => setPercent(percent - 5) }} up={{ off: percent >= 100, go: () => setPercent(percent + 5) }} />
   ) : (
     <div key="speed" className="play-speed">
       <div className="play-presets">
         <Choice<number> legend="Speed" options={PRESETS} value={percent} onChange={(v) => play.setSpeed(v / 100)} />
       </div>
-      <Stepper label="Speed" value={percent} min={25} max={100} step={5} format={(v) => `${String(v)}%`} onChange={(v) => play.setSpeed(v / 100)} />
+      <Stepper label="Speed" value={percent} min={25} max={100} step={5} format={(v) => `${String(bpmAt(v))} bpm`} onChange={(v) => play.setSpeed(v / 100)} />
     </div>
   );
   // On or off, and which bars it holds, said in words: in the row a field that opens the loop panel, elsewhere a toggle. Clear keeps its place when there is nothing to clear.

@@ -59,19 +59,33 @@ export function usePopup(enter: (pop: HTMLDivElement) => void): Popup {
   return { open, setOpen, box, field, pop };
 }
 
-/**
- * Go to bar: a box for the number (the present bar in it as it comes), Go, and, for a track that comes in late, the bar
- * of its first note. `onGone` is told once the piece has been sent there.
- */
-export function BarForm({ onGone }: { onGone: () => void }): ReactNode {
+/** The present bar and the last one, both from 1, and the way to another. */
+export interface BarPlace {
+  bar: number;
+  last: number;
+  /** The bar of the first note. */
+  first?: number;
+  onBar: (bar: number) => void;
+}
+
+/** The place of the piece in the player. */
+export function usePlayBar(): BarPlace {
   const bar = usePlay((s) => s.transport?.bar ?? 1);
   const last = usePlay((s) => Math.max(1, s.transport?.barCount ?? 1));
   const first = usePlay((s) => s.songMap?.start ?? 1);
   const { play } = useCommands();
+  return { bar, last, first, onBar: play.seekBar };
+}
+
+/**
+ * Go to bar: a box for the number (the present bar in it as it comes), Go, and, for a track that comes in late, the bar
+ * of its first note. `onGone` is told once the piece has been sent there.
+ */
+export function BarForm({ bar, last, first = 1, onBar, onGone }: BarPlace & { onGone: () => void }): ReactNode {
   const [text, setText] = useState(() => String(bar));
   const [wrong, setWrong] = useState(false);
   const go = (to: number): void => {
-    play.seekBar(to);
+    onBar(to);
     onGone();
   };
   const submit = (e: FormEvent): void => {
@@ -102,11 +116,11 @@ export function BarForm({ onGone }: { onGone: () => void }): ReactNode {
 /**
  * The bar, built as the speed is: the bar before, the bar as a field that opens Go to bar in a pop-up, and the bar
  * after. The field changes as the piece plays and is not said by itself. `out`: the row has no room, and it is put away.
+ * `onStep` goes a bar on or back where that is not simply the next number.
  */
-export function BarField({ out }: { out: boolean }): ReactNode {
-  const bar = usePlay((s) => s.transport?.bar ?? 1);
-  const last = usePlay((s) => Math.max(1, s.transport?.barCount ?? 1));
-  const { play } = useCommands();
+export function BarField({ out, onStep, ...at }: BarPlace & { out: boolean; onStep?: (by: 1 | -1) => void }): ReactNode {
+  const { bar, last, onBar } = at;
+  const step = onStep ?? ((by: 1 | -1) => onBar(bar + by));
   const { open, setOpen, box, field, pop } = usePopup((shown) => shown.querySelector("input")?.select());
   const id = useId();
   useEffect(() => {
@@ -117,7 +131,7 @@ export function BarField({ out }: { out: boolean }): ReactNode {
   const widest = `${"8".repeat(String(last).length)} of ${String(last)}`;
   return (
     <div ref={box} className="play-bar-field" data-out={out ? "" : undefined}>
-      <Button aria-label="Previous bar" {...inertWhen(bar <= 1, () => play.seekBar(bar - 1))}>
+      <Button aria-label="Previous bar" {...inertWhen(bar <= 1, () => step(-1))}>
         {"\u2039"}
       </Button>
       <FieldButton
@@ -133,12 +147,13 @@ export function BarField({ out }: { out: boolean }): ReactNode {
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
       />
-      <Button aria-label="Next bar" {...inertWhen(bar >= last, () => play.seekBar(bar + 1))}>
+      <Button aria-label="Next bar" {...inertWhen(bar >= last, () => step(1))}>
         {"\u203a"}
       </Button>
       <div ref={pop} id={id} className="play-bar-pop" role="group" aria-label="Choose a bar" hidden={!open}>
         {open ? (
           <BarForm
+            {...at}
             onGone={() => {
               setOpen(false);
               field.current?.focus();

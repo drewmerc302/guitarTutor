@@ -362,10 +362,6 @@
   width: 6rem;
 }
 
-.op .play-fact-tempo {
-  width: 5.5rem;
-}
-
 .op .play-fact-label {
   font-size: var(--op-text);
   font-weight: 600;
@@ -423,8 +419,7 @@
 
   .op .play-fact-bar,
   .op .play-fact-chord,
-  .op .play-fact-key,
-  .op .play-fact-tempo {
+  .op .play-fact-key {
     width: auto;
     min-width: 0;
   }
@@ -1229,7 +1224,7 @@
   min-width: 0;
 }
 
-/* ---- The info row: the song (title, artist, bar, chord, key, tempo), then the shape on the neck, Stay on this shape and the finger legend ---- */
+/* ---- The info row: the song (title, artist, bar, chord, key), then the shape on the neck, Stay on this shape and the finger legend ---- */
 
 /*
  * Each part has a width that does not depend on what it says (the shape's name is cut, the facts have places of their
@@ -1359,10 +1354,6 @@
   max-width: 9rem;
 }
 
-.op .play[data-flow] .play-info .play-fact-tempo {
-  min-width: 5rem;
-}
-
 .op .play[data-flow] .play-info .play-fact-tuning {
   max-width: 12rem;
 }
@@ -1473,7 +1464,6 @@
 .op .play[data-flow][data-wrap] .play-info .play-fact-bar,
 .op .play[data-flow][data-wrap] .play-info .play-fact-chord,
 .op .play[data-flow][data-wrap] .play-info .play-fact-key,
-.op .play[data-flow][data-wrap] .play-info .play-fact-tempo,
 .op .play[data-flow][data-wrap] .play-info .play-fact-tuning {
   flex-wrap: wrap;
   width: auto;
@@ -1722,6 +1712,24 @@
   gap: var(--op-space);
   min-width: 3.5rem;
   min-height: var(--op-control-h);
+}
+
+/* A song with words, beside its title: which of the two is shown. What it is for is said, not seen. */
+.op .play-words-or-tab legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.op .play-words-or-tab {
+  flex: none;
+}
+
+.op .play-words-or-tab .op-choice-row {
+  flex-wrap: nowrap;
 }
 
 /* The bar: put away where the row has no room for it (More has it then). */

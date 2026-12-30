@@ -218,6 +218,15 @@ const webConfigs = jsxA11y
         ]),
       },
       {
+        // A song with words has the player's own row of controls and map (screens/play/index.ts), so that both kinds of song work alike.
+        files: ["apps/web/src/screens/practice/SongPage.tsx"],
+        rules: webRestricted(webNotThemed, `apps/web/src/screens and src/shell ${webThemedOnly}`, [
+          webFolders(["app", "audio", "harness", "reference", "transport", "screens", "shell"], webScreenFolders),
+          { regex: "^\\.\\./(play/.|library(/|$))", message: webScreenFolders },
+          { regex: "^(\\.\\./)+session/.", message: "Import from src/session itself: the rest of the folder is not for screens." },
+        ]),
+      },
+      {
         // Shared parts are drawn from props alone.
         files: ["apps/web/src/parts/**/*.{ts,tsx}"],
         rules: webRestricted(webNotThemed, `apps/web/src/parts ${webThemedOnly}`, [

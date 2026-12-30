@@ -177,7 +177,7 @@ test("while it plays a hand reaches pause, back, the speed, loop, More and Stand
     "Bar 1 of 12",
     "Next bar",
     "\u2212 Decrease speed",
-    "Speed 100%",
+    expect.stringMatching(/^Speed \d+ bpm$/),
     "+ Increase speed",
     "Loop off",
     "Clear loop",
@@ -257,9 +257,12 @@ test("the neck options are reached from More, also while the piece plays", async
   await withSession(page, (s) => s.play.commands.pause());
 });
 
+/** The speed as it is said: the beats a minute the piece goes at, at the speed it has. */
+const bpm = async (page: Page): Promise<string> => `${String(Math.round((await transport(page))?.tempo ?? 0))} bpm`;
+
 /** A speed preset: the pop-up of the speed field is opened first, if it is not. */
 async function presetOf(page: Page, name: string): Promise<ReturnType<Page["locator"]>> {
-  if (!(await page.locator(".play-speed-pop").isVisible())) await page.getByRole("button", { name: /^Speed \d+%/ }).click();
+  if (!(await page.locator(".play-speed-pop").isVisible())) await page.getByRole("button", { name: /^Speed \d+ bpm/ }).click();
   return page.locator(".play-speed-pop").getByRole("button", { name, exact: true });
 }
 
@@ -270,17 +273,17 @@ test("the speed has three presets and steps of 5 from 25 to 100: the preset that
   await expect(await preset("100%")).toHaveAttribute("aria-pressed", "true");
   await (await preset("50%")).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.5, 2);
-  await expect(page.locator("output", { hasText: "50%" })).toBeVisible();
+  await expect(page.locator("output", { hasText: await bpm(page) })).toBeVisible();
   await expect(await preset("50%")).toHaveAttribute("aria-pressed", "true");
   await (await preset("75%")).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.75, 2);
   await page.getByRole("button", { name: "Decrease speed" }).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.7, 2);
   for (const name of ["50%", "75%", "100%"]) await expect(await preset(name)).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("output", { hasText: "70%" })).toBeVisible();
+  await expect(page.locator("output", { hasText: await bpm(page) })).toBeVisible();
   for (let i = 0; i < 9; i++) await page.getByRole("button", { name: "Decrease speed" }).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.25, 2);
-  await expect(page.locator("output")).toHaveText("25%");
+  await expect(page.locator("output")).toHaveText(await bpm(page));
   await (await preset("100%")).click();
   expect((await transport(page))?.speed).toBe(1);
   await expect(await preset("100%")).toHaveAttribute("aria-pressed", "true");
@@ -288,7 +291,7 @@ test("the speed has three presets and steps of 5 from 25 to 100: the preset that
 
 test("the speed pop-up: opening puts the focus on the chosen preset, Tab only browses, a press chooses and closes (also the speed it already has), Escape goes back to the field", async ({ page }) => {
   await openFixture(page);
-  const field = page.getByRole("button", { name: "Speed 100%" });
+  const field = page.getByRole("button", { name: /^Speed \d+ bpm/ });
   await expect(field).toHaveAccessibleDescription("Choose 50, 75 or 100 percent");
   await field.click();
   const pop = page.locator(".play-speed-pop");
@@ -310,7 +313,7 @@ test("the speed pop-up: opening puts the focus on the chosen preset, Tab only br
   await page.keyboard.press("Enter");
   expect((await transport(page))?.speed).toBeCloseTo(0.75, 2);
   await expect(pop).toBeHidden();
-  await expect(page.getByRole("button", { name: "Speed 75%" })).toBeFocused();
+  await expect(page.getByRole("button", { name: `Speed ${await bpm(page)}` })).toBeFocused();
 });
 
 test("with 200% text the info row wraps instead of widening the page, and no caption or toggle label in the controls is cut", async ({ page }) => {
@@ -591,7 +594,7 @@ test("the speed and the loop come back with the bar when the page is opened agai
 test("the speed is read out when it is changed, and the bar, which moves by itself, is never read out", async ({ page }) => {
   await openFixture(page);
   expect(await page.locator(".play output").count()).toBe(1);
-  await expect(page.locator(".play output")).toHaveText("100%");
+  await expect(page.locator(".play output")).toHaveText(await bpm(page));
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as unknown as { __live: string[] }).__live = seen;
@@ -608,7 +611,7 @@ test("the speed is read out when it is changed, and the bar, which moves by itse
   // Playing and pausing are said, once each, by the status region; nothing else is, and not the bar.
   expect((await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).filter((h) => !/^childList:(Playing|Paused)?$/.test(h))).toEqual([]);
   await page.getByRole("button", { name: "Decrease speed" }).click();
-  expect((await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).filter((h) => !/^childList:(Playing|Paused)?$/.test(h))).toEqual(["characterData:95%"]);
+  expect((await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).filter((h) => !/^childList:(Playing|Paused)?$/.test(h))).toEqual([`characterData:${await bpm(page)}`]);
 });
 
 test("play and pause, back to start, speed and the bar field's step work on the real player", async ({ page }) => {
@@ -621,7 +624,7 @@ test("play and pause, back to start, speed and the bar field's step work on the 
 
   await page.getByRole("button", { name: "Decrease speed" }).click();
   expect((await transport(page))?.speed).toBeCloseTo(0.95, 2);
-  await expect(page.locator("output", { hasText: "95%" })).toBeVisible();
+  await expect(page.locator("output", { hasText: await bpm(page) })).toBeVisible();
 
   await page.getByRole("button", { name: "Next bar" }).click();
   await expect.poll(async () => (await transport(page))?.bar).toBe(2);

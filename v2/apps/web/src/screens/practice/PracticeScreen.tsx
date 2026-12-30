@@ -1,17 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Heading, LinkButton, Lists, Rail, useDensity } from "../../design";
-import { useCommands, useExplore, usePractice, type PracticeState, type Topic } from "../../session";
-import { safeText } from "../../design/text";
+import { Heading, LinkButton, Lists, Rail, useDensity } from "../../design";
+import { useCommands, useExplore, usePractice, type Topic } from "../../session";
 import { LensPicker, NeckMain, StatusProvider } from "../explore";
 import { NeckSetup } from "../setup";
 import { History } from "./History";
 import { StrumHow } from "./HowToPlay";
 import { Hub } from "./Hub";
 import { NeckKey } from "./NeckKey";
+import { Notes } from "./Notes";
 import { HearIt } from "./HearIt";
 import { DrillPicker } from "./Picker";
 import { SaveHere } from "./SaveHere";
 import { KeyName, Stage } from "./Stage";
+import { SongPage } from "./SongPage";
 import { SaidProvider, StatusLine } from "./Status";
 import { TopicHead } from "./TopicHead";
 import { Transport } from "./Transport";
@@ -103,13 +104,14 @@ function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHis
   // One note is always labeled by its name.
   const oneNote = usePractice((s) => s.keys.choice.thing.kind === "note");
   // The song that was left is on its way while the Library is still being read.
-  const songOpen = usePractice((s) => s.topic === "songs" && s.strumming.progression?.song != null);
+  const progression = usePractice((s) => s.strumming.progression);
+  const songOpen = usePractice((s) => s.topic === "songs");
   const density = useDensity();
   const thin = useThin();
   // Leaving the page stops the lens that is heard; so does the session when another screen is entered.
   useEffect(() => () => commands.stopLens(), [commands]);
   // With no song open the page gives way to the songs (App.tsx).
-  if (topic === "songs" && !songOpen) return null;
+  if (topic === "songs") return songOpen && progression.song !== null ? <SongPage key={progression.song.id} progression={progression} song={progression.song} onHistory={onHistory} /> : null;
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
@@ -130,51 +132,20 @@ function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHis
   );
 }
 
-/** The note from last time, and why the last thing asked for was refused. `said` is what the page says elsewhere already. */
-function Notes({ said = null }: { readonly said?: string | null }): ReactNode {
-  const message = usePractice((s) => (s.messageField === null ? s.message : null));
-  const note = usePractice((s) => s.log.nextNote);
-  return (
-    <>
-      {note === null ? null : (
-        <p className="practice-next-note" data-part="next-note">
-          <span className="practice-next-note-label">Your note from last time</span>
-          <bdi>{note}</bdi>
-        </p>
-      )}
-      {message === null || message === said ? null : (
-        <p className="op-field-error" role="alert">
-          {message}
-        </p>
-      )}
-    </>
-  );
-}
-
-/** What is said of a song after its title: whose it is, the key its chords are in, and the capo its sheet asks for. */
-function songWords(progression: PracticeState["strumming"]["progression"]): string | null {
-  if (progression === null || progression.song === null) return null;
-  const { artist, capo } = progression.song;
-  return [...(artist === null ? [] : [safeText(artist, 60)]), progression.keyLabel, ...(capo === 0 ? [] : [`capo ${String(capo)}`])].join(", ");
-}
-
 /** The main column of a drill that is not made from the neck: its name, and what it looks like. */
 function DrillMain(): ReactNode {
   const { title, kind } = usePractice((s) => s.drill);
-  const song = usePractice((s) => (s.drill.kind === "strumming" ? songWords(s.strumming.progression) : null));
-  const { practice } = useCommands();
   const short = useShort();
   return (
     <div className="explore-main practice" data-drill={kind}>
       <Notes />
       {/* A progression has its name with its chords. */}
-      {kind === "strumming" && song === null ? null : <header className="practice-head">
+      {kind === "strumming" ? null : <header className="practice-head">
         <div className="practice-head-title">
           <h2 className="explore-title" title={title}>
             <span data-part="drill-name">{title}</span>
-            {song === null ? null : <span className="practice-from-sheet">{song}</span>}
           </h2>
-          {song === null ? <SaveHere /> : <Button onClick={practice.closeSong}>All songs</Button>}
+          <SaveHere />
         </div>
         {kind === "keys" && short ? <KeyName /> : null}
         <NeckKey />

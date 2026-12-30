@@ -40,6 +40,11 @@ export function createSession(deps: SessionDeps): Session {
   const player = createPlayer(core, {
     open: library.open,
     silenceOthers: () => parts.practice?.silence(),
+    showWords(id, bar, bpm) {
+      const r = practice.openSongAt(id, bar, bpm);
+      if (r.ok) deps.navigate("practice");
+      return r;
+    },
     bookmarks: library.bookmarks,
     setBookmarks: library.setBookmarks,
   });

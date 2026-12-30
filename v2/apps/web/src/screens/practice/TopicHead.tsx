@@ -6,9 +6,9 @@ import { TOPIC_NAMES } from "./words";
 export function TopicHead({ topic }: { readonly topic: Topic }): ReactNode {
   return (
     <div className="topic-head" data-part="topic">
-      <a className="op-link topic-back" data-control="link" href={topic === "songs" ? "#/library" : "#/practice"}>
+      <a className="op-link topic-back" data-control="link" href="#/practice">
         <span aria-hidden="true">{"\u2039"}</span>
-        <span className="op-link-text">{topic === "songs" ? "All songs" : "All practice"}</span>
+        <span className="op-link-text">All practice</span>
       </a>
       <h1 className="op-heading topic-name" tabIndex={-1}>
         {TOPIC_NAMES[topic]}

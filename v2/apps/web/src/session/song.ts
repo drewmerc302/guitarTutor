@@ -77,7 +77,7 @@ export function songChords(sheet: ChordSheet, instrument: Instrument): { chords:
 }
 
 /** The song as it is drawn: each line in pieces that begin where a chord stands. Chords go by their place in the song. */
-export function songState({ id, title, artist, sheet, timing }: SheetSong): SongSheetState {
+export function songState({ id, title, artist, sheet, timing, opening }: SheetSong): SongSheetState {
   let next = 0;
   const sections = sheet.sections.map((s) => {
     const from = next;
@@ -92,5 +92,5 @@ export function songState({ id, title, artist, sheet, timing }: SheetSong): Song
     });
     return { name: s.name, from, to: next, lines };
   });
-  return { id, title, artist, capo: sheet.capo, bpm: timing === null ? null : Math.round(timing.bpm), sections };
+  return { id, title, artist, capo: sheet.capo, bpm: timing === null ? null : Math.round(timing.bpm), fullBpm: Math.round(timing?.bpm ?? opening?.bpm ?? 0) || null, sections };
 }

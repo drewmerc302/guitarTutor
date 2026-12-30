@@ -200,14 +200,27 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   await withSession(page, (s) => s.practice.commands.setTempo(240));
   const now = song.locator('.practice-song-chord[aria-current="step"]');
   const card = song.locator('[data-at="now"] [data-part="name"]');
-  await song.getByRole("button", { name: "Chorus" }).click();
+  // A part of the map is a place to go to: it waits there, and Play goes on from it.
+  await page.getByRole("button", { name: /Chorus/ }).click();
   await expect(card).toHaveText("C");
-  await expect(song.getByRole("button", { name: "Chorus" })).toHaveAttribute("aria-current", "step");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   // It moves on by itself, a bar for each chord.
   await expect(now).toHaveText("G", { timeout: 5000 });
   await song.getByRole("button", { name: "Play from Em" }).click();
   await expect(card).toHaveText("Em");
-  await page.getByRole("button", { name: /^Stop / }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  // Paused it keeps its place, and the same song as tab begins there, at the same tempo; and back.
+  const bar = await page.locator(".play-fact-bar").innerText();
+  expect(bar).not.toContain("Bar 1 of");
+  const other = (name: string): Promise<void> => page.locator('[data-part="words-or-tab"]').getByRole("radio", { name, exact: true }).check({ force: true });
+  await other("Tab");
+  await expect(page).toHaveURL(/#\/play$/);
+  await expect(page.locator(".play-fact-bar")).toHaveText(bar);
+  await expect(page.getByRole("button", { name: "Speed 240 bpm" })).toBeVisible();
+  await other("Words");
+  await expect(song).toBeVisible();
+  await expect(page.locator(".play-fact-bar")).toHaveText(bar);
+  await expect(page.getByRole("button", { name: "Speed 240 bpm" })).toBeVisible();
   await page.reload();
   await expect(page.locator('[data-part="drill-name"]')).toHaveText("Paper Boats");
   await expect(song).toBeVisible();
@@ -219,7 +232,7 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   await page.getByRole("link", { name: "Songs", exact: true }).click();
   await page.getByRole("button", { name: /^Practice Paper Boats/ }).click();
   await expect(song).toBeVisible();
-  await page.getByRole("button", { name: "All songs" }).click();
+  await page.getByRole("link", { name: "Songs", exact: true }).click();
   await expect(song).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Songs" })).toBeFocused();
   await page.getByRole("button", { name: /^Practice Paper Boats/ }).click();
@@ -244,5 +257,5 @@ test("the chords of a song are tapped along with the space bar once, and then la
   await expect(page.locator('[data-part="tap-bar"]')).toHaveCount(0);
   await expect(page.locator('[data-part="song-timing"]')).toContainText(/Tapped at \d+ bpm/);
   await expect(page.locator('[data-at="now"] [data-part="left"]')).toContainText(/beat/);
-  await expect(page.getByRole("button", { name: /^Start / })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
 });

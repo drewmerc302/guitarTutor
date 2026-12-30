@@ -70,12 +70,9 @@ function rowKeys(e: KeyboardEvent<HTMLButtonElement>, i: number, count: number):
 }
 
 /** The names of the sections over their bars: one tab stop, the arrows among them, a press or Enter to go to the first bar. */
-function Names({ wide, width, figure, top, height }: { wide: number; width: number; figure: number; top: number; height: number }): ReactNode {
-  const sections = usePlay((s) => s.songMap?.sections);
-  const itemId = usePlay((s) => s.itemId);
-  const { play } = useCommands();
+function Names({ sections, onGo, wide, width, figure, top, height }: { sections: readonly SongSection[]; onGo: (bar: number) => void; wide: number; width: number; figure: number; top: number; height: number }): ReactNode {
   const [held, setHeld] = useState(0);
-  if (sections === undefined || sections.length === 0 || itemId === null) return null;
+  if (sections.length === 0) return null;
   const boxes = sectionBoxes(sections, wide, width, figure);
   const stop = sections.some((s) => s.bar === held) ? held : sections[0]?.bar;
   return (
@@ -93,7 +90,7 @@ function Names({ wide, width, figure, top, height }: { wide: number; width: numb
             aria-label={`Section ${name}, bar ${String(s.bar)}`}
             style={{ left: box.left, width: box.width, lineHeight: `${String(height)}px` }}
             onFocus={() => setHeld(s.bar)}
-            onClick={() => void play.openAt(itemId, { bar: s.bar })}
+            onClick={() => onGo(s.bar)}
             onKeyDown={(e) => rowKeys(e, i, sections.length)}
           >
             {box.text ? (
@@ -253,19 +250,60 @@ interface HeldEnd {
   draft: LoopBars;
 }
 
+export interface MapProps {
+  /** One per bar: whether something is played in it. */
+  notes: readonly boolean[];
+  /** The parts of the song, each at its first bar, and the part each bar is in. */
+  sections: readonly SongSection[];
+  inSection: readonly (string | null)[];
+  /** The present bar, from 1. */
+  bar: number;
+  onBar: (bar: number) => void;
+  /** A name was pressed: the first bar of its part. */
+  onSection: (bar: number) => void;
+  loop?: LoopBars | null;
+  onLoop?: (loop: LoopBars) => void;
+  height: number;
+  room: number;
+  names: number;
+  /** The height of the row for the flags of the bookmarks; 0 without. */
+  flags?: number;
+}
+
+/** The map of the piece in the player, with its loop and its bookmarks. */
+export function SongMap(sizes: { height: number; room: number; flags: number; names: number }): ReactNode {
+  const map = usePlay((s) => s.songMap);
+  const bar = usePlay((s) => s.transport?.bar ?? 1);
+  const from = usePlay((s) => s.transport?.loop?.fromBar);
+  const to = usePlay((s) => s.transport?.loop?.toBar);
+  const itemId = usePlay((s) => s.itemId);
+  const { play } = useCommands();
+  if (map === null || map.notes.length === 0) return null;
+  return (
+    <MapView
+      {...sizes}
+      notes={map.notes}
+      sections={map.sections}
+      inSection={map.inSection}
+      bar={bar}
+      onBar={play.seekBar}
+      // A part of a song of the Library is opened as a place, without the loop.
+      onSection={(first) => (itemId === null ? play.seekBar(first) : void play.openAt(itemId, { bar: first }))}
+      loop={from === undefined || to === undefined ? null : { fromBar: from, toBar: to }}
+      onLoop={(loop) => play.setLoopBars(loop.fromBar, loop.toBar)}
+    />
+  );
+}
+
 /**
  * The whole song, a block a bar (dark where the track has notes), over the row of controls. A press or a drag goes to a
  * bar, once, when it is let go; for a keyboard it is a slider with the keys of the tab's Position. While a loop is set
  * its ends, A and B, stand over the strip and are dragged to any bar; the loop is set once, when one is let go. It
  * reads only the slow state: while the piece plays nothing but the present bar's block moves.
  */
-export function SongMap({ height, room, flags, names }: { height: number; room: number; flags: number; names: number }): ReactNode {
-  const notes = usePlay((s) => s.songMap?.notes);
-  const inSection = usePlay((s) => ((s.songMap?.sections.length ?? 0) > 0 ? s.songMap?.inSection : undefined));
-  const bar = usePlay((s) => s.transport?.bar ?? 1);
-  const from = usePlay((s) => s.transport?.loop?.fromBar);
-  const to = usePlay((s) => s.transport?.loop?.toBar);
-  const { play } = useCommands();
+export function MapView({ notes, sections, inSection, bar, onBar, onSection, loop = null, onLoop, height, room, names, flags = 0 }: MapProps): ReactNode {
+  const from = loop?.fromBar;
+  const to = loop?.toBar;
   const density = useDensity();
   const [ref, size] = useMeasure<HTMLDivElement>({ width: 1180, height: 0 });
   /** Where the pointer is along the map, over it or holding it. */
@@ -291,7 +329,6 @@ export function SongMap({ height, room, flags, names }: { height: number; room: 
   useEffect(() => {
     if (from === undefined) setTaken(null);
   }, [from]);
-  if (notes === undefined || notes.length === 0) return null;
   const count = notes.length;
   const width = size.width;
   const wide = width / count;
@@ -309,18 +346,17 @@ export function SongMap({ height, room, flags, names }: { height: number; room: 
     e.preventDefault();
     e.stopPropagation();
     const target = Math.min(count, Math.max(1, next));
-    if (target !== bar) play.seekBar(target);
+    if (target !== bar) onBar(target);
   };
   const shown = held ?? at;
-  const section = shown === null ? "" : safeText(inSection?.[barAtPlace(shown, width, count) - 1] ?? "", 60);
-  const loop = from === undefined || to === undefined ? null : { fromBar: from, toBar: to };
+  const section = shown === null ? "" : safeText((sections.length > 0 ? inSection[barAtPlace(shown, width, count) - 1] : null) ?? "", 60);
   const drawn = loop === null ? null : (taken?.draft ?? loop);
   /** The square of an end that is pressed: its foot is on the strip, also where it is taller than the room. */
   const side = Math.max(density === "touch" ? 44 : 24, room);
   const [badge, tall] = side >= 44 ? [28, 26] : [20, 20];
   const ends = drawn === null ? null : mapEnds(drawn, wide, width, side, badge);
   const set = (next: LoopBars): void => {
-    if (next.fromBar !== from || next.toBar !== to) play.setLoopBars(next.fromBar, next.toBar);
+    if (next.fromBar !== from || next.toBar !== to) onLoop?.(next);
   };
   const dragged = (h: HeldEnd, now: LoopBars, e: PointerEvent): LoopBars => movedEnd(h.end, now, barOfEnd(h.end, along(e), h.grab, width, count), count);
   const handle = (end: LoopEnd, now: LoopBars, where: MapEnd): ReactNode => {
@@ -375,7 +411,7 @@ export function SongMap({ height, room, flags, names }: { height: number; room: 
       {/* Their foot is over the room, and over an end of a loop where that reaches higher. */}
       {flags > 0 ? <Flags wide={wide} width={width} side={density === "touch" ? 44 : 24} top={flags + Math.min(0, room - side) - (density === "touch" ? 44 : 24)} /> : null}
       {/* Between the room and the strip: the ends of a loop stand over the names, never on them. */}
-      {names > 0 ? <Names wide={wide} width={width} figure={figure} top={flags + room} height={names} /> : null}
+      {names > 0 ? <Names sections={sections} onGo={onSection} wide={wide} width={width} figure={figure} top={flags + room} height={names} /> : null}
       <div
         ref={ref}
         className="play-map"
@@ -400,7 +436,7 @@ export function SongMap({ height, room, flags, names }: { height: number; room: 
         }}
         onPointerUp={(e) => {
           if (held === null) return;
-          play.seekBar(barAtPlace(place(e), width, count));
+          onBar(barAtPlace(place(e), width, count));
           setHeld(null);
           setAt(e.pointerType === "mouse" ? place(e) : null);
         }}

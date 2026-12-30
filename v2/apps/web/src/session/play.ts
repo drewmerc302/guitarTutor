@@ -27,7 +27,7 @@ import { fingersOf, pictureOf } from "./picture";
 import { singleLens, type Lenses } from "./piece";
 import { createEmitter, createMemo, createView } from "./store";
 import { startOf, switchPoint, trackRows } from "./trackChoice";
-import type { Bookmark, Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState, SongBars, SongPlace } from "./types";
+import type { Bookmark, Fingering, ItemKind, Outcome, PlayCommands, PlayFacade, PlayFrame, PlayState, SongBars, SongPlace, SongSection } from "./types";
 
 
 /** Something to play, with what the screen says about it. */
@@ -42,6 +42,10 @@ export interface Loaded {
   song: { report: ImportReport; trackId: string } | null;
   /** The file was added with others and is played for the first time: its list of tracks opens (UX-13a). */
   askTrack?: boolean;
+  /** The song with words these chords are of, and its parts, each at its first bar. */
+  sheet?: { id: string; sections: readonly SongSection[] };
+  /** Where it opens and how fast, when that is not its start and its full speed. */
+  at?: { bar: number; speed: number };
 }
 
 export type OpenResult = { ok: true; loaded: Loaded } | Extract<Outcome, { ok: false }>;
@@ -51,6 +55,8 @@ export interface PlayerDeps {
   open(id: string, trackId?: string): Promise<OpenResult>;
   /** Stops whatever else is sounding. */
   silenceOthers(): void;
+  /** Shows a song with its words, at a bar (from 1) and a tempo. */
+  showWords(id: string, bar: number, bpm: number): Outcome;
   /** The bookmarks of a song of the Library (`null` for anything else), and the way to change them. */
   bookmarks(id: string): readonly Bookmark[] | null;
   setBookmarks(id: string, change: (marks: readonly Bookmark[]) => readonly Bookmark[]): boolean;
@@ -172,7 +178,7 @@ function barIndexOf(bars: readonly { startTick: number; endTick: number }[], tic
 }
 
 /** The bars that hold a note (one starts there or still sounds there) and the bar of `start`. The events are sorted by tick. */
-function songBarsOf({ bars, events }: Pick<Timeline, "bars" | "events">, start: number, song: boolean): SongBars {
+function songBarsOf({ bars, events }: Pick<Timeline, "bars" | "events">, start: number, song: boolean, sheet: Loaded["sheet"]): SongBars {
   const notes = bars.map(() => false);
   let from = 0;
   for (const e of events) {
@@ -180,8 +186,8 @@ function songBarsOf({ bars, events }: Pick<Timeline, "bars" | "events">, start: 
     for (let i = from; i < bars.length && (i === from || (bars[i]?.startTick ?? 0) < e.tick + e.duration); i++) notes[i] = true;
   }
   let name: string | null = null;
-  const inSection = bars.map((b) => (name = b.section ?? name));
-  return { notes, start: barIndexOf(bars, start) + 1, inSection, sections: song ? sectionsIn(bars) : [] };
+  const inSection = bars.map((b, i) => (name = sheet?.sections.find((s) => s.bar === i + 1)?.name ?? b.section ?? name));
+  return { notes, start: barIndexOf(bars, start) + 1, inSection, sections: sheet?.sections ?? (song ? sectionsIn(bars) : []) };
 }
 
 /** What a note says, or `null` when it is not a place. */
@@ -202,7 +208,7 @@ export function placeIn(text: string | null): Place | null {
   return { id, bar, ...(s === undefined ? {} : { speed: s }), ...(l === undefined ? {} : { loop: l }) };
 }
 
-export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBookmarks }: PlayerDeps): Player {
+export function createPlayer(core: Core, { open, silenceOthers, showWords, bookmarks, setBookmarks }: PlayerDeps): Player {
   const { deps } = core;
   const frames = createEmitter();
   const memo = createMemo();
@@ -308,6 +314,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
         ...shared,
         itemId: null,
         kind: null,
+        sheet: null,
         nowPlaying: null,
         songMap: null,
         bookmarks: null,
@@ -336,6 +343,7 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
       ...shared,
       itemId: d.itemId,
       kind: d.kind,
+      sheet: d.sheet?.id ?? null,
       nowPlaying: memo("now playing", [d.title, d.artist, timeline, s.position.bar, seconds], () =>
         nowPlayingVM({ title: d.title, artist: d.artist }, timeline, tick, seconds),
       ),
@@ -430,20 +438,22 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
     const mode = timed ? "metric" : "step";
     const start = startOf(piece.timeline);
     const runtime = createRuntime(deps.audio().runtime, piece, {
-      mode: start > 0 ? "metric" : mode,
+      mode: start > 0 || loaded.at !== undefined ? "metric" : mode,
       countIn: settings.countIn,
       lookahead: settings.lookahead,
       camera: settings.camera,
       latencyOffsetMs: settings.latencyMs,
+      ...(loaded.at === undefined ? {} : { speed: loaded.at.speed }),
     });
+    const first = loaded.at === undefined ? start : (piece.timeline.bars[loaded.at.bar - 1]?.startTick ?? start);
     // Before anything is shown. A seek in step mode sounds what it lands on, so the mode is set after it.
-    if (start > 0) {
-      runtime.seek({ kind: "tick", tick: start });
+    if (first > 0) {
+      runtime.seek({ kind: "tick", tick: first });
       runtime.setMode(mode);
     }
     applied = settings;
     const lenses: Lenses = { track: piece.track, resolved: piece.resolved };
-    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, start, map: songBarsOf(piece.timeline, start, loaded.kind === "song"), run: null, ...fingersOf(piece) };
+    const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, start, map: songBarsOf(piece.timeline, start, loaded.kind === "song", loaded.sheet), run: null, ...fingersOf(piece) };
     move({ at: "ready", deck: d, message: null, trackPickerOpen: loaded.askTrack === true, switching: null });
     cut++;
     shown = runtime.getSnapshot().position.tick;
@@ -691,6 +701,14 @@ export function createPlayer(core: Core, { open, silenceOthers, bookmarks, setBo
         d.run = null;
         seek(d, { kind: "tick", tick });
       }),
+    showWords() {
+      const d = deckNow();
+      if (d?.sheet === undefined) return refuse("no-words", "This has no words to show.");
+      pause();
+      const { position, transport } = d.runtime.getSnapshot();
+      const r = showWords(d.sheet.id, Math.max(0, position.bar) + 1, Math.round((d.piece.timeline.tempo.points[0]?.bpm ?? 0) * transport.speed));
+      return r.ok ? r : refused(r);
+    },
     seekBar: (bar) =>
       withDeck((d) => {
         d.run = null;

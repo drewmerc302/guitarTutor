@@ -7,8 +7,8 @@ import { useSay } from "./Status";
 import { minutesWords } from "./words";
 
 const MINUS = "\u2212";
-const FASTEST = 400;
-const SLOWEST = 20;
+export const FASTEST = 400;
+export const SLOWEST = 20;
 
 /** How long a step button is held before it goes on by itself, and how often it steps then. */
 const HOLD_MS = 450;
@@ -38,7 +38,7 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
   const { practice, shell } = useCommands();
   const held = drill.problem !== null;
   // The page says it large where the first chord goes; here it is for who does not see that.
-  const empty = usePractice((s) => s.drill.kind === "strumming" && s.strumming.progression.song === null && s.strumming.progression.presetId === "own" && s.strumming.progression.chords.length === 0);
+  const empty = usePractice((s) => s.drill.kind === "strumming" && s.strumming.progression.presetId === "own" && s.strumming.progression.chords.length === 0);
   const tempo = usePractice((s) => s.tempo);
   const say = useSay();
   const thin = useLists();
@@ -88,9 +88,9 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
   );
 }
 
-function TapButton(): ReactNode {
+export function TapButton({ label = "Tap" }: { readonly label?: string }): ReactNode {
   const { practice } = useCommands();
-  return <Button onClick={(e) => practice.tap(e.timeStamp)}>Tap</Button>;
+  return <Button onClick={(e) => practice.tap(e.timeStamp)}>{label}</Button>;
 }
 
 /** What is set once and left, in a sheet. */
@@ -108,16 +108,17 @@ function More({ onHistory }: { readonly onHistory: () => void }): ReactNode {
   );
 }
 
-/** What More holds: speeding up, the drill as a song, and what was practiced. */
+/** What More holds: speeding up, the drill as a song (one that is a song has that beside its title), and what was practiced. */
 export function Extras({ onHistory }: { readonly onHistory: () => void }): ReactNode {
   const minutes = usePractice((s) => s.log.todayMinutes);
   // The Metronome has the speed trainer on its page.
   const isClick = usePractice((s) => s.drill.kind === "click");
+  const isSong = usePractice((s) => s.topic === "songs");
   return (
     <div className="practice-more">
       {isClick ? null : <SpeedSettings />}
       <div className="practice-kept">
-        {isClick ? null : <OpenInPlay />}
+        {isClick || isSong ? null : <OpenInPlay />}
         <PickUpAgain />
         <Readout caption="Today" className="practice-today">
           <span data-part="today">{minutesWords(minutes)}</span>
@@ -167,7 +168,7 @@ function OpenInPlay(): ReactNode {
 }
 
 /** The step buttons and the number: steps of 5, held for steps of 1, and the number can be typed. */
-function Tempo({ steps }: { readonly steps: boolean }): ReactNode {
+export function Tempo({ steps }: { readonly steps: boolean }): ReactNode {
   const tempo = usePractice((s) => s.tempo);
   const running = usePractice((s) => s.playing !== null);
   const inForce = usePracticeBeat((b) => b.tempo);

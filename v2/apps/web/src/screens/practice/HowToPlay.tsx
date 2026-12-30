@@ -117,7 +117,7 @@ export function StrumHow({ spoken = false }: { readonly spoken?: boolean }): Rea
  * Every pattern, easiest first, under the name of its level: one radio each, so the arrow keys move through them, and
  * each one row with nothing under its name. Memoised: the sounding slot does not touch it.
  */
-const PatternList = memo(function PatternList({ patterns, patternId }: { readonly patterns: Patterns; readonly patternId: string }): ReactNode {
+export const PatternList = memo(function PatternList({ patterns, patternId }: { readonly patterns: Patterns; readonly patternId: string }): ReactNode {
   const { practice } = useCommands();
   const group = useId();
   const levels = [...new Set(patterns.map((p) => p.level))];

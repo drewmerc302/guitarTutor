@@ -1678,14 +1678,63 @@
   margin: 0;
 }
 
-/* A song from its chord sheet: its parts and its words on the left, the two chords one above the other on the right. */
+/* The page of a song with words, in the frame of the player (play.css): the words take the height that is left between the title and the map. */
+/* It stands inside the page of the drill, which reaches down to the edge of the window for it. */
+.op .practice-page:has(> .song-page) {
+  margin-bottom: calc(-3 * var(--op-space));
+}
+
+.op .song-page {
+  margin-block-end: 0;
+}
+
+.op .song-page > .play-info {
+  padding-bottom: calc(2 * var(--op-space));
+}
+
+.op .song-page .play-facts {
+  margin-left: auto;
+}
+
+.op .song-field {
+  position: relative;
+  display: flex;
+}
+
+.op .song-field .op-field-button {
+  white-space: nowrap;
+}
+
+.op .song-field .practice-patterns {
+  width: 20rem;
+}
+
+.op .song-field .practice-patterns-list {
+  max-height: min(26rem, 50vh);
+}
+
+.op .song-page .play-map-wrap {
+  margin-top: calc(2 * var(--op-space));
+}
+
+/* A song from its chord sheet: its words on the left, the strumming and the two chords one above the other on the right. */
 .op .practice-song {
   display: grid;
   flex: 1 1 0;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 35%);
-  gap: calc(6 * var(--op-space));
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 36%);
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
   min-width: 0;
-  min-height: 24rem;
+  min-height: 0;
+}
+
+.op .practice-song > .practice-song-sheet {
+  grid-row: 1 / -1;
+}
+
+.op .practice-song > .practice-grid,
+.op .practice-song > .practice-turn {
+  grid-column: 2;
 }
 
 .op .practice-song-sheet {
@@ -1696,49 +1745,12 @@
   min-height: 0;
 }
 
-/* A sheet may have very many parts: they leave the words their room. */
-.op .practice-song-parts {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  gap: calc(1.5 * var(--op-space));
-}
-
-.op .practice-song-part {
-  min-height: var(--op-control-h);
-  margin: 0;
-  padding: var(--op-space) calc(3 * var(--op-space));
-  border: var(--op-rule-plain) solid var(--op-ink);
-  border-radius: var(--op-corner);
-  background: none;
-  color: inherit;
-  font: 700 var(--op-type-18) / 1.1 var(--op-font-display);
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.op .practice-song-part:hover,
 .op .practice-song-chord:hover {
   background: var(--op-hover);
 }
 
-.op .practice-song-part[aria-current],
 .op .practice-song-chord[aria-current] {
   background: var(--op-now);
-}
-
-/* The parts, and how the chords are timed at the end of the row where there is room. */
-.op .practice-song-top {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  align-items: start;
-  justify-content: space-between;
-  gap: calc(2 * var(--op-space)) calc(6 * var(--op-space));
-  max-height: 40%;
-  /* Room for the print shadow of the buttons, which the scroll would cut. */
-  padding: 0 calc(1.5 * var(--op-space)) calc(1.5 * var(--op-space)) 0;
-  overflow: hidden auto;
 }
 
 .op .practice-song-timing {
@@ -1894,9 +1906,11 @@
   height: auto;
 }
 
-.op .practice-from-sheet {
-  margin-left: calc(3 * var(--op-space));
-  font: 600 var(--op-type-15) / 1.2 var(--op-font-text);
+/* A low window: the two chords side by side, so that their shapes keep a size to read. */
+.op .song-page[data-short] .practice-song > .practice-turn {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: calc(2 * var(--op-space));
 }
 
 /* Narrow: the two chords side by side over the words. */
