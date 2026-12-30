@@ -374,17 +374,17 @@ test.describe("toast", () => {
       (window as Window & { __said?: string[] }).__said = log;
     });
     const said = (): Promise<string[] | undefined> => page.evaluate(() => (window as Window & { __said?: string[] }).__said);
-    await call(page, "mountToast", { id: 1, text: "95 bpm" }, 700);
+    await call(page, "mountToast", { id: 1, text: "95 bpm", large: true }, 700);
     const toast = page.getByText("95 bpm");
     const b = await box(toast);
     expect(b.x + b.width / 2).toBeCloseTo(590, 0);
     expect(b.y).toBeCloseTo(12, 0);
     expect(await toast.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(96);
     expect(await page.evaluate(() => document.elementFromPoint(590, 60)?.textContent)).not.toBe("95 bpm");
-    await call(page, "mountToast", { id: 1, text: "95 bpm" }, 700);
+    await call(page, "mountToast", { id: 1, text: "95 bpm", large: true }, 700);
     await expect(toast).toHaveCount(0);
     expect(await said()).toEqual(["95 bpm"]);
-    await call(page, "mountToast", { id: 2, text: "95 bpm" }, 700);
+    await call(page, "mountToast", { id: 2, text: "95 bpm", large: true }, 700);
     await expect(toast).toBeVisible();
     expect(await said()).toEqual(["95 bpm", "95 bpm"]);
   });
@@ -405,7 +405,7 @@ test.describe("toast size", () => {
         await page.setViewportSize({ width, height });
         await page.addStyleTag({ content: `html { font-size: ${String(text)}%; }` });
         for (const message of MESSAGES) {
-          await call(page, "mountToast", { id: message, text: message }, 60000);
+          await call(page, "mountToast", { id: message, text: message, large: true }, 60000);
           const p = page.locator(".op-toast p");
           await expect(p).toBeVisible();
           const b = await box(p);
@@ -426,7 +426,7 @@ test.describe("toast size", () => {
   test("at 320 by 568 with 200% text a longer message is a band, drawn whole", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    await call(page, "mountToast", { id: 1, text: "Looping bar 12" }, 60000);
+    await call(page, "mountToast", { id: 1, text: "Looping bar 12", large: true }, 60000);
     await expect(page.locator(".op-toast p")).toBeVisible();
     await expect(page).toHaveScreenshot("toast-320.png", SNAPSHOT);
   });
@@ -490,13 +490,13 @@ test.describe("motion of messages and sheets (04 section 7)", () => {
   test("a message unrolls where there was none, in its place, and one that takes its place is cut in", async ({ page }) => {
     await call(page, "mountToast", null, 60000);
     const moved = await motions(page);
-    await call(page, "mountToast", { id: 1, text: "95 bpm" }, 60000);
+    await call(page, "mountToast", { id: 1, text: "95 bpm", large: true }, 60000);
     const toast = page.locator(".op-toast p");
     const first = await box(toast);
     expect(await moved()).toEqual(["--op-rolled"]);
     await expect.poll(() => page.locator(".op-toast").evaluate((el) => getComputedStyle(el).getPropertyValue("--op-rolled"))).toBe("0%");
     expect(await box(toast)).toEqual(first);
-    await call(page, "mountToast", { id: 2, text: "96 bpm" }, 60000);
+    await call(page, "mountToast", { id: 2, text: "96 bpm", large: true }, 60000);
     await expect(toast).toHaveText("96 bpm");
     expect(await moved()).toEqual(["--op-rolled"]);
   });
@@ -553,7 +553,7 @@ test.describe("motion of messages and sheets (04 section 7)", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await call(page, "mountToast", null, 60000);
     const moved = await motions(page);
-    await call(page, "mountToast", { id: 1, text: "95 bpm" }, 60000);
+    await call(page, "mountToast", { id: 1, text: "95 bpm", large: true }, 60000);
     await expect(page.locator(".op-toast p")).toBeVisible();
     await call(page, "mountSheet", "bottom");
     await page.getByRole("button", { name: "Tuning and capo" }).click();

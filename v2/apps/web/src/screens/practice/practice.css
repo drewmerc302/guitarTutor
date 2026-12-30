@@ -272,6 +272,18 @@
   width: 100%;
 }
 
+/* On a low window it is all in sight: it stands closer. */
+@media (max-height: 599px) {
+  .op .practice-transport,
+  .op .practice-transport-row {
+    gap: 6px;
+  }
+
+  .op .practice-transport {
+    padding-block: 4px;
+  }
+}
+
 /* What takes the focus in the rail is scrolled clear of the transport over it. */
 .op .explore-rail:has(> .practice-transport) :is(a, button, input, select, textarea, summary, [tabindex]) {
   scroll-margin-top: 20rem;
