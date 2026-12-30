@@ -784,6 +784,19 @@ export interface HistoryEntry {
   from: number | null;
   to: number | null;
   byHand: boolean;
+  /** Whether what was practiced can be put on the page again. */
+  opens: boolean;
+}
+
+/** How the tempo of one drill or song went, from the first day it was practiced to the last. */
+export interface TempoLine {
+  /** The entry it was practiced in last: opening that opens it. */
+  entry: string;
+  title: string;
+  /** The tempo each day ended at, bpm, the first day first; never empty. */
+  tempos: readonly number[];
+  last: IsoDate;
+  opens: boolean;
 }
 
 /** The drill through the keys as the page shows it. */
@@ -939,8 +952,12 @@ export interface PracticeState {
   log: PracticeLogVM;
   /** The history, newest first: what the app logged by itself, and what was added by hand. */
   history: readonly HistoryEntry[];
-  /** Best tempo per library item, most recently played first. */
-  best: readonly { id: string; title: string; bestBpm: number; lastPlayed: IsoDate | null }[];
+  /** Minutes of each day that has any. */
+  days: Readonly<Partial<Record<IsoDate, number>>>;
+  /** The day it is now. */
+  today: IsoDate;
+  /** The tempo of everything that was practiced at one, the one practiced last first. A bare click is left out. */
+  tempos: readonly TempoLine[];
 }
 
 /** What moves with the clicks. */
@@ -1012,6 +1029,8 @@ export interface PracticeCommands {
   setBandPart(part: BandPart, patch: { on?: boolean; level?: number }): void;
   /** The click that goes with a scale, the keys or the strumming, on or off. */
   setClick(on: boolean): void;
+  /** Puts what an entry of the history was about on the page again: the drill as it was left, or the song where it is played. */
+  openEntry(id: string): Outcome;
   /** Takes one entry out of the history, with its minutes. */
   deleteEntry(id: string): Outcome;
   /** Stops whatever sounds. */
@@ -1064,12 +1083,10 @@ export interface PracticeCommands {
   toggleDone(patternId: string): void;
   /** Opens the drill on the page in the player: its exercise, its strumming (the chord, or the progression; a song at the place and the tempo it has here) or its twelve keys. A click has nothing to open and is refused. */
   openInPlayer(): Outcome;
-  /** Adds minutes of practice to today. */
-  logSession(minutes: number, focus: string): Outcome;
+  /** Adds minutes of practice to a day, today when left out. */
+  logSession(minutes: number, focus: string, date?: IsoDate): Outcome;
   /** The note to yourself for next time; an empty one clears it. */
   setNextSessionNote(note: string): void;
-  /** Takes today's practice out of the log. */
-  undoToday(): Outcome;
   /** Puts a link to this practice set-up on the clipboard. */
   copyLink(): Promise<Outcome & { link?: string }>;
   /** Opens a PDF of what is on the page, ready to print: the neck, the shapes and the tab in rows, or the chords and the bars to strum. A song and the click have none. */

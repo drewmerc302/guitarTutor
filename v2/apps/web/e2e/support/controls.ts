@@ -6,7 +6,7 @@
  * edge, and every target is as large as the density asks (DX-02: 44 px each way
  * on touch; with a mouse controls 32 px tall and list rows 28), and no larger
  * (with a mouse at most 34 and 30, on touch 46). The instruments (the neck, the tab, the form, the chord chart, the
- * map of the song, the strum and accent grids, the arm of the metronome, the heat map, the chords of a progression) draw their
+ * map of the song, the strum and accent grids, the arm of the metronome, the days of the calendar, the chords of a progression) draw their
  * own inks and are left out.
  */
 
@@ -21,7 +21,7 @@ export const INSTRUMENTS = [
   '[aria-label="Chord chart"]',
   ".practice-accents",
   ".practice-arm",
-  ".practice-heat",
+  ".progress-calendar",
   ".practice-turn",
   ".practice-chart",
 ] as const;

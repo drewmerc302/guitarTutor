@@ -117,9 +117,13 @@ test("Practice and what was saved: saved views, See it as a song, and every kind
   }
   await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
   await page.locator('[data-part="more"]').click();
-  await page.getByRole("button", { name: "History" }).click();
-  await expectWords(page, "Practice, the history");
-  await page.getByRole("button", { name: "Back to the drill" }).click();
+  await page.getByRole("link", { name: "Progress" }).click();
+  await withSession(page, (s) => void s.practice.commands.logSession(30, "Lesson"));
+  await expectWords(page, "Progress");
+  await page.getByRole("link", { name: "All practice" }).click();
+  await expectWords(page, "Practice, with what was done last time");
+  await page.goBack();
+  await page.goBack();
   await page.locator('[data-part="more"]').click();
   await expect(page.getByRole("button", { name: "See it as a song" })).toBeVisible();
   await page.keyboard.press("Escape");

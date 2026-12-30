@@ -506,7 +506,7 @@ describe("practice: the log writes itself", () => {
     expect(r.session.practice.getState().log).toMatchObject({ todayMinutes: 1, focus: [{ focus: "Songs", minutes: 1 }] });
   });
 
-  it("puts back what was taken out of the log, an entry or the whole day", async () => {
+  it("puts back an entry that was taken out of the log", async () => {
     const r = await sessionRig();
     const { practice, shell } = r.session;
     must(practice.commands.logSession(20, "Songs"));
@@ -516,22 +516,47 @@ describe("practice: the log writes itself", () => {
     must(practice.commands.deleteEntry(entries[1]?.id ?? ""));
     must(await shell.commands.undoToast());
     expect([practice.getState().log, history(r)]).toEqual([log, entries]);
-    must(practice.commands.undoToday());
-    expect(history(r)).toEqual([]);
-    must(await shell.commands.undoToast());
-    expect([practice.getState().log, history(r)]).toEqual([log, entries]);
   });
 
-  it("is kept on the device, and taking today out of the log takes today's entries out", async () => {
+  it("is kept on the device", async () => {
     const first = await sessionRig();
     must(first.session.practice.commands.start("click"));
     first.world.seconds(70);
     first.session.practice.commands.stop();
     const second = await sessionRig({ subjects: first.subjects });
     expect(second.session.practice.getState().history).toHaveLength(1);
-    must(second.session.practice.commands.logSession(5, "Scales"));
-    must(second.session.practice.commands.undoToday());
-    expect(second.session.practice.getState().history).toEqual([]);
+  });
+
+  it("adds a session to a day before today, where it joins the days in a row, and to none that is to come", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    must(practice.commands.logSession(10, "Songs"));
+    must(practice.commands.logSession(30, "Lesson", "2026-12-20"));
+    expect(history(r).map((e) => [e.title, e.date])).toEqual([["Songs", "2026-12-21"], ["Lesson", "2026-12-20"]]);
+    expect(practice.getState()).toMatchObject({ today: "2026-12-21", days: { "2026-12-20": 30, "2026-12-21": 10 }, log: { todayMinutes: 10, streak: 2, bestStreak: 2 } });
+    expect(practice.commands.logSession(10, "Songs", "2026-12-22")).toMatchObject({ ok: false, reason: "no-day" });
+    expect(practice.commands.logSession(10, "Songs", "2026-13-01")).toMatchObject({ ok: false, reason: "no-day" });
+  });
+
+  it("keeps how the tempo of each drill went, a day at a time, without the click and what was added by hand, and opens it again", async () => {
+    const r = await sessionRig();
+    const { practice } = r.session;
+    const play = (kind: "scale" | "click", bpm: number): void => {
+      practice.commands.setTempo(bpm);
+      must(practice.commands.start(kind));
+      r.world.seconds(61);
+      practice.commands.stop();
+    };
+    play("scale", 60);
+    r.calendar.shift = DAY_MS;
+    play("scale", 85);
+    must(practice.commands.logSession(30, "Lesson"));
+    must(practice.commands.changeDrill("click"));
+    play("click", 120);
+    expect(practice.getState().tempos).toMatchObject([{ title: "A minor pentatonic, box 1", tempos: [60, 85], last: "2026-12-22", opens: true }]);
+    must(practice.commands.openEntry(practice.getState().tempos[0]?.entry ?? ""));
+    expect(practice.getState()).toMatchObject({ topic: "scales", tempo: 85 });
+    expect(practice.commands.openEntry(history(r).find((e) => e.byHand)?.id ?? "")).toMatchObject({ ok: false });
   });
 
   it("does not count a drill that stops by itself before a minute, or one that the player left", async () => {

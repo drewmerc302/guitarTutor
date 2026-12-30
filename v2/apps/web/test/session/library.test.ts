@@ -147,7 +147,6 @@ describe("library: items", () => {
     must(await commands.forgetDeleted([id]));
     expect(await storage.loadFile(id)).toBeUndefined();
     await session.flush();
-    expect((await sessionRig({ storage })).session.practice.getState().best).toEqual([]);
     for (const c of [commands.openItem, commands.deleteItem, commands.exportItem]) expect(await c("gone")).toMatchObject({ ok: false });
   });
 

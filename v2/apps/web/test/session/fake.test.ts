@@ -21,11 +21,11 @@ describe("the fake session for screen tests", () => {
     });
     session.play.commands.setSpeed(0.5);
     expect(session.explore.commands.saveLens("x")).toEqual({ ok: false, reason: "no-name", message: "Give it a name." });
-    expect(session.practice.commands.undoToday()).toEqual({ ok: true });
+    expect(session.practice.commands.deleteEntry("e")).toEqual({ ok: true });
     await expect(session.library.commands.openItem("a")).resolves.toEqual({ ok: true });
     expect(session.shell.commands.pressKey({ key: "l", repeat: false, modified: false, focus: "none" })).toBe(true);
     expect(calls.map((c) => `${c.screen}.${c.command}`)).toEqual([
-      "play.setSpeed", "explore.saveLens", "practice.undoToday", "library.openItem", "shell.pressKey",
+      "play.setSpeed", "explore.saveLens", "practice.deleteEntry", "library.openItem", "shell.pressKey",
     ]);
     expect(calls[0]?.args).toEqual([0.5]);
   });

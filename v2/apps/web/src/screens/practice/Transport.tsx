@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Go, LinkButton, Readout, Stepper, Toggle, useLists } from "../../design";
+import { Button, Go, Readout, Stepper, TextLink, Toggle, useLists } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat } from "../../session";
 import { PickUpAgain } from "./Picker";
@@ -32,7 +32,7 @@ const RANGE_HINT = "practice-tempo-range";
  * the page, where it stays while the choices under it scroll. What does not belong to starting and stopping is in More:
  * speeding up, the drill as a song and what was practiced.
  */
-export function Transport({ onHistory }: { readonly onHistory: () => void }): ReactNode {
+export function Transport(): ReactNode {
   const drill = usePractice((s) => s.drill);
   const running = usePractice((s) => s.playing !== null);
   const { practice, shell } = useCommands();
@@ -79,10 +79,10 @@ export function Transport({ onHistory }: { readonly onHistory: () => void }): Re
       <div className="practice-transport-row">
         <TapButton />
         {/* In the thin column the two short ones share a row, and each switch has one of its own. */}
-        {thin ? <More onHistory={onHistory} /> : null}
+        {thin ? <More /> : null}
         {/* The click drill is the click, and starts at once. */}
         {drill.kind === "click" ? null : <Switches />}
-        {thin ? null : <More onHistory={onHistory} />}
+        {thin ? null : <More />}
       </div>
     </section>
   );
@@ -94,7 +94,7 @@ export function TapButton({ label = "Tap" }: { readonly label?: string }): React
 }
 
 /** What is set once and left, in a sheet. */
-function More({ onHistory }: { readonly onHistory: () => void }): ReactNode {
+function More(): ReactNode {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -102,14 +102,14 @@ function More({ onHistory }: { readonly onHistory: () => void }): ReactNode {
         More
       </Button>
       <Sheet open={open} onClose={() => setOpen(false)} title="More">
-        <Extras onHistory={onHistory} />
+        <Extras />
       </Sheet>
     </>
   );
 }
 
 /** What More holds: speeding up, the drill as a song (one that is a song has that beside its title), and what was practiced. */
-export function Extras({ onHistory }: { readonly onHistory: () => void }): ReactNode {
+export function Extras(): ReactNode {
   const minutes = usePractice((s) => s.log.todayMinutes);
   // The Metronome has the speed trainer on its page.
   const isClick = usePractice((s) => s.drill.kind === "click");
@@ -123,9 +123,7 @@ export function Extras({ onHistory }: { readonly onHistory: () => void }): React
         <Readout caption="Today" className="practice-today">
           <span data-part="today">{minutesWords(minutes)}</span>
         </Readout>
-        <LinkButton data-part="history-link" onClick={onHistory}>
-          History
-        </LinkButton>
+        <TextLink href="#/progress">Progress</TextLink>
       </div>
     </div>
   );

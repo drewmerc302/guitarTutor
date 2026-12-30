@@ -272,7 +272,6 @@ describe("practice: strumming", () => {
     const again = await sessionRig({ storage });
     const done = again.session.practice.getState().strumming.patterns.filter((p) => p.done);
     expect(done.map((p) => p.id)).toEqual([id]);
-    expect(again.session.practice.getState().best).toEqual([]);
     again.session.practice.commands.toggleDone(id);
     expect(again.session.practice.getState().strumming.patterns.some((p) => p.done)).toBe(false);
   });
@@ -588,7 +587,7 @@ describe("practice: strumming a progression", () => {
 });
 
 describe("practice: log", () => {
-  it("adds minutes, keeps the streak, and takes today back", async () => {
+  it("adds minutes, keeps the streak, and goes back when a day is taken out", async () => {
     const r = await sessionRig();
     const { commands } = r.session.practice;
     const log = () => r.session.practice.getState().log;
@@ -603,9 +602,8 @@ describe("practice: log", () => {
       { focus: "Songs", minutes: 5 },
     ]);
     expect(log().heatmap.length).toBe(16 * 7);
-    must(commands.undoToday());
+    for (const e of r.session.practice.getState().history.filter((x) => x.date === r.session.practice.getState().today)) must(commands.deleteEntry(e.id));
     expect(log()).toMatchObject({ todayMinutes: 0, bestStreak: 1, focus: [{ focus: "Scales", minutes: 20 }] });
-    expect(commands.undoToday()).toMatchObject({ ok: false });
     commands.setNextSessionNote("  ");
     expect(log().nextNote).toBeNull();
     expect(commands.logSession(0, "Scales")).toMatchObject({ ok: false });
@@ -1016,8 +1014,8 @@ describe("practice: which field was refused", () => {
 
   it("names no field for a refusal that is not about one input", async () => {
     const { session } = await sessionRig();
-    const r = session.practice.commands.undoToday();
-    expect(r).toMatchObject({ ok: false, reason: "nothing-today" });
+    const r = session.practice.commands.logSession(10, "Scales", "2027-01-01");
+    expect(r).toMatchObject({ ok: false, reason: "no-day" });
     expect(r).not.toHaveProperty("field");
     expect(session.practice.getState().messageField).toBeNull();
   });

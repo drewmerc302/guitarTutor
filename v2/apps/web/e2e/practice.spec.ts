@@ -37,8 +37,6 @@ async function call<K extends keyof Mounts & string>(page: Page, name: K, ...arg
 
 const scenario = (page: Page, name: Scenario): Promise<void> => call(page, "mountScenario", name);
 const screen = (page: Page): Locator => page.locator('[data-screen="practice"]');
-const told = async (page: Page): Promise<readonly { screen: string; command: string; args: readonly unknown[] }[]> => call(page, "calls");
-const lastCall = async (page: Page): Promise<{ command: string; args: readonly unknown[] } | undefined> => (await told(page)).at(-1);
 const box = async (at: Locator): Promise<{ x: number; y: number; width: number; height: number }> => {
   const b = await at.boundingBox();
   if (b === null) throw new Error("not drawn");
@@ -91,12 +89,12 @@ test.describe("pictures", () => {
     });
   }
 
-  test("the history", async ({ page }) => {
+  test("progress", async ({ page }) => {
     await scenario(page, "log");
     await expect(screen(page)).toHaveScreenshot("log.png", SNAPSHOT);
   });
 
-  test("the history on a first visit", async ({ page }) => {
+  test("progress on a first visit", async ({ page }) => {
     await scenario(page, "log-empty");
     await expect(screen(page)).toHaveScreenshot("log-empty.png", SNAPSHOT);
   });
@@ -456,86 +454,34 @@ test.describe("each kind of drill, playing", () => {
   });
 });
 
-test.describe("the history", () => {
-  test("is in More, and has a way back", async ({ page }) => {
+test.describe("Progress", () => {
+  test("is in More; a session is logged on the day that is chosen, taken out, and put back", async ({ page }) => {
     await openPractice(page);
     await openMore(page);
-    await page.getByRole("button", { name: "History" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("History");
+    await page.getByRole("link", { name: "Progress" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Progress");
     await expect(page.locator('[data-part="empty-log"]')).toContainText("logged by itself");
-    await page.getByRole("button", { name: "Back to the drill" }).click();
-    await expect(drillName(page)).toBeVisible();
-  });
-
-  test("lists what the app wrote, and any entry can be deleted", async ({ page }) => {
-    await scenario(page, "log");
-    const entries = page.locator('[data-part="entry"]');
-    await expect(entries).toHaveCount(3);
-    await expect(entries.first()).toContainText("A minor pentatonic, box 1");
-    await expect(entries.first()).toContainText("80 to 96 bpm");
-    await page.getByRole("button", { name: /^Delete: Strumming Em/ }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "deleteEntry", args: ["e2"] });
-  });
-
-  test("a session by hand, the note, and taking today out", async ({ page }) => {
-    await scenario(page, "log");
-    await page.getByLabel("Minutes", { exact: true }).fill("25");
-    await page.getByLabel("What you worked on", { exact: true }).fill("Scales");
-    await page.getByRole("button", { name: "Log a session" }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "logSession", args: [25, "Scales"] });
-    const note = page.getByLabel("Note for next time", { exact: true });
-    await note.fill("slower");
-    await note.press("Enter");
-    expect(await lastCall(page)).toMatchObject({ command: "setNextSessionNote", args: ["slower"] });
-    await page.getByRole("button", { name: /Take today out/ }).click();
-    expect(await lastCall(page)).toMatchObject({ command: "undoToday" });
-  });
-
-  test("a day of the heatmap is read out in words, with the arrow keys and under the pointer", async ({ page }) => {
-    await scenario(page, "log");
-    const today = page.getByRole("button", { name: "Mon 2026-12-21: 25 minutes" });
-    await expect(today).toHaveAttribute("aria-current", "date");
-    await today.focus();
+    // The arrow keys go from day to day, over the days there are.
+    await page.locator('.progress-day[aria-current="date"]').focus();
     await page.keyboard.press("ArrowLeft");
-    const readout = page.locator('[data-part="day-readout"]');
-    await expect(readout).toHaveText(/^\w{3} \d{4}-\d{2}-\d{2}: (no practice|\d+ minutes?)$/);
-    const before = await readout.textContent();
-    await page.keyboard.press("ArrowDown");
-    await expect(readout).not.toHaveText(before ?? "");
-    await page.getByRole("button", { name: /^Sun 2026-12-20/ }).hover();
-    await expect(readout).toHaveText(/^Sun 2026-12-20/);
-  });
-
-  test("a heatmap week has its ends on Home and End, and four weeks on Page Up and Page Down", async ({ page }) => {
-    await scenario(page, "log");
-    const at = (): Promise<string | null> => page.evaluate(() => document.activeElement?.getAttribute("data-date") ?? null);
-    await page.locator('button[data-date="2026-12-16"]').focus();
-    await page.keyboard.press("Home");
-    expect(await at()).toBe("2026-12-14");
-    await page.keyboard.press("End");
-    expect(await at()).toBe("2026-12-20");
-    await page.keyboard.press("PageUp");
-    expect(await at()).toBe("2026-11-22");
-  });
-
-  test("what is missing is said under the box, and the cursor goes there", async ({ page }) => {
-    await openPractice(page);
-    await openMore(page);
-    await page.getByRole("button", { name: "History" }).click();
-    const minutes = page.getByLabel("Minutes", { exact: true });
+    const day = (await page.evaluate(() => document.activeElement?.getAttribute("data-date"))) ?? "";
+    await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "Log a session" }).click();
-    await expect(minutes).toBeFocused();
-    await expect(minutes).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByRole("alert")).toHaveCount(0);
-    await minutes.fill("25");
-    await minutes.press("Enter");
-    await expect(page.getByLabel("What you worked on", { exact: true })).toBeFocused();
-    await page.getByLabel("What you worked on", { exact: true }).fill("Scales");
-    await page.getByLabel("What you worked on", { exact: true }).press("Enter");
-    await expect(page.locator('[data-part="status"]')).toHaveText("25 minutes of Scales logged.");
-    await expect(page.locator('[data-part="entry"]').first()).toContainText("Scales");
-    await page.getByRole("button", { name: "Take today out of the log" }).click();
-    await expect(page.locator('[data-part="status"]')).toHaveText("Today is taken out of the log.");
+    const sheet = page.getByRole("dialog", { name: "Log a session" });
+    await expect(sheet).toContainText(day);
+    await sheet.getByRole("button", { name: "Log it" }).click();
+    await expect(sheet.getByLabel("Minutes")).toBeFocused();
+    await sheet.getByLabel("Minutes").fill("30");
+    await sheet.getByLabel("What you worked on").fill("Lesson");
+    await sheet.getByLabel("What you worked on").press("Enter");
+    await expect(sheet).toHaveCount(0);
+    const entries = page.locator('[data-part="entry"]');
+    await expect(entries).toHaveText(["Lesson30 min"]);
+    await page.getByRole("button", { name: "Change the sessions of this day" }).click();
+    await page.getByRole("button", { name: "Delete Lesson, 30 minutes" }).click();
+    await expect(entries).toHaveCount(0);
+    await page.getByRole("button", { name: /^Undo/ }).click();
+    await expect(entries).toHaveCount(1);
   });
 });
 
@@ -708,17 +654,6 @@ test.describe("the transport and the title, in large text and a narrow window", 
     const [k, h] = [await box(head.locator('[data-part="key-name"]')), await box(head)];
     expect(k.y).toBeGreaterThanOrEqual(h.y - 1);
     expect(k.y + k.height).toBeLessThanOrEqual(h.y + h.height + 1);
-  });
-});
-
-test.describe("moving between the drill and History", () => {
-  test("the focus goes to the History heading, and back to More, which it was opened from", async ({ page }) => {
-    await openPractice(page);
-    await openMore(page);
-    await page.getByRole("button", { name: "History" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "History" })).toBeFocused();
-    await page.getByRole("button", { name: "Back to the drill" }).click();
-    await expect(page.locator('[data-part="more"]')).toBeFocused();
   });
 });
 

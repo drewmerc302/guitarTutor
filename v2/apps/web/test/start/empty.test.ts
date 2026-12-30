@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { LibraryScreen } from "../../src/screens/library";
 import { PlayScreen } from "../../src/screens/play";
-import { PracticeScreen } from "../../src/screens/practice";
+import { ProgressPage } from "../../src/screens/practice";
 import { part, all, type Tag } from "../neck/support/markup";
 import { buttons, byName, draw, listed, row, tagText } from "../library/support/draw";
 
@@ -87,12 +87,12 @@ describe("the page of songs", () => {
   });
 });
 
-describe("Practice's History with no sessions", () => {
-  it("says there is nothing to fill in, starts a drill, and shows an example of an entry", async () => {
-    const { tag, text } = await draw(createElement(PracticeScreen, { opens: "history" }));
-    expect(text).toContain("Nothing to fill in: start any drill and it is logged by itself.");
-    expect(buttons(tag)).toContain("Start a drill");
-    expectExample(tag, "an entry in the history");
+describe("Progress with no sessions", () => {
+  it("says there is nothing to fill in, leads to the drills, and shows an example", async () => {
+    const { tag, text } = await draw(createElement(ProgressPage));
+    expect(text).toContain("Nothing to fill in: practice anything for a minute and it is logged by itself.");
+    expect(byName(tag, "a").map((a) => a.attrs.href)).toContain("#/practice");
+    expectExample(tag, "how a tempo is shown");
   });
 });
 

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { LibraryScreen } from "../screens/library";
 import { PlayScreen } from "../screens/play";
-import { PracticeScreen } from "../screens/practice";
+import { PracticeScreen, ProgressPage } from "../screens/practice";
 import { SessionProvider, type Screen, type Shelf, type Topic } from "../session";
 import { connectPage } from "../session/browser";
 import { NotFound, Shell } from "../shell";
@@ -13,7 +13,7 @@ const Harness = import.meta.env.DEV ? lazy(() => import("../harness").then((m) =
 const ReferenceGallery = import.meta.env.DEV ? lazy(() => import("../reference").then((m) => ({ default: m.ReferenceGallery }))) : null;
 
 /** The three screens in the shell, on the page's session. */
-function ScreenView({ screen, link, topic, own, shelf }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly own: boolean; readonly shelf: Shelf }) {
+function ScreenView({ screen, link, topic, own, shelf, progress }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly own: boolean; readonly shelf: Shelf; readonly progress: boolean }) {
   const session = appSession();
 
   useEffect(() => {
@@ -88,8 +88,8 @@ function ScreenView({ screen, link, topic, own, shelf }: { readonly screen: Scre
 
   return (
     <SessionProvider session={session}>
-      <Shell route={screen} place={screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen}>
-        {screen === "practice" ? <PracticeScreen {...(link === undefined ? { at: topic ?? null } : {})} /> : screen === "play" ? <PlayScreen /> : <LibraryScreen key={shelf} shelf={shelf} />}
+      <Shell route={screen} place={progress ? "progress" : screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen}>
+        {progress ? <ProgressPage /> : screen === "practice" ? <PracticeScreen {...(link === undefined ? { at: topic ?? null } : {})} /> : screen === "play" ? <PlayScreen /> : <LibraryScreen key={shelf} shelf={shelf} />}
       </Shell>
     </SessionProvider>
   );
@@ -134,7 +134,7 @@ export function App() {
     case "bare":
       return <Reopen />;
     case "screen":
-      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} />;
+      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} progress={route.progress ?? false} />;
     case "harness":
       return Harness === null ? (
         <NotFound path="#/harness" />

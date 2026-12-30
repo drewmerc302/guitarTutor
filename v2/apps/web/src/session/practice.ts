@@ -1,12 +1,12 @@
 /** Practice: the metronome, exercises over the view on the neck, strumming patterns and the log. */
 
-import type { AppState, ChordSymbol, ClickLevel, ColorBy, FretboardFrame, ExerciseSettings, IsoDate, Key, Lens, MetronomeConfig, MetronomeInput, NoteName, PracticeLog, ScaleId, SpeedTrainer, SilentBars, Subdivision, FretWindow } from "@gt/contracts";
+import type { AppState, ChordSymbol, ClickLevel, ColorBy, FretboardFrame, ExerciseSettings, IsoDate, Key, Lens, MetronomeConfig, MetronomeInput, NoteName, ScaleId, SpeedTrainer, SilentBars, Subdivision, FretWindow } from "@gt/contracts";
 import { planWindow } from "@gt/audioplan";
 import { positions } from "@gt/fretboard";
 import { resolveMetronome, tempoFromTaps, trainerTempo } from "@gt/generators";
 import { frameAt, viewportFor } from "@gt/lens";
 import { PROFILE_LIMITS, decodeState, encodeState } from "@gt/persistence";
-import { addSession, emptyItemStats, streak } from "@gt/practice";
+import { addSession, emptyItemStats, isIsoDate } from "@gt/practice";
 import { secondsToTicks, ticksToSeconds } from "@gt/timeline";
 import { PROGRESSION_PRESETS, SCALES, resolvePreset } from "@gt/theory";
 import { chordDiagramVM, exerciseVM, metronomeVM, neckVM, practiceLogVM, progressionVM, strumGridVM, tabRibbonVM } from "@gt/viewmodels";
@@ -37,7 +37,7 @@ import type { Loaded } from "./play";
 import { createEmitter, createMemo, createView, sameFields } from "./store";
 import { createStableVMs } from "./host/stableVMs";
 import { colorByIn, fingersOf, pictureOf } from "./picture";
-import { MAX_ENTRIES, MAX_REMEMBERED, longestStreak, readDrills, readEntries, withoutMinutes, type LoggedEntry, type RememberedDrill } from "./storage/drills";
+import { MAX_ENTRIES, MAX_REMEMBERED, readDrills, readEntries, withoutMinutes, type LoggedEntry, type RememberedDrill } from "./storage/drills";
 import type { DrillRecipe, ExerciseRecipe, MadeItem, NeckSetup, ProgressionRecipe } from "./storage/types";
 import { drillThingOf } from "./storage/validate";
 import { typed, typedFocus } from "./typed";
@@ -49,6 +49,7 @@ import type {
   DrillSystem,
   DrillThing,
   HistoryEntry,
+  TempoLine,
   KeysState,
   LensChoice,
   LensType,
@@ -110,6 +111,8 @@ const BOUNCE_MS = 90;
 /** What a song is called among the progressions to choose, and its drill among the drills: this before its id. */
 const SONG = "song:";
 const songDrill = (id: string): string => `strum:${SONG}${id}`;
+/** The drill that is only a click. */
+const CLICK = "click";
 
 /** What the log's split of time per focus calls each kind of drill. */
 const FOCUS: Readonly<Record<DrillKind, string>> = { scale: "Scales", strumming: "Strumming", keys: "Through the keys", click: "Click" };
@@ -198,6 +201,8 @@ export interface PracticeDeps {
   add(item: MadeItem, named?: boolean): string | null;
   /** The id of the item that is just like this one, if it was saved before. */
   savedAs(item: Pick<MadeItem, "recipe" | "setup">): string | undefined;
+  /** Opens a song of the library where it is played. */
+  openItem(id: string): void;
   /** Titles of the library items by id. */
   titles(): ReadonlyMap<string, string>;
   /** A song of the library that has a chord sheet; `null` when there is none, `undefined` while the library is still being read. */
@@ -258,19 +263,6 @@ function beatStarts(beats: readonly number[], lead: number): number[] {
     at += n;
     return start;
   });
-}
-
-/** The log without a day. The best streak goes down only when that day had set it. */
-function withoutDay(log: PracticeLog, date: IsoDate): PracticeLog {
-  const day = log.days[date];
-  const days = Object.fromEntries(Object.entries(log.days).filter(([d]) => d !== date)) as PracticeLog["days"];
-  const focusMinutes = Object.fromEntries(
-    Object.entries(log.focusMinutes)
-      .map(([focus, minutes]) => [focus, minutes - (day?.byFocus[focus] ?? 0)] as const)
-      .filter(([, minutes]) => minutes > 0),
-  );
-  const next = { ...log, days, focusMinutes };
-  return { ...next, bestStreak: streak(log, date) === log.bestStreak ? longestStreak(next) : log.bestStreak };
 }
 
 export function createPractice(core: Core, deps: PracticeDeps): Practice {
@@ -1388,7 +1380,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       }
       default:
         title = "Just a click";
-        id = "click";
+        id = CLICK;
     }
     return memo("drill", [kind, id, title, lapBars, problem], () => ({ kind, id, title, lapBars, problem }));
   }
@@ -1718,13 +1710,38 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     if (sounding.at !== "silent") commit(sounding.run, false, tempoInForce);
   }
 
+  /** The song an entry is about, by its id in the library. */
+  const songOf = (e: LoggedEntry): string | null => (e.drill?.startsWith(songDrill("")) === true ? e.drill.slice(songDrill("").length) : null);
+  /** The drill an entry is about, if it is still remembered. */
+  const drillOf = (e: LoggedEntry): RememberedDrill | undefined => remembered.find((r) => r.id === e.drill && r.started && stillThere(r));
+  /** What was practiced by the name it has now, and whether it is there to open. */
+  function practiced(e: LoggedEntry): { title: string; opens: boolean } {
+    const song = songOf(e);
+    if (song !== null) return { title: deps.titles().get(song) ?? e.title, opens: deps.titles().has(song) };
+    const rec = drillOf(e);
+    return { title: rec === undefined ? e.title : nameOf(rec), opens: rec !== undefined };
+  }
+
   const historyOf = (): readonly HistoryEntry[] =>
-    memo("history", [entries], () =>
+    memo("history", [entries, remembered, deps.titles()], () =>
       [...entries]
         .reverse()
         .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
-        .map((e) => ({ id: e.id, date: e.date, title: e.title, minutes: e.minutes, from: e.from, to: e.to, byHand: e.byHand })),
+        .map((e) => ({ id: e.id, date: e.date, ...practiced(e), minutes: e.minutes, from: e.from, to: e.to, byHand: e.byHand })),
     );
+
+  const temposOf = (): readonly TempoLine[] =>
+    memo("tempos", [entries, remembered, deps.titles()], () => {
+      const byDrill = new Map<string, { last: LoggedEntry; tempos: number[] }>();
+      for (const e of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
+        if (e.drill === null || e.drill === CLICK || e.to === null) continue;
+        byDrill.set(e.drill, { last: e, tempos: [...(byDrill.get(e.drill)?.tempos ?? []), e.to] });
+      }
+      return [...byDrill.values()]
+        .reverse()
+        .sort((a, b) => b.last.date.localeCompare(a.last.date))
+        .map(({ last, tempos }) => ({ entry: last.id, ...practiced(last), tempos, last: last.date }));
+    });
 
   // -------------------------------------------------------------------------
   // State
@@ -1741,7 +1758,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     );
     const pattern = patternNow().id;
     const progression = progressionState();
-    const titles = deps.titles();
     return {
       playing: sounding.at === "silent" ? null : sounding.at === "exercise" ? sounding.deck.kind : sounding.at,
       message: message ?? core.borrowedNote(),
@@ -1784,14 +1800,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       })),
       log: memo("log", [log, today], () => practiceLogVM(log, today, HEATMAP_WEEKS)),
       history: historyOf(),
-      best: memo("best", [items, titles], () =>
-        [...titles]
-          .flatMap(([id, title]) => {
-            const s = Object.hasOwn(items, id) ? items[id] : undefined;
-            return s === undefined || s.bestBpm === null ? [] : [{ id, title, bestBpm: s.bestBpm, lastPlayed: s.lastPlayed }];
-          })
-          .sort((a, b) => (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? "")),
-      ),
+      days: memo("days", [log.days], () => Object.fromEntries(Object.entries(log.days).map(([date, d]) => [date, d.minutes]))),
+      today,
+      tempos: temposOf(),
     };
   }
 
@@ -2292,6 +2303,16 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       restrum("now");
       view.refresh();
     },
+    openEntry(id) {
+      const found = entries.find((e) => e.id === id);
+      const song = found === undefined ? null : songOf(found);
+      if (song !== null && deps.titles().has(song)) {
+        deps.openItem(song);
+        return done();
+      }
+      const rec = found === undefined ? undefined : drillOf(found);
+      return rec === undefined ? refused("no-such-drill", "That is not there to open any more.") : commands.pickRecent(rec.id);
+    },
     deleteEntry(id) {
       const found = entries.find((e) => e.id === id);
       if (found === undefined) return refused("no-such-entry", "That entry is not in the history any more.");
@@ -2502,15 +2523,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       deps.play({ itemId: null, kind: "progression", title: strumChords().title, artist: null, piece: made.value, song: null });
       return done();
     },
-    logSession(minutes, focus) {
+    logSession(minutes, focus, date = core.today()) {
       const what = typedFocus(focus);
       if (!(minutes > 0) || minutes > DAY_MINUTES) return refused("no-minutes", "Say how many minutes you practiced.", "minutes");
       if (what === "") return refused("no-focus", "Say what you practiced.", "focus");
       if (what === null) return refused("no-focus", "That word cannot be used here. Say it another way.", "focus");
-      const date = core.today();
+      if (!isIsoDate(date) || date > core.today()) return refused("no-day", "Choose today or a day before it.");
       core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, date, minutes, what) }));
       keepEntries([...entries, { id: core.deps.newId(), drill: null, date, title: what, focus: what, minutes, from: null, to: null, byHand: true }]);
-      core.showToast(`${String(Math.round(minutes))} minutes logged`);
+      core.showToast(`${String(Math.round(minutes))} ${Math.round(minutes) === 1 ? "minute" : "minutes"} logged${date === core.today() ? "" : ` on ${date}`}`);
       return done();
     },
     setNextSessionNote(note) {
@@ -2521,23 +2542,6 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         else practice.nextNote = text;
         return { ...p, practice };
       });
-    },
-    undoToday() {
-      const date = core.today();
-      const day = Object.hasOwn(core.profile().practice.days, date) ? core.profile().practice.days[date] : undefined;
-      if (day === undefined) return refused("nothing-today", "Nothing is logged for today.");
-      const gone = entries.filter((e) => e.date === date);
-      core.updateProfile((p) => ({ ...p, practice: withoutDay(p.practice, date) }));
-      keepEntries(entries.filter((e) => e.date !== date));
-      core.showToast("Took today out of the log", () => {
-        // Before what was logged since.
-        const since = entries.findIndex((e) => e.date >= date);
-        const at = since < 0 ? entries.length : since;
-        keepEntries([...entries.slice(0, at), ...gone, ...entries.slice(at)]);
-        core.updateProfile((p) => ({ ...p, practice: Object.entries(day.byFocus).reduce((log, [focus, minutes]) => addSession(log, date, minutes, focus), p.practice) }));
-        return Promise.resolve(done());
-      });
-      return done();
     },
     printLesson() {
       const sheet = sheetNow();

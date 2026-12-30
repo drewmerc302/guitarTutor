@@ -81,6 +81,20 @@ test("what was practiced is there to pick up again, the sound stops on the way o
   await expect(page.locator(".explore-title")).toContainText("A minor pentatonic, box 1");
 });
 
+test("the last day of practice is named with its things and the note, which is changed where it stands", async ({ page }) => {
+  await openApp(page, { hash: "#/practice" });
+  await withSession(page, (s) => void s.practice.commands.logSession(75, "Lesson"));
+  await expect(page.locator('[data-part="last-time"]')).toContainText(/^Last time \w{3} \d{4}-\d{2}-\d{2}, 1 h 15 minLesson$/);
+  await page.getByRole("button", { name: "Write a note for next time" }).click();
+  await expect(page.getByLabel("Note for next time")).toBeFocused();
+  await page.keyboard.type("Start at 60.");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Change your note" })).toBeFocused();
+  await expect(page.locator('[data-part="note-line"]')).toContainText("Start at 60.");
+  await page.getByRole("link", { name: "Progress", exact: true }).click();
+  await expect(page.getByLabel("Note for next time")).toHaveValue("Start at 60.");
+});
+
 test("the link to a progression of your own opens an empty one: chords are added with a press, changed, played and saved", async ({ page }) => {
   await openApp(page, { hash: "#/practice" });
   await page.getByRole("link", { name: "Build a progression of your own" }).click();

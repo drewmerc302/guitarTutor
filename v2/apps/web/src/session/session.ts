@@ -56,6 +56,7 @@ export function createSession(deps: SessionDeps): Session {
     silencePlayer: player.pause,
     add: library.add,
     savedAs: library.savedAs,
+    openItem: (id) => void library.commands.openItem(id),
     titles: library.titles,
     song: library.sheet,
     sheets: library.sheets,

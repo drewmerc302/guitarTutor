@@ -58,7 +58,7 @@ function useSongBar(progression: StrumProgression): BarPlace & { end: number; on
  * the strumming and the chords beside them, and lowest the song bar by bar and one row of controls. All of it fits the
  * window, and the words move by themselves.
  */
-export function SongPage({ progression, song, onHistory }: SongProps & { readonly onHistory: () => void }): ReactNode {
+export function SongPage({ progression, song }: SongProps): ReactNode {
   const windowHeight = useShell((s) => s.window.height);
   const [root, fit] = useRestOfWindow<HTMLDivElement>(windowHeight);
   const short = useShort();
@@ -75,7 +75,7 @@ export function SongPage({ progression, song, onHistory }: SongProps & { readonl
       )}
       <Song progression={progression} song={song} />
       <SongStrip progression={progression} song={song} />
-      <SongBar progression={progression} song={song} onHistory={onHistory} />
+      <SongBar progression={progression} song={song} />
     </div>
   );
 }
@@ -152,7 +152,7 @@ function SongStrip({ progression, song }: SongProps): ReactNode {
 }
 
 /** The row of controls: Play and the speed where the player has them, then the strumming, the chords and More. */
-function SongBar({ progression, song, onHistory }: SongProps & { readonly onHistory: () => void }): ReactNode {
+function SongBar({ progression, song }: SongProps): ReactNode {
   const { practice, shell } = useCommands();
   const running = usePractice((s) => s.playing !== null);
   const held = usePractice((s) => s.drill.problem !== null);
@@ -218,7 +218,7 @@ function SongBar({ progression, song, onHistory }: SongProps & { readonly onHist
       <PopField caption="Chords" value={chords} name="How the chords are played" part="chords">
         <ProgressionLane progression={progression} />
       </PopField>
-      <SongMore progression={progression} pattern={pattern} onHistory={onHistory} />
+      <SongMore progression={progression} pattern={pattern} />
     </div>
   );
 }
@@ -267,7 +267,7 @@ function StrumField({ pattern }: { readonly pattern: string }): ReactNode {
 }
 
 /** What is set once and left: the count-in, the click, what is said, and what every drill has in More. */
-function SongMore({ progression, pattern, onHistory }: { readonly progression: StrumProgression; readonly pattern: string; readonly onHistory: () => void }): ReactNode {
+function SongMore({ progression, pattern }: { readonly progression: StrumProgression; readonly pattern: string }): ReactNode {
   const { practice, play } = useCommands();
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState(false);
@@ -287,7 +287,7 @@ function SongMore({ progression, pattern, onHistory }: { readonly progression: S
           <Toggle label="Say each chord as it changes" checked={said} onChange={setSaid} />
           {current === undefined ? null : <Toggle label={`I can play ${pattern}`} checked={current.done} onChange={() => practice.toggleDone(current.id)} />}
           <TapButton label="Tap the speed" />
-          <Extras onHistory={onHistory} />
+          <Extras />
         </div>
       </Sheet>
     </>

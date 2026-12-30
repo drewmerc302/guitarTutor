@@ -9,10 +9,9 @@ import { Profiler, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { appSession } from "../../../src/app/session";
-import { PracticeScreen } from "../../../src/screens/practice";
-import type { View } from "../../../src/screens/practice/PracticeScreen";
+import { PracticeScreen, ProgressPage } from "../../../src/screens/practice";
 import { SessionProvider, type PracticeBeat, type PracticeState, type ScreenSession } from "../../../src/session";
-import { fakeSession, type FakeCall } from "../../session/fake";
+import { fakeSession } from "../../session/fake";
 import { takeOver } from "../../support/takeover";
 import { TODAY, span } from "./days";
 
@@ -72,16 +71,10 @@ export type Scenario =
   | "log-hostile"
   | "log-empty";
 
-const BEST = [
-  { id: "a", title: "Autumn Leaves, solo section, the one with the long run in the third chorus and the key change", bestBpm: 112, lastPlayed: "2026-12-20" as const },
-  { id: "b", title: "Blues in B", bestBpm: 96, lastPlayed: "2026-12-19" as const },
-  { id: "c", title: "Minor pentatonic, box 1", bestBpm: 140, lastPlayed: null },
-];
-
 const ENTRIES: PracticeState["history"] = [
-  { id: "e1", date: "2026-12-21", title: "A minor pentatonic, box 1", minutes: 12, from: 80, to: 96, byHand: false },
-  { id: "e2", date: "2026-12-21", title: "Strumming Em", minutes: 8, from: 72, to: 72, byHand: false },
-  { id: "e3", date: "2026-12-20", title: "Songs", minutes: 25, from: null, to: null, byHand: true },
+  { id: "e1", date: "2026-12-21", title: "A minor pentatonic, box 1", minutes: 12, from: 80, to: 96, byHand: false, opens: true },
+  { id: "e2", date: "2026-12-21", title: "Strumming Em", minutes: 8, from: 72, to: 72, byHand: false, opens: true },
+  { id: "e3", date: "2026-12-20", title: "Songs", minutes: 25, from: null, to: null, byHand: true, opens: false },
 ];
 
 /** Hebrew, which runs right to left, and a name of 200 letters that has nowhere to break. */
@@ -137,10 +130,16 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
     case "log":
       return {
         state: {
-          best: BEST,
           history: ENTRIES,
+          today: TODAY,
+          days: Object.fromEntries(span(TODAY, (ago) => (ago === 0 ? 20 : ago < 5 ? 25 : (ago * 7) % 11 === 0 ? 65 : (ago * 5) % 7 === 0 ? 15 : (ago * 3) % 13 === 0 ? 45 : 0)).filter((c) => c.minutes > 0).map((c) => [c.date, c.minutes])),
+          tempos: [
+            { entry: "e1", title: "A minor pentatonic, box 1", tempos: [60, 66, 64, 80, 96], last: TODAY, opens: true },
+            { entry: "e2", title: "Strumming Em", tempos: [72], last: TODAY, opens: true },
+            { entry: "e4", title: "Autumn Leaves, solo section, the one with the long run in the third chorus and the key change", tempos: [120, 112], last: "2026-12-18", opens: false },
+          ],
           log: {
-            todayMinutes: 25,
+            todayMinutes: 20,
             streak: 5,
             bestStreak: 12,
             nextNote: "Bar 12 of Autumn Leaves, slower, and keep the pick close to the strings",
@@ -157,8 +156,10 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
     case "log-hostile":
       return {
         state: {
-          best: [{ id: "h", title: HOSTILE_RTL, bestBpm: 100, lastPlayed: "2026-12-20" as const }],
-          history: [{ id: "x", date: "2026-12-20" as const, title: HOSTILE_LONG, minutes: 12, from: 60, to: 80, byHand: false }],
+          today: TODAY,
+          days: { [TODAY]: 12 },
+          tempos: [HOSTILE_RTL, HOSTILE_LONG].map((title) => ({ entry: title, title, tempos: [60, 80], last: TODAY, opens: true })),
+          history: [{ id: "x", date: TODAY, title: HOSTILE_LONG, minutes: 12, from: 60, to: 80, byHand: false, opens: true }],
           log: {
             todayMinutes: 25,
             streak: 5,
@@ -173,19 +174,19 @@ function stateOf(name: Scenario, s: PracticeState): { state: Partial<PracticeSta
         },
       };
     case "log-empty":
-      return { state: { best: [], log: { todayMinutes: 0, streak: 0, bestStreak: 0, nextNote: null, focus: [], heatmap: span(TODAY) } } };
+      return { state: { today: TODAY, days: {}, tempos: [], history: [], log: { todayMinutes: 0, streak: 0, bestStreak: 0, nextNote: null, focus: [], heatmap: span(TODAY) } } };
     default:
       return { state: {} };
   }
 }
 
-/** Which drill is on the page for a scenario, and what its page opens on. */
+/** Which drill is on the page for a scenario. */
 function kindOf(name: Scenario): "scale" | "strumming" | "click" {
   if (PROGRESSIONS[name] !== undefined || name.startsWith("strumming")) return "strumming";
   return name === "first-visit" || name === "playing" || name === "trainer" ? "click" : "scale";
 }
 
-const ON_THE_HISTORY: readonly Scenario[] = ["log", "log-hostile", "log-empty"];
+const ON_PROGRESS: readonly Scenario[] = ["log", "log-hostile", "log-empty"];
 
 /** Shows Practice on a fake session in 's state. */
 export async function mountScenario(name: Scenario): Promise<void> {
@@ -204,14 +205,9 @@ export async function mountScenario(name: Scenario): Promise<void> {
   fake = { ...base, session };
   show(
     <SessionProvider session={session}>
-      <PracticeScreen opens={ON_THE_HISTORY.includes(name) ? "history" : "drill"} />
+      {ON_PROGRESS.includes(name) ? <ProgressPage /> : <PracticeScreen />}
     </SessionProvider>,
   );
-}
-
-/** What the commands of the fake session have been asked, in order. */
-export function calls(): readonly FakeCall[] {
-  return fake?.calls ?? [];
 }
 
 /** Changes the fake session's state while it is shown. */
@@ -226,7 +222,7 @@ export function patch(change: Partial<PracticeState>): void {
 const commits = { count: 0, ms: 0 };
 
 /** Shows Practice on the page's own session, counting every commit of React below it. */
-export function mountLive(opens: View = "drill"): void {
+export function mountLive(): void {
   takeOver();
   commits.count = 0;
   commits.ms = 0;
@@ -239,7 +235,7 @@ export function mountLive(opens: View = "drill"): void {
           commits.ms += actual;
         }}
       >
-        <PracticeScreen opens={opens} />
+        <PracticeScreen />
       </Profiler>
     </SessionProvider>,
   );

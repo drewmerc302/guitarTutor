@@ -1,4 +1,4 @@
-import type { AccentRule, ClickLevel, ExerciseDirection, ExercisePattern, ExerciseRhythm, HeatmapCell, IsoDate, Subdivision } from "@gt/contracts";
+import type { AccentRule, ClickLevel, ExerciseDirection, ExercisePattern, ExerciseRhythm, IsoDate, Subdivision } from "@gt/contracts";
 import { dateWords } from "../../design/dates";
 import type { Topic } from "../../session";
 
@@ -73,7 +73,7 @@ export const CLICK_WORDS: Readonly<Record<ClickLevel, string>> = {
   silent: "silent",
 };
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"] as const;
 
 /** "3:05": minutes and seconds on a clock face. Anything that is not a time is 0:00. */
@@ -88,32 +88,22 @@ export function minutesWords(minutes: number): string {
   return `${String(n)} minute${n === 1 ? "" : "s"}`;
 }
 
+/** "57 min", "1 h 30 min", "12 h". */
+export function timeWords(minutes: number): string {
+  const n = Math.round(minutes);
+  const [hours, rest] = [Math.floor(n / 60), n % 60];
+  if (hours === 0) return `${String(n)} min`;
+  return `${String(hours)} h${rest === 0 ? "" : ` ${String(rest)} min`}`;
+}
+
 /** The day of the week of a date, Monday 0 to Sunday 6. */
 export function weekdayRow(date: IsoDate): number {
   return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 }
 
-/** A day of the heatmap in words: "Mon 2026-12-21: 25 minutes", or "Mon 2026-12-21: no practice". */
+/** A day of the calendar in words: "Mon 2026-12-21: 25 minutes", or "Mon 2026-12-21: no practice". */
 export function dayWords(date: IsoDate, minutes: number): string {
   return `${dateWords(date, true)}: ${minutes > 0 ? minutesWords(minutes) : "no practice"}`;
-}
-
-/** The month of a date by its short name, for the head of a column. */
-export function monthWords(date: IsoDate): string {
-  return (MONTHS[new Date(`${date}T00:00:00Z`).getUTCMonth()] ?? "").slice(0, 3);
-}
-
-/**
- * The heatmap as weeks, Monday first. The days run on from the first to the
- * last; the places in the first and the last week that lie outside them are
- * `null`.
- */
-export function heatmapWeeks(cells: readonly HeatmapCell[]): (HeatmapCell | null)[][] {
-  const first = cells[0];
-  if (first === undefined) return [];
-  const padded: (HeatmapCell | null)[] = [...Array<null>(weekdayRow(first.date)).fill(null), ...cells];
-  while (padded.length % 7 !== 0) padded.push(null);
-  return Array.from({ length: padded.length / 7 }, (_, w) => padded.slice(w * 7, w * 7 + 7));
 }
 
 /** One click of the bar in words: "Beat 2, second click: soft". */
@@ -121,50 +111,6 @@ export function clickName(index: number, subdivision: number, level: ClickLevel)
   const beat = Math.floor(index / subdivision) + 1;
   const within = index % subdivision;
   return `Beat ${String(beat)}${within === 0 ? "" : `, ${ORDINALS[within] ?? String(within + 1)} click`}: ${CLICK_WORDS[level]}`;
-}
-
-/** The key that `heatmapMove` answers: a week at a time, a day at a time, or the ends of a week. */
-export type HeatmapKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown";
-
-/** The day a key moves to from the day `at`, `null` where it does not move. Home and End: Monday and Sunday of the week; Page Up and Page Down: four weeks, as far as there are any. */
-export function heatmapMove(weeks: readonly (HeatmapCell | null)[][], at: IsoDate, key: HeatmapKey): IsoDate | null {
-  const w = weeks.findIndex((week) => week.some((c) => c?.date === at));
-  const row = weeks[w]?.findIndex((c) => c?.date === at) ?? -1;
-  if (w < 0 || row < 0) return null;
-  const cell = (week: number, r: number): HeatmapCell | null => weeks[week]?.[r] ?? null;
-  const present = (week: number): number[] => (weeks[week] ?? []).flatMap((c, r) => (c === null ? [] : [r]));
-  let found: HeatmapCell | null = null;
-  switch (key) {
-    case "ArrowLeft":
-      found = cell(w - 1, row);
-      break;
-    case "ArrowRight":
-      found = cell(w + 1, row);
-      break;
-    case "ArrowUp":
-      found = cell(w, row - 1);
-      break;
-    case "ArrowDown":
-      found = cell(w, row + 1);
-      break;
-    case "Home":
-      found = cell(w, present(w)[0] ?? row);
-      break;
-    case "End":
-      found = cell(w, present(w).at(-1) ?? row);
-      break;
-    case "PageUp":
-    case "PageDown": {
-      const toward = key === "PageUp" ? -1 : 1;
-      // Four weeks away, or the last week there is; then back to the nearest week that has this weekday.
-      for (let to = Math.min(Math.max(w + 4 * toward, 0), weeks.length - 1); to !== w; to -= toward) {
-        found = cell(to, row);
-        if (found !== null) break;
-      }
-      break;
-    }
-  }
-  return found === null || found.date === at ? null : found.date;
 }
 
 /** "96 bpm". */

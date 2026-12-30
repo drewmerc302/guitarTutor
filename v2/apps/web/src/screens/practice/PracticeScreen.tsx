@@ -1,9 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Heading, LinkButton, Lists, Rail, useDensity } from "../../design";
-import { useCommands, useExplore, usePractice, type Topic } from "../../session";
+import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { Lists, Rail, useDensity } from "../../design";
+import { useExplore, usePractice, type Topic } from "../../session";
 import { LensPicker, NeckMain, StatusProvider } from "../explore";
 import { NeckSetup } from "../setup";
-import { History } from "./History";
 import { StrumHow } from "./HowToPlay";
 import { Hub } from "./Hub";
 import { NeckKey } from "./NeckKey";
@@ -20,24 +19,22 @@ import { useShort, useThin } from "./useWidth";
 import "../explore/explore.css";
 import "./practice.css";
 
-export type View = "drill" | "history";
-
 /**
  * Practice: a page all of it starts from, with a card for everything that can be practiced, and a page for each. On the
  * page of a scale, a chord, an arpeggio, triads or a set of intervals the rail on the left has the transport at its top
  * and the choices under it; the main column has the neck, and under it the tab of the drill that is made from what is on
  * the neck, and how to play it. Another key or scale is another drill at once. The others have a main column of their own.
  * `at` is the page in the address, `null` for the one all start from; left out, it is the page of the drill that is set
- * up. `opens` is for a test that wants the History first.
+ * up.
  */
-export function PracticeScreen({ at, opens = "drill" }: { readonly at?: Topic | null; readonly opens?: View }): ReactNode {
+export function PracticeScreen({ at }: { readonly at?: Topic | null }): ReactNode {
   const now = usePractice((s) => s.topic);
   const topic = at === undefined ? now : at;
   return (
     <SaidProvider>
       {/* Outside the pages: what is said as one gives way to another is heard. */}
       <StatusLine />
-      {topic === null ? <HubPage /> : <TopicPage key={topic} topic={topic} opens={opens} />}
+      {topic === null ? <HubPage /> : <TopicPage key={topic} topic={topic} />}
     </SaidProvider>
   );
 }
@@ -50,55 +47,17 @@ function HubPage(): ReactNode {
   );
 }
 
-function TopicPage({ topic, opens }: { readonly topic: Topic; readonly opens: View }): ReactNode {
-  const [view, setView] = useState<View>(opens);
-  const page = useRef<HTMLDivElement>(null);
-  const was = useRef(opens);
-  const { practice } = useCommands();
+function TopicPage({ topic }: { readonly topic: Topic }): ReactNode {
   // The page of cards may have been scrolled down to this one's.
   useLayoutEffect(() => void window.scrollTo(0, 0), [topic]);
-  // Moving between the drill and History moves the focus with it: to the heading of the new view, and back to the link that was pressed.
-  useEffect(() => {
-    if (was.current === view) return;
-    was.current = view;
-    const el = page.current;
-    if (el === null) return;
-    if (view === "history") {
-      const heading = el.querySelector("h1");
-      heading?.setAttribute("tabindex", "-1");
-      heading?.focus();
-    } else el.querySelector<HTMLElement>('[data-part="history-link"], [data-part="more"]')?.focus();
-  }, [view]);
   return (
-    <div ref={page} className="practice-page" data-screen="practice" data-topic={topic} data-view={view}>
-      {view === "history" ? (
-        <div className="practice">
-          <div className="practice-head">
-            <div className="practice-head-title">
-              <p className="practice-caption">Practice</p>
-              <Heading level={1} size={24}>
-                History
-              </Heading>
-            </div>
-            <div className="practice-head-side">
-              <LinkButton onClick={() => setView("drill")}>Back to the drill</LinkButton>
-            </div>
-          </div>
-          <History onStart={() => setView("drill")} />
-        </div>
-      ) : (
-        <DrillPage topic={topic} onHistory={() => {
-            // Its Stop button stays behind.
-            practice.stop();
-            setView("history");
-          }}
-        />
-      )}
+    <div className="practice-page" data-screen="practice" data-topic={topic} data-view="drill">
+      <DrillPage topic={topic} />
     </div>
   );
 }
 
-function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHistory: () => void }): ReactNode {
+function DrillPage({ topic }: { readonly topic: Topic }): ReactNode {
   const { state, commands } = useExplore();
   const kind = usePractice((s) => s.drill.kind);
   // One note is always labeled by its name.
@@ -111,7 +70,7 @@ function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHis
   // Leaving the page stops the lens that is heard; so does the session when another screen is entered.
   useEffect(() => () => commands.stopLens(), [commands]);
   // With no song open the page gives way to the songs (App.tsx).
-  if (topic === "songs") return songOpen && progression.song !== null ? <SongPage key={progression.song.id} progression={progression} song={progression.song} onHistory={onHistory} /> : null;
+  if (topic === "songs") return songOpen && progression.song !== null ? <SongPage key={progression.song.id} progression={progression} song={progression.song} /> : null;
   return (
     <StatusProvider state={state}>
       <div className="explore-host">
@@ -119,7 +78,7 @@ function DrillPage({ topic, onHistory }: { readonly topic: Topic; readonly onHis
           <Rail label="Choose" className="explore-rail">
             <Lists on={thin}>
             <TopicHead topic={topic} />
-            {kind === "scale" && state.type === "intervals" ? <HearIt state={state} commands={commands} /> : <Transport onHistory={onHistory} />}
+            {kind === "scale" && state.type === "intervals" ? <HearIt state={state} commands={commands} /> : <Transport />}
             {kind === "scale" ? <LensPicker state={state} commands={commands} /> : <DrillPicker key={kind} kind={kind} />}
             {kind === "scale" && state.type === "chord" && state.chordView !== "chart" ? <StrumHow /> : null}
             {kind === "scale" || kind === "keys" ? <NeckSetup labels={kind === "scale" || !oneNote} /> : null}

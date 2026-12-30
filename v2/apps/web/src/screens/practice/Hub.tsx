@@ -3,6 +3,7 @@ import { Button, TextLink } from "../../design";
 import { safeText } from "../../design/text";
 import { useCommands, useLibrary, usePractice, type Topic } from "../../session";
 import { HubPicture } from "./HubPictures";
+import { LastTime } from "./LastTime";
 import { SongBand } from "./SongBand";
 import { TOPIC_NAMES, bpmWords } from "./words";
 
@@ -62,9 +63,11 @@ function Welcome({ practiced }: { readonly practiced: boolean }): ReactNode {
   );
 }
 
-/** The page all practice starts from: the songs to play along with, the drills to pick up again, and a card for everything that can be practiced, each with a page of its own. */
+/** The page all practice starts from: the songs to play along with, what was practiced last time, and a card for everything that can be practiced, each with a page of its own. */
 export function Hub(): ReactNode {
   const { recent, last } = usePractice((s) => s.hub);
+  // Until something was practiced for a minute the log is empty, and what was only tried is there to pick up again.
+  const logged = usePractice((s) => Object.keys(s.days).length > 0);
   const { practice } = useCommands();
   const base = useId();
   return (
@@ -75,7 +78,7 @@ export function Hub(): ReactNode {
       </div>
       <SongBand />
       <div className="hub-rows">
-        {recent.length === 0 ? null : (
+        {logged ? <LastTime /> : recent.length === 0 ? null : (
           <div className="hub-again" role="group" aria-labelledby={`${base}-again`} data-part="hub-again">
             <p id={`${base}-again`}>Pick up again</p>
             {recent.map((d) => (

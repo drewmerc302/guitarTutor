@@ -7,7 +7,7 @@ export type NeckStyle = "wireframe" | "overprint";
 export type Route =
   /** A bare address: it opens on what was left, and on a first visit on the page all practice starts from. */
   | { readonly kind: "bare" }
-  | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined; /** The page of Practice; without one it is the page all of them start from. */ readonly topic?: Topic; /** The progressions, opened on the one the player made. */ readonly own?: true; /** Which page of the library: what was saved while practicing, or the songs when left out. */ readonly shelf?: "saved" }
+  | { readonly kind: "screen"; readonly screen: Screen; readonly link: string | undefined; /** The page of Practice; without one it is the page all of them start from. */ readonly topic?: Topic; /** The progressions, opened on the one the player made. */ readonly own?: true; /** Which page of the library: what was saved while practicing, or the songs when left out. */ readonly shelf?: "saved"; /** The page of what was practiced and how it goes. */ readonly progress?: true }
   | { readonly kind: "harness"; readonly neck: NeckStyle }
   | { readonly kind: "reference"; readonly name: string | undefined }
   | { readonly kind: "not-found"; readonly path: string };
@@ -40,6 +40,7 @@ export function parseRoute(hash: string): Route {
     return { kind: "harness", neck: new URLSearchParams(path.slice("/harness".length)).get("neck") === "overprint" ? "overprint" : "wireframe" };
   }
   // A leading "/" yields an empty first segment: ["", "reference", ...].
+  if (path === "/progress") return { kind: "screen", screen: "practice", link: undefined, progress: true };
   if (path === "/saved") return { kind: "screen", screen: "library", link: undefined, shelf: "saved" };
   if (path === "/practice/progressions/own") return { kind: "screen", screen: "practice", link: undefined, topic: "progressions", own: true };
   const [start, first, second, ...more] = path.split("/");

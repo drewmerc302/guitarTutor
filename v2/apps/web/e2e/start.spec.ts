@@ -140,14 +140,14 @@ test.describe("the demo piece can be deleted, and stays deleted", () => {
 });
 
 test.describe("the empty screens", () => {
-  test("Practice's History with no sessions", async ({ page }) => {
+  test("Progress with no sessions", async ({ page }) => {
     await openApp(page, { hash: "#/practice/scales" });
     await page.locator('[data-part="more"]').click();
-    await page.getByRole("button", { name: "History" }).click();
-    await expect(page.getByText("Nothing to fill in: start any drill and it is logged by itself.")).toBeVisible();
-    await expect(page.locator('[data-part="example"]')).toContainText("Example of an entry in the history");
-    await page.getByRole("button", { name: "Start a drill" }).click();
-    await expect(page.getByRole("button", { name: /^Start A minor/ })).toBeVisible();
+    await page.getByRole("link", { name: "Progress" }).click();
+    await expect(page.getByText("Nothing to fill in: practice anything for a minute and it is logged by itself.")).toBeVisible();
+    await expect(page.locator('[data-part="example"]')).toContainText("Example of how a tempo is shown");
+    await page.getByRole("link", { name: "Choose something to practice" }).click();
+    await expect(page).toHaveURL(/#\/practice$/);
   });
 
   test("Saved views with none, and a search with no matches", async ({ page }) => {

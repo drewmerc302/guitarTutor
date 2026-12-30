@@ -1,28 +1,23 @@
 import { createElement, type ComponentType, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { dayWords } from "../../src/screens/practice/words";
 import { AccentGrid } from "../../src/screens/practice/AccentGrid";
 import { ClickSettings } from "../../src/screens/practice/ClickSettings";
-import { Heatmap } from "../../src/screens/practice/Heatmap";
-import { History } from "../../src/screens/practice/History";
 import { DrillTab } from "../../src/screens/practice/ExerciseNeck";
 import { ScaleHow, StrumHow } from "../../src/screens/practice/HowToPlay";
 import { DrillPicker } from "../../src/screens/practice/Picker";
 import { PracticeScreen } from "../../src/screens/practice/PracticeScreen";
+import { Progress } from "../../src/screens/practice/Progress";
 import { Stage } from "../../src/screens/practice/Stage";
-import { Extras as More, Transport as Bar } from "../../src/screens/practice/Transport";
+import { Extras, Transport } from "../../src/screens/practice/Transport";
 import { SessionProvider, type PracticeState, type ScreenSession } from "../../src/session";
 import { all, parse, part, type Tag } from "../neck/support/markup";
 import { fakeSession } from "../session/fake";
-import { must, sessionRig, DAY_MS } from "../session/rig";
-import { TODAY, span } from "./support/days";
+import { must, sessionRig } from "../session/rig";
+import { TODAY } from "./support/days";
 
 const draw = <P extends object = object>(session: ScreenSession, node: ComponentType<P>, props?: P): Tag =>
   parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(node, props))));
-const Transport = (): ReactElement => createElement(Bar, { onHistory: () => undefined });
-/** What More opens. */
-const Extras = (): ReactElement => createElement(More, { onHistory: () => undefined });
 /** The tab of the drill, as wide as a desk has it. */
 const ScaleTab = (): ReactElement => createElement(DrillTab, { across: 1200, trimmed: false });
 const words = (tag: Tag): string => tag.text + tag.children.map(words).join("");
@@ -237,7 +232,7 @@ describe("a scale drill", () => {
     expect(all(screen, (t) => t.attrs["data-neck"] !== undefined)).toHaveLength(1);
     expect(all(screen, (t) => t.attrs["data-form"] === "full")).toHaveLength(1);
     expect(buttons(screen)).toContain("Save");
-    expect(buttons(draw((await sessionRig()).session, Extras))).toEqual(["See it as a song", "History"]);
+    expect(buttons(draw((await sessionRig()).session, Extras))).toEqual(["See it as a song"]);
   });
 
   it("has a control for the pattern, the rhythm, the direction, the accents and the picking", async () => {
@@ -437,139 +432,66 @@ describe("strumming a progression", () => {
   });
 });
 
-describe("the history", () => {
-  it("on a first visit says there is nothing yet, and has the button to add a session", async () => {
-    const out = draw((await sessionRig()).session, History);
+describe("Progress", () => {
+  const row = (li: Tag): string => words(li).replace(/\s+/g, " ").trim();
+
+  it("on a first visit says there is nothing to fill in, and a session can be logged", async () => {
+    const out = draw((await sessionRig()).session, Progress);
     expect(words(part(out, "empty-log")[0] as Tag)).toContain("Nothing to fill in");
     expect(buttons(out)).toContain("Log a session");
-    expect(part(out, "heatmap")).toHaveLength(0);
+    expect(part(out, "tempos")).toHaveLength(0);
   });
 
-  it("says that the minutes and what was practiced are needed, and leaves the saying of what is wrong to the session", async () => {
-    const out = draw((await sessionRig()).session, History);
-    const form = byName(out, "form")[0] as Tag;
-    expect(form.attrs.noValidate).toBeDefined();
-    const fields = byName(form, "input");
-    expect(fields.map((i) => [i.attrs.required, all(out, (t) => t.name === "label" && t.attrs.for === i.attrs.id).map(words)[0]])).toEqual([
-      ["", "Minutes"],
-      ["", "What you worked on"],
-    ]);
-    expect(words(form)).toContain("Required");
-  });
-
-  it("lists what the app wrote by itself, newest first, each with its minutes and its tempo, and a button to delete it", async () => {
-    const r = await sessionRig();
-    must(r.session.practice.commands.start("click"));
-    r.world.seconds(75);
-    r.session.practice.commands.stop();
-    must(r.session.practice.commands.logSession(10, "Songs"));
-    const out = draw(r.session, History);
-    const rows = byName(part(out, "entries")[0] as Tag, "li").map((li) => words(li).replace(/\s+/g, " ").trim());
-    expect(rows).toEqual(["Songs, Mon 2026-12-21, 10 minutes, added by handDelete", "Just a click, Mon 2026-12-21, 1 minute, at 80 bpmDelete"]);
-    expect(buttons(out)).toEqual(expect.arrayContaining(["Delete: Songs, Mon 2026-12-21, 10 minutes", "Delete: Just a click, Mon 2026-12-21, 1 minute"]));
-  });
-
-  it("draws what a profile file may have written (the note, the focus names, the titles) inside bdi, in its own order", async () => {
-    const rtl = "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd";
-    const long = "x".repeat(200);
-    const rig = await sessionRig();
-    const session = (
-      await fakeSession({
-        from: rig.session,
-        state: {
-          practice: {
-            best: [{ id: "h", title: rtl, bestBpm: 100, lastPlayed: null }],
-            history: [{ id: "q", date: TODAY, title: long, minutes: 3, from: 60, to: 60, byHand: false }],
-            log: { ...rig.session.practice.getState().log, todayMinutes: 5, bestStreak: 1, nextNote: long, focus: [{ focus: rtl, minutes: 20 }, { focus: long, minutes: 10 }] },
-          },
-        },
-      })
-    ).session;
-    const screen = draw(session, PracticeScreen);
-    expect(byName(part(screen, "next-note")[0] as Tag, "bdi").map(words)).toEqual([long]);
-    const log = draw(session, History);
-    expect(byName(part(log, "focus")[0] as Tag, "bdi").map(words)).toEqual([rtl, long]);
-    expect(byName(part(log, "best")[0] as Tag, "bdi").map(words)).toEqual([rtl]);
-    expect(byName(part(log, "entries")[0] as Tag, "bdi").map(words)).toEqual([long]);
-    expect(byName(part(log, "focus")[0] as Tag, "li").map(words)).toEqual([`${rtl}: 20 minutes`, `${long}: 10 minutes`]);
-  });
-
-  it("shows today, the streak and the best streak, in words", async () => {
+  it("adds up today, the week from Monday, and two months, and lists what was done on the day", async () => {
     const r = await sessionRig();
     const { commands } = r.session.practice;
-    must(commands.logSession(20, "Scales"));
-    r.calendar.shift = DAY_MS;
-    must(commands.logSession(10, "Scales"));
-    must(commands.logSession(5, "Songs"));
-    commands.setNextSessionNote("bar 12, slower");
-    const out = draw(r.session, History);
-    expect(words(part(out, "today")[0] as Tag)).toContain("15 minutes");
-    expect(words(part(out, "streak")[0] as Tag)).toContain("2 days");
-    expect(words(part(out, "best-streak")[0] as Tag)).toContain("2 days");
-    expect(byName(out, "input").find((i) => i.attrs.value === "bar 12, slower")).toBeDefined();
-    const focus = part(out, "focus")[0] as Tag;
-    expect(byName(focus, "li").map((li) => words(li).replace(/\s+/g, " ").trim())).toEqual(["Scales: 30 minutes", "Songs: 5 minutes"]);
-    expect(part(out, "empty-log")).toHaveLength(0);
+    must(commands.start("click"));
+    r.world.seconds(75);
+    commands.stop();
+    must(commands.logSession(90, "Lesson"));
+    must(commands.logSession(20, "Scales", "2026-12-20"));
+    must(commands.logSession(40, "Scales", "2026-11-30"));
+    const out = draw(r.session, Progress);
+    const figure = (name: string): string => row(part(out, name)[0] as Tag);
+    expect(figure("today")).toBe("Today1 h 31 min2 days in a row");
+    expect(figure("week")).toBe("This week1 h 31 min1 day");
+    expect(figure("month")).toBe("December1 h 51 min2 days");
+    expect(figure("month-before")).toBe("November40 min1 day");
+    expect(part(out, "entry").map(row)).toEqual(["Lesson90 min", "Just a click1 min80 bpm"]);
   });
 
-  it("lists the best tempo of each item, most recent first, whatever the length of its title", async () => {
-    const long = "A very long title that a guitarist might give a piece after a long evening with a very long name indeed";
-    const session = await shown((s) => ({
-      best: [
-        { id: "a", title: long, bestBpm: 112, lastPlayed: "2026-12-20" },
-        { id: "b", title: "Blues in B", bestBpm: 96, lastPlayed: null },
-      ],
-      log: { ...s.log, todayMinutes: 10, streak: 1, bestStreak: 1, heatmap: span(TODAY), focus: [{ focus: "Scales", minutes: 10 }] },
-    }));
-    const rows = byName(part(draw(session, History), "best")[0] as Tag, "li").map((li) => words(li).replace(/\s+/g, " ").trim());
-    expect(rows).toEqual([`${long}: 112 bpm, last played Sun 2026-12-20`, "Blues in B: 96 bpm"]);
-  });
-
-  it("takes today out only when there is something today", async () => {
+  it("has a button for each day of the month, named with its minutes, the days to come dead, and one place to arrive by keyboard", async () => {
     const r = await sessionRig();
-    const state = r.session.practice.getState();
-    const withLog = await shown(() => ({ log: { ...state.log, todayMinutes: 0, bestStreak: 3, streak: 0, heatmap: span(TODAY, (ago) => (ago === 5 ? 30 : 0)) } }));
-    const undo = (out: Tag): Tag | undefined => byName(out, "button").find((b) => words(b).startsWith("Take today out"));
-    expect(undo(draw(withLog, History))?.attrs.disabled).toBeDefined();
-    const today = await shown(() => ({ log: { ...state.log, todayMinutes: 30, streak: 1, bestStreak: 3, heatmap: span(TODAY, (ago) => (ago === 0 ? 30 : 0)) } }));
-    expect(undo(draw(today, History))?.attrs.disabled).toBeUndefined();
-  });
-});
-
-describe("the heatmap", () => {
-  const cells = span(TODAY, (ago) => (ago === 0 ? 25 : ago === 1 ? 70 : ago === 3 ? 5 : ago === 10 ? 45 : 0));
-
-  it("has a button for every day, named with its date and its minutes in words", () => {
-    const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
-    const days = byName(out, "button");
-    expect(days).toHaveLength(112);
-    // The table is read a weekday at a time, so the buttons are not in the order of the days.
-    const named = new Map(days.map((d) => [d.attrs["data-date"], d.attrs["aria-label"]]));
-    expect(cells.map((c) => named.get(c.date))).toEqual(cells.map((c) => dayWords(c.date, c.minutes)));
-    expect(named.get(TODAY)).toBe("Mon 2026-12-21: 25 minutes");
+    must(r.session.practice.commands.logSession(25, "Scales"));
+    const days = byName(part(draw(r.session, Progress), "calendar")[0] as Tag, "button");
+    expect(days).toHaveLength(31);
+    expect(days[20]?.attrs["aria-label"]).toBe("Mon 2026-12-21: 25 minutes");
+    expect(days[20]?.attrs["data-level"]).toBe("2");
+    expect(days.filter((d) => d.attrs.disabled !== undefined)).toHaveLength(10);
+    expect(days.filter((d) => d.attrs.tabindex === "0").map((d) => d.attrs["data-date"])).toEqual([TODAY]);
   });
 
-  it("marks the level of each day by the height of its fill, the same four levels as the view-model", () => {
-    const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
-    const byDate = new Map(byName(out, "button").map((b) => [b.attrs["data-date"], b.attrs["data-level"]]));
-    expect(byDate.get(TODAY)).toBe("2");
-    expect(byDate.get("2026-12-20")).toBe("4");
-    expect(byDate.get("2026-12-18")).toBe("1");
-    expect(byDate.get("2026-12-11")).toBe("3");
-    expect(byDate.get("2026-12-19")).toBe("0");
-  });
-
-  it("is a table of seven weekday rows, with today the one place to arrive by keyboard", () => {
-    const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
-    expect(byName(out, "tr").filter((tr) => byName(tr, "button").length > 0)).toHaveLength(7);
-    const stops = byName(out, "button").filter((b) => b.attrs.tabindex !== "-1");
-    expect(stops).toHaveLength(1);
-    expect(stops[0]?.attrs["aria-current"]).toBe("date");
-  });
-
-  it("names the weekdays on the left", () => {
-    const out = parse(renderToStaticMarkup(createElement(Heatmap, { cells })));
-    expect(byName(out, "th").filter((th) => th.attrs.scope === "row").map(words)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  it("shows how each tempo went, and draws names from a profile file inside bdi", async () => {
+    const rtl = "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd";
+    const line = { opens: true, last: TODAY };
+    const session = await shown(() => ({
+      days: { [TODAY]: 5 },
+      tempos: [
+        { ...line, entry: "a", title: rtl, tempos: [60, 75, 90] },
+        { ...line, entry: "b", title: "Blues", tempos: [80, 70], opens: false },
+        { ...line, entry: "c", title: "New", tempos: [100] },
+      ],
+    }));
+    const tempos = part(draw(session, Progress), "tempos")[0] as Tag;
+    expect(byName(tempos, "li").map((li) => all(li, (t) => /^progress-(from|gain|last)$/.test(t.attrs.class ?? "")).map(words))).toEqual([
+      // The number of now is an element of its own, which comes last here.
+      ["60 to  bpm90", "+30", TODAY],
+      ["80 to  bpm70", "\u221210", TODAY],
+      [" bpm100", "once", TODAY],
+    ]);
+    expect(byName(tempos, "bdi").map(words)).toEqual([rtl, "Blues", "New"]);
+    // What is not there any more is no link.
+    expect(buttons(tempos)).toEqual([rtl, "New"]);
   });
 });
 
@@ -578,14 +500,14 @@ describe("the whole screen", () => {
     const r = await sessionRig();
     r.session.practice.commands.setNextSessionNote("bar 12, slower");
     const out = draw(r.session, PracticeScreen);
-    expect(words(part(out, "next-note")[0] as Tag)).toContain("bar 12, slower");
+    expect(words(part(out, "note-line")[0] as Tag)).toContain("bar 12, slower");
     const quiet = draw((await sessionRig()).session, PracticeScreen);
-    expect(part(quiet, "next-note")).toHaveLength(0);
+    expect(part(quiet, "note-line")).toHaveLength(0);
   });
 
-  it("is one page: its name, Start and what to show at the left, then the neck and its tab, with today and History in More", async () => {
+  it("is one page: its name, Start and what to show at the left, then the neck and its tab, with today and Progress in More", async () => {
     const more = draw((await sessionRig()).session, Extras);
-    expect(buttons(more)).toContain("History");
+    expect(byName(more, "a").map((a) => a.attrs.href)).toEqual(["#/progress"]);
     expect(words(part(more, "today")[0] as Tag)).toBe("0 minutes");
     const html = renderToStaticMarkup(createElement(SessionProvider, { session: (await sessionRig()).session }, createElement(PracticeScreen)));
     const at = ['data-part="topic"', 'class="practice-transport"', "data-neck=", 'class="practice-tab"'].map((c) => html.indexOf(c));
@@ -607,14 +529,6 @@ describe("the whole screen", () => {
   it("has one yellow Go: Start", async () => {
     const out = draw((await sessionRig()).session, PracticeScreen);
     expect(all(out, (t) => t.attrs["data-control"] === "go")).toHaveLength(1);
-  });
-
-  it("opens on the history when it is asked to, with a way back", async () => {
-    const session = (await sessionRig()).session;
-    const out = parse(renderToStaticMarkup(createElement(SessionProvider, { session }, createElement(PracticeScreen, { opens: "history" }))));
-    expect(byName(out, "h1").map(words)).toEqual(["History"]);
-    expect(buttons(out)).toContain("Back to the drill");
-    expect(part(out, "transport")).toHaveLength(0);
   });
 
   it("shows what went wrong in a line that is announced", async () => {

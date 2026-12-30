@@ -141,7 +141,7 @@ for (const [width, height, density] of [
       await expectKit(page, "Settings over Practice", 1);
     });
 
-    test("Practice: each kind of drill, More and the history", async ({ page }) => {
+    test("Practice: each kind of drill, More and Progress", async ({ page }) => {
       test.setTimeout(90_000);
       await openIn(page, density, "#/practice/scales");
       await page.waitForTimeout(200);
@@ -167,8 +167,14 @@ for (const [width, height, density] of [
       });
       await expectKit(page, "Practice, the click", 1);
       await page.locator("[data-part=more]").click();
-      await page.getByRole("button", { name: "History" }).click();
-      await expectKit(page, "Practice, the history", 0);
+      await page.getByRole("link", { name: "Progress" }).click();
+      await withSession(page, (s) => {
+        s.practice.commands.logSession(30, "Lesson");
+        s.practice.commands.setNextSessionNote("Start at 60.");
+        s.shell.commands.dismissToast();
+      });
+      await page.getByRole("button", { name: "Change the sessions of this day" }).click();
+      await expectKit(page, "Progress", 0);
       await page.evaluate(() => void (window.location.hash = "#/practice"));
       await page.locator(".hub-card").first().waitFor();
       await expectKit(page, "Practice, the page all of it starts from", 1);

@@ -1,4 +1,4 @@
-import type { ClickLevel, IsoDate } from "@gt/contracts";
+import type { ClickLevel } from "@gt/contracts";
 import { describe, expect, it } from "vitest";
 import {
   ACCENT_LABELS,
@@ -10,12 +10,10 @@ import {
   clickName,
   clockWords,
   dayWords,
-  heatmapWeeks,
   minutesWords,
-  heatmapMove,
-  type HeatmapKey,
+  timeWords,
 } from "../../src/screens/practice/words";
-import { TODAY, span } from "./support/days";
+import { TODAY } from "./support/days";
 
 describe("time and counts in words", () => {
   it("writes a clock as minutes and seconds", () => {
@@ -29,38 +27,14 @@ describe("time and counts in words", () => {
     expect(minutesWords(12.4)).toBe("12 minutes");
   });
 
+  it("says a long time in hours", () => {
+    expect([0, 57, 60, 90, 736].map(timeWords)).toEqual(["0 min", "57 min", "1 h", "1 h 30 min", "12 h 16 min"]);
+  });
+
   it("says what was practised on a day, or that nothing was", () => {
     expect(dayWords(TODAY, 25)).toBe("Mon 2026-12-21: 25 minutes");
     expect(dayWords(TODAY, 1)).toBe("Mon 2026-12-21: 1 minute");
     expect(dayWords(TODAY, 0)).toBe("Mon 2026-12-21: no practice");
-  });
-});
-
-describe("the heatmap as weeks", () => {
-  it("lays the days out Monday first, with gaps where the span does not reach", () => {
-    const cells = span(TODAY);
-    const weeks = heatmapWeeks(cells);
-    // 1 September is a Tuesday and today is a Monday: 17 columns of seven.
-    expect(weeks).toHaveLength(17);
-    expect(weeks.every((w) => w.length === 7)).toBe(true);
-    expect(weeks[0]?.[0]).toBeNull();
-    expect(weeks[0]?.[1]?.date).toBe("2026-09-01");
-    expect(weeks[16]?.[0]?.date).toBe(TODAY);
-    expect(weeks[16]?.slice(1)).toEqual([null, null, null, null, null, null]);
-    expect(weeks.flat().filter((c) => c !== null)).toEqual(cells);
-  });
-
-  it("puts every day in the row of its weekday", () => {
-    const weeks = heatmapWeeks(span("2026-12-23"));
-    for (const week of weeks) {
-      week.forEach((cell, row) => {
-        if (cell !== null) expect((new Date(`${cell.date}T00:00:00Z`).getUTCDay() + 6) % 7).toBe(row);
-      });
-    }
-  });
-
-  it("has no weeks for no days", () => {
-    expect(heatmapWeeks([])).toEqual([]);
   });
 });
 
@@ -76,45 +50,6 @@ describe("clicks", () => {
   it("has a word for each level", () => {
     const levels: ClickLevel[] = ["accent", "normal", "soft", "silent"];
     expect(levels.map((l) => CLICK_WORDS[l])).toEqual(["loud", "normal", "soft", "silent"]);
-  });
-});
-
-describe("moving about the heatmap", () => {
-  // Monday 21 December ends 112 days that start on a Tuesday: the first week has no Monday, the last has only its Monday.
-  const weeks = heatmapWeeks(span(TODAY));
-  const at = (w: number, row: number): IsoDate | undefined => weeks[w]?.[row]?.date;
-  const go = (w: number, row: number, key: HeatmapKey): IsoDate | null => heatmapMove(weeks, at(w, row) as IsoDate, key);
-
-  it("goes a day or a week with the arrow keys, and stays where there is no day", () => {
-    expect(go(5, 3, "ArrowRight")).toBe(at(6, 3));
-    expect(go(5, 3, "ArrowLeft")).toBe(at(4, 3));
-    expect(go(5, 3, "ArrowDown")).toBe(at(5, 4));
-    expect(go(5, 3, "ArrowUp")).toBe(at(5, 2));
-    expect(go(5, 0, "ArrowUp")).toBeNull();
-    expect(go(5, 6, "ArrowDown")).toBeNull();
-    expect(go(16, 0, "ArrowRight")).toBeNull();
-    expect(go(0, 1, "ArrowLeft")).toBeNull();
-  });
-
-  it("goes to the first and the last day of the week with Home and End", () => {
-    expect(go(5, 3, "Home")).toBe(at(5, 0));
-    expect(go(5, 3, "End")).toBe(at(5, 6));
-    expect(go(0, 3, "Home")).toBe(at(0, 1));
-    expect(go(16, 0, "End")).toBeNull();
-    expect(go(5, 0, "Home")).toBeNull();
-  });
-
-  it("goes four weeks with Page Up and Page Down, as far as there are any", () => {
-    expect(go(5, 3, "PageDown")).toBe(at(9, 3));
-    expect(go(9, 3, "PageUp")).toBe(at(5, 3));
-    expect(go(14, 2, "PageDown")).toBe(at(15, 2));
-    expect(go(2, 4, "PageUp")).toBe(at(0, 4));
-    expect(go(1, 0, "PageUp")).toBeNull();
-    expect(go(16, 0, "PageDown")).toBeNull();
-  });
-
-  it("does not move from a day that is not in the grid", () => {
-    expect(heatmapMove(weeks, "2020-01-01" as IsoDate, "Home")).toBeNull();
   });
 });
 
